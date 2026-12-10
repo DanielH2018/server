@@ -65,12 +65,9 @@ DIGEST_RULE = "Digest bumps on the k8s plane"
 
 # A k8s image update with no release timestamp raises instead of pending forever.
 QBITTORRENT = k8s_image("lscr.io/linuxserver/qbittorrent", "qbittorrent", tag="_v2.")
-CLOUDFLARE_DDNS = k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns", tag=".")
-NO_TIMESTAMP_DIGESTS = [QBITTORRENT, CLOUDFLARE_DDNS]
-# Version-tagged pins whose tags read under the shared LinuxServer versioning.
-LSIO_VERSION_PINS = [
-    k8s_image("lscr.io/linuxserver/freshrss", "freshrss", tag="-ls"),
-    k8s_image("lscr.io/linuxserver/speedtest-tracker", "speedtest", tag="-ls"),
+NO_TIMESTAMP_DIGESTS = [
+    QBITTORRENT,
+    k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns", tag="."),
 ]
 SONARR = k8s_image("lscr.io/linuxserver/sonarr", "sonarr", tag="develop-5.")
 SONARR_RULE = "Sonarr runs the v5 beta"
@@ -80,9 +77,13 @@ NO_TIMESTAMP_VERSIONS = [
     k8s_image("lscr.io/linuxserver/homeassistant", "home-assistant"),
     k8s_image("ghcr.io/raydak-labs/configarr", "configarr"),
     k8s_image("gcr.io/go-containerregistry/crane", "flux"),
-    *LSIO_VERSION_PINS,
-    CLOUDFLARE_DDNS,
-    # A version tag holds a dot and a channel tag such as `latest` does not.
+]
+LSIO_VERSION_PINS = [
+    k8s_image("lscr.io/linuxserver/freshrss", "freshrss"),
+    k8s_image("lscr.io/linuxserver/speedtest-tracker", "speedtest"),
+]
+# Version pins no row reaches; a version tag holds a dot and a channel tag like `latest` does not.
+VERSION_PINS = [
     k8s_image("ghcr.io/gethomepage/homepage", "homepage", tag="."),
     k8s_image("brandawg93/peanut", "peanut", tag="."),
     k8s_image("ghcr.io/alam00000/bentopdf", "bento-pdf", tag="."),
@@ -361,7 +362,7 @@ def test_rows_sharing_a_group_split_by_a_moved_rule_is_flagged() -> None:
 
 @pytest.mark.parametrize(
     "dep",
-    sorted({row.dep for row in ROWS if row.dep.tag is not None}),
+    sorted({row.dep for row in ROWS if row.dep.tag is not None} | set(VERSION_PINS)),
     ids=lambda d: f"{d.name}@{d.file}",
 )
 def test_each_image_pin_still_sits_where_the_rule_looks(dep: Dep) -> None:
