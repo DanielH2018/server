@@ -451,7 +451,7 @@ def test_the_staged_job_reads_no_other_roles_file():
 
     A role's bundle re-renders, and Flux redeploys it, when a file it `lookup()`s in another
     role changes, and its
-    scan reads `templates/verify/` too. tdarr's test has the same guard and its red case.
+    scan reads `templates/verify/` too.
     `notification.yaml.j2` is arr-notification's seed Job, and its lookups into that role are
     deliberate: arr-notification's own test_seed_job.py pins them.
     """

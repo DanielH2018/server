@@ -377,7 +377,42 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'homelab: the scheduler has placed no node for a pod in 15 minutes.'
-              description: '1 pods in homelab are unschedulable. Read their FailedScheduling events. If a node refuses on Insufficient cpu while `kubectl describe node` shows requests under allocatable, it is the phantom reservation of issue 11536.'
+              description: '1 pods in homelab are unschedulable. Read their FailedScheduling events. If a node refuses on Insufficient cpu while `kubectl describe node` shows requests under allocatable, follow the runbook before any k3s restart.'
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8spodunschedulable
+
+  # The scheduler caches three bound pods: one Running, one Pending, and one extra the API no longer
+  # holds. A Succeeded tombstone and an unbound Pending pod are not in the cache, so the gap is 1.
+  # The cache gauge carries two series across a node-label flip, and the gap counts it once.
+  - interval: 1m
+    input_series:
+      - series: 'scheduler_cache_size{job="kubernetes-kubelet", instance="daniel-box", type="pods", homelab_k3s_upgrade_paused="true"}'
+        values: '3x4'
+      - series: 'scheduler_cache_size{job="kubernetes-kubelet", instance="daniel-box", type="pods"}'
+        values: '3x4'
+      - series: 'scheduler_cache_size{job="kubernetes-kubelet", instance="daniel-box", type="assumed_pods"}'
+        values: '0x4'
+      - series: 'kube_pod_info{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="sonarr-0", uid="u1", node="daniel-box"}'
+        values: '1x4'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="sonarr-0", uid="u1", phase="Running"}'
+        values: '1x4'
+      - series: 'kube_pod_info{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="radarr-0", uid="u2", node="daniel-server"}'
+        values: '1x4'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="radarr-0", uid="u2", phase="Pending"}'
+        values: '1x4'
+      - series: 'kube_pod_info{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="authelia-54554c9b64-9x7lk", uid="u3", node="daniel-box"}'
+        values: '1x4'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="authelia-54554c9b64-9x7lk", uid="u3", phase="Succeeded"}'
+        values: '1x4'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="authelia-54554c9b64-9x7lk", uid="u3", phase="Running"}'
+        values: '0x4'
+      - series: 'kube_pod_info{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="crowdsec-home-ips-29943170-mszmf", uid="u4", node=""}'
+        values: '1x4'
+    promql_expr_test:
+      - expr: homelab:scheduler_cache_pod_gap
+        eval_time: 2m
+        exp_samples:
+          - labels: 'homelab:scheduler_cache_pod_gap'
+            value: 1
 
   # An unlabelled Deployment outside the override table: workload-service maps it to
   # service="unmapped", and the first clause fires. Its replicas are all available, so no

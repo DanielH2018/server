@@ -13,6 +13,8 @@
                        unsuffixed one.
     port               Service port to route to
     extra_middlewares  additional Middleware names, applied after the standard two
+    public_middlewares Middleware names applied after those on the public host only, such
+                       as an ipAllowList keyed on the client Cloudflare reports
 
   The TLS block is explicit rather than relying on the TLSStore default. Omitting it makes
   Traefik request a certificate for the literal Host rule — a separate cert per hostname,
@@ -20,7 +22,7 @@
 #}
 {# DECIDED: no retry middleware in the default chain; the macro has no per-route opt-out, and a
    retry replays a POST body a terminating backend already consumed. #}
-{% macro ingressroute(name, hostname, port, extra_middlewares=[], namespace=none, public=true, bypass_prefixes=[]) -%}
+{% macro ingressroute(name, hostname, port, extra_middlewares=[], namespace=none, public=true, bypass_prefixes=[], public_middlewares=[]) -%}
 {# One object per host: rate-limit keying and `spec.tls.options` differ, and each is per object.
    Public object only if k8s_public_route and not `public=false`: its absence is the guard, not DNS. #}
 {% for host, limiter, suffix, tls_option in [(hostname ~ '.local.' ~ domain, 'rate-limit', '', 'modern')] + ([(hostname ~ '.' ~ domain, 'rate-limit-proxied', '-public', 'cloudflare-origin-pull')] if k8s_public_route and public else []) %}
@@ -43,7 +45,7 @@ spec:
 {% if 'auth_exempt' not in container_item %}
         - name: authelia
 {% endif %}
-{% for middleware in extra_middlewares %}
+{% for middleware in extra_middlewares + (public_middlewares if suffix else []) %}
         - name: {{ middleware }}
 {% endfor %}
       services:

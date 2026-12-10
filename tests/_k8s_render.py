@@ -199,10 +199,6 @@ def render_role_template(
     on what changes. `rendered_docs()` is the whole tree at inventory values; this is one
     template at values the inventory does not hold, so it is not cached and each call renders.
 
-    `role` need not be a service entry: an included helper role such as
-    `k8s/image-builder` renders here too, with the variables its caller hands over passed as
-    `overrides`.
-
     The context is `role_context`'s, the one `render_tag` renders with. Role defaults go under
     the inventory, which is Ansible's own precedence. `overrides` go in before anything
     resolves, so a default derived from an overridden flag (traefik's `k8s_claims` from
@@ -222,7 +218,11 @@ def render_role_template(
         else _template_context(role, overrides)
     )
     if not template.endswith(".j2"):
-        files = builder.texts(builder.build(K8S_ROLES / role, ctx), None)
+        files = (
+            _built_files(role)
+            if not overrides
+            else builder.texts(builder.build(K8S_ROLES / role, ctx), None)
+        )
         assert template in files, (
             f"{role}'s builder writes {sorted(files)}, and no {template}"
         )
@@ -235,6 +235,14 @@ def render_role_template(
             f"{role}/{template} failed to render with {overrides}: "
             f"{type(exc).__name__}: {exc}"
         ) from exc
+
+
+@functools.cache
+def _built_files(role: str) -> dict[str, str]:
+    """Every file `role`'s builder writes at inventory values, built once per process."""
+    return builder.texts(
+        builder.build(K8S_ROLES / role, _inventory_context(role)), None
+    )
 
 
 @functools.cache

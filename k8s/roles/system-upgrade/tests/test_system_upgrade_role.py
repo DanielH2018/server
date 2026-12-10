@@ -18,7 +18,7 @@ DEFAULTS: dict = as_object(
     yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text()),
     "defaults/main.yml",
 )
-PLANS = ("plan-k3s-server.yaml.j2", "plan-k3s-agent.yaml.j2")
+PLANS = ("plan-k3s-server.yaml", "plan-k3s-agent.yaml")
 NO_NODE = "no-node-selected"
 GATE_DIR = "/host/usr/lib/homelab/"
 
@@ -158,7 +158,7 @@ def test_the_kustomization_fields_come_from_the_role_and_a_plain_role_has_none()
 
 
 def test_the_gate_account_reads_what_the_gates_read_and_nothing_more():
-    docs = {(d["kind"], d["metadata"]["name"]): d for d in _rendered("rbac.yaml.j2")}
+    docs = {(d["kind"], d["metadata"]["name"]): d for d in _rendered("rbac.yaml")}
     assert set(docs) == {
         ("ServiceAccount", "k3s-plan"),
         ("ClusterRole", "k3s-plan-gate"),
@@ -213,7 +213,7 @@ def denies_all_ingress(policy: dict) -> bool:
 
 
 def test_the_namespace_denies_all_ingress():
-    [policy] = _rendered("networkpolicy.yaml.j2")
+    [policy] = _rendered("networkpolicy.yaml")
     assert policy["metadata"] == {
         "name": "default-deny-ingress",
         "namespace": "system-upgrade",
@@ -222,7 +222,7 @@ def test_the_namespace_denies_all_ingress():
 
 
 def test_a_policy_that_allows_ingress_or_drops_the_type_is_flagged():
-    [policy] = _rendered("networkpolicy.yaml.j2")
+    [policy] = _rendered("networkpolicy.yaml")
     assert not denies_all_ingress(
         {**policy, "spec": {**policy["spec"], "ingress": [{}]}}
     )
@@ -299,7 +299,7 @@ def test_the_vendored_namespace_is_the_one_every_template_names():
         if d["kind"] == "Namespace"
     ]
     assert namespace["metadata"]["name"] == "system-upgrade"
-    for template in (*PLANS, "networkpolicy.yaml.j2"):
+    for template in (*PLANS, "networkpolicy.yaml"):
         assert _rendered(template)[0]["metadata"]["namespace"] == "system-upgrade"
 
 

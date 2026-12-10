@@ -18,7 +18,8 @@ from lib.repo_paths import REPO
 
 LINE_CEILING = 15203
 BUILDER_CEILINGS = {
-    "edge.py": 351,
+    "edge.py": 363,
+    "image_context.py": 46,
     "payload.py": 68,
     "role.py": 157,
     "route_copies.py": 140,
