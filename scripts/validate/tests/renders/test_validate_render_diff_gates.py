@@ -130,8 +130,8 @@ def test_a_shared_template_change_counts_every_importer(
     tmp_path, head_tree, head_snapshot
 ):
     head = edited(tmp_path, head_tree, {SHELL: SHELL_EDIT})
-    # bento-pdf renders through its builder, which imports no template.
-    assert gate.counted(head_snapshot, head) == {"authelia", "texbrain"}
+    # bento-pdf and texbrain render through their builders, which import no template.
+    assert gate.counted(head_snapshot, head) == {"authelia"}
 
 
 NETPOL = "NetworkPolicy/homelab/bento-pdf"
