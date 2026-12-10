@@ -75,3 +75,27 @@ Tdarr, transcoding through the node's AMD VAAPI device (`devic.es/dri`,
   renderer refuses a pre-pull for a workload that names no node.
   The `tdarr-prepull-lands-on-the-media-node` row of `tests/k8s/rendered_properties/test_rendered_properties.py`
   holds the Job's node, and `tests/services/media/test_media_volume_pins_tdarrs_claim.py` the PV's.
+
+## Library, flow and worker settings are UI state; `files/flow-*.json` records them
+
+Tdarr keeps its libraries, flows and worker counts in the database on `tdarr-server` and
+`tdarr-configs`, so nothing in git applies them. The files below record them. After a change in
+the UI, export the flow again and update the file and this section in the same PR.
+
+- **Flows.** `k8s/roles/tdarr/files/flow-0.json` and `k8s/roles/tdarr/files/flow-1.json` are
+  the Tdarr exports. Both run the same five steps: Input File, the community plugin
+  `Tdarr_Plugin_lmg1_Reorder_Streams`, `Tdarr_Plugin_bsh1_Boosh_FFMPEG_QSV_HEVC` (`enable_10bit`
+  and `force_conform` on), `Tdarr_Plugin_a9he_New_file_size_check`, then Replace Original File.
+  They differ only in their ids and node positions.
+- **Libraries.** Movies is library 1, reads `/media/movies` and runs Flow 0. TV is library 2,
+  reads `/media/tv` and runs Flow 1. Both hold the same Source settings:
+  - Process Library, Transcodes and Health Checks are on.
+  - Scan on Start is on and Hourly Scan is off.
+  - File scanner threads is 2, and Hold Files After Scanning is off.
+  - Folder Watch is on with a 30 s scan interval, and Use File System Events is off.
+  - FFprobe, ExifTool and MediaInfo are on, and Closed Captions and Directory Library are off.
+- **Workers.** The one node, `daniel-box`, runs one worker each of Transcode CPU, Transcode
+  GPU, Health Check CPU and Health Check GPU. A node restart can show them at 0 until the
+  operator sets them again.
+- **A flow replaces the original file.** The Replace Original File step rewrites the media in
+  place, and a revert of `tdarr-server` cannot restore it.
