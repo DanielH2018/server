@@ -187,6 +187,10 @@ REFUSED = {
         'value = getattr("{redis_password}", "_".join(["format", "map"]))(dict(ctx))',
         "getattr reads an attribute by a name the check cannot read",
     ),
+    "getattr bound as a value": (
+        'read = getattr\n    value = read("{redis_password}", "for" + "mat_map")(dict(ctx))',
+        "getattr is passed or bound as a value",
+    ),
     "__getattribute__ by a computed name": (
         'value = "{redis_password}".__getattribute__("for" + "mat_map")(dict(ctx))',
         "__getattribute__ reads an attribute by a name the check cannot read",

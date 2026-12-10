@@ -7,7 +7,8 @@ literal. So is a formatter bound or passed as a value, imported under another na
 by a string as `getattr(s, "format")` names one. `locals()`, `globals()`, `vars()`,
 `inspect.getmembers()`, an object's `__dict__` and a frame's `f_locals` and `f_globals` read
 a variable by its name, so each is refused too. So is `getattr` or one of its kin handed a
-name that is no literal string, because the check cannot read which attribute it reads.
+name that is no literal string, or bound or passed as a value, because the check cannot read
+which attribute it reads.
 """
 
 import ast
@@ -77,6 +78,11 @@ def unreadable(tree: ast.Module, parent: Mapping[ast.AST, ast.AST]) -> Iterator[
                 f"line {node.lineno}: {callee(node.func)} reads an attribute by a name "
                 "the check cannot read"
             )
+        if _valued(node, parent.get(node)) in _BY_NAME:
+            yield (
+                f"line {node.lineno}: {callee(node)} is passed or bound as a value, "
+                "where the check cannot read the name it is handed"
+            )
 
 
 def callee(function: ast.expr) -> str | None:
@@ -118,13 +124,19 @@ def _names_a_formatter(node: ast.expr, parent: ast.AST | None) -> bool:
     That covers `s.format` and `format` bound or passed as a value, and a formatter named
     by a string, as `getattr(s, "format")` names one.
     """
-    called = isinstance(parent, ast.Call) and parent.func is node
-    if isinstance(node, ast.Attribute):
-        return node.attr in FORMATTERS and not called
-    if isinstance(node, ast.Name):
-        loaded = isinstance(node.ctx, ast.Load)
-        return node.id in FORMATTERS and loaded and not called
     if isinstance(node, ast.Constant):
         passed = isinstance(parent, ast.Call | ast.keyword)
         return node.value in FORMATTERS and passed
-    return False
+    return _valued(node, parent) in FORMATTERS
+
+
+def _valued(node: ast.expr, parent: ast.AST | None) -> str | None:
+    """The name `node` reads when it is a value, as `f` in `g = f` or `s.f` in `map(s.f, v)`.
+
+    None when `node` is called where it is named, or names nothing.
+    """
+    if isinstance(parent, ast.Call) and parent.func is node:
+        return None
+    if isinstance(node, ast.Name):
+        return node.id if isinstance(node.ctx, ast.Load) else None
+    return node.attr if isinstance(node, ast.Attribute) else None
