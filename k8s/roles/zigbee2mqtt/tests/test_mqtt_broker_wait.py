@@ -38,9 +38,9 @@ while chunk := s.recv(64):
 
 def _wait_command() -> str:
     docs: list[dict] = [
-        as_object(d, "deployment.yaml.j2")
+        as_object(d, "deployment.yaml")
         for d in yaml_fast.safe_load_all(
-            rendered_k8s_text("zigbee2mqtt", "deployment.yaml.j2")
+            rendered_k8s_text("zigbee2mqtt", "deployment.yaml")
         )
         if d
     ]

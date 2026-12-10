@@ -204,7 +204,7 @@ def default_ingressroutes(
                 ],
                 # The public host route's option: routers on one host that name different
                 # options fall back to the default, which requires no client certificate.
-                "tls": _tls(ctx, "cloudflare-origin-pull"),
+                "tls": route_tls(ctx, "cloudflare-origin-pull"),
             },
         }
         for prefix in (entry.get("bridge_bypass_prefixes") or () if public else ())
@@ -276,7 +276,7 @@ def ingressroutes(
                         "services": [service],
                     }
                 ],
-                "tls": _tls(ctx, tls_option),
+                "tls": route_tls(ctx, tls_option),
             },
         }
         for host, limiter, suffix, tls_option in routes
@@ -327,12 +327,12 @@ def monitoring_route(
                     "services": [{"name": name, "port": entry["port"]}],
                 }
             ],
-            "tls": _tls(ctx, "modern"),
+            "tls": route_tls(ctx, "modern"),
         },
     }
 
 
-def _tls(ctx: Context, option: str) -> Manifest:
+def route_tls(ctx: Context, option: str) -> Manifest:
     """A route's `tls` block, which is never omitted: without one the router is non-TLS.
 
     The resolver and the SAN set are explicit, because Traefik otherwise requests a

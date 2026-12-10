@@ -123,6 +123,7 @@ ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
         "tft-assistant",
         "tft-dev",
         "vault-mcp",
+        "vaultwarden",
         "wg-easy",
         "zigbee2mqtt",
     }
