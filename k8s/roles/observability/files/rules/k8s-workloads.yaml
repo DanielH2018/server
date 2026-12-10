@@ -206,23 +206,24 @@ groups:
           description: >-
             {{ $labels.daemonset }} has had {{ $value | printf "%.0f" }} unavailable pods for 5 minutes. The bridge
             paged this on one 300s sample, and the hold keeps that span.
-      # A ReplicaSet's Failed pod is a tombstone beside its replacement: the weekly reboot's
-      # graceful node shutdown leaves one per pod. The failed-pod-reaper role's CronJobs
-      # delete them every 15 minutes, so one that lasts an hour names a namespace they miss or a
-      # reaper that stopped. The pods the reapers keep on purpose are out of scope: Job pods
-      # never match the owner, and an Evicted pod is evidence of node pressure.
+      # A ReplicaSet's Failed or Succeeded pod is a tombstone beside its replacement: the weekly
+      # reboot's graceful node shutdown leaves one per pod, Succeeded when its containers exit 0.
+      # The failed-pod-reaper role's CronJobs delete them every 15 minutes, so one that lasts an
+      # hour names a namespace they miss, a tombstone shape their rule misses, or a reaper that
+      # stopped. The pods the reapers keep on purpose are out of scope: Job pods never match the
+      # owner, and an Evicted pod is evidence of node pressure.
       # pint rule/set promql/series ignore/label-value reason
       - alert: K8sFailedPodNotReaped
         expr: |
           (
             (
-                (kube_pod_status_phase{phase="Failed"} == 1)
+                (kube_pod_status_phase{phase=~"Failed|Succeeded"} == 1)
               * on(namespace, pod) group_left(service)
                 homelab:pod_service:info
             )
             or
             label_replace(
-                (kube_pod_status_phase{phase="Failed"} == 1)
+                (kube_pod_status_phase{phase=~"Failed|Succeeded"} == 1)
               unless on(namespace, pod)
                 homelab:pod_service:info,
               "service", "unmapped", "", ""
@@ -237,12 +238,29 @@ groups:
           severity: warning
         annotations:
           summary: >-
-            {{ $labels.namespace }}/{{ $labels.pod }}: a Failed ReplicaSet pod was not reaped.
+            {{ $labels.namespace }}/{{ $labels.pod }}: a {{ $labels.phase }} ReplicaSet pod was not reaped.
           description: >-
-            {{ $labels.pod }} has been Failed for an hour beside its replacement. The
+            {{ $labels.pod }} has been {{ $labels.phase }} for an hour beside its replacement. The
             failed-pod-reaper and failed-pod-reaper-addons CronJobs delete such pods every 15
             minutes: read their last run, and check that their namespace lists name
             {{ $labels.namespace }}.
+      # The count is per namespace, so a CronJob that replaces its Pending pod every run keeps
+      # one hold running rather than starting a new one per pod. The scheduler runs inside k3s on
+      # daniel-box, which owns the verdict.
+      - alert: K8sPodUnschedulable
+        expr: count by (namespace) (kube_pod_status_unschedulable == 1)
+        for: 15m
+        labels:
+          severity: warning
+          service: daniel-box
+        annotations:
+          summary: >-
+            {{ $labels.namespace }}: the scheduler has placed no node for a pod in 15 minutes.
+          description: >-
+            {{ $value | printf "%.0f" }} pods in {{ $labels.namespace }} are unschedulable. Read
+            their FailedScheduling events. If a node refuses on Insufficient cpu while `kubectl
+            describe node` shows requests under allocatable, it is the phantom reservation of
+            issue 11536.
       # Per-workload rules are silent over an empty vector, so these page the input; 5 is a sanity
       # floor.
       # A dead kube-state-metrics fires all four with service="observability".
