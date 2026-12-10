@@ -13,10 +13,8 @@ import functools
 
 from diagnostics.probe_lib import health, health_kubectl, health_render
 from diagnostics.probe_lib.health_rollout import Workload
-from lib.k8s_roles import SKIP_ROLES, is_manifest_template
-from lib.render_context import render_context
+from lib.k8s_roles import SKIP_ROLES
 from lib.repo_paths import K8S_ROLES
-from validate.render_lib.k8s import check_template
 
 # The role to workload mapping is derived; what is pinned is the two ways it can silently SHRINK.
 
@@ -271,25 +269,10 @@ def _rendered_workloads():
 
 
 def _iter_rendered_workloads():
-    entries = health_render.entries()
     for role_dir in sorted(d for d in K8S_ROLES.iterdir() if d.is_dir()):
-        role = role_dir.name
-        if role in SKIP_ROLES or role not in entries:
-            continue
-        ctx = render_context(
-            role_dir, overrides={"container_item": entries[role]}, strict=True
-        )
-        for tpl in sorted(
-            p for p in (role_dir / "templates").glob("*.j2") if is_manifest_template(p)
-        ):
-            err, docs = check_template(role, tpl, ctx)
-            assert not err, f"{role}/{tpl.name}: {err}"
-            for doc in docs:
-                if (
-                    isinstance(doc, dict)
-                    and doc.get("kind") in health_kubectl.WORKLOAD_KINDS
-                ):
-                    yield role, doc
+        for doc in health_render.rendered_docs(role_dir.name) or []:
+            if doc.get("kind") in health_kubectl.WORKLOAD_KINDS:
+                yield role_dir.name, doc
 
 
 def test_every_rendered_workload_yields_a_usable_pod_selector():

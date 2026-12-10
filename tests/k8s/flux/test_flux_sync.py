@@ -21,7 +21,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import DEFERRED
-from renderer.homelab_render import secret_keys
+from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.cluster import render_tag
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.placeholders import placeholder_vars

@@ -45,7 +45,7 @@ from lib.k8s_conditions import (
 )
 from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import DEFERRED
-from renderer.homelab_render import secret_keys
+from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.bundle import flux_files, kustomization_text
 from renderer.renderer_lib.cluster import flux_job_image, render_tag
 from renderer.renderer_lib.placeholders import placeholder_vars

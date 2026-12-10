@@ -8,9 +8,11 @@ container's env value, fails the API server's schema. On 2026-11-27 a role's `di
 `05094468`, its snapshot Job failed Flux's dry run, and the promotion set `DEPLOY_HOLD`. About
 1.6% of 8-hex digests have such a shape.
 
-`dump` and `dump_all` quote every string go-yaml would not read as a string, and write every
-other scalar as `yaml.safe_dump` does. Every module of `renderer_lib` writes YAML through
-them, which the `renderer-lib-writes-yaml-through-manifest-yaml` census row checks.
+`dump`, `dump_all` and `dump_manifests` quote every string go-yaml would not read as a string,
+and write every other scalar as `yaml.safe_dump` does. Every module of `renderer_lib` writes
+YAML through them, which the `renderer-lib-writes-yaml-through-manifest-yaml` census row
+checks. `dump_manifests` is the writer of a role builder's documents
+(`renderer.builders.role`).
 """
 
 import re
@@ -65,3 +67,25 @@ def dump(document: object, *, width: int | None = None) -> str:
 def dump_all(documents: Iterable[object]) -> str:
     """Several documents as one YAML stream, each one's keys in the order given."""
     return yaml.dump_all(documents, Dumper=_Dumper, sort_keys=False)
+
+
+class _ManifestDumper(_Dumper):
+    pass
+
+
+def _represent_str(dumper: yaml.SafeDumper, data: str) -> yaml.ScalarNode:
+    return dumper.represent_scalar(
+        "tag:yaml.org,2002:str", data, style="|" if "\n" in data else None
+    )
+
+
+_ManifestDumper.add_representer(str, _represent_str)
+
+
+def dump_manifests(documents: Iterable[object]) -> str:
+    """A role builder's documents as one YAML stream, laid out for a reader of the text.
+
+    A multi-line string is a `|` block, so a payload reads as the file it is. No scalar
+    folds, so a guard that reads the render by line finds a long value whole.
+    """
+    return yaml.dump_all(documents, Dumper=_ManifestDumper, sort_keys=False, width=4096)

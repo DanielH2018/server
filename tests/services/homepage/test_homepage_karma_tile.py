@@ -19,7 +19,7 @@ def _karma_default_filters() -> list[str]:
     configmaps: list[dict] = [
         as_object(d, "karma configmap.yaml")
         for d in yaml_fast.safe_load_all(
-            render_role_template("karma", "configmap.yaml.j2")
+            render_role_template("karma", "configmap.yaml")
         )
         if d
     ]

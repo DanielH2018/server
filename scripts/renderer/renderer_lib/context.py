@@ -20,10 +20,20 @@ from lib.container_entry import ContainerEntry
 from lib.estate import REPO_INVENTORY, Inventory
 from lib.render_context import render_context
 from lib.render_guard import StrictChainableUndefined
-from lib.repo_paths import K8S_ROLES
+from lib.repo_paths import K8S_ROLES, SECRETS
 
 
+from renderer.template_filters.secret_stubs import homelab_stub_keys
 from renderer.template_filters.toposort import build_k8s_dep_map, toposort_containers
+
+SECRETS_FILE = SECRETS / "secrets.yml"
+
+
+def secret_keys(secrets: Path = SECRETS_FILE) -> list[str]:
+    """The secret key names a render replaces, read from the ciphertext file's keys alone."""
+    return homelab_stub_keys(
+        as_object(yaml_fast.safe_load(secrets.read_text()), str(secrets))
+    )
 
 
 def load_stubs(path: Path) -> dict:

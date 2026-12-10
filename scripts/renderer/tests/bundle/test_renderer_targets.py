@@ -35,12 +35,15 @@ def test_a_role_with_nothing_to_render_is_left_out(tmp_path):
     ("entry", "rel"),
     [
         ({}, "templates/deployment.yaml.j2"),
+        ({}, "builder.py"),
         ({"port": 80}, "defaults/main.yml"),
         ({"hostname": "demo"}, "defaults/main.yml"),
         ({}, "files/upstream/crds.yml"),
     ],
 )
-def test_a_template_a_shared_default_or_a_vendored_file_renders(tmp_path, entry, rel):
+def test_a_template_a_builder_a_shared_default_or_a_vendored_file_renders(
+    tmp_path, entry, rel
+):
     roles = tmp_path / "roles"
     _file(roles, f"demo/{rel}")
     assert renders({"name": "demo", **entry}, roles)

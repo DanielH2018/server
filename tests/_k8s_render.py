@@ -21,6 +21,7 @@ from _role_census import role_dirs
 from lib.render_context import render_context
 from render_share import shared_value
 from renderer.renderer_lib.bundle import KUSTOMIZATION
+from renderer.builders import role as builder
 from renderer.renderer_lib.cluster import (
     RenderedTag,
     template_context,
@@ -44,7 +45,8 @@ def _render_texts(overrides: dict | None = None, *, only: frozenset[str] | None 
 
     `overrides` go on top of each role's context, for a guard that sets a value the inventory
     does not hold, and `only` keeps the named roles. A shared default or a claim carries its
-    source template's name. A template out of the role's file lists is not here, and a guard
+    source template's name, and a file a builder writes carries its own, such as
+    `deployment.yaml`. A template out of the role's file lists is not here, and a guard
     reads one with `render_role_template`. Raises `RenderError` on a render failure rather
     than skipping it — a template that stopped rendering would otherwise quietly drop out of
     every guard built on this.
@@ -209,12 +211,22 @@ def render_role_template(
 
     `templates` replaces the role's own `templates/` directory, so a guard can render a
     template it wrote to a scratch directory with a real role's context.
+
+    A `template` that does not end in `.j2` names a manifest file of a role with a builder,
+    such as karma's `configmap.yaml`. It renders through the builder, unlabelled as a
+    template is.
     """
     ctx = (
         _inventory_context(role)
         if not overrides
         else _template_context(role, overrides)
     )
+    if not template.endswith(".j2"):
+        files = builder.render(K8S_ROLES / role, ctx, None)
+        assert template in files, (
+            f"{role}'s builder writes {sorted(files)}, and no {template}"
+        )
+        return files[template]
     env = renderer_env(templates or K8S_ROLES / role / "templates", ctx)
     try:
         return render_file(env, template, ctx)

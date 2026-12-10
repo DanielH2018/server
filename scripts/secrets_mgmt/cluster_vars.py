@@ -117,7 +117,7 @@ def fleet_expected() -> Expected:
     Raises:
         RenderError: A template fails to render.
     """
-    from renderer.homelab_render import secret_keys
+    from renderer.renderer_lib.context import secret_keys
     from renderer.renderer_lib.cluster import select_tags
     from renderer.renderer_lib.placeholders import Sentinels, render_placeholders
     from renderer.renderer_lib.sops_entries import SOPS_MANIFEST_KEYS

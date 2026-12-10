@@ -8,6 +8,8 @@ The file rules:
 
 - The file list comes from `resolved_manifest_files`, or from the role's own
   `manifests_files` where it sets one.
+- A role with a `builder.py` takes those files from its builder instead
+  (`renderer.builders.role`). The rules below this one apply to it unchanged.
 - A basename the role ships no template for renders from the shared default in
   `k8s/templates/`, `service.yaml` and `ingressroute.yaml`.
 - Each `k8s_claims` entry renders `claim-default.yaml.j2` to `claim-<name>.yaml`.
@@ -58,7 +60,7 @@ from lib.k8s_roles import (
     role_defaults,
 )
 from lib.render_guard import SHARED_TPL, k8s_services
-from lib.repo_paths import JOB_FILES, K8S_ROLES, K8S_SERVICES
+from lib.repo_paths import JOB_FILES, K8S_ROLES, K8S_SERVICES, has_builder
 from lib.tag_kinds import DEFERRED, PRECHECK, TAG_KINDS, VERIFY, TagKind
 from renderer.renderer_lib.bundle import (
     KUSTOMIZATION,
@@ -66,6 +68,7 @@ from renderer.renderer_lib.bundle import (
     kustomization_text,
     reserved_tags,
 )
+from renderer.builders import role as builder
 from renderer.renderer_lib.context import template_context
 from renderer.renderer_lib.environment import (
     RenderError,
@@ -120,6 +123,7 @@ class RenderedTag:
             published tag whose role sets `flux_prepull_timeout`.
         sources: Each rendered file of `files` and `-deferred` mapped to the basename of the
             template it renders from, such as `service-default.yaml.j2` for `service.yaml`.
+            A file a builder writes maps to its own name.
     """
 
     tag: str
@@ -134,6 +138,19 @@ class RenderedTag:
             for kind in TAG_KINDS
             if self.kinds.get(kind)
         }
+
+    def manifest_texts(self) -> list[str]:
+        """Each manifest of the tag's own directory and its deferred one, as its text.
+
+        For a reader that asks what a role declares. A `kustomization.yaml` is no object of
+        the role and is left out.
+        """
+        return [
+            text
+            for files in (self.files, self.kinds.get(DEFERRED, {}))
+            for name, text in files.items()
+            if name != KUSTOMIZATION
+        ]
 
     def with_kind(self, kind: TagKind, files: dict[str, str]) -> "RenderedTag":
         """This tag with `kind`'s directory holding `files`."""
@@ -330,8 +347,8 @@ def render_tag(
         inventory: Where the inventory files live; a test passes a fixture's.
 
     Raises:
-        RenderError: A template fails to render, a strict undefined among the causes, or a
-            listed basename has no template.
+        RenderError: A template fails to render, a strict undefined among the causes, a
+            listed basename has no template, or `builder.tag_files` refuses the role.
     """
     role_dir = roles / tag
     ctx, include = role_context(tag, stubs, built, roles, inventory)
@@ -361,9 +378,14 @@ def render_tag(
     rendered = {}
     sources = {}
     templates = role_dir / "templates"
-    for name, src in _sources(tag, files, False, templates).items():
-        rendered[name] = render(src, name, prune, item=name)
-        sources[name] = src.name
+    if has_builder(role_dir):
+        listed = "manifests_files" in include
+        rendered = builder.tag_files(tag, role_dir, ctx, files, listed, prune)
+        sources = {name: name for name in rendered}
+    else:
+        for name, src in _sources(tag, files, False, templates).items():
+            rendered[name] = render(src, name, prune, item=name)
+            sources[name] = src.name
     for claim in ctx.get("k8s_claims") or []:
         name = f"claim-{claim['name']}.yaml"
         rendered[name] = render(CLAIM_TEMPLATE, name, prune, manifests_claim=claim)
