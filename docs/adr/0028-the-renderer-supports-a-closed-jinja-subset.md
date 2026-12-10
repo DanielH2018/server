@@ -45,7 +45,6 @@ outlive H7.
 | `entry_names` | `scripts/renderer/template_filters/` | See the spec case. |
 | `entry_port` | `scripts/renderer/template_filters/` | See the spec case. |
 | `first` | Jinja | See the spec case. |
-| `flux_components` | `scripts/renderer/template_filters/` | See the spec case. |
 | `format` | Jinja | See the spec case. |
 | `from_yaml` | `jinja_filters.py` | See the spec case. |
 | `from_yaml_all` | `jinja_filters.py` | Every document as a list; an empty document reads as `null`. |

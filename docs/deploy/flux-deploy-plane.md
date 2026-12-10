@@ -450,8 +450,8 @@ To check the controllers after a deploy, run `kubectl -n flux-system get deploy`
 
 ## What Flux follows
 
-The Kustomization `flux-deferred` applies these objects in `flux-system` from the flux role's
-`templates/sync.yaml.j2`, after `flux` reads Ready, so the Flux CRDs exist:
+The Kustomization `flux-deferred` applies these objects in `flux-system` from the `sync.yaml`
+that the flux role's builder writes (`k8s/roles/flux/builder.py:sync`), after `flux` reads Ready, so the Flux CRDs exist:
 
 - **The `OCIRepository` `homelab`** polls `oci://ghcr.io/danielh2018/homelab-manifests:prod`
   every minute, with no pull secret, so the package stays public. It verifies the cosign
@@ -877,7 +877,7 @@ three checks hold it there (D5.1d):
   `kustomize-controller` applies with forced ownership, so a rendered `false` would take the
   field back from an operator's hand suspend. `suspension.suspend_false` fails the render on any
   Flux object in the bundle that sets it, a role template's included. The flux role's
-  `sync.yaml.j2` follows the same rule.
+  `sync.yaml` follows the same rule.
 - **No edge to it.** Every `dependsOn` edge to a suspended Kustomization is dropped, and the
   annotation `homelab/suspended-deps` lists it (*Ordering: `dependsOn`*). Otherwise each
   dependent would wait on the suspended tag's revision until the resume.

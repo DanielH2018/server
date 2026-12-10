@@ -30,8 +30,8 @@ headlamp_k8s_crd_api_groups:
   - helm.cattle.io
   - k3s.cattle.io
 
-# Extra Headlamp plugins, installed by the `fetch-plugins` init container in
-# deployment.yaml.j2. The upstream image already BUNDLES the Prometheus plugin
+# Extra Headlamp plugins, installed by the `fetch-plugins` init container the builder
+# writes. The upstream image already BUNDLES the Prometheus plugin
 # (container/build-manifest.json in headlamp-k8s/headlamp names prometheus-0.9.1 for v0.45.0),
 # so it is not listed: a second copy would show `static-plugins/prometheus (shipped)` beside
 # `plugins/prometheus` in GET /plugins on the running pod.

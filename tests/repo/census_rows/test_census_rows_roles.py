@@ -145,7 +145,7 @@ ROWS = (
         must_find=frozenset(
             {
                 "k8s/roles/longhorn-reconcile/builder.py",
-                "k8s/roles/failed-pod-reaper/templates/cronjob.yaml.j2",
+                "k8s/roles/failed-pod-reaper/builder.py",
             }
         ),
     ),
@@ -187,7 +187,7 @@ ROWS = (
             ),
             Subject("b.yml", "example_config_files:\n  - settings.yaml\n"),
         ),
-        min_matches=357,
+        min_matches=350,
         # The `*_files` lists the bare-entry alternative exists for.
         must_find=frozenset({"k8s/roles/home-assistant/defaults/main.yml"}),
     ),
@@ -300,7 +300,7 @@ ROWS = (
                 "deployment.yaml.j2", "          resources:\n            limits:\n"
             ),
         ),
-        min_matches=8,
+        min_matches=7,
         must_find=frozenset(
             {
                 "k8s/roles/configarr/templates/cronjob.yaml.j2",
@@ -351,10 +351,10 @@ ROWS = (
                 "cronjob.yaml.j2", "              resources:\n                limits:\n"
             ),
         ),
-        min_matches=59,
+        min_matches=55,
         must_find=frozenset(
             {
-                "k8s/roles/docs/templates/deployment.yaml.j2",
+                "k8s/roles/bazarr/templates/deployment.yaml.j2",
             }
         ),
     ),

@@ -10,6 +10,7 @@ import random
 import re
 
 import pytest
+from _k8s_render import render_role_template
 from _promote_fakes import bundle_files
 from renderer.renderer_lib.bundle import bundle_files as render_bundle
 from test_verify_promotion import CHANGED, PROD, T, Clock, digests, ks, ok, reads
@@ -24,7 +25,6 @@ from lib.git import git_stdout
 from lib.repo_paths import REPO
 from renderer import homelab_render
 
-SYNC = REPO / "k8s/roles/flux/templates/sync.yaml.j2"
 
 TEN_M = 10 * 60
 # The OCIRepository interval and the 2m `retryInterval` the renderer writes.
@@ -222,14 +222,12 @@ def test_an_unreadable_duration_is_an_error():
 
 
 def _sync_docs() -> list[dict]:
-    """The flux role's sync template with its Jinja removed, parsed."""
-    text = re.sub(r"\{#.*?#\}", "", SYNC.read_text(), flags=re.S)
-    text = re.sub(r"^\s*\{%.*%\}\s*$", "", text, flags=re.M)
-    text = re.sub(r"\{\{.*?\}\}", "x", text)
+    """The flux role's sync objects, as its builder renders them."""
+    text = render_role_template("flux", "sync.yaml")
     return [d for d in yaml_fast.safe_load_all(text) if isinstance(d, dict)]
 
 
-def test_the_floor_matches_the_flux_roles_sync_template():
+def test_the_floor_matches_the_flux_roles_sync_objects():
     docs = {(d["kind"], d["metadata"]["name"]): d["spec"] for d in _sync_docs()}
     root = docs[("Kustomization", "homelab")]
     assert (

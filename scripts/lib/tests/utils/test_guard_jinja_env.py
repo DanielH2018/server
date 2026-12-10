@@ -217,7 +217,7 @@ def test_a_guard_refusal_names_its_filter_as_a_deploy_does(name: str, args: tupl
 def test_every_repo_filter_runs_the_one_wrapper():
     """Each entry is `as_filter` around the function its key names, so every refusal is prefixed."""
     wrapped = aje.repo_filters()
-    assert {"authelia_service_rules", "flux_components", "homelab_role_label"} <= set(
+    assert {"authelia_service_rules", "netpol_callers", "homelab_role_label"} <= set(
         wrapped
     )
     for name, fn in wrapped.items():

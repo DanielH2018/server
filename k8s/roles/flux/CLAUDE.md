@@ -31,7 +31,7 @@ which is the operator's view.
 ## The renderer refuses `flux_sync_suspend: true`, so the operator suspends by hand
 
 The renderer refuses `flux_sync_suspend: true` (`scripts/renderer/renderer_lib/suspension.py`),
-and `sync.yaml.j2` renders no `spec.suspend`. Flux applies these objects itself, so a suspend
+and the builder's `sync.yaml` holds no `spec.suspend`. Flux applies these objects itself, so a suspend
 from the render would stop the OCIRepository that has to fetch the commit clearing it. An
 explicit `false` would take the field back from a hand suspend at the next reconcile of
 `flux-deferred`. To stop everything, the operator suspends the OCIRepository `homelab` by hand,
@@ -91,8 +91,8 @@ so a regeneration diffs as the pipeline plus upstream's change.
 DECIDED: the vendored Deployments meet each fleet guard by a render-time patch, never by an
 exemption row, with one exception. These
 controllers apply every service, and an exemption would be a lasting hole for that workload.
-`templates/components.yaml.j2` passes the file through the `flux_components` filter
-(`scripts/renderer/template_filters/flux_components.py`), which:
+The role's builder passes the file through `flux_components`
+(`scripts/renderer/template_filters/flux_components.py:flux_components`), which:
 
 - merges `flux_pod_patch` into each Deployment: `revisionHistoryLimit`, `enableServiceLinks:
   false`, and a pod-level `runAsUser`/`runAsGroup` of 65534, the uid each image declares;
@@ -103,7 +103,7 @@ controllers apply every service, and an exemption would be a lasting hole for th
   entry's `tier: platform` gives `homelab-critical`, below the system classes like every
   homelab tier;
 - renames `data`, `tmp` and `temp` to `<deployment>-<suffix>` (`flux_volume_suffixes`), in
-  `volumes` and every `volumeMounts`. A merge patch cannot rename a list item. The filter
+  `volumes` and every `volumeMounts`. A merge patch cannot rename a list item. The function
   refuses a volume the map does not name, so a regeneration that adds one fails the render;
 - sets each flag `flux_controller_args` names on its controller, replacing upstream's value
   for that flag. kustomize-controller's `--concurrent` is `k8s_rollout_batch_width` plus one,
@@ -132,7 +132,7 @@ an entry.
 
 Upstream's `allow-egress` stays: it selects every pod in `flux-system` and admits ingress only
 from pods there, so it is the namespace's default-deny, and its same-namespace rule carries
-artifact fetches and controller events. `k8s/roles/flux/templates/networkpolicy.yaml.j2` adds
+artifact fetches and controller events. `k8s/roles/flux/builder.py:prometheus_fence` adds
 `flux-allow-prometheus`, which admits only the `app: prometheus` pods in `observability` to
 the metrics port 8080
 (`tests/k8s/workloads/test_flux_role.py::test_all_namespace_peers_is_clean_on_the_rendered_fence`).
@@ -149,8 +149,8 @@ and the soak hold the rollout.
 `flux_controllers` entry carries `restart_on: []`, because nothing in this role restarts a
 controller and no controller reads a Secret or ConfigMap through its pod spec; `defaults/main.yml`
 has the full reason. The release record would otherwise owe all three a restart after a
-NetworkPolicy edit, or after a rotation of either Secret that `templates/secret.yaml.j2` renders or
-of the SOPS manifest `templates/github-status-secret.yaml.j2`.
+NetworkPolicy edit, or after a rotation of either Secret in the builder's `secret.yaml` or
+of the SOPS manifest `github-status-secret.yaml`.
 
 **kustomize-controller's request covers its full-load peak of about 166 MiB.** A request of 64Mi falls short
 of that peak by 2.3 times, so `flux_controller_resources` (`k8s/roles/flux/defaults/main.yml:flux_controller_resources`)
@@ -162,7 +162,7 @@ The idle-floor and following-`prod` measurements are in `docs/deploy/flux-deploy
 
 ## What Flux follows
 
-`templates/sync.yaml.j2` renders the OCIRepository `homelab` on `prod`, the OCIRepository
+`k8s/roles/flux/builder.py:sync` writes the OCIRepository `homelab` on `prod`, the OCIRepository
 `last-good`, the root Kustomization `homelab`, and the Providers and Alerts that post commit
 statuses and Discord errors. `docs/deploy/flux-deploy-plane.md` describes each object.
 
@@ -225,7 +225,7 @@ The first drill's record, a false green and its re-dispatch, is in `docs/deploy/
   substituted PEM and types an all-digit ID as a number, so all three keys are
   `scripts/renderer/renderer_lib/sops_entries.py:SOPS_MANIFEST_KEYS` keys.
   `k8s/roles/flux/defaults/main.yml:render_sops_manifests` ships
-  `templates/github-status-secret.yaml.j2` as its SOPS-encrypted copy, and the `flux`
+  the builder's `github-status-secret.yaml` as its SOPS-encrypted copy, and the `flux`
   Kustomization renders `decryption` with `sops-age`. The Secret `flux-github-status` holds the
   keys `githubAppID`, `githubAppInstallationID` and `githubAppPrivateKey`, and the
   `github-status` Provider sets `address` to the repository URL and reads that Secret
@@ -246,6 +246,5 @@ nothing else. The default is `false`, and `tests/k8s/flux/test_flux_sync.py` pin
 production render. Normal operation reads the Secret nowhere, because the production source
 verifies keyless against the `promote` identity. The runbook is in `docs/recovery/break-glass.md`
 (*GitHub, GHCR or Sigstore is unreachable*), and operator-only to run. `flux-deletion-drill`
-renders this role's templates with the lever on and a throwaway key, so a change to
-`templates/sync.yaml.j2`, `templates/secret.yaml.j2` or
-`templates/github-status-secret.yaml.j2` runs the drill on its PR.
+renders this role with the lever on and a throwaway key, so a change to
+`k8s/roles/flux/builder.py` runs the drill on its PR.

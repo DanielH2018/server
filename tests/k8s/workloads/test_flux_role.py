@@ -1,8 +1,7 @@
 """The flux role's vendored install: its header, its digests, its fence and its rollouts.
 
 `k8s/roles/flux/files/gotk-components.yaml` is generated, never edited, and
-`templates/components.yaml.j2` fits it to the fleet guards through the `flux_components`
-filter. Each property here is one the fleet guards cannot see:
+the role's builder fits it to the fleet guards through `flux_components`. Each property here is one the fleet guards cannot see:
 
 - the header names the `flux_version` the file was generated at, so a Renovate bump of the
   version alone fails here rather than deploying the old release under a new name;
@@ -29,7 +28,8 @@ import re
 from deploy_tools import chained_timeout
 import pytest
 from lib.estate import shared_vars
-from lib.guard_jinja_env import FilterError, repo_filters
+from renderer.renderer_lib.manifest_yaml import dump_manifests
+from renderer.template_filters.flux_components import flux_components
 
 from _helpers import load_defaults, K8S_ROLES
 from lib import yaml_fast
@@ -221,19 +221,23 @@ spec:
     ids=["unnamed-volume", "no-deployment"],
 )
 def test_flux_components_refuses_an_install_it_cannot_fit(text):
-    with pytest.raises(FilterError) as caught:
-        repo_filters()["flux_components"](text, {}, "homelab-critical", {})
-    assert str(caught.value).startswith("flux_components: "), str(caught.value)
+    with pytest.raises(ValueError, match=r"mounts volume|holds no Deployment"):
+        flux_components(text, {}, "homelab-critical", {})
+
+
+def test_a_plain_scalar_only_go_yaml_reads_as_a_number_is_refused():
+    """PyYAML reads `0o17` as a string and go-yaml as 15, so a dump would quote it."""
+    install = _DEPLOYMENT.replace("image: x", "image: x\n        mode: 0o17")
+    with pytest.raises(ValueError, match="plain scalar '0o17'"):
+        flux_components(install, {}, "homelab-critical", {"cache": "cache"})
 
 
 def test_the_volume_name_guard_reads_the_renamed_volumes():
     """The volume-name guard scans rendered `- name:` lines under `volumes:`. A sequence
     written at its key's own column reads to it as the end of the block, so it collected no
     name from this filter's first output and passed while checking nothing."""
-    out = repo_filters()["flux_components"](
-        _DEPLOYMENT, {}, "homelab-critical", {"cache": "cache"}
-    )
-    assert volume_names(out) == {
+    out = flux_components(_DEPLOYMENT, {}, "homelab-critical", {"cache": "cache"})
+    assert volume_names(dump_manifests(out)) == {
         "volumes": {"source-controller-cache"},
         "volumeMounts": {"source-controller-cache"},
     }, out
@@ -264,18 +268,15 @@ def test_a_controller_flag_replaces_upstreams_value_for_it():
     install = _DEPLOYMENT.replace(
         "image: x", "image: x\n        args: [--concurrent=4, --a]"
     )
-    out = repo_filters()["flux_components"](
+    docs = flux_components(
         install, {}, "c", {"cache": "cache"}, {"source-controller": ["--concurrent=5"]}
-    )
-    docs: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all(out)), "flux install"
     )
     assert _manager_args(docs, "source-controller") == ["--a", "--concurrent=5"]
 
 
 def test_a_flag_for_a_deployment_the_install_lacks_is_refused():
-    with pytest.raises(FilterError, match="kustomize-controller"):
-        repo_filters()["flux_components"](
+    with pytest.raises(ValueError, match="kustomize-controller"):
+        flux_components(
             _DEPLOYMENT,
             {},
             "c",
@@ -307,16 +308,13 @@ def test_a_controller_resources_patch_replaces_only_the_keys_it_names():
         "image: x",
         "image: x\n        resources: {limits: {memory: 1Gi}, requests: {memory: 64Mi, cpu: 50m}}",
     )
-    out = repo_filters()["flux_components"](
+    docs = flux_components(
         install,
         {},
         "c",
         {"cache": "cache"},
         {},
         {"source-controller": {"requests": {"memory": "192Mi"}}},
-    )
-    docs: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all(out)), "flux install"
     )
     assert _manager_resources(docs, "source-controller") == {
         "limits": {"memory": "1Gi"},
@@ -325,8 +323,8 @@ def test_a_controller_resources_patch_replaces_only_the_keys_it_names():
 
 
 def test_resources_for_a_deployment_the_install_lacks_are_refused():
-    with pytest.raises(FilterError, match="kustomize-controller"):
-        repo_filters()["flux_components"](
+    with pytest.raises(ValueError, match="kustomize-controller"):
+        flux_components(
             _DEPLOYMENT,
             {},
             "c",
@@ -371,10 +369,7 @@ def test_a_tuf_root_under_a_disk_volume_is_mounted_from_memory():
     install = _DEPLOYMENT.replace(
         "image: x", "image: x\n        env: [{name: TUF_ROOT, value: /cache/.sigstore}]"
     )
-    out = repo_filters()["flux_components"](install, {}, "c", {"cache": "cache"})
-    docs: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all(out)), "flux install"
-    )
+    docs = flux_components(install, {}, "c", {"cache": "cache"})
     pod = _pod(docs, "source-controller")
     assert volume_backing(pod, "/cache/.sigstore") == {
         "name": "source-controller-tuf",
@@ -414,13 +409,13 @@ def _rendered_secret_names() -> set[str]:
         d["metadata"]["name"]
         for role, tpl, d in rendered_docs()
         if role == "flux"
-        and tpl in {"secret.yaml.j2", "github-status-secret.yaml.j2"}
+        and tpl in {"secret.yaml", "github-status-secret.yaml"}
         and d["kind"] == "Secret"
     }
 
 
 def test_no_controller_reads_the_notification_secrets_through_its_pod_spec():
-    """`secret.yaml.j2` moves the secret render on every rotation, and no controller rolls for
+    """`secret.yaml` moves the secret render on every rotation, and no controller rolls for
     it. That holds only while no controller pod reads these Secrets, because
     notification-controller reads them through the API on each event."""
     secrets = _rendered_secret_names()
