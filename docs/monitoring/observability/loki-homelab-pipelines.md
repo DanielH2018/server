@@ -76,6 +76,9 @@ that outlasts the mute during the weekly reboot. It catches a remount that clear
 hosting Prometheus boots, before any scrape. A remount that persists is
 `KubeletCSIMountReadOnly`'s, since this rule stores nothing when the `loki-homelab` claim is
 the read-only one. A `uv run` cron logs under the tag `uv`, so the line names the script.
+`{program="claude"}` holds Remote Control's session events but not its once-a-second status
+redraw. The `rsyslog-filter` component drops the redraw before it reaches `/var/log/syslog`,
+so Alloy never reads it (`docs/hosts/host-baseline-record.md`).
 
 ## k3s's own log
 

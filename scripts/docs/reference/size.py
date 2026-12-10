@@ -31,18 +31,11 @@ from pathlib import Path as _Path
 from lib.cli_help import ArgumentParser
 from lib.docs_provenance import finish_generator, generated_banner
 from lib.git import git, git_stdout
-from lib.repo_paths import REPO
+from lib.repo_paths import CRON_STAGED, REPO
 
 SOURCE = "scripts/docs/reference/size.py"
 OFFSETS = (0, 30, 90)
 ROOT_TREE = "(root files)"
-# The paths docs-refresh.sh.j2 stages; measuring them would make each cron commit move the page.
-CRON_STAGED = (
-    "docs/reference/",
-    "docs/assets/generated/",
-    "scripts/dev/pytest_shard_runner_weights.json",
-    "scripts/dev/affected_tests.json",
-)
 
 _TEST_FILE = re.compile(r"(.*/)?test_[^/]*\.py")
 _CLAUDE_MD = re.compile(r"(.*/)?CLAUDE\.md")
@@ -127,7 +120,7 @@ def snapshot(repo: _Path, days: int, now: datetime) -> Snapshot | None:
     lines = {}
     for row in out.splitlines():
         added, _deleted, path = row.split("\t", 2)
-        if not path.startswith(CRON_STAGED):
+        if not path.startswith(CRON_STAGED):  # else each cron commit moves the page
             lines[path] = int(added) if added.isdigit() else 0
     return Snapshot(days=days, lines=lines)
 

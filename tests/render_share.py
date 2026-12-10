@@ -43,6 +43,19 @@ would let a test pass while checking nothing.
 `_k8s_render.rendered_docs()` stores its render here too, under `_k8s_render.SHARE_KEY`, so
 one worker renders the k8s tree and the rest unpickle it in about 0.01s.
 
+## A reader that changes the k8s render
+
+`rendered_docs()` hands every reader in a worker the same docs, so a test that edits one in
+place changes it for every later test in that worker. After the last test of each module,
+`pytest_runtest_teardown` asks `_k8s_render.mutated()`, which compares the render with a copy
+no reader was handed. A difference fails that test, naming its module, and drops the render so
+the next module reads an unchanged copy.
+
+DECIDED: the check runs once per module, not once per test. The comparison takes about 3 ms,
+and after the prebuild every worker holds the render, so a per-test check would add about 60
+CPU-seconds over the suite's 20,000 tests to name one test instead of its module. A module
+runs whole on one worker, under `--dist loadscope` and under pytest-randomly's shuffle.
+
 ## Who builds the renders
 
 `pytest_collection_finish` builds the k8s render when a collected module imported
@@ -293,6 +306,25 @@ def pytest_collection_finish(session: pytest.Session) -> None:
     build_each(prebuilds({item.path for item in session.items}))
     if (k8s_render := sys.modules.get("_k8s_render")) is not None:
         k8s_render.prebuild()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(
+    item: pytest.Item, nextitem: pytest.Item | None
+) -> Generator[None]:
+    """Fail a module's last test when a test in the module changed the shared k8s render."""
+    yield
+    if nextitem is not None and nextitem.path == item.path:
+        return
+    k8s_render = sys.modules.get("_k8s_render")
+    if k8s_render is not None and k8s_render.mutated():
+        pytest.fail(
+            f"SHARED RENDER: a test in {item.path.name} changed a doc or a tag that "
+            "`_k8s_render.rendered_docs()` or `rendered_tags()` returned, in place. Every "
+            "later test in this worker would have read the change. Copy the doc with "
+            "`copy.deepcopy` before editing it.",
+            pytrace=False,
+        )
 
 
 @pytest.hookimpl(tryfirst=True)

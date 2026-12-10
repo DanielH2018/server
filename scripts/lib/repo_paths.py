@@ -64,6 +64,13 @@ HOST_LIB_FILES = REPO / "hosts" / "lib"
 # The GitHub spend ledger, `gh_quota.py`, which `lib.gh` records each call into.
 GH_QUOTA_FILES = REPO / "hosts" / "components" / "gh-quota" / "files"
 SHARED_TPL = K8S / "templates"  # shared macros
+# The paths the docs-refresh cron stages (`docs-refresh.sh.j2`): generated, never hand-written.
+CRON_STAGED = (
+    "docs/reference/",
+    "docs/assets/generated/",
+    "scripts/dev/pytest_shard_runner_weights.json",
+    "scripts/dev/affected_tests.json",
+)
 
 # The SOPS files, their creation rules and the plaintext rotation register.
 SECRETS = REPO / "secrets"

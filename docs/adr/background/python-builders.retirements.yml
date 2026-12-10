@@ -1,0 +1,18 @@
+# The names the Python builders migration (ADR-0046) retires. `scripts/lib/facts/retirements.py`
+# counts the references left to each, and `scripts/dev/repo_guards.py` prints the counts.
+# The PR of the last slice, `landed_by`, sets `landed: true`. From then on
+# `scripts/lib/tests/facts/test_facts_retirements.py` fails while any reference remains in the
+# paths `census` searches.
+#
+# A slice that decides to keep a listed name drops it here in the same PR, with the reason in
+# its issue. A slice that retires a further name adds it here.
+milestone: Python builders for the cluster render
+landed: false
+landed_by: 11188
+retires:
+  # The shared manifest defaults, deleted with the template branch of `render_tag`.
+  - role-labelled
+  - service-default
+  - ingressroute-default
+  - claim-default
+  - secret-default

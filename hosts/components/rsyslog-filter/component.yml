@@ -18,6 +18,12 @@
 # martian from any other address still lands.
 # hosts/tests/host_config/test_rsyslog_drops_pod_martians.py holds the pattern to k3s_pod_cidr.
 #
+# A third rule drops the six-line status block that `claude rc` (Remote Control, program `claude`)
+# redraws once a second at notice, which was 93% of daniel-box's syslog while a session was
+# connected. The redraw and the event lines share stdout, and `claude rc` has no quiet flag, so
+# the unit cannot route the redraw away; the journal keeps it. The event lines still land.
+# hosts/tests/host_config/test_rsyslog_drops_remote_control_redraw.py holds both halves.
+#
 # Reconcile runs `rsyslogd -N1` before the try-restart, so a fragment that does not parse holds the
 # host and never reaches the running daemon.
 depends:
