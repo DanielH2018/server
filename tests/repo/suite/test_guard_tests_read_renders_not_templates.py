@@ -159,9 +159,8 @@ TEMPLATE_SOURCE_READERS = {
         "forbidden by name, so the source is the subject"
     ),
     "k8s/workloads/test_root_needs_dac_capability.py": (
-        "the fallback for the templates no render reaches: `k8s/image-builder`'s context "
-        "ConfigMap, rendered from variables each caller's build entry supplies, and two "
-        "macro-only templates. The census itself spans "
+        "the fallback for the one template no render reaches, pihole's macro-only "
+        "Deployment template. The census itself spans "
         "all three planes off five renders, and "
         "`test_the_render_reaches_every_role_template` holds that nothing else falls back"
     ),

@@ -52,7 +52,7 @@ def _rendered_by_role() -> dict[str, dict[str, str]]:
     return by_role
 
 
-# The five kinds of `*.j2` `_k8s_render._render_texts` does not render, each with why. A
+# The four kinds of `*.j2` `_k8s_render._render_texts` does not render, each with why. A
 # template of any other shape that falls back is the drift this file's fallback test catches:
 # it means a manifest template dropped out of the render and the census silently went back to
 # scanning `{{ ... }}`.
@@ -61,10 +61,6 @@ def _rendered_by_role() -> dict[str, dict[str, str]]:
 # set itself churns with every new `templates/config/*.j2`, which carries no annotation and
 # tells a reader nothing; the category and its named member are what has to stay true.
 SOURCE_FALLBACK_REASONS = {
-    "unrendered-role": (
-        "the role has no `containers_list` entry or is caller-rendered, so no render reaches "
-        "any of its templates"
-    ),
     "build": "a `Dockerfile*` feeds an image build; `rendered_build_texts` renders those",
     "nested": (
         "a template below `templates/`, which `_render_texts` globs exactly one level deep"
@@ -80,7 +76,6 @@ SOURCE_FALLBACK_REASONS = {
 }
 
 SOURCE_FALLBACK_MEMBERS = {
-    "image-builder/templates/context-configmap.yaml.j2": "unrendered-role",
     "code-server/templates/Dockerfile.j2": "build",
     "homepage/templates/config/services.yaml.j2": "nested",
     "longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2": "shell",
@@ -104,10 +99,7 @@ _UNLISTED = frozenset(
 
 def _fallback_category(role: Path, path: Path) -> str | None:
     """Why `path` is read as source, or None when the render should have covered it."""
-    rendered = _rendered_by_role().get(role.name, {})
-    if not rendered:
-        return "unrendered-role"
-    if path.name in rendered:
+    if path.name in _rendered_by_role().get(role.name, {}):
         return None
     if path.name.startswith("Dockerfile"):
         return "build"
@@ -204,7 +196,7 @@ def test_root_claude_md_checksum_names_exist_somewhere():
 
 
 def test_every_source_fallback_is_a_template_no_render_covers():
-    """The source half of the census reads only the five kinds of template `_render_texts` skips.
+    """The source half of the census reads only the four kinds of template `_render_texts` skips.
 
     A manifest template of any other shape reading as a fallback means it dropped out of the
     render, and the census went back to scanning its Jinja — where `checksum/{{ name }}`

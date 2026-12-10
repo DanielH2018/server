@@ -32,7 +32,8 @@ _PRIVILEGED = {
 
 # Roles this guard's corpus does not contain.
 _UNCOVERED_ROLES = {
-    # Only a build-context ConfigMap (context-configmap.yaml.j2); starts no container.
+    # Holds the defaults of the image builds, whose contexts test_renderer_images.py reads;
+    # starts no container.
     "image-builder",
     # No manifest templates — each resolves a fact or drives kubectl/the Longhorn API directly.
     "volume-snapshot",

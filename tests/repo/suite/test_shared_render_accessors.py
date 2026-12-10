@@ -6,10 +6,6 @@ and every role's `*.sh.j2`. A guard built on any of them reads a set it does not
 accessor that quietly came back short would turn each of those guards into a pass over nothing
 
 
-`_k8s_render.render_role_template` is covered here too, for the same reason rather than because
-it skips anything: a guard reaches for a template's BYTES when the accessor cannot render it,
-and an included helper role with no `containers_list` entry was one such case.
-
 Run: uv run pytest tests/repo/suite/test_shared_render_accessors.py
 """
 
@@ -20,7 +16,6 @@ from _k8s_render import (
     BUILD_ROLES,
     rendered_build_text,
     rendered_build_texts,
-    render_role_template as render_k8s_template,
 )
 from _shell_render import (
     render_shell_script,
@@ -28,39 +23,8 @@ from _shell_render import (
     rendered_shell_text,
     rendered_shell_texts,
 )
-from lib import yaml_fast
-from lib.json_types import as_object
 from validate.render_lib.shell import discover_templates
 from _setup_render import CLAUDE_CODE
-
-
-def test_an_included_role_with_no_census_entry_renders(tmp_path) -> None:
-    """`k8s/image-builder` is included by caller roles and is in no `containers_list`.
-
-    A bare `next()` lookup would raise `StopIteration` for such a role before the render
-    starts, and a guard would have to read the template's bytes instead. The caller's own
-    `vars:` arrive as overrides, so the context renders under the name its caller hands over.
-    """
-    dockerfile = tmp_path / "Dockerfile.j2"
-    dockerfile.write_text("FROM alpine:3.24\n")
-    configmap: dict = as_object(
-        yaml_fast.safe_load(
-            render_k8s_template(
-                "image-builder",
-                "context-configmap.yaml.j2",
-                {
-                    "image_builder_name": "freshrss",
-                    "image_builder_dockerfile": str(dockerfile),
-                },
-            )
-        ),
-        "context-configmap.yaml.j2",
-    )
-    assert configmap["kind"] == "ConfigMap"
-    assert configmap["metadata"]["name"] == "build-context-freshrss"
-    # The role's own empty context defaults still reach the render; only the census entry is
-    # absent.
-    assert set(configmap["data"]) == {"Dockerfile"}
 
 
 def test_every_build_role_dockerfile_is_rendered() -> None:
