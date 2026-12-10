@@ -23,6 +23,7 @@ from lib import yaml_fast
 from lib.k8s_roles import RENDER_KEYS
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.derived import content_tag
+from renderer.builders.image_context import context_data
 from renderer.renderer_lib.environment import evaluate, renderer_env
 
 
@@ -31,10 +32,6 @@ BUILT_IMAGE_TAGS = "k8s_built_image_tags"
 # The role default listing the images a role builds, one mapping of `image_builder_*` vars per
 # build, with an optional `when`.
 IMAGE_BUILDS = "image_builder_builds"
-# The `data` the content tag hashes.
-_CONTEXT_DATA = (
-    "{{ (lookup('template', 'context-configmap.yaml.j2') | from_yaml)['data'] }}"
-)
 
 
 def _parsed(path: Path) -> object:
@@ -124,27 +121,24 @@ def _template(env: jinja2.Environment, value: object, variables: dict) -> object
     return value
 
 
-def site_variables(site: BuildSite, ctx: dict) -> dict:
-    """The variables image-builder's tasks see for `site` in a role whose context is `ctx`.
+def _env(variables: dict) -> jinja2.Environment:
+    """The environment a build's values and templates render in: the calling role's."""
+    return renderer_env(Path(variables["role_path"]) / "templates", variables)
 
-    image-builder's own defaults sit under the calling role's variables, and the include's
-    `vars:` over both. `role_path` stays the calling role's, so a build's `role_file()` paths
+
+def site_variables(site: BuildSite, ctx: dict) -> dict:
+    """The variables of the build `site` in a role whose context is `ctx`.
+
+    image-builder's own defaults sit under the calling role's variables, and the build's
+    vars over both. `role_path` stays the calling role's, so a build's `role_file()` paths
     name that role's files.
     """
     defaults = cast(dict, _parsed(IMAGE_BUILDER / "defaults" / "main.yml"))
     variables = {**defaults, **ctx}
-    env = renderer_env(IMAGE_BUILDER / "templates", variables)
-    return {**variables, **cast(dict, _template(env, site.vars, variables))}
-
-
-def context_data(variables: dict) -> dict:
-    """The `data` of image-builder's context ConfigMap for a build with `variables`.
-
-    Args:
-        variables: The build's variables, as `site_variables` returns them.
-    """
-    env = renderer_env(IMAGE_BUILDER / "templates", variables)
-    return cast(dict, evaluate(env, _CONTEXT_DATA, variables))
+    return {
+        **variables,
+        **cast(dict, _template(_env(variables), site.vars, variables)),
+    }
 
 
 @dataclass(frozen=True)
@@ -152,8 +146,7 @@ class ImageContext:
     """One build's rendered context and its content tag.
 
     Attributes:
-        data: The `data` of image-builder's context ConfigMap, each file name mapped to its
-            text, parsed as the content tag's expression parses it. It holds every byte the
+        data: The context's files, each name mapped to its text. It holds every byte the
             build reads.
         tag: `derived.content_tag` over `data`.
     """
@@ -171,14 +164,11 @@ def image_contexts(role_dir: Path, ctx: dict) -> dict[str, ImageContext]:
     built = {}
     for site in image_builder_sites(role_dir):
         variables = site_variables(site, ctx)
-        env = renderer_env(IMAGE_BUILDER / "templates", variables)
+        env = _env(variables)
         if not all(env.compile_expression(cond)(**variables) for cond in site.when):
             continue
         data = context_data(variables)
-        built[variables["image_builder_name"]] = ImageContext(
-            {str(k): str(v) for k, v in data.items()},
-            content_tag(data),
-        )
+        built[variables["image_builder_name"]] = ImageContext(data, content_tag(data))
     return built
 
 

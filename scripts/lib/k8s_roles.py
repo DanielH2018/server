@@ -2,9 +2,9 @@
 """Which roles exist under ``k8s/roles/``, and which of them each reader skips.
 
 ``role_dirs`` is the one census of a role tree for code under ``scripts/``: every reader
-that lists the roles calls it and passes the names it skips as ``exclude``. The two
-exemption sets and ``is_manifest_template`` are the half other guards ask about
-(``scripts/validate/tests/renders/test_skip_roles_classes_hold.py``,
+that lists the roles calls it and passes the names it skips as ``exclude``.
+``SKIP_ROLES`` and ``is_manifest_template`` are the half other guards ask about
+(``scripts/validate/tests/renders/test_skip_roles_hold.py``,
 ``scripts/diagnostics/probe_lib/health.py``), which is why they are their own module rather
 than private to the validator.
 
@@ -28,10 +28,8 @@ from lib.k8s_role_callers import role_callers
 from lib.repo_paths import K8S_ROLES, K8S_SERVICES, SHARED_TPL
 
 __all__ = [
-    "CALLER_RENDERED_ROLES",
     "CLAIM_TEMPLATE",
     "K8S_ROLES",
-    "NO_MANIFEST_ROLES",
     "RoleDefaults",
     "RoleDefaultsError",
     "MANIFESTS_PRUNE_DEFAULT",
@@ -174,39 +172,19 @@ def k8s_autodeploy_denylist(roles_dir: Path | str = K8S_ROLES) -> list[str]:
     return denied
 
 
-# Helper roles, included by service roles rather than deployed on their own. They have no
-# service entry because they are not services, so the entry check below would always
-# fail for them.
-#
-# volume-snapshot applies one Longhorn Snapshot CR per claim, built inline and piped to `kubectl
-# apply -f -` — per-deploy state rather than part of a service's manifest set, and
-# `scripts/renderer/tests/bundle/test_renderer_snapshot.py` is what checks its shape instead.
-#
-# Split into the two classes the comment above already distinguishes, because they rot in
-# opposite directions and a single set cannot be checked either way. NO_MANIFEST_ROLES makes a
-# claim about the tree that `test_skip_roles_classes_hold.py` asserts, so a role that grows its
-# first manifest template stops being silently exempt. CALLER_RENDERED_ROLES makes the opposite
-# claim, asserted the opposite way, so an entry that stops carrying templates is caught as a
-# stale exemption rather than left as a name nobody can justify.
-NO_MANIFEST_ROLES = {
+# Helper roles, which no service entry names. None has a manifest template, and
+# `test_skip_roles_hold.py` holds that, so a role that grows its first one stops being exempt.
+SKIP_ROLES = {
+    # Applies one Longhorn Snapshot CR per claim, which the renderer builds
+    # (`scripts/renderer/tests/bundle/test_renderer_snapshot.py`).
     "volume-snapshot",
     # declares sonarr's/radarr's Discord Connect notification over the app's own API — a row in
     # the app's database, which no manifest can express
     "arr-notification",
-}
-
-# These DO carry manifest templates; they are exempt for a different reason. Their templates
-# render only with vars a CALLING role's `image_builder_builds` entry supplies — which image and
-# which Dockerfile — and this validator reads role defaults and inventory, not those entries.
-# Rendering them standalone produces STUB-filled manifests that prove nothing.
-#
-# That exemption is a coverage gap, not a clean bill: image-builder's context-configmap is
-# parsed as YAML nowhere, and this names that gap where someone will look for it.
-CALLER_RENDERED_ROLES = {
+    # Holds the defaults of every image build. The renderer writes each build's context
+    # (`scripts/renderer/builders/image_context.py:context_data`).
     "image-builder",
 }
-
-SKIP_ROLES = NO_MANIFEST_ROLES | CALLER_RENDERED_ROLES
 
 
 def is_manifest_template(path: Path) -> bool:
@@ -217,7 +195,7 @@ def is_manifest_template(path: Path) -> bool:
     a Dockerfile is consumed by buildctl. Parsing either here reports a comment line as malformed
     YAML.
 
-    Module-level so `test_skip_roles_classes_hold.py` asks the same question this script does.
+    Module-level so `test_skip_roles_hold.py` asks the same question this script does.
     A test that reimplemented the predicate would keep passing after this one changed.
     """
     return not path.name.endswith(".sh.j2") and not path.name.startswith("Dockerfile")
@@ -236,9 +214,8 @@ def misplaced_template_lookups(source: str) -> list[str]:
     schema-checked as nothing (a document with no `kind` is skipped) and placement-checked as
     nothing.
 
-    A `*.sh.j2` target is not judged: it is a script, not app config. Only a literal path is judged. A target passed as a variable (image-builder's
-    `lookup('template', src)`) resolves at task time from the caller's vars, which a text scan
-    cannot see; those roles are in SKIP_ROLES regardless. Comments are stripped first — a
+    A `*.sh.j2` target is not judged: it is a script, not app config. Only a literal path is judged: a target
+    passed as a variable resolves at render time, which a text scan cannot see. Comments are stripped first — a
     `{# #}` block and a `#` line — so a comment that names a lookup by example (pihole's
     configmap.yaml.j2 does) is not judged as a call.
     """

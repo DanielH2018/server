@@ -33,9 +33,7 @@ def _synced_hosts() -> set[str]:
 def _pod() -> dict:
     return pod_spec(
         as_object(
-            yaml_fast.safe_load(
-                render_role_template("homelab-mcp", "deployment.yaml.j2")
-            ),
+            yaml_fast.safe_load(render_role_template("homelab-mcp", "deployment.yaml")),
             "homelab-mcp deployment.yaml",
         )
     )
