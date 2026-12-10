@@ -19,7 +19,7 @@ k8s_autodeploy_reason: "platform — SSO/OIDC gate; a failed deploy locks out ac
 # Traefik carries a bouncer plugin and enforces bans.
 #
 # Gating this out does NOT stop Authelia writing /var/log/authelia/authelia.log. Its config
-# names that path (config-secret.yaml.j2) and the emptyDir stays mounted; the init container
+# names that path (templates/config/configuration.yml.j2) and the emptyDir stays mounted; the init container
 # pre-creates the file to win the start race against the agent, not to grant permission —
 # an emptyDir under the pod's fsGroup is group-writable and Authelia runs in that group.
 authelia_k8s_manage_crowdsec: true
@@ -127,7 +127,7 @@ authelia_k8s_claude_groups:
 #
 # The TOTP row lives in Authelia's SQLite database (a PVC), not in the rendered
 # users_database.yml — Authelia keeps registrations there whatever the authentication
-# backend is. So the `seed-claude-totp` init container in templates/deployment.yaml.j2 seeds
+# backend is. So the `seed-claude-totp` init container in builder.py seeds
 # it with `authelia storage user totp generate --force` on every pod start rather than
 # templating it: the secret is fixed in SOPS, so the row it writes is byte-identical each
 # time and the seed is idempotent in effect.
@@ -166,26 +166,10 @@ authelia_k8s_manage_agent_user: "{{ authelia_k8s_manage_claude_user }}"
 authelia_agent_password_argon2: ''
 
 # DECIDED: authelia stays off `manifests_prune` (#3388, operator decision 2026-10-05). An
-# armed prune deletes what the lever below drops, so turning `authelia_k8s_redis_sessions`
+# armed prune deletes what a lever in builder.py drops, so turning `authelia_k8s_redis_sessions`
 # off would delete the live redis Deployment, Service and NetworkPolicy the lever exists to
 # keep. The prune is armed by default, so this line is the opt-out.
 manifests_prune: false
-
-# The redis pair is concatenated so the rollback lever drops its names; live redis objects survive
-# (apply does not prune).
-# networkpolicy-redis.yaml rides the same lever and is listed here, not in netpol-baseline:
-# authelia cannot start without it.
-# Alphabetical apply may crashloop the portal once before the policy lands; it self-heals.
-# crowdsec-secret.yaml is concatenated (it reads crowdsec_k8s_agent_password); an unlisted template
-# is never rendered.
-manifests_files: >-
-  {{ ['deployment.yaml', 'service.yaml', 'ingressroute.yaml',
-      'forwardauth-middleware.yaml', 'config-secret.yaml']
-     + (['deployment-redis.yaml', 'service-redis.yaml', 'networkpolicy-redis.yaml',
-         'redis-secret.yaml']
-        if authelia_k8s_redis_sessions | bool else [])
-     + (['oidc-jwk-secret.yaml'] if authelia_k8s_manage_oidc | bool else [])
-     + (['crowdsec-secret.yaml'] if authelia_k8s_manage_crowdsec | bool else []) }}
 
 # `authelia-redis` is listed so the batch drain WAITS on its rollout. A redis image
 # bump rolls it through the apply, and under Recreate SSO has no session store until the new
@@ -193,7 +177,7 @@ manifests_files: >-
 # DECIDED: redis restarts on `secret` only. Its `checksum/restart` hashes only the
 # `authelia-redis` Secret its own pod reads, so a portal config change never rolls the session
 # store, while a rotated `authelia_redis_password` or an edited redis.conf does. Gated
-# on the lever like the pair above: with it off on a cluster that never ran redis, `rollout
+# on the lever like the redis files in builder.py: with it off on a cluster that never ran redis, `rollout
 # status` on a Deployment that does not exist would fail the drain.
 manifests_extra_rollouts: >-
   {{ [{'name': 'authelia-redis', 'restart_on': ['secret']}]

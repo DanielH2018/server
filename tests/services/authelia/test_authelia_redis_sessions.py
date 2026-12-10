@@ -229,8 +229,6 @@ def test_the_drain_waits_on_redis_only_while_the_lever_deploys_it():
 # portal with no path to its session store, and `build_k8s_dep_map` derives no edge from a sibling
 # role.
 
-REDIS_POLICY_FILE = "networkpolicy-redis.yaml"
-
 
 def the_policy_ships_with_the_workload(deployment_role, policy_role):
     """True when one role renders both the redis Deployment and the policy admitting authelia.
@@ -288,19 +286,6 @@ def test_the_redis_policy_ships_in_the_role_that_deploys_redis(redis_doc_roles):
         f"role as the {REDIS_SERVICE} Deployment; got deployment in "
         f"{redis_doc_roles['deployment']!r} and policy in {redis_doc_roles.get('policy')!r}. "
         f"Split across roles, `--tags authelia` deploys a portal that cannot start (#1609)"
-    )
-
-
-def test_the_redis_policy_is_staged_by_the_deploy_task():
-    """Rendering it is not shipping it — `manifests_files` is what reaches the cluster.
-
-    A template present in the role but absent from this list is staged by nothing, which is
-    the same outage with the file in the right place.
-    """
-    files = str(render_defaults(AUTHELIA_ROLE)["manifests_files"])
-    assert REDIS_POLICY_FILE in files, (
-        f"{REDIS_POLICY_FILE} must be named in the authelia role's manifests_files; got "
-        f"{files!r}. Only the names in that list are staged and applied"
     )
 
 

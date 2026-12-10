@@ -22,7 +22,7 @@ from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.k8s_roles import k8s_entries, role_defaults
 from _helpers import K8S_ROLES, load_defaults
-from _k8s_render import pod_spec, rendered_docs
+from _k8s_render import pod_spec
 from _property_table import Property
 from render_share import shared_value
 from renderer import homelab_render
@@ -153,51 +153,6 @@ def _pull_offence(role: str, subject: dict) -> str | None:
     )
 
 
-def _required_hostnames(spec: dict) -> list[str]:
-    affinity = (spec.get("affinity") or {}).get("nodeAffinity") or {}
-    required = affinity.get("requiredDuringSchedulingIgnoredDuringExecution") or {}
-    return [
-        value
-        for term in required.get("nodeSelectorTerms") or []
-        for expr in term.get("matchExpressions") or []
-        if expr.get("key") == _HOSTNAME
-        for value in expr.get("values") or []
-    ]
-
-
-def _media_pv_nodes() -> list[str]:
-    claim = load_defaults(K8S_ROLES / "tdarr")["tdarr_k8s_media_claim"]
-    for _role, _tpl, doc in rendered_docs():
-        if doc["kind"] == "PersistentVolume" and (
-            (doc["spec"].get("claimRef") or {}).get("name") == claim
-        ):
-            terms = doc["spec"]["nodeAffinity"]["required"]["nodeSelectorTerms"]
-            return [
-                v for t in terms for e in t["matchExpressions"] for v in e["values"]
-            ]
-    return []
-
-
-def _tdarr_jobs(role: str, tpl: str, bundle: dict):
-    if role == "tdarr":
-        yield (
-            "tdarr",
-            {
-                "jobs": [_required_hostnames(job) for job in bundle["jobs"]],
-                "pv": _media_pv_nodes(),
-            },
-        )
-
-
-def _media_node_offence(role: str, subject: dict) -> str | None:
-    if subject["pv"] and all(nodes == subject["pv"] for nodes in subject["jobs"]):
-        return None
-    return (
-        f"the prepull Jobs require nodes {subject['jobs']}, not the node "
-        f"{subject['pv']} the media-data PV pins tdarr to"
-    )
-
-
 def _job(images: list[str], node: str = "daniel-box") -> dict:
     return {
         "affinity": {"nodeAffinity": _node_affinity(node)},
@@ -217,7 +172,7 @@ def _pod(
     return {**_job(images, node), "initContainers": [{"image": i} for i in init]}
 
 
-# The seven roles the per-role prepull test files covered before they became these rows.
+# The six roles the per-role prepull test files covered before they became these rows.
 _COVERED = frozenset(
     {
         "crowdsec",
@@ -225,7 +180,6 @@ _COVERED = frozenset(
         "jellyfin",
         "karakeep",
         "observability",
-        "tdarr",
         "valheim",
     }
 )
@@ -242,11 +196,11 @@ PREPULL_PROPERTIES = (
         source=prepull_bundles,
         select=_prepull_kustomization,
         offence=_timeout_offence,
-        red=("tdarr", {"timeout": "600s"}),
-        green=("tdarr", {"timeout": "3000s"}),
-        more_red=(("tdarr", {}),),
-        # 10 roles set flux_prepull_timeout. The floor is the count.
-        min_matches=10,
+        red=("jellyfin", {"timeout": "600s"}),
+        green=("jellyfin", {"timeout": "2700s"}),
+        more_red=(("jellyfin", {}),),
+        # 9 roles set flux_prepull_timeout. The floor is the count.
+        min_matches=9,
         must_find=_COVERED,
     ),
     Property(
@@ -261,10 +215,10 @@ PREPULL_PROPERTIES = (
         source=prepull_bundles,
         select=_role_kustomization,
         offence=_depends_offence,
-        red=("tdarr", {"dependsOn": [{"name": "media-volume"}]}),
-        green=("tdarr", {"dependsOn": [{"name": "tdarr-prepull"}]}),
-        more_red=(("tdarr", {}),),
-        min_matches=10,
+        red=("jellyfin", {"dependsOn": [{"name": "media-volume"}]}),
+        green=("jellyfin", {"dependsOn": [{"name": "jellyfin-prepull"}]}),
+        more_red=(("jellyfin", {}),),
+        min_matches=9,
         must_find=_COVERED,
     ),
     Property(
@@ -318,24 +272,7 @@ PREPULL_PROPERTIES = (
                 },
             ),
         ),
-        min_matches=10,
+        min_matches=9,
         must_find=_COVERED,
-    ),
-    Property(
-        name="tdarr-prepull-lands-on-the-media-node",
-        reason=(
-            "tdarr mounts `media-data`, a local PV that media-volume pins to one node, so "
-            "tdarr's pod can only run there and its pre-pull is wasted anywhere else. The Job "
-            "copies the Deployment's placement, which is why the Deployment carries a required "
-            "node affinity to `k8s_primary_node`. This row ties the rendered Job to the PV's "
-            "own node; test_media_volume_pins_tdarrs_claim.py holds the PV's pin."
-        ),
-        source=prepull_bundles,
-        select=_tdarr_jobs,
-        offence=_media_node_offence,
-        red=("tdarr", {"jobs": [["daniel-server"]], "pv": ["daniel-box"]}),
-        green=("tdarr", {"jobs": [["daniel-box"]], "pv": ["daniel-box"]}),
-        more_red=(("tdarr", {"jobs": [[]], "pv": []}),),
-        must_find=frozenset({"tdarr"}),
     ),
 )

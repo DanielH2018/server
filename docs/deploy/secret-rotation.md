@@ -365,7 +365,7 @@ before deciding what is due. Examples:
 - `authelia_oidc_rsa_key_content`: generate a new RSA private key in PEM form, such as with
   `openssl genrsa 4096`, and store it with `sops set`. The value is multi-line, so it has a
   Secret of its own, `authelia-oidc-jwk`, rendered from
-  `k8s/roles/authelia/templates/oidc-jwk-secret.yaml.j2`. A rotation changes that one
+  `k8s/roles/authelia/builder.py`. A rotation changes that one
   small Secret. Flux owns authelia, so run `cluster_vars.py write` and land the PR as in step
   4 of *Authelia user passwords* below, not with `--tags authelia`. Authelia reads the key from
   the mounted file through its `template` config filter, so the landing must roll the pod. The
@@ -394,7 +394,7 @@ before deciding what is due. Examples:
 Each Authelia user has two SOPS keys: the plaintext password and its argon2 digest.
 `authelia_password` pairs with `authelia_password_argon2`, and `authelia_claude_password` and
 `authelia_agent_password` pair with their `_argon2` keys the same way.
-`k8s/roles/authelia/templates/config-secret.yaml.j2` reads only the digests. A changed
+`k8s/roles/authelia/templates/config/configuration.yml.j2` reads only the digests. A changed
 plaintext alone therefore changes no login. `scripts/secrets_mgmt/cluster_vars.py write`
 refuses a malformed or duplicated `_argon2` digest and a `:` in `mqtt_password_hash`, and names
 the key only. It cannot check that a digest matches its plaintext. This procedure does.
@@ -406,7 +406,7 @@ SOPS name.
 1. Set the new plaintext with `sops set`.
 2. Mint and validate the digest in a one-shot pod, because daniel-box has no Docker. The
    plaintext travels over stdin, so it never reaches the pod spec. The flags match the hashing
-   block in `config-secret.yaml.j2`, and
+   block in `configuration.yml.j2`, and
    `tests/services/authelia/test_authelia_argon2_parameters_agree.py` holds the two equal. The
    image is the one `authelia_k8s_image` names in the role's `defaults/main.yml`.
 

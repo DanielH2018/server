@@ -16,7 +16,8 @@ than synthetic ones:
     CHOWN + DAC_OVERRIDE + FOWNER — a fresh claim's root is root:root while the files being
     copied belong to the pod uid.
   * The other four are the CrowdSec seeding init containers, one pair rendered into each of
-    `authelia/templates/deployment.yaml.j2` and `traefik/templates/deployment.yaml.j2` from the
+    authelia's `deployment.yaml`, which its builder writes from
+    `scripts/renderer/builders/crowdsec.py`, and `traefik/templates/deployment.yaml.j2`, from the
     shared `k8s/templates/crowdsec-agent.yml.j2`. `crowdsec-hub-install` adds CHOWN + DAC_READ_SEARCH: it reads the image's root-only staged
     hub tree and hands the copy to the pod uid. `crowdsec-data-install` adds DAC_READ_SEARCH
     alone, to read the 0600 data sources into a root-owned emptyDir it can already write.
@@ -222,7 +223,7 @@ def test_every_documented_root_site_still_renders_a_clean_root_block() -> None:
     expected = {
         "k8s/roles/loki-homelab/alloy-daemonset.yaml": 1,
         "k8s/roles/code-server/deployment.yaml": 1,
-        "k8s/roles/authelia/templates/deployment.yaml.j2": 2,
+        "k8s/roles/authelia/deployment.yaml": 2,
         "k8s/roles/traefik/templates/deployment.yaml.j2": 2,
     }
     texts = template_texts()

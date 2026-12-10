@@ -23,7 +23,7 @@ from lib.k8s_roles import (
     shared_default_templates,
 )
 from lib.repo_paths import K8S_ROLES
-from renderer.builders import edge, route_copies, workload
+from renderer.builders import crowdsec, edge, route_copies, workload
 from renderer.renderer_lib.cluster import role_context
 from renderer.renderer_lib.environment import render_file, renderer_env
 from renderer.shadow_diff import stub_vars
@@ -259,11 +259,6 @@ def test_the_workload_shapes_match_their_macros(tmp_path):
     )
 
 
-def test_a_writable_root_needs_a_reason_as_its_macro_does():
-    with pytest.raises(ValueError, match="two or more words"):
-        workload.hardened_security_context(writable_root="untried")
-
-
 _EDGES = """\
 {% from 'service.yml.j2' import service with context %}
 {% from 'networkpolicy.yml.j2' import networkpolicy with context %}
@@ -372,3 +367,50 @@ def test_the_required_node_pin_matches_its_macro(tmp_path):
     assert _same(
         workload.node_affinity_required("daniel-box"), doc["spec"]["template"]["spec"]
     )
+
+
+@pytest.mark.parametrize(
+    ("arguments", "refusal"),
+    [
+        ({"writable_root": "untried"}, "two or more words"),
+        ({"run_as_user": 0}, "a root container"),
+    ],
+    ids=["a one-word reason", "root"],
+)
+def test_a_security_context_the_macro_refuses_is_flagged(arguments, refusal):
+    with pytest.raises(ValueError, match=refusal):
+        workload.hardened_security_context(**arguments)
+
+
+def _scratch(tmp_path: Path, source: str, ctx: dict) -> list:
+    """The documents of `source`, rendered as a template beside the shared ones."""
+    (tmp_path / "scratch.yaml.j2").write_text(source)
+    text = render_file(renderer_env(tmp_path, ctx), "scratch.yaml.j2", ctx)
+    return [d for d in yaml_fast.safe_load_all(text) if d]
+
+
+_AGENT = """\
+{% from 'crowdsec-agent.yml.j2' import crowdsec_agent_init_containers, crowdsec_agent_sidecar, crowdsec_agent_volumes with context %}
+initContainers:
+{{ crowdsec_agent_init_containers('authelia', log_volume='app-logs', log_dir='/var/log/app', log_file='app.log', uid=1000, gid=1001) }}
+containers:
+{{ crowdsec_agent_sidecar('authelia', collections='owner/app', log_volume='app-logs', log_dir='/var/log/app', cpu_limit='0.5', mem_limit='256Mi', cpu_request='50m', mem_request='64Mi') }}
+volumes:
+{{ crowdsec_agent_volumes('authelia') }}
+"""
+
+
+def test_the_crowdsec_agent_shapes_match_their_macros(tmp_path):
+    ctx = _context("authelia")
+    log = crowdsec.AgentLog("app-logs", "/var/log/app", "app.log")
+    (pod,) = _scratch(tmp_path, _AGENT, ctx)
+    resources = workload.container_resources(
+        cpu_limit="0.5", mem_limit="256Mi", cpu_request="50m", mem_request="64Mi"
+    )
+
+    assert _same(crowdsec.init_containers(ctx, log, 1000, 1001), pod["initContainers"])
+    assert _same(
+        [crowdsec.sidecar(ctx, "authelia", log, "owner/app", resources)],
+        pod["containers"],
+    )
+    assert _same(crowdsec.volumes("authelia"), pod["volumes"])

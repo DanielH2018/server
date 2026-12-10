@@ -10,8 +10,8 @@ test in this repo covers.
 
 ## Hand-recovery after a partial revert
 
-A multi-claim revert is not atomic: `tdarr` (`tdarr-configs`, `tdarr-server`) and `code-server`
-(`code-server-config`, `code-server-workspace`) each hold two claims, each claim reverts
+A multi-claim revert is not atomic: `code-server` (`code-server-config`,
+`code-server-workspace`) holds two claims, each claim reverts
 separately, and a failure on the second stops the play with the first already reverted. The play
 stops with the workload at zero replicas and possibly one volume still attached in maintenance
 mode. Read the failing task's name to see which claim it stopped on, then:
@@ -111,7 +111,7 @@ Per-phase numbers come from the `profile_tasks` callback.
 The rollout back up — which the role never performs — took **32.46s** separately.
 
 **The dominant term is the pod's termination grace period, not the data.** `speedtest`,
-`home-assistant` and `tdarr` all set `terminationGracePeriodSeconds: 30`, which accounts for
+`home-assistant` and the since-retired `tdarr` all set `terminationGracePeriodSeconds: 30`, which accounts for
 roughly 30 of that 36.27s; the Longhorn detach itself is the remaining 6s or so. A second,
 independent measurement of the same transition (scaling to zero outside the role) gave **34.04s**,
 consistent. So the cycle cost is close to fixed per claim, and what varies with the volume is only
@@ -119,8 +119,7 @@ the few seconds Longhorn spends coalescing the delta written since the snapshot.
 
 **This measurement is on a 1Gi volume and is not the worst case.** The largest volume slice 7's
 promotion actually covers is `home-assistant-config` at 4Gi; `code-server`'s 10Gi stays blocked on
-an immutable image tag. The media-adjacent volumes — `jellyfin-config`, the *-arr configs,
-`tdarr-server` — are **unmeasured**, and nothing here should be read as covering them. The
+an immutable image tag. The media-adjacent volumes — `jellyfin-config`, the *-arr configs — are **unmeasured**, and nothing here should be read as covering them. The
 grace-period finding is what makes 4Gi a reasonable extrapolation rather than a guess, but it is
 still an extrapolation.
 
@@ -128,11 +127,10 @@ still an extrapolation.
 
 Worst case per claim is `3 x volume_revert_state_timeout + 3 x volume_revert_api_timeout`, because
 the role makes three state waits and three API calls. At the original 180/60 that was **720s per
-claim, 1440s for a two-claim service** — and `tdarr`/`code-server` each hold two claims and both
-declare `k8s_autodeploy_snapshot_pvcs`, so this was not hypothetical. Both are
-`k8s_autodeploy: false`, which does not exempt them: each role's defaults declare those PVCs
-regardless of that flag, precisely because the snapshot and revert protect a MANUAL deploy too, and
-a manual deploy is the only kind either service gets.
+claim, 1440s for a two-claim service** — and `code-server` holds two claims and declares
+`k8s_autodeploy_snapshot_pvcs`, so this is not hypothetical. It is `k8s_autodeploy: false`, which
+does not exempt it: its defaults declare those PVCs regardless of that flag, precisely because the
+snapshot and revert protect a MANUAL deploy too, and a manual deploy is the only kind it gets.
 
 Task 4's manifests-level rehearsal (Phase 4 of the task-6 drill) is the number this sizing uses,
 because a rollback redeploy paid the snapshot wait AND the full revert cycle, not the revert
@@ -145,7 +143,7 @@ each keeps:
 - `volume_revert_api_timeout: 60 -> 30` — roughly 70x the worst observed call. These three calls
   update CRs and return; they do not wait for the state change.
 
-That puts one claim's worst case at 360s and `tdarr`/`code-server`'s at 720s. The **realistic**
+That puts one claim's worst case at 360s and `code-server`'s at 720s. The **realistic**
 case is much smaller: the drill's own two-claim-shaped numbers (one claim's 47s or so
 manifests-level cycle) put a real two-claim revert closer to **150s**, not 720s — the 720s figure
 is a ceiling sized for a stalled Longhorn API, not the expected run.

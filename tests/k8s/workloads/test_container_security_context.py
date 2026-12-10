@@ -134,7 +134,6 @@ _LSIO_CHOWN_THEN_DROP = {
     ("radarr", "radarr"),
     ("sonarr", "sonarr"),
     ("speedtest", "speedtest"),
-    ("tdarr", "tdarr"),
 }
 
 # The same shape without s6: the entrypoint starts as root and drops the app itself.

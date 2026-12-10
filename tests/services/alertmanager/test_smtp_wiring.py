@@ -152,5 +152,7 @@ def test_authelia_role_still_has_the_decided_marker():
 
     Anchored on the marker text rather than a line number, per the repo-root convention.
     """
-    src = (K8S_ROLES / "authelia" / "templates" / "config-secret.yaml.j2").read_text()
+    src = (
+        K8S_ROLES / "authelia" / "templates" / "config" / "configuration.yml.j2"
+    ).read_text()
     assert "DECIDED: the SMTP startup check stays OFF" in src

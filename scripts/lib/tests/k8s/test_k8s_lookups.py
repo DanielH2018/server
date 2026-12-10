@@ -42,3 +42,21 @@ def test_a_lookup_with_keyword_arguments_is_a_reader(tmp_path):
         " rstrip=False) }}\n"
     )
     assert k8s_lookup_map(tmp_path) == {"k8s/roles/flux/defaults/main.yml": {"reader"}}
+
+
+def test_a_builder_that_reads_another_roles_file_is_a_reader(tmp_path):
+    reader = tmp_path / "k8s" / "roles" / "reader"
+    reader.mkdir(parents=True)
+    (reader / "builder.py").write_text(
+        "def manifests(ctx):\n"
+        '    one = role_file(ctx, "files/a.txt", role="owner")\n'
+        "    two = role_file(\n"
+        "        ctx,\n"
+        '        "files/b.txt",\n'
+        '        role="owner",\n'
+        "    )\n"
+    )
+    assert k8s_lookup_map(tmp_path) == {
+        "k8s/roles/owner/files/a.txt": {"reader"},
+        "k8s/roles/owner/files/b.txt": {"reader"},
+    }

@@ -19,7 +19,7 @@ Run: uv run pytest scripts/lib/tests/k8s/test_k8s_role_callers.py
 import re
 from pathlib import Path
 
-from lib.k8s_lookups import cross_role_files, lookup_sources
+from lib.k8s_lookups import cross_role_files, embedding_sources
 from lib.repo_paths import K8S_ROLES, REPO
 
 __all__ = ["CannotNarrow", "role_callers"]
@@ -40,14 +40,14 @@ _DEFAULTS_KEY_ROLES = {
 
 
 def _looked_up(role_dir: Path) -> set[str]:
-    """Every k8s role whose file a template or the builder of `role_dir` reads by path.
+    """Every k8s role whose file a template or the builder of `role_dir` embeds by path.
 
     The first edge: the owner's bytes render into the reader's manifests. sonarr's builder
     and radarr's `templates/verify/notification.yaml.j2` read arr-notification's script and
     defaults this way, and that read is the only edge arr-notification has.
     """
     found: set[str] = set()
-    for src in lookup_sources(role_dir):
+    for src in embedding_sources(role_dir):
         try:
             text = src.read_text(errors="ignore")
             found.update(path.split("/")[2] for path in cross_role_files(text))

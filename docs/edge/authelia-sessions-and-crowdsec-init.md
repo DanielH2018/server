@@ -14,7 +14,7 @@ are `bypass` / `one_factor` / `two_factor`, and a `two_factor` rule accepts eith
 
 **WebAuthn was never off.** Authelia's `webauthn.disable` defaults to false, so this portal has
 offered a security key or passkey since it was built; what #1502 actually changed is that the
-knobs are now pinned in `templates/config-secret.yaml.j2` instead of inherited. `display_name`
+knobs are now pinned in `templates/config/configuration.yml.j2` instead of inherited. `display_name`
 names this portal in the browser prompt, `selection_criteria.attachment: ''` is the one
 non-default value (Authelia's default `cross-platform` asks for a dedicated key and excludes a
 phone, Touch ID or Windows Hello), and `enable_passkey_login` stays **false** — that is
@@ -43,7 +43,7 @@ the portal's login page.
 
 ## Sessions live in redis
 
-`session.redis` in `templates/config-secret.yaml.j2` points at the `authelia-redis` Deployment
+`session.redis` in `templates/config/configuration.yml.j2` points at the `authelia-redis` Deployment
 this role also deploys. Without that block Authelia's provider is **in-memory** — the 4.39.21
 `config.template.yml` read on 2026-09-29 says "Memory is the provider unless redis is defined" — so every roll of
 the portal destroyed every session, including remember-me ones. `remember_me: '1M'` sets the
@@ -82,7 +82,7 @@ about 9.5s of tolerance. Deploying #1599 outran it: the portal restarted 7 times
 rollout wait twice, and SSO was down for about seven minutes.
 
 **The cause is kube-router's source-pod lookup lagging pod creation, not an image pull.** This
-paragraph and the comment beside the redis block in `templates/config-secret.yaml.j2` both said
+paragraph and the comment beside the redis block in `templates/config/configuration.yml.j2` both said
 image pull until #1626, and drew the wrong conclusion from it — that the race bites a first
 deploy and never a restart, so it was an acceptable cost. The pod's log named an `i/o timeout`
 rather than `connection refused`, and redis came up 1/1 on its first try and has never
@@ -145,7 +145,7 @@ connection at boot, so a literal stand-in credential proves the config parses an
 **HISTORY — a staging guest rehearsed notifier changes on such a stand-in credential until it was retired on 2026-09-29 (#2941).**
 
 If mail is down and you need the break-glass path, the file notifier is one edit away in
-`templates/config-secret.yaml.j2`; reading it back needs `sudo k3s kubectl` on **daniel-box**
+`templates/config/configuration.yml.j2`; reading it back needs `sudo k3s kubectl` on **daniel-box**
 (the readonly SA cannot `exec`, and k3s does not run on daniel-server).
 
 ### `authelia_session*` is a cookie name, not a secret name
@@ -153,7 +153,7 @@ If mail is down and you need the break-glass path, the file notifier is one edit
 The session secret is **`authelia_secret`**. That one SOPS key fills `session.secret` on both
 portals — the retired Docker one (the `configuration.yml` template, deleted in #2385:
 `git show 2460d0675fd748e70fcbcde87185371ffd62402b:ansible/roles/containers/archive/authelia/templates/`) and this one (the `session:` block of
-`k8s/roles/authelia/templates/config-secret.yaml.j2`). Every `authelia_session*`
+`k8s/roles/authelia/templates/config/configuration.yml.j2`). Every `authelia_session*`
 string in the tree is a **cookie** name instead: `authelia_session` on the Docker portal,
 `authelia_session_k8s` here (`k8s/roles/authelia/defaults/main.yml:authelia_k8s_cookie_name`).
 Searching the rotation registry for `authelia_session*` therefore
@@ -185,7 +185,7 @@ reasoning; `scripts/diagnostics/ui_login.py` is the consumer.
 
 Its TOTP registration is **not** in the rendered `users_database.yml`. Authelia keeps
 registrations in its SQLite database whatever the authentication backend is. So the
-`seed-claude-totp` init container in `templates/deployment.yaml.j2` runs `authelia storage user
+`seed-claude-totp` init container in `builder.py` runs `authelia storage user
 totp generate --force` on every pod start, from the `claude-totp-secret` key of the
 `authelia-config` Secret, which renders `authelia_claude_totp_secret`. The secret is fixed, so
 re-seeding writes an identical row. It runs `authelia storage migrate up` first, because `totp
@@ -205,7 +205,7 @@ Rotating `authelia_claude_totp_secret` needs no flag. The changed Secret rolls t
 the init container re-seeds the row on the new pod's start.
 
 **The hashing parameters are configured twice, and only one of them verifies anything.**
-`authentication_backend.file.password` in `templates/config-secret.yaml.j2` builds the hasher
+`authentication_backend.file.password` in `templates/config/configuration.yml.j2` builds the hasher
 Authelia uses to MINT digests — a portal password reset, nothing else. Verification reads the
 algorithm off the stored `$argon2id$` PHC prefix instead (`crypt.Decode` in
 `internal/authentication/file_user_provider_database.go`, reached from `CheckUserPassword`), so
@@ -224,5 +224,5 @@ spelling, and that schema is what `tests/services/authelia/test_authelia_config_
 validates the rendered block against.
 
 **Revoking Claude's two_factor reach** is deleting the `claude-ui` block from
-`templates/config-secret.yaml.j2` and redeploying. The access_control rules are domain-scoped
+`templates/config/users_database.yml.j2` and redeploying. The access_control rules are domain-scoped
 and never `subject:`-scoped, so there is no per-user rule to unpick.

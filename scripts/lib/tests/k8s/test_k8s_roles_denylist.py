@@ -211,14 +211,6 @@ def test_the_real_repo_derives_a_plausible_denylist() -> None:
         "zigbee2mqtt",
     ):
         assert role in denied
-    # A FOURTH denial reason, tdarr alone: the snapshot/revert machinery works for it, but it
-    # also mounts media-data (shared RWX, never reverted) and rewrites library files there IN
-    # PLACE, so a revert can't undo an already-committed transcode, and its two claims
-    # (tdarr-configs, tdarr-server) revert non-atomically. The denylist also turns Renovate's
-    # automerge off for it (test_renovate_automerge_follows_the_autodeploy_denylist.py).
-    # Checked by name for the same reason as the groups above.
-    for role in ("tdarr",):
-        assert role in denied
     # The promoted roles, checked by name so a regression reads as
     # a specific assertion failure rather than a shrunk floor further down.
     for role in (

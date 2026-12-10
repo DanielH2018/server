@@ -256,7 +256,7 @@ def ingressroutes(
     """
     domain = ctx["domain"]
     service = {"name": name, "port": port, **({"nativeLB": True} if native_lb else {})}
-    routes = [(f"{hostname}.local.{domain}", rate_limit, "", "modern")]
+    routes = [(f"{hostname}.local.{domain}", rate_limit, "", "modern", [])]
     if public:
         routes.append(
             (
@@ -264,18 +264,18 @@ def ingressroutes(
                 f"{rate_limit}-proxied",
                 "-public",
                 "cloudflare-origin-pull",
+                [{"name": m} for m in public_middlewares],
             )
         )
     middlewares = [
         *([] if "auth_exempt" in ctx["container_item"] else [{"name": "authelia"}]),
         *({"name": middleware} for middleware in extra_middlewares),
     ]
-    host_only = {"": [], "-public": [{"name": m} for m in public_middlewares]}
     return [
         {
             "apiVersion": "traefik.io/v1alpha1",
             "kind": "IngressRoute",
-            "metadata": {"name": name + suffix, "namespace": namespace},
+            "metadata": {"name": f"{name}{suffix}", "namespace": namespace},
             "spec": {
                 "entryPoints": ["https"],
                 "routes": [
@@ -285,7 +285,7 @@ def ingressroutes(
                         "middlewares": [
                             {"name": limiter},
                             *middlewares,
-                            *host_only[suffix],
+                            *host_only,
                         ],
                         "services": [service],
                     }
@@ -293,7 +293,7 @@ def ingressroutes(
                 "tls": route_tls(ctx, tls_option),
             },
         }
-        for host, limiter, suffix, tls_option in routes
+        for host, limiter, suffix, tls_option, host_only in routes
     ]
 
 

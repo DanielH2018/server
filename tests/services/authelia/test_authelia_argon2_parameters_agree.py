@@ -1,6 +1,6 @@
 """Authelia's argon2 parameters are written twice, and nothing else holds the copies together.
 
-`k8s/roles/authelia/templates/config-secret.yaml.j2` renders the parameters the running portal
+`k8s/roles/authelia/templates/config/configuration.yml.j2` renders the parameters the running portal
 uses to MINT a digest (its own password reset). The rotation procedure in
 `docs/deploy/secret-rotation.md` mints the digests that actually land in the users database, in a
 throwaway pod, with the same numbers spelled as CLI flags. Drift between them is invisible by construction: Authelia reads the

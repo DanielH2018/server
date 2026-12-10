@@ -213,7 +213,7 @@ CONVERTED_FILES = frozenset(
         "k8s/roles/netpol-baseline/templates/networkpolicy-mosquitto.yaml.j2",
         "k8s/roles/netpol-baseline/templates/networkpolicy-nut.yaml.j2",
         "k8s/roles/traefik/templates/static-config.yaml.j2",
-        "k8s/roles/authelia/templates/config-secret.yaml.j2",
+        "k8s/roles/authelia/templates/config/configuration.yml.j2",
         "hosts/components/pi-docker/templates/daemon.json.j2",
         "docs/edge/wireguard-private-homelab-access.md",
         "hosts/bootstrap-host.sh",

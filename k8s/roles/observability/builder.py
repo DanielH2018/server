@@ -10,7 +10,7 @@ import textwrap
 from collections.abc import Sequence
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import payload, role_file
+from renderer.builders.payload import payload, public_payload, role_file
 from renderer.builders.role import Context, Manifest
 from renderer.builders.route_copies import origin_pull_ca_secret, route_copies
 from renderer.template_filters.grafana_dashboards import grafana_deploy_annotated
@@ -56,7 +56,7 @@ def _metadata(ctx: Context, name: str) -> Manifest:
 
 
 def _config(ctx: Context, template: str) -> str:
-    return payload(ctx, f"config/{template}").rstrip("\n") + "\n"
+    return public_payload(ctx, f"config/{template}").rstrip("\n") + "\n"
 
 
 def _configmap(ctx: Context, name: str, data: dict[str, str]) -> Manifest:
@@ -318,7 +318,7 @@ def alertmanager_secret(ctx: Context) -> Manifest:
         "metadata": _metadata(ctx, "alertmanager-config"),
         "type": "Opaque",
         "stringData": {
-            "alertmanager.yml": _config(ctx, "alertmanager.yml.j2"),
+            "alertmanager.yml": payload(ctx, "config/alertmanager.yml.j2"),
             "homelab.tmpl": role_file(ctx, "files/alertmanager/homelab.tmpl") + "\n",
             "discord-webhook-url": ctx["monitor_discord_webhook_url"],
             "smtp-password": ctx["smtp_notify_app_password"],
@@ -607,14 +607,13 @@ def warehouse_datasource(ctx: Context) -> Manifest:
     `airflow-postgres-callers` admits Grafana on 5432
     (k8s/roles/airflow/builder.py:postgres_networkpolicy).
     """
+    template = "config/grafana-warehouse-datasource.yaml.j2"
     return {
         "apiVersion": "v1",
         "kind": "Secret",
         "metadata": _metadata(ctx, "grafana-warehouse-datasource"),
         "type": "Opaque",
-        "stringData": {
-            "warehouse.yaml": _config(ctx, "grafana-warehouse-datasource.yaml.j2")
-        },
+        "stringData": {"warehouse.yaml": payload(ctx, template)},
     }
 
 

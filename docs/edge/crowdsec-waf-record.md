@@ -161,7 +161,8 @@ already carries, so it cannot fill the gap either.
 
 The traefik pod and the authelia pod each run a `crowdsec-agent` sidecar and three seeding init
 containers, in the order `crowdsec-hub-install`, `crowdsec-config-install`, `crowdsec-data-install`.
-Both pods render them from `k8s/templates/crowdsec-agent.yml.j2`, so the order and the
+The traefik pod renders them from `k8s/templates/crowdsec-agent.yml.j2`, and authelia's builder
+takes the same shapes from `scripts/renderer/builders/crowdsec.py`, so the order and the
 tolerances hold for both, and a change to one is a change to both (#3741). Authelia's pod adds
 `wait-for-redis` after these three, which `docs/edge/authelia-sessions-and-crowdsec-init.md` covers.
 
@@ -231,7 +232,7 @@ kubectl get pod -n homelab -l app=<traefik|authelia> -o jsonpath='{.items[*].sta
 
 Pod-role service discovery emits a target per *declared* `containerPort`, so each CrowdSec sidecar
 declares 6060 (`k8s/roles/traefik/templates/deployment.yaml.j2`,
-`k8s/roles/authelia/templates/deployment.yaml.j2`). A NetworkPolicy also admits
+`k8s/roles/authelia/builder.py`). A NetworkPolicy also admits
 `prometheus` to that port. Either one missing gives a job that discovers nothing or reads
 `up == 0` forever, both indistinguishable from the job nobody added.
 

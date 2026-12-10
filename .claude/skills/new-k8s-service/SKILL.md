@@ -55,6 +55,8 @@ role as a builder:
   `scripts/renderer/builders/payload.py:payload`.
 - Read a secret from `ctx` and interpolate it in an f-string. It arrives as a
   `scripts/renderer/builders/secret.py:SecretRef`, and any other operation fails the render.
+  `scripts/renderer/builders/secret_uses.py:refused_uses` also fails it when the text holding
+  the secret is transformed, or passed to anything but a library shape.
 - In a test, pass `tests/_k8s_render.py:render_role_template` the file's name, such as
   `deployment.yaml`, where a template role passes the template's.
 
@@ -167,7 +169,7 @@ three edges are derived automatically —
 - each `K8S_APPLIES_LAST` role gets one onto the new entry.
 
 If the new entry needs an ordering constraint no template carries — crowdsec before traefik,
-sonarr and radarr before configarr, dri-device-plugin before jellyfin and tdarr — declare it
+sonarr and radarr before configarr, dri-device-plugin before jellyfin — declare it
 with `depends_on: [<name>]` on the entry rather than moving it in the list.
 
 A routed entry is gated unless it carries `auth_exempt: <reason>`, and a gated entry needs

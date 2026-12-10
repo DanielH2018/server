@@ -18,15 +18,18 @@ from lib.repo_paths import REPO
 
 LINE_CEILING = 15203
 BUILDER_CEILINGS = {
+    "crowdsec.py": 219,
     "edge.py": 373,
     "image_context.py": 46,
     "job.py": 151,
-    "payload.py": 76,
-    "role.py": 276,
+    "payload.py": 111,
+    "role.py": 284,
     "route_copies.py": 140,
-    "secret.py": 68,
+    "secret.py": 80,
+    "secret_kinds.py": 69,
+    "secret_uses.py": 609,
     "servarr.py": 339,
-    "workload.py": 191,
+    "workload.py": 194,
 }
 BUILDERS_PREFIX = "scripts/renderer/builders/"
 # Exit 6's command, `git ls-files 'scripts/renderer/*.py' | grep -v /tests/ | xargs cat | wc -l`.

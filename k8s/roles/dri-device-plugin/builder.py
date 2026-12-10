@@ -7,7 +7,9 @@ NAME = "dri-device-plugin"
 SOCKET = "dri-device-plugin-socket"
 DEV = "dri-device-plugin-dev"
 
-DEVICE = """\
+
+def device(count: int) -> str:
+    return f"""\
 name: dri
 groups:
   - count: {count}
@@ -25,7 +27,7 @@ def daemonset(ctx: Context) -> Manifest:
         "name": "generic-device-plugin",
         "image": ctx["dri_device_plugin_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
-        "args": ["--device", DEVICE.format(count=ctx["dri_device_plugin_count"])],
+        "args": ["--device", device(ctx["dri_device_plugin_count"])],
         "ports": [{"name": "http", "containerPort": 8080}],
         # The one privileged component in the media stack: registering the device-plugin
         # gRPC socket and handing the kubelet device file descriptors need privilege, so the
@@ -54,7 +56,7 @@ def daemonset(ctx: Context) -> Manifest:
             "template": {
                 "metadata": {"labels": {"app": NAME}},
                 "spec": {
-                    # Losing the plugin leaves jellyfin and tdarr unschedulable, so it must
+                    # Losing the plugin leaves jellyfin unschedulable, so it must
                     # not be evicted. The container never calls the API server, so a
                     # privileged pod mounts no token.
                     **workload.pod_shell("system-node-critical"),
