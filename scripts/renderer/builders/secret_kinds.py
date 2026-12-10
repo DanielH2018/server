@@ -36,6 +36,13 @@ def tracked(kind: Kind | None) -> bool:
     return kind is not None and kind >= Kind.HOLDER
 
 
+def item_kind(held: Kind | None) -> Kind | None:
+    """What an item of a holder that carries `held` carries."""
+    if held is None:
+        return None
+    return Kind.SECRET if tracked(held) else Kind.DERIVED
+
+
 def text_kind(kinds: Iterable[Kind | None], least: Kind) -> Kind | None:
     """What text built from values of `kinds` carries, counting those of `least` and above."""
     built = [k for k in kinds if k is not None and k >= least]

@@ -141,6 +141,47 @@ REFUSED = {
         "    fill()\n    value = held[0].upper()",
         "a secret's .upper is read",
     ),
+    "a starred name": (
+        'first, *rest = [1, password]\n    value = f"{rest[0]}".upper()',
+        "a secret's .upper is read",
+    ),
+    "a name paired against a starred value": (
+        'first, second = *[1, password], *[]\n    value = f"{second}".upper()',
+        "a secret's .upper is read",
+    ),
+    "a helper's *args": (
+        'def text(*parts):\n        return f"{parts[0]}".upper()\n'
+        "    value = text(password)",
+        "a secret's .upper is read",
+    ),
+    "a helper's **kwargs": (
+        "def text(**named):\n        return f\"{named['k']}\".upper()\n"
+        "    value = text(k=password)",
+        "a secret's .upper is read",
+    ),
+    "a value after a spread": (
+        'def text(first, second):\n        return f"{second}".upper()\n'
+        "    value = text(*[1], password)",
+        "a secret's .upper is read",
+    ),
+    "a match capture": (
+        'match ctx:\n        case {"redis_password": captured}:\n'
+        '            value = f"{captured}".upper()',
+        "a secret's .upper is read",
+    ),
+    "a match pattern that compares": (
+        'match ctx:\n        case {"redis_password": "x"}:\n            pass\n'
+        "    value = None",
+        "line 6: a match pattern tests a secret",
+    ),
+    "a frame's locals": (
+        "value = f\"{sys._getframe().f_locals['password']}\".upper()",
+        "f_locals reads a variable by its name",
+    ),
+    "locals": (
+        "value = f\"{locals()['password']}\".upper()",
+        "locals reads a variable by its name",
+    ),
 }
 
 ACCEPTED = {
@@ -181,6 +222,17 @@ ACCEPTED = {
     "a key built from a parameter": (
         'def limit(component):\n        return ctx[f"app_{component}_limit"]\n'
         '    value = limit("web")'
+    ),
+    "a starred name": 'first, *rest = [1, password]\n    value = f"{rest[0]}"',
+    "a helper's *args": (
+        'def text(*parts):\n        return f"<{parts[0]}>"\n    value = text(password)'
+    ),
+    "a match capture": (
+        'match ctx:\n        case {"redis_password": captured}:\n'
+        "            value = captured"
+    ),
+    "a holder a match takes apart": (
+        "match [password]:\n        case [captured]:\n            value = captured"
     ),
 }
 
