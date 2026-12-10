@@ -15,10 +15,10 @@ metrics plane (Prometheus, kube-state-metrics and Grafana). Cluster LOGS are the
   (`observability_k8s_kube_state_metrics_image`), `grafana/tempo`
   (`observability_k8s_tempo_image`)
 - **Route:** `grafana.<domain>` · `grafana.local.<domain>`, Authelia one_factor
-- **Claims:** `loki-data` (no backup (StorageClass longhorn-nobackup)), `prometheus-data` (no
-  backup (StorageClass longhorn-nobackup)), `grafana-data` (no backup (StorageClass
-  longhorn-nobackup)), `tempo-data` (no backup (StorageClass longhorn-nobackup)),
-  `alertmanager-data` (no backup (StorageClass longhorn-nobackup))
+- **Claims:** `alertmanager-data` (no backup (StorageClass longhorn-nobackup)), `grafana-data`
+  (no backup (StorageClass longhorn-nobackup)), `loki-data` (no backup (StorageClass
+  longhorn-nobackup)), `prometheus-data` (no backup (StorageClass longhorn-nobackup)),
+  `tempo-data` (no backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
 
 **`probe.py health observability` gates every workload in the role**, none of them named observability.

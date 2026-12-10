@@ -43,7 +43,7 @@ from pathlib import Path
 
 
 from lib.k8s_roles import WHOLE_DURATION
-from lib.repo_paths import K8S_ROLES, builder_defines, has_builder
+from lib.repo_paths import K8S_ROLES, builder_defines
 from lib.tag_kinds import (
     DEFERRED,
     PRECHECK,
@@ -116,7 +116,7 @@ def verify_files(
 ) -> dict[str, list[str]]:
     """The manifests of `kind` each tag's role ships as `templates/verify/<name>.j2`, by basename.
 
-    `PRECHECK` reads `templates/precheck/`. A builder role ships none (`ships_jobs`).
+    `PRECHECK` reads `templates/precheck/`. A builder role may ship them too (`ships_jobs`).
 
     Raises:
         ValueError: `kind` renders from no `templates/` directory.
@@ -133,14 +133,15 @@ def verify_files(
 def ships_jobs(tag: str, kind: TagKind, roles: Path = K8S_ROLES) -> bool:
     """Whether `tag`'s role ships Jobs of `kind`, which calls for `<tag>-verify` or `<tag>-precheck`.
 
-    A builder role ships them from its builder's `verify(ctx)` or `precheck(ctx)`, and any
-    other role as templates (`verify_files`). The renderer and the publish census read this
-    one function, so the directory one writes and the Kustomization the other allows agree.
+    A role ships them as templates (`verify_files`) or from its builder's `verify(ctx)` or
+    `precheck(ctx)`. The renderer and the publish census read this one function, so the
+    directory one writes and the Kustomization the other allows agree.
     """
     role_dir = roles / tag
-    if has_builder(role_dir):
-        return builder_defines(role_dir, kind.templates(role_dir / "templates").name)
-    return bool(verify_files([tag], roles, kind)[tag])
+    entry = kind.templates(role_dir / "templates").name
+    return builder_defines(role_dir, entry) or bool(
+        verify_files([tag], roles, kind)[tag]
+    )
 
 
 def verify_timeout(files: Mapping[str, str], default: str) -> str:

@@ -280,9 +280,10 @@ rules, the bundle and the round trip.
   The files are unlabelled, as a verify template's are. `ctx` also carries
   `flux_job_image`, `flux_job_connect`, `flux_job_parse` and `flux_job_verify`.
   `scripts/renderer/renderer_lib/ordering.py:ships_jobs` reads the builder's syntax for the
-  function, so the publish census allows `<tag>-verify` without a render. `render_tag`
-  refuses a builder role that keeps a template under `templates/verify/` or
-  `templates/precheck/`.
+  function, and counts the kind's templates too, so the publish census allows
+  `<tag>-verify` for either source without a render. A builder role without the function
+  may keep the kind's templates. `render_tag` refuses a builder role that defines the
+  function and keeps a template under its `templates/verify/` or `templates/precheck/`.
 - **The claims and declared Secrets.** `k8s_claims` and `render_secrets` stay role defaults.
   `scripts/renderer/builders/role.py:tag_files` writes a builder role's
   `claim-<name>.yaml` and `secret-<name>.yaml`.

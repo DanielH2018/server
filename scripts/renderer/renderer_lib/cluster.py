@@ -427,9 +427,9 @@ def render_tag(
     # defaults, which `land.sh`'s cross-role scan would read as the role depending on them.
     # The helper's, the parser's and the verify legs' text come the same way, so a fix to
     # any of them does not redeploy every verifying role.
-    job_vars = {}
+    job_vars: dict[str, object] = {"manifests_documents": documents}
     if any(ships_jobs(tag, kind, roles) for kind in (VERIFY, PRECHECK)):
-        job_vars = {
+        job_vars |= {
             "flux_job_image": flux_job_image(),
             "flux_job_connect": FLUX_JOB_CONNECT.read_text(),
             "flux_job_parse": FLUX_JOB_PARSE.read_text(),
@@ -437,19 +437,13 @@ def render_tag(
         }
     kinds = {DEFERRED: later} if later else {}
     for kind in (VERIFY, PRECHECK):
+        jobs = {}
         if from_builder:
             jobs = builder.job_files(tag, role_dir, {**ctx, **job_vars}, kind)
-        else:
+        if not jobs:
             names = set(verify_files([tag], roles, kind)[tag])
             jobs = {
-                name: render(
-                    src,
-                    name,
-                    False,
-                    item=name,
-                    manifests_documents=documents,
-                    **job_vars,
-                )
+                name: render(src, name, False, item=name, **job_vars)
                 for name, src in _sources(
                     tag, names, True, kind.templates(templates)
                 ).items()
