@@ -93,7 +93,8 @@ conventions.
 - **Sonarr answers 400 to a Host header outside its Allowed Hosts list.**
   `scripts/renderer/builders/servarr.py:allowed_hosts` derives the list from the Service and the routes,
   plus `sonarr_k8s_cluster_ip`, which fake-remux calls as Host. A new caller by IP adds its
-  address to `allowed_hosts_extra` in `builder.py`. The probes send
+  address to `allowed_hosts_extra` in `builder.py`. It is text that `allowed_hosts`
+  appends after a comma, so several addresses go in comma-joined. The probes send
   `Host: localhost`, which Sonarr always admits. `probe.py arr` and postflight reach the
   ClusterIP under the Service's cluster name through a `--resolve` pin
   (`scripts/diagnostics/probe_lib/health_docker.py:service_name_pin`).

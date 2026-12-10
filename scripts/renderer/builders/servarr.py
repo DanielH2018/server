@@ -9,13 +9,13 @@ to its template.
 
 import hashlib
 import json
-from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.role_files import cluster_vars_source_path
-from renderer.builders import job, workload
+from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
 
 METRICS_PORT = 9707
@@ -39,7 +39,7 @@ def deployment(
     cpu_request: object,
     mem_request: object,
     additional_metrics: bool = False,
-    allowed_hosts_extra: Sequence[str] | None = None,
+    allowed_hosts_extra: str | None = None,
 ) -> Manifest:
     """The Deployment of one library manager: the app, its exportarr sidecar and two claims.
 
@@ -66,8 +66,9 @@ def deployment(
         cpu_request: The app container's CPU request.
         mem_request: The app container's memory request.
         additional_metrics: Turn on the sidecar's slow collectors (`exportarr`).
-        allowed_hosts_extra: Turn on the app's Allowed Hosts list, with these addresses
-            beyond the names `allowed_hosts` derives. The probes then send
+        allowed_hosts_extra: Turn on the app's Allowed Hosts list, with this text
+            appended to the names `allowed_hosts` derives: an address, or several joined
+            by commas. The probes then send
             `Host: localhost`. None leaves the app accepting any Host.
     """
     port = ctx["container_item"]["port"]
@@ -78,7 +79,7 @@ def deployment(
         hosts_env = [
             {
                 "name": f"{prefix}__SERVER__ALLOWEDHOSTS",
-                "value": ",".join(allowed_hosts(ctx, app, allowed_hosts_extra)),
+                "value": allowed_hosts(ctx, app, allowed_hosts_extra),
             }
         ]
         # The kubelet sends the pod IP as Host, which Allowed Hosts rejects.
@@ -166,8 +167,8 @@ def deployment(
     }
 
 
-def allowed_hosts(ctx: Context, app: str, extra: Sequence[str]) -> list[str]:
-    """Every Host header `app` is reached by: its Service's names, its routes, then `extra`.
+def allowed_hosts(ctx: Context, app: str, extra: str | None) -> str:
+    """Every Host header `app` is reached by, comma-joined: its Service's names, its routes, then `extra`.
 
     With the list set, the app answers 400 to any other Host, except `localhost` and the
     pod's own hostname, and logs it only at debug level. So a caller by IP needs its address
@@ -180,15 +181,12 @@ def allowed_hosts(ctx: Context, app: str, extra: Sequence[str]) -> list[str]:
     )
     host = entry.get("hostname", app)
     public = ctx["k8s_public_route"] and entry.get("public_route", True)
-    return [
-        app,
-        f"{app}.{namespace}",
-        f"{app}.{namespace}.svc",
-        f"{app}.{namespace}.svc.cluster.local",
-        f"{host}.local.{domain}",
-        *([f"{host}.{domain}"] if public else []),
-        *extra,
-    ]
+    routed = f",{host}.{domain}" if public else ""
+    added = f",{extra}" if extra is not None else ""
+    return (
+        f"{app},{app}.{namespace},{app}.{namespace}.svc,"
+        f"{app}.{namespace}.svc.cluster.local,{host}.local.{domain}{routed}{added}"
+    )
 
 
 def exportarr(
@@ -242,11 +240,27 @@ def exportarr(
     }
 
 
+def notification_secret(ctx: Context) -> Manifest:
+    """The Secret `<app>-notification`, which carries the webhook URL the seed Job reads."""
+    app = ctx["container_item"]["name"]
+    return {
+        "apiVersion": "v1",
+        "kind": "Secret",
+        "metadata": {
+            "name": f"{app}-notification",
+            "namespace": ctx["k8s_namespace"],
+        },
+        "type": "Opaque",
+        "stringData": {"webhook_url": ctx[WEBHOOK_KEY]},
+    }
+
+
 def notification_seed(
     ctx: Context, defaults_text: str, script_text: str, deployment_digest8: str
-) -> list[Manifest]:
-    """arr-notification's seed Job for the entry's app, with its webhook Secret and its script.
+) -> dict[str, Any]:
+    """The arguments of arr-notification's seed Job for the entry's app.
 
+    The role passes them to its own digest Job helper, which names the ConfigMap and the Job.
     The Job declares the app's Discord notification after each revision that rolls the app.
     It runs as `<app>-verify` and carries that label, so the one `<app>-verify` peer in the
     app's `netpol_from` admits it. The API key comes from `<app>-exportarr`, which the app's
@@ -263,6 +277,10 @@ def notification_seed(
             callers read it. The ConfigMap's name hashes the text.
         deployment_digest8: `job.digest8` of the app's Deployment, which renames the Job
             whenever the Deployment changes.
+
+    Returns:
+        The `name`, `script`, `script_text`, `head`, `env`, `sa`, `container` and
+        `annotations` of the Job.
 
     Raises:
         ValueError: `cluster-vars.source` holds no line for the webhook key.
@@ -307,33 +325,20 @@ def notification_seed(
             "value": hashlib.sha256(webhook.encode()).hexdigest()[:8],
         },
     ]
-    return [
-        {
-            "apiVersion": "v1",
-            "kind": "Secret",
-            "metadata": {
-                "name": f"{app}-notification",
-                "namespace": ctx["k8s_namespace"],
-            },
-            "type": "Opaque",
-            "stringData": {"webhook_url": ctx[WEBHOOK_KEY]},
+    return {
+        "name": f"{app}-notification-seed",
+        "script": "seed_arr_notification.py",
+        "script_text": script_text,
+        # One retry: the seed adopts and never deletes, so a second run writes only
+        # what is still missing. The deadline stays under the 600s every
+        # `<tag>-verify` Kustomization waits.
+        "head": {"backoffLimit": 1, "activeDeadlineSeconds": 300},
+        "env": env,
+        "sa": f"{app}-verify",
+        "container": "seed",
+        "annotations": {
+            "homelab/job-kind": "mutation",
+            "homelab/rerun-safe": "k8s/roles/arr-notification/tests/test_seed_job.py"
+            "::test_a_second_run_changes_nothing",
         },
-        *job.digest_job(
-            ctx,
-            f"{app}-notification-seed",
-            "seed_arr_notification.py",
-            script_text,
-            # One retry: the seed adopts and never deletes, so a second run writes only
-            # what is still missing. The deadline stays under the 600s every
-            # `<tag>-verify` Kustomization waits.
-            {"backoffLimit": 1, "activeDeadlineSeconds": 300},
-            env,
-            sa=f"{app}-verify",
-            container="seed",
-            annotations={
-                "homelab/job-kind": "mutation",
-                "homelab/rerun-safe": "k8s/roles/arr-notification/tests/test_seed_job.py"
-                "::test_a_second_run_changes_nothing",
-            },
-        ),
-    ]
+    }

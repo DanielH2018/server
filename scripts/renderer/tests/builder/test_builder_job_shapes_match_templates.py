@@ -109,7 +109,7 @@ _ARR_ARGS: dict[str, Any] = {
         ("", {}),
         (
             ", additional_metrics=true, allowed_hosts_extra=['10.43.0.9']",
-            {"additional_metrics": True, "allowed_hosts_extra": ["10.43.0.9"]},
+            {"additional_metrics": True, "allowed_hosts_extra": "10.43.0.9"},
         ),
     ],
     ids=["plain", "metrics-and-allowed-hosts"],
@@ -140,6 +140,29 @@ activeDeadlineSeconds: 300
 """
 
 
+def _digest_job(ctx, name, script, script_text, head, env, **kwargs):
+    """The digest Job a role writes: the library's pieces, named by their digests."""
+    data = job.script_data(ctx, script, script_text, kwargs.get("verify_legs", False))
+    configmap = f"{name}-{job.data_digest8(data)}"
+    spec = job.pod_spec(
+        ctx,
+        script,
+        configmap,
+        head,
+        env,
+        sa=kwargs.get("sa") or name,
+        container=kwargs.get("container", "verify"),
+    )
+    return job.documents(
+        ctx,
+        configmap,
+        data,
+        f"{name}-{job.spec_digest8(spec)}",
+        spec,
+        kwargs.get("annotations", job.VERIFY_KIND),
+    )
+
+
 def test_the_digest_job_matches_its_macro(tmp_path):
     ctx = {
         "k8s_namespace": "homelab",
@@ -150,10 +173,10 @@ def test_the_digest_job_matches_its_macro(tmp_path):
     head = {"backoffLimit": 1, "activeDeadlineSeconds": 300}
     env = [{"name": "URL", "value": "http://widget"}]
     built = [
-        *job.digest_job(
+        *_digest_job(
             ctx, "widget-verify", "check.py", "print(1)\n", head, env, verify_legs=True
         ),
-        *job.digest_job(
+        *_digest_job(
             ctx,
             "widget-seed",
             "seed.py",
@@ -180,12 +203,13 @@ def test_the_notification_seed_matches_its_template():
         "flux_job_image": flux_job_image(),
         "flux_job_connect": FLUX_JOB_CONNECT.read_text(),
     }
-    built = servarr.notification_seed(
+    seed = servarr.notification_seed(
         ctx,
         role_file(ctx, "defaults/main.yml", role="arr-notification"),
         role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
         digest,
     )
+    built = [servarr.notification_secret(ctx), *_digest_job(ctx, **seed)]
     assert _same(built, rendered)
 
 

@@ -235,7 +235,7 @@ def test_no_two_roles_ship_a_byte_identical_template(basename):
 
 # Roles whose own template the render comparison must reach, so an empty candidate set fails.
 MUST_COMPARE = {
-    "service.yaml": frozenset({"sonarr", "pihole"}),
+    "service.yaml": frozenset({"qbittorrent", "pihole"}),
     "ingressroute.yaml": frozenset({"n8n", "navidrome"}),
 }
 

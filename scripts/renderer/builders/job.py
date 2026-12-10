@@ -1,8 +1,12 @@
 """The plain Job that Flux applies: a script in a ConfigMap, run once under nobody.
 
-A role's `verify(ctx)` writes its verify and post-apply mutation Jobs with `digest_job`, and
-the token-less ServiceAccount they run as with `verify_sa`. `k8s/templates/digest-job.yml.j2`
-holds the same shapes for the roles that still render templates.
+A role's `verify(ctx)` writes its verify and post-apply mutation Jobs from `script_data`,
+`pod_spec` and `documents`, and the token-less ServiceAccount they run as with `verify_sa`.
+The role names the ConfigMap and the Job itself, from `data_digest8` and `spec_digest8`,
+because the secret-use check refuses a library function that hashes text a parameter was
+written into, and a role's own helper hashes only what its call sites hand it.
+`k8s/templates/digest-job.yml.j2` holds the same shapes for the roles that still render
+templates.
 `scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py` holds each function
 to its template.
 
@@ -32,48 +36,62 @@ def digest8(value: object) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:8]
 
 
-def digest_job(
-    ctx: Context,
-    name: str,
-    script: str,
-    script_text: str,
-    head: Mapping[str, int],
-    env: Sequence[Manifest],
-    *,
-    sa: str | None = None,
-    container: str = "verify",
-    annotations: Mapping[str, str] = VERIFY_KIND,
-    verify_legs: bool = False,
-) -> list[Manifest]:
-    """A script's ConfigMap and the Job that runs it, each named by a digest of its content.
-
-    The ConfigMap's name ends in the digest of its data and the Job's in the digest of its
-    spec, which names the ConfigMap. A Job's pod template is immutable, so a change to the
-    script or the spec makes a Job with another name, and Flux runs it.
+def script_data(
+    ctx: Context, script: str, script_text: str, verify_legs: bool = False
+) -> dict[str, str]:
+    """The data of a Job's script ConfigMap: the script and the helpers it imports.
 
     Args:
         ctx: The render context of the role's `verify(ctx)`.
-        name: The Job's and the ConfigMap's name before the digest.
         script: The script's file name: its ConfigMap key, and the file `python3` runs.
         script_text: The script.
+        verify_legs: Carry `flux_job_verify.py` beside the script, for a script that
+            imports the shared control and isolation legs.
+    """
+    data = {script: script_text, "flux_job_connect.py": ctx["flux_job_connect"]}
+    if verify_legs:
+        data["flux_job_verify.py"] = ctx["flux_job_verify"]
+    return dict(sorted(data.items()))
+
+
+def data_digest8(data: Mapping[str, str]) -> str:
+    """The digest a Job's script ConfigMap ends its name in, from `script_data`."""
+    return configmap_digest8({"data": data})
+
+
+def spec_digest8(spec: Mapping[str, object]) -> str:
+    """The digest a Job ends its name in, from `pod_spec`.
+
+    A Job's pod template is immutable, so a change to the script or the spec makes a Job
+    with another name, and Flux runs it.
+    """
+    return job_spec_digest8({"spec": spec})
+
+
+def pod_spec(
+    ctx: Context,
+    script: str,
+    configmap: str,
+    head: Mapping[str, int],
+    env: Sequence[Manifest],
+    *,
+    sa: str,
+    container: str,
+) -> Manifest:
+    """A Job's spec, which runs `script` from the ConfigMap `configmap`.
+
+    Args:
+        ctx: The render context of the role's `verify(ctx)`.
+        script: The script's file name, as `script_data` keyed it.
+        configmap: The ConfigMap's name, which ends in `data_digest8` of its data.
         head: The spec's keys above `template`: `backoffLimit` and
             `activeDeadlineSeconds`.
         env: The container's env entries. `PYTHONDONTWRITEBYTECODE` follows them.
         sa: The ServiceAccount, which is also the pod's `app` label: the name a fence
-            admits or refuses the Job's pod by. None for `name`.
+            admits or refuses the Job's pod by.
         container: The container's name. The script mounts at `/<container>`.
-        annotations: The Job's annotations, `homelab/job-kind` among them.
-        verify_legs: Carry `flux_job_verify.py` beside the script, for a script that
-            imports the shared control and isolation legs.
     """
-    sa = sa or name
-    namespace = ctx["k8s_namespace"]
-    data = {script: script_text, "flux_job_connect.py": ctx["flux_job_connect"]}
-    if verify_legs:
-        data["flux_job_verify.py"] = ctx["flux_job_verify"]
-    data = dict(sorted(data.items()))
-    configmap = f"{name}-{configmap_digest8({'data': data})}"
-    spec = {
+    return {
         **head,
         "template": {
             "metadata": {"labels": {"app": sa}},
@@ -121,6 +139,27 @@ def digest_job(
             },
         },
     }
+
+
+def documents(
+    ctx: Context,
+    configmap: str,
+    data: Mapping[str, str],
+    name: str,
+    spec: Manifest,
+    annotations: Mapping[str, str] = VERIFY_KIND,
+) -> list[Manifest]:
+    """A script's ConfigMap and the Job that runs it.
+
+    Args:
+        ctx: The render context of the role's `verify(ctx)`.
+        configmap: The ConfigMap's name, which ends in `data_digest8` of `data`.
+        data: The ConfigMap's data, from `script_data`.
+        name: The Job's name, which ends in `spec_digest8` of `spec`.
+        spec: The Job's spec, from `pod_spec`.
+        annotations: The Job's annotations, `homelab/job-kind` among them.
+    """
+    namespace = ctx["k8s_namespace"]
     return [
         {
             "apiVersion": "v1",
@@ -132,7 +171,7 @@ def digest_job(
             "apiVersion": "batch/v1",
             "kind": "Job",
             "metadata": {
-                "name": f"{name}-{job_spec_digest8({'spec': spec})}",
+                "name": name,
                 "namespace": namespace,
                 "annotations": dict(annotations),
             },

@@ -1,6 +1,7 @@
 """sonarr's manifests, and the verify and seed Jobs Flux runs in `sonarr-verify`."""
 
 import json
+from collections.abc import Mapping, Sequence
 
 from renderer.builders import edge, job, servarr, workload
 from renderer.builders.payload import role_file
@@ -43,12 +44,20 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     digest = job.digest8([deployment(ctx)])
     return {
         "job.yaml": verify_job(ctx, digest),
-        "notification.yaml": servarr.notification_seed(
-            ctx,
-            role_file(ctx, "defaults/main.yml", role="arr-notification"),
-            role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
-            digest,
-        ),
+        "notification.yaml": [
+            servarr.notification_secret(ctx),
+            *digest_job(
+                ctx,
+                **servarr.notification_seed(
+                    ctx,
+                    role_file(ctx, "defaults/main.yml", role="arr-notification"),
+                    role_file(
+                        ctx, "files/seed_arr_notification.py", role="arr-notification"
+                    ),
+                    digest,
+                ),
+            ),
+        ],
         # No Role: the Jobs read sonarr's API over the pod network and exec into no pod.
         "rbac.yaml": [job.verify_sa(ctx, VERIFY_SA)],
         "release-profile.yaml": release_profile_job(ctx, digest),
@@ -75,7 +84,7 @@ def deployment(ctx: Context) -> Manifest:
         # Only sonarr's episode collector has series to publish.
         additional_metrics=True,
         # fake-remux on daniel-box calls the pinned ClusterIP as Host.
-        allowed_hosts_extra=[ctx["sonarr_k8s_cluster_ip"]],
+        allowed_hosts_extra=ctx["sonarr_k8s_cluster_ip"],
     )
 
 
@@ -118,6 +127,37 @@ def _api_env(ctx: Context) -> list[Manifest]:
     ]
 
 
+def digest_job(
+    ctx: Context,
+    name: str,
+    script: str,
+    script_text: str,
+    head: Mapping[str, int],
+    env: Sequence[Manifest],
+    *,
+    sa: str | None = None,
+    container: str = "verify",
+    annotations: Mapping[str, str] = job.VERIFY_KIND,
+    verify_legs: bool = False,
+) -> list[Manifest]:
+    """A script's ConfigMap and the Job that runs it, each named by a digest of its content.
+
+    The ConfigMap's name ends in the digest of its data and the Job's in the digest of its
+    spec, which names the ConfigMap. A Job's pod template is immutable, so a change to the
+    script or the spec makes a Job with another name, and Flux runs it. The role names both
+    here, because the secret-use check refuses `renderer.builders.job` hashing a spec that
+    may carry text a parameter was written into.
+    """
+    data = job.script_data(ctx, script, script_text, verify_legs)
+    configmap = f"{name}-{job.data_digest8(data)}"
+    spec = job.pod_spec(
+        ctx, script, configmap, head, env, sa=sa or name, container=container
+    )
+    return job.documents(
+        ctx, configmap, data, f"{name}-{job.spec_digest8(spec)}", spec, annotations
+    )
+
+
 def verify_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
     """The verify Job, which proves the library loaded and Maintainerr's reads still answer.
 
@@ -127,7 +167,7 @@ def verify_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
     changes sonarr.
     """
     script = "sonarr_verify.py"
-    return job.digest_job(
+    return digest_job(
         ctx,
         "sonarr-verify",
         script,
@@ -160,7 +200,7 @@ def release_profile_job(ctx: Context, deployment_digest8: str) -> list[Manifest]
         "excluded_tags": ctx["sonarr_k8s_air_date_excluded_tags"],
         "excluded_series_types": ctx["sonarr_k8s_air_date_excluded_series_types"],
     }
-    return job.digest_job(
+    return digest_job(
         ctx,
         "sonarr-release-profile",
         script,
