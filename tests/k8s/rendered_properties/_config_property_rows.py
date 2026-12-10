@@ -299,7 +299,7 @@ CONFIG_PROPERTIES = (
             "monitor-bridge's `speedtest` check exports a pass or fail, not the measured speeds. "
             "Only a Prometheus scrape of speedtest-tracker answers whether a slow result is a "
             "one-off or a week-long slide (#996). The app serves `/prometheus` natively, so the "
-            "job in observability's prometheus.yaml.j2 is the whole integration, and a wrong "
+            "job in observability's prometheus.yml.j2 is the whole integration, and a wrong "
             "path or target leaves a silently empty or 404ing target."
         ),
         select=_speedtest_scrape_job,

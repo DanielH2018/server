@@ -85,7 +85,7 @@ def test_path_derived_tags_with_an_empty_changed_set_are_nothing_to_deploy(land_
     paths = [
         "k8s/roles/bento-pdf/builder.py",
         "k8s/roles/configarr/templates/health-cronjob.yaml.j2",
-        "k8s/roles/observability/templates/alertmanager.yaml.j2",
+        "k8s/roles/observability/templates/verify/job.yaml.j2",
     ]
     declared = {"bento-pdf", "configarr", "observability"}
     derived = land_tags.derive(paths, changed_files=len(paths), declared=declared)

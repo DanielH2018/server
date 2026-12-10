@@ -176,7 +176,7 @@ def _rendered():
             continue
         if (
             role == "observability"
-            and template == "prometheus.yaml.j2"
+            and template == "prometheus.yaml"
             and doc.get("kind") == "ConfigMap"
         ):
             prometheus: dict = as_object(

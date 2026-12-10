@@ -3,7 +3,7 @@
 M6 batch A3's Cutover-b makes `BlackboxExporterDown` live (critical, 5m) beside the
 `ScrapeTargetDown` rule that covers `job="blackbox-ingress"` (warning, 10m). When the exporter
 dies, every ingress target's scrape fails at once and both rules fire. The inhibit in
-`alertmanager-secret.yaml.j2` keeps that to the one page. One dead target still pages through
+`alertmanager.yml.j2` keeps that to the one page. One dead target still pages through
 `ScrapeTargetDown`, because `BlackboxExporterDown` fires only when every target reads 0.
 
 This module evaluates the rendered `inhibit_rules` the way Alertmanager does, with the evaluator

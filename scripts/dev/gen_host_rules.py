@@ -5,7 +5,7 @@ Run: uv run python scripts/dev/gen_host_rules.py [--check]
 
 `k8s/roles/observability/files/rule-tables/<group>.yaml` holds each rule of a host-plane group
 once. This script expands every rule with a `hosts:` selector into one copy per host it selects
-and writes `files/rules/<group>.yaml`, which `prometheus-rules.yaml.j2` carries verbatim and the
+and writes `files/rules/<group>.yaml`, which `builder.py:prometheus_rules` carries verbatim and the
 promtool tests load by path. A rule's `service` must be a literal
 (`scripts/validate/alert_conventions.py`), and a node has no workload-service join, so the
 expansion happens here rather than in PromQL. `--check` exits 1 when a committed rule file

@@ -4,7 +4,7 @@ M6 batch B8's Cutover-b makes the `extra-probes` rules live. When the Pi goes do
 exporter fails first (`PiHostDown`, `for: 2m`) and every published port closes with it
 (`PiPortDead`, `for: 10m`, one alert per port). monitor-bridge's port arm sat inside a check that
 `EXPORTER_DEPENDENT["node-pi"]` suppressed while the exporter was down, so the host paged alone.
-The inhibit in `alertmanager-secret.yaml.j2` keeps that. It has no `equal` list, because
+The inhibit in `alertmanager.yml.j2` keeps that. It has no `equal` list, because
 `PiHostDown` carries the exporter's `instance` and `PiPortDead` the port's, and the estate has one
 Pi. `ExtraProbeFailed` for wg-easy is not held, as Kuma's WG Easy tile paged beside the ping tile.
 

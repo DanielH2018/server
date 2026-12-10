@@ -3,8 +3,8 @@
 DRuggeri's nut_exporter as a NUT network client. It dials upsd on the `nut` ClusterIP, reads the
 UPS variables, and serves them as `network_ups_tools_*` on `:9199`
 (`scripts/renderer/template_filters/scrape_jobs.py:metrics_port`). One Deployment, one Service,
-no volume, no route, no secret (`k8s/roles/nut-exporter/templates/deployment.yaml.j2`,
-`k8s/roles/nut-exporter/templates/service.yaml.j2`).
+no volume, no route, no secret (`k8s/roles/nut-exporter/builder.py:deployment`,
+`k8s/roles/nut-exporter/builder.py:manifests`).
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -76,7 +76,7 @@ than one that exists only during an outage.
 
 ## NetworkPolicy
 
-The pod carries `netpol-baseline: enforced` (`k8s/roles/nut-exporter/templates/deployment.yaml.j2`),
+The pod carries `netpol-baseline: enforced` (`k8s/roles/nut-exporter/builder.py:deployment`),
 which is what admits Prometheus to it. Its outbound
 call to upsd is admitted by the `app: nut-exporter` podSelector in
 `k8s/roles/netpol-baseline/templates/networkpolicy-nut.yaml.j2` — a podSelector and not an ipBlock, because

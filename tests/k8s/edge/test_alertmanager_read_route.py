@@ -16,35 +16,25 @@ from lib.json_types import as_object
 from _k8s_render import render_role_template
 from _manifest_guards import (
     ALL_VARS_VALUES,
-    K8S,
     _render,
     _role_context,
     _route_template,
 )
 
-TEMPLATE = (
-    K8S / "observability" / "templates" / "alertmanager-read-ingressroute.yaml.j2"
-)
-
-
-def _route(role, template, name: str, middlewares: list[str], **overrides) -> dict:
-    ctx = _role_context(role, domain="example.com", **overrides)
-    docs: list[dict] = [
-        as_object(d, "IngressRoute")
-        for d in yaml_fast.safe_load_all(_render(template, **ctx))
-        if d
-    ]
-    (doc,) = docs
-    assert doc["metadata"]["name"] == name, doc["metadata"]
-    (route,) = doc["spec"]["routes"]
-    assert [m["name"] for m in route.get("middlewares", [])] == middlewares, route
-    return route
-
 
 def _match() -> str:
-    return _route("observability", TEMPLATE, "alertmanager-read", ["rate-limit"])[
-        "match"
-    ]
+    (doc,) = yaml_fast.safe_load_all(
+        render_role_template(
+            "observability",
+            "alertmanager-read-ingressroute.yaml",
+            {"domain": "example.com"},
+        )
+    )
+    door: dict = as_object(doc, "IngressRoute")
+    assert door["metadata"]["name"] == "alertmanager-read", door["metadata"]
+    (route,) = door["spec"]["routes"]
+    assert [m["name"] for m in route["middlewares"]] == ["rate-limit"], route
+    return route["match"]
 
 
 def test_the_door_is_get_only_on_the_two_read_paths():

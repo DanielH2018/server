@@ -14,13 +14,13 @@ The role rolls per workload instead, and this module guards the ways that goes q
     world-readable annotation would open a read path over it. Each workload that reads one
     names the Secret's rendered file in `restart_secrets`; a workload that gains a Secret input
     and does not name its file is silently never restarted for a rotation.
-  * **The annotation hashes less than the ConfigMap.** Each template captures ONE `data:` key's
-    body into the variable it hashes, except grafana's, which captures the whole `data:` block.
-    A second key added to one of the other four lands outside the capture: the ConfigMap
+  * **The annotation hashes less than the ConfigMap.** The builder hashes ONE `data:` key's
+    body for each workload, except grafana's, where it hashes both keys.
+    A second key added to one of the other four lands outside the hash: the ConfigMap
     changes, the pod template does not, and the annotation is present throughout. That blinds
     the gate, so the key count is pinned below.
   * **The rule files are the one ConfigMap no annotation hashes.** Prometheus reloads them in
-    place (`DECIDED: rules reload in place` in prometheus.yaml.j2), so a rule edit must not roll
+    place (`DECIDED: rules reload in place` in the role's builder), so a rule edit must not roll
     the pod. That holds only while Prometheus runs with `--config.auto-reload` and mounts the
     ConfigMap as a whole directory; without either, a rule edit reaches the ConfigMap and never
     the evaluation. `_rules_reload_problems` pins both in place of the key count.
@@ -55,7 +55,7 @@ _EXPECTED_WORKLOADS = frozenset(
 )
 _EXPECTED_SECRET_READERS = frozenset({"prometheus", "grafana", "alertmanager"})
 
-# Adding a key to any but grafana-provisioning needs the template's `{% set %}` capture widened in
+# Adding a key to any but grafana-provisioning needs the builder's `_checksum` input widened in
 # the same edit.
 _CONFIGMAP_DATA_KEYS = {
     "prometheus-config": 1,

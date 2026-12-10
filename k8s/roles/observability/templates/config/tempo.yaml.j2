@@ -1,0 +1,30 @@
+server:
+  http_listen_port: 3200
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+# backend_scheduler replaces compactor; the doubled `compaction` nesting is not a typo.
+# A wrong path silently falls back to 336h retention; read block_retention from /status/config.
+backend_scheduler:
+  provider:
+    compaction:
+      compaction:
+        block_retention: {{ observability_tempo_retention }}
+# Set on the worker too: it has its own compaction settings and otherwise reads the 336h
+# default.
+backend_worker:
+  compaction:
+    block_retention: {{ observability_tempo_retention }}
+storage:
+  trace:
+    backend: local
+    local:
+      path: /var/tempo/blocks
+    wal:
+      path: /var/tempo/wal
+# Opt out of Tempo's anonymous usage stats to grafana.com; nothing here reaches the internet.
+usage_report:
+  reporting_enabled: false

@@ -127,7 +127,7 @@ The role `CLAUDE.md` keeps the rules; this is the wiring.
 - **The reboot-window gauge reads no remote state.** It derives from the `WEEKLY_REBOOT_*` env
   keys, which `templates/config/env.yaml.j2` renders from the `weekly_reboot_*` group vars, so
   PromotionStalled stays quiet while `promote` defers across the weekly reboot (#5458).
-- **The deploy-pipeline scrape port is a literal in `prometheus.yaml.j2`.**
+- **The deploy-pipeline scrape port is a literal in `k8s/roles/observability/templates/config/prometheus.yml.j2`.**
   `tests/services/scraping/test_deploy_pipeline_scrape.py` holds it to the role's default.
 - **The gates' labels.** B2 and WAN Reachable skip the rows naming them. The `prometheus` gate
   value suppresses no row in the bridge: it labels the rows `EXPORTER_DEPENDENT` holds and the

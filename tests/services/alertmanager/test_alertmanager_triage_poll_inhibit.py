@@ -2,7 +2,7 @@
 
 `homelab-claude-triage-poll.service` pages Discord through its own OnFailure hook, and the
 systemd-units check labels its `SystemdUnitsFailed` with `paged_by="homelab-alert"`. The inhibit in
-`alertmanager-secret.yaml.j2` lets that alert hold `ClaudeTriagePollNotReporting` on the same
+`alertmanager.yml.j2` lets that alert hold `ClaudeTriagePollNotReporting` on the same
 origin. A stopped timer fails no unit, so the staleness alert still pages it.
 
 This module evaluates the rendered `inhibit_rules` with the evaluator

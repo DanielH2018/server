@@ -254,10 +254,10 @@ def test_a_template_with_its_raw_blocks_removed_does_not_render(tmp_path):
 
 def test_a_render_that_fails_is_flagged_rather_than_raised():
     def fail() -> dict[str, str]:
-        raise RuntimeError("observability/alertmanager-secret.yaml.j2 failed to render")
+        raise RuntimeError("observability/alertmanager.yml.j2 failed to render")
 
     problems = alert_rules.check_tree(run=_tools_pass, render=fail)
-    assert problems == ["observability/alertmanager-secret.yaml.j2 failed to render"]
+    assert problems == ["observability/alertmanager.yml.j2 failed to render"]
 
 
 def test_a_homelab_tmpl_that_defines_nothing_is_flagged():

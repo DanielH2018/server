@@ -99,4 +99,4 @@ sysfs" — a flat zero looks identical to a broken read path otherwise
   exposition against the local node without serving.
 - Manifests: `k8s/roles/gpu-exporter/builder.py`, which renders `configmap.yaml` and
   `daemonset.yaml` (`docs/deploy/homelab-render.md`, *A role's builder*). Scrape job: `job_name: gpu` in
-  `k8s/roles/observability/templates/prometheus.yaml.j2`.
+  `k8s/roles/observability/templates/config/prometheus.yml.j2`.

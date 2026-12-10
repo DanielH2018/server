@@ -69,9 +69,9 @@ def table(rules: list[dict]) -> tuple[dict[str, list[str]], set[str]]:
 def rendered_jobs() -> set[str]:
     """Every `job_name` in the rendered `prometheus.yml`."""
     docs: list[dict] = [
-        as_object(doc, "prometheus.yaml.j2")
+        as_object(doc, "prometheus.yaml")
         for doc in yaml_fast.safe_load_all(
-            render_role_template("observability", "prometheus.yaml.j2")
+            render_role_template("observability", "prometheus.yaml")
         )
         if doc
     ]

@@ -141,7 +141,7 @@ def _build_parser() -> ArgumentParser:
         "--pi",
         action="store_true",
         help="scope to daniel-pi's own scrape jobs (derived from the k8s_pi_client_ip static "
-        "targets in observability's prometheus.yaml.j2), formatted rather than raw JSON, and "
+        "targets in observability's prometheus.yml.j2), formatted rather than raw JSON, and "
         "judged: "
         + exits(
             "every declared job is up", "a declared job is down or has gone missing"
@@ -215,7 +215,7 @@ def _build_parser() -> ArgumentParser:
         al,
         "--pi",
         "scope to alerts attributable to daniel-pi: a `job` among the Pi's scrape jobs in "
-        "observability's prometheus.yaml.j2 (the k8s_pi_client_ip targets and "
+        "observability's prometheus.yml.j2 (the k8s_pi_client_ip targets and "
         "blackbox-pi-ports), or `service=daniel-pi`",
     )
     al.add_argument(

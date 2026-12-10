@@ -222,7 +222,7 @@ def render_role_template(
         else _template_context(role, overrides)
     )
     if not template.endswith(".j2"):
-        files = builder.render(K8S_ROLES / role, ctx, None)
+        files = builder.texts(builder.build(K8S_ROLES / role, ctx), None)
         assert template in files, (
             f"{role}'s builder writes {sorted(files)}, and no {template}"
         )

@@ -1,0 +1,64 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        # 0.0.0.0 inside the container; the hostPort's hostIP pins the node-side listener to
+        # loopback.
+        endpoint: 0.0.0.0:4317
+processors:
+  batch:
+    timeout: 5s
+  # Logs only: on metrics, `node` would collide with Prometheus's own label as `exported_node`.
+  resource/node:
+    attributes:
+      - key: node
+        value: ${env:NODE_NAME}
+        action: upsert
+extensions:
+  health_check:
+    # Probe target only — in-cluster, never a hostPort, carries no telemetry.
+    endpoint: 0.0.0.0:13133
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    # The 5m default drops idle metrics, so counter panels flicker to "No data" between
+    # sessions.
+    metric_expiration: 168h
+    # Every resource attribute becomes a label: the AI boards, `probe.py claude-spend` and the
+    # fan-out reads filter on service_name, os_version, session_kind and fanout_*.
+    resource_constant_labels:
+      included: ["*"]
+  otlp_http/loki:
+    # Loki 3.x native OTLP ingest; the exporter appends /v1/logs.
+    endpoint: http://loki:3100/otlp
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: info
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                # 0.0.0.0 so Prometheus can scrape in-cluster; the default localhost bind is
+                # unreachable.
+                host: 0.0.0.0
+                port: 8888
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [resource/node, batch]
+      exporters: [otlp_http/loki]
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp/tempo]

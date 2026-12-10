@@ -1,9 +1,9 @@
 # scrutiny — SMART disk monitoring
 
 Scrutiny's web UI plus a collector DaemonSet and an InfluxDB backend that holds the
-SMART trend history (`k8s/roles/scrutiny/templates/web.yaml.j2`,
-`k8s/roles/scrutiny/templates/collector-daemonset.yaml.j2`,
-`k8s/roles/scrutiny/templates/influxdb.yaml.j2`). See repo-root `CLAUDE.md` for shared conventions.
+SMART trend history (`k8s/roles/scrutiny/builder.py:web`,
+`k8s/roles/scrutiny/builder.py:collector`,
+`k8s/roles/scrutiny/builder.py:influxdb`). See repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -57,17 +57,17 @@ SMART trend history (`k8s/roles/scrutiny/templates/web.yaml.j2`,
 
 ## Notable
 
-- **`networkpolicy-influxdb.yaml.j2` ships in THIS role, not in netpol-baseline**.
+- **The InfluxDB fence (`k8s/roles/scrutiny/builder.py:influxdb_fence`) ships in THIS role, not in netpol-baseline**.
   scrutiny-web EXITS rather than degrades when InfluxDB is unreachable: it calls
   `/api/v2/setup` during AppEngine.Setup and `panic(err)`s on a connection error instead of
   retrying (upstream `webapp/backend/pkg/web/middleware/repository.go`, read against upstream
-  master). `wait-for-influxdb` in `web.yaml.j2` holds the web container for up to
+  master). `wait-for-influxdb` in `k8s/roles/scrutiny/builder.py:web` holds the web container for up to
   60 x 2s until InfluxDB answers, so with the policy absent the pod fails init after two
   minutes. Without that init container a shared restart costs a crash and a `restarts=1` that
   fails `probe.py health scrutiny`'s 180s window. A probe cannot cover this, because the panic
   happens before either probe runs. Same class as authelia's session store.
   `tests/services/apps/test_scrutiny_influxdb_policy.py` pins the co-location, the
-  port and the file's place in the role's resolved `manifests_files`. The policy carries no `netpol_baseline_enforced` branch:
+  port and the file's place in the role's render. The policy carries no `netpol_baseline_enforced` branch:
   that lever is a netpol-baseline role default and role defaults are role-scoped, so it does not
   resolve here.
 - The images are pinned by digest on a **rolling tag**, matching the retired Docker

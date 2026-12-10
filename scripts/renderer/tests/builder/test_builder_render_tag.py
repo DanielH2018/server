@@ -6,6 +6,7 @@ real `render_tag`.
 Run: uv run pytest scripts/renderer/tests/builder/test_builder_render_tag.py
 """
 
+import json
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from _dialect_tree import write_tree
 from lib import yaml_fast
 from lib.estate import Inventory
 from lib.json_types import as_object
+from lib.tag_kinds import VERIFY
 from renderer.builders.payload import payload, repo_file, role_file_base64
 from renderer.builders.secret import wrap
 from renderer.renderer_lib.cluster import (
@@ -155,3 +157,24 @@ def test_a_file_with_no_document_is_flagged(tmp_path):
     )
     with pytest.raises(RenderError, match=r"empty\.yaml holds no document"):
         render_tag("widget", {}, roles=roles, inventory=inventory)
+
+
+def test_a_verify_template_reads_the_builders_documents_without_the_role_label(
+    tmp_path,
+):
+    roles, inventory = _widget(tmp_path, PLAIN)
+    verify = roles / "widget" / "templates" / "verify" / "job.yaml.j2"
+    verify.parent.mkdir()
+    verify.write_text(
+        "kind: ConfigMap\nmetadata:\n  name: digested\n"
+        "data:\n  documents: {{ manifests_documents['configmap.yaml'] | to_json | to_json }}\n"
+    )
+
+    rendered = render_tag("widget", {}, roles=roles, inventory=inventory)
+
+    (doc,) = _docs(rendered.kinds[VERIFY]["job.yaml"])
+    assert json.loads(doc["data"]["documents"]) == [
+        {"kind": "ConfigMap", "metadata": {"name": "w"}}
+    ]
+    (labelled,) = _docs(rendered.files["configmap.yaml"])
+    assert labelled["metadata"]["labels"] == {ROLE_LABEL: "widget"}

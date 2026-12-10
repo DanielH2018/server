@@ -80,7 +80,7 @@ TRIGGER_KINDS = {"config": "ConfigMap", "secret": "Secret"}
 # itself, and a roll of either reader costs an outage, because both are `Recreate`. Grafana's file
 # provisioner re-reads each `grafana-dashboards-<folder>` every `updateIntervalSeconds` (30).
 # Prometheus reloads `prometheus-rules` under `--config.auto-reload` (the `DECIDED: rules reload
-# in place` marker in observability's prometheus.yaml.j2). Under Ansible neither edit rolled its
+# in place` marker in observability's builder). Under Ansible neither edit rolled its
 # pod. `pod_references` still reports them, for the outside-role reference test.
 RELOADED_IN_PLACE = ("grafana-dashboards-*", "prometheus-rules")
 

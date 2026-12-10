@@ -1,0 +1,68 @@
+apiVersion: 1
+# Old lowercase `loki` datasource must go: its uid collides with loki-homelab and crash-loops.
+deleteDatasources:
+  - name: loki
+    orgId: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      httpMethod: POST
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    jsonData:
+      # Claude Code stamps trace_id/span_id onto its log events, so a span can jump
+      # straight to the events emitted inside it. This is the pairing that makes traces
+      # worth having: the span says a tool took 40s, the linked logs say which tool and
+      # what it returned.
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: '-5m'
+        spanEndTimeShift: '5m'
+        filterByTraceID: true
+        customQuery: false
+      nodeGraph:
+        enabled: true
+  # Aliases carrying daniel-server's Grafana uids. Every dashboard in
+  # k8s/roles/observability/files/dashboards references its datasource by UID —
+  # `EGdsQqhVk` and `bf4q19tuivta8e`, baked into each panel; none references one by NAME,
+  # so the alias names are free, and a matching uid makes every board work with no edit.
+  #
+  # ADDITIVE rather than renaming the two above. The two cluster-native uids are still in
+  # use — `prometheus` is the default datasource and `loki` is what the Tempo datasource's
+  # tracesToLogsV2 points at — so retagging rather than adding would break both. Two
+  # datasources over one backend costs nothing.
+  #
+  # Names must differ from the two above: Grafana keys update-vs-insert on orgId+name, so
+  # reusing `Prometheus` would UPDATE that datasource's uid rather than insert a second.
+  - name: Prometheus (daniel-server uid)
+    uid: EGdsQqhVk
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    jsonData:
+      httpMethod: POST
+      # Load-bearing: daniel-server scrapes at 1m; at Grafana's 15s default every rate() panel
+      # returns EMPTY.
+      timeInterval: "1m"
+  - name: loki-homelab
+    uid: bf4q19tuivta8e
+    type: loki
+    access: proxy
+    # The HOMELAB Loki, cross-namespace — NOT this stack's own loki (that one keeps
+    # uid `loki` for tracesToLogsV2). The ported dashboards bake this uid into their
+    # panels, and pointing it at the observability Loki leaves Logs, Loki — Internals
+    # and Alert History's log half empty.
+    url: http://loki-homelab.{{ k8s_namespace }}.svc.cluster.local:3100

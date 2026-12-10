@@ -38,7 +38,7 @@ The rule has no `for:`, because a Prometheus restart resets every alert's activa
 (`docs/archive/monitoring/m6-retire-kuma.md`, Open question 9). It counts the
 stored `ALERTS` samples of the last 48 hours against the Watchdog's instead, so a gap of
 about 2 hours does not restart the age. Prometheus cannot see an inhibit, so each inhibit
-whose target is a warning has a copy in `templates/alertmanager-secret.yaml.j2` that holds
+whose target is a warning has a copy in `templates/config/alertmanager.yml.j2` that holds
 the escalation.
 
 ## Host-plane rule tables
@@ -66,7 +66,7 @@ on each host every 5 minutes (#8219). It fires once per failed unit. A unit whos
 `paged_by="homelab-alert"` until it recovers. The hook is a `homelab-alert@` instance or the
 unit's own `homelab-<name>-alert.service`, and a page that the hook's rate limit skipped
 counts as paged. The label never changes mid-failure, because a changed label set would
-resolve the firing alert. A black-hole route in `templates/alertmanager-secret.yaml.j2`
+resolve the firing alert. A black-hole route in `templates/config/alertmanager.yml.j2`
 takes that label, so the unit pages once, and `WarningUnresolved` drops the label so its
 escalation still pages.
 
@@ -106,7 +106,7 @@ sets equal.
   port (`tests/services/alertmanager/test_alertmanager_pi_inhibit.py`). The inhibit has no `equal` list,
   because the two alerts share no `instance`, and the estate has one Pi.
 - `AutofixBridgeDown` holds the `ScrapeTargetDown` rule for the same job through an inhibit in
-  `alertmanager-secret.yaml.j2`, so one dead exporter pages once.
+  `alertmanager.yml.j2`, so one dead exporter pages once.
 
 ## Which rule file holds which rules
 
@@ -208,7 +208,7 @@ and drill alerts never escalate, and neither does a rule labelled `escalate: "fa
 `RkhunterScanFailed`, which hold until someone reviews the scan by hand.
 `tests/services/alertmanager/test_warning_escalation_exemptions.py` holds that exempt set to the
 rules, and fails an inhibit on a warning with no copy in
-`templates/alertmanager-secret.yaml.j2`.
+`templates/config/alertmanager.yml.j2`.
 
 ## A new host is one host-table entry: edit `files/rule-tables/`, run the generator, commit both
 
@@ -260,7 +260,7 @@ neither `job` nor `instance`, and a dead exporter also pages through them.
 
 ## A new routed entry rolls Prometheus, because `blackbox-ingress` renders one target per entry
 
-The job is hand-written in `prometheus.yaml.j2` and renders one target per entry the
+The job is hand-written in `k8s/roles/observability/templates/config/prometheus.yml.j2` and renders one target per entry the
 `ingress_probe_targets` filter yields. An entry opts out with `probe: false`. A new routed
 entry therefore changes `prometheus.yml` and rolls Prometheus.
 `tests/services/scraping/test_blackbox_ingress_targets.py` pins the targets to the filter's

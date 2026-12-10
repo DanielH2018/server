@@ -72,17 +72,19 @@ def test_every_metrics_item_renders_as_a_scrape_job():
     ctx = host_context()
     derived = scrape_jobs(ctx["services"], ctx["k8s_namespace"])
     assert {job["job"] for job in derived} == _DERIVED
-    rendered = _scrape_targets(
-        render_role_template("observability", "prometheus.yaml.j2")
-    )
+    rendered = _scrape_targets(render_role_template("observability", "prometheus.yaml"))
     for job in derived:
         assert rendered.get(job["job"]) == [job["target"]], job
 
 
 @pytest.mark.parametrize(
-    ("entry_name", "job"), [("pihole-exporter", "pihole"), ("nut-exporter", "nut")]
+    ("entry_name", "job", "service_file"),
+    [
+        ("pihole-exporter", "pihole", "service.yaml.j2"),
+        ("nut-exporter", "nut", "service.yaml"),
+    ],
 )
-def test_the_scrape_target_and_the_service_read_one_port(entry_name, job):
+def test_the_scrape_target_and_the_service_read_one_port(entry_name, job, service_file):
     """Moving the port on the entry moves both halves; a copy left in either one fails here."""
     entries = copy.deepcopy(host_context()["services"])
     entry = next(e for e in entries if e["name"] == entry_name)
@@ -91,9 +93,9 @@ def test_the_scrape_target_and_the_service_read_one_port(entry_name, job):
     item["port"] = 9999
     overrides = {"services": entries}
     targets = _scrape_targets(
-        render_role_template("observability", "prometheus.yaml.j2", overrides)
+        render_role_template("observability", "prometheus.yaml", overrides)
     )
-    service = render_role_template(entry_name, "service.yaml.j2", overrides)
+    service = render_role_template(entry_name, service_file, overrides)
     assert targets[job] == [f"{entry_name}.homelab.svc:9999"]
     assert _service_ports(service) == [9999]
 
@@ -107,7 +109,7 @@ def test_the_check_exporter_listener_service_and_scrape_job_read_one_port():
     item["port"] = 9999
     overrides = {"services": entries}
     targets = _scrape_targets(
-        render_role_template("observability", "prometheus.yaml.j2", overrides)
+        render_role_template("observability", "prometheus.yaml", overrides)
     )
     service = render_role_template("monitor-bridge", "service.yaml", overrides)
     assert targets["monitor-bridge"] == ["monitor-bridge.homelab.svc:9999"]
@@ -116,7 +118,7 @@ def test_the_check_exporter_listener_service_and_scrape_job_read_one_port():
 
 
 def test_the_nut_job_renders_its_path_interval_and_params_from_the_item():
-    job = _scrape_configs(render_role_template("observability", "prometheus.yaml.j2"))[
+    job = _scrape_configs(render_role_template("observability", "prometheus.yaml"))[
         "nut"
     ]
     assert job["metrics_path"] == "/ups_metrics"
@@ -132,9 +134,7 @@ def test_a_hand_written_job_reads_its_target_port_from_the_entry():
     assert entry["port"] != 9999
     entry["port"] = 9999
     targets = _scrape_targets(
-        render_role_template(
-            "observability", "prometheus.yaml.j2", {"services": entries}
-        )
+        render_role_template("observability", "prometheus.yaml", {"services": entries})
     )
     assert targets["home-assistant"] == ["home-assistant.homelab.svc:9999"]
 
@@ -150,7 +150,7 @@ def test_the_alloy_pi_job_reads_its_port_from_the_pis_entry():
     assert entry["port"] != 9999
     entry["port"] = 9999
     targets = _scrape_targets(
-        render_role_template("observability", "prometheus.yaml.j2", {"hosts": hosts})
+        render_role_template("observability", "prometheus.yaml", {"hosts": hosts})
     )
     assert targets["alloy-pi"] == [f"{ctx['k8s_pi_client_ip']}:9999"]
 
@@ -162,7 +162,7 @@ def test_the_gpu_jobs_pod_filter_and_the_exporters_listener_read_one_port():
     assert entry["port"] != 9999
     entry["port"] = 9999
     overrides = {"services": entries}
-    prometheus = render_role_template("observability", "prometheus.yaml.j2", overrides)
+    prometheus = render_role_template("observability", "prometheus.yaml", overrides)
     (port_filter,) = [
         rule
         for rule in _scrape_configs(prometheus)["gpu"]["relabel_configs"]

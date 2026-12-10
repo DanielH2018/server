@@ -6,9 +6,8 @@ running Prometheus, and monitor-bridge reads that Prometheus every cycle. Neithe
 nor the k8s manifest validator can see it, because the file is valid YAML inside a valid
 ConfigMap. Only Prometheus's own parser can, and promtool is that parser.
 
-THE TOOL PHASE. The script renders the observability role through `validate.render_lib.k8s`,
-the render `probe.py health` uses, with secrets stubbed. It extracts each rendered file
-`RENDERED` names and runs:
+THE TOOL PHASE. The script renders the observability role through the renderer in stub mode,
+so every secret is its stub. It extracts each rendered file `RENDERED` names and runs:
 
 - `promtool check config --syntax-only` on `prometheus.yml`. `--syntax-only` skips the files
   the config references, such as the scrape-credential and service-account paths, which do
@@ -128,6 +127,7 @@ Run directly or via the `validate-alert-rules` prek hook. Exits non-zero on any 
 prints each one, with the tool's output, on stderr.
 """
 
+import functools
 import os
 import re
 import socket
@@ -144,7 +144,6 @@ from lib.k8s_roles import k8s_entries
 from lib.render_context import render_context
 from lib.repo_paths import K8S_ROLES, REPO
 from validate.notification_renders import RENDER_CASES, render_problems
-from validate.render_lib.k8s import check_template
 from validate.validate_lib.rule_test_parts import split_rule_test
 from validate.alert_conventions import (
     RULE_TESTS_DIR,
@@ -171,27 +170,21 @@ PINT_ARGS = (
     "lint",
 )
 
+# Each file the tools check, mapped to the kind and name of the object that carries it.
 RENDERED = {
-    "prometheus.yml": ("prometheus.yaml.j2", "ConfigMap", "prometheus-config"),
-    "alertmanager.yml": (
-        "alertmanager-secret.yaml.j2",
-        "Secret",
-        "alertmanager-config",
-    ),
-    "homelab.tmpl": ("alertmanager-secret.yaml.j2", "Secret", "alertmanager-config"),
-    "config.yaml": ("collector.yaml.j2", "ConfigMap", "otel-collector-config"),
+    "prometheus.yml": ("ConfigMap", "prometheus-config"),
+    "alertmanager.yml": ("Secret", "alertmanager-config"),
+    "homelab.tmpl": ("Secret", "alertmanager-config"),
+    "config.yaml": ("ConfigMap", "otel-collector-config"),
 }
 
 FLOOR = frozenset({"prometheus.yml", "alertmanager.yml", "homelab.tmpl", "config.yaml"})
 
 # `{{ .Status }}` is the Watchdog's payload and is required whatever the source holds.
-ALERTMANAGER_SOURCE = ROLE_DIR / "templates" / "alertmanager-secret.yaml.j2"
+ALERTMANAGER_SOURCE = ROLE_DIR / "templates" / "config" / "alertmanager.yml.j2"
 WATCHDOG_STATUS = "{{ .Status }}"
 RAW_BLOCK = re.compile(r"\{% raw %\}(.*?)\{% endraw %\}", re.DOTALL)
 TEMPLATE_DEFINE = re.compile(r'\{\{-? define "([^"]+)" -?\}\}')
-
-# The template that renders the rule files' ConfigMap.
-RULES_TEMPLATE = "prometheus-rules.yaml.j2"
 
 LOKI_ROLE = "loki-homelab"
 LOKI_ROLE_DIR = K8S_ROLES / LOKI_ROLE
@@ -391,41 +384,43 @@ def run_tool(argv: list[str]) -> tuple[int, str]:
     return proc.returncode, proc.stdout + proc.stderr
 
 
-def rendered_files(
-    role: str = ROLE,
-    rendered: Mapping[str, tuple[str, str, str]] = RENDERED,
-) -> dict[str, str]:
-    """The text of every file `rendered` names, from `role`'s offline render.
+@functools.cache
+def _rendered_objects(role: str) -> dict[tuple[str, str], dict[str, str]]:
+    """Each ConfigMap and Secret of `role`'s stub-mode render, as its data by kind and name.
+
+    Raises:
+        RuntimeError: the role failed to render.
+    """
+    from renderer.renderer_lib.cluster import RenderError, render_tag
+    from renderer.renderer_lib.documents import parse_documents
+    from renderer.shadow_diff import stub_vars
+
+    try:
+        rendered = render_tag(role, stub_vars())
+    except RenderError as exc:
+        raise RuntimeError(f"{role} failed to render: {exc}") from exc
+    return {
+        (obj.kind, obj.name): doc.get("data") or doc.get("stringData") or {}
+        for obj, doc in parse_documents(rendered.manifest_texts())
+        if obj.kind in ("ConfigMap", "Secret")
+    }
+
+
+def rendered_files() -> dict[str, str]:
+    """The text of every file `RENDERED` names, from the observability role's render.
 
     A file whose object or key the render does not produce is left out, which `FLOOR` turns
     into a problem rather than a silent skip.
 
-    Args:
-        role: The k8s role to render.
-        rendered: Each file's key, mapped to the template, object kind and object name that
-            carry it; `RENDERED` for the observability role.
-
     Raises:
-        RuntimeError: a template failed to render.
+        RuntimeError: the role failed to render.
     """
-    role_dir = K8S_ROLES / role
-    ctx = render_context(
-        role_dir, overrides={"container_item": k8s_entries()[role]}, strict=True
-    )
-    found = {}
-    for key, (template, kind, name) in rendered.items():
-        err, docs = check_template(role, role_dir / "templates" / template, ctx)
-        if err:
-            raise RuntimeError(f"{role}/{template} failed to render: {err}")
-        for doc in docs:
-            if not isinstance(doc, dict) or doc.get("kind") != kind:
-                continue
-            if doc.get("metadata", {}).get("name") != name:
-                continue
-            values = doc.get("data") or doc.get("stringData") or {}
-            if key in values:
-                found[key] = values[key]
-    return found
+    objects = _rendered_objects(ROLE)
+    return {
+        key: objects[obj][key]
+        for key, obj in RENDERED.items()
+        if key in objects.get(obj, {})
+    }
 
 
 def floor_problems(found: Mapping[str, str]) -> list[str]:
@@ -470,43 +465,13 @@ def rendered_rule_keys() -> tuple[list[str], set[str]]:
     """`observability_rule_groups` and the rendered `prometheus-rules` ConfigMap's data keys.
 
     Raises:
-        RuntimeError: the rules template failed to render.
-    """
-    role_dir = K8S_ROLES / ROLE
-    ctx = render_context(
-        role_dir, overrides={"container_item": k8s_entries()[ROLE]}, strict=True
-    )
-    err, docs = check_template(ROLE, role_dir / "templates" / RULES_TEMPLATE, ctx)
-    if err:
-        raise RuntimeError(f"{ROLE}/{RULES_TEMPLATE} failed to render: {err}")
-    keys = set()
-    for doc in docs:
-        if not isinstance(doc, dict) or doc.get("kind") != "ConfigMap":
-            continue
-        if doc.get("metadata", {}).get("name") == RULES_CONFIGMAP:
-            keys |= set(doc.get("data") or {})
-    return list(ctx.get("observability_rule_groups") or []), keys
-
-
-def _loki_configmap(name: str) -> dict[str, str]:
-    """The `data` of loki-homelab's ConfigMap `name`, from the role's stub-mode render.
-
-    The role renders through a builder, so the renderer's own output is read.
-
-    Raises:
         RuntimeError: the role failed to render.
     """
-    from renderer.renderer_lib.cluster import RenderError, render_tag
-    from renderer.renderer_lib.documents import parse_documents
-    from renderer.shadow_diff import stub_vars
-
-    try:
-        rendered = render_tag(LOKI_ROLE, stub_vars())
-    except RenderError as exc:
-        raise RuntimeError(f"{LOKI_ROLE} failed to render: {exc}") from exc
-    docs = parse_documents(rendered.manifest_texts())
-    found = [doc for obj, doc in docs if (obj.kind, obj.name) == ("ConfigMap", name)]
-    return found[0].get("data") or {} if found else {}
+    ctx = render_context(
+        ROLE_DIR, overrides={"container_item": k8s_entries()[ROLE]}, strict=True
+    )
+    keys = set(_rendered_objects(ROLE).get(("ConfigMap", RULES_CONFIGMAP), {}))
+    return list(ctx.get("observability_rule_groups") or []), keys
 
 
 def rendered_loki_rule_keys() -> tuple[list[str], set[str]]:
@@ -517,7 +482,7 @@ def rendered_loki_rule_keys() -> tuple[list[str], set[str]]:
     """
     ctx = render_context(LOKI_ROLE_DIR, strict=True)
     return list(ctx.get(LOKI_RULE_GROUPS) or []), set(
-        _loki_configmap(LOKI_RULES_CONFIGMAP)
+        _rendered_objects(LOKI_ROLE).get(("ConfigMap", LOKI_RULES_CONFIGMAP), {})
     )
 
 
@@ -527,7 +492,11 @@ def rendered_alloy_config() -> str:
     Raises:
         RuntimeError: the role failed to render or the ConfigMap carries no such key.
     """
-    text = _loki_configmap(ALLOY_CONFIGMAP).get(ALLOY_CONFIG_KEY)
+    text = (
+        _rendered_objects(LOKI_ROLE)
+        .get(("ConfigMap", ALLOY_CONFIGMAP), {})
+        .get(ALLOY_CONFIG_KEY)
+    )
     if text:
         return text
     raise RuntimeError(

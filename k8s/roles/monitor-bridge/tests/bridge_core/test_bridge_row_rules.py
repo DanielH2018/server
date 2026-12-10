@@ -209,9 +209,9 @@ def inhibit_problems(config: dict, gate_row: str) -> list[str]:
 def rendered_alertmanager_text() -> str:
     secret: dict = as_object(
         yaml_fast.safe_load(
-            render_role_template("observability", "alertmanager-secret.yaml.j2")
+            render_role_template("observability", "alertmanager-secret.yaml")
         ),
-        "alertmanager-secret.yaml.j2",
+        "alertmanager-secret.yaml",
     )
     return secret["stringData"]["alertmanager.yml"]
 

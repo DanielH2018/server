@@ -24,7 +24,7 @@ _ARG = "--custom-resource-state-config="
 
 
 def _docs() -> list[dict]:
-    text = render_role_template("observability", "kube-state-metrics.yaml.j2")
+    text = render_role_template("observability", "kube-state-metrics.yaml")
     return [
         as_object(d, "kube-state-metrics.yaml")
         for d in yaml_fast.safe_load_all(text)

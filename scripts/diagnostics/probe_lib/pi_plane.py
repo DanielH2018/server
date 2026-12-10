@@ -4,7 +4,7 @@ Plain `targets` prints each down target and the up count; `targets --json` strea
 Prometheus JSON through `plan()` instead. A down target whose job names a Deployment at
 `spec.replicas: 0`, such as an idle game server's stats exporter, prints as `scaled to 0` and
 does not fail the verdict. daniel-pi runs no kubelet, so `--pi` scopes the view
-to the jobs observability's prometheus.yaml.j2 declares on it.
+to the jobs observability's prometheus.yml.j2 declares on it.
 
 `alerts --pi` filters in probe_lib/alerts.py, beside the series it reads, and takes its job
 set from `declared_pi_job_names` here. This module carries the two things that have no other
@@ -37,10 +37,10 @@ from lib.kubectl import DEFAULT_CLUSTER, MissingKubectl, WrongCluster, kubectl_j
 from lib.repo_paths import REPO
 
 PROMETHEUS_TEMPLATE_PATH = (
-    REPO / "k8s" / "roles" / "observability" / "templates" / "prometheus.yaml.j2"
+    REPO / "k8s/roles/observability/templates/config/prometheus.yml.j2"
 )
 
-# prometheus.yaml.j2 writes `origin: daniel-pi` literally, so the label equals the host name by
+# prometheus.yml.j2 writes `origin: daniel-pi` literally, so the label equals the host name by
 # convention only.
 PI_ORIGIN_LABEL = PI_HOST
 
@@ -50,7 +50,7 @@ _JOB_NAME_RE = re.compile(r"^\s*-\s*job_name:\s*(\S+)")
 def declared_pi_job_names(text: str) -> set[str]:
     """Prometheus job names whose static target is daniel-pi's LAN IP.
 
-    Parses observability's prometheus.yaml.j2 rather than hand-listing "node-pi"/"alloy-pi": a
+    Parses observability's prometheus.yml.j2 rather than hand-listing "node-pi"/"alloy-pi": a
     job renamed or added there is picked up with no change to this file. `k8s_pi_client_ip`
     is the only thing in the template that names daniel-pi — the Pi runs no kubelet, so it
     can never appear via the pod-discovery jobs, only via a STATIC target (see the "daniel-pi,
@@ -91,7 +91,7 @@ def format_pi_targets(
         target = live.get(name)
         if target is None:
             lines.append(
-                f"  {name}: MISSING — declared in prometheus.yaml.j2, not scraping"
+                f"  {name}: MISSING — declared in prometheus.yml.j2, not scraping"
             )
             continue
         health = target.get("health", "unknown")
@@ -102,7 +102,7 @@ def format_pi_targets(
             lines.append(f"  {name}: {health} — {err}")
     for name in orphans:
         lines.append(
-            f"  {name}: live, not declared (job renamed in prometheus.yaml.j2?)"
+            f"  {name}: live, not declared (job renamed in prometheus.yml.j2?)"
         )
     down = [
         name for name, t in live.items() if name in declared and t.get("health") != "up"

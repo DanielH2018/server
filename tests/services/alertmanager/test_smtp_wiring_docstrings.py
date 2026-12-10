@@ -18,9 +18,9 @@ SMTP_WIRING = REPO / "tests/services/alertmanager/test_smtp_wiring.py"
 def email_receiver_name() -> str:
     secret: dict = as_object(
         yaml_fast.safe_load(
-            render_role_template("observability", "alertmanager-secret.yaml.j2")
+            render_role_template("observability", "alertmanager-secret.yaml")
         ),
-        "alertmanager-secret.yaml.j2",
+        "alertmanager-secret.yaml",
     )
     config: dict = as_object(
         yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"]),

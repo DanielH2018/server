@@ -2,7 +2,7 @@
 
 Evidence and history behind `k8s/roles/observability/CLAUDE.md`, which keeps the rules a session loads on every touch of the role (#2925, #2993). The first half covers the Grafana boards: how the two community boards are seeded, the panel-query traps a 2026-09-10 audit measured, and the B2 usage board that was removed. The second half covers the Grafana OIDC measurements, the four behaviours that make an idle telemetry stack look broken, the commands that exercise the pipeline end to end, and how Claude spend splits by session kind.
 
-Nothing tests the board half. `k8s/roles/observability/templates/grafana-dashboards.yaml.j2`, the board lists in `k8s/roles/observability/defaults/main.yml:observability_dashboard_folders` and the JSON under `k8s/roles/observability/files/` are the authority on what is provisioned; where a paragraph here disagrees with them, the tree is right.
+Nothing tests the board half. `k8s/roles/observability/builder.py:dashboards`, the board lists in `k8s/roles/observability/defaults/main.yml:observability_dashboard_folders` and the JSON under `k8s/roles/observability/files/` are the authority on what is provisioned; where a paragraph here disagrees with them, the tree is right.
 
 ## Seeding and round-tripping a board
 
@@ -81,7 +81,7 @@ and all three were repaired in that pass.
   `cs_bucket_pour_seconds_bucket` come only from the engine — a per-node board cannot filter them
   by node.
 - **`[1m]` against a 1-minute scrape returns nothing.** Every application job here sets
-  `scrape_interval: 1m` (`k8s/roles/observability/templates/prometheus.yaml.j2`), so a
+  `scrape_interval: 1m` (`k8s/roles/observability/templates/config/prometheus.yml.j2`), so a
   `rate()`/`increase()` over a literal `[1m]` — or over `$__interval`, which is SHORTER than 1m
   on a typical range — sees one sample and yields no result. Use `$__rate_interval`, which
   Grafana derives from the datasource's `timeInterval`. This killed panels on `traefik-custom`

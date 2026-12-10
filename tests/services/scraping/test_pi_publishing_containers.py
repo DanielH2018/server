@@ -4,7 +4,7 @@
 observability's `blackbox-pi-ports` scrape job probes one TCP port per Pi container that
 publishes one, and `PiPortDead` pages a dead port. The job's targets come from daniel-pi's
 `compose_services` — every entry with a `port` — in
-`prometheus.yaml.j2`. The derivation is what keeps the set from drifting as containers come and
+`prometheus.yml.j2`. The derivation is what keeps the set from drifting as containers come and
 go, but a derivation can also silently drop a name it was written to cover, which is the failure
 this pins: `published_ports` returning one name instead of two reads as a narrowing nobody sees,
 and the rule goes blind to whichever container fell out.
@@ -61,7 +61,7 @@ def published(compose_services: list | None = None) -> dict[str, int]:
     hosts = copy.deepcopy(host_context()["hosts"])
     if compose_services is not None:
         hosts["daniel-pi"]["compose_services"] = compose_services
-    text = render_role_template("observability", "prometheus.yaml.j2", {"hosts": hosts})
+    text = render_role_template("observability", "prometheus.yaml", {"hosts": hosts})
     docs: list[dict] = [
         as_object(doc, "prometheus.yaml")
         for doc in yaml_fast.safe_load_all(text)

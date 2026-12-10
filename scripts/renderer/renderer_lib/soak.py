@@ -80,7 +80,7 @@ MOUNT = "/opt/soak"
 SA_CA = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 # The SHA `digests.json` records `soak` at, so R's own SHA never moves its footprint.
 NORMALISED_REVISION = "0" * 40
-# kube-state-metrics' `scrape_interval` in observability's prometheus.yaml.j2, which the Job
+# kube-state-metrics' `scrape_interval` in observability's prometheus.yml.j2, which the Job
 # uses to bound a scrape gap. test_renderer_soak.py fails a drift.
 SCRAPE_SECONDS = 60
 # `flux_soak.SCRAPE_AND_EVAL_SECONDS`: the scrape and the rule evaluation W adds to the longest

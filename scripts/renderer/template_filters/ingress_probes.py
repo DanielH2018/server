@@ -3,7 +3,7 @@
 Every entry with a `hostname` is served at `https://<hostname>.local.<domain>`, and a probe of
 that URL needs nothing the entry does not already carry: the hostname gives the URL, `auth_tier`
 gives the expected status, and the entry's `tier` gives the page tier. So observability's
-`prometheus.yaml.j2` loops over `containers_list | ingress_probe_targets` to render one target
+`prometheus.yml.j2` loops over `containers_list | ingress_probe_targets` to render one target
 per entry in the `blackbox-ingress` scrape job, which blackbox_exporter probes (M4).
 
 An entry opts out with `probe: false`, and says why in a comment. That is the key's only form.

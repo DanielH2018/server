@@ -16,7 +16,7 @@ So the guard is that both halves move with `k3s_etcd_expose_metrics`, defined on
 k8s/vars.yml, exactly as `k3s_audit_log_path` is shared by setup/k3s and loki-homelab's
 Alloy shipper for the same two-roles-one-fact reason.
 
-The scrape half is read from TWO renders of `prometheus.yaml.j2`, one with the switch armed and
+The scrape half is read from TWO renders of `prometheus.yml.j2`, one with the switch armed and
 one with it off, rather than from the template's text. Reading the text meant walking back to
 the nearest `{% if %}` line and matching the variable's name in it — which holds only while the
 gate is spelled that way, and a condition spelled any other way left the guard matching nothing
@@ -44,9 +44,11 @@ _COMPONENT = K3S_SERVER / "component.yml"
 
 def _prometheus_config(switch: bool) -> str:
     """The rendered Prometheus config with the etcd switch set to `switch`."""
-    return render_role_template(
-        "observability", "prometheus.yaml.j2", {_SWITCH: switch}
+    text = render_role_template("observability", "prometheus.yaml", {_SWITCH: switch})
+    configmap: dict = as_object(
+        next(iter(yaml_fast.safe_load_all(text))), "prometheus-config"
     )
+    return configmap["data"]["prometheus.yml"]
 
 
 def test_the_switch_is_defined_once_in_k8s_vars():

@@ -86,11 +86,9 @@ def literal_problems(rules: dict[str, dict]) -> list[str]:
 
     # pi-peer-backup: the verdict ConfigMap, the CronJob and its age limit.
     [cronjob] = [
-        d
-        for d in rendered("pi-peer-backup", "cronjob.yaml.j2")
-        if d["kind"] == "CronJob"
+        d for d in rendered("pi-peer-backup", "cronjob.yaml") if d["kind"] == "CronJob"
     ]
-    [configmap] = rendered("pi-peer-backup", "verdict-configmap.yaml.j2")
+    [configmap] = rendered("pi-peer-backup", "verdict-configmap.yaml")
     env = {
         e["name"]: e["value"]
         for e in cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"][

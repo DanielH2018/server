@@ -74,7 +74,9 @@ def test_exporter_dependent_names_real_prometheus_gated_checks_and_is_not_empty(
 # exporter death suppressing nothing and double-paging. A value guard structurally cannot see a
 # missing key. Derived from the scrape config rather than transcribed, so a renamed job cannot
 # leave a literal here naming a job nothing emits.
-_PROM_SCRAPE_CONFIG = _REPO / "k8s/roles/observability/templates/prometheus.yaml.j2"
+_PROM_SCRAPE_CONFIG = (
+    _REPO / "k8s/roles/observability/templates/config/prometheus.yml.j2"
+)
 NODE_EXPORTER_PORT = "9100"
 
 
@@ -106,7 +108,7 @@ def test_the_scrape_config_is_actually_parseable():
 
 # The Pi's exporter feeds no bridge row since M6's batch B8 moved `pi_pressure` to the `hosts`
 # rules and `PiPortDead`. Its one dependent alert is held by an Alertmanager inhibit on
-# `PiHostDown` (alertmanager-secret.yaml.j2), so the map carries no `node-pi` key.
+# `PiHostDown` (alertmanager.yml.j2), so the map carries no `node-pi` key.
 JOBS_WITH_NO_BRIDGE_DEPENDENTS = {"node-pi"}
 
 

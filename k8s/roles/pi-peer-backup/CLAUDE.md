@@ -32,7 +32,7 @@ weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
   `hosts/lib/tests/host_baselines/test_pi_tuning_component.py` holds equal to this role's default.
 - **Auth:** dedicated ed25519 key (`pi_peer_backup_ssh_key` in SOPS; public half
   authorized on the Pi by the `pi-peer-backup-target` component). The private key has a Secret of its own,
-  `pi-peer-backup-ssh-key`, rendered from `templates/ssh-key-secret.yaml.j2`, because Flux
+  `pi-peer-backup-ssh-key`, which `k8s/roles/pi-peer-backup/builder.py:ssh_key_secret` writes, because Flux
   strips the newlines from a placeholder's value. The role lists that
   file in `render_sops_manifests`, so a placeholder render leaves it out. The CronJob projects
   it and `pi-peer-backup-ssh` into one volume at `/ssh`, so the script still reads `/ssh/id`.
@@ -78,9 +78,9 @@ weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
 - **The verdict is exported.** After each scheduled run the script sends one
   merge PATCH, with curl and the pod's ServiceAccount token, that sets `homelab/check-verdict`,
   `homelab/check-last-run` and `homelab/check-message` on the ConfigMap `pi-peer-backup-verdict`
-  (`templates/verdict-configmap.yaml.j2`, rendered with no annotations so the script is their
+  (`k8s/roles/pi-peer-backup/builder.py:verdict_configmap`, rendered with no annotations so the script is their
   only writer). kube-state-metrics exports the verdict, and the `pods` rule group's
-  `PiPeerBackupFailed` and `PiPeerBackupNotReporting` read it and page. `templates/rbac.yaml.j2`
+  `PiPeerBackupFailed` and `PiPeerBackupNotReporting` read it and page. `k8s/roles/pi-peer-backup/builder.py:rbac`
   grants `patch` on that one name. The CronJob mounts the token for that call alone, so the
   backup pod holds an API token that can patch that one ConfigMap. The message is stripped of IPv4
   addresses and JSON-hostile characters. A failed export makes the run exit 1, so the CronJob's

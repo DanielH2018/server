@@ -47,14 +47,9 @@ class VarsLookupSite(NamedTuple):
 # the tree holds no such lookup.
 NON_SECRET_VARS_LOOKUPS: frozenset[VarsLookupSite] = frozenset()
 
-# The `observability_prometheus_config` block holds no key, and the Deployment hashes it with
-# `hash('sha1')`, which must not make it an alias.
-NOT_ALIASES: tuple[tuple[str, str], ...] = (
-    (
-        "k8s/roles/observability/templates/prometheus.yaml.j2",
-        "observability_prometheus_config",
-    ),
-)
+# A `{% set %}` block that holds no key and that its template hashes with `hash('sha1')`, which
+# must not make it an alias. The tree holds no such block.
+NOT_ALIASES: tuple[tuple[str, str], ...] = ()
 
 
 def not_alias_problems(

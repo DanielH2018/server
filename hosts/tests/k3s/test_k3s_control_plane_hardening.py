@@ -365,7 +365,7 @@ def test_psa_does_not_enforce():
 
 def test_both_namespaces_carry_the_psa_labels():
     """Labels on one namespace and not the other leave the two namespaces enforcing different policy."""
-    obs = rendered_k8s_text("observability", "00-namespace.yaml.j2")
+    obs = rendered_k8s_text("observability", "00-namespace.yaml")
     # The rendered labels, not the variable's name: a comment mentioning k8s_psa_labels would pass a
     # name check.
     missing = sorted(

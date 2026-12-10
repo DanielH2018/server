@@ -357,7 +357,7 @@ def test_a_role_in_a_tags_namespace_is_what_the_check_refuses():
 
 
 def test_scrape_seconds_matches_the_kube_state_metrics_job():
-    text = (K8S_ROLES / "observability/templates/prometheus.yaml.j2").read_text()
+    text = (K8S_ROLES / "observability/templates/config/prometheus.yml.j2").read_text()
     match = re.search(r"job_name: kube-state-metrics\n\s+scrape_interval: (\S+)", text)
     assert match, "the kube-state-metrics scrape job moved"
     assert soak.prometheus_seconds(match.group(1)) == soak.SCRAPE_SECONDS

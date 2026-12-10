@@ -1,6 +1,6 @@
 """M6 batch B8's probe jobs reproduce Kuma's 14 hand-written tiles and the Pi's published ports.
 
-observability's `prometheus.yaml.j2` renders two scrape jobs for blackbox_exporter: `blackbox-extra`
+observability's `prometheus.yml.j2` renders two scrape jobs for blackbox_exporter: `blackbox-extra`
 (one target per hand-written non-push tile that has a probe) and `blackbox-pi-ports` (one
 `tcp_connect` target per container the Pi publishes a port for). These guards render both from the
 real inventory and hold each to the thing it replaces
@@ -74,7 +74,7 @@ def rendered_jobs(
     if box_containers is not None:
         overrides["services"] = box_containers
     overrides = overrides or None
-    text = render_role_template("observability", "prometheus.yaml.j2", overrides)
+    text = render_role_template("observability", "prometheus.yaml", overrides)
     docs: list[dict] = [
         as_object(doc, "prometheus.yaml")
         for doc in yaml_fast.safe_load_all(text)

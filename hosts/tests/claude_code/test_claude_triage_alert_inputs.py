@@ -97,7 +97,7 @@ def collector_job() -> dict:
     docs: list[dict] = [
         as_object(doc, "prometheus.yaml")
         for doc in yaml_fast.safe_load_all(
-            render_role_template("observability", "prometheus.yaml.j2")
+            render_role_template("observability", "prometheus.yaml")
         )
         if doc
     ]

@@ -81,7 +81,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   `kubectl -n homelab logs deploy/zigbee2mqtt | grep "/availability'"` should show `online` publishes.
 - **The coordinator is monitored at the infra level.** A blackbox_exporter
   `tcp_connect` probe of `{{ slzb_ip }}:6638`, the `zigbee2mqtt` target of the `blackbox-extra`
-  job in `k8s/roles/observability/templates/prometheus.yaml.j2`, which the
+  job in `k8s/roles/observability/templates/config/prometheus.yml.j2`, which the
   `ExtraProbeFailed` rule pages. It pages even if
   HA/MQTT are down, catching an `EHOSTUNREACH` like an accidental unplug, which a
   pod-level health check misses (Z2M stays running while it crash-loops against an unreachable
@@ -216,7 +216,7 @@ If that happens, stop and read the log before trying again.
 6. **Give the replacement the old address and port.** Either reserve `10.0.0.127` for it on
    the LAN and set its Zigbee TCP port to 6638, or change `slzb_ip` in
    `estate/vars.yml`. That variable feeds both the Zigbee2MQTT config and the
-   blackbox probe in `k8s/roles/observability/templates/prometheus.yaml.j2`, so changing it
+   blackbox probe in `k8s/roles/observability/templates/config/prometheus.yml.j2`, so changing it
    is a merged change.
 7. **Let the pod reconnect.** Zigbee2MQTT exits when it cannot reach the coordinator, and the
    kubelet restarts it. Once the new radio answers on port 6638, the next start connects with

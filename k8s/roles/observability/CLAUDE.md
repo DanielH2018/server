@@ -15,10 +15,10 @@ metrics plane (Prometheus, kube-state-metrics and Grafana). Cluster LOGS are the
   (`observability_k8s_kube_state_metrics_image`), `grafana/tempo`
   (`observability_k8s_tempo_image`)
 - **Route:** `grafana.<domain>` · `grafana.local.<domain>`, Authelia one_factor
-- **Claims:** `alertmanager-data` (no backup (StorageClass longhorn-nobackup)), `grafana-data`
-  (no backup (StorageClass longhorn-nobackup)), `loki-data` (no backup (StorageClass
-  longhorn-nobackup)), `prometheus-data` (no backup (StorageClass longhorn-nobackup)),
-  `tempo-data` (no backup (StorageClass longhorn-nobackup))
+- **Claims:** `loki-data` (no backup (StorageClass longhorn-nobackup)), `prometheus-data` (no
+  backup (StorageClass longhorn-nobackup)), `grafana-data` (no backup (StorageClass
+  longhorn-nobackup)), `tempo-data` (no backup (StorageClass longhorn-nobackup)),
+  `alertmanager-data` (no backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
 
 **`probe.py health observability` gates every workload in the role**, none of them named observability.
@@ -45,7 +45,7 @@ An alert stops at the first route it matches
 
 ## A warning that fires for 48 hours pages as a critical; a rule opts out with `escalate: "false"`
 
-An inhibit on a warning needs a copy in `templates/alertmanager-secret.yaml.j2`
+An inhibit on a warning needs a copy in `templates/config/alertmanager.yml.j2`
 (`tests/services/alertmanager/test_warning_escalation_exemptions.py`).
 
 ## A new host is one host-table entry: edit `files/rule-tables/`, run the generator, commit both
@@ -114,11 +114,11 @@ editing rules each otherwise leave a green deploy behind a blank board: a board 
 folder is provisioned nowhere; a hand-edited board must stay in the writers' form; every
 datasource ref must resolve to a uid that a template in
 `scripts/validate/grafana_dashboard_uids.py:DATASOURCES_TEMPLATES` declares. The `Warehouse`
-datasource (uid `warehouse`) is declared in `templates/grafana-warehouse-datasource-secret.yaml.j2`,
-not in `templates/grafana.yaml.j2`. Three tests and the
+datasource (uid `warehouse`) is declared in `templates/config/grafana-warehouse-datasource.yaml.j2`,
+not in `templates/config/grafana-datasources.yaml.j2`. Three tests and the
 `validate-grafana-dashboards` prek hook enforce them. Read the dashboards page first.
 
-**The dashboard ConfigMaps are a render.** `templates/grafana-dashboards.yaml.j2` renders one
+**The dashboard ConfigMaps are a render.** `builder.py:dashboards` renders one
 per folder and passes each board through the `grafana_deploy_annotated` filter, which adds the
 two deploy-annotation queries. The file joins the `observability` bundle, and Flux applies it
 server-side, which the 262144-byte annotation cap on a client-side apply of the Infrastructure
@@ -132,8 +132,8 @@ applies the whole object.
 ## One config change, one restart
 
 This role sets `manifests_rollout: ''`, and each workload carries its own trigger. A
-ConfigMap edit rolls its own pod: the template hashes the ConfigMap body into that pod template
-as `checksum/config` (`k8s/templates/checksum-annotation.yml.j2`). A Secret edit rolls
+ConfigMap edit rolls its own pod: the builder hashes the ConfigMap body into that pod template
+as `checksum/config` (`k8s/roles/observability/builder.py:_checksum`). A Secret edit rolls
 through the renderer's restart annotation, which hashes the Secrets a pod template
 names without putting their bytes in the annotation. The role's defaults list its workloads as
 `manifests_self_rollouts`, from
@@ -149,7 +149,7 @@ declaration equal to the Secrets each pod reads. One Secret edit then rolls its 
 An Alertmanager config edit rolls Alertmanager alone.
 
 **An initContainer writes Grafana's admin password.** `GF_SECURITY_ADMIN_PASSWORD` seeds only a
-new database, so the `admin-password` initContainer in `grafana.yaml.j2` runs `grafana cli
+new database, so the `admin-password` initContainer in `k8s/roles/observability/builder.py:grafana` runs `grafana cli
 admin reset-admin-password` from the `grafana-admin` Secret before every Grafana start. A
 rotated `grafana_admin_password` changes `secret-grafana-admin.yaml`, the annotation rolls grafana,
 and the initContainer writes the new password. grafana is `Recreate`, so no server holds the
@@ -159,7 +159,7 @@ Secret changes.
 Two kinds of ConfigMap carry no hash. Prometheus mounts `prometheus-rules`
 as a directory and runs with `--config.auto-reload`, so a rule edit reloads in place and never
 rolls the `Recreate` pod
-(`k8s/roles/observability/templates/prometheus.yaml.j2:DECIDED: rules reload in place`).
+(`k8s/roles/observability/builder.py:DECIDED: rules reload in place`).
 Grafana's file provisioner re-reads the dashboard ConfigMaps from their mounts every 30
 seconds, so a board edit rolls nothing either. The renderer's
 restart annotation hashes the ConfigMaps a pod mounts, but it skips every name in
@@ -170,8 +170,9 @@ renders the role and holds both values still across such an edit.
 
 Every entry declares `restart_on: []`, which the renderer ignores for a self-rollout entry.
 
-**Widen the capture when you add a `data:` key.** Every capture but Grafana's holds ONE key's
-body, so a second key in `prometheus.yaml.j2` lands outside the hash and the pod never rolls.
+**Widen the hash when you add a `data:` key.** Every `_checksum` call but Grafana's hashes ONE
+key's body, so a second key in the `prometheus-config` ConfigMap lands outside the hash and the
+pod never rolls.
 `tests/services/scraping/test_observability_config_rolls_one_workload.py` guards the three ways
 this goes QUIET.
 
@@ -183,7 +184,7 @@ The `validate-alert-rules` hook runs `otelcol-contrib validate`, at the tag of
 not the DaemonSet.
 
 The `observability-verify` Job reads the pin back from the live DaemonSet and fails without it.
-It lives in `templates/verify/` and runs `files/observability_verify.py` with `get` on the
+It lives in `templates/verify/`, digests the collector's documents from the builder, and runs `files/observability_verify.py` with `get` on the
 `otel-collector` DaemonSet and no other grant.
 `k8s/roles/observability/tests/test_observability_verify.py` renders it through the
 Job census and fails it on the collector render with its `hostIP` removed.
@@ -199,10 +200,10 @@ Tempo's otlp-grpc 4317 skips the pin: two hostPorts on one number wedge a pod in
 
 The `karma` role
 (`k8s/roles/karma/`) lists, filters and silences alerts, and reaches Alertmanager
-in-cluster. The *At a glance* block reads `ingressroute.yaml.j2` alone, so it does not show
+in-cluster. The *At a glance* block reads the entry's own route alone, so it does not show
 the one route `alertmanager.local.<domain>` keeps.
 
-- `templates/alertmanager-read-ingressroute.yaml.j2` is a GET-only read door with no Authelia.
+- `builder.py:alertmanager_read_route` is a GET-only read door with no Authelia.
   It admits `/api/v2/alerts` and `/api/v2/silences`, so `probe.py health` can name a silenced
   or inhibited gated alert and `probe.py monitors` can list active silences. It admits the LAN
   and the node addresses only, whatever `k8s_public_route` says.
@@ -245,7 +246,7 @@ every master commit.
 ## Grafana logs in through Authelia (OIDC), and the admin form stays on
 
 Grafana is an OIDC client of the Authelia portal: client `grafana` in
-`config-secret.yaml.j2`, `GF_AUTH_GENERIC_OAUTH_*` in `grafana.yaml.j2`. `admins` maps to
+`config-secret.yaml.j2`, `GF_AUTH_GENERIC_OAUTH_*` in `k8s/roles/observability/builder.py:grafana`. `admins` maps to
 Grafana Admin, everyone else to Viewer.
 
 Three rules hold this together: `GF_SERVER_ROOT_URL` decides the one route that completes an

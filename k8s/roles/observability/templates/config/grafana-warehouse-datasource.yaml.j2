@@ -1,0 +1,15 @@
+apiVersion: 1
+datasources:
+  - name: Warehouse
+    uid: warehouse
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: airflow-postgres.{{ k8s_namespace }}.svc.cluster.local:5432
+    user: warehouse_reader
+    jsonData:
+      database: warehouse
+      sslmode: disable
+      postgresVersion: 1700
+      timescaledb: false
+    secureJsonData:
+      password: {{ airflow_warehouse_reader_password }}

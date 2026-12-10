@@ -14,9 +14,10 @@ modules beside this one hold the shapes that roles share. `cluster.render_tag` c
 The builder runs with no import, so a render writes no bytecode into the role.
 """
 
+import copy
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from lib.repo_paths import BUILDER_FILE
 from renderer.builders.secret import plain, wrap
@@ -32,19 +33,20 @@ type Build = Callable[[Context], Mapping[str, list[Manifest]]]
 ENTRY = "manifests"
 
 
-def render(role_dir: Path, ctx: Context, label: str | None) -> dict[str, str]:
-    """Each manifest file the builder in `role_dir` writes for `ctx`, as its text.
+def build(role_dir: Path, ctx: Context) -> dict[str, list[Manifest]]:
+    """Each manifest file the builder in `role_dir` writes for `ctx`, as its documents.
 
     Args:
         role_dir: The role's directory, which holds the builder.
         ctx: The role's render context. The builder reads each secret key in it as a
             `SecretRef`.
-        label: The role name to stamp as `homelab/role` on every document, or None for a
-            role that does not arm the prune.
+
+    Returns:
+        The documents as the builder wrote them, with each `SecretRef` as its string and
+        no `homelab/role` label.
 
     Raises:
-        ValueError: The builder defines no `manifests`, a file holds no document, or
-            `label_documents` refuses one.
+        ValueError: The builder defines no `manifests`, or a file holds no document.
         Exception: Whatever the builder raises, a `SyntaxError` and a `KeyError` for a name
             `ctx` lacks among them.
     """
@@ -53,22 +55,39 @@ def render(role_dir: Path, ctx: Context, label: str | None) -> dict[str, str]:
     exec(compile(path.read_text(), str(path), "exec"), module)
     if ENTRY not in module:
         raise ValueError(f"it defines no `{ENTRY}(ctx)`")
-    build: Build = module[ENTRY]
-    texts = {}
-    for name, documents in build(wrap(ctx, secret_keys())).items():
-        documents = [plain(doc) for doc in documents]
+    entry: Build = module[ENTRY]
+    built: dict[str, list[Manifest]] = {}
+    for name, documents in entry(wrap(ctx, secret_keys())).items():
         if not documents:
             raise ValueError(f"{name} holds no document")
+        built[name] = cast("list[Manifest]", [plain(doc) for doc in documents])
+    return built
+
+
+def texts(built: Mapping[str, list[Manifest]], label: str | None) -> dict[str, str]:
+    """The text of each file of `built`, which is left as it was.
+
+    Args:
+        built: What `build` returned.
+        label: The role name to stamp as `homelab/role` on every document, or None for a
+            role that does not arm the prune.
+
+    Raises:
+        ValueError: `label_documents` refuses a document.
+    """
+    written = {}
+    for name, documents in built.items():
+        documents = copy.deepcopy(documents)
         if label is not None:
             label_documents(documents, label)
-        texts[name] = dump_manifests(documents)
-    return texts
+        written[name] = dump_manifests(documents)
+    return written
 
 
 def tag_files(
     tag: str, role_dir: Path, ctx: Context, files: set[str], listed: bool, prune: bool
-) -> dict[str, str]:
-    """The manifest files `render_tag` takes from `tag`'s builder, each as its text.
+) -> tuple[dict[str, str], dict[str, list[Manifest]]]:
+    """The manifest files `render_tag` takes from `tag`'s builder.
 
     Args:
         tag: The deploy tag.
@@ -78,6 +97,10 @@ def tag_files(
             template it lists, and each shared default its entry earns.
         listed: Whether the role's defaults set `manifests_files`.
         prune: Whether the role arms the prune, so each document carries `homelab/role`.
+
+    Returns:
+        Each file's text, then each file's documents as `build` returns them, which a
+        verify template digests.
 
     Raises:
         RenderError: The builder fails, the role also lists a manifest template or sets
@@ -100,7 +123,8 @@ def tag_files(
             "builder and delete it"
         )
     try:
-        built = render(role_dir, ctx, tag if prune else None)
+        built = build(role_dir, ctx)
+        written = texts(built, tag if prune else None)
     # A builder is the role's own code, so any exception it raises is a failed render.
     except Exception as exc:
         raise RenderError(f"{tag}/{BUILDER_FILE}: {type(exc).__name__}: {exc}") from exc
@@ -110,4 +134,4 @@ def tag_files(
             f"{tag}: its entry earns {missing}, which its {BUILDER_FILE} does not write. "
             "Write each one, or list it in manifests_exclude_files"
         )
-    return built
+    return written, built
