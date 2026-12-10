@@ -17,9 +17,10 @@ batches run this script at once on one host.
 
 Then the run prints advice for the branch: each instruction-file section that
 cites code the branch changed and whose prose it left unchanged, each name the branch
-removed that a doc or a comment still uses, and a count of what the branch adds with each
+removed that a doc or a comment still uses, a count of what the branch adds with each
 new name that nothing outside tests calls and each new function that takes or returns a raw
-dict. Advice changes no exit code.
+dict, and the references left to what each multi-PR migration's retirement manifest retires
+(`lib/facts/retirements.py`). Advice changes no exit code.
 
 The whole suite is out of scope. It costs about five times this set, and the operator ruled it
 out for fan-out batches (`.claude/hooks/block-batch-full-suite.py`).
@@ -53,6 +54,7 @@ from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.facts.lint import vanished_advice
 from lib.facts.notice import branch_notice
+from lib.facts.retirements import retirement_advice
 from lib.repo_paths import REPO
 
 DEFAULT_WEEKS = 8
@@ -153,6 +155,7 @@ def _branch_adds(repo: Path) -> str | None:
 ADVICE: tuple[tuple[str, Source], ...] = (
     ("facts notice", _reread),
     ("removed names", _removed_names),
+    ("retired names", retirement_advice),
     ("branch adds", _branch_adds),
 )
 

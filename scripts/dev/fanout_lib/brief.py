@@ -299,7 +299,8 @@ one `Removes-Object: <kind>/<namespace>/<name>` trailer per object, then run the
 When the run ends with a `facts notice:` list,
 re-read each section it names and edit any sentence your change made false. When it ends with
 a `removed names:` list, edit each doc and comment that still uses a name you removed. When
-its `branch adds:` line is followed by names with no caller outside tests, delete each one, or
+your branch is a slice of a migration its `retired names:` line names, remove the references
+to each name your slice retires. When its `branch adds:` line is followed by names with no caller outside tests, delete each one, or
 say in the PR body what calls it. When it names a function with a raw dict in its signature,
 parse the value into a typed one where it is read, or say in the PR body why it stays raw. Do not run the whole suite: a hook refuses a
 pytest run that names no path or more than 300 test modules in a batch, because a full local
