@@ -168,7 +168,7 @@ three edges are derived automatically —
 - each `K8S_APPLIES_LAST` role gets one onto the new entry.
 
 If the new entry needs an ordering constraint no template carries — crowdsec before traefik,
-sonarr and radarr before configarr, dri-device-plugin before jellyfin and tdarr — declare it
+sonarr and radarr before configarr, dri-device-plugin before jellyfin — declare it
 with `depends_on: [<name>]` on the entry rather than moving it in the list.
 
 A routed entry is gated unless it carries `auth_exempt: <reason>`, and a gated entry needs

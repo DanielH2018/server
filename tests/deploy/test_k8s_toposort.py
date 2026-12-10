@@ -254,7 +254,6 @@ DOCUMENTED_ORDERINGS = {
     ("media-volume", "radarr"): "k8s/roles/media-volume/CLAUDE.md",
     ("media-volume", "bazarr"): "k8s/roles/media-volume/CLAUDE.md",
     ("media-volume", "jellyfin"): "k8s/roles/media-volume/CLAUDE.md",
-    ("media-volume", "tdarr"): "k8s/roles/media-volume/CLAUDE.md",
     ("media-volume", "navidrome"): "k8s/roles/media-volume/CLAUDE.md",
     ("media-volume", "lidarr"): "k8s/roles/media-volume/CLAUDE.md",
     ("media-volume", "slskd"): "k8s/roles/media-volume/CLAUDE.md",
@@ -262,7 +261,6 @@ DOCUMENTED_ORDERINGS = {
     ("sonarr", "configarr"): "host_vars/daniel-box.yml (configarr comment)",
     ("radarr", "configarr"): "host_vars/daniel-box.yml (configarr comment)",
     ("dri-device-plugin", "jellyfin"): "host_vars/daniel-box.yml (jellyfin comment)",
-    ("dri-device-plugin", "tdarr"): "host_vars/daniel-box.yml (tdarr comment)",
     ("pihole", "pihole-exporter"): "k8s/roles/pihole-exporter/CLAUDE.md",
 }
 

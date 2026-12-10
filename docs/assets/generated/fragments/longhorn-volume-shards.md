@@ -12,10 +12,8 @@
 | `livesync-data` | Weekly | B2 | Sunday |
 | `n8n-data` | Weekly | B2 | Sunday |
 | `maintainerr-data` | Weekly | B2 | Monday |
-| `tdarr-server` | Weekly | B2 | Monday |
 | `valheim-stats-data` | Weekly | B2 | Monday |
 | `radarr-config` | Weekly | B2 | Tuesday |
-| `tdarr-configs` | Weekly | B2 | Tuesday |
 | `valheim-config` | Weekly | B2 | Tuesday |
 | `karakeep-data` | Weekly | B2 | Wednesday |
 | `navidrome-data` | Weekly | B2 | Wednesday |
