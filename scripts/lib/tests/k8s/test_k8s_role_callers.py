@@ -74,6 +74,23 @@ def test_a_template_lookup_into_another_role_is_an_edge(tmp_path):
     assert role_callers(tmp_path) == {"helper": {"reader"}}
 
 
+def test_a_builder_read_of_another_roles_file_is_an_edge(tmp_path):
+    """A builder's `role_file` call is an edge as a template's lookup is, however ruff wraps it."""
+    reader = tmp_path / "k8s" / "roles" / "reader"
+    reader.mkdir(parents=True)
+    (reader / "builder.py").write_text(
+        'script = role_file(ctx, "files/x.py", role="helper")\n'
+        "wrapped = role_file(\n"
+        '    ctx, "files/long.py", role="wrapped-helper",\n'
+        ")\n"
+        'own = role_file(ctx, "files/y.py")\n'
+    )
+    assert role_callers(tmp_path) == {
+        "helper": {"reader"},
+        "wrapped-helper": {"reader"},
+    }
+
+
 def test_a_b64file_lookup_into_another_role_is_an_edge(tmp_path):
     templates = tmp_path / "k8s" / "roles" / "reader" / "templates"
     templates.mkdir(parents=True)

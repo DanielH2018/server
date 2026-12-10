@@ -224,9 +224,9 @@ file list would fall back to the derived one unseen.
 ### The file rules
 
 The renderer writes a tag's files by these rules. A role with a builder takes its own
-manifest files from the builder, in place of the first two rules (*A role's builder*). The
-rules for claims and declared Secrets apply to it unchanged, and its builder writes its
-deferred files too.
+manifest files from the builder, in place of the first two rules (*A role's builder*). Its
+claims and declared Secrets follow their rules below, written by the builder library and not
+by the two default templates, and its builder writes its deferred files too.
 
 - **The file list.** `scripts/lib/k8s_roles.py:resolved_manifest_files` derives it from
   the role's templates and its `containers_list` entry: every top-level manifest template, with
@@ -275,6 +275,18 @@ rules, the bundle and the round trip.
   (*The render context*). A name that no layer supplies is a `KeyError`, which fails the
   render as a strict undefined does. `scripts/renderer/builders/role.py` loads the file and
   writes each file's text.
+- **The Jobs.** A builder that defines `verify(ctx)` writes the role's `<tag>-verify` files
+  with it, in the shape `manifests` returns, and `precheck(ctx)` writes `<tag>-precheck`.
+  The files are unlabelled, as a verify template's are. `ctx` also carries
+  `flux_job_image`, `flux_job_connect`, `flux_job_parse` and `flux_job_verify`.
+  `scripts/renderer/renderer_lib/ordering.py:ships_jobs` reads the builder's syntax for the
+  function, and counts the kind's templates too, so the publish census allows
+  `<tag>-verify` for either source without a render. A builder role without the function
+  may keep the kind's templates. `render_tag` refuses a builder role that defines the
+  function and keeps a template under its `templates/verify/` or `templates/precheck/`.
+- **The claims and declared Secrets.** `k8s_claims` and `render_secrets` stay role defaults.
+  `scripts/renderer/builders/role.py:tag_files` writes a builder role's
+  `claim-<name>.yaml` and `secret-<name>.yaml`.
 - **The file list is what the builder returns.** A builder role lists no manifest template
   and sets no `manifests_files`, and `render_tag` refuses either. It also refuses a builder
   that leaves out a `service.yaml` or `ingressroute.yaml` its entry earns, because
@@ -308,14 +320,15 @@ rules, the bundle and the round trip.
   namespace with a public route needs. `scripts/renderer/builders/edge.py:service` takes a
   `namespace` for a Service outside `k8s_namespace`.
   `scripts/renderer/builders/crowdsec.py` holds the CrowdSec agent's init containers,
-  sidecar and volumes. Each shape also
-  lives under
+  sidecar and volumes. `scripts/renderer/builders/job.py` holds the digest-named Job and
+  its ServiceAccount. `scripts/renderer/builders/servarr.py` holds the \*arr Deployment,
+  its exportarr sidecar and arr-notification's seed Job. Each shape also lives under
   `k8s/templates/` until its last template reader moves. The `host_backed` Service and
   those two route arguments have no template, because every role that takes one renders
   through a builder.
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two
-  equal, key order included. The library holds the shapes a moved role uses, so a role's
-  move adds the ones it needs.
+  equal, key order included. The library holds the shapes a moved role uses, and only the
+  arguments a moved role passes, so a role's move adds what it needs.
 - **A verify Job reads the builder's documents.** `render_tag` passes every template under
   the role's `templates/verify/` and `templates/precheck/` the variable
   `manifests_documents`: each manifest file's documents as the builder wrote them, without
@@ -354,9 +367,13 @@ rules, the bundle and the round trip.
   still reads every payload template. authelia's `configuration.yml` and
   `users_database.yml` are payloads, and they name secrets. A config file that a manifest template held inline
   moves to `templates/config/` with its comments, as the `loki-homelab` role's `loki.yaml`
-  did. A file under the role's `files/` that must not be
+  did. A file under a role's `files/` that must not be
   rendered, such as a script whose braces Jinja would eat, is read with
-  `scripts/renderer/builders/payload.py:role_file`. A binary file, such as an icon for a
+  `scripts/renderer/builders/payload.py:role_file`. It strips the trailing whitespace
+  unless the caller passes `rstrip=False`, as a Job's script does. A read of another
+  role's file is written in the role's own `builder.py`, with a literal path and `role=`,
+  because `scripts/lib/k8s_lookups.py:cross_role_files` finds that edge by the call's
+  text. A binary file, such as an icon for a
   ConfigMap's `binaryData`, is read with
   `scripts/renderer/builders/payload.py:role_file_base64`. A file the role ships and another
   tree owns, such as a script under `scripts/renderer/job_files/`, is read with
@@ -393,9 +410,10 @@ rules, the bundle and the round trip.
   reads the two `loki-homelab` ConfigMaps from the render, and the ship censuses of
   `tests/repo/census_rows/test_census_rows_roles.py` read each builder for the files it
   embeds.
+  `scripts/docs/catalog_lib/catalog_backup.py` reads the claims a builder role's pods
+  mount from its stub-mode manifests.
   A reader that scans template text does not read a builder:
-  `scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd` and the claim
-  scan under `scripts/docs/`.
+  `scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd`.
   `scripts/docs/fragments_lib/fragments_hosts.py:read_loadbalancers` reads a builder role's
   LoadBalancer Services from its render. Check each when a role moves: a routed one needs a
   `hostname` on its entry, and `scripts/docs/gen_role_glance.py` must write the same block
@@ -416,6 +434,8 @@ render kept the template's own text, `#` comments included, and a builder writes
 four files matched as parsed documents, key order included, and its content digest moved
 once. authelia sets `manifests_prune: false` too. Its files matched as parsed documents, so
 its content digest moved once and its restart stamps did not.
+
+sonarr's render matched as objects, and its raw-byte digest moved once.
 
 ### Where render metadata lives
 

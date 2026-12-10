@@ -29,8 +29,8 @@ Every edge is generated, never hand-written, from an `Ordering` the caller reads
 `substitution` decides which Kustomizations substitute, and so which take the `cluster-vars`
 edge. `bundle.py` adds that edge and fails the render on a cycle, because Flux would
 hold every Kustomization on it at `DependencyNotReady`. `lib/tag_kinds.py` defines the per-tag
-kinds. `verify_files` reads which roles call for `<tag>-verify` and `precheck_files` which
-call for `<tag>-precheck`. A role's `flux_cronjob_gates`, `flux_verify_after`, `flux_prepull_timeout`
+kinds. `ships_jobs` reads which roles call for `<tag>-verify` and which for
+`<tag>-precheck`. A role's `flux_cronjob_gates`, `flux_verify_after`, `flux_prepull_timeout`
 and `flux_prepull_workloads` are `lib.k8s_roles.RoleDefaults` fields. Like `bundle.py`, this module imports
 neither Ansible nor Jinja. The plan is docs/archive/deploy/d4-ordering.md, *The
 renderer writes `dependsOn`*.
@@ -43,7 +43,7 @@ from pathlib import Path
 
 
 from lib.k8s_roles import WHOLE_DURATION
-from lib.repo_paths import K8S_ROLES
+from lib.repo_paths import K8S_ROLES, builder_defines
 from lib.tag_kinds import (
     DEFERRED,
     PRECHECK,
@@ -114,14 +114,9 @@ NO_ORDERING = Ordering()
 def verify_files(
     tags: Iterable[str], roles: Path = K8S_ROLES, kind: TagKind = VERIFY
 ) -> dict[str, list[str]]:
-    """The verify manifests each tag's role ships, by basename, empty for a role that ships none.
+    """The manifests of `kind` each tag's role ships as `templates/verify/<name>.j2`, by basename.
 
-    A role ships them as `templates/verify/<name>.j2`, and a non-empty list calls for
-    `<tag>-verify`. The renderer (`renderer_lib/cluster.py`) and the publish census
-    (`deploy_tools/bundle_census.py`) read this one function, so the directory the renderer
-    writes and the Kustomization the census allows cannot disagree. `RoleDefaults.cronjob_gates` is the
-    other input that calls for `<tag>-verify`. `kind` names another kind whose
-    `template_dir` is read the same way (`precheck_files`).
+    `PRECHECK` reads `templates/precheck/`. A builder role may ship them too (`ships_jobs`).
 
     Raises:
         ValueError: `kind` renders from no `templates/` directory.
@@ -135,15 +130,18 @@ def verify_files(
     }
 
 
-def precheck_files(
-    tags: Iterable[str], roles: Path = K8S_ROLES
-) -> dict[str, list[str]]:
-    """The pre-apply check manifests each tag's role ships, as `verify_files` reads verify ones.
+def ships_jobs(tag: str, kind: TagKind, roles: Path = K8S_ROLES) -> bool:
+    """Whether `tag`'s role ships Jobs of `kind`, which calls for `<tag>-verify` or `<tag>-precheck`.
 
-    A role ships them as `templates/precheck/<name>.j2`, and a non-empty list calls for
-    `<tag>-precheck`. Nothing else does.
+    A role ships them as templates (`verify_files`) or from its builder's `verify(ctx)` or
+    `precheck(ctx)`. The renderer and the publish census read this one function, so the
+    directory one writes and the Kustomization the other allows agree.
     """
-    return verify_files(tags, roles, PRECHECK)
+    role_dir = roles / tag
+    entry = kind.templates(role_dir / "templates").name
+    return builder_defines(role_dir, entry) or bool(
+        verify_files([tag], roles, kind)[tag]
+    )
 
 
 def verify_timeout(files: Mapping[str, str], default: str) -> str:

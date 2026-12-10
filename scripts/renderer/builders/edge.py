@@ -302,6 +302,7 @@ def monitoring_route(
     path_prefix: str,
     extra_client_cidrs: Sequence[str] = (),
     door: str = "",
+    include_bridge_ip: bool = True,
 ) -> Manifest:
     """The `.local.` route that lets monitor-bridge reach `path_prefix` past Authelia.
 
@@ -315,14 +316,23 @@ def monitoring_route(
         extra_client_cidrs: The CIDRs admitted beside monitor-bridge's address.
         door: A suffix that names a second route of the same entry, such as `-push`, which
             has its own path and callers.
+        include_bridge_ip: Admit `k8s_bridge_client_ip`, daniel-server's LAN address. False
+            for a route whose callers all arrive from `extra_client_cidrs`: a pod arrives
+            with its own address, and a host process as its node's `cni0` or `flannel.1`
+            address.
+
+    Raises:
+        ValueError: No client is admitted, which Traefik rejects as `&& ()`.
     """
     entry = ctx["container_item"]
     name = entry["name"]
     host = f"{entry.get('hostname', name)}.local.{ctx['domain']}"
-    clients = " || ".join(
-        f"ClientIP(`{cidr}`)"
-        for cidr in [f"{ctx['k8s_bridge_client_ip']}/32", *extra_client_cidrs]
-    )
+    bridge = [f"{ctx['k8s_bridge_client_ip']}/32"] if include_bridge_ip else []
+    cidrs = [*bridge, *extra_client_cidrs]
+    if not cidrs:
+        raise ValueError("a monitoring route admits at least one client CIDR")
+    # One ClientIP() per CIDR: a two-argument call 404s every source.
+    clients = " || ".join(f"ClientIP(`{cidr}`)" for cidr in cidrs)
     return {
         "apiVersion": "traefik.io/v1alpha1",
         "kind": "IngressRoute",

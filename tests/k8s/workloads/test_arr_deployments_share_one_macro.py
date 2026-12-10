@@ -1,4 +1,4 @@
-"""radarr and sonarr render their Deployment from one shared macro, not from two copies.
+"""radarr and sonarr render their Deployment from one shared body, not from two copies.
 
 `k8s/templates/arr-deployment.yml.j2` carries the body both roles share — one library
 manager, one exportarr sidecar, a config PVC at /config and the media tree at /data. Every
@@ -14,6 +14,10 @@ its own call:
   * no owned line is written out beside it — a `kind:`, a `containers:` or a `volumes:` in the
     caller means part of the body came back as a copy.
 
+sonarr renders through a builder, which calls `servarr.deployment`, the same body in Python.
+`scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py` holds that function
+to the macro, so the textual guard here reads only the callers that are still templates.
+
 prowlarr is deliberately NOT a caller and is not checked here: no media mount, no DOCKER_MODS,
 no startupProbe, plus a node affinity the other two do not carry. The macro's own header says
 why that is a second shape rather than more arguments.
@@ -28,6 +32,8 @@ import re
 
 from _helpers import K8S_ROLES
 from _k8s_render import rendered_docs
+
+from lib.repo_paths import BUILDER_FILE, has_builder
 
 CALLERS = ("radarr", "sonarr")
 
@@ -63,7 +69,7 @@ def test_the_macro_emits_the_shared_body():
         role: doc
         for role, tpl, doc in rendered_docs()
         if role in CALLERS
-        and tpl == "deployment.yaml.j2"
+        and tpl in ("deployment.yaml.j2", "deployment.yaml")
         and doc["kind"] == "Deployment"
     }
     assert set(rendered) == set(CALLERS), (
@@ -85,12 +91,17 @@ def test_the_macro_emits_the_shared_body():
 def test_both_arr_roles_are_only_a_call_to_the_macro():
     offenders = {}
     for role in CALLERS:
+        if has_builder(K8S_ROLES / role):
+            builder = (K8S_ROLES / role / BUILDER_FILE).read_text()
+            if "servarr.deployment(" not in builder:
+                offenders[role] = ["no servarr.deployment() call"]
+            continue
         template = K8S_ROLES / role / "templates/deployment.yaml.j2"
         assert template.exists(), f"{role} has no deployment template to check"
         if bad := call_offences(template.read_text()):
             offenders[role] = bad
     assert offenders == {}, (
-        "radarr and sonarr must render from k8s/templates/arr-deployment.yml.j2: "
+        "radarr and sonarr must render from the shared arr Deployment body: "
         f"{offenders}"
     )
 

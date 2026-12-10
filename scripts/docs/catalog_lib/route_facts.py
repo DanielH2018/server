@@ -152,20 +152,35 @@ def _built_page_hosts(role_dir: Path) -> tuple[str, ...]:
 
 
 @functools.cache
+def built_manifest_texts(role_dir: Path) -> tuple[str, ...]:
+    """Each file a builder role's `manifests` writes, as its stub-mode text.
+
+    A builder holds no template text to scan, so a catalog reads the objects it writes. The
+    role's Jobs are left out: they hold no route and no claim, and a `verify(ctx)` can read
+    another role's files, which a tree holding this role alone lacks. Built images take no
+    content tag, because a build context can name a file outside such a tree, and no route
+    or claim reads a tag.
+    """
+    from renderer.builders import role as builder
+    from renderer.renderer_lib.cluster import role_context
+    from renderer.shadow_diff import stub_vars
+
+    ctx, _ = role_context(role_dir.name, stub_vars(), built={}, roles=role_dir.parent)
+    return tuple(builder.texts(builder.build(role_dir, ctx), None).values())
+
+
+@functools.cache
 def _built_pages(role_dir: Path) -> tuple[_Page, ...]:
     """Each page a builder role serves, from its stub-mode render.
 
     A door confined by path and source, as `monitoring_route` writes, serves nothing at `/`
     and is left out.
     """
-    from renderer.renderer_lib.cluster import render_tag
     from renderer.renderer_lib.documents import parse_documents
-    from renderer.shadow_diff import stub_vars
 
-    rendered = render_tag(role_dir.name, stub_vars(), roles=role_dir.parent)
     return tuple(
         _Page(host.group(1), tuple(m["name"] for m in route.get("middlewares", [])))
-        for obj, doc in parse_documents(rendered.manifest_texts())
+        for obj, doc in parse_documents(built_manifest_texts(role_dir))
         if obj.kind == "IngressRoute"
         for route in doc["spec"]["routes"]
         if (host := _BARE_HOST_RE.fullmatch(route["match"]))

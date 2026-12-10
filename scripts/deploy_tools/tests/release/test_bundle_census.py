@@ -376,6 +376,18 @@ def test_the_verifying_tags_are_the_roles_that_ship_templates_verify(tmp_path):
     assert bundle_census.verifying_tags(["littlelink"]) == frozenset()
 
 
+def test_a_builder_role_verifies_when_its_builder_defines_verify(tmp_path):
+    roles = tmp_path / "roles"
+    for tag, entry in (("with-verify", "verify"), ("manifests-only", "helper")):
+        (roles / tag).mkdir(parents=True)
+        (roles / tag / "builder.py").write_text(
+            f"def manifests(ctx):\n    return {{}}\n\n\ndef {entry}(ctx):\n    return {{}}\n"
+        )
+    tags = ["with-verify", "manifests-only"]
+    assert bundle_census.verifying_tags(tags, roles) == {"with-verify"}
+    assert bundle_census.prechecking_tags(tags, roles) == frozenset()
+
+
 def test_a_rendered_verify_directory_passes_check_bundle_only_for_its_role(
     tmp_path, capsys
 ):

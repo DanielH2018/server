@@ -11,7 +11,7 @@ Traefik route — so whenever an *arr pod sits on daniel-server the route is the
      `/api/<ver>/system/status`.
 
 A miss on either is a 302, which postflight reports as SKIP — a check that never runs rather
-than a false alarm. The two sides live in different trees (`k8s/roles/<app>/templates/` and
+than a false alarm. The two sides live in different trees (`k8s/roles/<app>/` and
 `scripts/diagnostics/postflight.py`), so nothing but this guard notices one moving alone.
 
 Run: uv run pytest tests/k8s/edge/test_arr_monitoring_routes_admit_postflight.py
@@ -26,7 +26,8 @@ from jinja2.exceptions import UndefinedError
 from lib import yaml_fast
 from lib.guard_jinja_env import make_env, register_ansible_filters
 from lib.json_types import as_object
-from lib.repo_paths import SHARED_TPL
+from lib.repo_paths import SHARED_TPL, has_builder
+from _k8s_render import render_role_template
 from _manifest_guards import (
     ALL_VARS_VALUES,
     BOX_VARS,
@@ -50,10 +51,17 @@ def _monitoring_matches() -> dict[str, str]:
     for entry in _k8s_entries():
         if entry["name"] not in ARR_APPS:
             continue
-        rendered = _render(
-            K8S / entry["name"] / "templates" / "ingressroute-monitoring.yaml.j2",
-            **_role_context(entry["name"], container_item=entry, domain="example.com"),
-        )
+        if has_builder(K8S / entry["name"]):
+            rendered = render_role_template(
+                entry["name"], "ingressroute-monitoring.yaml", {"domain": "example.com"}
+            )
+        else:
+            rendered = _render(
+                K8S / entry["name"] / "templates" / "ingressroute-monitoring.yaml.j2",
+                **_role_context(
+                    entry["name"], container_item=entry, domain="example.com"
+                ),
+            )
         docs: list[dict] = [
             as_object(d, f"{entry['name']} ingressroute-monitoring")
             for d in yaml_fast.safe_load_all(rendered)

@@ -11,9 +11,10 @@ Run: uv run pytest tests/services/alert_rules/test_storage_rule_literals.py
 import re
 
 from _helpers import K8S_ROLES
+from _role_census import role_dirs
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
+from lib.repo_paths import BUILDER_FILE, K3S_HOST_CHECKS_DEFAULTS, builder_defines
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "storage.yaml"
 ROBUSTNESS = K8S_ROLES / "monitor-bridge" / "files" / "longhorn_robustness.py"
@@ -106,7 +107,8 @@ def roles_that_cap_a_volume() -> dict[str, str]:
 
     A role caps a volume by writing `spec.snapshotMaxSize` (the Job in
     k8s/roles/jellyfin/templates/verify/cap.yaml.j2 is the only one). The census matches the
-    FIELD NAME anywhere in a k8s role's verify Jobs, minus the roles that only READ
+    FIELD NAME anywhere in a k8s role's verify Jobs, its templates or its builder's
+    `verify(ctx)`, minus the roles that only READ
     it, rather than jellyfin's patch payload: a future role capping a volume through
     `kubernetes.core.k8s` or `--type=json` writes the same field with different syntax, and a
     payload-shaped pattern would miss it and pass. The claim comes from the role's own
@@ -115,7 +117,9 @@ def roles_that_cap_a_volume() -> dict[str, str]:
     # A role added here needs the reason in writing.
     readers = {"volume-snapshot", "volume-revert"}
     census = {}
-    writers = sorted(K8S_ROLES.glob("*/templates/verify/*.j2"))
+    writers = sorted(K8S_ROLES.glob("*/templates/verify/*.j2")) + [
+        role / BUILDER_FILE for role in role_dirs() if builder_defines(role, "verify")
+    ]
     for source in writers:
         role_dir = next(p for p in source.parents if p.parent == K8S_ROLES)
         if "snapshotMaxSize" not in source.read_text() or role_dir.name in readers:
