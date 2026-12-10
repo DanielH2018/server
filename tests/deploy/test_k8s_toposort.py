@@ -27,11 +27,9 @@ depends on every other entry, so it deploys last wherever the list puts it.
 
 Every other edge is declared data, not derived: a `depends_on:` list on the entry in
 host_vars. traefik `depends_on: [crowdsec]` is one, because the LAPI machine-credential
-constraint isn't something a template carries. DOCUMENTED_ORDERINGS lists the rest. The
-crowdsec edge is also the reverse of the first rule for crowdsec specifically -- crowdsec renders its own
-Traefik CRD (an IngressRoute) -- which is why K8S_CRD_EDGE_EXEMPT in toposort.py excludes
-crowdsec from the auto-derived traefik edge; without that exemption the two edges would
-cycle and toposort_containers would raise on every deploy.
+constraint isn't something a template carries. DOCUMENTED_ORDERINGS lists the rest. crowdsec
+therefore must render no Traefik object and declare no `hostname`: a derived traefik edge
+on it would cycle against that one, and toposort_containers would raise on every deploy.
 
 test_derived_order_matches_todays_hand_ordered_list is the cheapest proof the sort is
 sound: the hand-ordered list is a valid topological order, and toposort_containers is a
@@ -53,7 +51,6 @@ from lib.repo_paths import K8S_ROLES, K8S_SERVICES
 
 from _k8s_render import rendered_docs
 from renderer.template_filters.toposort import (
-    K8S_CRD_EDGE_EXEMPT,
     K8S_APPLIES_LAST,
     build_k8s_dep_map,
     toposort_containers,
@@ -102,7 +99,7 @@ def host(request):
 
 def test_the_render_found_traefik_crd_roles_at_all():
     assert len(traefik_crd_roles()) > 10, traefik_crd_roles()
-    assert {"traefik", "authelia", "crowdsec", "freshrss"} <= traefik_crd_roles()
+    assert {"traefik", "authelia", "freshrss"} <= traefik_crd_roles()
 
 
 def _derived_traefik_edge(entries: list[dict]) -> set[str]:
@@ -151,7 +148,7 @@ def test_the_derived_traefik_edge_agrees_with_the_render(host):
     derived = _derived_traefik_edge(entries)
     for c in entries:
         name = c["name"]
-        if name == "traefik" or name in K8S_CRD_EDGE_EXEMPT:
+        if name == "traefik":
             continue
         rendered = name in traefik_crd_roles()
         if name in OVER_DERIVED_TRAEFIK_EDGE:
@@ -205,17 +202,6 @@ def test_traefik_is_deployed(host):
     assert "traefik" in idx, "a host with k8s workloads must deploy traefik"
 
 
-def test_crowdsec_still_needs_the_crd_edge_exemption(host):
-    """An exemption that no longer applies is a licence nobody revoked."""
-    _path, _entries, idx = host
-    if "crowdsec" not in idx:
-        pytest.skip("host does not deploy crowdsec")
-    assert "crowdsec" in traefik_crd_roles(), (
-        "crowdsec no longer renders a Traefik CRD -- delete it from K8S_CRD_EDGE_EXEMPT "
-        "in toposort.py so a real traefik edge is derived for it again."
-    )
-
-
 def test_derived_order_matches_todays_hand_ordered_list(host):
     """The toposort is a no-op on the live inventory: see the module docstring for why."""
     _path, entries, _idx = host
@@ -242,9 +228,7 @@ def test_shuffled_list_still_sorts_to_respect_every_edge(host):
     late_crd = [
         name
         for name in sorted_names
-        if name in traefik_crd_roles()
-        and name not in K8S_CRD_EDGE_EXEMPT
-        and idx[name] < idx["traefik"]
+        if name in traefik_crd_roles() and idx[name] < idx["traefik"]
     ]
     assert not late_crd, f"{late_crd} sorted before traefik despite rendering its CRDs"
 

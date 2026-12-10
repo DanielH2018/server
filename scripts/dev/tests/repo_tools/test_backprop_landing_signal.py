@@ -90,3 +90,17 @@ def test_parse_reads_the_recorded_cause():
         }
     ]
     assert [r.cause for r in landing_signal.parse(rows)] == ["pr-closed"]
+
+
+def test_the_notes_name_each_counted_pr_and_count_the_rest_by_cause():
+    rows = [
+        _row(1, "deploy-failed", days_ago=3, cause="soak-failed"),
+        *[_row(n, "deploy-failed", days_ago=n) for n in (2, 4)],
+        *[_row(n, "deploy-failed", cause="promote-held") for n in (5, 6)],
+        _row(7, "refused", cause="needs-approval"),
+        _row(8, "unhealthy"),
+    ]
+    assert landing_signal.counted_notes(rows, NOW) == [
+        "landing-deploy-failed counts #2, #1, #4",
+        "not counted: 1 needs-approval, 2 promote-held",
+    ]

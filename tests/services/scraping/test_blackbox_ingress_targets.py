@@ -25,8 +25,6 @@ JOB = "blackbox-ingress"
 REQUIRED_SERVICES = frozenset({"homepage", "authelia"})
 OPTED_OUT = frozenset(
     {
-        "crowdsec",
-        "ical-proxy",
         "jellyfin",
         "livesync",
         "loki-homelab",

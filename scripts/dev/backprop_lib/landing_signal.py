@@ -10,7 +10,12 @@ counted (`NOT_FAILURE_CAUSES`).
 One verdict is one gap, whatever its causes, so the finding's title and budget stay the
 verdict's. Its detail counts the PRs by cause and cites each cause at its member of
 `land_lib/outcome.py:Cause`, because the causes of one verdict have different owners and
-remedies. A record written before the cause was recorded counts as `unrecorded`.
+remedies. A record with no cause counts as `unrecorded`: one written before the cause field
+existed, or one from a path that sets none, such as the host wait's failed reconcile.
+
+`backprop.py landings` names the PRs each gap counts, and counts by cause the failing landings
+it leaves out, so the PRs it counts never have to be inferred from `probe.py landing-verdicts`,
+which lists every verdict.
 """
 
 import re
@@ -111,6 +116,53 @@ def member_cite(value: str, text: str) -> str | None:
     return f"{OUTCOME_PATH}:{text.count(chr(10), 0, m.start()) + 1}" if m else None
 
 
+def _failing(rows: list[Landing], now: float) -> list[Landing]:
+    """The window's landings that ended on a failing verdict, whatever their cause. Pure."""
+    return [
+        r
+        for r in rows
+        if r.verdict is not None
+        and r.rc != _LANDING_LIVE_RC
+        and now - r.at <= WINDOW_DAYS * 86400
+        and r.verdict not in NOT_FAILURES
+    ]
+
+
+def _gap_hits(rows: list[Landing], now: float) -> dict[str, list[Landing]]:
+    """Each verdict that ended at least PR_BUDGET counted PRs, to those PRs newest first. Pure."""
+    by_verdict: dict[str, list[Landing]] = {}
+    for row in _failing(rows, now):
+        if row.cause not in NOT_FAILURE_CAUSES:
+            by_verdict.setdefault(str(row.verdict), []).append(row)
+    return {
+        verdict: sorted(hits, key=lambda r: r.at, reverse=True)
+        for verdict, hits in by_verdict.items()
+        if len(hits) >= PR_BUDGET
+    }
+
+
+def counted_notes(rows: list[Landing], now: float) -> list[str]:
+    """One line per gap naming the PRs it counts, then the left-out landings by cause. Pure.
+
+    Args:
+        rows: each PR's newest record.
+        now: epoch seconds the window ends.
+    """
+    lines = [
+        f"landing-{verdict} counts {', '.join(f'#{r.pr}' for r in hits)}"
+        for verdict, hits in sorted(_gap_hits(rows, now).items())
+    ]
+    left_out = Counter(
+        r.cause for r in _failing(rows, now) if r.cause in NOT_FAILURE_CAUSES
+    )
+    if left_out:
+        lines.append(
+            "not counted: "
+            + ", ".join(f"{n} {cause}" for cause, n in sorted(left_out.items()))
+        )
+    return lines
+
+
 def find_gaps(rows: list[Landing], now: float, outcome_text: str = "") -> list[Gap]:
     """The failing verdicts that ended at least PR_BUDGET distinct PRs in the window. Pure.
 
@@ -119,20 +171,8 @@ def find_gaps(rows: list[Landing], now: float, outcome_text: str = "") -> list[G
         now: epoch seconds the window ends.
         outcome_text: `outcome.py`'s source, for the citation.
     """
-    by_verdict: dict[str, list[Landing]] = {}
-    for row in rows:
-        if row.verdict is None or row.rc == _LANDING_LIVE_RC:
-            continue
-        if now - row.at > WINDOW_DAYS * 86400 or row.verdict in NOT_FAILURES:
-            continue
-        if row.cause in NOT_FAILURE_CAUSES:
-            continue
-        by_verdict.setdefault(row.verdict, []).append(row)
     gaps = []
-    for verdict, hits in by_verdict.items():
-        if len(hits) < PR_BUDGET:
-            continue
-        hits.sort(key=lambda r: r.at, reverse=True)
+    for verdict, hits in _gap_hits(rows, now).items():
         cite = member_cite(verdict, outcome_text)
         gaps.append(
             Gap(
@@ -185,9 +225,9 @@ def _detail(
             "",
             f"The verdict is declared at `{cite}`." if cite else "",
             "",
-            "To list them, run `uv run python scripts/diagnostics/probe.py landing-verdicts "
-            "--all`. Each row names the cause its landing recorded; for an unrecorded one, "
-            "read the PR's landing log.",
+            "To list the PRs it counts, run `uv run python scripts/dev/backprop.py landings`. "
+            "`probe.py landing-verdicts --all` lists every verdict, the landings a hold or "
+            "the PR itself ended included. For an unrecorded cause, read the PR's landing log.",
         ]
     )
 
@@ -198,4 +238,7 @@ def run(budget: Budget, now: float) -> Outcome:
     if unread:
         raise Unreadable(f"landing verdicts unread on {', '.join(unread)}")
     text = (register.REPO / OUTCOME_PATH).read_text()
-    return register.settle("landings", find_gaps(parse(rows), now, text), budget)
+    landings = parse(rows)
+    out = register.settle("landings", find_gaps(landings, now, text), budget)
+    out.notes = counted_notes(landings, now)
+    return out

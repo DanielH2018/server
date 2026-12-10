@@ -7,7 +7,7 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=ical-proxy` gates the rollout
 - **Image:** `ghcr.io/danielh2018/ical-proxy` (`ical_proxy_k8s_image`)
-- **Route:** `ical-proxy.local.<domain>` (no browser page, LAN only), no Authelia
+- **Route:** none (no `templates/ingressroute.yaml.j2`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
@@ -17,12 +17,12 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
   from `templates/Dockerfile.j2`, with the Flask app in `files/ical_proxy.py`, shipped into the
   image as `app.py`.
 - **Host:** daniel-server, by the preferred node affinity in `k8s/roles/ical-proxy/builder.py:deployment`
-- **The route guards by ClientIP** so only Homepage reads the unauthenticated private feeds
+- **No Traefik route** (`k8s/roles/ical-proxy/builder.py:DECIDED: no Traefik route`).
+  The feeds are private and unauthenticated, and Homepage and the blackbox probe read the
+  Service in-cluster, where the NetworkPolicy names each caller.
 - **Flux applies it.** Its `containers_list` entry is
   in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when
-  `promote` publishes and verifies the next bundle. traefik is flux-owned too, so the
-  Kustomization lists it in `dependsOn`, and Flux applies this tag only after its Kustomization is
-  Ready. The Deployment is `RollingUpdate` with one replica. The default surge starts the new pod
+  `promote` publishes and verifies the next bundle. The Deployment is `RollingUpdate` with one replica. The default surge starts the new pod
   before the old one stops, so a roll keeps one pod serving.
 - **`promote` builds the image, not `k8s/image-builder`.** The renderer writes the build
   context to `DIR/images/ical-proxy/` and its content tag to `DIR/images/tags.json`, and the
