@@ -19,9 +19,10 @@
 {% set head %}
 backoffLimit: 1
 # Below the 600s `manifests_rollout_timeout_default` every `<tag>-verify` Kustomization takes.
-# Seven profile calls and an unmapped-file list, then per listed album a read, at most one
-# write and, while Lidarr lists an unmapped file, an artist read. An album whose artist folder
-# holds one adds a folder scan (60s timeout), a track read and an import.
+# Seven profile calls, then per listed album a read and at most one write. After a release
+# switch, up to 240s waiting on Lidarr's rescan (`RESCAN_WAIT`). Then an unmapped-file list
+# and, while Lidarr lists one, an artist read per album; an album whose artist folder holds
+# one adds a folder scan (60s timeout), a track read and an import.
 activeDeadlineSeconds: 540
 {% endset %}
 {% set label_note %}

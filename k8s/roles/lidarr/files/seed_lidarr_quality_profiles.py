@@ -41,8 +41,10 @@ in the UI. A listed release the album does not carry fails the run.
 
 THE UNMAPPED FILES. A release switch leaves the files of the old release unmapped, and Lidarr
 sets the album's `anyReleaseOk` false, so a rescan never maps a file whose tags name a sibling
-edition. On every run the script reads Lidarr's unmapped files, scans each listed album's
-artist folder that holds one, and pairs each file Lidarr matched to the album with a track of
+edition, and Lidarr unmaps them only on the folder rescan it queues after the switch. So
+after a run switches any release, the script waits up to `RESCAN_WAIT` for Lidarr's
+rescans to finish. Then, on every run, it reads Lidarr's unmapped files, scans each listed
+album's artist folder that holds one, and pairs each file Lidarr matched to the album with a track of
 the declared release that has no file, by recording and then by title. It imports the pairs
 with Lidarr's `ManualImport` command, pinned to the declared release with
 `disableReleaseSwitching`, because an unpinned import switches the album to the release the
@@ -61,6 +63,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 from dataclasses import dataclass
@@ -71,6 +74,12 @@ API_PATH = "/api/v1"
 HTTP_TIMEOUT = 30
 # Lidarr reads every unmapped file's tags to build the manual-import view of a folder.
 MANUAL_IMPORT_TIMEOUT = 60
+# How long the seed waits for the rescan Lidarr queues after a release switch, and how often
+# it asks. The Job's 540s deadline holds this beside the profile, album and import calls.
+RESCAN_WAIT = 240
+RESCAN_POLL = 2
+# Lidarr's states for a command that has not finished.
+UNFINISHED = frozenset({"queued", "started"})
 # `(?!)` never matches, so this term rejects no release.
 OWNER_TERM = "/(?!)homelab-seed/"
 
@@ -463,6 +472,72 @@ def import_unmapped(
     )
 
 
+def declare_album_releases(
+    base_url: str, api_key: str, album_releases: list[dict]
+) -> tuple[list[TrackedAlbum], bool]:
+    """Makes each listed album in the library track only its declared release.
+
+    Prints one line per listed album.
+
+    Returns:
+        The listed albums in the library, and whether any release was switched.
+    """
+    tracked = []
+    switched = False
+    for spec in album_releases:
+        found = request(base_url, api_key, f"album?foreignAlbumId={spec['album']}")
+        if not isinstance(found, list):
+            raise SeedError(f"GET album for {spec['title']!r} answered no list")
+        if not found:
+            print(f"lidarr: album {spec['title']!r} is not in the library — skipped")
+            continue
+        existing = found[0]
+        desired = declared_album(existing, spec["release"])
+        if needs_update(existing, desired):
+            request(
+                base_url, api_key, f"album/{existing['id']}", method="PUT", body=desired
+            )
+            switched = True
+            print(f"lidarr: album {spec['title']!r} now tracks its declared release")
+        else:
+            print(
+                f"lidarr: album {spec['title']!r} already tracks its declared release"
+            )
+        tracked.append(
+            TrackedAlbum(
+                title=spec["title"],
+                id=desired["id"],
+                artist_id=desired["artistId"],
+                release_id=next(r["id"] for r in desired["releases"] if r["monitored"]),
+            )
+        )
+    return tracked, switched
+
+
+def rescan_unfinished(commands: object) -> bool:
+    """Whether Lidarr's `command` list holds a `RescanFolders` that has not finished.
+
+    Raises:
+        SeedError: The answer is not a list.
+    """
+    if not isinstance(commands, list):
+        raise SeedError("GET command answered no list")
+    return any(
+        c.get("name") == "RescanFolders" and c.get("status") in UNFINISHED
+        for c in commands
+    )
+
+
+def wait_for_rescans(base_url: str, api_key: str) -> bool:
+    """Waits up to `RESCAN_WAIT` for Lidarr's folder rescans; True once none is unfinished."""
+    deadline = time.monotonic() + RESCAN_WAIT
+    while rescan_unfinished(request(base_url, api_key, "command")):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(RESCAN_POLL)
+    return True
+
+
 def env_or_fail(key: str) -> str:
     """A required environment value, absent or empty both failing the run."""
     if key not in os.environ:
@@ -517,36 +592,19 @@ def main(argv: list[str] | None = None) -> int:
         base_url, api_key, "releaseprofile", "release profile", existing, desired
     )
 
+    tracked, switched = declare_album_releases(base_url, api_key, album_releases)
+    if switched and not wait_for_rescans(base_url, api_key):
+        print(
+            f"lidarr: Lidarr's rescan outlasted {RESCAN_WAIT}s — files it has not "
+            "unmapped yet wait for the next seed run"
+        )
     found_unmapped = request(base_url, api_key, "trackfile?unmapped=true")
     if not isinstance(found_unmapped, list):
         raise SeedError("GET trackfile answered no list")
     unmapped = {f["path"] for f in found_unmapped}
-    for spec in album_releases:
-        found = request(base_url, api_key, f"album?foreignAlbumId={spec['album']}")
-        if not isinstance(found, list):
-            raise SeedError(f"GET album for {spec['title']!r} answered no list")
-        if not found:
-            print(f"lidarr: album {spec['title']!r} is not in the library — skipped")
-            continue
-        existing = found[0]
-        desired = declared_album(existing, spec["release"])
-        if needs_update(existing, desired):
-            request(
-                base_url, api_key, f"album/{existing['id']}", method="PUT", body=desired
-            )
-            print(f"lidarr: album {spec['title']!r} now tracks its declared release")
-        else:
-            print(
-                f"lidarr: album {spec['title']!r} already tracks its declared release"
-            )
-        if unmapped:
-            tracked = TrackedAlbum(
-                title=spec["title"],
-                id=desired["id"],
-                artist_id=desired["artistId"],
-                release_id=next(r["id"] for r in desired["releases"] if r["monitored"]),
-            )
-            import_unmapped(base_url, api_key, tracked, unmapped)
+    if unmapped:
+        for album in tracked:
+            import_unmapped(base_url, api_key, album, unmapped)
     return 0
 
 

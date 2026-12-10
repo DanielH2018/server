@@ -132,3 +132,13 @@ def test_only_files_lidarr_lists_unmapped_and_matches_to_one_album_are_read() ->
     ]
     files = seed.parse_folder_files(rows, {"/m/a/01.flac", "/m/a/03.flac"})
     assert [f.path for f in files] == ["/m/a/01.flac"]
+
+
+def test_only_a_rescan_lidarr_has_not_finished_holds_the_import() -> None:
+    assert seed.rescan_unfinished([{"name": "RescanFolders", "status": "queued"}])
+    assert not seed.rescan_unfinished(
+        [
+            {"name": "RescanFolders", "status": "completed"},
+            {"name": "RefreshArtist", "status": "started"},
+        ]
+    )

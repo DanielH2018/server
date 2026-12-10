@@ -91,7 +91,10 @@ def test_the_job_reads_the_key_lidarr_applies_and_the_declared_profiles(
 class _Lidarr:
     """A local server keeping quality and release profiles as Lidarr's `/api/v1` does.
 
-    `writes` names each write as `<method> <collection>`.
+    `writes` names each write as `<method> <collection>`. An album PUT queues a
+    `RescanFolders` command, as Lidarr's release switch does. The first `GET command` answers
+    it as started, then finishes it, and only then does Lidarr list `unmapped_by_switch` as
+    unmapped.
     """
 
     def __init__(
@@ -99,7 +102,7 @@ class _Lidarr:
         rows: list[dict],
         releases: list[dict],
         albums: list[dict] | None = None,
-        unmapped: list[dict] | None = None,
+        unmapped_by_switch: list[dict] | None = None,
         tracks: dict[int, list[dict]] | None = None,
     ):
         self.tables = {
@@ -108,7 +111,9 @@ class _Lidarr:
             "album": copy.deepcopy(albums or []),
         }
         # Manual-import rows of the files Lidarr lists unmapped, and each release's tracks.
-        self.unmapped = copy.deepcopy(unmapped or [])
+        self.unmapped: list[dict] = []
+        self.unmapped_by_switch = copy.deepcopy(unmapped_by_switch or [])
+        self.commands: list[dict] = []
         self.tracks = copy.deepcopy(tracks or {})
         self.imports: list[dict] = []
         self.writes: list[str] = []
@@ -163,6 +168,13 @@ class _Lidarr:
                 elif url.path == "/api/v1/track":
                     release_id = int(query["albumReleaseId"][0])
                     bodies[self.path] = state.tracks.get(release_id, [])
+                elif self.path == "/api/v1/command":
+                    bodies[self.path] = copy.deepcopy(state.commands)
+                    for command in state.commands:
+                        command["status"] = "completed"
+                    if state.commands:
+                        state.unmapped += state.unmapped_by_switch
+                        state.unmapped_by_switch = []
                 if self.headers.get("X-Api-Key") != KEY:
                     self._answer(401, {})
                 elif self.path not in bodies:
@@ -194,6 +206,10 @@ class _Lidarr:
                 rows = state.tables[self._table()]
                 rows[:] = [row if r["id"] == row["id"] else r for r in rows]
                 state.writes.append(f"PUT {self._table()}")
+                if self._table() == "album":
+                    state.commands.append(
+                        {"name": "RescanFolders", "status": "started"}
+                    )
                 self._answer(202, row)
 
             def log_message(self, format, *args):
@@ -236,9 +252,10 @@ def test_a_second_run_changes_nothing(verify_docs, tmp_path, start) -> None:
     From Lidarr's shipped `Standard` and `Lossless` and a seeded release profile whose terms
     were all rewritten since, the first run updates all three; from empty lists it creates
     them. `Any` and an unrelated release profile are on the server in the first case and must
-    survive. The first listed album's artist folder holds two unmapped files: one for an
-    empty track, which the first run imports pinned to the declared release, and one for a
-    track that has a file, which stays unmapped.
+    survive. The release switch unmaps two files in the first listed album's artist folder,
+    which Lidarr lists only after its rescan: one for an empty track, which the first run
+    imports pinned to the declared release, and one for a track that has a file, which stays
+    unmapped.
     """
     job = _quality_job(verify_docs)
     (volume,) = job["spec"]["template"]["spec"]["volumes"]
@@ -288,19 +305,16 @@ def test_a_second_run_changes_nothing(verify_docs, tmp_path, start) -> None:
             f"lidarr: quality profile 'Standard' {verb}",
             f"lidarr: quality profile 'Lossless' {verb}",
             f"lidarr: release profile {verb}",
-            f"lidarr: album {in_library[0]['title']!r} now tracks its declared release",
-            imported,
             *[
                 f"lidarr: album {a['title']!r} now tracks its declared release"
-                for a in in_library[1:]
+                for a in in_library
             ],
             skipped,
+            imported,
         ]
         assert lidarr.writes == [f"{method} qualityprofile"] * 2 + [
-            f"{method} releaseprofile",
-            "PUT album",
-            "POST command",
-        ] + ["PUT album"] * (len(in_library) - 1)
+            f"{method} releaseprofile"
+        ] + ["PUT album"] * len(in_library) + ["POST command"]
         second = _run(job, tmp_path, lidarr)
     finally:
         lidarr.close()

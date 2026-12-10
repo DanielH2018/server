@@ -97,7 +97,10 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   release switched in the UI for a listed album is switched back on the next seed run.
 - **The same Job imports the unmapped files of each listed album onto its declared release.**
   A switch leaves the old release's files unmapped, and Lidarr sets the album's
-  `anyReleaseOk` false, so a rescan never maps a file tagged as a sibling edition. Each run
+  `anyReleaseOk` false, so a rescan never maps a file tagged as a sibling edition. Lidarr
+  unmaps those files on the folder rescan it queues after the switch, so a run that switched
+  a release first waits for that rescan, up to
+  `k8s/roles/lidarr/files/seed_lidarr_quality_profiles.py:RESCAN_WAIT`. Each run then
   reads `trackfile?unmapped=true` and scans the artist folders holding one of those files. It
   imports a file Lidarr matched to the album only onto a track of the declared release that
   has no file, by recording and then by title
