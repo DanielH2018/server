@@ -234,10 +234,13 @@ in 23ms. A step change cannot remove the runner's start and teardown time.
 worker's `rewrote N in X.Xs` figure read 143 to 152 modules on a cache miss, and 177 to 199
 on a hit. A hit rewrote 40 to 60 fewer modules per worker than the leg ran, and no leg read
 under 2s. pytest accepts the restored `.pyc` files, because it validates them by source hash.
-The misses come from the cache key, which includes the shard number and the hash of
-`uv.lock`. Only a master run saves an entry, and a master push run skips pytest when a pull
-request tested its tree. Fewer than 20 master runs ran pytest, so the readings pool pull
-request runs. [#9652](https://github.com/DanielH2018/server/issues/9652) tracks the key.
+Those legs used a per-shard key that included the hash of `uv.lock`, and only a master run
+saved an entry. A master push run skips pytest when a pull request tested its tree, so entries
+were rare. Since then, `pytest-sweep.yml` is the one writer of the cache, and `ci.yml` legs
+restore its newest entry through the `pytest-rewrite-<os>-` prefix. A reading taken before the
+sweep's first save says nothing about that design, and none has been taken since. Fewer than 20
+master runs ran pytest, so the 2026-11-20 readings pool pull request runs.
+[#9652](https://github.com/DanielH2018/server/issues/9652) tracked the old key.
 
 **`host_packages_build` owns the answer to whether a case has anything to run.** Its
 `run-cases` output is true on a `workflow_dispatch` run, and when the render reports `changed`
