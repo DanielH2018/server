@@ -100,9 +100,6 @@ image_builder_builds:
       "{{ role_file('files/dags/.airflowignore') }}": airflowignore
       "{{ role_file('files/check_dags.py') }}": check_dags.py
 
-# Macros only; the four workload templates import it.
-manifests_exclude_files: [airflow-env.yaml]
-
 # The routed Deployment is the api-server; the three below run beside it.
 manifests_rollout: airflow
 manifests_extra_rollouts:

@@ -41,10 +41,10 @@ netpol-baseline Loki policy and the claim.
   **Not because a built image could not be pulled here.** Every node pulls a built image
   from GHCR (`k8s/vars.yml:k8s_ghcr_pull_host`), and `k8s/roles/ical-proxy/` is the live
   proof.
-- **The script ConfigMap is a rendered template**:
-  `templates/configmap-valheim.yaml.j2` embeds the
-  entry script and `stats_lib.py` with `lookup('file')`. The scripts are Jinja-hostile, since
-  Prometheus exposition carries `{…}`, and the lookup's text is never templated again.
+- **The builder writes the script ConfigMap**:
+  `k8s/roles/game-stats/builder.py:configmap` embeds the entry script and `stats_lib.py`
+  with `role_file`. The scripts are Jinja-hostile, since Prometheus exposition carries
+  `{…}`, and `role_file` reads a file's text without rendering it.
 - **A script edit rolls the pod with no annotation of the role's own.** The edit changes the
   render, and the renderer's restart checksum hashes the ConfigMap the pod
   mounts (`docs/deploy/flux-deploy-plane.md`, *Restart triggers*).
@@ -89,7 +89,7 @@ tunables from a `RunConfig` (`k8s/roles/game-stats/files/stats_lib.py:RunConfig`
 
 The exporter runs as a stock `python` pod with `stats_lib.py` mounted alongside its
 entry script by a ConfigMap, because a directly-invoked script gets only its own
-directory on `sys.path`. The ConfigMap template carries the copy as a second key.
+directory on `sys.path`. The ConfigMap carries the copy as a second key.
 `docs/services/games/game-stats-internals.md` has the mechanism and the guard that holds it,
 `scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py`.
 

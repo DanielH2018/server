@@ -375,7 +375,7 @@ def test_a_loki_rule_on_an_unknown_machine_is_flagged():
 _RULE_CONTAINERS = {
     # The rules tell the two cloudflare-ddns Deployments apart by `pod`.
     "cloudflare-ddns": ("cloudflare-ddns", "deployment-direct.yaml.j2"),
-    "home-assistant": ("home-assistant", "deployment.yaml.j2"),
+    "home-assistant": ("home-assistant", "deployment.yaml"),
     "soularr": ("slskd", "deployment.yaml.j2"),
     "configarr": ("configarr", "cronjob.yaml.j2"),
     "tft-assistant-crawler": ("tft-assistant", "deployment.yaml.j2"),

@@ -50,6 +50,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
         "code-server",
         "deploy-ui",
         "docs",
+        "freshrss",
         "headlamp",
         "home-assistant",
         "homelab-mcp",
@@ -89,6 +90,7 @@ ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
         "code-server",
         "deploy-ui",
         "docs",
+        "freshrss",
         "headlamp",
         "home-assistant",
         "homepage",
@@ -217,7 +219,7 @@ def test_no_two_roles_ship_a_byte_identical_template(basename):
 # Roles whose own template the render comparison must reach, so an empty candidate set fails.
 MUST_COMPARE = {
     "service.yaml": frozenset({"tdarr", "pihole"}),
-    "ingressroute.yaml": frozenset({"freshrss", "crowdsec"}),
+    "ingressroute.yaml": frozenset({"peanut", "crowdsec"}),
 }
 
 

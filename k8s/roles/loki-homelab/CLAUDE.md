@@ -154,7 +154,7 @@ Two cases are genuinely not durable, and both are narrower than "the pod's logs"
   never opened. A file Alloy has opened is read to its end, so the loss is the whole pod or
   nothing. A Job's or CronJob's pod is kept after it completes, so it is not at risk, but a
   pod its controller deletes on exit is. Airflow's task pods were the measured case, and
-  `k8s/roles/airflow/templates/pod-template.yaml.j2` makes each one linger past both
+  `k8s/roles/airflow/builder.py:pod_template_configmap` makes each one linger past both
   intervals.
 - **A line written just before a node goes down.** The container can write a line in the
   seconds between Alloy's last read and the node going down. Nothing here bounds that window,

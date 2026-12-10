@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 
-from lib.repo_paths import K8S_ROLES, REPO, SHARED_TPL
+from lib.repo_paths import K8S_ROLES, REPO, SHARED_TPL, has_builder
 from renderer.renderer_lib.environment import renderer_env
 from renderer.renderer_lib.jinja_aliases import scan_templates
 from renderer.renderer_lib.jinja_uses import (
@@ -405,11 +405,11 @@ def rule5_members(
 
 
 def sops_entry_templates(roles: Path = K8S_ROLES) -> list[str]:
-    """The template of every k8s role's `render_sops_manifests` entries, from the repository root."""
+    """The template of every template role's `render_sops_manifests` entries, from the repository root."""
     return [
         _ROLE_TEMPLATES.format(role.name, f"{entry}.j2")
         for role in sorted(roles.iterdir())
-        if role.is_dir()
+        if role.is_dir() and not has_builder(role)
         for entry in sops_manifests(role.name, roles)
     ]
 

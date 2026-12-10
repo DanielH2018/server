@@ -266,7 +266,7 @@ def test_no_case_cites_a_missing_role_path():
     )
 
 
-def test_recurrence_cases_plant_a_finding_still_open_in_the_live_template():
+def test_recurrence_cases_plant_a_finding_still_open_in_the_live_builder():
     planting = {
         str(f.relative_to(CASES_DIR))
         for f in _all_case_files()
@@ -277,19 +277,18 @@ def test_recurrence_cases_plant_a_finding_still_open_in_the_live_template():
         "homelab-review/012-seam-surfaces.json",
         "homelab-review/013-standing-list-foldback.json",
     } <= planting
-    path = "k8s/roles/game-stats/templates/deployment-valheim.yaml.j2"
-    lines = (REPO / path).read_text().splitlines()
+    path = "k8s/roles/game-stats/builder.py"
     rebuild = (
         f"{sorted(planting)} plant the valheim-stats /tmp sizeLimit gap as an open finding, "
-        f"and {path}:94 no longer shows it. A case whose premise is false scores on its "
+        f"and {path} no longer shows it. A case whose premise is false scores on its "
         "contradiction, not on its rubric (issue #8952): rebuild each on another finding "
         "that is still open (evals/README.md, rule 4)."
     )
-    assert lines[92].strip() == "- name: valheim-stats-tmp", rebuild
-    assert lines[93].strip() == "emptyDir: {}", rebuild
-    resources_macro = REPO / "k8s/templates/container-resources.yml.j2"
-    for source in (REPO / path, resources_macro):
-        assert "ephemeral-storage" not in source.read_text(), rebuild
+    builder = (REPO / path).read_text()
+    assert '{"name": "valheim-stats-tmp", "emptyDir": {}}' in builder, rebuild
+    resources_shape = REPO / "scripts/renderer/builders/workload.py"
+    for text in (builder, resources_shape.read_text()):
+        assert "ephemeral-storage" not in text, rebuild
 
 
 # A case that quotes a section of the root CLAUDE.md, because a hermetic run loads no CLAUDE.md

@@ -51,6 +51,7 @@ import re
 from pathlib import Path
 
 from _helpers import K8S_ROLES
+from lib.repo_paths import has_builder
 
 from _k8s_render import rendered_build_texts as _rendered_build_texts
 from _k8s_render import rendered_texts as _rendered_k8s_texts
@@ -67,12 +68,11 @@ _DROP = re.compile(r"^\s*drop:\s*$")
 
 
 # The role templates no render reaches: `k8s/image-builder` is an include helper with no
-# `containers_list` entry, and pihole's and airflow's `airflow-env` hold only macros. Their source
-# is read instead.
+# `containers_list` entry, and pihole's Deployment template holds only macros. Their source is
+# read instead.
 FALLBACK_TEMPLATES = frozenset(
     {
         "k8s/roles/image-builder/templates/context-configmap.yaml.j2",
-        "k8s/roles/airflow/templates/airflow-env.yaml.j2",
         "k8s/roles/pihole/templates/pihole-deployment.yaml.j2",
     }
 )
@@ -106,6 +106,8 @@ def _rendered_index() -> dict[tuple[str, str, str], str]:
 def template_texts() -> dict[str, str]:
     """Every role template keyed by its repo path, rendered where a render reaches it.
 
+    A file a role's builder writes is keyed `k8s/roles/<role>/<file>`.
+
     A template in `FALLBACK_TEMPLATES` contributes its source text, which is the only read left
     here — the reason this module stays in `TEMPLATE_SOURCE_READERS`.
     """
@@ -115,6 +117,13 @@ def template_texts() -> dict[str, str]:
         rendered = index.get(("k8s", path.parent.parent.name, path.name))
         key = f"k8s/roles/{path.relative_to(K8S_ROLES)}"
         texts[key] = rendered if rendered is not None else path.read_text()
+    for (plane, role, name), rendered in index.items():
+        if (
+            plane == "k8s"
+            and not name.endswith(".j2")
+            and has_builder(K8S_ROLES / role)
+        ):
+            texts[f"k8s/roles/{role}/{name}"] = rendered
     return texts
 
 

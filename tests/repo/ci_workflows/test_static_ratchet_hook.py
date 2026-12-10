@@ -261,7 +261,7 @@ def test_a_sweep_skipping_a_deleted_ratchet_hook_is_flagged():
     "path",
     [
         "k8s/roles/bento-pdf/tasks/main.yml",
-        "k8s/roles/bento-pdf/templates/deployment.yaml.j2",
+        "k8s/roles/bento-pdf/builder.py",
         "k8s/roles/flux/defaults/main.yml",
         "k8s/roles/observability/files/rules/x.yml",
         "hosts/components/claude-code/templates/claude-land@.service.j2",

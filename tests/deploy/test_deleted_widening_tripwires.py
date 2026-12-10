@@ -12,9 +12,11 @@ mechanism, so whoever trips it restores rather than re-derives.
 Run: uv run pytest tests/deploy/test_deleted_widening_tripwires.py
 """
 
+import re
 from pathlib import Path
 
 from lib.k8s_roles import role_callers
+from lib.repo_paths import BUILDER_FILE
 
 from _helpers import REPO
 
@@ -33,14 +35,18 @@ _WORKLOAD_KINDS = ("deployment", "daemonset", "statefulset", "cronjob", "job")
 BUILDER = "image-builder"
 
 
-def _renders_a_workload(role: Path) -> bool:
+def _manifest_names(role: Path) -> list[str]:
+    """The names of the role's manifest templates, and the file names its builder writes."""
     templates = role / "templates"
-    if not templates.is_dir():
-        return False
-    return any(
-        name.startswith(_WORKLOAD_KINDS)
-        for name in (p.name.lower() for p in templates.iterdir())
-    )
+    names = [p.name.lower() for p in templates.iterdir()] if templates.is_dir() else []
+    builder = role / BUILDER_FILE
+    if builder.is_file():
+        names += re.findall(r'"([\w-]+\.yaml)"', builder.read_text())
+    return names
+
+
+def _renders_a_workload(role: Path) -> bool:
+    return any(name.startswith(_WORKLOAD_KINDS) for name in _manifest_names(role))
 
 
 def split_build_roles(repo: Path = REPO) -> set[str]:
@@ -73,6 +79,14 @@ def test_a_role_that_builds_and_renders_no_workload_is_flagged(tmp_path):
         tmp_path, "widget", includes=BUILDER, templates=["deployment.yaml.j2"]
     )
     assert split_build_roles(tmp_path) == {"widget-images"}
+
+
+def test_a_builder_role_is_judged_by_the_files_its_builder_writes(tmp_path):
+    for name, written in (("widget", "deployment.yaml"), ("gadget", "configmap.yaml")):
+        _plant_k8s_role(tmp_path, name, includes=BUILDER)
+        builder = tmp_path / "k8s" / "roles" / name / BUILDER_FILE
+        builder.write_text(f'def manifests(ctx):\n    return {{"{written}": []}}\n')
+    assert split_build_roles(tmp_path) == {"gadget"}
 
 
 def test_the_build_role_census_is_not_empty():

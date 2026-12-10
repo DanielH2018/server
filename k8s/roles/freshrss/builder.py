@@ -1,0 +1,248 @@
+"""freshrss's manifests: FreshRSS, the nginx feed cache in front of its feeds, and its routes."""
+
+import json
+
+from renderer.builders import edge, workload
+from renderer.builders.payload import role_file
+from renderer.builders.role import Context, Manifest
+
+
+def manifests(ctx: Context) -> dict[str, list[Manifest]]:
+    return {
+        "configmap.yaml": configmaps(ctx),
+        "deployment-feed-cache.yaml": [feed_cache_deployment(ctx)],
+        "deployment.yaml": [deployment(ctx)],
+        "ingressroute.yaml": [
+            *edge.default_ingressroutes(ctx),
+            edge.monitoring_route(
+                ctx, "/api/greader.php", extra_client_cidrs=[ctx["k3s_pod_cidr"]]
+            ),
+        ],
+        "service.yaml": [edge.default_service(ctx), feed_cache_service(ctx)],
+    }
+
+
+def configmaps(ctx: Context) -> list[Manifest]:
+    namespace = ctx["k8s_namespace"]
+    app_config = json.dumps(ctx["freshrss_k8s_app_config"], sort_keys=True)
+    return [
+        {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {"name": "freshrss-feed-cache", "namespace": namespace},
+            "data": {
+                "default.conf": role_file(ctx, "files/nginx-feed-cache.conf") + "\n"
+            },
+        },
+        {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {"name": "freshrss-config-check", "namespace": namespace},
+            "data": {
+                "config_check.py": role_file(ctx, "files/config_check.py") + "\n",
+                "app-config.json": app_config + "\n",
+            },
+        },
+    ]
+
+
+def feed_cache_service(ctx: Context) -> Manifest:
+    # THE NAME IS LOAD-BEARING. FreshRSS stores subscription URLs in its database as
+    # `http://feed-cache.homelab.svc.cluster.local/...`, and its internal-host allowlist
+    # names the same host. Renaming the Service breaks both, and FreshRSS reports an
+    # ordinary fetch failure. `edge.service` does not fit, because the Service is
+    # `feed-cache` and the pod label is `freshrss-feed-cache`.
+    return {
+        "apiVersion": "v1",
+        "kind": "Service",
+        "metadata": {"name": "feed-cache", "namespace": ctx["k8s_namespace"]},
+        "spec": {
+            "selector": {"app": "freshrss-feed-cache"},
+            "ports": [{"port": 80, "targetPort": 80}],
+        },
+    }
+
+
+def feed_cache_deployment(ctx: Context) -> Manifest:
+    health = {"path": "/health", "port": 80}
+    container = {
+        "name": "nginx",
+        "image": ctx["freshrss_k8s_cache_image"],
+        "imagePullPolicy": "IfNotPresent",
+        "ports": [{"containerPort": 80}],
+        # Read-only rootfs: nginx writes only its pidfile, and the cache is its own volume.
+        # NET_BIND_SERVICE is for :80, and SETUID, SETGID and CHOWN are for the workers.
+        "securityContext": workload.hardened_security_context(
+            add=["CHOWN", "SETUID", "SETGID", "NET_BIND_SERVICE"]
+        ),
+        "volumeMounts": [
+            {
+                "name": "feed-cache-nginx-conf",
+                "mountPath": "/etc/nginx/conf.d",
+                "readOnly": True,
+            },
+            {"name": "feed-cache-nginx-cache", "mountPath": "/var/cache/nginx"},
+            {"name": "feed-cache-nginx-run", "mountPath": "/var/run"},
+            {"name": "feed-cache-nginx-tmp", "mountPath": "/tmp"},
+        ],
+        "readinessProbe": {
+            "httpGet": health,
+            "initialDelaySeconds": 5,
+            "periodSeconds": 10,
+        },
+        "livenessProbe": {
+            "httpGet": health,
+            "initialDelaySeconds": 15,
+            "periodSeconds": 30,
+        },
+        "resources": workload.container_resources(
+            cpu_limit=ctx["freshrss_k8s_cache_cpu_limit"],
+            mem_limit=ctx["freshrss_k8s_cache_mem_limit"],
+            cpu_request=ctx["freshrss_k8s_cache_cpu_request"],
+            mem_request=ctx["freshrss_k8s_cache_mem_request"],
+        ),
+    }
+    return {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {"name": "freshrss-feed-cache", "namespace": ctx["k8s_namespace"]},
+        "spec": {
+            **workload.spec_shell("RollingUpdate"),
+            "replicas": 1,
+            "selector": {"matchLabels": {"app": "freshrss-feed-cache"}},
+            "template": {
+                "metadata": {
+                    "labels": {
+                        "app": "freshrss-feed-cache",
+                        "netpol-baseline": "enforced",
+                    }
+                },
+                "spec": {
+                    **workload.pod_shell("homelab-standard"),
+                    **workload.node_affinity_preference("daniel-server"),
+                    "containers": [container],
+                    "volumes": [
+                        {
+                            "name": "feed-cache-nginx-conf",
+                            "configMap": {"name": "freshrss-feed-cache"},
+                        },
+                        # An emptyDir and not a claim, on purpose: this is an HTTP cache in
+                        # front of one upstream. It refills itself, and a claim would spend
+                        # Longhorn capacity on bytes that regenerate.
+                        {"name": "feed-cache-nginx-cache", "emptyDir": {}},
+                        {"name": "feed-cache-nginx-run", "emptyDir": {}},
+                        {"name": "feed-cache-nginx-tmp", "emptyDir": {}},
+                    ],
+                },
+            },
+        },
+    }
+
+
+def deployment(ctx: Context) -> Manifest:
+    port = ctx["container_item"]["port"]
+    root = {"path": "/", "port": port}
+    # Log-only: compares the settings on the volume with freshrss_k8s_app_config and always
+    # exits 0. Read it with `kubectl logs deploy/freshrss -c config-check`.
+    config_check = {
+        "name": "config-check",
+        "image": ctx["freshrss_k8s_config_check_image"],
+        "imagePullPolicy": "IfNotPresent",
+        "command": ["python3", "/snapshot/config_check.py"],
+        "env": [{"name": "PYTHONDONTWRITEBYTECODE", "value": "1"}],
+        # The LSIO init chowns the config files to PUID/PGID.
+        "securityContext": workload.hardened_security_context(
+            non_root=True, run_as_user=ctx["puid"], run_as_group=ctx["pgid"]
+        ),
+        "volumeMounts": [
+            {"name": "freshrss-config", "mountPath": "/config", "readOnly": True},
+            {
+                "name": "freshrss-config-check",
+                "mountPath": "/snapshot",
+                "readOnly": True,
+            },
+        ],
+        "resources": workload.container_resources(
+            cpu_limit="200m", mem_limit="64Mi", cpu_request="10m", mem_request="16Mi"
+        ),
+    }
+    container = {
+        "name": "freshrss",
+        "image": ctx["freshrss_k8s_image"],
+        "imagePullPolicy": "IfNotPresent",
+        "ports": [{"containerPort": port}],
+        # The s6 privilege-drop set plus NET_BIND_SERVICE for :80.
+        "securityContext": workload.hardened_security_context(
+            writable_root="not tried read-only",
+            add=[
+                "CHOWN",
+                "SETUID",
+                "SETGID",
+                "FOWNER",
+                "DAC_OVERRIDE",
+                "NET_BIND_SERVICE",
+            ],
+        ),
+        "env": workload.lsio_env(ctx),
+        "volumeMounts": [
+            {"name": "freshrss-config", "mountPath": "/config"},
+            # FreshRSS's favicon and content cache, fetched again on demand.
+            {
+                "name": "freshrss-app-cache",
+                "mountPath": "/config/www/freshrss/data/cache",
+            },
+        ],
+        "readinessProbe": {
+            "httpGet": root,
+            "initialDelaySeconds": 15,
+            "periodSeconds": 10,
+        },
+        "livenessProbe": {
+            "httpGet": root,
+            "initialDelaySeconds": 60,
+            "periodSeconds": 30,
+        },
+        "resources": workload.container_resources(
+            cpu_limit=ctx["freshrss_k8s_cpu_limit"],
+            mem_limit=ctx["freshrss_k8s_mem_limit"],
+            cpu_request=ctx["freshrss_k8s_cpu_request"],
+            mem_request=ctx["freshrss_k8s_mem_request"],
+        ),
+    }
+    return {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {"name": "freshrss", "namespace": ctx["k8s_namespace"]},
+        "spec": {
+            # A ReadWriteOnce claim: a rolling update would deadlock, the new pod waiting
+            # for a volume the old one holds.
+            **workload.spec_shell("Recreate"),
+            "replicas": 1,
+            "selector": {"matchLabels": {"app": "freshrss"}},
+            "template": {
+                "metadata": {
+                    "labels": {"app": "freshrss", "netpol-baseline": "enforced"}
+                },
+                "spec": {
+                    # No fsGroup: this LSIO image chowns /config to PUID/PGID on startup.
+                    **workload.pod_shell("homelab-standard"),
+                    **workload.node_affinity_preference("daniel-server"),
+                    "initContainers": [config_check],
+                    "containers": [container],
+                    "volumes": [
+                        {
+                            "name": "freshrss-config",
+                            "persistentVolumeClaim": {
+                                "claimName": ctx["freshrss_k8s_claim"]
+                            },
+                        },
+                        {"name": "freshrss-app-cache", "emptyDir": {}},
+                        {
+                            "name": "freshrss-config-check",
+                            "configMap": {"name": "freshrss-config-check"},
+                        },
+                    ],
+                },
+            },
+        },
+    }

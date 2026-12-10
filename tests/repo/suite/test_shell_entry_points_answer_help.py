@@ -32,6 +32,9 @@ EXEMPT = {
     "hosts/components/check-lib/files/homelab-check-lib.sh",
     # Sourced by login shells, never executed.
     "hosts/components/pi-tuning/templates/homelab-profile.sh",
+    # Sourced by the postgres image's entrypoint on an empty data directory: the ConfigMap
+    # mounts it without the execute bit.
+    "k8s/roles/airflow/files/postgres-init/10-warehouse.sh",
 }
 
 # One of each shape: a forced command, a hook launcher, a host cron template.

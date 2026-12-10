@@ -12,6 +12,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.json_types import as_object_list
+from lib.repo_paths import K8S_ROLES, has_builder
 from lib.tag_kinds import VERIFY
 from renderer import homelab_render, shadow_diff
 from renderer.renderer_lib.bundle import KUSTOMIZATION, SUBSTITUTE_OPT_OUT
@@ -215,7 +216,10 @@ def test_the_real_tree_names_each_key_only_in_an_entry_is_clean():
     entry_templates = sorted(
         f"k8s/roles/{role}/templates/{entry}.j2"
         for role, (entry, _key) in ENTRIES.items()
+        # A builder role has no entry template: the sentinel render holds its entry.
+        if not has_builder(K8S_ROLES / role)
     )
+    assert len(entry_templates) < len(ENTRIES)
     namers = sorted({template for _tag, template, _key in result.sops_namers})
     assert namers == entry_templates
     assert sorted(sops_entry_templates()) == entry_templates
