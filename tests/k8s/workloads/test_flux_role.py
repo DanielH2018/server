@@ -15,7 +15,8 @@ the role's builder fits it to the fleet guards through `flux_components`. Each p
   worker, and the width alone is the figure `chained_timeout.py` derives `verify`'s queueing
   term from;
 - source-controller's `TUF_ROOT` sits on a memory-backed volume, so an unclean reboot cannot
-  leave a truncated Sigstore cache that fails every signature check.
+  leave a truncated Sigstore cache that fails every signature check, and its legacy TUF
+  client keeps no cache on disk at all.
 
 The sync objects' properties are in test_flux_sync.py.
 
@@ -365,9 +366,18 @@ def test_source_controllers_tuf_cache_is_memory_backed():
     assert volume["emptyDir"]["medium"] == "Memory", volume
 
 
+def test_source_controllers_legacy_tuf_client_caches_nothing_on_disk():
+    # fact: k8s/roles/flux/CLAUDE.md#How the render meets the fleet guards
+    pod = _pod(_flux_docs(), "source-controller")
+    env = [e for e in pod["containers"][0]["env"] if e["name"] == "SIGSTORE_NO_CACHE"]
+    assert env == [{"name": "SIGSTORE_NO_CACHE", "value": "true"}]
+
+
 def test_a_tuf_root_under_a_disk_volume_is_mounted_from_memory():
     install = _DEPLOYMENT.replace(
-        "image: x", "image: x\n        env: [{name: TUF_ROOT, value: /cache/.sigstore}]"
+        "image: x",
+        "image: x\n        env: [{name: TUF_ROOT, value: /cache/.sigstore},"
+        " {name: SIGSTORE_NO_CACHE, value: 'false'}]",
     )
     docs = flux_components(install, {}, "c", {"cache": "cache"})
     pod = _pod(docs, "source-controller")
@@ -376,6 +386,10 @@ def test_a_tuf_root_under_a_disk_volume_is_mounted_from_memory():
         "emptyDir": {"medium": "Memory", "sizeLimit": "16Mi"},
     }
     assert volume_backing(pod, "/cache/other")["name"] == "source-controller-cache"
+    assert pod["containers"][0]["env"] == [
+        {"name": "TUF_ROOT", "value": "/cache/.sigstore"},
+        {"name": "SIGSTORE_NO_CACHE", "value": "true"},
+    ]
 
 
 # --- This PR's Secrets roll no controller -------------------------------------------------
