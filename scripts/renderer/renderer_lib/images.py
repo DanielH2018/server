@@ -1,8 +1,8 @@
 """The image contexts a cluster render writes under `DIR/images/` (D5.4a1, C1 *Cluster output*).
 
-Each image `k8s/image-builder` builds gets `DIR/images/<name>/`, one file per key of its
-context ConfigMap's `data`, written byte for byte. `DIR/images/tags.json` maps each name to its
-content tag, `sha-<12 hex>` over that `data` as `image_builder_content_tag` computes it.
+Each image a role's `image_builder_builds` lists gets `DIR/images/<name>/`, one file per file
+of its context, written byte for byte. `DIR/images/tags.json` maps each name to its
+content tag, `sha-<12 hex>` over those files as `derived.content_tag` computes it.
 
 The contexts render from each role among the render's tags that includes `k8s/image-builder`,
 because a consumer reads only the images its own role builds (`role_tags`). A full render

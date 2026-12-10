@@ -158,6 +158,15 @@ def test_every_unattended_upgrade_run_syncs_the_log_tmpfs_to_the_card_first(pack
     )
 
 
+def test_the_unattended_upgrade_run_carries_a_memory_ceiling(package):
+    """An unbounded run pushed sshd, alloy and dockerd into swap for over 8 hours."""
+    dropin = _text(
+        package, "/usr/lib/systemd/system/apt-daily-upgrade.service.d/50-homelab.conf"
+    )
+    service = dropin.split("[Service]", 1)[1]
+    assert re.search(r"^MemoryHigh=\d+M$", service, re.M)
+
+
 # The line arm: each edit adopts what Ansible wrote.
 
 # (path, the line Ansible's task wrote or the stock line it replaces, the action)

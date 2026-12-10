@@ -1,23 +1,22 @@
 """The promote workflow's `images` job computes image-builder's content tag and pushes each once.
 
 The tag half compares `ci_images.content_tag` and `derived.content_tag`, the renderer's copy of
-the rule, with image-builder's own expression (`_image_builder_tag`), with the tag ansible-core
-2.22 computed for one fixture, and then with every context a real render writes. The push half drives `ci_images.push` with a fake registry and a fake build.
+the rule, with the tag ansible-core 2.22 computed for one fixture, and then with every context
+a real render writes. The push half drives `ci_images.push` with a fake registry and a fake build.
 
 Run: uv run pytest scripts/deploy_tools/tests/release/test_ci_images.py
 """
 
 import json
 import shutil
-from typing import cast
 
 import pytest
 
-from _image_builder_tag import IMAGE_BUILDER, expression_content_tag, expression_value
 from deploy_tools import ci_images
 from deploy_tools.ci_images import Answer, Refused
 from lib.exit_codes import RENDER_OK
 from renderer import homelab_render
+from renderer.builders import image_context
 from renderer.renderer_lib import derived, images
 
 DIGEST = "sha256:" + "ab" * 32
@@ -48,38 +47,28 @@ def copy(out, tmp_path):
     return tmp_path
 
 
-def test_the_tag_matches_image_builders_expression(tmp_path):
+def test_the_tag_is_the_one_ansible_computed(tmp_path):
     """Mixed-case names, non-ASCII text and a file with no trailing newline.
 
-    `dictsort` orders `app.py` before `Dockerfile`, `to_json` escapes `é`, and the file lookup
-    strips the trailing newline the block scalar puts back. Each is a way a restated hash
-    drifts from the role's.
+    The hash orders `app.py` before `Dockerfile` and escapes `é`, and the context gives the
+    file its trailing newline. Each is a way a restated hash drifts.
     """
     dockerfile = tmp_path / "Dockerfile.j2"
     dockerfile.write_text("FROM alpine:3.24\nCOPY app.py /\n")
     app = tmp_path / "app.py"
     app.write_text("print('café')")
     variables = {
-        "image_builder_name": "demo",
-        "k8s_namespace": "homelab",
+        "role_path": str(tmp_path),
         "image_builder_dockerfile": str(dockerfile),
         "image_builder_context": {},
         "image_builder_context_files": {str(app): "app.py", str(dockerfile): "Zeta"},
     }
-    data = cast(
-        dict[str, str],
-        expression_value(
-            "{{ (lookup('template', 'context-configmap.yaml.j2') | from_yaml)['data'] }}",
-            variables,
-            IMAGE_BUILDER,
-        ),
+    data = image_context.context_data(variables)
+    assert sorted(data) != sorted(data, key=str.lower), (
+        "the fixture no longer exercises the hash's case folding"
     )
-    assert list(data) != sorted(data), (
-        "the fixture no longer exercises dictsort's case folding"
-    )
-    tag = expression_content_tag(variables)
     # ansible-core 2.22's `Templar` computed this tag from the same files.
-    assert tag == "sha-c41652a23fdc"
+    tag = "sha-c41652a23fdc"
     assert ci_images.content_tag(data) == tag
     assert derived.content_tag(data) == tag
 

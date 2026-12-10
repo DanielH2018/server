@@ -77,7 +77,6 @@ GENERIC = frozenset(
 ALLOWED_UNPREFIXED = frozenset({"media"})
 
 
-# image-builder's context ConfigMap is skipped too but declares no volume.
 SOURCE_FALLBACK_WITH_VOLUMES = frozenset(
     {
         "pihole/pihole-deployment.yaml.j2",

@@ -6,9 +6,11 @@ and records every write.
 Run: uv run pytest k8s/roles/slskd/tests/test_track_fetch.py
 """
 
+import json
 import urllib.error
 from email.message import Message
 from io import BytesIO
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -161,16 +163,32 @@ def test_a_track_that_finds_nothing_waits_twice_as_long_each_time_up_to_the_cap(
 
 
 class _Apps:
-    """Answers like Lidarr and slskd. Album n has tracks n*10+1..n*10+3, all without files."""
+    """Answers like Lidarr and slskd.
+
+    Album n monitors release n*100 unless `releases` names another. Release r has tracks
+    r//10+1..r//10+3, titled and recorded as Song n*10+1..n*10+3 for its album n, and without
+    files unless their id is in `has_file`. `tracks` replaces a release's tracks.
+    """
 
     def __init__(
-        self, albums: list[int], files: set[str] | None = None, tags: dict | None = None
+        self,
+        albums: list[int],
+        files: set[str] | None = None,
+        tags: dict | None = None,
+        releases: dict[int, int] | None = None,
+        tracks: dict[int, list[dict]] | None = None,
     ):
         self.albums = albums
         self.files = files or set()
         self.tags = tags or {}
+        self.releases = releases or {}
+        self.tracks = tracks or {}
+        self.has_file: set[int] = set()
         self.searches: list[str] = []
         self.writes: list[tuple[str, Any]] = []
+
+    def release(self, album: int) -> int:
+        return self.releases.get(album, album * 100)
 
     def __call__(
         self, url, method="GET", headers=None, data: dict | None = None, timeout=None
@@ -182,19 +200,26 @@ class _Apps:
                     "id": n,
                     "artistId": 5,
                     "artist": {"artistName": "Various Artists"},
-                    "releases": [{"id": n * 100, "monitored": True}],
+                    "releases": [{"id": self.release(n), "monitored": True}],
                 }
                 for n in self.albums
             ]
             return {"totalRecords": len(records), "records": records}
+        if path.startswith("api/v1/album/"):
+            n = int(path.rsplit("/", 1)[1])
+            return {"id": n, "releases": [{"id": self.release(n), "monitored": True}]}
         if path.startswith("api/v1/track"):
-            n = int(path.rsplit("=", 1)[1]) // 100
+            release = int(path.rsplit("=", 1)[1])
+            if release in self.tracks:
+                return self.tracks[release]
+            n = release // 100
             return [
                 {
-                    "id": n * 10 + i,
+                    "id": release // 10 + i,
                     "title": f"Song {n * 10 + i}",
                     "duration": 200000,
-                    "hasFile": False,
+                    "hasFile": release // 10 + i in self.has_file,
+                    "foreignRecordingId": f"rec-{n * 10 + i}",
                 }
                 for i in (1, 2, 3)
             ]
@@ -217,6 +242,23 @@ class _Apps:
             ]
         self.writes.append((path, data))
         return None
+
+
+def _lidarr(wanted: tf.Track, tags: dict | None = None) -> _Apps:
+    """Lidarr with `wanted` file-less on its album's monitored release, and no albums missing."""
+    row = {
+        "id": wanted.id,
+        "title": wanted.title,
+        "duration": 270000,
+        "hasFile": False,
+        "foreignRecordingId": wanted.recording_id,
+    }
+    return _Apps(
+        albums=[],
+        tags=tags,
+        releases={wanted.album_id: wanted.release_id},
+        tracks={wanted.release_id: [row]},
+    )
 
 
 @pytest.fixture
@@ -284,10 +326,9 @@ def test_a_file_whose_tags_name_another_song_is_deleted_not_imported(env, tmp_pa
     arrived = tmp_path / "Magical" / "Song 11.mp3"
     arrived.parent.mkdir()
     arrived.write_bytes(b"x" * 9000)
-    state = tf.State(
-        pending=[tf.Pending(_track(title="Song 11"), str(arrived), 9000, NOW)]
-    )
-    apps = _Apps(albums=[], tags={str(arrived): [{"id": 99, "title": "Another Song"}]})
+    wanted = _track(title="Song 11")
+    state = tf.State(pending=[tf.Pending(wanted, str(arrived), 9000, NOW)])
+    apps = _lidarr(wanted, {str(arrived): [{"id": 99, "title": "Another Song"}]})
     tf.cycle(env(apps, dry_run=False), state, NOW + 600, first_run=False)
     assert not arrived.exists()
     assert [path for path, _ in apps.writes] == []
@@ -299,7 +340,7 @@ def test_a_file_whose_tags_name_another_version_is_deleted_not_imported(env, tmp
     arrived.write_bytes(b"x" * 9000)
     wanted = _track(title="Gas Gas Gas (a cappella)")
     state = tf.State(pending=[tf.Pending(wanted, str(arrived), 9000, NOW)])
-    apps = _Apps(albums=[], tags={str(arrived): [{"id": 99, "title": "Gas Gas Gas"}]})
+    apps = _lidarr(wanted, {str(arrived): [{"id": 99, "title": "Gas Gas Gas"}]})
     tf.cycle(env(apps, dry_run=False), state, NOW + 600, first_run=False)
     assert not arrived.exists()
     assert apps.writes == []
@@ -311,9 +352,8 @@ def test_a_file_whose_tags_differ_only_by_an_accent_is_imported(env, tmp_path):
     arrived.write_bytes(b"x" * 9000)
     wanted = _track(title="ABC Cafe / Red and Black")
     state = tf.State(pending=[tf.Pending(wanted, str(arrived), 9000, NOW)])
-    apps = _Apps(
-        albums=[],
-        tags={str(arrived): [{"id": 99, "title": "ABC Café / Red and Black"}]},
+    apps = _lidarr(
+        wanted, {str(arrived): [{"id": 99, "title": "ABC Café / Red and Black"}]}
     )
     tf.cycle(env(apps, dry_run=False), state, NOW + 600, first_run=False)
     ((path, command),) = apps.writes
@@ -325,10 +365,9 @@ def test_a_file_whose_tags_match_no_track_is_imported(env, tmp_path):
     arrived = tmp_path / "FUNTIME" / "05 Secret Lovers.mp3"
     arrived.parent.mkdir()
     arrived.write_bytes(b"x" * 9000)
-    state = tf.State(
-        pending=[tf.Pending(_track(title="Secret Lovers"), str(arrived), 9000, NOW)]
-    )
-    apps = _Apps(albums=[], tags={str(arrived): []})
+    wanted = _track(title="Secret Lovers")
+    state = tf.State(pending=[tf.Pending(wanted, str(arrived), 9000, NOW)])
+    apps = _lidarr(wanted, {str(arrived): []})
     tf.cycle(env(apps, dry_run=False), state, NOW + 600, first_run=False)
     ((path, command),) = apps.writes
     assert path == "api/v1/command" and command["files"][0]["trackIds"] == [1]
@@ -338,11 +377,92 @@ def test_a_file_lidarr_does_not_list_is_deleted_not_imported(env, tmp_path):
     arrived = tmp_path / "FUNTIME" / "05 Secret Lovers.mp3"
     arrived.parent.mkdir()
     arrived.write_bytes(b"x" * 9000)
-    state = tf.State(
-        pending=[tf.Pending(_track(title="Secret Lovers"), str(arrived), 9000, NOW)]
-    )
-    tf.cycle(env(_Apps(albums=[]), dry_run=False), state, NOW + 600, first_run=False)
+    wanted = _track(title="Secret Lovers")
+    state = tf.State(pending=[tf.Pending(wanted, str(arrived), 9000, NOW)])
+    apps = _lidarr(wanted)
+    tf.cycle(env(apps, dry_run=False), state, NOW + 600, first_run=False)
+    assert not arrived.exists() and apps.writes == []
+
+
+def test_a_file_whose_tags_name_the_same_recording_in_another_script_is_imported(
+    env, tmp_path
+):
+    arrived = tmp_path / "Reflections" / "CD1-03. 寺尾聰 - ルビーの指環.mp3"
+    arrived.parent.mkdir()
+    arrived.write_bytes(b"x" * 9000)
+    wanted = tf.Track(1, "ルビーの指環", 270.0, 10, 100, 5, "寺尾聰", "rec-ruby")
+    state = tf.State(pending=[tf.Pending(wanted, str(arrived), 9000, NOW)])
+    tags = [{"id": 99, "title": "Ruby No Yubiwa", "foreignRecordingId": "rec-ruby"}]
+    apps = _lidarr(wanted, {str(arrived): tags})
+    tf.cycle(env(apps, dry_run=False), state, NOW + 600, first_run=False)
+    ((path, command),) = apps.writes
+    assert path == "api/v1/command" and command["files"][0]["trackIds"] == [1]
+
+
+def _arrive(env, tmp_path, apps: _Apps, state: tf.State) -> Path:
+    """Runs the cycle that enqueues album 1's first track, then lands its file."""
+    tf.cycle(env(apps, dry_run=False), state, NOW, first_run=True)
+    (pending,) = state.pending
+    arrived = Path(pending.path)
+    arrived.parent.mkdir()
+    arrived.write_bytes(b"x" * pending.size)
+    apps.tags = {str(arrived): [{"id": 11, "title": "Song 11"}]}
+    return arrived
+
+
+def test_a_file_for_an_album_moved_to_another_release_is_imported_onto_that_release(
+    env, tmp_path
+):
+    # fact: k8s/roles/slskd/CLAUDE.md#Autonomous-role contract for track-fetch
+    apps = _Apps(albums=[1], files={"Song 11"})
+    state = tf.State()
+    _arrive(env, tmp_path, apps, state)
+    apps.releases = {1: 150}
+    tf.cycle(env(apps, dry_run=False), state, NOW + 600, first_run=False)
+    (command,) = [data for path, data in apps.writes if path == "api/v1/command"]
+    assert command["files"][0]["albumReleaseId"] == 150
+    assert command["files"][0]["trackIds"] == [16]
+    assert not tf.due(16, state, NOW + 1200)
+
+
+@pytest.mark.parametrize(
+    "change", ["the track has a file", "the new release lacks the song"]
+)
+def test_a_file_whose_track_is_gone_by_import_is_deleted_not_imported(
+    env, tmp_path, change
+):
+    # fact: k8s/roles/slskd/CLAUDE.md#Autonomous-role contract for track-fetch
+    apps = _Apps(albums=[1], files={"Song 11"})
+    state = tf.State()
+    arrived = _arrive(env, tmp_path, apps, state)
+    if change == "the track has a file":
+        apps.has_file = {11}
+    else:
+        apps.releases = {1: 150}
+        apps.tracks = {150: []}
+    tf.cycle(env(apps, dry_run=False), state, NOW + 600, first_run=False)
     assert not arrived.exists()
+    assert [path for path, _ in apps.writes if path == "api/v1/command"] == []
+    assert state.pending == []
+
+
+def test_a_pending_download_saved_without_a_recording_id_still_loads(tmp_path):
+    saved = tmp_path / "track-fetch.json"
+    track = {
+        "id": 1,
+        "title": "Song 11",
+        "duration_s": 200.0,
+        "album_id": 1,
+        "release_id": 100,
+        "artist_id": 5,
+        "artist": "Various Artists",
+    }
+    saved.write_text(
+        '{"pending": [{"track": %s, "path": "x.mp3", "size": 1, "enqueued": 0}]}'
+        % json.dumps(track)
+    )
+    state = tf.load_state(saved)
+    assert state is not None and state.pending[0].track.recording_id == ""
 
 
 def test_a_download_slskd_refuses_backs_off_its_track_and_the_cycle_goes_on(env):

@@ -4,7 +4,7 @@ title: The vault connector's public route admits only Anthropic's egress
 status: Accepted
 date: 2026-12-10
 governs:
-  - "k8s/roles/vault-mcp/templates/anthropic-allowlist.yaml.j2#DECIDED: the public route admits only Anthropic's egress"
+  - "k8s/roles/vault-mcp/builder.py#DECIDED: the public route admits only Anthropic's egress"
 ---
 
 # ADR-0050: The vault connector's public route admits only Anthropic's egress
@@ -43,7 +43,7 @@ A Traefik `ipAllowList`, `vault-mcp-anthropic-only`, admits only
 reads the rightmost X-Forwarded-For entry (`ipStrategy.depth: 1`). The `.local.` host
 carries no list: the `blackbox-extra` prober calls it from the pod CIDR, and only the LAN reaches it. The
 ingress macro's `public_middlewares` argument, and `edge.py:ingressroutes`'s twin of it,
-attach a middleware to the public host only.
+attach a middleware to the public host only; the role's builder passes it to the latter.
 
 ## Consequences
 
@@ -55,9 +55,8 @@ attach a middleware to the public host only.
 - A hand-made `curl` against the public name from home now gets 403. Test the app on the
   `.local.` name.
 - Reversing this means deleting the Middleware and the `public_middlewares` argument in the
-  role's IngressRoute template. No data is at stake.
+  role's builder. No data is at stake.
 
 ## Governs
 
-- `k8s/roles/vault-mcp/templates/anthropic-allowlist.yaml.j2`, the `DECIDED:` marker on the
-  allowlist Middleware.
+- `k8s/roles/vault-mcp/builder.py`, the `DECIDED:` marker in `anthropic_allowlist`.
