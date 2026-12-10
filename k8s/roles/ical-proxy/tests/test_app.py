@@ -311,15 +311,18 @@ def test_a_failed_refresh_leaves_the_stamp_alone(status_code, processor):
     assert refreshed == {"1": 5.0}
 
 
-NOW = app.STALE_AFTER_INTERVALS * app.REFRESH_INTERVAL + 100.0
+def _past_the_limit():
+    return app.STALE_AFTER_INTERVALS * app.REFRESH_INTERVAL + 100.0
 
 
 def test_health_is_200_while_every_feed_is_fresh():
-    response = app.health_response(["1", "2"], {"1": NOW - 10, "2": NOW - 10}, 0.0, NOW)
+    now = _past_the_limit()
+    response = app.health_response(["1", "2"], {"1": now - 10, "2": now - 10}, 0.0, now)
     assert response.status_code == 200
 
 
 def test_health_is_503_naming_the_stale_feed_by_its_route():
-    response = app.health_response(["1", "2"], {"1": NOW - 10, "2": 50.0}, 0.0, NOW)
+    now = _past_the_limit()
+    response = app.health_response(["1", "2"], {"1": now - 10, "2": 50.0}, 0.0, now)
     assert response.status_code == 503
     assert response.get_data(as_text=True) == "stale: calendar2.ics\n"
