@@ -230,6 +230,15 @@ other step justifies its own work. The `$/` tarball in `Set up job` is a `DECIDE
 `.github/actions/setup/action.yml`. `uv sync` restores a warm cache and installs 42 packages
 in 23ms. A step change cannot remove the runner's start and teardown time.
 
+**The restored rewrite cache covers part of a leg's modules.** On 2026-11-20, each xdist
+worker's `rewrote N in X.Xs` figure read 143 to 152 modules on a cache miss, and 177 to 199
+on a hit. A hit rewrote 40 to 60 fewer modules per worker than the leg ran, and no leg read
+under 2s. pytest accepts the restored `.pyc` files, because it validates them by source hash.
+The misses come from the cache key, which includes the shard number and the hash of
+`uv.lock`. Only a master run saves an entry, and a master push run skips pytest when a pull
+request tested its tree. Fewer than 20 master runs ran pytest, so the readings pool pull
+request runs. [#9652](https://github.com/DanielH2018/server/issues/9652) tracks the key.
+
 **`host_packages_build` owns the answer to whether a case has anything to run.** Its
 `run-cases` output is true on a `workflow_dispatch` run, and when the render reports `changed`
 or `cases`. The eight cases legs and `k3s_download` skip at job level on it.
