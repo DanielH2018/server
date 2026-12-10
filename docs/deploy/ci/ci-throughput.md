@@ -238,8 +238,10 @@ Those legs used a per-shard key that included the hash of `uv.lock`, and only a 
 saved an entry. A master push run skips pytest when a pull request tested its tree, so entries
 were rare. Since then, `pytest-sweep.yml` is the one writer of the cache, and `ci.yml` legs
 restore its newest entry through the `pytest-rewrite-<os>-` prefix. A reading taken before the
-sweep's first save says nothing about that design, and none has been taken since. Fewer than 20
-master runs ran pytest, so the 2026-11-20 readings pool pull request runs.
+sweep's first save says nothing about that design. A leg under it, on 2026-11-22, rewrote 13 to
+14 modules in 0.3 to 0.4s, as the `DECIDED:` comment above the restore step in
+`.github/workflows/ci.yml` records. Fewer than 20 master runs ran pytest, so the 2026-11-20
+readings pool pull request runs.
 [#9652](https://github.com/DanielH2018/server/issues/9652) tracked the old key.
 
 **`host_packages_build` owns the answer to whether a case has anything to run.** Its
