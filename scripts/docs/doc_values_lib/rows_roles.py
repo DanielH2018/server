@@ -324,23 +324,6 @@ VALUES = rows(
                 key("slskd_k8s_soularr_interval", per(60)),
             ),
         ],
-        _role("tdarr", "defaults/main.yml"): [
-            (
-                _role("tdarr", "CLAUDE.md"),
-                r"\*\*`tdarr-server`\*\* \((\w+),",
-                key("tdarr_k8s_server_size"),
-            ),
-            (
-                _role("tdarr", "CLAUDE.md"),
-                r"`tdarr-configs` \((\w+),",
-                key("tdarr_k8s_configs_size"),
-            ),
-            (
-                _role("tdarr", "CLAUDE.md"),
-                r"VAAPI device \(`([^`]+)`",
-                key("tdarr_k8s_dri_resource"),
-            ),
-        ],
         _role("jellyfin", "defaults/main.yml"): [
             (
                 _role("jellyfin", "CLAUDE.md"),
