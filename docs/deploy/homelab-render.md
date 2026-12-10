@@ -926,9 +926,8 @@ Two checks hold this:
 
 - `scripts/renderer/tests/bundle/test_renderer_stub_file.py` requires the stub file's key set to be
   the secret keys plus the sentinel. A stub writer that adds one other key fails it.
-- `scripts/renderer/renderer_lib/dialect.py` refuses every lookup plugin but `b64file`,
-  `file`, `template` and `vars`, so a template cannot shell out with `pipe` or query the
-  cluster
+- `scripts/renderer/renderer_lib/dialect.py` refuses every lookup plugin but `file`,
+  `template` and `vars`, so a template cannot shell out with `pipe` or query the cluster
   (`scripts/renderer/tests/manifests/test_renderer_dialect.py::test_an_off_the_list_lookup_fails_the_render_and_the_census`).
   A `vars` lookup reads only the variable layers, and every layer comes from the tree.
 

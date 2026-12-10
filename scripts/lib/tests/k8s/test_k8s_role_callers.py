@@ -91,15 +91,6 @@ def test_a_builder_read_of_another_roles_file_is_an_edge(tmp_path):
     }
 
 
-def test_a_b64file_lookup_into_another_role_is_an_edge(tmp_path):
-    templates = tmp_path / "k8s" / "roles" / "reader" / "templates"
-    templates.mkdir(parents=True)
-    (templates / "x.yaml.j2").write_text(
-        "x: {{ lookup('b64file', role_file('files/a.png', role='helper')) }}\n"
-    )
-    assert role_callers(tmp_path) == {"helper": {"reader"}}
-
-
 def test_a_lookup_with_keyword_arguments_is_an_edge(tmp_path):
     """A keyword argument after the path, such as `rstrip=False`, does not hide the edge."""
     templates = tmp_path / "k8s" / "roles" / "reader" / "templates"
