@@ -1,0 +1,132 @@
+{
+  "_id": "zJo7Cl2wZy",
+  "name": "Flow 0",
+  "description": "Flow 0",
+  "tags": "",
+  "flowPlugins": [
+    {
+      "name": "Input File",
+      "sourceRepo": "Community",
+      "pluginName": "inputFile",
+      "version": "1.0.0",
+      "inputsDB": {},
+      "fpEnabled": true,
+      "id": "UE4x2rJCo6",
+      "position": {
+        "x": 372,
+        "y": -360
+      }
+    },
+    {
+      "name": "Run Classic Transcode Plugin: Tdarr_Plugin_lmg1_Reorder_Streams",
+      "sourceRepo": "Community",
+      "pluginName": "runClassicTranscodePlugin",
+      "version": "2.0.0",
+      "inputsDB": {
+        "pluginSourceId": "Community:Tdarr_Plugin_lmg1_Reorder_Streams"
+      },
+      "fpEnabled": true,
+      "id": "4xv1QYeM7j",
+      "position": {
+        "x": 372,
+        "y": -312
+      }
+    },
+    {
+      "name": "Run Classic Transcode Plugin: Tdarr_Plugin_bsh1_Boosh_FFMPEG_QSV_HEVC",
+      "sourceRepo": "Community",
+      "pluginName": "runClassicTranscodePlugin",
+      "version": "2.0.0",
+      "inputsDB": {
+        "pluginSourceId": "Community:Tdarr_Plugin_bsh1_Boosh_FFMPEG_QSV_HEVC",
+        "enable_10bit": "true",
+        "force_conform": "true"
+      },
+      "fpEnabled": true,
+      "id": "nJoTCYWxMl",
+      "position": {
+        "x": 372,
+        "y": -192
+      }
+    },
+    {
+      "name": "Run Classic Transcode Plugin: Tdarr_Plugin_a9he_New_file_size_check",
+      "sourceRepo": "Community",
+      "pluginName": "runClassicTranscodePlugin",
+      "version": "2.0.0",
+      "inputsDB": {
+        "pluginSourceId": "Community:Tdarr_Plugin_a9he_New_file_size_check"
+      },
+      "fpEnabled": true,
+      "id": "SmYFJ7l-Gy",
+      "position": {
+        "x": 372,
+        "y": -72
+      }
+    },
+    {
+      "name": "Replace Original File",
+      "sourceRepo": "Community",
+      "pluginName": "replaceOriginalFile",
+      "version": "1.0.0",
+      "inputsDB": {},
+      "fpEnabled": true,
+      "id": "UkBZ2gRBG",
+      "position": {
+        "x": 372,
+        "y": 48
+      }
+    }
+  ],
+  "flowEdges": [
+    {
+      "source": "4xv1QYeM7j",
+      "sourceHandle": "1",
+      "target": "nJoTCYWxMl",
+      "targetHandle": null,
+      "id": "2hKB0LHUJt"
+    },
+    {
+      "source": "4xv1QYeM7j",
+      "sourceHandle": "2",
+      "target": "nJoTCYWxMl",
+      "targetHandle": null,
+      "id": "PHxuI9nNyx"
+    },
+    {
+      "source": "nJoTCYWxMl",
+      "sourceHandle": "1",
+      "target": "SmYFJ7l-Gy",
+      "targetHandle": null,
+      "id": "DbIzsKVxph"
+    },
+    {
+      "source": "nJoTCYWxMl",
+      "sourceHandle": "2",
+      "target": "SmYFJ7l-Gy",
+      "targetHandle": null,
+      "id": "KiBLg2C0TH"
+    },
+    {
+      "source": "SmYFJ7l-Gy",
+      "sourceHandle": "1",
+      "target": "UkBZ2gRBG",
+      "targetHandle": null,
+      "id": "T654LLyzMP"
+    },
+    {
+      "source": "SmYFJ7l-Gy",
+      "sourceHandle": "2",
+      "target": "UkBZ2gRBG",
+      "targetHandle": null,
+      "id": "2vFknLtdPu"
+    },
+    {
+      "source": "UE4x2rJCo6",
+      "sourceHandle": "1",
+      "target": "4xv1QYeM7j",
+      "targetHandle": null,
+      "id": "sYXohTvHg"
+    }
+  ]
+}

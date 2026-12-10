@@ -68,6 +68,14 @@ repo-root `CLAUDE.md` for shared conventions.
 - **The root filesystem is read-only**, with an `emptyDir` at `/tmp`. Every file Maintainerr
   writes, including the UI bundle `start.sh` restages on each boot, goes under `DATA_DIR`
   (`/opt/data`).
+- **`files/rule-movies.yml` and `files/rule-shows.yml` record the rules.** They are Maintainerr's
+  YAML exports, and nothing applies them: re-import by hand after a rebuild. Movies matches
+  Radarr items added more than 180 days ago without the `janitorr-keep` tag while free disk is
+  under 220 GB. Shows matches Sonarr items added more than 240 days ago without that tag while
+  free disk is under 229 GB. Both collections hold the action *Do nothing* with a 240-day hold.
+  The export carries no action, so switching either one to a delete action is a database change
+  this record does not show. The `janitorr-keep` tag is then the only protection, and the
+  library has no backup and no recycle bin.
 
 ## Editing
 

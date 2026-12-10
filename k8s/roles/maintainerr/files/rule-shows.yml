@@ -1,0 +1,20 @@
+mediaType: SHOWS
+rules:
+  - "0":
+      - firstValue: Sonarr.addDate
+        action: AFTER
+        customValue:
+          type: custom_days
+          value: "240"
+      - operator: AND
+        firstValue: Sonarr.tags
+        action: NOT_CONTAINS
+        customValue:
+          type: text
+          value: janitorr-keep
+      - operator: AND
+        firstValue: Sonarr.diskspace_remaining_gb
+        action: SMALLER
+        customValue:
+          type: number
+          value: 229
