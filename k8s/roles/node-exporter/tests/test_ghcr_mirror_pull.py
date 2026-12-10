@@ -42,17 +42,16 @@ class _Mirror(BaseHTTPRequestHandler):
 
     first_accept_line_only = False
     names_the_digest = True
+    serves_by_digest = True
 
     def do_GET(self) -> None:
         lines = self.headers.get_all("Accept") or []
         if self.first_accept_line_only:
             lines = lines[:1]
-        ok = DOCKER_MANIFEST in ",".join(lines) and self.path in (
-            SERVED,
-            SERVED_UNDER_PREFIX,
-            BY_DIGEST,
-            BY_DIGEST_UNDER_PREFIX,
-        )
+        paths = (SERVED, SERVED_UNDER_PREFIX)
+        if self.serves_by_digest:
+            paths += (BY_DIGEST, BY_DIGEST_UNDER_PREFIX)
+        ok = DOCKER_MANIFEST in ",".join(lines) and self.path in paths
         self.send_response(200 if ok else 404)
         if ok:
             self.send_header("Content-Type", DOCKER_MANIFEST)
@@ -73,6 +72,12 @@ class _FirstLineRelay(_Mirror):
 
 class _NoDigestMirror(_Mirror):
     names_the_digest = False
+
+
+class _TagOnlyMirror(_Mirror):
+    """Serves the tag and answers 404 for every fetch by digest."""
+
+    serves_by_digest = False
 
 
 def _serve(handler: type[BaseHTTPRequestHandler]) -> Iterator[str]:
@@ -97,6 +102,11 @@ def relay() -> Iterator[str]:
 @pytest.fixture(scope="module")
 def digestless() -> Iterator[str]:
     yield from _serve(_NoDigestMirror)
+
+
+@pytest.fixture(scope="module")
+def tag_only() -> Iterator[str]:
+    yield from _serve(_TagOnlyMirror)
 
 
 @pytest.fixture()
@@ -182,6 +192,11 @@ def test_a_mirror_that_honours_only_the_first_accept_line_turns_the_check_red(
     # fact: k8s/roles/node-exporter/CLAUDE.md#The textfile collector directory
     target, out = dirs
     assert _write_once(target, out, "daniel-server", DEAD, relay)[SUCCESS] == "0"
+
+
+def test_a_mirror_that_404s_every_digest_fetch_turns_the_check_red(dirs, tag_only):
+    target, out = dirs
+    assert _write_once(target, out, "daniel-server", DEAD, tag_only)[SUCCESS] == "0"
 
 
 def test_a_manifest_served_with_no_digest_turns_the_check_red(dirs, digestless):
