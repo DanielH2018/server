@@ -17,6 +17,11 @@
 # skipped write. The file follows the check-file half of M3's producer metric contract
 # (docs/archive/monitoring/m3-textfile-timer.md).
 #
+# A second GET fetches the same manifest by the digest the first returned, in the shape
+# containerd's pulls take: one Accept line per manifest type, the type the mirror served last.
+# A mirror or relay that honours only the first Accept line answers it 404. containerd falls
+# back to the upstream past that 404, so only this request turns such a mirror red.
+#
 # The `dockerhub-mirror-pull` sidecar runs this same script against the docker.io mirror.
 # It sets CHECK, and names a fixed REPOSITORY and REFERENCE in place of TARGET_DIR's
 # files: the exporter's own image by digest. A digest GET is served from the mirror's store once
@@ -54,7 +59,9 @@ CHECK=${CHECK:-ghcr-mirror-pull}
 # tests.
 DEADLINE_S=$((INTERVAL_S * 5))
 # Every manifest type a registry can store, so a served reference never answers 404 for its type.
-ACCEPT=application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json
+TYPES="application/vnd.oci.image.index.v1+json application/vnd.oci.image.manifest.v1+json application/vnd.docker.distribution.manifest.list.v2+json application/vnd.docker.distribution.manifest.v2+json"
+# shellcheck disable=SC2086 # split on purpose, one type per word
+ACCEPT=$(echo $TYPES | tr ' ' ,)
 
 if [ "${NODE_NAME:-}" = "${REGISTRY_NODE:-}" ]; then
   ENDPOINT=${LOCAL_ENDPOINT:-}
@@ -63,6 +70,17 @@ else
   ENDPOINT=${REMOTE_ENDPOINT:-}
   PREFIX=${REMOTE_PREFIX:-}
 fi
+
+# The value of response header $2, named in lower case, in wget -S output $1, without its
+# parameters or a trailing CR.
+header() {
+  printf '%s\n' "$1" | awk -v name="$2" '
+    { i = index($0, ":") }
+    i && tolower(substr($0, 1, i - 1)) ~ ("^ *" name "$") {
+      value = substr($0, i + 1); sub(/^ +/, "", value); sub(/[;\r].*/, "", value); found = value
+    }
+    END { print found }'
+}
 
 verdict() {
   if [ -n "${REPOSITORY:-}" ]; then
@@ -82,12 +100,30 @@ verdict() {
     echo 0
     return
   fi
-  url="$ENDPOINT/v2/$PREFIX$repository/manifests/$tag"
+  manifests="$ENDPOINT/v2/$PREFIX$repository/manifests"
   # busybox wget exits non-zero on a refused connect, a timeout and any status other than 2xx.
-  if error=$(wget -q -T "$TIMEOUT_S" -O /dev/null --header "Accept: $ACCEPT" "$url" 2>&1); then
+  if ! response=$(wget -q -S -T "$TIMEOUT_S" -O /dev/null --header "Accept: $ACCEPT" "$manifests/$tag" 2>&1); then
+    echo "$CHECK: GET $manifests/$tag failed: $response" >&2
+    echo 0
+    return
+  fi
+  digest=$(header "$response" docker-content-digest)
+  served=$(header "$response" content-type)
+  if [ -z "$digest" ]; then
+    echo "$CHECK: GET $manifests/$tag answered with no Docker-Content-Digest" >&2
+    echo 0
+    return
+  fi
+  # busybox wget sends each --header as its own line; GNU wget keeps only the last of a name.
+  set --
+  for type in $TYPES; do
+    [ "$type" = "$served" ] || set -- "$@" --header "Accept: $type"
+  done
+  [ -n "$served" ] && set -- "$@" --header "Accept: $served"
+  if error=$(wget -q -T "$TIMEOUT_S" -O /dev/null "$@" "$manifests/$digest" 2>&1); then
     echo 1
   else
-    echo "$CHECK: GET $url failed: $error" >&2
+    echo "$CHECK: GET $manifests/$digest, served as ${served:-no Content-Type}, failed: $error" >&2
     echo 0
   fi
 }

@@ -200,7 +200,7 @@ dependency the module gained, which no selected run is told to run.
   `uv run --with pytest-randomly pytest -n 0 --randomly-seed=N`. A single module
   cannot reproduce a dependency on state another module left behind.
 - **It shares its tool installs with the pytest legs.** Both call
-  `.github/actions/pytest-tools`, which holds the SOPS, age, apt-utils and dotfiles steps.
+  `.github/actions/pytest-tools`, which holds the SOPS, age, apt-utils, busybox and dotfiles steps.
 - **To run the whole suite on a branch,** dispatch it there:
   `gh workflow run pytest-sweep.yml --ref <branch>`. A dispatch off master reports nothing.
 
@@ -1289,7 +1289,7 @@ what has changed it:
   copy of the environment, which is how the sweep went wrong. Since 2026-11-19 the two jobs'
   own tool installs need no root
   ([#9126](https://github.com/DanielH2018/server/issues/9126)).
-  `.github/actions/pytest-tools` puts SOPS, age and apt-utils in `~/.local/bin`, which the
+  `.github/actions/pytest-tools` puts SOPS, age, apt-utils and busybox in `~/.local/bin`, which the
   runner image has on PATH. It refreshes stale apt lists into a directory under
   `$RUNNER_TEMP`, not `/var/lib/apt/lists`. `hooks` unpacks Vale into `$RUNNER_TEMP/bin`.
   One use of root remains: `.github/actions/setup` installs `libyaml-dev` when it is

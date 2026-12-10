@@ -2,9 +2,9 @@
 
 The script runs as the node-exporter DaemonSet's `ghcr-mirror-pull` sidecar and writes a
 textfile check file the exporter reads from a third `--collector.textfile.directory`. These
-tests run it once under `sh` against a local HTTP server standing in for the mirror, with the
-host's wget, which takes the flags busybox's does. They read the rendered DaemonSet and nut's
-ConfigMap for the wiring.
+tests run it once under `sh` against a local HTTP server standing in for the mirror, with
+busybox's wget, the one the sidecar's image runs: GNU wget sends only the last of several
+`Accept` headers. They read the rendered DaemonSet and nut's ConfigMap for the wiring.
 
 Run: uv run pytest k8s/roles/node-exporter/tests/test_ghcr_mirror_pull.py
 """
@@ -28,19 +28,36 @@ RULES = K8S_ROLES / "observability" / "files" / "rules" / "registry.yaml"
 SERVED = "/v2/danielh2018/nut/manifests/sha-0123456789ab"
 # The same manifest as zot serves it, under its ghcr.io prefix.
 SERVED_UNDER_PREFIX = "/v2/ghcr/danielh2018/nut/manifests/sha-0123456789ab"
+DIGEST = "sha256:" + "a" * 64
+BY_DIGEST = f"/v2/danielh2018/nut/manifests/{DIGEST}"
+BY_DIGEST_UNDER_PREFIX = f"/v2/ghcr/danielh2018/nut/manifests/{DIGEST}"
+# nut's image is a single Docker manifest, not an index.
+DOCKER_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
 # A port nothing listens on: the endpoint of the side of the node split a test must not use.
 DEAD = "http://127.0.0.1:9"
 
 
 class _Mirror(BaseHTTPRequestHandler):
-    """Answers 200 for `SERVED` when the request accepts a Docker manifest, 404 otherwise."""
+    """Serves nut's manifest by tag and by digest to a request whose Accept admits it."""
+
+    first_accept_line_only = False
+    names_the_digest = True
 
     def do_GET(self) -> None:
-        accept = self.headers.get("Accept", "")
-        ok = self.path in (SERVED, SERVED_UNDER_PREFIX) and (
-            "application/vnd.docker.distribution.manifest.v2+json" in accept
+        lines = self.headers.get_all("Accept") or []
+        if self.first_accept_line_only:
+            lines = lines[:1]
+        ok = DOCKER_MANIFEST in ",".join(lines) and self.path in (
+            SERVED,
+            SERVED_UNDER_PREFIX,
+            BY_DIGEST,
+            BY_DIGEST_UNDER_PREFIX,
         )
         self.send_response(200 if ok else 404)
+        if ok:
+            self.send_header("Content-Type", DOCKER_MANIFEST)
+            if self.names_the_digest:
+                self.send_header("Docker-Content-Digest", DIGEST)
         self.send_header("Content-Length", "0")
         self.end_headers()
 
@@ -48,14 +65,38 @@ class _Mirror(BaseHTTPRequestHandler):
         pass
 
 
-@pytest.fixture(scope="module")
-def mirror() -> Iterator[str]:
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _Mirror)
+class _FirstLineRelay(_Mirror):
+    """A relay that forwards only the first Accept line upstream."""
+
+    first_accept_line_only = True
+
+
+class _NoDigestMirror(_Mirror):
+    names_the_digest = False
+
+
+def _serve(handler: type[BaseHTTPRequestHandler]) -> Iterator[str]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_address[1]}"
     server.shutdown()
     server.server_close()
+
+
+@pytest.fixture(scope="module")
+def mirror() -> Iterator[str]:
+    yield from _serve(_Mirror)
+
+
+@pytest.fixture(scope="module")
+def relay() -> Iterator[str]:
+    yield from _serve(_FirstLineRelay)
+
+
+@pytest.fixture(scope="module")
+def digestless() -> Iterator[str]:
+    yield from _serve(_NoDigestMirror)
 
 
 @pytest.fixture()
@@ -76,9 +117,9 @@ def _write_once(
     bin_dir = target.parent / "bin"
     bin_dir.mkdir(exist_ok=True)
     if not (bin_dir / "wget").exists():
-        real_wget = shutil.which("wget", path="/usr/bin:/bin")
-        assert real_wget is not None, "these tests need the host's wget"
-        (bin_dir / "wget").symlink_to(real_wget)
+        busybox = shutil.which("busybox")
+        assert busybox is not None, "these tests need busybox, for its wget"
+        (bin_dir / "wget").symlink_to(busybox)
     env = {
         "NODE_NAME": node,
         "REGISTRY_NODE": "daniel-box",
@@ -133,6 +174,19 @@ def test_a_tag_the_mirror_does_not_serve_turns_the_check_red(dirs, mirror):
     target, out = dirs
     (target / "tag").write_text("sha-ffffffffffff")
     assert _write_once(target, out, "daniel-server", DEAD, mirror)[SUCCESS] == "0"
+
+
+def test_a_mirror_that_honours_only_the_first_accept_line_turns_the_check_red(
+    dirs, relay
+):
+    # fact: k8s/roles/node-exporter/CLAUDE.md#The textfile collector directory
+    target, out = dirs
+    assert _write_once(target, out, "daniel-server", DEAD, relay)[SUCCESS] == "0"
+
+
+def test_a_manifest_served_with_no_digest_turns_the_check_red(dirs, digestless):
+    target, out = dirs
+    assert _write_once(target, out, "daniel-server", DEAD, digestless)[SUCCESS] == "0"
 
 
 def test_a_missing_tag_file_writes_a_red_verdict_rather_than_none(dirs, mirror):
