@@ -126,8 +126,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 
 ## The root folder, the download client and the import lists are UI state in `lidarr.db`
 
-- **Not wired yet, and why.** Homepage's tiles read each app's key by name, so lidarr has no
-  tile.
+- **Lidarr has no Homepage tile**, because Homepage's tiles read each app's key by name.
 - **Lidarr's own state lives in `lidarr.db`:** the root folder and the qBittorrent download
   client are configured in the UI and survive through the snapshot, not git. The seed Job
   above declares the quality profiles and the release profile, and re-creates them after a

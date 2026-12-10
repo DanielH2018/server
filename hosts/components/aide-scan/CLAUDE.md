@@ -15,7 +15,7 @@ It reads the filesystem, reports, and advances its own baseline.
   kept copy of the installed version whose md5 is not dpkg's digest, then fetches it again.
 - **Recovery when no run kept the old copy:** an upgrade before the component's first run on a
   host leaves an edited conffile built on a copy no run can fetch, and it pages as `differs`.
-  To clear it, move the file aside, run `sudo apt-get install --reinstall -o
+  To clear it (**operator-only**), move the file aside, run `sudo apt-get install --reinstall -o
   Dpkg::Options::=--force-confmiss <package>`, and let the next reconcile reapply the lines
   arm's edits. `<package>` is the owner `dpkg -S <file>` names, which can differ from the
   package the file is named after: on Ubuntu 26.04 `login.defs` owns `/etc/login.defs`, not
