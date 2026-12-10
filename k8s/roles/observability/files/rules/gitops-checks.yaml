@@ -3,7 +3,7 @@
 # gitops_deploy role on daniel-box. Each producer writes a `homelab_check_*` textfile to the `node`
 # scrape job, so these rules read the metric contract of
 # docs/archive/monitoring/m3-textfile-timer.md. Plain YAML, never Jinja:
-# prometheus-rules.yaml.j2 carries this file verbatim.
+# builder.py:prometheus_rules carries this file verbatim.
 #
 # THE FOUR GITHUB RULES are `warning`, so Discord alone. Each pair is `<Check>Failed` and
 # `<Check>NotReporting`, the shape M3 fixed: NotReporting reads the timestamp against the

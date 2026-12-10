@@ -1,5 +1,5 @@
 # The *arr apps' own health checks, as their exportarr sidecars serve them on the `exportarr`
-# scrape job. Plain YAML, never Jinja: prometheus-rules.yaml.j2 carries this file verbatim.
+# scrape job. Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
 # exportarr's system collector exports each entry of an app's /api/v1/health as one
 # `<app>_system_health_issues` series of value 1, labelled with the check's `source`, `type`

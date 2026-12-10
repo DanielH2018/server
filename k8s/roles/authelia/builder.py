@@ -205,7 +205,7 @@ def _deployment(ctx: Context, name: str, pod: Manifest) -> Manifest:
                 "metadata": {"labels": {"app": name, "netpol-baseline": "enforced"}},
                 "spec": {
                     # Pinned to the node announcing the VIPs; the DECIDED marker in
-                    # home-assistant's deployment.yaml.j2 has why.
+                    # home-assistant's builder.py has why.
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
                     **pod,
                 },
@@ -443,7 +443,8 @@ def crowdsec_secret(ctx: Context) -> Manifest:
 def forwardauth_middlewares(ctx: Context) -> list[Manifest]:
     """The `authelia` chain every protected route names, after its two members.
 
-    The longhorn-ui and observability roles copy the same three into their namespaces, and
+    k8s/roles/longhorn-ui/builder.py and the observability role copy the same three into their
+    namespaces, and
     tests/k8s/edge/test_forwardauth_rebuilds_request_target.py holds the copies equal. The
     members come first because an apply walks the file top to bottom.
     """

@@ -1,10 +1,10 @@
 # The cAdvisor arms of the `restarts`, `oom` and `cpu` checks. Plain YAML, never Jinja:
-# prometheus-rules.yaml.j2 carries this file verbatim. The design is M6's batch A2
+# builder.py:prometheus_rules carries this file verbatim. The design is M6's batch A2
 # (docs/archive/monitoring/m6-retire-kuma.md, "Phase A") on M2's recipe.
 #
 # THE SELECTOR. Every query selects `container!="", container!="POD"`.
 # DECIDED: cAdvisor metrics are never pinned to an `origin`. `origin` is applied by exactly one
-# relabel rule, on the `node` job (observability/templates/prometheus.yaml.j2); the
+# relabel rule, on the `node` job (observability/templates/config/prometheus.yml.j2); the
 # kubernetes-cadvisor job has none. PromQL does not match an absent label, so an origin-pinned
 # cAdvisor query selects the empty vector and every rule built on it reads green forever,
 # leaving OOM kills and sustained CFS throttling unmonitored outright.
@@ -20,7 +20,7 @@
 # ContainerCPUThrottled smooths its condition over 5m to match (its comment says why).
 # The restart and OOM arms have no streak: their 15m and 1h windows already hold them. Every
 # range window is at least four scrape intervals, because the kubernetes-cadvisor job scrapes
-# every 1m (see its comment in prometheus.yaml.j2).
+# every 1m (see its comment in templates/config/prometheus.yml.j2).
 groups:
   - name: container-checks
     rules:

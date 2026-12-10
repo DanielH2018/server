@@ -15,7 +15,7 @@
 {%- endmacro %}
 global:
   scrape_interval: 15s
-# The role's own Alertmanager (alertmanager.yaml.j2), by its in-namespace Service name.
+# The role's own Alertmanager (builder.py:alertmanager), by its in-namespace Service name.
 alerting:
   alertmanagers:
     - static_configs:
@@ -442,7 +442,7 @@ scrape_configs:
 {% endfor %}
   # Longhorn volume robustness/fullness and node storage headroom. Longhorn v1.12 ships
   # NetworkPolicies that admit only its own components, and
-  # k8s/roles/longhorn/templates/networkpolicy-metrics.yaml.j2 admits this scrape; without
+  # k8s/roles/longhorn/builder.py:metrics_policy admits this scrape; without
   # it the target reads `up == 0` with a connection refused.
   #
   # kubernetes_sd_configs with role: endpoints, scoped to longhorn-system, so both

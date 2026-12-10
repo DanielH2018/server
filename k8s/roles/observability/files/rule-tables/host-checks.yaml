@@ -2,7 +2,7 @@
 # that write a node_exporter textfile, read from the `node` scrape job, or from `node-pi` for
 # daniel-pi. A rule with a `hosts:` selector renders one copy per host the selector takes from
 # observability_expected_hosts, and the generator's docstring lists the selectors and the
-# `${...}` placeholders. The rendered file is plain YAML, never Jinja: prometheus-rules.yaml.j2
+# `${...}` placeholders. The rendered file is plain YAML, never Jinja: builder.py:prometheus_rules
 # carries it verbatim. The producer metric contract and the design are
 # docs/archive/monitoring/m3-textfile-timer.md, "The rules". The host-plane rules at
 # the end are H3's (docs/archive/host/h3-pi-pilot.md, "Host rules (PR H3.5d, C7)").
@@ -704,7 +704,7 @@ groups:
       # are restricted to the node jobs, because the pod exporters' rules in pods.yaml and
       # pod-producers.yaml already compare against the deadline. It fires beside every per-check
       # NotReporting rule's stale arm, at the same threshold, so an Alertmanager inhibit keyed on
-      # `check` and `origin` (alertmanager-secret.yaml.j2) mutes it wherever a pair exists. It
+      # `check` and `origin` (templates/config/alertmanager.yml.j2) mutes it wherever a pair exists. It
       # pages alone only for a producer with no pair, and so it carries no `shadow`.
       # The `for: 2m` lets the pair fire first. Most pairs sit in another group, which Prometheus
       # evaluates at its own offset inside the 1m evaluation interval, so a pair can start up to
@@ -887,7 +887,7 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudememorysyncnotreporting
       # DECIDED: one page per fault. A poll that fails pages through its own OnFailure hook, and
       # its SystemdUnitsFailed, carrying paged_by="homelab-alert", inhibits this rule on the same
-      # origin (alertmanager-secret.yaml.j2). The `for: 7m` lets that source fire first at every
+      # origin (templates/config/alertmanager.yml.j2). The `for: 7m` lets that source fire first at every
       # phase of the 5-minute systemd-units check. Take the last clean run as 0: the poll fails
       # at about 2m, the check sees it between 2m and 7m, and SystemdUnitsFailed fires 10m after
       # that sighting, so by 17m at the latest. This rule fires 7m after its 660s deadline

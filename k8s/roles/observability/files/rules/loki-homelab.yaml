@@ -1,5 +1,5 @@
 # The homelab Loki's health and its ruler's, read from its Prometheus scrape job. Plain YAML,
-# never Jinja: prometheus-rules.yaml.j2 carries this file verbatim. The design is
+# never Jinja: builder.py:prometheus_rules carries this file verbatim. The design is
 # docs/archive/monitoring/m5-loki-ruler.md, "The rules".
 #
 # The ruler's series exist only once a rule group loads. Their labels are user="fake" and a

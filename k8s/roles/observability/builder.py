@@ -1080,7 +1080,7 @@ def prometheus(ctx: Context) -> list[Manifest]:
         ctx, "prometheus", ctx["observability_prometheus_cluster_ip"], [9090]
     )
     # Headlamp's Prometheus plugin finds its backend by this label and queries it through
-    # the API server's service proxy; k8s/roles/headlamp/templates/rbac.yaml.j2 holds the
+    # the API server's service proxy; k8s/roles/headlamp/builder.py:prometheus_proxy_rbac holds the
     # matching grant. Without the label the plugin loads and every chart is empty, with no
     # error.
     service["metadata"]["labels"] = {"headlamp-prometheus": "true"}

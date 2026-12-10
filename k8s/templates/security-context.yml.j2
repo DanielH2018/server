@@ -25,7 +25,7 @@
   here carries a comment naming which uid owns the files, at what mode, and why root is reached
   for at all. A one-line macro call has nowhere to put that, and the capabilities stay written
   literally so a grep for `DAC_OVERRIDE` finds every container granted it. code-server's
-  deployment.yaml.j2, loki-homelab's alloy-daemonset.yaml.j2 and the CrowdSec seeding init
+  builder.py, loki-homelab's builder.py:alloy and the CrowdSec seeding init
   containers in crowdsec-agent.yml.j2 (rendered into authelia's and traefik's pods) are the
   `runAsUser: 0` sites in this family and stay written out in full.
   The root-security-context-is-written-out-in-full row of

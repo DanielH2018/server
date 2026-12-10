@@ -1,5 +1,5 @@
 # The extra probes and the Pi's port arm, read from the `blackbox-extra` and
-# `blackbox-pi-ports` scrape jobs. Plain YAML, never Jinja: prometheus-rules.yaml.j2 carries
+# `blackbox-pi-ports` scrape jobs. Plain YAML, never Jinja: builder.py:prometheus_rules carries
 # this file verbatim. The design is docs/archive/monitoring/m6-retire-kuma.md,
 # "B0, B5, B7 and B8".
 #
@@ -18,14 +18,14 @@
 # legitimately closed for a few seconds. A detached container persists until someone recreates it,
 # so it outlasts the hold.
 #
-# DECIDED: PiHostDown inhibits PiPortDead in alertmanager-secret.yaml.j2. The bridge's port arm
+# DECIDED: PiHostDown inhibits PiPortDead in templates/config/alertmanager.yml.j2. The bridge's port arm
 # sat inside a check that EXPORTER_DEPENDENT["node-pi"] suppressed while the Pi's exporter was
 # down, so a dead Pi paged as the host and not once per port. The inhibit has no `equal` list:
 # PiHostDown carries the exporter's `instance` and PiPortDead the port's, and the estate has one
 # Pi. wg-easy's ExtraProbeFailed is not held and pages beside PiHostDown.
 #
 # The per-target rules carry no literal `service`. Each series takes it from the scrape target
-# that `prometheus.yaml.j2` renders per probe, and scripts/validate/alert_rules.py accepts that
+# that `templates/config/prometheus.yml.j2` renders per probe, and scripts/validate/alert_rules.py accepts that
 # only while every selector names one job and every target of it sets `service`. `page_tier` on
 # the target picks which of the two rules fires, so severity stays a literal.
 groups:

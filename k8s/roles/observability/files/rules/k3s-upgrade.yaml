@@ -1,5 +1,5 @@
 # The k3s upgrade Jobs (target slice H6, docs/archive/host/h6-k3s-suc.md, *Alerts*).
-# Plain YAML, never Jinja: prometheus-rules.yaml.j2 carries this file verbatim.
+# Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
 # kube-state-metrics collects Jobs (`jobs` in --resources and in its ClusterRole), and SUC runs
 # every Plan as a Job in the `system-upgrade` namespace. `service` is the deploy tag that owns
