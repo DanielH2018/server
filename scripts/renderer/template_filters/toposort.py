@@ -1,17 +1,23 @@
 """Orders the k8s services.
 
 `toposort_containers` orders the renderer's entries by the map `build_k8s_dep_map` derives from
-each role's templates and entry. Every entry is a k8s service; the Pi's services deploy from
+each role's templates or builder, and its entry. Every entry is a k8s service; the Pi's services deploy from
 `compose_services` in its package.
 """
 
+import ast
+import functools
 import heapq
 import os
 from collections.abc import Collection, Mapping, Sequence
 from graphlib import CycleError, TopologicalSorter
+from pathlib import Path
 from typing import Any
 
 from lib.container_entry import gated
+from lib.repo_paths import BUILDER_FILE, SCRIPTS
+
+BUILDER_LIBRARY = SCRIPTS / "renderer" / "builders"
 
 
 class DependencyCycle(ValueError):
@@ -93,7 +99,7 @@ def _entry_is_routed(container: Mapping[str, Any]) -> bool:
     return bool(container.get("hostname"))
 
 
-def _role_renders_traefik_crd(role_templates_dir: str | os.PathLike[str]) -> bool:
+def _template_renders_traefik_crd(role_templates_dir: Path) -> bool:
     """Whether a k8s role's templates render a traefik.io object (see _TRAEFIK_CRD_MARKERS)."""
     try:
         names = os.listdir(role_templates_dir)
@@ -103,13 +109,83 @@ def _role_renders_traefik_crd(role_templates_dir: str | os.PathLike[str]) -> boo
         if not name.endswith(".j2"):
             continue
         try:
-            with open(os.path.join(role_templates_dir, name), encoding="utf-8") as fh:
-                text = fh.read()
+            text = (role_templates_dir / name).read_text(encoding="utf-8")
         except OSError:
             continue
         if any(marker in text for marker in _TRAEFIK_CRD_MARKERS):
             return True
     return False
+
+
+def _names_called(node: ast.AST) -> set[str]:
+    """The name of each function `node` calls: `f` for `f(...)` and `mod.f(...)` alike."""
+    names = set()
+    for call in ast.walk(node):
+        if isinstance(call, ast.Call):
+            if isinstance(call.func, ast.Name):
+                names.add(call.func.id)
+            elif isinstance(call.func, ast.Attribute):
+                names.add(call.func.attr)
+    return names
+
+
+def _spells_traefik_api(node: ast.AST) -> bool:
+    return any(
+        isinstance(c, ast.Constant)
+        and isinstance(c.value, str)
+        and c.value.startswith("traefik.io/")
+        for c in ast.walk(node)
+    )
+
+
+def traefik_writers(library_sources: Sequence[str]) -> frozenset[str]:
+    """Each builder-library function that returns a Traefik object, directly or by a call.
+
+    Args:
+        library_sources: The source of each module under `scripts/renderer/builders/`.
+    """
+    calls: dict[str, set[str]] = {}
+    writers = set()
+    for source in library_sources:
+        for fn in ast.parse(source).body:
+            if isinstance(fn, ast.FunctionDef):
+                calls[fn.name] = _names_called(fn)
+                if _spells_traefik_api(fn):
+                    writers.add(fn.name)
+    grown = True
+    while grown:
+        more = {name for name, called in calls.items() if called & writers}
+        grown = not more <= writers
+        writers |= more
+    return frozenset(writers)
+
+
+@functools.cache
+def _library_traefik_writers() -> frozenset[str]:
+    return traefik_writers(
+        [p.read_text(encoding="utf-8") for p in sorted(BUILDER_LIBRARY.glob("*.py"))]
+    )
+
+
+def builder_writes_traefik_crd(source: str, writers: Collection[str]) -> bool:
+    """Whether a role's `builder.py` writes a traefik.io object.
+
+    It reads the builder's syntax and runs nothing, because the renderer derives this map
+    before it renders a tag. A builder writes one when it spells a `traefik.io/` apiVersion
+    itself or calls a library function in `writers`.
+    """
+    tree = ast.parse(source)
+    return _spells_traefik_api(tree) or bool(_names_called(tree) & set(writers))
+
+
+def _role_renders_traefik_crd(role_dir: Path) -> bool:
+    """Whether a k8s role's templates, or its builder, render a traefik.io object."""
+    builder = role_dir / BUILDER_FILE
+    if builder.is_file():
+        return builder_writes_traefik_crd(
+            builder.read_text(encoding="utf-8"), _library_traefik_writers()
+        )
+    return _template_renders_traefik_crd(role_dir / "templates")
 
 
 def build_k8s_dep_map(
@@ -123,7 +199,7 @@ def build_k8s_dep_map(
     position. Three rules are derived, which is what lets a new role's edges arrive for free:
 
       * every routed role depends on traefik -- routed meaning the entry declares a
-        `hostname`, or the role's own templates render a Traefik CRD
+        `hostname`, or the role's own templates or builder render a Traefik CRD
       * every gated entry (`lib.container_entry.gated`) depends on authelia
       * each K8S_APPLIES_LAST role (netpol-baseline) depends on every other entry outside
         that set, so it applies last wherever the list puts it
@@ -154,8 +230,7 @@ def build_k8s_dep_map(
         if gated(c) and name != "authelia":
             deps.add("authelia")
         if name != "traefik":
-            role_templates = os.path.join(k8s_roles, name, "templates")
-            if _entry_is_routed(c) or _role_renders_traefik_crd(role_templates):
+            if _entry_is_routed(c) or _role_renders_traefik_crd(Path(k8s_roles, name)):
                 deps.add("traefik")
         dep_map[name] = sorted(deps)
     return dep_map

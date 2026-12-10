@@ -12,6 +12,7 @@ and `flux_job_connect` and `flux_job_verify`, the text of the two helpers a scri
 
 from collections.abc import Mapping, Sequence
 
+from renderer.builders import workload
 from renderer.builders.digest import digest8
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import configmap_digest8
@@ -90,11 +91,7 @@ def digest_job(
                             "requests": {"cpu": "10m", "memory": "32Mi"},
                             "limits": {"memory": "64Mi"},
                         },
-                        "securityContext": {
-                            "allowPrivilegeEscalation": False,
-                            "readOnlyRootFilesystem": True,
-                            "capabilities": {"drop": ["ALL"]},
-                        },
+                        "securityContext": workload.hardened_security_context(),
                         "volumeMounts": [
                             {
                                 "name": "script",

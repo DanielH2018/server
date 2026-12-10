@@ -36,7 +36,7 @@ from _manifest_guards import (
     _k8s_entries,
     _render,
     _role_context,
-    _route_template,
+    _route_files,
 )
 
 # `scripts/diagnostics` is deliberately not on pythonpath.
@@ -187,13 +187,11 @@ def test_the_app_route_itself_is_not_widened(app):
     API has behind no credential but the shared X-Api-Key.
     """
     entry = next(c for c in _k8s_entries() if c["name"] == app)
-    route_tpl = _route_template(app)
-    assert route_tpl is not None, f"{app} renders no main IngressRoute at all"
-    rendered = _render(
-        route_tpl,
-        **_role_context(app, container_item=entry, domain="example.com"),
+    main = _route_files(entry, domain="example.com").get("ingressroute.yaml")
+    assert main, f"{app} renders no main IngressRoute at all"
+    assert all(
+        "ClientIP" not in r["match"] for doc in main for r in doc["spec"]["routes"]
     )
-    assert "ClientIP" not in rendered
 
 
 # With the bridge grant dropped and no `extra_client_cidrs`, the match would render `&& ()`, which

@@ -15,11 +15,12 @@ from docs.catalog_lib.catalog_model import K3S_DEFAULTS, K8S_ROLES, UNKNOWN
 from docs.catalog_lib.route_facts import built_manifest_texts
 from lib import yaml_fast
 from lib.jinja_comments import strip_jinja_comments
+from lib.k8s_objects import K8sObject
 from lib.k8s_yaml import find_claim_name_refs
 from lib.k8s_roles import role_dirs
 from lib.estate import Estate, inventory_layers, role_defaults
 from lib.render_guard import load_yaml as _load_yaml
-from lib.repo_paths import SHARED_TPL, has_builder
+from lib.repo_paths import BUILDER_FILE, SHARED_TPL, has_builder
 from lib.service_tiers import resolved_tier_lists
 
 __all__ = [
@@ -150,6 +151,32 @@ def _template_declarations(role_dir: Path) -> list[ClaimDecl]:
     return decls
 
 
+def _built_declarations(role_dir: Path) -> list[ClaimDecl]:
+    """Every PVC document a builder role's `manifests` writes, with its StorageClass.
+
+    Only a builder whose source spells `PersistentVolumeClaim` is rendered, as
+    `read_loadbalancers` does, so `claim_index` does not render every builder role.
+    """
+    builder = role_dir / BUILDER_FILE
+    if not builder.is_file() or "PersistentVolumeClaim" not in builder.read_text():
+        return []
+    claims = [
+        claim
+        for text in built_manifest_texts(role_dir)
+        for doc in yaml_fast.safe_load_all(text)
+        if isinstance(doc, dict)
+        and (claim := K8sObject.from_item(doc)).kind == "PersistentVolumeClaim"
+    ]
+    return [
+        ClaimDecl(
+            name=claim.name,
+            storage_class=claim.spec.get("storageClassName"),
+            resolved=True,
+        )
+        for claim in claims
+    ]
+
+
 def _k8s_claims_entries(role_dir: Path) -> list[ClaimDecl]:
     """Shape 2: every `k8s_claims` entry in the role's defaults, name and class as written."""
     claims = role_defaults(role_dir).get("k8s_claims") or []
@@ -167,7 +194,11 @@ def _k8s_claims_entries(role_dir: Path) -> list[ClaimDecl]:
 
 
 def _declared_claims(role_dir: Path) -> list[ClaimDecl]:
-    return _template_declarations(role_dir) + _k8s_claims_entries(role_dir)
+    return (
+        _template_declarations(role_dir)
+        + _built_declarations(role_dir)
+        + _k8s_claims_entries(role_dir)
+    )
 
 
 def _call_kwargs(text: str, macro: str) -> dict[str, str]:

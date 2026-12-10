@@ -7,6 +7,8 @@ test_service_catalog.py when the StorageClass axis took it past the module-lengt
 Run: uv run pytest scripts/docs/tests/test_catalog_backup.py
 """
 
+import shutil
+
 from docs import service_catalog
 from _catalog_fixtures import catalog_args, make_repo, write
 from docs.catalog_lib.catalog_backup import (
@@ -394,6 +396,31 @@ def test_claim_tiers_pairs_every_claim_with_its_tier_in_mount_order(tmp_path):
             "unknown (PVC present, claim name not statically resolvable: {{ inst.claim }})",
         ),
     ]
+
+
+_PVC_BUILDER = """\
+def manifests(ctx):
+    return {
+        "pvc.yaml": [
+            {
+                "apiVersion": "v1",
+                "kind": "PersistentVolumeClaim",
+                "metadata": {"name": "karma-cache"},
+                "spec": {"storageClassName": "longhorn-nobackup"},
+            }
+        ]
+    }
+"""
+
+
+def test_a_pvc_a_builder_writes_is_in_the_backup_catalog(tmp_path):
+    """Read from the builder's render: the role holds no template that declares it."""
+    karma = shutil.copytree(K8S_ROLES / "karma", tmp_path / "karma")
+    (karma / "builder.py").write_text(_PVC_BUILDER)
+    assert claim_tiers(
+        karma, k8s_namespace="homelab", tiers=LonghornTiers(), k8s_roles=tmp_path
+    ) == [("karma-cache", "no backup (StorageClass longhorn-nobackup)")]
+    assert claim_index(tmp_path) == {"karma-cache": "longhorn-nobackup"}
 
 
 def test_claim_index_reads_the_real_tree_for_each_declaration_shape():

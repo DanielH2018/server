@@ -7,8 +7,8 @@ holds right up until someone appends a service in the obvious place. Two rules a
 
   traefik <- every ROUTED role.
       Derived from the containers_list entry's `hostname` (_entry_is_routed), with the
-      role's own templates (_role_renders_traefik_crd) as a second test for a role that
-      renders a Traefik CRD without declaring a host of its own. Neither is hand-listed.
+      role's own templates or builder (_role_renders_traefik_crd) as a second test for a
+      role that renders a Traefik CRD without declaring a host of its own. Neither is hand-listed.
       Fails LOUDLY without the edge, on a fresh cluster: the CRD does not exist, `kubectl
       apply` exits non-zero, the task fails.
 
@@ -137,8 +137,8 @@ OVER_DERIVED_TRAEFIK_EDGE = {
 def test_the_derived_traefik_edge_agrees_with_the_render(host):
     """build_k8s_dep_map's deploy-time derivation must match the render, for every role.
 
-    The derivation reads the containers_list entry and textually scans the role's own
-    templates, standing in for a real Jinja render so the deploy doesn't pay for one. That's
+    The derivation reads the containers_list entry, textually scans the role's own
+    templates and reads its builder's syntax, standing in for a real Jinja render so the deploy doesn't pay for one. That's
     only sound if it agrees with the render -- except for OVER_DERIVED_TRAEFIK_EDGE, where an
     extra edge is the safe direction and a missing one is still a failure.
     """
@@ -195,6 +195,44 @@ def test_a_routed_entry_that_ships_no_route_template_still_gets_the_edge():
 
     unrouted = {"name": "widget", "port": 80}
     assert build_k8s_dep_map([unrouted], str(K8S_ROLES))["widget"] == []
+
+
+_TLS_OPTION_BUILDER = """\
+def manifests(ctx):
+    return {"tlsoption.yaml": [{"apiVersion": "traefik.io/v1alpha1", "kind": "TLSOption"}]}
+"""
+
+_ROUTE_BUILDER = """\
+from renderer.builders import edge
+
+
+def manifests(ctx):
+    return {"ingressroute.yaml": edge.default_ingressroutes(ctx)}
+"""
+
+_CONFIGMAP_BUILDER = """\
+def manifests(ctx):
+    return {"configmap.yaml": [{"apiVersion": "v1", "kind": "ConfigMap"}]}
+"""
+
+
+@pytest.mark.parametrize(
+    "source",
+    [_TLS_OPTION_BUILDER, _ROUTE_BUILDER],
+    ids=["spells-the-api", "calls-the-edge-library"],
+)
+def test_a_builder_role_with_no_hostname_that_writes_a_traefik_object_gets_the_edge(
+    tmp_path, source
+):
+    (tmp_path / "widget").mkdir()
+    (tmp_path / "widget" / "builder.py").write_text(source)
+    assert "traefik" in build_k8s_dep_map([{"name": "widget"}], str(tmp_path))["widget"]
+
+
+def test_a_builder_role_that_writes_no_traefik_object_gets_no_edge(tmp_path):
+    (tmp_path / "widget").mkdir()
+    (tmp_path / "widget" / "builder.py").write_text(_CONFIGMAP_BUILDER)
+    assert build_k8s_dep_map([{"name": "widget"}], str(tmp_path))["widget"] == []
 
 
 def test_traefik_is_deployed(host):
