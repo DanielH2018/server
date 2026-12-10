@@ -65,9 +65,12 @@ DIGEST_RULE = "Digest bumps on the k8s plane"
 
 # A k8s image update with no release timestamp raises instead of pending forever.
 QBITTORRENT = k8s_image("lscr.io/linuxserver/qbittorrent", "qbittorrent", tag="_v2.")
-NO_TIMESTAMP_DIGESTS = [
-    QBITTORRENT,
-    k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns"),
+CLOUDFLARE_DDNS = k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns", tag=".")
+NO_TIMESTAMP_DIGESTS = [QBITTORRENT, CLOUDFLARE_DDNS]
+# Version-tagged pins whose tags read under the shared LinuxServer versioning.
+LSIO_VERSION_PINS = [
+    k8s_image("lscr.io/linuxserver/freshrss", "freshrss", tag="-ls"),
+    k8s_image("lscr.io/linuxserver/speedtest-tracker", "speedtest", tag="-ls"),
 ]
 SONARR = k8s_image("lscr.io/linuxserver/sonarr", "sonarr", tag="develop-5.")
 SONARR_RULE = "Sonarr runs the v5 beta"
@@ -77,6 +80,12 @@ NO_TIMESTAMP_VERSIONS = [
     k8s_image("lscr.io/linuxserver/homeassistant", "home-assistant"),
     k8s_image("ghcr.io/raydak-labs/configarr", "configarr"),
     k8s_image("gcr.io/go-containerregistry/crane", "flux"),
+    *LSIO_VERSION_PINS,
+    CLOUDFLARE_DDNS,
+    # A version tag holds a dot and a channel tag such as `latest` does not.
+    k8s_image("ghcr.io/gethomepage/homepage", "homepage", tag="."),
+    k8s_image("brandawg93/peanut", "peanut", tag="."),
+    k8s_image("ghcr.io/alam00000/bentopdf", "bento-pdf", tag="."),
 ]
 # LinuxServer tag shapes the shared LinuxServer rule rejects, each with its own versioning rule.
 WIREGUARD = "lscr.io/linuxserver/wireguard"
@@ -380,7 +389,9 @@ def versioning_pattern(dep: Dep) -> re.Pattern[str]:
 
 
 @pytest.mark.parametrize(
-    "dep", [QBITTORRENT, *WIREGUARD_PINS], ids=lambda d: f"{d.name}@{d.file}"
+    "dep",
+    [QBITTORRENT, *WIREGUARD_PINS, *LSIO_VERSION_PINS],
+    ids=lambda d: f"{d.name}@{d.file}",
 )
 def test_each_linuxserver_pin_parses_under_its_versioning(dep: Dep) -> None:
     """A tag the versioning rejects leaves Renovate with no current version to bump from."""

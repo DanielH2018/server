@@ -5,7 +5,7 @@
 # The tag is KEPT (repo:latest@sha256) so Renovate's docker manager still tracks it and opens
 # digest-bump PRs — a bare repo@sha256 would freeze it with zero update signal, which is worse
 # than the floating tag. That tracking is what the k8s-defaults custom manager in
-# renovate.json provides.
+# renovate.json provides. The GHCR repo publishes no tag but `latest`, so no version can pin it.
 littlelink_k8s_image: ghcr.io/techno-tim/littlelink-server:latest@sha256:e84ea9d93b60362cf9e292dba43adb604e375d9206d5fcf1de6bb766a20aabd1
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.

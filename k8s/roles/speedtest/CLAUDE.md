@@ -29,7 +29,7 @@ repo-root `CLAUDE.md` for shared conventions.
   changes speedtest writes the stateful hold, and `promote` does not reset `prod`. Nothing
   reverts the claim on its own: the operator follows the revert runbook in
   `docs/recovery/drills/volume-snapshot-drills.md`. `k8s_autodeploy: true` still lets Renovate automerge the
-  digest bump. The revert drill breaks speedtest on purpose.
+  image bump. The revert drill breaks speedtest on purpose.
 - **The APP_KEY Secret substitutes from `homelab-cluster-vars`.** `speedtest_app_key` is a
   `${<key>}` placeholder in the published render. Flux substitutes the value from the
   `homelab-cluster-vars` Secret, which it decrypts from `secrets/cluster-vars.sops.env`.
@@ -51,10 +51,10 @@ repo-root `CLAUDE.md` for shared conventions.
 
 ## Notable
 
-- The image is pinned `tag@sha256` rather than a bare digest, deliberately
-  (`speedtest_k8s_image` in `k8s/roles/speedtest/defaults/main.yml`): Renovate's
-  k8s-defaults manager tracks the tag to raise digest-bump PRs, and a bare `@sha256`
-  pin would freeze with no update signal.
+- The image is pinned `<version>@sha256` rather than a bare digest, deliberately
+  (`speedtest_k8s_image` in `k8s/roles/speedtest/defaults/main.yml`): the digest pins, the
+  version tag puts the version in a Renovate PR's title, and a bare `@sha256` pin would
+  freeze with no update signal.
 
 - **The Prometheus scrape needs the manual UI toggle above — there is no declarative
   alternative in upstream v1.14.7 (LSIO ls166), the build last checked; re-check after a major bump.** monitor-bridge's `speedtest` check
@@ -66,7 +66,7 @@ repo-root `CLAUDE.md` for shared conventions.
   `prometheus.yml.j2` derives from the `metrics` item on this role's `containers_list` entry
   (`scripts/renderer/template_filters/scrape_jobs.py:scrape_jobs`).
 
-  The pin (`defaults/main.yml`) resolves to upstream `alexjustesen/speedtest-tracker`
+  The build last checked is upstream `alexjustesen/speedtest-tracker`
   tag `v1.14.7`, LSIO build `ls166` (confirmed via the image's
   `org.opencontainers.image.version` label, not inferred from the tag string). At that
   exact tag: `config/settings.php` sets `default_repository => database` with no env

@@ -12,13 +12,13 @@ conventions.
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Digest-pinned image**, with the tag kept alongside the digest so Renovate's k8s-defaults
-  manager still tracks it for digest-bump PRs.
+- **Version-and-digest-pinned image**: the digest pins, and the version tag puts the version
+  in a Renovate PR's title.
 - **Port:** 8080. Stateless RollingUpdate Deployment with a readinessProbe.
 - **Flux applies it.** Its `containers_list` entry
   is in `k8s/services.yml`, so nothing applies it by hand, and a
   merged change reaches the cluster when `promote` publishes and verifies the next bundle.
-  Its digest-bump PRs therefore draw no `land-wait` and no `probe.py health` run.
+  Its image-bump PRs therefore draw no `land-wait` and no `probe.py health` run.
 - **Hostname is single-label** (`bento-pdf`, not `bento-pdf.k8s`) deliberately: the
   `*.local.<domain>` wildcard cert covers it; a nested label would not.
 
