@@ -1,7 +1,7 @@
 ---
-# @sha256-pinned as well as tagged, so the k8s-defaults Renovate manager tracks digest bumps;
-# a bare repo@sha256 would freeze the image with zero update signal instead.
-freshrss_k8s_image: lscr.io/linuxserver/freshrss:latest@sha256:da82ba5f86ba4b4207b799ad265ba8924aa8e537f6aa65cbf9fedfea86c05e3b
+# A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
+# title. A `:latest@sha256:` pin turns a major release into a bare digest bump.
+freshrss_k8s_image: lscr.io/linuxserver/freshrss:1.31.0-ls335@sha256:da82ba5f86ba4b4207b799ad265ba8924aa8e537f6aa65cbf9fedfea86c05e3b
 freshrss_k8s_cache_image: nginx:alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.

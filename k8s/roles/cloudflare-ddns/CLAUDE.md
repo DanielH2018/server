@@ -14,8 +14,8 @@ conventions.
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Digest-pinned image**, with the tag kept alongside the digest for Renovate's k8s-defaults
-  manager.
+- **Version-and-digest-pinned image**: the digest pins, and the version tag puts the version
+  in a Renovate PR's title.
 - **Secret** (a SOPS key, not a value): `cloudflare_dns_token`.
 - **Flux applies it.** Its `containers_list` entry
   is in `k8s/services.yml`, so nothing applies it by hand, and a
