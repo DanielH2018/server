@@ -10,26 +10,13 @@ The render context of `verify(ctx)` carries `flux_job_image`, the image every su
 and `flux_job_connect` and `flux_job_verify`, the text of the two helpers a script imports.
 """
 
-import hashlib
-import json
 from collections.abc import Mapping, Sequence
 
+from renderer.builders.digest import digest8
 from renderer.builders.role import Context, Manifest
-from renderer.builders.secret import plain
-from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
+from renderer.renderer_lib.digest8 import configmap_digest8
 
 VERIFY_KIND = {"homelab/job-kind": "verify"}
-
-
-def digest8(value: object) -> str:
-    """The first 8 hex digits of the SHA-256 of `value` as sorted-key compact JSON.
-
-    A Job that must run again whenever a workload changes puts this digest of the workload's
-    documents in its spec. The digest reads the objects, so the layout of the text they are
-    written as renames no Job.
-    """
-    text = json.dumps(plain(value), sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(text.encode()).hexdigest()[:8]
 
 
 def digest_job(
@@ -132,7 +119,7 @@ def digest_job(
             "apiVersion": "batch/v1",
             "kind": "Job",
             "metadata": {
-                "name": f"{name}-{job_spec_digest8({'spec': spec})}",
+                "name": f"{name}-{digest8(spec)}",
                 "namespace": namespace,
                 "annotations": dict(annotations),
             },

@@ -3,6 +3,7 @@
 import json
 
 from renderer.builders import edge, job, servarr, workload
+from renderer.builders.digest import digest8
 from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.homepage_tiles import netpol_callers
@@ -40,7 +41,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     Each Job's spec carries a digest of sonarr's Deployment, so every revision that rolls
     sonarr renames the Job and Flux runs it again.
     """
-    digest = job.digest8([deployment(ctx)])
+    digest = digest8([deployment(ctx)])
     return {
         "job.yaml": verify_job(ctx, digest),
         "notification.yaml": servarr.notification_seed(

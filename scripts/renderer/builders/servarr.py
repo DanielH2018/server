@@ -78,7 +78,9 @@ def deployment(
         hosts_env = [
             {
                 "name": f"{prefix}__SERVER__ALLOWEDHOSTS",
-                "value": ",".join(allowed_hosts(ctx, app, allowed_hosts_extra)),
+                "value": ",".join(
+                    f"{host}" for host in allowed_hosts(ctx, allowed_hosts_extra)
+                ),
             }
         ]
         # The kubelet sends the pod IP as Host, which Allowed Hosts rejects.
@@ -166,8 +168,8 @@ def deployment(
     }
 
 
-def allowed_hosts(ctx: Context, app: str, extra: Sequence[str]) -> list[str]:
-    """Every Host header `app` is reached by: its Service's names, its routes, then `extra`.
+def allowed_hosts(ctx: Context, extra: Sequence[str]) -> list[str]:
+    """Every Host header the role's app is reached by: its Service's names, its routes, then `extra`.
 
     With the list set, the app answers 400 to any other Host, except `localhost` and the
     pod's own hostname, and logs it only at debug level. So a caller by IP needs its address
@@ -178,6 +180,7 @@ def allowed_hosts(ctx: Context, app: str, extra: Sequence[str]) -> list[str]:
         ctx["k8s_namespace"],
         ctx["domain"],
     )
+    app = entry["name"]
     host = entry.get("hostname", app)
     public = ctx["k8s_public_route"] and entry.get("public_route", True)
     return [
@@ -261,7 +264,7 @@ def notification_seed(
         script_text: The text of arr-notification's `files/seed_arr_notification.py`,
             with its trailing whitespace stripped, as `arr-notification-seed.yml.j2`'s
             callers read it. The ConfigMap's name hashes the text.
-        deployment_digest8: `job.digest8` of the app's Deployment, which renames the Job
+        deployment_digest8: `digest.digest8` of the app's Deployment, which renames the Job
             whenever the Deployment changes.
 
     Raises:
