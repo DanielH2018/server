@@ -32,7 +32,7 @@
   'flux_job_verify.py': flux_job_verify,
 } %}
 {% set configmap_name = 'media-volume-verify-' + ({'data': data, 'binaryData': {}} | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
-{% set render_digest8 = ((lookup('template', 'pv.yaml.j2') + lookup('template', 'storageclass.yaml.j2')) | hash('sha256'))[:8] %}
+{% set render_digest8 = (((lookup('template', 'pv.yaml.j2') | from_yaml_all) + (lookup('template', 'storageclass.yaml.j2') | from_yaml_all)) | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
 {% set spec_text %}
 # A second attempt of a deterministic filesystem test tells nothing the first did not.
 backoffLimit: 0

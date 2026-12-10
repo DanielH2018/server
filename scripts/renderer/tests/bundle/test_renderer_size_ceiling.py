@@ -16,7 +16,7 @@ import subprocess
 
 from lib.repo_paths import REPO
 
-LINE_CEILING = 15187
+LINE_CEILING = 15202
 BUILDER_CEILINGS = {
     "edge.py": 110,
     "payload.py": 27,

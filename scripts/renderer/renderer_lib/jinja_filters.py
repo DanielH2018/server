@@ -119,6 +119,20 @@ def from_yaml(value: object) -> object:
         raise FilterRefused(f"from_yaml: {exc}") from exc
 
 
+def from_yaml_all(value: object) -> object:
+    """Every YAML document in `value`, as a list, and None or a non-string returned as it came.
+
+    Raises:
+        FilterRefused: `value` is not valid YAML.
+    """
+    if not isinstance(value, str):
+        return value
+    try:
+        return list(yaml_fast.safe_load_all(value))
+    except yaml.YAMLError as exc:
+        raise FilterRefused(f"from_yaml_all: {exc}") from exc
+
+
 def hash_text(value: object, hashtype: str = "sha1") -> str:
     """The hex digest of `value`'s UTF-8 bytes under the hashlib algorithm `hashtype`."""
     return hashlib.new(hashtype, _bytes(value)).hexdigest()

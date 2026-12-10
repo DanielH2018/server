@@ -118,6 +118,13 @@ CASES = (
     ),
     Case(
         "filter",
+        "from_yaml_all",
+        "{{ ('---\\na: 1\\n---\\nb: 2\\n' | from_yaml_all) | to_json }}",
+        {},
+        '[{"a": 1}, {"b": 2}]',
+    ),
+    Case(
+        "filter",
         "grafana_deploy_annotated",
         "{{ board | grafana_deploy_annotated('uid-1', 'expr-a', 'expr-b') }}",
         {"board": '{"b": 1, "annotations": {"list": []}, "a": 2}'},

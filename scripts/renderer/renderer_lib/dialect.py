@@ -28,6 +28,7 @@ FILTERS = frozenset(
         "flux_components",
         "format",
         "from_yaml",
+        "from_yaml_all",
         "grafana_deploy_annotated",
         "hash",
         "homelab_role_label",
