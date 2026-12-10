@@ -22,7 +22,7 @@ BUILDER_CEILINGS = {
     "image_context.py": 46,
     "job.py": 151,
     "payload.py": 76,
-    "role.py": 273,
+    "role.py": 275,
     "route_copies.py": 140,
     "secret.py": 68,
     "servarr.py": 339,

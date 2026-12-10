@@ -12,8 +12,9 @@ modules beside this one hold the shapes that roles share. `cluster.render_tag` c
 `tag_files`, and everything after it reads the text as it reads a template's.
 
 A builder that also defines `verify(ctx)` or `precheck(ctx)` writes the role's `<tag>-verify`
-or `<tag>-precheck` Jobs with it, in the same shape (`job_files`). Such a role keeps no
-`templates/verify/` or `templates/precheck/`. The role's claims and declared Secrets come
+or `<tag>-precheck` Jobs with it, in the same shape (`job_files`), and keeps no template
+for that kind. A builder role without the function may ship the kind's templates, which read
+the builder's documents as `manifests_documents`. The role's claims and declared Secrets come
 from its defaults, as a template role's do (`claim`, `declared_secret`).
 
 The builder runs with no import, so a render writes no bytecode into the role.
@@ -205,19 +206,20 @@ def job_files(tag: str, role_dir: Path, ctx: Context, kind: TagKind) -> dict[str
         Each file as its text. Empty for a builder that defines no such function.
 
     Raises:
-        RenderError: The builder fails, or the role also ships templates for `kind`.
+        RenderError: The builder fails, or the builder writes `kind` and the role also
+            ships templates for it.
         ValueError: `kind` renders from no `templates/` directory.
     """
     templates = kind.templates(role_dir / "templates")
     entry = templates.name
+    if not builder_defines(role_dir, entry):
+        return {}
     stray = sorted(p.name for p in templates.glob("*.yaml.j2"))
     if stray:
         raise RenderError(
-            f"{tag}: has a {BUILDER_FILE} and the templates {stray} under "
-            f"templates/{entry}/. Move each into the builder's `{entry}(ctx)` and delete it"
+            f"{tag}: its {BUILDER_FILE} defines `{entry}(ctx)` and it keeps the templates "
+            f"{stray} under templates/{entry}/. Move each into the builder and delete it"
         )
-    if not builder_defines(role_dir, entry):
-        return {}
     try:
         return texts(build(role_dir, ctx, entry), None)
     except Exception as exc:
