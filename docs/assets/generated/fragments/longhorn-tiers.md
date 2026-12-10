@@ -2,7 +2,7 @@
 | Tier | Target | Volumes | Schedule (daniel-box, UTC) | Retain |
 |---|---|---|---|---|
 | Daily | R2 (`r2`) | 7 | `30 3 * * *` | 14 |
-| Weekly | B2 (`default`) | 23, one weekday each | `30 4 * * <declared shard>` | 2 |
+| Weekly | B2 (`default`) | 21, one weekday each | `30 4 * * <declared shard>` | 2 |
 | None | — | 8 listed, plus the `longhorn-nobackup` StorageClass | — | — |
 
 Daily tier volumes (`k3s_longhorn_r2_volumes`): `homelab/traefik-acme`, `homelab/authelia-config`, `homelab/zigbee2mqtt-data`, `homelab/home-assistant-config`, `homelab/n8n-export`, `homelab/vaultwarden-data`, `homelab/airflow-postgres-data`.

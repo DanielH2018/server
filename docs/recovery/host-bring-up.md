@@ -77,7 +77,7 @@ touching SOPS:
      node drops the key, because the k3s services live in `k8s/services.yml` (see the
      repo-root `CLAUDE.md` → "Project Overview").
    - Any hardware capability flags a role you plan to deploy expects — for example `has_igpu: true`
-     only if the host has an Intel iGPU (gates `/dev/dri` passthrough for jellyfin/tdarr;
+     only if the host has an Intel iGPU (gates `/dev/dri` passthrough for jellyfin;
      defaults to `false` in `hosts/vars.yml`).
 
 ## 5. Onboard the host to SOPS
@@ -110,11 +110,11 @@ exit
 sudo resize2fs /dev/ubuntu-vg/ubuntu-lv
 ```
 
-## 7. Intel iGPU / QuickSync (Jellyfin / Tdarr hardware encoding)
+## 7. Intel iGPU / QuickSync (Jellyfin hardware encoding)
 
-Only needed if this host runs Jellyfin or Tdarr with hardware video encoding. Set
+Only needed if this host runs Jellyfin with hardware video encoding. Set
 `has_igpu: true` in its `host_vars` (§4) — that flag passes `/dev/dri` through in the
-jellyfin/tdarr compose templates, and on an **Intel** GPU the host package also writes
+jellyfin compose template, and on an **Intel** GPU the host package also writes
 `/etc/modprobe.d/i915.conf` (`hosts/components/host-hardening/templates/i915.conf`).
 
 The package deliberately does **not** reboot for you — this is the machine running the whole homelab.
@@ -189,7 +189,7 @@ reports SKIP. Run it once Flux has applied the host's workloads, and again after
    The rest of HA's one-time setup — HACS, Zigbee pairing, the `light.bedroom_lights` group,
    companion-app sensors — is in `k8s/roles/home-assistant/SETUP.md`.
 3. **Authelia**, on a genuinely fresh install: generate the OIDC HMAC secret, client password
-   hash and RSA key per the setup instructions in `k8s/roles/authelia/templates/config-secret.yaml.j2`
+   hash and RSA key per the setup instructions in `k8s/roles/authelia/templates/config/configuration.yml.j2`
    (header comment explains fresh-install secrets) — the role asserts they exist. Note that
    OIDC configuration is live as of E7 (2026-08-13).
 **Why these can't move into the repo** (checked 2026-07-30, so it doesn't get re-litigated):

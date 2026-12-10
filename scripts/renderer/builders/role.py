@@ -14,6 +14,7 @@ modules beside this one hold the shapes that roles share. `cluster.render_tag` c
 The builder runs with no import, so a render writes no bytecode into the role.
 """
 
+import ast
 import copy
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -21,6 +22,7 @@ from typing import Any, cast
 
 from lib.repo_paths import BUILDER_FILE
 from renderer.builders.secret import plain, wrap
+from renderer.builders.secret_uses import refused_uses
 from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.manifest_yaml import dump_manifests
@@ -46,18 +48,24 @@ def build(role_dir: Path, ctx: Context) -> dict[str, list[Manifest]]:
         no `homelab/role` label.
 
     Raises:
-        ValueError: The builder defines no `manifests`, or a file holds no document.
+        ValueError: The builder defines no `manifests`, `refused_uses` finds a secret
+            where it could ship changed, or a file holds no document.
         Exception: Whatever the builder raises, a `SyntaxError` and a `KeyError` for a name
             `ctx` lacks among them.
     """
     path = role_dir / BUILDER_FILE
+    keys = secret_keys()
+    tree = ast.parse(path.read_text(), str(path))
+    refused = refused_uses(tree, keys, ENTRY)
+    if refused:
+        raise ValueError("a secret must ship as it was read: " + "; ".join(refused))
     module: dict[str, Any] = {"__name__": f"k8s_role_builder.{role_dir.name}"}
-    exec(compile(path.read_text(), str(path), "exec"), module)
+    exec(compile(tree, str(path), "exec"), module)
     if ENTRY not in module:
         raise ValueError(f"it defines no `{ENTRY}(ctx)`")
     entry: Build = module[ENTRY]
     built: dict[str, list[Manifest]] = {}
-    for name, documents in entry(wrap(ctx, secret_keys())).items():
+    for name, documents in entry(wrap(ctx, keys)).items():
         if not documents:
             raise ValueError(f"{name} holds no document")
         built[name] = cast("list[Manifest]", [plain(doc) for doc in documents])

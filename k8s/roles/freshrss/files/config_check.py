@@ -11,12 +11,19 @@ A key pinned to a value reads `drift` when the live value differs. A key pinned 
 recorded but not yet known, so the line prints its live value under `unpinned`. Only keys the
 snapshot names are printed, and a snapshot naming a credential is refused before any file is
 read.
+
+The scrape rules of each XPath feed live in the `feed` table of `data/users/<user>/db.sqlite`,
+under the `xpath` key of the feed's `attributes` JSON. The snapshot's `xpath` map records them
+by feed name, and a feed the map does not name prints its live rules under `unpinned`. Only
+the `xpath` key is read: the rest of `attributes` can hold curl options with HTTP credentials.
 """
 
 import argparse
 import json
 import re
 import sys
+from collections.abc import Mapping
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -170,12 +177,15 @@ class Snapshot:
 
     system: dict[str, object]
     user: dict[str, object]
+    xpath: dict[str, object]
 
 
 def load_snapshot(text: str) -> Snapshot:
     """Parse the snapshot JSON, refusing any path through a credential."""
     raw = json.loads(text)
-    snapshot = Snapshot(system=dict(raw["system"]), user=dict(raw["user"]))
+    snapshot = Snapshot(
+        system=dict(raw["system"]), user=dict(raw["user"]), xpath=dict(raw["xpath"])
+    )
     for path in [*snapshot.system, *snapshot.user]:
         if SECRET_SEGMENTS.intersection(path.split(".")):
             raise SecretPath(f"the snapshot names {path}, which is under a credential")
@@ -186,12 +196,14 @@ def _shown(value: object) -> str:
     return "absent" if value is ABSENT else json.dumps(value, sort_keys=True)
 
 
-def verdict(scope: str, pins: dict[str, object], config: object) -> str:
-    """One log line comparing `config` with `pins`."""
+def verdict(
+    scope: str, pins: Mapping[str, object], live_values: Mapping[str, object]
+) -> str:
+    """One log line comparing each pin with its value in `live_values`, ABSENT when missing."""
     drift: list[str] = []
     unpinned: list[str] = []
     for path, want in pins.items():
-        live = lookup(config, path)
+        live = live_values.get(path, ABSENT)
         if want is None:
             unpinned.append(f"{path}={_shown(live)}")
         elif _shown(live) != _shown(want):  # by JSON form, so true and 1 differ
@@ -212,17 +224,53 @@ def check_file(scope: str, pins: dict[str, object], path: Path) -> str:
         return f"{PREFIX} {scope} missing ({path})"
     except (OSError, UnicodeDecodeError, ParseError) as exc:
         return f"{PREFIX} {scope} unreadable: {exc}"
-    return verdict(scope, pins, config)
+    return verdict(scope, pins, {path: lookup(config, path) for path in pins})
+
+
+def xpath_rules(db: Path) -> dict[str, object]:
+    """Each XPath feed's name and the `xpath` object of its attributes, read-only.
+
+    A name two feeds share is keyed `<name> #<id>` for the later one. A feed whose attributes
+    are not JSON is skipped, since reporting their text could print a credential.
+    """
+    import sqlite3  # inside the guard: a missing module must not stop the pod
+
+    uri = f"{db.resolve().as_uri()}?mode=ro&immutable=1"
+    with closing(sqlite3.connect(uri, uri=True)) as conn:
+        rows = conn.execute(
+            "SELECT id, name, attributes FROM feed ORDER BY id"
+        ).fetchall()
+    rules: dict[str, object] = {}
+    for feed_id, name, attributes in rows:
+        try:
+            parsed = json.loads(attributes or "{}")
+        except ValueError:
+            continue
+        xpath = parsed.get("xpath") if isinstance(parsed, dict) else None
+        if isinstance(xpath, dict) and xpath:
+            rules[f"{name} #{feed_id}" if name in rules else name] = xpath
+    return rules
+
+
+def check_xpath(scope: str, pins: Mapping[str, object], db: Path) -> str:
+    """The verdict line for one user's XPath feeds, or why the database could not be read."""
+    if not db.is_file():
+        return f"{PREFIX} {scope} xpath missing ({db})"
+    try:
+        live = xpath_rules(db)
+    except Exception as exc:  # a non-zero exit would hold FreshRSS down
+        return f"{PREFIX} {scope} xpath unreadable: {type(exc).__name__}"
+    return verdict(f"{scope} xpath", {**dict.fromkeys(live), **pins}, live)
 
 
 def report(snapshot: Snapshot, data_dir: Path) -> list[str]:
     """A line for the system file, then one for each user that has a config file."""
     lines = [check_file("system", snapshot.system, data_dir / "config.php")]
     user_files = sorted((data_dir / "users").glob("*/config.php"))
-    lines += [
-        check_file(f"user {path.parent.name}", snapshot.user, path)
-        for path in user_files
-    ]
+    for path in user_files:
+        scope = f"user {path.parent.name}"
+        lines.append(check_file(scope, snapshot.user, path))
+        lines.append(check_xpath(scope, snapshot.xpath, path.parent / "db.sqlite"))
     if not user_files:
         lines.append(f"{PREFIX} user missing (no users/*/config.php)")
     return lines

@@ -82,7 +82,7 @@ def test_the_fields_move_no_digest_and_changed_set_still_reads_the_file(tmp_path
 
 def test_live_claims_agree_with_the_censuss_snapshot_rule():
     # Three roles that declare snapshot claims and one that declares none.
-    tags = ["code-server", "sonarr", "tdarr", "peanut"]
+    tags = ["code-server", "sonarr", "karakeep", "peanut"]
     found, problems = role_defaults(tags)
     assert problems == []
     claims = {tag: own.snapshot_pvcs for tag, own in found.items()}

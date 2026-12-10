@@ -30,14 +30,33 @@ from lib import yaml_fast
 from lib.json_types import as_object
 
 from lib.render_guard import load_yaml
-from lib.repo_paths import K8S_ROLES
+from lib.repo_paths import K8S_ROLES, has_builder
 
-from _k8s_render import host_context, render_role_template, traefik_static_config
+from _k8s_render import (
+    host_context,
+    render_role_template,
+    render_texts,
+    traefik_static_config,
+)
 
 _FLAGS = {
     "traefik": "traefik_k8s_manage_crowdsec",
     "authelia": "authelia_k8s_manage_crowdsec",
 }
+# authelia renders through a builder, so its file takes no `.j2`.
+_DEPLOYMENT = {"traefik": "deployment.yaml.j2", "authelia": "deployment.yaml"}
+
+
+def _flagged_files(role: str) -> list[str]:
+    """Each file of `role` that renders with the flag off: its templates, or its builder's files."""
+    if has_builder(K8S_ROLES / role):
+        texts = render_texts({_FLAGS[role]: False}, only=frozenset({role}))
+        return sorted(name for _role, name, _text in texts if not name.endswith(".j2"))
+    return sorted(
+        p.name
+        for p in (K8S_ROLES / role / "templates").glob("*.yaml.j2")
+        if p.name != "crowdsec-secret.yaml.j2"
+    )
 
 
 def _render(role: str, template: str, **overrides) -> str:
@@ -54,7 +73,7 @@ def _docs(role: str, template: str, manage: bool) -> list[dict]:
 
 
 def _pod_spec(role: str, manage: bool, **extra) -> dict:
-    text = _render(role, "deployment.yaml.j2", **{_FLAGS[role]: manage, **extra})
+    text = _render(role, _DEPLOYMENT[role], **{_FLAGS[role]: manage, **extra})
     deployment: dict = as_object(yaml_fast.safe_load(text), f"{role} deployment.yaml")
     return deployment["spec"]["template"]["spec"]
 
@@ -73,8 +92,9 @@ def test_nothing_names_crowdsec_once_the_flag_is_off(role: str) -> None:
     string content rather than as a comment.
 
     Instead every CrowdSec variable is given a sentinel value. A reference that renders is a
-    reference that survived, wherever it hides. `crowdsec-secret.yaml.j2` is excluded because
-    the flag retires it by dropping it from manifests_files, not by gating its body.
+    reference that survived, wherever it hides. The agent's Secret is excluded because the
+    flag retires the whole file: traefik drops `crowdsec-secret.yaml.j2` from
+    manifests_files, and authelia's builder stops writing `crowdsec-secret.yaml`.
     """
     sentinel = "SURVIVING-CROWDSEC-REFERENCE"
     role_vars = load_yaml(K8S_ROLES / role / "defaults" / "main.yml")
@@ -91,18 +111,14 @@ def test_nothing_names_crowdsec_once_the_flag_is_off(role: str) -> None:
         f"{role} names no CrowdSec variable — the sentinel proves nothing"
     )
 
-    for template in sorted(
-        p.name
-        for p in (K8S_ROLES / role / "templates").glob("*.yaml.j2")
-        if p.name != "crowdsec-secret.yaml.j2"
-    ):
+    for template in _flagged_files(role):
         on = _render(role, template, **{_FLAGS[role]: True, **crowdsec_vars})
         off = _render(role, template, **{_FLAGS[role]: False, **crowdsec_vars})
         assert sentinel not in off, (
             f"{role}/{template} still reads a CrowdSec variable with {_FLAGS[role]} off"
         )
         if template in {
-            "deployment.yaml.j2",
+            _DEPLOYMENT[role],
             "dynamic.yaml.j2",
             "static-config.yaml.j2",
         }:

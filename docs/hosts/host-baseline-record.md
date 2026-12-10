@@ -394,7 +394,7 @@ under `has_igpu`, and the rebuild procedure in `docs/deploy/host-packages.md` ru
 and the reboot by hand. Nothing reboots the host for it: the option tunes the machine running the
 whole homelab.
 
-`has_igpu` means the host passes `/dev/dri` through to jellyfin and tdarr, which is
+`has_igpu` means the host passes `/dev/dri` through to jellyfin, which is
 vendor-neutral, since AMD does VAAPI through the same node, while `enable_guc` is Intel-only. The
 role's task also checked that `/sys/module/i915` exists, and the package has no such check. A
 future AMD or NVIDIA host with `has_igpu: true` needs its own flag before it lists this file.

@@ -24,7 +24,8 @@ from lib.repo_paths import K8S_ROLES
 
 from _k8s_render import render_role_template
 
-# (role, flag, templates the flag edits). A template not listed here renders the same either way.
+# (role, flag, the files the flag edits, the Deployment first). A file not listed here renders
+# the same either way. A role with a builder names the file, with no `.j2`.
 FLAGS = [
     (
         "traefik",
@@ -41,15 +42,18 @@ FLAGS = [
         "traefik_k8s_manage_crowdsec",
         ("deployment.yaml.j2", "static-config.yaml.j2", "dynamic.yaml.j2"),
     ),
-    ("authelia", "authelia_k8s_manage_crowdsec", ("deployment.yaml.j2",)),
+    ("authelia", "authelia_k8s_manage_crowdsec", ("deployment.yaml",)),
 ]
 
 _RENDERS = [
-    pytest.param(role, flag, template, id=f"{flag}-{template.removesuffix('.yaml.j2')}")
+    pytest.param(role, flag, template, id=f"{flag}-{template.partition('.')[0]}")
     for role, flag, templates in FLAGS
     for template in templates
 ]
 _ROLE_FLAGS = [pytest.param(role, flag, id=flag) for role, flag, _ in FLAGS]
+_DEPLOYMENTS = [
+    pytest.param(role, flag, templates[0], id=flag) for role, flag, templates in FLAGS
+]
 
 
 def _docs(role: str, flag: str, template: str, manage: bool) -> list[dict]:
@@ -82,13 +86,13 @@ def test_both_branches_parse_as_yaml(
     )
 
 
-@pytest.mark.parametrize(("role", "flag"), _ROLE_FLAGS)
+@pytest.mark.parametrize(("role", "flag", "template"), _DEPLOYMENTS)
 @pytest.mark.parametrize("manage", [True, False])
 def test_every_mount_resolves_to_a_declared_volume(
-    role: str, flag: str, manage: bool
+    role: str, flag: str, template: str, manage: bool
 ) -> None:
     # `safe_load`, not `_docs`: a stray second document in the Deployment must fail here.
-    text = render_role_template(role, "deployment.yaml.j2", {flag: manage})
+    text = render_role_template(role, template, {flag: manage})
     deployment: dict = as_object(yaml_fast.safe_load(text), f"{role} deployment.yaml")
     spec = deployment["spec"]["template"]["spec"]
     dangling = dangling_mounts(spec)

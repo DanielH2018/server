@@ -30,7 +30,7 @@
   Arguments:
     cpu_limit, mem_limit, cpu_request, mem_request
         the four quantities, as values not as pre-quoted text.
-    extra   an extended-resource NAME (jellyfin's and tdarr's `*_k8s_dri_resource`) to request
+    extra   an extended-resource NAME (jellyfin's `jellyfin_k8s_dri_resource`) to request
             and limit at 1. Kubernetes REJECTS an extended resource whose request and limit
             differ, so it is deliberately one argument emitting both rather than two that could
             drift apart.

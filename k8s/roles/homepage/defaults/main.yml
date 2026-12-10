@@ -1,7 +1,7 @@
 ---
-# Tag KEPT alongside the digest (repo:latest@sha256) so Renovate's k8s-defaults manager still
-# tracks it for digest-bump PRs — a bare repo@sha256 would freeze it with zero update signal.
-homepage_k8s_image: ghcr.io/gethomepage/homepage:latest@sha256:62d91aa40aaa6ce04facb0d378d683f0b1e1b55c5d529153ecf589d87e5fd35e
+# A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
+# title. A `:latest@sha256:` pin turns a major release into a bare digest bump.
+homepage_k8s_image: ghcr.io/gethomepage/homepage:v2.9.1@sha256:62d91aa40aaa6ce04facb0d378d683f0b1e1b55c5d529153ecf589d87e5fd35e
 # The seed-config initContainer just needs `cp`; alpine is the smallest image that has it.
 homepage_k8s_init_image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 

@@ -1,7 +1,7 @@
 ---
-# @sha256-pinned as well as tagged, so the k8s-defaults Renovate manager tracks digest bumps;
-# a bare repo@sha256 would freeze the image with zero update signal instead.
-freshrss_k8s_image: lscr.io/linuxserver/freshrss:latest@sha256:da82ba5f86ba4b4207b799ad265ba8924aa8e537f6aa65cbf9fedfea86c05e3b
+# A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
+# title. A `:latest@sha256:` pin turns a major release into a bare digest bump.
+freshrss_k8s_image: lscr.io/linuxserver/freshrss:1.31.0-ls335@sha256:da82ba5f86ba4b4207b799ad265ba8924aa8e537f6aa65cbf9fedfea86c05e3b
 freshrss_k8s_cache_image: nginx:alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
@@ -43,7 +43,10 @@ manifests_extra_rollouts:
 # a value as `drift` when the live value differs, and a key pinned to null with its live value
 # under `unpinned`. Pin a null key from that log line. No path may pass through a credential:
 # files/config_check.py:SECRET_SEGMENTS refuses one. The internal host allowlist is recorded
-# here and still set in the UI, never through the INTERNAL_HOST_ALLOWLIST env var.
+# here and set in the UI, not through the INTERNAL_HOST_ALLOWLIST env var: see the role's
+# CLAUDE.md. `xpath` maps a scraped feed's name to its rules, the `xpath` object of the feed's
+# attributes in data/users/<user>/db.sqlite; the check prints a feed it does not name under
+# `unpinned`, rules and all, ready to copy here.
 freshrss_k8s_app_config:
   system:
     base_url: "https://freshrss.{{ domain }}"
@@ -61,4 +64,5 @@ freshrss_k8s_app_config:
     archiving.keep_labels: null
     archiving.keep_unreads: null
     extensions_enabled: null
+  xpath: {}
 freshrss_k8s_config_check_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd

@@ -316,15 +316,8 @@ def test_totp_parameters_match_the_seed_init_container():
     together: a code derived at a different period or width is simply rejected, with
     nothing in the failure naming the mismatch.
     """
-    deployment = os.path.join(
-        REPO_ROOT,
-        "k8s",
-        "roles",
-        "authelia",
-        "templates",
-        "deployment.yaml.j2",
-    )
-    with open(deployment) as f:
+    builder = os.path.join(REPO_ROOT, "k8s", "roles", "authelia", "builder.py")
+    with open(builder) as f:
         seed = f.read()
     assert "authelia storage user totp generate" in seed, (
         "the seed-claude-totp init container is gone; derive_totp now has nothing to "

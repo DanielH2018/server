@@ -33,7 +33,7 @@ profiles the retired `recyclarr` role synced, plus Sonarr's "Anime" profile
 
 - Unit tests: `uv run pytest k8s/roles/configarr/tests`.
 
-## Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages only four local CFs
+## Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs plus every Sonarr profile's sizes
 
 `delete_unmanaged_custom_formats` is **OFF** everywhere
 (`k8s/roles/configarr/templates/config/config.yml.j2`): Configarr never deletes a CF it did
@@ -48,14 +48,23 @@ not create.
 - **Both guide profiles also score `Fake/Mislabeled Remux Groups` at -10000.** Neither allows
   a Remux quality, so the CF rejects NTRX's other releases there. Their `minFormatScore` is 0.
 
-- **Sonarr's `quality_definition` is inert on Sonarr v5.** v5 keeps size limits in each
-  quality profile's items, and its quality definitions carry no size fields, so the sync logs
-  `QualityDefinitions do not need update!` and writes nothing. Nothing reconciles Sonarr's
-  sizes. Radarr's quality definitions still carry sizes, so its block applies.
+- **Sonarr's `quality_definition: type: series` sets the sizes of every Sonarr profile.**
+  Sonarr v5 keeps size limits in each quality profile's items, not in its quality
+  definitions. Configarr resolves the TRaSH `series` sizes and writes them onto each profile
+  on the server, `Anime` and the profiles it otherwise leaves alone included. It writes after
+  the profile sync, so a profile update that dropped the sizes is repaired in the same run.
+  A size edited in the UI therefore reverts on the next sync. The log line
+  `QualityDefinitions do not need update!` covers only the size-less global definitions. A
+  size change appears in the Diff Report as `quality_sizes.<quality>.<field>`, and an
+  unchanged run prints nothing about sizes. Radarr's quality definitions still carry sizes,
+  so its block writes those.
+  `k8s/roles/configarr/tests/test_configarr_gate.py::test_sonarr_sets_sizes_only_through_the_series_preset`
+  fails if the render drops the preset or adds a per-profile size override.
 
 - **Sonarr `Anime` profile** — the operator's own scheme: **52 scored bespoke
   `Anime Profile N_N_N` custom formats**, plus TRaSH-style CFs (WEB tiers, streaming tags,
-  `Bad Dual Groups`, …). Configarr manages **only** four local CFs and their scores here:
+  `Bad Dual Groups`, …). Configarr manages its size limits, as above, and **only** four
+  local CFs and their scores:
   `Fake/Mislabeled Remux Groups` (-10000, rejected because the profile's `minFormatScore` is
   0), `Trusted Anime Groups` (+200), `Anime English-Sub Groups` (+300) and
   `Anime Multi-Sub / Dual-Audio (title)` (+100).
@@ -63,8 +72,9 @@ not create.
 
   The two English-sub CFs are **positive-only** by design: with `minFormatScore=0` a negative
   score would reject a subs-less release outright, breaking the intended "grab raw when it's the
-  only option, then let Bazarr/Whisper add subs" fallback. Configarr reconciles the four local
-  CFs above and nothing else — the 52 bespoke CFs and their scores are untouched.
+  only option, then let Bazarr/Whisper add subs" fallback. Of the profile's custom formats,
+  Configarr reconciles the four local CFs above and nothing else — the 52 bespoke CFs and
+  their scores are untouched.
 
   **`cutoffFormatScore` is 400, set in Sonarr's DB — NOT Configarr.** Leave it at 400, so a
   release that trips only the +100 title CF stays upgrade-eligible and keeps searching. The
@@ -79,8 +89,8 @@ scheme.
 
 **To extend the Anime defense:** add release groups to the `^(NTRX)$` alternation, or a new
 local CF, in `templates/config/config.yml.j2`. A `quality_profiles` block for the Anime
-profile would make Configarr authoritative over it and revert UI edits, so weigh that against
-the bespoke scheme first.
+profile would make Configarr authoritative over the rest of it and revert UI edits, so weigh
+that against the bespoke scheme first. Its size limits already revert to the `series` preset.
 
 ## Why the Anime local CFs exist
 

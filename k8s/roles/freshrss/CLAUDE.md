@@ -28,7 +28,7 @@ FreshRSS with a small nginx feed-cache Deployment beside it
   The freshrss Kustomization depends on `freshrss-snapshot`, so a revision applies
   only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. A
   failed revision that changes freshrss writes the stateful hold, and `promote` does not reset
-  `prod`, because a `:latest` digest swap may already have migrated the config volume. Nothing
+  `prod`, because an image bump may already have migrated the config volume. Nothing
   reverts the claim on its own: the operator follows the revert runbook in
   `docs/recovery/drills/volume-snapshot-drills.md`. `k8s_autodeploy: true` still lets Renovate automerge the
   digest bump.
@@ -55,13 +55,20 @@ FreshRSS with a small nginx feed-cache Deployment beside it
     guard resolves hosts with `dns_get_record`, which on this musl image ignores the pod's
     search domains, so the short name `feed-cache` fails as `Failed to resolve domain`.
   - **System configuration → internal host allowlist** holds that FQDN with the port, as
-    `host:80`. Don't move it to the `INTERNAL_HOST_ALLOWLIST`
-    env var. php-fpm runs with `clear_env` on, so the variable reaches the cron refresh but not
-    a manual refresh. A non-empty env var also overrides the UI field.
+    `host:80`. The snapshot below pins it, so git records the value and the check reports
+    drift.
+- **The allowlist stays in the UI, not the `INTERNAL_HOST_ALLOWLIST` env var.** FreshRSS
+  reads the env var with `getenv`, and a non-empty value overrides the UI field. The image
+  `freshrss_k8s_image` pins starts php-fpm under `with-contenv` with `clear_env = no`, so the
+  variable would reach a manual refresh as well as the cron. The env var would still depend
+  on that LSIO setting, and an image bump can drop it without notice. The variable
+  would then reach only the cron refresh again. If a manual refresh fails with
+  `Failed to resolve domain` or a private-address refusal while the cron refresh works,
+  check `clear_env` in `/etc/php85/php-fpm.d/www.conf` first.
 - A site with no feed is subscribed through FreshRSS's own XPath scraping, not a new service.
   The `web-to-rss` skill finds the source, writes the rules and checks them with
-  `scripts/freshrss/scrape_feed.py`. The rules live only in FreshRSS's config volume, and no
-  check reads them.
+  `scripts/freshrss/scrape_feed.py`. FreshRSS stores the rules in its SQLite database on the
+  config volume, and the snapshot's `xpath` map records them in git.
 
 ## The settings snapshot and its log-only check
 
@@ -73,6 +80,11 @@ volume restore silently reverts.
   that matter.** It lists `base_url`, the auth type, the internal host allowlist, the archiving limits and the refresh
   interval (`ttl_default`) as dotted paths. A path pinned to a value is the value git expects.
   A path pinned to null is recorded but its value is not yet known.
+- **Its `xpath` map records each scraped feed's rules by feed name.** The check reads them
+  from the `feed` table of `data/users/<user>/db.sqlite`, opened read-only, and prints one
+  `user <name> xpath` line per user (`k8s/roles/freshrss/files/config_check.py:check_xpath`).
+  A feed the map does not name prints its live rules under `unpinned`; copy them into the map
+  to record them. A recorded feed missing from the database reads `absent`.
 - **The `config-check` init container compares them on every pod start.** It runs
   `k8s/roles/freshrss/files/config_check.py` against the volume, read-only, and prints one
   `freshrss-config-check:` line per file. A pinned key that differs reads `drift` with the
@@ -80,11 +92,11 @@ volume restore silently reverts.
   into the snapshot to pin it. Read it with `kubectl logs deploy/freshrss -c config-check`.
 - **It never writes, pages nobody and always exits 0**, so a parse failure cannot hold the pod
   down. It does not apply a value: change a setting in the UI, then update the snapshot.
-- **It prints only the keys the snapshot names.**
+- **It prints only the keys the snapshot names, and every feed's XPath rules.**
   `k8s/roles/freshrss/files/config_check.py:SECRET_SEGMENTS` refuses a snapshot path through the salt, the DB or SMTP settings, an extension's settings,
   a password hash or a token. A parse error names a string by its kind, never its text.
-- The internal host allowlist is pinned here and still set in the UI, never through the
-  env var, for the `clear_env` reason above.
+  From a feed's `attributes` it reads only the `xpath` key, because the rest can hold curl
+  options with HTTP credentials, and a database error prints only the error's type.
 
 ## Editing
 

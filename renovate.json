@@ -706,7 +706,6 @@
         "k8s/roles/scrutiny/defaults/main.yml",
         "k8s/roles/slskd/defaults/main.yml",
         "k8s/roles/system-upgrade/defaults/main.yml",
-        "k8s/roles/tdarr/defaults/main.yml",
         "k8s/roles/tft-dev/defaults/main.yml",
         "k8s/roles/traefik/defaults/main.yml",
         "k8s/roles/traefik-crds/defaults/main.yml",
