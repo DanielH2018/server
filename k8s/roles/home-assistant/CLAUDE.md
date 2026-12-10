@@ -18,8 +18,8 @@ See repo-root `CLAUDE.md` for shared conventions, and
 
 - **Automations, scenes, scripts, template sensors and shared Jinja macros are COPIED, not
   templated**.
-  `k8s/roles/home-assistant/templates/configmap.yaml.j2` carries each with `lookup('file')`,
-  because they hold HA `{{ }}` Jinja that the renderer's Jinja would try to render and fail on
+  `k8s/roles/home-assistant/builder.py:configmaps` reads each with `role_file`, which never
+  renders it, because they hold HA `{{ }}` Jinja that the renderer's Jinja would try to render and fail on
   — so no `{% raw %}` is needed, and **HA Jinja lives in these files, never inline in
   `configuration.yaml`**. `k8s/roles/home-assistant/templates/config/secrets.yaml.j2` is the
   only genuinely templated config file, and `validate_ha_config.py` rejects a `{{ }}` marker in
@@ -74,7 +74,7 @@ See repo-root `CLAUDE.md` for shared conventions, and
 ## Edit config in `files/`; merge the PR and `promote` applies it, so nothing applies it by hand
 
 - Only `templates/config/secrets.yaml.j2` is rendered. The Google service account JSON has
-  its own Secret, `templates/google-sa-secret.yaml.j2`.
+  its own Secret, which `builder.py:google_sa_secret` writes.
 - After the apply, run the gates of `/ha-edit-automation` (`probe.py ha verify-automations`).
   `k8s/roles/home-assistant/docs/platform.md` has the deploy path and the Secret wiring.
 

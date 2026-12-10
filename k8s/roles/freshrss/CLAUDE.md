@@ -1,7 +1,7 @@
 # freshrss — RSS feed aggregator
 
 FreshRSS with a small nginx feed-cache Deployment beside it
-(`k8s/roles/freshrss/templates/deployment-feed-cache.yaml.j2`). See repo-root `CLAUDE.md`.
+(`k8s/roles/freshrss/builder.py:feed_cache_deployment`). See repo-root `CLAUDE.md`.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -41,7 +41,7 @@ FreshRSS with a small nginx feed-cache Deployment beside it
 ## Notable
 
 - Keeps the zips of three FreshRSS extensions in `files/`: Karakeep button, Wallabag button,
-  ToggleSidebar. No template ships them; the installed copies live on `freshrss-config`.
+  ToggleSidebar. The builder ships none of them; the installed copies live on `freshrss-config`.
 - The nginx feed cache (`files/nginx-feed-cache.conf`) proxies a **fixed set of upstreams**, one
   `location` each. It is not a general outbound-feed proxy, so adding a feed means editing the
   nginx conf.
@@ -89,5 +89,5 @@ volume restore silently reverts.
 ## Editing
 
 - Cache: `k8s/roles/freshrss/files/nginx-feed-cache.conf`, embedded into this role's ConfigMap
-  (`k8s/roles/freshrss/templates/configmap.yaml.j2`). The extension zips beside it in
+  (`k8s/roles/freshrss/builder.py:configmaps`). The extension zips beside it in
   `k8s/roles/freshrss/files/` reach no pod; the installed copies live on `freshrss-config`.

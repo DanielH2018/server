@@ -26,7 +26,7 @@ steps, and this page describes each piece once its PR has merged.
   template filter never sees one.
 - `scripts/renderer/builders/` holds the builder path of
   [ADR-0046](../adr/0046-python-builders-render-the-cluster-manifests.md): a role with a
-  `builder.py` renders its manifests through it (*A role's builder*). karma is the first.
+  `builder.py` renders its manifests through it (*A role's builder*).
 - `scripts/renderer/renderer_lib/task_inputs.py:render_defaults` reads each role's render
   metadata from its `defaults/main.yml` (*Where render metadata lives*).
 - `scripts/renderer/renderer_lib/derived.py:content_tag` computes each built image's tag
@@ -279,9 +279,11 @@ rules, the bundle and the round trip.
   `scripts/lib/k8s_roles.py:manifest_template`, the docs generators and the traefik edge all
   read the entry. `manifests_exclude_files` still drops one.
 - **The shared shapes.** `scripts/renderer/builders/workload.py` holds the workload shell,
-  the hardened container security context and container resources.
-  `scripts/renderer/builders/edge.py` holds the default Service and IngressRoutes of an
-  entry. Each shape also lives under `k8s/templates/` until its last template reader moves.
+  the hardened container security context, container resources, the node preference and
+  the linuxserver.io env.
+  `scripts/renderer/builders/edge.py` holds a Service, the default Service and IngressRoutes
+  of an entry, the monitoring route and the caller fence. Each shape also lives under
+  `k8s/templates/` until its last template reader moves.
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two
   equal, key order included. The library holds the shapes a moved role uses, so a role's
   move adds the ones it needs.
@@ -292,7 +294,11 @@ rules, the bundle and the round trip.
 - **Payloads.** A config file or a script stays a Jinja template under the role's
   `templates/config/`, because its comments and layout are part of the value.
   `scripts/renderer/builders/payload.py:payload` renders one with the role's context. Rule 5
-  still reads every payload template.
+  still reads every payload template. A file under the role's `files/` that must not be
+  rendered, such as a script whose braces Jinja would eat, is read with
+  `scripts/renderer/builders/payload.py:role_file`. A document that is itself a manifest,
+  such as airflow's task pod template, is built as an object and written with
+  `dump_manifests`.
 - **The label and the text.** A role that arms `manifests_prune` gets `homelab/role` on each
   document from `scripts/renderer/template_filters/role_label.py:label_documents`, the
   function the labelling wrapper's filter calls.
@@ -306,10 +312,12 @@ rules, the bundle and the round trip.
   A reader that scans template text does not read a builder:
   `scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd`,
   `scripts/lib/k8s_lookups.py:k8s_lookup_map` and the docs catalogs under
-  `scripts/docs/catalog_lib/`. karma holds nothing any of them reads.
+  `scripts/docs/catalog_lib/`. Check each when a role moves: a builder role must embed no
+  other role's file, a routed one needs a `hostname` on its entry, and
+  `scripts/docs/gen_role_glance.py` must write the same block after the move.
 
 A role moves only when its render matches its template render after YAML normalisation, in
-stub and placeholder mode. karma's matched byte for byte.
+stub and placeholder mode. karma's and bento-pdf's matched byte for byte.
 
 ### Where render metadata lives
 

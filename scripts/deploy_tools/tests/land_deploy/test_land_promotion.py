@@ -55,7 +55,7 @@ def test_a_bento_pdf_template_path_derives_the_tag_the_landing_names(
     land_run, declared, named
 ):
     """`land_tags.derive` runs for real, so the path alone decides what the landing names."""
-    path = "k8s/roles/bento-pdf/templates/deployment.yaml.j2"
+    path = "k8s/roles/bento-pdf/builder.py"
     derived = land_tags.derive([path], changed_files=1, declared=declared)
     fakes = _fakes(
         gh_views={"files,changedFiles": {"files": [{"path": path}], "changedFiles": 1}},
@@ -83,7 +83,7 @@ def test_a_changed_set_name_flux_does_not_own_is_not_gated(land_run):
 def test_path_derived_tags_with_an_empty_changed_set_are_nothing_to_deploy(land_run):
     """A template comment edit names its role's tag, but the render, not the path, decides."""
     paths = [
-        "k8s/roles/bento-pdf/templates/deployment.yaml.j2",
+        "k8s/roles/bento-pdf/builder.py",
         "k8s/roles/configarr/templates/health-cronjob.yaml.j2",
         "k8s/roles/observability/templates/alertmanager.yaml.j2",
     ]

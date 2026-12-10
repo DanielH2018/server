@@ -1,33 +1,36 @@
-"""The Service and IngressRoutes a role takes from its `k8s/services.yml` entry.
+"""The Services, IngressRoutes and caller fences of a role.
 
-`k8s/templates/service-default.yaml.j2` and `ingressroute-default.yaml.j2` hold the same
-shapes for the roles that still render templates.
+`k8s/templates/service-default.yaml.j2`, `ingressroute-default.yaml.j2`, `service.yml.j2`,
+`ingressroute.yml.j2` and `networkpolicy.yml.j2` hold the same shapes for the roles that
+still render templates.
 `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds each function
-to its template, for every role that takes the default.
+to its template, and each default for every role that takes it.
 """
+
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from renderer.builders.role import Context, Manifest
 
 
-def default_service(ctx: Context) -> Manifest:
-    """The ClusterIP Service of the role's entry: its `name`, selecting `app: <name>` on `port`.
+def service(
+    ctx: Context,
+    name: str,
+    port: int,
+    port_name: str | None = None,
+    extra_ports: Sequence[Mapping[str, Any]] = (),
+) -> Manifest:
+    """A ClusterIP Service `name`, selecting `app: <name>` on `port`.
 
-    `service_port_name` on the entry names the port. `service_extra_ports`, a list of
-    `{name, port}`, adds a sidecar's ports and names the primary port `http` when it has no
-    name, because Kubernetes refuses a Service that mixes named and unnamed ports.
-
-    Raises:
-        ValueError: The entry is `host_backed`. Such a Service has no selector, and no
-            builder shape writes it.
+    Args:
+        ctx: The role's render context.
+        name: The Service's name and the `app` label it selects.
+        port: The Service port and the target port, which are one number.
+        port_name: The port's name. None leaves it unnamed, unless `extra_ports` has a
+            member: Kubernetes refuses a Service that mixes named and unnamed ports, so the
+            port is then `http`.
+        extra_ports: A sidecar's ports, each `{name, port}`.
     """
-    entry = ctx["container_item"]
-    name, port = entry["name"], entry["port"]
-    if entry.get("host_backed"):
-        raise ValueError(
-            f"{name} is host_backed, and no builder shape writes its Service"
-        )
-    port_name = entry.get("service_port_name")
-    extra_ports = entry.get("service_extra_ports") or []
     primary: Manifest = {"port": port, "targetPort": port}
     if port_name or extra_ports:
         primary = {"name": port_name or "http", **primary}
@@ -43,6 +46,58 @@ def default_service(ctx: Context) -> Manifest:
                     {"name": e["name"], "port": e["port"], "targetPort": e["port"]}
                     for e in extra_ports
                 ),
+            ],
+        },
+    }
+
+
+def default_service(ctx: Context) -> Manifest:
+    """The Service of the role's entry: its `name` and `port`.
+
+    `service_port_name` on the entry names the port, and `service_extra_ports` adds a
+    sidecar's ports.
+
+    Raises:
+        ValueError: The entry is `host_backed`. Such a Service has no selector, and no
+            builder shape writes it.
+    """
+    entry = ctx["container_item"]
+    if entry.get("host_backed"):
+        raise ValueError(
+            f"{entry['name']} is host_backed, and no builder shape writes its Service"
+        )
+    return service(
+        ctx,
+        entry["name"],
+        entry["port"],
+        entry.get("service_port_name"),
+        entry.get("service_extra_ports") or (),
+    )
+
+
+def networkpolicy(
+    ctx: Context, name: str, port: int, from_apps: Sequence[str]
+) -> Manifest:
+    """A caller fence: pods labelled `app: <name>` admit each of `from_apps` on one TCP port.
+
+    The policy adds to the namespace baseline, so `from_apps` lists only the callers the
+    baseline does not already admit. A fence of any other shape stays in its role.
+    """
+    return {
+        "apiVersion": "networking.k8s.io/v1",
+        "kind": "NetworkPolicy",
+        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
+        "spec": {
+            "podSelector": {"matchLabels": {"app": name}},
+            "policyTypes": ["Ingress"],
+            "ingress": [
+                {
+                    "from": [
+                        {"podSelector": {"matchLabels": {"app": app}}}
+                        for app in from_apps
+                    ],
+                    "ports": [{"protocol": "TCP", "port": port}],
+                }
             ],
         },
     }
@@ -91,6 +146,47 @@ def default_ingressroutes(ctx: Context) -> list[Manifest]:
         }
         for host, limiter, suffix, tls_option in routes
     ]
+
+
+def monitoring_route(
+    ctx: Context, path_prefix: str, extra_client_cidrs: Sequence[str] = ()
+) -> Manifest:
+    """The `.local.` route that lets monitor-bridge reach `path_prefix` past Authelia.
+
+    The route matches the entry's host, the prefix and the caller's address, and carries no
+    forward-auth middleware. Its priority beats the entry's plain host route, which would
+    send the caller to Authelia.
+
+    Args:
+        ctx: The role's render context.
+        path_prefix: The path the caller reads, such as `/api/`.
+        extra_client_cidrs: The CIDRs admitted beside monitor-bridge's address.
+    """
+    entry = ctx["container_item"]
+    name = entry["name"]
+    host = f"{entry.get('hostname', name)}.local.{ctx['domain']}"
+    clients = " || ".join(
+        f"ClientIP(`{cidr}`)"
+        for cidr in [f"{ctx['k8s_bridge_client_ip']}/32", *extra_client_cidrs]
+    )
+    return {
+        "apiVersion": "traefik.io/v1alpha1",
+        "kind": "IngressRoute",
+        "metadata": {"name": f"{name}-monitoring", "namespace": ctx["k8s_namespace"]},
+        "spec": {
+            "entryPoints": ["https"],
+            "routes": [
+                {
+                    "kind": "Rule",
+                    "match": f"Host(`{host}`) && PathPrefix(`{path_prefix}`) && ({clients})",
+                    "priority": 100,
+                    "middlewares": [{"name": "rate-limit"}],
+                    "services": [{"name": name, "port": entry["port"]}],
+                }
+            ],
+            "tls": _tls(ctx, "modern"),
+        },
+    }
 
 
 def _tls(ctx: Context, option: str) -> Manifest:

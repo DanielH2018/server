@@ -102,7 +102,7 @@ def test_a_pr_that_moves_no_bundle_tag_waits_on_homelab_and_writes_no_annotation
     assert _gated(calls) == []
 
 
-SERVICE_MANIFEST = "k8s/roles/bento-pdf/templates/deployment.yaml.j2"
+SERVICE_MANIFEST = "k8s/roles/bento-pdf/builder.py"
 
 
 def test_a_service_manifest_pr_reaches_land_wait_and_settles_on_its_verdict(

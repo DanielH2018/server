@@ -340,8 +340,8 @@ before deciding what is due. Examples:
 - `grafana_admin_password`, `*_password`: change in the app (or its env on first run).
 - `google_assistant_service_account`: create a new JSON key for the service account in the
   Google Cloud console, then store the whole downloaded JSON with `sops set`. The value is
-  multi-line, so it has a Secret of its own, `home-assistant-google-sa`, rendered from
-  `k8s/roles/home-assistant/templates/google-sa-secret.yaml.j2`. A rotation changes
+  multi-line, so it has a Secret of its own, `home-assistant-google-sa`, which
+  `k8s/roles/home-assistant/builder.py:google_sa_secret` writes. A rotation changes
   that one small Secret. Flux applies it once `cluster_vars.py write` has updated the cluster file. Delete the old key in the
   console only after HA has restarted on the new one. `google_assistant_project_id` changes
   only with a new Google project.

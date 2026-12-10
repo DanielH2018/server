@@ -1,13 +1,17 @@
 """The pod and container shapes every long-running workload shares.
 
 Each function returns the fields of one shape, and a builder spreads them into the object it
-writes. `k8s/templates/workload-shell.yml.j2`, `security-context.yml.j2` and
-`container-resources.yml.j2` hold the same shapes for the roles that still render templates.
+writes. `k8s/templates/workload-shell.yml.j2`, `security-context.yml.j2`,
+`container-resources.yml.j2`, `pod-affinity.yml.j2` and `lsio-env.yml.j2` hold the same
+shapes for the roles that still render templates.
 `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds each function
 to its template.
 """
 
-from renderer.builders.role import Manifest
+import re
+from collections.abc import Sequence
+
+from renderer.builders.role import Context, Manifest
 
 
 def spec_shell(strategy: str) -> Manifest:
@@ -23,22 +27,32 @@ def spec_shell(strategy: str) -> Manifest:
 
 def pod_shell(
     priority_class: str,
+    service_account: str | None = None,
+    automount: bool | None = None,
     run_as_user: int | None = None,
     run_as_group: int | None = None,
     fs_group: int | None = None,
+    non_root: bool = False,
 ) -> Manifest:
-    """The pod `spec` fields every long-running pod carries, for a pod with no ServiceAccount.
+    """The pod `spec` fields every long-running pod carries.
 
     Args:
         priority_class: A homelab tier of cluster-base's PriorityClasses. It has no default,
             because an omitted class is priority 0, below `homelab-best-effort`.
+        service_account: The pod's ServiceAccount. None runs the pod as the namespace's
+            `default` account with no token mounted.
+        automount: The pod's `automountServiceAccountToken`, for a pod with a
+            `service_account`. None leaves the key to the account's own setting.
         run_as_user: The pod-level `runAsUser`. A key not given is omitted, never defaulted.
         run_as_group: The pod-level `runAsGroup`.
         fs_group: The pod-level `fsGroup`, written with `fsGroupChangePolicy:
             OnRootMismatch` so the kubelet skips the recursive chown of a volume whose root
             already carries the group.
+        non_root: Write the pod-level `runAsNonRoot: true`.
     """
     security: Manifest = {}
+    if non_root:
+        security["runAsNonRoot"] = True
     if run_as_user is not None:
         security["runAsUser"] = run_as_user
     if run_as_group is not None:
@@ -46,28 +60,53 @@ def pod_shell(
     if fs_group is not None:
         security["fsGroup"] = fs_group
         security["fsGroupChangePolicy"] = "OnRootMismatch"
+    token: Manifest = {}
+    if automount is not None:
+        token["automountServiceAccountToken"] = automount
+    elif service_account is None:
+        token["automountServiceAccountToken"] = False
     return {
         # Service-link env vars collide with an app that reads `<NAME>_*` as configuration.
         "enableServiceLinks": False,
         "priorityClassName": priority_class,
-        # The pod runs as the namespace's `default` account and never uses its token.
-        "automountServiceAccountToken": False,
+        **({"serviceAccountName": service_account} if service_account else {}),
+        **token,
         **({"securityContext": security} if security else {}),
     }
 
 
-def hardened_security_context(non_root: bool = False) -> Manifest:
-    """A container `securityContext` with a read-only root and every capability dropped.
+def hardened_security_context(
+    writable_root: str | None = None,
+    non_root: bool = False,
+    run_as_user: int | None = None,
+    run_as_group: int | None = None,
+    add: Sequence[str] = (),
+) -> Manifest:
+    """A container `securityContext` with every capability dropped and no escalation.
+
+    A key not asked for is omitted, never defaulted: an absent `runAsNonRoot` and an explicit
+    false are different admission outcomes.
 
     Args:
-        non_root: Write `runAsNonRoot: true`. Left false the key is omitted, because an
-            absent key and an explicit false are different admission outcomes.
+        writable_root: Why the container needs a writable root filesystem, as a phrase of
+            two or more words. None writes `readOnlyRootFilesystem: true`.
+        non_root: Write `runAsNonRoot: true`.
+        run_as_user: The container's `runAsUser`.
+        run_as_group: The container's `runAsGroup`.
+        add: The capabilities the container gets back after the drop.
+
+    Raises:
+        ValueError: `writable_root` is not a phrase.
     """
+    if writable_root is not None and not re.search("[a-z]+ [a-z]", writable_root):
+        raise ValueError("writable_root takes the reason, as two or more words")
     return {
         "allowPrivilegeEscalation": False,
-        "readOnlyRootFilesystem": True,
+        **({"readOnlyRootFilesystem": True} if writable_root is None else {}),
         **({"runAsNonRoot": True} if non_root else {}),
-        "capabilities": {"drop": ["ALL"]},
+        **({"runAsUser": run_as_user} if run_as_user is not None else {}),
+        **({"runAsGroup": run_as_group} if run_as_group is not None else {}),
+        "capabilities": {**({"add": list(add)} if add else {}), "drop": ["ALL"]},
     }
 
 
@@ -83,3 +122,40 @@ def container_resources(
         "limits": {"cpu": str(cpu_limit), "memory": str(mem_limit)},
         "requests": {"cpu": str(cpu_request), "memory": str(mem_request)},
     }
+
+
+def node_affinity_preference(hostname: str) -> Manifest:
+    """The pod `affinity` that prefers the node `hostname` and still schedules without it.
+
+    A preference, not a `nodeSelector`: the pod moves to another node while `hostname` is
+    down.
+    """
+    return {
+        "affinity": {
+            "nodeAffinity": {
+                "preferredDuringSchedulingIgnoredDuringExecution": [
+                    {
+                        "weight": 100,
+                        "preference": {
+                            "matchExpressions": [
+                                {
+                                    "key": "kubernetes.io/hostname",
+                                    "operator": "In",
+                                    "values": [hostname],
+                                }
+                            ]
+                        },
+                    }
+                ]
+            }
+        }
+    }
+
+
+def lsio_env(ctx: Context) -> list[Manifest]:
+    """The `PUID`, `PGID` and `TZ` env every linuxserver.io image reads, from the estate."""
+    return [
+        {"name": "PUID", "value": str(ctx["puid"])},
+        {"name": "PGID", "value": str(ctx["pgid"])},
+        {"name": "TZ", "value": ctx["tz"]},
+    ]

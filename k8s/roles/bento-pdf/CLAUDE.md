@@ -26,13 +26,13 @@ conventions.
 
 - `k8s/roles/bento-pdf/defaults/main.yml:bento_pdf_k8s_uid`, 101, matches the upstream
   nginx-unprivileged image's own UID, and is also used as `fsGroup` for nginx's `emptyDir`
-  scratch dirs (`k8s/roles/bento-pdf/templates/deployment.yaml.j2`). An `emptyDir` has no mode
+  scratch dirs (`k8s/roles/bento-pdf/builder.py:deployment`). An `emptyDir` has no mode
   setting and mounts `0755` root-owned, so without the matching `fsGroup` the container hits
   `EPERM` on write.
 
 ## Editing
 
-- Manifests: `templates/deployment.yaml.j2`. The Service and the IngressRoute come from the
-  shared `k8s/templates/service-default.yaml.j2` and
-  `k8s/templates/ingressroute-default.yaml.j2`, which this role ships no template for —
-  the route's hostname, port and Authelia gate are the `containers_list` entry's.
+- Manifests: `k8s/roles/bento-pdf/builder.py`. The Service and the IngressRoute are the
+  shared shapes `scripts/renderer/builders/edge.py:default_service` and
+  `default_ingressroutes` write. The route's hostname, port and Authelia gate are the
+  `containers_list` entry's.

@@ -36,12 +36,12 @@ the catalogue of what each DAG loads.
   added to runs that already succeeded, so a new task in an old DAG loads only from its first
   new run. A new DAG's `catchup` backfills every day the source holds.
 
-## A DAG file is a key under `image_builder_builds` and a `cp` in the Dockerfile; shared env is macros only
+## A DAG file is a key under `image_builder_builds` and a `cp` in the Dockerfile; the builder holds the shared env
 
 - DAGs: `k8s/roles/airflow/files/dags/`. A new file in the build context is a key under
   `image_builder_builds` in `defaults/main.yml` and a `cp` in the Dockerfile.
-- Shared env, mounts and the migration wait: `k8s/roles/airflow/templates/airflow-env.yaml.j2`,
-  macros only.
+- Manifests: `k8s/roles/airflow/builder.py`. `_env` holds the env every Airflow container
+  shares, `_container` the mounts, and `_wait_for_migrations` the migration wait.
 - Image pins, resources, the claim and the Secret: `k8s/roles/airflow/defaults/main.yml`.
 
 ## A change to what a DAG loads reaches only later runs; the operator reruns a day with `airflow tasks clear`
@@ -77,18 +77,18 @@ the catalogue of what each DAG loads.
   `Recreate`, so two migrators never run at once.
 - **Task pods hold no metadata credential.** The `airflow` Postgres role is the image's
   superuser, so only the api-server, scheduler and dag-processor hold its password.
-  `k8s/roles/airflow/templates/pod-template.yaml.j2` gives task pods the execution-API URL
+  `k8s/roles/airflow/builder.py:pod_template_configmap` gives task pods the execution-API URL
   and the `warehouse` connection as `warehouse_writer`, which owns that database alone and
   cannot connect to `airflow`. Their image is the scheduler's, `airflow_k8s_image`, written
   into the ConfigMap's text.
   `tests/services/apps/test_airflow_task_image.py::test_the_task_pod_template_names_the_schedulers_image_at_ghcr`
   holds the two equal.
-- **Three additive fences.** `k8s/roles/airflow/templates/networkpolicy.yaml.j2` admits
-  `airflow-task` and `airflow-dag-processor` to 8080, from the entry's `netpol_from`. The same
-  file admits `blackbox-exporter` to the scheduler's health server on 8974, from the entry's
+- **Three additive fences.** `networkpolicy.yaml`, which `k8s/roles/airflow/builder.py:manifests`
+  writes, admits `airflow-task` and `airflow-dag-processor` to 8080, from the entry's
+  `netpol_from`. The same file admits `blackbox-exporter` to the scheduler's health server on 8974, from the entry's
   `airflow-scheduler` item under `netpol_fences`; that port also sets the containerPort, the
   `airflow-scheduler` Service and the server's own port.
-  `k8s/roles/airflow/templates/networkpolicy-postgres.yaml.j2` admits the four Airflow apps,
+  `k8s/roles/airflow/builder.py:postgres_networkpolicy` admits the four Airflow apps,
   the `airflow-db-clean` CronJob's pods and observability's Grafana to 5432. A source a DAG reads needs an allow for
   `app: airflow-task` in its own fence, after a caller census (ADR 0009). Prometheus's is
   netpol-baseline's `prometheus-callers`. A grant for a source in another role is a PR of its
@@ -118,7 +118,7 @@ the catalogue of what each DAG loads.
   at most once every 5 seconds and re-globs their log files every 10. Kubelet removes a
   pod's log file when the pod is deleted, so a pod gone before Alloy opens its file leaves
   nothing in Loki. The `base` container's command in
-  `k8s/roles/airflow/templates/pod-template.yaml.j2` runs the image's entrypoint, sleeps,
+  `k8s/roles/airflow/builder.py:pod_template_configmap` runs the image's entrypoint, sleeps,
   then exits with the task's status
   (`tests/services/apps/test_airflow_task_log_linger.py::test_the_task_pod_outlives_alloys_file_sync_after_the_task_exits`,
   `tests/services/apps/test_airflow_task_log_linger.py::test_the_executors_args_reach_the_entrypoint_and_its_status_is_the_pods`).
@@ -174,14 +174,14 @@ the catalogue of what each DAG loads.
 ## Autonomous-role contract
 
 The `airflow-db-clean` CronJob deletes rows from the metadata database with no human in the
-loop (`k8s/roles/airflow/templates/cronjob-db-clean.yaml.j2`).
+loop (`k8s/roles/airflow/builder.py:db_clean_cronjob`).
 
 - **Scope.** At 04:00 UTC on the 1st of each month it runs `airflow db clean
   --skip-archive --yes` on the `airflow` database, before a cutoff
   `k8s/roles/airflow/defaults/main.yml:airflow_k8s_db_clean_keep_days` back. Airflow keeps each DAG's newest run, so `catchup`
   queues nothing again. It never connects to the `warehouse` database. A run older than the
   cutoff can no longer be cleared from the UI; its warehouse rows stay.
-- **Mode and arming.** Always armed. To stop it, remove the template. It has no per-revision gate Job: the role has Deployments, so the census does
+- **Mode and arming.** Always armed. To stop it, remove `cronjob-db-clean.yaml` from the builder. It has no per-revision gate Job: the role has Deployments, so the census does
   not require one, and its first scheduled run is the evidence.
 - **Abort valves.** `activeDeadlineSeconds` (1800) bounds a hung run, and `backoffLimit: 0`
   stops a failed one from retrying.

@@ -125,7 +125,7 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
   left. Only `load` holds `airflow_github_token`, through its `executor_config`.
 - **Only `backup_spend_rollup`'s `load` task holds a Kubernetes token.** Its
   `executor_config` runs it as `airflow-longhorn-reader`, whose one grant is `list` on
-  Longhorn volumes (`k8s/roles/airflow/templates/rbac.yaml.j2`). Every other task pod runs as
+  Longhorn volumes (`k8s/roles/airflow/builder.py:rbac`). Every other task pod runs as
   `airflow-task`, which mounts no token.
 - **Grafana's "Homelab history" board**
   (`k8s/roles/observability/files/dashboards/Infrastructure/homelab-history.json`) reads every

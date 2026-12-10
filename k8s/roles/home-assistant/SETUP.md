@@ -224,7 +224,7 @@ installs.
    both registered in `secrets/secret_rotation.yml`, tier `assisted`).
    No `api_key` (skipped — `request_sync` works via the service account) and no `secure_devices_pin`
    (no locks/covers exposed).
-2. **The JSON key has a Secret of its own.** `templates/google-sa-secret.yaml.j2` renders
+2. **The JSON key has a Secret of its own.** `builder.py:google_sa_secret` writes
    Secret `home-assistant-google-sa`, and the init container installs it as
    `config/google_service_account.json`, mode 600. It is multi-line, so a Flux placeholder
    cannot carry it (target slice R2). **`templates/config/secrets.yaml.j2`** (rendered

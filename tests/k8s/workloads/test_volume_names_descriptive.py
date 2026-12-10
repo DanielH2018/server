@@ -80,7 +80,6 @@ ALLOWED_UNPREFIXED = frozenset({"media"})
 # image-builder's context ConfigMap is skipped too but declares no volume.
 SOURCE_FALLBACK_WITH_VOLUMES = frozenset(
     {
-        "airflow/airflow-env.yaml.j2",
         "pihole/pihole-deployment.yaml.j2",
     }
 )

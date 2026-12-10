@@ -96,34 +96,51 @@ _SHELLS = """\
 {% from 'workload-shell.yml.j2' import spec_shell, pod_shell with context %}
 {% from 'security-context.yml.j2' import hardened_security_context with context %}
 {% from 'container-resources.yml.j2' import container_resources with context %}
+{% from 'pod-affinity.yml.j2' import node_affinity_preference with context %}
+{% from 'lsio-env.yml.j2' import lsio_env with context %}
 spec:
 {{ spec_shell('Recreate') }}
   template:
     spec:
 {{ pod_shell('homelab-standard', run_as_user=1000, run_as_group=1001, fs_group=1002) }}
+{{ node_affinity_preference('daniel-server') }}
       containers:
         - name: with-everything
 {{ hardened_security_context(non_root=true) }}
 {{ container_resources(cpu_limit='500m', mem_limit='256Mi', cpu_request=1, mem_request='64Mi') }}
         - name: with-nothing
 {{ hardened_security_context() }}
+        - name: with-capabilities
+{{ hardened_security_context(writable_root="not tried read-only", run_as_user=1000, run_as_group=1001, add=['CHOWN', 'SETUID']) }}
+          env:
+{{ lsio_env() }}
 bare:
   template:
     spec:
 {{ pod_shell('homelab-critical') }}
+account:
+  template:
+    spec:
+{{ pod_shell('homelab-standard', service_account='reader', automount=true, run_as_user=1000, non_root=true) }}
+unmounted:
+  template:
+    spec:
+{{ pod_shell('homelab-standard', service_account='reader') }}
 """
 
 
 def test_the_workload_shapes_match_their_macros(tmp_path):
+    ctx = _context("karma")
     (tmp_path / "shells.yaml.j2").write_text(_SHELLS)
     doc: dict = as_object(
         yaml_fast.safe_load(
-            render_file(renderer_env(tmp_path, {}), "shells.yaml.j2", {})
+            render_file(renderer_env(tmp_path, ctx), "shells.yaml.j2", ctx)
         ),
         "shells.yaml.j2",
     )
     pod = doc["spec"]["template"]["spec"]
-    everything, nothing = pod.pop("containers")
+    everything, nothing, capabilities = pod.pop("containers")
+    affinity = {"affinity": pod.pop("affinity")}
     spec = {k: v for k, v in doc["spec"].items() if k != "template"}
 
     assert _same(workload.spec_shell("Recreate"), spec)
@@ -137,13 +154,86 @@ def test_the_workload_shapes_match_their_macros(tmp_path):
         workload.pod_shell("homelab-critical"), doc["bare"]["template"]["spec"]
     )
     assert _same(
+        workload.pod_shell(
+            "homelab-standard",
+            service_account="reader",
+            automount=True,
+            run_as_user=1000,
+            non_root=True,
+        ),
+        doc["account"]["template"]["spec"],
+    )
+    assert _same(
+        workload.pod_shell("homelab-standard", service_account="reader"),
+        doc["unmounted"]["template"]["spec"],
+    )
+    assert _same(workload.node_affinity_preference("daniel-server"), affinity)
+    assert _same(
         workload.hardened_security_context(non_root=True),
         everything["securityContext"],
     )
     assert _same(workload.hardened_security_context(), nothing["securityContext"])
     assert _same(
+        workload.hardened_security_context(
+            writable_root="not tried read-only",
+            run_as_user=1000,
+            run_as_group=1001,
+            add=["CHOWN", "SETUID"],
+        ),
+        capabilities["securityContext"],
+    )
+    assert _same(workload.lsio_env(ctx), capabilities["env"])
+    assert _same(
         workload.container_resources(
             cpu_limit="500m", mem_limit="256Mi", cpu_request=1, mem_request="64Mi"
         ),
         everything["resources"],
+    )
+
+
+def test_a_writable_root_needs_a_reason_as_its_macro_does():
+    with pytest.raises(ValueError, match="two or more words"):
+        workload.hardened_security_context(writable_root="untried")
+
+
+_EDGES = """\
+{% from 'service.yml.j2' import service with context %}
+{% from 'networkpolicy.yml.j2' import networkpolicy with context %}
+{% from 'ingressroute.yml.j2' import monitoring_route with context %}
+---
+{{ service('exporter', 9100, port_name='metrics') }}
+---
+{{ service('plain', 80) }}
+---
+{{ networkpolicy('exporter', 9100, ['prometheus', 'homepage']) }}
+---
+{{ monitoring_route(container_item.name, container_item.hostname, container_item.port, '/api/', extra_client_cidrs=['10.42.0.0/16']) }}
+---
+{{ monitoring_route(container_item.name, container_item.hostname, container_item.port, '/health') }}
+"""
+
+
+@pytest.mark.parametrize(
+    "overrides", [{}, {"k8s_tls_cert_resolver": ""}], ids=["resolver", "no-resolver"]
+)
+def test_the_edge_shapes_match_their_macros(tmp_path, overrides):
+    ctx = _context("karma", **overrides)
+    (tmp_path / "edges.yaml.j2").write_text(_EDGES)
+    rendered = [
+        d
+        for d in yaml_fast.safe_load_all(
+            render_file(renderer_env(tmp_path, ctx), "edges.yaml.j2", ctx)
+        )
+        if d
+    ]
+
+    assert _same(
+        [
+            edge.service(ctx, "exporter", 9100, port_name="metrics"),
+            edge.service(ctx, "plain", 80),
+            edge.networkpolicy(ctx, "exporter", 9100, ["prometheus", "homepage"]),
+            edge.monitoring_route(ctx, "/api/", extra_client_cidrs=["10.42.0.0/16"]),
+            edge.monitoring_route(ctx, "/health"),
+        ],
+        rendered,
     )

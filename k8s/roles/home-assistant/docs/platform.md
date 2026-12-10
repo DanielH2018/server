@@ -47,7 +47,7 @@ automations do.
 - **Two files reach `/config` from Secrets, not from git.** The `config-install` init container
   installs `secrets.yaml` from the `home-assistant-secrets` Secret, which
   `templates/config/secrets.yaml.j2` renders, and `google_service_account.json` from the
-  `home-assistant-google-sa` Secret, which `templates/google-sa-secret.yaml.j2` renders from
+  `home-assistant-google-sa` Secret, which `builder.py:google_sa_secret` writes from
   the SOPS key `google_assistant_service_account`. Both Secrets mount at `/sec` through one
   projected volume. `configuration.yaml` reads the second with `service_account: !include
   google_service_account.json`, the form HA documents, and the integration ignores the JSON's
@@ -424,4 +424,4 @@ Read them soon after the rollout. Prometheus' `7GiB` retention size ends the win
   `k8s/roles/netpol-baseline/templates/networkpolicy-nut.yaml.j2`).
 - **Pinned to `k8s_primary_node`** with the home-critical chain, beside mosquitto and the
   VIPs (#3452):
-  `k8s/roles/home-assistant/templates/deployment.yaml.j2:DECIDED: every Deployment of a home-critical`.
+  `k8s/roles/home-assistant/builder.py:DECIDED: every Deployment of a home-critical`.

@@ -1,11 +1,14 @@
-"""A text payload a builder embeds: a config file or a script the role keeps as a template.
+"""A text payload a builder embeds: a config file or a script the role keeps as text.
 
 A payload stays a Jinja template because its comments and layout are part of the value. A
-builder renders one with `payload` and puts the text in a ConfigMap or Secret field.
+builder renders one with `payload` and puts the text in a ConfigMap or Secret field. A file
+that must not be templated, such as a script whose braces Jinja would eat, is read with
+`role_file`.
 """
 
 from pathlib import Path
 
+from lib.role_files import role_file_path
 from renderer.builders.role import Context
 from renderer.builders.secret import unwrap
 from renderer.renderer_lib.environment import render_file, renderer_env
@@ -25,3 +28,15 @@ def payload(ctx: Context, template: str) -> str:
     variables = unwrap(ctx)
     env = renderer_env(Path(ctx["role_path"]) / "templates", variables)
     return render_file(env, template, variables)
+
+
+def role_file(ctx: Context, path: str) -> str:
+    """The text of the role's own file `path`, with its trailing whitespace stripped.
+
+    The text is read as it is and never rendered.
+
+    Args:
+        ctx: The role's render context.
+        path: The path from the role directory, such as `files/app.py`.
+    """
+    return role_file_path(Path(ctx["role_path"]), path).read_text().rstrip()

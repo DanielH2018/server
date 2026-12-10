@@ -87,10 +87,10 @@ Two things exist to make a mismatch visible rather than silent:
 
 The exporter runs as a `python:3.15-alpine` pod with `stats_lib.py` mounted alongside its
 entry script by a ConfigMap. A script invoked directly gets only its own directory on
-`sys.path`, so a copy has to sit beside the script. The ConfigMap is a rendered
-template, `templates/configmap-valheim.yaml.j2`,
-and it embeds the entry script and `stats_lib.py` with `lookup('file')`. The scripts never
-pass through Jinja themselves, so their `{…}` exposition strings need no escaping.
+`sys.path`, so a copy has to sit beside the script.
+`k8s/roles/game-stats/builder.py:configmap` writes the ConfigMap, and it embeds the entry
+script and `stats_lib.py` with `role_file`. The scripts never pass through Jinja, so their
+`{…}` exposition strings need no escaping.
 
 Because the ConfigMap is part of the render, a script edit changes the render. The
 `checksum/restart` that the renderer stamps hashes the ConfigMap into the pod that mounts it.
