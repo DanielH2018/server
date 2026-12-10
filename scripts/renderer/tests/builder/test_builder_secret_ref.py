@@ -18,6 +18,9 @@ TRANSFORMS = {
     "truth test": lambda s: "set" if s else "unset",
     "format spec": lambda s: f"{s:>40}",
     "slice": lambda s: s[:4],
+    "str": lambda s: str(s),
+    "percent": lambda s: "%s" % s,
+    "map": lambda s: list(map(str, [s])),
 }
 
 

@@ -320,7 +320,7 @@ def _rendered_server_and_authelia(overrides=None):
     oauth = ResourceServer.from_env({e["name"]: e.get("value") for e in server["env"]})
     config = yaml.safe_load(
         yaml.safe_load(
-            render_role_template("authelia", "config-secret.yaml.j2", overrides)
+            render_role_template("authelia", "config-secret.yaml", overrides)
         )["stringData"]["configuration.yml"]
     )
     return oauth, config

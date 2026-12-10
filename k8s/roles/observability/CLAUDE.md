@@ -246,7 +246,7 @@ every master commit.
 ## Grafana logs in through Authelia (OIDC), and the admin form stays on
 
 Grafana is an OIDC client of the Authelia portal: client `grafana` in
-`config-secret.yaml.j2`, `GF_AUTH_GENERIC_OAUTH_*` in `k8s/roles/observability/builder.py:grafana`. `admins` maps to
+`k8s/roles/authelia/templates/config/configuration.yml.j2`, `GF_AUTH_GENERIC_OAUTH_*` in `k8s/roles/observability/builder.py:grafana`. `admins` maps to
 Grafana Admin, everyone else to Viewer.
 
 Three rules hold this together: `GF_SERVER_ROOT_URL` decides the one route that completes an

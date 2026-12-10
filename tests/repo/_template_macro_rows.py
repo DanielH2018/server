@@ -294,7 +294,6 @@ _WORKLOAD_SHELL_USES_THE_MACROS = Census(
     min_matches=28,
     must_find=frozenset(
         {
-            "k8s/roles/authelia/templates/deployment.yaml.j2",
             "k8s/roles/traefik/templates/deployment.yaml.j2",
             "k8s/roles/pihole/templates/pihole-deployment.yaml.j2",
             "k8s/templates/arr-deployment.yml.j2",

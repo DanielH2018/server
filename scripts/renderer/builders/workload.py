@@ -91,15 +91,18 @@ def hardened_security_context(
         writable_root: Why the container needs a writable root filesystem, as a phrase of
             two or more words. None writes `readOnlyRootFilesystem: true`.
         non_root: Write `runAsNonRoot: true`.
-        run_as_user: The container's `runAsUser`.
+        run_as_user: The container's `runAsUser`. Never 0: a root container writes its
+            block out in full, beside the reason it reaches for root.
         run_as_group: The container's `runAsGroup`.
         add: The capabilities the container gets back after the drop.
 
     Raises:
-        ValueError: `writable_root` is not a phrase.
+        ValueError: `writable_root` is not a phrase, or `run_as_user` is 0.
     """
     if writable_root is not None and not re.search("[a-z]+ [a-z]", writable_root):
         raise ValueError("writable_root takes the reason, as two or more words")
+    if run_as_user == 0:
+        raise ValueError("a root container writes its securityContext out in full")
     return {
         "allowPrivilegeEscalation": False,
         **({"readOnlyRootFilesystem": True} if writable_root is None else {}),

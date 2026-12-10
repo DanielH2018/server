@@ -6,7 +6,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.role_files import repo_file_path
 from renderer.builders import edge, workload
-from renderer.builders.payload import payload, role_file
+from renderer.builders.payload import public_payload, role_file
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import metrics_port
 from renderer.template_filters.service_tier import tier_priority_class
@@ -90,7 +90,8 @@ def script_configmaps(ctx: Context) -> list[Manifest]:
 
 def deployment(ctx: Context, checks_port: int) -> Manifest:
     env = as_object(
-        yaml_fast.safe_load(payload(ctx, "config/env.yaml.j2")), "config/env.yaml.j2"
+        yaml_fast.safe_load(public_payload(ctx, "config/env.yaml.j2")),
+        "config/env.yaml.j2",
     )
     (credentials,) = (s for s in ctx["render_secrets"] if s["name"] == CREDENTIALS)
     container = {

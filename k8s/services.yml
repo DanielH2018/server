@@ -68,7 +68,7 @@ containers_list:
     tier: home-edge
     backup_claims: [authelia-config]
     netpol_from:
-      - traefik  # forwardauth-middleware.yaml.j2
+      - traefik  # the forwardAuth Middleware in authelia's builder.py
     netpol_fences:
       - app: authelia-redis
         port: 6379

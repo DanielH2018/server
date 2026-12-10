@@ -16,7 +16,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.render_guard import k8s_services
+from _k8s_render import render_role_template
 from _manifest_guards import (
     ALL_VARS_VALUES,
     K8S,
@@ -29,28 +29,8 @@ from _manifest_guards import (
 
 
 def _k8s_authelia_config() -> dict:
-    entry = next(c for c in _k8s_entries() if c["name"] == "authelia")
-    defaults = as_object(
-        yaml_fast.safe_load((K8S / "authelia" / "defaults" / "main.yml").read_text()),
-        "authelia defaults/main.yml",
-    )
-    rendered = _render(
-        K8S / "authelia" / "templates" / "config-secret.yaml.j2",
-        container_item=entry,
-        services=k8s_services(),
-        email="stub@example.com",
-        authelia_jwt="stub",
-        authelia_secret="stub",
-        authelia_storage="stub",
-        authelia_user="stub",
-        authelia_password_argon2="stub",
-        authelia_oidc_hmac_secret="stub",
-        authelia_oidc_rsa_key_content="STUBKEY",
-        authelia_client_password_hash="stub",
-        **ALL_VARS_VALUES,
-        **defaults,
-    )
-    doc: dict = as_object(yaml_fast.safe_load(rendered), "config-secret.yaml.j2")
+    rendered = render_role_template("authelia", "config-secret.yaml")
+    doc: dict = as_object(yaml_fast.safe_load(rendered), "config-secret.yaml")
     return as_object(
         yaml_fast.safe_load(doc["stringData"]["configuration.yml"]),
         "configuration.yml",
@@ -80,23 +60,8 @@ def test_k8s_authelia_database_is_on_its_own_volume():
     assert db_path.startswith("/config/")
 
     deployment: dict = as_object(
-        yaml_fast.safe_load(
-            _render(
-                K8S / "authelia" / "templates" / "deployment.yaml.j2",
-                container_item=next(
-                    c for c in _k8s_entries() if c["name"] == "authelia"
-                ),
-                services=_k8s_entries(),
-                **ALL_VARS_VALUES,
-                **as_object(
-                    yaml_fast.safe_load(
-                        (K8S / "authelia" / "defaults" / "main.yml").read_text()
-                    ),
-                    "authelia defaults/main.yml",
-                ),
-            )
-        ),
-        "authelia deployment.yaml.j2",
+        yaml_fast.safe_load(render_role_template("authelia", "deployment.yaml")),
+        "authelia deployment.yaml",
     )
     spec = deployment["spec"]["template"]["spec"]
     mount = next(

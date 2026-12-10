@@ -405,7 +405,11 @@ def rule5_members(
 
 
 def sops_entry_templates(roles: Path = K8S_ROLES) -> list[str]:
-    """The template of every template role's `render_sops_manifests` entries, from the repository root."""
+    """The template of every template role's `render_sops_manifests` entries, from the repository root.
+
+    A role with a builder has no such template. Its entries are held by the first two
+    clauses of `sops-manifest-entries` and by rule 4, which all read the sentinel render.
+    """
     return [
         _ROLE_TEMPLATES.format(role.name, f"{entry}.j2")
         for role in sorted(roles.iterdir())

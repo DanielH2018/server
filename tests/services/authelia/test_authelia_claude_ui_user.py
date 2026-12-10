@@ -183,7 +183,7 @@ def test_each_user_renders_the_digest_resolved_for_that_user():
     secret = yaml_fast.safe_load(
         render_role_template(
             "authelia",
-            "config-secret.yaml.j2",
+            "config-secret.yaml",
             {
                 "authelia_user": operator,
                 "authelia_k8s_manage_claude_user": True,
@@ -194,7 +194,7 @@ def test_each_user_renders_the_digest_resolved_for_that_user():
             },
         )
     )
-    users = users_database([("authelia", "config-secret.yaml.j2", secret)])
+    users = users_database([("authelia", "config-secret.yaml", secret)])
     assert sorted(users) == sorted([operator, claude, agent]), (
         f"expected exactly {operator!r}, {claude!r} and {agent!r} in the users database, "
         f"found {sorted(users)}"
@@ -216,7 +216,7 @@ def test_a_cluster_that_does_not_manage_the_agent_user_renders_no_such_account()
     secret = yaml_fast.safe_load(
         render_role_template(
             "authelia",
-            "config-secret.yaml.j2",
+            "config-secret.yaml",
             {
                 "authelia_k8s_manage_agent_user": False,
                 "authelia_password_argon2": OPERATOR_PLACEHOLDER,
@@ -224,7 +224,7 @@ def test_a_cluster_that_does_not_manage_the_agent_user_renders_no_such_account()
             },
         )
     )
-    users = users_database([("authelia", "config-secret.yaml.j2", secret)])
+    users = users_database([("authelia", "config-secret.yaml", secret)])
     assert agent not in users and len(users) == 2, sorted(users)
 
 
@@ -236,7 +236,7 @@ _TOTP_KEY = "authelia_claude_totp_secret"
 def _placed_totp_keys(manage_claude):
     text = render_role_template(
         "authelia",
-        "config-secret.yaml.j2",
+        "config-secret.yaml",
         {
             **placeholder_vars({_TOTP_KEY}),
             "authelia_k8s_manage_claude_user": manage_claude,
@@ -270,7 +270,7 @@ def test_the_placeholder_render_places_a_managed_users_digest_only(
     }
     text = render_role_template(
         "authelia",
-        "config-secret.yaml.j2",
+        "config-secret.yaml",
         {**placeholder_vars(_DIGEST_KEYS), **flags},
     )
     placed = Sentinels(_DIGEST_KEYS).key_set({"config-secret.yaml": text})
@@ -300,7 +300,7 @@ def test_the_totp_secret_never_stands_alone_in_a_field():
     """
     keys = Sentinels({_TOTP_KEY})
     raw = render_role_template(
-        "authelia", "config-secret.yaml.j2", placeholder_vars({_TOTP_KEY})
+        "authelia", "config-secret.yaml", placeholder_vars({_TOTP_KEY})
     )
     assert keys.key_set({"config-secret.yaml": raw}) == {_TOTP_KEY}, (
         "the TOTP key is not rendered at all, so this test checks nothing"
@@ -313,7 +313,7 @@ def _seed_container(manage_claude):
         yaml_fast.safe_load(
             render_role_template(
                 "authelia",
-                "deployment.yaml.j2",
+                "deployment.yaml",
                 {"authelia_k8s_manage_claude_user": manage_claude},
             )
         ),
@@ -331,7 +331,7 @@ def test_the_seed_init_container_reads_the_key_the_secret_renders():
     """
     (seed,) = _seed_container(True)
     secret: dict = as_object(
-        yaml_fast.safe_load(render_role_template("authelia", "config-secret.yaml.j2")),
+        yaml_fast.safe_load(render_role_template("authelia", "config-secret.yaml")),
         "authelia config-secret.yaml",
     )
     refs = [

@@ -6,9 +6,14 @@ from renderer.builders.role import Context, Manifest
 CONFIG = "code-server-config"
 WORKSPACE = "code-server-workspace"
 
-# Runs before the subPath mounts shadow /config/workspace, .ssh and .config. It deletes
-# nothing, and a marker file makes every later start a no-op.
-SEED_SCRIPT = """\
+
+def seed_script(puid: int, pgid: int) -> str:
+    """The script that seeds the workspace claim, with its files handed to `puid:pgid`.
+
+    It runs before the subPath mounts shadow /config/workspace, .ssh and .config. It deletes
+    nothing, and a marker file makes every later start a no-op.
+    """
+    return f"""\
 set -eu
 if [ -e /keep/.migrated ]; then
   echo "workspace claim already migrated"
@@ -54,7 +59,7 @@ def deployment(ctx: Context) -> Manifest:
         "command": [
             "/bin/sh",
             "-c",
-            SEED_SCRIPT.format(puid=ctx["puid"], pgid=ctx["pgid"]),
+            seed_script(ctx["puid"], ctx["pgid"]),
         ],
         "securityContext": {
             "runAsUser": 0,

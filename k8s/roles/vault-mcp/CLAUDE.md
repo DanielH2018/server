@@ -73,7 +73,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   hides no folder and logs a warning.
 - **The route is `vault-mcp.<domain>`, with no Authelia middleware, and the app enforces
   OAuth.** claude.ai's custom connector cannot pass forward-auth, so it signs in through
-  Authelia's `vault-mcp` OIDC client (`k8s/roles/authelia/templates/config-secret.yaml.j2`)
+  Authelia's `vault-mcp` OIDC client (`k8s/roles/authelia/templates/config/configuration.yml.j2`)
   with 2FA, and sends the RS256 access token Authelia issues.
   `k8s/roles/vault-mcp/files/oauth_resource.py:ResourceServer` checks each token's signature
   against Authelia's JWKS, its `typ`, issuer, audience, its `client_id` (`vault-mcp`) and its

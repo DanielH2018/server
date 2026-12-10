@@ -267,7 +267,7 @@ def ingressroutes(
         {
             "apiVersion": "traefik.io/v1alpha1",
             "kind": "IngressRoute",
-            "metadata": {"name": name + suffix, "namespace": namespace},
+            "metadata": {"name": f"{name}{suffix}", "namespace": namespace},
             "spec": {
                 "entryPoints": ["https"],
                 "routes": [

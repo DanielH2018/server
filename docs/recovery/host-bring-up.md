@@ -189,7 +189,7 @@ reports SKIP. Run it once Flux has applied the host's workloads, and again after
    The rest of HA's one-time setup — HACS, Zigbee pairing, the `light.bedroom_lights` group,
    companion-app sensors — is in `k8s/roles/home-assistant/SETUP.md`.
 3. **Authelia**, on a genuinely fresh install: generate the OIDC HMAC secret, client password
-   hash and RSA key per the setup instructions in `k8s/roles/authelia/templates/config-secret.yaml.j2`
+   hash and RSA key per the setup instructions in `k8s/roles/authelia/templates/config/configuration.yml.j2`
    (header comment explains fresh-install secrets) — the role asserts they exist. Note that
    OIDC configuration is live as of E7 (2026-08-13).
 **Why these can't move into the repo** (checked 2026-07-30, so it doesn't get re-litigated):
