@@ -268,16 +268,12 @@ def test_the_artifacts_pod_mounts_the_report_tree_the_host_creates() -> None:
     module = env.get_template("claude-triage-pins.j2").make_module(role_context(ROLE))
     report_dir, ctl_home = (getattr(module, n) for n in ("report_dir", "ctl_home"))
     agent_home = defaults()["claude_code_agent_user_home"]
-    deployment: dict = as_object(
-        yaml_fast.safe_load(
-            render_role_template(
-                "artifacts",
-                "deployment.yaml.j2",
-                {"hosts": {"daniel-box": {"claude_code_triage_enabled": True}}},
-            )
-        ),
-        "artifacts deployment.yaml",
-    )
+    hosts = {
+        "daniel-box": {"claude_code_triage_enabled": True},
+        "daniel-pi": {"compose_services": []},
+    }
+    text = render_role_template("artifacts", "deployment.yaml", {"hosts": hosts})
+    deployment: dict = as_object(yaml_fast.safe_load(text), "artifacts deployment.yaml")
     paths = {
         v["hostPath"]["path"]
         for v in deployment["spec"]["template"]["spec"]["volumes"]
