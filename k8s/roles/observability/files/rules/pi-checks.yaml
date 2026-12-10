@@ -4,7 +4,7 @@
 # package (hosts/components/pi-heartbeats/) and write a `homelab_check_*` textfile to the
 # `node-pi` scrape job, so these rules read the metric contract of
 # docs/archive/monitoring/m3-textfile-timer.md. Plain YAML, never Jinja:
-# prometheus-rules.yaml.j2 carries this file verbatim.
+# builder.py:prometheus_rules carries this file verbatim.
 #
 # Severity: the SD-health rules are critical (they mail), the recovery rules are warnings
 # (Discord alone). `service` is the host as a literal, because a node is not a workload (M3's

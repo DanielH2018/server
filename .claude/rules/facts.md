@@ -123,8 +123,7 @@ row to show it. Some lint rules therefore read the prose itself.
   name the variable instead (`ghcr.io/project-zot/zot` (`zot_k8s_image`)). It stays a warning because
   a Renovate PR cannot edit prose and must not arrive red (#4012). A `generated_from` block
   is skipped, since it regenerates from the pin. A version that is not an `image:tag` span is
-  out of scope, such as speedtest's upstream `v1.14.7`: its pin is `latest@sha256`, so the
-  tree holds no tag to compare it with.
+  out of scope, such as speedtest's upstream `v1.14.7`.
 - `vanished-identifier` (error) runs only under `lint --changed-since <ref>`, which is what
   the `facts-lint-changed` hook passes. It takes the identifier-shaped tokens on the lines the
   branch removed from non-Markdown files: six or more characters holding `_`, `.`, `/` or `-`,

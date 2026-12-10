@@ -1,5 +1,5 @@
 # The alert plane's own health: whether Prometheus loaded its rules, and whether Alertmanager
-# delivers and is still visible to Prometheus. Plain YAML, never Jinja: prometheus-rules.yaml.j2
+# delivers and is still visible to Prometheus. Plain YAML, never Jinja: builder.py:prometheus_rules
 # carries this file verbatim, so the Go templates in the annotations reach Prometheus intact.
 # The conventions every rule file here follows are in
 # docs/archive/monitoring/m1-alertmanager.md.

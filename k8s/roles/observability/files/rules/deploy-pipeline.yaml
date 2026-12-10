@@ -1,5 +1,5 @@
 # The `promote` workflow's own state: its hold, its lag behind master and whether `prod` moved
-# outside it. Plain YAML, never Jinja: prometheus-rules.yaml.j2 carries this file verbatim. The
+# outside it. Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim. The
 # design is docs/archive/deploy/d2-first-leaf.md, "The deploy-pipeline exporter and
 # its alerts", and docs/deploy/flux-deploy-plane.md says what each alert means for the operator.
 #

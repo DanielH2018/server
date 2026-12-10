@@ -5,7 +5,7 @@ The `promote` workflow's repository variable `DEPLOY_HOLD` holds the Flux-owned 
 
 The first three reads are the ones docs/archive/deploy/d2-first-leaf.md (*What
 `probe.py landing` reads, and what it costs*) prices: one `api.github.com` call, two `ghcr.io`
-requests and one cluster read. daniel-box has no flux CLI, and an anonymous `api.github.com`
+requests and one cluster read. The probe calls no flux CLI, and an anonymous `api.github.com`
 poll would spend the host's shared anonymous quota.
 
 The fourth is a second cluster read, D5.1b's: every Kustomization and OCIRepository in

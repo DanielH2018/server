@@ -27,7 +27,8 @@ component and step 4 of `hosts/bootstrap-host.sh`, and deleted the tasks.
 - **The packages and the dotfiles repo own the dev tooling (H7.61, H7.62).** `/usr/bin/uv` and
   `/usr/bin/vale` are one-line execs of the `homelab-tools` binaries, the `worktree-holders`
   component ships the root-run holder scan, and the dotfiles repo installs the per-user uv, prek and
-  Python. H7.63 deleted the role's last two tools, the `ansible-core` and `ansible-lint` uv
+  Python. `/usr/bin/flux` is the same kind of exec on both cluster hosts, so a fan-out batch
+  runs `shadow_diff.py roundtrip` before its draft PR has CI. H7.63 deleted the role's last two tools, the `ansible-core` and `ansible-lint` uv
   installs; the copies already on the hosts stay until H7.56. `homelab-reconcile` removed
   the copy of `/usr/local/bin/uv` that `initial_setup` wrote from each cluster host.
 - **Vale's copies are in `homelab-tools` and CI** (`tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py`).

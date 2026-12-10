@@ -37,7 +37,7 @@
 # Longhorn components and nothing else — homepage cannot reach it, and widening that object means
 # editing something the Longhorn deploy owns and would revert. `longhorn-frontend`'s nginx proxies
 # `/v1` through to the manager as `app: longhorn-ui`, which that policy DOES admit. The UI pods
-# are fenced by the repo's own `longhorn-ui` policy (k8s/roles/longhorn/templates/networkpolicy-ui.yaml.j2),
+# are fenced by the repo's own `longhorn-ui` policy (k8s/roles/longhorn/builder.py:ui_policy),
 # which admits `app: homepage` beside Traefik; drop that peer and this widget fails with
 # ECONNREFUSED on the frontend ClusterIP.
 #

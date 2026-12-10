@@ -28,7 +28,7 @@ FreshRSS with a small nginx feed-cache Deployment beside it
   The freshrss Kustomization depends on `freshrss-snapshot`, so a revision applies
   only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. A
   failed revision that changes freshrss writes the stateful hold, and `promote` does not reset
-  `prod`, because a `:latest` digest swap may already have migrated the config volume. Nothing
+  `prod`, because an image bump may already have migrated the config volume. Nothing
   reverts the claim on its own: the operator follows the revert runbook in
   `docs/recovery/drills/volume-snapshot-drills.md`. `k8s_autodeploy: true` still lets Renovate automerge the
   digest bump.
@@ -61,7 +61,7 @@ FreshRSS with a small nginx feed-cache Deployment beside it
   reads the env var with `getenv`, and a non-empty value overrides the UI field. The image
   `freshrss_k8s_image` pins starts php-fpm under `with-contenv` with `clear_env = no`, so the
   variable would reach a manual refresh as well as the cron. The env var would still depend
-  on that LSIO setting, and a `:latest` digest bump can drop it without notice. The variable
+  on that LSIO setting, and an image bump can drop it without notice. The variable
   would then reach only the cron refresh again. If a manual refresh fails with
   `Failed to resolve domain` or a private-address refusal while the cron refresh works,
   check `clear_env` in `/etc/php85/php-fpm.d/www.conf` first.

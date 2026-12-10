@@ -59,7 +59,7 @@ http {
 loki.write "homelab" {
   endpoint {
     // The ClientIP-guarded push route, not a ClusterIP — the Pi is outside the cluster and
-    // has no route to 10.43.0.0/16. loki-homelab's ingressroute-push.yaml.j2 admits this
+    // has no route to 10.43.0.0/16. loki-homelab's builder.py:push_route admits this
     // host's IP for /loki/api/v1/push and nothing else, so every other path 404s by design.
     // The cert is the same *.local wildcard Traefik serves everywhere here, so it verifies
     // against the system trust store and needs no tls_config.

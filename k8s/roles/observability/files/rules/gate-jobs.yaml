@@ -1,5 +1,5 @@
 # The Jobs a landing waits on: flux_soak.py's `soak-<rev>`, each tag's `snapshot-<tag>-<rev>`
-# and each tag's `<tag>-verify-<rev>`. Plain YAML, never Jinja: prometheus-rules.yaml.j2
+# and each tag's `<tag>-verify-<rev>`. Plain YAML, never Jinja: builder.py:prometheus_rules
 # carries this file verbatim.
 #
 # A Job still running has no completion time, so it records nothing here.

@@ -12,7 +12,7 @@
 # `404 page not found`, which does not distinguish it from a broken query.
 #
 # WHY A POD CANNOT BE THE WITNESS. The route's guard is a ClientIP set of node-owned addresses
-# (k8s/roles/loki-homelab/templates/ingressroute.yaml.j2), so monitor-bridge's request would
+# (k8s/roles/loki-homelab/builder.py:read_route), so monitor-bridge's request would
 # arrive with a pod IP and fail for a reason unrelated to the operator's path. The grant is
 # HOST-sourced, and only a host process can witness it.
 #

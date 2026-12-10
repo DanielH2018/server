@@ -4,7 +4,7 @@
 # notifier and agent. Each producer writes a
 # `homelab_check_*` textfile to the `node` scrape job, so these rules read the metric contract of
 # docs/archive/monitoring/m3-textfile-timer.md. Plain YAML, never Jinja:
-# prometheus-rules.yaml.j2 carries this file verbatim.
+# builder.py:prometheus_rules carries this file verbatim.
 #
 # Severity: `critical` for both UPS secondaries and the full drill, which email as well as
 # notify Discord, and `warning` for the rest. `service` is the host as a literal, because a node is not a workload (M3's open
