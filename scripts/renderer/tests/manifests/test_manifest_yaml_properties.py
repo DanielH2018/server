@@ -15,6 +15,7 @@ from hypothesis import strategies as st
 from lib import yaml_fast
 from lib.json_types import as_object_list
 from renderer.renderer_lib.manifest_yaml import dump, dump_all, dump_manifests
+from renderer.template_filters.role_label import ROLE_LABEL, homelab_role_label
 
 _CORE_SCHEMA_NON_STRING = [
     re.compile(r"null|Null|NULL|~|"),
@@ -82,6 +83,15 @@ def test_a_builder_document_keeps_its_strings_and_its_payloads(value):
 
     assert list(yaml_fast.safe_load_all(text)) == [{"value": value}]
     assert _plain_scalars_that_are_not_strings(text) == []
+
+
+@given(st.one_of(_strings, _payloads))
+def test_a_builder_writes_a_string_as_the_label_filter_writes_a_templates(value):
+    """A role's move to a builder changes no byte: both paths quote a string alike."""
+    labelled = {"kind": "ConfigMap", "metadata": {"labels": {ROLE_LABEL: "widget"}}}
+    text = dump_manifests([{**labelled, "data": {"value": value}}])
+
+    assert homelab_role_label(text, "widget") == text
 
 
 def test_a_payload_is_written_as_a_block_and_a_long_value_on_one_line():

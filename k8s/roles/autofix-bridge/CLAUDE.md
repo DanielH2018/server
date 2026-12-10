@@ -33,16 +33,16 @@ the container's name, because it names the *check* and the rules select it. A gr
   exporter, at `lib/check_exporter.py` (`defaults/main.yml`'s `autofix_bridge_modules` names
   all six).
   **Never fork a second copy of either shared module here**; edit it where it lives.
-  `templates/script-configmap.yaml.j2` embeds every module into the rendered ConfigMap
+  `builder.py:script_configmap` embeds every module into the rendered ConfigMap
   `autofix-bridge-script`, so an edit to any of the six changes this role's render, and an
   edit to `check_exporter.py` rolls the crowdsec and monitor-bridge pods too. The renderer's restart annotation (`RESTART_ANNOTATION` in
   `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_autofix_bridge_script.py` holds both the
   embed and the checksum.
-- Manifests: `templates/deployment.yaml.j2`, which carries every setting as an `env` value,
+- Manifests: `builder.py:deployment`, which carries every setting as an `env` value,
   the `autofix-bridge-env` Secret from
   `k8s/roles/autofix-bridge/defaults/main.yml:render_secrets`, which carries only the
   credentials, and
-  `templates/script-configmap.yaml.j2`. A setting never goes in the Secret: Flux's typed patch
+  `builder.py:script_configmap`. A setting never goes in the Secret: Flux's typed patch
   reads a Secret's quoted `"300"` back as a number and refuses it.
 - The two fake-remux crons live in `hosts/components/fake-remux/files/`;
   `docs/monitoring/alerting/autofix-bridge-actuators.md` carries the command that runs either by hand safely.
@@ -98,7 +98,7 @@ here must satisfy this summary.
   self-clearing title hold is not a candidate
   (`k8s/roles/autofix-bridge/tests/test_autofix.py::test_title_hold_import_blocked_is_not_a_candidate`).
 - **Mode (per actuator, explicit + reversible):** sidecar `DRY_RUN` (live, in
-  `k8s/roles/autofix-bridge/templates/deployment.yaml.j2`) and fake-remux
+  `k8s/roles/autofix-bridge/builder.py`) and fake-remux
   `FAKE_REMUX_REPLACE_MODE` (off/shadow/live, run `live` by host_vars:
   `hosts/daniel-box/vars.yml:autofix_fake_remux_replace_mode`). Returning either
   plane to report-only is one env flip, merged (the sidecar's reaches the pod through
@@ -187,6 +187,6 @@ here must satisfy this summary.
 `homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and
 `homelab_check_deadline_seconds`, labelled `check="arr-autoblock"`, on
 `CHECK_EXPORTER_PORT` through the shared `scripts/lib/check_exporter.py`. The `autofix-bridge` item on this
-role's `containers_list` entry renders the scrape job, the Service in
-`templates/service.yaml.j2` and the container port. A cycle that raises records 0. The `pods` rule group (`ArrAutoBlockFailing`,
+role's `containers_list` entry renders the scrape job, the Service
+`builder.py` writes and the container port. A cycle that raises records 0. The `pods` rule group (`ArrAutoBlockFailing`,
 `AutofixBridgeDown`, `AutofixBridgeStale`) reads it and pages.

@@ -34,7 +34,7 @@ repo's first Traefik→host route. Two facts follow:
 
 ## The games identity
 
-`templates/games-rbac.yaml.j2` renders `homelab-games` (`deploy_ui_games_sa_name`) in the
+`builder.py:games_rbac` renders `homelab-games` (`deploy_ui_games_sa_name`) in the
 workload namespace: a ServiceAccount, its token Secret, and a Role that grants `get`, `patch`
 and `update` on `deployments/scale` for the Deployments `game_servers` lists, and nothing else.
 The Games panel starts and stops the game servers with it, under ADR-0033.
@@ -54,6 +54,6 @@ The daemon the route fronts ships in daniel-box's host package (`hosts/component
 
 Authelia policy: `auth_tier: two_factor` on the containers_list entry, which the authelia role
 renders into its access_control rules. The per-service rule covers the LAN name, and the
-`*.<domain>` two_factor wildcard covers the public one. The IngressRoute renders from
-`k8s/templates/ingressroute-default.yaml.j2`. ENFORCED for every SSO entry by
+`*.<domain>` two_factor wildcard covers the public one. The IngressRoute is the entry's default route
+(`scripts/renderer/builders/edge.py:default_ingressroutes`). ENFORCED for every SSO entry by
 `tests/services/authelia/test_authelia_access_tiers.py`.

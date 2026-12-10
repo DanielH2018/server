@@ -31,7 +31,7 @@ def _rendered(template: str) -> dict:
 
 
 def _configmap() -> dict:
-    return _rendered("configmap.yaml.j2")
+    return _rendered("configmap.yaml")
 
 
 def contract_breaches(deployment: dict) -> list[str]:
@@ -75,11 +75,11 @@ def contract_breaches(deployment: dict) -> list[str]:
 
 def test_the_deployment_keeps_the_pod_read_only_is_clean() -> None:
     # fact: k8s/roles/artifacts/CLAUDE.md#The server's code lives in dotfiles, and this role pins its image
-    assert contract_breaches(_rendered("deployment.yaml.j2")) == []
+    assert contract_breaches(_rendered("deployment.yaml")) == []
 
 
 def test_a_deployment_that_enables_trash_is_flagged() -> None:
-    deployment = copy.deepcopy(_rendered("deployment.yaml.j2"))
+    deployment = copy.deepcopy(_rendered("deployment.yaml"))
     container = deployment["spec"]["template"]["spec"]["containers"][0]
     container["env"].append({"name": "ARTIFACTS_TRASH", "value": "1"})
     container["volumeMounts"][1]["readOnly"] = False

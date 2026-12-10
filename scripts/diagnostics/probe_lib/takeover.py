@@ -387,7 +387,7 @@ def census(
         except ReadForbidden:
             # DECIDED: route an unreadable object to the operator rather than widen the
             # read-only ServiceAccount. Its ClusterRole leaves `rbac.*` out on purpose
-            # (k8s/roles/cluster-base/templates/readonly-rbac.yaml.j2, *Deliberately absent*), and
+            # (k8s/roles/cluster-base/builder.py, *Left out on purpose*), and
             # `view` omits Roles too, so every RBAC object a tag renders lands here.
             lines.append(
                 f"  {name}: not readable by the read-only ServiceAccount, so not checked"

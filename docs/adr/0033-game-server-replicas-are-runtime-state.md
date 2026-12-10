@@ -4,7 +4,7 @@ title: A game server's replica count is runtime state, set from deploy.local
 status: Accepted
 date: 2026-11-14
 governs:
-  - "k8s/roles/deploy-ui/templates/games-rbac.yaml.j2#DECIDED: deployments/scale only"
+  - "k8s/roles/deploy-ui/builder.py#DECIDED: deployments/scale only"
 ---
 
 # ADR-0033: A game server's replica count is runtime state, set from deploy.local
@@ -80,5 +80,5 @@ manager. Flux's takeover leaves that manager alone, so the count survives the cu
 
 ## Governs
 
-- `k8s/roles/deploy-ui/templates/games-rbac.yaml.j2`, the
+- `k8s/roles/deploy-ui/builder.py`, the
   `DECIDED: deployments/scale only` marker on the Role.

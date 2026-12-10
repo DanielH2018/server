@@ -24,14 +24,14 @@ k3s_readonly_crd_api_groups:
 
 cluster_base_skip_probe_name: cluster-base-skip-probe
 
-# The pre-merge dry-run identity (`templates/dryrun-rbac.yaml.j2`). `scripts/validate/cluster_dry_run.py`
+# The pre-merge dry-run identity (`builder.py:dryrun_rbac`). `scripts/validate/cluster_dry_run.py`
 # applies a stub render as it, and the admission policy beside its RBAC refuses every request it
 # makes that is not a dry run.
 cluster_base_dryrun_sa_name: homelab-dryrun
 cluster_base_dryrun_sa_namespace: kube-system
 # The resources the dry run applies, by API group. `create` and `patch` only, and no
 # subresource, Secret, RBAC or admission object: cluster_dry_run.py skips those kinds, and the
-# template grants `create` alone on a ValidatingAdmissionPolicy, which the dry run creates.
+# builder grants `create` alone on a ValidatingAdmissionPolicy, which the dry run creates.
 # tests/k8s/rbac/test_dryrun_identity.py holds this list to every other kind the render emits.
 cluster_base_dryrun_resources:
   "": [configmaps, limitranges, namespaces, persistentvolumeclaims, persistentvolumes, serviceaccounts, services]

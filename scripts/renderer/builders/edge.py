@@ -1,8 +1,8 @@
 """The Services, IngressRoutes and caller fences of a role.
 
 `k8s/templates/service-default.yaml.j2`, `ingressroute-default.yaml.j2`, `service.yml.j2`,
-`ingressroute.yml.j2` and `networkpolicy.yml.j2` hold the same shapes for the roles that
-still render templates.
+`host-service.yml.j2`, `ingressroute.yml.j2` and `networkpolicy.yml.j2` hold the same shapes
+for the roles that still render templates.
 `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds each function
 to its template, and each default for every role that takes it.
 """
@@ -58,13 +58,13 @@ def default_service(ctx: Context) -> Manifest:
     sidecar's ports.
 
     Raises:
-        ValueError: The entry is `host_backed`. Such a Service has no selector, and no
-            builder shape writes it.
+        ValueError: The entry is `host_backed`. Such a Service has no selector, and
+            `host_service` writes it.
     """
     entry = ctx["container_item"]
     if entry.get("host_backed"):
         raise ValueError(
-            f"{entry['name']} is host_backed, and no builder shape writes its Service"
+            f"{entry['name']} is host_backed, and `host_service` writes its Service"
         )
     return service(
         ctx,
@@ -73,6 +73,43 @@ def default_service(ctx: Context) -> Manifest:
         entry.get("service_port_name"),
         entry.get("service_extra_ports") or (),
     )
+
+
+def host_service(ctx: Context) -> list[Manifest]:
+    """The Service of a `host_backed` entry, then the EndpointSlice that names the host.
+
+    The backend is a process on daniel-box, not a pod, so the Service has no selector. The
+    host's ufw must admit the port from the cluster, or Traefik answers 504 with the unit
+    active.
+    """
+    entry = ctx["container_item"]
+    name, port, namespace = entry["name"], entry["port"], ctx["k8s_namespace"]
+    return [
+        {
+            "apiVersion": "v1",
+            "kind": "Service",
+            "metadata": {"name": name, "namespace": namespace},
+            "spec": {"ports": [{"name": "http", "port": port, "targetPort": port}]},
+        },
+        {
+            "apiVersion": "discovery.k8s.io/v1",
+            "kind": "EndpointSlice",
+            "metadata": {
+                "name": f"{name}-host",
+                "namespace": namespace,
+                "labels": {"kubernetes.io/service-name": name},
+            },
+            "addressType": "IPv4",
+            "ports": [{"name": "http", "port": port, "protocol": "TCP"}],
+            "endpoints": [
+                {
+                    # Not `server_ip`: a host variable differs by render target.
+                    "addresses": [ctx["k8s_node_client_ip"]],
+                    "conditions": {"ready": True},
+                }
+            ],
+        },
+    ]
 
 
 def networkpolicy(

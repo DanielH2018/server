@@ -73,13 +73,22 @@ class _ManifestDumper(_Dumper):
     pass
 
 
-def _represent_str(dumper: yaml.SafeDumper, data: str) -> yaml.ScalarNode:
-    return dumper.represent_scalar(
-        "tag:yaml.org,2002:str", data, style="|" if "\n" in data else None
-    )
+def represent_str(dumper: yaml.SafeDumper, data: str) -> yaml.ScalarNode:
+    """A string as a manifest writes it: a `|` block, a double-quoted scalar or a plain one.
+
+    A multi-line string is a block. A string go-yaml would not read as one, such as `8080`
+    or `false`, is double-quoted, the form the role templates write it in.
+    """
+    if "\n" in data:
+        style = "|"
+    elif GO_YAML_NON_STRING.fullmatch(data):
+        style = '"'
+    else:
+        style = None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", data, style=style)
 
 
-_ManifestDumper.add_representer(str, _represent_str)
+_ManifestDumper.add_representer(str, represent_str)
 
 
 def dump_manifests(documents: Iterable[object]) -> str:

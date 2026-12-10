@@ -96,13 +96,8 @@ _CONTAINER_SECURITY_CONTEXT_USES_THE_MACRO = Census(
     ),
     # A file holding a literal root block is a member, so the row proves it still finds one.
     count=lambda s: int(bool(_LITERAL_KEY.search(s.text) and _ROOT.search(s.text))),
-    min_matches=2,
-    must_find=frozenset(
-        {
-            "k8s/roles/code-server/templates/deployment.yaml.j2",
-            "k8s/roles/loki-homelab/templates/alloy-daemonset.yaml.j2",
-        }
-    ),
+    min_matches=1,
+    must_find=frozenset({"k8s/roles/loki-homelab/templates/alloy-daemonset.yaml.j2"}),
 )
 
 # ── A root securityContext is written out, never built by the macro ─────────────────────
@@ -155,7 +150,7 @@ _ROOT_SECURITY_CONTEXT_IS_WRITTEN_OUT = Census(
     min_matches=50,
     must_find=frozenset(
         {
-            "k8s/roles/code-server/templates/deployment.yaml.j2",
+            "k8s/roles/traefik/templates/deployment.yaml.j2",
             "k8s/templates/crowdsec-agent.yml.j2",
         }
     ),

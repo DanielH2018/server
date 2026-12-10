@@ -370,8 +370,8 @@ def test_a_pr_changing_the_lander_needs_the_operator(path, tmp_path) -> None:
     ]
 
 
-# The RBAC template, and a role the tree does not hold whose name shares cluster-base's prefix.
-CLUSTER_BASE_FILE = "k8s/roles/cluster-base/templates/readonly-rbac.yaml.j2"
+# The role's builder, and a role the tree does not hold whose name shares cluster-base's prefix.
+CLUSTER_BASE_FILE = "k8s/roles/cluster-base/builder.py"
 CLUSTER_BASE_SIBLING = "k8s/roles/cluster-baseline/templates/deployment.yaml.j2"
 
 

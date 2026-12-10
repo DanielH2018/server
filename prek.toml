@@ -331,12 +331,12 @@ files = '''(?x)^(
   | hosts/components/worktree-sweep/units/homelab-worktree-sweep\.timer
   | hosts/daniel-box/vars\.yml
   | k8s/roles/autofix-bridge/CLAUDE\.md
-  | k8s/roles/autofix-bridge/templates/deployment\.yaml\.j2
+  | k8s/roles/autofix-bridge/builder\.py
   | k8s/roles/bento-pdf/CLAUDE\.md
   | k8s/roles/bento-pdf/defaults/main\.yml
   | k8s/roles/cloudflare-ddns/CLAUDE\.md
   | k8s/roles/cluster-base/CLAUDE\.md
-  | k8s/roles/cluster-base/templates/priorityclass\.yaml\.j2
+  | k8s/roles/cluster-base/builder\.py
   | k8s/roles/configarr/CLAUDE\.md
   | k8s/roles/configarr/files/baseline/anime-cf-scores\.json
   | k8s/roles/configarr/files/baseline/anime-profile\.json

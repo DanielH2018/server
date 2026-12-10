@@ -279,10 +279,11 @@ rules, the bundle and the round trip.
   `scripts/lib/k8s_roles.py:manifest_template`, the docs generators and the traefik edge all
   read the entry. `manifests_exclude_files` still drops one.
 - **The shared shapes.** `scripts/renderer/builders/workload.py` holds the workload shell,
-  the hardened container security context, container resources, the node preference and
-  the linuxserver.io env.
+  the hardened container security context, container resources, the node preference, the
+  required node pin and the linuxserver.io env.
   `scripts/renderer/builders/edge.py` holds a Service, the default Service and IngressRoutes
-  of an entry, the monitoring route and the caller fence. Each shape also lives under
+  of an entry, the Service and EndpointSlice of a `host_backed` entry, the monitoring route
+  and the caller fence. Each shape also lives under
   `k8s/templates/` until its last template reader moves.
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two
   equal, key order included. The library holds the shapes a moved role uses, so a role's
@@ -303,7 +304,10 @@ rules, the bundle and the round trip.
   document from `scripts/renderer/template_filters/role_label.py:label_documents`, the
   function the labelling wrapper's filter calls.
   `scripts/renderer/renderer_lib/manifest_yaml.py:dump_manifests` writes the text: a
-  multi-line string is a `|` block, and no scalar folds. A builder's manifests carry no `#`
+  multi-line string is a `|` block, and no scalar folds. A string such as `8080` or `false`
+  is double-quoted, the form the labelling filter writes
+  (`scripts/renderer/renderer_lib/manifest_yaml.py:represent_str`), so a quoted value in a
+  template and the same string in a builder render the same bytes. A builder's manifests carry no `#`
   comment, so a reason goes in the builder source beside the field.
 - **The readers that find a role by its templates.** `scripts/validate/render_lib/k8s.py`,
   `scripts/diagnostics/probe_lib/health_render.py` and `scripts/infra_map/inventory.py` find
@@ -315,9 +319,12 @@ rules, the bundle and the round trip.
   `scripts/docs/catalog_lib/`. Check each when a role moves: a builder role must embed no
   other role's file, a routed one needs a `hostname` on its entry, and
   `scripts/docs/gen_role_glance.py` must write the same block after the move.
+  autofix-bridge names monitor-bridge's module in its `defaults/main.yml`, which
+  `k8s_lookup_map` never read, so its move took nothing from that map.
 
 A role moves only when its render matches its template render after YAML normalisation, in
-stub and placeholder mode. karma's and bento-pdf's matched byte for byte.
+stub and placeholder mode. The renders of karma, bento-pdf, artifacts, autofix-bridge,
+cluster-base, code-server and deploy-ui matched byte for byte.
 
 ### Where render metadata lives
 

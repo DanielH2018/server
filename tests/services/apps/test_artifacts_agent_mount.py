@@ -16,7 +16,7 @@ MOUNT = "/srv/artifacts/daniel-box-claude"
 
 
 def _pod(overrides: dict) -> dict:
-    text = render_role_template("artifacts", "deployment.yaml.j2", overrides)
+    text = render_role_template("artifacts", "deployment.yaml", overrides)
     deployment: dict = as_object(yaml_fast.safe_load(text), "deployment.yaml")
     spec = deployment["spec"]["template"]["spec"]
     return {"volumes": spec["volumes"], "mounts": spec["containers"][0]["volumeMounts"]}
@@ -58,14 +58,19 @@ def _triage(pod: dict) -> tuple[list[dict], list[dict]]:
     return volumes, mounts
 
 
+def _hosts(triage: bool) -> dict:
+    return {
+        "hosts": {
+            "daniel-box": {"claude_code_triage_enabled": triage},
+            "daniel-pi": {"compose_services": []},
+        }
+    }
+
+
 def test_the_triage_report_tree_is_mounted_read_only_while_triage_is_enabled() -> None:
-    volumes, mounts = _triage(
-        _pod({"hosts": {"daniel-box": {"claude_code_triage_enabled": True}}})
-    )
+    volumes, mounts = _triage(_pod(_hosts(triage=True)))
     assert len(volumes) == 1 and len(mounts) == 1
     assert volumes[0]["hostPath"]["type"] == "Directory"
     assert mounts[0]["readOnly"] is True
     assert mounts[0]["name"] == volumes[0]["name"]
-    assert _triage(
-        _pod({"hosts": {"daniel-box": {"claude_code_triage_enabled": False}}})
-    ) == ([], [])
+    assert _triage(_pod(_hosts(triage=False))) == ([], [])

@@ -24,7 +24,7 @@ from lib.json_types import as_object
 
 from _k8s_render import rendered_k8s_text
 
-TEMPLATE = "k8s/cluster-base/priorityclass.yaml.j2"
+TEMPLATE = "k8s/cluster-base/priorityclass.yaml"
 
 # Fields the API server omits from a PriorityClass when they hold their zero value. Each is
 # safe to state and expensive to state. Extend this as others are found — the point is the
@@ -36,7 +36,7 @@ def _documents() -> list[dict]:
     docs = [
         as_object(d, TEMPLATE)
         for d in yaml_fast.safe_load_all(
-            rendered_k8s_text("cluster-base", "priorityclass.yaml.j2")
+            rendered_k8s_text("cluster-base", "priorityclass.yaml")
         )
         if d
     ]
