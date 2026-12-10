@@ -30,8 +30,9 @@ Every other position is refused: an operand, a slice, a method, a
 comparison, a test, an error's message, and an argument to anything else. So is each way
 out of a function that the check cannot follow to its reader: a `yield`, a method's
 `return`, an attribute, a class body's name, and a function passed or bound as a value. `format()`,
-`.format()` and `.format_map()` are refused whatever they take, because they interpolate
-where the check cannot read.
+`.format()` and `.format_map()` are refused when the text or a value they take is a secret,
+a holder or a parameter, because they interpolate where the check cannot read. A call
+whose text and values carry nothing, as in `SCRIPT.format(uid=ctx["puid"])`, is allowed.
 
 A library shape is a name imported from `renderer.builders`. The check does not follow text
 into one: a library module is checked on its own, where the secret is a parameter. So the
@@ -366,7 +367,7 @@ class _Module:
 
     def refusals(self) -> Iterator[str]:
         for node in ast.walk(self.tree):
-            if isinstance(node, ast.Call) and _callee(node.func) in _FORMATTERS:
+            if isinstance(node, ast.Call) and self._formats_a_carrier(node):
                 yield (
                     f"line {node.lineno}: {ast.unparse(node.func)}() interpolates "
                     "where the check cannot read; write an f-string"
@@ -387,6 +388,14 @@ class _Module:
             kind = self.kind(node)
             if kind is not None and _tracked(kind) and not self._allowed(node, kind):
                 yield f"line {node.lineno}: {_position(self.parent[node])}"
+
+    def _formats_a_carrier(self, call: ast.Call) -> bool:
+        """Whether `call` is a formatter whose text or one of whose values carries anything."""
+        function = call.func
+        if _callee(function) not in _FORMATTERS:
+            return False
+        text = [function.value] if isinstance(function, ast.Attribute) else []
+        return any(self.kind(v) is not None for v in [*text, *_arguments(call)])
 
     def _allowed(self, node: ast.expr, kind: _Kind) -> bool:
         parent = self.parent[node]

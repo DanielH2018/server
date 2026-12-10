@@ -28,6 +28,10 @@ REFUSED = {
         'value = "redis://:{}@redis".format(password)',
         ".format() interpolates",
     ),
+    "a format of a value read by a key that is no literal": (
+        'key = "redis_" + "password"\n    value = "{}".format(ctx[key])',
+        ".format() interpolates",
+    ),
     "percent": ('value = "%s" % password', "an operand of Mod"),
     "a method on the text": (
         'value = f"requirepass {password}".upper()',
@@ -169,6 +173,9 @@ ACCEPTED = {
     "a parameter that shadows the name": (
         "def quantity(password):\n        return str(password)\n"
         '    value = quantity("64Mi")'
+    ),
+    "a format of values that carry nothing": (
+        'value = "count: {count}".format(count=ctx["port"])'
     ),
     "a helper handed no secret": (
         'def text(name):\n        return f"config/{name}".upper()\n'

@@ -331,7 +331,8 @@ rules, the bundle and the round trip.
   for that half, before the builder runs. It is an allow-list: a secret, or text or a
   container that holds one, may be a dict value, an element, an f-string field, a
   `return` or an argument to a library shape or to a function of the same module. Any
-  other position is refused, and so is every `format()` and `.format()` call. The check
+  other position is refused, and so is a `format()` or `.format()` call that takes a
+  secret, a holder or a parameter. The check
   follows a secret through names, containers and the module's own functions. In a role's
   builder only `manifests` is called from outside, so a helper's parameter carries what
   its call sites hand it: a helper that is handed no secret may transform its text. In a

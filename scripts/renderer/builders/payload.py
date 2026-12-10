@@ -9,7 +9,6 @@ whose braces Jinja would eat, is read with `role_file`, a binary one with
 
 import base64
 from pathlib import Path
-from typing import Any
 
 from lib.role_files import repo_file_path, role_file_path
 from renderer.builders.role import Context, Manifest
@@ -28,7 +27,7 @@ def payload(ctx: Context, template: str) -> str:
         template: The template's path under the role's `templates/`, such as
             `config/karma.yaml.j2`.
     """
-    return _render(ctx, template, unwrap(ctx))
+    return _render(unwrap(ctx), template)
 
 
 def public_payload(ctx: Context, template: str) -> str:
@@ -46,12 +45,13 @@ def public_payload(ctx: Context, template: str) -> str:
         jinja2.UndefinedError: The template names a secret key.
     """
     public = {k: v for k, v in ctx.items() if not isinstance(v, SecretRef)}
-    return _render(ctx, template, public)
+    return _render(public, template)
 
 
-def _render(ctx: Context, template: str, variables: dict[str, Any]) -> str:
-    env = renderer_env(Path(ctx["role_path"]) / "templates", variables)
-    return render_file(env, template, variables)
+def _render(variables: Context, template: str) -> str:
+    values = dict(variables)
+    env = renderer_env(Path(values["role_path"]) / "templates", values)
+    return render_file(env, template, values)
 
 
 def role_file(ctx: Context, path: str, *, role: str | None = None) -> str:
