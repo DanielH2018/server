@@ -94,6 +94,7 @@ wrong is worth more than the record of one that did not.
 | [0047](0047-the-vault-connector-may-add-notes-but-not-change-them.md) | The vault connector may add notes and append to them, but not change or delete them | Accepted, superseded in part by ADR-0049 | 2026-12-04 |
 | [0048](0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md) | zot replaces the three registry:3 processes and registry-gc, and a tagger holds the keep set | Accepted | 2026-12-04 |
 | [0049](0049-the-vault-connector-may-replace-a-section-and-move-a-note.md) | The vault connector may replace a section and move a note, but not delete or overwrite a whole note | Accepted | 2026-12-07 |
+| [0050](0050-the-vault-connector-route-admits-only-anthropics-egress.md) | The vault connector's public route admits only Anthropic's egress | Accepted | 2026-12-10 |
 
 ## The long-form behind a record
 
