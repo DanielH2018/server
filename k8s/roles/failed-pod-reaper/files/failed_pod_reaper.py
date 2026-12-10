@@ -1,32 +1,34 @@
 #!/usr/bin/env python3
-"""Delete the Failed pods the kubelet left behind a reboot, once their ReplicaSet replaced them.
+"""Delete the pods the kubelet left behind a reboot, once their ReplicaSet replaced them.
 
-The kubelet fails a ReplicaSet's pod in two ways around a reboot, and neither deletes it.
+The kubelet stops or fails a ReplicaSet's pod in three ways around a reboot, and none deletes it.
 
 Kubelet's graceful node shutdown (`hosts/components/k3s-server`) stops every pod before the
-node powers off and marks each one `Failed` with reason `Terminated` ("Pod was terminated in
-response to imminent node shutdown"). A pod the kubelet admits while the node is shutting down
-ends `Failed` with reason `NodeShutdown` ("Pod was rejected as the node is shutting down").
-After the boot the ReplicaSet creates a replacement, and the old pod stays beside it. The
-weekly reboot leaves one per running ReplicaSet pod in every namespace.
+node powers off and gives each one a `DisruptionTarget` condition with reason
+`TerminationByKubelet` ("Pod was terminated in response to imminent node shutdown"). A pod whose
+containers exit 0 on the stop signal ends `Succeeded` with no reason, and one whose containers
+exit non-zero ends `Failed` with reason `Terminated`. A pod the kubelet admits while the node is
+shutting down ends `Failed` with reason `NodeShutdown` ("Pod was rejected as the node is
+shutting down"). After the boot the ReplicaSet creates a replacement, and the old pod stays
+beside it. The weekly reboot leaves one per running ReplicaSet pod in every namespace.
 
 After a node reboot the kubelet re-admits the pods already bound to it, and it can do that
 before dri-device-plugin has re-registered `devic.es/dri`. A GPU pod admitted in that window
 ends `Failed` with reason `UnexpectedAdmissionError` ("Allocate failed due to no healthy devices
 present") or `OutOf<resource>`. Its ReplicaSet creates a replacement, which schedules
 once the plugin is back, but nothing deletes the rejected pod: the kube-controller-manager's
-`terminated-pod-gc-threshold` is 12500 pods, so the tombstone stays Failed and dashboards list
+`terminated-pod-gc-threshold` is 12500 pods, so the tombstone stays and dashboards list
 it as Down.
 
 The `failed-pod-reaper` CronJob runs this in the workload namespace, and the
 `failed-pod-reaper-addons` CronJob runs it in kube-system against the other namespaces. A pod is a
-tombstone, and is deleted in every namespace this reaps, only when all three hold:
+tombstone, and is deleted in every namespace this reaps, only when both hold:
 
-- its phase is `Failed`;
-- its reason is `Terminated` or `NodeShutdown`, so the node shutdown stopped or refused it and
-  any logs it wrote are in Loki, or
-  `UnexpectedAdmissionError` or a reason starting with `OutOf`, so the kubelet refused it
-  before any container started and it has no logs to lose;
+- it is `Succeeded` with the node shutdown's `TerminationByKubelet` condition, or `Failed`
+  with reason `Terminated` or `NodeShutdown`, so the node shutdown stopped or refused it and
+  any logs it wrote are in Loki, or `Failed` with reason `UnexpectedAdmissionError` or a reason
+  starting with `OutOf`, so the kubelet refused it before any container started and it has no
+  logs to lose;
 - a `ReplicaSet` owns it, so its controller has already replaced it. A DaemonSet or a
   StatefulSet controller deletes its own failed pods. A Job's failed pod is the
   Job's record and ages out with the Job's `ttlSecondsAfterFinished`; an `Evicted` pod is
@@ -82,6 +84,8 @@ CALL_TIMEOUT = 10
 ADMISSION_REASON = "UnexpectedAdmissionError"
 OUT_OF_PREFIX = "OutOf"
 SHUTDOWN_REASONS = ("Terminated", "NodeShutdown")
+SHUTDOWN_CONDITION = "TerminationByKubelet"
+EVICTED = "Evicted"
 
 
 def is_failed_job_pod(pod: Mapping) -> bool:
@@ -107,13 +111,19 @@ def is_tombstone(pod: Mapping) -> bool:
     status = pod.get("status") or {}
     reason = status.get("reason") or ""
     owners = (pod.get("metadata") or {}).get("ownerReferences") or []
-    return (
-        status.get("phase") == "Failed"
-        and (
-            reason in (*SHUTDOWN_REASONS, ADMISSION_REASON)
-            or reason.startswith(OUT_OF_PREFIX)
+    if reason == EVICTED or not any(
+        owner.get("kind") == "ReplicaSet" for owner in owners
+    ):
+        return False
+    if status.get("phase") == "Succeeded":
+        return any(
+            condition.get("type") == "DisruptionTarget"
+            and condition.get("reason") == SHUTDOWN_CONDITION
+            for condition in status.get("conditions") or []
         )
-        and any(owner.get("kind") == "ReplicaSet" for owner in owners)
+    return status.get("phase") == "Failed" and (
+        reason in (*SHUTDOWN_REASONS, ADMISSION_REASON)
+        or reason.startswith(OUT_OF_PREFIX)
     )
 
 
@@ -170,14 +180,16 @@ def _checked(
         raise Failed(f"{what} failed: {err}") from err
 
 
-def failed_pods(kube: Kube, namespace: str) -> list[dict]:
-    """The namespace's pods in phase `Failed`."""
-    query = urllib.parse.urlencode({"fieldSelector": "status.phase=Failed"})
+def finished_pods(kube: Kube, namespace: str) -> list[dict]:
+    """The namespace's pods in phase `Failed` or `Succeeded`."""
+    query = urllib.parse.urlencode(
+        {"fieldSelector": "status.phase!=Running,status.phase!=Pending"}
+    )
     path = f"/api/v1/namespaces/{namespace}/pods?{query}"
-    status, body = _checked(kube, "listing Failed pods", "GET", path)
+    status, body = _checked(kube, "listing finished pods", "GET", path)
     if status != 200:
         raise Failed(
-            f"listing Failed pods answered HTTP {status}: {body.get('message', '')}"
+            f"listing finished pods answered HTTP {status}: {body.get('message', '')}"
         )
     return list(body.get("items") or [])
 
@@ -234,8 +246,8 @@ def main(
 
 
 def reap(kube: Kube, namespace: str, rule: Callable[[Mapping], bool]) -> None:
-    """Delete each Failed pod in `namespace` that `rule` matches, and print the count."""
-    pods = failed_pods(kube, namespace)
+    """Delete each finished pod in `namespace` that `rule` matches, and print the count."""
+    pods = finished_pods(kube, namespace)
     deleted = 0
     for pod in filter(rule, pods):
         if delete(kube, namespace, pod):
@@ -244,7 +256,7 @@ def reap(kube: Kube, namespace: str, rule: Callable[[Mapping], bool]) -> None:
             reason = status.get("reason") or "no reason"
             print(f"failed-pod-reaper: deleted {namespace}/{meta['name']} ({reason})")
     print(
-        f"failed-pod-reaper: deleted {deleted} of {len(pods)} Failed pods in {namespace}"
+        f"failed-pod-reaper: deleted {deleted} of {len(pods)} finished pods in {namespace}"
     )
 
 

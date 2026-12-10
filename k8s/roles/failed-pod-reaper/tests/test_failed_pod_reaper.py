@@ -11,11 +11,17 @@ def pod(
     phase="Failed",
     reason: str | None = "UnexpectedAdmissionError",
     owner: str | None = "ReplicaSet",
+    disruption: str | None = None,
 ):
     owners = [{"kind": owner, "name": f"{name}-owner"}] if owner else []
+    conditions = (
+        [{"type": "DisruptionTarget", "status": "True", "reason": disruption}]
+        if disruption
+        else []
+    )
     return {
         "metadata": {"name": name, "uid": f"uid-{name}", "ownerReferences": owners},
-        "status": {"phase": phase, "reason": reason},
+        "status": {"phase": phase, "reason": reason, "conditions": conditions},
     }
 
 
@@ -54,9 +60,12 @@ def test_a_replicaset_pod_rejected_at_admission_is_deleted_with_a_uid_preconditi
     assert run(api) == 0
     assert deleted(api) == ["tdarr-6bd756fd89-pvwm5", "jellyfin-1"]
     assert api.calls[1][2]["preconditions"] == {"uid": "uid-tdarr-6bd756fd89-pvwm5"}
-    assert "fieldSelector=status.phase%3DFailed" in api.calls[0][1]
+    assert (
+        "fieldSelector=status.phase%21%3DRunning%2Cstatus.phase%21%3DPending"
+        in api.calls[0][1]
+    )
     assert capsys.readouterr().out.splitlines()[-1] == (
-        "failed-pod-reaper: deleted 2 of 2 Failed pods in homelab"
+        "failed-pod-reaper: deleted 2 of 2 finished pods in homelab"
     )
 
 
@@ -74,6 +83,30 @@ def test_a_replicaset_pod_the_node_shutdown_stopped_is_deleted_and_an_evicted_on
         "homepage-6799bc955c-c2rvk",
         "karakeep-meilisearch-85ddf58697-htvjl",
     ]
+
+
+def test_a_replicaset_pod_the_node_shutdown_stopped_cleanly_is_deleted():
+    api = FakeApi(
+        [
+            pod(
+                "authelia-54554c9b64-9x7lk",
+                phase="Succeeded",
+                reason=None,
+                disruption="TerminationByKubelet",
+            ),
+            pod("docs-run", phase="Succeeded", reason=None, owner="Job"),
+            pod(
+                "gate-run",
+                phase="Succeeded",
+                reason=None,
+                owner="Job",
+                disruption="TerminationByKubelet",
+            ),
+            pod("karma-preempted", phase="Succeeded", reason=None),
+        ]
+    )
+    assert run(api) == 0
+    assert deleted(api) == ["authelia-54554c9b64-9x7lk"]
 
 
 def test_job_pods_evicted_pods_and_running_pods_are_left_alone():
@@ -95,7 +128,7 @@ def test_a_pod_already_gone_or_replaced_is_not_an_error(capsys):
         api = FakeApi([pod("tdarr-1")], delete_status=status)
         assert run(api) == 0
         assert capsys.readouterr().out.endswith(
-            "deleted 0 of 1 Failed pods in homelab\n"
+            "deleted 0 of 1 finished pods in homelab\n"
         )
 
 
@@ -151,10 +184,10 @@ def test_a_failed_job_pod_is_deleted_in_an_addon_namespace_and_kept_in_homelab(c
     ]
     out = capsys.readouterr().out
     assert "deleted kube-system/helm-install-traefik-x7k2p (no reason)" in out
-    assert [line for line in out.splitlines() if " Failed pods in " in line] == [
-        "failed-pod-reaper: deleted 0 of 1 Failed pods in homelab",
-        "failed-pod-reaper: deleted 1 of 2 Failed pods in kube-system",
-        "failed-pod-reaper: deleted 1 of 1 Failed pods in longhorn-system",
+    assert [line for line in out.splitlines() if " finished pods in " in line] == [
+        "failed-pod-reaper: deleted 0 of 1 finished pods in homelab",
+        "failed-pod-reaper: deleted 1 of 2 finished pods in kube-system",
+        "failed-pod-reaper: deleted 1 of 1 finished pods in longhorn-system",
     ]
 
 
@@ -164,7 +197,9 @@ def test_a_refused_namespace_fails_the_run_but_the_others_are_still_reaped(capsy
     )
     assert run_with_addons(api) == 1
     assert deleted(api) == ["backup-1"]
-    assert "listing Failed pods answered HTTP 403: forbidden" in capsys.readouterr().err
+    assert (
+        "listing finished pods answered HTTP 403: forbidden" in capsys.readouterr().err
+    )
 
 
 def test_the_addons_reaper_lists_only_the_addon_namespaces():
