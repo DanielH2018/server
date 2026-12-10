@@ -46,7 +46,9 @@
 } %}
 {% set configmap_name = 'qbittorrent-verify-' + ({'data': data, 'binaryData': {}} | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
 {% set roll = namespace(
-  text=lookup('template', 'deployment.yaml.j2') + lookup('template', 'configmap-netns-reset.yaml.j2'),
+  text=((lookup('template', 'deployment.yaml.j2') | from_yaml_all)
+    + (lookup('template', 'configmap-netns-reset.yaml.j2') | from_yaml_all))
+    | to_json(sort_keys=True, separators=(',', ':')),
   secrets='',
 ) %}
 {% for name in ['secret.yaml.j2', 'mullvad-account-secret.yaml.j2'] %}

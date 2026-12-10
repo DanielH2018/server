@@ -15,7 +15,7 @@
 #}
 {% from 'digest-job.yml.j2' import digest_job with context %}
 {% set script = 'seed_lidarr_quality_profiles.py' %}
-{% set deployment_digest8 = (lookup('template', 'deployment.yaml.j2') | hash('sha256'))[:8] %}
+{% set deployment_digest8 = (lookup('template', 'deployment.yaml.j2') | from_yaml_all | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
 {% set head %}
 backoffLimit: 1
 # Below the 600s `manifests_rollout_timeout_default` every `<tag>-verify` Kustomization takes.

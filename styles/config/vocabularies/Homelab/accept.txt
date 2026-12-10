@@ -548,6 +548,8 @@ Webhook's
 [Uu]nmanaged
 [Uu]nreferenced
 [Rr]eparented
+[Tt]ranscod(e|es|ed|ing)
+Vulkan
 
 # Terms from the homepage, volume-revert and renovate_agent pages.
 # Identifiers stay code spans; these are the words Vale reads as prose.

@@ -24,6 +24,8 @@ recyclarrRevision: 4ae377bb704fc7fd69a544ad04e91357e0b09f62
 
 customFormatDefinitions:
   # With minFormatScore=0, a -10000 score drops the release below the floor and rejects it.
+  # Scored in every synced profile: the guide profiles allow no Remux quality, so there it
+  # rejects NTRX's other releases, whose labels are no more trustworthy.
   - trash_id: local-fake-remux-groups
     name: "Fake/Mislabeled Remux Groups"
     includeCustomFormatWhenRenaming: false
@@ -98,6 +100,9 @@ sonarr:
       # DECIDED: no recycle bin; upgrades and Maintainerr deletes are permanent (operator, 2026-12-09).
       recycleBin: ""
 
+    # Inert on Sonarr v5: its migration 207 moved size limits into each quality profile's
+    # items, /api/v3/qualitydefinition carries no size fields, and the sync logs
+    # "QualityDefinitions do not need update!". Kept for when configarr writes v5's sizes.
     quality_definition:
       type: series
     include:
@@ -109,6 +114,8 @@ sonarr:
           - local-fake-remux-groups
         assign_scores_to:
           - name: Anime
+            score: -10000
+          - name: WEB-1080p
             score: -10000
       - trash_ids:
           - local-anime-trusted-groups
@@ -146,3 +153,10 @@ radarr:
     include:
       - template: radarr-quality-profile-hd-bluray-web
       - template: radarr-custom-formats-hd-bluray-web
+
+    custom_formats:
+      - trash_ids:
+          - local-fake-remux-groups
+        assign_scores_to:
+          - name: HD Bluray + WEB
+            score: -10000

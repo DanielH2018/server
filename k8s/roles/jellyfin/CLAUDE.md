@@ -43,6 +43,8 @@ and the decisions behind them.
 - **Plugin configuration is dashboard state on the PVC and stays there** — Media Cleaner's deletion
   rules (it **deletes media files** by rule) and Webhook's destination live under
   `/config/data/plugins/configurations/`. Pinning changes the version, not what it points at.
+  Jellyfin's transcoding settings, its encoding.xml on the volume, are dashboard state too. The docs page,
+  *Transcoding and Media Cleaner settings*, is their only copy off the volume.
 - **`sweep-unlisted-plugins` removes every plugin this role does not install**, because
   **dropping an installer is not a removal**: Jellyfin scans the PVC directory every start.
   `tests/services/jellyfin/test_jellyfin_plugin_allowlist.py` holds its `KEEP` tuple equal to

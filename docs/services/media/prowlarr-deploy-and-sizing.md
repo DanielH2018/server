@@ -74,6 +74,31 @@ works and the measurements behind flaresolverr's sizes.
   reaches Discord only through that row. `ArrNotificationsFailing` in
   `k8s/roles/observability/files/rules/arr-apps.yaml` pages when its sends fail.
 
+## A 429 from Prowlarr's per-indexer API is Prowlarr's own failure backoff
+
+- **Prowlarr answers 429 while an indexer sits in failure backoff.** The body reads
+  `<error code="429" description="Indexer is disabled till <time> due to recent failures." />`.
+  Lidarr logs it as `429.TooManyRequests (142 bytes)` and as `API Request Limit reached for
+  <indexer> (Prowlarr)`, then skips that indexer for a minute. Prowlarr logs nothing when it
+  sends the 429, and `indexerstatus` lists the indexer only until the backoff ends. Prowlarr
+  never contacts the site during the backoff, so one upstream failure can produce 429s for
+  hours with no new upstream line in Prowlarr's log.
+- **The failure behind the backoff is in Prowlarr's log, not Lidarr's.** Search Prowlarr's
+  log for `Cloudflare protection detected for [<indexer>]` and `Unable to connect to
+  <indexer>`. Each 429 follows one of these lines.
+- **The search page of `tokyotosho.info`, indexer 21, sits behind a Cloudflare challenge, and
+  its RSS page does not.** Over 2026-12-03 to 2026-12-10, all 62 term searches to it logged `Cloudflare
+  protection detected`, and no RSS fetch did. The RSS fetches failed only on Cloudflare's 522,
+  30 times. All 87 of Lidarr's 429 bodies from indexer 21 in that week read `Indexer is
+  disabled till`, and none named a query limit (#11514).
+- **A search reaches flaresolverr only when the indexer carries the FlareSolverr proxy's
+  tag.** Prowlarr routes a request through an indexer proxy by matching tags. Tags and
+  proxies are UI state in `prowlarr.db`, and nothing in this repo writes them.
+- **A Query Limit or a slower backlog search does not stop these 429s.** A Query Limit is a
+  second source of 429s: Prowlarr answers `User configurable Indexer Query Limit of N ...
+  reached` once it is spent. Spacing Lidarr's searches changes nothing either, because every
+  term search meets the challenge, whatever the pacing.
+
 ## The rollout wait and flaresolverr's memory
 
 - **Both Deployments wait 780s, above the shared default.** A cold pull on daniel-server took 8m54s for the
