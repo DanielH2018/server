@@ -10,6 +10,7 @@ real URL property (which Homepage turns into an <a href>) and cleans up the row.
 """
 
 import hashlib
+import io
 from datetime import date
 
 import icalendar
@@ -276,3 +277,49 @@ def test_a_fetch_error_logs_the_feed_key_and_never_its_url(capsys):
     err = capsys.readouterr().err
     assert "Calendar 1: error fetching — ConnectionError" in err
     assert "private-abc123" not in err
+
+
+def _get(status_code, body=b""):
+    def get(*_args, **_kwargs):
+        response = app.requests.Response()
+        response.status_code = status_code
+        response.encoding = "utf-8"
+        response.raw = io.BytesIO(body)
+        return response
+
+    return get
+
+
+def test_a_processed_200_stamps_the_feed_refreshed():
+    refreshed = {}
+    app.refresh_feed(
+        "1", "https://x/a.ics", str.upper, _get(200, b"ok"), refreshed=refreshed
+    )
+    assert "1" in refreshed
+
+
+@pytest.mark.parametrize(
+    ("status_code", "processor"),
+    [(404, str.upper), (200, lambda _text: 1 / 0)],
+    ids=["non-200", "processor-raises"],
+)
+def test_a_failed_refresh_leaves_the_stamp_alone(status_code, processor):
+    refreshed = {"1": 5.0}
+    app.refresh_feed(
+        "1", "https://x/a.ics", processor, _get(status_code), refreshed=refreshed
+    )
+    assert refreshed == {"1": 5.0}
+
+
+NOW = app.STALE_AFTER_INTERVALS * app.REFRESH_INTERVAL + 100.0
+
+
+def test_health_is_200_while_every_feed_is_fresh():
+    response = app.health_response(["1", "2"], {"1": NOW - 10, "2": NOW - 10}, 0.0, NOW)
+    assert response.status_code == 200
+
+
+def test_health_is_503_naming_the_stale_feed_by_its_route():
+    response = app.health_response(["1", "2"], {"1": NOW - 10, "2": 50.0}, 0.0, NOW)
+    assert response.status_code == 503
+    assert response.get_data(as_text=True) == "stale: calendar2.ics\n"
