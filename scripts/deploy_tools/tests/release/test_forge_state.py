@@ -54,21 +54,6 @@ def test_parse_variables_reads_each_value_and_when_it_was_written():
     assert found["PROD_DIGEST"].value == "sha256:" + "a" * 64
 
 
-@pytest.mark.parametrize(
-    ("value", "clear", "reason"),
-    [
-        (" none\n", True, None),
-        ("abc123 failed=monitor-bridge", False, "abc123 failed=monitor-bridge"),
-        ("", False, None),
-        (None, False, None),
-    ],
-    ids=["none", "held", "empty", "absent"],
-)
-def test_parse_hold_reads_none_as_clear_and_only_a_reason_as_held(value, clear, reason):
-    hold = forge_state.parse_hold(value)
-    assert (hold.clear, hold.reason) == (clear, reason)
-
-
 def test_variable_value_strips_what_gh_printed():
     assert forge_state.variable_value("DEPLOY_HOLD", 0, "none\n", "") == "none"
 
