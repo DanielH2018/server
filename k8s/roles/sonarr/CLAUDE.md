@@ -42,8 +42,8 @@ conventions.
 - **Its snapshot and checks.** The `sonarr-snapshot` Job takes the pre-apply snapshot, and
   the Kustomization's `wait` holds the rollout. The `sonarr-verify` Job runs the library
   reads. arr-notification's seed Job beside it declares the Discord notification
-  (*Notable*). The seed Job's `lookup()`s are what make sonarr a caller of arr-notification
-  in `scripts/lib/k8s_role_callers.py:role_callers`.
+  (*Notable*). The builder's two `role_file` reads of arr-notification are what make sonarr
+  a caller of that role in `scripts/lib/k8s_role_callers.py:role_callers`.
 
 ## Notable
 
@@ -55,15 +55,24 @@ conventions.
   with radarr and prowlarr's copies by
   `tests/services/scraping/test_exportarr_sidecars.py::test_the_image_pins_stay_in_lockstep`.
 - Sonarr is the only *arr whose sidecar gets `--enable-additional-metrics`
-  (`additional_metrics=true` on the shared `exportarr` macro). The flag turns on the episode
+  (`additional_metrics=True` on `scripts/renderer/builders/servarr.py:exportarr`). The flag turns on the episode
   collector that publishes `sonarr_episode_monitored_total`, `_unmonitored_total` and
   `_quality_total`. It costs two extra Sonarr API calls per series per scrape, so the
   parameter exists to keep it off radarr and prowlarr, whose collectors have no block behind
   it. `test_only_sonarr_enables_the_additional_metrics_collector` asserts both halves.
-- **`templates/deployment.yaml.j2` is one call to a shared macro.** The body sonarr and
-  radarr share lives in `k8s/templates/arr-deployment.yml.j2`; the two roles
-  differ only in the arguments they pass. `additional_metrics=true` is sonarr's alone.
-- **`templates/verify/job.yaml.j2` is sonarr's verify Job, which proves the library loaded.**
+- **`builder.py` renders the role, and it has no manifest or verify template**
+  (`docs/deploy/homelab-render.md`, *A role's builder*). `manifests(ctx)` writes the
+  Deployment, the routes, the caller fence and the Service, and `verify(ctx)` writes the
+  Jobs of `sonarr-verify`. The claim and the `sonarr-exportarr` Secret come from
+  `k8s_claims` and `render_secrets` in `defaults/main.yml`. A manifest carries no comment, so
+  each reason and each `DECIDED:` note sits in `builder.py` beside its field.
+- **The Deployment is one call to a shared shape.** The body the \*arr apps share is
+  `scripts/renderer/builders/servarr.py:deployment`, and `k8s/templates/arr-deployment.yml.j2`
+  holds the same body for radarr and lidarr, which still render templates. A change to one
+  goes into the other, and
+  `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` fails until it
+  does. `additional_metrics` and `allowed_hosts_extra` are sonarr's alone.
+- **`builder.py:verify_job` is sonarr's verify Job, which proves the library loaded.**
   A running pod alone proves nothing about a broken import. The renderer emits the Job into
   `sonarr-verify`, which Flux applies once `sonarr` is Ready. It runs `files/sonarr_verify.py`,
   which reads the root folders and the series through the Service's cluster name, not the
@@ -75,21 +84,21 @@ conventions.
   Maintainerr's writes. A bump that fails it is a
   failed sonarr revision, so it holds like any other. Its first connection goes through the
   `flux_job_connect` helper. It reads the key from the `sonarr-exportarr` Secret; the
-  `DECIDED:` note in `job.yaml.j2` says why. Its pod carries `app: sonarr-verify`, which
+  `DECIDED:` note in `builder.py` says why. Its pod carries `app: sonarr-verify`, which
   sonarr's `netpol_from` lists, so the fence admits it. `tests/test_sonarr_verify.py`
   renders the directory, runs the Job census over it, and runs the rendered script against a
-  fixture API. `notification.yaml.j2` beside it is arr-notification's seed Job, which shares
+  fixture API. `notification.yaml` beside it is arr-notification's seed Job, which shares
   the directory, the ServiceAccount and the pod label; `k8s/roles/arr-notification/CLAUDE.md`
   has its design.
 - **Sonarr answers 400 to a Host header outside its Allowed Hosts list.**
-  `k8s/templates/arr-allowed-hosts.yml.j2` derives the list from the Service and the routes,
+  `scripts/renderer/builders/servarr.py:allowed_hosts` derives the list from the Service and the routes,
   plus `sonarr_k8s_cluster_ip`, which fake-remux calls as Host. A new caller by IP adds its
-  address to `allowed_hosts_extra` in `templates/deployment.yaml.j2`. The probes send
+  address to `allowed_hosts_extra` in `builder.py`. The probes send
   `Host: localhost`, which Sonarr always admits. `probe.py arr` and postflight reach the
   ClusterIP under the Service's cluster name through a `--resolve` pin
   (`scripts/diagnostics/probe_lib/health_docker.py:service_name_pin`).
 - **The air-date Release Profile rejects fakes that race the real release.**
-  `templates/verify/release-profile.yaml.j2` is a seed Job in `sonarr-verify` that declares a
+  `builder.py:release_profile_job` is a seed Job in `sonarr-verify` that declares a
   Sonarr Release Profile with the air-date restriction on. Sonarr then rejects a release whose
   indexer publish date is more than `sonarr_k8s_air_date_grace_hours` before its episode airs,
   and an episode with no air date. Series of a type in
@@ -102,7 +111,7 @@ conventions.
     refreshes a series, so the seed starts a refresh whenever it writes a rule. The rule
     never removes the tag.
   - **The seed owns the profile, not configarr.** configarr refuses a negative grace; the
-    `DECIDED:` note in the template says what adding `release_profiles` to configarr would do.
+    `DECIDED:` note in `builder.py` says what adding `release_profiles` to configarr would do.
   - **It writes through the v5 API.** A profile written through v3 never applies; the
     script's docstring says why.
   - **To exempt a series**, create a tag in Sonarr, add it to
@@ -111,7 +120,7 @@ conventions.
 - **The rollout budget is 660s.** A first boot installing the striptracks DOCKER_MODS takes up
   to 10 minutes. `k8s/roles/sonarr/defaults/main.yml:manifests_rollout_timeout` is the
   one place that budget is written, as a literal role default because the renderer reads Flux's
-  `timeout` only from one. The template's `progressDeadlineSeconds` reads it through
+  `timeout` only from one. The Deployment's `progressDeadlineSeconds` reads it through
   `sonarr_k8s_rollout_timeout`. The deadline has to move with the budget, or the rollout fails
   at the 600s Kubernetes default whatever the wait allows.
 

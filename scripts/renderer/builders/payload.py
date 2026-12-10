@@ -32,16 +32,24 @@ def payload(ctx: Context, template: str) -> str:
     return render_file(env, template, variables)
 
 
-def role_file(ctx: Context, path: str) -> str:
-    """The text of the role's own file `path`, with its trailing whitespace stripped.
+def role_file(
+    ctx: Context, path: str, role: str | None = None, rstrip: bool = True
+) -> str:
+    """The text of the file `path` in the role's directory, read as it is and never rendered.
 
-    The text is read as it is and never rendered.
+    A read of another role's file puts that file in this role's render, so a change to it
+    deploys this role. `lib.k8s_lookups` finds that edge by this call's text in the role's
+    `builder.py`, so the call sits there, with `path` and `role` as literals.
 
     Args:
         ctx: The role's render context.
         path: The path from the role directory, such as `files/app.py`.
+        role: The sibling role that holds the file. None for the rendering role.
+        rstrip: Strip the trailing whitespace. False gives the file's exact bytes, for a
+            script whose ConfigMap must hold them.
     """
-    return role_file_path(Path(ctx["role_path"]), path).read_text().rstrip()
+    text = role_file_path(Path(ctx["role_path"]), path, role).read_text()
+    return text.rstrip() if rstrip else text
 
 
 def role_file_base64(ctx: Context, path: str) -> str:

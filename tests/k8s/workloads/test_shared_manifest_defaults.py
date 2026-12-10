@@ -73,6 +73,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
         "qui",
         "radarr",
         "slskd",
+        "sonarr",
         "speedtest",
         "texbrain",
         "tft-assistant",

@@ -1,6 +1,7 @@
 {#
-  The whole Deployment radarr, sonarr and lidarr share — one library manager, one exportarr sidecar, a
-  config PVC at /config and the shared media tree at /data.
+  The whole Deployment radarr and lidarr share — one library manager, one exportarr sidecar, a
+  config PVC at /config and the shared media tree at /data. sonarr renders the same body from
+  `scripts/renderer/builders/servarr.py:deployment`.
 
   WHY A WHOLE-DOCUMENT MACRO, where the other shared templates here carry a field block. The two
   templates are 94 lines each and differ on 22 of them, and every one of those 22 is

@@ -3,9 +3,10 @@
 This role renders no manifest and starts no workload. It declares one *arr app's Discord
 "Connect" notification over the app's own API
 (`k8s/roles/arr-notification/files/seed_arr_notification.py:main`), so the notification is repo
-state rather than UI state. The declaration runs as a seed Job that sonarr's, radarr's,
-lidarr's and prowlarr's `templates/verify/notification.yaml.j2` render (*The Job form*, below). Each of those
-templates reads this role's script and defaults by `lookup()`. Those lookups are the role's
+state rather than UI state. The declaration runs as a seed Job that radarr's, lidarr's and
+prowlarr's `templates/verify/notification.yaml.j2` and sonarr's `builder.py` render
+(*The Job form*, below). Each of those reads this role's script and defaults, a template by
+`lookup()` and the builder by `role_file`. Those reads are the role's
 only callers, and no app includes the role
 (`k8s/roles/arr-notification/tests/test_seed_job.py::test_the_seed_job_reads_no_role_but_its_app_and_arr_notification`).
 
@@ -48,11 +49,15 @@ the per-app API versions, why the role exists, and how to verify the seed by han
 
 The seed runs as a post-apply mutation Job in `sonarr-verify`, `radarr-verify`,
 `lidarr-verify` and `prowlarr-verify`. The Job's body is one macro, `k8s/templates/arr-notification-seed.yml.j2`.
-Each app's `templates/verify/notification.yaml.j2` calls it, byte-identical in all four
+radarr's, lidarr's and prowlarr's `templates/verify/notification.yaml.j2` call it, byte-identical in all three
 (`k8s/roles/arr-notification/tests/test_seed_job.py::test_the_apps_call_the_one_shared_seed_job`).
-The caller passes in every `lookup()` the macro needs. The two lookups into this role must stay
+sonarr renders through a builder, which calls
+`scripts/renderer/builders/servarr.py:notification_seed`, the same body in Python
+(`scripts/renderer/tests/builder/test_builder_shapes_match_templates.py::test_the_notification_seed_matches_its_template`).
+A fix to the Job's body changes both until the last app moves to a builder.
+The caller passes in every file the body needs. The two reads of this role must stay
 in the caller, because `scripts/lib/k8s_role_callers.py:role_callers` reads only a role's own
-templates, and those lookups are each app's only edge to this role
+templates and builder, and those reads are each app's only edge to this role
 (`scripts/lib/tests/k8s/test_k8s_role_callers.py::test_the_lookup_form_resolves`).
 
 - **The script is the one this role ships**, read by a cross-role `lookup()`, so a change here

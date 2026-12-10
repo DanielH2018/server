@@ -15,12 +15,13 @@ from _dialect_tree import write_tree
 from lib import yaml_fast
 from lib.estate import Inventory
 from lib.json_types import as_object
-from lib.tag_kinds import DEFERRED, VERIFY
+from lib.tag_kinds import DEFERRED, PRECHECK, VERIFY
 from renderer.builders.payload import payload, repo_file, role_file_base64
 from renderer.builders.secret import wrap
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,
     RenderError,
+    flux_job_image,
     render_tag,
     role_context,
 )
@@ -214,3 +215,61 @@ def test_a_builder_beside_a_deferred_template_is_flagged(tmp_path):
     (roles / "widget" / "templates" / "later.yaml.j2").write_text("kind: X\n")
     with pytest.raises(RenderError, match=r"manifest templates \['later.yaml.j2'\]"):
         render_tag("widget", {}, roles=roles, inventory=inventory)
+
+
+VERIFYING = (
+    PLAIN
+    + """
+
+def verify(ctx):
+    spec = {"image": ctx["flux_job_image"], "helper": ctx["flux_job_connect"]}
+    return {"job.yaml": [{"kind": "Job", "metadata": {"name": "w"}, "spec": spec}]}
+"""
+)
+
+
+def test_a_builders_verify_writes_the_verify_files_unlabelled(tmp_path):
+    roles, inventory = _widget(tmp_path, VERIFYING)
+    rendered = render_tag("widget", {}, roles=roles, inventory=inventory)
+
+    assert sorted(rendered.kinds[VERIFY]) == ["job.yaml", KUSTOMIZATION]
+    assert PRECHECK not in rendered.kinds
+    (doc,) = _docs(rendered.kinds[VERIFY]["job.yaml"])
+    assert doc["metadata"] == {"name": "w"}
+    assert doc["spec"]["image"] == flux_job_image()
+    assert "def open_url" in doc["spec"]["helper"]
+
+
+def test_a_builder_without_verify_writes_no_verify_directory(tmp_path):
+    roles, inventory = _widget(tmp_path, PLAIN)
+    rendered = render_tag("widget", {}, roles=roles, inventory=inventory)
+    assert VERIFY not in rendered.kinds
+
+
+def test_a_builder_beside_a_verify_template_is_flagged(tmp_path):
+    roles, inventory = _widget(tmp_path, VERIFYING)
+    verify = roles / "widget" / "templates" / "verify"
+    verify.mkdir()
+    (verify / "job.yaml.j2").write_text("kind: Job\n")
+    with pytest.raises(RenderError, match=r"templates \['job.yaml.j2'\] under"):
+        render_tag("widget", {}, roles=roles, inventory=inventory)
+
+
+DECLARING = f"""\
+manifests_prune: true
+k8s_claims:
+  - {{name: w-data, storage_class: longhorn, size: 1Gi}}
+render_secrets:
+  - name: w-key
+    string_data: {{token: {SECRET}}}
+"""
+STUBS = {SECRET: "stub-value", "k8s_namespace": "apps"}
+
+
+def test_a_builder_that_writes_a_declared_secrets_file_is_flagged(tmp_path):
+    clashing = PLAIN.replace("configmap.yaml", "secret-w-key.yaml")
+    roles, inventory = _widget(tmp_path, clashing, defaults=DECLARING)
+    with pytest.raises(
+        RenderError, match=r"secret-w-key\.yaml, which the role's builder\.py"
+    ):
+        render_tag("widget", STUBS, roles=roles, inventory=inventory)

@@ -113,8 +113,8 @@ def test_the_sonarr_pin_in_the_package_equals_the_services():
     sonarr = REPO / "k8s/roles/sonarr"
     cluster_copy = yaml.safe_load((sonarr / "defaults/main.yml").read_text())
     assert package_copy == cluster_copy["sonarr_k8s_cluster_ip"]
-    template = (sonarr / "templates/service.yaml.j2").read_text()
-    assert "clusterIP: {{ sonarr_k8s_cluster_ip }}\n" in template
+    builder = (sonarr / "builder.py").read_text()
+    assert '"clusterIP": ctx["sonarr_k8s_cluster_ip"]' in builder
 
 
 def test_the_package_needs_the_media_tools(package):

@@ -11,15 +11,22 @@ The context is the one a template reads, with each secret value as a `SecretRef`
 modules beside this one hold the shapes that roles share. `cluster.render_tag` calls
 `tag_files`, and everything after it reads the text as it reads a template's.
 
+A builder that also defines `verify(ctx)` or `precheck(ctx)` writes the role's `<tag>-verify`
+or `<tag>-precheck` Jobs with it, in the same shape (`job_files`). Such a role keeps no
+`templates/verify/` or `templates/precheck/`. The role's claims and declared Secrets come
+from its defaults, as a template role's do (`claim`, `declared_secret`).
+
 The builder runs with no import, so a render writes no bytecode into the role.
 """
 
 import copy
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
-from lib.repo_paths import BUILDER_FILE
+from lib.k8s_roles import declared_secret_file
+from lib.repo_paths import BUILDER_FILE, builder_defines
+from lib.tag_kinds import TagKind
 from renderer.builders.secret import plain, wrap
 from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.environment import RenderError
@@ -33,31 +40,35 @@ type Build = Callable[[Context], Mapping[str, list[Manifest]]]
 ENTRY = "manifests"
 
 
-def build(role_dir: Path, ctx: Context) -> dict[str, list[Manifest]]:
-    """Each manifest file the builder in `role_dir` writes for `ctx`, as its documents.
+def build(
+    role_dir: Path, ctx: Context, entry: str = ENTRY
+) -> dict[str, list[Manifest]]:
+    """Each file the builder in `role_dir` writes for `ctx`, as its documents.
 
     Args:
         role_dir: The role's directory, which holds the builder.
         ctx: The role's render context. The builder reads each secret key in it as a
             `SecretRef`.
+        entry: The builder function to call: `manifests`, or a Job kind's `verify` or
+            `precheck`.
 
     Returns:
         The documents as the builder wrote them, with each `SecretRef` as its string and
         no `homelab/role` label.
 
     Raises:
-        ValueError: The builder defines no `manifests`, or a file holds no document.
+        ValueError: The builder defines no `entry`, or a file holds no document.
         Exception: Whatever the builder raises, a `SyntaxError` and a `KeyError` for a name
             `ctx` lacks among them.
     """
     path = role_dir / BUILDER_FILE
     module: dict[str, Any] = {"__name__": f"k8s_role_builder.{role_dir.name}"}
     exec(compile(path.read_text(), str(path), "exec"), module)
-    if ENTRY not in module:
-        raise ValueError(f"it defines no `{ENTRY}(ctx)`")
-    entry: Build = module[ENTRY]
+    if entry not in module:
+        raise ValueError(f"it defines no `{entry}(ctx)`")
+    function: Build = module[entry]
     built: dict[str, list[Manifest]] = {}
-    for name, documents in entry(wrap(ctx, secret_keys())).items():
+    for name, documents in function(wrap(ctx, secret_keys())).items():
         if not documents:
             raise ValueError(f"{name} holds no document")
         built[name] = cast("list[Manifest]", [plain(doc) for doc in documents])
@@ -69,8 +80,8 @@ def texts(built: Mapping[str, list[Manifest]], label: str | None) -> dict[str, s
 
     Args:
         built: What `build` returned.
-        label: The role name to stamp as `homelab/role` on every document, or None for a
-            role that does not arm the prune.
+        label: The role name to stamp as `homelab/role` on every document, or None for
+            files that carry no prune label.
 
     Raises:
         ValueError: `label_documents` refuses a document.
@@ -92,8 +103,12 @@ def tag_files(
     deferred: set[str],
     listed: bool,
     prune: bool,
+    secrets: Sequence[Mapping[str, Any]],
 ) -> tuple[dict[str, str], dict[str, list[Manifest]]]:
-    """The manifest files `render_tag` takes from `tag`'s builder.
+    """The files of a builder role's own directory.
+
+    They are the files `tag`'s builder writes, then `claim-<name>.yaml` for each
+    `k8s_claims` entry of `ctx` and `secret-<name>.yaml` for each declared Secret.
 
     The builder writes the role's deferred files too, under the names
     `manifests_deferred_files` lists. Their text comes back unlabelled beside the others,
@@ -108,15 +123,18 @@ def tag_files(
         deferred: The role's `manifests_deferred_files`.
         listed: Whether the role's defaults set `manifests_files`.
         prune: Whether the role arms the prune, so each document carries `homelab/role`.
+        secrets: The role's `render_secrets` entries, as `cluster.secret_entries` checked
+            them.
 
     Returns:
-        Each file's text, then each file's documents as `build` returns them, which a
-        verify template digests.
+        Each file's text, then the documents of each file the builder writes as `build`
+        returns them, which a verify template digests.
 
     Raises:
         RenderError: The builder fails, the role also lists a manifest template or sets
-            `manifests_files`, or the builder leaves out a shared default its entry earns
-            or a deferred file its defaults list.
+            `manifests_files`, the builder leaves out a shared default its entry earns or
+            a deferred file its defaults list, or it writes a file a declared Secret also
+            writes.
     """
     if listed:
         raise RenderError(
@@ -136,9 +154,6 @@ def tag_files(
         )
     try:
         built = build(role_dir, ctx)
-        own = {name: docs for name, docs in built.items() if name not in deferred}
-        later = {name: docs for name, docs in built.items() if name in deferred}
-        written = {**texts(own, tag if prune else None), **texts(later, None)}
     # A builder is the role's own code, so any exception it raises is a failed render.
     except Exception as exc:
         raise RenderError(f"{tag}/{BUILDER_FILE}: {type(exc).__name__}: {exc}") from exc
@@ -154,4 +169,105 @@ def tag_files(
             f"{tag}: manifests_deferred_files lists {unwritten}, which its {BUILDER_FILE} "
             "does not write"
         )
+    own = {name: docs for name, docs in built.items() if name not in deferred}
+    later = {name: docs for name, docs in built.items() if name in deferred}
+    declared: dict[str, list[Manifest]] = {}
+    for entry in ctx.get("k8s_claims") or []:
+        declared[f"claim-{entry['name']}.yaml"] = [claim(ctx, entry)]
+    for entry in secrets:
+        name = declared_secret_file(entry["name"])
+        if name in built:
+            raise RenderError(
+                f"{tag}: render_secrets entry `{entry['name']}` writes {name}, "
+                f"which the role's {BUILDER_FILE} already writes"
+            )
+        declared[name] = [declared_secret(ctx, entry)]
+    try:
+        written = {
+            **texts({**own, **declared}, tag if prune else None),
+            **texts(later, None),
+        }
+    except Exception as exc:
+        raise RenderError(f"{tag}/{BUILDER_FILE}: {type(exc).__name__}: {exc}") from exc
     return written, built
+
+
+def job_files(tag: str, role_dir: Path, ctx: Context, kind: TagKind) -> dict[str, str]:
+    """The files of `<tag>-verify` or `<tag>-precheck` that `tag`'s builder writes, unlabelled.
+
+    Args:
+        tag: The deploy tag.
+        role_dir: The role's directory, which holds the builder.
+        ctx: The role's render context, with the `flux_job_*` values every such Job reads.
+        kind: `VERIFY` or `PRECHECK`. The builder function of that name writes its files.
+
+    Returns:
+        Each file as its text. Empty for a builder that defines no such function.
+
+    Raises:
+        RenderError: The builder fails, or the role also ships templates for `kind`.
+        ValueError: `kind` renders from no `templates/` directory.
+    """
+    templates = kind.templates(role_dir / "templates")
+    entry = templates.name
+    stray = sorted(p.name for p in templates.glob("*.yaml.j2"))
+    if stray:
+        raise RenderError(
+            f"{tag}: has a {BUILDER_FILE} and the templates {stray} under "
+            f"templates/{entry}/. Move each into the builder's `{entry}(ctx)` and delete it"
+        )
+    if not builder_defines(role_dir, entry):
+        return {}
+    try:
+        return texts(build(role_dir, ctx, entry), None)
+    except Exception as exc:
+        raise RenderError(
+            f"{tag}/{BUILDER_FILE} `{entry}`: {type(exc).__name__}: {exc}"
+        ) from exc
+
+
+def claim(ctx: Context, entry: Mapping[str, Any]) -> Manifest:
+    """The PersistentVolumeClaim of one `k8s_claims` entry.
+
+    Args:
+        ctx: The role's render context.
+        entry: `{name, size, storage_class}`, with an optional `access_modes`,
+            `ReadWriteOnce` when absent, and an optional `namespace`, `k8s_namespace` when
+            absent. A claim's access modes are immutable once it exists.
+    """
+    return {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "metadata": {
+            "name": entry["name"],
+            "namespace": entry.get("namespace") or ctx["k8s_namespace"],
+        },
+        "spec": {
+            "accessModes": list(entry.get("access_modes") or ["ReadWriteOnce"]),
+            "storageClassName": entry["storage_class"],
+            "resources": {"requests": {"storage": entry["size"]}},
+        },
+    }
+
+
+def declared_secret(ctx: Context, entry: Mapping[str, Any]) -> Manifest:
+    """The Secret of one `render_secrets` entry.
+
+    Args:
+        ctx: The role's render context.
+        entry: The entry, as `cluster.secret_entries` checked it: `{name, string_data}`
+            with an optional `namespace`. `string_data` maps each Secret field to the SOPS
+            key whose value it carries.
+    """
+    return {
+        "apiVersion": "v1",
+        "kind": "Secret",
+        "metadata": {
+            "name": entry["name"],
+            "namespace": entry.get("namespace") or ctx["k8s_namespace"],
+        },
+        "type": "Opaque",
+        "stringData": {
+            field: ctx[key] for field, key in sorted(entry["string_data"].items())
+        },
+    }

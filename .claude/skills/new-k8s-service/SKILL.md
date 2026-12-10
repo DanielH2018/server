@@ -44,8 +44,9 @@ file's documents as dicts, and `k8s/roles/karma/builder.py` is the worked exampl
 role as a builder:
 
 - Take each shared shape from `scripts/renderer/builders/`: `workload.py` for the pod-spec
-  shell, the container security context and resources, and `edge.py` for the Service and
-  IngressRoutes of the entry. The library holds the shapes a moved role uses. A shape it
+  shell, the container security context and resources, `edge.py` for the Service,
+  IngressRoutes, monitoring route and caller fence of the entry, and `job.py` for a verify
+  Job, which the builder's `verify(ctx)` returns (`k8s/roles/sonarr/builder.py`). The library holds the shapes a moved role uses. A shape it
   lacks is added there, beside the `k8s/templates/` macro it mirrors, with a case in
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py`.
 - Return `service.yaml` and `ingressroute.yaml` from `manifests` when the entry carries a

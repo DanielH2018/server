@@ -12,8 +12,8 @@ nothing and `prod` stays where it was. `report` runs the source, host and no-stu
   path `./cluster/<name><suffix>` (the per-file rule, D4.3 and D5.1a1): `-deferred` when the
   role sets `manifests_deferred_files`, `-snapshot` when it declares
   `k8s_autodeploy_snapshot_pvcs`, `-prepull` when it sets `flux_prepull_timeout`,
-  `-precheck` when it ships `templates/precheck/`, and `-verify` when it ships
-  `templates/verify/`;
+  `-precheck` when it ships pre-apply check Jobs, and `-verify` when it ships verify
+  Jobs;
 - each published tag and each shared kind has its directory `cluster/<name>/`, and each
   per-tag kind its directory `cluster/<name><suffix>/`, each with a `kustomization.yaml`;
 - no published tag takes a reserved name (`reserved_tags`), such as a shared kind's
@@ -37,9 +37,9 @@ cannot widen it: every k8s entry's tags (`published_tags`), the literal
 `SHARED_KINDS`, and the published tags whose role sets `manifests_deferred_files` (`deferring_tags`), read as the
 renderer reads it, and those
 whose role declares snapshot claims (`snapshot_tags`), those whose role sets
-`flux_prepull_timeout` (`prepull_tags`), those whose role ships pre-apply check Jobs as
-`templates/precheck/*.yaml.j2` (`prechecking_tags`), and those whose role ships verify or post-apply
-mutation Jobs as `templates/verify/*.yaml.j2` (`verifying_tags`) or opts a CronJob into a gate
+`flux_prepull_timeout` (`prepull_tags`), those whose role ships pre-apply check Jobs
+(`prechecking_tags`), and those whose role ships verify or post-apply
+mutation Jobs (`verifying_tags`) or opts a CronJob into a gate
 Job with `flux_cronjob_gates` (`gating_tags`).
 
 The plan is docs/archive/deploy/d2-first-leaf.md, *Publication and verification*,
@@ -84,7 +84,7 @@ from lib.tag_kinds import (
     VERIFY,
     TagKind,
 )
-from renderer.renderer_lib.ordering import precheck_files, verify_files
+from renderer.renderer_lib.ordering import ships_jobs
 from renderer.renderer_lib.task_inputs import render_defaults
 
 
@@ -175,27 +175,24 @@ def gating_tags(
 def prechecking_tags(
     published: Iterable[str], roles: Path = K8S_ROLES
 ) -> frozenset[str]:
-    """The published tags whose role ships pre-apply check Jobs as `templates/precheck/`.
+    """The published tags whose role ships pre-apply check Jobs.
 
-    That directory alone calls for `<tag>-precheck`. It reads `precheck_files`, the
-    reader the renderer renders that directory from too.
+    A role ships them as `templates/precheck/*.yaml.j2`, or from its builder's
+    `precheck(ctx)`. Nothing else calls for `<tag>-precheck`. It reads `ships_jobs`, the
+    reader the renderer decides that directory by too.
     """
-    return frozenset(
-        tag for tag, names in precheck_files(published, roles).items() if names
-    )
+    return frozenset(tag for tag in published if ships_jobs(tag, PRECHECK, roles))
 
 
 def verifying_tags(published: Iterable[str], roles: Path = K8S_ROLES) -> frozenset[str]:
     """The published tags whose role ships verify or post-apply mutation Jobs.
 
-    A role ships them as `templates/verify/*.yaml.j2`, which makes the renderer write
-    `cluster/<tag>-verify/` and the Kustomization `<tag>-verify` (D5.1a1). A gate Job
-    (`gating_tags`) is the one other input that does. It reads
-    `verify_files`, the reader the renderer renders that directory from too.
+    A role ships them as `templates/verify/*.yaml.j2`, or from its builder's `verify(ctx)`,
+    which makes the renderer write `cluster/<tag>-verify/` and the Kustomization
+    `<tag>-verify` (D5.1a1). A gate Job (`gating_tags`) is the one other input that does. It
+    reads `ships_jobs`, the reader the renderer decides that directory by too.
     """
-    return frozenset(
-        tag for tag, names in verify_files(published, roles).items() if names
-    )
+    return frozenset(tag for tag in published if ships_jobs(tag, VERIFY, roles))
 
 
 def _documents(path: Path) -> list[object] | str:

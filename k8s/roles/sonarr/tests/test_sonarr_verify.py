@@ -1,6 +1,6 @@
 """sonarr's verify Job: its script fails each broken library, and its render passes the census.
 
-The render tests render the role's `templates/verify/` through `render_tag`, so the Job is
+The render tests render the role's `verify(ctx)` through `render_tag`, so the Job is
 checked as Flux receives it in `sonarr-verify`. The script tests run the rendered ConfigMap's
 two files, the script and its `flux_job_connect.py` copy, as the Job's container runs them,
 against a local HTTP server that answers like sonarr's API. ADR-0020 records the decision.
@@ -9,7 +9,6 @@ Run: uv run pytest k8s/roles/sonarr/tests/test_sonarr_verify.py
 """
 
 import json
-import re
 import subprocess
 import sys
 import threading
@@ -28,7 +27,6 @@ from lib.tag_kinds import VERIFY
 
 TAG = "sonarr"
 # A path into a role's tree, as any lookup names it; group 1 is the role.
-ROLE_PATH = re.compile(r"\bk8s/roles/([^/'\"]+)/")
 KEY = "fixture-key"
 GOOD_FOLDERS = [{"path": "/data/media/tv", "accessible": True, "freeSpace": 2 * 2**40}]
 
@@ -444,28 +442,3 @@ def test_a_deployment_change_renames_the_job(stubs, tmp_path):
         )
     ]
     assert names[0] != names[1]
-
-
-def test_the_staged_job_reads_no_other_roles_file():
-    """The helper and the image come from `render_tag`, never a lookup into another role.
-
-    A role's bundle re-renders, and Flux redeploys it, when a file it `lookup()`s in another
-    role changes, and its
-    scan reads `templates/verify/` too.
-    `notification.yaml.j2` is arr-notification's seed Job, and its lookups into that role are
-    deliberate: arr-notification's own test_seed_job.py pins them.
-    """
-    staged = sorted((K8S_ROLES / TAG / "templates" / "verify").glob("*.j2"))
-    assert [p.name for p in staged] == [
-        "job.yaml.j2",
-        "notification.yaml.j2",
-        "rbac.yaml.j2",
-        "release-profile.yaml.j2",
-    ]
-    staged = [p for p in staged if p.name != "notification.yaml.j2"]
-    assert [
-        (path.name, role)
-        for path in staged
-        for role in ROLE_PATH.findall(path.read_text())
-        if role != TAG
-    ] == []

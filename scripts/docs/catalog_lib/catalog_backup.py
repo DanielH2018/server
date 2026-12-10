@@ -12,11 +12,14 @@ from pathlib import Path
 from typing import Any
 
 from docs.catalog_lib.catalog_model import K3S_DEFAULTS, K8S_ROLES, UNKNOWN
+from docs.catalog_lib.route_facts import built_manifest_texts
+from lib import yaml_fast
 from lib.jinja_comments import strip_jinja_comments
+from lib.k8s_yaml import find_claim_name_refs
 from lib.k8s_roles import role_dirs
 from lib.estate import Estate, inventory_layers, role_defaults
 from lib.render_guard import load_yaml as _load_yaml
-from lib.repo_paths import SHARED_TPL
+from lib.repo_paths import SHARED_TPL, has_builder
 from lib.service_tiers import resolved_tier_lists
 
 __all__ = [
@@ -232,8 +235,24 @@ def _shared_macro_claim_exprs(text: str, shared_tpl: Path) -> list[str]:
     return exprs
 
 
+def _built_claim_names(role_dir: Path) -> list[str]:
+    """Every claim a builder role's pods mount, in mount order, from its stub-mode manifests."""
+    return [
+        name
+        for text in built_manifest_texts(role_dir)
+        for doc in yaml_fast.safe_load_all(text)
+        for name in find_claim_name_refs(doc)
+    ]
+
+
 def _referenced_claim_exprs(role_dir: Path, shared_tpl: Path = SHARED_TPL) -> list[str]:
-    """Every `claimName:` expression a role's templates name, their own or a shared macro's."""
+    """Every claim a role's pods name.
+
+    For a template role, each `claimName:` expression its templates name, their own or a
+    shared macro's. For a builder role, each rendered claim name.
+    """
+    if has_builder(role_dir):
+        return _built_claim_names(role_dir)
     templates = role_dir / "templates"
     if not templates.is_dir():
         return []

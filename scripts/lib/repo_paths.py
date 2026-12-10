@@ -4,7 +4,7 @@ WHY A MODULE WITH NO IMPORTS. ``render_guard.py`` was meant to be the one defini
 these, but importing it costs a ``jinja2`` and a ``yaml`` import, so a script that only
 needed a path kept computing ``Path(__file__).resolve().parents[2]`` itself -- twenty of
 them by 2026-09-01, under three different names (``REPO``, ``REPO_ROOT``, ``_REPO``). This
-module imports nothing, so there is no reason left to inline the arithmetic.
+module imports the standard library alone, so there is no reason left to inline the arithmetic.
 
 Every path is absolute and resolved, so a script run from any cwd -- a cron, a prek hook,
 a worktree under ``.claude/worktrees/`` -- reads the checkout it lives in, never the one
@@ -19,6 +19,7 @@ A test that needs to point a reader at a ``tmp_path`` passes the path as an argu
 constants are defaults, never the only way in.
 """
 
+import ast
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -108,3 +109,20 @@ def has_builder(role_dir: Path) -> bool:
     templates asks this too.
     """
     return (role_dir / BUILDER_FILE).is_file()
+
+
+def builder_defines(role_dir: Path, name: str) -> bool:
+    """Whether the builder of the k8s role at `role_dir` defines the function `name`.
+
+    A builder's `verify(ctx)` writes the role's verify Jobs, so a reader that asks whether a
+    role ships such Jobs asks this. It reads the file's syntax and runs nothing. False for a
+    role with no builder.
+
+    Raises:
+        SyntaxError: The builder does not parse.
+    """
+    if not has_builder(role_dir):
+        return False
+    path = role_dir / BUILDER_FILE
+    tree = ast.parse(path.read_text(), str(path))
+    return any(isinstance(n, ast.FunctionDef) and n.name == name for n in tree.body)

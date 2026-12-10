@@ -20,8 +20,8 @@ Run: uv run pytest tests/k8s/edge/test_netpol_from.py
 
 import pytest
 
-from _helpers import K8S_ROLES
 from _k8s_render import host_context, pod_template, rendered_docs
+from _role_census import role_dirs
 from renderer.template_filters.homepage_tiles import netpol_callers
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -29,6 +29,7 @@ from lib.tag_kinds import PRECHECK, VERIFY
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
+from renderer.renderer_lib.ordering import ships_jobs
 
 KNOWN_FENCES = {
     "authelia": "netpol-baseline",
@@ -62,7 +63,7 @@ def fence_name(entry: dict) -> str:
     return entry.get("netpol_app", entry["name"])
 
 
-# Their pods render only from `templates/verify/` or `templates/precheck/`.
+# Their pods render only into `<tag>-verify` or `<tag>-precheck`.
 VERIFY_CALLERS = frozenset(
     {
         "sonarr-verify",
@@ -77,15 +78,15 @@ VERIFY_CALLERS = frozenset(
 
 @pytest.fixture(scope="module")
 def verify_pod_labels(tmp_path_factory) -> set[str]:
-    """The `app` label of every Job a role's `verify/` or `precheck/` renders, as Flux receives it."""
+    """The `app` label of every verify or precheck Job a role ships, as Flux receives it."""
     path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
     assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
     stubs = load_stubs(path)
     labels = set()
     roles = {
-        templates.parent.parent.name
-        for pattern in ("*/templates/verify", "*/templates/precheck")
-        for templates in K8S_ROLES.glob(pattern)
+        role.name
+        for role in role_dirs()
+        if any(ships_jobs(role.name, kind) for kind in (VERIFY, PRECHECK))
     }
     for role in sorted(roles):
         rendered = cluster.render_tag(role, stubs)

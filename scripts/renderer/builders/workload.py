@@ -181,3 +181,11 @@ def lsio_env(ctx: Context) -> list[Manifest]:
         {"name": "PGID", "value": str(ctx["pgid"])},
         {"name": "TZ", "value": ctx["tz"]},
     ]
+
+
+def secret_env(name: str, secret: str, key: str) -> Manifest:
+    """The env entry `name`, read from `key` of the Secret `secret`.
+
+    The pod spec then carries a reference, so `kubectl describe pod` never shows the value.
+    """
+    return {"name": name, "valueFrom": {"secretKeyRef": {"name": secret, "key": key}}}

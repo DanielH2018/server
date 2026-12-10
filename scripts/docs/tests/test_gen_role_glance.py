@@ -14,6 +14,7 @@ import yaml
 
 from docs import gen_role_glance as g
 from lib.estate import Inventory
+from lib.repo_paths import BUILDER_FILE
 
 KNOWN_SERVICES = frozenset(
     {"sonarr", "traefik", "authelia", "home-assistant", "pihole"}
@@ -133,7 +134,7 @@ def test_the_gate_covers_the_known_services():
 
 
 def _copy_role(name: str, roles: Path) -> Path:
-    """`roles/<name>` with the real role's defaults, templates, tasks and doc copied in."""
+    """`roles/<name>` with the real role's defaults, templates, tasks, builder and doc copied in."""
     src = g.K8S_ROLES / name
     dst = roles / name
     for sub in ("defaults", "templates", "tasks"):
@@ -143,8 +144,9 @@ def _copy_role(name: str, roles: Path) -> Path:
         for path in (src / sub).glob("*"):
             if path.is_file():
                 (dst / sub / path.name).write_text(path.read_text())
-    if (src / "CLAUDE.md").is_file():
-        (dst / "CLAUDE.md").write_text((src / "CLAUDE.md").read_text())
+    for file in ("CLAUDE.md", BUILDER_FILE):
+        if (src / file).is_file():
+            (dst / file).write_text((src / file).read_text())
     return dst
 
 
