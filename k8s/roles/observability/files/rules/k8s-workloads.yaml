@@ -244,6 +244,16 @@ groups:
             failed-pod-reaper and failed-pod-reaper-addons CronJobs delete such pods every 15
             minutes: read their last run, and check that their namespace lists name
             {{ $labels.namespace }}.
+      # The scheduler's cached pods less the API's bound, non-terminal pods, cluster-wide: the
+      # gauge has no node label. Scrape skew between the two jobs moves it a few pods either way,
+      # so nothing alerts on it. `max` survives a node-label flip that briefly leaves two series.
+      - record: homelab:scheduler_cache_pod_gap
+        expr: >-
+          max(scheduler_cache_size{job="kubernetes-kubelet", type="pods"})
+          - count(
+              kube_pod_info{node!=""}
+              unless on(namespace, pod) (kube_pod_status_phase{phase=~"Succeeded|Failed"} == 1)
+            )
       # The count is per namespace, so a CronJob that replaces its Pending pod every run keeps
       # one hold running rather than starting a new one per pod. The scheduler runs inside k3s on
       # daniel-box, which owns the verdict.
@@ -259,8 +269,9 @@ groups:
           description: >-
             {{ $value | printf "%.0f" }} pods in {{ $labels.namespace }} are unschedulable. Read
             their FailedScheduling events. If a node refuses on Insufficient cpu while `kubectl
-            describe node` shows requests under allocatable, it is the phantom reservation of
-            issue 11536.
+            describe node` shows requests under allocatable, follow the runbook before any k3s
+            restart.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8spodunschedulable
       # Per-workload rules are silent over an empty vector, so these page the input; 5 is a sanity
       # floor.
       # A dead kube-state-metrics fires all four with service="observability".
