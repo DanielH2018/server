@@ -2,7 +2,7 @@
 
 The LAN-only route to the TFT dev page. The backend is `homelab-tft-dev.service` on daniel-box
 (`hosts/components/tft-dev/`), reached through a selector-less Service whose EndpointSlice
-names `k8s_node_client_ip` (`k8s/templates/host-service.yml.j2`). The page is the operator's
+names `k8s_node_client_ip` (`scripts/renderer/builders/edge.py:host_service`). The page is the operator's
 checkout of the TFT page's files around the live tft-assistant snapshots, and it reloads itself
 within a second of an edit. `k8s/roles/tft-assistant/CLAUDE.md` says how to use it.
 

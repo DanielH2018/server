@@ -20,7 +20,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   Riot's terms forbid public use of an app on one. Do not add a public bypass to the
   `tft-assistant` entry in `k8s/services.yml`.
 - **The web container holds no key.** Only the crawler container reads the Secret
-  (`k8s/roles/tft-assistant/templates/secret.yaml.j2`). The web container runs the image's
+  (`k8s/roles/tft-assistant/builder.py:secret`). The web container runs the image's
   `serve` command: the built page, and an API over the notes a reader writes on it. It
   mounts the data volume read-only and writes the kept volume only.
 - **The data volume is not backed up, on purpose.** Its storage class is
@@ -32,7 +32,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   `k8s/roles/tft-assistant/defaults/main.yml:tft_assistant_k8s_keep_storage_class`. The
   crawler writes the comp ids at `/data/keep`, and the web container writes the notes at
   `/state/keep`, which is the same claim.
-  `k8s/roles/tft-assistant/templates/deployment.yaml.j2` says why the two paths differ.
+  `k8s/roles/tft-assistant/builder.py:deployment` says why the two paths differ.
   The operator ruled that weekly to B2 is the cadence and the target for this claim, and
   declined a daily R2 backup.
 - **The API checks nobody's identity.** Authelia is the only thing between the route and a
@@ -61,7 +61,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   although the Service publishes unready addresses, because the endpoint reads
   `ready=true serving=false` and Traefik routes nothing to it.
 - **The route reaches the page through the Service's cluster IP.**
-  `k8s/roles/tft-assistant/templates/ingressroute.yaml.j2:DECIDED: the route goes to the Service's cluster IP`
+  `k8s/roles/tft-assistant/builder.py:DECIDED: the route goes to the Service's cluster IP`
   holds the reason: Traefik skips a pod that is not serving, and kube-proxy does not.
   `tests/k8s/edge/test_unready_services_route_through_the_cluster_ip.py::test_every_route_to_an_unready_publishing_service_uses_its_cluster_ip`
   holds the pair, the Service's field and the route's.
@@ -72,13 +72,13 @@ See repo-root `CLAUDE.md` for shared conventions.
   `k8s/roles/traefik/templates/dynamic.yaml.j2`, and
   `tests/k8s/edge/test_tft_assistant_rate_limit.py` holds its burst above two cold loads.
 - **The page keeps its endpoint while the pod is unready.**
-  `k8s/roles/tft-assistant/templates/service.yaml.j2:DECIDED: the page keeps its endpoint while the pod is unready`
+  `k8s/roles/tft-assistant/builder.py:DECIDED: the page keeps its endpoint while the pod is unready`
   holds the reason. The role ships its own Service for that one field.
 - **The readiness probe asks `/api/health`, never the page.** The page is several megabytes.
   The kubelet reads 10 KB of an answer and hangs up, and the server logs each broken write.
   A probe of `/index.html` logged 360 tracebacks an hour and fired `WorkloadLogErrors`.
 - **The pod is pinned to one node.**
-  `k8s/roles/tft-assistant/templates/deployment.yaml.j2:DECIDED: pinned to the node with memory to spare`
+  `k8s/roles/tft-assistant/builder.py:DECIDED: pinned to the node with memory to spare`
   holds the reason, and
   `k8s/roles/tft-assistant/defaults/main.yml:tft_assistant_k8s_node` names the node.
 - **A new patch needs a release of the image.** The image carries each set's patch calendar.
@@ -126,8 +126,8 @@ uv run tft dev --port 8767 --source http://<clusterIP>:8080
 
 ## Editing
 
-- Manifests: `k8s/roles/tft-assistant/templates/`. The IngressRoute renders from
-  `k8s/templates/ingressroute-default.yaml.j2`, off the `containers_list` entry.
+- Manifests: `k8s/roles/tft-assistant/builder.py`. The IngressRoutes come from
+  `scripts/renderer/builders/edge.py:default_ingressroutes`, off the `containers_list` entry.
 - Image pin, Renovate stance, resources, node, uid and the claim:
   `k8s/roles/tft-assistant/defaults/main.yml`.
 - Rotating the key: `sops set` of `riot_api_key`, then `cluster_vars.py write`, committed

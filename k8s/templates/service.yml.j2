@@ -33,7 +33,7 @@
                       macro emits neither.
     no selector AT ALL  deploy-ui's and tft-dev's Services are selector-less on purpose — each
                       backend is a host process reached through an EndpointSlice, not a pod.
-                      `host-service.yml.j2` renders both.
+                      `scripts/renderer/builders/edge.py:host_service` writes both.
     unready endpoints tft-assistant's Service sets `publishNotReadyAddresses`, so its page keeps
                       an endpoint while the crawler container beside it restarts; its route
                       sets `nativeLB`, or Traefik would skip that endpoint. The macro
