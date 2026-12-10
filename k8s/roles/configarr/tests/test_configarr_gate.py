@@ -198,6 +198,23 @@ def test_a_second_sync_reports_no_change(rendered):
     assert nonconvergent(config) == []
 
 
+def test_every_synced_profile_rejects_the_fake_remux_groups(rendered):
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages only four local CFs
+    config = _config(rendered)
+    scored = {
+        (arr, target["name"], target["score"])
+        for arr, instance in (("sonarr", "series"), ("radarr", "movies"))
+        for entry in config[arr][instance].get("custom_formats") or []
+        if "local-fake-remux-groups" in entry["trash_ids"]
+        for target in entry["assign_scores_to"]
+    }
+    assert scored == {
+        ("sonarr", "Anime", -10000),
+        ("sonarr", "WEB-1080p", -10000),
+        ("radarr", "HD Bluray + WEB", -10000),
+    }
+
+
 def test_a_custom_format_defined_twice_is_flagged(rendered):
     config = _config(rendered)
     config["customFormatDefinitions"].append(dict(config["customFormatDefinitions"][0]))
