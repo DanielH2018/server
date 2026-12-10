@@ -53,7 +53,10 @@ volume into a NEW volume, checks the data in a throwaway pod, and tears everythi
 - **A new write in the script needs a matching clause in `templates/admission-policy.yaml.j2`**
   (`tests/longhorn/test_longhorn_restore_drill_admission.py::test_every_write_the_drill_makes_is_admitted`).
 - **Keep the CEL to `has`, `all`, `in`, `startsWith`, `==`, list `+` and the ternary**, which
-  cel-rust and cel-go evaluate alike. Only an operator-run dry run type-checks it.
+  cel-rust and cel-go evaluate alike. `scripts/validate/validate_lib/policy_cel_types.py`
+  type-checks each `object` comparison against the PV, PVC and pod schemas, in the commit hook
+  and in CI. No offline check types the Longhorn Volume rule, because no core schema covers
+  that CRD.
 
 ## A SIGKILL leaves leftovers; a stuck one blocks every nightly drill
 
