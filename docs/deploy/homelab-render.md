@@ -333,7 +333,8 @@ rules, the bundle and the round trip.
 
 A role moves only when its render matches its template render after YAML normalisation, in
 stub and placeholder mode. The renders of karma, bento-pdf, artifacts, autofix-bridge,
-cluster-base, code-server, deploy-ui and longhorn-backup matched byte for byte.
+cluster-base, code-server, deploy-ui, gpu-exporter, `loki-homelab`, longhorn,
+longhorn-backup and longhorn-reconcile matched byte for byte.
 
 ### Where render metadata lives
 
