@@ -122,6 +122,7 @@ ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
         "scrutiny",
         "slskd",
         "sonarr",
+        "speedtest",
         "tdarr",
         "texbrain",
         "tft-assistant",
