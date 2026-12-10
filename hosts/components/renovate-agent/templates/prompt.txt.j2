@@ -71,3 +71,8 @@ Finish with a plain summary: which PRs you nominated to land, which you left and
 `k8s_autodeploy: false` PR with its `land.sh` command, a `manual — ` work order with its
 hand-off), and which you asked to close. A Renovate PR you asked to close as superseded is not
 landed; say which PR carries it. That text is posted to Discord verbatim.
+
+If this session's own setup got in the way — a file or command this prompt names is missing, a
+credential fails, a tool returned nothing where it should have answered — add one line per
+problem to the summary, starting `HARNESS-PROBLEM: `. The run record keeps those lines, and the
+weekly summary lists them.

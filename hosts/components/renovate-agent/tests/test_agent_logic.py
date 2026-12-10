@@ -372,6 +372,14 @@ class TestRunRecord:
         assert rec["touched"] == []
         assert rec["turns"] == outcome.turns
 
+    def test_a_summarys_harness_problem_lines_reach_the_record(self) -> None:
+        summary = (
+            "left #3 open\nHARNESS-PROBLEM: uv missing from PATH\nHARNESS-PROBLEM:   \n"
+        )
+        outcome = al.parse_run(_result(result=summary), 0, False)
+        rec = json.loads(al.run_record(100, "ran", "", outcome=outcome))
+        assert rec["harness_problems"] == ["uv missing from PATH"]
+
 
 class TestSkipExitCodes:
     """The Alive beat is the unit's ExecStartPost, so it fires on any exit 0. The quiet

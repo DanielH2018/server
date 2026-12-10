@@ -491,6 +491,9 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_drill_weeks_records_render_the_summary`).
   A quiet week still posts its count lines
   (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_quiet_week_still_posts_its_count_lines`).
+  A last section lists each harness problem a session reported: triage's `harness_problems`
+  field and each `HARNESS-PROBLEM:` line of a Renovate summary
+  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_harness_problems_from_both_sources_get_their_own_section`).
   Text a session or an alert wrote is put on one line, clamped, and stripped of Discord
   mentions
   (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_mention_in_a_diagnosis_or_an_episode_is_defused`).
