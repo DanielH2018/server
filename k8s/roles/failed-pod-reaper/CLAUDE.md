@@ -1,4 +1,4 @@
-# failed-pod-reaper — deletes the Failed pods a reboot leaves beside their replacements
+# failed-pod-reaper — deletes the finished pods a reboot leaves beside their replacements
 
 Two CronJobs run `k8s/roles/failed-pod-reaper/files/failed_pod_reaper.py` every 15 minutes.
 `failed-pod-reaper` reaps the workload namespace, and `failed-pod-reaper-addons` reaps every other
@@ -18,19 +18,24 @@ namespace that runs a ReplicaSet. See repo-root `CLAUDE.md` for shared conventio
 
 ## Notable
 
-- **The CronJobs delete the ReplicaSet pods a reboot or a k3s restart leaves Failed**.
-  Two kubelet paths make one, and nothing else deletes it, because the
+- **The CronJobs delete the ReplicaSet pods a reboot or a k3s restart leaves Failed or
+  Succeeded**. Two kubelet paths make one, and nothing else deletes it, because the
   controller-manager's `terminated-pod-gc-threshold` is 12500 pods. Kubelet's graceful node
-  shutdown (`hosts/components/k3s-server/`) stops every running pod before a reboot and marks it
-  `Failed` with reason `Terminated`, so every weekly reboot leaves one beside each replacement,
-  in every namespace that runs a ReplicaSet. A pod it admits during that shutdown ends `Failed`
-  with reason `NodeShutdown` instead. And the kubelet can admit a GPU pod before
-  dri-device-plugin re-registers, which ends it `Failed` with `UnexpectedAdmissionError`. Every
-  15 minutes the jobs delete each `Failed` pod a ReplicaSet owns whose reason is `Terminated`,
-  `NodeShutdown`, `UnexpectedAdmissionError` or `OutOf<resource>`; an `Evicted` pod stays as evidence of
+  shutdown (`hosts/components/k3s-server/`) stops every running pod before a reboot and gives
+  it a `DisruptionTarget` condition with reason `TerminationByKubelet`. A pod whose containers
+  exit 0 ends `Succeeded` with no reason, and one whose containers exit non-zero ends `Failed`
+  with reason `Terminated`. Most end `Succeeded`: on 2026-11-29 the cluster held 127 of those
+  and 34 Failed ones. Every weekly reboot leaves one beside each replacement, in every
+  namespace that runs a ReplicaSet. A pod it admits during that shutdown ends `Failed` with
+  reason `NodeShutdown` instead. And the kubelet can admit a GPU pod before dri-device-plugin
+  re-registers, which ends it `Failed` with `UnexpectedAdmissionError`. Every 15 minutes the
+  jobs delete each `Succeeded` pod a ReplicaSet owns that carries the `TerminationByKubelet`
+  condition, and each `Failed` one whose reason is `Terminated`, `NodeShutdown`,
+  `UnexpectedAdmissionError` or `OutOf<resource>`; an `Evicted` pod stays as evidence of
   pressure. The rule is `k8s/roles/failed-pod-reaper/files/failed_pod_reaper.py:is_tombstone`.
   `K8sFailedPodNotReaped` (`k8s/roles/observability/files/rules/k8s-workloads.yaml`) warns
-  when one outlives an hour, which names a namespace no list covers or a reaper that stopped.
+  when a Failed or Succeeded ReplicaSet pod outlives an hour, which names a namespace no list
+  covers, a tombstone shape the rule misses, or a reaper that stopped.
   `failed-pod-reaper` reaps the workload namespace. It runs
   in `homelab`, not `kube-system`, because a Role grants only in its own namespace. Its Role
   grants `list` and `delete` on every pod there: RBAC cannot name pods it has not seen.
@@ -69,8 +74,9 @@ authority is written here to keep a later edit from widening it.
   `uid` precondition, in the namespaces `REAPER_NAMESPACES` and `REAPER_JOB_NAMESPACES` name.
   `tests/k8s/rbac/test_rbac_against_rest_script.py` holds each Role to the calls the script
   makes.
-- **Never** a pod that is not `Failed`, an `Evicted` pod, a pod a DaemonSet or a StatefulSet
-  owns, or a Job pod in `homelab`.
+- **Never** a pod that is Running, Pending or Unknown, a `Succeeded` pod without the node
+  shutdown's `TerminationByKubelet` condition, a `Succeeded` Job pod, an `Evicted` pod, a pod a
+  DaemonSet or a StatefulSet owns, or a Job pod in `homelab`.
 - **Reverse:** a deleted tombstone has a running replacement, and its output is in Loki. There
   is nothing to restore.
 

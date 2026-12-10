@@ -5,7 +5,7 @@
   alone; this file schedules them.
 
   `failed-pod-reaper`, in the workload namespace, deletes the ReplicaSet pods the kubelet
-  failed at a node shutdown or rejected at admission because dri-device-plugin had not
+  stopped at a node shutdown or rejected at admission because dri-device-plugin had not
   re-registered `devic.es/dri` yet. It runs there rather than beside the add-on sweep in
   kube-system, because those pods are there and a Role grants only in its own namespace. The namespace baseline fences ingress only, and the job takes no connection, so
   it needs no `netpol_from` grant.
