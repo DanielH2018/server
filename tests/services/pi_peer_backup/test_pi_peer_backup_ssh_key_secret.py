@@ -48,7 +48,7 @@ def test_the_known_hosts_pin_follows_the_pi_host_vars_key():
         as_object(doc, "secret.yaml")
         for doc in yaml_fast.safe_load_all(
             render_role_template(
-                ROLE, "secret.yaml.j2", {"hosts": {**hosts, "daniel-pi": pi}}
+                ROLE, "secret.yaml", {"hosts": {**hosts, "daniel-pi": pi}}
             )
         )
         if doc

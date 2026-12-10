@@ -1,6 +1,6 @@
 """The `blackbox-ingress` scrape job probes every ingress tile, built from `containers_list`.
 
-observability's `prometheus.yaml.j2` renders one target per tile the `ingress_probe_targets`
+observability's `prometheus.yml.j2` renders one target per tile the `ingress_probe_targets`
 filter yields (ADR-0026).
 These guards render the job from the real inventory, with an entry added or changed where the
 question is what moves, so each states what Prometheus would receive.
@@ -40,7 +40,7 @@ _NEW = {"name": "newsvc", "hostname": "newsvc", "port": 8080}
 def job_targets(services: list[dict] | None = None) -> dict[str, dict]:
     """The rendered job's targets, each mapped to its labels, in render order."""
     overrides = {"services": services} if services else None
-    text = render_role_template("observability", "prometheus.yaml.j2", overrides)
+    text = render_role_template("observability", "prometheus.yaml", overrides)
     docs: list[dict] = [
         as_object(doc, "prometheus.yaml")
         for doc in yaml_fast.safe_load_all(text)

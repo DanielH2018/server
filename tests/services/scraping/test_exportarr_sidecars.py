@@ -249,7 +249,7 @@ def _scrape_jobs() -> list[dict]:
     """observability's scrape_configs, read from the RENDERED prometheus ConfigMap.
 
     Through the render rather than the template text. A text form that splits
-    `prometheus.yaml.j2` on the job's name and then asks whether two strings appear
+    `prometheus.yml.j2` on the job's name and then asks whether two strings appear
     anywhere in the slice that follows is satisfied by three different mistakes: `9707` in one
     of the four prose comments that sit above the job, the `__meta_...port_number` label used
     as a `target_label` instead of in a `keep` rule, or the two appearing in separate relabel
@@ -257,7 +257,7 @@ def _scrape_jobs() -> list[dict]:
     so a keep rule there is a keep rule.
     """
     for role, template, doc in rendered_docs():
-        if role != "observability" or template != "prometheus.yaml.j2":
+        if role != "observability" or template != "prometheus.yaml":
             continue
         if doc.get("kind") != "ConfigMap":
             continue

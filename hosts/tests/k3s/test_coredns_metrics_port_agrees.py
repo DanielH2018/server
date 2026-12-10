@@ -72,7 +72,7 @@ def test_the_scrape_job_reads_the_group_var_rather_than_a_literal() -> None:
     # entry would render `None` too.
     box_ip = host_vars("daniel-box")["server_ip"]
     target = f"{box_ip}:{group_vars[_SCRAPER_VAR]}"
-    rendered = rendered_k8s_text("observability", "prometheus.yaml.j2")
+    rendered = rendered_k8s_text("observability", "prometheus.yaml")
     assert target in rendered, (
         f"the coredns-host job's target does not render as {target}, so this guard would "
         "compare two values the rendered config does not use"

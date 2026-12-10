@@ -46,7 +46,7 @@ repo-root `CLAUDE.md` for shared conventions.
   and the Kustomization's `wait` holds the rollout.
 - **REQUIRED one-time post-deploy step:** log in at `speedtest.local.<domain>`, open
   **Settings -> Data Integration**, and turn on **Prometheus**. Without this the
-  `speedtest` scrape job in observability's `prometheus.yaml.j2` returns 404 forever — see
+  `speedtest` scrape job in observability's `k8s/roles/observability/templates/config/prometheus.yml.j2` returns 404 forever — see
   below for why this cannot be set any other way.
 
 ## Notable
@@ -63,7 +63,7 @@ repo-root `CLAUDE.md` for shared conventions.
   119 Mbps this pinned server had returned) had no history. The image natively exposes
   `/prometheus` (`speedtest_tracker_download_bits`, `_upload_bits`, `_ping_ms`, etc.,
   labeled by server/ISP), scraped by the `speedtest` job that observability's
-  `prometheus.yaml.j2` derives from the `metrics` item on this role's `containers_list` entry
+  `prometheus.yml.j2` derives from the `metrics` item on this role's `containers_list` entry
   (`scripts/renderer/template_filters/scrape_jobs.py:scrape_jobs`).
 
   The pin (`defaults/main.yml`) resolves to upstream `alexjustesen/speedtest-tracker`

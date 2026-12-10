@@ -378,10 +378,14 @@ def render_tag(
     rendered = {}
     sources = {}
     templates = role_dir / "templates"
+    job_vars = {}
     if has_builder(role_dir):
         listed = "manifests_files" in include
-        rendered = builder.tag_files(tag, role_dir, ctx, files, listed, prune)
+        rendered, documents = builder.tag_files(
+            tag, role_dir, ctx, files, listed, prune
+        )
         sources = {name: name for name in rendered}
+        job_vars["manifests_documents"] = documents
     else:
         for name, src in _sources(tag, files, False, templates).items():
             rendered[name] = render(src, name, prune, item=name)
@@ -434,6 +438,7 @@ def render_tag(
                 flux_job_connect=helper,
                 flux_job_parse=parser,
                 flux_job_verify=legs,
+                **job_vars,
             )
             for name, src in _sources(
                 tag, names, True, kind.templates(templates)

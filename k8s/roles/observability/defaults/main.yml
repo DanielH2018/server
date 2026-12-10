@@ -37,7 +37,7 @@ observability_k8s_kube_state_metrics_image: registry.k8s.io/kube-state-metrics/k
 # gotk_resource_info, one series per Kustomization and OCIRepository, which the Flux
 # controllers do not export themselves (docs/deploy/flux-deploy-plane.md).
 #
-# kube-state-metrics.yaml.j2 passes it inline as --custom-resource-state-config through
+# builder.py:kube_state_metrics passes it inline as --custom-resource-state-config through
 # to_json, not as a ConfigMap. The config then lives in the pod template, so a change here
 # rolls kube-state-metrics through the apply, and the role gains no ConfigMap key for
 # test_observability_config_rolls_one_workload.py to track.
@@ -57,7 +57,7 @@ observability_k8s_kube_state_metrics_image: registry.k8s.io/kube-state-metrics/k
 # unless its suspend lever is on, so `suspended` is absent rather than "false" on an object
 # Flux is reconciling, and a rule reading it matches suspended="true".
 #
-# Each kind here needs list and watch in the ClusterRole in kube-state-metrics.yaml.j2.
+# Each kind here needs list and watch in the ClusterRole in builder.py:kube_state_metrics.
 observability_ksm_flux_resource_state:
   kind: CustomResourceStateMetrics
   spec:
@@ -170,12 +170,12 @@ observability_tempo_cluster_ip: 10.43.4.147
 observability_loki_retention: 744h
 # Dashboard folders, each with the boards it provisions. The folders are the subdirectories of
 # k8s/roles/observability/files/dashboards, which is the single source of truth for the JSON.
-# templates/grafana-dashboards.yaml.j2 renders one ConfigMap per folder holding the boards listed
+# builder.py:dashboards renders one ConfigMap per folder holding the boards listed
 # here, so a board on disk that is not listed reaches no Grafana, and a listed board with no file
 # fails the render. tests/services/dashboards/test_dashboard_configmaps.py holds the lists to the
 # files, and names the entry a new board needs.
 # DECIDED: this map has no folder-level prune, and that is deliberate (operator 2026-08-28).
-# Dropping a folder here removes its volume and volumeMount from grafana.yaml.j2 (both
+# Dropping a folder here removes its volume and volumeMount from builder.py:grafana (both
 # rendered by `{% for folder in observability_dashboard_folders %}`, at the volumeMounts and volumes
 # blocks) but leaves the live grafana-dashboards-<folder> ConfigMap behind. That orphan is INERT:
 # the mount is by explicit per-folder volume name, so an unlisted ConfigMap is never mounted and
@@ -213,7 +213,7 @@ observability_dashboard_folders:
     - crowdsec-overview.json
     - lapi-metrics.json
 
-# The uid MUST equal the `loki-homelab` datasource uid in templates/grafana.yaml.j2; a wrong one
+# The uid MUST equal the `loki-homelab` datasource uid in templates/config/grafana-datasources.yaml.j2; a wrong one
 # silently shows no deploy markers (test_deploy_annotations.py holds them in lockstep). No Grafana
 # API call, so no standing write credential.
 observability_loki_homelab_uid: bf4q19tuivta8e
@@ -248,7 +248,7 @@ observability_tempo_storage: 5Gi
 observability_tempo_retention: 720h
 
 # How often Alertmanager re-sends the always-firing Watchdog alert to its Healthchecks.io check,
-# in whole seconds. alertmanager-secret.yaml.j2 renders it as the Watchdog route's
+# in whole seconds. alertmanager.yml.j2 renders it as the Watchdog route's
 # `repeat_interval`, so no reader parses a duration string. The check's 600s period must stay
 # well above it, or one late send pages. The M1 slice plan
 # (docs/archive/monitoring/m1-alertmanager.md) sizes the check.

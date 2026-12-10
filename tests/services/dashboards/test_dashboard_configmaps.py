@@ -1,6 +1,6 @@
 """observability's dashboard ConfigMaps are a render of the boards the role lists, ready for Flux.
 
-`templates/grafana-dashboards.yaml.j2` renders one ConfigMap per `observability_dashboard_folders`
+The role's builder (`builder.py:dashboards`) writes one ConfigMap per `observability_dashboard_folders`
 entry, holding the boards that entry lists, each passed through `grafana_deploy_annotated`. The
 ConfigMaps become a render (ADR-0020), so observability's flip can hand them to Flux.
 
@@ -30,7 +30,6 @@ from renderer.renderer_lib.context import load_stubs
 
 ROLE = K8S_ROLES / "observability"
 DASHBOARDS_DIR = ROLE / "files" / "dashboards"
-TEMPLATE = "grafana-dashboards.yaml.j2"
 RENDERED = "grafana-dashboards.yaml"
 # The API server refuses an object larger than this.
 OBJECT_CAP = 1024 * 1024
@@ -84,7 +83,7 @@ def rendered() -> dict[str, dict]:
     (text,) = [
         t
         for role, name, t in rendered_texts()
-        if (role, name) == ("observability", TEMPLATE)
+        if (role, name) == ("observability", RENDERED)
     ]
     return _configmaps(text)
 

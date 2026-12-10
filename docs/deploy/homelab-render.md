@@ -293,7 +293,14 @@ rules, the bundle and the round trip.
   host routes to a Service the entry does not name, in a namespace the caller gives, as the
   `longhorn-ui` builder does for the upstream `longhorn-frontend` Service.
   `scripts/renderer/builders/edge.py:route_tls` writes the `tls` block of a route that a
-  builder writes whole, as the `vaultwarden` builder does for its probe route. Each shape also
+  builder writes whole, as the `vaultwarden` builder does for its probe route and the
+  `observability` builder for its two LAN doors.
+  `scripts/renderer/builders/route_copies.py:route_copies` writes the copies of the
+  Middleware and TLSOption objects that a namespace with its own routes needs, because
+  Traefik resolves each in the route's own namespace, and
+  `scripts/renderer/builders/route_copies.py:origin_pull_ca_secret` writes the CA a
+  namespace with a public route needs. `scripts/renderer/builders/edge.py:service` takes a
+  `namespace` for a Service outside `k8s_namespace`. Each shape also
   lives under
   `k8s/templates/` until its last template reader moves. The `host_backed` Service and
   those two route arguments have no template, because every role that takes one renders
@@ -301,6 +308,13 @@ rules, the bundle and the round trip.
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two
   equal, key order included. The library holds the shapes a moved role uses, so a role's
   move adds the ones it needs.
+- **A verify Job reads the builder's documents.** `render_tag` passes every template under
+  the role's `templates/verify/` and `templates/precheck/` the variable
+  `manifests_documents`: each manifest file's documents as the builder wrote them, without
+  the `homelab/role` label. A Job that takes its name from the objects it checks digests
+  `manifests_documents['<file>']`, where a template role digests
+  `lookup('template', '<file>.j2') | from_yaml_all`. observability's verify Job digests
+  `collector.yaml` that way.
 - **Secrets.** `scripts/renderer/builders/secret.py:SecretRef` carries each secret key's value
   into a builder. A builder interpolates one in an f-string. A string method, `+`, a
   comparison, a truth test, a format spec and a slice each raise, so the render fails.

@@ -86,7 +86,9 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
 
 # Every one is routed (its entry carries a `hostname`). A role with a builder ships no route
 # template, so it is here whatever its builder writes: loki-homelab's writes two confined
-# doors, and longhorn-ui's a route to the upstream Service in Longhorn's namespace.
+# doors, longhorn-ui's a route to the upstream Service in Longhorn's namespace,
+# observability's the route to its `grafana` Service, and peanut's a monitoring door
+# beside the default routes.
 ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
     {
         "airflow",
@@ -110,6 +112,8 @@ ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
         "loki-homelab",
         "longhorn-ui",
         "maintainerr",
+        "observability",
+        "peanut",
         "pihole",
         "prowlarr",
         "qbittorrent",
@@ -232,7 +236,7 @@ def test_no_two_roles_ship_a_byte_identical_template(basename):
 # Roles whose own template the render comparison must reach, so an empty candidate set fails.
 MUST_COMPARE = {
     "service.yaml": frozenset({"tdarr", "pihole"}),
-    "ingressroute.yaml": frozenset({"peanut", "crowdsec"}),
+    "ingressroute.yaml": frozenset({"vaultwarden", "crowdsec"}),
 }
 
 

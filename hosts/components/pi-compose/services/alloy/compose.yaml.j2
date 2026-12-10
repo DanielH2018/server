@@ -173,7 +173,7 @@ services:
     # DECIDED: the port stays published on the LAN and the surface behind it is narrowed
     # instead. Two consumers reach it from off-box and neither can use a loopback or a bridge
     # address: observability's `alloy-pi` Prometheus job scrapes k8s_pi_client_ip:12345 as a
-    # STATIC target (k8s/roles/observability/templates/prometheus.yaml.j2), and the
+    # STATIC target (k8s/roles/observability/templates/config/prometheus.yml.j2), and the
     # `blackbox-pi-ports` job probes the published port, which PiPortDead pages when it closes
     # (pinned by tests/services/scraping/test_pi_publishing_containers.py). Metrics are why the
     # port exists: dropped entries, batch retries and send latency say whether shipping is

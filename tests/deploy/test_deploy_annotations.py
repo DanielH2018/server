@@ -25,8 +25,8 @@ from lib.json_types import as_object
 
 _REPO = REPO
 _ROLE = _REPO / "k8s/roles/observability"
-_GRAFANA = "grafana.yaml.j2"
-_DASHBOARDS = "grafana-dashboards.yaml.j2"
+_GRAFANA = "grafana.yaml"
+_DASHBOARDS = "grafana-dashboards.yaml"
 _PROMOTE = _REPO / "scripts/deploy_tools/promote_lib/wait.py"
 _FLUX_HOST = _REPO / "scripts/deploy_tools/flux_host.py"
 _EMITTERS = (_PROMOTE,)
@@ -107,7 +107,7 @@ def test_the_datasource_uid_matches_the_provisioned_one():
         str(value) for doc in datasource_docs for value in doc.get("data", {}).values()
     ).split("- name: loki-homelab", 1)
     assert len(block) == 2, (
-        "grafana.yaml.j2 no longer provisions a `loki-homelab` datasource"
+        "grafana.yaml no longer provisions a `loki-homelab` datasource"
     )
 
     provisioned = re.search(r"uid:\s*(\S+)", block[1])

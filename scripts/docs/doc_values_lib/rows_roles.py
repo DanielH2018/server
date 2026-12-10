@@ -273,7 +273,7 @@ VALUES = rows(
                 match(r'"readinessProbe": \{\n(?:.*\n)*? +"periodSeconds": (\d+)'),
             ),
         ],
-        _role("peanut", "templates/deployment.yaml.j2"): [
+        _role("peanut", "builder.py"): [
             (
                 _role("peanut", "CLAUDE.md"),
                 r"`fsGroup: (\d+)`",

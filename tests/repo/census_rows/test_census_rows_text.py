@@ -162,7 +162,7 @@ ROWS = (
         offence=_missing_macro_offence,
         red=(Subject("a.md", "{% from 'gone-macro.yml.j2' import x %}\n"),),
         green=(
-            Subject("a.md", "{% from 'checksum-annotation.yml.j2' import x %}\n"),
+            Subject("a.md", "{% from 'service.yml.j2' import x %}\n"),
             Subject("b.md", "`templates/config/app.yml.j2`, then app.yml.j2 again\n"),
         ),
         must_find=frozenset({"docs/adr/index.md", "CLAUDE.md"}),
@@ -239,9 +239,7 @@ ROWS = (
         min_matches=392,
         must_find=frozenset(
             {
-                "k8s/roles/observability/templates/00-namespace.yaml.j2",
                 "k8s/roles/image-builder/templates/context-configmap.yaml.j2",
-                "k8s/templates/checksum-annotation.yml.j2",
             }
         ),
     ),
@@ -336,7 +334,7 @@ ROWS = (
         offence=lines_matching(re.compile(r"\bdependsOn\s*:")),
         red=(Subject("t.yaml.j2", "spec:\n  dependsOn:\n    - name: traefik\n"),),
         green=(Subject("t.yaml.j2", "spec:\n  path: ./cluster/x\n"),),
-        min_matches=294,
+        min_matches=280,
         must_find=frozenset(
             {
                 "k8s/templates/networkpolicy.yml.j2",

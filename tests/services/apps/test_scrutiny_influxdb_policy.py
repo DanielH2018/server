@@ -2,7 +2,7 @@
 
 scrutiny-web calls InfluxDB's `/api/v2/setup` during AppEngine.Setup and `panic(err)`s on a
 connection error instead of retrying — upstream `webapp/backend/pkg/web/middleware/repository.go`,
-recorded in `web.yaml.j2`'s `wait-for-influxdb` comment. The init gate that absorbs it is bounded at 60 x 2s, so an unreachable InfluxDB fails the
+recorded beside `wait-for-influxdb` in the role's builder. The init gate that absorbs it is bounded at 60 x 2s, so an unreachable InfluxDB fails the
 pod rather than parking it. The NetworkPolicy granting the only path to InfluxDB lives in the same role as the
 Deployment whose startup depends on it. A policy one role away would let `--tags scrutiny`
 stage a web pod that can only time out.
@@ -153,7 +153,7 @@ def test_the_influxdb_policy_opens_the_port_the_web_pod_dials(influxdb_docs):
         for exposed in container.get("ports") or []
     }
     assert INFLUXDB_PORT in container_ports, (
-        f"{BACKEND}'s Deployment no longer exposes {INFLUXDB_PORT}, which web.yaml.j2 dials as "
+        f"{BACKEND}'s Deployment no longer exposes {INFLUXDB_PORT}, which scrutiny-web dials as "
         f"SCRUTINY_WEB_INFLUXDB_PORT; move both or neither. got {container_ports!r}"
     )
     assert the_policy_admits_the_consumer_on_the_backend_port(

@@ -126,7 +126,7 @@ name = "Validate Grafana dashboard datasource uids"
 entry = "uv run --frozen python scripts/validate/grafana_dashboard_uids.py"
 language = "system"
 pass_filenames = false
-files = "^(k8s/roles/observability/files/dashboards/.*\\.json|k8s/roles/observability/templates/grafana\\.yaml\\.j2|scripts/validate/grafana_dashboard_uids\\.py|scripts/lib/(cli_help|exit_codes|repo_paths)\\.py)$"
+files = "^(k8s/roles/observability/files/dashboards/.*\\.json|k8s/roles/observability/templates/config/grafana-(datasources|warehouse-datasource)\\.yaml\\.j2|scripts/validate/grafana_dashboard_uids\\.py|scripts/lib/(cli_help|exit_codes|repo_paths)\\.py)$"
 
 # Check the alert plane's inputs with the tools that load them. promtool checks the rendered
 # prometheus.yml, every rule file and every rule test; amtool checks the Alertmanager config;
@@ -156,7 +156,7 @@ name = "Validate the alert plane and the Alloy and collector configs with promto
 entry = "uv run --frozen python scripts/validate/alert_rules.py"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/templates/(prometheus|prometheus-rules|alertmanager|alertmanager-secret|collector)\\.yaml\\.j2|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/pint/.*|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/(ok_lines|k8s_net_rules|k8s_schema|policy_cel_types|rule_test_parts)\\.py|scripts/lib/(container_entry|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|tag_kinds|yaml_fast)\\.py)$"
+files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/pint/.*|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/(ok_lines|k8s_net_rules|k8s_schema|policy_cel_types|rule_test_parts)\\.py|scripts/lib/(container_entry|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|tag_kinds|yaml_fast)\\.py)$"
 
 # Flag bash's `${#var}` length expansion in a Jinja template, before anything renders it. `{#`
 # opens a Jinja comment, so a shell script inside a `.j2` that writes `${#var}` either fails the
@@ -366,7 +366,7 @@ files = '''(?x)^(
   | k8s/roles/node-exporter/builder\.py
   | k8s/roles/nut-exporter/CLAUDE\.md
   | k8s/roles/peanut/CLAUDE\.md
-  | k8s/roles/peanut/templates/deployment\.yaml\.j2
+  | k8s/roles/peanut/builder\.py
   | k8s/roles/pi-peer-backup/CLAUDE\.md
   | k8s/roles/pihole-exporter/CLAUDE\.md
   | k8s/roles/pihole/CLAUDE\.md
@@ -584,7 +584,7 @@ name = "Alert rules meet the alert conventions"
 entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider scripts/validate/tests/alerts/test_validate_alert_rules.py::test_the_tree_rules_meet_every_convention_is_clean"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/templates/(prometheus|prometheus-rules|alertmanager|alertmanager-secret)\\.yaml\\.j2|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/[^/]+\\.py|scripts/validate/tests/alerts/test_validate_alert_rules\\.py|scripts/lib/[^/]+\\.py|pyproject\\.toml|uv\\.lock)$"
+files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/[^/]+\\.py|scripts/validate/tests/alerts/test_validate_alert_rules\\.py|scripts/lib/[^/]+\\.py|pyproject\\.toml|uv\\.lock)$"
 
 # The unit-template census: every unit template the validator must find still exists.
 [[repos.hooks]]

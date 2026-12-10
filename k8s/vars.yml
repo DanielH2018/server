@@ -127,7 +127,7 @@ k3s_audit_log_dir: /var/lib/rancher/k3s/server/logs
 k3s_audit_log_path: "{{ k3s_audit_log_dir }}/audit.log"
 # Embedded etcd's metrics endpoint. Here, not in the k3s-server component's defaults, for the same
 # reason as the audit log above: TWO readers need it. k3s-server puts --etcd-expose-metrics in
-# the server args, and observability's prometheus.yaml.j2 gates its `etcd` scrape job on the
+# the server args, and observability's prometheus.yml.j2 gates its `etcd` scrape job on the
 # same value, so the port and its only consumer cannot drift apart.
 #
 # k3s serves etcd metrics on 2381 either way. The flag moves the bind from 127.0.0.1 to

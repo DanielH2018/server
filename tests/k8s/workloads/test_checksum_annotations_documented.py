@@ -4,14 +4,12 @@ A doc can promise an annotation the manifests do not have, such as `checksum/con
 manifest has `checksum/check-script`. That sends someone debugging a pod that will not restart
 to look for a mechanism that was never there.
 
-The census reads each role's manifest templates out of `_k8s_render.rendered_texts`, so a name
-the shared `checksum_annotation()` macro builds — or one a Jinja expression assembles — arrives
-expanded. Only the files no render covers are read as source: the `*.yaml`/`*.yml` task
+The census reads each role's manifests out of `_k8s_render.rendered_texts`, so a name a builder
+writes or a Jinja expression assembles arrives expanded. Only the files no render covers are read as source: the `*.yaml`/`*.yml` task
 files, and the four kinds of template `_render_texts` skips (`SOURCE_FALLBACK_MEMBERS` names
 one of each).
 
-A name counts as DEFINED only where it is a real annotation key or a `checksum_annotation()`
-call. Matching the bare string credited a comment discussing the annotation as the annotation
+A name counts as DEFINED only where it is a real annotation key. Matching the bare string credited a comment discussing the annotation as the annotation
 itself, in a task file and in a rendered manifest both; `CENSUS_MEMBERS` is the
 non-vacuity half of that narrowing.
 
@@ -26,7 +24,6 @@ import pytest
 from _helpers import REPO
 from _k8s_render import rendered_texts
 from _role_census import role_dirs
-from lib.guard_jinja_env import template_env
 
 
 K8S_ROLES = REPO / "k8s" / "roles"
@@ -38,9 +35,6 @@ CHECKSUM_RE = re.compile(r"checksum/([a-zA-Z0-9._-]+)")
 ANNOTATION_KEY_RE = re.compile(
     r"^[ \t]*['\"]?checksum/([a-zA-Z0-9._-]+)['\"]?[ \t]*:", re.MULTILINE
 )
-
-# Scoped to the source half: the render already expands the macro into the literal key.
-MACRO_CALL_RE = re.compile(r"checksum_annotation\(\s*['\"]([a-zA-Z0-9._-]+)['\"]")
 
 
 @functools.cache
@@ -143,7 +137,7 @@ def _annotations_in_plain_yaml(role: Path) -> set[str]:
 
     These are the role's task files, defaults and `files/*.yaml`, read as source because no
     render covers them. A name counts here only
-    as a real annotation key or a `checksum_annotation()` call — a prose mention in a comment
+    as a real annotation key — a prose mention in a comment
     rolls no pod, and crediting one would clear a claim falsely.
 
     No role defines an annotation in a plain `*.yaml`/`*.yml` today, so this returns the empty
@@ -156,7 +150,6 @@ def _annotations_in_plain_yaml(role: Path) -> set[str]:
     for path in list(role.rglob("*.yaml")) + list(role.rglob("*.yml")):
         text = path.read_text(errors="replace")
         found |= set(ANNOTATION_KEY_RE.findall(text))
-        found |= set(MACRO_CALL_RE.findall(text))
     return found
 
 
@@ -173,7 +166,6 @@ def _annotations_in_templates(role: Path) -> set[str]:
     for path in unrendered:
         text = path.read_text(errors="replace")
         found |= set(ANNOTATION_KEY_RE.findall(text))
-        found |= set(MACRO_CALL_RE.findall(text))
     return found | _annotations_in_plain_yaml(role)
 
 
@@ -208,31 +200,6 @@ def test_root_claude_md_checksum_names_exist_somewhere():
     assert not missing, (
         "repo-root CLAUDE.md names checksum annotation(s) %s that exist in no k8s role template"
         % sorted(missing)
-    )
-
-
-def test_the_render_carries_the_macro_built_annotation():
-    """The widening, as a named member: the macro's own output is visible on the render.
-
-    `observability/templates/grafana.yaml.j2` writes `checksum_annotation('config', ...)` and
-    the literal `checksum/config` key appears nowhere in its source, so this name is found
-    only because the census reads the render. It is the whole reason the macro pattern no
-    longer has to stand in for the render.
-    """
-    role = K8S_ROLES / "observability"
-    rendered = _rendered_by_role().get("observability", {})
-    assert "grafana.yaml.j2" in rendered, (
-        "observability's Grafana manifest is not among the rendered manifests, so this "
-        f"guard's corpus is empty: {sorted(rendered)}"
-    )
-    assert "config" not in ANNOTATION_KEY_RE.findall(
-        (role / "templates" / "grafana.yaml.j2").read_text()
-    ), (
-        "the source now spells the annotation out, so it no longer proves the render is read"
-    )
-    assert "config" in set(ANNOTATION_KEY_RE.findall(rendered["grafana.yaml.j2"])), (
-        "the render of observability's Grafana manifest no longer carries checksum/config; "
-        "the macro's output is what this census reads"
     )
 
 
@@ -288,7 +255,7 @@ def test_each_role_that_defines_an_annotation_is_still_credited_with_it(
 
     `ANNOTATION_KEY_RE` is stricter than the prose pattern it replaced, so a form it fails to
     match reads as "this role defines no annotation" and every claim about it passes over an
-    empty set. These two are the roles that call `checksum_annotation()`.
+    empty set.
     """
     actual = _annotations_in_templates(K8S_ROLES / role_name)
     assert annotation in actual, (
@@ -309,7 +276,7 @@ def test_a_prose_mention_in_a_task_file_is_flagged_as_not_an_annotation():
     role = K8S_ROLES / "observability"
     assert _annotations_in_plain_yaml(role) == set(), (
         "a plain `*.yaml`/`*.yml` file in observability now reads as defining an annotation; "
-        "the role defines all of its own in templates"
+        "the role defines all of its own in its builder"
     )
     prose = set(
         CHECKSUM_RE.findall(
@@ -345,18 +312,3 @@ def test_an_annotation_key_line_is_clean_and_a_comment_mentioning_one_is_flagged
         ]
     )
     assert ANNOTATION_KEY_RE.findall(rejected) == []
-
-
-def test_the_macro_takes_a_name_and_a_value_only():
-    env = template_env(K8S_ROLES)
-    imports = "{% from 'checksum-annotation.yml.j2' import checksum_annotation %}"
-
-    def call(args: str) -> str:
-        return env.from_string(
-            f"{imports}{{{{ checksum_annotation({args}) }}}}"
-        ).render()
-
-    assert call("'config', 'abc'") == 'checksum/config: "abc"'
-    assert call("'config', never_set") == 'checksum/config: "unstaged"'
-    with pytest.raises(TypeError, match="path"):
-        call("'config', path='/etc/hostname'")

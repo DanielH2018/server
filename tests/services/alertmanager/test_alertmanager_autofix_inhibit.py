@@ -2,7 +2,7 @@
 
 M6 batch B7's Cutover-1b makes `AutofixBridgeDown` live (critical, 10m) beside the
 `ScrapeTargetDown` rule that covers `job="autofix-bridge"` (warning, 10m). When the exporter
-dies both rules read the same `up == 0`. The inhibit in `alertmanager-secret.yaml.j2` keeps that
+dies both rules read the same `up == 0`. The inhibit in `alertmanager.yml.j2` keeps that
 to the one page (ADR-0026). It has no `equal` list: the job has one target, and the rule's
 `absent()` arm carries no `instance`.
 

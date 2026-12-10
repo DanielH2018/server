@@ -31,7 +31,6 @@ KNOWN = {
     "sonarr": "deployment.yaml.j2",
     "netpol-baseline": "networkpolicy-callers.yaml.j2",
     "pihole": "configmap.yaml.j2",
-    "observability": "collector.yaml.j2",
 }
 
 

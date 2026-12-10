@@ -127,15 +127,16 @@ def stubs(tmp_path_factory):
 def _flipped_copy(roles: Path, stubs, edit_collector=False) -> cluster.RenderedTag:
     """Render a copy of the role, with the collector edited when asked.
 
-    The shared origin-pull template reads traefik's CA through `role_file()`, a sibling of the copy.
+    The origin-pull Secret reads traefik's CA from the role beside the copy.
     """
     shutil.copytree(K8S_ROLES / TAG, roles / TAG)
     (roles / "traefik").symlink_to(K8S_ROLES / "traefik")
-    templates = roles / TAG / "templates"
     if edit_collector:
-        collector = templates / "collector.yaml.j2"
-        collector.write_text(
-            collector.read_text().replace("periodSeconds: 30", "periodSeconds: 31")
+        builder = roles / TAG / "builder.py"
+        probe = '_probe("/", "health", 15, 30)'
+        assert probe in builder.read_text()
+        builder.write_text(
+            builder.read_text().replace(probe, probe.replace("30", "31"))
         )
     return cluster.render_tag(TAG, stubs, roles=roles)
 

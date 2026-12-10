@@ -486,7 +486,7 @@ def pods_ready_at(pods: Iterable[Pod]) -> int | None:
 
 
 def has_ingress_route(entry: JsonObject | None) -> bool:
-    """Whether `entry` renders an ingress probe target, as prometheus.yaml.j2 does.
+    """Whether `entry` renders an ingress probe target, as prometheus.yml.j2 does.
 
     The blackbox job loops over `containers_list | ingress_probe_targets`, so the same filter
     applied to this one entry is the render. An entry whose route was removed keeps an old

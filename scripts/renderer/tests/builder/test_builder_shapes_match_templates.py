@@ -23,7 +23,7 @@ from lib.k8s_roles import (
     shared_default_templates,
 )
 from lib.repo_paths import K8S_ROLES
-from renderer.builders import edge, workload
+from renderer.builders import edge, route_copies, workload
 from renderer.renderer_lib.cluster import role_context
 from renderer.renderer_lib.environment import render_file, renderer_env
 from renderer.shadow_diff import stub_vars
@@ -264,6 +264,8 @@ _EDGES = """\
 ---
 {{ service('plain', 80) }}
 ---
+{{ service('apart', 80, port_name='http', namespace='elsewhere') }}
+---
 {{ networkpolicy('exporter', 9100, ['prometheus', 'homepage']) }}
 ---
 {{ monitoring_route(container_item.name, container_item.hostname, container_item.port, '/api/', extra_client_cidrs=['10.42.0.0/16']) }}
@@ -296,6 +298,7 @@ def test_the_edge_shapes_match_their_macros(tmp_path, overrides):
         [
             edge.service(ctx, "exporter", 9100, port_name="metrics"),
             edge.service(ctx, "plain", 80),
+            edge.service(ctx, "apart", 80, port_name="http", namespace="elsewhere"),
             edge.networkpolicy(ctx, "exporter", 9100, ["prometheus", "homepage"]),
             edge.monitoring_route(ctx, "/api/", extra_client_cidrs=["10.42.0.0/16"]),
             edge.monitoring_route(ctx, "/health"),
@@ -306,6 +309,36 @@ def test_the_edge_shapes_match_their_macros(tmp_path, overrides):
             ),
         ],
         rendered,
+    )
+
+
+_ORIGIN_PULL = """\
+{% from 'origin-pull.yml.j2' import origin_pull_ca_secret, origin_pull_tlsoption with context %}
+---
+{{ origin_pull_tlsoption('elsewhere') }}
+---
+{{ origin_pull_ca_secret('elsewhere') }}
+"""
+
+
+def test_the_origin_pull_copies_match_their_macros(tmp_path):
+    ctx = _context("karma")
+    (tmp_path / "origin-pull.yaml.j2").write_text(_ORIGIN_PULL)
+    rendered = [
+        d
+        for d in yaml_fast.safe_load_all(
+            render_file(renderer_env(tmp_path, ctx), "origin-pull.yaml.j2", ctx)
+        )
+        if d
+    ]
+
+    copies = route_copies.route_copies(ctx, "elsewhere", public=True)
+    assert [copy["metadata"]["name"] for copy in copies[-2:]] == [
+        "modern",
+        "cloudflare-origin-pull",
+    ]
+    assert _same(
+        [copies[-1], route_copies.origin_pull_ca_secret(ctx, "elsewhere")], rendered
     )
 
 

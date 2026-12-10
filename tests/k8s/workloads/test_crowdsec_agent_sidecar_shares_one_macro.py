@@ -126,7 +126,7 @@ def test_each_mapped_app_has_a_scrape_job():
     for role, template, doc in rendered_docs():
         if (
             role == "observability"
-            and template == "prometheus.yaml.j2"
+            and template == "prometheus.yaml"
             and doc.get("kind") == "ConfigMap"
         ):
             prometheus: dict = as_object(

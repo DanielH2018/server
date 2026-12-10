@@ -89,7 +89,7 @@ def pod():
 
 def _port() -> int:
     """The port of the rendered `crowdsec-jobs` scrape job, which the inventory's item sets."""
-    text = render_role_template("observability", "prometheus.yaml.j2")
+    text = render_role_template("observability", "prometheus.yaml")
     docs: list[dict] = [
         as_object(doc, "prometheus.yaml")
         for doc in yaml_fast.safe_load_all(text)

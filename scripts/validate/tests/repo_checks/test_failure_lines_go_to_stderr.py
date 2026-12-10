@@ -74,8 +74,8 @@ def grafana_failure(tmp_path_factory) -> subprocess.CompletedProcess[str]:
     root = tmp_path_factory.mktemp("grafana")
     script = _copy_script(root, "grafana_dashboard_uids.py")
     role = root / "k8s/roles/observability"
-    (role / "templates").mkdir(parents=True)
-    (role / "templates/grafana.yaml.j2").write_text(
+    (role / "templates/config").mkdir(parents=True)
+    (role / "templates/config/grafana-datasources.yaml.j2").write_text(
         "datasources:\n  - name: Prometheus\n    uid: prometheus\n"
     )
     (role / "files/dashboards").mkdir(parents=True)

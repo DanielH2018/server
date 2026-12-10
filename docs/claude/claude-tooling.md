@@ -172,12 +172,12 @@ daniel-pi runs no kubelet, so `targets`, `alerts` and `health --docker` each nee
 equivalent of the cluster checks above, backed by `probe_lib/pi_plane.py`.
 
 - **`targets --pi`** — Prometheus scrape-target health, scoped to daniel-pi. The declared job
-  set (`node-pi`, `alloy-pi`) is parsed from `k8s_pi_client_ip` static targets in observability's
-  `prometheus.yaml.j2` rather than hand-listed, so a renamed or added job needs no change here.
+  set (`node-pi`, `alloy-pi`) is parsed from `k8s_pi_client_ip` static targets in
+  `k8s/roles/observability/templates/config/prometheus.yml.j2` rather than hand-listed, so a renamed or added job needs no change here.
   A declared job absent from the live set is reported MISSING and fails the gate — dividing the
   Pi's own live set by itself would repeat `monitors`' N/N-up mistake.
 - **`alerts --pi`** — scopes the firing-alert history to daniel-pi. An alert is the Pi's when
-  its `job` is one of the Pi's scrape jobs in `prometheus.yaml.j2`, or its `service` is
+  its `job` is one of the Pi's scrape jobs in `prometheus.yml.j2`, or its `service` is
   `daniel-pi`. The jobs are the `k8s_pi_client_ip` targets above plus `blackbox-pi-ports`,
   whose targets are the Pi's published container ports (`PiPortDead`).
 - **`pi containers`** — one ssh call to daniel-pi (`docker ps -aq` piped into `docker inspect`
@@ -743,7 +743,7 @@ rules` and `promtool test rules` on the role's rule files and their tests, and `
 check-config` on the Alertmanager config. It runs `pint --offline lint` on the rule files
 with `scripts/validate/pint/offline.hcl`, which requires every alert to carry a `severity` of
 `critical`, `warning` or `info`. It also fails a render that lost a Go template
-expression from `alertmanager-secret.yaml.j2`, which `amtool` cannot see. Before the tools
+expression from `k8s/roles/observability/templates/config/alertmanager.yml.j2`, which `amtool` cannot see. Before the tools
 run, it holds the rule files to the conventions `promtool` does not check: each group listed
 in `observability_rule_groups`, a literal `severity`, a `service` that is literal, taken
 from M2's workload-service join with its `unmapped` fallback, or taken from one scrape job

@@ -135,7 +135,7 @@ the vars files with `render_guard.copy_host_files`, not the 8 MB `hosts/` tree. 
 pauses for this PR.
 
 Two references stay on the old path. The comment in
-`k8s/roles/pi-peer-backup/templates/secret.yaml.j2` renders into the Secret, so editing it
+`k8s/roles/pi-peer-backup/builder.py:secret` renders into the Secret, so editing it
 would restart the role; step 7 changes it. `scripts/dev/affected_tests.json` is the
 docs-refresh cron's to re-record, and until it does, a change to a host's file runs the whole
 suite.
@@ -179,7 +179,7 @@ here would restart their workloads: `k8s/roles/home-assistant/files/configuratio
 ### Step 7: the old paths go
 
 The installed readers drop `inventory/`. The rendered comments step 5 and step 6 left on the
-old path name the new files: `k8s/roles/pi-peer-backup/templates/secret.yaml.j2` and the six
+old path name the new files: `k8s/roles/pi-peer-backup/builder.py:secret` and the six
 step 6 lists. Each restarts its workload, so they land one role at a time. The readers that
 compare two commits drop the old layout last: `render_diff_gates.py` and `cluster_pins.py` keep
 it until no open PR and no `promote` revision predates step 6.

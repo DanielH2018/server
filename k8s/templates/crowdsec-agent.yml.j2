@@ -243,7 +243,7 @@
 {{ hardened_security_context(writable_root="not tried read-only", non_root=true) }}
           # Declared so Prometheus can find it: pod-role SD emits a target per DECLARED
           # containerPort, so the `crowdsec-{{ app }}-agent` job's keep on port 6060
-          # (observability/templates/prometheus.yaml.j2) matches nothing without this. The
+          # (observability/templates/config/prometheus.yml.j2) matches nothing without this. The
           # agent binds it either way — this changes discovery, not the listener.
           ports:
             - name: cs-metrics

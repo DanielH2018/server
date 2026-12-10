@@ -42,7 +42,7 @@ every touch of the role (#2985).
   page toggles them, stored in that browser's localStorage; nothing in IaC can pre-enable it.
 - **CPU, network and filesystem charts read `No Data`; memory works.** The plugin hardcodes
   `rate(...[1m])` for the pod-level counters, and `kubernetes-cAdvisor` scrapes at 1m (the
-  retention note at the kube-state-metrics job in `observability/templates/prometheus.yaml.j2`),
+  retention note at the kube-state-metrics job in `observability/templates/config/prometheus.yml.j2`),
   so the window holds one sample. Measured 2026-09-06 through the proxy: `[1m]` returned 0
   series for the headlamp pod, `[2m]` and `[5m]` returned 1, `container_memory_working_set_bytes`
   returned 1. A 30s cAdvisor interval would fix it at +357 samples/s (cAdvisor was 357 of

@@ -284,9 +284,9 @@ WATCHDOG = {"alertname": "Watchdog", "severity": "info", "service": "observabili
 def route_tree() -> dict:
     secret: dict = as_object(
         yaml_fast.safe_load(
-            render_role_template("observability", "alertmanager-secret.yaml.j2")
+            render_role_template("observability", "alertmanager-secret.yaml")
         ),
-        "alertmanager-secret.yaml.j2",
+        "alertmanager-secret.yaml",
     )
     config: dict = as_object(
         yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"]),

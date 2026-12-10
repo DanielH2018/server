@@ -1007,7 +1007,7 @@ arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To
     series are textfile metrics:
     - ship a node exporter, as `hosts/components/pi-node-exporter/` does for daniel-pi;
     - add a scrape job like `node-pi` to
-      `k8s/roles/observability/templates/prometheus.yaml.j2`, with `origin: <host>`;
+      `k8s/roles/observability/templates/config/prometheus.yml.j2`, with `origin: <host>`;
     - add `<host>: {job: <scrape job>, limit_seconds: <seconds>}` to `observability_expected_hosts` in
       `k8s/roles/observability/defaults/main.yml`, with the limit above the host's longest
       updater gap;

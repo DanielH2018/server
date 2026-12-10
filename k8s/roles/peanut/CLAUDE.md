@@ -1,7 +1,7 @@
 # peanut — UPS web dashboard (PeaNUT)
 
 Web UI for the NUT UPS daemon. Reads `upsd` over the in-cluster `nut` Service
-(`k8s/roles/peanut/templates/secret.yaml.j2`) — it owns no
+(`k8s/roles/peanut/builder.py:secret`) — it owns no
 UPS state of its own; the physical UPS is USB-attached to daniel-server via the `nut` role
 (`k8s/roles/nut/builder.py:deployment`).
 
@@ -23,11 +23,11 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
   `probe.py health` run.
 - **Secrets:** `peanut_username`, `peanut_password` (web UI login), `nut_ha_password`
   (upsd's read-only login, shared with Home Assistant, which PeaNUT uses to poll `upsd`) —
-  see `templates/secret.yaml.j2`. The published render holds a `${<key>}` placeholder for
+  see `k8s/roles/peanut/builder.py:secret`. The published render holds a `${<key>}` placeholder for
   each, and Flux substitutes the values from the `homelab-cluster-vars` Secret, which it
   decrypts from `secrets/cluster-vars.sops.env`. The Kustomization depends on
   `cluster-vars`, so a rotated value is live before peanut reconciles.
-- **A changed value rolls the pod.** No template here carries the annotation that does it:
+- **A changed value rolls the pod.** The builder writes no annotation for it:
   the renderer stamps a restart checksum on the Deployment of every flux-owned role, a hash
   of the ciphertext, never of a value (`docs/deploy/flux-deploy-plane.md`).
 - **Rotating `peanut_password` or `peanut_username`** is operator-only at the source: `sops
@@ -40,17 +40,17 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
 ## Notable
 
 - **`alpine` init container, not the app image**, seeds `/config/settings.yml` from the
-  Secret (`k8s/roles/peanut/templates/deployment.yaml.j2`) — PeaNUT's own image has no `cp`
+  Secret (`k8s/roles/peanut/builder.py:deployment`) — PeaNUT's own image has no `cp`
   binary, so the pod fails with `StartError`.
 - **`fsGroup: 1000`, no `runAsUser` pin.** The image's own non-root `node` user serves the
   page, so pinning a UID here would be an unrelated behavior change. `fsGroup` makes the
   `/app/config` `emptyDir` writable as a supplementary group regardless of which UID the image
   runs as.
 - **`auth.yaml` is regenerated every boot** from `WEB_USERNAME`/`WEB_PASSWORD` into the
-  `peanut-app-config` `emptyDir` (`k8s/roles/peanut/templates/deployment.yaml.j2`) — it's absent
+  `peanut-app-config` `emptyDir` (`k8s/roles/peanut/builder.py:deployment`) — it's absent
   from the image, not part of the seeded mount.
 
 ## Editing
 
-- Manifest: `k8s/roles/peanut/templates/deployment.yaml.j2` · Secret:
-  `k8s/roles/peanut/templates/secret.yaml.j2`
+- Manifest: `k8s/roles/peanut/builder.py:deployment` · Secret:
+  `k8s/roles/peanut/builder.py:secret`

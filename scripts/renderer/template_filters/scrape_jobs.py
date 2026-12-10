@@ -3,7 +3,7 @@
 An exporter's metrics port is declared once, as a `metrics` item on its `containers_list` entry
 (#3743). Three consumers read it:
 
-- `scrape_jobs`: observability's `prometheus.yaml.j2` renders one static job per item, so a
+- `scrape_jobs`: observability's `prometheus.yml.j2` renders one static job per item, so a
   plain exporter needs no hand-copied `<service>.<namespace>.svc:<port>` target.
 - `metrics_port`: the owning role's Service and container read the same port by job name, so
   the scrape target and the Service cannot drift apart.
@@ -63,7 +63,7 @@ def _items(entry: Mapping[str, Any]) -> list[dict[str, Any]]:
                 f"containers_list entry {entry['name']!r}: `metrics` item {item!r} "
                 f"lacks {missing} or carries unknown keys {unknown}; known: "
                 f"{', '.join(_REQUIRED + _OPTIONAL)}. A job needing anything else stays "
-                "hand-written in prometheus.yaml.j2"
+                "hand-written in prometheus.yml.j2"
             )
         params = item.get("params", {})
         if not isinstance(params, dict) or not all(

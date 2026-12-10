@@ -20,6 +20,7 @@ def service(
     port: int,
     port_name: str | None = None,
     extra_ports: Sequence[Mapping[str, Any]] = (),
+    namespace: str | None = None,
 ) -> Manifest:
     """A ClusterIP Service `name`, selecting `app: <name>` on `port`.
 
@@ -31,6 +32,7 @@ def service(
             member: Kubernetes refuses a Service that mixes named and unnamed ports, so the
             port is then `http`.
         extra_ports: A sidecar's ports, each `{name, port}`.
+        namespace: The Service's namespace. None is `k8s_namespace`.
     """
     primary: Manifest = {"port": port, "targetPort": port}
     if port_name or extra_ports:
@@ -38,7 +40,7 @@ def service(
     return {
         "apiVersion": "v1",
         "kind": "Service",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
+        "metadata": {"name": name, "namespace": namespace or ctx["k8s_namespace"]},
         "spec": {
             "selector": {"app": name},
             "ports": [

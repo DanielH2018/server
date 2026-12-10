@@ -1,0 +1,15 @@
+apiVersion: 1
+providers:
+  # Every board, from k8s/roles/observability/files/dashboards — one provider, because
+  # foldersFromFilesStructure derives the Grafana folder from the directory name and so
+  # reproduces the AI/Apps/Infrastructure/Logs/Networking/Security layout without naming any
+  # of them here.
+  - name: homelab
+    orgId: 1
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards/homelab
+      foldersFromFilesStructure: true

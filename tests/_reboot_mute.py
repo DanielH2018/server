@@ -35,11 +35,9 @@ def mute_minutes(name: str = "weekly-reboot", **overrides) -> set[int]:
     """The minutes of the week, from Sunday 00:00, that the rendered interval `name` mutes."""
     secret: dict = as_object(
         yaml_fast.safe_load(
-            render_role_template(
-                "observability", "alertmanager-secret.yaml.j2", overrides
-            )
+            render_role_template("observability", "alertmanager-secret.yaml", overrides)
         ),
-        "alertmanager-secret.yaml.j2",
+        "alertmanager-secret.yaml",
     )
     config: dict = as_object(
         yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"]),

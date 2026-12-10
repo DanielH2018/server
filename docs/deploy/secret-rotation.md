@@ -355,7 +355,7 @@ before deciding what is due. Examples:
   component's `component.yml`, which `hosts/lib/tests/host_baselines/test_pi_tuning_component.py` and
   `tests/services/pi_peer_backup/test_pi_peer_backup_forced_command.py` hold equal. The private key is
   multi-line, so it has a Secret of its own, `pi-peer-backup-ssh-key`, rendered from
-  `k8s/roles/pi-peer-backup/templates/ssh-key-secret.yaml.j2`. Flux owns pi-peer-backup,
+  `k8s/roles/pi-peer-backup/builder.py:ssh_key_secret`. Flux owns pi-peer-backup,
   so that Secret reaches the cluster as the SOPS manifest `cluster_vars.py write` regenerates
   (operator-run), which `promote` applies once the change merges. The public half reaches the
   Pi as a new `homelab-daniel-pi` version: the reconcile line arm replaces the line anchored on

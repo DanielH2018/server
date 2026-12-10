@@ -76,7 +76,7 @@ def range_url(base: str, days: float, now: float, query: str = QUERY) -> str:
 
 
 def pi_alert_jobs(text: str) -> set[str]:
-    """The scrape jobs in prometheus.yaml.j2 `text` whose targets are on daniel-pi."""
+    """The scrape jobs in prometheus.yml.j2 `text` whose targets are on daniel-pi."""
     jobs, pending = set(pi_plane.declared_pi_job_names(text)), None
     for line in text.splitlines():
         m = _JOB_NAME_RE.match(line)

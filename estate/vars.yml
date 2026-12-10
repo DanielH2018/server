@@ -106,7 +106,7 @@ weekly_reboot_shutdown_delay_minutes: 5
 weekly_reboot_timezone: UTC
 # Slack for a monitor flipping around the cron: the hosts go down only after the shutdown delay.
 weekly_reboot_mute_lead_minutes: 5
-# Measured node recovery ~16 min plus room; alertmanager-secret.yaml.j2 computes the window.
+# Measured node recovery ~16 min plus room; alertmanager.yml.j2 computes the window.
 weekly_reboot_mute_recovery_minutes: 40
 # daniel-pi installs kernel packages this many minutes before the weekly reboot's cron fires, and
 # Alertmanager mutes the Pi's alerts from then until the reboot's own mute. An install loads the SD

@@ -150,11 +150,11 @@ def test_main_prints_each_error_as_a_fail_line_on_stderr(tmp_path):
             ignore=shutil.ignore_patterns("tests", "__pycache__"),
         )
     role = tmp_path / "k8s/roles/observability"
-    (role / "templates").mkdir(parents=True)
-    (role / "templates/grafana.yaml.j2").write_text(
+    (role / "templates/config").mkdir(parents=True)
+    (role / "templates/config/grafana-datasources.yaml.j2").write_text(
         "datasources:\n  - name: Prometheus\n    uid: prometheus\n"
     )
-    (role / "templates/grafana-warehouse-datasource-secret.yaml.j2").write_text(
+    (role / "templates/config/grafana-warehouse-datasource.yaml.j2").write_text(
         "datasources:\n  - name: Warehouse\n    uid: warehouse\n"
     )
     (role / "files/dashboards").mkdir(parents=True)

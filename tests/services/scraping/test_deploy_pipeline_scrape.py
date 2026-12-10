@@ -1,6 +1,6 @@
 """observability's `deploy-pipeline` scrape job targets the Service monitor-bridge renders.
 
-The job is hand-written in `prometheus.yaml.j2` with a literal port, because observability
+The job is hand-written in `prometheus.yml.j2` with a literal port, because observability
 cannot read `monitor_bridge_deploy_pipeline_port` (role defaults do not cross the deploy play's
 include_role loop), and a `metrics` item on monitor-bridge's entry would widen every deploy of
 that entry to each role reading the field. These guards render both sides and hold them equal,
@@ -18,7 +18,7 @@ JOB = "deploy-pipeline"
 
 def scrape_job() -> dict:
     """The rendered `deploy-pipeline` job from observability's prometheus.yml."""
-    text = render_role_template("observability", "prometheus.yaml.j2")
+    text = render_role_template("observability", "prometheus.yaml")
     docs: list[dict] = [
         as_object(doc, "prometheus.yaml")
         for doc in yaml_fast.safe_load_all(text)

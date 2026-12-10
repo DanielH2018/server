@@ -308,7 +308,7 @@ def test_the_alert_names_and_labels_the_poller_matches_on_exist() -> None:
     assert "- alert: DeployHoldActive\n" in rules
     secret: dict = as_object(
         yaml_fast.safe_load(
-            render_role_template("observability", "alertmanager-secret.yaml.j2")
+            render_role_template("observability", "alertmanager-secret.yaml")
         ),
         "alertmanager-secret.yaml",
     )

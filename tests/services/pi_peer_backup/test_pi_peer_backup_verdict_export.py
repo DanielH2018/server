@@ -136,7 +136,7 @@ def test_the_role_grants_patch_on_the_one_named_configmap_and_the_cronjob_sets_i
     docs: list[dict] = [
         as_object(d, "rbac.yaml")
         for d in yaml_fast.safe_load_all(
-            render_role_template("pi-peer-backup", "rbac.yaml.j2")
+            render_role_template("pi-peer-backup", "rbac.yaml")
         )
         if d
     ]
@@ -152,7 +152,7 @@ def test_the_role_grants_patch_on_the_one_named_configmap_and_the_cronjob_sets_i
     cronjobs: list[dict] = [
         as_object(d, "cronjob.yaml")
         for d in yaml_fast.safe_load_all(
-            render_role_template("pi-peer-backup", "cronjob.yaml.j2")
+            render_role_template("pi-peer-backup", "cronjob.yaml")
         )
         if d
     ]
@@ -165,7 +165,7 @@ def test_the_role_grants_patch_on_the_one_named_configmap_and_the_cronjob_sets_i
     configmaps: list[dict] = [
         as_object(d, "verdict-configmap.yaml")
         for d in yaml_fast.safe_load_all(
-            render_role_template("pi-peer-backup", "verdict-configmap.yaml.j2")
+            render_role_template("pi-peer-backup", "verdict-configmap.yaml")
         )
         if d
     ]
