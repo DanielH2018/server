@@ -249,12 +249,9 @@ def test_the_reboot_fires_at_the_slot_the_mute_derives_from(host):
     ("prune_rc", "suffix", "exit_code"), [(0, "", 0), (1, "/fail", 1)]
 )
 def test_the_prune_pings_fail_when_it_fails(tmp_path, prune_rc, suffix, exit_code):
-    template = (
-        REPO / "hosts" / "components" / "pi-docker" / "templates" / "docker-prune.j2"
-    )
     script = write_exec(
         tmp_path / "docker-prune",
-        template.read_text().replace("{{ inventory_hostname }}", "daniel-pi"),
+        shipped_text("daniel-pi", "/usr/lib/homelab/docker-prune"),
     )
     creds = tmp_path / "creds"
     creds.mkdir()
