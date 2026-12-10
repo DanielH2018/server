@@ -45,10 +45,14 @@ runs:
         "$RUNNER_TEMP/bin/nfpm" --version
 
     # Restore-only: a case job never saves under the build's key; a miss makes the cases download.
+    # DECIDED: a segment stalled for 2 minutes aborts the restore into a miss. Below the ~1.1 MB/s
+    # that implies, refetching the ~154 MB of pins is no faster; docs/deploy/ci/ci-throughput.md.
     - name: Restore the build job's homelab-tools cache
       id: tools-cache
       if: inputs.tools-key != ''
       uses: actions/cache/restore@v6.1.0 # zizmor: ignore[unpinned-uses]
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
       with:
         path: ${{ runner.temp }}/tools-cache
         key: ${{ inputs.tools-key }}

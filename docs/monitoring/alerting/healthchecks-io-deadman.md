@@ -19,7 +19,7 @@ it is a second destination for the handful of jobs whose silence actually matter
 | `pi-peer-backup` | `k8s/roles/pi-peer-backup/files/pull-pi-peers.sh` | rsync failed, or fewer than 2 peer files landed |
 | `alertmanager-watchdog` | the `healthchecks` receiver in `k8s/roles/observability/templates/config/alertmanager.yml.j2`, fed by the `Watchdog` rule in `k8s/roles/observability/files/rules/alerting-meta.yaml` | never: Alertmanager sends no resolved notification, and silence is the failure — see *Alertmanager's watcher* below |
 | `weekly-reboot-<host>` | the `Weekly system restart` cron in `hosts/components/host-maintenance/component.yml`, one slug per host | never: it pings before the reboot, and silence means the cron did not run |
-| `<host>-docker-prune` | `homelab-docker-prune.timer` (the `pi-docker` component), one slug per host whose package lists it: daniel-pi | never: it pings only after the prune succeeds, and silence is the failure |
+| `<host>-docker-prune` | `homelab-docker-prune.timer` (the `pi-docker` component), one slug per host whose package lists it: daniel-pi | the prune fails: it pings `/fail` and exits 1 |
 | `airflow-warehouse-fresh` | Airflow's `warehouse_freshness` DAG (`k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py`) | a warehouse DAG's check has not passed for yesterday; the ping's body names each one |
 | `<host>-worktree-sweep` | `homelab-worktree-sweep.timer` (the `worktree-sweep` component), one slug per host whose package lists it: daniel-box and daniel-server | the worktree pruner exits non-zero: it pings the exit-status endpoint `/<rc>`, so a failed removal or branch deletion fails the check |
 

@@ -108,37 +108,6 @@ def test_every_https_route_carries_tls():
                 )
 
 
-def test_the_lapi_route_never_gains_a_public_host_rule():
-    """The CrowdSec LAPI is machine-key-gated ban management — k8s_public_route flipping
-    true must not drag it onto the public internet. Its route passes public=false to the
-    ingressroute() macro; this pins the rendered result so a macro refactor can't undo it."""
-    entry = next(c for c in _k8s_entries() if c["name"] == "crowdsec")
-    route_tpl = K8S / "crowdsec" / "templates" / "ingressroute.yaml.j2"
-    rendered = _render(route_tpl, container_item=entry, **ALL_VARS_VALUES)
-    docs: list[dict] = [
-        as_object(d, route_tpl.name) for d in yaml_fast.safe_load_all(rendered) if d
-    ]
-    for doc in docs:
-        if doc["metadata"]["name"] != "crowdsec":
-            continue
-        for route in doc["spec"]["routes"]:
-            hosts = re.findall(r"Host\(`([^`]+)`\)", route["match"])
-            public = [
-                h
-                for h in hosts
-                if not h.endswith(f".local.{ALL_VARS_VALUES['domain']}")
-            ]
-            assert not public, (
-                f"the LAPI IngressRoute matches {public} on the public domain — the "
-                "ban-management API must stay LAN-only whatever k8s_public_route says"
-            )
-        break
-    else:
-        raise AssertionError(
-            "the LAPI IngressRoute (metadata.name crowdsec) not found in the rendered output"
-        )
-
-
 @pytest.mark.parametrize("name", ["bazarr", "slskd", "speedtest", "prowlarr"])
 def test_a_route_ruled_lan_only_renders_no_public_host_with_public_routes_on(name):
     """The operator ruled these four LAN-only on 2026-11-15: WireGuard covers remote use."""

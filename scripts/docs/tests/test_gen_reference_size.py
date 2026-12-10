@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from docs import build_docs
 from _shell_render import rendered_shell_text
 from lib.git_testing import git, init_repo, scrub_process_git_env, scrubbed_env
+from lib.repo_paths import CRON_STAGED
 
 MODULE = "docs.reference.size"
 SCRIPT = "scripts/docs/reference/size.py"
@@ -266,9 +267,8 @@ def test_each_value_sits_in_its_own_column(tmp_path, monkeypatch):
 
 
 def test_the_unmeasured_paths_are_the_ones_the_docs_refresh_cron_stages():
-    size = importlib.import_module(MODULE)
     cron = rendered_shell_text("components", "docs-refresh", "docs-refresh.sh.j2")
     match = re.search(r"^git add ((?:.*\\\n)*.*)$", cron, re.MULTILINE)
     assert match, "docs-refresh.sh.j2 has no `git add` line"
     staged = set(match.group(1).replace("\\\n", " ").split())
-    assert staged == {path.rstrip("/") for path in size.CRON_STAGED}
+    assert staged == {path.rstrip("/") for path in CRON_STAGED}

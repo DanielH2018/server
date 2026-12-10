@@ -81,10 +81,22 @@ syncs it first. The migration runs as four slices, one landing each:
   of its upstream, so 24h covers a burst of about 430 new digests in one upstream.
   `k8s/roles/zot/tests/test_zot_config.py::test_a_new_pin_outlives_its_wait_for_a_keep_tag_when_every_image_changes_at_once`
   holds the delay above the wait of the last pin in a burst in which every rendered image
-  changes at once. The bound was read from zot's source, not measured live: a GC pass cannot
-  remove a manifest younger than the delay, so a burst inside one tagger interval does not
-  exercise the count. [#11611](https://github.com/DanielH2018/server/issues/11611) tracks
-  the live measurement.
+  changes at once. A run of the pinned zot binary measured the bound on 2026-12-10. The run
+  used the role's rendered config with four values scaled down: `retention.delay` and
+  `gcDelay` to 4m, `gcInterval` to 30s, and `keepUntagged` to 2. Six untagged manifests were
+  pushed into one repository. Five GC passes ran while all six were younger than the delay.
+  Each pass logged `decision: delete` for the four oldest, and every manifest survived. The
+  first pass after the delay logged `removed untagged manifest` with `reason: deleteUntagged`
+  for exactly those four. The two newest stayed. The count holds only while zot has a metaDB.
+  The rendered config sets no metaDB key, so the metaDB comes from zot's defaults. Without a
+  metaDB, `removeUntaggedManifests` logs `keepUntagged policy requires metadata database`
+  and removes every untagged manifest older than the delay. That fallback was read from
+  source, not measured. The run's `retained by mostRecentlyPushedCount:2 policy` decisions
+  and the absence of that warning show that the default metaDB was present. After a zot bump
+  or a storage-config edit, check the log for the warning. The run pushed its manifests rather than syncing
+  them, so it did not exercise the pull-through path.
+  [#11611](https://github.com/DanielH2018/server/issues/11611) tracks a burst on the live
+  zot.
 - **A rollback to a long-untagged digest is exposed until the next tagger run.** A digest
   the repository stored more than `retention.delay` ago and that no `keep-` tag holds any
   more is removable as soon as it falls outside the newest `zot_k8s_keep_untagged`. When a
