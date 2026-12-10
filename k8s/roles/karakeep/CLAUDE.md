@@ -30,6 +30,10 @@ loop to auto-tag bookmarks
   browser extension and mobile app use Bearer tokens and cannot pass 2FA. `/api/health`
   returns a constant body for the mobile app's connection test. `/api/version` stays behind
   Authelia.
+- **The `/api/trpc/` bypass reaches `apiKeys.exchange`, which trades a password for an API
+  key.** The app's limit on it keys on the client address only because `TRUSTED_PROXIES`
+  lists `cloudflare_ips` (`k8s/roles/karakeep/builder.py:deployment`). Without that list,
+  each Cloudflare edge address is one shared bucket.
 - **`/api/auth/*` stays behind Authelia on both names.** A bypass of all of `/api/` would put
   the app password alone in front of next-auth's login on the internet.
 - **The `.local` monitoring route bypasses only `/api/v1/users/me/stats`**, the one path

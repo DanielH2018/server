@@ -66,7 +66,7 @@ into `media/music`.
   separators, so "Honey" never matches "Milk n' Honey". A bracketed note that names a version,
   such as "(live)", "(remix)" or "(a cappella)", must match on both sides, and a file in a live
   or covers album's folder never stands in for a studio track
-  (`k8s/roles/slskd/files/track_fetch.py:title_key`). Lidarr's tracks carry no per-track
+  (`k8s/roles/slskd/files/track_titles.py:title_key`). Lidarr's tracks carry no per-track
   artist, so a compilation's track is matched on title and length alone. The album stays wanted until it is complete. Soularr
   clears slskd's completed transfers every run, so the sidecar watches for the file on disk,
   not for the transfer. Its state file is `track-fetch.json` at the root of `slskd-config`.
@@ -79,18 +79,25 @@ The sidecar downloads files and imports them into the library with no human in t
 
 - **Scope / exclusions:** missing tracks of monitored Lidarr albums that have been missing
   for `STUCK_DAYS`, and nothing else. It **never** imports a file whose tags Lidarr matches
-  to another song: when Lidarr's tag match names tracks and none is this track or shares its
-  title, it deletes the file
+  to another song: when Lidarr's tag match names tracks and none is this track, shares its
+  title or is the same MusicBrainz recording, it deletes the file
   (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_whose_tags_name_another_song_is_deleted_not_imported`).
+  The recording id lets a title in another script or romanization through
+  (`k8s/roles/slskd/files/track_fetch.py:tags_agree`).
   A file Lidarr matches to no track at all is imported, because Lidarr shown one file of a
   release often cannot settle on the release, and the file's name and length already matched
   (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_whose_tags_match_no_track_is_imported`).
-  It **never** touches a track that already has a file.
+  It **never** touches a track that already has a file, and it imports only onto the album's
+  monitored release as it stands at import. It reads the release again before each import,
+  moves the file onto that release's file-less track of the same title, and deletes the file
+  when there is none
+  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_for_an_album_moved_to_another_release_is_imported_onto_that_release`,
+  `k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_whose_track_is_gone_by_import_is_deleted_not_imported`).
 - **Mode:** live. `slskd_k8s_track_fetch_dry_run` in `k8s/roles/slskd/defaults/main.yml` is
   the switch back. Dry run searches and logs each match, and downloads and imports nothing
   (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_dry_run_downloads_and_imports_nothing`).
-- **Authoritative sources:** Lidarr's `wanted/missing` and `track?albumReleaseId=` for what
-  is wanted, slskd's search responses for what exists, and Lidarr's manual-import tag match
+- **Authoritative sources:** Lidarr's `wanted/missing`, `album/<id>` and
+  `track?albumReleaseId=` for what is wanted, slskd's search responses for what exists, and Lidarr's manual-import tag match
   for what a downloaded file is.
 - **Abort valves:** `SEARCHES_PER_CYCLE` searches every `INTERVAL`, one track per album in
   turn, so a 382-track box set cannot take the budget. A track that finds nothing waits

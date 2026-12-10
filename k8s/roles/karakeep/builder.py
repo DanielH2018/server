@@ -542,11 +542,14 @@ def deployment(ctx: Context) -> Manifest:
         "AUTH_TRUSTED_ORIGINS": (
             f"https://{hostname}.{domain},https://{hostname}.local.{domain}"
         ),
-        # These two make the public /api/trpc/ bypass safe. The app ignores
-        # DISABLE_NEW_USERS_REGISTRATION, and RATE_LIMITING_ENABLED defaults to false, so
-        # apiKeys.exchange's limit never runs without it.
+        # The public /api/trpc/ bypass reaches apiKeys.exchange, which trades a password for
+        # an API key. The app ignores DISABLE_NEW_USERS_REGISTRATION, and
+        # RATE_LIMITING_ENABLED defaults to false, so the exchange's limit never runs without it.
         "DISABLE_SIGNUPS": "true",
         "RATE_LIMITING_ENABLED": "true",
+        # A public request arrives with X-Forwarded-For `client, edge`; skipping the
+        # Cloudflare edge keys the limit on the client rather than one bucket per edge.
+        "TRUSTED_PROXIES": ",".join(ctx["cloudflare_ips"]),
         # No screenshots: each is new blocks in the data claim's weekly B2 backup, and the
         # card falls back to the page's own preview image. The archive pruner drains the
         # ones already stored.
