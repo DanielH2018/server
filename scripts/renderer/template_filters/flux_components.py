@@ -19,13 +19,18 @@ read the rendered Deployments, and upstream's differ from them in four ways.
 - each Deployment's entry in `controller_resources` is merged into its first container's
   `resources`, so one controller's request moves without a hand edit to the vendored file;
 - a first container whose env sets `TUF_ROOT` gets a memory-backed emptyDir mounted at that
-  path. source-controller keeps Sigstore's TUF cache there. On the disk-backed `tmp` emptyDir,
-  a file truncated by an unclean node shutdown survives the container's restart, and every
-  signature check fails until the pod is deleted. A tmpfs is empty after any reboot, but it
-  belongs to the pod, so a container restart with the node up keeps it.
+  path, and `SIGSTORE_NO_CACHE=true`. source-controller keeps Sigstore's TUF cache there. On
+  the disk-backed `tmp` emptyDir, a file truncated by an unclean node shutdown survives the
+  container's restart, and every signature check fails until the pod is deleted. A tmpfs is
+  empty after any reboot, but it belongs to the pod, so a container restart with the node up
+  keeps it. sigstore-go writes its TUF metadata through a temp file and a rename, so a
+  process crash cannot truncate it. The legacy sigstore/sigstore TUF client, which keyless
+  verification also runs, writes its target files in place and does not refetch a damaged
+  one. `SIGSTORE_NO_CACHE` keeps that client's cache in process memory; sigstore-go does not
+  read the variable.
 
-A merge patch can neither replace nor rename one item of a list, so the flags, the rename and
-the TUF mount are code rather than patch data. Each renamed item is written with `name` as its first
+A merge patch can neither replace nor rename one item of a list, so the flags, the rename,
+the TUF mount and its env var are code rather than patch data. Each renamed item is written with `name` as its first
 key.
 """
 
@@ -72,8 +77,11 @@ def _named_first(item: dict, name: str) -> dict:
     return {"name": name, **{k: v for k, v in item.items() if k != "name"}}
 
 
-def _mount_tuf_root_in_memory(deployment: str, pod: dict) -> None:
-    """Mount a memory-backed emptyDir at the first container's `TUF_ROOT`, if it sets one."""
+def _keep_sigstore_cache_in_memory(deployment: str, pod: dict) -> None:
+    """Keep the first container's Sigstore TUF cache in memory, if it sets `TUF_ROOT`.
+
+    Mounts a memory-backed emptyDir at `TUF_ROOT` and sets `SIGSTORE_NO_CACHE=true`.
+    """
     container = pod["containers"][0]
     root = next(
         (e.get("value") for e in container.get("env", []) if e["name"] == "TUF_ROOT"),
@@ -84,6 +92,8 @@ def _mount_tuf_root_in_memory(deployment: str, pod: dict) -> None:
     volume = f"{deployment}-tuf"
     pod.setdefault("volumes", []).append({"name": volume, "emptyDir": dict(_TUF_CACHE)})
     container.setdefault("volumeMounts", []).append({"name": volume, "mountPath": root})
+    container["env"] = [e for e in container["env"] if e["name"] != "SIGSTORE_NO_CACHE"]
+    container["env"].append({"name": "SIGSTORE_NO_CACHE", "value": "true"})
 
 
 def _set_args(container: dict, flags: list[str]) -> None:
@@ -176,5 +186,5 @@ def flux_components(
                     _named_first(m, renames[m["name"]])
                     for m in container["volumeMounts"]
                 ]
-        _mount_tuf_root_in_memory(name, pod)
+        _keep_sigstore_cache_in_memory(name, pod)
     return docs
