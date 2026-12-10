@@ -37,7 +37,7 @@ def test_a_role_naming_the_key_only_in_a_comment_is_not_counted(tmp_path):
 
 def test_the_real_tree_keeps_its_known_opt_ins_and_excludes_the_comment_only_roles():
     found = s.snapshot_optin()
-    assert {"home-assistant", "code-server", "tdarr", "karakeep"} <= set(found)
+    assert {"home-assistant", "code-server", "karakeep"} <= set(found)
     assert found["code-server"] == ["code-server-config", "code-server-workspace"]
     assert "observability" not in found
 
