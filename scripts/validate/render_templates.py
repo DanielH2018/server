@@ -61,7 +61,7 @@ class Family:
 # The render's import closure and the inventory it layers in, which every family reads.
 _SHARED = (
     r"hosts/lib/host_lib\.py|scripts/lib/longhorn_lib/longhorn_backups\.py|k8s/services\.yml"
-    r"|scripts/renderer/(renderer_lib|template_filters)/[^/]+\.py"
+    r"|scripts/renderer/(renderer_lib|builders|template_filters)/[^/]+\.py"
     r"|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\.py"
     r"|scripts/validate/(render_templates|validate_lib/(ok_lines|shipped_render))\.py"
     r"|(hosts/[^/]+/vars|hosts/vars|estate/vars|k8s/vars)\.yml"
@@ -108,10 +108,11 @@ FAMILIES: dict[str, Family] = {
         r"|scripts/validate/(validate_lib/host_specs|render_lib/setup_plane)\.py",
     ),
     # Every `.j2` under a role, not only templates/: a manifest embeds a script or config from
-    # anywhere in the role with `lookup()`.
+    # anywhere in the role with `lookup()`. A role's builder writes its manifests.
     "k8s": _family(
         k8s.run,
-        rf"k8s/roles/.*\.j2|{_ROLE_DEFAULTS}|k8s/templates/ingressroute\.yml\.j2"
+        rf"k8s/roles/.*\.j2|k8s/roles/[^/]+/builder\.py|{_ROLE_DEFAULTS}"
+        r"|k8s/templates/ingressroute\.yml\.j2"
         r"|scripts/renderer/shadow_diff\.py|scripts/lib/plain_scalar\.py"
         r"|scripts/validate/(render_lib/k8s|validate_lib/(k8s_net_rules|k8s_schema|policy_cel_types))\.py"
         r"|scripts/validate/schemas/[^/]+\.io/.*\.json",
