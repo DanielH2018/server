@@ -70,6 +70,8 @@ depends:
   - acl
   # claude-agent-browser reads and writes the agent's MCP registration as JSON.
   - jq
+  # scripts/z2m/set_device_option.sh runs mosquitto_pub and mosquitto_sub on either host.
+  - mosquitto-clients
   # Installs /etc/zsh before the lines arm, which would create a missing directory 0700.
   - zsh
 outputs:
