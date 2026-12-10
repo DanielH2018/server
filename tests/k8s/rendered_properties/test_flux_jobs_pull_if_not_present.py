@@ -1,7 +1,8 @@
 """The digest pull-policy row, run over the Jobs only the renderer emits.
 
-`rendered_docs()` reads a role's top-level `templates/*.j2`. A role's `templates/verify/` and
-`templates/precheck/` render only through `renderer_lib.cluster.render_tag`, into the
+`rendered_docs()` reads a role's top-level `templates/*.j2`. A role's verify and precheck Jobs,
+from `templates/verify/` and `templates/precheck/` or from its builder's `verify(ctx)` and
+`precheck(ctx)`, render only through `renderer_lib.cluster.render_tag`, into the
 `<tag>-verify` and `<tag>-precheck` directories Flux applies, so the row in
 `_image_property_rows.py` cannot see them. This module hands it that render.
 
@@ -12,7 +13,7 @@ from dataclasses import replace
 
 import pytest
 
-from _helpers import K8S_ROLES
+from _role_census import role_dirs
 from _image_property_rows import IMAGE_PROPERTIES
 from _property_table import check
 from lib import yaml_fast
@@ -20,6 +21,7 @@ from lib.tag_kinds import PRECHECK, VERIFY
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
+from renderer.renderer_lib.ordering import ships_jobs
 
 # 22 digest-pinned containers render across these Jobs; the floor is the count.
 _FLOOR = 22
@@ -28,6 +30,7 @@ _MUST_FIND = frozenset(
     {
         "crowdsec/job.yaml:verify",
         "pihole/guard.yaml:guard",
+        "sonarr/job.yaml:verify",
         "traefik/bouncer-key.yaml:precheck",
     }
 )
@@ -39,8 +42,9 @@ def flux_job_docs(tmp_path_factory) -> list[tuple[str, str, dict]]:
     assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
     stubs = load_stubs(path)
     roles = sorted(
-        {p.parent.parent.name for p in K8S_ROLES.glob("*/templates/verify")}
-        | {p.parent.parent.name for p in K8S_ROLES.glob("*/templates/precheck")}
+        p.name
+        for p in role_dirs()
+        if any(ships_jobs(p.name, kind) for kind in (VERIFY, PRECHECK))
     )
     docs = []
     for role in roles:
