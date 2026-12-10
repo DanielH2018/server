@@ -294,6 +294,26 @@ over the project's backlog. A project differs from a session milestone in five w
 Claim filing, PR joining, the close at zero open items and `reap` treat both forms alike. A
 project with issues in its backlog has open items, so it stays open while its backlog lasts.
 
+### A migration's retirement manifest
+
+A migration that lands as many PRs leaves dead names behind, because no slice can delete a
+name that another slice still calls. So a project that retires names across several PRs
+declares them in its first slice. The list lives in a tracked `<migration>.retirements.yml`
+beside the migration's plan, and `scripts/lib/facts/retirements.py:Manifest` defines its
+four keys. `docs/adr/background/python-builders.retirements.yml` is the first one.
+
+- `scripts/lib/facts/retirements.py:census` counts the references left to each name. It
+  searches every tracked file and path, except the ADRs, the archive, the paths the
+  docs-refresh cron stages and `**HISTORY —` prose.
+- `scripts/dev/repo_guards.py` prints the counts as a `retired names:` line while the
+  slices land. The line is advice and changes no exit code.
+- The last slice's PR, which the manifest names as `landed_by`, sets `landed: true`.
+  From then on
+  `scripts/lib/tests/facts/test_facts_retirements.py::test_a_landed_migration_leaves_no_reference_to_what_it_retired`
+  fails while any reference remains. The migration finds its own leftovers, rather than a
+  sweep weeks later.
+- A slice that decides to keep a listed name drops it from the manifest in the same PR.
+
 ### An open project reserves its backlog
 
 An issue filed in branch X's open project milestone is offered to branch X's runs only, and

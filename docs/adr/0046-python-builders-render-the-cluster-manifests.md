@@ -63,6 +63,10 @@ carries the work:
 - [#11188](https://github.com/DanielH2018/server/issues/11188): payload templates stop naming
   secrets where they can, so rule 5 can go.
 
+[`python-builders.retirements.yml`](background/python-builders.retirements.yml) lists the
+names the migration retires. #11188's PR marks it landed, and from then on a test fails while
+any of those names is still referenced.
+
 A role moves only when its render matches the Jinja render after YAML normalisation, in stub
 and placeholder mode.
 

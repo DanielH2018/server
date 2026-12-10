@@ -181,7 +181,8 @@ After its guards it runs CI's render-diff gate over the branch, and pyright over
 cites code the branch changed and left unedited, each name the branch removed that a doc
 or a comment still uses, and a count of what the branch adds with each new name that nothing
 outside tests calls and each new function that takes or returns a raw dict
-(`scripts/lib/branch_adds.py:added_advice`). Act on all three. A fan-out batch runs named
+(`scripts/lib/branch_adds.py:added_advice`), and the references left to what a multi-PR
+migration retires (`scripts/lib/facts/retirements.py:retirement_advice`). Act on all four. A fan-out batch runs named
 test paths instead of the whole suite.
 
 `.gitignore` denies every root-level file, and one untracked file parks `homelab-checkout-sync`
