@@ -17,7 +17,7 @@ The two other pod-template fields every template sets, `automountServiceAccountT
 `enableServiceLinks`, are the `sa-less-pods-refuse-the-default-token` and
 `pods-disable-service-link-env-vars` rows of `_workload_property_rows.py`. This one keeps its
 own file for two reasons. It reads the four tier names from a second render, the setup
-`cluster-base` role's `priorityclass.yaml.j2`. Its exemption is also value-specific: dri-device-plugin may
+`cluster-base` role's `priorityclass.yaml`. Its exemption is also value-specific: dri-device-plugin may
 name `system-node-critical` and nothing else, where a table row's `allow` would exempt any
 offence on that key.
 
@@ -36,8 +36,8 @@ from _k8s_render import pod_spec, rendered_docs, rendered_k8s_text
 
 _LONG_RUNNING = {"Deployment", "DaemonSet", "StatefulSet"}
 
-# The cluster-base template that defines the four tiers, read as it renders.
-_PRIORITYCLASS_TEMPLATE = ("cluster-base", "priorityclass.yaml.j2")
+# The cluster-base file that defines the four tiers, read as it renders.
+_PRIORITYCLASS_TEMPLATE = ("cluster-base", "priorityclass.yaml")
 
 # A new entry is the decision the guard exists to force.
 _SYSTEM_TIER = {

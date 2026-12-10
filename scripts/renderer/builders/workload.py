@@ -152,6 +152,28 @@ def node_affinity_preference(hostname: str) -> Manifest:
     }
 
 
+def node_affinity_required(hostname: str) -> Manifest:
+    """The pod `affinity` that pins a pod to the node `hostname`.
+
+    A cordoned or full node leaves the pod unschedulable. A pre-pull Job copies the block,
+    so it pulls the image onto the node the pod runs on.
+    """
+    expression = {
+        "key": "kubernetes.io/hostname",
+        "operator": "In",
+        "values": [hostname],
+    }
+    return {
+        "affinity": {
+            "nodeAffinity": {
+                "requiredDuringSchedulingIgnoredDuringExecution": {
+                    "nodeSelectorTerms": [{"matchExpressions": [expression]}]
+                }
+            }
+        }
+    }
+
+
 def lsio_env(ctx: Context) -> list[Manifest]:
     """The `PUID`, `PGID` and `TZ` env every linuxserver.io image reads, from the estate."""
     return [

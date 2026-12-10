@@ -10,9 +10,8 @@ import copy
 from deploy_tools.runbook_gates_lib import etcd_restore
 from lib import yaml_fast
 from lib.json_types import as_object
-from _k8s_render import rendered_docs
+from _k8s_render import render_role_template, rendered_docs
 from _manifest_guards import (
-    ALL_VARS_VALUES,
     K8S,
     _k8s_entries,
     _render,
@@ -31,22 +30,11 @@ CLUSTER_BASE_DEFAULTS: dict = as_object(
 
 
 def _readonly_rbac_docs() -> list[dict]:
-    rendered = _render(
-        CLUSTER_BASE_ROLE / "templates" / "readonly-rbac.yaml.j2",
-        sys_user=ALL_VARS_VALUES["sys_user"],
-        cluster_base_readonly_sa_name=CLUSTER_BASE_DEFAULTS[
-            "cluster_base_readonly_sa_name"
-        ],
-        cluster_base_readonly_sa_namespace=CLUSTER_BASE_DEFAULTS[
-            "cluster_base_readonly_sa_namespace"
-        ],
-        k3s_readonly_crd_api_groups=CLUSTER_BASE_DEFAULTS[
-            "k3s_readonly_crd_api_groups"
-        ],
-    )
     return [
         as_object(d, "readonly-rbac.yaml")
-        for d in yaml_fast.safe_load_all(rendered)
+        for d in yaml_fast.safe_load_all(
+            render_role_template("cluster-base", "readonly-rbac.yaml")
+        )
         if d
     ]
 

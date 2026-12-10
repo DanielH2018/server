@@ -24,7 +24,7 @@ rendered, so labelling a workload rolls no pods and touches no Service selector.
 
 import yaml
 from lib import yaml_fast
-from renderer.renderer_lib.manifest_yaml import GO_YAML_NON_STRING
+from renderer.renderer_lib.manifest_yaml import GO_YAML_NON_STRING, represent_str
 
 ROLE_LABEL = "homelab/role"
 
@@ -59,21 +59,11 @@ class _Dumper(yaml.SafeDumper):
     """SafeDumper that writes a multi-line string as a `|` block, as a template would."""
 
 
-def _represent_str(dumper: yaml.SafeDumper, data: str) -> yaml.ScalarNode:
-    if "\n" in data:
-        style = "|"
-    elif GO_YAML_NON_STRING.fullmatch(data):
-        style = '"'
-    else:
-        style = None
-    return dumper.represent_scalar("tag:yaml.org,2002:str", data, style=style)
-
-
 def _represent_go_plain(dumper: yaml.SafeDumper, data: _GoPlain) -> yaml.ScalarNode:
     return dumper.represent_scalar("tag:yaml.org,2002:str", str(data), style=None)
 
 
-_Dumper.add_representer(str, _represent_str)
+_Dumper.add_representer(str, represent_str)
 _Dumper.add_representer(_GoPlain, _represent_go_plain)
 
 

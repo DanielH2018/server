@@ -64,9 +64,11 @@ def test_the_default_service_matches_its_template(role):
 
 
 @pytest.mark.parametrize("role", sorted(HOST_BACKED))
-def test_a_host_backed_entry_has_no_default_service_shape(role):
+def test_a_host_backed_entry_takes_the_host_service_and_not_the_default(role):
+    ctx = _context(role)
+    assert _same(edge.host_service(ctx), _template(ctx, SERVICE))
     with pytest.raises(ValueError, match="host_backed"):
-        edge.default_service(_context(role))
+        edge.default_service(ctx)
 
 
 @pytest.mark.parametrize("role", _takers(ROUTE))
@@ -236,4 +238,27 @@ def test_the_edge_shapes_match_their_macros(tmp_path, overrides):
             edge.monitoring_route(ctx, "/health"),
         ],
         rendered,
+    )
+
+
+_PINNED = """\
+{% from 'pod-affinity.yml.j2' import node_affinity_required with context %}
+spec:
+  template:
+    spec:
+{{ node_affinity_required('daniel-box') }}
+"""
+
+
+def test_the_required_node_pin_matches_its_macro(tmp_path):
+    (tmp_path / "pinned.yaml.j2").write_text(_PINNED)
+    doc: dict = as_object(
+        yaml_fast.safe_load(
+            render_file(renderer_env(tmp_path, {}), "pinned.yaml.j2", {})
+        ),
+        "pinned.yaml.j2",
+    )
+
+    assert _same(
+        workload.node_affinity_required("daniel-box"), doc["spec"]["template"]["spec"]
     )

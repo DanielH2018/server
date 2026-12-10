@@ -230,11 +230,11 @@ VALUES = rows(
                 match(r"^  promote_token:\n(?: {4}.*\n)*? {4}tier: external-(\d+)d"),
             ),
         ],
-        _role("cluster-base", "templates/priorityclass.yaml.j2"): [
+        _role("cluster-base", "builder.py"): [
             (
                 _role("cluster-base", "CLAUDE.md"),
                 r"^The (\w+) workload-tier PriorityClasses",
-                count(r"^kind: PriorityClass$", cardinal),
+                count(r'"homelab-[a-z-]+",\s+\d+,', cardinal),
             ),
         ],
         _role("metallb", "templates/metallb-pool.yaml.j2"): [
@@ -301,11 +301,13 @@ VALUES = rows(
                 match(r'REFRESH_INTERVAL\n +value: "(\d+)"', per(60)),
             ),
         ],
-        _role("autofix-bridge", "templates/deployment.yaml.j2"): [
+        _role("autofix-bridge", "builder.py"): [
             (
                 _role("autofix-bridge", "CLAUDE.md"),
                 r"sidecar `DRY_RUN` \((\w+),",
-                match(r'name: DRY_RUN\n +value: "(\w+)"', phrase({"false": "live"})),
+                match(
+                    r'"name": "DRY_RUN", "value": "(\w+)"', phrase({"false": "live"})
+                ),
             ),
         ],
         "hosts/daniel-box/vars.yml": [

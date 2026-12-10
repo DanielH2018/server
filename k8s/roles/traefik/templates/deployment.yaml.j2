@@ -31,7 +31,7 @@ spec:
         kubernetes.io/hostname: {{ k8s_primary_node }}
 {# DECIDED: no automountServiceAccountToken: false here; the kubernetesCRD provider needs the
    token to reach the API server. #}
-      # Edge/auth/DNS eviction ordering — see k8s/roles/cluster-base/templates/priorityclass.yaml.j2.
+      # Edge/auth/DNS eviction ordering — see k8s/roles/cluster-base/builder.py.
 {{ pod_shell(services | tier_priority_class('traefik'), service_account='traefik-ingress-controller', run_as_user=traefik_k8s_uid, run_as_group=traefik_k8s_uid, fs_group=traefik_k8s_uid) }}
 {# Gated so the key is absent, not empty, when neither ACME nor CrowdSec is on. #}
 {% if traefik_k8s_manage_acme or traefik_k8s_manage_crowdsec %}

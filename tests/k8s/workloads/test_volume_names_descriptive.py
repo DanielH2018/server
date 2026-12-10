@@ -343,6 +343,6 @@ def test_a_reached_role_is_checked_from_its_render() -> None:
     artifacts keys its volume on `artifacts_k8s_node` and on each peer's name, which a source
     scan reads as `artifacts-{{ ... }}`.
     """
-    names = volume_names(manifest_texts()["artifacts/deployment.yaml.j2"])["volumes"]
+    names = volume_names(manifest_texts()["artifacts/deployment.yaml"])["volumes"]
     assert {"artifacts-daniel-box", "artifacts-daniel-server"} <= names
     assert not any("{{" in name for name in names)

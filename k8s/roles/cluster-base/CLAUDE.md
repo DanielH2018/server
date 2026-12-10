@@ -1,9 +1,9 @@
 # cluster-base — the PriorityClasses and the read-only cluster identity
 
-The four workload-tier PriorityClasses (`k8s/roles/cluster-base/templates/priorityclass.yaml.j2`),
+The four workload-tier PriorityClasses (`k8s/roles/cluster-base/builder.py:priority_classes`),
 and the `homelab-readonly` ServiceAccount
 (`k8s/roles/cluster-base/defaults/main.yml:cluster_base_readonly_sa_name`) with its
-ClusterRole, bindings and token Secret (`k8s/roles/cluster-base/templates/readonly-rbac.yaml.j2`).
+ClusterRole, bindings and token Secret (`k8s/roles/cluster-base/builder.py:readonly_rbac`).
 Two objects here are needed before Flux can run. Flux's
 own controllers name `homelab-critical`
 (`tests/k8s/flux/test_flux_priority_classes_come_from_cluster_base.py::test_every_flux_priority_class_is_built_in_or_rendered_here`),
@@ -32,18 +32,18 @@ Secret holds.
   holds the set equal to the untiered roles that set `flux_prune: false`.
 - **The identity's name and namespace are a mirrored pair.** `hosts/components/k3s-server/defaults/main.yml`
   keeps `k3s_readonly_sa_name` and `k3s_readonly_sa_namespace` for the kubeconfig and the audit
-  policy, and this role's template reads `cluster_base_readonly_sa_name` and
+  policy, and this role's builder reads `cluster_base_readonly_sa_name` and
   `cluster_base_readonly_sa_namespace`.
   `tests/k8s/flux/test_cluster_base_mirrors_the_k3s_identity.py::test_each_mirrored_pair_is_equal`
   holds each pair equal, so a rename changes both sides in one PR.
-- **`templates/dryrun-rbac.yaml.j2` renders the pre-merge dry-run identity**, `homelab-dryrun`.
+- **`builder.py:dryrun_rbac` renders the pre-merge dry-run identity**, `homelab-dryrun`.
   Its ClusterRole grants `create` and `patch` on `cluster_base_dryrun_resources`, and its
   ValidatingAdmissionPolicy denies it every request that is not a dry run and every request on
   a Secret. `scripts/validate/cluster_dry_run.py` runs as it. The ClusterRole also grants
   `create` alone on a ValidatingAdmissionPolicy, so the dry run can make the API server compile
   each policy's CEL. The identity's own admission policy does not guard this grant, because the
   API server exempts writes to admission policies from every API-defined policy. The marker
-  `k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2:DECIDED: the identity may` says why the
+  `k8s/roles/cluster-base/builder.py:DECIDED: the identity may` says why the
   grant is safe. The `every-admission-binding-names-a-rendered-policy` row of
   `tests/k8s/rendered_properties/_security_property_rows.py` fails a render with a
   ValidatingAdmissionPolicyBinding whose policy the render lacks, so a created policy cannot
@@ -54,7 +54,7 @@ Secret holds.
   has the operator's setup.
 - **`k3s_readonly_crd_api_groups` lives in this role's defaults.** It keeps its `k3s_` name
   because the key's readers are in this role alone. `headlamp_k8s_crd_api_groups` mirrors it.
-- **`templates/skip-probe-configmap.yaml.j2` is inert on purpose.** It proves that
+- **The `cluster-base-skip-probe` ConfigMap is inert on purpose** (`builder.py:skip_probe`). It proves that
   `kustomize.toolkit.fluxcd.io/reconcile=disabled` makes kustomize-controller skip an object,
   which the break-glass procedures of `docs/recovery/break-glass.md` rely on. The operator annotates it
   in the cluster, edits `data.value`, and reads the value survive two reconciles (**operator-only**).
@@ -62,5 +62,5 @@ Secret holds.
   Kubernetes built-in.
   `tests/k8s/flux/test_flux_priority_classes_come_from_cluster_base.py::test_every_flux_priority_class_is_built_in_or_rendered_here`
   holds that, because the hand apply of step 2 is what lets Flux's pods admit.
-- **The role's templates carry the `DECIDED:` markers** about `globalDefault` and
-  PodDisruptionBudgets, in `templates/priorityclass.yaml.j2`.
+- **The role's builder carries the `DECIDED:` markers** about `globalDefault` and
+  PodDisruptionBudgets, in `builder.py:priority_classes`.

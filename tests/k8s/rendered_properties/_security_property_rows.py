@@ -127,7 +127,7 @@ SECURITY_PROPERTIES = (
         reason=(
             "The dry-run identity may `create` a ValidatingAdmissionPolicy, and the API server "
             "exempts writes to admission policies from every policy, so that create can be real "
-            "(the DECIDED marker in `k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2`). A "
+            "(the DECIDED marker in `k8s/roles/cluster-base/builder.py`). A "
             "created policy enforces nothing without a binding. A binding whose `policyName` "
             "names no live policy waits for one, and a policy created under that name is "
             "enforced at once, so it could refuse requests cluster-wide. Bindings reach the "

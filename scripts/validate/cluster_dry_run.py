@@ -4,7 +4,7 @@
 The script renders every tag, or the `--role` tags, in stub mode, so each secret renders as its
 stub. It then applies the render with `kubectl apply --server-side --dry-run=server` as the
 `homelab-dryrun` ServiceAccount, whose admission policy refuses every request that is not a dry
-run (`k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2`). It skips Secrets, because a
+run (`k8s/roles/cluster-base/builder.py:dryrun_rbac`). It skips Secrets, because a
 dry run returns a Secret's live keys, and RBAC and admission objects other than a
 ValidatingAdmissionPolicy, because the identity holds no grant on them. The `claude` agent user
 holds no age key, and this is the dry run it can run before a merge.

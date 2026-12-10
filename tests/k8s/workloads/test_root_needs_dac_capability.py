@@ -11,7 +11,7 @@ than synthetic ones:
 
   * `loki-homelab/templates/alloy-daemonset.yaml.j2`, container `alloy`, adds DAC_READ_SEARCH —
     syslog/auth.log are owned by the `syslog` user at 640, so root without it cannot read them.
-  * `code-server/templates/deployment.yaml.j2`, init container `seed-workspace-claim`, adds
+  * code-server's `deployment.yaml`, which its builder writes, init container `seed-workspace-claim`, adds
     CHOWN + DAC_OVERRIDE + FOWNER — a fresh claim's root is root:root while the files being
     copied belong to the pod uid.
   * The other four are the CrowdSec seeding init containers, one pair rendered into each of
@@ -226,7 +226,7 @@ def test_every_documented_root_site_still_renders_a_clean_root_block() -> None:
     """
     expected = {
         "k8s/roles/loki-homelab/templates/alloy-daemonset.yaml.j2": 1,
-        "k8s/roles/code-server/templates/deployment.yaml.j2": 1,
+        "k8s/roles/code-server/deployment.yaml": 1,
         "k8s/roles/authelia/templates/deployment.yaml.j2": 2,
         "k8s/roles/traefik/templates/deployment.yaml.j2": 2,
     }

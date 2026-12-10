@@ -1,6 +1,6 @@
 """The pre-merge dry-run identity can apply what the render emits, and only as a dry run.
 
-`k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2` renders the ServiceAccount, its
+`k8s/roles/cluster-base/builder.py:dryrun_rbac` writes the ServiceAccount, its
 ClusterRole and the admission policy that makes every request it sends a dry run.
 `scripts/validate/cluster_dry_run.py` applies the stub render as that identity, and creates each
 ValidatingAdmissionPolicy in it. The policy's CEL runs here through `tests/_admission_cel.py`.
@@ -87,7 +87,7 @@ def _docs() -> dict[str, dict]:
     docs: list[dict] = [
         as_object(doc, "dryrun-rbac.yaml")
         for doc in yaml_fast.safe_load_all(
-            render_role_template("cluster-base", "dryrun-rbac.yaml.j2")
+            render_role_template("cluster-base", "dryrun-rbac.yaml")
         )
         if doc
     ]

@@ -68,7 +68,7 @@ repo declares its origin rather than asking for a prefix there.**
 ## Where the pod runs, what it serves and which host directories it mounts
 
 - **Public as well as LAN.** The role's `containers_list` entry sets no `public_route`, so
-  `k8s/templates/ingressroute-default.yaml.j2` renders both names, each behind the `authelia`
+  `scripts/renderer/builders/edge.py:default_ingressroutes` renders both names, each behind the `authelia`
   middleware. A session's link is the only way anyone reaches an artifact, so a LAN-only link
   fails wherever the reader is. A LAN-only route would also hang on login: Authelia picks its
   portal by the request's domain (the `cookies:` list in `k8s/roles/authelia/`), so a LAN-only

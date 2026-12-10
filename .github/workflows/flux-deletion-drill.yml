@@ -65,7 +65,7 @@ jobs:
               k8s/roles/flux/templates/github-status-secret.yaml.j2 \
               k8s/roles/flux/files/gotk-components.yaml \
               k8s/roles/zot/ \
-              k8s/roles/cluster-base/templates/priorityclass.yaml.j2 \
+              k8s/roles/cluster-base/builder.py \
               docs/recovery/break-glass.md \
               .github/actions/pinned-tool/action.yml \
               .github/workflows/flux-deletion-drill.yml; then
