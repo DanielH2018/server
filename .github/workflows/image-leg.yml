@@ -88,6 +88,7 @@ on:
       - "scripts/renderer/homelab_render.py"
       - "scripts/renderer/shadow_diff.py"
       - "scripts/renderer/renderer_lib/*.py"
+      - "scripts/renderer/builders/*.py"
       - "scripts/renderer/template_filters/*.py"
       - "scripts/secrets_mgmt/cluster_vars_check.py"
       - "scripts/validate/render_lib/shell.py"

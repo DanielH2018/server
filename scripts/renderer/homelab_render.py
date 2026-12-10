@@ -71,8 +71,6 @@ from functools import partial
 from pathlib import Path
 
 
-from lib import yaml_fast
-from lib.json_types import as_object
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import RENDER_FAILED, RENDER_OK, RENDER_REFUSED
 from lib.repo_paths import CLUSTER_VARS_SOURCE, K8S_ROLES, SECRETS as SECRETS_DIR
@@ -107,7 +105,7 @@ from renderer.renderer_lib.snapshot import attach_snapshots
 from renderer.renderer_lib.restart import outside_secrets, restart_targets
 from renderer.renderer_lib.restart import restart_values, stamp
 from renderer.renderer_lib.restart import source_digests
-from renderer.renderer_lib.context import load_stubs
+from renderer.renderer_lib.context import load_stubs, secret_keys
 from renderer.renderer_lib.host import render_host, render_package, write_packages
 from renderer.renderer_lib.sops_entries import (
     copy_sops_manifests,
@@ -122,7 +120,6 @@ from renderer.renderer_lib.placeholders import (
 
 
 from renderer.template_filters.secret_stubs import (
-    homelab_stub_keys,
     homelab_unstubbed_keys,
 )
 
@@ -131,13 +128,6 @@ SECRETS = SECRETS_DIR / "secrets.yml"
 CLUSTER_FILE = SECRETS_DIR / CLUSTER_VARS_FILE
 # The SOPS manifests `cluster_vars.py write` keeps, one per `render_sops_manifests` entry.
 MANIFESTS_DIR = SECRETS_DIR / "cluster-manifests"
-
-
-def secret_keys(secrets: Path = SECRETS) -> list[str]:
-    """The secret key names a render replaces, read from the ciphertext file's keys alone."""
-    return homelab_stub_keys(
-        as_object(yaml_fast.safe_load(secrets.read_text()), str(secrets))
-    )
 
 
 def unstubbed(stubs: dict, secrets: Path = SECRETS) -> list[str]:

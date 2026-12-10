@@ -20,6 +20,8 @@ import io
 import pytest
 
 import _k8s_render
+from lib.k8s_roles import role_dirs
+from lib.repo_paths import K8S_ROLES, has_builder
 from lib.tag_kinds import DEFERRED, PRECHECK, VERIFY
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.bundle import KUSTOMIZATION
@@ -170,6 +172,15 @@ def test_a_shared_tag_is_the_render_run_would_make():
 def test_run_renders_no_role_the_shared_render_holds(real_tree, shared_render):
     assert "traefik" in shared_render.asked
     assert shared_render.fresh == []
+
+
+def test_a_role_whose_manifests_come_from_a_builder_is_validated(
+    real_tree, shared_render
+):
+    """Such a role has no top-level template, which is how `run()` finds every other role."""
+    built = {d.name for d in role_dirs(K8S_ROLES) if has_builder(d)}
+    assert "karma" in built
+    assert built <= set(shared_render.asked)
 
 
 def test_a_role_the_shared_render_lacks_is_rendered_fresh_and_flagged():

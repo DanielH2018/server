@@ -77,16 +77,16 @@ _Dumper.add_representer(str, _represent_str)
 _Dumper.add_representer(_GoPlain, _represent_go_plain)
 
 
-def homelab_role_label(text: str, role: str) -> str:
-    """`text` re-serialised with `metadata.labels["homelab/role"] = role` on every document.
+def label_documents(docs: list, role: str) -> None:
+    """Set `metadata.labels["homelab/role"] = role` on every document of `docs`, in place.
 
-    Raises ValueError on an empty render, on a document that is not a Kubernetes object, and
-    on a document that already carries the label with a different value. The last one would
-    hand that object to another role's prune.
+    Raises:
+        ValueError: `docs` is empty, a document is not a Kubernetes object, or a document
+            already carries the label with a different value. The last one would hand that
+            object to another role's prune.
     """
     if not role:
         raise ValueError("needs the role name to stamp")
-    docs = [doc for doc in yaml.load_all(str(text), Loader=_Loader) if doc is not None]
     if not docs:
         raise ValueError(
             f"a manifest for {role} rendered no document. Pruning after an empty render "
@@ -113,6 +113,15 @@ def homelab_role_label(text: str, role: str) -> str:
                 "object would let either role's prune delete it"
             )
         labels[ROLE_LABEL] = role
+
+
+def homelab_role_label(text: str, role: str) -> str:
+    """`text` re-serialised with `metadata.labels["homelab/role"] = role` on every document.
+
+    Raises ValueError where `label_documents` does.
+    """
+    docs = [doc for doc in yaml.load_all(str(text), Loader=_Loader) if doc is not None]
+    label_documents(docs, role)
     return yaml.dump_all(
         docs, Dumper=_Dumper, sort_keys=False, default_flow_style=False, width=4096
     )

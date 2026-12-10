@@ -44,8 +44,12 @@ See repo-root `CLAUDE.md` for shared conventions.
 
 ## Editing
 
-- Manifests: `templates/`. The Service renders from `k8s/templates/service-default.yaml.j2`,
-  and the IngressRoute from `k8s/templates/ingressroute-default.yaml.j2`.
-- Karma's config: `templates/config/karma.yaml.j2`, embedded in `templates/configmap.yaml.j2`.
-  The renderer's restart annotation rolls the pod on a change.
+- Manifests: `builder.py`. karma renders through a builder and has no manifest template
+  (`docs/deploy/homelab-render.md`, *A role's builder*). `manifests(ctx)` writes the ConfigMap
+  and the Deployment, and takes the Service and the IngressRoutes from
+  `scripts/renderer/builders/edge.py`, which reads the `k8s/services.yml` entry.
+- Karma's config: `templates/config/karma.yaml.j2`, which `builder.py` embeds in the
+  `karma-config` ConfigMap. The renderer's restart annotation rolls the pod on a change.
+- To read one rendered file in a test, pass `tests/_k8s_render.py:render_role_template` the
+  role and the file's name, such as `configmap.yaml`.
 - Image pin, Renovate stance, resources, uid and severities: `defaults/main.yml`.

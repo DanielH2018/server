@@ -27,7 +27,7 @@ import json
 
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
-from renderer.homelab_render import secret_keys
+from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.cluster import select_tags
 from renderer.renderer_lib.environment import RenderError
 from lib.tag_kinds import split_kind

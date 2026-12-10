@@ -52,6 +52,8 @@ DOCS = REPO / "docs"
 
 K8S = REPO / "k8s"
 K8S_ROLES = K8S / "roles"
+# A k8s role's builder, `k8s/roles/<role>/builder.py` (`renderer.builders.role`).
+BUILDER_FILE = "builder.py"
 JOB_FILES = SCRIPTS / "renderer" / "job_files"
 # The one copy of longhorn_robustness.py lives here without shipping in the pod; runbook gates
 # import it.
@@ -97,3 +99,12 @@ TESTS = REPO / "tests"
 ROLE_MODULES = {
     MONITOR_BRIDGE_FILES: ["longhorn_robustness"],
 }
+
+
+def has_builder(role_dir: Path) -> bool:
+    """Whether the k8s role at `role_dir` renders its manifests through a builder.
+
+    Such a role has no top-level manifest template, so a reader that finds a role by its
+    templates asks this too.
+    """
+    return (role_dir / BUILDER_FILE).is_file()

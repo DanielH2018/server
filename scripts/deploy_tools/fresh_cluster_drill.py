@@ -51,7 +51,7 @@ from renderer.deletion_drill import (
     bundle,
     production_root,
 )
-from renderer.homelab_render import secret_keys
+from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.cluster import flux_job_image, render_tag
 from renderer.renderer_lib.namespace import namespace_documents
 from renderer.renderer_lib.placeholders import placeholder_vars

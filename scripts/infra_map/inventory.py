@@ -12,7 +12,8 @@ from typing import Any
 
 from lib.inventory_lists import K8S_HOST, PI_HOST, pi_entries_in
 from lib.container_entry import ContainerEntry, gated
-from lib.estate import Inventory
+from lib.estate import Inventory, shared_vars
+from lib.repo_paths import has_builder
 from lib.render_guard import host_layer, k8s_services
 
 from infra_map.constants import (
@@ -73,16 +74,9 @@ def load_roles(repo_root: Path = REPO_ROOT) -> RoleIndex:
     # correct for it; derived from the manifests.
     k8s_roles = repo_root / "k8s" / "roles"
     for role in sorted(p for p in k8s_roles.glob("*") if p.is_dir()):
-        templates = role / "templates"
-        if not templates.is_dir():
-            batch.add(role.name)
-            continue
-        kinds: set[str] = set()
-        literal_namespaces: set[str] = set()
-        for tpl in templates.glob("*.yaml.j2"):
-            text = tpl.read_text()
-            kinds.update(_MANIFEST_KIND.findall(text))
-            literal_namespaces.update(_LITERAL_NAMESPACE.findall(text))
+        kinds, literal_namespaces = (
+            _built_facts(role) if has_builder(role) else _template_facts(role)
+        )
         if not kinds & LONG_RUNNING_KINDS:
             batch.add(role.name)
         if literal_namespaces:
@@ -92,6 +86,35 @@ def load_roles(repo_root: Path = REPO_ROOT) -> RoleIndex:
         container_owners=owners,
         batch_roles=frozenset(batch),
         manifest_namespaces=manifest_namespaces,
+    )
+
+
+def _template_facts(role: Path) -> tuple[set[str], set[str]]:
+    """The kinds a role's manifest templates declare, and the namespaces they spell out."""
+    kinds: set[str] = set()
+    literal_namespaces: set[str] = set()
+    for tpl in (role / "templates").glob("*.yaml.j2"):
+        text = tpl.read_text()
+        kinds.update(_MANIFEST_KIND.findall(text))
+        literal_namespaces.update(_LITERAL_NAMESPACE.findall(text))
+    return kinds, literal_namespaces
+
+
+def _built_facts(role: Path) -> tuple[set[str], set[str]]:
+    """The same for a role with a builder, read from the renderer's stub-mode render.
+
+    A builder holds no template text to scan. A rendered namespace is always spelled out,
+    so the one the inventory resolves, `k8s_namespace`, is left out here.
+    """
+    from renderer.renderer_lib.cluster import render_tag
+    from renderer.renderer_lib.documents import parse_documents
+    from renderer.shadow_diff import stub_vars
+
+    rendered = render_tag(role.name, stub_vars(), roles=role.parent)
+    objects = [obj for obj, _ in parse_documents(rendered.manifest_texts())]
+    return (
+        {obj.kind for obj in objects},
+        {obj.namespace for obj in objects} - {"", shared_vars()["k8s_namespace"]},
     )
 
 

@@ -8,7 +8,7 @@ every caller.
 import functools
 from pathlib import Path
 
-from lib.repo_paths import K8S_ROLES
+from lib.repo_paths import K8S_ROLES, has_builder
 
 
 @functools.cache
@@ -27,7 +27,7 @@ def entries() -> dict[str, dict]:
 
 
 def rendered_docs(role: str, roles_dir: Path = K8S_ROLES) -> list[dict] | None:
-    """The documents `role`'s manifest templates render to, or None for a role not rendered here.
+    """The documents `role`'s templates or builder render to, or None for a role not rendered here.
 
     None when `role` is not a k8s role this can resolve, so the caller falls back to probing
     the tag name itself. Raises on a render failure rather than returning None, so a role whose
@@ -46,6 +46,8 @@ def rendered_docs(role: str, roles_dir: Path = K8S_ROLES) -> list[dict] | None:
     entry = entries().get(role)
     if role in SKIP_ROLES or entry is None:
         return None
+    if has_builder(role_dir):
+        return _built_docs(role, roles_dir)
 
     templates = sorted(
         p for p in (role_dir / "templates").glob("*.j2") if is_manifest_template(p)
@@ -58,3 +60,17 @@ def rendered_docs(role: str, roles_dir: Path = K8S_ROLES) -> list[dict] | None:
             raise RuntimeError(f"{role}/{tpl.name} failed to render: {err}")
         docs += [doc for doc in rendered if isinstance(doc, dict)]
     return docs
+
+
+def _built_docs(role: str, roles_dir: Path) -> list[dict]:
+    """The documents the renderer writes for a role with a builder, deferred files included.
+
+    A builder role has no manifest template to render one at a time, so this reads the
+    renderer's own stub-mode render of the tag.
+    """
+    from renderer.renderer_lib.cluster import render_tag
+    from renderer.renderer_lib.documents import parse_documents
+    from renderer.shadow_diff import stub_vars
+
+    rendered = render_tag(role, stub_vars(), roles=roles_dir)
+    return [doc for _, doc in parse_documents(rendered.manifest_texts())]

@@ -24,6 +24,9 @@ steps, and this page describes each piece once its PR has merged.
 - `scripts/lib/container_entry.py:parse_containers_list` parses `k8s/services.yml`'s
   entries once, before any template reads `services`. It refuses a malformed entry, so a
   template filter never sees one.
+- `scripts/renderer/builders/` holds the builder path of
+  [ADR-0046](../adr/0046-python-builders-render-the-cluster-manifests.md): a role with a
+  `builder.py` renders its manifests through it (*A role's builder*). karma is the first.
 - `scripts/renderer/renderer_lib/task_inputs.py:render_defaults` reads each role's render
   metadata from its `defaults/main.yml` (*Where render metadata lives*).
 - `scripts/renderer/renderer_lib/derived.py:content_tag` computes each built image's tag
@@ -93,8 +96,8 @@ uv run python scripts/renderer/homelab_render.py cluster --out /tmp/r1-render \
 `--role TAG` renders only the tags it names, and it repeats. Without it, `cluster` renders
 every k8s render target of daniel-box, the list
 `scripts/renderer/renderer_lib/targets.py:render_targets` returns. A service renders when its
-role has a top-level manifest template, a shared default its entry's `port` or `hostname` earns,
-or a vendored manifest.
+role has a top-level manifest template, a builder, a shared default its entry's `port` or
+`hostname` earns, or a vendored manifest.
 
 Each tag becomes `DIR/cluster/<tag>/`. The directory holds the rendered manifests and a
 `kustomization.yaml` whose `resources` list them in lexical order, the order
@@ -219,7 +222,9 @@ file list would fall back to the derived one unseen.
 
 ### The file rules
 
-The renderer writes a tag's files by these rules:
+The renderer writes a tag's files by these rules. A role with a builder takes its own
+manifest files from the builder, in place of the first two rules (*A role's builder*). The
+rules for claims, declared Secrets and deferred files apply to it unchanged.
 
 - **The file list.** `scripts/lib/k8s_roles.py:resolved_manifest_files` derives it from
   the role's templates and its `containers_list` entry: every top-level manifest template, with
@@ -253,6 +258,59 @@ The renderer writes a tag's files by these rules:
   unlabelled, into `DIR/cluster/<tag>-deferred/`. pihole, headlamp and netpol-baseline defer
   files.
 
+### A role's builder
+
+ADR-0046 rules that a Python builder renders each role's manifests, and that Jinja keeps the
+text payloads. A role moves one at a time, so the renderer holds both paths.
+`scripts/renderer/renderer_lib/cluster.py:render_tag` takes the builder path for a role that
+has `k8s/roles/<role>/builder.py` (`scripts/lib/repo_paths.py:has_builder`), and the template
+path for every other role. Everything after `render_tag` reads a builder's text as it reads
+a template's: the restart stamp, the prune label, placeholder passes 2 and 3, the five secret
+rules, the bundle and the round trip.
+
+- **The contract.** `builder.py` defines `manifests(ctx)`, which returns each manifest file's
+  documents, keyed by file name. `ctx` is the render context a template reads
+  (*The render context*). A name that no layer supplies is a `KeyError`, which fails the
+  render as a strict undefined does. `scripts/renderer/builders/role.py` loads the file and
+  writes each file's text.
+- **The file list is what the builder returns.** A builder role lists no manifest template
+  and sets no `manifests_files`, and `render_tag` refuses either. It also refuses a builder
+  that leaves out a `service.yaml` or `ingressroute.yaml` its entry earns, because
+  `scripts/lib/k8s_roles.py:manifest_template`, the docs generators and the traefik edge all
+  read the entry. `manifests_exclude_files` still drops one.
+- **The shared shapes.** `scripts/renderer/builders/workload.py` holds the workload shell,
+  the hardened container security context and container resources.
+  `scripts/renderer/builders/edge.py` holds the default Service and IngressRoutes of an
+  entry. Each shape also lives under `k8s/templates/` until its last template reader moves.
+  `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two
+  equal, key order included. The library holds the shapes a moved role uses, so a role's
+  move adds the ones it needs.
+- **Secrets.** `scripts/renderer/builders/secret.py:SecretRef` carries each secret key's value
+  into a builder. A builder interpolates one in an f-string. A string method, `+`, a
+  comparison, a truth test, a format spec and a slice each raise, so the render fails.
+  `SecretRef` does for a builder what rule 5 does for a template.
+- **Payloads.** A config file or a script stays a Jinja template under the role's
+  `templates/config/`, because its comments and layout are part of the value.
+  `scripts/renderer/builders/payload.py:payload` renders one with the role's context. Rule 5
+  still reads every payload template.
+- **The label and the text.** A role that arms `manifests_prune` gets `homelab/role` on each
+  document from `scripts/renderer/template_filters/role_label.py:label_documents`, the
+  function the labelling wrapper's filter calls.
+  `scripts/renderer/renderer_lib/manifest_yaml.py:dump_manifests` writes the text: a
+  multi-line string is a `|` block, and no scalar folds. A builder's manifests carry no `#`
+  comment, so a reason goes in the builder source beside the field.
+- **The readers that find a role by its templates.** `scripts/validate/render_lib/k8s.py`,
+  `scripts/diagnostics/probe_lib/health_render.py` and `scripts/infra_map/inventory.py` find
+  a builder role by `has_builder`, and the last two read its objects through
+  `scripts/renderer/renderer_lib/cluster.py:RenderedTag.manifest_texts`.
+  A reader that scans template text does not read a builder:
+  `scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd`,
+  `scripts/lib/k8s_lookups.py:k8s_lookup_map` and the docs catalogs under
+  `scripts/docs/catalog_lib/`. karma holds nothing any of them reads.
+
+A role moves only when its render matches its template render after YAML normalisation, in
+stub and placeholder mode. karma's matched byte for byte.
+
 ### Where render metadata lives
 
 A role sets the keys of `scripts/lib/k8s_roles.py:RENDER_KEYS` in its
@@ -274,7 +332,10 @@ The renderer holds two defaults as constants:
 `rendered_texts` read `render_tag`'s files and deferred files in stub mode, so a fleet guard
 reads the labelled bytes. They stop before the restart stamp and placeholder mode.
 `render_role_template` renders one template unlabelled with `role_context`'s variables, for a
-guard that sets a value the inventory does not hold. A top-level template out of the file
+guard that sets a value the inventory does not hold. For a builder role it takes a manifest
+file's name, such as `configmap.yaml`, and returns that file from the builder. A builder
+file's entry in `rendered_texts` carries the file's own name, where a template's carries the
+template's. A top-level template out of the file
 lists, such as pihole's macro file, is in neither walk. A guard that reads one names it in its
 own fallback table. `scripts/validate/render_lib/k8s.py` validates the same stub-mode files, and
 the files each tag renders from its `templates/verify/` and `templates/precheck/` too.
@@ -284,7 +345,8 @@ the files each tag renders from its `templates/verify/` and `templates/precheck/
 The renderer builds some documents itself: the Flux Kustomizations and the snapshot, soak,
 pre-pull and gate Jobs. It writes each one through
 `scripts/renderer/renderer_lib/manifest_yaml.py:dump` or `dump_all`, never through
-`yaml.safe_dump`.
+`yaml.safe_dump`. A role builder's documents go through `dump_manifests` in the same module
+(*A role's builder*).
 
 PyYAML writes YAML 1.1, and Flux and kubectl resolve a plain scalar by go-yaml's rules. PyYAML
 takes `05094468` for a string and writes it without quotes, and go-yaml reads the integer
@@ -295,7 +357,7 @@ which is the pattern the role-label filter uses for the documents a template wro
 
 The `renderer-lib-writes-yaml-through-manifest-yaml` row of
 `tests/repo/census_rows/test_census_rows_text.py` refuses a direct PyYAML write in
-`renderer_lib`. `scripts/renderer/tests/manifests/test_manifest_yaml_properties.py` checks the
+`renderer_lib` and in `scripts/renderer/builders/`. `scripts/renderer/tests/manifests/test_manifest_yaml_properties.py` checks the
 writer against the YAML 1.2 core schema's own resolution rules with generated strings.
 
 ## The Jinja dialect the renderer accepts
