@@ -1,6 +1,6 @@
 """daniel-server's dev tooling moves into its package, and `/usr/bin/uv` reaches both cluster hosts (H7.61).
 
-The `uv` and `vale` components put the homelab-tools binaries on PATH. The worktree holder scan's
+The `uv`, `vale` and `flux` components put the homelab-tools binaries on PATH. The worktree holder scan's
 half of the row is `hosts/tests/repo_crons/test_worktree_holders_install.py`.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_server_dev_tooling.py
@@ -36,3 +36,8 @@ def test_uv_reaches_both_hosts(server, box):
 
 def test_vale_reaches_daniel_server(server):
     assert _wrapper_execs(server, "vale")
+
+
+def test_flux_reaches_both_hosts(server, box):
+    assert _wrapper_execs(server, "flux")
+    assert _wrapper_execs(box, "flux")

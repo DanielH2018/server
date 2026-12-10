@@ -1,0 +1,10 @@
+# The `flux` that `shadow_diff.py roundtrip` and `fluxprobe` find on PATH. A fan-out batch opens
+# its PR as a draft with no CI, so it runs the round trip on the host it works on. homelab-tools
+# installs the pinned binary at /usr/lib/homelab/bin/flux, off PATH, so this component ships
+# /usr/bin/flux, a one-line exec of that path, as the sops component does.
+#
+# The operator's per-user flux in ~/.local/bin precedes /usr/bin on PATH and stays theirs.
+depends:
+  - homelab-tools
+files:
+  - {src: flux, dst: /usr/bin/flux, mode: "0755"}
