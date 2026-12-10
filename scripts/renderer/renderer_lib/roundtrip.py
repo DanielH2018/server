@@ -88,8 +88,9 @@ def find_flux() -> str:
     path = shutil.which("flux")
     if path is None:
         raise FluxMissing(
-            "no flux CLI on PATH. The round trip runs in CI, which installs the pinned "
-            "CLI; it reports no pass without one"
+            "no flux CLI on PATH. The flux component of the daniel-box and daniel-server "
+            "host packages ships the pinned CLI as /usr/bin/flux, and CI installs the same "
+            "pin; the round trip reports no pass without one"
         )
     return path
 

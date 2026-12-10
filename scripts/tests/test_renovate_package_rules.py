@@ -67,7 +67,7 @@ DIGEST_RULE = "Digest bumps on the k8s plane"
 QBITTORRENT = k8s_image("lscr.io/linuxserver/qbittorrent", "qbittorrent", tag="_v2.")
 NO_TIMESTAMP_DIGESTS = [
     QBITTORRENT,
-    k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns"),
+    k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns", tag="."),
 ]
 SONARR = k8s_image("lscr.io/linuxserver/sonarr", "sonarr", tag="develop-5.")
 SONARR_RULE = "Sonarr runs the v5 beta"
@@ -77,6 +77,16 @@ NO_TIMESTAMP_VERSIONS = [
     k8s_image("lscr.io/linuxserver/homeassistant", "home-assistant"),
     k8s_image("ghcr.io/raydak-labs/configarr", "configarr"),
     k8s_image("gcr.io/go-containerregistry/crane", "flux"),
+]
+LSIO_VERSION_PINS = [
+    k8s_image("lscr.io/linuxserver/freshrss", "freshrss"),
+    k8s_image("lscr.io/linuxserver/speedtest-tracker", "speedtest"),
+]
+# Version pins no row reaches; a version tag holds a dot and a channel tag like `latest` does not.
+VERSION_PINS = [
+    k8s_image("ghcr.io/gethomepage/homepage", "homepage", tag="."),
+    k8s_image("brandawg93/peanut", "peanut", tag="."),
+    k8s_image("ghcr.io/alam00000/bentopdf", "bento-pdf", tag="."),
 ]
 # LinuxServer tag shapes the shared LinuxServer rule rejects, each with its own versioning rule.
 WIREGUARD = "lscr.io/linuxserver/wireguard"
@@ -352,7 +362,7 @@ def test_rows_sharing_a_group_split_by_a_moved_rule_is_flagged() -> None:
 
 @pytest.mark.parametrize(
     "dep",
-    sorted({row.dep for row in ROWS if row.dep.tag is not None}),
+    sorted({row.dep for row in ROWS if row.dep.tag is not None} | set(VERSION_PINS)),
     ids=lambda d: f"{d.name}@{d.file}",
 )
 def test_each_image_pin_still_sits_where_the_rule_looks(dep: Dep) -> None:
@@ -380,7 +390,9 @@ def versioning_pattern(dep: Dep) -> re.Pattern[str]:
 
 
 @pytest.mark.parametrize(
-    "dep", [QBITTORRENT, *WIREGUARD_PINS], ids=lambda d: f"{d.name}@{d.file}"
+    "dep",
+    [QBITTORRENT, *WIREGUARD_PINS, *LSIO_VERSION_PINS],
+    ids=lambda d: f"{d.name}@{d.file}",
 )
 def test_each_linuxserver_pin_parses_under_its_versioning(dep: Dep) -> None:
     """A tag the versioning rejects leaves Renovate with no current version to bump from."""
