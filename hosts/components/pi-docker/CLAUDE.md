@@ -21,6 +21,6 @@
   more than a week ago. Nothing else.
 - **Mode:** the timer's enable link in this package arms it, at the `docker_prune_cron_*` slot in
   defaults/main.yml. Dropping the link stops the timer on the install that drops it.
-- **Abort valves:** a failed prune leaves its Healthchecks.io ping unsent.
+- **Abort valves:** a failed prune pings the check's `/fail` endpoint and exits 1.
 - **Required evidence:** a `docker-prune` line in the journal and the `<host>-docker-prune`
   Healthchecks.io check.
