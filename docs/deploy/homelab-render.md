@@ -420,7 +420,8 @@ rules, the bundle and the round trip.
   `scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd` reads a
   builder's syntax tree, because the renderer derives the order before it renders a tag. A
   builder writes a Traefik object when it spells a `traefik.io/` `apiVersion` or calls a
-  library function that returns one (`toposort.py:traefik_writers`).
+  library function that returns one
+  (`scripts/renderer/builders/traefik_writers.py:traefik_writers`).
   `tests/deploy/test_k8s_toposort.py::test_the_derived_traefik_edge_agrees_with_the_render`
   holds that reading to the render. The route guards of `tests/k8s/edge/` read a builder
   role's IngressRoutes from its render through `tests/k8s/_manifest_guards.py:_route_files`.
