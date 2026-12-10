@@ -78,6 +78,7 @@ artifacts_retired_services:
   - prometheus
   - readarr
   - seerr
+  - tdarr
   - tempo
   - uptime-kuma
   - wallabag

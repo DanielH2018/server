@@ -143,8 +143,8 @@ def build_k8s_dep_map(
     Every other constraint is declared data: an explicit `depends_on:` list on the
     containers_list entry, unioned in below. traefik declares crowdsec, which no template
     carries; configarr declares sonarr and radarr, whose bare Service names it dials; and
-    jellyfin and tdarr declare dri-device-plugin, which advertises the `devic.es/dri`
-    resource they request.
+    jellyfin declares dri-device-plugin, which advertises the `devic.es/dri`
+    resource it requests.
 
     `k8s_roles` is the directory holding the k8s roles, whose templates the routed rule reads.
 

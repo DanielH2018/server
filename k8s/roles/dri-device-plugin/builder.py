@@ -54,7 +54,7 @@ def daemonset(ctx: Context) -> Manifest:
             "template": {
                 "metadata": {"labels": {"app": NAME}},
                 "spec": {
-                    # Losing the plugin leaves jellyfin and tdarr unschedulable, so it must
+                    # Losing the plugin leaves jellyfin unschedulable, so it must
                     # not be evicted. The container never calls the API server, so a
                     # privileged pod mounts no token.
                     **workload.pod_shell("system-node-critical"),

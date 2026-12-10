@@ -1,11 +1,10 @@
-# media-volume — the shared media library, one filesystem for nine workloads
+# media-volume — the shared media library, one filesystem for eight workloads
 
-Declares `media-data`, the volume nine media-stack roles mount. sonarr, radarr and lidarr
+Declares `media-data`, the volume eight media-stack roles mount. sonarr, radarr and lidarr
 mount it whole at `/data` (`k8s/templates/arr-deployment.yml.j2`), qbittorrent and
 slskd mount `torrents/` (`k8s/roles/qbittorrent/defaults/main.yml:qbittorrent_k8s_torrents_subpath`),
 and they must all see **one** filesystem or *arr imports silently become copies instead of
-hardlinks. bazarr, jellyfin and tdarr mount only `media/`
-(`k8s/roles/tdarr/defaults/main.yml:tdarr_k8s_media_subpath`). navidrome mounts only
+hardlinks. bazarr and jellyfin mount only `media/`. navidrome mounts only
 `media/music`, read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_subpath`),
 and slskd mounts it read-only too. No route — infra role, no Deployment of its own.
 
@@ -21,8 +20,8 @@ and slskd mounts it read-only too. No route — infra role, no Deployment of its
   reaches the cluster when `promote` publishes and verifies the next bundle. The claim carries
   `kustomize.toolkit.fluxcd.io/prune: disabled`, so neither a revert nor a removal from the
   bundle can delete it.
-- **Must run before any role that mounts `media-data`** — the nine mounters (`sonarr`,
-  `qbittorrent`, `radarr`, `bazarr`, `jellyfin`, `tdarr`, `navidrome`, `lidarr`, `slskd`) each carry
+- **Must run before any role that mounts `media-data`** — the eight mounters (`sonarr`,
+  `qbittorrent`, `radarr`, `bazarr`, `jellyfin`, `navidrome`, `lidarr`, `slskd`) each carry
   `depends_on: [media-volume]` on their `containers_list` entry, and every pair is pinned by
   `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.
 - **Storage:** a **static local PV** (`media-local` StorageClass) at `media_volume_host_path`

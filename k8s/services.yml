@@ -206,13 +206,6 @@ containers_list:
     port: 8096
     auth_exempt: TV and phone apps cannot complete a web SSO flow
 
-  - name: tdarr
-    weekly_backup_claims: {tdarr-server: 1, tdarr-configs: 2}  # Mon, Tue
-    depends_on: [media-volume, dri-device-plugin]
-    hostname: "tdarr"
-    port: 8265
-    auth_tier: one_factor
-
   - name: configarr
     depends_on: [sonarr, radarr]
 

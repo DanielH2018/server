@@ -13,7 +13,7 @@ expensive role a human reads the PR as well as deploying it.
 
 # DECIDED: the class is accepted for the services whose regression is cheap, and fenced by the
 # auto-deploy denylist for the ones whose regression is not. Censused 2026-12-10: 9 k8s roles
-# carry this pin shape and no expensive role is among them; qbittorrent and tdarr pin a
+# carry this pin shape and no expensive role is among them; qbittorrent pins a
 # version tag. cloudflare-ddns and dri-device-plugin are denied auto-deploy. The seven that
 # remain eligible are front-ends and probes on `:latest`, where a backwards step costs a
 # redeploy. Option 3 in the issue (a CI job resolving each digest to a version) buys a version

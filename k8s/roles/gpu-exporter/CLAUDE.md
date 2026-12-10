@@ -35,12 +35,11 @@ Measured 2026-09-10:
 | daniel-server | Intel TigerLake Iris Xe (`8086:9a49`) | `i915` | `card0` |
 
 An `intel_gpu_top`-based exporter would instrument daniel-server, where
-**no transcoding happens**. jellyfin and
-tdarr both request `devic.es/dri`
+**no transcoding happens**. jellyfin requests `devic.es/dri`
 (`tests/services/media/test_dri_resource_name_agrees.py::test_every_consumer_requests_the_same_resource_name`)
-and both are scheduled on daniel-box, the AMD node. Both are pinned to `k8s_primary_node` by a required node affinity
-(`k8s/roles/jellyfin/templates/deployment.yaml.j2`, `k8s/roles/tdarr/templates/deployment.yaml.j2`),
-so a change to that pin moves them both.
+and is scheduled on daniel-box, the AMD node. It is pinned to `k8s_primary_node` by a required node affinity
+(`k8s/roles/jellyfin/templates/deployment.yaml.j2`),
+so a change to that pin moves it.
 Hence a driver-agnostic exporter that follows the pods.
 
 ## The utilization series is not the same series on both nodes

@@ -41,7 +41,7 @@ _PRIORITYCLASS_TEMPLATE = ("cluster-base", "priorityclass.yaml")
 
 # A new entry is the decision the guard exists to force.
 _SYSTEM_TIER = {
-    # Losing the device plugin makes jellyfin and tdarr unschedulable, so it must outrank every
+    # Losing the device plugin makes jellyfin unschedulable, so it must outrank every
     # workload consuming `devic.es/dri`.
     ("dri-device-plugin", "daemonset.yaml"): "system-node-critical",
     # CoreDNS outranks every homelab tier as k3s ships it and everything resolves through it.
