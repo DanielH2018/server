@@ -56,25 +56,25 @@
   'flux_job_verify.py': flux_job_verify,
 } %}
 {% set configmap_name = 'netpol-baseline-verify-' + ({'data': data, 'binaryData': {}} | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
-{% set policies = lookup('template', 'networkpolicy.yaml.j2')
-  + lookup('template', 'networkpolicy-alertmanager.yaml.j2')
-  + lookup('template', 'networkpolicy-callers.yaml.j2')
-  + lookup('template', 'networkpolicy-crowdsec-sidecars.yaml.j2')
-  + lookup('template', 'networkpolicy-crowdsec.yaml.j2')
-  + lookup('template', 'networkpolicy-jellyfin.yaml.j2')
-  + lookup('template', 'networkpolicy-loki-homelab.yaml.j2')
-  + lookup('template', 'networkpolicy-loki.yaml.j2')
-  + lookup('template', 'networkpolicy-mosquitto.yaml.j2')
-  + lookup('template', 'networkpolicy-netpol-sentinel.yaml.j2')
-  + lookup('template', 'networkpolicy-nut.yaml.j2')
-  + lookup('template', 'networkpolicy-observability.yaml.j2')
-  + lookup('template', 'networkpolicy-pihole.yaml.j2')
-  + lookup('template', 'networkpolicy-prometheus.yaml.j2')
-  + lookup('template', 'networkpolicy-tft-assistant.yaml.j2')
-  + lookup('template', 'networkpolicy-traefik.yaml.j2')
-  + lookup('template', 'networkpolicy-valheim.yaml.j2')
-  + lookup('template', 'networkpolicy-wg-easy.yaml.j2') %}
-{% set render_digest8 = (policies | hash('sha256'))[:8] %}
+{% set policies = (lookup('template', 'networkpolicy.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-alertmanager.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-callers.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-crowdsec-sidecars.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-crowdsec.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-jellyfin.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-loki-homelab.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-loki.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-mosquitto.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-netpol-sentinel.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-nut.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-observability.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-pihole.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-prometheus.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-tft-assistant.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-traefik.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-valheim.yaml.j2') | from_yaml_all)
+  + (lookup('template', 'networkpolicy-wg-easy.yaml.j2') | from_yaml_all) %}
+{% set render_digest8 = (policies | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
 {% set homelab = netpol_baseline_enforced | bool %}
 {% set exempt_sets = [] %}
 {% if netpol_baseline_scope == 'namespace' %}
