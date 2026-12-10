@@ -26,7 +26,7 @@ from lib.invocation_sites import (
     claude_hook_files as _claude_hook_files,
     workflow_files as _workflow_files,
 )
-from lib.repo_paths import REPO, SCRIPTS
+from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, SCRIPTS
 from lib.script_imports import (
     import_graph as _import_graph,
     is_test_file as _is_test_file,
@@ -315,6 +315,21 @@ def _test_importers(scripts: Path) -> dict[str, set[str]]:
     return _import_graph(scripts, _is_test_file)
 
 
+def _imported_names(text: str) -> set[str]:
+    """Each name an import in `text` could bind a module to.
+
+    That is the last segment of each module path, and each name taken from one.
+    """
+    names: set[str] = set()
+    for node in _nodes(text):
+        if isinstance(node, ast.Import):
+            names |= {alias.name.rsplit(".", 1)[-1] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module.rsplit(".", 1)[-1])
+            names |= {alias.name for alias in node.names}
+    return names
+
+
 def _main_shape(text: str) -> tuple[bool, bool]:
     """(has a module-level `if __name__ == ...` block, defines a module-level `main`).
 
@@ -366,6 +381,15 @@ def classify(repo: Path = REPO, scripts: Path = SCRIPTS) -> dict[str, tuple[str,
     imported = importers(scripts)
     for stem, callers in imported.items():
         record(f"{stem}.py", "library", f"imported by {', '.join(sorted(callers))}")
+
+    # A role's builder sits outside `scripts/`, so the import graph does not hold it.
+    stems = {path.stem for path in catalogue}
+    roles = repo / K8S_ROLES.relative_to(REPO)
+    for builder in sorted(roles.glob(f"*/{BUILDER_FILE}")):
+        for stem in sorted(_imported_names(file_text(builder)) & stems):
+            record(
+                f"{stem}.py", "library", f"imported by {builder.parent.name}'s builder"
+            )
 
     # A script another one imports and calls in process runs as often as its caller; only a module
     # with a `__main__` guard counts.

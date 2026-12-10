@@ -3,7 +3,7 @@ from lib.path_kinds import is_doc, is_test_only_path
 
 def test_a_markdown_file_is_a_doc_and_a_template_is_not():
     assert is_doc("docs/deploy/landing/landing.md")
-    assert not is_doc("k8s/roles/docs/templates/configmap.yaml.j2")
+    assert not is_doc("k8s/roles/docs/templates/config/default.conf.j2")
 
 
 def test_a_path_under_a_tests_directory_is_test_only():

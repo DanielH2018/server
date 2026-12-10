@@ -3,7 +3,7 @@
 kustomize-controller applies with forced ownership, so a rendered `spec.suspend: false` would
 take the field back from an operator's hand suspend. The renderer therefore writes the field
 only when it is true, and `bundle.bundle_files` fails a render whose bundle holds a `false` in
-any document, a role template's included. The flux role's `sync.yaml.j2` follows the same rule.
+any document, a role template's included. The flux role's `sync.yaml` follows the same rule.
 `suspends_tag` reads the rendered flag back for `digests.json`'s `suspended` field (D5.1a2).
 The plan is docs/archive/deploy/d5-bulk-move.md, *The stop lever (D5.1b)*.
 
