@@ -166,6 +166,15 @@ REFUSED = {
         '    value = text(ctx, "config/app.conf.j2").upper()',
         "a secret's .upper is read",
     ),
+    "a payload called by its module's dotted path": (
+        "import renderer.builders.payload\n"
+        '    value = renderer.builders.payload.payload(ctx, "app.conf.j2").upper()',
+        "a secret's .upper is read",
+    ),
+    "a formatter read from __builtins__": (
+        'value = __builtins__["format"](ctx[ctx["key"]])',
+        "__builtins__ reads a variable by its name",
+    ),
     "a module whose name only starts as the library's": (
         "from renderer.builders_extra import url\n    value = url(password)",
         "passed to a call",

@@ -426,24 +426,20 @@ class _Module:
     def _gets_from_a_parameter(self, call: ast.Call) -> bool:
         """Whether `call` is `.get()` of a parameter, which reads what a subscript does."""
         function = call.func
-        return (
-            isinstance(function, ast.Attribute)
-            and function.attr == "get"
-            and self.kind(function.value) is Kind.PARAMETER
-            and bool(call.args)
-        )
+        if not isinstance(function, ast.Attribute) or function.attr != "get":
+            return False
+        return bool(call.args) and self.kind(function.value) is Kind.PARAMETER
 
     def _is_local(self, function: ast.expr) -> bool:
         return isinstance(function, ast.Name) and function.id in self.functions
 
     def _shape(self, function: ast.expr) -> str | None:
         """The library name a call of `function` calls, under whatever name it was imported."""
-        root = function
-        while isinstance(root, ast.Attribute):
-            root = root.value
-        if not isinstance(root, ast.Name) or root.id not in self.shapes:
-            return None
-        return self.shapes[root.id] if root is function else callee(function)
+        owner, _, name = (_dotted(function) or "").rpartition(".")
+        if not owner:
+            return self.shapes.get(name)
+        held = any(f"{owner}.".startswith(f"{k}.") for k in self.shapes)
+        return name if held else None
 
     def _is_modelled(self, call: ast.Call) -> bool:
         """Whether the check knows what `call` returns, and so reads it where it stands."""
@@ -618,15 +614,22 @@ def _library_names(tree: ast.Module) -> Iterator[tuple[str, str]]:
         if isinstance(node, ast.ImportFrom) and _in_library(node.module or ""):
             yield from ((a.asname or a.name, a.name) for a in node.names)
         elif isinstance(node, ast.Import):
+            # `import renderer.builders.x` reaches every library module by its dotted path.
             yield from (
-                (a.asname, a.name)
-                for a in node.names
-                if a.asname and _in_library(a.name)
+                (a.asname or LIBRARY, a.name) for a in node.names if _in_library(a.name)
             )
 
 
 def _in_library(module: str) -> bool:
     return module == LIBRARY or module.startswith(f"{LIBRARY}.")
+
+
+def _dotted(node: ast.expr) -> str | None:
+    """`a.b.c` for a chain of attributes read from a name, and None for anything else."""
+    if isinstance(node, ast.Attribute):
+        owner = _dotted(node.value)
+        return owner and f"{owner}.{node.attr}"
+    return node.id if isinstance(node, ast.Name) else None
 
 
 def _defaults(arguments: ast.arguments) -> list[ast.expr]:

@@ -5,8 +5,8 @@ a template, and a value the check does not track may still hold a secret, as `lo
 So every call of a formatter in `FORMATTERS` is refused, unless each value it is handed is a
 literal. So is a formatter bound or passed as a value, imported under another name, or named
 by a string as `getattr(s, "format")` names one. `locals()`, `globals()`, `vars()`,
-`inspect.getmembers()`, an object's `__dict__` and a frame's `f_locals` and `f_globals` read
-a variable by its name, so each is refused too. So is `getattr` or one of its kin handed a
+`__builtins__`, `inspect.getmembers()`, an object's `__dict__` and a frame's `f_locals` and
+`f_globals` read a variable by its name, so each is refused too. So is `getattr` or one of its kin handed a
 name that is no literal string, or bound or passed as a value, because the check cannot read
 which attribute it reads.
 """
@@ -27,6 +27,7 @@ _INTROSPECTION = {
     "locals",
     "globals",
     "vars",
+    "__builtins__",
     "__dict__",
     "getmembers",
     "getmembers_static",
