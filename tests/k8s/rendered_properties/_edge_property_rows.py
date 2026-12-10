@@ -195,7 +195,7 @@ def _host_ip(host: str) -> str:
 
 
 # Named so the row fails `subject gone` if either stops rendering.
-_BRIDGE_ROUTES = frozenset({"ical-proxy-monitoring", "loki-homelab-monitoring"})
+_BRIDGE_ROUTES = frozenset({"loki-homelab-monitoring"})
 
 
 def _bridge_routes(role: str, tpl: str, doc: dict):
