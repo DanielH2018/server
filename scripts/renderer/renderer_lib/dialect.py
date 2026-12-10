@@ -25,7 +25,6 @@ FILTERS = frozenset(
         "entry_names",
         "entry_port",
         "first",
-        "flux_components",
         "format",
         "from_yaml",
         "from_yaml_all",

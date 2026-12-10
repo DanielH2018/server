@@ -216,11 +216,11 @@ VALUES = rows(
                 match(r"alertmanager_url: .*:(\d+)$"),
             ),
         ],
-        _role("flux", "templates/networkpolicy.yaml.j2"): [
+        _role("flux", "builder.py"): [
             (
                 _role("flux", "CLAUDE.md"),
                 r"the metrics port (\d+)",
-                match(r"port: (\d+)"),
+                match(r'"port": (\d+)'),
             ),
         ],
         "secrets/secret_rotation.yml": [

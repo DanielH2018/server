@@ -150,7 +150,7 @@ block and took its whole grid row from 120px to 136px.
 
 - **The Headlamp tile's widget reads Prometheus, not Headlamp.** Headlamp exposes no service API
   — its backend only proxies the Kubernetes API — and dialling its ClusterIP is fenced off on
-  purpose (`k8s/roles/headlamp/templates/networkpolicy.yaml.j2`, re-asserted every deploy by that
+  purpose (the `networkpolicy.yaml` of `k8s/roles/headlamp/builder.py`, re-asserted every deploy by that
   role's policy-probe Job). So the tile shows cluster-state counts from a `customapi` widget
   against `prometheus.<observability-ns>:9090`, with the PromQL in `defaults/main.yml` as
   `homepage_k8s_headlamp_cluster_query`. That call is cross-namespace, so `prometheus-callers`

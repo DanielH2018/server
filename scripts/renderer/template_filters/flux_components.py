@@ -1,9 +1,9 @@
-"""The filter that fits the vendored Flux install to this cluster's workload guards.
+"""Fits the vendored Flux install to this cluster's workload guards, for the flux role's builder.
 
 The flux role vendors `flux install --export` unedited in `k8s/roles/flux/files/`, so a
 regeneration diffs as upstream's change alone. The fleet guards in `tests/k8s/` then
-read the rendered Deployments, and upstream's differ from them in four ways. This filter
-closes each one at render time, and sets the controller flags the role names:
+read the rendered Deployments, and upstream's differ from them in four ways.
+`flux_components` closes each one at render time, and sets the controller flags the role names:
 
 - the role's `flux_pod_patch` is merged into every Deployment, for the uid pin,
   `enableServiceLinks` and `revisionHistoryLimit`;
@@ -26,29 +26,36 @@ closes each one at render time, and sets the controller flags the role names:
 
 A merge patch can neither replace nor rename one item of a list, so the flags, the rename and
 the TUF mount are code rather than patch data. Each renamed item is written with `name` as its first
-key. `_IndentedDumper` indents every block sequence two columns under its key, the style the
-hand-written templates use. That is a style choice only: the volume-name guard (`volume_blocks`
-in `tests/k8s/workloads/test_volume_names_descriptive.py`) reads PyYAML's default form too, so dropping
-the dumper would change the flux render's whitespace and nothing else.
+key.
 """
 
 import copy
-from typing import override
 
 import yaml
-
-from renderer.template_filters.role_label import _Dumper, _Loader
+from lib import yaml_fast
+from renderer.builders.role import Manifest
+from renderer.renderer_lib.manifest_yaml import GO_YAML_NON_STRING
 
 # Sigstore's TUF metadata and trusted root total tens of KiB; the limit only bounds a runaway.
 _TUF_CACHE = {"medium": "Memory", "sizeLimit": "16Mi"}
 
 
-class _IndentedDumper(_Dumper):
-    """role_label's dumper, with each block sequence indented two columns under its key."""
+class _Loader(yaml_fast.Loader):
+    """SafeLoader that refuses a plain scalar PyYAML and go-yaml read as different types."""
 
-    @override
-    def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:
-        return super().increase_indent(flow, False)
+
+def _construct_str(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> str:
+    value = loader.construct_scalar(node)
+    # A plain scalar's style is None from PyYAML's parser and "" from libyaml's.
+    if not node.style and GO_YAML_NON_STRING.fullmatch(value):
+        raise ValueError(
+            f"the vendored install holds the plain scalar {value!r}, which PyYAML reads as "
+            "a string and go-yaml does not, so the render would quote it into one"
+        )
+    return value
+
+
+_Loader.add_constructor("tag:yaml.org,2002:str", _construct_str)
 
 
 def _merge(base: dict, patch: dict) -> None:
@@ -95,8 +102,8 @@ def flux_components(
     volume_suffixes: dict,
     controller_args: dict | None = None,
     controller_resources: dict | None = None,
-) -> str:
-    """The vendored install `text`, re-serialised with every Deployment fitted to the guards.
+) -> list[Manifest]:
+    """The documents of the vendored install `text`, with every Deployment fitted to the guards.
 
     Args:
         text: The vendored multi-document manifest.
@@ -117,7 +124,8 @@ def flux_components(
             `volume_suffixes` does not name. An unnamed volume is a regeneration that added
             one, and rendering it unrenamed would trip the volume-name guard much later.
             Or `controller_args` or `controller_resources` names a Deployment the install
-            does not hold, so a flag or a request would silently go unset.
+            does not hold, so a flag or a request would silently go unset. Or the text
+            holds a plain scalar that only go-yaml reads as a number or a bool.
     """
     controller_args = controller_args or {}
     controller_resources = controller_resources or {}
@@ -169,10 +177,4 @@ def flux_components(
                     for m in container["volumeMounts"]
                 ]
         _mount_tuf_root_in_memory(name, pod)
-    return yaml.dump_all(
-        docs,
-        Dumper=_IndentedDumper,
-        sort_keys=False,
-        default_flow_style=False,
-        width=4096,
-    )
+    return docs

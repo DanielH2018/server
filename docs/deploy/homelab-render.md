@@ -224,7 +224,8 @@ file list would fall back to the derived one unseen.
 
 The renderer writes a tag's files by these rules. A role with a builder takes its own
 manifest files from the builder, in place of the first two rules (*A role's builder*). The
-rules for claims, declared Secrets and deferred files apply to it unchanged.
+rules for claims and declared Secrets apply to it unchanged, and its builder writes its
+deferred files too.
 
 - **The file list.** `scripts/lib/k8s_roles.py:resolved_manifest_files` derives it from
   the role's templates and its `containers_list` entry: every top-level manifest template, with
@@ -255,7 +256,7 @@ rules for claims, declared Secrets and deferred files apply to it unchanged.
   files, its secret files, its claims and its declared Secrets through `role-labelled.yaml.j2`. The wrapper stamps
   `homelab/role: <tag>` on every document. authelia and nut opt out in their defaults.
 - **The deferred files.** `manifests_deferred_files` render from the role's own templates,
-  unlabelled, into `DIR/cluster/<tag>-deferred/`. pihole, headlamp and netpol-baseline defer
+  or come from its builder, unlabelled, into `DIR/cluster/<tag>-deferred/`. pihole, headlamp and netpol-baseline defer
   files.
 
 ### A role's builder
@@ -278,6 +279,9 @@ rules, the bundle and the round trip.
   that leaves out a `service.yaml` or `ingressroute.yaml` its entry earns, because
   `scripts/lib/k8s_roles.py:manifest_template`, the docs generators and the traefik edge all
   read the entry. `manifests_exclude_files` still drops one.
+- **The deferred files.** A builder writes each file its role's `manifests_deferred_files`
+  lists, under the listed name. `render_tag` moves those files to `DIR/cluster/<tag>-deferred/`
+  unlabelled, and refuses a builder that leaves one out. flux and headlamp each defer one.
 - **The shared shapes.** `scripts/renderer/builders/workload.py` holds the workload shell,
   the hardened container security context, container resources, the node preference, the
   required node pin and the linuxserver.io env.
@@ -314,7 +318,7 @@ rules, the bundle and the round trip.
   the `homelab/role` label. A Job that takes its name from the objects it checks digests
   `manifests_documents['<file>']`, where a template role digests
   `lookup('template', '<file>.j2') | from_yaml_all`. observability's verify Job digests
-  `collector.yaml` that way.
+  `collector.yaml` that way, and headlamp's digests its fence and its Deployment.
 - **Secrets.** `scripts/renderer/builders/secret.py:SecretRef` carries each secret key's value
   into a builder. A builder interpolates one in an f-string. A string method, `+`, a
   comparison, a truth test, a format spec and a slice each raise, so the render fails.
@@ -366,7 +370,9 @@ A role moves only when its render matches its template render after YAML normali
 stub and placeholder mode. The renders of karma, bento-pdf, artifacts, autofix-bridge,
 cluster-base, code-server, deploy-ui, gpu-exporter, `loki-homelab`, longhorn,
 longhorn-backup, longhorn-reconcile, `longhorn-restore-drill`, `longhorn-ui`, monitor-bridge,
-node-exporter, mosquitto, texbrain, tft-assistant and tft-dev matched byte for byte.
+node-exporter, mosquitto, texbrain, tft-assistant, tft-dev, docs, dri-device-plugin and
+failed-pod-reaper matched byte for byte. So did flux and headlamp, apart from the one deferred
+file of each, which was unlabelled template text and matched after normalisation.
 
 nut is the exception, because it sets `manifests_prune: false`. An unlabelled template
 render kept the template's own text, `#` comments included, and a builder writes none. Its

@@ -61,6 +61,17 @@ def test_an_import_of_a_module_that_is_not_there_is_not_an_edge(tmp_path):
     assert sc.classify(repo, scripts)["leaf.py"][0] == "adhoc"
 
 
+def test_a_module_a_role_builder_imports_is_a_library(tmp_path):
+    repo, scripts = _package(tmp_path, '"""Summary."""\n')
+    builder = repo / "k8s" / "roles" / "widget" / "builder.py"
+    builder.parent.mkdir(parents=True)
+    builder.write_text("from dev.pkg.leaf import VALUE\n")
+    assert sc.classify(repo, scripts)["leaf.py"] == (
+        "library",
+        "imported by widget's builder",
+    )
+
+
 def test_a_guardless_module_only_a_test_imports_is_a_library(tmp_path):
     """A test importer does not make a library, but a module with no way to run is one.
 

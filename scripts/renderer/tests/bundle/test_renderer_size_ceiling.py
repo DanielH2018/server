@@ -16,11 +16,11 @@ import subprocess
 
 from lib.repo_paths import REPO
 
-LINE_CEILING = 15202
+LINE_CEILING = 15203
 BUILDER_CEILINGS = {
     "edge.py": 363,
     "payload.py": 68,
-    "role.py": 137,
+    "role.py": 157,
     "route_copies.py": 140,
     "secret.py": 68,
     "workload.py": 183,
