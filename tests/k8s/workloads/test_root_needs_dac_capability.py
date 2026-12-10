@@ -68,15 +68,9 @@ _ADD = re.compile(r"^\s*add:\s*$")
 _DROP = re.compile(r"^\s*drop:\s*$")
 
 
-# The role templates no render reaches: `k8s/image-builder` is an include helper with no
-# `containers_list` entry, and pihole's Deployment template holds only macros. Their source is
-# read instead.
-FALLBACK_TEMPLATES = frozenset(
-    {
-        "k8s/roles/image-builder/templates/context-configmap.yaml.j2",
-        "k8s/roles/pihole/templates/pihole-deployment.yaml.j2",
-    }
-)
+# The role template no render reaches: pihole's Deployment template holds only macros. Its
+# source is read instead.
+FALLBACK_TEMPLATES = frozenset({"k8s/roles/pihole/templates/pihole-deployment.yaml.j2"})
 
 
 def _manifest_files() -> list[Path]:

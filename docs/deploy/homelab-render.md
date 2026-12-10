@@ -125,11 +125,12 @@ also gets a byte copy of each of its SOPS manifests from `secrets/cluster-manife
 in `DIR/cluster/<tag>/`, and `decryption` on its Kustomization.
 
 Every placeholder render also writes the image contexts (D5.4a1, C1 *Cluster output*).
-`DIR/images/<name>/` holds one file per key of the build context that `k8s/image-builder`
-renders for that image, byte for byte as its `data` parses. `DIR/images/tags.json` maps each
-name to its content tag, `sha-<12 hex>`, which image-builder's own expression computes over
-that `data`. The renderer renders each role among the render's tags that includes
-`k8s/image-builder`, because a consumer reads only the images its own role builds. A render
+`DIR/images/<name>/` holds one file per file of that image's build context, byte for byte
+as `scripts/renderer/builders/image_context.py:context_data` returns it. `DIR/images/tags.json`
+maps each name to its content tag, `sha-<12 hex>`, which
+`scripts/renderer/renderer_lib/derived.py:content_tag` computes over those files. The renderer
+writes the contexts of each role among the render's tags that lists `image_builder_builds`,
+because a consumer reads only the images its own role builds. A render
 without `--role` therefore writes every one. A `--role` render writes the named builders'
 contexts alone, and no `DIR/images/` when it names none (#5374). `--all-images` renders every
 one whatever `--role` names, and the publish job passes it, because its `images` job builds
@@ -370,8 +371,8 @@ A role moves only when its render matches its template render after YAML normali
 stub and placeholder mode. The renders of karma, bento-pdf, artifacts, autofix-bridge,
 cluster-base, code-server, deploy-ui, gpu-exporter, `loki-homelab`, longhorn,
 longhorn-backup, longhorn-reconcile, `longhorn-restore-drill`, `longhorn-ui`, monitor-bridge,
-node-exporter, mosquitto, texbrain, tft-assistant, tft-dev, docs, dri-device-plugin and
-failed-pod-reaper matched byte for byte. So did flux and headlamp, apart from the one deferred
+node-exporter, mosquitto, texbrain, tft-assistant, tft-dev, docs, dri-device-plugin,
+failed-pod-reaper, homelab-mcp, system-upgrade and vault-mcp matched byte for byte. So did flux and headlamp, apart from the one deferred
 file of each, which was unlabelled template text and matched after normalisation.
 
 nut is the exception, because it sets `manifests_prune: false`. An unlabelled template
@@ -465,8 +466,13 @@ One value a template or a role default reads is stated by no file. `k8s_built_im
 its content tag:
 
 - `scripts/renderer/renderer_lib/derived.py:content_tag` computes the tag: `sha-` and the first
-  12 hex digits of `sha256` over `context-configmap.yaml.j2`'s rendered `data`, each key mapped
+  12 hex digits of `sha256` over the build context's files, each name mapped
   to its text, sorted case-insensitively and encoded by `json.dumps`.
+- `scripts/renderer/builders/image_context.py:context_data` returns those files. The
+  entry's `image_builder_dockerfile` renders to `Dockerfile`, each `image_builder_context`
+  source renders as a template, and each `image_builder_context_files` source is read as it
+  is. Every text ends in one newline, after its trailing whitespace is cut. Two sources
+  that write the same file stop the render.
   `scripts/deploy_tools/ci_images.py:content_tag` holds a second copy, because the job that holds
   `packages: write` imports no renderer code.
 - Each `image_builder_builds` entry's variables are image-builder's defaults under the calling
@@ -478,13 +484,10 @@ its content tag:
 A role default that reads the map, such as `nut_k8s_image`, resolves in a second pass of the
 context with the map as an override, the precedence `set_fact` has over every file layer.
 
-Tests hold each content tag equal to image-builder's expression evaluated with the same
-variables, which `tests/_image_builder_tag.py` holds as a literal.
-`scripts/deploy_tools/tests/release/test_ci_images.py` also holds one tag as the literal ansible-core
-2.22 computed.
+`scripts/deploy_tools/tests/release/test_ci_images.py` holds one tag as the literal ansible-core
+2.22 computed from the same files.
 
-`lookup('template')` keeps the render's trailing newlines. The content tag hashes those bytes,
-so a lookup that stripped them would move every content tag.
+`lookup('template')` keeps the render's trailing newlines.
 `scripts/lib/k8s_yaml.py:make_lookup`, which the render guards under `scripts/validate/` read
 through, follows the same rules, so a guard checks the bytes the renderer writes.
 
@@ -574,8 +577,6 @@ that block's filters too, and rule 5 holds it to the same list. An `{% include %
 `lookup('template', ...)` counts as a use of every key its target names, and through its
 target's own embeds. Rule 5 resolves the target as the renderer does, then refuses the
 embed on a refused form, or on `indent` when the target names a `SOPS_MANIFEST_KEYS` key.
-Two embeds in image-builder name their target through a variable, so they cannot be
-resolved. They pass only `indent`, which rule 5 accepts on an unresolved embed.
 
 Rule 5 also follows a key through a name bound to it, so a transform of the name fails as a
 transform of the key.

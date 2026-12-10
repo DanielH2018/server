@@ -1,0 +1,28 @@
+{#
+  Homepage's calendar merges every refetch into its state and drops nothing until the page
+  reloads, so a long-open tab shows a checked-off or rescheduled task on its old day as well
+  as its new one. This reloads the page when the operator returns to a tab whose last load
+  is older than one calendar refetch (5 min).
+
+  Flux substitutes ${...} in this Secret, so the script must never contain a dollar-brace.
+#}
+(function () {
+  var STALE_AFTER_MS = 5 * 60 * 1000;
+
+  function reloadOnReturn(doc, win, now) {
+    var loadedAt = now();
+    function onReturn() {
+      if (doc.visibilityState === "visible" && now() - loadedAt >= STALE_AFTER_MS) {
+        win.location.reload();
+      }
+    }
+    doc.addEventListener("visibilitychange", onReturn);
+    win.addEventListener("focus", onReturn);
+  }
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { reloadOnReturn: reloadOnReturn, STALE_AFTER_MS: STALE_AFTER_MS };
+  } else {
+    reloadOnReturn(document, window, Date.now);
+  }
+})();

@@ -1,6 +1,6 @@
 """The strict Jinja environment the renderer renders templates and task expressions in.
 
-`cluster.render_tag` renders a role's templates here, and `task_inputs.context_data` renders a
+`cluster.render_tag` renders a role's templates here, and `image_context.context_data` renders a
 build's context. Both read one environment, so the two see the same filters and the same
 `lookup`.
 
@@ -78,8 +78,7 @@ def _template_lookup(env: jinja2.Environment, ctx: dict) -> Callable[..., object
     `make_lookup` renders with the role context and a `StubUndefined` environment.
 
     A relative name resolves on the loader's search path, as Ansible's lookup finds a bare name
-    in the role's `templates/`. An absolute path outside it, such as another role's Dockerfile
-    that image-builder's build context embeds, renders from its own text.
+    in the role's `templates/`. An absolute path outside it renders from its own text.
     """
     base = make_lookup(ctx)
 
@@ -91,14 +90,18 @@ def _template_lookup(env: jinja2.Environment, ctx: dict) -> Callable[..., object
             )
         if kind != "template":
             return base(context, kind, *args, **kwargs)
-        # Not rstripped: image-builder's content tag hashes the trailing newlines.
-        return _lookup_render(env, Path(args[0]), context.get_all())
+        # Not rstripped: ansible-core's `template` lookup keeps the trailing newlines.
+        return lookup_render(env, Path(args[0]), context.get_all())
 
     return lookup
 
 
-def _lookup_render(env: jinja2.Environment, path: Path, variables: dict) -> str:
-    """`lookup('template', path)`, with the template found as Ansible's lookup finds it."""
+def lookup_render(env: jinja2.Environment, path: Path, variables: dict) -> str:
+    """The template `path` rendered with `variables`, found as Ansible's lookup finds it.
+
+    A relative name resolves on `env`'s search path. An absolute path under that search path
+    renders through the loader, and one outside it renders from its own text.
+    """
     if not path.is_absolute():
         return render_file(env, path.as_posix(), variables)
     try:

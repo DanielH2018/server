@@ -9,6 +9,7 @@ CONFIG_FILES = [
     "bookmarks.yaml",
     "widgets.yaml",
     "custom.css",
+    "custom.js",
     "services.yaml",
     "docker.yaml",
     "kubernetes.yaml",
@@ -47,10 +48,7 @@ def config_secret(ctx: Context) -> Manifest:
         "metadata": {"name": "homepage-config", "namespace": ctx["k8s_namespace"]},
         "type": "Opaque",
         "stringData": {
-            **{name: payload(ctx, f"config/{name}.j2") for name in CONFIG_FILES},
-            # homepage seeds any missing config file at startup, which EROFSes on this
-            # read-only mount and crash-loops the pod. Empty is valid.
-            "custom.js": "",
+            name: payload(ctx, f"config/{name}.j2") for name in CONFIG_FILES
         },
     }
 

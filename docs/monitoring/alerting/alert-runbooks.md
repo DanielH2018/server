@@ -896,6 +896,48 @@ un-rebuildable, so the last good copy is the only one, and a failing backup leav
 - Read the annotation `homelab/check-message` on the `pi-peer-backup-verdict` ConfigMap.
 - Then run `kubectl -n homelab logs` on the newest `pi-peer-backup` Job.
 
+### `K8sPodUnschedulable`
+
+A namespace has held an unschedulable pod for 15 minutes. Read the pods' `FailedScheduling`
+events first. Most causes are real: a full node, a taint, or a node selector no node meets.
+
+The case this section covers is a phantom CPU reservation. The scheduler refuses a small pod
+on `Insufficient cpu`, while `kubectl describe node` shows requests well under allocatable.
+It happened on daniel-box after a reboot on 2026-12-06
+([#11536](https://github.com/DanielH2018/server/issues/11536)). A k3s restart cleared it, but
+the kubelet's start-up admission then refused about 25 running pods with `OutOfcpu`. Capture
+the state below while it is live, before anyone restarts k3s.
+
+1. Read the scheduler cache against the API. The scheduler runs inside k3s, and its
+   `scheduler_*` series reach Prometheus through the `kubernetes-kubelet` job on daniel-box.
+
+    ```bash
+    uv run python scripts/diagnostics/probe.py metric 'homelab:scheduler_cache_pod_gap'
+    uv run python scripts/diagnostics/probe.py metric 'scheduler_cache_size'
+    ```
+
+    The gap moves a few pods either way from scrape skew. A gap of tens of pods, or
+    `type="assumed_pods"` above 0 for minutes, means the cache holds pods the API does not.
+    Both read 0 throughout the 2026-12-06 outage, so there the cache held the right pods and
+    the excess came from how each pod's request was counted.
+1. Dump every pod's allocated resources:
+
+    ```bash
+    kubectl get pods -A -o json > pods-allocated.json
+    ```
+
+    Compare `status.containerStatuses[].allocatedResources` with each container's
+    `resources.requests`.
+1. Ask the operator to copy the kubelet's allocation checkpoints on the refusing node. The
+   files are root-only, and `rootq` cannot read them:
+
+    ```bash
+    sudo cp /var/lib/kubelet/allocated_pods_state /var/lib/kubelet/actuated_pods_state ~/
+    ```
+
+A recovery that does not restart k3s is still open in
+[#11536](https://github.com/DanielH2018/server/issues/11536).
+
 ## Image pulls through zot
 
 ### `GhcrMirrorPullFailed`

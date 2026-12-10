@@ -14,7 +14,8 @@ spec:
 {{ spec_shell('Recreate') }}
   # The same budget as Flux's timeout. See tdarr_k8s_rollout_timeout in defaults/main.yml.
   progressDeadlineSeconds: {{ tdarr_k8s_rollout_timeout[:-1] | int }}
-  replicas: 1
+  # Zero: tdarr is retiring, because its QSV flows cannot transcode on this AMD node.
+  replicas: 0
   selector:
     matchLabels:
       app: tdarr
