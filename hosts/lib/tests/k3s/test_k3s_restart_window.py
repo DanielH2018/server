@@ -22,8 +22,11 @@ import yaml
 from _k3s_schedule import Unparseable, calendar_fires, clock_text, cron_fires
 
 from lib.estate import Estate
-from lib.repo_paths import K8S_ROLES
+from lib.repo_paths import K8S_ROLES, has_builder
 from renderer.renderer_lib import host as host_mode
+from renderer.renderer_lib.cluster import render_tag
+from renderer.renderer_lib.documents import parse_documents
+from renderer.shadow_diff import stub_vars
 
 # Every key the daniel-box package names: a credential outside secrets.yml fails the render.
 _KEYS = (
@@ -189,9 +192,28 @@ def _resolve(text: str, variables: dict, extra: dict) -> str:
 
 @functools.cache
 def job_schedules() -> tuple[list[Schedule], set[str], set[str]]:
-    """CronJob schedules and Longhorn RecurringJob crons, with the role or job names found."""
-    estate, found, cronjobs, recurring = Estate(), [], set(), set()
+    """CronJob schedules and Longhorn RecurringJob crons, with the role or job names found.
+
+    A role with a builder holds no template text to scan, so its schedules come from the
+    objects its stub-mode render writes.
+    """
+    estate, found, cronjobs, recurring_names = Estate(), [], set(), set()
     for role in sorted(K8S_ROLES.iterdir()):
+        if has_builder(role):
+            rendered = render_tag(role.name, stub_vars())
+            for obj, doc in parse_documents(rendered.manifest_texts()):
+                spec = doc.get("spec") or {}
+                if obj.kind == "CronJob":
+                    expr, tz = spec["schedule"], spec.get("timeZone", "UTC")
+                    cronjobs.add(role.name)
+                elif obj.kind == "RecurringJob":
+                    expr, tz = spec["cron"], "UTC"
+                    recurring_names.add(obj.name)
+                else:
+                    continue
+                name = f"{obj.kind} {role.name} {expr}"
+                found.append(cron_schedule(name, expr, tz=tz, width=DEFAULT_ACCURACY_S))
+            continue
         variables = estate.role_vars(role) if (role / "templates").is_dir() else {}
         for template in sorted((role / "templates").glob("*.j2")):
             text = template.read_text()
@@ -213,15 +235,8 @@ def job_schedules() -> tuple[list[Schedule], set[str], set[str]]:
                     found.append(
                         cron_schedule(name, expr, tz=tz, width=DEFAULT_ACCURACY_S)
                     )
-                    (cronjobs if kind == "CronJob" else recurring).add(role.name)
-    recurring_names = set(
-        re.findall(
-            r"name: (daily-backup)",
-            (
-                K8S_ROLES / "longhorn-backup/templates/longhorn-recurringjob.yaml.j2"
-            ).read_text(),
-        )
-    )
+                    if kind == "CronJob":
+                        cronjobs.add(role.name)
     return found, cronjobs, recurring_names
 
 

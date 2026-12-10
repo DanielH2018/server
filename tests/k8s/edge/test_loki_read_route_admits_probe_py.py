@@ -1,7 +1,7 @@
 """loki-homelab's read route must admit `probe.py` from EITHER node's shell.
 
 `probe.py loki-query` and `probe.py loki-labels` are the only callers of this route — every
-in-cluster reader reaches Loki on the ClusterIP (see the template's own comment). probe.py runs
+in-cluster reader reaches Loki on the ClusterIP (see the builder's `read_route`). probe.py runs
 as a host process, and a host process reaching the ingress VIP arrives at Traefik as one of two
 cluster-internal addresses: its node's cni0 gateway when the traefik pod is on that same node,
 its node's flannel.1 address when the pod is on the other one.
@@ -16,20 +16,17 @@ Run: uv run pytest tests/k8s/edge/test_loki_read_route_admits_probe_py.py
 
 from lib import yaml_fast
 from lib.json_types import as_object
-from _manifest_guards import ALL_VARS_VALUES, K8S, _k8s_entries, _render, _role_context
+from _k8s_render import render_role_template
+from _manifest_guards import ALL_VARS_VALUES
 
 ROLE = "loki-homelab"
 READ_ROUTE = "loki-homelab-monitoring"
 
 
 def _read_route_match() -> str:
-    entry = next(c for c in _k8s_entries() if c["name"] == ROLE)
-    rendered = _render(
-        K8S / ROLE / "templates" / "ingressroute.yaml.j2",
-        **_role_context(ROLE, container_item=entry, domain="example.com"),
-    )
+    rendered = render_role_template(ROLE, "ingressroute.yaml")
     docs: list[dict] = [
-        as_object(d, "ingressroute.yaml.j2")
+        as_object(d, "ingressroute.yaml")
         for d in yaml_fast.safe_load_all(rendered)
         if d
     ]
@@ -71,7 +68,7 @@ def test_the_cni0_pair_alone_is_flagged():
     )
     assert _unadmitted(["10.42.0.0/16"]), (
         "the route admits the whole pod CIDR again — the DECIDED 2026-08-24 marker in the "
-        "template says why that gave every pod the full Loki API of an auth_enabled:false "
+        "builder says why that gave every pod the full Loki API of an auth_enabled:false "
         "instance"
     )
 

@@ -1,0 +1,206 @@
+"""longhorn's own manifests: the Settings it pins, the no-backup class and two NetworkPolicies.
+
+The Longhorn control plane itself is the vendored `files/upstream/longhorn.yaml`, which the
+renderer copies beside these files.
+"""
+
+import json
+
+from lib.longhorn_lib.longhorn_backups import NO_BACKUP_GROUP
+from renderer.builders.role import Context, Manifest
+
+NAMESPACE = "longhorn-system"
+
+
+def manifests(ctx: Context) -> dict[str, list[Manifest]]:
+    return {
+        "networkpolicy-metrics.yaml": [metrics_policy()],
+        "networkpolicy-ui.yaml": [ui_policy(ctx)],
+        "settings.yaml": settings(ctx),
+        "storageclass-nobackup.yaml": [nobackup_class()],
+    }
+
+
+def _setting(name: str, value: object) -> Manifest:
+    """One Setting, whose `value` the schema types as a string.
+
+    A map is the compact JSON the manager stores. With any other spacing, or as a bare
+    value, the manager would store the wrong thing and Longhorn would ignore it.
+    """
+    return {
+        "apiVersion": "longhorn.io/v1beta2",
+        "kind": "Setting",
+        "metadata": {"name": name, "namespace": NAMESPACE},
+        "value": (
+            json.dumps(value, separators=(",", ":"))
+            if isinstance(value, dict)
+            else str(value)
+        ),
+    }
+
+
+def _per_engine(value: object) -> dict[str, str]:
+    """A DataEngineSpecific setting's value: the same string for the v1 and v2 engines."""
+    return {"v1": str(value), "v2": str(value)}
+
+
+def settings(ctx: Context) -> list[Manifest]:
+    """The eight Settings this repo pins, each from the defaults key that says why.
+
+    The manager creates every Setting with its upstream default, so Flux server-side applies
+    `value` over a live object. The manager keeps its own annotation and status on each one,
+    and this render declares neither, so Flux never takes them.
+    """
+
+    def memory_request(key: str) -> dict[str, dict[str, str]]:
+        # `requests` alone. The manager compares each entry with the live container's
+        # `resources` field by field, and an empty `limits: {}` never equals the absent
+        # `limits` the API server returns, so it would rewrite the workloads on every tick.
+        return {"requests": {"memory": str(ctx[key])}}
+
+    sidecar = memory_request("k3s_longhorn_csi_sidecar_memory_request")
+    node_sidecar = memory_request("k3s_longhorn_csi_node_sidecar_memory_request")
+    return [
+        _setting(
+            "default-replica-count", _per_engine(ctx["k3s_longhorn_replica_count"])
+        ),
+        _setting(
+            "snapshot-data-integrity",
+            _per_engine(ctx["k3s_longhorn_snapshot_data_integrity"]),
+        ),
+        _setting(
+            "snapshot-data-integrity-cronjob",
+            _per_engine(ctx["k3s_longhorn_snapshot_data_integrity_cronjob"]),
+        ),
+        _setting(
+            "allow-recurring-job-while-volume-detached",
+            ctx["k3s_longhorn_backup_detached_volumes"],
+        ),
+        _setting("default-backup-block-size", ctx["k3s_longhorn_backup_block_size"]),
+        _setting(
+            "concurrent-automatic-engine-upgrade-per-node-limit",
+            ctx["k3s_longhorn_concurrent_engine_upgrade"],
+        ),
+        _setting(
+            "node-down-pod-deletion-policy",
+            ctx["k3s_longhorn_node_down_pod_deletion_policy"],
+        ),
+        # Every component the manager reads from this Setting: the four CSI sidecar
+        # Deployments and the three containers of the longhorn-csi-plugin DaemonSet. The
+        # manager clears the resources of a component the map omits and rolls it.
+        _setting(
+            "system-managed-csi-components-resource-limits",
+            {
+                "csi-attacher": sidecar,
+                "csi-provisioner": sidecar,
+                "csi-resizer": sidecar,
+                "csi-snapshotter": sidecar,
+                "longhorn-csi-plugin": memory_request(
+                    "k3s_longhorn_csi_plugin_memory_request"
+                ),
+                "node-driver-registrar": node_sidecar,
+                "longhorn-liveness-probe": node_sidecar,
+            },
+        ),
+    ]
+
+
+def nobackup_class() -> Manifest:
+    """The `longhorn-nobackup` StorageClass, whose volumes join no backup job.
+
+    `daily-backup` claims the `default` group, which Longhorn applies only to a volume with
+    no recurring-job label, so the `no-backup` group, which has no RecurringJob, takes that
+    slot. A PVC's labels do not reach its Volume CR, so the class parameter is the way.
+    """
+    return {
+        "kind": "StorageClass",
+        "apiVersion": "storage.k8s.io/v1",
+        "metadata": {
+            "name": "longhorn-nobackup",
+            # Recreates the class on an immutable change, which is safe for bound PVCs.
+            "annotations": {"kustomize.toolkit.fluxcd.io/force": "enabled"},
+        },
+        "provisioner": "driver.longhorn.io",
+        "allowVolumeExpansion": True,
+        "reclaimPolicy": "Delete",
+        "volumeBindingMode": "Immediate",
+        # No numberOfReplicas, so `default-replica-count` stays the one source.
+        "parameters": {
+            "staleReplicaTimeout": "30",
+            "fromBackup": "",
+            "fsType": "ext4",
+            "dataLocality": "disabled",
+            "unmapMarkSnapChainRemoved": "ignored",
+            "disableRevisionCounter": "true",
+            "dataEngine": "v1",
+            "recurringJobSelector": json.dumps(
+                [{"name": NO_BACKUP_GROUP, "isGroup": True}], separators=(",", ":")
+            ),
+        },
+    }
+
+
+def metrics_policy() -> Manifest:
+    """Admits Prometheus to longhorn-manager's metrics port, and nothing else to anyone.
+
+    Upstream's `longhorn-manager` policy admits Longhorn's own components only, so without
+    this one the `longhorn` scrape target is down and volume robustness goes unwatched. It
+    is a separate object because NetworkPolicies add up, and an edit to the upstream one
+    would be undone by the next refresh of `files/upstream/longhorn.yaml`.
+    """
+    return {
+        "apiVersion": "networking.k8s.io/v1",
+        "kind": "NetworkPolicy",
+        "metadata": {
+            "name": "longhorn-manager-allow-metrics-scrape",
+            "namespace": NAMESPACE,
+        },
+        "spec": {
+            "podSelector": {"matchLabels": {"app": "longhorn-manager"}},
+            "policyTypes": ["Ingress"],
+            "ingress": [
+                {
+                    # The apiserver sets this label on every namespace.
+                    "from": [_namespace_peer("observability")],
+                    "ports": [{"protocol": "TCP", "port": 9500}],
+                }
+            ],
+        },
+    }
+
+
+def ui_policy(ctx: Context) -> Manifest:
+    """Fences the Longhorn UI, which proxies the manager API and has no login of its own.
+
+    Upstream's policies select no UI pod, so without this one every pod can dial it and
+    skip the Authelia middleware on the `longhorn-ui` role's route. Traefik serves that
+    route, and homepage's Longhorn widget reads `/v1/nodes` through `longhorn-frontend`.
+    """
+    return {
+        "apiVersion": "networking.k8s.io/v1",
+        "kind": "NetworkPolicy",
+        "metadata": {"name": "longhorn-ui", "namespace": NAMESPACE},
+        "spec": {
+            "podSelector": {"matchLabels": {"app": "longhorn-ui"}},
+            "policyTypes": ["Ingress"],
+            "ingress": [
+                {
+                    # The two selectors of one peer AND; separate peers OR.
+                    "from": [
+                        {
+                            **_namespace_peer(ctx["k8s_namespace"]),
+                            "podSelector": {"matchLabels": {"app": app}},
+                        }
+                        for app in ("traefik", "homepage")
+                    ],
+                    "ports": [{"protocol": "TCP", "port": 8000}],
+                }
+            ],
+        },
+    }
+
+
+def _namespace_peer(namespace: str) -> Manifest:
+    return {
+        "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": namespace}}
+    }

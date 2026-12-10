@@ -1,7 +1,7 @@
 """The volumes the daily RecurringJob backs up are exactly `k3s_longhorn_r2_volumes`.
 
 Two mechanisms decide a volume's backup cadence and target, and neither names the other. The
-daily job selects group `default` (`templates/longhorn-recurringjob.yaml.j2`); the label
+daily job selects group `default` (the `longhorn-backup` builder's `recurring_jobs`); the label
 reconcile job (`longhorn-reconcile`, H1.6) moves the weekly and no-backup lists OUT of `default` and
 returns everything else to it, so daily membership is "every `longhorn`-class PVC in neither
 list". The r2 list, read by the `longhorn-reconcile` job, decides only which BackupTarget a
@@ -25,7 +25,7 @@ from lib.service_tiers import resolved_tier_lists
 from test_every_longhorn_pvc_has_a_tier import _longhorn_class_pvcs
 from lib.repo_paths import K8S_ROLES, LONGHORN_RECONCILE_ROLE
 
-RECURRING_JOB = "longhorn-recurringjob.yaml.j2"
+RECURRING_JOB = "longhorn-recurringjob.yaml"
 LEAVES_DEFAULT = ("k3s_longhorn_nobackup_volumes", "k3s_longhorn_weekly_volumes")
 
 

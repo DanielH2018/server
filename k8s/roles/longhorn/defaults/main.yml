@@ -25,7 +25,7 @@ k3s_longhorn_global_manager_replicas: 2
 
 # Memory REQUEST only (no limit) for the four csi-* sidecar Deployments (csi-attacher,
 # csi-provisioner, csi-resizer, csi-snapshotter), applied through the
-# `system-managed-csi-components-resource-limits` Setting (templates/settings.yaml.j2).
+# `system-managed-csi-components-resource-limits` Setting (builder.py).
 # longhorn-driver-deployer creates the Deployments at runtime with `resources: {}`, which gives
 # BestEffort QoS and oom_score_adj 1000, the same exposure as the manager above. A csi-* sidecar
 # held 97 MB anon-rss at an OOM kill, while the four run a p95 working set of 39-63Mi and a
@@ -87,7 +87,7 @@ k3s_longhorn_share_manager_pre_pull_resources:
 # OOM-kill them. The exposure is low: each pod copies the `longhorn` binary onto the host and
 # sleeps, with a 2-7Mi working set and a 30-day peak of 40Mi, and its DaemonSet recreates an
 # evicted pod. Revisit this when upstream adds a Setting for engine-image resources; it then
-# belongs in templates/settings.yaml.j2 like the csi-* request above.
+# belongs in builder.py's `settings` like the csi-* request above.
 
 # Two replicas, one per node: more than nodes would leave every volume degraded.
 # Reaches volumes through the Setting only because the replaced StorageClass omits numberOfReplicas.

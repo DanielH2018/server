@@ -104,17 +104,18 @@ A bad apply here detaches volumes under every stateful service while host probes
     `tests/longhorn/test_longhorn_csi_secret_grant.py::test_the_patched_render_is_clean`
     fails a render in which the account still reads Secrets cluster-wide. Under
     `prune: false` the live objects stay until the operator deletes them (**operator-only**).
-- **Three templates hold the Settings, the no-backup class and the metrics policy.**
-  - `templates/settings.yaml.j2` renders the eight `Setting` objects, each from one
+- **The builder writes the Settings, the no-backup class and two NetworkPolicies**
+  (`k8s/roles/longhorn/builder.py`; `docs/deploy/homelab-render.md`, *A role's builder*).
+  - `settings` writes the eight `Setting` objects, each from one
     `k3s_longhorn_*` key in `defaults/main.yml`. Flux owns each Setting's `value`. longhorn-manager keeps its own
     annotation and status on the object, and the render declares neither, so Flux never takes
     them.
-  - `templates/storageclass-nobackup.yaml.j2` renders the `longhorn-nobackup` class with
+  - `nobackup_class` writes the `longhorn-nobackup` class with
     `kustomize.toolkit.fluxcd.io/force: enabled`, so Flux deletes and recreates the class when
     an immutable parameter changes.
-  - `templates/networkpolicy-metrics.yaml.j2` renders the policy that admits Prometheus to
+  - `metrics_policy` writes the policy that admits Prometheus to
     the manager's metrics port.
-  - `templates/networkpolicy-ui.yaml.j2` renders the policy that admits Traefik and homepage's
+  - `ui_policy` writes the policy that admits Traefik and homepage's
     Longhorn widget to the UI, and nothing else.
 - **A DataEngineSpecific Setting's value is a JSON map serialised as a string.**
   `default-replica-count` and both `snapshot-data-integrity` Settings render

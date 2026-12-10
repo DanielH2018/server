@@ -396,7 +396,7 @@ bazarr → sonarr/radarr, freshrss → feed-cache, home-assistant → mosquitto.
 - Namespace baselines: a new role `k8s/roles/netpol-baseline/`, placed in
   `containers_list` **after traefik** (CRDs) and before the workloads. It genuinely belongs
   to no single service; precedent for a non-service-owned policy is
-  `k8s/roles/longhorn/templates/networkpolicy-metrics.yaml.j2`.
+  `metrics_policy` in `k8s/roles/longhorn/builder.py`.
 - Per-workload policies: `k8s/roles/<name>/templates/networkpolicy.yaml.j2`,
   alongside the four that already exist.
 - Probe jobs: `k8s/roles/<name>/templates/netpol-probe-job.yaml.j2`, same pattern.

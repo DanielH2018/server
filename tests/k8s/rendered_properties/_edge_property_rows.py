@@ -175,7 +175,7 @@ def _pi_ip() -> str:
 
 
 def _pi_push_routes(role: str, tpl: str, doc: dict):
-    if tpl == "ingressroute-push.yaml.j2" and doc.get("kind") == "IngressRoute":
+    if tpl == "ingressroute-push.yaml" and doc.get("kind") == "IngressRoute":
         for route in doc["spec"]["routes"]:
             yield doc["metadata"]["name"], route
 

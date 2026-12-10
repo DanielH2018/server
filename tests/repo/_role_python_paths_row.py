@@ -28,7 +28,9 @@ def _unresolved(subject: Subject) -> list[str]:
 
 
 def _role_files() -> list[str]:
-    return tracked("k8s/roles/*.j2", "k8s/roles/*.yml", "k8s/roles/*.md")
+    return tracked(
+        "k8s/roles/*.j2", "k8s/roles/*.yml", "k8s/roles/*.md", "k8s/roles/*/builder.py"
+    )
 
 
 ROLE_FILES_CITE_REAL_PYTHON_PATHS = Census(
@@ -56,5 +58,5 @@ ROLE_FILES_CITE_REAL_PYTHON_PATHS = Census(
         Subject("k8s/roles/x/d.md", "homeassistant/components/cast/discovery.py"),
     ),
     min_matches=100,
-    must_find=frozenset({"k8s/roles/loki-homelab/templates/configmap.yaml.j2"}),
+    must_find=frozenset({"k8s/roles/loki-homelab/builder.py"}),
 )

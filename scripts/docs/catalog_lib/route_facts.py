@@ -17,9 +17,12 @@ do. Without JavaScript the span still reads as the placeholder text it always di
 
 STATIC PARSING ONLY: yaml.safe_load over the inventory, plain regex over template text with
 its Jinja comments blanked first (`lib.jinja_comments`) -- a comment quoting `public=false`
-is prose about the route, not an argument to it.
+is prose about the route, not an argument to it. A role with a builder holds no route
+template to scan, so its facts come from the IngressRoutes its stub-mode render writes
+(`_built_page_hosts`).
 """
 
+import functools
 import html
 import re
 from pathlib import Path
@@ -29,11 +32,14 @@ import yaml
 from lib.estate import REPO_INVENTORY, Estate, Inventory
 from lib.jinja_comments import strip_jinja_comments
 from lib.k8s_roles import manifest_template
+from lib.repo_paths import has_builder
 
 # Matched against comment-stripped text: comments may explain the argument without passing it.
 _PUBLIC_FALSE_RE = re.compile(r"public\s*=\s*false")
 # Anchored on `{{`: a comment saying 'not ingressroute()' must not read as a call.
 _INGRESSROUTE_CALL_RE = re.compile(r"\{\{-?\s*ingressroute\(")
+# A rendered rule that is a Host and nothing else, which is what serves a page at `/`.
+_BARE_HOST_RE = re.compile(r"Host\(`([^`]+)`\)")
 
 LAN = "lan"
 PUBLIC = "public"
@@ -84,9 +90,15 @@ def reachability(
     `entry` is the role's containers_list entry, which decides whether it takes the shared
     route; `manifest_template` has the default. Its `public_route: false` is the opt-out the
     shared default and speedtest's own route pass to the macro as `public=`.
+
+    A role with a builder is PUBLIC when its render serves a page on a name outside
+    `.local.`. That render reads the repo's own inventory, whatever `inventory` is.
     """
     if entry is not None and entry.get("public_route") is False:
         return LAN
+    if has_builder(role_dir):
+        hosts = _built_page_hosts(role_dir)
+        return PUBLIC if any(".local." not in host for host in hosts) else LAN
     text = _route_text(role_dir, entry)
     if not _INGRESSROUTE_CALL_RE.search(text) or _PUBLIC_FALSE_RE.search(text):
         return LAN
@@ -102,7 +114,30 @@ def has_page(role_dir: Path, entry: dict | None = None) -> bool:
     """
     if entry is not None and "api_only" in entry:
         return False
+    if has_builder(role_dir):
+        return bool(_built_page_hosts(role_dir))
     return bool(_INGRESSROUTE_CALL_RE.search(_route_text(role_dir, entry)))
+
+
+@functools.cache
+def _built_page_hosts(role_dir: Path) -> tuple[str, ...]:
+    """Each hostname a builder role serves a page on, from its stub-mode render.
+
+    A page is a route whose rule is a bare Host. A door confined by path and source, as
+    `monitoring_route` writes, serves nothing at `/` and is left out.
+    """
+    from renderer.renderer_lib.cluster import render_tag
+    from renderer.renderer_lib.documents import parse_documents
+    from renderer.shadow_diff import stub_vars
+
+    rendered = render_tag(role_dir.name, stub_vars(), roles=role_dir.parent)
+    return tuple(
+        host.group(1)
+        for obj, doc in parse_documents(rendered.manifest_texts())
+        if obj.kind == "IngressRoute"
+        for route in doc["spec"]["routes"]
+        if (host := _BARE_HOST_RE.fullmatch(route["match"]))
+    )
 
 
 def _route_text(role_dir: Path, entry: dict | None) -> str:
