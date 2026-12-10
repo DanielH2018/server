@@ -70,7 +70,7 @@ conventions.
   `scripts/renderer/builders/servarr.py:deployment`, and `k8s/templates/arr-deployment.yml.j2`
   holds the same body for radarr and lidarr, which still render templates. A change to one
   goes into the other, and
-  `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` fails until it
+  `scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py` fails until it
   does. `additional_metrics` and `allowed_hosts_extra` are sonarr's alone.
 - **`builder.py:verify_job` is sonarr's verify Job, which proves the library loaded.**
   A running pod alone proves nothing about a broken import. The renderer emits the Job into

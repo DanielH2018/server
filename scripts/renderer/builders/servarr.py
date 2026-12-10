@@ -3,7 +3,7 @@
 `k8s/templates/arr-deployment.yml.j2`, `exportarr.yml.j2`,
 `arr-allowed-hosts.yml.j2` and `arr-notification-seed.yml.j2` hold the same shapes for the
 roles that still render templates.
-`scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds each function
+`scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py` holds each function
 to its template.
 """
 
