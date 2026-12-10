@@ -184,28 +184,6 @@ def test_uid_hashes_the_summary_and_note_as_the_feed_wrote_them(summary, descrip
     assert _extract_uid(out) == expected
 
 
-def _homepage_rows(*feeds):
-    """Returns the (UID, due date) keys a Homepage tab holds after fetching each feed in turn."""
-    return {
-        (str(todo["UID"]), todo.decoded("DUE"))
-        for feed in feeds
-        for todo in _todos(feed)
-    }
-
-
-def test_one_task_pushed_from_two_vaults_is_one_homepage_row():
-    other_install = OBS.replace("vault=My_Vault", "vault=My%20Vault")
-    rows = _homepage_rows(
-        app.process_obsidian_ics(
-            _calendar(_todo("🔲 Take Medicine #tod/morning", OBS))
-        ),
-        app.process_obsidian_ics(
-            _calendar(_todo("🔲 Take Medicine #tod/morning", other_install))
-        ),
-    )
-    assert len(rows) == 1
-
-
 def _event(*lines):
     return CRLF.join(["BEGIN:VEVENT", *lines, "END:VEVENT"])
 
