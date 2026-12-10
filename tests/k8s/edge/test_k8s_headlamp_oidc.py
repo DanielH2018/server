@@ -9,11 +9,8 @@ role. `hosts/tests/k3s/test_k3s_oidc_trusts_authelia.py` owns the API server's h
 
 from lib import yaml_fast
 from lib.json_types import as_object
-from _k8s_render import rendered_docs
+from _k8s_render import render_role_template, rendered_docs
 from _manifest_guards import (
-    K8S,
-    _k8s_entries,
-    _render,
     _role_context,
 )
 
@@ -25,16 +22,11 @@ def _headlamp_pod_spec(**overrides) -> dict:
     about each URL's SHAPE — which name it pins and which path it ends on — so they hold for
     any domain the inventory carries.
     """
-    context = _role_context(
-        "headlamp",
-        container_item=next(c for c in _k8s_entries() if c["name"] == "headlamp"),
-        **overrides,
-    )
     doc: dict = as_object(
         yaml_fast.safe_load(
-            _render(K8S / "headlamp" / "templates" / "deployment.yaml.j2", **context)
+            render_role_template("headlamp", "deployment.yaml", overrides)
         ),
-        "headlamp deployment.yaml.j2",
+        "headlamp deployment.yaml",
     )
     return doc["spec"]["template"]["spec"]
 

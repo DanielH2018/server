@@ -175,8 +175,8 @@ def _variable_layers() -> dict[str, dict]:
 
 def test_every_template_stays_on_the_list():
     paths = _template_paths()
-    assert len(paths) >= 267
-    assert K8S_ROLES / "flux" / "templates" / "components.yaml.j2" in paths
+    assert len(paths) >= 244
+    assert K8S_ROLES / "traefik" / "templates" / "deployment.yaml.j2" in paths
     assert K8S_ROLES / "crowdsec" / "templates" / "verify" / "job.yaml.j2" in paths, (
         "the census no longer reaches a verify template"
     )

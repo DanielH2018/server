@@ -85,9 +85,19 @@ def texts(built: Mapping[str, list[Manifest]], label: str | None) -> dict[str, s
 
 
 def tag_files(
-    tag: str, role_dir: Path, ctx: Context, files: set[str], listed: bool, prune: bool
+    tag: str,
+    role_dir: Path,
+    ctx: Context,
+    files: set[str],
+    deferred: set[str],
+    listed: bool,
+    prune: bool,
 ) -> tuple[dict[str, str], dict[str, list[Manifest]]]:
     """The manifest files `render_tag` takes from `tag`'s builder.
+
+    The builder writes the role's deferred files too, under the names
+    `manifests_deferred_files` lists. Their text comes back unlabelled beside the others,
+    and `render_tag` moves them to the tag's deferred directory.
 
     Args:
         tag: The deploy tag.
@@ -95,6 +105,7 @@ def tag_files(
         ctx: The role's render context.
         files: The file list the template rules give the role: each top-level manifest
             template it lists, and each shared default its entry earns.
+        deferred: The role's `manifests_deferred_files`.
         listed: Whether the role's defaults set `manifests_files`.
         prune: Whether the role arms the prune, so each document carries `homelab/role`.
 
@@ -104,7 +115,8 @@ def tag_files(
 
     Raises:
         RenderError: The builder fails, the role also lists a manifest template or sets
-            `manifests_files`, or the builder leaves out a shared default its entry earns.
+            `manifests_files`, or the builder leaves out a shared default its entry earns
+            or a deferred file its defaults list.
     """
     if listed:
         raise RenderError(
@@ -113,7 +125,7 @@ def tag_files(
         )
     templates = sorted(
         f"{name}.j2"
-        for name in files
+        for name in files | deferred
         if (role_dir / "templates" / f"{name}.j2").is_file()
     )
     if templates:
@@ -124,7 +136,9 @@ def tag_files(
         )
     try:
         built = build(role_dir, ctx)
-        written = texts(built, tag if prune else None)
+        own = {name: docs for name, docs in built.items() if name not in deferred}
+        later = {name: docs for name, docs in built.items() if name in deferred}
+        written = {**texts(own, tag if prune else None), **texts(later, None)}
     # A builder is the role's own code, so any exception it raises is a failed render.
     except Exception as exc:
         raise RenderError(f"{tag}/{BUILDER_FILE}: {type(exc).__name__}: {exc}") from exc
@@ -133,5 +147,11 @@ def tag_files(
         raise RenderError(
             f"{tag}: its entry earns {missing}, which its {BUILDER_FILE} does not write. "
             "Write each one, or list it in manifests_exclude_files"
+        )
+    unwritten = sorted(deferred - built.keys())
+    if unwritten:
+        raise RenderError(
+            f"{tag}: manifests_deferred_files lists {unwritten}, which its {BUILDER_FILE} "
+            "does not write"
         )
     return written, built

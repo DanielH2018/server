@@ -60,9 +60,7 @@ jobs:
               scripts/renderer/ \
               scripts/deploy_tools/fresh_cluster_drill.py \
               k8s/roles/flux/defaults/main.yml \
-              k8s/roles/flux/templates/sync.yaml.j2 \
-              k8s/roles/flux/templates/secret.yaml.j2 \
-              k8s/roles/flux/templates/github-status-secret.yaml.j2 \
+              k8s/roles/flux/builder.py \
               k8s/roles/flux/files/gotk-components.yaml \
               k8s/roles/zot/ \
               k8s/roles/cluster-base/builder.py \

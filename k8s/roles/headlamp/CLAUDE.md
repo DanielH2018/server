@@ -13,14 +13,14 @@ See repo-root `CLAUDE.md`.
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-## Edit the cluster identity, the Prometheus proxy Role and the OIDC secret in their own three templates
+## Edit the cluster identity and the Prometheus proxy Role in the builder, and the OIDC secret in the defaults
 
-- Manifests: everything under `k8s/roles/headlamp/templates/`. Three carry a rule of their own.
-  `k8s/roles/headlamp/templates/rbac.yaml.j2` holds the cluster identity,
-  `k8s/roles/headlamp/templates/rbac-observability.yaml.j2` holds the Prometheus proxy Role, and
+- Manifests: `k8s/roles/headlamp/builder.py`. Three carry a rule of their own.
+  `k8s/roles/headlamp/builder.py:cluster_rbac` holds the cluster identity,
+  `k8s/roles/headlamp/builder.py:prometheus_proxy_rbac` holds the Prometheus proxy Role, and
   `k8s/roles/headlamp/defaults/main.yml:render_secrets` holds the OIDC client secret.
 - **A CRD group missing from `headlamp_k8s_crd_api_groups` degrades silently.** The UI loads and
-  that resource list is just empty. `templates/rbac.yaml.j2` grants the built-in `view`
+  that resource list is just empty. `cluster_rbac` grants the built-in `view`
   ClusterRole plus the list (`traefik.io`, `metallb.io`, `longhorn.io`, `helm.cattle.io`,
   `k3s.cattle.io`). Flux's six groups stay off the list, because the vendored
   `flux-view-flux-system` aggregates them into `view`
@@ -31,7 +31,7 @@ See repo-root `CLAUDE.md`.
 
 ## Keep the ServiceAccount and the OIDC Group bound together in every binding
 
-Each binding in `templates/rbac.yaml.j2` and `templates/rbac-observability.yaml.j2` names two
+Each binding in the builder's `rbac.yaml` and `rbac-observability.yaml` names two
 subjects: the ServiceAccount, and the `headlamp_k8s_oidc_group` Group. They are deliberately the same grant twice.
 
 - **A binding the Group is missing from is an empty resource list**, behind a login that
@@ -95,7 +95,7 @@ trust in Authelia (`hosts/components/k3s-server/`), the Authelia client, and the
   bumps (`k8s_autodeploy: true`): it is a stateless RollingUpdate Deployment with a
   readinessProbe and a digest-pinned image.
 - The `headlamp-verify` Job in `templates/verify/` is a **negative** self-test: it must FAIL to
-  reach headlamp from a non-traefik pod, proving `networkpolicy.yaml.j2` fences it.
+  reach headlamp from a non-traefik pod, proving the builder's `networkpolicy.yaml` fences it.
 - The observability RBAC is the `headlamp-deferred` document, which depends on `headlamp` and
   `observability`.
 - `docs/services/headlamp-oidc-and-plugins.md`, *The negative self-test and the deferred

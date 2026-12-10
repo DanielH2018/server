@@ -21,10 +21,15 @@ All of it renders into one Secret (`k8s/roles/homepage/builder.py:config_secret`
 `seed-config` initContainer mounts it read-only and copies it into the writable emptyDir the app
 reads as `/app/config` (`k8s/roles/homepage/builder.py:deployment`):
 
-- `templates/config/{settings,bookmarks,widgets,services,docker,kubernetes}.yaml.j2` +
-  `custom.css.j2` — every app config file. Each stays a Jinja template, and the builder
-  renders the ones `k8s/roles/homepage/builder.py:CONFIG_FILES` lists.
+- `templates/config/{settings,bookmarks,widgets,services,docker,kubernetes}.yaml.j2`,
+  `custom.css.j2` and `custom.js.j2` — every app config file. Each stays a Jinja template,
+  and the builder renders the ones `k8s/roles/homepage/builder.py:CONFIG_FILES` lists.
   `services.yaml` is the tile list; edit it here and nowhere else.
+- **`custom.js` reloads a tab the operator returns to after one calendar refetch.** The
+  calendar widget merges each refetch into its state and drops nothing until a reload, so a
+  long-open tab shows a checked-off or rescheduled task on its old day too. Flux substitutes
+  `${…}` in this Secret, so the script holds no dollar-brace. ENFORCED by
+  `tests/services/homepage/test_homepage_reload_on_return.py`.
 - `k8s/roles/homepage/builder.py:icons_configmap` — base64s the icons
   `k8s/roles/homepage/builder.py:ICONS` lists from `files/` into a ConfigMap.
 

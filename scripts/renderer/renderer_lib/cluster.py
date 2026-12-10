@@ -16,8 +16,8 @@ The file rules:
 - Each `render_secrets` entry renders `secret-default.yaml.j2` to `secret-<name>.yaml`.
 - A prune-armed role renders every one of those through `role-labelled.yaml.j2`, which stamps
   `homelab/role` on each document.
-- `manifests_deferred_files` render from the role's own templates, unlabelled, into
-  `DIR/cluster/<tag>-deferred/`.
+- `manifests_deferred_files` render from the role's own templates, or come from its builder,
+  unlabelled, into `DIR/cluster/<tag>-deferred/`.
 
 One rule is the renderer's alone: a role's `templates/verify/*.yaml.j2` (`verify_files`) render
 unlabelled into `DIR/cluster/<tag>-verify/`, the verify and post-apply mutation Jobs Flux runs
@@ -382,13 +382,18 @@ def render_tag(
     if has_builder(role_dir):
         listed = "manifests_files" in include
         rendered, documents = builder.tag_files(
-            tag, role_dir, ctx, files, listed, prune
+            tag, role_dir, ctx, files, deferred, listed, prune
         )
         sources = {name: name for name in rendered}
+        later = {name: rendered.pop(name) for name in sorted(deferred)}
         job_vars["manifests_documents"] = documents
     else:
         for name, src in _sources(tag, files, False, templates).items():
             rendered[name] = render(src, name, prune, item=name)
+            sources[name] = src.name
+        later = {}
+        for name, src in _sources(tag, deferred, True, templates).items():
+            later[name] = render(src, name, False, item=name)
             sources[name] = src.name
     for claim in ctx.get("k8s_claims") or []:
         name = f"claim-{claim['name']}.yaml"
@@ -405,10 +410,6 @@ def render_tag(
         sources[name] = SECRET_TEMPLATE.name
     rendered[KUSTOMIZATION] = kustomization_text(list(rendered))
 
-    later = {}
-    for name, src in _sources(tag, deferred, True, templates).items():
-        later[name] = render(src, name, False, item=name)
-        sources[name] = src.name
     if later:
         later[KUSTOMIZATION] = kustomization_text(list(later))
 

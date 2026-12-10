@@ -137,14 +137,11 @@ def stubs(tmp_path_factory):
 def _flipped_copy(roles: Path, stubs, edit_policy=False) -> cluster.RenderedTag:
     """Render a copy of the role, with the policy edited when asked."""
     shutil.copytree(K8S_ROLES / TAG, roles / TAG)
-    templates = roles / TAG / "templates"
     if edit_policy:
-        policy = templates / "networkpolicy.yaml.j2"
-        policy.write_text(
-            policy.read_text().replace(
-                "container_item.port,", "container_item.port + 1,"
-            )
-        )
+        builder = roles / TAG / "builder.py"
+        fence = 'entry["name"], entry["port"]'
+        assert fence in builder.read_text()
+        builder.write_text(builder.read_text().replace(fence, f"{fence} + 1"))
     return cluster.render_tag(TAG, stubs, roles=roles)
 
 

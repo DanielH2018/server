@@ -330,7 +330,7 @@ def _cronjob_env(name: str) -> dict[str, str]:
     docs: list[dict] = [
         as_object(d, "failed-pod-reaper cronjob.yaml")
         for d in yaml_fast.safe_load_all(
-            render_role_template("failed-pod-reaper", "cronjob.yaml.j2")
+            render_role_template("failed-pod-reaper", "cronjob.yaml")
         )
         if d
     ]
@@ -351,7 +351,7 @@ def _reaper_rbac() -> list[dict]:
     return as_object_list(
         list(
             yaml_fast.safe_load_all(
-                render_role_template("failed-pod-reaper", "rbac.yaml.j2")
+                render_role_template("failed-pod-reaper", "rbac.yaml")
             )
         ),
         "failed-pod-reaper rbac.yaml",

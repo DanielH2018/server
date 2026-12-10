@@ -82,8 +82,8 @@ equal this role's `docs_host_site_dir`, which
 ## `/healthz` is answered by nginx, not from the mounted tree
 
 The probe must not depend on the site being built: both probes dial `/healthz`
-(`k8s/roles/docs/templates/deployment.yaml.j2`), and nginx answers it with a fixed 200
-(`k8s/roles/docs/templates/configmap.yaml.j2`). A cluster brought up before the first cron run
+(`k8s/roles/docs/builder.py:deployment`), and nginx answers it with a fixed 200
+(`k8s/roles/docs/templates/config/default.conf.j2`). A cluster brought up before the first cron run
 has an empty `docs_host_site_dir`, and the right behaviour there is a 404 on `/`, not a
 crashlooping pod — "the site is not built" is an operator problem, not a rollout failure.
 

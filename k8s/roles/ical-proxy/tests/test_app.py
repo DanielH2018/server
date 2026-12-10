@@ -179,7 +179,8 @@ def test_uid_hashes_the_summary_and_note_as_the_feed_wrote_them(summary, descrip
     # A UID that moves when the feed is re-parsed duplicates every task on Homepage's next soft reload.
     out = app.process_obsidian_ics(_calendar(_todo(summary, description)))
     untagged = summary.removesuffix(" #tod/morning")
-    expected = hashlib.sha1(f"{description}::{untagged}".encode()).hexdigest()
+    note = description.replace("vault=My_Vault&", "")
+    expected = hashlib.sha1(f"{note}::{untagged}".encode()).hexdigest()
     assert _extract_uid(out) == expected
 
 

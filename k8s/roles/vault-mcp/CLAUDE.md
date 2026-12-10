@@ -8,7 +8,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Images:** `ghcr.io/vrtmrz/livesync-cli` (`vault_mcp_k8s_livesync_cli_image`),
   `ghcr.io/danielh2018/vault-mcp` (`vault_mcp_k8s_image`)
 - **Route:** `vault-mcp.local.<domain>` (no browser page), no Authelia
-- **Claims:** `vault-mcp-db` (no backup (StorageClass longhorn-nobackup)), `vault-mcp-vault`
+- **Claims:** `vault-mcp-vault` (no backup (StorageClass longhorn-nobackup)), `vault-mcp-db`
   (no backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
 
@@ -27,7 +27,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   `livesync` Secret.** `manifests_outside_secrets` in `defaults/main.yml` declares that key,
   so a `livesync_db_password` rotation rolls this pod too. The entry's
   `depends_on: [livesync]` makes Flux apply livesync first. The passphrase is a SOPS
-  manifest of its own (`templates/passphrase-secret.yaml.j2`), because Flux can type
+  manifest of its own (`k8s/roles/vault-mcp/builder.py:passphrase_secret`), because Flux can type
   free text as a non-string.
 - **`/vault` is plaintext, so neither claim is backed up.** Both rebuild from CouchDB. A
   backup of the vault belongs on `livesync-data`, whose documents are ciphertext.
@@ -168,9 +168,8 @@ See repo-root `CLAUDE.md` for shared conventions.
 
 ## Editing
 
-- Manifests: `templates/`. The Service renders from `k8s/templates/service-default.yaml.j2`,
-  off the containers_list entry, and the IngressRoute from
-  `k8s/templates/ingressroute-default.yaml.j2`.
+- Manifests: `builder.py`. The Service and the IngressRoutes are the shared shapes of
+  `scripts/renderer/builders/edge.py`, off the containers_list entry.
 - Image pins, Renovate stance, resources, uid, the exclude list and the livesync-cli settings:
   `defaults/main.yml`.
 - App: `files/vault_notes.py` and `files/oauth_resource.py` (tests in `tests/`), and the MCP

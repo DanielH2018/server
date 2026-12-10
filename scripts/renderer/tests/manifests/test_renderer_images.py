@@ -1,20 +1,18 @@
 """D5.4a1: `homelab-render cluster` writes each image context and `DIR/images/tags.json`.
 
 One placeholder render of every builder role, plus littlelink, backs most checks. ical-proxy
-is the consumer the checks of D5.4b's GHCR refs read. Each tag in `tags.json` is recomputed
-over the files as written, with image-builder's own template and expression, so a
-file written from anything but the hashed `data` fails here. Each check has a red half.
+is the consumer the checks of D5.4b's GHCR refs read. Each check has a red half.
+`scripts/deploy_tools/tests/release/test_ci_images.py` recomputes each tag in `tags.json`
+over the files as written.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_images.py
 """
 
 import json
 import re
-import shutil
 
 import pytest
 
-from _image_builder_tag import expression_content_tag
 from dataclasses import replace
 
 from lib.exit_codes import RENDER_BAD_ARGS, RENDER_FAILED, RENDER_OK, RENDER_REFUSED
@@ -96,28 +94,6 @@ def _nut_pulling_always(out) -> str:
     return text.replace("imagePullPolicy: IfNotPresent", "imagePullPolicy: Always")
 
 
-def _oracle_tag(context, name: str) -> str:
-    """The content tag image-builder's expression computes over the context directory `context` as written.
-
-    The Dockerfile goes through image-builder's template lookup again and every other file
-    through its file lookup, so the written Dockerfile must carry no Jinja for the round trip
-    to hold.
-    """
-    dockerfile = context / "Dockerfile"
-    text = dockerfile.read_text()
-    assert "{{" not in text and "{%" not in text, dockerfile
-    variables = {
-        "image_builder_name": name,
-        "k8s_namespace": "homelab",
-        "image_builder_dockerfile": str(dockerfile),
-        "image_builder_context": {},
-        "image_builder_context_files": {
-            str(p): p.name for p in context.iterdir() if p != dockerfile
-        },
-    }
-    return expression_content_tag(variables)
-
-
 def test_the_render_writes_every_context_and_tags_json(out):
     assert set(_tags(out)) == BUILT_IMAGES
     assert _contexts(out) == BUILT_IMAGES
@@ -185,20 +161,6 @@ def test_a_shared_only_render_with_all_images_passes_the_images_jobs_plan(tmp_pa
     assert homelab_render.main(argv) == RENDER_OK
     assert {name for name, _ in ci_images.plan(out)} == BUILT_IMAGES
     assert bundle_census.census(out, []) == []
-
-
-@pytest.mark.parametrize("name", sorted(BUILT_IMAGES))
-def test_each_tag_equals_the_content_tag_over_its_written_context(out, name):
-    context = out / images.IMAGES_DIR / name
-    assert _oracle_tag(context, name) == _tags(out)[name]
-
-
-def test_a_byte_changed_in_a_written_context_moves_the_tag(out, tmp_path):
-    """The red half: the tag describes these bytes, so one changed byte must not match."""
-    context = shutil.copytree(out / images.IMAGES_DIR / "nut", tmp_path / "nut")
-    dockerfile = context / "Dockerfile"
-    dockerfile.write_text(dockerfile.read_text() + "#\n")
-    assert _oracle_tag(context, "nut") != _tags(out)["nut"]
 
 
 def test_every_consumer_ref_equals_tags_json(out):

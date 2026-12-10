@@ -200,9 +200,9 @@ def test_a_path_with_a_nul_byte_is_not_found(vault, call):
 
 
 def test_the_rendered_exclude_list_hides_the_operators_folder(vault):
-    pod = yaml.safe_load(render_role_template("vault-mcp", "deployment.yaml.j2"))[
-        "spec"
-    ]["template"]
+    pod = yaml.safe_load(render_role_template("vault-mcp", "deployment.yaml"))["spec"][
+        "template"
+    ]
     (server,) = [c for c in pod["spec"]["containers"] if c["name"] == "vault-mcp"]
     env = {e["name"]: e.get("value") for e in server["env"]}
     rendered = Vault(vault.root, exclude_paths_from_env(env))
@@ -215,9 +215,9 @@ def test_the_rendered_exclude_list_hides_the_operators_folder(vault):
 
 
 def test_the_server_mounts_the_vault_writable(vault):
-    pod = yaml.safe_load(render_role_template("vault-mcp", "deployment.yaml.j2"))[
-        "spec"
-    ]["template"]
+    pod = yaml.safe_load(render_role_template("vault-mcp", "deployment.yaml"))["spec"][
+        "template"
+    ]
     (server,) = [c for c in pod["spec"]["containers"] if c["name"] == "vault-mcp"]
     (mount,) = [m for m in server["volumeMounts"] if m["mountPath"] == "/vault"]
     assert not mount.get("readOnly", False)

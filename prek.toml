@@ -345,7 +345,7 @@ files = '''(?x)^(
   | k8s/roles/crowdsec/defaults/main\.yml
   | k8s/roles/docs/CLAUDE\.md
   | k8s/roles/flux/CLAUDE\.md
-  | k8s/roles/flux/templates/networkpolicy\.yaml\.j2
+  | k8s/roles/flux/builder\.py
   | k8s/roles/game-stats/CLAUDE\.md
   | k8s/roles/gpu-exporter/CLAUDE\.md
   | k8s/roles/ical-proxy/CLAUDE\.md
