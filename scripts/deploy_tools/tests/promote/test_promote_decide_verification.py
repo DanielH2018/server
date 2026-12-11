@@ -252,7 +252,7 @@ def test_a_404_on_prod_beside_last_good_ends_the_wait_as_an_error_not_a_first_ru
     assert "prod reads absent while last-good names" in decision.reason
 
 
-def test_a_404_on_prods_manifest_after_the_wait_is_an_error_not_a_first_run(world):
+def test_prod_reading_absent_after_the_wait_beside_last_good_is_an_error(world):
     c0, *_, tip = world.commits
     world.set_prod(c0)
     world.set_last_good(c0)
