@@ -17,15 +17,25 @@ import re
 from deploy_tools.land_lib import live_limit
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.landing import Landing
+from deploy_tools.land_lib.outcome import say
 
 # `worktree-fanout-<batch>`, or `worktree-<prefix>+fanout-<batch>` for the agent user.
 _FANOUT_BRANCH = re.compile(r"worktree-(?:[^+/]+\+)?fanout-")
 
 
 def bulk(ln: Landing) -> bool:
-    """Whether `ln`'s landing stands in the bulk lane, decided on the first call."""
+    """Whether `ln`'s landing stands in the bulk lane, decided on the first call.
+
+    The first call that finds it bulk says so, because the landing then ranks behind the
+    single-task landings that ask within the next hour.
+    """
     if ln.bulk is None:
         ln.bulk = _decide(ln)
+        if ln.bulk:
+            say(
+                f"PR #{ln.opts.pr} stands in the bulk lane, behind single-task landings "
+                "that ask within the hour"
+            )
     return ln.bulk
 
 

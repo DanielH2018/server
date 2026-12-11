@@ -704,7 +704,7 @@ def _wait(
                 + (
                     "another landing is between its CI run and its merge"
                     if first
-                    else "a landing that asked for it before this one goes first"
+                    else "a landing that ranks before this one in the line goes first"
                 )
                 + " (`probe.py landing` lists the landings in flight)"
             )

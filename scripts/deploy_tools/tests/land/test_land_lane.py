@@ -43,9 +43,10 @@ def _bulk(branch: str, milestone: str | None = None, files: tuple[str, ...] = ()
     ],
 )
 def test_a_pr_that_bulk_work_lands_stands_in_the_bulk_lane_is_flagged(
-    branch, milestone
+    branch, milestone, capsys
 ):
     assert _bulk(branch, milestone)[0]
+    assert "stands in the bulk lane" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

@@ -274,7 +274,8 @@ class Withheld:
 
     Attributes:
         rule: The rule.
-        before: For `NextRule.OLDER_TICKET`, the place that holds the older ticket.
+        before: For `NextRule.OLDER_TICKET`, the place that ranks first
+            (`queue_machine.order`).
     """
 
     rule: NextRule

@@ -174,8 +174,8 @@ def _next(queue: QueueState) -> list[Grant]:
     """The `next` grant, for the oldest draft outside the batch the turn's holder tests.
 
     The draft's run would test a tree that holds the holder's batch, so the grant needs a
-    tip the holder published. A place with an older ticket takes the turn first, and its
-    merge would move master off that tip, so only the oldest ticket outside the holder's
+    tip the holder published. A place that ranks first takes the turn first, and its
+    merge would move master off that tip, so only the first-ranked place outside the holder's
     batch is granted. A place whose head does not merge onto that tip is passed over: its
     turn most likely ends `merge-conflict` and merges nothing, so a younger draft's run on
     the tip can still be kept. It keeps its ticket, and with it the turn's order. Every

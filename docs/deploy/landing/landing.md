@@ -441,7 +441,7 @@ jobs. Every landing that merges its PR directly takes the turn.
   turn. A draft that has had no CI run also names the head it would test.
 - The turn is served first come, first served. A landing tries the lock only when no fresh
   place ranks before it (`land_lib/core/queue_machine.py:order`), and its log
-  prints `a landing that asked for it before this one goes first` while it defers. A
+  prints `a landing that ranks before this one in the line goes first` while it defers. A
   landing keeps its ticket through a wait out of the turn.
 - A single-task landing goes ahead of the bulk landings that asked less than an hour before
   it (`land_lib/core/queue_machine.py:BULK_BEHIND_NS`). A landing is bulk when its PR is a
