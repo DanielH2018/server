@@ -19,7 +19,7 @@ import re
 import pytest
 
 from lib.estate import shared_vars
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import REPO
@@ -61,8 +61,8 @@ def _river_attr(body: str, name: str) -> str:
 
 @pytest.fixture(scope="module")
 def alloy_config() -> str:
-    for role, _tpl, doc in rendered_docs():
-        if role == "loki-homelab" and doc.get("kind") == "ConfigMap":
+    for _role, _tpl, doc in rendered_role_docs("loki-homelab"):
+        if doc.get("kind") == "ConfigMap":
             return doc["data"]["config.alloy"]
     raise AssertionError(
         "loki-homelab renders no ConfigMap carrying a config.alloy key"

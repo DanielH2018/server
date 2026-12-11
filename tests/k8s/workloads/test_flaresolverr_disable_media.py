@@ -14,7 +14,7 @@ apply rather than the render.
 
 from lib import yaml_fast
 
-from _k8s_render import render_role_template, rendered_docs
+from _k8s_render import render_role_template, rendered_role_docs
 
 _TEMPLATE = "deployment-flaresolverr.yaml"
 
@@ -31,9 +31,7 @@ def _env_of(docs) -> dict:
 
 def _flaresolverr_env():
     return _env_of(
-        doc
-        for role, tpl, doc in rendered_docs()
-        if role == "prowlarr" and tpl == _TEMPLATE
+        doc for _role, tpl, doc in rendered_role_docs("prowlarr") if tpl == _TEMPLATE
     )
 
 
