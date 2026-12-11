@@ -1391,8 +1391,8 @@ jobs:
         with:
           persist-credentials: false  # nothing here pushes or fetches
 
-      # The GHCR pull runs beside setup and the hand-off restore. The image step below waits for
-      # it and replays its log, so the script's annotations and exit code surface there.
+      # The GHCR pull runs beside setup and the hand-off restore. The image step below streams
+      # its log while it waits, so the script's annotations and exit code surface there.
       - name: Start the test image for this release
         env:
           RELEASE: ${{ matrix.release }}
@@ -1434,14 +1434,12 @@ jobs:
             exit 0
           fi
           image="$RUNNER_TEMP/test-image"
-          until [ -f "$image.rc" ]; do
-            if ! kill -0 "$(cat "$image.pid")" 2>/dev/null && [ ! -f "$image.rc" ]; then
-              echo "::error::The test image pull stopped without writing its exit code."
-              echo 1 >"$image.rc"
-            fi
-            sleep 1
-          done
-          cat "$image.log"
+          # Streams the log while the build runs, so a cancelled job still shows its apt lines.
+          tail -n +1 -F --pid="$(cat "$image.pid")" "$image.log"
+          if [ ! -f "$image.rc" ]; then
+            echo "::error::The test image pull stopped without writing its exit code."
+            exit 1
+          fi
           exit_code=$(cat "$image.rc")
           if [ "$exit_code" != 0 ]; then
             exit "$exit_code"
@@ -1538,14 +1536,12 @@ jobs:
             exit 0
           fi
           image="$RUNNER_TEMP/test-image"
-          until [ -f "$image.rc" ]; do
-            if ! kill -0 "$(cat "$image.pid")" 2>/dev/null && [ ! -f "$image.rc" ]; then
-              echo "::error::The test image pull stopped without writing its exit code."
-              echo 1 >"$image.rc"
-            fi
-            sleep 1
-          done
-          cat "$image.log"
+          # Streams the log while the build runs, so a cancelled job still shows its apt lines.
+          tail -n +1 -F --pid="$(cat "$image.pid")" "$image.log"
+          if [ ! -f "$image.rc" ]; then
+            echo "::error::The test image pull stopped without writing its exit code."
+            exit 1
+          fi
           exit_code=$(cat "$image.rc")
           if [ "$exit_code" != 0 ]; then
             exit "$exit_code"
