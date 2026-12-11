@@ -7,7 +7,6 @@ which is why ``find_pvc_names`` and ``find_claim_name_refs`` are separate functi
 than one walk.
 """
 
-import base64
 import json
 from collections.abc import Callable, Hashable, Mapping
 from pathlib import Path
@@ -137,7 +136,7 @@ def install_lookup(env: Environment, ctx: Mapping[str, object]) -> None:
 
 
 def make_lookup(ctx: Mapping[str, object]) -> Callable[..., Any]:
-    """The renderer's ``lookup``: ``b64file``, ``file``, ``template`` and ``vars``.
+    """The renderer's ``lookup``: ``file``, ``template`` and ``vars``.
 
     A ConfigMap that embeds a config file the Docker role already owns reads it with a lookup
     rather than keeping a second copy. Stubbing the result would let a malformed embed through,
@@ -156,7 +155,7 @@ def make_lookup(ctx: Mapping[str, object]) -> Callable[..., Any]:
 
     @pass_context
     def lookup(context: Context, kind: str, *args: str, **kwargs) -> object:
-        """Resolve one `lookup()` call: `b64file`, `file`, `template` or `vars`.
+        """Resolve one `lookup()` call: `file`, `template` or `vars`.
 
         Args:
             kind: The lookup plugin name.
@@ -167,7 +166,7 @@ def make_lookup(ctx: Mapping[str, object]) -> Callable[..., Any]:
                 the file's exact bytes.
 
         Raises:
-            ValueError: `kind` is not one of the four supported plugins.
+            ValueError: `kind` is not one of the three supported plugins.
         """
         if kind == "vars":
             value = context.resolve_or_missing(args[0])
@@ -179,9 +178,6 @@ def make_lookup(ctx: Mapping[str, object]) -> Callable[..., Any]:
             text = path.read_text()
             # ansible-core's `file` lookup strips all trailing whitespace, not only newlines.
             return text.rstrip() if kwargs.get("rstrip", True) else text
-        if kind == "b64file":
-            # `file` utf-8-decodes, which mangles binary such as homepage's icons.
-            return base64.b64encode(path.read_bytes()).decode()
         if kind == "template":
             env = make_env([path.parent])
             # jinja2 leaves `Environment.globals` unannotated, so the cast is needed.
@@ -194,8 +190,8 @@ def make_lookup(ctx: Mapping[str, object]) -> Callable[..., Any]:
             # Not rstripped: ansible-core's `template` lookup keeps the trailing newlines.
             return env.get_template(path.name).render(ctx)
         raise ValueError(
-            "lib.k8s_yaml implements lookup('b64file'), lookup('file'), lookup('template') and "
-            f"lookup('vars'), got {kind!r}"
+            "lib.k8s_yaml implements lookup('file'), lookup('template') and lookup('vars'), "
+            f"got {kind!r}"
         )
 
     return lookup

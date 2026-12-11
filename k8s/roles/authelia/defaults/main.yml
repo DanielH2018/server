@@ -148,7 +148,7 @@ authelia_claude_totp_secret: ''
 #
 # DECIDED: no groups, unlike claude-ui, which copies the operator's two. The two groups carry
 # privilege in the apps behind the portal: Grafana maps `admins` to its Admin role
-# (observability/builder.py:grafana), and Headlamp binds `oidc:admins` to the cluster's
+# (observability/builder_lib/grafana.py:grafana), and Headlamp binds `oidc:admins` to the cluster's
 # read RBAC (headlamp_k8s_oidc_group). claude-ui keeps them because its job is to assert
 # against the same pages the operator sees. This account only has to render a service page, so a
 # group nothing reads costs it nothing. The access_control rules are domain-scoped except

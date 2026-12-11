@@ -55,6 +55,8 @@ K8S = REPO / "k8s"
 K8S_ROLES = K8S / "roles"
 # A k8s role's builder, `k8s/roles/<role>/builder.py` (`renderer.builders.role`).
 BUILDER_FILE = "builder.py"
+# The package of a builder's parts, beside `builder.py`.
+BUILDER_LIB = "builder_lib"
 JOB_FILES = SCRIPTS / "renderer" / "job_files"
 # The one copy of longhorn_robustness.py lives here without shipping in the pod; runbook gates
 # import it.
@@ -116,6 +118,18 @@ def has_builder(role_dir: Path) -> bool:
     templates asks this too.
     """
     return (role_dir / BUILDER_FILE).is_file()
+
+
+def builder_files(role_dir: Path) -> list[Path]:
+    """The source files of the builder of the k8s role at `role_dir`, `builder.py` first.
+
+    A builder may split into parts under `builder_lib/`, which `builder.py` imports
+    relatively. A reader that scans a builder's source scans every file here, or it misses
+    what a part writes. Empty for a role with no builder.
+    """
+    if not has_builder(role_dir):
+        return []
+    return [role_dir / BUILDER_FILE, *sorted((role_dir / BUILDER_LIB).glob("*.py"))]
 
 
 def builder_defines(role_dir: Path, name: str) -> bool:

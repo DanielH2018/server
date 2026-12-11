@@ -106,7 +106,6 @@ as a filter named as an argument of `map` does.
 
 | Lookup | Note |
 |---|---|
-| `b64file` | Defined by the renderer, not Ansible. Reads a path's bytes and returns them base64-encoded, so a binary file embeds intact. |
 | `file` | Reads a path. Strips trailing whitespace unless `rstrip=False`. |
 | `template` | Renders a path with the caller's variables, keeping its trailing newlines. |
 | `vars` | Reads a variable named at render time. |

@@ -19,7 +19,11 @@ def _builders() -> list[str]:
     """Each role's builder and each library module except `workload.py`, which owns the shapes."""
     return [
         rel
-        for rel in tracked("k8s/roles/*/builder.py", "scripts/renderer/builders/*.py")
+        for rel in tracked(
+            "k8s/roles/*/builder.py",
+            "k8s/roles/*/builder_lib/*.py",
+            "scripts/renderer/builders/*.py",
+        )
         if rel != _WORKLOAD
     ]
 
@@ -150,7 +154,11 @@ _SECURITY_CONTEXT = Census(
     ),
     min_matches=50,
     must_find=frozenset(
-        {"k8s/roles/karma/builder.py", "scripts/renderer/builders/servarr.py"}
+        {
+            "k8s/roles/karma/builder.py",
+            "k8s/roles/observability/builder_lib/metrics.py",
+            "scripts/renderer/builders/servarr.py",
+        }
     ),
 )
 

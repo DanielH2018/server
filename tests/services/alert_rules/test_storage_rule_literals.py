@@ -14,7 +14,7 @@ from _helpers import K8S_ROLES
 from _role_census import role_dirs
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.repo_paths import BUILDER_FILE, K3S_HOST_CHECKS_DEFAULTS, builder_defines
+from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS, builder_defines, builder_files
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "storage.yaml"
 ROBUSTNESS = K8S_ROLES / "monitor-bridge" / "files" / "longhorn_robustness.py"
@@ -118,7 +118,10 @@ def roles_that_cap_a_volume() -> dict[str, str]:
     readers = {"volume-snapshot", "volume-revert"}
     census = {}
     writers = sorted(K8S_ROLES.glob("*/templates/verify/*.j2")) + [
-        role / BUILDER_FILE for role in role_dirs() if builder_defines(role, "verify")
+        path
+        for role in role_dirs()
+        if builder_defines(role, "verify")
+        for path in builder_files(role)
     ]
     for source in writers:
         role_dir = next(p for p in source.parents if p.parent == K8S_ROLES)

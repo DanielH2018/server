@@ -68,6 +68,6 @@ def _library_writers() -> frozenset[str]:
     return traefik_writers([p.read_text() for p in sorted(LIBRARY.glob("*.py"))])
 
 
-def builder_writes_traefik_crd(builder: Path) -> bool:
-    """Whether the role builder at `builder` writes a traefik.io object."""
-    return writes_traefik_crd(builder.read_text(), _library_writers())
+def builder_writes_traefik_crd(builder: Sequence[Path]) -> bool:
+    """Whether the role builder whose files are `builder` writes a traefik.io object."""
+    return any(writes_traefik_crd(p.read_text(), _library_writers()) for p in builder)

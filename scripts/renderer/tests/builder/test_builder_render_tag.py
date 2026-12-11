@@ -7,6 +7,7 @@ Run: uv run pytest scripts/renderer/tests/builder/test_builder_render_tag.py
 """
 
 import json
+import sys
 from pathlib import Path
 
 import jinja2
@@ -23,6 +24,7 @@ from renderer.builders.payload import (
     repo_file,
     role_file_base64,
 )
+from renderer.builders.source import PACKAGE
 from renderer.builders.secret import wrap
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,
@@ -166,6 +168,80 @@ def test_a_secret_the_source_check_cannot_follow_is_flagged_when_it_is_converted
     roles, inventory = _widget(tmp_path, source)
     with pytest.raises(RenderError, match=r"widget/builder\.py: TypeError"):
         render_tag("widget", {SECRET: "stub-value"}, roles=roles, inventory=inventory)
+
+
+SPLIT = """\
+from .builder_lib.shapes import configmap
+
+
+def manifests(ctx):
+    return {"configmap.yaml": [configmap(ctx)]}
+"""
+
+
+def _split(tmp_path: Path, parts: dict[str, str]) -> tuple[Path, Inventory]:
+    """The fixture role with `SPLIT` as its `builder.py` and `parts` under `builder_lib/`."""
+    roles, inventory = _widget(tmp_path, SPLIT)
+    (roles / "widget" / "builder_lib").mkdir()
+    for name, source in parts.items():
+        (roles / "widget" / "builder_lib" / name).write_text(source)
+    return roles, inventory
+
+
+def test_a_builder_renders_through_parts_that_import_each_other(tmp_path):
+    roles, inventory = _split(
+        tmp_path,
+        {
+            "names.py": 'NAME = "from-a-part"\n',
+            "shapes.py": "from .names import NAME\n\n\n"
+            "def configmap(ctx):\n"
+            '    return {"kind": "ConfigMap", "metadata": {"name": NAME}}\n',
+        },
+    )
+    rendered = render_tag("widget", {}, roles=roles, inventory=inventory)
+
+    (doc,) = _docs(rendered.files["configmap.yaml"])
+    assert doc["metadata"]["name"] == "from-a-part"
+    assert not list((roles / "widget").rglob("__pycache__"))
+    assert not [name for name in sys.modules if name.startswith(PACKAGE)]
+
+
+def test_a_part_that_transforms_a_secret_is_flagged(tmp_path):
+    shapes = (
+        "def configmap(ctx):\n"
+        f'    return {{"kind": "ConfigMap", "data": {{"k": str(ctx["{SECRET}"]).upper()}}}}\n'
+    )
+    roles, inventory = _split(tmp_path, {"shapes.py": shapes})
+    with pytest.raises(RenderError, match=r"builder_lib/shapes\.py line 2: a secret"):
+        render_tag("widget", {SECRET: "stub-value"}, roles=roles, inventory=inventory)
+
+
+def test_a_builder_that_rebinds_its_own_name_is_clean(tmp_path):
+    """A name defined twice in one file is ordinary Python, as a wrapped `manifests` is."""
+    roles, inventory = _widget(
+        tmp_path,
+        PLAIN + "\n_built = manifests\n\n\ndef manifests(ctx):\n"
+        "    return _built(ctx)\n",
+    )
+    rendered = render_tag("widget", {}, roles=roles, inventory=inventory)
+    assert "configmap.yaml" in rendered.files
+
+
+def test_two_builder_files_that_define_one_name_are_flagged(tmp_path):
+    shapes = "def configmap(ctx):\n    return {}\n"
+    roles, inventory = _split(tmp_path, {"shapes.py": shapes, "more.py": shapes})
+    with pytest.raises(RenderError, match="both define `configmap`"):
+        render_tag("widget", {}, roles=roles, inventory=inventory)
+
+
+def test_a_part_that_defines_an_entry_function_is_flagged(tmp_path):
+    """A `verify` in a part would ship no verify Job: its readers look in `builder.py` alone."""
+    shapes = "def configmap(ctx):\n    return {}\n\n\ndef verify(ctx):\n    return {}\n"
+    roles, inventory = _split(tmp_path, {"shapes.py": shapes})
+    with pytest.raises(
+        RenderError, match=r"defines `verify`, which belongs in builder\.py"
+    ):
+        render_tag("widget", {}, roles=roles, inventory=inventory)
 
 
 def test_a_builder_beside_a_manifest_template_is_flagged(tmp_path):

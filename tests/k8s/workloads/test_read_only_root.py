@@ -10,7 +10,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, SHARED_TPL
+from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, SHARED_TPL, builder_files
 from renderer.renderer_lib.environment import renderer_env
 
 _IMPORT = "{% from 'security-context.yml.j2' import hardened_security_context %}\n"
@@ -53,7 +53,9 @@ def test_untried_writable_roots_only_shrink():
     # A role's builder passes the same keyword. The builder library is left out: each shape
     # there mirrors a template under `k8s/templates/` that is already counted.
     count += sum(
-        path.read_text().count(UNTRIED) for path in K8S_ROLES.glob(f"*/{BUILDER_FILE}")
+        path.read_text().count(UNTRIED)
+        for builder in K8S_ROLES.glob(f"*/{BUILDER_FILE}")
+        for path in builder_files(builder.parent)
     )
     assert count <= UNTRIED_CEILING, (
         f"{count} call sites pass {UNTRIED}, over the ceiling of {UNTRIED_CEILING}. A new "

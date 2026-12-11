@@ -17,10 +17,11 @@ for that kind. A builder role without the function may ship the kind's templates
 the builder's documents as `manifests_documents`. The role's claims and declared Secrets come
 from its defaults, as a template role's do (`claim`, `declared_secret`).
 
-The builder runs with no import, so a render writes no bytecode into the role.
+A builder may split into parts under `builder_lib/`, imported relatively, with its entry
+functions in `builder.py`. `source.py` beside this module parses, checks and loads the
+files, and a render writes no bytecode into the role.
 """
 
-import ast
 import copy
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -30,7 +31,7 @@ from lib.k8s_roles import declared_secret_file
 from lib.repo_paths import BUILDER_FILE, builder_defines
 from lib.tag_kinds import TagKind
 from renderer.builders.secret import plain, wrap
-from renderer.builders.secret_uses import refused_uses
+from renderer.builders import source as builder_source
 from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.manifest_yaml import dump_manifests
@@ -60,27 +61,26 @@ def build(
         no `homelab/role` label.
 
     Raises:
-        ValueError: The builder defines no `entry`, `refused_uses` finds a secret where it
-            could ship changed, or a file holds no document.
+        ValueError: The builder defines no `entry`, two of its files define one top-level
+            name, `refused_uses` finds a secret where it could ship changed, or a file holds
+            no document.
         Exception: Whatever the builder raises, a `SyntaxError` and a `KeyError` for a name
             `ctx` lacks among them.
     """
-    path = role_dir / BUILDER_FILE
+    sources = builder_source.parse(role_dir)
     keys = secret_keys()
-    tree = ast.parse(path.read_text(), str(path))
-    refused = refused_uses(tree, keys, entry)
+    refused = builder_source.refusals(sources, keys, entry)
     if refused:
         raise ValueError("a secret must ship as it was read: " + "; ".join(refused))
-    module: dict[str, Any] = {"__name__": f"k8s_role_builder.{role_dir.name}"}
-    exec(compile(tree, str(path), "exec"), module)
-    if entry not in module:
-        raise ValueError(f"it defines no `{entry}(ctx)`")
-    function: Build = module[entry]
-    built: dict[str, list[Manifest]] = {}
-    for name, documents in function(wrap(ctx, keys)).items():
-        if not documents:
-            raise ValueError(f"{name} holds no document")
-        built[name] = cast("list[Manifest]", [plain(doc) for doc in documents])
+    with builder_source.loaded(role_dir, sources) as module:
+        if entry not in module:
+            raise ValueError(f"it defines no `{entry}(ctx)`")
+        function: Build = module[entry]
+        built: dict[str, list[Manifest]] = {}
+        for name, documents in function(wrap(ctx, keys)).items():
+            if not documents:
+                raise ValueError(f"{name} holds no document")
+            built[name] = cast("list[Manifest]", [plain(doc) for doc in documents])
     return built
 
 

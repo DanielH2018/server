@@ -348,13 +348,6 @@ CASES = (
     ),
     Case(
         "lookup",
-        "b64file",
-        "{{ lookup('b64file', lookup_dir ~ '/text.txt') }}",
-        {},
-        "cGxhaW4gbGluZQo=",
-    ),
-    Case(
-        "lookup",
         "template",
         "[{{ lookup('template', lookup_dir ~ '/inner.j2') }}]",
         {"value": "v"},

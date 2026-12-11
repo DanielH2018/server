@@ -4,6 +4,10 @@ This role holds Claude telemetry (the collector, Tempo and the Loki here) and th
 metrics plane (Prometheus, kube-state-metrics and Grafana). Cluster LOGS are the exception:
 `loki-homelab` holds those, separate by decision. Flux applies the role.
 
+`builder.py` lists the files, and its parts under `builder_lib/` write them by plane:
+`builder_lib/metrics.py`, `builder_lib/telemetry.py` and `builder_lib/grafana.py`, with the
+shapes they share in `builder_lib/common.py`.
+
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=observability` gates the rollout
@@ -118,7 +122,7 @@ datasource (uid `warehouse`) is declared in `templates/config/grafana-warehouse-
 not in `templates/config/grafana-datasources.yaml.j2`. Three tests and the
 `validate-grafana-dashboards` prek hook enforce them. Read the dashboards page first.
 
-**The dashboard ConfigMaps are a render.** `builder.py:dashboards` renders one
+**The dashboard ConfigMaps are a render.** `builder_lib/grafana.py:dashboards` renders one
 per folder and passes each board through the `grafana_deploy_annotated` filter, which adds the
 two deploy-annotation queries. The file joins the `observability` bundle, and Flux applies it
 server-side, which the 262144-byte annotation cap on a client-side apply of the Infrastructure
@@ -133,7 +137,7 @@ applies the whole object.
 
 This role sets `manifests_rollout: ''`, and each workload carries its own trigger. A
 ConfigMap edit rolls its own pod: the builder hashes the ConfigMap body into that pod template
-as `checksum/config` (`k8s/roles/observability/builder.py:_checksum`). A Secret edit rolls
+as `checksum/config` (`k8s/roles/observability/builder_lib/common.py:_checksum`). A Secret edit rolls
 through the renderer's restart annotation, which hashes the Secrets a pod template
 names without putting their bytes in the annotation. The role's defaults list its workloads as
 `manifests_self_rollouts`, from
@@ -149,7 +153,7 @@ declaration equal to the Secrets each pod reads. One Secret edit then rolls its 
 An Alertmanager config edit rolls Alertmanager alone.
 
 **An initContainer writes Grafana's admin password.** `GF_SECURITY_ADMIN_PASSWORD` seeds only a
-new database, so the `admin-password` initContainer in `k8s/roles/observability/builder.py:grafana` runs `grafana cli
+new database, so the `admin-password` initContainer in `k8s/roles/observability/builder_lib/grafana.py:grafana` runs `grafana cli
 admin reset-admin-password` from the `grafana-admin` Secret before every Grafana start. A
 rotated `grafana_admin_password` changes `secret-grafana-admin.yaml`, the annotation rolls grafana,
 and the initContainer writes the new password. grafana is `Recreate`, so no server holds the
@@ -159,7 +163,7 @@ Secret changes.
 Two kinds of ConfigMap carry no hash. Prometheus mounts `prometheus-rules`
 as a directory and runs with `--config.auto-reload`, so a rule edit reloads in place and never
 rolls the `Recreate` pod
-(`k8s/roles/observability/builder.py:DECIDED: rules reload in place`).
+(`k8s/roles/observability/builder_lib/metrics.py:DECIDED: rules reload in place`).
 Grafana's file provisioner re-reads the dashboard ConfigMaps from their mounts every 30
 seconds, so a board edit rolls nothing either. The renderer's
 restart annotation hashes the ConfigMaps a pod mounts, but it skips every name in
@@ -203,7 +207,7 @@ The `karma` role
 in-cluster. The *At a glance* block reads the entry's own route alone, so it does not show
 the one route `alertmanager.local.<domain>` keeps.
 
-- `builder.py:alertmanager_read_route` is a GET-only read door with no Authelia.
+- `builder_lib/metrics.py:alertmanager_read_route` is a GET-only read door with no Authelia.
   It admits `/api/v2/alerts` and `/api/v2/silences`, so `probe.py health` can name a silenced
   or inhibited gated alert and `probe.py monitors` can list active silences. It admits the LAN
   and the node addresses only, whatever `k8s_public_route` says.
@@ -246,7 +250,7 @@ every master commit.
 ## Grafana logs in through Authelia (OIDC), and the admin form stays on
 
 Grafana is an OIDC client of the Authelia portal: client `grafana` in
-`k8s/roles/authelia/templates/config/configuration.yml.j2`, `GF_AUTH_GENERIC_OAUTH_*` in `k8s/roles/observability/builder.py:grafana`. `admins` maps to
+`k8s/roles/authelia/templates/config/configuration.yml.j2`, `GF_AUTH_GENERIC_OAUTH_*` in `k8s/roles/observability/builder_lib/grafana.py:grafana`. `admins` maps to
 Grafana Admin, everyone else to Viewer.
 
 Three rules hold this together: `GF_SERVER_ROOT_URL` decides the one route that completes an

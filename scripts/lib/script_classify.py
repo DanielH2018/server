@@ -26,7 +26,7 @@ from lib.invocation_sites import (
     claude_hook_files as _claude_hook_files,
     workflow_files as _workflow_files,
 )
-from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, SCRIPTS
+from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, SCRIPTS, builder_files
 from lib.script_imports import (
     import_graph as _import_graph,
     is_test_file as _is_test_file,
@@ -316,15 +316,16 @@ def _test_importers(scripts: Path) -> dict[str, set[str]]:
 
 
 def _imported_names(text: str) -> set[str]:
-    """Each name an import in `text` could bind a module to.
+    """Each name an absolute import in `text` could bind a module to.
 
-    That is the last segment of each module path, and each name taken from one.
+    That is the last segment of each module path, and each name taken from one. A relative
+    import names a sibling of `text`'s own file, never a module under `scripts/`.
     """
     names: set[str] = set()
     for node in _nodes(text):
         if isinstance(node, ast.Import):
             names |= {alias.name.rsplit(".", 1)[-1] for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module:
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             names.add(node.module.rsplit(".", 1)[-1])
             names |= {alias.name for alias in node.names}
     return names
@@ -386,7 +387,8 @@ def classify(repo: Path = REPO, scripts: Path = SCRIPTS) -> dict[str, tuple[str,
     stems = {path.stem for path in catalogue}
     roles = repo / K8S_ROLES.relative_to(REPO)
     for builder in sorted(roles.glob(f"*/{BUILDER_FILE}")):
-        for stem in sorted(_imported_names(file_text(builder)) & stems):
+        text = "\n".join(map(file_text, builder_files(builder.parent)))
+        for stem in sorted(_imported_names(text) & stems):
             record(
                 f"{stem}.py", "library", f"imported by {builder.parent.name}'s builder"
             )

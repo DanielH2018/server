@@ -9,11 +9,11 @@ Usage::
 A routed service sits behind Authelia at `two_factor` unless `--authelia` names another tier or
 `--auth-exempt` gives the reason it serves without the gate.
 
-The role is a `containers_list` entry plus a Deployment template. The entry is
-appended to `k8s/services.yml`, and `templates/deployment.yaml.j2`
-is the one manifest the role ships. The role has no `tasks/`: the renderer derives the file
-lists from `templates/` and the entry, and the workload to restart from the role's name.
-Two small files sit beside the template:
+The role is a `containers_list` entry plus a builder (ADR-0046). The entry is appended to
+`k8s/services.yml`, and `builder.py` writes the role's manifests: its Deployment, and the
+Service and routes of the entry, which the shared shapes in `scripts/renderer/builders/edge.py`
+write. The role has no `tasks/` and no manifest template. Two small files sit beside the
+builder:
 
 * `defaults/main.yml` holds what has no other home: the image pin Renovate's k8s-defaults
   manager bumps, the `k8s_autodeploy` stance `lib.k8s_roles.k8s_autodeploy_denylist` raises
@@ -27,9 +27,9 @@ narration goes stale: a Deployment can cite a Compose template that no longer ex
 
 WHAT IT DOES NOT WRITE, deliberately:
 
-* No `service.yaml.j2`. The renderer renders `k8s/templates/service-default.yaml.j2`
-  for a role that ships none, reading the name and port off the entry this script
-  writes. A Service that needs more than that is a decision, so it stays a hand edit.
+* No Service or route of its own. `edge.default_service` and `edge.default_ingressroutes`
+  read the name, port, hostname and Authelia tier off the entry this script writes. A
+  Service or route that needs more than that is a decision, so it stays a hand edit.
 * No PVC, no Secret, no NetworkPolicy, no probes beyond the readiness/liveness pair on the
   service's own port. Each is a decision about the service, and a generated placeholder for a
   decision is the narration problem again in a new form.
@@ -37,8 +37,8 @@ WHAT IT DOES NOT WRITE, deliberately:
   bundle, and `land.sh` follows the promotion.
 
 The output is meant to pass `prek run --all-files` and the renderer's `cluster` render of the
-new tag with no hand edits; `scripts/dev/tests/repo_tools/test_new_k8s_service.py` renders it through
-the repo's own manifest validator to hold that.
+new tag with no hand edits; `scripts/dev/tests/repo_tools/test_new_k8s_service.py` renders it
+through the renderer's own builder path to hold that.
 """
 
 import argparse
@@ -102,51 +102,80 @@ k8s_autodeploy_reason: "{reason}"
 """
 
 
-def deployment_template(name: str, strategy: str, priority_class: str) -> str:
+def builder_module(name: str, strategy: str, priority_class: str, route: bool) -> str:
+    """The role's `builder.py`: its Deployment, and the Service and routes of its entry."""
     prefix = var_prefix(name)
-    return f"""{{% from 'container-resources.yml.j2' import container_resources with context %}}
-{{% from 'security-context.yml.j2' import hardened_security_context with context %}}
-{{% from 'workload-shell.yml.j2' import spec_shell, pod_shell with context %}}
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: {name}
-  namespace: {{{{ k8s_namespace }}}}
-spec:
-{{{{ spec_shell('{strategy}') }}}}
-  replicas: 1
-  selector:
-    matchLabels:
-      app: {name}
-  template:
-    metadata:
-      labels:
-        app: {name}
-        netpol-baseline: enforced
-    spec:
-{{{{ pod_shell('{priority_class}', run_as_user={prefix}_k8s_uid, run_as_group={prefix}_k8s_uid, fs_group={prefix}_k8s_uid) }}}}
-      containers:
-        - name: {name}
-          image: {{{{ {prefix}_k8s_image }}}}
-          imagePullPolicy: IfNotPresent
-          ports:
-            - containerPort: {{{{ container_item.port }}}}
-{{{{ hardened_security_context(non_root=true) }}}}
-          readinessProbe:
-            httpGet:
-              path: /
-              port: {{{{ container_item.port }}}}
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          livenessProbe:
-            httpGet:
-              path: /
-              port: {{{{ container_item.port }}}}
-            initialDelaySeconds: 15
-            periodSeconds: 30
-{{{{ container_resources(cpu_limit={prefix}_k8s_cpu_limit, mem_limit={prefix}_k8s_mem_limit, cpu_request={prefix}_k8s_cpu_request, mem_request={prefix}_k8s_mem_request) }}}}
-"""
+    routes = (
+        '        "ingressroute.yaml": edge.default_ingressroutes(ctx),\n'
+        if route
+        else ""
+    )
+    edge_files = "the Service and routes" if route else "the Service"
+    return f'''"""{name}'s manifests: its Deployment, and {edge_files} of its entry."""
+
+from renderer.builders import edge, workload
+from renderer.builders.role import Context, Manifest
+
+
+def manifests(ctx: Context) -> dict[str, list[Manifest]]:
+    return {{
+        "deployment.yaml": [deployment(ctx)],
+{routes}        "service.yaml": [edge.default_service(ctx)],
+    }}
+
+
+def deployment(ctx: Context) -> Manifest:
+    port = ctx["container_item"]["port"]
+    uid = ctx["{prefix}_k8s_uid"]
+    root = {{"path": "/", "port": port}}
+    container = {{
+        "name": "{name}",
+        "image": ctx["{prefix}_k8s_image"],
+        "imagePullPolicy": "IfNotPresent",
+        "ports": [{{"containerPort": port}}],
+        "securityContext": workload.hardened_security_context(non_root=True),
+        "readinessProbe": {{
+            "httpGet": root,
+            "initialDelaySeconds": 5,
+            "periodSeconds": 10,
+        }},
+        "livenessProbe": {{
+            "httpGet": root,
+            "initialDelaySeconds": 15,
+            "periodSeconds": 30,
+        }},
+        "resources": workload.container_resources(
+            cpu_limit=ctx["{prefix}_k8s_cpu_limit"],
+            mem_limit=ctx["{prefix}_k8s_mem_limit"],
+            cpu_request=ctx["{prefix}_k8s_cpu_request"],
+            mem_request=ctx["{prefix}_k8s_mem_request"],
+        ),
+    }}
+    return {{
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {{"name": "{name}", "namespace": ctx["k8s_namespace"]}},
+        "spec": {{
+            **workload.spec_shell("{strategy}"),
+            "replicas": 1,
+            "selector": {{"matchLabels": {{"app": "{name}"}}}},
+            "template": {{
+                "metadata": {{
+                    "labels": {{"app": "{name}", "netpol-baseline": "enforced"}}
+                }},
+                "spec": {{
+                    **workload.pod_shell(
+                        "{priority_class}",
+                        run_as_user=uid,
+                        run_as_group=uid,
+                        fs_group=uid,
+                    ),
+                    "containers": [container],
+                }},
+            }},
+        }},
+    }}
+'''
 
 
 def role_doc(name: str, route: bool) -> str:
@@ -155,16 +184,17 @@ def role_doc(name: str, route: bool) -> str:
     The markers have to be present and empty: `gen_role_glance.py` writes between them and
     leaves everything else alone, so a doc without them is never filled. The block states the
     deploy tag, image, route and claims, so the prose below it states
-    none of them. It keeps the one fact the block omits: the Service and the route render
-    from shared templates rather than from this role.
+    none of them. It keeps the one fact the block omits: the Service and the route are the
+    shared shapes, written off the entry.
     """
     shared = (
-        "The Service and the IngressRoute render from "
-        "`k8s/templates/service-default.yaml.j2` and "
-        "`k8s/templates/ingressroute-default.yaml.j2`, off the containers_list entry."
+        "The Service and the IngressRoute are the shared shapes "
+        "`scripts/renderer/builders/edge.py:default_service` and `default_ingressroutes` "
+        "write, off the containers_list entry."
         if route
-        else "The Service renders from `k8s/templates/service-default.yaml.j2`, off the "
-        "containers_list entry. No IngressRoute: callers reach it in-cluster by Service name."
+        else "The Service is the shared shape "
+        "`scripts/renderer/builders/edge.py:default_service` writes, off the containers_list "
+        "entry. No IngressRoute: callers reach it in-cluster by Service name."
     )
     return f"""# {name} — TODO: one line on what this service is for
 
@@ -175,10 +205,12 @@ See repo-root `CLAUDE.md` for shared conventions.
 <!-- /generated_from -->
 
 ## Notable
+
 - TODO: what a reader would get wrong about this role. Delete this heading if nothing does.
 
 ## Editing
-- Manifests: `templates/`. {shared}
+
+- Manifests: `builder.py`. {shared}
 - Image pin, Renovate stance, resources and uid: `defaults/main.yml`.
 """
 
@@ -271,8 +303,8 @@ def write_role(args: argparse.Namespace, roles_dir: Path | None = None) -> list[
         role / "defaults" / "main.yml": defaults_main(
             args.name, args.image, args.autodeploy, args.autodeploy_reason, args.uid
         ),
-        role / "templates" / "deployment.yaml.j2": deployment_template(
-            args.name, args.strategy, args.priority_class
+        role / "builder.py": builder_module(
+            args.name, args.strategy, args.priority_class, args.route
         ),
         role / "CLAUDE.md": role_doc(args.name, args.route),
     }
@@ -379,11 +411,10 @@ def next_steps(args: argparse.Namespace, role: Path) -> str:
         f"Flux applies {args.name} once the PR merges and `promote` "
         f"publishes it: see the new-k8s-service skill.\n"
         f"{probe_step}"
-        f"Secrets and NetworkPolicies are not scaffolded. Add each as a template under "
-        f"{(role / 'templates').relative_to(REPO)}; the renderer renders every top-level "
-        f"one, and a name containing `secret` renders 0600 under no_log. A PVC is a "
-        f"`k8s_claims` entry in {(role / 'defaults' / 'main.yml').relative_to(REPO)}, not "
-        f"a template.\n"
+        f"Secrets and NetworkPolicies are not scaffolded. A NetworkPolicy is another file "
+        f"`manifests` returns in {(role / 'builder.py').relative_to(REPO)}. A Secret is a "
+        f"`render_secrets` entry and a PVC a `k8s_claims` entry, both in "
+        f"{(role / 'defaults' / 'main.yml').relative_to(REPO)}.\n"
         f"\nTwo censuses a new role always has to join, which `prek` does not run and CI does:\n"
         f"  BORN_FENCED_ROLES in tests/k8s/edge/test_netpol_baseline_labels.py — add "
         f"{args.name} with the sentence saying why Traefik is its only caller, or drop the "

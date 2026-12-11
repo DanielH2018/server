@@ -15,6 +15,7 @@ from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, builder_defines
 from lib.tag_kinds import TAG_KINDS
 from renderer.builders.role import ENTRY
 from renderer.builders.secret_uses import refused_uses
+from renderer.builders import source as builder_source
 from renderer.renderer_lib.context import secret_keys
 
 KEYS = {"redis_password"}
@@ -364,29 +365,36 @@ def test_a_route_past_a_documented_bound_is_clean(entry, source):
 
 
 def test_the_tree_is_clean():
-    # A role's builder is entered at `manifests` and at each Job kind's function it defines,
-    # and a library module at any function.
+    # A role's builder, parts and all, is entered at `manifests` and at each Job kind's
+    # function it defines, and a library module at any function.
     entries = [ENTRY, *(kind.template_dir for kind in TAG_KINDS if kind.template_dir)]
-    modules = [
-        *(
-            (path, entry)
-            for path in K8S_ROLES.glob(f"*/{BUILDER_FILE}")
-            for entry in entries
-            if builder_defines(path.parent, entry)
-        ),
-        *((path, None) for path in LIBRARY.glob("*.py")),
+    roles = [
+        (builder.parent, entry)
+        for builder in K8S_ROLES.glob(f"*/{BUILDER_FILE}")
+        for entry in entries
+        if builder_defines(builder.parent, entry)
     ]
+    libraries = list(LIBRARY.glob("*.py"))
     named = {
-        (K8S_ROLES / "authelia" / BUILDER_FILE, ENTRY),
-        (K8S_ROLES / "sonarr" / BUILDER_FILE, "verify"),
-        (LIBRARY / "crowdsec.py", None),
+        (K8S_ROLES / "authelia", ENTRY),
+        (K8S_ROLES / "observability", ENTRY),
+        (K8S_ROLES / "sonarr", "verify"),
     }
-    assert not named - set(modules)
+    assert not named - set(roles)
+    assert LIBRARY / "crowdsec.py" in libraries
     keys = secret_keys()
     problems = {
-        f"{path.relative_to(REPO)} {entry}": refused_uses(
-            ast.parse(path.read_text()), keys, entry
-        )
-        for path, entry in modules
+        **{
+            f"{role.relative_to(REPO)} {entry}": builder_source.refusals(
+                builder_source.parse(role), keys, entry
+            )
+            for role, entry in roles
+        },
+        **{
+            f"{path.relative_to(REPO)} None": refused_uses(
+                ast.parse(path.read_text()), keys
+            )
+            for path in libraries
+        },
     }
     assert {where: found for where, found in problems.items() if found} == {}
