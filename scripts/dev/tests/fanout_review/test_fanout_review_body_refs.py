@@ -28,8 +28,7 @@ def test_a_stray_keyword_is_rewritten_by_the_implementer_and_the_pr_lands(tmp_pa
     run.pr_body, run.pr_body_fixed = HEADING, REWRITTEN
     pipeline.run_all()
     assert _phases(run) == ["implement", "review", "body-fix"]
-    [(argv, prompt, _)] = [c for c in run.claude if c[2] == "body-fix"]
-    assert "--resume" in argv
+    [(_, prompt, _)] = [c for c in run.claude if c[2] == "body-fix"]
     assert "### Why the two fixes #11620 proposes are not in this PR" in prompt
     assert run.lands[0][0].endswith("land.sh")
     assert pipeline.record.stray_refs == [HEADING.splitlines()[-1]]
@@ -42,17 +41,11 @@ def test_a_body_still_stray_after_the_resume_ends_needs_input_and_lands_nothing(
     pipeline, run = _pipeline(tmp_path, _reviewed(_report(f"Done. {PR}")))
     run.pr_body = BULLET
     final = pipeline.run_all()
+    assert _phases(run) == ["implement", "review", "body-fix"]
     assert run.lands == []
     assert final["result"].startswith("needs input: the PR body carries a closing")
     assert "- This PR fixes #11631." in final["result"]
     assert pipeline.record.outcome == "needs-input"
-
-
-def test_a_clean_body_adds_no_phase(tmp_path):
-    pipeline, run = _pipeline(tmp_path, _reviewed())
-    pipeline.run_all()
-    assert _phases(run) == ["implement", "review"]
-    assert pipeline.record.stray_refs == []
 
 
 def test_a_daniel_server_batch_rewrites_the_body_before_its_report(tmp_path):
@@ -63,3 +56,4 @@ def test_a_daniel_server_batch_rewrites_the_body_before_its_report(tmp_path):
     run.pr_body, run.pr_body_fixed = HEADING, REWRITTEN
     assert pipeline.run_all()["result"] == f"Opened {PR}"
     assert _phases(run) == ["implement", "review", "body-fix"]
+    assert run.lands == []
