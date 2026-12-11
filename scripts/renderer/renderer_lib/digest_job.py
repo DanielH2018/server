@@ -21,6 +21,10 @@ from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 
 VERIFY_KIND = {"homelab/job-kind": "verify"}
+JOB_RESOURCES = {
+    "requests": {"cpu": "10m", "memory": "32Mi"},
+    "limits": {"memory": "64Mi"},
+}
 
 
 def digest_job(
@@ -72,7 +76,6 @@ def digest_job(
             "metadata": {"labels": {"app": sa}},
             "spec": {
                 "serviceAccountName": sa,
-                # The Job calls no Kubernetes API, so its pod holds no token.
                 "automountServiceAccountToken": False,
                 "restartPolicy": "Never",
                 "enableServiceLinks": False,
@@ -92,10 +95,7 @@ def digest_job(
                             *env,
                             {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
                         ],
-                        "resources": {
-                            "requests": {"cpu": "10m", "memory": "32Mi"},
-                            "limits": {"memory": "64Mi"},
-                        },
+                        "resources": JOB_RESOURCES,
                         "securityContext": workload.hardened_security_context(),
                         "volumeMounts": [
                             {

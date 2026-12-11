@@ -30,7 +30,7 @@ from deploy_tools.forge_state import (
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
-def require_first_run(last_good: str | None) -> None:
+def require_first_run(last_good: str | None, not_found: str) -> None:
     """Accept a `prod` that reads absent only on a first run, which has no `last-good` either.
 
     No run deletes `prod` once a run has tagged it, and GHCR has answered 404 for a `prod`
@@ -39,6 +39,8 @@ def require_first_run(last_good: str | None) -> None:
 
     Args:
         last_good: `last-good`'s digest, or None when that tag is absent too.
+        not_found: the trace of `prod`'s 404, as `Registry.not_found` gives it. The error
+            names it so GitHub can trace the answer.
 
     Raises:
         ForgeError: `last_good` names a digest.
@@ -46,8 +48,15 @@ def require_first_run(last_good: str | None) -> None:
     if last_good is not None:
         raise ForgeError(
             f"prod reads absent while last-good names {last_good}; no run deletes prod, "
-            "so GHCR's 404 is a failed read"
+            f"so GHCR's 404 ({not_found}) is a failed read"
         )
+
+
+def _trace(response: Response) -> str:
+    """The `x-github-request-id` and `Date` of `response`, which GitHub traces an answer by."""
+    request_id = response.headers.get("x-github-request-id", "none")
+    date = response.headers.get("date", "none")
+    return f"x-github-request-id {request_id}, date {date}"
 
 
 def _head_digest(reference: str, response: Response) -> str:
@@ -89,6 +98,7 @@ class Registry:
         self._github_token = github_token
         self.repository = repository
         self._bearer: str | None = None
+        self._not_found: dict[str, str] = {}
 
     def _token(self) -> str:
         if self._bearer is not None:
@@ -132,11 +142,25 @@ class Registry:
         return response
 
     def _manifest_request(self, method: str, reference: str) -> Response:
-        return self._request(
+        response = self._request(
             method,
             manifest_url(reference, self.repository),
             {"Accept": MANIFEST_ACCEPT},
         )
+        if response.status == 404:
+            self._not_found[reference] = _trace(response)
+        return response
+
+    def not_found(self, reference: str) -> str:
+        """The `x-github-request-id` and `Date` of the latest 404 a read of `reference` got.
+
+        `digest`, `manifest`, `tagged` and `bundle` return None on a 404, and the 404's
+        headers stay here, so an error about the absent tag can name them.
+
+        Returns:
+            The trace, or `no 404 recorded` when no read of `reference` got a 404.
+        """
+        return self._not_found.get(reference, "no 404 recorded")
 
     def manifest(self, reference: str) -> dict | None:
         """The manifest `reference` names, parsed, or None when the registry has no such tag.
@@ -202,11 +226,7 @@ class Registry:
         """
         response = self._manifest_request("HEAD", reference)
         if response.status == 404:
-            request_id = response.headers.get("x-github-request-id", "none")
-            date = response.headers.get("date", "none")
-            raise ForgeError(
-                f"HEAD {reference}: HTTP 404 (x-github-request-id {request_id}, date {date})"
-            )
+            raise ForgeError(f"HEAD {reference}: HTTP 404 ({_trace(response)})")
         return _head_digest(reference, response)
 
     def blob(self, digest: str) -> bytes:

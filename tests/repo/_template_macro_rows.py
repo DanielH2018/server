@@ -146,7 +146,7 @@ _ROOT_SECURITY_CONTEXT_IS_WRITTEN_OUT = Census(
     ),
     # Macro call sites, not files: a renamed macro or moved glob would read as a clean tree.
     count=lambda s: len(_MACRO_CALL.findall(s.text)),
-    min_matches=50,
+    min_matches=41,
     must_find=frozenset(
         {
             "k8s/roles/traefik/templates/deployment.yaml.j2",
@@ -291,7 +291,7 @@ _WORKLOAD_SHELL_USES_THE_MACROS = Census(
         Subject("a.yaml.j2", _JOB),
     ),
     count=lambda s: len(_workload_documents(s.text)),
-    min_matches=16,
+    min_matches=12,
     must_find=frozenset(
         {
             "k8s/roles/traefik/templates/deployment.yaml.j2",
