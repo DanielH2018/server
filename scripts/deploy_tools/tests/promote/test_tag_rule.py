@@ -114,6 +114,17 @@ def test_a_failed_pull_of_prod_fails_the_publish(world, tmp_path, roles, capsys)
     assert "nothing may be published" in capsys.readouterr().err
 
 
+def test_a_404_on_prod_beside_last_good_fails_the_publish(
+    world, tmp_path, roles, capsys
+):
+    world.set_last_good(world.commits[0])
+    world.transport.forced[tag_rule.PROD_TAG] = 404
+    out = tmp_path / "out"
+    write_bundle(bundle(_cluster("flux", "bento-pdf")), out)
+    assert tag_rule.check_publish(out, world.clients().registry, roles) == FAILED
+    assert "prod reads absent while last-good names" in capsys.readouterr().err
+
+
 def test_no_prod_in_the_registry_is_the_first_run_and_is_clean(
     world, tmp_path, roles, capsys
 ):

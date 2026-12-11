@@ -1012,7 +1012,11 @@ notification-controller posts on T:
 - **Superseded.** Each poll reads `prod`'s digest before T's statuses, and once more before
   a `failed` verdict. When `prod` names another digest, a later run moved it past T, and
   `verify` prints `superseded` and exits 0. A failed read keeps the wait going and never reads
-  as superseded. So does a read that finds `prod` absent, because no run deletes `prod`. A run is superseded only while `promote.SUPERSEDE` is on
+  as superseded. So does a read that finds `prod` absent, because no run deletes `prod`.
+  GHCR has answered such a 404 for a `prod` that exists: on 2026-12-10 at 14:13:31 UTC, one
+  HEAD in promote run 48562817505 answered 404 while `prod` named T's digest before and after,
+  and no workflow run wrote a tag in between (#11871). The next poll is the retry, and the timeout
+  bounds it. A run is superseded only while `promote.SUPERSEDE` is on
   (`docs/archive/deploy/d7-superseding-promotions.md`).
 - **T, not the trigger.** `decide` may pick a commit newer than the one whose CI started the
   run, and Flux posts statuses only on the commit `prod` names. `verify` reads T's own bundle,
@@ -1089,6 +1093,8 @@ the variable with `prod`'s live digest and pages on a mismatch.
   350 minutes (*The cap*). A read of `DEPLOY_HOLD` or of a tag's digest, `superseding`
   included, that answers with a 5xx is tried again 10 seconds later, three reads in all,
   before it ends the run as `error` (#6269, #6499). Any other read failure ends it at once.
+  A `prod` that reads absent while `last-good` exists is such a failure, in the wait and in
+  `decide`'s read of `prod`'s commit. Only a registry with neither tag is the first run.
 - `tag` moves `prod` only while it still names the digest `decide` read. Two runs can decide on
   the same `prod` when the second run's `promote` job runs while the first run's `tag` waits
   on the group. The first `tag` moves `prod`, and the second finds it moved, logs a warning,
@@ -1793,7 +1799,8 @@ refuses the publish when:
 tag returns or its role directory goes. The first line refuses a tag that
 leaves the bundle while its role stays (*A Flux-owned service stays Flux-owned*). To retire a service, remove its entry and its role in
 one PR (*Retiring a flux-owned service*). A registry with no `prod` is the first run, and only
-the `flux` line applies. Arm 6 of the render-diff gates runs the same rule on a pull request
+the `flux` line applies. A `prod` that reads absent while `last-good` exists is a failed pull,
+which refuses the publish. Arm 6 of the render-diff gates runs the same rule on a pull request
 against the base render, so a PR usually fails before it merges.
 
 ### The publish gates

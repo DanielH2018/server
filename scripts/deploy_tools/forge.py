@@ -52,7 +52,10 @@ from deploy_tools.forge_transport import (
     urllib_transport,
 )
 from deploy_tools.forge_transport import DISCORD_MAX as DISCORD_MAX, Discord as Discord
-from deploy_tools.forge_registry import Registry as Registry
+from deploy_tools.forge_registry import (
+    Registry as Registry,
+    require_first_run as require_first_run,
+)
 from deploy_tools import forge_state
 from deploy_tools.forge_state import ARTIFACT, REGISTRY, REPOSITORY
 

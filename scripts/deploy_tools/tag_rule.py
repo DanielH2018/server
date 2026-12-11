@@ -16,7 +16,8 @@ render and refuses:
 Its reference is the bundle at `prod`, never a re-render of the parent commit: `prod` moves only
 on promotion, so a refusal persists until the tag returns or its role directory goes, and a
 later unrelated commit still fails. A failed pull fails the publish. A `prod` the registry does
-not hold is the first run, as for `decide`, and the reference is then empty.
+not hold is the first run, as for `decide`, and the reference is then empty, unless `last-good`
+exists: that `prod` read is a failed pull (`forge.require_first_run`).
 `render_diff_gates.py`'s arm 6 is the early warning on a pull request, with the base render as
 its reference. The plan is the deletion policy section of
 docs/archive/deploy/d6-delete-old-path.md.
@@ -32,7 +33,8 @@ from lib.exit_codes import FAILED, OK
 from lib.k8s_roles import role_dirs
 from lib.repo_paths import K8S_ROLES
 
-from deploy_tools.artifact_retention import PROD_TAG
+from deploy_tools import forge
+from deploy_tools.artifact_retention import LAST_GOOD_TAG, PROD_TAG
 from deploy_tools.object_loss import bundle_documents
 from deploy_tools.promote_lib.prune import READ_ERRORS
 from renderer.renderer_lib.bundle import (
@@ -48,9 +50,11 @@ _PERSISTENT_VOLUME = "PersistentVolume/"
 
 
 class BundleReader(Protocol):
-    """The one registry read the publish arm makes (`forge.Registry.bundle`)."""
+    """The registry reads the publish arm makes (`forge.Registry`)."""
 
     def bundle(self, reference: str) -> dict[str, bytes] | None: ...
+
+    def digest(self, reference: str) -> str | None: ...
 
 
 def bundle_tags(paths: Iterable[str]) -> frozenset[str]:
@@ -128,6 +132,8 @@ def check_publish(
     """
     try:
         files = registry.bundle(PROD_TAG)
+        if files is None:
+            forge.require_first_run(registry.digest(LAST_GOOD_TAG))
         reference = files or {}
         volumes = persistent_volume_tags(
             (ident, directory) for ident, directory, _ in bundle_documents(reference)

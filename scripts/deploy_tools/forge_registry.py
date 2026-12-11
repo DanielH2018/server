@@ -30,6 +30,26 @@ from deploy_tools.forge_state import (
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
+def require_first_run(last_good: str | None) -> None:
+    """Accept a `prod` that reads absent only on a first run, which has no `last-good` either.
+
+    No run deletes `prod` once a run has tagged it, and GHCR has answered 404 for a `prod`
+    that exists, so a `prod` that reads absent while `last-good` names a digest is a failed
+    read, never a first run.
+
+    Args:
+        last_good: `last-good`'s digest, or None when that tag is absent too.
+
+    Raises:
+        ForgeError: `last_good` names a digest.
+    """
+    if last_good is not None:
+        raise ForgeError(
+            f"prod reads absent while last-good names {last_good}; no run deletes prod, "
+            "so GHCR's 404 is a failed read"
+        )
+
+
 class Registry:
     """A read-only client for one repository on ghcr.io.
 
@@ -80,8 +100,9 @@ class Registry:
 
         GHCR's bearer is the presented credential, base64-encoded, or an anonymous stamp, so
         it lasts as long as the job's `GITHUB_TOKEN`. On a public package GHCR serves a read
-        whatever a decodable bearer holds, answers 403 to one it cannot decode, and answers
-        404 only for an absent manifest, so a 404 is never retried as an auth failure.
+        whatever a decodable bearer holds and answers 403 to one it cannot decode, so a 404 is
+        never retried as an auth failure. A 404 does not prove a tag absent: GHCR has answered
+        one for a tag that named the same digest just before and after.
         """
         response = self._transport(
             method, url, {**(headers or {}), "Authorization": f"Bearer {self._token()}"}
