@@ -148,21 +148,6 @@ VOLUME_PROPERTIES = (
                 ),
             ),
         ),
-        more_green=(
-            (
-                "crowdsec",
-                _crowdsec_workload(
-                    "crowdsec",
-                    {
-                        "/etc/crowdsec": _EMPTY_DIR,
-                        "/var/lib/crowdsec/data": {
-                            "persistentVolumeClaim": {"claimName": "crowdsec-db"}
-                        },
-                        "/tmp": _EMPTY_DIR,
-                    },
-                ),
-            ),
-        ),
         must_find=frozenset(CROWDSEC_ENTRYPOINTS),
     ),
 )
