@@ -16,7 +16,7 @@ from collections.abc import Collection, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from importlib.machinery import ModuleSpec
 from pathlib import Path
-from types import ModuleType
+from types import CodeType, ModuleType
 from typing import Any, override
 
 from lib.repo_paths import BUILDER_FILE, BUILDER_LIB, builder_files
@@ -135,7 +135,7 @@ def loaded(role_dir: Path, sources: Sources) -> Generator[dict[str, Any]]:
             del sys.modules[name]
 
 
-class _Parts(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+class _Parts(importlib.abc.MetaPathFinder, importlib.abc.InspectLoader):
     """Imports the `builder_lib/` parts of each builder `loaded` holds open."""
 
     @override
@@ -153,11 +153,16 @@ class _Parts(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         return None
 
     @override
-    def exec_module(self, module: ModuleType) -> None:
+    def get_code(self, fullname: str) -> CodeType:
         for parts in _LOADING.values():
-            if module.__name__ in parts:
-                path, tree = parts[module.__name__]
-                exec(compile(tree, str(path), "exec"), module.__dict__)
+            if fullname in parts:
+                path, tree = parts[fullname]
+                return compile(tree, str(path), "exec")
+        return compile("", fullname, "exec")
+
+    @override
+    def get_source(self, fullname: str) -> None:
+        return None
 
 
 # Each role package `loaded` holds open, mapped to its parts by module name.

@@ -15,7 +15,7 @@
 {%- endmacro %}
 global:
   scrape_interval: 15s
-# The role's own Alertmanager (builder_lib/metrics.py:alertmanager), by its in-namespace Service name.
+# The role's own Alertmanager (builder.py:alertmanager), by its in-namespace Service name.
 alerting:
   alertmanagers:
     - static_configs:
