@@ -20,7 +20,7 @@ Run: uv run pytest tests/k8s/edge/test_netpol_from.py
 
 import pytest
 
-from _k8s_render import host_context, pod_template, rendered_docs
+from _k8s_render import host_context, pod_template, rendered_docs, rendered_role_docs
 from _role_census import role_dirs
 from renderer.template_filters.homepage_tiles import netpol_callers
 from lib import yaml_fast
@@ -271,8 +271,8 @@ def test_every_bespoke_policy_peer_is_a_label_some_rendered_pod_carries(pod_labe
     """A same-namespace peer naming no pod admits nothing, and is a grant its workload outlived."""
     peers = {
         (doc["metadata"]["name"], peer["podSelector"]["matchLabels"]["app"])
-        for role, _template, doc in rendered_docs()
-        if role == "netpol-baseline" and doc.get("kind") == "NetworkPolicy"
+        for _role, _template, doc in rendered_role_docs("netpol-baseline")
+        if doc.get("kind") == "NetworkPolicy"
         for rule in doc["spec"].get("ingress") or []
         for peer in rule.get("from") or []
         if "namespaceSelector" not in peer

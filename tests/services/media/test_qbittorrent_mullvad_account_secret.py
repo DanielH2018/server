@@ -10,7 +10,7 @@ deploy green and leave the mullvad mod with no account file.
 from lib import yaml_fast
 from lib.json_types import as_object
 from _helpers import K8S_ROLES
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from lib.guard_jinja_env import register_ansible_filters
 from lib.render_guard import make_env
 
@@ -23,8 +23,8 @@ QUOTED = 'account: "{{ mullvad_account }}"'
 def _docs(kind: str) -> dict[str, dict]:
     return {
         doc["metadata"]["name"]: doc
-        for role, _tpl, doc in rendered_docs()
-        if role == ROLE and doc.get("kind") == kind
+        for _role, _tpl, doc in rendered_role_docs(ROLE)
+        if doc.get("kind") == kind
     }
 
 
