@@ -50,23 +50,22 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "prefs-check-secret.yaml": [prefs_check_secret(ctx)],
         "secret.yaml": [pod_secret(ctx, "qbittorrent-mullvad")],
         # An alias for the `wireguard:8080` host the *arr databases store; the same pod.
-        "service-wireguard.yaml": [webui_service(ctx, "wireguard", webui_port(ctx))],
+        "service-wireguard.yaml": [
+            webui_service(ctx, "wireguard", ctx["qbittorrent_k8s_webui_port"])
+        ],
         "service.yaml": [webui_service(ctx, "qbittorrent", entry["port"])],
     }
 
 
-def webui_port(ctx: Context) -> int:
-    return ctx["qbittorrent_k8s_webui_port"]
-
-
 def webui_service(ctx: Context, name: str, port: int) -> Manifest:
+    target = ctx["qbittorrent_k8s_webui_port"]
     return {
         "apiVersion": "v1",
         "kind": "Service",
         "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
         "spec": {
             "selector": {"app": "qbittorrent"},
-            "ports": [{"name": "webui", "port": port, "targetPort": webui_port(ctx)}],
+            "ports": [{"name": "webui", "port": port, "targetPort": target}],
         },
     }
 
@@ -89,7 +88,7 @@ def pod_secret(ctx: Context, name: str) -> Manifest:
 
 
 def deployment(ctx: Context) -> Manifest:
-    port = webui_port(ctx)
+    port = ctx["qbittorrent_k8s_webui_port"]
     torrenting = ctx["qbittorrent_k8s_torrenting_port"]
     sidecar = wireguard.sidecar(
         ctx,
@@ -316,9 +315,7 @@ def prefs_check_cronjob(ctx: Context) -> Manifest:
 
 
 def webui_url(ctx: Context) -> str:
-    return (
-        f"http://qbittorrent.{ctx['k8s_namespace']}.svc.cluster.local:{webui_port(ctx)}"
-    )
+    return f"http://qbittorrent.{ctx['k8s_namespace']}.svc.cluster.local:{ctx['qbittorrent_k8s_webui_port']}"
 
 
 def verify(ctx: Context) -> dict[str, list[Manifest]]:
@@ -369,9 +366,9 @@ def verify_job(ctx: Context) -> list[Manifest]:
         "qbittorrent-verify",
         # A flaky check fails rather than passing on a retry, and a retry would log in
         # again.
-        {"backoffLimit": 0, "activeDeadlineSeconds": 300},
-        "qbittorrent-reach-probe",
-        {
+        head={"backoffLimit": 0, "activeDeadlineSeconds": 300},
+        app="qbittorrent-reach-probe",
+        scheduling={
             # The ReadWriteOnce config claim attaches to one node, so the Job runs where
             # qbittorrent runs.
             "affinity": {
@@ -385,9 +382,9 @@ def verify_job(ctx: Context) -> list[Manifest]:
                 }
             },
         },
-        (ctx["puid"], ctx["pgid"]),
-        "verify",
-        [
+        run_as=(ctx["puid"], ctx["pgid"]),
+        container="verify",
+        env=[
             {"name": "QBT_JOB", "value": "verify"},
             {"name": "QBT_URL", "value": webui_url(ctx)},
             workload.secret_env("QBT_CREDENTIALS", PREFS_CHECK, "credentials"),
@@ -396,7 +393,7 @@ def verify_job(ctx: Context) -> list[Manifest]:
             {"name": "QBITTORRENT_ROLL_DIGEST8", "value": roll_digest8(ctx)},
         ],
         # The wireguard sidecar's own mount of its mod cache: the same claim and subPath.
-        [
+        mounts=[
             {
                 "name": "config",
                 "mountPath": "/modcache",
@@ -404,7 +401,7 @@ def verify_job(ctx: Context) -> list[Manifest]:
                 "readOnly": True,
             }
         ],
-        [
+        volumes=[
             {
                 "name": "config",
                 "persistentVolumeClaim": {
@@ -413,7 +410,7 @@ def verify_job(ctx: Context) -> list[Manifest]:
                 },
             }
         ],
-        {"homelab/job-kind": "verify"},
+        annotations={"homelab/job-kind": "verify"},
     )
 
 
@@ -435,20 +432,20 @@ def prefs_job(ctx: Context) -> list[Manifest]:
         ctx,
         "qbittorrent-prefs",
         # No retry: each rejected login counts toward web_ui_max_auth_fail_count (5).
-        {"backoffLimit": 0, "activeDeadlineSeconds": 180},
-        PREFS_CHECK,
-        {},
-        (65534, 65534),
-        "apply-prefs",
-        [
+        head={"backoffLimit": 0, "activeDeadlineSeconds": 180},
+        app=PREFS_CHECK,
+        scheduling={},
+        run_as=(65534, 65534),
+        container="apply-prefs",
+        env=[
             {"name": "QBT_JOB", "value": "apply-prefs"},
             {"name": "QBT_URL", "value": webui_url(ctx)},
             workload.secret_env("QBT_CREDENTIALS", PREFS_CHECK, "credentials"),
             {"name": "QBITTORRENT_ROLL_DIGEST8", "value": roll_digest8(ctx)},
         ],
-        [],
-        [],
-        {
+        mounts=[],
+        volumes=[],
+        annotations={
             "homelab/job-kind": "mutation",
             "homelab/rerun-safe": "k8s/roles/qbittorrent/tests/test_qbittorrent_job.py"
             "::test_a_second_apply_writes_nothing",
@@ -459,6 +456,7 @@ def prefs_job(ctx: Context) -> list[Manifest]:
 def script_job(
     ctx: Context,
     name: str,
+    *,
     head: Manifest,
     app: str,
     scheduling: Manifest,
