@@ -132,13 +132,6 @@ TEMPLATE_SOURCE_READERS = {
         "each renders with its own `container_item`, so two identical sources render "
         "differently and the duplication is visible only in the bytes"
     ),
-    "deploy/_autodeploy_claims.py": (
-        "an UNRESOLVED claim token — `claimName: {{ inst.claim }}`, a loop variable no "
-        "single-variable resolver reaches — which the caller treats as a violation. A render "
-        "resolves the token or drops it, so neither outcome is distinguishable from a role "
-        "with no claim at all. Reads the same synthetic role trees under `tmp_path` as "
-        "`_autodeploy.py`, whose derivation it feeds"
-    ),
     "k8s/workloads/test_configmap_keys_not_absorbed.py": (
         "the SOURCE key names written at the `data:` indent, which are one side of the "
         "comparison: absorption shows up as a key present in the source and absent from the "
