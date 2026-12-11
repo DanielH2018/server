@@ -255,6 +255,25 @@ def test_touch_cli_loads_the_issue_by_number(capsys, issue, make_tools):
     assert "#12 touched" in capsys.readouterr().out
 
 
+def test_touch_with_detail_rewrites_the_body_then_counts_the_sighting(issue):
+    seen = typed(issue(1, fp="0123456789ab"))
+    edit, note = plan_touch(seen, "backprop", "5 landings since 2026-12-04")
+    assert edit[:3] == ["issue", "edit", "1"]
+    assert edit[-1].startswith("5 landings since 2026-12-04\n\n---\nFingerprint: ")
+    assert "details" not in edit[-1]
+    assert note[-1].startswith("Re-observed by backprop (sighting 2).")
+
+
+def test_touch_cli_body_file_refreshes_the_detail(tmp_path, issue, make_tools):
+    detail = tmp_path / "detail.md"
+    detail.write_text("3 episodes this week")
+    tools, calls = make_tools(Fakes(view=issue(12, fp="0123456789ab")))
+    assert findings.main(["touch", "12", "--body-file", str(detail)], tools) == 0
+    assert calls.gh[0][:3] == ["issue", "edit", "12"]
+    assert calls.gh[0][-1].startswith("3 episodes this week\n\n---\n")
+    assert calls.gh[1][:3] == ["issue", "comment", "12"]
+
+
 def test_touch_refuses_a_closed_issue(capsys, issue, make_tools):
     closed = issue(12, state="CLOSED", labels=("refuted",))
     tools, calls = make_tools(Fakes(view=closed))

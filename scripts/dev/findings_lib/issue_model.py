@@ -420,6 +420,20 @@ def verify_by_section(instructions: str) -> str:
     return f"\n\n## Verify-by\n{instructions.strip()}\n"
 
 
+# Where the body `open` wrote stops being the caller's detail: the verify-by heading, else the trailer.
+_DETAIL_END_RE = re.compile(
+    r"^(?:## Verify-by[ \t]*$|---[ \t]*\nFingerprint: `[0-9a-f]+`)", re.M
+)
+
+
+def with_detail(body: str, detail: str) -> str:
+    """``body`` with its detail replaced by ``detail``, keeping the verify-by section and trailer."""
+    text = body.replace("\r\n", "\n")
+    end = _DETAIL_END_RE.search(text)
+    kept = text[end.start() :] if end else ""
+    return f"{detail.strip()}\n\n{kept}" if kept else detail.strip()
+
+
 def parse_verify_by(body: str) -> str | None:
     """The verification instructions stored in an issue body, or None.
 

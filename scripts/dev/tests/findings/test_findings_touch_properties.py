@@ -1,0 +1,61 @@
+"""A touch's detail replaces the body's detail and leaves what the register reads back intact.
+
+The seed and the example count come from `tests/hypothesis_profiles.py`.
+"""
+
+from dataclasses import replace
+
+from hypothesis import given
+from hypothesis import strategies as st
+
+from dev.findings_lib.issue_model import (
+    find_by_fingerprint,
+    parse_verify_by,
+    trailer,
+    verify_by_section,
+    with_detail,
+)
+from dev.findings_lib.plans import plan_touch
+from _findings_fakes import make_issue, typed
+
+FP = "0123456789ab"
+
+_lines = st.lists(
+    st.text(st.characters(codec="utf-8", exclude_categories=("Cs", "Cc")), max_size=40),
+    min_size=1,
+    max_size=5,
+).map("\n".join)
+details = _lines.filter(lambda t: t.strip() and "Verify-by" not in t and "---" not in t)
+
+
+def _filed(detail: str, verify_by: str | None) -> str:
+    body = detail
+    if verify_by:
+        body += verify_by_section(verify_by)
+    return body + trailer(FP, "backprop")
+
+
+@given(details, details, st.one_of(st.none(), st.just("Run backprop.py alerts.")))
+def test_a_refreshed_body_holds_the_new_detail_and_keeps_what_the_register_reads(
+    old, new, verify_by
+):
+    body = with_detail(_filed(old, verify_by), new)
+    assert body.startswith(new.strip())
+    assert parse_verify_by(body) == parse_verify_by(_filed(old, verify_by))
+    filed = replace(typed(make_issue(1, fp=FP)), body=body)
+    assert find_by_fingerprint([filed], FP) is filed
+
+
+@given(details, details, details)
+def test_the_latest_refresh_alone_decides_the_body(first, second, third):
+    filed = _filed(first, "Run backprop.py alerts.")
+    assert with_detail(with_detail(filed, second), third) == with_detail(filed, third)
+
+
+@given(details, st.integers(min_value=0, max_value=6))
+def test_a_touch_with_detail_still_counts_one_sighting(detail, seen):
+    raw = make_issue(
+        1, fp=FP, comments=tuple(f"Re-observed by s{i}" for i in range(seen))
+    )
+    note = plan_touch(typed(raw), "backprop", detail)[-1][-1]
+    assert note.startswith(f"Re-observed by backprop (sighting {seen + 2}).")

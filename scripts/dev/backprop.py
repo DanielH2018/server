@@ -2,8 +2,8 @@
 
 Each signal reads one kind of production signal, finds each subject that recurred past its
 budget, and cites the file that owns it. `backprop_lib/register.py` then looks each gap up in
-the register and decides one action: open a finding, touch the open one, file a regression of
-a fix that did not hold, or skip one the operator already ruled on.
+the register and decides one action: open a finding, touch the open one and refresh its body's
+detail, file a regression of a fix that did not hold, or skip one the operator already ruled on.
 
 - `alerts`: alerts that fire and clear past their weekly episode budget
   (`backprop_lib/alert_signal.py`).
