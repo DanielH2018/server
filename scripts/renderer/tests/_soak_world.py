@@ -81,7 +81,7 @@ def source(
 def new_artifact(revision: str, first: float, last: float | None = None) -> dict:
     """source-controller's `NewArtifact` Event for `homelab`, folded over `first` to `last`."""
     return {
-        "metadata": {"annotations": {flux_soak.EVENT_REVISION_KEY: revision}},
+        "metadata": {"annotations": {"source.toolkit.fluxcd.io/revision": revision}},
         "reason": "NewArtifact",
         "involvedObject": {"kind": "OCIRepository", "name": "homelab"},
         "firstTimestamp": iso(first),
@@ -138,7 +138,7 @@ class World:
         self.homelab_revision = R
         # When source-controller last stored the artifact, which a restart moves past T0.
         self.homelab_updated = T0
-        # What the API server answers for `flux_soak.NEW_ARTIFACTS`; none survives by default.
+        # `homelab`'s `NewArtifact` Events the API server lists; none survives by default.
         self.events = []
         self.kustomizations = [
             kustomization("authelia"),
@@ -187,7 +187,7 @@ class World:
             return {"items": self._sources()}
         if path == flux_soak.KUSTOMIZATIONS:
             return {"items": copy.deepcopy(self.kustomizations)}
-        if path == flux_soak.NEW_ARTIFACTS:
+        if path.startswith("/api/v1/namespaces/flux-system/events?"):
             return {"items": copy.deepcopy(self.events)}
         if path.endswith("/pods"):
             return {"items": copy.deepcopy(self.pods.get(path.split("/")[4], []))}
