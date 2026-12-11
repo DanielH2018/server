@@ -86,7 +86,8 @@ class Start:
 
     Attributes:
         argv: Its arguments, or None when strace cut them short.
-        cwd: The directory it was started in.
+        cwd: The directory it was started in: the first `AT_FDCWD` directory strace prints
+            for the process after the start, else the one this parser tracked.
     """
 
     argv: tuple[str, ...] | None
@@ -150,6 +151,8 @@ def parse(lines: Iterable[str], start_dir: str, index: str = "") -> Touched:
     touched = Touched()
     cwd: dict[int, str] = {}
     started: dict[int, Start] = {}
+    # Started processes whose cwd no strace annotation has confirmed yet.
+    unconfirmed: set[int] = set()
     forking_cwd = start_dir
 
     def directory_of(pid: int) -> str:
@@ -193,6 +196,9 @@ def parse(lines: Iterable[str], start_dir: str, index: str = "") -> Touched:
                 base = os.path.normpath(_unescape(fd.group(1)))
                 if args.startswith("AT_FDCWD"):
                     cwd[pid] = base
+                    if pid in unconfirmed:
+                        started[pid] = Start(started[pid].argv, base)
+                        unconfirmed.discard(pid)
             elif not args.startswith("AT_FDCWD"):
                 base = ""
             args = args[fd.end() :]
@@ -216,8 +222,10 @@ def parse(lines: Iterable[str], start_dir: str, index: str = "") -> Touched:
                 touched.reads.add(os.path.normpath(_unescape(returned_path)))
             if name == "chdir":
                 cwd[pid] = path
+                unconfirmed.discard(pid)
             elif name == "execve":
                 started[pid] = Start(_argv(args[string.end() :]), base)
+                unconfirmed.add(pid)
             elif name == "execveat":
                 started[pid] = Start(None, base)
             if path == index:

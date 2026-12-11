@@ -109,3 +109,22 @@ def test_arguments_strace_cut_short_are_not_kept():
     )
 
     assert touched.index_reads == {trace.Start(None, REPO)}
+
+
+def test_a_started_process_takes_the_directory_strace_prints_for_it():
+    """A child that never called `chdir` inherits a directory the parser only guessed."""
+    touched = trace.parse(
+        [
+            "100 clone(child_stack=NULL, flags=SIGCHLD) = 101",
+            '101 execve("/usr/bin/git", ["git", "ls-files", "--", "*.py"], 0x7ffc) = 0',
+            '101 openat(AT_FDCWD</repo/docs>, "/etc/ld.so.cache", O_RDONLY) = 3</etc/ld.so.cache>',
+            '101 chdir("/repo") = 0',
+            '101 openat(AT_FDCWD</repo>, ".git/index", O_RDONLY) = 3</repo/.git/index>',
+        ],
+        REPO,
+        "/repo/.git/index",
+    )
+
+    assert touched.index_reads == {
+        trace.Start(("git", "ls-files", "--", "*.py"), "/repo/docs")
+    }
