@@ -7,7 +7,7 @@ Run: uv run pytest scripts/dev/tests/ci/test_affected_table.py
 """
 
 import pytest
-from dev.affected_lib import table
+from dev.affected_lib import pathspec, table
 
 from _helpers import REPO
 
@@ -16,7 +16,8 @@ LISTER = "tests/repo/test_lister.py"
 ASKER = "tests/repo/test_asker.py"
 INDEXER = "tests/repo/test_indexer.py"
 NARROW = "tests/repo/test_narrow.py"
-MODULES = [READER, LISTER, ASKER, INDEXER, NARROW]
+GLOBBER = "tests/repo/test_globber.py"
+MODULES = [READER, LISTER, ASKER, INDEXER, NARROW, GLOBBER]
 TREE = [
     *MODULES,
     "docs/a.md",
@@ -26,8 +27,10 @@ TREE = [
 ]
 
 
-def _row(files=(), dirs=(), missing=(), tree=False) -> table.Row:
-    return table.Row(frozenset(files), frozenset(dirs), frozenset(missing), tree)
+def _row(files=(), dirs=(), missing=(), tree=()) -> table.Row:
+    return table.Row(
+        frozenset(files), frozenset(dirs), frozenset(missing), frozenset(tree)
+    )
 
 
 def _blobs(paths=TREE) -> dict[str, str]:
@@ -46,8 +49,11 @@ def _table(blobs=None) -> table.Table:
         _row(files=[ASKER], missing=["k8s/roles/x/templates", "docs/conftest.py"]),
         blobs[ASKER],
     )
-    rows.put(INDEXER, _row(files=[INDEXER], tree=True), blobs[INDEXER])
+    rows.put(
+        INDEXER, _row(files=[INDEXER], tree=[pathspec.WHOLE_INDEX]), blobs[INDEXER]
+    )
     rows.put(NARROW, _row(files=[NARROW, "lib/n.py"]), blobs[NARROW])
+    rows.put(GLOBBER, _row(files=[GLOBBER], tree=["k8s/*.yml"]), blobs[GLOBBER])
     return rows
 
 
@@ -94,6 +100,12 @@ def _selected(changes, tree=TREE, modules=MODULES) -> list[str]:
             [ASKER, INDEXER],
             id="added-file-selects-a-module-that-asked-for-its-directory",
         ),
+        pytest.param(
+            [("A", "k8s/roles/y/defaults/main.yml")],
+            [*TREE, "k8s/roles/y/defaults/main.yml"],
+            [GLOBBER, INDEXER],
+            id="added-file-selects-an-index-reader-whose-pathspec-matches-it",
+        ),
     ],
 )
 def test_a_change_selects_the_modules_whose_rows_it_touches(changes, tree, expected):
@@ -109,14 +121,22 @@ def test_a_module_with_no_row_is_always_selected():
     ]
 
 
-def test_a_module_edited_since_its_row_was_recorded_is_selected():
+def test_a_module_edited_since_its_row_was_recorded_is_selected_by_that_row():
     blobs = _blobs()
     rows = _table(blobs)
-    edited = blobs | {LISTER: "f" * 40}
+    edited = blobs | {LISTER: "f" * 40, NARROW: "e" * 40}
 
     selection = table.select(rows, [("M", "lib/n.py")], MODULES, edited)
 
-    assert selection.modules == [LISTER, NARROW]
+    assert selection.modules == [NARROW]
+
+
+def test_a_module_the_diff_edits_is_selected_even_when_its_row_lacks_its_file():
+    blobs = _blobs()
+    rows = _table(blobs)
+    rows.put(NARROW, _row(files=["lib/n.py"]), blobs[NARROW])
+
+    assert table.select(rows, [("M", NARROW)], MODULES, blobs).modules == [NARROW]
 
 
 @pytest.mark.parametrize(

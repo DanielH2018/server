@@ -23,7 +23,7 @@ from pathlib import Path
 # Reach `scripts/dev` and `scripts/lib`: a directly-invoked script gets only its own directory on sys.path.
 
 
-from dev.affected_lib import trace, traced_pytest
+from dev.affected_lib import pathspec, trace, traced_pytest
 from dev.affected_lib.table import Row, Table, parent_dirs, tracked_blobs
 from lib.git import git
 
@@ -49,7 +49,6 @@ def reduce(
     harness_listed: set[str],
     repo: Path,
     tracked: frozenset[str],
-    git_index: str,
 ) -> Row:
     """Keep what `touched` says about the tracked tree under `repo`.
 
@@ -66,7 +65,6 @@ def reduce(
             are dropped from the traced command's own listings.
         repo: The checkout the module ran in.
         tracked: Every tracked path in it.
-        git_index: The absolute path of the checkout's git index.
     """
     root = str(repo)
     tracked_dirs = parent_dirs(tracked)
@@ -107,7 +105,7 @@ def reduce(
         files=frozenset(tracked.intersection(reads)),
         dirs=frozenset(tracked_dirs.intersection(relative(path) for path in listed)),
         missing=frozenset(missing),
-        tree=git_index in touched.reads,
+        tree=pathspec.listed_by(touched.index_reads, root),
     )
 
 
@@ -145,11 +143,11 @@ def record_module(
         if _SKIPPED.search(summary):
             return "skipped a test on this host"
         with log.open(errors="surrogateescape") as lines:
-            touched = trace.parse(lines, str(repo))
+            touched = trace.parse(lines, str(repo), git_index)
         harness = traced_pytest.harness_only(
             listings.read_text() if listings.exists() else ""
         )
-    return reduce(touched, harness, repo, tracked, git_index)
+    return reduce(touched, harness, repo, tracked)
 
 
 def refresh(

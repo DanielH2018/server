@@ -86,15 +86,19 @@ dispatch runs every module. A push whose tree a pull-request run tested runs not
 
 - **The table.** `scripts/dev/affected_tests.json` holds, for each test module, the tracked
   files its own run resolved, the directories it listed, the paths it asked for and did not
-  find, and whether it read git's index. `scripts/dev/affected_tests.py record` measures a
-  row by running the module alone under `strace`. The docs-refresh cron records one twelfth
-  of the rows on each run, after every module that has no current row.
+  find, and the pathspecs through which it read git's index.
+  `scripts/dev/affected_tests.py record` measures a row by running the module alone under
+  `strace`. The docs-refresh cron records one twelfth of the rows on each run, after every
+  module that has no current row.
 - **The selection.** `scripts/dev/pytest_shard.py --changed-since HEAD^1` diffs the merge
   commit against its base and asks `scripts/dev/affected_lib/table.py:select` which modules
-  the diff reaches. A module with no row always runs, and so does a module edited since its
-  row was recorded. The whole census runs when the diff touches a path that decides what a
-  run is, such as `pyproject.toml`, `uv.lock`, a `conftest.py` or `ci.yml`, and when a
-  changed file is in no row.
+  the diff reaches. A module with no row always runs. A module edited on master since its row
+  was recorded keeps that row until the cron records it again, and the nightly sweep is the
+  net for a dependency the edit added. An added or deleted file selects a module that read
+  git's index only when the path matches one of the module's pathspecs. A read the recorder
+  could not narrow to pathspecs matches every path. The whole census runs when the diff
+  touches a path that decides what a run is, such as `pyproject.toml`, `uv.lock`, a
+  `conftest.py` or `ci.yml`, and when a changed file is in no row.
 - **The legs.** The selection is packed into as few legs as keep each no heavier than a full
   sweep's leg, out of `pytest_shard.CI_LEGS`. GitHub fixes the leg count before any step
   runs, so the `pytest_plan` job plans the legs first: `pytest_shard.py --plan` runs the

@@ -75,3 +75,37 @@ def test_an_escaped_name_is_read_as_the_path_it_stands_for():
     )
 
     assert touched.reads == {'/repo/docs/café "x".md'}
+
+
+def test_a_process_that_read_the_index_is_kept_with_the_program_it_started():
+    touched = trace.parse(
+        [
+            '100 chdir("/repo") = 0',
+            "100 clone(child_stack=NULL, flags=SIGCHLD) = 101",
+            '101 execve("/usr/bin/git", ["git", "ls-files", "-z", "--", "*.py", '
+            r'"a \"b\""], 0x7ffc /* 61 vars */) = 0',
+            '101 openat(AT_FDCWD</repo>, "/repo/.git/index", O_RDONLY) = 3</repo/.git/index>',
+            '100 openat(AT_FDCWD</repo>, ".git/index", O_RDONLY) = 3</repo/.git/index>',
+        ],
+        "/",
+        "/repo/.git/index",
+    )
+
+    assert touched.index_reads == {
+        trace.Start(("git", "ls-files", "-z", "--", "*.py", 'a "b"'), "/repo"),
+        None,
+    }
+
+
+def test_arguments_strace_cut_short_are_not_kept():
+    touched = trace.parse(
+        [
+            '100 execve("/usr/bin/git", ["git", "ls-files", "--", "*.p"..., ...], '
+            "0x7ffc /* 61 vars */) = 0",
+            '100 openat(AT_FDCWD</repo>, ".git/index", O_RDONLY) = 3</repo/.git/index>',
+        ],
+        REPO,
+        "/repo/.git/index",
+    )
+
+    assert touched.index_reads == {trace.Start(None, REPO)}
