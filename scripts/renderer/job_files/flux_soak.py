@@ -5,7 +5,7 @@ The Job runs in `flux-system`, once per promoted revision R, and its exit is the
 notification-controller posts as `flux/soak`. In order, it:
 
 1. checks that the OCIRepository `homelab` holds R, by the origin key C6 names, and takes T0
-   from its artifact's `lastUpdateTime`;
+   from its artifact's `lastUpdateTime`, or from its own pod's creation when that is earlier;
 2. computes C2's changed set between `last-good`'s `digests.json` and R's, through the one
    `changed_set` function, and exits 0 at once when the set names no service. source-controller
    verifies both artifacts' cosign signatures against the `promote` workflow's identity, so this
@@ -115,7 +115,7 @@ class Inputs:
         stabilise_seconds: `k8s_rollout_stabilise_seconds`, the floor of W.
         scrape_seconds: kube-state-metrics' scrape interval.
         wait_seconds: how long the Kustomization wait runs before it fails.
-        own_pod: this Job's pod name, which is never read.
+        own_pod: this Job's pod name, whose creation bounds T0 and which is never judged.
     """
 
     revision: str
@@ -249,6 +249,15 @@ def read_sources(reads: Reads, revision: str) -> tuple[dict, float]:
     if SOURCE not in sources:
         raise SoakError(f"OCIRepository {SOURCE} does not exist")
     return sources, anchor(sources[SOURCE], revision)
+
+
+def bound_t0(reads: Reads, inputs: Inputs, t0: float) -> float:
+    """T0, or this Job's pod's creation if earlier: a restart re-stamps the artifact, not the pod."""
+    path = f"/api/v1/namespaces/{FLUX_NAMESPACE}/pods"
+    deadline = reads.clock() + inputs.wait_seconds
+    pods = retry_transient(reads, deadline, lambda: reads.api(path))["items"]
+    own = [p["metadata"] for p in pods if p["metadata"]["name"] == inputs.own_pod]
+    return min([t0, *(parse_time(meta["creationTimestamp"]) for meta in own)])
 
 
 def await_ready(reads: Reads, inputs: Inputs, digests: tuple, deadline: float) -> Scope:
@@ -487,6 +496,7 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     if not scope.services:
         print("soak: R changes no service; nothing to judge")
         return verdict
+    t0 = bound_t0(reads, inputs, t0)
     namespaces = _namespaces(inputs, scope)
     first = workload_pods(reads, inputs, namespaces, t0)
     before = {

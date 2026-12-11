@@ -190,6 +190,15 @@ def test_a_source_controller_restart_during_the_wait_is_waited_out(world, tmp_pa
     assert run(world, tmp_path) == (0, "")
 
 
+def test_a_restart_before_the_first_read_still_judges_the_pods_r_created(
+    world, tmp_path
+):
+    world.homelab_updated = T0 + 200
+    world.pods["flux-system"] = [pod("flux-system", "soak-abc-x1", created=T0)]
+    restart(world.pods["authelia"][0], T0 + 100)
+    assert run(world, tmp_path) == (1, "failed-services: authelia\n")
+
+
 def test_an_artifact_still_missing_at_the_deadline_fails_naming_it(world, tmp_path):
     world.homelab_revision = None
     code, message = run(world, tmp_path, wait_seconds=60)
