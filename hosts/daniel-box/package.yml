@@ -114,6 +114,8 @@ components:
   - vale
   # `/usr/bin/flux` for the round trip a fan-out batch runs before its PR has CI.
   - flux
+  # `/usr/bin/dyff` for the tree-diff tests docs-refresh records affected-tests rows for.
+  - dyff
   - worktree-holders
   # The GitHub spend ledger that scripts/lib/gh.py and ghread record into (docs/deploy/ci/github-quota.md).
   - gh-quota
