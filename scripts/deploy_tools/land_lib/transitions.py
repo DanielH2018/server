@@ -42,8 +42,10 @@ Each state change writes two records:
 `progress` rewrites the state record alone, and only when the triple changes.
 
 Neither write ever fails a landing. The first state record that fails to write stops the
-record for the rest of the landing, so a turn host that does not answer costs one ssh timeout,
-not one per state. The transition lines go on.
+record until the verdict, so a turn host that does not answer costs one ssh timeout for the
+states and progress, not one per write. The verdict's record is tried once all the same: a
+turn host that answers again by then holds the landing's end, not a state it left. The
+transition lines go on.
 """
 
 import contextlib
@@ -148,6 +150,7 @@ class Transitions:
         self._line = (
             None if tools is None else tools.line or line.at_turn_host(self._host)
         )
+        self._record_down = False
         self.state: State | None = None
         self._since = 0.0
         self._history: list[tuple[State, float]] = []
@@ -230,6 +233,9 @@ class Transitions:
     def _write(self) -> None:
         if self._line is None or self.state is None:
             return
+        ending = self.state is State.VERDICT
+        if self._record_down and not ending:
+            return
         record = {
             "pr": self._pr,
             "host": self._host,
@@ -247,8 +253,11 @@ class Transitions:
         try:
             self._line("record", self._pr, json.dumps(record))
         except Exception as exc:
+            rest = "its verdict goes" if ending else "its states until its verdict go"
             say(
-                f"could not write PR #{self._pr}'s state record ({exc}); its states go "
+                f"could not write PR #{self._pr}'s state record ({exc}); {rest} "
                 "to syslog only"
             )
-            self._line = None
+            self._record_down = True
+            if ending:
+                self._line = None
