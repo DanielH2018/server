@@ -43,32 +43,37 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     sonarr renames the Job and Flux runs it again.
     """
     digest = digest8([deployment(ctx)])
-    seed = servarr.notification_seed(
-        ctx,
-        role_file(ctx, "defaults/main.yml", role="arr-notification"),
-        role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
-        digest,
-    )
     return {
         "job.yaml": verify_job(ctx, digest),
-        "notification.yaml": [
-            servarr.notification_secret(ctx),
-            *digest_job(
-                ctx,
-                seed.name,
-                seed.script,
-                seed.script_text,
-                seed.head,
-                seed.env,
-                sa=seed.sa,
-                container=seed.container,
-                annotations=seed.annotations,
-            ),
-        ],
+        "notification.yaml": notification(ctx, digest),
         # No Role: the Jobs read sonarr's API over the pod network and exec into no pod.
         "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
         "release-profile.yaml": release_profile_job(ctx, digest),
     }
+
+
+def notification(ctx: Context, deployment_digest8: str) -> list[Manifest]:
+    """arr-notification's webhook Secret and seed Job, which `arr-notification-seed.yml.j2` also writes."""
+    seed = servarr.notification_seed(
+        ctx,
+        role_file(ctx, "defaults/main.yml", role="arr-notification"),
+        role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
+        deployment_digest8,
+    )
+    return [
+        servarr.notification_secret(ctx),
+        *digest_job(
+            ctx,
+            seed.name,
+            seed.script,
+            seed.script_text,
+            seed.head,
+            seed.env,
+            sa=seed.sa,
+            container=seed.container,
+            annotations=seed.annotations,
+        ),
+    ]
 
 
 def deployment(ctx: Context) -> Manifest:

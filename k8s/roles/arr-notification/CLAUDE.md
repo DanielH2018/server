@@ -51,8 +51,8 @@ The seed runs as a post-apply mutation Job in `sonarr-verify`, `radarr-verify`,
 `lidarr-verify` and `prowlarr-verify`. The Job's body is one macro, `k8s/templates/arr-notification-seed.yml.j2`.
 radarr's, lidarr's and prowlarr's `templates/verify/notification.yaml.j2` call it, byte-identical in all three
 (`k8s/roles/arr-notification/tests/test_seed_job.py::test_the_apps_call_the_one_shared_seed_job`).
-sonarr renders through a builder, which hands the arguments
-`scripts/renderer/builders/servarr.py:notification_seed` returns to
+sonarr renders through a builder. Its `k8s/roles/sonarr/builder.py:notification` hands the
+arguments `scripts/renderer/builders/servarr.py:notification_seed` returns to
 `scripts/renderer/renderer_lib/digest_job.py:digest_job`, the same body in Python
 (`scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py::test_the_notification_seed_matches_its_template`).
 A fix to the Job's body changes both until the last app moves to a builder.

@@ -21,7 +21,7 @@ from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import VERIFY
 from renderer.builders import edge, servarr
 from renderer.builders import role as builder_role
-from renderer.builders.payload import role_file
+from renderer.builders import source as builder_source
 from renderer.renderer_lib.cluster import (
     FLUX_JOB_CONNECT,
     flux_job_image,
@@ -182,26 +182,9 @@ def test_the_notification_seed_matches_its_template():
         "flux_job_image": flux_job_image(),
         "flux_job_connect": FLUX_JOB_CONNECT.read_text(),
     }
-    seed = servarr.notification_seed(
-        ctx,
-        role_file(ctx, "defaults/main.yml", role="arr-notification"),
-        role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
-        digest,
-    )
-    built = [
-        servarr.notification_secret(ctx),
-        *digest_job(
-            ctx,
-            seed.name,
-            seed.script,
-            seed.script_text,
-            seed.head,
-            seed.env,
-            sa=seed.sa,
-            container=seed.container,
-            annotations=seed.annotations,
-        ),
-    ]
+    sonarr = K8S_ROLES / "sonarr"
+    with builder_source.loaded(sonarr, builder_source.parse(sonarr)) as builder:
+        built = builder["notification"](ctx, digest)
     assert _same(built, rendered)
 
 
