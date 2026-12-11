@@ -7,8 +7,11 @@ read after `homelab` moved past R. ADR-0020 records the supersession rule.
 Run: uv run pytest scripts/deploy_tools/tests/promote/test_verify_promotion_superseded.py
 """
 
+import argparse
+
 from deploy_tools import forge
 from _land_wait_fakes import D, M, at
+from _promote_fakes import FakeTransport
 from deploy_tools.promote_lib import verify_promotion as vp
 from test_promote_land_wait import _soak_sim
 from test_verify_promotion import CHANGED, PRIOR, PROD, T, Clock, ok
@@ -84,10 +87,49 @@ def test_an_unreadable_prod_never_reads_as_superseded():
     assert verdict == vp.Verdict(vp.VerifyVerdict.GOOD)
 
 
-def test_an_absent_prod_never_reads_as_superseded():
+def test_a_404_on_prod_keeps_waiting_and_names_ghcrs_request_id(tmp_path, capsys):
     """No run deletes `prod`, so a 404 on it is the registry's error, not a later run's move."""
-    verdict = vp.verify(reads(GOOD, [None]), T, PRIOR, EXPECTED, digest=DIGEST)
-    assert verdict == vp.Verdict(vp.VerifyVerdict.GOOD)
+    request_id = "C0DE:1A2B:3C4D:5E6F:675870EB"
+    fake = FakeTransport(
+        tags={"prod": DIGEST},
+        statuses={T: GOOD},
+        status_times={T: "2026-10-15T01:02:00Z"},
+    )
+    not_found = [
+        forge.Response(
+            404,
+            {
+                "x-github-request-id": request_id,
+                "date": "Thu, 10 Dec 2026 14:13:31 GMT",
+            },
+        )
+    ]
+
+    def transport(method, url, headers):
+        if method == "HEAD" and url.endswith("/manifests/prod") and not_found:
+            return not_found.pop()
+        return fake(method, url, headers)
+
+    vp.write_handoff(tmp_path, PROD, CHANGED)
+    args = argparse.Namespace(
+        target=T,
+        prior=PRIOR,
+        bundle_dir=tmp_path,
+        moved_at="2026-10-15T01:00:00Z",
+        digest=DIGEST,
+    )
+    clients = forge.Forge(
+        registry=forge.Registry(transport, "job-token"),
+        github=forge.GitHub(transport, lambda: "job-token"),
+        cosign=forge.Cosign(),
+    )
+    assert vp.run(clients, args, None) == 0
+    out = capsys.readouterr().out
+    assert (
+        f"prod's digest could not be read: HEAD prod: HTTP 404 (x-github-request-id "
+        f"{request_id}, date Thu, 10 Dec 2026 14:13:31 GMT)"
+    ) in out
+    assert f"target={T} verdict=good" in out
 
 
 def test_no_digest_reads_no_prod():

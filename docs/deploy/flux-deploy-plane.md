@@ -1016,7 +1016,9 @@ notification-controller posts on T:
   GHCR has answered such a 404 for a `prod` that exists: on 2026-12-10 at 14:13:31 UTC, one
   HEAD in promote run 48562817505 answered 404 while `prod` named T's digest before and after,
   and no workflow run wrote a tag in between (#11871). The next poll is the retry, and the timeout
-  bounds it. A run is superseded only while `promote.SUPERSEDE` is on
+  bounds it. `verify` logs such a 404 with the response's `x-github-request-id` and `Date`, and
+  so does every workflow step that reads a tag through `live_tag`, so a report to GitHub can
+  name the request. A run is superseded only while `promote.SUPERSEDE` is on
   (`docs/archive/deploy/d7-superseding-promotions.md`).
 - **T, not the trigger.** `decide` may pick a commit newer than the one whose CI started the
   run, and Flux posts statuses only on the commit `prod` names. `verify` reads T's own bundle,
@@ -1122,6 +1124,12 @@ while `SUPERSEDE` is on (`docs/archive/deploy/d7-superseding-promotions.md`),
 and otherwise both reads are inert
 until then. `scripts/deploy_tools/tests/promote/test_promote_settle_owner.py` runs both steps against fake
 binaries.
+
+`tag` also reads `prod` just before the move, and moves nothing unless `prod` still names the
+digest `decide` read. When `decide` read a digest and `prod` reads absent, `tag` reads it up
+to three more times, 10 seconds apart, because no run deletes `prod` and GHCR has answered 404
+for a `prod` that exists. A `prod` still absent after those reads fails the job, and `tag`
+moves nothing. `scripts/deploy_tools/tests/promote/test_promote_settle.py` runs the step.
 
 `verify` and `settle` join no concurrency group: GitHub keeps one pending job per group and a
 newer one cancels it, so a pending `settle` could be dropped with its hold unwritten. Without
