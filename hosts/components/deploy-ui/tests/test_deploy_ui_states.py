@@ -216,8 +216,10 @@ def test_a_status_from_a_checkout_older_than_the_daemon_reads_and_keeps_every_fl
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     _landing(records, "1", "daniel-box", [(State.MERGED, NOW - 60)]).end("ci-red")
+    _landing(records, "2", "daniel-box", [(State.QUEUED, NOW - 30)])
     printed = asdict(land_status.read(lock_dir, "daniel-box", NOW))
     del printed["regraded_by"], printed["soak_causes"], printed["ended"][0]["merged_at"]
+    del printed["landings"][0]["bulk"]
     for action in printed["next"].values():
         del action["promotion"], action["by_hand"]
     found = states.StatusReader(lambda *_a, **_k: json.dumps(printed), 5)()
@@ -225,6 +227,7 @@ def test_a_status_from_a_checkout_older_than_the_daemon_reads_and_keeps_every_fl
     assert found.soak_causes == frozenset()
     assert not any(a.promotion or a.by_hand for a in found.next_actions.values())
     assert [r.merged_at for r in found.ended] == [None]
+    assert [(r.pr, r.bulk) for r in found.landings] == [("2", False)]
 
 
 def test_output_that_is_not_a_status_is_named_not_shown_empty_is_flagged():

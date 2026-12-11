@@ -19,7 +19,7 @@ has_repo_checkout: true
 
 # Hardware / capability flags: set only what this host actually has
 
-# Default: false. Intel iGPU present → /dev/dri passthrough for jellyfin/tdarr transcode.
+# Default: false. Intel iGPU present → /dev/dri passthrough for jellyfin transcode.
 # has_igpu: true
 
 # Optional overrides

@@ -49,6 +49,8 @@ class Landing:
             source can tell.
         queue: `turn`, `waiting`, `stepped-out`, or "" for a landing out of the queue.
         position: the waiting landing's rank from 1, or None.
+        bulk: whether it stands in the bulk lane, False when the checkout's `land.sh` does
+            not print it yet.
         merged: whether its state comes after the merge.
         reason: what a stepped-out landing waits for, or "".
     """
@@ -64,6 +66,7 @@ class Landing:
     alive: bool | None
     queue: str
     position: int | None
+    bulk: bool
     merged: bool
     reason: str
 
@@ -87,6 +90,7 @@ class Landing:
             alive=None if raw["alive"] is None else bool(raw["alive"]),
             queue=str(raw["queue"]),
             position=None if raw["position"] is None else int(raw["position"]),
+            bulk=bool(raw.get("bulk")),
             merged=bool(raw["merged"]),
             reason=str(raw["reason"]),
         )

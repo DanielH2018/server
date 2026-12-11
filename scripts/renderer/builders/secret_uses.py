@@ -61,7 +61,12 @@ test pins each:
 - a callee outside the module and the library that formats the value itself, as
   `jinja2.Template('{{ "{}".format(redis_password) }}').render(ctx)` does;
 - a library function that hands a parameter to `plain` or `unwrap` and transforms what
-  comes back, as `digest.digest8` hashes it. `SecretRef` no longer covers that value.
+  comes back. `SecretRef` no longer covers that value.
+
+`renderer.renderer_lib.digest8` and `renderer.renderer_lib.digest_job` hash what they are
+handed and live outside `renderer.builders`, so a secret a role hands either is refused at
+the call. No library module calls either. A library function that hashes text it was handed
+is the first bound above.
 
 `renderer.builders.role.build` runs the check on a role's builder before the builder runs.
 """

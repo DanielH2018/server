@@ -34,6 +34,7 @@ def _live(pr: str, testing_s: float) -> Landing:
         alive=True,
         queue="turn",
         position=None,
+        bulk=False,
         merged=False,
         reason="",
     )
