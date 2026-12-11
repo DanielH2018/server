@@ -6,8 +6,10 @@ holds the refused value.
 """
 
 import ast
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from enum import IntEnum
+
+_BODIES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.Module)
 
 
 class Kind(IntEnum):
@@ -51,8 +53,140 @@ def text_kind(kinds: Iterable[Kind | None], least: Kind) -> Kind | None:
     return Kind.WRITTEN if built else None
 
 
-def position(parent: ast.AST) -> str:
+def unreachable_store(target: ast.expr) -> bool:
+    """Whether a store into `target` lands where the check cannot follow it to a reader.
+
+    That is an attribute, and an item under a chain that no name roots, as `f()["k"]` is.
+    The names a tuple, a list or a star unpacks into are each judged alone.
+    """
+    if isinstance(target, ast.Tuple | ast.List):
+        return any(map(unreachable_store, target.elts))
+    if isinstance(target, ast.Starred):
+        return unreachable_store(target.value)
+    while isinstance(target, ast.Subscript):
+        target = target.value
+    return not isinstance(target, ast.Name)
+
+
+def stores_out_of_reach(statement: ast.AST, parent: Mapping[ast.AST, ast.AST]) -> bool:
+    """Whether a store by `statement` lands where the check cannot follow it to a reader.
+
+    That is an unreachable target, and any store in a class body, whose names are read as the
+    class's attributes. A walrus is such a store. `parent` maps each node of the tree to the
+    one that holds it.
+    """
+    if isinstance(statement, ast.Assign):
+        targets = statement.targets
+    elif isinstance(
+        statement, ast.AnnAssign | ast.AugAssign | ast.NamedExpr | ast.comprehension
+    ):
+        targets = [statement.target]
+    elif isinstance(statement, ast.For | ast.AsyncFor):
+        targets = [statement.target]
+    else:
+        return False
+    return in_class_body(statement, parent) or any(map(unreachable_store, targets))
+
+
+def in_class_body(node: ast.AST, parent: Mapping[ast.AST, ast.AST]) -> bool:
+    """Whether a name that `node` binds lands in a class body, as the class's attribute.
+
+    A function's defaults and decorators are evaluated in the body around it, so a name one
+    of them binds lands there.
+    """
+    child, holder = node, parent[node]
+    while not isinstance(holder, _BODIES) or _outside(child, holder):
+        child, holder = holder, parent[holder]
+    return isinstance(holder, ast.ClassDef)
+
+
+def _outside(child: ast.AST, function: ast.AST) -> bool:
+    """Whether `child`, held by `function`, is evaluated outside the function's own body."""
+    if isinstance(function, ast.Lambda):
+        return child is not function.body
+    if isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
+        return not any(child is statement for statement in function.body)
+    return False
+
+
+def paired(target: ast.expr, value: ast.expr) -> list[tuple[ast.expr, ast.expr]] | None:
+    """Each (target, value) of an unpacking that a tuple or a list display matches one for one.
+
+    None when `value` is no such display, or a star leaves no telling which element each
+    target takes.
+    """
+    if not (
+        isinstance(target, ast.Tuple | ast.List)
+        and isinstance(value, ast.Tuple | ast.List)
+    ):
+        return None
+    starred = any(isinstance(e, ast.Starred) for e in [*target.elts, *value.elts])
+    if starred or len(value.elts) != len(target.elts):
+        return None
+    return list(zip(target.elts, value.elts, strict=True))
+
+
+def _item(target: ast.expr, container: Kind | None) -> Kind | None:
+    """What an item of `container` hands `target`, which unpacks it when it is a tuple."""
+    unpacked = isinstance(target, ast.Tuple | ast.List) and tracked(container)
+    return Kind.HOLDER if unpacked else item_kind(container)
+
+
+def splits_text(target: ast.expr, kind: Kind | None) -> bool:
+    """Whether storing a value of `kind` into `target` iterates one that is no holder.
+
+    An unpack and a slice store each iterate the value. `SecretRef` has no `__iter__`, so a
+    display of secrets is the one thing either may take, and the check cannot tell text an
+    f-string wrote from a `SecretRef`. A starred name takes a list of the items. An item
+    that a tuple target unpacks may be a display, and the check cannot tell it from text.
+    """
+    if not tracked(kind):
+        return False
+    if isinstance(target, ast.Starred):
+        return splits_text(target.value, Kind.HOLDER)
+    if isinstance(target, ast.Tuple | ast.List):
+        return kind is not Kind.HOLDER or any(
+            splits_text(t, _item(t, kind)) for t in target.elts
+        )
+    sliced = isinstance(target, ast.Subscript) and isinstance(target.slice, ast.Slice)
+    return sliced and kind is not Kind.HOLDER
+
+
+def split_target(
+    statement: ast.AST, kind_of: Callable[[ast.expr], Kind | None]
+) -> ast.expr | None:
+    """The target of `statement` that iterates a value that is no holder, or None.
+
+    Args:
+        statement: Any node. Only an assignment, a `for` and a comprehension store.
+        kind_of: What an expression carries.
+    """
+    if isinstance(statement, ast.For | ast.AsyncFor | ast.comprehension):
+        held = _item(statement.target, kind_of(statement.iter))
+        return statement.target if splits_text(statement.target, held) else None
+    if isinstance(statement, ast.Assign | ast.AnnAssign) and statement.value:
+        targets = (
+            statement.targets
+            if isinstance(statement, ast.Assign)
+            else [statement.target]
+        )
+
+        def splits(target: ast.expr, value: ast.expr) -> bool:
+            if pairs := paired(target, value):
+                return any(splits(t, v) for t, v in pairs)
+            return splits_text(target, kind_of(value))
+
+        return next((t for t in targets if splits(t, statement.value)), None)
+    return None
+
+
+STORED = "a secret is stored on an attribute or in a class body, or under a target no name roots"
+
+
+def position(parent: ast.AST, parents: Mapping[ast.AST, ast.AST]) -> str:
     """Where a refused secret sits, from the node that holds it, for the message."""
+    if stores_out_of_reach(parent, parents):
+        return STORED
     if isinstance(parent, ast.keyword | ast.Call):
         return "a secret is passed to a call that is no library shape"
     if isinstance(parent, ast.Attribute):
@@ -72,5 +206,5 @@ def position(parent: ast.AST) -> str:
             "a secret leaves a method or a generator, where the check cannot follow it"
         )
     if isinstance(parent, ast.Assign | ast.AnnAssign):
-        return "a secret is stored on an attribute or in a class body"
+        return STORED
     return f"a secret sits in a {type(parent).__name__}"

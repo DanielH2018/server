@@ -229,6 +229,14 @@ def test_a_verdict_verify_never_writes_is_a_usage_error(tmp_path, capsys):
     assert "--verdict" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("argv", [[], ["hold", "radarr"]], ids=["no-command", "hold"])
+def test_a_command_missing_a_required_argument_is_a_usage_error(argv, capsys):
+    with pytest.raises(SystemExit) as stop:
+        promote.main(argv)
+    assert stop.value.code == USAGE_ERROR
+    assert "required" in capsys.readouterr().err
+
+
 def test_a_record_field_of_the_wrong_shape_is_unreadable(tmp_path):
     _record(tmp_path)
     path = tmp_path / stateful.STATEFUL_FILE

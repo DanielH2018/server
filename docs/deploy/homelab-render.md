@@ -363,9 +363,20 @@ rules, the bundle and the round trip.
   `scripts/renderer/builders/secret_uses.py:refused_uses` reads the builder's syntax tree
   for that half, before the builder runs. It is an allow-list: a secret, or text or a
   container that holds one, may be a dict value, an element, an f-string field, a
-  `return` or an argument to a library shape or to a function of the same module. Any
-  other position is refused, and so is a `format()` or `.format()` call that takes a
-  secret, a holder or a parameter. The check
+  `return` or an argument to a library shape or to a function of the same module, or
+  the value of a store into a name, or of a single assignment into an item of a name
+  (`d["k"] = secret`). Any other
+  position is refused, and so is a `format()` or `.format()` call that takes a secret, a
+  holder or a parameter. So is a store onto an attribute or into an item under a chain no
+  name roots (`store()["k"] = secret`), an item of an item (`d["k"]["j"] = secret`), and an
+  assignment, an annotated or augmented assignment, a walrus, a `for` or comprehension
+  target or a `match` capture in a class body, or in a default or a decorator of a
+  function defined there. So is an
+  item of a name that a tuple, a list or a star unpacks into, or that a `for` or
+  comprehension binds. So is a secret or text that is no holder, unpacked by a tuple, a
+  list or a star or stored into a slice, because each iterates it and text yields its
+  characters. The check judges by kind, so a holder whose items are characters, as
+  `[*text]` and the result of `plain(...)` are, is not covered. The check
   follows a secret through names, containers and the module's own functions. In a role's
   builder only `manifests` is called from outside, so a helper's parameter carries what
   its call sites hand it: a helper that is handed no secret may transform its text. In a

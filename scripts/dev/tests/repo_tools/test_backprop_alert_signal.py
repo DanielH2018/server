@@ -110,21 +110,51 @@ def test_the_held_comment_opens_with_the_marker_the_next_run_looks_for():
     assert alert_signal.held_comment(held[0], NOW).startswith(register.HELD_MARKER)
 
 
-def test_an_override_raises_an_alerts_budget(monkeypatch):
+def test_an_override_raises_an_alerts_budget_on_its_service_only(monkeypatch):
     monkeypatch.setitem(
-        alert_signal.BUDGET_OVERRIDES, "FooDown", (8, "fires per queue item")
+        alert_signal.BUDGET_OVERRIDES, ("FooDown", "box"), (8, "fires per queue item")
     )
-    assert alert_signal.find_gaps(_cleared("FooDown", 6), NOW, STEP) == []
+    episodes = _cleared("FooDown", 6, service="box") + _cleared(
+        "FooDown", 6, service="server"
+    )
+    gaps = alert_signal.find_gaps(episodes, NOW, STEP)
+    assert [(g.scope, g.budget) for g in gaps] == [("server", 5)]
+
+
+def test_daniel_box_memory_floor_breaches_on_every_day_are_not_a_gap():
+    daily = _cleared("HostMemoryAvailableLow", 7, service="daniel-box")
+    assert alert_signal.find_gaps(daily, NOW, STEP) == []
 
 
 def test_an_override_for_an_alert_no_rule_declares_is_flagged():
     texts = {"a.yaml": "  - alert: FooDown\n"}
     overrides = {
-        "FooDown": (8, "fires per queue item"),
-        "Gone": (8, "renamed"),
-        "Bare": (3, " "),
+        ("FooDown", "svc"): (8, "fires per queue item"),
+        ("Gone", "svc"): (8, "renamed"),
+        ("Bare", "svc"): (3, " "),
     }
-    assert alert_signal.unknown_overrides(overrides, texts) == ["Bare", "Gone"]
+    assert alert_signal.unknown_overrides(overrides, texts) == ["Bare/svc", "Gone/svc"]
+
+
+def test_an_override_for_a_service_the_rule_does_not_label_is_flagged():
+    texts = {
+        "table.yaml": "  - alert: HostLow\n    labels:\n      service: ${host}\n",
+        "rules.yaml": (
+            "  - alert: HostLow\n    labels:\n      service: daniel-box\n"
+            "  - alert: HostLow\n    labels:\n      service: daniel-server\n"
+        ),
+    }
+    overrides = {
+        ("HostLow", "daniel-box"): (8, "accepted"),
+        ("HostLow", "daniel_box"): (8, "typo"),
+    }
+    assert alert_signal.unknown_overrides(overrides, texts) == ["HostLow/daniel_box"]
+
+
+def test_an_override_passes_any_service_when_the_rule_takes_it_from_the_series():
+    texts = {"a.yaml": "  - alert: PodDown\n    labels:\n      severity: warning\n"}
+    overrides = {("PodDown", "sonarr"): (8, "restarts per release")}
+    assert alert_signal.unknown_overrides(overrides, texts) == []
 
 
 def test_every_real_override_names_a_declared_alert_and_gives_a_reason():

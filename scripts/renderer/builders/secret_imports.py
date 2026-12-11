@@ -1,51 +1,72 @@
-"""What a builder's names reach in the library, `renderer.builders`, through its imports.
+"""Which library function a call reaches, for `secret_uses.refused_uses`.
 
-`from renderer.builders.payload import payload as text`, `from renderer import builders` and
-`import renderer` each bind a name whose dotted paths may reach a library function.
-`LibraryImports` resolves a name or a dotted path read from one of them to the library path
-it names, so `secret_uses` can tell a library call from any other.
+A library shape is a function of `renderer.builders` or a module under it, through whatever
+import reaches it: `from renderer import builders` and `import renderer` reach one too.
+`imports` reads the names a module binds by an import, and `library_shape` names the
+function a call reaches through them. `value_path` tells a name or a path read as a value,
+and `library_root` tells one that names a library callable, which the check cannot follow to
+its call.
 """
 
 import ast
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 
 LIBRARY = "renderer.builders"
 
 
-class LibraryImports:
-    """The names one module binds by an import, and what each dotted path from them reaches."""
-
-    def __init__(self, tree: ast.Module) -> None:
-        self.imports = dict(_imports(tree))
-
-    def shape(self, function: ast.expr) -> str | None:
-        """The library function a call of `function` calls, by its name, or None."""
-        root, _, rest = (_dotted(function) or "").partition(".")
-        path = ".".join(filter(None, [self.imports.get(root), rest]))
-        owner, _, name = path.rpartition(".")
-        return name if root in self.imports and _in_library(owner) else None
-
-    def named_root(self, node: ast.expr) -> str | None:
-        """The imported name `node` starts from, when `node` names a callable in the library.
-
-        That is a library function, a library module or a package above them. A path whose
-        last name is in CapWords or UPPER_CASE names a class, a member or a constant, so it
-        gives None.
-        """
-        root, _, rest = (_dotted(node) or "").partition(".")
-        if root not in self.imports:
-            return None
-        path = ".".join(filter(None, [self.imports[root], rest]))
-        reaches = _in_library(path) or LIBRARY.startswith(f"{path}.")
-        named = path.rpartition(".")[2].lstrip("_")[:1].islower()
-        return root if reaches and named else None
-
-
-def _imports(tree: ast.Module) -> Iterator[tuple[str, str]]:
-    """Each name `tree` binds by an import, and the dotted path of what it names.
+def imports(tree: ast.Module) -> dict[str, str]:
+    """Each name `tree` binds by an import, mapped to the dotted path of what it names.
 
     `import a.b` binds `a` to the package `a`, and `import a.b as c` binds `c` to `a.b`.
     """
+    return dict(_bound(tree))
+
+
+def library_shape(function: ast.expr, bound: Mapping[str, str]) -> str | None:
+    """The library function a call of `function` calls, through the names `bound` holds."""
+    root, _, rest = (_dotted(function) or "").partition(".")
+    path = ".".join(filter(None, [bound.get(root), rest]))
+    owner, _, name = path.rpartition(".")
+    in_library = owner == LIBRARY or owner.startswith(f"{LIBRARY}.")
+    return name if root in bound and in_library else None
+
+
+def value_path(node: ast.expr, parent: ast.AST | None) -> str | None:
+    """`node`'s dotted path, when `node` is a name or a path read and not called.
+
+    `parent` is the node `node` sits in.
+    """
+    if not isinstance(node, ast.Name | ast.Attribute) or not isinstance(
+        node.ctx, ast.Load
+    ):
+        return None
+    called = isinstance(parent, ast.Call) and parent.func is node
+    return None if called else _dotted(node)
+
+
+def library_root(
+    node: ast.expr, parent: ast.AST | None, bound: Mapping[str, str]
+) -> str | None:
+    """The imported name `node` starts from, when `node` is a whole path to a library callable.
+
+    That is a library function, a library module or a package above them, as `payload`,
+    `builders.payload` and `renderer` are. `parent` is the node `node` sits in, so the inner
+    `a.b` of `a.b.c` gives None. A last name in CapWords or UPPER_CASE names a class, a
+    member or a constant, as `Manifest` and `Kind.HOLDER` do, so it gives None too.
+    """
+    root, _, rest = (_dotted(node) or "").partition(".")
+    if root not in bound or (
+        isinstance(parent, ast.Attribute) and parent.value is node
+    ):
+        return None
+    path = ".".join(filter(None, [bound[root], rest]))
+    reaches = path == LIBRARY or path.startswith(f"{LIBRARY}.")
+    above = LIBRARY.startswith(f"{path}.")
+    named = path.rpartition(".")[2].lstrip("_")[:1].islower()
+    return root if (reaches or above) and named else None
+
+
+def _bound(tree: ast.Module) -> Iterator[tuple[str, str]]:
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             yield from (
@@ -55,10 +76,6 @@ def _imports(tree: ast.Module) -> Iterator[tuple[str, str]]:
             for a in node.names:
                 root = a.name.partition(".")[0]
                 yield (a.asname, a.name) if a.asname else (root, root)
-
-
-def _in_library(module: str) -> bool:
-    return module == LIBRARY or module.startswith(f"{LIBRARY}.")
 
 
 def _dotted(node: ast.expr) -> str | None:

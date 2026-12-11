@@ -107,6 +107,27 @@ def test_a_substituting_tag_with_no_cluster_vars_kind_is_flagged(tmp_path, input
     ]
 
 
+def test_a_secret_generator_entry_that_is_not_a_mapping_makes_no_secret(
+    tmp_path, inputs
+):
+    files = _bento(
+        {"configmap.yaml": CONFIGMAP.format(value='"${email}"')},
+        substitutes={"bento-pdf"},
+    )
+    files |= bundle({"cluster-vars": {}})
+    files["cluster/cluster-vars/kustomization.yaml"] = CLUSTER_VARS.replace(
+        "- name: homelab-cluster-vars\n  namespace: flux-system\n",
+        "- homelab-cluster-vars\n",
+    )
+    files["flux/kustomization.yaml"] = bundle({"bento-pdf": {}, "cluster-vars": {}})[
+        "flux/kustomization.yaml"
+    ]
+    assert _gates(tmp_path, inputs, files, kinds={"cluster-vars"}) == [
+        "source: the Kustomization bento-pdf in flux/bento-pdf.yaml substitutes from "
+        "Secret/homelab-cluster-vars, which no secretGenerator in the bundle makes"
+    ]
+
+
 def _deferring(substitutes: AbstractSet[str] = frozenset()):
     """bento-pdf with a deferred directory holding `${email}`: the second document of
     `flux/bento-pdf.yaml` is `bento-pdf-deferred`, judged against its own directory."""
@@ -194,6 +215,14 @@ def test_a_route_that_ends_in_anything_else_is_flagged(tmp_path, inputs, host_do
         "host: IngressRoute/homelab/bento-pdf in cluster/bento-pdf/ingressroute.yaml routes "
         f"'bento-pdf.local.{host_domain}', which does not end in .{DOMAIN}"
     ) in found
+
+
+@pytest.mark.parametrize("value", ['""', '"{{ base }}"', '"$BASE"', "5"])
+def test_a_domain_that_is_not_a_literal_is_refused(inputs, value):
+    inventory = inputs["inventory"]
+    inventory.estate_vars.write_text(f"domain: {value}\n")
+    with pytest.raises(ValueError, match="defines no literal domain"):
+        bundle_gates.inventory_domain(inventory)
 
 
 def test_a_published_bento_pdf_with_no_local_route_is_flagged(tmp_path, inputs):

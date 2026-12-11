@@ -292,6 +292,13 @@ BOUNDS = {
         "from renderer.builders.secret import plain\n"
         "def digest(value):\n    return json.dumps(plain(value)).upper()\n",
     ),
+    "text that sits as an item of a holder and a tuple target unpacks": (
+        ENTRY,
+        "def manifests(ctx):\n"
+        "    text = f\"<{ctx['redis_password']}>\"\n"
+        "    for first, second in [text]:\n        pass\n"
+        '    return {"secret.yaml": [first]}\n',
+    ),
     "a library class bound as a value": (
         ENTRY,
         "from renderer.builders.secret import SecretRef\n"

@@ -254,6 +254,9 @@ A fresh reviewer then reads only the issue text and the diff. A finding above th
 threshold resumes the agent for one fix round, and a finding above the stricter hold
 threshold that survives the round holds the PR: the batch ends `needs input:`, naming the
 finding, and nothing lands it. A finding below both thresholds lands with the PR.
+On either host, a PR body with a closing keyword that is not a `Closes #N` line resumes the
+agent once to rewrite it, and a body still carrying one ends the batch `needs input:`
+(`scripts/dev/fanout_lib/review/body_refs.py:stray_refs_hold`).
 `docs/claude/sessions/issue-claiming-and-fanout.md` (*The review pipeline's thresholds and
 labels*) has the severity and confidence each threshold needs. Otherwise the
 pipeline lands the draft with `land.sh` itself
@@ -313,7 +316,7 @@ daniel-server batch awaits the server lander, so `finished` means every PR lande
 90s among every watcher on the host.
 
 **Refilling as headroom frees.** To launch the next batch as soon as one would place, run
-`cc-wait fanout-headroom [--batches N] [--host HOST] --budget 1740` in the background, and
+`cc-wait fanout-headroom [--batches N] [--host HOST] --budget 10800` in the background, and
 re-run it on exit 75. It ends `room` (exit 0) once a `launch` of N batches would place, or
 `no-signing-host` (6) when no host signs verifiably. While it waits, its detail is the
 refusal `launch` would print, and a deep landing queue reads `full` before any host is read. Placement skips a host at its live-batch cap and places on the
@@ -328,7 +331,7 @@ of `room`: the probe's ssh connection to daniel-server persists for
 `launch` reuses it rather than spending another against `ufw limit ssh`.
 
 **Waiting for more work once the queue is empty.** When `next --json` lists nothing free,
-run `cc-wait findings [--repo OWNER/NAME] --after N --budget 1740` in the background, and
+run `cc-wait findings [--repo OWNER/NAME] --after N --budget 10800` in the background, and
 re-run it on exit 75. N is the highest issue number the orchestrator has seen. The wait ends
 `new` (exit 0) once `next` would list a free issue numbered above N, or `gh-unauthenticated`
 (4) when gh has no login, which no wait fixes. The `new` detail is JSON
@@ -339,9 +342,11 @@ branch's open project keeps the wait open, because
 the source shares `scripts/dev/findings_lib/claim.py:free_issues` with `next`. Pass
 `--after` every time. Without it the baseline is the highest open number when the wait
 starts, so each resume re-baselines and misses an issue filed between the two runs. A
-`--milestone "<title>"` wait is the exception: it takes no `--after`, and the `coordinate`
-skill describes it. Each
-read is one REST call every 300s, which leaves the GraphQL quota alone. The source is
+`--milestone "<title>"` wait is the exception: it takes no `--after`, also watches the pool,
+and the `coordinate` skill describes it. Each read is one REST call every 300s, two for a
+`--milestone "<title>"` wait, which leaves the GraphQL quota alone. A background wait takes a
+long budget because each exit 75 costs the session a turn. Only a Monitor's wait stays under
+its `timeout_ms`. The source is
 `scripts/dev/findings_lib/new_issue_probe.py`, run as `findings.py new-issues`. It only
 reports; nothing is claimed until the orchestrator runs `claim`.
 

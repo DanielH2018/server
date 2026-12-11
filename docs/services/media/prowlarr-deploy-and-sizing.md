@@ -94,6 +94,21 @@ works and the measurements behind flaresolverr's sizes.
 - **A search reaches flaresolverr only when the indexer carries the FlareSolverr proxy's
   tag.** Prowlarr routes a request through an indexer proxy by matching tags. Tags and
   proxies are UI state in `prowlarr.db`, and nothing in this repo writes them.
+- **Indexer 21 must carry the FlareSolverr proxy's tag.** The operator added it on
+  2026-12-10. Read back from Prowlarr's API that day, the `Flaresolverr` proxy (Settings ->
+  Indexers) carried tag `2`, and indexer 21 carried tags `[3, 2]`. To check it, open
+  the indexer under Indexers in the UI, or GET `/api/v1/indexer/21` and
+  `/api/v1/indexerproxy` with the API key, and compare the `tags` fields. Restoring a
+  `prowlarr-config` snapshot older than 2026-12-10 drops the tag. After such a restore, add
+  the tag again in the UI.
+- **The tag ended the challenge failures, and the 429s continued.** In the 24 hours ending
+  2026-12-11 13:25 UTC, Prowlarr logged no `Cloudflare protection detected` line for indexer
+  21. Lidarr and Sonarr still logged 6 `prowlarr:9696/21/` 429 lines. Each one followed an
+  `Unable to connect to Tokyo Toshokan` line within a minute: Cloudflare's 522 on the RSS
+  page, which means the site's origin did not answer. No setting here removes a 522.
+  FlareSolverr also logged 9 `Error solving the challenge. Timeout after 60.0 seconds.` lines
+  in that window, each starting a backoff of its own. FlareSolverr logs only at `warning`,
+  so its successful solves leave no line, and its success rate is unknown (#11881).
 - **A Query Limit or a slower backlog search does not stop these 429s.** A Query Limit is a
   second source of 429s: Prowlarr answers `User configurable Indexer Query Limit of N ...
   reached` once it is spent. Spacing Lidarr's searches changes nothing either, because every

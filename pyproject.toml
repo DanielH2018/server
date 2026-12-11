@@ -31,7 +31,7 @@ default-groups = ["dev", "lint"]     # `uv run` installs both; UV_NO_DEV drops o
 # `rev` equals DOTFILES_SHA in .github/actions/pytest-tools/action.yml, the copy CI's tests import, so
 # the checkers read the signatures the tests run (tests/repo/ci_workflows/test_dotfiles_pins_agree.py).
 [tool.uv.sources]
-claude-worktree = { git = "https://github.com/DanielH2018/dotfiles", rev = "4751262446ae5769a1978de461f926d3ebd87704", subdirectory = "home/dot_local/share/claude-worktree" }
+claude-worktree = { git = "https://github.com/DanielH2018/dotfiles", rev = "8e363ce88fe310a45648699dbdcddfbd9947dac0", subdirectory = "home/dot_local/share/claude-worktree" }
 
 [tool.uv.extra-build-variables]
 pyyaml = { PYYAML_FORCE_LIBYAML = "1" }
@@ -94,7 +94,7 @@ lint = [
   "mkdocs-redirects==1.2.3",        # keeps a moved page's old URL answering (`redirect_maps` in mkdocs.yml).
   # Exact: 1.2.3 depends on properdocs, a second MkDocs fork the site does not use.
   "zizmor>=1.0",
-  "ty==1.1.0",                       # first-party Python type gate (prek hook). Pinned exactly, not
+  "ty==1.4.0",                       # first-party Python type gate (prek hook). Pinned exactly, not
   # `>=`, because any ty bump can add a rule or change an
   # inference and turn master red on an unrelated PR.
   # Renovate raises the bump as its own PR, which is where the
@@ -534,6 +534,7 @@ extra-paths = [
   "scripts/deploy_tools/tests/land_deploy",
   "scripts/deploy_tools/tests/land_merge",
   "scripts/deploy_tools/tests/promote",
+  "scripts/deploy_tools/tests/release",
   "scripts/dev/tests/ci",
   "scripts/dev/tests/fanout_status",
   "scripts/diagnostics/tests/probe_landing",
@@ -701,6 +702,7 @@ extraPaths = [
   "scripts/deploy_tools/tests/land_deploy",
   "scripts/deploy_tools/tests/land_merge",
   "scripts/deploy_tools/tests/promote",
+  "scripts/deploy_tools/tests/release",
   "scripts/dev/tests/ci",
   "scripts/dev/tests/fanout_status",
   "scripts/diagnostics/tests/probe_landing",
