@@ -62,5 +62,10 @@ ROLE_FILES_CITE_REAL_PYTHON_PATHS = Census(
         Subject("k8s/roles/x/d.md", "homeassistant/components/cast/discovery.py"),
     ),
     min_matches=100,
-    must_find=frozenset({"k8s/roles/loki-homelab/builder.py"}),
+    must_find=frozenset(
+        {
+            "k8s/roles/loki-homelab/builder.py",
+            "k8s/roles/observability/builder_lib/metrics.py",
+        }
+    ),
 )

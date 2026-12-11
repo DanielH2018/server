@@ -154,7 +154,11 @@ _SECURITY_CONTEXT = Census(
     ),
     min_matches=50,
     must_find=frozenset(
-        {"k8s/roles/karma/builder.py", "scripts/renderer/builders/servarr.py"}
+        {
+            "k8s/roles/karma/builder.py",
+            "k8s/roles/observability/builder_lib/metrics.py",
+            "scripts/renderer/builders/servarr.py",
+        }
     ),
 )
 

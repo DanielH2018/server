@@ -316,15 +316,16 @@ def _test_importers(scripts: Path) -> dict[str, set[str]]:
 
 
 def _imported_names(text: str) -> set[str]:
-    """Each name an import in `text` could bind a module to.
+    """Each name an absolute import in `text` could bind a module to.
 
-    That is the last segment of each module path, and each name taken from one.
+    That is the last segment of each module path, and each name taken from one. A relative
+    import names a sibling of `text`'s own file, never a module under `scripts/`.
     """
     names: set[str] = set()
     for node in _nodes(text):
         if isinstance(node, ast.Import):
             names |= {alias.name.rsplit(".", 1)[-1] for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module:
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             names.add(node.module.rsplit(".", 1)[-1])
             names |= {alias.name for alias in node.names}
     return names

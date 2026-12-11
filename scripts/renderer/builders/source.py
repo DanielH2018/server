@@ -24,6 +24,9 @@ from renderer.builders.secret_uses import refused_uses
 
 # The package each role's builder runs in, as `<PACKAGE>.<role>.builder`.
 PACKAGE = "k8s_role_builder"
+# The functions a render calls from outside the builder. Readers such as
+# `lib.repo_paths.builder_defines` look for them in `builder.py` alone.
+ENTRIES = frozenset({"manifests", "verify", "precheck"})
 _LINE = re.compile(r"^line (\d+): ")
 
 type Sources = Mapping[str, ast.Module]
@@ -49,7 +52,7 @@ def refusals(sources: Sources, keys: Collection[str], entry: str) -> list[str]:
     bind are functions the joined module defines.
 
     Raises:
-        ValueError: Two files define one top-level name.
+        ValueError: Two files define one top-level name, or a part defines an entry function.
     """
     body: list[ast.stmt] = []
     starts: list[tuple[int, str]] = []
@@ -57,6 +60,10 @@ def refusals(sources: Sources, keys: Collection[str], entry: str) -> list[str]:
     offset = 0
     for rel, tree in sources.items():
         for name in _top_level_names(tree):
+            if name in ENTRIES and rel != BUILDER_FILE:
+                raise ValueError(
+                    f"{rel} defines `{name}`, which belongs in {BUILDER_FILE}"
+                )
             if name in defined:
                 raise ValueError(f"{rel} and {defined[name]} both define `{name}`")
             defined[name] = rel
@@ -92,6 +99,9 @@ def _top_level_names(tree: ast.Module) -> list[str]:
     return names
 
 
+# DECIDED: a builder splits into a package of parts the render finds by path, not into
+# files a `builder.py` loads at run time, because `refusals` must parse every file before any
+# of it runs, and a file loaded at run time is never checked.
 @contextmanager
 def loaded(role_dir: Path, sources: Sources) -> Generator[dict[str, Any]]:
     """The namespace of `builder.py` once it has run, with its parts importable.

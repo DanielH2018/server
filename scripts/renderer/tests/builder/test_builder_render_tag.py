@@ -223,6 +223,16 @@ def test_two_builder_files_that_define_one_name_are_flagged(tmp_path):
         render_tag("widget", {}, roles=roles, inventory=inventory)
 
 
+def test_a_part_that_defines_an_entry_function_is_flagged(tmp_path):
+    """A `verify` in a part would ship no verify Job: its readers look in `builder.py` alone."""
+    shapes = "def configmap(ctx):\n    return {}\n\n\ndef verify(ctx):\n    return {}\n"
+    roles, inventory = _split(tmp_path, {"shapes.py": shapes})
+    with pytest.raises(
+        RenderError, match=r"defines `verify`, which belongs in builder\.py"
+    ):
+        render_tag("widget", {}, roles=roles, inventory=inventory)
+
+
 def test_a_builder_beside_a_manifest_template_is_flagged(tmp_path):
     roles, inventory = _widget(tmp_path, PLAIN)
     (roles / "widget" / "templates" / "deployment.yaml.j2").write_text("kind: X\n")
