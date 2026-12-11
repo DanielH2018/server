@@ -5,13 +5,26 @@ each drawn at or after it, in either order, and an older soak pod in `flux-syste
 apply. Two authelia pods restart after their first Ready: one born at or after the earlier of
 the two stamps, one born before R's apply but after the older soak pod. The property tests
 run under the profile `tests/hypothesis_profiles.py` loads.
+
+source-controller's `NewArtifact` Event dates the apply itself, before both stamps, unless
+another revision's artifact was stored after it.
 """
 
 from hypothesis import given
 from hypothesis import strategies as st
 
 import flux_soak
-from _soak_world import SCRAPE, SERVICES, T0, R, World, pod, restart
+from _soak_world import (
+    ARTIFACT,
+    SCRAPE,
+    SERVICES,
+    T0,
+    R,
+    World,
+    new_artifact,
+    pod,
+    restart,
+)
 
 OWN_POD = "soak-abc-x1"
 INPUTS = flux_soak.Inputs(
@@ -24,6 +37,20 @@ INPUTS = flux_soak.Inputs(
 )
 _AFTER_APPLY = st.integers(min_value=0, max_value=600)
 _GAP = st.integers(min_value=1, max_value=100)
+
+
+def _judged(world: World, born: dict[str, float]) -> set[str]:
+    """Which of the authelia pods in `born`, each restarting after its first Ready, fail R."""
+    world.pods["authelia"] = []
+    for name, at in born.items():
+        app = pod("authelia", name, created=at, ready=at + 20)
+        restart(app, at + 40)
+        world.pods["authelia"].append(app)
+    world.ready_samples = lambda p: [
+        [at + 30, str(at + 20)] for at in [born.get(p["metadata"]["name"])] if at
+    ]
+    verdict = flux_soak.soak(world.reads(), INPUTS)
+    return {name for name in born if any(name in why for _, why in verdict.failures)}
 
 
 @given(_AFTER_APPLY, _AFTER_APPLY, _GAP, _GAP)
@@ -41,15 +68,39 @@ def test_the_soak_judges_only_the_pods_born_since_the_earlier_stamp(
         "authelia-late": T0 + min(stamped, created) + after,
         "authelia-early": T0 - before,
     }
-    world.pods["authelia"] = []
-    for name, at in born.items():
-        app = pod("authelia", name, created=at, ready=at + 20)
-        restart(app, at + 40)
-        world.pods["authelia"].append(app)
-    world.ready_samples = lambda p: [
-        [at + 30, str(at + 20)] for at in [born.get(p["metadata"]["name"])] if at
+    assert _judged(world, born) == {"authelia-late"}
+
+
+_OTHER_ARTIFACT = "prod@sha256:" + "1" * 64
+
+
+@given(
+    _AFTER_APPLY,
+    _GAP,
+    _GAP,
+    _GAP,
+    _AFTER_APPLY,
+    st.sampled_from(["none", "before", "since"]),
+)
+def test_the_first_store_dates_t0_unless_another_revision_was_stored_since(
+    born, stamped, created, before, folded, other
+):
+    world = World()
+    world.now = T0 + 2000
+    world.homelab_updated = T0 + born + stamped
+    world.pods["flux-system"] = [
+        pod("flux-system", OWN_POD, created=T0 + born + created)
     ]
-    verdict = flux_soak.soak(world.reads(), INPUTS)
-    assert {
-        name for name in born if any(name in why for _, why in verdict.failures)
-    } == {"authelia-late"}
+    world.events = [new_artifact(ARTIFACT, T0, last=T0 + folded)]
+    if other != "none":
+        world.events.append(
+            new_artifact(
+                _OTHER_ARTIFACT,
+                T0 - 900,
+                last=T0 - before if other == "before" else T0 + 1,
+            )
+        )
+    judged = _judged(
+        world, {"authelia-stored": T0 + born, "authelia-early": T0 - before}
+    )
+    assert judged == ({"authelia-stored"} if other != "since" else set())

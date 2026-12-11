@@ -5,7 +5,9 @@ The Job runs in `flux-system`, once per promoted revision R, and its exit is the
 notification-controller posts as `flux/soak`. In order, it:
 
 1. checks that the OCIRepository `homelab` holds R, by the origin key C6 names, and takes T0
-   from its artifact's `lastUpdateTime`, or from its own pod's creation when that is earlier;
+   from source-controller's first `NewArtifact` Event naming the artifact, or, when that
+   Event is lost or expired, from the earlier of the artifact's `lastUpdateTime` and its own
+   pod's creation;
 2. computes C2's changed set between `last-good`'s `digests.json` and R's, through the one
    `changed_set` function, and exits 0 at once when the set names no service. source-controller
    verifies both artifacts' cosign signatures against the `promote` workflow's identity, so this
@@ -43,6 +45,7 @@ import tarfile
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from math import inf
 from pathlib import Path
 
 from changed_set import ROOT, changed_set  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # the Job stages each beside this file
@@ -74,6 +77,12 @@ SOURCE, BASE_SOURCE = "homelab", "last-good"
 # `.status.artifact.revision` is `prod@sha256:<digest>` and names no commit, so a check against it
 # never matches R.
 ORIGIN_KEY = "org.opencontainers.image.revision"
+NEW_ARTIFACTS = (
+    f"/api/v1/namespaces/{FLUX_NAMESPACE}/events?fieldSelector=reason%3DNewArtifact,"
+    f"involvedObject.kind%3DOCIRepository,involvedObject.name%3D{SOURCE}"
+)
+# source-controller's annotation naming the artifact revision a `NewArtifact` Event stored.
+EVENT_REVISION_KEY = "source.toolkit.fluxcd.io/revision"
 DIGESTS_FILE = "digests.json"
 SOAK = "soak"
 # The kube-state-metrics scrape and the rule evaluation that W adds to the longest `for:`.
@@ -127,6 +136,14 @@ class Inputs:
 
 
 @dataclass(frozen=True)
+class Artifact:
+    """`homelab`'s artifact once it holds R: its `prod@sha256:` revision and its last store."""
+
+    revision: str
+    stored: float
+
+
+@dataclass(frozen=True)
 class Scope:
     kustomizations: frozenset[str]
     services: frozenset[str]
@@ -152,8 +169,8 @@ def _true(obj: Mapping, kind: str) -> bool:
     return parse_conditions(obj).get(kind, NO_CONDITION).status is ConditionStatus.TRUE
 
 
-def anchor(source: Mapping, revision: str) -> float:
-    """T0 once `source`'s artifact names R; TransientError while it names none, else SoakError."""
+def anchor(source: Mapping, revision: str) -> Artifact:
+    """`source`'s artifact once it names R; TransientError while it names none, else SoakError."""
     artifact = (source.get("status") or {}).get("artifact") or {}
     named = (artifact.get("metadata") or {}).get(ORIGIN_KEY)
     if named is None:
@@ -163,7 +180,7 @@ def anchor(source: Mapping, revision: str) -> float:
             f"OCIRepository {SOURCE} holds {named!r}, not {origin(revision)}; "
             "an operator reset or a newer promotion moved it"
         )
-    return parse_time(artifact["lastUpdateTime"])
+    return Artifact(artifact["revision"], parse_time(artifact["lastUpdateTime"]))
 
 
 def read_digests(reads: Reads, source: Mapping) -> tuple[object, str]:
@@ -243,21 +260,53 @@ def pending(kustomizations: list, names: Iterable[str], revision: str) -> list[s
     )
 
 
-def read_sources(reads: Reads, revision: str) -> tuple[dict, float]:
-    """The OCIRepositories and T0, once `homelab` holds R; SoakError otherwise."""
+def read_sources(reads: Reads, revision: str) -> tuple[dict, Artifact]:
+    """The OCIRepositories and `homelab`'s artifact, once it holds R; SoakError otherwise."""
     sources = {s["metadata"]["name"]: s for s in reads.api(OCIREPOSITORIES)["items"]}
     if SOURCE not in sources:
         raise SoakError(f"OCIRepository {SOURCE} does not exist")
     return sources, anchor(sources[SOURCE], revision)
 
 
-def bound_t0(reads: Reads, inputs: Inputs, t0: float) -> float:
-    """T0, or this Job's pod's creation if earlier: a restart re-stamps the artifact, not the pod."""
+def first_store(events: Iterable[Mapping], revision: str) -> float | None:
+    """When source-controller first stored `revision` as `homelab`'s artifact, by its Events.
+
+    Args:
+        events: `homelab`'s `NewArtifact` Events.
+        revision: the artifact's `prod@sha256:` revision.
+
+    Returns:
+        The earliest `firstTimestamp` of an Event naming `revision`, or None when no Event names
+        it after the last store of another revision: an Event expires after an hour, and a
+        re-store of the same revision folds into the older Event.
+    """
+    stores = [
+        (
+            (e["metadata"].get("annotations") or {}).get(EVENT_REVISION_KEY),
+            parse_time(e["firstTimestamp"]),
+            parse_time(e["lastTimestamp"]),
+        )
+        for e in events
+    ]
+    since = max((last for named, _, last in stores if named != revision), default=-inf)
+    found = [first for named, first, _ in stores if named == revision and first > since]
+    return min(found, default=None)
+
+
+def bound_t0(reads: Reads, inputs: Inputs, artifact: Artifact) -> float:
+    """T0: the earliest of the artifact's first store, its last store and this Job's pod's creation.
+
+    A source-controller restart re-stamps the artifact, and kustomize-controller may create R's
+    pods before this one, so the first store is T0 whenever an Event still records it.
+    """
     path = f"/api/v1/namespaces/{FLUX_NAMESPACE}/pods"
     deadline = reads.clock() + inputs.wait_seconds
     pods = retry_transient(reads, deadline, lambda: reads.api(path))["items"]
     own = [p["metadata"] for p in pods if p["metadata"]["name"] == inputs.own_pod]
-    return min([t0, *(parse_time(meta["creationTimestamp"]) for meta in own)])
+    events = retry_transient(reads, deadline, lambda: reads.api(NEW_ARTIFACTS))["items"]
+    first = first_store(events, artifact.revision)
+    stamps = [artifact.stored, *(parse_time(meta["creationTimestamp"]) for meta in own)]
+    return min(stamps if first is None else [*stamps, first])
 
 
 def await_ready(reads: Reads, inputs: Inputs, digests: tuple, deadline: float) -> Scope:
@@ -479,7 +528,7 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     """The soak's verdict on R. Raises SoakError when it cannot reach one."""
     start = reads.clock()
     deadline = start + inputs.wait_seconds
-    sources, t0 = retry_transient(
+    sources, artifact = retry_transient(
         reads, deadline, lambda: read_sources(reads, inputs.revision)
     )
     digests = read_both_digests(reads, inputs, sources)
@@ -496,7 +545,7 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     if not scope.services:
         print("soak: R changes no service; nothing to judge")
         return verdict
-    t0 = bound_t0(reads, inputs, t0)
+    t0 = bound_t0(reads, inputs, artifact)
     namespaces = _namespaces(inputs, scope)
     first = workload_pods(reads, inputs, namespaces, t0)
     before = {

@@ -15,6 +15,7 @@ import flux_soak
 import host_lib
 from lib.repo_paths import REPO as _REPO
 from _soak_world import (
+    ARTIFACT,
     OTHER,
     T0,
     W,
@@ -22,6 +23,7 @@ from _soak_world import (
     World,
     answered,
     kustomization,
+    new_artifact,
     pod,
     restart,
     run,
@@ -195,6 +197,16 @@ def test_a_restart_before_the_first_read_still_judges_the_pods_r_created(
 ):
     world.homelab_updated = T0 + 200
     world.pods["flux-system"] = [pod("flux-system", "soak-abc-x1", created=T0)]
+    restart(world.pods["authelia"][0], T0 + 100)
+    assert run(world, tmp_path) == (1, "failed-services: authelia\n")
+
+
+def test_a_pod_r_created_before_the_soak_pod_is_judged_from_the_first_store(
+    world, tmp_path
+):
+    world.events = [new_artifact(ARTIFACT, T0)]
+    world.homelab_updated = T0 + 200
+    world.pods["flux-system"] = [pod("flux-system", "soak-abc-x1", created=T0 + 100)]
     restart(world.pods["authelia"][0], T0 + 100)
     assert run(world, tmp_path) == (1, "failed-services: authelia\n")
 
