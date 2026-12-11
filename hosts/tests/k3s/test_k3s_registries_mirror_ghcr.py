@@ -32,9 +32,7 @@ def _zot_sync_prefixes() -> dict[str, str]:
     """Each upstream URL zot syncs, and the prefix its sync config stores it under."""
     docs: list[dict] = [
         as_object(d, "zot deployment.yaml")
-        for d in yaml_fast.safe_load_all(
-            render_role_template("zot", "deployment.yaml.j2")
-        )
+        for d in yaml_fast.safe_load_all(render_role_template("zot", "deployment.yaml"))
         if d
     ]
     (config_map,) = [d for d in docs if d["kind"] == "ConfigMap"]

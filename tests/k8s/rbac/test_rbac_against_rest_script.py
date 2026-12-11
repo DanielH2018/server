@@ -435,9 +435,7 @@ def _zot_tagger_calls(monkeypatch) -> list[tuple[str, str]]:
 
 def _zot_tagger_rbac() -> list[dict]:
     return as_object_list(
-        list(
-            yaml_fast.safe_load_all(render_role_template("zot", "tagger-rbac.yaml.j2"))
-        ),
+        list(yaml_fast.safe_load_all(render_role_template("zot", "tagger-rbac.yaml"))),
         "zot tagger-rbac.yaml",
     )
 
