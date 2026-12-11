@@ -12,7 +12,7 @@ What this does NOT prove: that CrowdSec evaluates the expressions as intended. T
 import re
 
 import yaml
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs, rendered_docs
 
 import remote_allowlist as ra
 from lib.repo_paths import K8S_ROLES
@@ -36,10 +36,8 @@ def _router_pattern(expression):
 def _crd_router(role, ingressroute):
     [doc] = [
         doc
-        for r, _template, doc in rendered_docs()
-        if r == role
-        and doc.get("kind") == "IngressRoute"
-        and doc["metadata"]["name"] == ingressroute
+        for _role, _template, doc in rendered_role_docs(role)
+        if doc.get("kind") == "IngressRoute" and doc["metadata"]["name"] == ingressroute
     ]
     [route] = doc["spec"]["routes"]
     meta = doc["metadata"]
@@ -68,8 +66,8 @@ def test_the_crd_patterns_match_the_routers_traefik_derives_and_no_sibling():
 def test_the_livesync_names_are_the_token_gated_routers_and_not_the_probe():
     [gate] = [
         doc
-        for role, _template, doc in rendered_docs()
-        if role == "traefik" and doc["metadata"]["name"] == "traefik-livesync-gate"
+        for _role, _template, doc in rendered_role_docs("traefik")
+        if doc["metadata"]["name"] == "traefik-livesync-gate"
     ]
     routers = yaml.safe_load(gate["stringData"]["livesync-gate.yml"])["http"]["routers"]
     named = set(re.findall(r"'([a-z-]+)@file'", _expressions()[1]))

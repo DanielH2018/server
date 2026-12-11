@@ -16,7 +16,7 @@ Two properties, because either one alone passes while the change is wrong:
 import ipaddress
 
 from lib.estate import shared_vars
-from _k8s_render import rendered_texts
+from _k8s_render import rendered_role_texts
 from lib import yaml_fast
 from lib.json_types import as_object
 
@@ -29,8 +29,8 @@ def _dnsmasq_conf() -> str:
     """
     docs: list[dict] = [
         as_object(doc, tpl)
-        for role, tpl, text in rendered_texts()
-        if role == "pihole" and tpl.endswith("configmap.yaml.j2")
+        for _role, tpl, text in rendered_role_texts("pihole")
+        if tpl.endswith("configmap.yaml.j2")
         for doc in yaml_fast.safe_load_all(text)
         if doc
     ]

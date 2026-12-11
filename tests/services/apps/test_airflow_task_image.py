@@ -4,7 +4,7 @@ The pod template is ConfigMap text, so the role writes the ref into it
 (`k8s/roles/airflow/defaults/main.yml:airflow_k8s_image`).
 """
 
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from lib import yaml_fast
 from lib.estate import shared_vars
 from lib.json_types import as_object
@@ -12,7 +12,7 @@ from renderer.renderer_lib.images import GHCR
 
 
 def _airflow_docs():
-    return [doc for role, _, doc in rendered_docs() if role == "airflow"]
+    return [doc for _, _, doc in rendered_role_docs("airflow")]
 
 
 def test_the_task_pod_template_names_the_schedulers_image_at_ghcr():

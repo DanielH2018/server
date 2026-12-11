@@ -13,15 +13,15 @@ import os
 import re
 
 from _helpers import K8S_ROLES
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from lib.proc_testing import fake_bin, run
 
 SCRIPT = K8S_ROLES / "qbittorrent/files/netns-reset.sh"
 
 
 def _sidecar():
-    for role, _tpl, doc in rendered_docs():
-        if role == "qbittorrent" and doc["kind"] == "Deployment":
+    for _role, _tpl, doc in rendered_role_docs("qbittorrent"):
+        if doc["kind"] == "Deployment":
             spec = doc["spec"]["template"]["spec"]
             return spec, next(
                 c for c in spec["initContainers"] if c["name"] == "wireguard"
@@ -48,8 +48,8 @@ def test_the_reset_script_is_mounted_from_the_configmap_that_carries_it():
     assert volume["configMap"]["defaultMode"] == 0o555, "the script must be executable"
     configmaps = {
         doc["metadata"]["name"]: doc
-        for role, _t, doc in rendered_docs()
-        if role == "qbittorrent" and doc["kind"] == "ConfigMap"
+        for _role, _t, doc in rendered_role_docs("qbittorrent")
+        if doc["kind"] == "ConfigMap"
     }
     carried = configmaps[volume["configMap"]["name"]]["data"]["netns-reset.sh"]
     assert carried.strip() == SCRIPT.read_text().strip(), (

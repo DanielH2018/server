@@ -20,7 +20,7 @@ from lib.proc_testing import fake_bin, path_with, run
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 from _helpers import stub_logger_on_path
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 
 COMPONENT = REPO / "hosts/components/pi-peer-backup-target"
 WRAPPER = COMPONENT / "pi-peer-backup-shell.sh"
@@ -122,8 +122,8 @@ def test_the_key_is_pinned_to_the_wrapper_the_package_installs():
     # All three agree at the value a deploy renders, not at a variable name.
     env = next(
         container["env"]
-        for role, _tpl, doc in rendered_docs()
-        if role == "pi-peer-backup" and doc.get("kind") == "CronJob"
+        for _role, _tpl, doc in rendered_role_docs("pi-peer-backup")
+        if doc.get("kind") == "CronJob"
         for container in doc["spec"]["jobTemplate"]["spec"]["template"]["spec"][
             "containers"
         ]
@@ -144,8 +144,8 @@ def test_the_pull_target_is_the_role_default_user_at_the_pis_server_ip():
     target = f"{defaults['pi_peer_backup_ssh_user']}@{pi['server_ip']}:{SRC}"
     values = [
         env["value"]
-        for role, _tpl, doc in rendered_docs()
-        if role == "pi-peer-backup" and doc.get("kind") == "CronJob"
+        for _role, _tpl, doc in rendered_role_docs("pi-peer-backup")
+        if doc.get("kind") == "CronJob"
         for container in doc["spec"]["jobTemplate"]["spec"]["template"]["spec"][
             "containers"
         ]
