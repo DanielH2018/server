@@ -328,9 +328,14 @@ rules, the bundle and the round trip.
   namespace with a public route needs. `scripts/renderer/builders/edge.py:service` takes a
   `namespace` for a Service outside `k8s_namespace`.
   `scripts/renderer/builders/crowdsec.py` holds the CrowdSec agent's init containers,
-  sidecar and volumes. `scripts/renderer/builders/job.py` holds the digest-named Job and
-  its ServiceAccount. `scripts/renderer/builders/servarr.py` holds the \*arr Deployment,
-  its exportarr sidecar and arr-notification's seed Job. Each shape also lives under
+  sidecar and volumes. `scripts/renderer/renderer_lib/digest_job.py` holds the
+  digest-named Job and its ServiceAccount. It sits outside the library because it hashes
+  what a role hands it, and the secret-use check gates only a call that is no library
+  shape. `scripts/renderer/renderer_lib/digest8.py:digest8` is the digest a Job's spec
+  carries, outside the library for the same reason.
+  `scripts/renderer/builders/servarr.py` holds the \*arr Deployment, its exportarr
+  sidecar, and the Secret and arguments of arr-notification's seed Job, which the role
+  hands to `digest_job`. Each shape also lives under
   `k8s/templates/` until its last template reader moves. The `host_backed` Service and
   those two route arguments have no template, because every role that takes one renders
   through a builder.
