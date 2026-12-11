@@ -126,11 +126,6 @@ TEMPLATE_SOURCE_READERS = {
         "`_k8s_render` skips, all denylisted. Every role the render reaches reads its render, "
         "and `test_the_render_reaches_every_auto_deployable_role` holds the denylisted half"
     ),
-    "k8s/workloads/test_arr_deployments_share_one_macro.py": (
-        "whether radarr's and sonarr's templates CALL the shared macro or write its body out "
-        "beside the call; both render the same Deployment, so only the source tells them "
-        "apart. The macro's body itself is checked on the render"
-    ),
     "k8s/workloads/test_crowdsec_agent_sidecar_shares_one_macro.py": (
         "whether traefik's and authelia's templates CALL the shared CrowdSec agent macros or "
         "write a container or volume out beside them; both render the same pod, so only the "
@@ -207,7 +202,6 @@ KNOWN_MEMBERS = frozenset(
         "deploy/_autodeploy_claims.py",
         "deploy/test_k8s_autodeploy_rollout_gates.py",
         "k8s/_manifest_guards.py",
-        "k8s/workloads/test_arr_deployments_share_one_macro.py",
         "k8s/workloads/test_configmap_keys_not_absorbed.py",
         "k8s/workloads/test_checksum_annotations_documented.py",
         "k8s/workloads/test_root_needs_dac_capability.py",

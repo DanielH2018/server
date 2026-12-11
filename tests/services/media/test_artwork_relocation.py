@@ -2,8 +2,9 @@
 
 Lidarr's album covers and Jellyfin's cast photos are re-downloaded from their providers. On a
 Longhorn config claim they cost B2 storage in every retained weekly backup, so an init
-container from `k8s/templates/relocate-dir.yml.j2` moves them once and the app mounts the new
-home over the old path.
+container moves them once and the app mounts the new home over the old path. A builder role
+takes it from `scripts/renderer/builders/workload.py:relocate_dir_init`, and a template role
+from `k8s/templates/relocate-dir.yml.j2`.
 """
 
 from pathlib import Path
@@ -22,22 +23,31 @@ class Relocation(NamedTuple):
     container: str
     init: str
     path: str
+    manifest: str
 
 
 RELOCATIONS = (
-    Relocation("lidarr", "lidarr", "relocate-mediacover", "/config/MediaCover"),
     Relocation(
-        "jellyfin", "jellyfin", "relocate-people", "/config/data/metadata/People"
+        "lidarr",
+        "lidarr",
+        "relocate-mediacover",
+        "/config/MediaCover",
+        "deployment.yaml",
+    ),
+    Relocation(
+        "jellyfin",
+        "jellyfin",
+        "relocate-people",
+        "/config/data/metadata/People",
+        "deployment.yaml.j2",
     ),
 )
 
 
-def _pod(role: str) -> dict:
+def _pod(case: Relocation) -> dict:
     docs: list[dict] = [
-        as_object(d, f"{role} deployment.yaml")
-        for d in yaml_fast.safe_load_all(
-            render_role_template(role, "deployment.yaml.j2")
-        )
+        as_object(d, f"{case.role} {case.manifest}")
+        for d in yaml_fast.safe_load_all(render_role_template(case.role, case.manifest))
         if d
     ]
     [deployment] = [d for d in docs if d.get("kind") == "Deployment"]
@@ -45,7 +55,7 @@ def _pod(role: str) -> dict:
 
 
 def _init(case: Relocation) -> dict:
-    [init] = [c for c in _pod(case.role)["initContainers"] if c["name"] == case.init]
+    [init] = [c for c in _pod(case)["initContainers"] if c["name"] == case.init]
     return init
 
 
@@ -55,7 +65,7 @@ def _run(script: str) -> None:
 
 @pytest.mark.parametrize("case", RELOCATIONS, ids=lambda c: c.role)
 def test_the_app_mounts_the_moved_directory_over_its_old_path(case: Relocation):
-    pod = _pod(case.role)
+    pod = _pod(case)
     [app] = [c for c in pod["containers"] if c["name"] == case.container]
     [mount] = [m for m in app["volumeMounts"] if m["mountPath"] == case.path]
     assert mount["name"] == "media"

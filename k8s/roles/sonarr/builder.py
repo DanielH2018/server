@@ -53,7 +53,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def notification(ctx: Context, deployment_digest8: str) -> list[Manifest]:
-    """arr-notification's webhook Secret and seed Job, which `arr-notification-seed.yml.j2` also writes."""
+    """arr-notification's webhook Secret and seed Job."""
     seed = servarr.notification_seed(
         ctx,
         role_file(ctx, "defaults/main.yml", role="arr-notification"),

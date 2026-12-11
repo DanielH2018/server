@@ -11,7 +11,7 @@ netpol_baseline_scope: namespace
 # widen it.
 # The verify Job's `exempt` check reads this as an exact set in both directions.
 netpol_baseline_exempt_workloads:
-  - flaresolverr    # k8s/roles/prowlarr/templates/networkpolicy-flaresolverr.yaml.j2 (app=prowlarr, :8191)
+  - flaresolverr    # k8s/roles/prowlarr/builder.py flaresolverr_fence (app=prowlarr, :8191)
   - headlamp        # the networkpolicy.yaml of k8s/roles/headlamp/builder.py
   - n8n             # k8s/roles/n8n/templates/networkpolicy.yaml.j2 (live name `n8n-broker`)
   - zot             # k8s/roles/zot/templates/networkpolicy.yaml.j2

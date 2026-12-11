@@ -49,7 +49,7 @@ sonarr_k8s_mem_request: 128Mi
 sonarr_k8s_log_level: info
 sonarr_k8s_log_rotate: "10"
 
-# The exportarr metrics sidecar (templates/exportarr.yml.j2). Pinned HERE, in the role's own
+# The exportarr metrics sidecar (servarr.exportarr). Pinned HERE, in the role's own
 # defaults, rather than once in group_vars: Renovate's k8s-images manager matches
 # `k8s/roles/*/defaults` and `_image:` keys only, so a shared var one directory up is invisible
 # to it and to the coverage test — the escape `crowdsec_k8s_image` made from group_vars.

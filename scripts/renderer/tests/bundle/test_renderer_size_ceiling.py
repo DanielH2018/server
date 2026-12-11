@@ -16,7 +16,7 @@ import subprocess
 
 from lib.repo_paths import REPO
 
-LINE_CEILING = 15496
+LINE_CEILING = 15498
 BUILDER_CEILINGS = {
     "crowdsec.py": 219,
     "edge.py": 373,
@@ -29,10 +29,10 @@ BUILDER_CEILINGS = {
     "secret_patterns.py": 75,
     "secret_unreadable.py": 143,
     "secret_uses.py": 649,
-    "servarr.py": 362,
+    "servarr.py": 437,
     "source.py": 170,
     "traefik_writers.py": 73,
-    "workload.py": 194,
+    "workload.py": 267,
 }
 BUILDERS_PREFIX = "scripts/renderer/builders/"
 # Exit 6's command, `git ls-files 'scripts/renderer/*.py' | grep -v /tests/ | xargs cat | wc -l`.

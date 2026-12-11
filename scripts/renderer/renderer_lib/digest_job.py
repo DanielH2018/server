@@ -32,6 +32,7 @@ def digest_job(
     env: Sequence[Manifest],
     *,
     sa: str | None = None,
+    configmap: str | None = None,
     container: str = "verify",
     annotations: Mapping[str, str] = VERIFY_KIND,
     verify_legs: bool = False,
@@ -52,6 +53,7 @@ def digest_job(
         env: The container's env entries. `PYTHONDONTWRITEBYTECODE` follows them.
         sa: The ServiceAccount, which is also the pod's `app` label: the name a fence
             admits or refuses the Job's pod by. None for `name`.
+        configmap: The ConfigMap's name before the digest. None for `name`.
         container: The container's name. The script mounts at `/<container>`.
         annotations: The Job's annotations, `homelab/job-kind` among them.
         verify_legs: Carry `flux_job_verify.py` beside the script, for a script that
@@ -63,7 +65,7 @@ def digest_job(
     if verify_legs:
         data["flux_job_verify.py"] = ctx["flux_job_verify"]
     data = dict(sorted(data.items()))
-    configmap = f"{name}-{configmap_digest8({'data': data})}"
+    configmap = f"{configmap or name}-{configmap_digest8({'data': data})}"
     spec = {
         **head,
         "template": {

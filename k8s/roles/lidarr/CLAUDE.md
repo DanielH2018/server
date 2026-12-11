@@ -20,7 +20,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   Soulseek plugin that needs another branch is a decision, not an image bump.
 - **The API key comes from SOPS.** `lidarr_api_key` reaches the pod through the
   `lidarr-exportarr` Secret (`k8s/roles/lidarr/defaults/main.yml:render_secrets`), and the
-  shared macro's `api_key_secret` argument (`k8s/templates/arr-deployment.yml.j2`) sets
+  `api_key_secret` argument of `scripts/renderer/builders/servarr.py:deployment` sets
   `LIDARR__AUTH__APIKEY` from it. Lidarr reads `Lidarr:Auth:ApiKey` before its own
   `config.xml`, so the key in SOPS is the key Lidarr uses, and exportarr and Prowlarr can hold
   it before Lidarr first starts.
@@ -35,7 +35,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 - **`/config/MediaCover` is a `media-data` subPath, so the album art is never backed up**
   (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_mediacover_dir`). The
   covers held 694 MB, the largest item in the B2 weekly bucket. The `relocate-mediacover` init
-  container (`k8s/templates/relocate-dir.yml.j2`) moves any copy still on the config claim on
+  container (`scripts/renderer/builders/workload.py:relocate_dir_init`) moves any copy still on the config claim on
   the next start. A restore therefore brings back no covers, and Lidarr downloads them again
   on its next artist refresh.
 - **B2 stores Lidarr's own weekly zip, not `lidarr-config`.** Lidarr's daily Housekeeping
@@ -57,19 +57,20 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   with a daily zip and a shorter retention, brings the bound under a week. That is the
   operator's decision under the ruling above.
 
-## Edit the manifest through the shared arr macro and the pins in `defaults/main.yml`
+## Edit the manifest through the shared arr shape and the pins in `defaults/main.yml`
 
-- Manifest: `templates/deployment.yaml.j2`, a single call to
-  `k8s/templates/arr-deployment.yml.j2`, the macro radarr and sonarr render from.
+- Manifest: `k8s/roles/lidarr/builder.py`. Its Deployment is one call to
+  `scripts/renderer/builders/servarr.py:deployment`, the shape radarr and sonarr
+  render from too.
 - Image pin, Renovate stance, resources and log bounds: `defaults/main.yml`.
 
 ## The seed Job owns the quality and release profiles, and Lidarr has no Opus tier by the operator's ruling
 
-- **`templates/verify/` holds arr-notification's seed Job.** The renderer emits it into
+- **`builder.py`'s `verify` writes arr-notification's seed Job.** The renderer emits it into
   `lidarr-verify`, which declares the `Discord (health)` Connect notification over `/api/v1`
   (the script picks the version per app). The Job's pod carries `app: lidarr-verify`, which
   lidarr's `netpol_from` lists. `k8s/roles/arr-notification/CLAUDE.md` has the design.
-- **`templates/verify/quality-profiles.yaml.j2` declares the two quality profiles**, from `lidarr_quality_profiles` in `defaults/main.yml`, through
+- **`k8s/roles/lidarr/builder.py:quality_profiles_job` declares the two quality profiles**, from `lidarr_quality_profiles` in `defaults/main.yml`, through
   `files/seed_lidarr_quality_profiles.py` at `/api/v1/qualityprofile`. It adopts Lidarr's shipped
   `Standard` (the lossy profile) and `Lossless` by name, creates one that is missing, and never
   deletes: `Any` stays. The script splits Lidarr's quality groups into single qualities, because

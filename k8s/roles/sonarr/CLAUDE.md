@@ -67,11 +67,8 @@ conventions.
   `k8s_claims` and `render_secrets` in `defaults/main.yml`. A manifest carries no comment, so
   each reason and each `DECIDED:` note sits in `builder.py` beside its field.
 - **The Deployment is one call to a shared shape.** The body the \*arr apps share is
-  `scripts/renderer/builders/servarr.py:deployment`, and `k8s/templates/arr-deployment.yml.j2`
-  holds the same body for radarr and lidarr, which still render templates. A change to one
-  goes into the other, and
-  `scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py` fails until it
-  does. `additional_metrics` and `allowed_hosts_extra` are sonarr's alone.
+  `scripts/renderer/builders/servarr.py:deployment`, which radarr and lidarr call too.
+  `additional_metrics` and `allowed_hosts_extra` are sonarr's alone.
 - **`builder.py:verify_job` is sonarr's verify Job, which proves the library loaded.**
   A running pod alone proves nothing about a broken import. The renderer emits the Job into
   `sonarr-verify`, which Flux applies once `sonarr` is Ready. It runs `files/sonarr_verify.py`,
@@ -91,7 +88,7 @@ conventions.
   the directory, the ServiceAccount and the pod label; `k8s/roles/arr-notification/CLAUDE.md`
   has its design.
 - **Sonarr answers 400 to a Host header outside its Allowed Hosts list.**
-  `scripts/renderer/builders/servarr.py:allowed_hosts` derives the list from the Service and the routes,
+  `scripts/renderer/builders/servarr.py:allowed_hosts_env` derives the list from the Service and the routes,
   plus `sonarr_k8s_cluster_ip`, which fake-remux calls as Host. A new caller by IP adds its
   address to `allowed_hosts_extra` in `builder.py`. The probes send
   `Host: localhost`, which Sonarr always admits. `probe.py arr` and postflight reach the

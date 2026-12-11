@@ -1,3 +1,0 @@
-{% from 'networkpolicy.yml.j2' import networkpolicy with context %}
----
-{{ networkpolicy(container_item.name, container_item.port, container_item | netpol_callers) }}

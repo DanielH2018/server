@@ -20,7 +20,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   changes on every reschedule, so that list would have to be the whole pod CIDR. Every pod in
   the cluster could then drive qBittorrent through qui. Upstream also asks the operator, not
   a tool, to set the acknowledgement variable that mode needs
-  (`k8s/roles/qui/templates/deployment.yaml.j2:DECIDED: qui keeps its own login`).
+  (`k8s/roles/qui/builder.py:DECIDED: qui keeps its own login`).
 - **qui's login page offers OIDC through Authelia, on the LAN name only.** The Authelia client
   `qui` registers one callback, on `qui.local.<domain>`, and qui's issuer is the LAN portal,
   because Authelia derives its issuer from the request host. On `qui.<domain>` the password
@@ -48,7 +48,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **qui's backups cover what a `qbittorrent-config` revert cannot.** qui writes snapshots of
   torrent state and the `.torrent` files under `backups/` on `qui-config`. That claim's weekly
   B2 backup shares Thursday's shard with `qbittorrent-config`.
-- **`GOMEMLIMIT` follows the memory limit.** The template derives it from
+- **`GOMEMLIMIT` follows the memory limit.** The builder derives it from
   `k8s/roles/qui/defaults/main.yml:qui_k8s_mem_limit_mib` by upstream's rule: the limit less
   10%, or less 64 MiB when 10% is smaller
   (`k8s/roles/qui/tests/test_qui_render.py::test_gomemlimit_follows_upstreams_table`). qui's
@@ -62,11 +62,13 @@ See repo-root `CLAUDE.md` for shared conventions.
   (`k8s/roles/qui/tests/test_qui_render.py::test_the_metrics_listener_container_port_and_service_share_the_scrape_port`).
   The endpoint has no basic auth, because qui takes only plaintext credentials; the homelab
   baseline NetworkPolicy admits Prometheus, Traefik and the nodes, and no route reaches the
-  port (`k8s/roles/qui/templates/deployment.yaml.j2:DECIDED: no basic auth on the metrics port`).
+  port (`k8s/roles/qui/builder.py:DECIDED: no basic auth on the metrics port`).
 - **The image pin is the version.** The Deployment turns off qui's update check and
   self-update, so Renovate's bump is the only upgrade path.
 
 ## Editing
 
-- Manifests: `templates/`. The Service and the IngressRoute render from `k8s/templates/service-default.yaml.j2` and `k8s/templates/ingressroute-default.yaml.j2`, off the containers_list entry.
+- Manifests: `k8s/roles/qui/builder.py`. Its Service and IngressRoute come from
+  `scripts/renderer/builders/edge.py:default_service` and
+  `scripts/renderer/builders/edge.py:default_ingressroutes`, off the containers_list entry.
 - Image pin, Renovate stance, resources and uid: `defaults/main.yml`.
