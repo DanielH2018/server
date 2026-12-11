@@ -42,8 +42,8 @@ A Traefik `ipAllowList`, `vault-mcp-anthropic-only`, admits only
 `k8s/roles/vault-mcp/defaults/main.yml:vault_mcp_connector_sources` on the public host. It
 reads the rightmost X-Forwarded-For entry (`ipStrategy.depth: 1`). The `.local.` host
 carries no list: the `blackbox-extra` prober calls it from the pod CIDR, and only the LAN reaches it. The
-ingress macro's `public_middlewares` argument, and `edge.py:ingressroutes`'s twin of it,
-attach a middleware to the public host only; the role's builder passes it to the latter.
+`public_middlewares` argument of `edge.py:ingressroutes` attaches a middleware to the public
+host only, and the role's builder passes it.
 
 ## Consequences
 
