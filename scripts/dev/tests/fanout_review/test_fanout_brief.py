@@ -238,6 +238,14 @@ def test_every_brief_names_its_own_branch_as_the_push_target_and_pr_head():
             assert set(re.findall(r"worktree-[\w+.-]+", brief)) == {
                 "worktree-fanout-1345-1386"
             }
+            # Only this repo's settings register the arm that refuses another branch.
+            assert ("is refused" in section) is (target is None)
+
+
+def test_a_continuing_brief_names_its_branch_but_opens_no_new_pr():
+    brief = render_brief(ISSUES, "daniel-box", "9349", [], continues=CONTINUED)
+    section = brief.split(f"{BRANCH_HEADING}\n", 1)[1].split("\n## ", 1)[0]
+    assert "`worktree-fanout-9349`" in section and "--head" not in section
 
 
 def test_a_dotfiles_brief_names_its_repo_and_stops_at_the_pr_on_every_host():

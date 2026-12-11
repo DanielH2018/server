@@ -57,9 +57,10 @@ def _decide(command, cwd):
         f"git push origin HEAD:{OWN}",
         f"git push origin +HEAD:refs/heads/{OWN}",
         "git push --force-with-lease",
-        "git push origin HEAD:worktree-claude+fanout-11914",
+        f"git push --recurse-submodules check origin {OWN}",
+        f"git push -n origin HEAD:{ORCHESTRATOR}",
         f"gh pr create --draft --head {OWN} --title t --body-file b.md",
-        f"gh pr create -H DanielH2018:{OWN}",
+        f"gh pr create -H DanielH2018:{OWN} --title -Hx",
         "gh pr create --draft --title t",
         "git status && git log -1",
     ],
@@ -82,8 +83,14 @@ def test_a_push_or_pr_on_the_batchs_own_branch_is_clean(batch, command):
         ("git push origin :master", "master"),
         ("git push --all origin", "*"),
         ("git push origin HEAD:worktree-fanout-12004", "worktree-fanout-12004"),
+        (
+            "git push origin HEAD:worktree-claude+fanout-11914",
+            "worktree-claude+fanout-11914",
+        ),
         (f"gh pr create --draft --head {ORCHESTRATOR} --title t", ORCHESTRATOR),
         (f"gh pr create -H DanielH2018:{ORCHESTRATOR}", ORCHESTRATOR),
+        (f"GH_TOKEN=x timeout 60 gh pr create --head {ORCHESTRATOR}", ORCHESTRATOR),
+        (f"gh pr new --head {ORCHESTRATOR}", ORCHESTRATOR),
     ],
 )
 def test_a_push_or_pr_naming_another_branch_is_flagged(batch, command, destination):

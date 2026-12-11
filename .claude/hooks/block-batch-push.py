@@ -12,14 +12,19 @@ one `fanout_lib.target.branch_name` names: `worktree-fanout-<batch>`, or
 `worktree-<prefix>+fanout-<batch>` for the agent user. Batch 11914 pushed to its
 orchestrator's branch and opened its PR from there, so the review phase never saw it.
 
-THE RULE. Inside a batch's worktree (`_hook_common.batch_tree`), the arm denies:
+THE RULE. Inside a batch's worktree (`_hook_common.batch_tree`), the batch's branch is the
+checked-out one, when its name is a branch name of this batch. The arm denies:
 
 - a `git push` whose refspec names any other destination branch, a deletion of one, or
   `--all`, `--mirror` or `--branches`;
-- a `git push` with no refspec, or a `gh pr create` with no `--head`, when either would take
-  its destination from somewhere other than the batch's branch: the checked-out branch is
-  another one, or the branch's configured upstream (`branch.<name>.merge`) names another;
-- a `gh pr create` whose `--head` names another branch.
+- a `git push` with no refspec, or a `gh pr create` with no `--head`, when its destination is
+  not the batch's branch: another branch is checked out, or the branch's configured upstream
+  (`branch.<name>.merge`) names another;
+- a `gh pr create` (or `gh pr new`) whose `--head` names another branch.
+
+A `--dry-run` push is allowed. Only top-level stages are read, so a push inside `bash -c` or a
+`$(...)`, and a destination set through `remote.<name>.push`, are not judged; `place status`
+still reports a batch whose final PR is not on its branch.
 
 DECIDED: a PreToolUse arm, not a git pre-push hook or the Stop hook. A pre-push hook would live
 in the `.git/hooks` every worktree and the operator's checkout share, the review pipeline's
@@ -40,7 +45,6 @@ from _hook_common import (
     batch_tree,
     emit_pretooluse_decision,
     git_invocation,
-    invokes,
     read_payload,
     split_stages,
     strip_shell_keywords,
@@ -49,14 +53,33 @@ from _hook_common import (
 GIT_TIMEOUT_S = 5
 _HEADS = "refs/heads/"
 # `git push` options whose value is the next word.
-_PUSH_VALUES = frozenset({"--repo", "--receive-pack", "--exec", "-o", "--push-option"})
+_PUSH_VALUES = frozenset(
+    {
+        "--repo",
+        "--receive-pack",
+        "--exec",
+        "-o",
+        "--push-option",
+        "--recurse-submodules",
+    }
+)
 _EVERY_BRANCH = frozenset({"--all", "--mirror", "--branches"})
 _DELETE = frozenset({"-d", "--delete"})
+_DRY_RUN = frozenset({"-n", "--dry-run"})
+# `gh pr create` options whose value is the next word, so that value is never read as a flag.
+_GH_VALUES = frozenset(
+    {
+        "-t", "--title", "-b", "--body", "-F", "--body-file", "-B", "--base", "-l", "--label",
+        "-r", "--reviewer", "-a", "--assignee", "-m", "--milestone", "-p", "--project",
+        "-T", "--template", "-R", "--repo", "-H", "--head",
+    }
+)  # fmt: skip
 
 
-def own_branch(batch: str) -> re.Pattern[str]:
-    """The names a branch of batch `batch` can carry, with or without the agent user's prefix."""
-    return re.compile(rf"worktree-(?:[\w.-]+\+)?fanout-{re.escape(batch)}")
+def own_branch(batch: str, current: str) -> str | None:
+    """`current` when it is batch `batch`'s branch, with or without the agent user's prefix."""
+    pattern = rf"worktree-(?:[\w.-]+\+)?fanout-{re.escape(batch)}"
+    return current if re.fullmatch(pattern, current) else None
 
 
 def _git(root: Path, *args: str) -> str:
@@ -74,16 +97,12 @@ def _git(root: Path, *args: str) -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def implicit_destination(root: Path) -> str:
-    """The branch a bare `git push` or `gh pr create` in `root` targets.
+def implicit_destination(root: Path, current: str) -> str:
+    """The branch a bare `git push` or `gh pr create` on branch `current` in `root` targets.
 
-    That is the checked-out branch, or the branch its configured upstream names. "" when HEAD
-    is detached or unreadable.
+    That is `current`, or the branch its configured upstream names.
     """
-    current = _git(root, "symbolic-ref", "--short", "-q", "HEAD")
-    if not current:
-        return ""
-    merge = _git(root, "config", "--get", f"branch.{current}.merge")
+    merge = _git(root, "config", "--get", f"branch.{current}.merge") if current else ""
     return merge.removeprefix(_HEADS) if merge else current
 
 
@@ -119,12 +138,36 @@ def refspec_destinations(args: list[str], current: str) -> list[str] | None:
     return found
 
 
-def gh_head(words: list[str]) -> str | None:
-    """The branch `gh pr create`'s `--head`/`-H` names, without an `owner:` part, or None."""
+def pr_create_args(words: list[str]) -> list[str] | None:
+    """The arguments after `gh pr create` (or its alias `gh pr new`), or None for any other stage.
+
+    A wrapper, an assignment or a path before `gh` does not hide it.
+    """
+    import _claude_guard  # puts the dotfiles package on sys.path
+    from claude_guard.gitargv import unwrap  # ty: ignore[import-not-found]
+
+    found = unwrap(words, "gh")
+    if found is None:
+        return None
+    rest = found[0][1:]
+    while len(rest) > 1 and rest[0] in ("-R", "--repo"):
+        rest = rest[2:]
+    if rest[:1] == ["pr"] and rest[1:2] in (["create"], ["new"]):
+        return rest[2:]
+    return None
+
+
+def gh_head(args: list[str]) -> str | None:
+    """The branch `gh pr create <args>` names with `--head`/`-H`, without an `owner:` part."""
     head = None
-    for i, word in enumerate(words):
-        if word in ("-H", "--head") and i + 1 < len(words):
-            head = words[i + 1]
+    expect = ""
+    for word in args:
+        if expect:
+            if expect in ("-H", "--head"):
+                head = word
+            expect = ""
+        elif word in _GH_VALUES:
+            expect = word
         elif word.startswith("--head="):
             head = word.partition("=")[2]
         elif word.startswith("-H") and len(word) > 2:
@@ -132,13 +175,22 @@ def gh_head(words: list[str]) -> str | None:
     return head.rpartition(":")[2] if head is not None else None
 
 
-def _refusal(destination: str, batch: str) -> str:
+def _refusal(destination: str, current: str, batch: str) -> str:
+    if not current:
+        target = (
+            "a branch this hook cannot tell, because git could not read the checked-out "
+            "branch; name the destination explicitly"
+        )
+    elif destination == current:
+        target = f"`{current}`, the checked-out branch, which is not this batch's"
+    else:
+        target = f"`{destination}`"
     return (
         f"This is fan-out batch {batch}, and its push and PR go only to its own branch, "
-        f"`worktree-fanout-{batch}` (or `worktree-<prefix>+fanout-{batch}`). This command "
-        f"targets `{destination or 'an unknown branch'}`. A PR on another branch skips the "
-        "batch's review and landing. Push with `git push -u origin <your branch>` and open the "
-        "PR with `gh pr create --head <your branch>`; `git branch --show-current` names it."
+        f"`worktree-fanout-{batch}` (or `worktree-<prefix>+fanout-{batch}` for the agent "
+        f"user). This command targets {target}. A PR on another branch skips the batch's "
+        "review and landing. Push with `git push -u origin <your branch>` and open the PR "
+        "with `gh pr create --head <your branch>`."
     )
 
 
@@ -148,22 +200,27 @@ def problem(command: str, root: Path, batch: str) -> str | None:
         stages = split_stages(command)
     except Unsplittable:
         return None
-    ours = own_branch(batch)
+    current = None
     for stage in stages:
         words = strip_shell_keywords(stage)
-        if invokes(words, ("gh", "pr", "create")):
-            destinations = [gh_head(words) or implicit_destination(root)]
+        pr_args = pr_create_args(words)
+        git = git_invocation(words) if pr_args is None else None
+        if pr_args is not None:
+            head = gh_head(pr_args)
+            named = [head] if head else None
+        elif git is not None and git.sub == "push" and not _DRY_RUN & set(git.args):
+            named = None
         else:
-            git = git_invocation(words)
-            if git is None or git.sub != "push":
-                continue
+            continue
+        if current is None:
             current = _git(root, "symbolic-ref", "--short", "-q", "HEAD")
-            destinations = refspec_destinations(list(git.args), current)
-            if destinations is None:
-                destinations = [implicit_destination(root)]
+        if git is not None:
+            named = refspec_destinations(list(git.args), current)
+        destinations = named or [implicit_destination(root, current)]
+        ours = own_branch(batch, current)
         for destination in destinations:
-            if not ours.fullmatch(destination):
-                return _refusal(destination, batch)
+            if ours is None or destination != ours:
+                return _refusal(destination, current, batch)
     return None
 
 
