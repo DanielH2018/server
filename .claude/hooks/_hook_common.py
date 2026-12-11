@@ -246,6 +246,39 @@ def repo_root(start: Path) -> Path | None:
     return None
 
 
+# A batch id is issue numbers joined by `-` (`fanout_lib.claims`), so a worktree named
+# `fanout-ssh-connection-reuse` is a session's own, not a batch.
+_BATCH_TREE = re.compile(
+    r"/\.claude/worktrees/(?:claude\+)?fanout-((?:[A-Za-z][\w.-]*-)?\d+(?:-\d+)*)(?=/|$)"
+)
+
+
+@dataclass(frozen=True)
+class BatchTree:
+    """A fan-out batch's worktree.
+
+    Attributes:
+        root: the worktree's top directory.
+        batch: the batch id its name carries, such as `5667` or `1345-1386`.
+    """
+
+    root: Path
+    batch: str
+
+
+def batch_tree(*paths: str | None) -> BatchTree | None:
+    """The fan-out batch worktree the first of `paths` inside one lies in, or None.
+
+    A batch worktree is `.claude/worktrees/fanout-<batch>`, optionally with a `claude+` prefix
+    and another repo's name before the batch (`fanout-dotfiles-763`).
+    """
+    for path in paths:
+        found = _BATCH_TREE.search(path) if path else None
+        if path and found:
+            return BatchTree(Path(path[: found.end()]), found.group(1))
+    return None
+
+
 def tagged(hook: str, text: str) -> str:
     """`text` as hook `hook` emits it: `[<hook>] <text>`.
 

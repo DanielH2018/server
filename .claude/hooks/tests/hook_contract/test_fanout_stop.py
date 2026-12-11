@@ -203,8 +203,8 @@ def test_a_landing_batch_may_still_stop_on_a_blocker_line(tmp_path):
 def test_the_landing_marker_is_a_line_the_real_daniel_box_brief_carries():
     """Non-vacuity: a reworded brief would silently stop the hook asking for a verdict."""
     issues = [Issue(1, "one", IssueState.OPEN, body="body")]
-    box = render_brief(issues, "daniel-box", "1", "worktree-orch", [])
-    server = render_brief(issues, "daniel-server", "1", "worktree-orch", [])
+    box = render_brief(issues, "daniel-box", "1", [])
+    server = render_brief(issues, "daniel-server", "1", [])
     assert _mod.LANDING_MARKER in box
     assert _mod.LANDING_MARKER not in server
 
@@ -222,12 +222,12 @@ def test_a_review_phase_may_stop_on_its_json_but_the_same_text_outside_one_is_bl
 def test_a_review_batch_owes_no_verdict_in_any_phase(tmp_path):
     # Its pipeline runs land.sh itself, so the apply phase it resumes finishes on the PR URL.
     issues = [Issue(1, "one", IssueState.OPEN, body="body")]
-    brief = render_brief(issues, "daniel-box", "1", "worktree-orch", [], review=True)
+    brief = render_brief(issues, "daniel-box", "1", [], review=True)
     root = _fanout_tree(tmp_path, brief)
     for running in ("implement", "file", "apply"):
         (root / ".fanout" / "phase").write_text(f"{running}\n")
         assert _stop(root, FINISHED) is None
-    landing = render_brief(issues, "daniel-box", "1", "worktree-orch", [])
+    landing = render_brief(issues, "daniel-box", "1", [])
     assert _stop(_fanout_tree(tmp_path / "landing", landing), FINISHED) is not None
 
 
@@ -236,12 +236,12 @@ def test_land_sh_quoted_in_the_issue_text_owes_no_verdict(tmp_path):
         1, "one", IssueState.OPEN, body="./scripts/deploy_tools/land.sh --pr 9457"
     )
     for brief in (
-        render_brief([quoting], "daniel-box", "1", "worktree-orch", [], review=True),
-        render_brief([quoting], "daniel-server", "1", "worktree-orch", []),
+        render_brief([quoting], "daniel-box", "1", [], review=True),
+        render_brief([quoting], "daniel-server", "1", []),
     ):
         root = _fanout_tree(tmp_path / str(len(brief)), brief)
         assert _stop(root, FINISHED) is None
-    landing = render_brief([quoting], "daniel-box", "1", "worktree-orch", [])
+    landing = render_brief([quoting], "daniel-box", "1", [])
     assert _stop(_fanout_tree(tmp_path / "landing", landing), FINISHED) is not None
 
 

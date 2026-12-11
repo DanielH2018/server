@@ -41,6 +41,21 @@ def test_an_adopted_worktree_checks_out_the_open_prs_head_and_tracks_it(
     assert (upstream == "origin/worktree-fanout-7") is adopt
 
 
+def test_a_fresh_batch_branch_tracks_no_upstream(tmp_path, monkeypatch):
+    """A branch tracking the base makes a plain `git push` refuse, and `gh pr create` misname the head."""
+    scrub_process_git_env(monkeypatch)
+    origin = init_repo(tmp_path / "origin", initial_commit="base")
+    checkout = tmp_path / "checkout"
+    proc_run(["git", "clone", "-q", str(origin), str(checkout)], check=True)
+    target = Target("DanielH2018/dotfiles", str(checkout), "origin/master")
+    proc_run(["bash", "-c", worktree_add_command("7", target)], check=True)
+    tree = worktree_path("7", target)
+    assert (
+        git_out(tree, "config", "--get", "branch.worktree-fanout-7.merge", check=False)
+        == ""
+    )
+
+
 ABANDONED_PR = "https://github.com/DanielH2018/server/pull/9736"
 
 

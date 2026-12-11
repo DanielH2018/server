@@ -45,6 +45,7 @@ EXPECTED_ARMS = (
     "block-protected-bash",
     "block-footguns",
     "block-batch-full-suite",
+    "block-batch-push",
     "inject-nested-docs",
 )
 

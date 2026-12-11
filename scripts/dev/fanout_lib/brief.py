@@ -391,6 +391,7 @@ def _precomputed(cited: list[str]) -> str:
 
 
 CONTINUING_HEADING = "## The open PR this batch finishes"
+BRANCH_HEADING = "## Your branch"
 
 
 def _continuing(pr: OpenPr, branch: str, target: Target) -> str:
@@ -420,11 +421,28 @@ Checks that failed on its head at launch:
 """
 
 
+def _own_branch(branch: str, target: Target, continuing: bool) -> str:
+    """The section naming the batch's branch as its only push target and PR head."""
+    if continuing:
+        use = f"Your branch is `{branch}`, the open PR's head. Push only to it."
+    else:
+        use = (
+            f"Your branch is `{branch}`. Push only to it, and open the PR with it as the head: "
+            f"the first push is\n`git push -u origin {branch}`, and the PR command carries "
+            f"`--head {branch}`."
+        )
+    # Only this repo's settings register the `block-batch-push` arm.
+    stop = "is refused" if target.is_server else "reads as unfinished in `place status`"
+    return (
+        f"{use}\nA push or a PR to any other branch {stop}: a PR on another branch skips this "
+        "batch's review and landing."
+    )
+
+
 def render_brief(
     issues: Sequence[Issue],
     host: str,
     batch: str,
-    orchestrator_branch: str,
     health: Sequence[str],
     target: Target = SERVER_TARGET,
     review: bool = False,
@@ -441,7 +459,6 @@ def render_brief(
         issues: the batch's issues, in claim order.
         host: the host the agent runs on — governs the landing instructions.
         batch: the batch id (issue numbers joined by `-`), used to derive the worktree branch.
-        orchestrator_branch: the branch the issues are already claimed under.
         health: SessionStart-banner-style health lines to carry through, or empty.
         target: the repo the batch works. Another repo's batch is claimed under its own
             branch, names that repo on every `gh` and `findings.py` call, and stops at
@@ -463,7 +480,6 @@ def render_brief(
         if health
         else "(both hosts reported clean)"
     )
-    holder = orchestrator_branch if target.is_server else branch
     # Only this repo's paths mean anything to `land.sh`'s classifier and this tree's tests.
     cited = sorted({p for i in issues for p in cited_paths(i.body, tracked)})
     facts = _precomputed(cited) if target.is_server else ""
@@ -491,8 +507,11 @@ You are a headless agent in the worktree `{branch}` of {target.checkout}, {start
 Work the issues below to a PR.
 {resumed}
 ## Claim
-Issues {numbers} are already claimed under `{holder}`. Do not claim them again. The
-dispatcher has posted the `Worked by` comment naming your branch on each of them.
+The dispatcher has already claimed issues {numbers} for this batch. Do not claim them again. It
+has posted the `Worked by` comment naming your branch on each of them.
+
+{BRANCH_HEADING}
+{_own_branch(branch, target, continues is not None)}
 
 ## Host state at launch (what the SessionStart banner would have shown)
 {health_block}
