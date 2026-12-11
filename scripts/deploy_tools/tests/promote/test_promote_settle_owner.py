@@ -81,6 +81,21 @@ def test_an_unreadable_prod_applies_the_verdict_as_before(tmp_path, jobs):
     assert "could not be read" in result.stdout
 
 
+def test_an_absent_prod_applies_the_verdict_as_the_owner(tmp_path, jobs):
+    """No run deletes `prod`, so a 404 is a failed read, not a later run's move."""
+    result, calls = _settle(
+        tmp_path,
+        jobs,
+        VERDICT="good",
+        FAILED_NAMES="",
+        FAKE_PROD_STATUS="404",
+        FAKE_PROD_DIGEST="",
+    )
+    assert result.returncode == 0, result.stderr
+    assert calls == [LAST_GOOD]
+    assert "owned=true" in _outputs(tmp_path)
+
+
 def test_the_dispatch_runs_only_for_the_run_that_owns_prod(jobs):
     step = next(
         s

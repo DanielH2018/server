@@ -146,6 +146,24 @@ def test_a_later_run_queued_behind_this_decide_does_not_hold_off_the_lost_settle
     assert clock.now == vp.LOST_SETTLE_S
 
 
+def test_a_run_listed_in_progress_after_every_job_completed_does_not_hold_off_the_lost_settle(
+    world,
+):
+    """GitHub can list a finished run as `in_progress` for weeks; it can settle nothing."""
+    _, c1 = _lost_settle(world)
+    world.transport.runs = [{"id": 5, "head_sha": c1, "status": "in_progress"}]
+    world.transport.jobs[5] = [
+        {"name": "promote", "status": "completed"},
+        {"name": "verify", "status": "completed"},
+        {"name": "settle", "status": "completed"},
+        {"name": "reconcile", "status": "completed"},  # skipped reads as completed
+    ]
+    clock = Clock()
+    decision = promote.decide(_reads(world, clock), supersede_on=True)
+    assert "ended without a settle" in decision.reason
+    assert clock.now == vp.LOST_SETTLE_S
+
+
 @pytest.mark.parametrize("status", [502, 403])
 def test_a_failed_listing_of_the_promote_runs_keeps_the_wait_going(world, status):
     c0, c1, _, tip = world.commits
