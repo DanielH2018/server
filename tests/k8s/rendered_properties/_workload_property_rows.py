@@ -66,25 +66,28 @@ def _karakeep_chrome(role: str, tpl: str, doc: dict):
         yield KARAKEEP_CHROME, doc
 
 
-def _chrome_writable_offence(role: str, doc: dict) -> str | None:
+def unwritable_paths_offence(
+    doc: dict, container_name: str, paths: frozenset[str]
+) -> str | None:
+    """Why read-only container `container_name` of `doc` cannot write `paths`, or None."""
     spec = pod_spec(doc)
-    chrome = next(
-        (c for c in spec.get("containers", []) if c["name"] == "chrome"), None
+    container = next(
+        (c for c in spec.get("containers", []) if c["name"] == container_name), None
     )
-    if chrome is None:
-        return "no container named chrome"
-    if chrome.get("securityContext", {}).get("readOnlyRootFilesystem") is not True:
+    if container is None:
+        return f"no container named {container_name}"
+    if container.get("securityContext", {}).get("readOnlyRootFilesystem") is not True:
         return "the root is not read-only, so this property no longer means anything"
     # Only an emptyDir counts: a PVC at the path satisfies a mount check while being RWO and
     # node-pinning a stateless pod.
     empty_dirs = {v["name"] for v in spec.get("volumes", []) if "emptyDir" in v}
     writable = {
         m["mountPath"]
-        for m in chrome.get("volumeMounts", [])
+        for m in container.get("volumeMounts", [])
         if m["name"] in empty_dirs
     }
-    if missing := sorted(CHROME_WRITABLE_PATHS - writable):
-        return f"chrome cannot write {missing}: no emptyDir is mounted there"
+    if missing := sorted(paths - writable):
+        return f"{container_name} cannot write {missing}: no emptyDir is mounted there"
     return None
 
 
@@ -346,7 +349,9 @@ WORKLOAD_PROPERTIES = (
             "Add a path here when a chromium flag makes it write somewhere new."
         ),
         select=_karakeep_chrome,
-        offence=_chrome_writable_offence,
+        offence=lambda role, doc: unwritable_paths_offence(
+            doc, "chrome", CHROME_WRITABLE_PATHS
+        ),
         red=(
             "karakeep",
             _chrome_deployment(

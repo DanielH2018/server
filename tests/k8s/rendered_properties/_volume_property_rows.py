@@ -1,4 +1,4 @@
-"""Rendered-manifest property rows about how the kubelet sets up a pod's volumes.
+"""Rendered-manifest property rows about a pod's volumes and what they leave writable.
 
 `test_rendered_properties.py` runs these rows beside its own. A row lives here only to keep that
 file under the test-module length cap; the rules for what makes a row are in its docstring.
@@ -8,13 +8,63 @@ from types import MappingProxyType
 
 from _k8s_render import pod_spec
 from _property_table import Property
-from _workload_property_rows import POD_KINDS
+from _workload_property_rows import POD_KINDS, unwritable_paths_offence
 
 _FLUX_CONTROLLERS = (
     "source-controller",
     "kustomize-controller",
     "notification-controller",
 )
+
+# The crowdsec workloads whose container runs the image's entrypoint, by workload name.
+CROWDSEC_ENTRYPOINTS = MappingProxyType(
+    {"crowdsec": "crowdsec", "crowdsec-node-agent": "crowdsec-agent"}
+)
+# Adding a path is a tightening; removing one needs evidence from the pod.
+CROWDSEC_WRITABLE_PATHS = frozenset({"/etc/crowdsec", "/tmp"})
+
+_EMPTY_DIR = {"emptyDir": {}}
+
+
+def _crowdsec_entrypoint_workloads(role: str, tpl: str, doc: dict):
+    if (
+        role == "crowdsec"
+        and doc.get("kind") in POD_KINDS
+        and doc["metadata"]["name"] in CROWDSEC_ENTRYPOINTS
+    ):
+        yield doc["metadata"]["name"], doc
+
+
+def _crowdsec_writable_offence(role: str, doc: dict) -> str | None:
+    container = CROWDSEC_ENTRYPOINTS[doc["metadata"]["name"]]
+    return unwritable_paths_offence(doc, container, CROWDSEC_WRITABLE_PATHS)
+
+
+def _crowdsec_workload(name: str, mounts: dict[str, dict]) -> dict:
+    """Workload `name` whose read-only entrypoint container mounts each volume at its key."""
+    return {
+        "metadata": {"name": name},
+        "spec": {
+            "template": {
+                "spec": {
+                    "volumes": [
+                        {"name": f"v{i}", **source}
+                        for i, source in enumerate(mounts.values())
+                    ],
+                    "containers": [
+                        {
+                            "name": CROWDSEC_ENTRYPOINTS[name],
+                            "securityContext": {"readOnlyRootFilesystem": True},
+                            "volumeMounts": [
+                                {"name": f"v{i}", "mountPath": path}
+                                for i, path in enumerate(mounts)
+                            ],
+                        }
+                    ],
+                }
+            }
+        },
+    }
 
 
 def _fs_group_pods(role: str, tpl: str, doc: dict):
@@ -61,5 +111,43 @@ VOLUME_PROPERTIES = (
                 for name in _FLUX_CONTROLLERS
             }
         ),
+    ),
+    Property(
+        name="crowdsec-entrypoint-write-paths-are-emptydirs",
+        reason=(
+            "The crowdsec engine and node agent run the image's docker_start.sh on a read-only "
+            "root. It rsyncs the staged config into `/etc/crowdsec` and edits it there with "
+            "`yq -i`, which writes its temp file to `/tmp` before renaming it over the target, "
+            "so every `conf_set` fails without a writable `/tmp`. The LAPI's notification "
+            "plugins also open their sockets in `/tmp`. `/var/lib/crowdsec/data` is left out: "
+            "the entrypoint exits without a volume there whatever the root, and the LAPI's is "
+            "the crowdsec-db claim."
+        ),
+        select=_crowdsec_entrypoint_workloads,
+        offence=_crowdsec_writable_offence,
+        red=(
+            "crowdsec",
+            _crowdsec_workload("crowdsec-node-agent", {"/etc/crowdsec": _EMPTY_DIR}),
+        ),
+        green=(
+            "crowdsec",
+            _crowdsec_workload(
+                "crowdsec-node-agent",
+                {"/etc/crowdsec": _EMPTY_DIR, "/tmp": _EMPTY_DIR},
+            ),
+        ),
+        more_red=(
+            (
+                "crowdsec",
+                _crowdsec_workload(
+                    "crowdsec",
+                    {
+                        "/etc/crowdsec": {"secret": {"secretName": "crowdsec-config"}},
+                        "/tmp": _EMPTY_DIR,
+                    },
+                ),
+            ),
+        ),
+        must_find=frozenset(CROWDSEC_ENTRYPOINTS),
     ),
 )
