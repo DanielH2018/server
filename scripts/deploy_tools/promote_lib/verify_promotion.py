@@ -665,6 +665,8 @@ def wait_settled(
     Raises:
         Whatever `hold`, `digest` and `supersedable` raise, other than a 5xx they recover
         from within READ_ATTEMPTS reads.
+        forge.ForgeError: `prod` reads absent while `last-good` names a digest
+            (`forge.require_first_run`).
     """
     started = clock()
     idle_since: float | None = None
@@ -680,6 +682,8 @@ def wait_settled(
             return Settled(("held", f"{forge_state.HOLD_VARIABLE}={value}"))
         prod = _read(lambda: digest(PROD_TAG), PROD_TAG, sleep)
         last_good = _read(lambda: digest(LAST_GOOD_TAG), LAST_GOOD_TAG, sleep)
+        if prod is None:
+            forge.require_first_run(last_good)
         if last_good is None or prod is None or prod == last_good:
             return Settled(None, held, prod, last_good, value)
         if _read(lambda: digest(HELD_TAG), HELD_TAG, sleep) == prod:

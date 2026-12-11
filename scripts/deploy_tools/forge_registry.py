@@ -30,6 +30,26 @@ from deploy_tools.forge_state import (
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
+def require_first_run(last_good: str | None) -> None:
+    """Accept a `prod` that reads absent only on a first run, which has no `last-good` either.
+
+    No run deletes `prod` once a run has tagged it, and GHCR has answered 404 for a `prod`
+    that exists, so a `prod` that reads absent while `last-good` names a digest is a failed
+    read, never a first run.
+
+    Args:
+        last_good: `last-good`'s digest, or None when that tag is absent too.
+
+    Raises:
+        ForgeError: `last_good` names a digest.
+    """
+    if last_good is not None:
+        raise ForgeError(
+            f"prod reads absent while last-good names {last_good}; no run deletes prod, "
+            "so GHCR's 404 is a failed read"
+        )
+
+
 class Registry:
     """A read-only client for one repository on ghcr.io.
 
