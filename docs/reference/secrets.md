@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/secrets.py
-generated_at: 2026-12-10 06:17 UTC
-generated_sha: 28dc71c65
+generated_at: 2026-12-11 06:17 UTC
+generated_sha: 20bf2bf4c
 ---
 
 !!! warning "Generated file — do not edit"
@@ -24,9 +24,9 @@ DANGER — rotating it breaks decryption or locks out access. Follow the procedu
 
 | Secret | Last rotated | Due | Days left |
 |---|---|---|---|
-| `authelia_storage` | 2025-06-27 | 2027-05-05 | 146 |
-| `livesync_e2ee_passphrase` | 2026-04-26 | 2028-04-18 | 495 |
-| `zigbee_network_key` | 2026-05-26 | 2028-05-19 | 526 |
+| `authelia_storage` | 2025-06-27 | 2027-05-05 | 145 |
+| `livesync_e2ee_passphrase` | 2026-04-26 | 2028-04-18 | 494 |
+| `zigbee_network_key` | 2026-05-26 | 2028-05-19 | 525 |
 
 ## assisted
 
@@ -34,106 +34,106 @@ needs a human to mint the new value in the app, then `sops set` it.
 
 | Secret | Last rotated | Due | Days left |
 |---|---|---|---|
-| `airflow_api_jwt_secret` | 2026-09-20 | 2027-08-27 | 260 |
-| `airflow_github_token` | 2026-03-07 | 2027-02-15 | 67 |
-| `airflow_ha_token` | 2026-08-20 | 2027-07-27 | 229 |
-| `airflow_postgres_password` | 2026-09-17 | 2027-09-07 | 271 |
-| `airflow_warehouse_reader_password` | 2026-06-13 | 2027-05-24 | 165 |
-| `airflow_warehouse_writer_password` | 2026-05-09 | 2027-04-21 | 132 |
-| `alloy_pi_http_password` | 2026-04-25 | 2027-04-17 | 128 |
-| `anthropic_api_key` | 2026-11-15 | 2027-10-20 | 314 |
-| `arr_discord_webhook_url` | 2026-09-07 | 2027-08-30 | 263 |
-| `authelia_agent_password` | 2026-08-27 | 2027-08-18 | 251 |
-| `authelia_agent_password_argon2` | 2026-07-16 | 2027-06-18 | 190 |
-| `authelia_claude_password` | 2026-01-05 | 2026-12-19 | 9 |
-| `authelia_claude_password_argon2` | 2025-12-25 | 2026-12-20 | 10 |
-| `authelia_claude_totp_secret` | 2026-02-03 | 2027-01-26 | 47 |
-| `authelia_client_password_hash` | 2025-10-08 | 2026-09-15 | -86 |
-| `authelia_jwt` | 2026-01-02 | 2026-12-06 | -4 |
-| `authelia_oidc_hmac_secret` | 2026-02-04 | 2027-01-31 | 52 |
-| `authelia_oidc_rsa_key_content` | 2026-05-15 | 2027-04-29 | 140 |
-| `authelia_password` | 2026-07-23 | 2027-07-05 | 207 |
-| `authelia_password_argon2` | 2026-02-12 | 2027-01-18 | 39 |
-| `authelia_redis_password` | 2026-06-13 | 2027-06-03 | 175 |
-| `authelia_secret` | 2025-12-15 | 2026-12-08 | -2 |
-| `bazarr_api_key` | 2026-08-30 | 2027-08-24 | 257 |
-| `calendar_1` | 2026-08-30 | 2027-08-22 | 255 |
-| `calendar_2` | 2026-05-21 | 2027-05-11 | 152 |
-| `calendar_3` | 2025-09-25 | 2026-08-27 | -105 |
-| `calendar_4` | 2025-09-01 | 2026-08-30 | -102 |
-| `claude_code_agent_gh_token` | 2026-11-13 | 2027-10-15 | 309 |
-| `claude_code_triage_claude_oauth_token` | 2026-04-10 | 2027-03-23 | 103 |
-| `claude_ha_token` | 2025-10-03 | 2026-09-09 | -92 |
-| `cloudflare_analytics_token` | 2026-04-03 | 2027-03-18 | 98 |
-| `code_server_password` | 2026-08-30 | 2027-08-29 | 262 |
-| `code_server_sudo_password` | 2026-08-30 | 2027-08-14 | 247 |
-| `crowdsec_k8s_agent_password` | 2026-05-23 | 2027-05-14 | 155 |
-| `crowdsec_k8s_bouncer_api_key` | 2025-12-14 | 2026-11-19 | -21 |
-| `flux_github_app_id` | 2026-10-28 | 2027-10-24 | 318 |
-| `flux_github_app_installation_id` | 2026-04-06 | 2027-03-08 | 88 |
-| `flux_github_app_private_key` | 2026-05-21 | 2027-05-18 | 159 |
-| `freshrss_password` | 2026-06-01 | 2027-05-03 | 144 |
-| `games_panel_token` | 2026-11-14 | 2027-11-01 | 326 |
-| `google_assistant_project_id` | 2026-06-25 | 2027-05-31 | 172 |
-| `google_assistant_service_account` | 2025-12-31 | 2026-12-08 | -2 |
-| `grafana_admin_password` | 2026-02-02 | 2027-01-31 | 52 |
-| `grafana_oidc_client_secret` | 2026-08-18 | 2027-08-07 | 240 |
-| `grafana_oidc_client_secret_hash` | 2026-06-08 | 2027-05-22 | 163 |
-| `headlamp_oidc_client_secret` | 2026-05-17 | 2027-05-08 | 149 |
-| `headlamp_oidc_client_secret_hash` | 2026-05-29 | 2027-05-02 | 143 |
-| `healthchecks_api_read_only_key` | 2025-11-12 | 2026-11-10 | -30 |
-| `healthchecks_ping_key` | 2026-08-31 | 2027-08-20 | 253 |
-| `homelab_mcp_token` | 2025-09-01 | 2026-08-10 | -122 |
-| `homepage_ha_token` | 2025-09-14 | 2026-08-28 | -104 |
-| `jellyfin_api_key` | 2026-09-10 | 2027-08-15 | 248 |
-| `k3s_dryrun_token` | 2026-12-04 | 2027-11-05 | 330 |
-| `k3s_readonly_token` | 2026-01-20 | 2027-01-14 | 35 |
-| `karakeep_homepage_api_key` | 2026-03-03 | 2027-02-03 | 55 |
-| `karakeep_meili_master_key` | 2026-02-17 | 2027-01-25 | 46 |
-| `karakeep_nextauth_secret` | 2026-03-24 | 2027-03-09 | 89 |
-| `karakeep_python_api_key` | 2025-09-17 | 2026-08-21 | -111 |
-| `lidarr_api_key` | 2026-07-07 | 2027-07-07 | 209 |
-| `lidarr_ui_password` | 2026-03-06 | 2027-02-06 | 58 |
-| `livesync_db_password` | 2025-11-16 | 2026-11-02 | -38 |
-| `livesync_sync_token` | 2025-09-04 | 2026-08-10 | -122 |
-| `longhorn_b2_application_key` | 2026-11-22 | 2027-11-06 | 331 |
-| `longhorn_b2_endpoint` | 2026-05-29 | 2027-05-04 | 145 |
-| `longhorn_b2_key_id` | 2026-11-22 | 2027-10-28 | 322 |
-| `monitor_bridge_ha_token` | 2025-11-06 | 2026-10-19 | -52 |
-| `mqtt_password` | 2026-06-08 | 2027-05-20 | 161 |
-| `mqtt_password_hash` | 2026-04-23 | 2027-03-29 | 109 |
-| `n8n_api_key` | 2025-10-10 | 2026-09-18 | -83 |
-| `n8n_runner_auth_token` | 2025-11-09 | 2026-11-03 | -37 |
-| `nut_ha_password` | 2026-03-23 | 2027-03-03 | 83 |
-| `nut_monitor_password` | 2026-03-13 | 2027-03-10 | 90 |
-| `peanut_password` | 2026-10-16 | 2027-10-03 | 297 |
-| `pi_peer_backup_ssh_key` | 2026-03-31 | 2027-03-29 | 109 |
-| `pihole_password` | 2026-07-23 | 2027-07-03 | 205 |
-| `prometheus_ha_token` | 2025-11-06 | 2026-10-26 | -45 |
-| `prowlarr_api_key` | 2026-10-30 | 2027-10-10 | 304 |
-| `qbittorrent_api_key` | 2026-09-26 | 2027-09-09 | 273 |
-| `qbittorrent_password` | 2025-09-20 | 2026-08-28 | -104 |
-| `qui_oidc_client_secret` | 2026-06-19 | 2027-05-31 | 172 |
-| `qui_oidc_client_secret_hash` | 2026-10-08 | 2027-10-07 | 301 |
-| `r2_access_key_id` | 2026-04-28 | 2027-04-18 | 129 |
-| `r2_secret_access_key` | 2026-04-11 | 2027-04-10 | 121 |
-| `radarr_api_key` | 2026-11-13 | 2027-10-20 | 314 |
-| `renovate_agent_claude_oauth_token` | 2026-06-01 | 2027-05-21 | 162 |
-| `renovate_agent_gh_read_token` | 2026-04-03 | 2027-04-02 | 113 |
-| `renovate_agent_gh_token` | 2026-11-05 | 2027-10-28 | 322 |
-| `scrutiny_influxdb_admin_password` | 2026-07-23 | 2027-06-29 | 201 |
-| `scrutiny_influxdb_token` | 2026-03-10 | 2027-02-09 | 61 |
-| `slskd_wireguard_private_key` | 2026-04-12 | 2027-03-22 | 102 |
-| `smtp_notify_app_password` | 2026-04-29 | 2027-04-24 | 135 |
-| `sonarr_api_key` | 2026-11-13 | 2027-11-12 | 337 |
-| `soulseek_password` | 2026-04-20 | 2027-03-22 | 102 |
-| `speedtest_admin_email` | 2026-04-22 | 2027-04-17 | 128 |
-| `speedtest_admin_password` | 2026-03-30 | 2027-03-25 | 105 |
-| `speedtest_api_token` | 2026-08-30 | 2027-08-24 | 257 |
-| `speedtest_app_key` | 2025-08-25 | 2026-07-29 | -134 |
-| `uptimerobot_api_key` | 2026-03-30 | 2027-03-27 | 107 |
-| `valheim_server_pass` | 2026-08-30 | 2027-08-01 | 234 |
-| `zot_writer_password` | 2026-09-18 | 2027-09-12 | 276 |
+| `airflow_api_jwt_secret` | 2026-09-20 | 2027-08-27 | 259 |
+| `airflow_github_token` | 2026-03-07 | 2027-02-15 | 66 |
+| `airflow_ha_token` | 2026-08-20 | 2027-07-27 | 228 |
+| `airflow_postgres_password` | 2026-09-17 | 2027-09-07 | 270 |
+| `airflow_warehouse_reader_password` | 2026-06-13 | 2027-05-24 | 164 |
+| `airflow_warehouse_writer_password` | 2026-05-09 | 2027-04-21 | 131 |
+| `alloy_pi_http_password` | 2026-04-25 | 2027-04-17 | 127 |
+| `anthropic_api_key` | 2026-11-15 | 2027-10-20 | 313 |
+| `arr_discord_webhook_url` | 2026-09-07 | 2027-08-30 | 262 |
+| `authelia_agent_password` | 2026-08-27 | 2027-08-18 | 250 |
+| `authelia_agent_password_argon2` | 2026-07-16 | 2027-06-18 | 189 |
+| `authelia_claude_password` | 2026-01-05 | 2026-12-19 | 8 |
+| `authelia_claude_password_argon2` | 2025-12-25 | 2026-12-20 | 9 |
+| `authelia_claude_totp_secret` | 2026-02-03 | 2027-01-26 | 46 |
+| `authelia_client_password_hash` | 2025-10-08 | 2026-09-15 | -87 |
+| `authelia_jwt` | 2026-01-02 | 2026-12-06 | -5 |
+| `authelia_oidc_hmac_secret` | 2026-02-04 | 2027-01-31 | 51 |
+| `authelia_oidc_rsa_key_content` | 2026-05-15 | 2027-04-29 | 139 |
+| `authelia_password` | 2026-07-23 | 2027-07-05 | 206 |
+| `authelia_password_argon2` | 2026-02-12 | 2027-01-18 | 38 |
+| `authelia_redis_password` | 2026-06-13 | 2027-06-03 | 174 |
+| `authelia_secret` | 2025-12-15 | 2026-12-08 | -3 |
+| `bazarr_api_key` | 2026-08-30 | 2027-08-24 | 256 |
+| `calendar_1` | 2026-08-30 | 2027-08-22 | 254 |
+| `calendar_2` | 2026-05-21 | 2027-05-11 | 151 |
+| `calendar_3` | 2025-09-25 | 2026-08-27 | -106 |
+| `calendar_4` | 2025-09-01 | 2026-08-30 | -103 |
+| `claude_code_agent_gh_token` | 2026-11-13 | 2027-10-15 | 308 |
+| `claude_code_triage_claude_oauth_token` | 2026-04-10 | 2027-03-23 | 102 |
+| `claude_ha_token` | 2025-10-03 | 2026-09-09 | -93 |
+| `cloudflare_analytics_token` | 2026-04-03 | 2027-03-18 | 97 |
+| `code_server_password` | 2026-08-30 | 2027-08-29 | 261 |
+| `code_server_sudo_password` | 2026-08-30 | 2027-08-14 | 246 |
+| `crowdsec_k8s_agent_password` | 2026-05-23 | 2027-05-14 | 154 |
+| `crowdsec_k8s_bouncer_api_key` | 2025-12-14 | 2026-11-19 | -22 |
+| `flux_github_app_id` | 2026-10-28 | 2027-10-24 | 317 |
+| `flux_github_app_installation_id` | 2026-04-06 | 2027-03-08 | 87 |
+| `flux_github_app_private_key` | 2026-05-21 | 2027-05-18 | 158 |
+| `freshrss_password` | 2026-06-01 | 2027-05-03 | 143 |
+| `games_panel_token` | 2026-11-14 | 2027-11-01 | 325 |
+| `google_assistant_project_id` | 2026-06-25 | 2027-05-31 | 171 |
+| `google_assistant_service_account` | 2025-12-31 | 2026-12-08 | -3 |
+| `grafana_admin_password` | 2026-02-02 | 2027-01-31 | 51 |
+| `grafana_oidc_client_secret` | 2026-08-18 | 2027-08-07 | 239 |
+| `grafana_oidc_client_secret_hash` | 2026-06-08 | 2027-05-22 | 162 |
+| `headlamp_oidc_client_secret` | 2026-05-17 | 2027-05-08 | 148 |
+| `headlamp_oidc_client_secret_hash` | 2026-05-29 | 2027-05-02 | 142 |
+| `healthchecks_api_read_only_key` | 2025-11-12 | 2026-11-10 | -31 |
+| `healthchecks_ping_key` | 2026-08-31 | 2027-08-20 | 252 |
+| `homelab_mcp_token` | 2025-09-01 | 2026-08-10 | -123 |
+| `homepage_ha_token` | 2025-09-14 | 2026-08-28 | -105 |
+| `jellyfin_api_key` | 2026-09-10 | 2027-08-15 | 247 |
+| `k3s_dryrun_token` | 2026-12-04 | 2027-11-05 | 329 |
+| `k3s_readonly_token` | 2026-01-20 | 2027-01-14 | 34 |
+| `karakeep_homepage_api_key` | 2026-03-03 | 2027-02-03 | 54 |
+| `karakeep_meili_master_key` | 2026-02-17 | 2027-01-25 | 45 |
+| `karakeep_nextauth_secret` | 2026-03-24 | 2027-03-09 | 88 |
+| `karakeep_python_api_key` | 2025-09-17 | 2026-08-21 | -112 |
+| `lidarr_api_key` | 2026-07-07 | 2027-07-07 | 208 |
+| `lidarr_ui_password` | 2026-03-06 | 2027-02-06 | 57 |
+| `livesync_db_password` | 2025-11-16 | 2026-11-02 | -39 |
+| `livesync_sync_token` | 2025-09-04 | 2026-08-10 | -123 |
+| `longhorn_b2_application_key` | 2026-11-22 | 2027-11-06 | 330 |
+| `longhorn_b2_endpoint` | 2026-05-29 | 2027-05-04 | 144 |
+| `longhorn_b2_key_id` | 2026-11-22 | 2027-10-28 | 321 |
+| `monitor_bridge_ha_token` | 2025-11-06 | 2026-10-19 | -53 |
+| `mqtt_password` | 2026-06-08 | 2027-05-20 | 160 |
+| `mqtt_password_hash` | 2026-04-23 | 2027-03-29 | 108 |
+| `n8n_api_key` | 2025-10-10 | 2026-09-18 | -84 |
+| `n8n_runner_auth_token` | 2025-11-09 | 2026-11-03 | -38 |
+| `nut_ha_password` | 2026-03-23 | 2027-03-03 | 82 |
+| `nut_monitor_password` | 2026-03-13 | 2027-03-10 | 89 |
+| `peanut_password` | 2026-10-16 | 2027-10-03 | 296 |
+| `pi_peer_backup_ssh_key` | 2026-03-31 | 2027-03-29 | 108 |
+| `pihole_password` | 2026-07-23 | 2027-07-03 | 204 |
+| `prometheus_ha_token` | 2025-11-06 | 2026-10-26 | -46 |
+| `prowlarr_api_key` | 2026-10-30 | 2027-10-10 | 303 |
+| `qbittorrent_api_key` | 2026-09-26 | 2027-09-09 | 272 |
+| `qbittorrent_password` | 2025-09-20 | 2026-08-28 | -105 |
+| `qui_oidc_client_secret` | 2026-06-19 | 2027-05-31 | 171 |
+| `qui_oidc_client_secret_hash` | 2026-10-08 | 2027-10-07 | 300 |
+| `r2_access_key_id` | 2026-04-28 | 2027-04-18 | 128 |
+| `r2_secret_access_key` | 2026-04-11 | 2027-04-10 | 120 |
+| `radarr_api_key` | 2026-11-13 | 2027-10-20 | 313 |
+| `renovate_agent_claude_oauth_token` | 2026-06-01 | 2027-05-21 | 161 |
+| `renovate_agent_gh_read_token` | 2026-04-03 | 2027-04-02 | 112 |
+| `renovate_agent_gh_token` | 2026-11-05 | 2027-10-28 | 321 |
+| `scrutiny_influxdb_admin_password` | 2026-07-23 | 2027-06-29 | 200 |
+| `scrutiny_influxdb_token` | 2026-03-10 | 2027-02-09 | 60 |
+| `slskd_wireguard_private_key` | 2026-04-12 | 2027-03-22 | 101 |
+| `smtp_notify_app_password` | 2026-04-29 | 2027-04-24 | 134 |
+| `sonarr_api_key` | 2026-11-13 | 2027-11-12 | 336 |
+| `soulseek_password` | 2026-04-20 | 2027-03-22 | 101 |
+| `speedtest_admin_email` | 2026-04-22 | 2027-04-17 | 127 |
+| `speedtest_admin_password` | 2026-03-30 | 2027-03-25 | 104 |
+| `speedtest_api_token` | 2026-08-30 | 2027-08-24 | 256 |
+| `speedtest_app_key` | 2025-08-25 | 2026-07-29 | -135 |
+| `uptimerobot_api_key` | 2026-03-30 | 2027-03-27 | 106 |
+| `valheim_server_pass` | 2026-08-30 | 2027-08-01 | 233 |
+| `zot_writer_password` | 2026-09-18 | 2027-09-12 | 275 |
 
 ## external
 
@@ -141,22 +141,22 @@ lives in a third-party system; rotate there first.
 
 | Secret | Last rotated | Due | Days left |
 |---|---|---|---|
-| `cloudflare_dns_token` | 2026-08-30 | 2027-08-29 | 262 |
-| `crowdsec_discord_webhook_url` | 2026-03-17 | 2027-03-14 | 94 |
-| `crowdsec_mapquest_api_key` | 2026-04-05 | 2027-03-28 | 108 |
-| `discord_alert_webhook` | 2026-10-04 | 2027-09-29 | 293 |
-| `healthchecks_discord_webhook_url` | 2026-04-17 | 2027-04-05 | 116 |
-| `homelab_builder_github_token` | 2026-05-31 | 2027-05-21 | 162 |
-| `karakeep_gemini_api_key` | 2026-04-17 | 2027-03-21 | 101 |
-| `monitor_bridge_deploy_pipeline_github_token` | 2026-10-11 | 2027-09-22 | 286 |
-| `monitor_discord_webhook_url` | 2026-09-19 | 2027-08-27 | 260 |
-| `mullvad_account` | 2025-11-16 | 2026-10-18 | -53 |
-| `riot_api_key` | 2026-12-09 | 2027-11-22 | 347 |
-| `vaultwarden_push_installation_id` | 2026-12-03 | 2027-11-16 | 341 |
-| `vaultwarden_push_installation_key` | 2026-12-03 | 2027-11-27 | 352 |
-| `weather_api_key` | 2026-08-30 | 2027-08-04 | 237 |
-| `wifi_password` | 2026-07-20 | 2027-06-24 | 196 |
-| `wireguard_interface_private_key` | 2026-02-09 | 2027-02-06 | 58 |
+| `cloudflare_dns_token` | 2026-08-30 | 2027-08-29 | 261 |
+| `crowdsec_discord_webhook_url` | 2026-03-17 | 2027-03-14 | 93 |
+| `crowdsec_mapquest_api_key` | 2026-04-05 | 2027-03-28 | 107 |
+| `discord_alert_webhook` | 2026-10-04 | 2027-09-29 | 292 |
+| `healthchecks_discord_webhook_url` | 2026-04-17 | 2027-04-05 | 115 |
+| `homelab_builder_github_token` | 2026-05-31 | 2027-05-21 | 161 |
+| `karakeep_gemini_api_key` | 2026-04-17 | 2027-03-21 | 100 |
+| `monitor_bridge_deploy_pipeline_github_token` | 2026-10-11 | 2027-09-22 | 285 |
+| `monitor_discord_webhook_url` | 2026-09-19 | 2027-08-27 | 259 |
+| `mullvad_account` | 2025-11-16 | 2026-10-18 | -54 |
+| `riot_api_key` | 2026-12-09 | 2027-11-22 | 346 |
+| `vaultwarden_push_installation_id` | 2026-12-03 | 2027-11-16 | 340 |
+| `vaultwarden_push_installation_key` | 2026-12-03 | 2027-11-27 | 351 |
+| `weather_api_key` | 2026-08-30 | 2027-08-04 | 236 |
+| `wifi_password` | 2026-07-20 | 2027-06-24 | 195 |
+| `wireguard_interface_private_key` | 2026-02-09 | 2027-02-06 | 57 |
 
 ## external-90d
 
@@ -164,7 +164,7 @@ lives in a third-party system and expires after 90 days; rotate there first.
 
 | Secret | Last rotated | Due | Days left |
 |---|---|---|---|
-| `promote_token` | 2026-10-12 | 2027-01-04 | 25 |
+| `promote_token` | 2026-10-12 | 2027-01-04 | 24 |
 
 ## ignore
 
