@@ -7,6 +7,8 @@ its content tells a redraw from an event.
 Run: uv run pytest hosts/tests/claude_code/test_claude_rc_drop_redraw.py
 """
 
+import os
+import signal
 import subprocess
 import sys
 
@@ -81,3 +83,27 @@ def test_a_redraw_on_stderr_is_dropped_and_an_error_still_lands():
 
 def test_the_commands_exit_status_reaches_systemd():
     assert run_filtered("", exit_code=3)[1] == 3
+
+
+def test_the_shutdown_event_lands_when_systemd_terminates_the_whole_unit():
+    """A stop sends SIGTERM to every process in the cgroup, so the filter must outlive claude."""
+    child = (
+        "import signal, sys, time\n"
+        "def stop(*_):\n"
+        "    time.sleep(0.5)\n"
+        f"    print({EVENTS[3]!r}, flush=True)\n"
+        "    sys.exit(0)\n"
+        "signal.signal(signal.SIGTERM, stop)\n"
+        "print('up', flush=True)\n"
+        "time.sleep(30)\n"
+    )
+    wrapper = subprocess.Popen(
+        [SCRIPT, sys.executable, "-c", child],
+        stdout=subprocess.PIPE,
+        start_new_session=True,
+    )
+    assert wrapper.stdout is not None
+    assert wrapper.stdout.readline() == b"up\n"
+    os.killpg(wrapper.pid, signal.SIGTERM)
+    out, _ = wrapper.communicate(timeout=30)
+    assert out.decode() == EVENTS[3] + "\n"

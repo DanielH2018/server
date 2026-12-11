@@ -18,7 +18,9 @@ case "${1:-}" in
   -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
 esac
 
-exec > >(LC_ALL=C exec grep --text --line-buffered --invert-match --extended-regexp \
+# A stop sends SIGTERM to the whole cgroup; grep ignores it and exits at EOF, after claude's
+# shutdown lines. TimeoutStopSec= still ends a grep that hangs.
+exec > >(trap '' TERM; LC_ALL=C exec grep --text --line-buffered --invert-match --extended-regexp \
   -e '· (Connected|Ready|Connecting) · ' \
   -e 'Capacity: .* New sessions will be created' \
   -e '8;;https://claude\.ai/code/session_.*\?from=cli' \
