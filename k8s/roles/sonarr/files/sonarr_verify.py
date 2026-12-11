@@ -5,7 +5,7 @@
 the two Ansible asserts it replaced, "Fail if a root folder does not resolve inside the pod" and
 "Fail if the cluster library is not intact", which sonarr's flip (D5.20) deleted with their API
 reads. Sonarr answers both from its own
-pod, so this Job checks the live pod and not a copy of its wiring.
+pod, so unlike tdarr's Job this one checks the live pod and not a copy of its wiring.
 
 A third check, `check_maintainerr`, sends the reads Maintainerr sends sonarr and holds each
 answer to the fields Maintainerr reads. Maintainerr acts on its collections through sonarr's V3
