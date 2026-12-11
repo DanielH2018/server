@@ -1,7 +1,7 @@
 """arr-notification's seed as a Job in sonarr-verify, radarr-verify, lidarr-verify and
 prowlarr-verify.
 
-The render tests render each app's `templates/verify/` through `render_tag`, so the Job is
+The render tests render each app's `verify(ctx)` through `render_tag`, so the Job is
 checked as Flux receives it in `<app>-verify`. The run tests write out the rendered
 ConfigMap's two files, the seed and its `flux_job_connect.py` copy, and run them as the Job's
 container does, against a local server that keeps notifications the way the *arr API does.
@@ -24,7 +24,7 @@ from lib import yaml_fast
 from lib.k8s_lookups import cross_role_files
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE, SCRIPTS, SECRETS, has_builder
+from lib.repo_paths import BUILDER_FILE, SCRIPTS, SECRETS
 from lib.tag_kinds import VERIFY
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -34,7 +34,6 @@ from renderer.tests._job_census import problems
 APPS = ("sonarr", "radarr", "lidarr", "prowlarr")
 # The path version each app's API serves; lidarr and prowlarr are v1.
 API_VERSIONS = {"sonarr": "v3", "radarr": "v3", "lidarr": "v1", "prowlarr": "v1"}
-TEMPLATE = "templates/verify/notification.yaml.j2"
 DEFAULTS: dict = as_object(
     yaml_fast.safe_load((K8S_ROLES / "arr-notification/defaults/main.yml").read_text()),
     "arr-notification defaults/main.yml",
@@ -91,27 +90,16 @@ def _container(docs: list[dict]) -> dict:
 
 
 def _caller(app: str) -> str:
-    """The text of the file through which `app` calls the shared seed Job."""
-    role = K8S_ROLES / app
-    return (role / (BUILDER_FILE if has_builder(role) else TEMPLATE)).read_text()
+    """The text of the builder through which `app` calls the shared seed Job."""
+    return (K8S_ROLES / app / BUILDER_FILE).read_text()
 
 
 def test_the_apps_call_the_one_shared_seed_job():
-    """One tracked seed Job body, so a fix to one app's seed Job cannot miss another's.
-
-    An app on a builder calls `servarr.notification_seed`, which
-    `test_builder_job_shapes_match_templates.py` holds to the macro.
-    """
+    """One seed Job body, so a fix to one app's seed Job cannot miss another's."""
     # fact: k8s/roles/arr-notification/CLAUDE.md#The Job form
-    built = {app for app in APPS if has_builder(K8S_ROLES / app)}
-    assert all("servarr.notification_seed(" in _caller(app) for app in built)
-    callers = {_caller(app) for app in APPS if app not in built}
-    assert len(callers) == 1
-    (caller,) = callers
-    assert (
-        "{% from 'arr-notification-seed.yml.j2' import arr_notification_seed" in caller
-    )
-    assert "apiVersion:" not in caller
+    assert [
+        app for app in APPS if "servarr.notification_seed(" not in _caller(app)
+    ] == []
 
 
 @pytest.mark.parametrize("app", APPS)
@@ -193,8 +181,8 @@ def _verify_docs(rendered) -> list[dict]:
 def _render_tree_copy(tree, stubs, app: str, rotate: bool) -> list[dict]:
     """`<app>-verify` rendered from a copy of the two roles and of `cluster-vars.source`.
 
-    `render_tag` sets `role_path` to the copy, so the Job's lookups read the copy. `scripts/`
-    links to the tree's, for a template that ships a renderer job file through `repo_file`, as
+    `render_tag` sets `role_path` to the copy, so the builder's file reads read the copy. `scripts/`
+    links to the tree's, for a builder that ships a renderer job file through `repo_file`, as
     prowlarr's app-keys ConfigMap does. With `rotate`, the copy's `arr_discord_webhook_url`
     digest is replaced first, as a rotation replaces it, and nothing else in the tree changes.
     """

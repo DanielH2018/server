@@ -87,10 +87,9 @@ def test_a_template_that_calls_no_shared_macro_contributes_no_claim(tmp_path):
 
 
 def test_the_arr_roles_still_report_the_media_claim_they_mount_through_the_macro():
-    """Named members, against the real tree: radarr mounts `media-data` only through
-    `k8s/templates/arr-deployment.yml.j2`, and sonarr only through its builder's shared
-    shape. A scanner that stopped following either would drop the claim from that role's
-    At-a-glance block and from the catalogue."""
+    """Named members, against the real tree: radarr and sonarr mount `media-data` only through
+    their builders' shared shape. A scanner that stopped following it would drop the claim
+    from that role's At-a-glance block and from the catalogue."""
     for role in ("radarr", "sonarr"):
         names = claim_names(K8S_ROLES / role)
         assert names == [f"{role}-config", "media-data"], names

@@ -220,9 +220,9 @@ _RESOURCES = Census(
             "container_resources() does not write"
         ),
         "scripts/renderer/builders/servarr.py": (
-            "the exportarr sidecar writes requests before limits, as k8s/templates/"
-            "exportarr.yml.j2 does, and test_builder_shapes_match_templates holds the two "
-            "equal, key order included"
+            "the exportarr sidecar writes requests before limits; container_resources() "
+            "writes the reverse, and the swap would move the raw-byte digest of every *arr "
+            "role for no change in any object"
         ),
     },
     min_matches=60,

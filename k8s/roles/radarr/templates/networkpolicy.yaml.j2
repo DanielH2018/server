@@ -1,5 +1,0 @@
-{% from 'networkpolicy.yml.j2' import networkpolicy with context %}
----
-# Keep traefik listed: it covers a pod lacking the baseline label, which only this policy selects.
-# prowlarr syncs indexers INTO radarr over the ClusterIP; fencing it out fails silently.
-{{ networkpolicy(container_item.name, container_item.port, container_item | netpol_callers) }}

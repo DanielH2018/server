@@ -258,9 +258,9 @@ _WORKLOAD_SHELL_USES_THE_MACROS = Census(
         "Deployment and DaemonSet document calls `pod_shell(`, a Deployment also calls "
         "`spec_shell(`, and no owned key is written at the macro's depth. A pod "
         "`securityContext` carrying keys the macro does not model stays literal and passes. "
-        "Jobs and CronJobs are out of scope. `k8s/templates/` is read too, because a macro "
-        "that emits a whole Deployment body (`arr-deployment.yml.j2`) carries the calls for "
-        "its callers. The rendered-fleet rows tell an omitted call from a present one."
+        "Jobs and CronJobs are out of scope. `k8s/templates/` is read too, so a macro that "
+        "emits a whole Deployment body must carry the calls for its callers. The "
+        "rendered-fleet rows tell an omitted call from a present one."
     ),
     files=lambda: tracked(_ROLE_TEMPLATES, "k8s/templates/*.yml.j2"),
     offence=_shell_offences,
@@ -291,12 +291,12 @@ _WORKLOAD_SHELL_USES_THE_MACROS = Census(
         Subject("a.yaml.j2", _JOB),
     ),
     count=lambda s: len(_workload_documents(s.text)),
-    min_matches=23,
+    min_matches=19,
     must_find=frozenset(
         {
             "k8s/roles/traefik/templates/deployment.yaml.j2",
             "k8s/roles/pihole/templates/pihole-deployment.yaml.j2",
-            "k8s/templates/arr-deployment.yml.j2",
+            "k8s/roles/jellyfin/templates/deployment.yaml.j2",
         }
     ),
 )

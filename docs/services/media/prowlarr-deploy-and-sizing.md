@@ -33,7 +33,7 @@ works and the measurements behind flaresolverr's sizes.
 - **Prowlarr keeps its own copy of each app's API key.** Settings → Apps stores the Sonarr,
   Radarr and Lidarr keys in Prowlarr's database. A stale copy fails every indexer push with a
   401 while RSS through Prowlarr keeps working.
-- **`templates/app-keys-cronjob.yaml.j2` writes the SOPS keys into those entries.** The
+- **`k8s/roles/prowlarr/builder.py:app_keys` writes the SOPS keys into those entries.** The
   `prowlarr-app-keys` CronJob runs `files/seed_prowlarr_app_keys.py` hourly, reading each key
   from the app's `<app>-exportarr` Secret. Prowlarr's API masks `apiKey` as `********`, so the
   script cannot compare keys. It sends each entry unchanged to `POST /api/v1/applications/test`,
@@ -58,17 +58,17 @@ works and the measurements behind flaresolverr's sizes.
 ## flaresolverr's fence and the verify Jobs
 
 - **flaresolverr is fenced to ingress from prowlarr alone**, via
-  `templates/networkpolicy-flaresolverr.yaml.j2` — a deliberate narrowing from the Compose-era
+  `k8s/roles/prowlarr/builder.py:flaresolverr_fence` — a deliberate narrowing from the Compose-era
   isolated network, since egress policies on this cluster don't hold but ingress does.
-- **`templates/verify/job.yaml.j2` proves flaresolverr's fence holds.** The renderer emits it
+- **`k8s/roles/prowlarr/builder.py:verify_job` proves flaresolverr's fence holds.** The renderer emits it
   into `prowlarr-verify`, which Flux applies once `prowlarr` is Ready. The Job runs
   `files/prowlarr_verify.py`: prowlarr's port must answer, as the control, and flaresolverr's
   must refuse. Its pod carries `app: prowlarr-verify`, which prowlarr's `netpol_from` lists
   and flaresolverr's fence must never admit. Its spec embeds a digest of flaresolverr's
   rendered NetworkPolicy and Deployment, so an edit to either makes Flux run it again.
-  `job.yaml.j2` carries the caller census, and `tests/test_prowlarr_verify.py` renders the
+  `verify_job`'s docstring carries the caller census, and `tests/test_prowlarr_verify.py` renders the
   directory through the Job census and checks both fences against the pod.
-- **`templates/verify/notification.yaml.j2` declares the `Discord (health)` notification.**
+- **`k8s/roles/prowlarr/builder.py:notification` declares the `Discord (health)` notification.**
   It is arr-notification's seed Job (`k8s/roles/arr-notification/`), which writes the SOPS
   `arr_discord_webhook_url` into the row on every rollout. Prowlarr's all-indexers-down error
   reaches Discord only through that row. `ArrNotificationsFailing` in
@@ -104,7 +104,7 @@ works and the measurements behind flaresolverr's sizes.
 - **Both Deployments wait 780s, above the shared default.** A cold pull on daniel-server took 8m54s for the
   292 MB flaresolverr image and 3m41s for prowlarr's own (#2369). The budget is the literal
   `manifests_rollout_timeout` in `k8s/roles/prowlarr/defaults/main.yml`, which Flux's
-  `timeout` and the drain's wait read, and each template's `progressDeadlineSeconds` reads it
+  `timeout` and the drain's wait read, and each Deployment's `progressDeadlineSeconds` reads it
   through `prowlarr_k8s_rollout_timeout`. The deadline has to move
   with the wait, or `rollout status` fails at the 600s default anyway.
 - **flaresolverr's memory limit is sized from a burst, not from steady state.** It launches a

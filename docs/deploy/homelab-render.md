@@ -334,11 +334,11 @@ rules, the bundle and the round trip.
   shape. `scripts/renderer/renderer_lib/digest8.py:digest8` is the digest a Job's spec
   carries, outside the library for the same reason.
   `scripts/renderer/builders/servarr.py` holds the \*arr Deployment, its exportarr
-  sidecar, and the Secret and arguments of arr-notification's seed Job, which the role
-  hands to `digest_job`. Each shape also lives under
-  `k8s/templates/` until its last template reader moves. The `host_backed` Service and
-  those two route arguments have no template, because every role that takes one renders
-  through a builder.
+  sidecar, the Allowed Hosts env, and the Secret and arguments of arr-notification's seed
+  Job, which the role hands to `digest_job`. Every other shape also lives under
+  `k8s/templates/` until its last template reader moves. The `servarr.py` shapes, the
+  `host_backed` Service and those two route arguments have no template, because every role
+  that takes one renders through a builder.
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two
   equal, key order included. The library holds the shapes a moved role uses, and only the
   arguments a moved role passes, so a role's move adds what it needs.
@@ -353,7 +353,8 @@ rules, the bundle and the round trip.
   the `homelab/role` label. A Job that takes its name from the objects it checks digests
   `manifests_documents['<file>']`, where a template role digests
   `lookup('template', '<file>.j2') | from_yaml_all`. observability's verify Job digests
-  `collector.yaml` that way, and headlamp's digests its fence and its Deployment.
+  `collector.yaml` that way, headlamp's digests its fence and its Deployment, and
+  media-volume's digests its PersistentVolume and StorageClass.
 - **Secrets.** `scripts/renderer/builders/secret.py:SecretRef` carries each secret key's value
   into a builder. A bare f-string field is the only thing that gives its value. `str()`,
   `%`, a string method, `+`, a comparison, a truth test, a format spec and a slice each

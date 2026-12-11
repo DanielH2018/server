@@ -1,5 +1,0 @@
-{% from 'networkpolicy.yml.j2' import networkpolicy with context %}
----
-# Keep traefik (covers a pod lacking the baseline label) and prowlarr-verify (the verify Job's
-# control leg; removing it fails the Job). prowlarr-verify must never join flaresolverr's fence.
-{{ networkpolicy(container_item.name, container_item.port, container_item | netpol_callers) }}

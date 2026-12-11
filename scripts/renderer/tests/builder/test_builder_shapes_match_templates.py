@@ -259,6 +259,48 @@ def test_the_workload_shapes_match_their_macros(tmp_path):
     )
 
 
+_ROLLING = """\
+{% from 'workload-shell.yml.j2' import spec_shell with context %}
+surge:
+{{ spec_shell('RollingUpdate', max_surge=1, max_unavailable=0) }}
+unavailable:
+{{ spec_shell('RollingUpdate', max_unavailable=1) }}
+"""
+
+
+def test_a_rolling_update_shell_matches_its_macro(tmp_path):
+    (doc,) = _scratch(tmp_path, _ROLLING, _context("karma"))
+    assert _same(
+        workload.spec_shell("RollingUpdate", max_surge=1, max_unavailable=0),
+        doc["surge"],
+    )
+    assert _same(
+        workload.spec_shell("RollingUpdate", max_unavailable=1), doc["unavailable"]
+    )
+
+
+_RELOCATE = """\
+{% from 'relocate-dir.yml.j2' import relocate_dir_init with context %}
+initContainers:
+{{ relocate_dir_init('relocate-covers', 'app:1', 'app-config', '/config/Covers', 'media', 'artwork/app') }}
+"""
+
+
+def test_the_relocate_init_container_matches_its_macro(tmp_path):
+    ctx = _context("jellyfin")
+    ((rendered,),) = [d["initContainers"] for d in _scratch(tmp_path, _RELOCATE, ctx)]
+    built = workload.relocate_dir_init(
+        ctx,
+        "relocate-covers",
+        "app:1",
+        "app-config",
+        "/config/Covers",
+        "media",
+        "artwork/app",
+    )
+    assert _same(built, rendered)
+
+
 _EDGES = """\
 {% from 'service.yml.j2' import service with context %}
 {% from 'networkpolicy.yml.j2' import networkpolicy with context %}
