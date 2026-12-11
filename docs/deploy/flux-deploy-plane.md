@@ -1013,9 +1013,9 @@ notification-controller posts on T:
   a `failed` verdict. When `prod` names another digest, a later run moved it past T, and
   `verify` prints `superseded` and exits 0. A failed read keeps the wait going and never reads
   as superseded. So does a read that finds `prod` absent, because no run deletes `prod`.
-  GHCR answers such a 404 for a `prod` that exists: on 2026-12-10 at 14:13:31 UTC, one HEAD
-  in promote run 48562817505 answered 404 while `prod` named T's digest before and after, and
-  no run wrote any tag in between (#11871). The next poll is the retry, and the timeout
+  GHCR has answered such a 404 for a `prod` that exists: on 2026-12-10 at 14:13:31 UTC, one
+  HEAD in promote run 48562817505 answered 404 while `prod` named T's digest before and after,
+  and no workflow run wrote a tag in between (#11871). The next poll is the retry, and the timeout
   bounds it. A run is superseded only while `promote.SUPERSEDE` is on
   (`docs/archive/deploy/d7-superseding-promotions.md`).
 - **T, not the trigger.** `decide` may pick a commit newer than the one whose CI started the
