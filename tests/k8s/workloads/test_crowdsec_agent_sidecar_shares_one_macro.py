@@ -20,7 +20,7 @@ import re
 
 from _helpers import K8S_ROLES
 from lib.repo_paths import BUILDER_FILE
-from _k8s_render import host_context, rendered_docs
+from _k8s_render import host_context, rendered_role_docs, rendered_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 
@@ -156,8 +156,8 @@ def test_each_sidecar_logs_in_as_its_mapped_machine():
 def test_the_lapi_register_init_registers_every_mapped_machine():
     [script] = [
         init["command"][-1]
-        for role, _template, doc in rendered_docs()
-        if role == "crowdsec" and doc.get("kind") == "Deployment"
+        for _role, _template, doc in rendered_role_docs("crowdsec")
+        if doc.get("kind") == "Deployment"
         for init in doc["spec"]["template"]["spec"]["initContainers"]
         if init["name"] == "lapi-register"
     ]
@@ -167,12 +167,8 @@ def test_the_lapi_register_init_registers_every_mapped_machine():
 
 def test_each_mapped_app_has_a_scrape_job():
     jobs = None
-    for role, template, doc in rendered_docs():
-        if (
-            role == "observability"
-            and template == "prometheus.yaml"
-            and doc.get("kind") == "ConfigMap"
-        ):
+    for _role, template, doc in rendered_role_docs("observability"):
+        if template == "prometheus.yaml" and doc.get("kind") == "ConfigMap":
             prometheus: dict = as_object(
                 yaml_fast.safe_load(doc["data"]["prometheus.yml"]), "prometheus.yml"
             )

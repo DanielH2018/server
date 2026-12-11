@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 
 import pytest
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 
 from lib.proc_testing import fake_bin, run
 
@@ -38,8 +38,8 @@ echo "$$" >> "$last/database.sqlite"
 def pod() -> dict:
     (cronjob,) = [
         doc
-        for role, _template, doc in rendered_docs()
-        if role == "n8n" and doc.get("kind") == "CronJob"
+        for _role, _template, doc in rendered_role_docs("n8n")
+        if doc.get("kind") == "CronJob"
     ]
     assert cronjob["metadata"]["name"] == "n8n-export"
     return cronjob["spec"]["jobTemplate"]["spec"]["template"]

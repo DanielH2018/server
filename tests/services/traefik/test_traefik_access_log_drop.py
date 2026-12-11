@@ -40,7 +40,7 @@ import re
 
 import pytest
 
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from lib.render_context import render_context
 from lib.repo_paths import REPO
 
@@ -75,8 +75,8 @@ def alloy_config() -> str:
     of this string, and an empty one would make each of them fail naming the stage rather than
     naming the ConfigMap key that went missing.
     """
-    for role, _tpl, doc in rendered_docs():
-        if role == "loki-homelab" and doc.get("kind") == "ConfigMap":
+    for _role, _tpl, doc in rendered_role_docs("loki-homelab"):
+        if doc.get("kind") == "ConfigMap":
             config = (doc.get("data") or {}).get("config.alloy")
             assert config, (
                 "loki-homelab's ConfigMap carries no config.alloy — the Alloy pod mounts "

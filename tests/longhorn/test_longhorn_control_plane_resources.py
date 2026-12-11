@@ -29,7 +29,7 @@ import json
 
 import pytest
 from _helpers import besteffort_workloads
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 
@@ -211,12 +211,8 @@ CSI_SETTING = "system-managed-csi-components-resource-limits"
 
 def _csi_setting_value() -> dict:
     """The parsed `value` of the CSI resource Setting in the `longhorn` role's render."""
-    for role, _tpl, doc in rendered_docs():
-        if (
-            role == "longhorn"
-            and doc.get("kind") == "Setting"
-            and doc["metadata"]["name"] == CSI_SETTING
-        ):
+    for _role, _tpl, doc in rendered_role_docs("longhorn"):
+        if doc.get("kind") == "Setting" and doc["metadata"]["name"] == CSI_SETTING:
             assert isinstance(doc["value"], str), "a Setting's value is a string"
             return json.loads(doc["value"])
     raise AssertionError(

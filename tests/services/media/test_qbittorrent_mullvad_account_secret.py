@@ -13,7 +13,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import SECRETS
 from _helpers import K8S_ROLES
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from renderer.renderer_lib.cluster import render_tag
 from renderer.shadow_diff import stub_vars
 
@@ -25,8 +25,8 @@ QUOTED = 'f"{ctx[key]}"'
 def _docs(kind: str) -> dict[str, dict]:
     return {
         doc["metadata"]["name"]: doc
-        for role, _tpl, doc in rendered_docs()
-        if role == ROLE and doc.get("kind") == kind
+        for _role, _tpl, doc in rendered_role_docs(ROLE)
+        if doc.get("kind") == kind
     }
 
 
