@@ -4,11 +4,9 @@
 """
 
 import json
-from pathlib import Path
 
-from lib.role_files import repo_file_path
 from renderer.builders import workload
-from renderer.builders.payload import opaque_secret, role_file
+from renderer.builders.payload import opaque_secret, repo_file, role_file
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.service_tier import tier_priority_class
 
@@ -339,9 +337,6 @@ def _tagger_rbac(ctx: Context) -> list[Manifest]:
 def _tagger(ctx: Context) -> list[Manifest]:
     """The ConfigMap that carries the tagger's script, then the CronJob that runs it."""
     namespace = ctx["k8s_namespace"]
-    connect = repo_file_path(
-        Path(ctx["role_path"]), "scripts/renderer/job_files/flux_job_connect.py"
-    )
     prefixes = {
         upstream["host"]: upstream["prefix"] for upstream in ctx["k8s_zot_upstreams"]
     }
@@ -402,7 +397,10 @@ def _tagger(ctx: Context) -> list[Manifest]:
             "metadata": {"name": TAGGER, "namespace": namespace},
             "data": {
                 "zot_tagger.py": role_file(ctx, "files/zot_tagger.py") + "\n",
-                "flux_job_connect.py": connect.read_text().rstrip() + "\n",
+                "flux_job_connect.py": repo_file(
+                    ctx, "scripts/renderer/job_files/flux_job_connect.py"
+                )
+                + "\n",
             },
         },
         {
