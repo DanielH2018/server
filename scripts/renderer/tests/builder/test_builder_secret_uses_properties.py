@@ -119,6 +119,35 @@ COPY_ENDINGS = [
 routes = st.lists(st.sampled_from(ROUTES), max_size=6)
 
 
+# Each import, and the dotted path that reaches `payload` through it.
+PAYLOAD_IMPORTS = [
+    ("from renderer.builders.payload import payload", "payload"),
+    ("from renderer.builders.payload import payload as text", "text"),
+    ("from renderer.builders import payload", "payload.payload"),
+    ("from renderer import builders", "builders.payload.payload"),
+    ("import renderer.builders.payload", "renderer.builders.payload.payload"),
+    ("import renderer.builders.payload as rendered", "rendered.payload"),
+]
+
+
+@given(st.sampled_from(PAYLOAD_IMPORTS), st.integers(1, 4))
+def test_a_bound_prefix_of_a_path_to_payload_is_flagged(imported, cut):
+    statement, path = imported
+    parts = path.split(".")
+    bound, rest = ".".join(parts[:cut]), "".join(f".{p}" for p in parts[cut:])
+    source = (
+        f"{statement}\n"
+        "def manifests(ctx):\n"
+        f"    alias = {bound}\n"
+        f'    value = alias{rest}(ctx, "a.j2").upper()\n'
+        '    return {"secret.yaml": [value]}\n'
+    )
+    assert (
+        "line 3: a library function or module is passed or bound, where the check "
+        "cannot follow its call"
+    ) in refused_uses(ast.parse(source), KEYS, ENTRY), source
+
+
 @given(st.lists(st.sampled_from(COPY_ROUTES), min_size=1, max_size=5))
 def test_a_copy_of_ctx_that_reaches_a_formatter_is_flagged(copies):
     lines = ['key = "redis_" + ctx["suffix"]', "v0 = ctx"]

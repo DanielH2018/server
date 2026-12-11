@@ -130,13 +130,22 @@ REFUSED = {
         "stored on an attribute or in a class body",
     ),
     "an attribute": (
-        'value = shapes\n    value.text = f"{password}"',
+        'value = object()\n    value.text = f"{password}"',
         "stored on an attribute or in a class body",
     ),
     "a function bound as a value": (
         'def text():\n        return f"{password}"\n'
         "    alias = text\n    value = alias().upper()",
         "line 7: a function that returns a secret is passed or bound",
+    ),
+    "a library function bound as a value": (
+        'call = payload\n    value = call(ctx, "a.j2").upper()',
+        "line 5: a library function or module is passed or bound",
+    ),
+    "a library module bound as a value": (
+        "from renderer import builders\n"
+        '    module = builders.payload\n    value = module.payload(ctx, "a.j2").upper()',
+        "line 6: a library function or module is passed or bound",
     ),
     "a holder an inner function fills": (
         'held = []\n    def fill():\n        held.append(f"{password}")\n'
@@ -268,7 +277,7 @@ ACCEPTED = {
 }
 
 # Each passes the check, and the module docstring of `secret_uses` names it as a bound.
-# Each is a library module but the last, which is a role's builder.
+# One checked with no entry is a library module, and one checked at ENTRY a role's builder.
 BOUNDS = {
     "text a library function is handed with a secret written into it": (
         None,
@@ -282,6 +291,13 @@ BOUNDS = {
         None,
         "from renderer.builders.secret import plain\n"
         "def digest(value):\n    return json.dumps(plain(value)).upper()\n",
+    ),
+    "a library class bound as a value": (
+        ENTRY,
+        "from renderer.builders.secret import SecretRef\n"
+        "def manifests(ctx):\n"
+        "    ref = SecretRef\n"
+        '    return {"secret.yaml": [ref]}\n',
     ),
     "a callee outside the module and the library that formats": (
         ENTRY,
