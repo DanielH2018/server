@@ -16,9 +16,15 @@ _FLUX_CONTROLLERS = (
     "notification-controller",
 )
 
-# The crowdsec workloads whose container runs the image's entrypoint, by workload name.
+# The workloads whose container runs the crowdsec image's entrypoint, by workload name: the
+# engine, the node agent, and the two host pods that carry the agent sidecar.
 CROWDSEC_ENTRYPOINTS = MappingProxyType(
-    {"crowdsec": "crowdsec", "crowdsec-node-agent": "crowdsec-agent"}
+    {
+        "crowdsec": "crowdsec",
+        "crowdsec-node-agent": "crowdsec-agent",
+        "traefik": "crowdsec-agent",
+        "authelia": "crowdsec-agent",
+    }
 )
 # Adding a path is a tightening; removing one needs evidence from the pod.
 CROWDSEC_WRITABLE_PATHS = frozenset({"/etc/crowdsec", "/tmp"})
@@ -27,11 +33,7 @@ _EMPTY_DIR = {"emptyDir": {}}
 
 
 def _crowdsec_entrypoint_workloads(role: str, tpl: str, doc: dict):
-    if (
-        role == "crowdsec"
-        and doc.get("kind") in POD_KINDS
-        and doc["metadata"]["name"] in CROWDSEC_ENTRYPOINTS
-    ):
+    if doc.get("kind") in POD_KINDS and doc["metadata"]["name"] in CROWDSEC_ENTRYPOINTS:
         yield doc["metadata"]["name"], doc
 
 
@@ -175,8 +177,8 @@ VOLUME_PROPERTIES = (
     Property(
         name="crowdsec-entrypoint-write-paths-are-emptydirs",
         reason=(
-            "The crowdsec engine and node agent run the image's docker_start.sh on a read-only "
-            "root. It rsyncs the staged config into `/etc/crowdsec` and edits it there with "
+            "The crowdsec engine, the node agent and the agent sidecar in traefik and authelia "
+            "run the image's docker_start.sh on a read-only root. It rsyncs the staged config into `/etc/crowdsec` and edits it there with "
             "`yq -i`, which writes its temp file to `/tmp` before renaming it over the target, "
             "so every `conf_set` fails without a writable `/tmp`. The LAPI's notification "
             "plugins also open their sockets in `/tmp`. `/var/lib/crowdsec/data` is left out: "

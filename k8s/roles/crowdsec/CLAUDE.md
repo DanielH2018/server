@@ -266,14 +266,16 @@ nothing re-proves the ban against that roll.
 - **A failed Job holds the revision.** Any non-zero exit, a home-ips run's included, fails
   `crowdsec-verify`, and the soak does not pass.
 
-## The engine and node-agent pods run on a read-only root, so the entrypoint writes only to volumes
+## Every crowdsec agent runs on a read-only root, so the entrypoint writes only to volumes
 
-The engine and node-agent containers run the image's `docker_start.sh`. It rsyncs the staged
-config into `/etc/crowdsec`, links data files and downloads hub data into
+The engine, the node agent and the agent sidecar in traefik and authelia
+(`k8s/templates/crowdsec-agent.yml.j2`) run the image's `docker_start.sh`. It rsyncs the
+staged config into `/etc/crowdsec`, links data files and downloads hub data into
 `/var/lib/crowdsec/data`, and edits YAML with `yq -i`, which writes its temp file to `/tmp`.
-Both containers therefore need an emptyDir at `/etc/crowdsec` and at `/tmp`, and the
-`crowdsec-entrypoint-write-paths-are-emptydirs` row holds both
-(`tests/k8s/rendered_properties/_volume_property_rows.py:CROWDSEC_WRITABLE_PATHS`).
+Each of these containers therefore needs an emptyDir at `/etc/crowdsec` and at `/tmp`, and
+the `crowdsec-entrypoint-write-paths-are-emptydirs` row holds all four workloads
+(`tests/k8s/rendered_properties/_volume_property_rows.py:CROWDSEC_ENTRYPOINTS`,
+`tests/k8s/rendered_properties/_volume_property_rows.py:CROWDSEC_WRITABLE_PATHS`).
 
 One write still targets the image root. A Go panic writes its crash file through the
 `/var/lib/crowdsec/data/trace` link into the image's `/staging`, and that write fails. The
