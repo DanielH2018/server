@@ -118,6 +118,30 @@ def test_the_launch_gate_refuses_a_full_path_and_the_bare_filename_that_names_it
     assert f"batches 1, 2 all cite {ALERTS}" in capsys.readouterr().err
 
 
+def test_launch_resolves_a_bare_filename_against_the_tools_tracked_files(
+    tmp_path, capsys
+):
+    script = "scripts/diagnostics/probe_lib/no_such_probe.py"
+    issues = [
+        Issue(
+            1, "a", IssueState.OPEN, body=f"`{script}`", labels=frozenset({"claude"})
+        ),
+        Issue(
+            2,
+            "b",
+            IssueState.OPEN,
+            body="`no_such_probe.py`",
+            labels=frozenset({"claude"}),
+        ),
+    ]
+    tools, run = fake_tools(
+        answers={"daniel-box": ok(HEADROOM)}, issues=issues, tracked={script}
+    )
+    assert _launch(tools, tmp_path, "--batch", "1", "--batch", "2") == 1
+    assert not run.calls
+    assert f"batches 1, 2 all cite {script}" in capsys.readouterr().err
+
+
 def test_launch_proceeds_when_the_shared_script_is_grouped_into_one_batch(tmp_path):
     tools, run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=ISSUES)
     assert _launch(tools, tmp_path, "--batch", "1780,1782", "--batch", "1784") == 0

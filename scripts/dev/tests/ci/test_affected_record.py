@@ -137,21 +137,89 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
             {"k8s/"},
             id="grep-keeps-the-pathspecs-after-its-separator",
         ),
-        pytest.param(("git", "ls-files", "-z"), "", {"*"}, id="no-separator"),
+        pytest.param(
+            ("git", "ls-files", "-z"), "", {"*"}, id="no-pathspec-at-the-root"
+        ),
+        pytest.param(
+            ("git", "ls-files", "-z", "k8s/roles"),
+            "",
+            {"k8s/roles"},
+            id="ls-files-pathspec-with-no-separator",
+        ),
         pytest.param(
             ("git", "ls-files", "docs", "--", "*.md"),
             "",
+            {"docs", "*.md"},
+            id="ls-files-pathspecs-either-side-of-the-separator",
+        ),
+        pytest.param(
+            ("git", "ls-files", "-x", "*.md", "docs"),
+            "",
             {"*"},
-            id="ls-files-pathspec-before-the-separator",
+            id="ls-files-option-that-may-take-a-value",
+        ),
+        pytest.param(
+            ("git", "grep", "-l", "x", "docs"), "", {"*"}, id="grep-with-no-separator"
         ),
         pytest.param(
             ("git", "-C", ".", "ls-files", "--", "*.md"),
             "",
             {"*"},
-            id="an-option-before-the-subcommand",
+            id="a-relative-directory-to-change-to",
         ),
         pytest.param(
-            ("git", "ls-files", "--", "*.md"), "/docs", {"*"}, id="started-below-root"
+            ("git", "-C", "{repo}/docs", "ls-files", "--", "*.md"),
+            "",
+            {"docs/*.md"},
+            id="an-absolute-directory-to-change-to",
+        ),
+        pytest.param(
+            ("git", "-C", "{repo}", "ls-files", "-z"),
+            "/docs",
+            {"*"},
+            id="changed-to-the-root",
+        ),
+        pytest.param(
+            ("git", "ls-files", "--", "*.md"),
+            "/docs",
+            {"docs/*.md"},
+            id="started-below-root",
+        ),
+        pytest.param(
+            ("git", "ls-files", "-z"),
+            "/k8s/roles",
+            {"k8s/roles/"},
+            id="no-pathspec-below-root",
+        ),
+        pytest.param(
+            ("git", "ls-files", "--", "*.md"),
+            "-sibling",
+            {"*"},
+            id="started-outside-the-repository",
+        ),
+        pytest.param(
+            ("git", "ls-files", "{repo}/k8s/roles/x/files"),
+            "/k8s",
+            {"k8s/roles/x/files"},
+            id="absolute-pathspec-in-the-repository",
+        ),
+        pytest.param(
+            ("git", "ls-files", "/elsewhere/docs"),
+            "",
+            {"*"},
+            id="absolute-pathspec-outside-the-repository",
+        ),
+        pytest.param(
+            ("git", "ls-files", "--", "hosts/*", ":(exclude)hosts/*.json", ":!*.md"),
+            "",
+            {"hosts/*"},
+            id="an-exclude-is-dropped",
+        ),
+        pytest.param(
+            ("git", "grep", "-l", "x", "--", ":!*tests/*", ":^*.md"),
+            "",
+            {"*"},
+            id="only-excludes-list-the-root",
         ),
         pytest.param(
             ("git", "ls-files", "--", ":(glob)*.md"), "", {"*"}, id="pathspec-magic"
@@ -165,6 +233,8 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
 def test_a_run_that_read_gits_index_keeps_the_pathspecs_it_read_through(
     tmp_path, argv, cwd, tree
 ):
+    if argv is not None:
+        argv = tuple(arg.format(repo=tmp_path) for arg in argv)
     touched = trace.Touched(index_reads={trace.Start(argv, f"{tmp_path}{cwd}")})
 
     row = record.reduce(touched, set(), tmp_path, frozenset())

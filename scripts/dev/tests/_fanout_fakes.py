@@ -85,6 +85,7 @@ def fake_tools(
     head="worktree-orch",
     multiplexed=False,
     landings=0,
+    tracked=(),
 ) -> tuple[Tools, FakeRun]:
     """Build a Tools whose boundaries answer from tables, plus the FakeRun behind it.
 
@@ -113,6 +114,8 @@ def fake_tools(
         multiplexed: what `multiplexed` answers; True lifts the per-run ssh budget.
         landings: how many landings `landings` reports in flight, or an exception it raises
             instead. The default of none keeps every launch test off deploy-ui.
+        tracked: the tracked files an issue's cited paths resolve against, so no test reads
+            this checkout's index.
 
     Returns:
         The Tools and the FakeRun it holds, so a test can script and read the calls.
@@ -191,6 +194,7 @@ def fake_tools(
         # Unmultiplexed, so the per-run ssh budget the launch tests pin still binds.
         multiplexed=lambda: multiplexed,
         landings=landings_in_flight,
+        tracked=lambda: frozenset(tracked),
     ), run
 
 
