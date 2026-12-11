@@ -108,6 +108,8 @@ class FakeRunner:
         self.opened = []
         self.next_issue = 9
         self.pr_body: str | None = "Closes #1345"
+        # What a body read answers once a `body-fix` phase ran; None keeps `pr_body`.
+        self.pr_body_fixed: str | None = None
         self.pr_edits = []
 
     def __call__(self, argv, stdin):
@@ -119,9 +121,14 @@ class FakeRunner:
             return subprocess.CompletedProcess(argv, 0, out, "")
         if argv[:3] == ["gh", "pr", "view"] and argv[-2:] == ["-q", ".body"]:
             # None stands for a read GitHub refused.
-            if self.pr_body is None:
+            body = self.pr_body
+            if self.pr_body_fixed is not None and any(
+                phase == "body-fix" for *_, phase in self.claude
+            ):
+                body = self.pr_body_fixed
+            if body is None:
                 return subprocess.CompletedProcess(argv, 1, "", "HTTP 502")
-            return subprocess.CompletedProcess(argv, 0, self.pr_body + "\n", "")
+            return subprocess.CompletedProcess(argv, 0, body + "\n", "")
         if argv[:3] == ["gh", "pr", "edit"]:
             self.pr_edits.append(stdin)
             return subprocess.CompletedProcess(argv, 0, "", "")
