@@ -11,6 +11,9 @@ Three kinds of touch come back, because a change reaches a test in three ways:
 - `listed`: a directory whose entries a process read. Adding or removing an entry can change
   the test.
 
+It also keeps how each process that read git's index was started, so `pathspec.py` can tell
+which paths that read could have listed.
+
 A relative path is resolved against the directory `strace -y` prints for `AT_FDCWD`. The older
 syscalls that take no directory descriptor (`stat`, `open`, `access`) use the working directory
 this module tracks per process from `chdir`, `fchdir` and the `AT_FDCWD` annotations.
@@ -48,8 +51,9 @@ _LINE = re.compile(r"^(\d+) +(.*)$")
 _CALL = re.compile(r"^(\w+)\((.*)$", re.DOTALL)
 _RESUMED = re.compile(r"^<\.\.\. (\w+) resumed>(.*)$", re.DOTALL)
 _STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
+_ARGV = re.compile(r'^, \[((?:"(?:[^"\\]|\\.)*"|[^"\]])*)\]')
 _FD = re.compile(r"^(?:AT_FDCWD|-?\d+)(?:<((?:[^>\\]|\\.)*)>)?")
-_RESULT = re.compile(r"\) = (-?\d+)(?:<((?:[^>\\]|\\.)*)>)?(?: (E[A-Z]+) \(.*\))?\s*$")
+_RESULT = re.compile(r"\) += (-?\d+)(?:<((?:[^>\\]|\\.)*)>)?(?: (E[A-Z]+) \(.*\))?\s*$")
 _ESCAPE = re.compile(r"\\([0-7]{1,3}|x[0-9a-fA-F]{2}|.)")
 _SIMPLE_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "v": "\v", "f": "\f"}
 
@@ -76,6 +80,28 @@ def _unescape(text: str) -> str:
     return b"".join(parts).decode(errors="surrogateescape")
 
 
+@dataclass(frozen=True)
+class Start:
+    """The program a process last started.
+
+    Attributes:
+        argv: Its arguments, or None when strace cut them short.
+        cwd: The directory it was started in: the first `AT_FDCWD` directory strace prints
+            for the process after the start, else the one this parser tracked.
+    """
+
+    argv: tuple[str, ...] | None
+    cwd: str
+
+
+def _argv(rest: str) -> tuple[str, ...] | None:
+    """The arguments of an `execve` whose path string ends just before `rest`."""
+    listed = _ARGV.match(rest)
+    if not listed or "..." in _STRING.sub("", listed.group(1)):
+        return None
+    return tuple(_unescape(arg) for arg in _STRING.findall(listed.group(1)))
+
+
 @dataclass
 class Touched:
     """What one process tree touched, as absolute normalised paths.
@@ -85,12 +111,15 @@ class Touched:
         missing: Paths a syscall did not find.
         listed: Directories whose entries each process read, keyed by process id.
         root_pid: The first process in the log, which is the traced command itself.
+        index_reads: How each process that resolved the index was started, None for a
+            process the log shows starting no program.
     """
 
     reads: set[str] = field(default_factory=set)
     missing: set[str] = field(default_factory=set)
     listed: dict[int, set[str]] = field(default_factory=dict)
     root_pid: int | None = None
+    index_reads: set[Start | None] = field(default_factory=set)
 
 
 def _joined(lines: Iterable[str]) -> Iterator[tuple[int, str, bool]]:
@@ -110,16 +139,20 @@ def _joined(lines: Iterable[str]) -> Iterator[tuple[int, str, bool]]:
         yield pid, rest, True
 
 
-def parse(lines: Iterable[str], start_dir: str) -> Touched:
+def parse(lines: Iterable[str], start_dir: str, index: str = "") -> Touched:
     """Collect every path the traced tree touched.
 
     Args:
         lines: The lines of an `strace -f -y` log written with `-o`, so each starts with a
             process id.
         start_dir: The working directory the traced command started in.
+        index: The absolute path of git's index, whose readers `index_reads` describes.
     """
     touched = Touched()
     cwd: dict[int, str] = {}
+    started: dict[int, Start] = {}
+    # Started processes whose cwd no strace annotation has confirmed yet.
+    unconfirmed: set[int] = set()
     forking_cwd = start_dir
 
     def directory_of(pid: int) -> str:
@@ -163,6 +196,9 @@ def parse(lines: Iterable[str], start_dir: str) -> Touched:
                 base = os.path.normpath(_unescape(fd.group(1)))
                 if args.startswith("AT_FDCWD"):
                     cwd[pid] = base
+                    if pid in unconfirmed:
+                        started[pid] = Start(started[pid].argv, base)
+                        unconfirmed.discard(pid)
             elif not args.startswith("AT_FDCWD"):
                 base = ""
             args = args[fd.end() :]
@@ -186,4 +222,12 @@ def parse(lines: Iterable[str], start_dir: str) -> Touched:
                 touched.reads.add(os.path.normpath(_unescape(returned_path)))
             if name == "chdir":
                 cwd[pid] = path
+                unconfirmed.discard(pid)
+            elif name == "execve":
+                started[pid] = Start(_argv(args[string.end() :]), base)
+                unconfirmed.add(pid)
+            elif name == "execveat":
+                started[pid] = Start(None, base)
+            if path == index:
+                touched.index_reads.add(started.get(pid))
     return touched
