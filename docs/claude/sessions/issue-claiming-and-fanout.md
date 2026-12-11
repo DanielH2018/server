@@ -168,6 +168,13 @@ the GitHub UI, and a session whose gh token cannot reach the board, such as one 
 every open issue hourly, as `ubuntu` (`hosts/components/board-sync/`). Writing the board needs
 the `project` scope on the gh token, which the `ubuntu` user's token carries.
 
+A fan-out batch's gh token on daniel-server lacks that scope, and the batch does not get it.
+The batch's board write waits for the timer instead. `findings_lib/board.py:board_warning`
+prints nothing for a refusal that names a missing project scope, so an issue a batch files
+reaches the board within the hour. The timer reads open issues only, so the warning still
+names an issue the command closed, for a session with the scope to run `sync-board` on. An explicit `findings.py sync-board` still counts the
+refusal as a failure and exits 1, so the timer reports a token that loses the scope.
+
 ## Staleness: a claim expires with its worktree, not with a pid
 
 A claim is reclaimable when either holds:
