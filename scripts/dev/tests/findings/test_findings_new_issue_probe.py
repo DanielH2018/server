@@ -272,6 +272,20 @@ def test_a_project_wait_stays_open_on_a_solo_only_pool_issue(tmp_path):
     assert again.state == new_issue_probe.State.NONE
 
 
+def test_a_claimed_pool_issue_is_read_once_per_wait_not_every_tick(tmp_path):
+    baseline = tmp_path / "b.json"
+    issue, api, worktrees = _claimed()
+    milestones = {f"{REG}/milestones": [[BACKUPS]]}
+    tools, _ = _tools([_held(8)], worktrees=worktrees, **api, **milestones)
+    new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
+    tools, calls = _tools([issue, _held(8)], worktrees=worktrees, **api, **milestones)
+    new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
+    tools, calls = _tools([issue, _held(8)], worktrees=worktrees, **api, **milestones)
+    again = new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
+    assert again.state == new_issue_probe.State.NONE
+    assert not any("issues/7/comments" in argv[1] for argv in calls.gh_json)
+
+
 def test_a_baseline_without_the_pool_records_it_and_still_watches_the_project(
     tmp_path,
 ):

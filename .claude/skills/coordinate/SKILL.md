@@ -193,11 +193,12 @@ Run these in order on the first turn. `<branch>` is your worktree's branch, whic
       and never clean its run.
 
 6. **Wait for more work** when the backlog and the pool are empty, with `cc-wait findings
-   --milestone "<title>" --budget 10800` in the background. The wait records the free issues
-   of the project and of the pool when it starts, and ends on any other free issue either
-   gains, an issue filed after the session started included, so it takes no `--after`. Each
-   row of its `new` detail names `from`, `project` or `pool`. It skips `solo_only` pool
-   issues, which the root offers as sessions.
+   --milestone "<title>" --budget 10800` in the background. It takes no `--after`. It ends
+   on a free issue the project gains, and on a free pool issue filed, or returned to the
+   pool, after the wait began. Each row of its `new` detail names `from`, `project` or
+   `pool`. It skips `solo_only` pool issues, which the root offers as sessions. An older
+   pool issue that frees up in place does not end it, so read `next --milestone none` at
+   every refill too.
 
 A session you start, or ask the operator to start, is sized by the root's rule (*Root*, *Size
 every session you start*), and the line that introduces it names the tier.

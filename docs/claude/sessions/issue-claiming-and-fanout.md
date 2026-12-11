@@ -294,9 +294,10 @@ over the project's backlog. A project differs from a session milestone in five w
   take the same flag. `--milestone none` selects the issues that no open milestone holds,
   which is the pool a root session assigns from. A title that no milestone has exits 64
   rather than printing an empty list. `cc-wait findings --milestone "<title>"` waits on one
-  project and on the pool. It records the free issues of each when the wait starts, the
-  pool's less its `solo_only` ones, and ends on a free issue outside either set, including
-  an older issue that `milestone add` files later. It takes no `--after`.
+  project and on the pool. It ends on a free project issue its start did not see, including
+  an older issue that `milestone add` files later. It ends on a free pool issue that is not
+  `solo_only` and that it has not read before. It takes no `--after`.
+  `scripts/dev/findings_lib/new_issue_probe.py:read_project` has both baselines.
 
 Claim filing, PR joining, the close at zero open items and `reap` treat both forms alike. A
 project with issues in its backlog has open items, so it stays open while its backlog lasts.
@@ -1102,8 +1103,10 @@ under *Decisions, with their dates*.
     - A pool issue that is `solo_only`, cites `secrets/secrets.yml`, or needs
       `--allow-shared-file` or `--no-review` still goes to the operator. The root offers a
       solo-only issue as a session.
-    - The milestone wait also watches the pool, by a set of free issues rather than a
-      number, so an older issue that frees up ends it too.
+    - The milestone wait also watches the pool, by the set of pool issues it has read
+      rather than a number, so an issue a closed milestone returns to the pool ends it too.
+      A first live run that kept only free issues in that set threaded 37 issues every 300s,
+      so the set keeps every issue it reads, free or not.
     - A root message that quotes the operator's answer exactly carries the approval as a
       brief's quote does, which replaces the rule that an answer had to be typed in the
       sub-coordinator's own chat.
@@ -1267,9 +1270,10 @@ of the user who runs the lander, which is where every coordinator runs.
 - **A project's backlog cannot include an issue another open milestone holds**, until the
   session that holds it releases the issue.
 - **The refill pause under `DEPLOY_HOLD` is a skill rule.** `launch` does not check it.
-- **The pool wait sees the 100 newest open issues.** An older pool issue that frees up,
-  such as one whose blocker closed, does not end it. The coordinator still finds it at its
-  next refill read of `next --milestone none`.
+- **The pool wait ends only on a pool issue it has not read before.** It reads the 100
+  newest open issues, and a pool issue already read stays in its baseline. An issue whose
+  blocker closes, whose date passes or whose claim is released does not end it. The
+  coordinator finds such an issue at its next refill read of `next --milestone none`.
 - **Several coordinators woken by one pool issue each triage it.** Only the first launch
   claims it, and the others print `dropped #<n>`.
 - **Only daniel-box's primary checkout follows master.** daniel-server's is never synced,
