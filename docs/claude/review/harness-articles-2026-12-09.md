@@ -105,11 +105,12 @@ The skeptic verifies other agents' findings and their fixes. It stays out of the
 
 `uv run python evals/ablate.py fleet` runs each `/homelab-review` reviewer's eval cases in two arms. `baseline` is the reviewer's own agent file. `single` is one general reviewer in its place. Both arms get the same priming that step 2 of the skill reads: the standing list, the newest two dated ledgers, `accepted-designs.md` and the backlog's settled findings. `evals/ablate_fleet.py` builds both arms. The report prints the cases whose outcome differs between the arms, and each arm's total passes and cost. The `*-accepted` cases measure re-flags of settled decisions. The other cases measure whether a planted defect is found.
 
-Three limits bound what the result can show:
+Four limits bound what the result can show:
 
 - The hermetic cases give the agent a snippet and no tools, so the run measures judgement on that snippet, not how widely a reviewer investigates.
 - `homelab-docs-freshness-reviewer` has no eval cases, so the run cannot measure it.
 - The single arm runs every case on opus. Its cost total includes the price of moving the sonnet reviewers' cases to opus.
+- The single arm pins `effort: medium`, the effort `security-review`, `homelab-backup-observability-reviewer` and `homelab-cicd-reviewer` pin, so effort does not confound the cost comparison against those three. The other reviewers' agent files leave effort unset.
 
 The run needs `ANTHROPIC_API_KEY`, which only the operator exports. The whole plan is 11 cases, 2 arms and k=3, which is 66 runs, and it does not fit the $10 cap. Split it by reviewer into two runs, neither on the sweep's day:
 
