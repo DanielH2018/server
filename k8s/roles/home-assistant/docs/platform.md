@@ -349,7 +349,10 @@ from `GET /api/config/config_entries/entry` on 2026-12-09. No credential is reco
   USB dongles) generally needs host networking and/or device passthrough — which is incompatible
   with the ingress-routed setup here. It has never been needed: the Zigbee coordinator is
   network-attached (SLZB-06M over TCP), which is also what let the whole smart-home stack move
-  hosts at slice 5. Revisit only if you add local hardware.
+  hosts at slice 5. Revisit only if you add local hardware. `configuration.yaml` therefore
+  lists `default_config`'s integrations explicitly and leaves out bluetooth, dhcp, ssdp, usb
+  and zeroconf. `tests/test_configuration_lists_default_config.py` fails on each HA bump
+  until someone re-derives the list from the new version's manifest.
 
 ## Slow rollouts come from the image pull, not the volume
 
