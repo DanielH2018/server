@@ -18,10 +18,11 @@ from pathlib import PurePosixPath
 
 from lib import yaml_fast
 from lib.json_types import as_list
-from renderer.renderer_lib.host_tools import host_arch
 
 HostTree = dict[str, tuple[str, int, bytes]]
 NFPM = "nfpm.yaml"
+# The Debian architecture of each host apt runs on at other than amd64.
+HOST_ARCHES = {"daniel-pi": "arm64"}
 # The arch of a deb every host installs, and of a changed file no `nfpm.yaml` claims.
 ALL = "all"
 
@@ -58,6 +59,11 @@ def changed_arches(new: HostTree, old: HostTree) -> set[str]:
         for deb in after.keys() | before.keys()
         if after.get(deb) != before.get(deb)
     }
+
+
+def host_arch(host: str) -> str:
+    """The architecture of the deb `host` installs: amd64 unless `HOST_ARCHES` names it."""
+    return HOST_ARCHES.get(host, "amd64")
 
 
 def installs_changed(host: str, tree: HostTree, changed: dict[str, set[str]]) -> bool:

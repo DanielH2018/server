@@ -10,8 +10,14 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_host_shared_
 from hypothesis import given
 from hypothesis import strategies as st
 
-from deploy_tools.land_lib.host_shared import NFPM, changed_arches, installs_changed
-from renderer.renderer_lib.host_tools import ARCHES, HOST_ARCHES, host_arch
+from deploy_tools.land_lib.host_shared import (
+    HOST_ARCHES,
+    NFPM,
+    changed_arches,
+    host_arch,
+    installs_changed,
+)
+from renderer.renderer_lib.host_tools import ARCHES
 
 _files = st.dictionaries(
     st.sampled_from(["tools.json", "root/usr/lib/homelab/bin/x", "root/etc/y"]),

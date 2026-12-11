@@ -16,7 +16,8 @@ import pytest
 from lib import yaml_fast
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.cluster import RenderRefused
-from renderer.renderer_lib.host_tools import ARCHES, BIN_DIR, HOST_ARCHES, PINS_FILE
+from deploy_tools.land_lib.host_shared import HOST_ARCHES
+from renderer.renderer_lib.host_tools import ARCHES, BIN_DIR, PINS_FILE
 from lib.json_types import as_object
 from lib.repo_paths import REPO
 
