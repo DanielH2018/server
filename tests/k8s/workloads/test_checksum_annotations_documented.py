@@ -120,8 +120,24 @@ def _source_fallbacks() -> dict[str, str | None]:
     }
 
 
-def _documented_roles():
-    return sorted(d for d in role_dirs() if (d / "CLAUDE.md").is_file())
+# A doc the census must find naming an annotation, so the claims below are never an empty set.
+CLAIM_MEMBERS = frozenset({"observability"})
+
+
+def _claims() -> list[tuple[str, Path, list[Path]]]:
+    """Each CLAUDE.md naming a checksum annotation, with the roles whose templates must define it.
+
+    A role's doc answers for its own role. The repo-root doc is not scoped to one role, so it
+    answers for the whole k8s tree. A doc that names none is left out rather than skipped: a
+    module that skips a test gets no row in `scripts/dev/affected_tests.json`.
+    """
+    docs = [(role.name, role / "CLAUDE.md", [role]) for role in role_dirs()]
+    docs.append(("root", REPO / "CLAUDE.md", role_dirs()))
+    return [
+        (name, doc, roles)
+        for name, doc, roles in docs
+        if doc.is_file() and CHECKSUM_RE.search(doc.read_text(errors="replace"))
+    ]
 
 
 def _annotations_in_plain_yaml(role: Path) -> set[str]:
@@ -161,38 +177,24 @@ def _annotations_in_templates(role: Path) -> set[str]:
     return found | _annotations_in_plain_yaml(role)
 
 
-@pytest.mark.parametrize("role", _documented_roles(), ids=lambda p: p.name)
-def test_claude_md_checksum_names_exist_in_the_role(role: Path):
-    documented = set(
-        CHECKSUM_RE.findall((role / "CLAUDE.md").read_text(errors="replace"))
-    )
-    if not documented:
-        pytest.skip("role's CLAUDE.md names no checksum annotation")
-    actual = _annotations_in_templates(role)
+@pytest.mark.parametrize(
+    "doc,roles", [pytest.param(doc, roles, id=name) for name, doc, roles in _claims()]
+)
+def test_each_checksum_a_claude_md_names_exists_in_the_roles_it_covers(
+    doc: Path, roles: list[Path]
+):
+    documented = set(CHECKSUM_RE.findall(doc.read_text(errors="replace")))
+    actual = set().union(*(_annotations_in_templates(role) for role in roles))
     missing = documented - actual
     assert not missing, (
-        "%s/CLAUDE.md names checksum annotation(s) %s that appear in no template in that role; "
-        "the role actually defines %s"
-        % (role.name, sorted(missing), sorted(actual) or "none")
+        "%s names checksum annotation(s) %s that appear in no template it covers; "
+        "those templates define %s"
+        % (doc.relative_to(REPO), sorted(missing), sorted(actual) or "none")
     )
 
 
-def test_root_claude_md_checksum_names_exist_somewhere():
-    """The repo-root CLAUDE.md is not scoped to one role, so its names are checked against the
-    whole k8s tree."""
-    documented = set(
-        CHECKSUM_RE.findall((REPO / "CLAUDE.md").read_text(errors="replace"))
-    )
-    if not documented:
-        pytest.skip("root CLAUDE.md names no checksum annotation")
-    actual = set()
-    for role in role_dirs():
-        actual |= _annotations_in_templates(role)
-    missing = documented - actual
-    assert not missing, (
-        "repo-root CLAUDE.md names checksum annotation(s) %s that exist in no k8s role template"
-        % sorted(missing)
-    )
+def test_the_census_finds_each_named_doc_that_names_an_annotation():
+    assert CLAIM_MEMBERS <= {name for name, _, _ in _claims()}
 
 
 def test_every_source_fallback_is_a_template_no_render_covers():
