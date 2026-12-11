@@ -122,6 +122,6 @@ def tmpfs_worktree_problem(
         f"{path} is on the {mount} tmpfs, so the worktree is held in RAM that MemAvailable "
         "does not count. With the 600 MiB `.venv` that its first `uv run` copies in, each "
         "worktree of this repo costs about 0.65 GiB. Eight of them held daniel-box under its "
-        "8 GiB floor on 2026-12-10. Put the worktree on disk instead: under "
-        "`.claude/worktrees/` of the repo, or under `/var/tmp/`."
+        "8 GiB floor on 2026-12-10. Put a scratch worktree under `/var/tmp/` instead: it "
+        "is on disk with uv's cache, so uv hardlinks the venv rather than copying it."
     )

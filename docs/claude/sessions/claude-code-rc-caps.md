@@ -107,7 +107,7 @@ measurement per plane.
   shared memory. The cgroup reports them as `file`, but `MemAvailable` leaves them out, and
   they leave RAM only through swap. On 2026-12-10 daniel-box fell to 2.8 GiB from 15:05 to
   15:45 UTC. `node_memory_Shmem_bytes` rose 5.3 GiB over its baseline in that window.
-  Fourteen sessions spent tokens then, against fifteen the hour before. One session held
+  Fleet-wide, fourteen sessions spent tokens then, against fifteen the hour before. One session held
   eight git worktrees in its scratchpad, and each built its own `.venv` on its first
   `uv run`. uv hardlinks a venv from its cache only within one filesystem, and the cache is
   on disk, so each venv was a full copy in RAM. That cost about 0.65 GiB per worktree.
