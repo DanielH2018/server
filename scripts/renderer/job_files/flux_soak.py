@@ -293,7 +293,7 @@ def bound_t0(reads: Reads, inputs: Inputs, artifact: Artifact) -> float:
     )
     found = [
         first_store(events, artifact.revision),
-        stored_after(reports, artifact.revision),
+        stored_after(reports, artifact.revision, 2 * inputs.scrape_seconds),
     ]
     return min([*stamps, *(at for at in found if at is not None)])
 

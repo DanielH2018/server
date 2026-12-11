@@ -9,6 +9,7 @@ import hashlib
 import http.server
 import io
 import json
+import re
 import tarfile
 import threading
 from collections.abc import Callable
@@ -22,6 +23,11 @@ WORKLOAD_RULES = {
 }
 
 R, OTHER = "a" * 40, "b" * 40
+# kube-state-metrics' series for `homelab`'s artifact revisions, as Prometheus selects it.
+STORES = re.escape(
+    'gotk_resource_info{customresource_kind="OCIRepository",'
+    'exported_namespace="flux-system",name="homelab"}'
+)
 # The `prod@sha256:` revision of `homelab`'s artifact, which names no commit.
 ARTIFACT = "prod@sha256:" + "0" * 64
 T0 = 1_800_000_000.0
@@ -222,7 +228,7 @@ class World:
                 for (k, ns, name), service in self.workload_services.items()
                 if k == kind
             ]
-        if promql.startswith("gotk_resource_info{"):
+        if re.fullmatch(STORES + r"\[\d+s\]", promql):
             labels = {"customresource_kind": "OCIRepository", "name": "homelab"}
             return [
                 {

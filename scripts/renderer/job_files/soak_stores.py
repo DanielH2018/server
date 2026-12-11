@@ -33,13 +33,15 @@ def first_store(events: Iterable[Mapping], revision: str) -> float | None:
     return min(found, default=None)
 
 
-def stored_after(result: list, revision: str) -> float | None:
+def stored_after(result: list, revision: str, gap: float) -> float | None:
     """The last time kube-state-metrics reported another revision before its run of `revision`.
 
-    `result` is `flux_soak.STORES` over a range. The answer precedes `revision`'s first store, which
-    happened between that report and the next scrape. None when no other revision's report
-    precedes the run, since the range may then have cut the run's start, or when the latest
-    report names another revision. A series with no `revision` label reports no artifact.
+    `result` is `flux_soak.STORES` over a range. The answer precedes `revision`'s first store,
+    which happened between that report and the next one. None when no other revision's report
+    precedes the run, since the range may then have cut the run's start; when the latest report
+    names another revision; or when the run's first report follows that report by more than
+    `gap` seconds, since an outage between them would date the store too early. A series with
+    no `revision` label reports no artifact.
     """
     reports = sorted(
         (float(at), series["metric"]["revision"])
@@ -48,6 +50,7 @@ def stored_after(result: list, revision: str) -> float | None:
         for at, _ in series.get("values") or []
     )
     since = max((at for at, named in reports if named != revision), default=inf)
-    return (
-        since if any(at > since for at, named in reports if named == revision) else None
+    first = min(
+        (at for at, named in reports if named == revision and at > since), default=inf
     )
+    return since if first - since <= gap else None
