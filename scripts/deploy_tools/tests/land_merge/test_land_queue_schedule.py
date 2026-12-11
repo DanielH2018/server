@@ -49,12 +49,7 @@ def test_a_holder_stacks_the_oldest_ticket_first_and_a_place_with_none_before_it
         places("join", pr, f"head-{pr}", ticket)
     # A place a landing on older code wrote, with no ticket.
     (tmp_path / "line" / "10470").write_text("head-10470\n")
-    listed = tuple(
-        Place(pr, head, int(ticket), Kind.K8S)
-        for pr, head, ticket in (
-            row.split() for row in places("waiting", str(line.FRESH_S)).splitlines()
-        )
-    )
+    listed = tuple(replace(p, kind=Kind.K8S) for p in line.waiting(places, "1"))
     queue = QueueState(Place("1", "head-1", kind=Kind.K8S), Asks.MEMBERS, listed)
     assert _stacked(queue) == ["10470", "9998", "10458", "10465"]
 

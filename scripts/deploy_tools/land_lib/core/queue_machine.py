@@ -8,9 +8,15 @@ need them, so a landing reads nothing a rule did not ask for. The landing fails 
 open (`live_limit.fail_open`): a read that fails bars nothing.
 
 The landings are served first come, first served, by the ticket each holds (`line.py`): a
-landing tries the lock only when no fresh place holds an older ticket, and a holder stacks
-the oldest drafts first. The `flock` stays the only mutual exclusion. Two landings that both
-read themselves as oldest both try it, and it admits one.
+landing tries the lock only when no fresh place ranks before it (`order`), and a holder stacks
+the drafts that rank first. The `flock` stays the only mutual exclusion. Two landings that
+both read themselves as first both try it, and it admits one.
+
+A landing that a fan-out or a milestone lands stands in the bulk lane (`lane.py`), so a
+single-task landing goes ahead of it and its session can be closed out. A bulk place ranks as
+if it had asked `BULK_BEHIND_NS` later than it did, so a single-task landing passes only the
+bulk landings that asked less than that before it. A holder in the single-task lane stacks no
+bulk draft, and a bulk holder stacks either lane's.
 
 The rules for a merge, by the kind of the PR (`queue_state.Kind`):
 
@@ -90,6 +96,13 @@ RUN_FANOUT_S = 150
 # head: a second try outlasts a transient GitHub error, and a lasting failure stops there.
 START_TRIES = 2
 
+# DECIDED: one hour, the most a bulk landing yields to single-task landings that asked after
+# it, which bounds its wait however many of them arrive. A turn merges a PR every 220 to
+# 250 s (docs/deploy/landing/landing-architecture.md, *What a turn costs*), so a single-task
+# landing passes up to about 15 PRs of a fan-out's line. Raise it if single-task sessions
+# still wait on bulk ones; lower it if bulk landings are kept waiting.
+BULK_BEHIND_NS = 3600 * 10**9
+
 # The kinds of PR that change a k8s role, which a hold and the no-promotion window bar.
 _RENDERS = (Kind.K8S, Kind.SERIAL)
 # The kinds no batch holds. A serial PR lands alone (`invariants.serial_lands_alone`).
@@ -108,26 +121,29 @@ def run_jobs(age_s: float, unfinished: int) -> int:
     return unfinished
 
 
-def _order(place: Place) -> tuple[int, str]:
-    return place.ticket, place.pr
+def order(place: Place) -> tuple[int, str]:
+    """Where `place` ranks in the line: the lower, the sooner it takes the turn.
+
+    A bulk place ranks `BULK_BEHIND_NS` behind its ticket. Equal ranks go in PR order. A
+    place with no ticket ranks before every ticket, so a landing on older code, which holds
+    none, is never kept waiting by one that does.
+    """
+    return place.ticket + (BULK_BEHIND_NS if place.bulk else 0), place.pr
 
 
 def _turn(queue: QueueState) -> list[Grant]:
-    """The turn, when no other place holds an older ticket than the landing's own.
-
-    Equal tickets go in PR order. A place with no ticket is older than every ticket, so a
-    landing on older code, which holds none, is never kept waiting by one that does.
-    """
-    first = all(_order(queue.me) <= _order(place) for place in queue.places or ())
+    """The turn, when no other place ranks before the landing's own (`order`)."""
+    first = all(order(queue.me) <= order(place) for place in queue.places or ())
     return [Turn()] if first else []
 
 
 def _members(queue: QueueState, max_stacked: int) -> list[Grant]:
-    """The drafts the holder stacks, oldest ticket first, up to `max_stacked` PRs a batch.
+    """The drafts the holder stacks, in `order`, up to `max_stacked` PRs a batch.
 
     It asks for the kind of one place at a time, in stacking order, and of no place past
     the cap, so the holder reads no PR's files it will not stack. A draft in the batch
-    ahead is that batch's holder's to merge, so no other landing stacks it.
+    ahead is that batch's holder's to merge, so no other landing stacks it. A single-task
+    holder stacks no bulk draft, so its batch stays as small as its own lane makes it.
 
     A holder that started its batch's run under the `next` grant gets a `Keep` instead,
     while master's tip holds the tree that run was stacked on.
@@ -141,10 +157,12 @@ def _members(queue: QueueState, max_stacked: int) -> list[Grant]:
         return []
     left_out = queue.unfit | set(queue.ahead or ())
     grants: list[Grant] = []
-    for place in sorted((p for p in queue.places or () if p.head), key=_order):
+    for place in sorted((p for p in queue.places or () if p.head), key=order):
         if len(grants) >= max_stacked - 1:
             break
         if place.pr in left_out or place.kind in _ALONE:
+            continue
+        if place.bulk and not queue.me.bulk:
             continue
         if place.kind is None:
             return [*grants, ReadKind(place)]
@@ -156,8 +174,8 @@ def _next(queue: QueueState) -> list[Grant]:
     """The `next` grant, for the oldest draft outside the batch the turn's holder tests.
 
     The draft's run would test a tree that holds the holder's batch, so the grant needs a
-    tip the holder published. A place with an older ticket takes the turn first, and its
-    merge would move master off that tip, so only the oldest ticket outside the holder's
+    tip the holder published. A place that ranks first takes the turn first, and its
+    merge would move master off that tip, so only the first-ranked place outside the holder's
     batch is granted. A place whose head does not merge onto that tip is passed over: its
     turn most likely ends `merge-conflict` and merges nothing, so a younger draft's run on
     the tip can still be kept. It keeps its ticket, and with it the turn's order. Every
@@ -196,7 +214,7 @@ def _next(queue: QueueState) -> list[Grant]:
         if p.pr not in queue.ahead
         and not (p.conflicts_on and p.conflicts_on == queue.tip)
     )
-    older = min((p for p in others if _order(p) < _order(me)), key=_order, default=None)
+    older = min((p for p in others if order(p) < order(me)), key=order, default=None)
     if older:
         return [Withheld(NextRule.OLDER_TICKET, older)]
     failed = queue.failed_start
