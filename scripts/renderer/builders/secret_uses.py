@@ -32,16 +32,19 @@ It follows each through the names it is bound to, a starred name and a `match` c
 among them, through the items and the iteration of a holder, and into the parameters and
 out of the returns of the module's own functions. A
 secret may then sit in a bare f-string field, as a dict value, as an element, on the right
-of an assignment to a name or an item, in the `return` of a function that is called by
-name, and as an argument to a library shape, to a function of the module or to a call that
-fills a holder. A holder may also be indexed, iterated, matched by a pattern that takes it
-apart, and asked for its items. Text a parameter was written into may be the key a
+of a store into a name, or into an item under a name, in the `return` of a function that
+is called by name, and as an argument to a library shape, to a function of the module or
+to a call that fills a holder. A holder may also be indexed, iterated, matched by a pattern
+that takes it apart, and asked for its items. Text a parameter was written into may be the key a
 subscript reads, as in `ctx[f"app_{component}_limit"]`, and text a known secret was written
 into may not. Every other position is refused: an operand, a slice, a method, a
 comparison, a test, a `match` pattern that compares, an error's message, and an argument to
-anything else. So is each way out of a function that the check cannot follow to its
-reader: a `yield`, a method's `return`, an attribute, a class body's name, and a function
-passed or bound as a value. `secret_unreadable` refuses each formatter handed anything but
+anything else. So is each way out that the check cannot follow to its reader: a `yield`,
+a method's `return`, and a function passed or bound as a value. So is each store that lands
+where no name leads back to it, whether an assignment, an unpacking by a tuple, a list or a
+star, a `for` or comprehension target, or an augmented assignment: a store onto an
+attribute, into an item under a chain no name roots (`store()["k"] = secret`), or anywhere
+in a class body. `secret_unreadable` refuses each formatter handed anything but
 literals, each read of a variable by its name and each read of an attribute by a computed
 name, and this module refuses `%` on text whose operand a parameter built.
 
@@ -81,9 +84,9 @@ from renderer.builders.secret_kinds import (
     item_kind,
     position,
     raise_kind,
+    stores_out_of_reach,
     text_kind,
     tracked,
-    unreachable_store,
 )
 from renderer.builders.secret_patterns import captures, tests
 from renderer.builders.secret_unreadable import FORMATTERS, callee, unreadable
@@ -507,7 +510,7 @@ class _Module:
                 continue
             kind = self.kind(node)
             if kind is not None and tracked(kind) and not self._allowed(node, kind):
-                yield f"line {node.lineno}: {position(self.parent[node])}"
+                yield f"line {node.lineno}: {position(self.parent[node], self.parent)}"
 
     def _formats_with_percent(self, node: ast.AST) -> bool:
         """Whether `node` is `"text" % values` whose values a parameter built.
@@ -552,13 +555,17 @@ class _Module:
             return kind is Kind.WRITTEN
         if isinstance(parent, ast.AugAssign):
             return (
-                holder and node is parent.value and not unreachable_store(parent.target)
+                holder
+                and node is parent.value
+                and not stores_out_of_reach(parent, self.parent)
             )
         if isinstance(parent, ast.Subscript):
             return holder and node is parent.value
         if isinstance(parent, ast.For | ast.AsyncFor | ast.comprehension):
             return (
-                holder and node is parent.iter and not unreachable_store(parent.target)
+                holder
+                and node is parent.iter
+                and not stores_out_of_reach(parent, self.parent)
             )
         if isinstance(parent, ast.Match):
             # Its patterns take the holder apart, and `tests` refuses each that compares.
@@ -584,14 +591,7 @@ class _Module:
             return not isinstance(function, ast.Lambda) and not isinstance(
                 self.parent.get(function), ast.ClassDef
             )
-        targets = (
-            statement.targets
-            if isinstance(statement, ast.Assign)
-            else [statement.target]
-        )
-        return not any(map(unreachable_store, targets)) and not isinstance(
-            self.parent[statement], ast.ClassDef
-        )
+        return not stores_out_of_reach(statement, self.parent)
 
     def _escapes(self, node: ast.Name) -> bool:
         """Whether `node` names a function that returns a secret without calling it.

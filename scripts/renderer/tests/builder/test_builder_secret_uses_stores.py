@@ -97,6 +97,29 @@ REFUSED = {
         STORE + "shapes.get().text[0] = password",
         UNROOTED,
     ),
+    "a for target that is an item of a class body's name": (
+        'pair = [password, 1]\n    class C:\n        d = {}\n        for d["k"] in pair:\n'
+        '            pass\n    value = C.d["k"].upper()',
+        STORED,
+    ),
+    "a for target that is an index of a class body's name": (
+        "pair = [password, 1]\n    class C:\n        d = [0]\n        for d[0] in pair:\n"
+        "            pass\n    value = C.d[0][1:]",
+        STORED,
+    ),
+    "a for target that is a name in a class body": (
+        "class C:\n        for text in [password]:\n            pass\n    value = C.text.upper()",
+        STORED,
+    ),
+    "an augmented assignment onto an item of a class body's name": (
+        'class C:\n        d = {}\n        d["k"] += [password]\n    value = C.d["k"][0]',
+        STORED,
+    ),
+    "a comprehension target that is an item in a class body": (
+        'pair = [password, 1]\n    class C:\n        d = {}\n        held = [1 for d["k"] in pair]\n'
+        "    value = C.held",
+        STORED,
+    ),
     "an item of a name read back after an unpack": (
         'd = {}\n    pair = [password, 1]\n    d["k"], spare = pair\n'
         '    value = d["k"].upper()',
@@ -115,6 +138,9 @@ ACCEPTED = {
     ),
     "an item of a name, unpacked": (
         'd = {}\n    pair = [password, 1]\n    d["k"], spare = pair\n    value = d'
+    ),
+    "an item of a name, as a for target": (
+        'd = {}\n    pair = [password, 1]\n    for d["k"] in pair:\n        pass\n    value = d'
     ),
     "an item of a name, stored": (
         'd = {}\n    d["k"], spare = password, 1\n    value = d'

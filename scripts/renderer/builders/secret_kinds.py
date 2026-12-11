@@ -6,8 +6,10 @@ holds the refused value.
 """
 
 import ast
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from enum import IntEnum
+
+_BODIES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.Module)
 
 
 class Kind(IntEnum):
@@ -66,15 +68,33 @@ def unreachable_store(target: ast.expr) -> bool:
     return not isinstance(target, ast.Name)
 
 
-_STORED = "a secret is stored on an attribute or in a class body, or under a target no name roots"
+def stores_out_of_reach(statement: ast.AST, parent: Mapping[ast.AST, ast.AST]) -> bool:
+    """Whether a store by `statement` lands where the check cannot follow it to a reader.
+
+    That is an unreachable target, and any store in a class body, whose names are read as the
+    class's attributes. `parent` maps each node of the tree to the one that holds it.
+    """
+    if isinstance(statement, ast.Assign):
+        targets = statement.targets
+    elif isinstance(statement, ast.AnnAssign | ast.AugAssign | ast.comprehension):
+        targets = [statement.target]
+    elif isinstance(statement, ast.For | ast.AsyncFor):
+        targets = [statement.target]
+    else:
+        return False
+    holder = parent[statement]
+    while not isinstance(holder, _BODIES):
+        holder = parent[holder]
+    return isinstance(holder, ast.ClassDef) or any(map(unreachable_store, targets))
 
 
-def position(parent: ast.AST) -> str:
+STORED = "a secret is stored on an attribute or in a class body, or under a target no name roots"
+
+
+def position(parent: ast.AST, parents: Mapping[ast.AST, ast.AST]) -> str:
     """Where a refused secret sits, from the node that holds it, for the message."""
-    if isinstance(
-        parent, ast.AugAssign | ast.For | ast.AsyncFor | ast.comprehension
-    ) and unreachable_store(parent.target):
-        return _STORED
+    if stores_out_of_reach(parent, parents):
+        return STORED
     if isinstance(parent, ast.keyword | ast.Call):
         return "a secret is passed to a call that is no library shape"
     if isinstance(parent, ast.Attribute):
@@ -94,5 +114,5 @@ def position(parent: ast.AST) -> str:
             "a secret leaves a method or a generator, where the check cannot follow it"
         )
     if isinstance(parent, ast.Assign | ast.AnnAssign):
-        return _STORED
+        return STORED
     return f"a secret sits in a {type(parent).__name__}"
