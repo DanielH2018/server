@@ -97,7 +97,9 @@ def test_a_landing_decides_its_lane_once():
     assert len([c for c in calls if c[0] == f"gh:{LANE_VIEW}"]) == 1
 
 
-def test_the_status_ranks_a_single_task_landing_before_an_older_bulk_one(tmp_path):
+def test_the_status_ranks_a_single_task_landing_before_an_older_bulk_one_and_marks_it(
+    tmp_path,
+):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     records = tmp_path / line.DIR.name
     for pr in ("10", "20"):
@@ -105,7 +107,7 @@ def test_the_status_ranks_a_single_task_landing_before_an_older_bulk_one(tmp_pat
     the_line = line.here(records)
     the_line("join", "10", line.NO_HEAD, str(int((NOW - 50) * 1e9)), line.BULK)
     the_line("join", "20", line.NO_HEAD, str(int((NOW - 40) * 1e9)))
-    assert [(r["pr"], r["position"]) for r in _rows(tmp_path)] == [
-        ("20", 1),
-        ("10", 2),
+    assert [(r["pr"], r["position"], r["bulk"]) for r in _rows(tmp_path)] == [
+        ("20", 1, False),
+        ("10", 2, True),
     ]
