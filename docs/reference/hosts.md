@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/hosts.py
-generated_at: 2026-12-06 18:17 UTC
-generated_sha: 6afa05a41
+generated_at: 2026-12-11 06:17 UTC
+generated_sha: 20bf2bf4c
 ---
 
 !!! warning "Generated file — do not edit"
@@ -22,8 +22,8 @@ k3s server / control-plane node. The host-package builder, the docs build, landi
 | Fact | Value |
 |---|---|
 | LAN address | `10.0.0.215` |
-| Host package | `homelab-daniel-box` (50 components) |
-| Services declared | 75 |
+| Host package | `homelab-daniel-box` (51 components) |
+| Services declared | 74 |
 | Has Docker | no |
 
 ## daniel-pi
@@ -44,6 +44,6 @@ k3s agent node. Intel iGPU for transcoding, LVM storage, and the UPS hardware be
 | Fact | Value |
 |---|---|
 | LAN address | `10.0.0.161` |
-| Host package | `homelab-daniel-server` (33 components) |
+| Host package | `homelab-daniel-server` (34 components) |
 | Services declared | 0 |
 | Has Docker | no |
