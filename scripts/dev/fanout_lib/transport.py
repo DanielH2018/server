@@ -31,6 +31,7 @@ from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.target import SERVER, SERVER_CHECKOUT
 from dev.fanout_lib.unit_state import appended_command, split_reply
 from dev.findings_lib.issue_model import Issue, parse_issue
+from dev.findings_lib.tracked_paths import tracked_files
 from lib.gh import gh
 
 HOSTS = ("daniel-box", "daniel-server")
@@ -427,6 +428,7 @@ class Tools:
         multiplexed: whether ssh calls share one connection per host, which lifts the
             per-run ssh budget `launch_gates.over_ssh_budget` enforces.
         landings: how many landings are in flight, for `launch_gates.over_landing_queue`.
+        tracked: this repo's tracked files, which an issue's cited paths resolve against.
     """
 
     run: Callable[..., subprocess.CompletedProcess] = run_command
@@ -443,6 +445,7 @@ class Tools:
     comment: Callable[[int, str, str], bool] = comment_issue
     multiplexed: Callable[[], bool] = ssh_multiplexed
     landings: Callable[[], int] = landings_in_flight
+    tracked: Callable[[], Collection[str]] = tracked_files
 
 
 def read_host(
