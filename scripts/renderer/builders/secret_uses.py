@@ -45,9 +45,9 @@ function, a library module or a package above them named anywhere but as a call'
 as `f = payload` and `mod = builders.payload` name one. So is a store onto an
 attribute or into an item under a chain no name roots (`store()["k"] = secret`), and so is
 an assignment, an annotated or augmented assignment, a walrus, a `for` or comprehension
-target or a `match` capture in a class body, because the check reads a class body's names
-as attributes. A function's defaults and decorators count as the class body
-they sit in. So is an item of an item
+target or a `match` capture in a class body, whatever its value carries, a parameter or a
+copy of one among them, because the check reads no class attribute. A function's defaults
+and decorators count as the class body they sit in. So is an item of an item
 (`d["k"]["j"] = secret`), which indexes `d["k"]`. So is an item of a name that a tuple, a
 list or a star unpacks into, or that a `for` or comprehension binds, because the check
 binds each name under such a target and refuses the index. So is a secret or text that is
@@ -97,6 +97,7 @@ from renderer.builders import secret_imports as sources
 from renderer.builders.secret_kinds import (
     STORED,
     Kind,
+    class_body_values,
     in_class_body,
     item_kind,
     paired,
@@ -502,8 +503,11 @@ class _Module:
                             case.pattern, subject, self._holder, self._read
                         )
                         for part, _, kind in found:
-                            if tracked(kind):
+                            if kind is not None:
                                 yield f"line {part.lineno}: {STORED}"
+            for stored in class_body_values(node, self.parent):
+                if self.kind(stored) is not None:
+                    yield f"line {stored.lineno}: {STORED}"
             if split := split_target(node, self.kind):
                 yield (
                     f"line {split.lineno}: a secret is unpacked or stored into a slice, "
@@ -524,7 +528,7 @@ class _Module:
                 continue
             kind = self.kind(node)
             if kind is not None and tracked(kind) and not self._allowed(node, kind):
-                yield f"line {node.lineno}: {position(self.parent[node], self.parent)}"
+                yield f"line {node.lineno}: {position(self.parent[node])}"
 
     def _formats_with_percent(self, node: ast.AST) -> bool:
         """Whether `node` is `"text" % values` whose values a parameter built.
@@ -546,9 +550,7 @@ class _Module:
             return node is parent.value and self._is_followed(parent)
         if isinstance(parent, ast.Return):
             return self._is_followed(parent)
-        if isinstance(parent, ast.NamedExpr):
-            return not stores_out_of_reach(parent, self.parent)
-        if isinstance(parent, ast.Expr | ast.Starred):
+        if isinstance(parent, ast.Expr | ast.Starred | ast.NamedExpr):
             return True
         if isinstance(parent, _DISPLAYS):
             return True
@@ -570,19 +572,11 @@ class _Module:
             # A key picks a value and ships nowhere, and a miss names it in a KeyError.
             return kind is Kind.WRITTEN
         if isinstance(parent, ast.AugAssign):
-            return (
-                holder
-                and node is parent.value
-                and not stores_out_of_reach(parent, self.parent)
-            )
+            return holder and node is parent.value and not stores_out_of_reach(parent)
         if isinstance(parent, ast.Subscript):
             return holder and node is parent.value
         if isinstance(parent, ast.For | ast.AsyncFor | ast.comprehension):
-            return (
-                holder
-                and node is parent.iter
-                and not stores_out_of_reach(parent, self.parent)
-            )
+            return holder and node is parent.iter and not stores_out_of_reach(parent)
         if isinstance(parent, ast.Match):
             # Its patterns take the holder apart, and `tests` refuses each that compares.
             return holder
@@ -607,7 +601,7 @@ class _Module:
             return not isinstance(function, ast.Lambda) and not isinstance(
                 self.parent.get(function), ast.ClassDef
             )
-        return not stores_out_of_reach(statement, self.parent)
+        return not stores_out_of_reach(statement)
 
     def _escapes(self, node: ast.expr) -> str | None:
         """What `node` names without calling it that may return a secret, or None.
