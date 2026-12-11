@@ -2,8 +2,12 @@
 
 Each module runs in its own pytest process. A shared process would hide a dependency behind a
 cache: the second module to need a parsed file or an imported helper finds it in memory and
-reads nothing. Alone, a module pays for every read it depends on, and for the shared render
-prebuilds when it is one of their readers.
+reads nothing. Alone, a module pays for every read it depends on.
+
+The run blocks the `render_share` plugin. Its collection hook renders every k8s role once any
+collected module has imported `_k8s_render`, so a module that renders one role would read
+every role's files, and a change to any role would select it. Blocked, a module renders only
+what its tests ask for, and one that reads `rendered_docs()` still reads every role.
 """
 
 import os
@@ -122,7 +126,7 @@ def record_module(
             "strace", "-f", "-y", "-qq", "--seccomp-bpf", "-s", "4096",
             "-e", f"trace={trace.SYSCALLS}", "-e", "signal=none", "-o", str(log),
             sys.executable, traced_pytest.__file__, "-n0", "-q", "-p", "no:cacheprovider",
-            module,
+            "-p", "no:render_share", module,
         ]  # fmt: skip
         try:
             proc = subprocess.run(
