@@ -133,7 +133,28 @@ def test_an_override_for_an_alert_no_rule_declares_is_flagged():
         ("Gone", "svc"): (8, "renamed"),
         ("Bare", "svc"): (3, " "),
     }
-    assert alert_signal.unknown_overrides(overrides, texts) == ["Bare", "Gone"]
+    assert alert_signal.unknown_overrides(overrides, texts) == ["Bare/svc", "Gone/svc"]
+
+
+def test_an_override_for_a_service_the_rule_does_not_label_is_flagged():
+    texts = {
+        "table.yaml": "  - alert: HostLow\n    labels:\n      service: ${host}\n",
+        "rules.yaml": (
+            "  - alert: HostLow\n    labels:\n      service: daniel-box\n"
+            "  - alert: HostLow\n    labels:\n      service: daniel-server\n"
+        ),
+    }
+    overrides = {
+        ("HostLow", "daniel-box"): (8, "accepted"),
+        ("HostLow", "daniel_box"): (8, "typo"),
+    }
+    assert alert_signal.unknown_overrides(overrides, texts) == ["HostLow/daniel_box"]
+
+
+def test_an_override_passes_any_service_when_the_rule_takes_it_from_the_series():
+    texts = {"a.yaml": "  - alert: PodDown\n    labels:\n      severity: warning\n"}
+    overrides = {("PodDown", "sonarr"): (8, "restarts per release")}
+    assert alert_signal.unknown_overrides(overrides, texts) == []
 
 
 def test_every_real_override_names_a_declared_alert_and_gives_a_reason():
