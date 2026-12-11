@@ -65,6 +65,7 @@ MODULES = frozenset(
         "host_wait",
         "host_published",
         "host_schedule",
+        "host_shared",
         "compose_wait",
         "pr_json",
         "gh_read",
@@ -318,6 +319,7 @@ ALLOWED = {
         "compose_wait",
         "host_published",
         "host_schedule",
+        "host_shared",
         "transitions",
     },
     "land_flux": {"pin_reads"},
@@ -328,6 +330,7 @@ ALLOWED = {
     "compose_wait": {"outcome"},
     "host_published": {"outcome"},
     "host_schedule": set(),
+    "host_shared": set(),
     "pipeline": {
         "landing",
         "outcome",

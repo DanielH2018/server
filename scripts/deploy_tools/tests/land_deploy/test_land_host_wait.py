@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from _land_fakes import make_landing
-from deploy_tools.land_lib import host_schedule, host_wait
+from deploy_tools.land_lib import host_schedule, host_shared, host_wait
 from deploy_tools.land_lib.host_wait import HostReads, HostState, HostTarget
 from deploy_tools.land_lib.outcome import Outcome
 from lib.repo_paths import REPO
@@ -210,7 +210,7 @@ def test_a_failed_shared_package_render_makes_every_host_a_target(tmp_path):
 def test_the_real_pi_render_depends_on_the_real_shared_packages():
     tree = host_wait.render_host_tree(REPO, "daniel-pi")
     assert not isinstance(tree, host_wait.RenderFailed)
-    assert "homelab-tools" in host_wait.depends_of(tree)
+    assert "homelab-tools" in host_shared.depends_of(tree)
     assert host_wait._packages_in(REPO) >= {"homelab-tools", "homelab-updater"}
     assert host_wait.render_package_tree(REPO, "homelab-tools")
 
