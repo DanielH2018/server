@@ -78,8 +78,10 @@ class Registry:
     ) -> Response:
         """One registry request with the bearer token, asking for a new token once on a 401.
 
-        GHCR's pull token expires after a few minutes, and `promote.py land-wait` holds one
-        Registry for its whole wait, so a 401 means "ask again" before it means "refused".
+        GHCR's bearer is the presented credential, base64-encoded, or an anonymous stamp, so
+        it lasts as long as the job's `GITHUB_TOKEN`. On a public package GHCR serves a read
+        whatever a decodable bearer holds, answers 403 to one it cannot decode, and answers
+        404 only for an absent manifest, so a 404 is never retried as an auth failure.
         """
         response = self._transport(
             method, url, {**(headers or {}), "Authorization": f"Bearer {self._token()}"}
