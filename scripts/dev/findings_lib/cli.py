@@ -232,8 +232,8 @@ def _parser(description: str) -> argparse.ArgumentParser:
     t.add_argument(
         "--body-file",
         type=Path,
-        help="replace the body's detail, above its verify-by section and trailer, with "
-        "this sighting's",
+        help="when --source filed the issue, replace the body's detail above its verify-by "
+        "section and trailer with this sighting's",
     )
 
     cm = sub.add_parser(

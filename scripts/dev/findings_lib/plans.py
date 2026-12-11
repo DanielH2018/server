@@ -212,16 +212,18 @@ def plan_remedy(issue: Issue, remedy: str) -> list[list[str]]:
 def plan_touch(issue: Issue, source: str, detail: str = "") -> list[list[str]]:
     """A re-observation is one comment; `issue_rows` derives `escalated` from their count.
 
-    A non-blank ``detail`` first replaces the body's detail, so a reader of the body sees this
-    sighting's facts rather than the filing's. The body goes first: a rerun after a failed
+    A non-blank ``detail`` first replaces the body's detail when ``source`` filed the issue,
+    so a reader of the body sees this sighting's facts rather than the filing's. On any other
+    issue the touch is the comment alone. The body goes first: a rerun after a failed
     comment rewrites the same body and posts the comment it missed.
     """
     n = str(issue.number)
     note = f"{_REOBSERVED} by {source} (sighting {reobservations(issue) + 2})."
-    if not detail.strip():
+    body = with_detail(issue.body, detail, source) if detail.strip() else None
+    if body is None:
         return [["issue", "comment", n, "--body", note]]
     return [
-        ["issue", "edit", n, "--body", with_detail(issue.body, detail)],
+        ["issue", "edit", n, "--body", body],
         ["issue", "comment", n, "--body", f"{note} The body carries its detail."],
     ]
 

@@ -1,4 +1,4 @@
-"""A touch's detail replaces the body's detail and leaves what the register reads back intact.
+"""A touch replaces only the detail its own source filed, and keeps what the register reads.
 
 The seed and the example count come from `tests/hypothesis_profiles.py`.
 """
@@ -39,7 +39,8 @@ def _filed(detail: str, verify_by: str | None) -> str:
 def test_a_refreshed_body_holds_the_new_detail_and_keeps_what_the_register_reads(
     old, new, verify_by
 ):
-    body = with_detail(_filed(old, verify_by), new)
+    body = with_detail(_filed(old, verify_by), new, "backprop")
+    assert body is not None
     assert body.startswith(new.strip())
     assert parse_verify_by(body) == parse_verify_by(_filed(old, verify_by))
     filed = replace(typed(make_issue(1, fp=FP)), body=body)
@@ -49,7 +50,10 @@ def test_a_refreshed_body_holds_the_new_detail_and_keeps_what_the_register_reads
 @given(details, details, details)
 def test_the_latest_refresh_alone_decides_the_body(first, second, third):
     filed = _filed(first, "Run backprop.py alerts.")
-    assert with_detail(with_detail(filed, second), third) == with_detail(filed, third)
+    once = with_detail(filed, second, "backprop")
+    assert once is not None
+    twice = with_detail(once, third, "backprop")
+    assert twice == with_detail(filed, third, "backprop")
 
 
 @given(details, st.integers(min_value=0, max_value=6))
@@ -59,3 +63,16 @@ def test_a_touch_with_detail_still_counts_one_sighting(detail, seen):
     )
     note = plan_touch(typed(raw), "backprop", detail)[-1][-1]
     assert note.startswith(f"Re-observed by backprop (sighting {seen + 2}).")
+
+
+@given(
+    details, details, st.sampled_from(["session", "review-2026-12-02", "backprop-x"])
+)
+def test_a_body_another_source_filed_or_with_no_trailer_is_never_replaced(
+    old, new, other
+):
+    assert (
+        with_detail(_filed(old, None).replace("backprop", other), new, "backprop")
+        is None
+    )
+    assert with_detail(old, new, "backprop") is None
