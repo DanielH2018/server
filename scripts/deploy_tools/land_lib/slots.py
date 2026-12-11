@@ -47,7 +47,7 @@ from pathlib import Path
 from typing import NoReturn
 
 
-from deploy_tools.land_lib import gh_read, live_limit, pin_gate, turn
+from deploy_tools.land_lib import gh_read, line, live_limit, pin_gate, turn
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
@@ -365,7 +365,8 @@ def _read(ln: Landing, lock: Locker, asked: QueueState, fact: Fact) -> QueueStat
             return replace(asked, first_budget_left=first)
         case Fact.LINE:
             try:
-                return replace(asked, places=tuple(turn.waiting(ln)))
+                waiting = line.waiting(turn.line_of(ln), ln.opts.pr)
+                return replace(asked, places=tuple(waiting))
             except OSError:
                 return replace(asked, places=())
         case Fact.SERIAL_LOCK:

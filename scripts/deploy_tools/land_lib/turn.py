@@ -84,7 +84,7 @@ from typing import IO, NoReturn
 
 from pathlib import Path as _Path
 
-from deploy_tools.land_lib import line
+from deploy_tools.land_lib import lane, line
 from deploy_tools.land_lib.core import queue_machine, queue_state
 from deploy_tools.land_lib.fresh import TURN_FD_ENV
 from deploy_tools.land_lib.landing import Landing
@@ -184,15 +184,15 @@ if fd is not None:
 """
 
 # argv: the heartbeat interval in seconds, the line's directory, the lock file, then the
-# stand's operation, PR, head and ticket. It stands, prints the line's reply as one JSON line,
+# stand's operation, PR, head, ticket and any `line.BULK`. It stands, prints the line's reply as one JSON line,
 # and locks only once the landing writes `try`, after `queue_machine.schedule` granted it the
 # turn. A landing silent for three intervals gets no lock. After the lock it reads its place
 # again, because a holder writes `merged` there just before it frees the turn.
 _POLL = f"""import fcntl, json, select
 {line.OP_SOURCE}
 {inspect.getsource(_lock)}
-beat, directory, lock, op, pr, head, ticket = sys.argv[1:]
-reply = _op(directory, op, pr, head, ticket)
+beat, directory, lock, op, pr, head, ticket, *lane = sys.argv[1:]
+reply = _op(directory, op, pr, head, ticket, *lane)
 print(json.dumps(reply), flush=True)
 said = b""
 while not said.endswith(b"\\n") and select.select([0], [], [], 3 * float(beat))[0]:
@@ -206,7 +206,7 @@ fd = _lock(lock)
 if fd is None:
     print("busy", flush=True)
     sys.exit()
-place = _op(directory, "stand", pr, head, reply.split()[0]).splitlines()[0].split()
+place = _op(directory, "stand", pr, head, reply.split()[0], *lane).splitlines()[0].split()
 print(" ".join(["held", *place[1:]]), flush=True)
 while select.select([0], [], [], 3 * float(beat))[0] and os.read(0, 4096):
     pass
@@ -579,20 +579,6 @@ def line_of(ln: Landing) -> line.Line:
     return ln.tools.line or line.at_turn_host(ln.tools.hostname())
 
 
-def waiting(ln: Landing) -> list[queue_state.Place]:
-    """The place of each draft standing in the line, with its ticket, but `ln`'s own PR.
-
-    Raises:
-        OSError: The line cannot be read.
-    """
-    rows = line_of(ln)("waiting", str(line.FRESH_S)).splitlines()
-    return [
-        queue_state.Place(pr, head, int(ticket))
-        for pr, head, ticket in (row.split() for row in rows)
-        if pr != ln.opts.pr
-    ]
-
-
 def _conflicts(ln: Landing) -> NoReturn:
     ln.die(
         f"the landing that holds the turn found PR #{ln.opts.pr}'s head conflicts with "
@@ -663,7 +649,7 @@ def _wait(
                 _lands_alone(ln)
                 draft = ""
                 _, others = poll.stand(draft)
-            me = queue_state.Place(o.pr, draft, place.ticket)
+            me = place.at(draft)
             first = queue_machine.schedule(
                 queue_state.QueueState(me, queue_state.Asks.TURN, tuple(others))
             )
@@ -755,7 +741,7 @@ def held(ln: Landing) -> Generator[Callable[[str], tuple[bool, int]]]:
     """
     release: Callable[[], None] | None = _adopt()
     asked = adopted = release is not None
-    place = line.Place(line_of(ln), ln.opts.pr, say)
+    place = line.Place(line_of(ln), ln.opts.pr, say, lambda: lane.bulk(ln))
 
     def offer() -> None:
         ln.give_back_turn, ln.step_out_of_turn = (

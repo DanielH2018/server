@@ -254,6 +254,15 @@ the only mutual exclusion, because a dead process still releases its lock.
   (`turn._OneSession`). The command stands and prints the tickets, then waits for the
   landing's local `schedule` to write `try` before it tries the `flock`.
 - **A holder stacks the oldest drafts**, in ticket order.
+- **A single-task landing goes ahead of a bulk one.** A landing whose PR is a fan-out batch's
+  or sits in a session milestone stands in the bulk lane (`land_lib/lane.py`), and its place
+  holds `@bulk` after its ticket. `queue_machine.order` ranks a bulk place as if it had asked
+  `BULK_BEHIND_NS`, one hour, later than it did. A single-task landing therefore takes the
+  next free turn ahead of every bulk landing that asked less than an hour before it, and a
+  bulk landing waits at most that hour longer than its ticket alone would make it. A serial
+  PR stands in the single-task lane whatever its branch, so it keeps the place it asked for.
+  A single-task holder stacks no bulk draft, so its batch stays small, and a bulk holder
+  stacks either kind. A landing on older code reads the ticket and ignores the mark.
 - **A landing that steps out keeps its ticket.** It leaves its place for the wait, so no
   landing defers to it and no holder stacks it. When its wait ends it writes the same ticket
   back, and it is the oldest ticket again.
@@ -312,11 +321,12 @@ the drafts in the line. `queue_machine._yields` owns the rule.
 read it, and a fact the landing has not read is `None` there. `schedule` answers by what
 the landing asks for:
 
-- **The turn** (`Asks.TURN`, from `turn._wait`). A `Turn` when no fresh place holds an older
-  ticket.
+- **The turn** (`Asks.TURN`, from `turn._wait`). A `Turn` when no fresh place ranks before
+  the landing's own (`order`).
 - **The members of a batch** (`Asks.MEMBERS`, from `batch_members.choose`). A `Stack` for
-  each draft to stack, oldest ticket first, up to `MAX_STACKED` PRs with the holder's own. A
-  serial PR stacks nothing and is stacked by nobody. A holder that started its run under
+  each draft to stack, in `order`, up to `MAX_STACKED` PRs with the holder's own. A
+  serial PR stacks nothing and is stacked by nobody, and a single-task holder stacks no
+  bulk draft. A holder that started its run under
   the `next` grant gets a `Keep` instead, while master's tip holds the tree that run was
   stacked on.
 - **The `next` grant** (`Asks.NEXT`, from `batch_ahead.start_ahead`). A `Next` for the oldest

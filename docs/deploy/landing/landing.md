@@ -440,13 +440,20 @@ jobs. Every landing that merges its PR directly takes the turn.
   landing's ticket, the time on daniel-box's clock when the landing first asked for the
   turn. A draft that has had no CI run also names the head it would test.
 - The turn is served first come, first served. A landing tries the lock only when no fresh
-  place holds an older ticket (`land_lib/core/queue_machine.py:schedule`), and its log
+  place ranks before it (`land_lib/core/queue_machine.py:order`), and its log
   prints `a landing that asked for it before this one goes first` while it defers. A
-  landing keeps its ticket through a wait out of the turn. A waiter that dies stops
+  landing keeps its ticket through a wait out of the turn.
+- A single-task landing goes ahead of the bulk landings that asked less than an hour before
+  it (`land_lib/core/queue_machine.py:BULK_BEHIND_NS`). A landing is bulk when its PR is a
+  fan-out batch's or sits in a session milestone, and is not serial (`land_lib/lane.py`).
+  The session of one task can then be closed out without waiting on a fan-out's line, and
+  no coordinator has to step its own landings out for it. A bulk place is marked `@bulk`
+  after its ticket. A single-task holder stacks no bulk draft, and a bulk holder stacks
+  either kind. A waiter that dies stops
   deferring others once its place goes stale, after `line.FRESH_S`, 120 s. The `flock`
   stays the only mutual exclusion.
-- The holder of the turn reads the line to test the drafts with its own, oldest ticket
-  first, which is slice B3 of [CI throughput](../ci/ci-throughput.md). A landing whose place reads
+- The holder of the turn reads the line to test the drafts with its own, in the order the
+  turn serves them, which is slice B3 of [CI throughput](../ci/ci-throughput.md). A landing whose place reads
   `merged` stops waiting, because the holder merged its PR. The line is no gate: a landing
   that cannot reach it waits for the turn without it.
 - A landing that takes the turn with a draft tests the drafts in the line with its own in

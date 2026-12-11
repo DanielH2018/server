@@ -31,6 +31,10 @@ class Commit(TypedDict, total=False):
     oid: str
 
 
+class Milestone(TypedDict, total=False):
+    title: str
+
+
 class CommitMessage(TypedDict, total=False):
     messageHeadline: str
     messageBody: str
@@ -58,6 +62,7 @@ class PrView(TypedDict, total=False):
     mergeCommit: Commit | None
     mergeStateStatus: str
     mergeable: str
+    milestone: Milestone | None
     reviewDecision: str
     state: str
     title: str
@@ -85,12 +90,14 @@ class PrReview(TypedDict, total=False):
 
 # REST's `mergeable` is null until GitHub computes it, which `gh pr view` calls UNKNOWN.
 _REST = {
+    "headRefName": ".head.ref",
     "headRefOid": ".head.sha",
     "isDraft": ".draft",
     "mergeable": (
         'if .mergeable == null then "UNKNOWN" elif .mergeable then "MERGEABLE" '
         'else "CONFLICTING" end'
     ),
+    "milestone": ".milestone | if . == null then null else {title} end",
     "state": (
         'if .merged then "MERGED" elif .state == "closed" then "CLOSED" else "OPEN" end'
     ),
@@ -204,6 +211,17 @@ def parse_view(obj: JsonObject) -> PrView:
         view["mergeStateStatus"] = _str(obj["mergeStateStatus"], "mergeStateStatus")
     if "mergeable" in obj:
         view["mergeable"] = _str(obj["mergeable"], "mergeable")
+    if "milestone" in obj:
+        held = obj["milestone"]
+        view["milestone"] = (
+            None
+            if held is None
+            else {
+                "title": _str(
+                    as_object(held, "milestone").get("title"), "milestone.title"
+                )
+            }
+        )
     if "reviewDecision" in obj:
         view["reviewDecision"] = _str(obj["reviewDecision"], "reviewDecision")
     if "state" in obj:

@@ -185,7 +185,10 @@ def _merge_member(ln: Landing, member: Member, before: Landing) -> str:
             return _TURN_LOST
         if not member.ln.tested_on:
             return f"PR #{before.opts.pr}'s merge commit could not be read"
-        if not any((p.pr, p.head) == (pr, member.head) for p in turn.waiting(ln)):
+        if not any(
+            (p.pr, p.head) == (pr, member.head)
+            for p in line.waiting(turn.line_of(ln), ln.opts.pr)
+        ):
             return "its own landing left the line"
         head = member.ln.view("headRefOid").get("headRefOid") or ""
         if not stale_base.batch_tested(member.ln, head):
