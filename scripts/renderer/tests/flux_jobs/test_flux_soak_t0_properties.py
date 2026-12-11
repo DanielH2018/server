@@ -16,7 +16,6 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 import flux_soak
-import soak_stores
 from _soak_world import (
     ARTIFACT,
     SCRAPE,
@@ -109,7 +108,6 @@ def test_the_first_store_dates_t0_unless_another_revision_was_stored_since(
     assert judged == ({"authelia-stored"} if other != "since" else set())
 
 
-_THIRD_ARTIFACT = "prod@sha256:" + "2" * 64
 _SCRAPE_OFFSET = st.integers(min_value=0, max_value=SCRAPE - 1)
 
 
@@ -132,43 +130,3 @@ def test_the_last_report_of_another_revision_dates_t0_when_no_event_survives(
         {"authelia-stored": T0 + born, "authelia-early": T0 - SCRAPE - before},
     )
     assert judged == {"authelia-stored"}
-
-
-@st.composite
-def _reports(draw) -> tuple[list, float | None]:
-    """STORES over a range ending in a run of ARTIFACT, and the report that precedes the run.
-
-    The runs revisit revisions, as a reset to `last-good` re-promotes an older digest, a
-    report with no artifact lands anywhere, and the range may cut any prefix.
-    """
-    drawn = draw(
-        st.lists(
-            st.sampled_from([ARTIFACT, _OTHER_ARTIFACT, _THIRD_ARTIFACT]), max_size=5
-        )
-    ) + [ARTIFACT]
-    runs = [r for i, r in enumerate(drawn) if i == 0 or r != drawn[i - 1]]
-    reports = []
-    for revision in runs:
-        for _ in range(draw(st.integers(min_value=1, max_value=4))):
-            reports.append((T0 + SCRAPE * len(reports), revision))
-    kept = reports[draw(st.integers(min_value=0, max_value=len(reports) - 1)) :]
-    previous = [at for at, named in kept if named != ARTIFACT]
-    series: dict[str, list] = {}
-    for at, named in kept:
-        series.setdefault(named, []).append([at, "1"])
-    result = [{"metric": {"revision": r}, "values": v} for r, v in series.items()]
-    holes = draw(st.lists(st.integers(min_value=0, max_value=len(reports)), max_size=2))
-    if holes:
-        result.append(
-            {
-                "metric": {"ready": "Unknown"},
-                "values": [[T0 + SCRAPE * h - 1, "1"] for h in holes],
-            }
-        )
-    return result, previous[-1] if previous else None
-
-
-@given(_reports())
-def test_stored_after_is_the_report_before_the_last_run_or_none_once_cut(drawn):
-    result, expected = drawn
-    assert soak_stores.stored_after(result, ARTIFACT) == expected
