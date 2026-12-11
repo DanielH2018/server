@@ -40,13 +40,6 @@ jobs:
     env:
       # Skips pyproject.toml's `lint` group, which no step here runs (test_ci_lint_group.py).
       UV_NO_GROUP: lint
-      # The dyff release `shadow_diff.py diff` compares rendered YAML with. renovate.json's
-      # custom manager reads this annotation and moves both pins in one PR; the sha256 is
-      # dyff_<version>_linux_amd64.tar.gz's. .github/actions/pytest-tools reads the same two
-      # lines, so the suite's tree-diff tests run this release.
-      # renovate: datasource=github-release-attachments depName=homeport/dyff
-      DYFF_VERSION: v1.12.0
-      DYFF_SHA256: 50b43017a7474c2216694d0b5387439488a1d3c2b5eefe1674cd0e5c18bc0316
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -56,12 +49,25 @@ jobs:
 
       - uses: $/.github/actions/setup
 
+      # The dyff release `shadow_diff.py diff` compares rendered YAML with: the hosts' amd64 pin in
+      # homelab-tools' package.yml, which Renovate moves, so CI holds no second copy of it.
+      - name: Read the dyff pin
+        id: dyff
+        run: |
+          set -euo pipefail
+          tools=hosts/packages/homelab-tools/package.yml
+          dyff_version=$(awk '/^  dyff:/ {s=1} s && /version:/ {print $2; exit}' "$tools")
+          dyff_sha256=$(awk '/^  dyff:/ {s=1} s && /sha256:/ {print $2; exit}' "$tools")
+          [ -n "$dyff_version" ] && [ -n "$dyff_sha256" ]
+          echo "version=$dyff_version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$dyff_sha256" >> "$GITHUB_OUTPUT"
+
       - name: Fetch the pinned dyff and check its sha256
         uses: $/.github/actions/pinned-tool
         with:
           tool: dyff
-          version: ${{ env.DYFF_VERSION }}
-          sha256: ${{ env.DYFF_SHA256 }}
+          version: ${{ steps.dyff.outputs.version }}
+          sha256: ${{ steps.dyff.outputs.sha256 }}
 
       - name: Render the merge base and the head with one commit value
         env:

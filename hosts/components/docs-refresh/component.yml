@@ -9,6 +9,8 @@
 depends:
   # `affected_tests.py record` traces each test module's reads with it.
   - strace
+  # The JS-driving test modules run `node -e`; a module that skips without it gets no row.
+  - nodejs
 files:
   - {src: templates/docs-refresh.sh.j2, dst: /usr/lib/homelab/docs-refresh, mode: "0755"}
   - {src: tmpfiles.d/homelab-docs-site.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-docs-site.conf}
