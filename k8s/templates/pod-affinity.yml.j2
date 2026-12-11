@@ -26,16 +26,3 @@
                     values:
                       - {{ hostname }}
 {%- endmacro %}
-
-{# Required pin: unschedulable if the node is cordoned or full; the pre-pull Job copies it. #}
-{% macro node_affinity_required(hostname) %}
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-              - matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values:
-                      - {{ hostname }}
-{%- endmacro %}

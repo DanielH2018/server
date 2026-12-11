@@ -353,29 +353,6 @@ def test_the_origin_pull_copies_match_their_macros(tmp_path):
     )
 
 
-_PINNED = """\
-{% from 'pod-affinity.yml.j2' import node_affinity_required with context %}
-spec:
-  template:
-    spec:
-{{ node_affinity_required('daniel-box') }}
-"""
-
-
-def test_the_required_node_pin_matches_its_macro(tmp_path):
-    (tmp_path / "pinned.yaml.j2").write_text(_PINNED)
-    doc: dict = as_object(
-        yaml_fast.safe_load(
-            render_file(renderer_env(tmp_path, {}), "pinned.yaml.j2", {})
-        ),
-        "pinned.yaml.j2",
-    )
-
-    assert _same(
-        workload.node_affinity_required("daniel-box"), doc["spec"]["template"]["spec"]
-    )
-
-
 @pytest.mark.parametrize(
     ("arguments", "refusal"),
     [

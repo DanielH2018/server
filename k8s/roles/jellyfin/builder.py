@@ -87,9 +87,6 @@ def deployment(ctx: Context) -> Manifest:
                 "value": ctx["jellyfin_k8s_published_url"],
             },
         ],
-        # DECIDED: no nodeSelector; the bound media-data local PV's nodeAffinity pins this pod to
-        # daniel-box, where the AMD VAAPI device is. The pod-level required affinity above names the
-        # same `k8s_primary_node` only so the jellyfin-prepull Job can copy it.
         "volumeMounts": [
             {"name": "jellyfin-config", "mountPath": "/config"},
             # Read-only caps the blast radius of the Authelia-less parser. subPath `media`,
@@ -142,8 +139,10 @@ def deployment(ctx: Context) -> Manifest:
                 },
                 "spec": {
                     **workload.pod_shell("homelab-standard"),
-                    # Pinned to the node media-data's PV names: the prepull Job copies this
-                    # pod's placement and needs a named node.
+                    # DECIDED: no nodeSelector; the bound media-data local PV's nodeAffinity
+                    # pins this pod to daniel-box, where the AMD VAAPI device is. This required
+                    # affinity names the same `k8s_primary_node` only so the jellyfin-prepull
+                    # Job can copy it.
                     **workload.node_affinity_required(ctx["k8s_primary_node"]),
                     "securityContext": {"supplementalGroups": [_render_gid(ctx)]},
                     "initContainers": [

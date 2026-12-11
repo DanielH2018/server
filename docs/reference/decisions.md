@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-11 16:48 UTC
-generated_sha: 34355bb45
+generated_at: 2026-12-11 17:46 UTC
+generated_sha: ac07e92ad
 ---
 
 !!! warning "Generated file — do not edit"
@@ -174,8 +174,8 @@ generated_sha: 34355bb45
 | `display: block` (homepage's default), not `dynamic-list` — every other widget on this dashboard renders as blocks, and a list tile reads as a different kind of thing. The cost is that block mode pairs a value to a label by ARRAY POSITION, so the indices below depend on the `or` operand order in homepage_k8s_headlamp_cluster_query. Accepted because a reordering shows up as "97 NODES" — wrong at a glance rather than plausibly wrong. Keep the query's operand order and this list in the same order; changing one alone is the only way to break this quietly. ENFORCED by tests/services/homepage/test_headlamp_widget_mapping_order.py, which fails on a reordered, renamed, missing or duplicated counter. | `k8s/roles/homepage/templates/config/services.yaml.j2` | 2026-08-23 |
 | hand-written, not homepage_widget_url. (networkpolicy-pihole.yaml.j2 names homepage), and `homepage_widget` on its entry would make the callers loop render a second `pihole` policy. | `k8s/roles/homepage/templates/config/services.yaml.j2` | 2026-10-10 |
 | no Traefik route. pod-level NetworkPolicy tells callers apart; through Traefik every caller carries Traefik's identity, and the feeds are private and unauthenticated. | `k8s/roles/ical-proxy/builder.py` | 2026-12-10 |
-| no nodeSelector; the bound media-data local PV's nodeAffinity pins this pod to daniel-box, where the AMD VAAPI device is. The pod-level required affinity above names the same `k8s_primary_node` only so the jellyfin-prepull Job can copy it. | `k8s/roles/jellyfin/builder.py` | 2026-12-11 |
 | no startupProbe; its case is a first-boot DOCKER_MODS install, which this image does not run, and the liveness initialDelaySeconds covers a measured 60s boot. A slow or post-update boot runs a library scan and hardware init before /health answers. | `k8s/roles/jellyfin/builder.py` | 2026-12-11 |
+| no nodeSelector; the bound media-data local PV's nodeAffinity pins this pod to daniel-box, where the AMD VAAPI device is. This required affinity names the same `k8s_primary_node` only so the jellyfin-prepull Job can copy it. | `k8s/roles/jellyfin/builder.py` | 2026-12-11 |
 | under Flux the cap runs in `jellyfin-verify`, after the claim applies, as the | `k8s/roles/jellyfin/builder.py` | 2026-12-11 |
 | keep this, do not "tidy it away" as dead code. of this container installed to /config/plugins, which Jellyfin never scans, and left ~122 KB there on every config volume it ran against. Nothing else reaches that path — the read-only ServiceAccount cannot exec into the pod — so this container is the only thing that can clear what it created. It is reached on every start, and is inert once it has run. | `k8s/roles/jellyfin/templates/config/install-ani-sync.py.j2` | 2026-12-11 |
 | an emptyDir alone, no env var. fontconfig's cache. This is the FIRST entry in the cachedir list the image's fonts.conf ships, so with a read-only root and no mount here fontconfig finds nothing writable — it logs `Fontconfig error: No writable cache directories` once per chrome process and rescans the whole font tree on each start. An emptyDir is the whole fix: fontconfig needs the directory to be writable, not preserved, and one rescan per pod is what it costs. No env var goes with it — the two fallbacks in that log (`$HOME/.cache/fontconfig`, `$HOME/.fontconfig`, with HOME=/nonexistent for uid 65534) are only consulted when this path fails, so XDG_CACHE_HOME would be redundant, and FONTCONFIG_PATH names the CONFIG dir rather than the cache and would change font discovery. | `k8s/roles/karakeep/builder.py` | 2026-12-10 |
