@@ -32,28 +32,31 @@ It follows each through the names it is bound to, a starred name and a `match` c
 among them, through the items and the iteration of a holder, and into the parameters and
 out of the returns of the module's own functions. A
 secret may then sit in a bare f-string field, as a dict value, as an element, on the right
-of a store into a name, or into an item under a name, in the `return` of a function that
-is called by name, and as an argument to a library shape, to a function of the module or
-to a call that fills a holder. A holder may also be indexed, iterated, matched by a pattern
-that takes it apart, and asked for its items. Text a parameter was written into may be the key a
-subscript reads, as in `ctx[f"app_{component}_limit"]`, and text a known secret was written
-into may not. Every other position is refused: an operand, a slice, a method, a
+of a store into a name or into an item of a name (`d["k"] = secret`), in the `return` of a
+function that is called by name, and as an argument to a library shape, to a function of the
+module or to a call that fills a holder. A holder may also be indexed, iterated, unpacked,
+stored into a slice, matched by a pattern that takes it apart, and asked for its items. Text
+a parameter was written into may be the key a subscript reads, as in
+`ctx[f"app_{component}_limit"]`, and text a known secret was written into may not. Every other position is refused: an operand, a slice, a method, a
 comparison, a test, a `match` pattern that compares, an error's message, and an argument to
 anything else. So is each way out that the check cannot follow to its reader: a `yield`,
-a method's `return`, and a function passed or bound as a value. So is each store that lands
-where no name leads back to it, whether an assignment, an unpacking by a tuple, a list or a
-star, a `for` or comprehension target, or an augmented assignment: a store onto an
-attribute, into an item under a chain no name roots (`store()["k"] = secret`), or anywhere
-in a class body. `secret_unreadable` refuses each formatter handed anything but
-literals, each read of a variable by its name and each read of an attribute by a computed
-name, and this module refuses `%` on text whose operand a parameter built.
+a method's `return`, and a function passed or bound as a value. So is a store onto an
+attribute or into an item under a chain no name roots (`store()["k"] = secret`), and so is
+an assignment, an annotated or augmented assignment, or a `for` or comprehension target
+in a class body, because the check reads a class body's names as attributes. A walrus in a
+class body is not covered. So is an item of an item (`d["k"]["j"] = secret`), which indexes
+`d["k"]`. So is a secret or text that is no holder, unpacked by a tuple, a list or a star
+or stored into a slice, because each iterates it and text yields its characters.
+`secret_unreadable` refuses each formatter handed anything but literals, each read of a
+variable by its name and each read of an attribute by a computed name, and this module
+refuses `%` on text whose operand a parameter built.
 
 A library shape is a function of `renderer.builders` or a module under it, through whatever
 import reaches it: `from renderer import builders` and `import renderer` reach one too. The
 check does not follow text into one: a library module is checked on its own, where the secret
 is a parameter. Nor does it follow `ctx`, a copy of it or a library parameter into a callee
 that is neither a function of the module nor a library shape. `SecretRef` covers each of
-these: it raises on every use but a format with no spec. So the check has four bounds, and a
+these: it raises on every use but a format with no spec. So the check has five bounds, and a
 test pins each:
 
 - a library function that transforms a string it was handed with a secret already written
@@ -64,7 +67,9 @@ test pins each:
 - a callee outside the module and the library that formats the value itself, as
   `jinja2.Template('{{ "{}".format(redis_password) }}').render(ctx)` does;
 - a library function that hands a parameter to `plain` or `unwrap` and transforms what
-  comes back. `SecretRef` no longer covers that value.
+  comes back. `SecretRef` no longer covers that value;
+- text that sits as an item of a holder and a tuple target unpacks, as `for a, b in [text]`
+  does. A holder of tuples is unpacked the same way and cannot be told apart from it.
 
 `renderer.renderer_lib.digest8` and `renderer.renderer_lib.digest_job` hash what they are
 handed and live outside `renderer.builders`, so a secret a role hands either is refused at
@@ -82,8 +87,10 @@ from renderer.builders.secret_imports import imports, library_shape
 from renderer.builders.secret_kinds import (
     Kind,
     item_kind,
+    paired,
     position,
     raise_kind,
+    split_target,
     stores_out_of_reach,
     text_kind,
     tracked,
@@ -268,12 +275,8 @@ class _Module:
             return self._raise_name(target, target.id, self.kind(value))
         if not isinstance(target, ast.Tuple | ast.List):
             return self._bind_root(target, self.kind(value))
-        if isinstance(value, ast.Tuple | ast.List):
-            elements = [*target.elts, *value.elts]
-            starred = any(isinstance(e, ast.Starred) for e in elements)
-            if not starred and len(value.elts) == len(target.elts):
-                pairs = zip(target.elts, value.elts, strict=True)
-                return any([self._bind_target(t, v) for t, v in pairs])
+        if pairs := paired(target, value):
+            return any([self._bind_target(t, v) for t, v in pairs])
         return self._bind_items(target, self.kind(value))
 
     def _bind_items(self, target: ast.expr, kind: Kind | None) -> bool:
@@ -495,6 +498,11 @@ class _Module:
                 for case in node.cases:
                     for part in tests(case.pattern, subject, self._holder, self._read):
                         yield f"line {part.lineno}: a match pattern tests a secret"
+            if split := split_target(node, self.kind):
+                yield (
+                    f"line {split.lineno}: a secret is unpacked or stored into a slice, "
+                    "which iterates it"
+                )
             if isinstance(node, ast.Name) and self._escapes(node):
                 yield (
                     f"line {node.lineno}: a function that returns a secret is passed or "

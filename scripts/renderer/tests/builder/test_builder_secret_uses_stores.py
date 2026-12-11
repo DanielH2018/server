@@ -3,6 +3,8 @@
 That is an attribute, and an item under a chain that no name roots, as `store()["k"]` is. Each
 form of a store is covered: a plain assignment, an unpacking, a `for` or comprehension target
 and an augmented assignment. An item under a name is followed, and a later read of it is judged.
+A text that is no holder, unpacked or stored into a slice, is refused too, because either
+iterates it.
 
 Run: uv run pytest scripts/renderer/tests/builder/test_builder_secret_uses_stores.py
 """
@@ -18,6 +20,8 @@ KEYS = {"redis_password"}
 STORED = "stored on an attribute or in a class body"
 UNROOTED = f"{STORED}, or under a target no name roots"
 # A function that hands back a dict the module holds, so a store under its call has no name.
+SPLIT = "a secret is unpacked or stored into a slice"
+TEXT = 'text = f"<{password}>"\n    '
 STORE = "value = shapes\n    CACHE = {}\n    def store():\n        return CACHE\n    "
 
 # Each is the body of `manifests(ctx)`, and `password` is the secret.
@@ -120,6 +124,35 @@ REFUSED = {
         "    value = C.held",
         STORED,
     ),
+    "a text unpacked into a starred item": (
+        TEXT + 'd = {}\n    d["k"], *spare = text\n    value = d',
+        SPLIT,
+    ),
+    "a holder of text unpacked into a slice": (
+        TEXT
+        + "lst = [0]\n    pair = [text, 1]\n    lst[0:1], spare = pair\n    value = lst",
+        SPLIT,
+    ),
+    "a for target that is a slice": (
+        TEXT + "lst = [0]\n    for lst[0:1] in [text]:\n        pass\n    value = lst",
+        SPLIT,
+    ),
+    "a comprehension target that is a slice": (
+        TEXT + "lst = [0]\n    held = [1 for lst[0:1] in [text]]\n    value = lst",
+        SPLIT,
+    ),
+    "a text unpacked into an item": (
+        TEXT + 'd = {}\n    d["k"], spare = text\n    value = d',
+        SPLIT,
+    ),
+    "a text unpacked into a starred name": (
+        TEXT + "a, *b = text\n    value = a",
+        SPLIT,
+    ),
+    "a text stored into a slice": (
+        TEXT + "lst = [0]\n    lst[0:1] = text\n    value = lst",
+        SPLIT,
+    ),
     "an item of a name read back after an unpack": (
         'd = {}\n    pair = [password, 1]\n    d["k"], spare = pair\n'
         '    value = d["k"].upper()',
@@ -139,6 +172,8 @@ ACCEPTED = {
     "an item of a name, unpacked": (
         'd = {}\n    pair = [password, 1]\n    d["k"], spare = pair\n    value = d'
     ),
+    "a display stored into a slice": "lst = [0]\n    lst[0:1] = [password]\n    value = lst",
+    "a holder unpacked into names": "a, *b = [password, 1]\n    value = a",
     "an item of a name, as a for target": (
         'd = {}\n    pair = [password, 1]\n    for d["k"] in pair:\n        pass\n    value = d'
     ),

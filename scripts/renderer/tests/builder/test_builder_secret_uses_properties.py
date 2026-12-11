@@ -228,6 +228,7 @@ PRELUDE = [
     "    return CACHE",
     "def manifests(ctx):",
     '    secret = ctx["redis_password"]',
+    '    text = f"<{secret}>"',
     "    box = shapes",
     "    held = {}",
 ]
@@ -246,19 +247,25 @@ def _unpack(shape, leaf) -> str:
             return leaf(next(counter), nested)
         opener, parts = part
         closer = ")" if opener == "(" else "]"
-        return f"{opener}{', '.join(render(p, True) for p in parts)},{closer}"
+        items = [render(p, True) for p in parts]
+        # Two starred names in one target do not compile, so only the first keeps its star.
+        stars = [i for i, p in enumerate(parts) if p == "leaf" and items[i][0] == "*"]
+        for i in stars[1:]:
+            items[i] = items[i][1:]
+        return f"{opener}{', '.join(items)},{closer}"
 
     return render(shape, False)
 
 
 @st.composite
 def unpacks(draw):
-    """A nested shape, the leaf that holds the secret, and each leaf's store and star."""
+    """A nested shape, the leaf that holds a secret or text, and each leaf's store and star."""
     shape = draw(unpack_shapes)
     count = _leaves(shape)
     stores = draw(st.lists(st.sampled_from(STORES), min_size=count, max_size=count))
     stars = draw(st.lists(st.booleans(), min_size=count, max_size=count))
-    return shape, draw(st.integers(0, count - 1)), stores, stars
+    held = draw(st.sampled_from(["secret", "text"]))
+    return shape, (draw(st.integers(0, count - 1)), held), stores, stars
 
 
 def _module(setup: str, statement: str) -> tuple[ast.Module, int]:
@@ -270,18 +277,20 @@ def _module(setup: str, statement: str) -> tuple[ast.Module, int]:
         for i, line in enumerate(statement.splitlines())
     )
     lines.append('    return {"secret.yaml": [1]}')
-    return ast.parse("\n".join(lines) + "\n"), first
+    source = "\n".join(lines) + "\n"
+    compile(source, "<builder>", "exec")
+    return ast.parse(source), first
 
 
 @given(unpacks(), st.sampled_from(STATEMENTS))
 def test_a_secret_stored_where_the_check_cannot_follow_it_is_flagged_at_any_depth(
     unpack, statement
 ):
-    shape, secret_at, stores, stars = unpack
+    shape, (secret_at, held), stores, stars = unpack
     target = _unpack(
         shape, lambda i, nested: "*" * (nested and stars[i]) + stores[i][0].format(i=i)
     )
-    values = _unpack(shape, lambda i, _nested: "secret" if i == secret_at else "1")
+    values = _unpack(shape, lambda i, _nested: held if i == secret_at else "1")
     setup, text = statement
     tree, line = _module(
         setup.format(values=values), text.format(target=target, values=values)

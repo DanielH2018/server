@@ -6,7 +6,7 @@ holds the refused value.
 """
 
 import ast
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from enum import IntEnum
 
 _BODIES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.Module)
@@ -86,6 +86,77 @@ def stores_out_of_reach(statement: ast.AST, parent: Mapping[ast.AST, ast.AST]) -
     while not isinstance(holder, _BODIES):
         holder = parent[holder]
     return isinstance(holder, ast.ClassDef) or any(map(unreachable_store, targets))
+
+
+def paired(target: ast.expr, value: ast.expr) -> list[tuple[ast.expr, ast.expr]] | None:
+    """Each (target, value) of an unpacking that a tuple or a list display matches one for one.
+
+    None when `value` is no such display, or a star leaves no telling which element each
+    target takes.
+    """
+    if not (
+        isinstance(target, ast.Tuple | ast.List)
+        and isinstance(value, ast.Tuple | ast.List)
+    ):
+        return None
+    starred = any(isinstance(e, ast.Starred) for e in [*target.elts, *value.elts])
+    if starred or len(value.elts) != len(target.elts):
+        return None
+    return list(zip(target.elts, value.elts, strict=True))
+
+
+def _item(target: ast.expr, container: Kind | None) -> Kind | None:
+    """What an item of `container` hands `target`, which unpacks it when it is a tuple."""
+    unpacked = isinstance(target, ast.Tuple | ast.List) and tracked(container)
+    return Kind.HOLDER if unpacked else item_kind(container)
+
+
+def splits_text(target: ast.expr, kind: Kind | None) -> bool:
+    """Whether storing a value of `kind` into `target` iterates one that is no holder.
+
+    An unpack and a slice store each iterate the value. `SecretRef` has no `__iter__`, so a
+    display of secrets is the one thing either may take, and the check cannot tell text an
+    f-string wrote from a `SecretRef`. A starred name takes a list of the items. An item
+    that a tuple target unpacks may be a display, and the check cannot tell it from text.
+    """
+    if not tracked(kind):
+        return False
+    if isinstance(target, ast.Starred):
+        return splits_text(target.value, Kind.HOLDER)
+    if isinstance(target, ast.Tuple | ast.List):
+        return kind is not Kind.HOLDER or any(
+            splits_text(t, _item(t, kind)) for t in target.elts
+        )
+    sliced = isinstance(target, ast.Subscript) and isinstance(target.slice, ast.Slice)
+    return sliced and kind is not Kind.HOLDER
+
+
+def split_target(
+    statement: ast.AST, kind_of: Callable[[ast.expr], Kind | None]
+) -> ast.expr | None:
+    """The target of `statement` that iterates a value that is no holder, or None.
+
+    Args:
+        statement: Any node. Only an assignment, a `for` and a comprehension store.
+        kind_of: What an expression carries.
+    """
+    if isinstance(statement, ast.For | ast.AsyncFor | ast.comprehension):
+        held = _item(statement.target, kind_of(statement.iter))
+        return statement.target if splits_text(statement.target, held) else None
+    if isinstance(statement, ast.Assign | ast.AnnAssign) and statement.value:
+        targets = (
+            statement.targets
+            if isinstance(statement, ast.Assign)
+            else [statement.target]
+        )
+
+        def splits(target: ast.expr, value: ast.expr) -> bool:
+            if pairs := paired(target, value):
+                return any(splits(t, v) for t, v in pairs)
+            return splits_text(target, kind_of(value))
+
+        return next((t for t in targets if splits(t, statement.value)), None)
+    return None
 
 
 STORED = "a secret is stored on an attribute or in a class body, or under a target no name roots"
