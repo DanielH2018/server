@@ -26,7 +26,10 @@ from _netpol_baseline_render import verify_render as _verify_render
 
 import flux_job_verify
 import netpol_baseline_verify as verify
+from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import K8S_ROLES
+from lib.render_guard import k8s_services
 from renderer.tests._job_census import problems
 
 # A path into a role's tree, as any lookup names it; group 1 is the role.
@@ -438,6 +441,55 @@ def test_every_policy_template_renames_the_job():
     }
     assert "networkpolicy-netpol-sentinel.yaml.j2" in present
     assert listed == present
+
+
+def _policy_hints() -> dict[str, str]:
+    """Each probe row's failure hint, by the service the row dials."""
+    defaults = as_object(
+        yaml_fast.safe_load((K8S_ROLES / TAG / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
+    )
+    rows = as_object_list(
+        defaults["netpol_baseline_probe_targets"], "netpol_baseline_probe_targets"
+    )
+    return {str(r["service"]): str(r["policy"]) for r in rows if "policy" in r}
+
+
+def _stale_policy_hints(hints: dict[str, str]) -> list[str]:
+    """Each file or entry key a hint names that the tree does not hold.
+
+    A bare file name is one of this role's templates; a path is under `k8s/roles/`.
+    """
+    entries = {entry.name: entry for entry in k8s_services()}
+    stale = []
+    for service, hint in hints.items():
+        for name in re.findall(r"[\w./-]+\.yaml(?:\.j2)?", hint):
+            path = K8S_ROLES / (name if "/" in name else f"{TAG}/templates/{name}")
+            if not path.is_file():
+                stale.append(f"{service}: {name}")
+        for owner, key in re.findall(r"([\w-]+)'s (netpol_from|netpol_fences)", hint):
+            if key not in entries.get(owner, {}):
+                stale.append(f"{service}: {owner}'s {key}")
+    return stale
+
+
+def test_every_policy_hint_names_what_the_tree_holds():
+    """An operator reading a failed leg's hint goes to the file or entry key it names."""
+    hints = _policy_hints()
+    assert {"littlelink", "prowlarr", "source-controller"} <= hints.keys()
+    assert _stale_policy_hints(hints) == []
+
+
+@pytest.mark.parametrize(
+    "hint",
+    [
+        "networkpolicy-gone.yaml.j2",
+        "prowlarr/templates/networkpolicy-prowlarr.yaml.j2",
+        "littlelink's netpol_from (k8s/services.yml)",
+    ],
+)
+def test_a_stale_policy_hint_is_flagged(hint):
+    assert _stale_policy_hints({"x": hint}) != []
 
 
 def test_a_policy_change_renames_the_job(stubs):
