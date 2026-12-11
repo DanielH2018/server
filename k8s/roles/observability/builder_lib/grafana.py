@@ -86,6 +86,9 @@ def grafana(ctx: Context) -> list[Manifest]:
         return env(f"GF_AUTH_GENERIC_OAUTH_{name}", value)
 
     admin_password = secret_env("GF_SECURITY_ADMIN_PASSWORD", "password")
+    # The root filesystem is read-only, so the default `console file` log mode would fail
+    # opening /var/log/grafana/grafana.log on every start.
+    log_to_console = env("GF_LOG_MODE", "console")
     data = {"name": "grafana-data", "mountPath": "/var/lib/grafana"}
     tmp = {"name": "tmp", "mountPath": "/tmp"}
     # Writes the SOPS admin password into Grafana's database before the server starts.
@@ -117,7 +120,7 @@ def grafana(ctx: Context) -> list[Manifest]:
             'printf %s "$GF_SECURITY_ADMIN_PASSWORD" | '
             "grafana cli admin reset-admin-password --password-from-stdin",
         ],
-        "env": [admin_password],
+        "env": [admin_password, log_to_console],
         "volumeMounts": [data, tmp],
         "resources": workload.container_resources(
             cpu_limit="500m", mem_limit="512Mi", cpu_request="50m", mem_request="128Mi"
@@ -128,6 +131,7 @@ def grafana(ctx: Context) -> list[Manifest]:
         **image,
         "env": [
             admin_password,
+            log_to_console,
             # Authelia authenticates every request that reaches the route, but the login
             # page stays on: a Grafana with anonymous admin would be open to anything that
             # reaches it in-cluster.
