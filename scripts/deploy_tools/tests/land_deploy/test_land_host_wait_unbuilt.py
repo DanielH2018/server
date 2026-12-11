@@ -54,12 +54,12 @@ def _published(package: str, sha: str) -> dict:
     return {"metric": SCRAPE | labels, "value": [0, "1"]}
 
 
-def _fetch(published: list[dict], reason: str = "build"):
+def _fetch(published: list[dict], reason: str = "build", reconcile_ok: str = "1"):
     """Prometheus: daniel-pi applied BEFORE, and the builder published `published`."""
     host = {"host": "daniel-pi"}
     series = {
         host_wait.APPLIED: [{"metric": host | {"sha": BEFORE}, "value": [0, "1"]}],
-        host_wait.RECONCILE_OK: [{"metric": host, "value": [0, "1"]}],
+        host_wait.RECONCILE_OK: [{"metric": host, "value": [0, reconcile_ok]}],
         host_wait.LAST_SUCCESS: [{"metric": host, "value": [0, str(_at(3, 6))]}],
         "homelab_repo_published_info": published,
         "homelab_builder_unbuilt_since_timestamp_seconds": [
@@ -242,6 +242,13 @@ def test_a_deferral_naming_the_updater_s_start_command_needs_the_operator():
     built = _fetch([_published("homelab-daniel-pi", AFTER)])
     line = _result_line(_pi(PI_DROPIN), built, _clock(_at(12, 0)))
     assert "verdict=deferred cause=updater-not-due " in line
+    assert line.endswith(" next=operator")
+
+
+def test_a_held_reconcile_records_its_cause_and_needs_the_operator():
+    held = _fetch([_published("homelab-daniel-pi", AFTER)], reconcile_ok="0")
+    line = _result_line(_pi(PI_DROPIN), held, _clock(_at(12, 0)))
+    assert "verdict=deploy-failed cause=reconcile-held " in line
     assert line.endswith(" next=operator")
 
 

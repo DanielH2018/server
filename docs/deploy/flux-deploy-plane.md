@@ -1012,7 +1012,7 @@ notification-controller posts on T:
 - **Superseded.** Each poll reads `prod`'s digest before T's statuses, and once more before
   a `failed` verdict. When `prod` names another digest, a later run moved it past T, and
   `verify` prints `superseded` and exits 0. A failed read keeps the wait going and never reads
-  as superseded. A run is superseded only while `promote.SUPERSEDE` is on
+  as superseded. So does a read that finds `prod` absent, because no run deletes `prod`. A run is superseded only while `promote.SUPERSEDE` is on
   (`docs/archive/deploy/d7-superseding-promotions.md`).
 - **T, not the trigger.** `decide` may pick a commit newer than the one whose CI started the
   run, and Flux posts statuses only on the commit `prod` names. `verify` reads T's own bundle,
@@ -1107,7 +1107,8 @@ every run.
 **A verdict counts only while `prod` names its target** (D7.1). `settle` reads `prod`'s
 digest before it writes anything, and again before its reset. When a later run has moved
 `prod` past T, `settle` writes neither `last-good`, the hold, `held` nor the reset, and
-dispatches nothing. A failed read applies the verdict as before. `tag` reads `DEPLOY_HOLD`
+dispatches nothing. A failed read applies the verdict as before, and so does a read that finds
+`prod` absent. `tag` reads `DEPLOY_HOLD`
 again just before it moves `prod`, and moves nothing unless it still reads the value `decide`
 read: `none`, or the `failed=` hold the revert rule passed. A superseding `tag` also moves
 nothing once `last-good` has moved since `decide` read it (D7.7). A run is superseded only
@@ -1127,7 +1128,8 @@ D2.6d's `PromotionStalled` alert pages that stall.
 GitHub never created the job (#7863). Once no other `promote` run whose `promote` job has
 completed has been in progress for `LOST_SETTLE_S` (10 minutes), `decide` stops waiting and
 ends `current`. A later run whose `promote` job waits behind this one on the concurrency group
-does not count: it has moved nothing. `decide` outputs `prod`'s commit and digest as
+does not count: it has moved nothing. Nor does a run GitHub still lists as in progress after
+every one of its jobs completed: it can settle nothing. `decide` outputs `prod`'s commit and digest as
 `lost_settle` and `lost_settle_digest`, and the same run's `reconcile` job acts on them
 (#7865). `decide` never moves `last-good` itself, because its job holds no write to the
 registry.
@@ -1156,7 +1158,7 @@ digest, `reconcile` acts as follows:
   `<commit> unverified` (#7876).
 
 A failed read of `prod`, the hold or the statuses writes nothing and fails the job, and the
-next run names the state again. A failed read of either bundle ends `decide` as `error`, so
+next run names the state again. A read that finds `prod` absent counts as a failed read. A failed read of either bundle ends `decide` as `error`, so
 `reconcile` does not run and writes no hold that would invite a reset. `decide`'s reason keeps the two operator-only commands for
 a `reconcile` that keeps failing.
 

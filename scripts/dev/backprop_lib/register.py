@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -157,7 +158,7 @@ def decide(gap: Gap, issues: list[Issue]) -> Action:
 
 
 def finding_body(action: Action) -> str:
-    """The Markdown body `findings.py open` files for an `open` or `regression` action. Pure."""
+    """The Markdown body `findings.py` files for an action, or refreshes on a `touch`. Pure."""
     lines = [action.gap.detail]
     if action.kind == "regression" and action.issue:
         lines += [
@@ -232,16 +233,27 @@ def _body_file(text: str) -> str:
     return fh.name
 
 
-def write(action: Action) -> str:
-    """Carry out one `open`, `touch` or `regression` action; return one line naming the result."""
+def write(
+    action: Action, findings: Callable[..., subprocess.CompletedProcess] = _findings
+) -> str:
+    """Carry out one `open`, `touch` or `regression` action; return one line naming the result.
+
+    `findings` runs `findings.py` with the given arguments; a test passes a fake.
+    """
     g = action.gap
     label = f"{g.scope}/{g.name}"
+    body = _body_file(finding_body(action))
     if action.kind == "touch" and action.issue:
-        proc = _findings(
-            "touch", str(action.issue.number), "--source", SOURCE, repo=g.repo
+        proc = findings(
+            "touch",
+            str(action.issue.number),
+            "--source",
+            SOURCE,
+            "--body-file",
+            body,
+            repo=g.repo,
         )
     else:
-        body = _body_file(finding_body(action))
         args = [
             "open",
             "--title",
@@ -263,8 +275,8 @@ def write(action: Action) -> str:
             args += ["--file", g.cite]
         if g.manual:
             args.append("--manual")
-        proc = _findings(*args, repo=g.repo)
-        Path(body).unlink(missing_ok=True)
+        proc = findings(*args, repo=g.repo)
+    Path(body).unlink(missing_ok=True)
     if proc.returncode != 0:
         return f"{label}: {action.kind} failed: {proc.stderr.strip()[-300:]}"
     return f"{label}: {(proc.stdout.strip().splitlines() or [action.kind])[-1]}"
