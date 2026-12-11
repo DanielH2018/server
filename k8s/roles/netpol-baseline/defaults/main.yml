@@ -106,7 +106,7 @@ netpol_baseline_probe_targets:
   - {service: sonarr, plane: homelab, port: 8989, expect: refused, policy: "sonarr's netpol_from (k8s/services.yml)"}
   - {service: radarr, plane: homelab, port: 7878, expect: refused, policy: "radarr's netpol_from (k8s/services.yml)"}
   - {service: prowlarr, plane: homelab, port: 9696, expect: refused, policy: "prowlarr's netpol_from (k8s/services.yml)"}
-  - {service: qbittorrent, plane: homelab, port: 8080, expect: refused, policy: qbittorrent/templates/networkpolicy.yaml.j2}
+  - {service: qbittorrent, plane: homelab, port: 8080, expect: refused, policy: "qbittorrent's netpol_from (k8s/services.yml)"}
   # grafana and tempo admit only the intra-namespace peer, which a homelab probe cannot exercise.
   - {service: prometheus, plane: observability, port: 9090, expect: refused, policy: networkpolicy-prometheus.yaml.j2}
   - {service: loki, plane: observability, port: 3100, expect: refused, policy: networkpolicy-loki.yaml.j2}
