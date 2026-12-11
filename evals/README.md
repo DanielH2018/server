@@ -119,6 +119,15 @@ uv run python evals/ablate.py run --dry-run --agent skeptic   # the plan and sec
 uv run python evals/ablate.py run --agent skeptic --section "Secrets Management" --k 3
 ```
 
+`fleet` compares `/homelab-review`'s per-domain reviewers with one general agent. Both arms get
+the priming the skill reads before it dispatches. `evals/ablate_fleet.py` documents the arms,
+and `docs/claude/review/harness-articles-2026-12-09.md` (*R3 measurement*) holds the split
+that fits the cap and what the result can and cannot show.
+
+```bash
+uv run python evals/ablate.py fleet --dry-run    # every reviewer's cases, both arms, priced
+```
+
 - **Each run stays under $10.** The operator set that cap on 2026-10-10, and `--cap-usd` can
   only lower it. Before each engine call, the runner checks that the most that call can bill
   still fits under the cap. That is $3.75: the agent's $0.75 and the judge's $0.50 per-call
