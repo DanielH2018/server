@@ -45,8 +45,9 @@ def tarball(digests) -> bytes:
     return buffer.getvalue()
 
 
-def source(name: str, revision: str, data: bytes, verified: bool = True) -> dict:
-    return {
+def source(name: str, revision: str | None, data: bytes, verified: bool = True) -> dict:
+    """The OCIRepository `name` at `revision`, with no artifact at all when it is None."""
+    obj = {
         "metadata": {"name": name, "generation": 1},
         "status": {
             "observedGeneration": 1,
@@ -63,6 +64,9 @@ def source(name: str, revision: str, data: bytes, verified: bool = True) -> dict
             },
         },
     }
+    if revision is None:
+        del obj["status"]["artifact"]
+    return obj
 
 
 def kustomization(name, revision=R, ready=True, depends=(), suspend=False) -> dict:

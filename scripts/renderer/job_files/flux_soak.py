@@ -5,7 +5,8 @@ The Job runs in `flux-system`, once per promoted revision R, and its exit is the
 notification-controller posts as `flux/soak`. In order, it:
 
 1. checks that the OCIRepository `homelab` holds R, by the origin key C6 names, and takes T0
-   from its artifact's `lastUpdateTime`;
+   from its artifact's `lastUpdateTime`. An artifact with no origin key is one source-controller
+   has not restored yet, as while it restarts, and only a different origin is a moved source;
 2. computes C2's changed set between `last-good`'s `digests.json` and R's, through the one
    `changed_set` function, and exits 0 at once when the set names no service. source-controller
    verifies both artifacts' cosign signatures against the `promote` workflow's identity, so
@@ -16,9 +17,10 @@ notification-controller posts as `flux/soak`. In order, it:
    It prints the pending names whenever they change. Each poll takes the set from a fresh
    list and also waits on the root, because that list settles only once the root has applied
    and pruned R's Kustomizations. Each poll re-runs step 1's check, so the Job exits 1 once
-   `homelab` stops holding R. Until the deadline, steps 1 to 3 read a 5xx, a dropped
-   connection or a timeout from the API server as "not ready yet" and retry it, because a
-   k3s upgrade restarts the API server under the soak and a loaded one times a read out, and
+   `homelab` names another revision. Until the deadline, steps 1 to 3 read a 5xx, a dropped
+   connection or a timeout from the API server, and an artifact with no origin key, as "not
+   ready yet" and retry it, because a k3s upgrade restarts the API server under the soak, a
+   loaded one times a read out and a promotion can roll source-controller itself, and
    step 4's pod reads retry it for as long; a 4xx still fails;
 4. waits W past the latest first Ready among the pods R created, then fails on a restart after
    a pod's first Ready, on a pod it cannot map or order, and on a critical or `verify="true"`
@@ -155,9 +157,18 @@ def _true(obj: Mapping, kind: str) -> bool:
 
 
 def anchor(source: Mapping, revision: str) -> float:
-    """T0, once `source`'s artifact is R by its origin key; SoakError otherwise."""
+    """T0, once `source`'s artifact is R by its origin key.
+
+    Raises:
+        TransientError: the artifact names no origin, as while source-controller restarts.
+        SoakError: the artifact names another revision.
+    """
     artifact = (source.get("status") or {}).get("artifact") or {}
     named = (artifact.get("metadata") or {}).get(ORIGIN_KEY)
+    if named is None:
+        raise TransientError(
+            f"OCIRepository {SOURCE} has no artifact naming its origin"
+        )
     if named != origin(revision):
         raise SoakError(
             f"OCIRepository {SOURCE} holds {named!r}, not {origin(revision)}; "
