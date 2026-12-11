@@ -473,7 +473,7 @@ pod rolls, and the old credential still works. The registry marks them `source: 
   digest and stores both, as *Authelia user passwords* above describes.
 - `bazarr_api_key` — the tree holds two readers and no writer:
   `k8s/roles/monitor-bridge/defaults/main.yml:render_secrets` and the
-  `bazarr-providers-check` Secret (`k8s/roles/bazarr/templates/providers-check-secret.yaml.j2`).
+  `bazarr-providers-check` Secret (`k8s/roles/bazarr/builder.py:providers_check_secret`).
   Regenerate it in Bazarr's Settings → General, `sops set` the new value, then redeploy
   monitor-bridge and bazarr. Setting SOPS alone breaks the monitor-bridge checker with an
   HTTP 401 that reads as a monitoring fault, and leaves the daily providers check Failed on
@@ -509,8 +509,8 @@ Mint a new value in the provider, then `sops set` + redeploy the consumer:
       env file. `secret_rotation.py consumers <name>` names the host package and prints the
       `sync` command, and the Pi installs the new value when the package's next version lands.
 - `mullvad_account`: Mullvad account panel. The value is all digits, so it has a Secret of its
-  own, `qbittorrent-mullvad-account`, rendered from
-  `k8s/roles/qbittorrent/templates/mullvad-account-secret.yaml.j2`. A rotation changes
+  own, `qbittorrent-mullvad-account`, which `k8s/roles/qbittorrent/builder.py:pod_secret`
+  writes. A rotation changes
   that one small Secret. Flux owns qbittorrent, so it takes the new Secret once
   `cluster_vars.py write` has updated the cluster file and the change lands.
 - `karakeep_gemini_api_key`: Google AI Studio → API keys. **n8n holds a second copy that no

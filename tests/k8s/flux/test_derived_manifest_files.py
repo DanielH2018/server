@@ -13,7 +13,7 @@ from _helpers import K8S_ROLES
 
 
 # The deploy evaluates the Jinja list; the offline copy over-includes by design.
-JINJA_LIST_ROLES = frozenset({"navidrome", "traefik"})
+JINJA_LIST_ROLES = frozenset({"traefik"})
 
 
 def unlisted_templates(role: str, k8s_roles: Path | None = None) -> set[str]:

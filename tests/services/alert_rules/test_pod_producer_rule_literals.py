@@ -69,9 +69,9 @@ def log_rule_problems(expr: str, limit_s: int) -> list[str]:
 def literal_problems(rules: dict[str, dict], log_rules: dict[str, dict]) -> list[str]:
     """Each rule literal that disagrees with the CronJob and age limit the role renders."""
     docs: list[dict] = [
-        as_object(d, "cronjob.yaml.j2")
+        as_object(d, "cronjob.yaml")
         for d in yaml_fast.safe_load_all(
-            render_role_template("configarr", "cronjob.yaml.j2")
+            render_role_template("configarr", "cronjob.yaml")
         )
         if d
     ]

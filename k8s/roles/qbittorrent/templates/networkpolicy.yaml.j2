@@ -1,5 +1,0 @@
-{% from 'networkpolicy.yml.j2' import networkpolicy with context %}
----
-# Keep traefik listed: it covers a pod lacking the baseline label, which only this policy selects.
-# qbittorrent-reach-probe is the verify Job's control: fencing it out makes the check meaningless.
-{{ networkpolicy(container_item.name, qbittorrent_k8s_webui_port, container_item | netpol_callers) }}
