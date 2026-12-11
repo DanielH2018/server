@@ -62,6 +62,7 @@ Each read has three outcomes: a value, absent, or an error, and any error is `er
   - `prod` absent from the registry is the first run, and promotes the newest eligible commit.
     A `prod` that reads absent while `last-good` exists is a failed read, because no run
     deletes `prod` and GHCR has answered 404 for one that exists (`forge.require_first_run`).
+    Its error names the 404's `x-github-request-id` and `Date`, so GitHub can trace it.
     Its walk has no `prod` to stop at, so it examines at most FIRST_RUN_WALK_MAX commits from
     master's tip and reports `current` past them.
   - A `sha-<C>` HEAD that returns 404 makes C ineligible. A CI verdict of pending or fail
@@ -128,6 +129,7 @@ from lib.repo_paths import REPO
 
 from deploy_tools import bundle_census
 from deploy_tools import forge
+from deploy_tools.artifact_retention import PROD_TAG
 from deploy_tools.changed_set import suspended_changed
 from deploy_tools import object_loss
 from deploy_tools import tag_rule
@@ -189,6 +191,7 @@ def decide(
         settled = verify.wait_settled(
             reads.hold,
             reads.digest,
+            reads.not_found,
             reads.sleep,
             reads.clock,
             revert_rule,
@@ -205,7 +208,7 @@ def decide(
         required = frozenset(reads.contexts())
         prod = reads.prod()
         if prod is None:
-            forge.require_first_run(last_good)
+            forge.require_first_run(last_good, reads.not_found(PROD_TAG))
         tip = reads.tip()
         if prod == tip:
             return Decision("current", reason=f"prod already names master's tip {tip}")
