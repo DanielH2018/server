@@ -9,7 +9,7 @@ Run: uv run pytest scripts/dev/tests/repo_tools/test_new_k8s_service_properties.
 import argparse
 
 import pytest
-from _defaults_and_inventory_rows import DEFAULTS_AND_INVENTORY_ROWS
+from repo._defaults_and_inventory_rows import DEFAULTS_AND_INVENTORY_ROWS
 from _row_table import Subject
 from dev import new_k8s_service as scaffold
 from hypothesis import given
