@@ -70,9 +70,7 @@ def grafana(ctx: Context) -> list[Manifest]:
     image = {
         "image": ctx["observability_k8s_grafana_image"],
         "imagePullPolicy": "IfNotPresent",
-        "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only", non_root=True
-        ),
+        "securityContext": workload.hardened_security_context(non_root=True),
     }
 
     def env(name: str, value: str) -> Manifest:
@@ -89,6 +87,7 @@ def grafana(ctx: Context) -> list[Manifest]:
 
     admin_password = secret_env("GF_SECURITY_ADMIN_PASSWORD", "password")
     data = {"name": "grafana-data", "mountPath": "/var/lib/grafana"}
+    tmp = {"name": "tmp", "mountPath": "/tmp"}
     # Writes the SOPS admin password into Grafana's database before the server starts.
     # GF_SECURITY_ADMIN_PASSWORD is read only when Grafana initialises a new database, so
     # without this a rotated grafana_admin_password rolls the pod and the admin login keeps
@@ -119,7 +118,7 @@ def grafana(ctx: Context) -> list[Manifest]:
             "grafana cli admin reset-admin-password --password-from-stdin",
         ],
         "env": [admin_password],
-        "volumeMounts": [data],
+        "volumeMounts": [data, tmp],
         "resources": workload.container_resources(
             cpu_limit="500m", mem_limit="512Mi", cpu_request="50m", mem_request="128Mi"
         ),
@@ -184,6 +183,7 @@ def grafana(ctx: Context) -> list[Manifest]:
                 for folder in folders
             ),
             data,
+            tmp,
         ],
         "readinessProbe": _probe("/api/health", 3000, 20, 10),
         "livenessProbe": _probe(
@@ -249,6 +249,7 @@ def grafana(ctx: Context) -> list[Manifest]:
                 "name": "grafana-data",
                 "persistentVolumeClaim": {"claimName": "grafana-data"},
             },
+            {"name": "tmp", "emptyDir": {}},
         ],
     }
     checksum = _checksum(
