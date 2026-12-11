@@ -26,6 +26,12 @@ from deploy_tools.promote_lib import reboot_window
 CONTEXT = "prek (lint + validate + tests + secrets)"
 # The wall-clock time `decide` runs at, so a gate status's age is fixed.
 NOW = datetime(2026, 10, 16, 12, 0, tzinfo=UTC)
+# The headers GHCR's 404 for an existing `prod` carried in promote run 48562817505.
+GHCR_404_TRACE = {
+    "x-github-request-id": "C0DE:1A2B:3C4D:5E6F:675870EB",
+    "date": "Thu, 10 Dec 2026 14:13:31 GMT",
+}
+GHCR_404_TRACE_TEXT = "x-github-request-id C0DE:1A2B:3C4D:5E6F:675870EB, date Thu, 10 Dec 2026 14:13:31 GMT"
 CONTEXTS_YAML = f"ci_required_contexts:\n  - {CONTEXT}\n"
 REBOOT_YAML = (
     "weekly_reboot_minute: 30\nweekly_reboot_hour: 7\nweekly_reboot_weekday: 0\n"
@@ -88,6 +94,7 @@ class FakeTransport:
         manifests: the manifest body a GET of each tag, or of each untagged digest, returns.
         check_runs: each commit's check-runs.
         forced: a status to answer for a manifest reference, overriding the tables.
+        forced_headers: the headers every `forced` answer carries.
         versions: the package versions the Packages API lists, newest first.
         api_forced: a status to answer for an api.github.com path, such as `.../versions`
             for the listing or `.../versions/<id>` for one delete.
@@ -108,6 +115,7 @@ class FakeTransport:
     manifests: dict[str, dict] = field(default_factory=dict)
     check_runs: dict[str, list[dict]] = field(default_factory=dict)
     forced: dict[str, int] = field(default_factory=dict)
+    forced_headers: dict[str, str] = field(default_factory=dict)
     versions: list[dict] = field(default_factory=list)
     api_forced: dict[str, int] = field(default_factory=dict)
     api_failures: dict[str, list[int]] = field(default_factory=dict)
@@ -200,7 +208,7 @@ class FakeTransport:
             )
         reference = path.rsplit("/manifests/", 1)[1]
         if reference in self.forced:
-            return forge.Response(self.forced[reference])
+            return forge.Response(self.forced[reference], self.forced_headers)
         if reference.startswith("sha256:") and reference in self.manifests:
             body = json.dumps(self.manifests[reference]).encode()
             return forge.Response(200, {"docker-content-digest": reference}, body)

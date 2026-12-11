@@ -5,6 +5,7 @@ The seed and the example count come from `tests/hypothesis_profiles.py`.
 Run: uv run pytest scripts/deploy_tools/tests/promote/test_wait_settled_properties.py
 """
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -26,14 +27,22 @@ def tags(draw):
 @given(tags())
 def test_an_absent_prod_settles_only_where_last_good_is_absent_too(read):
     absent_beside_last_good = read[PROD_TAG] is None and read[LAST_GOOD_TAG] is not None
-    try:
-        settled = vp.wait_settled(
-            lambda: "none", read.get, lambda _: None, lambda: 0.0, revert_rule=False
+
+    def settle():
+        return vp.wait_settled(
+            lambda: "none",
+            read.get,
+            lambda tag: f"the 404 trace of {tag}",
+            lambda _: None,
+            lambda: 0.0,
+            revert_rule=False,
         )
-    except forge.ForgeError:
-        assert absent_beside_last_good
+
+    if absent_beside_last_good:
+        with pytest.raises(forge.ForgeError, match=f"the 404 trace of {PROD_TAG}\\)"):
+            settle()
     else:
-        assert not absent_beside_last_good
+        settled = settle()
         assert (settled.prod, settled.last_good) == (
             read[PROD_TAG],
             read[LAST_GOOD_TAG],
