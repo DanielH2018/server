@@ -51,8 +51,30 @@ def text_kind(kinds: Iterable[Kind | None], least: Kind) -> Kind | None:
     return Kind.WRITTEN if built else None
 
 
+def unreachable_store(target: ast.expr) -> bool:
+    """Whether a store into `target` lands where the check cannot follow it to a reader.
+
+    That is an attribute, and an item under a chain that no name roots, as `f()["k"]` is.
+    The names a tuple, a list or a star unpacks into are each judged alone.
+    """
+    if isinstance(target, ast.Tuple | ast.List):
+        return any(map(unreachable_store, target.elts))
+    if isinstance(target, ast.Starred):
+        return unreachable_store(target.value)
+    while isinstance(target, ast.Subscript):
+        target = target.value
+    return not isinstance(target, ast.Name)
+
+
+_STORED = "a secret is stored on an attribute or in a class body, or under a target no name roots"
+
+
 def position(parent: ast.AST) -> str:
     """Where a refused secret sits, from the node that holds it, for the message."""
+    if isinstance(
+        parent, ast.AugAssign | ast.For | ast.AsyncFor | ast.comprehension
+    ) and unreachable_store(parent.target):
+        return _STORED
     if isinstance(parent, ast.keyword | ast.Call):
         return "a secret is passed to a call that is no library shape"
     if isinstance(parent, ast.Attribute):
@@ -72,5 +94,5 @@ def position(parent: ast.AST) -> str:
             "a secret leaves a method or a generator, where the check cannot follow it"
         )
     if isinstance(parent, ast.Assign | ast.AnnAssign):
-        return "a secret is stored on an attribute or in a class body"
+        return _STORED
     return f"a secret sits in a {type(parent).__name__}"

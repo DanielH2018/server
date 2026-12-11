@@ -200,69 +200,100 @@ unpack_shapes = st.recursive(
     max_leaves=8,
 )
 
+# Each store target a leaf may be, and whether the check cannot follow a store into it.
+STORES = [
+    ("name{i}", False),
+    ('held["k"]', False),
+    ("box.text", True),
+    ('store()["k"]', True),
+    ('held["k"].text', True),
+    ("store().text", True),
+    ('box.text["k"]', True),
+    ('[held]["k"]', True),
+]
 
-def _unpack(shape, leaf) -> str:
-    """The text of `shape` with `leaf(i)` standing at its i-th leaf, in order."""
-    counter = iter(range(100))
+# Each stores the unpacked `{values}` into `{target}`, after the `{setup}` it names.
+STATEMENTS = [
+    ("", "{target} = {values}"),
+    ("pair = {values}", "{target} = pair"),
+    ("", "for {target} in [{values}]:\n        pass"),
+    ("pair = [{values}]", "for {target} in pair:\n        pass"),
+    ("", "spare = [1 for {target} in [{values}]]"),
+]
 
-    def render(part) -> str:
-        if part == "leaf":
-            return leaf(next(counter))
-        opener, parts = part
-        closer = ")" if opener == "(" else "]"
-        return f"{opener}{', '.join(map(render, parts))},{closer}"
-
-    return render(shape)
+PRELUDE = [
+    "from renderer.builders import shapes",
+    "CACHE = {}",
+    "def store():",
+    "    return CACHE",
+    "def manifests(ctx):",
+    '    secret = ctx["redis_password"]',
+    "    box = shapes",
+    "    held = {}",
+]
 
 
 def _leaves(shape) -> int:
     return 1 if shape == "leaf" else sum(_leaves(part) for part in shape[1])
 
 
+def _unpack(shape, leaf) -> str:
+    """The text of `shape` with `leaf(i, nested)` standing at its i-th leaf, in order."""
+    counter = iter(range(100))
+
+    def render(part, nested: bool) -> str:
+        if part == "leaf":
+            return leaf(next(counter), nested)
+        opener, parts = part
+        closer = ")" if opener == "(" else "]"
+        return f"{opener}{', '.join(render(p, True) for p in parts)},{closer}"
+
+    return render(shape, False)
+
+
 @st.composite
 def unpacks(draw):
-    """A nested shape, and the leaf that holds the secret and the leaf that is an attribute."""
+    """A nested shape, the leaf that holds the secret, and each leaf's store and star."""
     shape = draw(unpack_shapes)
     count = _leaves(shape)
-    return shape, draw(st.integers(0, count - 1)), draw(st.integers(0, count - 1))
+    stores = draw(st.lists(st.sampled_from(STORES), min_size=count, max_size=count))
+    stars = draw(st.lists(st.booleans(), min_size=count, max_size=count))
+    return shape, draw(st.integers(0, count - 1)), stores, stars
 
 
-def _unpacking(shape, secret_at, attribute_at, statement) -> ast.Module:
-    """A builder that unpacks a secret into `shape`, where `attribute_at` is an attribute.
-
-    `attribute_at` None leaves every leaf a name.
-    """
-    target = _unpack(shape, lambda i: "box.text" if i == attribute_at else f"name{i}")
-    values = _unpack(shape, lambda i: "secret" if i == secret_at else "1")
-    source = (
-        "from renderer.builders import shapes\n"
-        "def manifests(ctx):\n"
-        '    secret = ctx["redis_password"]\n'
-        "    box = shapes\n"
-        f"    {statement.format(target=target, values=values)}\n"
-        '    return {"secret.yaml": [1]}\n'
+def _module(setup: str, statement: str) -> tuple[ast.Module, int]:
+    """A builder that runs `statement` after `setup`, and the statement's line."""
+    lines = [*PRELUDE, *(f"    {line}" for line in setup.splitlines())]
+    first = len(lines) + 1
+    lines += (
+        f"    {line}" if i == 0 else line
+        for i, line in enumerate(statement.splitlines())
     )
-    return ast.parse(source)
+    lines.append('    return {"secret.yaml": [1]}')
+    return ast.parse("\n".join(lines) + "\n"), first
 
 
-# Each stores the unpacked `{values}` into `{target}` on line 5.
-UNPACKING_STATEMENTS = [
-    "{target} = {values}",
-    "for {target} in [{values}]:\n        pass",
-    "held = [1 for {target} in [{values}]]",
-]
+@given(unpacks(), st.sampled_from(STATEMENTS))
+def test_a_secret_stored_where_the_check_cannot_follow_it_is_flagged_at_any_depth(
+    unpack, statement
+):
+    shape, secret_at, stores, stars = unpack
+    target = _unpack(
+        shape, lambda i, nested: "*" * (nested and stars[i]) + stores[i][0].format(i=i)
+    )
+    values = _unpack(shape, lambda i, _nested: "secret" if i == secret_at else "1")
+    setup, text = statement
+    tree, line = _module(
+        setup.format(values=values), text.format(target=target, values=values)
+    )
+    found = {f.partition(":")[0] for f in refused_uses(tree, KEYS, ENTRY)}
+    unreachable = any(bad for _store, bad in stores)
+    assert found == ({f"line {line}"} if unreachable else set())
 
 
-@given(unpacks(), st.sampled_from(UNPACKING_STATEMENTS))
-def test_a_secret_unpacked_onto_an_attribute_at_any_depth_is_flagged(unpack, statement):
-    shape, secret_at, attribute_at = unpack
-    tree = _unpacking(shape, secret_at, attribute_at, statement)
-    found = refused_uses(tree, KEYS, ENTRY)
-    assert [f.partition(":")[0] for f in found] == ["line 5"]
-
-
-@given(unpacks(), st.sampled_from(UNPACKING_STATEMENTS))
-def test_a_secret_unpacked_into_names_at_any_depth_is_clean(unpack, statement):
-    shape, secret_at, _attribute_at = unpack
-    tree = _unpacking(shape, secret_at, None, statement)
-    assert refused_uses(tree, KEYS, ENTRY) == []
+@given(st.sampled_from(STORES))
+def test_a_holder_added_to_a_store_is_flagged_where_the_check_cannot_follow_it(store):
+    target, unreachable = store
+    tree, line = _module("", f"{target.format(i=0)} += [secret]")
+    found = {f.partition(":")[0] for f in refused_uses(tree, KEYS, ENTRY)}
+    assert found == ({f"line {line}"} if unreachable else set())

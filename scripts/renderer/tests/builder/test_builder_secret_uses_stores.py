@@ -1,0 +1,143 @@
+"""`refused_uses` refuses a secret stored where the check cannot follow it to a reader.
+
+That is an attribute, and an item under a chain that no name roots, as `store()["k"]` is. Each
+form of a store is covered: a plain assignment, an unpacking, a `for` or comprehension target
+and an augmented assignment. An item under a name is followed, and a later read of it is judged.
+
+Run: uv run pytest scripts/renderer/tests/builder/test_builder_secret_uses_stores.py
+"""
+
+import ast
+
+import pytest
+
+from renderer.builders.role import ENTRY
+from renderer.builders.secret_uses import refused_uses
+
+KEYS = {"redis_password"}
+STORED = "stored on an attribute or in a class body"
+UNROOTED = f"{STORED}, or under a target no name roots"
+# A function that hands back a dict the module holds, so a store under its call has no name.
+STORE = "value = shapes\n    CACHE = {}\n    def store():\n        return CACHE\n    "
+
+# Each is the body of `manifests(ctx)`, and `password` is the secret.
+REFUSED = {
+    "a tuple unpacked onto an attribute": (
+        "value = shapes\n    value.text, spare = password, 1",
+        STORED,
+    ),
+    "a list unpacked onto an attribute": (
+        "value = shapes\n    [spare, value.text] = [1, password]",
+        STORED,
+    ),
+    "a starred attribute": (
+        "value = shapes\n    spare, *value.text = 1, password",
+        STORED,
+    ),
+    "a holder unpacked onto an attribute": (
+        "value = shapes\n    pair = [password, 1]\n    value.text, spare = pair",
+        STORED,
+    ),
+    "a for target that is an attribute": (
+        "value = shapes\n    for value.text in [password]:\n        pass",
+        STORED,
+    ),
+    "a comprehension target that is an attribute": (
+        "value = shapes\n    held = [1 for value.text in [password]]",
+        STORED,
+    ),
+    "an augmented assignment onto an attribute": (
+        "value = shapes\n    value.text += [password]",
+        STORED,
+    ),
+    "a call-rooted item in a tuple unpack": (
+        STORE + 'pair = [password, 1]\n    store()["k"], spare = pair',
+        UNROOTED,
+    ),
+    "a call-rooted item unpacked from a star": (
+        STORE + 'pair = [password, 1]\n    store()["k"], spare = *pair,',
+        UNROOTED,
+    ),
+    "a call-rooted for target": (
+        STORE + 'for store()["k"] in [password]:\n        pass',
+        UNROOTED,
+    ),
+    "a call-rooted comprehension target": (
+        STORE + 'held = [1 for store()["k"] in [password]]',
+        UNROOTED,
+    ),
+    "a call-rooted for target that unpacks": (
+        STORE
+        + 'pair = [password, 1]\n    for store()["k"], spare in [pair]:\n        pass',
+        UNROOTED,
+    ),
+    "an item of a list display in an unpack": (
+        STORE + 'pair = [password, 1]\n    [CACHE][0]["k"], spare = pair',
+        UNROOTED,
+    ),
+    "an attribute's item of a call in an unpack": (
+        STORE + "pair = [password, 1]\n    shapes.get().text[0], spare = pair",
+        UNROOTED,
+    ),
+    "a call-rooted item": (STORE + 'store()["k"] = password', UNROOTED),
+    "a call-rooted item in a tuple store": (
+        STORE + 'store()["k"], spare = password, 1',
+        UNROOTED,
+    ),
+    "an item of a list display": (STORE + '[CACHE][0]["k"] = password', UNROOTED),
+    "a call-rooted item augmented": (
+        STORE + 'store()["k"] += [password]',
+        UNROOTED,
+    ),
+    "an attribute's item of a call augmented": (
+        STORE + "shapes.get().text[0] += [password]",
+        UNROOTED,
+    ),
+    "an attribute's item of a call": (
+        STORE + "shapes.get().text[0] = password",
+        UNROOTED,
+    ),
+    "an item of a name read back after an unpack": (
+        'd = {}\n    pair = [password, 1]\n    d["k"], spare = pair\n'
+        '    value = d["k"].upper()',
+        "a secret's .upper is read",
+    ),
+}
+
+ACCEPTED = {
+    "a tuple unpacked into names": "value, spare = password, 1",
+    "a tuple unpacked onto an attribute that holds no secret": (
+        'value = shapes\n    value.text, spare = "a", 1'
+    ),
+    "a for target that is a name": "for value in [password]:\n        pass",
+    "a for target that is an attribute over no secret": (
+        "value = shapes\n    for value.text in [1, 2]:\n        pass"
+    ),
+    "an item of a name, unpacked": (
+        'd = {}\n    pair = [password, 1]\n    d["k"], spare = pair\n    value = d'
+    ),
+    "an item of a name, stored": (
+        'd = {}\n    d["k"], spare = password, 1\n    value = d'
+    ),
+}
+
+
+def _builder(body: str) -> ast.Module:
+    return ast.parse(
+        "from renderer.builders import shapes\n"
+        "def manifests(ctx):\n"
+        '    password = ctx["redis_password"]\n'
+        f"    {body}\n"
+        '    return {"secret.yaml": [value]}\n'
+    )
+
+
+@pytest.mark.parametrize("body, problem", REFUSED.values(), ids=REFUSED.keys())
+def test_a_secret_stored_out_of_reach_is_flagged(body, problem):
+    found = refused_uses(_builder(body), KEYS, ENTRY)
+    assert [problem in each for each in found] == [True]
+
+
+@pytest.mark.parametrize("body", ACCEPTED.values(), ids=ACCEPTED.keys())
+def test_a_secret_stored_where_the_check_follows_it_is_clean(body):
+    assert not refused_uses(_builder(body), KEYS, ENTRY)

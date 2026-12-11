@@ -133,34 +133,6 @@ REFUSED = {
         'value = shapes\n    value.text = f"{password}"',
         "stored on an attribute or in a class body",
     ),
-    "a tuple unpacked onto an attribute": (
-        "value = shapes\n    value.text, spare = password, 1",
-        "stored on an attribute or in a class body",
-    ),
-    "a list unpacked onto an attribute": (
-        "value = shapes\n    [spare, value.text] = [1, password]",
-        "stored on an attribute or in a class body",
-    ),
-    "a starred attribute": (
-        "value = shapes\n    spare, *value.text = 1, password",
-        "stored on an attribute or in a class body",
-    ),
-    "a holder unpacked onto an attribute": (
-        "value = shapes\n    pair = [password, 1]\n    value.text, spare = pair",
-        "stored on an attribute or in a class body",
-    ),
-    "a for target that is an attribute": (
-        "value = shapes\n    for value.text in [password]:\n        pass",
-        "a secret is iterated",
-    ),
-    "a comprehension target that is an attribute": (
-        "value = shapes\n    held = [1 for value.text in [password]]",
-        "a secret is iterated",
-    ),
-    "an augmented assignment onto an attribute": (
-        "value = shapes\n    value.text += [password]",
-        "an operand of Add",
-    ),
     "a function bound as a value": (
         'def text():\n        return f"{password}"\n'
         "    alias = text\n    value = alias().upper()",
@@ -287,14 +259,6 @@ ACCEPTED = {
     "a key built from a parameter": (
         'def limit(component):\n        return ctx[f"app_{component}_limit"]\n'
         '    value = limit("web")'
-    ),
-    "a tuple unpacked into names": "value, spare = password, 1",
-    "a tuple unpacked onto an attribute that holds no secret": (
-        'value = shapes\n    value.text, spare = "a", 1'
-    ),
-    "a for target that is a name": "for value in [password]:\n        pass",
-    "a for target that is an attribute over no secret": (
-        "value = shapes\n    for value.text in [1, 2]:\n        pass"
     ),
     "a holder a match takes apart": (
         "match [password]:\n        case [captured]:\n            value = captured"

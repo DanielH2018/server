@@ -83,6 +83,7 @@ from renderer.builders.secret_kinds import (
     raise_kind,
     text_kind,
     tracked,
+    unreachable_store,
 )
 from renderer.builders.secret_patterns import captures, tests
 from renderer.builders.secret_unreadable import FORMATTERS, callee, unreadable
@@ -273,9 +274,10 @@ class _Module:
         return self._bind_items(target, self.kind(value))
 
     def _bind_items(self, target: ast.expr, kind: Kind | None) -> bool:
-        """Bind each name in `target` to what an item of a value of `kind` carries.
+        """Bind each name `target` stores into, and each name that roots an item it stores.
 
-        A starred name holds a list of the items.
+        A name takes what an item of a value of `kind` carries, and the root of a stored
+        attribute or item takes it as a holder. A starred name holds a list of the items.
         """
         held = self._holder([kind])
         if held is None:
@@ -549,11 +551,15 @@ class _Module:
             # A key picks a value and ships nowhere, and a miss names it in a KeyError.
             return kind is Kind.WRITTEN
         if isinstance(parent, ast.AugAssign):
-            return holder and node is parent.value and not _on_an_object(parent.target)
+            return (
+                holder and node is parent.value and not unreachable_store(parent.target)
+            )
         if isinstance(parent, ast.Subscript):
             return holder and node is parent.value
         if isinstance(parent, ast.For | ast.AsyncFor | ast.comprehension):
-            return holder and node is parent.iter and not _on_an_object(parent.target)
+            return (
+                holder and node is parent.iter and not unreachable_store(parent.target)
+            )
         if isinstance(parent, ast.Match):
             # Its patterns take the holder apart, and `tests` refuses each that compares.
             return holder
@@ -583,7 +589,7 @@ class _Module:
             if isinstance(statement, ast.Assign)
             else [statement.target]
         )
-        return not any(map(_on_an_object, targets)) and not isinstance(
+        return not any(map(unreachable_store, targets)) and not isinstance(
             self.parent[statement], ast.ClassDef
         )
 
@@ -619,15 +625,6 @@ class _Module:
         raised = self.parent[call]
         in_an_error = isinstance(raised, ast.Raise) and raised.exc is call
         return kind is Kind.WRITTEN and in_an_error
-
-
-def _on_an_object(target: ast.expr) -> bool:
-    """Whether `target` stores onto an attribute, alone or among the names it unpacks into."""
-    if isinstance(target, ast.Tuple | ast.List):
-        return any(map(_on_an_object, target.elts))
-    if isinstance(target, ast.Starred):
-        return _on_an_object(target.value)
-    return isinstance(target, ast.Attribute)
 
 
 def _defaults(arguments: ast.arguments) -> list[ast.expr]:
