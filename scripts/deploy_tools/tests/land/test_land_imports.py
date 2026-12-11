@@ -79,6 +79,7 @@ MODULES = frozenset(
         "host_tests",
         "transitions",
         "land_status",
+        "record_endings",
         "verdict_map",
         "sim/records",
         "sim/jobs",
@@ -193,6 +194,7 @@ ALLOWED = {
         "line",
         "next_grant",
         "outcome",
+        "record_endings",
         "serial_lock",
         "slots",
         "transitions",
@@ -201,6 +203,8 @@ ALLOWED = {
         "core/queue_machine",
         "core/queue_state",
     },
+    # The live records a host's verdict log shows ended, for `--status`.
+    "record_endings": {"outcome", "core/landing_state"},
     # The verdicts each state may end with; the pipeline checks a landing's end against it.
     "verdict_map": {"outcome", "core/landing_state"},
     # The drafts in the line, tested with the turn holder's own in one run, then merged.
