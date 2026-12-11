@@ -65,7 +65,8 @@ class Reads:
         statuses: the newest status per context on a commit, as `{context: state}`, for the
             record of `prod`'s `flux/<name>` statuses that `verify` excuses from (H1.1i).
         other_runs: the in-progress runs of `promote.yml`, other than the one
-            `GITHUB_RUN_ID` names, whose `promote` job has completed (`runs_past_decide`).
+            `GITHUB_RUN_ID` names, whose `promote` job has completed and some other job has
+            not (`runs_past_decide`).
         reboot: the weekly reboot's schedule, from which T's no-promotion window derives.
         now: the wall-clock time, for the gate status's age bound and the reboot window.
         sleep: waits the given seconds, before a retried read and between polls of a
@@ -114,21 +115,25 @@ def prod_commit(manifest: dict | None) -> str | None:
 
 
 def runs_past_decide(f: forge.Forge) -> list[WorkflowRun]:
-    """The other in-progress promote runs whose `promote` job has completed.
+    """The other in-progress promote runs whose `promote` job has completed and some job has not.
 
     A later run whose `promote` job is queued behind this `decide`, on the job's concurrency
-    group, is in progress too but has moved nothing, so it is left out.
+    group, is in progress too but has moved nothing, so it is left out. So is a run GitHub
+    still lists as in progress after every one of its jobs completed: it can settle nothing.
     """
     own = os.environ.get("GITHUB_RUN_ID", "")
-    return [
-        run
-        for run in f.github.runs(WORKFLOW, "in_progress")
-        if str(run.id) != own
-        and any(
-            job.get("name") == "promote" and job.get("status") == "completed"
-            for job in f.github.run_jobs(run.id)
-        )
-    ]
+    past = []
+    for run in f.github.runs(WORKFLOW, "in_progress"):
+        if str(run.id) == own:
+            continue
+        jobs = [
+            (job.get("name"), job.get("status")) for job in f.github.run_jobs(run.id)
+        ]
+        if ("promote", "completed") in jobs and any(
+            status != "completed" for _, status in jobs
+        ):
+            past.append(run)
+    return past
 
 
 def git_read(repo: Path, *args: str) -> str:
