@@ -18,6 +18,7 @@ import pytest
 
 from dev.fanout_lib import abandon
 from dev.fanout_lib.abandon import remote_abandon_command
+from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.clean import live_process_scan
 from dev.fanout_lib.manifest import (
     Batch,
@@ -314,14 +315,19 @@ LOCK_RECORD = json.dumps(
             "`fanout.py place launch --batch 7`, which finishes the open PR",
         ),
         (
-            {"merged_prs": {RESUMED.branch: PR}},
+            {"branch_prs": {RESUMED.branch: BranchPrs(merged=(PR,))}},
             f"{PR} merged",
             f"fanout.py place clean {RUN_ID}",
         ),
         (
-            {"open_prs": ()},
+            {"branch_prs": {RESUMED.branch: []}},
             "worktree-fanout-7 has no open PR",
             f"fanout.py place abandon {RUN_ID} 7",
+        ),
+        (
+            {"branch_prs": {RESUMED.branch: None}},
+            "the PRs of worktree-fanout-7 could not be read",
+            "run the same command again",
         ),
         (
             {"reads": [_host_read(), ok(f"held\n{LOCK_RECORD}\n")]},
@@ -351,6 +357,7 @@ LOCK_RECORD = json.dumps(
         "no-worktree",
         "merged",
         "closed",
+        "unreadable",
         "landing-live",
         "red",
         "no-log-no-conflict",
@@ -363,6 +370,20 @@ def test_resume_refuses_with_its_reason_and_the_command_that_fits(
     assert code == 1 and not _started(run)
     err = capsys.readouterr().err
     assert reason in err and instead in err
+
+
+def test_resume_lands_on_the_open_pr_of_a_branch_whose_earlier_pr_merged(tmp_path):
+    # A relaunch on the same branch opens a second PR after the first one merged.
+    earlier = "https://github.com/DanielH2018/server/pull/3900"
+    code, run = _resume(
+        tmp_path,
+        branch_prs={RESUMED.branch: BranchPrs(open=(PR,), merged=(earlier,))},
+        merged_prs={RESUMED.branch: earlier},
+    )
+    assert code == 0
+    ((_, _, request),) = _started(run)
+    assert request is not None
+    assert json.loads(request)["pr"] == PR
 
 
 def test_resume_takes_a_pr_that_conflicts_with_master_before_any_landing(tmp_path):
