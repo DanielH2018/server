@@ -1028,6 +1028,16 @@ largest memory spike, and CI already runs the whole suite on every PR, so the ba
 paths it changed instead. The docstring of `.claude/hooks/block-batch-full-suite.py` has the
 measurement and the rule.
 
+### `block-batch-push` (a `bash-pretool` arm)
+
+Inside a fan-out batch's worktree, it denies a `git push` or a `gh pr create` whose destination
+is not the batch's own branch, `worktree-fanout-<batch>`. The destination is the branch the
+command names, through a push's `<src>:<dst>` or `--head`. With none named, it is the
+checked-out branch or the branch's configured upstream. A PR on
+another branch skips the batch's review and landing. The docstring of
+`.claude/hooks/block-batch-push.py` has the rule and why it is a PreToolUse arm rather than a
+git pre-push hook.
+
 ### `log-instructions` (InstructionsLoaded)
 
 It appends one row to `.claude/logs/instructions.log` for each `CLAUDE.md` or

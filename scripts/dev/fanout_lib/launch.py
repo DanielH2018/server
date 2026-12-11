@@ -219,12 +219,12 @@ def worktree_add_command(
 ) -> str:
     """The `worktree add` step: a new branch from `target.base`, or the batch's open PR's head.
 
-    An adopted branch tracks `origin/<branch>`, so a plain `git push` updates the open PR.
+    An adopted branch tracks `origin/<branch>`; a new one tracks nothing, not `target.base`.
     """
     branch, wt = branch_name(batch), worktree_path(batch, target)
-    base = f"--track {wt} origin/{branch}" if adopt else f"{wt} {target.base}"
+    at = f"--track {wt} origin/{branch}" if adopt else f"--no-track {wt} {target.base}"
     return _step(
-        f"git -C {target.checkout} worktree add -b {branch} {base}", "worktree add"
+        f"git -C {target.checkout} worktree add -b {branch} {at}", "worktree add"
     )
 
 

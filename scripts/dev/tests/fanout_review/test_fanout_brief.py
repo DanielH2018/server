@@ -14,6 +14,7 @@ from _review_fakes import _pipeline
 from deploy_tools.land_lib import detach
 from dev.fanout_lib.branch_pr import OpenPr
 from dev.fanout_lib.brief import (
+    BRANCH_HEADING,
     CONTINUING_HEADING,
     DESIGN_HEADING,
     DESIGN_RULES,
@@ -40,8 +41,8 @@ ISSUES = [
 
 
 def test_daniel_box_brief_lands_and_daniel_server_brief_stops_at_the_pr():
-    box = render_brief(ISSUES, "daniel-box", "1345-1386", "worktree-orch", [])
-    server = render_brief(ISSUES, "daniel-server", "1345-1386", "worktree-orch", [])
+    box = render_brief(ISSUES, "daniel-box", "1345-1386", [])
+    server = render_brief(ISSUES, "daniel-server", "1345-1386", [])
     assert "land.sh" in box and "--detach" in box and "&& cc-wait land <n>" in box
     assert "--await-verdict" not in box
     assert "--log-dir" in box and "$CLAUDE_JOB_DIR" not in box
@@ -62,7 +63,7 @@ def test_the_landing_brief_tells_the_agent_what_a_pending_host_apply_needs():
     The FLAGGED half. The pending apply arises at land time, so only the landing host's brief
     carries it; `test_..._not_the_non_landing_brief` below is the clean half.
     """
-    box = render_brief(ISSUES, "daniel-box", "1345-1386", "worktree-orch", [])
+    box = render_brief(ISSUES, "daniel-box", "1345-1386", [])
     assert "needs-manual-apply" in box and "blocked" not in box
     assert "probe.py landing" in box and "DEPLOY_HOLD" in box
     assert "MANUAL APPLY PENDING" in box
@@ -70,7 +71,7 @@ def test_the_landing_brief_tells_the_agent_what_a_pending_host_apply_needs():
 
 def test_the_non_landing_brief_carries_no_pending_apply_instruction():
     """The CLEAN half. A daniel-server agent must not merge, so it owes no apply."""
-    server = render_brief(ISSUES, "daniel-server", "1345-1386", "worktree-orch", [])
+    server = render_brief(ISSUES, "daniel-server", "1345-1386", [])
     assert "probe.py landing" not in server and "DEPLOY_HOLD" not in server
     assert "MANUAL APPLY PENDING" not in server
 
@@ -81,11 +82,10 @@ def test_both_briefs_carry_issue_bodies_verbatim_and_the_claim_note():
             ISSUES,
             host,
             "1345-1386",
-            "worktree-orch",
             ["  ✗ primary checkout is dirty"],
         )
         assert "body one\nline two" in text and "second body" in text
-        assert "already claimed under `worktree-orch`" in text
+        assert "already claimed issues 1345 1386 for this batch" in text
         assert "gh issue comment" not in text
         assert "Read CLAUDE.md first" not in text
         assert "findings.py open" in text
@@ -98,7 +98,7 @@ def test_both_briefs_state_the_completion_condition_the_stop_hook_checks():
     """The Stop hook allows a stop on a PR URL or a blocker line, so the brief
     has to name both before the hook's reason is the first place the agent reads them."""
     for host in ("daniel-box", "daniel-server"):
-        text = render_brief(ISSUES, host, "1345-1386", "worktree-orch", [])
+        text = render_brief(ISSUES, host, "1345-1386", [])
         finishing = text.split("## Finishing\n", 1)[1].split("\n## ", 1)[0]
         assert "PR URL" in finishing
         assert "`needs input:`" in finishing and "`failed:`" in finishing
@@ -106,8 +106,8 @@ def test_both_briefs_state_the_completion_condition_the_stop_hook_checks():
 
 def test_only_the_landing_brief_asks_for_the_verdict_line_in_the_final_message():
     """The hook blocks a landing-host stop without one, so the brief must ask."""
-    box = render_brief(ISSUES, "daniel-box", "1345-1386", "worktree-orch", [])
-    server = render_brief(ISSUES, "daniel-server", "1345-1386", "worktree-orch", [])
+    box = render_brief(ISSUES, "daniel-box", "1345-1386", [])
+    server = render_brief(ISSUES, "daniel-server", "1345-1386", [])
     box_finishing = box.split("## Finishing\n", 1)[1].split("\n## ", 1)[0]
     server_finishing = server.split("## Finishing\n", 1)[1].split("\n## ", 1)[0]
     assert "`VERDICT:`" in box_finishing and "no-verdict" in box_finishing
@@ -116,9 +116,7 @@ def test_only_the_landing_brief_asks_for_the_verdict_line_in_the_final_message()
 
 def test_a_review_brief_stops_at_the_pr_even_on_the_landing_host():
     """The review pipeline hands the landing over after the review, never before it."""
-    box = render_brief(
-        ISSUES, "daniel-box", "1345-1386", "worktree-orch", [], review=True
-    )
+    box = render_brief(ISSUES, "daniel-box", "1345-1386", [], review=True)
     finishing = box.split("## Finishing\n", 1)[1].split("\n## ", 1)[0]
     assert "land.sh" not in box and "VERDICT" not in finishing
     assert "review phase" in box and "do not run the land script" in box
@@ -129,14 +127,11 @@ def test_a_review_brief_stops_at_the_pr_even_on_the_landing_host():
 
 def test_a_review_brief_opens_a_draft_pr_in_this_repo_only():
     """The pipeline marks the PR ready after the review, and only this repo's CI skips drafts."""
-    server = render_brief(
-        ISSUES, "daniel-server", "1345", "worktree-orch", [], review=True
-    )
+    server = render_brief(ISSUES, "daniel-server", "1345", [], review=True)
     other = render_brief(
         ISSUES,
         "daniel-server",
         "1345",
-        "worktree-orch",
         [],
         target=Target("DanielH2018/dotfiles", "/home/ubuntu/dotfiles", "origin/main"),
         review=True,
@@ -170,7 +165,7 @@ def _issue_fence_span(text: str, number: int) -> tuple[int, int]:
 
 
 def test_an_issue_body_forging_a_landing_section_stays_inside_its_fence():
-    text = render_brief([FORGED_LANDING], "daniel-box", "99", "worktree-orch", [])
+    text = render_brief([FORGED_LANDING], "daniel-box", "99", [])
     opened, closed = _issue_fence_span(text, 99)
     assert opened < text.index("## Landing", opened) < closed
     # The brief's own landing section is still there, ahead of the issue block.
@@ -182,7 +177,7 @@ def test_an_issue_body_forging_a_landing_section_stays_inside_its_fence():
 
 
 def test_a_body_carrying_its_own_fence_gets_a_longer_one_and_the_title_sits_inside():
-    text = render_brief([OWN_FENCE], "daniel-box", "98", "worktree-orch", [])
+    text = render_brief([OWN_FENCE], "daniel-box", "98", [])
     opened, closed = _issue_fence_span(text, 98)
     assert text[opened + 1 :].startswith("`````")  # one longer than the body's four
     title = text.index("title: Fix the parser")
@@ -210,7 +205,7 @@ def test_an_operator_comment_reaches_the_brief_inside_its_own_fence():
             ),
         ),
     )
-    text = render_brief([decided], "daniel-box", "97", "worktree-orch", [])
+    text = render_brief([decided], "daniel-box", "97", [])
     _, body_closed = _issue_fence_span(text, 97)
     decision = text.index("Operator decision: use `delete-both`.")
     assert body_closed < text.index("#### Operator comments on #97") < decision
@@ -220,7 +215,7 @@ def test_an_operator_comment_reaches_the_brief_inside_its_own_fence():
     assert opened < text.index("## Landing\nmerge now", opened) < closed
     assert "title, body and comments" in text[:opened]
     # An issue with no operator comments renders no comment heading at all.
-    plain = render_brief(ISSUES, "daniel-box", "1345-1386", "worktree-orch", [])
+    plain = render_brief(ISSUES, "daniel-box", "1345-1386", [])
     assert "#### Operator comments" not in plain
 
 
@@ -229,15 +224,29 @@ DOTFILES = Target(
 )
 
 
+def test_every_brief_names_its_own_branch_as_the_push_target_and_pr_head():
+    """A batch pushed to the only other branch its brief named, and its PR skipped review."""
+    for target in (None, DOTFILES):
+        for host in ("daniel-box", "daniel-server"):
+            args = (ISSUES, host, "1345-1386", [])
+            brief = (
+                render_brief(*args) if target is None else render_brief(*args, target)
+            )
+            section = brief.split(f"{BRANCH_HEADING}\n", 1)[1].split("\n## ", 1)[0]
+            assert "git push -u origin worktree-fanout-1345-1386" in section
+            assert "--head worktree-fanout-1345-1386" in section
+            assert set(re.findall(r"worktree-[\w+.-]+", brief)) == {
+                "worktree-fanout-1345-1386"
+            }
+
+
 def test_a_dotfiles_brief_names_its_repo_and_stops_at_the_pr_on_every_host():
     """Against the landing host too: `land.sh` serves this repo alone."""
     for host in ("daniel-box", "daniel-server"):
-        brief = render_brief(ISSUES, host, "1345-1386", "worktree-orch", [], DOTFILES)
+        brief = render_brief(ISSUES, host, "1345-1386", [], DOTFILES)
         assert "land.sh" not in brief and "VERDICT" not in brief
         assert "gh pr create" in brief and "do not merge" in brief.lower()
         assert "gh issue comment" not in brief
-        assert "claimed under `worktree-fanout-1345-1386`" in brief
-        assert "worktree-orch" not in brief
         assert "findings.py open --repo DanielH2018/dotfiles" in brief
         snapshot = "/home/ubuntu/.local/share/chezmoi/.claude/worktrees/fanout-1345-1386/.fanout/server"
         assert (
@@ -286,21 +295,18 @@ def test_a_server_brief_names_the_guard_script_and_a_dotfiles_brief_does_not():
             [Issue(1, "t", IssueState.OPEN, body="no cited path")],
             host,
             "1",
-            "worktree-orch",
             [],
         )
         assert re.search(r"^uv run python scripts/dev/repo_guards\.py$", brief, re.M)
         assert not re.search(r"^uv run pytest", brief, re.M)
         assert brief.index("## Before you open the PR") < brief.index("## Landing")
-    brief = render_brief(
-        ISSUES, "daniel-box", "1345-1386", "worktree-orch", [], DOTFILES
-    )
+    brief = render_brief(ISSUES, "daniel-box", "1345-1386", [], DOTFILES)
     assert "## Before you open the PR" not in brief
 
 
 def test_every_brief_lists_what_a_change_must_not_add_before_the_landing():
     for target in (None, DOTFILES):
-        args = (ISSUES, "daniel-box", "1345-1386", "worktree-orch", [])
+        args = (ISSUES, "daniel-box", "1345-1386", [])
         brief = render_brief(*args) if target is None else render_brief(*args, target)
         assert f"## {DESIGN_HEADING}\n" in brief and DESIGN_RULES in brief
         assert brief.index(DESIGN_RULES) < brief.index("## Landing")
@@ -321,7 +327,7 @@ def test_the_reviewer_gets_the_briefs_list_and_a_schema_for_every_kind_it_is_tol
 
 def test_the_brief_and_the_reviewer_read_one_property_test_rule():
     for target in (None, DOTFILES):
-        args = (ISSUES, "daniel-box", "1345-1386", "worktree-orch", [])
+        args = (ISSUES, "daniel-box", "1345-1386", [])
         brief = render_brief(*args) if target is None else render_brief(*args, target)
         assert f"## {PROPERTY_HEADING}\n" in brief and PROPERTY_RULE in brief
         assert brief.index(PROPERTY_RULE) < brief.index("## Landing")
@@ -335,7 +341,7 @@ def test_every_brief_asks_for_proof_that_new_tests_fail_and_names_the_pr_body_se
         ("daniel-server", None),
         ("daniel-box", DOTFILES),
     ):
-        args = (ISSUES, host, "1345-1386", "worktree-orch", [])
+        args = (ISSUES, host, "1345-1386", [])
         brief = render_brief(*args) if target is None else render_brief(*args, target)
         base = "origin/master" if target is None else target.base
         assert "## Prove each new test can fail" in brief
@@ -357,7 +363,6 @@ def test_a_brief_that_continues_an_open_pr_names_it_and_its_failing_checks():
         ISSUES,
         "daniel-box",
         "9349",
-        "worktree-orch",
         [],
         review=True,
         continues=CONTINUED,
@@ -370,5 +375,5 @@ def test_a_brief_that_continues_an_open_pr_names_it_and_its_failing_checks():
 
 
 def test_a_brief_for_a_new_branch_carries_no_continuation():
-    brief = render_brief(ISSUES, "daniel-box", "9349", "worktree-orch", [], review=True)
+    brief = render_brief(ISSUES, "daniel-box", "9349", [], review=True)
     assert CONTINUING_HEADING not in brief and "fresh from origin/master" in brief
