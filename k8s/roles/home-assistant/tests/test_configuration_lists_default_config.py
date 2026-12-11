@@ -12,7 +12,7 @@ import yaml
 
 ROLE = Path(__file__).resolve().parent.parent
 
-MANIFEST_VERSION = "2026.12.1"
+MANIFEST_VERSION = "2026.12.2"
 MANIFEST_DEPENDENCIES = frozenset(
     {
         "assist_pipeline",
