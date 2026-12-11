@@ -90,6 +90,46 @@ def test_a_rate_limit_wait_ends_once_the_quota_has_calls_again(rate_limited):
     assert sum(slept) == 2 * gh_rate_limit.RECHECK_S
 
 
+@pytest.mark.parametrize(
+    ("left", "code", "slept"),
+    [(0, 75, []), (1, 0, [1])],
+    ids=["at-the-deadline", "a-second-before-it"],
+)
+def test_a_rate_limit_at_the_deadline_ends_the_wait_and_one_before_it_pauses_a_second(
+    left, code, slept
+):
+    budget = 7200
+    now = [0.0]
+    pauses = []
+    green = [
+        CheckRun(name, "completed", "success") for name in await_ci.required_contexts()
+    ]
+    refusals = iter([await_ci.RateLimitedError(900, "core")])
+
+    def fetch(_sha):
+        refusal = next(refusals, None)
+        if refusal is None:
+            return green
+        now[0] = budget - left
+        raise refusal
+
+    def sleep(seconds):
+        pauses.append(seconds)
+        now[0] += seconds
+
+    found, _msg = await_ci.wait(
+        "abc",
+        budget,
+        INTERVAL_S,
+        sleep=sleep,
+        clock=lambda: now[0],
+        fetch=fetch,
+        fetch_suites=lambda _s: [],
+        read_quota=lambda _name: {"remaining": 0, "reset": RESET},
+    )
+    assert (found, pauses) == (code, slept)
+
+
 def test_quota_of_returns_the_named_quota():
     body: JsonValue = {"resources": {"core": {"remaining": 7, "reset": RESET}}}
     assert await_ci.quota_of(body, "core") == {"remaining": 7, "reset": RESET}

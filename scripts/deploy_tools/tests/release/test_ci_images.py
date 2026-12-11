@@ -99,6 +99,26 @@ def test_a_tags_json_entry_with_no_context_is_refused(copy):
         ci_images.plan(copy)
 
 
+def test_a_symlink_in_a_context_is_refused(copy):
+    (copy / "images" / "nut" / "link").symlink_to("Dockerfile")
+    with pytest.raises(Refused, match="link is not a regular file"):
+        ci_images.plan(copy)
+
+
+def test_an_empty_tags_json_is_refused(copy):
+    (copy / images.TAGS_FILE).write_text("{}")
+    with pytest.raises(Refused, match="not a non-empty map"):
+        ci_images.plan(copy)
+
+
+def test_a_tag_that_is_not_a_string_is_refused(copy):
+    tags_file = copy / images.TAGS_FILE
+    tags = json.loads(tags_file.read_text())
+    tags_file.write_text(json.dumps({**tags, "nut": 5}))
+    with pytest.raises(Refused, match="gives nut the tag 5, not sha-"):
+        ci_images.plan(copy)
+
+
 def test_a_render_with_no_images_is_refused(tmp_path):
     with pytest.raises(Refused, match="wrote no image contexts"):
         ci_images.plan(tmp_path)
@@ -146,8 +166,11 @@ def test_a_registry_refusal_builds_nothing_and_fails(out):
 def test_a_failed_build_fails_its_image_and_the_others_still_build(out):
     fakes = Fakes(Answer(404), digest="")
     problems = _push(out, fakes)
-    assert len(fakes.built) == len(problems) == len(ci_images.plan(out))
-    assert all("the build or its push failed" in p for p in problems)
+    assert problems == [
+        f"ghcr.io/danielh2018/{name}:{tag}: the build or its push failed"
+        for name, tag in ci_images.plan(out)
+    ]
+    assert len(fakes.built) == len(problems)
 
 
 def test_a_push_served_at_another_digest_than_the_build_metadata_names_is_success(out):
@@ -161,6 +184,12 @@ def test_a_push_the_registry_does_not_serve_fails(out):
     fakes = Fakes(Answer(404), after=Answer(404))
     problems = _push(out, fakes)
     assert problems and all("but the registry answers HTTP 404" in p for p in problems)
+
+
+def test_a_push_served_with_no_digest_fails(out):
+    fakes = Fakes(Answer(404), after=Answer(200))
+    problems = _push(out, fakes)
+    assert problems and all("answers HTTP 200 at no digest" in p for p in problems)
 
 
 class ExpiringRegistry(ci_images.Registry):
