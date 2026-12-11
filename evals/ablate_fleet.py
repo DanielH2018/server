@@ -33,6 +33,7 @@ SINGLE = "single"
 
 # The tier the skill pins on its judgement-heavy reviewers; one agent covering them needs it.
 GENERAL_MODEL = "opus"
+GENERAL_EFFORT = "medium"
 GENERAL_DESCRIPTION = "Read-only reviewer of the whole homelab, every domain."
 GENERAL_BRIEF = """\
 You review this k3s homelab for gaps, improvements and additions in any area: security and
@@ -92,7 +93,7 @@ def general_agent(name: str, skill_md: str) -> str:
     contract = dict(split_sections(skill_md)[1])[CONTRACT]
     return (
         f"---\nname: {name}\ndescription: {GENERAL_DESCRIPTION}\n"
-        f"model: {GENERAL_MODEL}\n---\n\n{GENERAL_BRIEF}\n\n{contract.strip()}\n"
+        f"model: {GENERAL_MODEL}\neffort: {GENERAL_EFFORT}\n---\n\n{GENERAL_BRIEF}\n\n{contract.strip()}\n"
     )
 
 
