@@ -70,6 +70,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
         "navidrome",
         "peanut",
         "prowlarr",
+        "qbittorrent",
         "qui",
         "radarr",
         "slskd",
@@ -112,6 +113,7 @@ ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
         "loki-homelab",
         "longhorn-ui",
         "maintainerr",
+        "navidrome",
         "observability",
         "peanut",
         "pihole",
@@ -235,8 +237,8 @@ def test_no_two_roles_ship_a_byte_identical_template(basename):
 
 # Roles whose own template the render comparison must reach, so an empty candidate set fails.
 MUST_COMPARE = {
-    "service.yaml": frozenset({"qbittorrent", "pihole"}),
-    "ingressroute.yaml": frozenset({"n8n", "navidrome"}),
+    "service.yaml": frozenset({"n8n", "pihole"}),
+    "ingressroute.yaml": frozenset({"n8n"}),
 }
 
 

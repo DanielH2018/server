@@ -175,7 +175,7 @@ def _variable_layers() -> dict[str, dict]:
 
 def test_every_template_stays_on_the_list():
     paths = _template_paths()
-    assert len(paths) >= 198
+    assert len(paths) >= 170
     assert K8S_ROLES / "traefik" / "templates" / "deployment.yaml.j2" in paths
     assert K8S_ROLES / "crowdsec" / "templates" / "verify" / "job.yaml.j2" in paths, (
         "the census no longer reaches a verify template"
@@ -222,8 +222,8 @@ def _include_value_problems(roles: Path) -> dict[str, set[Construct]]:
 def test_every_include_value_the_render_resolves_stays_on_the_list():
     assert any(
         k in INCLUDE_KEYS and _jinja_values(v)
-        for k, v in render_defaults(K8S_ROLES / "navidrome").items()
-    ), "the census no longer reaches navidrome's templated file list"
+        for k, v in render_defaults(K8S_ROLES / "traefik").items()
+    ), "the census no longer reaches traefik's templated file list"
     authelia = _resolved_include_values(K8S_ROLES / "authelia")
     assert _jinja_values(authelia.get("manifests_extra_rollouts")), (
         "the census no longer reaches authelia's templated restart targets"

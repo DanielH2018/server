@@ -189,7 +189,7 @@ ROWS = (
             ),
             Subject("b.yml", "example_config_files:\n  - settings.yaml\n"),
         ),
-        min_matches=311,
+        min_matches=289,
         # The `*_files` lists the bare-entry alternative exists for.
         must_find=frozenset({"k8s/roles/home-assistant/defaults/main.yml"}),
     ),
@@ -259,14 +259,8 @@ ROWS = (
                 '          env:\n            - name: TZ\n              value: "{{ tz }}"\n',
             ),
         ),
-        min_matches=4,
-        must_find=frozenset(
-            {
-                "k8s/roles/qbittorrent/templates/deployment.yaml.j2",
-                "k8s/roles/jellyfin/templates/deployment.yaml.j2",
-                "k8s/templates/wireguard-sidecar.yml.j2",
-            }
-        ),
+        min_matches=1,
+        must_find=frozenset({"k8s/roles/jellyfin/templates/deployment.yaml.j2"}),
     ),
     Census(
         name="cronjob-container-resources-is-the-macro",
@@ -302,12 +296,8 @@ ROWS = (
                 "deployment.yaml.j2", "          resources:\n            limits:\n"
             ),
         ),
-        min_matches=6,
-        must_find=frozenset(
-            {
-                "k8s/roles/configarr/templates/cronjob.yaml.j2",
-            }
-        ),
+        min_matches=3,
+        must_find=frozenset({"k8s/roles/n8n/templates/cronjob-export.yaml.j2"}),
     ),
     Census(
         name="pod-container-resources-is-the-macro",
@@ -353,12 +343,8 @@ ROWS = (
                 "cronjob.yaml.j2", "              resources:\n                limits:\n"
             ),
         ),
-        min_matches=42,
-        must_find=frozenset(
-            {
-                "k8s/roles/bazarr/templates/deployment.yaml.j2",
-            }
-        ),
+        min_matches=35,
+        must_find=frozenset({"k8s/roles/jellyfin/templates/deployment.yaml.j2"}),
     ),
     Census(
         name="ha-config-reads-no-persistent-notification-state",

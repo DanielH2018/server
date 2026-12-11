@@ -43,17 +43,18 @@ shared conventions.
 - `-lsNN` linuxserver tagging hides a breaking bump as a routine patch bump — the reason the
   `k8s/roles/bazarr/defaults/main.yml:k8s_autodeploy_reason` calls this out explicitly even
   after promotion.
-- `k8s/roles/bazarr/templates/networkpolicy-bazarr.yaml.j2` admits monitor-bridge to bazarr's
-  API port on top of the netpol-baseline default set (traefik, prometheus, the two cni0
-  gateways) — without it monitor-bridge's health check gets refused. The caller list is
-  `netpol_from` on bazarr's `containers_list` entry, rendered through the shared
-  `networkpolicy` macro (`scripts/renderer/template_filters/homepage_tiles.py:netpol_callers`).
+- `k8s/roles/bazarr/builder.py:manifests` writes a fence that admits monitor-bridge to
+  bazarr's API port on top of the netpol-baseline default set (traefik, prometheus, the two
+  cni0 gateways) — without it monitor-bridge's health check gets refused. The caller list is
+  `netpol_from` on bazarr's `containers_list` entry, rendered through
+  `scripts/renderer/builders/edge.py:networkpolicy`
+  (`scripts/renderer/template_filters/homepage_tiles.py:netpol_callers`).
 
 ## Subtitle providers — PVC state, checked daily against a list in the defaults
 
 **Nothing in this role configures providers.** Bazarr keeps the selection in its own database
 on the `bazarr-config` PVC, so a grep of the tree proves nothing about the live set. The
-`bazarr-providers-check` CronJob (`templates/providers-check-cronjob.yaml.j2`, 06:47 UTC) runs
+`bazarr-providers-check` CronJob (`k8s/roles/bazarr/builder.py:providers_check_cronjob`, 06:47 UTC) runs
 `files/providers_check.py`. It reads `general.enabled_providers` from `GET /api/system/settings`,
 compares it with `bazarr_k8s_subtitle_providers` in `defaults/main.yml`, and logs one
 `bazarr-providers-check: <verdict>` line. Read it with
@@ -62,7 +63,7 @@ Drift exits 0 and pages nobody; an unreachable API or a rejected key leaves the 
 `flux_cronjob_gates` names the CronJob, so Flux runs a copy as a verify gate once bazarr is Ready,
 and a failed copy holds the revision. The check never writes to Bazarr. After a deliberate change in the UI, edit the list in the defaults.
 The API key reaches the pod as a whole `X-API-KEY: <key>` header
-(`templates/providers-check-secret.yaml.j2` says why it is not the bare key). The check covers
+(`k8s/roles/bazarr/builder.py:providers_check_secret` says why it is not the bare key). The check covers
 providers only, not the language profile or `minimum_score`.
 
 The table below is the reading from the day the check was added.
@@ -107,10 +108,9 @@ library.
 
 ## Editing
 
-- Manifests: `templates/deployment.yaml.j2`, `templates/networkpolicy-bazarr.yaml.j2`. The
-  Service and the IngressRoute come from the shared
-  `k8s/templates/service-default.yaml.j2` and
-  `k8s/templates/ingressroute-default.yaml.j2`, which this role ships no template for —
+- Manifests: `k8s/roles/bazarr/builder.py`. The Service and the IngressRoute come from
+  `scripts/renderer/builders/edge.py:default_service` and
+  `scripts/renderer/builders/edge.py:default_ingressroutes` —
   the route's hostname, port, Authelia gate and public opt-out are the `containers_list`
   entry's.
 - **The route is LAN-only.** The entry in `k8s/services.yml` sets `public_route: false`,

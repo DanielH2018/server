@@ -71,7 +71,7 @@ SOURCE_FALLBACK_REASONS = {
     ),
     "unlisted": (
         "a top-level template out of the role's file lists, which `render_tag` does not write: "
-        "pihole's macro file, or navidrome's route while it is parked"
+        "pihole's macro file"
     ),
 }
 
@@ -89,12 +89,7 @@ CENSUS_MEMBERS = {
 
 
 # Named rather than derived, so a manifest template that drops out of the render still fails.
-_UNLISTED = frozenset(
-    {
-        "pihole/pihole-deployment.yaml.j2",
-        "navidrome/ingressroute.yaml.j2",
-    }
-)
+_UNLISTED = frozenset({"pihole/pihole-deployment.yaml.j2"})
 
 
 def _fallback_category(role: Path, path: Path) -> str | None:

@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-11 12:02 UTC
-generated_sha: 4f31e3733
+generated_at: 2026-12-11 13:08 UTC
+generated_sha: e80d4cba5
 ---
 
 !!! warning "Generated file — do not edit"
@@ -51,7 +51,6 @@ generated_sha: 4f31e3733
     * `k8s/roles/home-assistant/files/automations/wake-and-sleep.yaml` and `k8s/roles/home-assistant/files/scripts/wake-and-sleep.yaml`: the release does NOT arm input_number.bedroom_light_expected_color_temp.
     * `k8s/roles/homelab-mcp/files/safe_reads.py` and `scripts/diagnostics/probe_lib/ha.py`: state the floor instead of leaving it to the platform default.
     * `k8s/roles/homepage/templates/config/services.yaml.j2` and `k8s/roles/homepage/templates/config/services.yaml.j2`: hand-written, not homepage_widget_url.
-    * `k8s/roles/jellyfin/templates/deployment.yaml.j2` and `k8s/roles/navidrome/templates/deployment.yaml.j2`: no nodeSelector; the bound media-data local PV's nodeAffinity pins this pod to
     * `k8s/roles/longhorn/defaults/main.yml` and `k8s/roles/longhorn-backup/defaults/main.yml`: never pruned.
     * `k8s/roles/longhorn/defaults/main.yml` and `k8s/roles/metallb/defaults/main.yml`: never pruned.
     * `k8s/roles/longhorn/defaults/main.yml` and `k8s/roles/traefik-crds/defaults/main.yml`: never pruned.
@@ -239,7 +238,7 @@ generated_sha: 4f31e3733
 | 60 s, the same value deployment-runners.yaml.j2 gives the runners. timeouts apply: this one is the BROKER's limit (upstream default 300 s, dropping to 60), and the runner aborts a task at its own. The operator chose 60 because the runners pod executes arbitrary workflow code, and a short task limit backs up its resource cap as the DoS guard. To let Code nodes run longer, raise BOTH, or the lower one still wins. | `k8s/roles/n8n/templates/deployment.yaml.j2` | 2026-10-02 |
 | the UI keeps its public name despite near-zero traffic, by operator ruling 2026-11-15 (#8514). | `k8s/roles/n8n/templates/ingressroute.yaml.j2` | 2026-11-15 |
 | the spec embeds a digest of n8n's rendered NetworkPolicy and Deployment, not only | `k8s/roles/n8n/templates/verify/job.yaml.j2` | 2026-10-18 |
-| no node affinity; the bound media-data local PV's nodeAffinity pins this pod to | `k8s/roles/navidrome/templates/deployment.yaml.j2` | 2026-11-12 |
+| no node affinity; the bound media-data local PV's nodeAffinity pins this pod to daniel-box, where the library lives, and a preference for any other node is dead. | `k8s/roles/navidrome/builder.py` | 2026-12-11 |
 | alertmanager-callers sits in the observability namespace and admits loki-homelab | `k8s/roles/netpol-baseline/templates/networkpolicy-alertmanager.yaml.j2` | 2026-10-13 |
 | an entry with `netpol_role_owned: true` is skipped here, because its own role | `k8s/roles/netpol-baseline/templates/networkpolicy-callers.yaml.j2` | 2026-10-04 |
 | the CrowdSec agent sidecars' :6060 grant admits prometheus from the observability | `k8s/roles/netpol-baseline/templates/networkpolicy-crowdsec-sidecars.yaml.j2` | 2026-10-10 |
@@ -346,15 +345,14 @@ generated_sha: 4f31e3733
 | the keys come from the `<app>-exportarr` Secrets, which each app's own render | `k8s/roles/prowlarr/builder.py` | 2026-12-11 |
 | the jobTemplate embeds the `cluster-vars.source` digest of the three app keys. | `k8s/roles/prowlarr/builder.py` | 2026-12-11 |
 | 780s, which leaves 245s over the one measured pull. so the budget costs time only on a real hang. The literal is `manifests_rollout_timeout` because the renderer reads a role's Flux Kustomization `timeout` only from a literal role default (`role_defaults` in scripts/lib/k8s_roles.py); as an include var it would render Flux's 600s default. | `k8s/roles/prowlarr/defaults/main.yml` | 2026-10-23 |
+| the inputs are the ones `checksum/restart` hashes under Flux | `k8s/roles/qbittorrent/builder.py` | 2026-12-11 |
+| the pod carries `app: qbittorrent-reach-probe`, the label of the `kubectl run` | `k8s/roles/qbittorrent/builder.py` | 2026-12-11 |
+| the pod carries `app: qbittorrent-prefs-check`, the drift check's label, which | `k8s/roles/qbittorrent/builder.py` | 2026-12-11 |
 | no seeding; every indexer is public, so a torrent stops at ratio 0 (operator, 2026-12-09). | `k8s/roles/qbittorrent/files/apply_prefs.py` | 2026-12-09 |
-| the pod carries `app: qbittorrent-reach-probe`, the label of the `kubectl run` pod | `k8s/roles/qbittorrent/templates/verify/job.yaml.j2` | 2026-10-18 |
-| the spec embeds a digest of the inputs that roll the pod, the ones `checksum/restart` | `k8s/roles/qbittorrent/templates/verify/prefs.yaml.j2` | 2026-10-18 |
-| the pod carries `app: qbittorrent-prefs-check`, the drift check's label, which | `k8s/roles/qbittorrent/templates/verify/prefs.yaml.j2` | 2026-10-18 |
 | no basic auth on the metrics port. user:password pairs; the homelab baseline NetworkPolicy admits Prometheus, Traefik and the nodes, and no IngressRoute routes to this port. | `k8s/roles/qui/builder.py` | 2026-12-11 |
 | qui keeps its own login behind Authelia. admit any address in QUI__AUTH_DISABLED_ALLOWED_CIDRS, and Traefik's changing pod address means the whole pod CIDR. Disabling it is the operator's call (CLAUDE.md). The password form stays on beside OIDC: it is the way in off the LAN and during an Authelia outage. | `k8s/roles/qui/builder.py` | 2026-12-11 |
+| liveness fails on a server connection held in Disconnecting, not on a logged-out one. slskd can hang mid-disconnect, never raising Disconnected, so its own reconnect never runs and every search returns 409; only a restart clears it. Logged-out is ordinary: reconnect backoff reaches 5 minutes, and a DNS outage held it for 24. | `k8s/roles/slskd/builder.py` | 2026-12-11 |
 | CoreDNS (coredns_cluster_ip), not Mullvad's resolver. resolv.conf names only this server, and Soularr must resolve Lidarr's Service. The cost is that slskd's few hostname lookups, chiefly the Soulseek server's, leave through CoreDNS and Pi-hole instead of the tunnel; peer traffic still goes through wg0. | `k8s/roles/slskd/defaults/main.yml` | 2026-11-13 |
-| liveness fails on a server connection held in Disconnecting, not on a logged-out | `k8s/roles/slskd/templates/deployment.yaml.j2` | 2026-12-04 |
-| qbittorrent's Secret, not a copy. key under one manifest, and both devices sit on the one Mullvad account. | `k8s/roles/slskd/templates/deployment.yaml.j2` | 2026-11-13 |
 | the ClusterIP is pinned, because daniel-box's host package renders it literally into the fake-remux config (H7.37). An auto-assigned address would change on a Service recreate and strand the reconciler on a value nothing re-resolves. The package's copy is `fake_remux_sonarr_cluster_ip` in hosts/components/fake-remux/defaults/main.yml, and hosts/lib/tests/host_baselines/test_h737_box_components.py pins the two together. | `k8s/roles/sonarr/builder.py` | 2026-12-10 |
 | the API key comes from `sonarr-exportarr`, the Secret sonarr's own render already holds, not from a Secret in `sonarr-verify`. A Job spec cannot carry a `${...}` placeholder, and a Secret there would make `sonarr-verify` substitute, which needs `substituteFrom` and the `cluster-vars` edge for a value `sonarr` already applies. `sonarr-verify` starts only once `sonarr` is applied and Ready, so the Secret exists. k8s/roles/sonarr/tests/test_sonarr_verify.py fails if that Secret or key goes away. | `k8s/roles/sonarr/builder.py` | 2026-12-10 |
 | Maintainerr's read contract is checked here, not in a maintainerr verify Job. | `k8s/roles/sonarr/builder.py` | 2026-12-10 |
@@ -677,6 +675,7 @@ generated_sha: 4f31e3733
 | the API key comes from `<app>-exportarr`, which the app's own render applies, | `scripts/renderer/builders/servarr.py` | 2026-12-11 |
 | the spec also embeds the `cluster-vars.source` digest of | `scripts/renderer/builders/servarr.py` | 2026-12-11 |
 | a builder splits into a package of parts the render finds by path, not into files a `builder.py` loads at run time, because `refusals` must parse every file before any of it runs, and a file loaded at run time is never checked. | `scripts/renderer/builders/source.py` | 2026-12-11 |
+| both pods read qbittorrent's account Secret, not a copy. | `scripts/renderer/builders/wireguard.py` | 2026-12-11 |
 | this gate FAILS OPEN, as `claim.yml`'s marker on the same gate explains. is Longhorn's uncapped value and the fleet default, an absent field reads empty, and a read that fails or matches nothing reads as no cap. A gate in front of every snapshot role, guarding a hazard nobody can reach today, must never turn a bad read into a fleet-wide deploy stop. | `scripts/renderer/job_files/flux_snapshot.py` | 2026-10-16 |
 | `flux_prune` reaches `<tag>` alone, and `<tag>-deferred` keeps `prune: true`, while `timeout` reaches both. H1's text is "prune: false on that Kustomization, and prune: true everywhere else", and the operator ruled it so for D5 step 29: `flux-deferred`'s prune is what deletes `verify-drill` once the drill is off. The consequence: a plumbing role that adds deferred files later gets prunable deferred objects, so a deferred object that must never be pruned belongs in the role's own directory. | `scripts/renderer/renderer_lib/bundle.py` | 2026-10-23 |
 | `CONTENT_DIGEST` carries `own`, not `footprint`, which covers the annotation's | `scripts/renderer/renderer_lib/bundle.py` | 2026-10-17 |

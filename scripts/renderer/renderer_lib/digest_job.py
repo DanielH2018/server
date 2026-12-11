@@ -21,6 +21,12 @@ from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 
 VERIFY_KIND = {"homelab/job-kind": "verify"}
+# A script Job's container: a memory limit and no CPU limit, a shape
+# `workload.container_resources` does not write.
+JOB_RESOURCES = {
+    "requests": {"cpu": "10m", "memory": "32Mi"},
+    "limits": {"memory": "64Mi"},
+}
 
 
 def digest_job(
@@ -92,10 +98,7 @@ def digest_job(
                             *env,
                             {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
                         ],
-                        "resources": {
-                            "requests": {"cpu": "10m", "memory": "32Mi"},
-                            "limits": {"memory": "64Mi"},
-                        },
+                        "resources": JOB_RESOURCES,
                         "securityContext": workload.hardened_security_context(),
                         "volumeMounts": [
                             {

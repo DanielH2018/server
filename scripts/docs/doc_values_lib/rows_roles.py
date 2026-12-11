@@ -49,9 +49,9 @@ def _captured(pattern: str, text: str) -> str:
 
 
 def _startup_window_minutes(path: _Path) -> str:
-    probe = _captured(r"startupProbe:\n((?: {12,}.*\n)+)", path.read_text())
-    period = _captured(r"periodSeconds: (\d+)", probe)
-    threshold = _captured(r"failureThreshold: (\d+)", probe)
+    probe = _captured(r'"startupProbe": \{\n((?: {12,}.*\n)+)', path.read_text())
+    period = _captured(r'"periodSeconds": (\d+)', probe)
+    threshold = _captured(r'"failureThreshold": (\d+)', probe)
     return cardinal(per(60)(str(int(period) * int(threshold))))
 
 
@@ -71,7 +71,7 @@ def _scored_formats(path: _Path) -> str:
 # source -> (doc, pattern, read) for each sentence that states a value from that source.
 VALUES = rows(
     {
-        "k8s/templates/wireguard-sidecar.yml.j2": [
+        "scripts/renderer/builders/wireguard.py": [
             (
                 _role("qbittorrent", "CLAUDE.md"),
                 r"sidecar's (\w+)-minute startupProbe window",

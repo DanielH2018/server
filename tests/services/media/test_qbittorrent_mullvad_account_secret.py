@@ -7,17 +7,19 @@ Deployment's mount must project both Secrets. A volume that projected only the o
 deploy green and leave the mullvad mod with no account file.
 """
 
+import shutil
+
 from lib import yaml_fast
 from lib.json_types import as_object
+from lib.repo_paths import SECRETS
 from _helpers import K8S_ROLES
 from _k8s_render import rendered_docs
-from lib.guard_jinja_env import register_ansible_filters
-from lib.render_guard import make_env
+from renderer.renderer_lib.cluster import render_tag
+from renderer.shadow_diff import stub_vars
 
 ROLE = "qbittorrent"
 MOUNT = "/mullvad"
-ACCOUNT_TEMPLATE = K8S_ROLES / "qbittorrent/templates/mullvad-account-secret.yaml.j2"
-QUOTED = 'account: "{{ mullvad_account }}"'
+QUOTED = 'f"{ctx[key]}"'
 
 
 def _docs(kind: str) -> dict[str, dict]:
@@ -46,25 +48,29 @@ def test_the_deployment_projects_both_secrets_at_the_mount():
     assert volume["projected"]["defaultMode"] == 0o400
 
 
-def _account_as_sops_types_it(source: str):
-    """`stringData.account` from `source` rendered with mullvad_account an int, as SOPS types it.
+def _account_as_sops_types_it(tmp_path, value: str = QUOTED):
+    """`stringData.account` with mullvad_account an int, as SOPS types it.
 
-    The tree-wide renders bind every secret to a string stub, so they cannot see this.
+    The tree-wide renders bind every secret to a string stub, so they cannot see this. The
+    render reads a copy of the role whose builder writes each value as `value`.
     """
-    env = register_ansible_filters(make_env([]))
-    text = env.from_string(source).render(k8s_namespace="media", mullvad_account=123456)
+    roles = tmp_path / "k8s" / "roles"
+    shutil.copytree(K8S_ROLES / ROLE, roles / ROLE)
+    (tmp_path / "secrets").symlink_to(SECRETS)
+    source = roles / ROLE / "builder.py"
+    source.write_text(source.read_text().replace(QUOTED, value))
+    stubs = {**stub_vars(), "mullvad_account": 123456}
+    text = render_tag(ROLE, stubs, roles=roles).files["mullvad-account-secret.yaml"]
     secret: dict = as_object(yaml_fast.safe_load(text), "mullvad-account-secret.yaml")
     return secret["stringData"]["account"]
 
 
-def test_an_int_account_renders_as_a_string():
-    assert _account_as_sops_types_it(ACCOUNT_TEMPLATE.read_text()) == "123456"
+def test_an_int_account_renders_as_a_string(tmp_path):
+    assert _account_as_sops_types_it(tmp_path) == "123456"
 
 
-def test_a_to_json_account_renders_as_an_int():
-    source = ACCOUNT_TEMPLATE.read_text()
-    # Without the quoted line the replace below is a no-op and the test renders the template
+def test_an_unquoted_account_renders_as_an_int(tmp_path):
+    # Without the quoted form the replace is a no-op and the test renders the builder
     # unchanged.
-    assert QUOTED in source
-    variant = source.replace(QUOTED, "account: {{ mullvad_account | to_json }}")
-    assert _account_as_sops_types_it(variant) == 123456
+    assert QUOTED in (K8S_ROLES / ROLE / "builder.py").read_text()
+    assert _account_as_sops_types_it(tmp_path, "ctx[key]") == 123456
