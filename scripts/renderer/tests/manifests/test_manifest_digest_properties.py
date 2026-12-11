@@ -1,7 +1,8 @@
 """Properties of the digest a verify Job's name embeds: `from_yaml_all`, canonical JSON, sha256.
 
-Each test renders the expression the verify templates use, in the renderer's own environment,
-over multi-document streams that `yaml.safe_dump_all` writes from generated objects. The
+Each test but the last renders the expression the verify templates use, in the renderer's
+own environment, over multi-document streams that `yaml.safe_dump_all` writes from generated
+objects. The last calls `digest8`, the same digest a builder takes of its objects. The
 property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_manifest_digest_properties.py
@@ -9,11 +10,14 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_manifest_digest_propert
 
 import string
 
+import pytest
 import yaml
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from lib.repo_paths import SHARED_TPL
+from renderer.builders.secret import SecretRef
+from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.environment import renderer_env
 
 DIGEST = renderer_env(SHARED_TPL).from_string(
@@ -84,3 +88,23 @@ def test_comments_indentation_and_key_order_leave_the_digest_alone(rewrite):
 def test_different_objects_digest_differently(first, second):
     assume(first != second)
     assert _digest(_write(first, indent=2)) != _digest(_write(second, indent=2))
+
+
+def _around(inner: st.SearchStrategy) -> st.SearchStrategy:
+    """A list or a mapping that holds a value of `inner` among generated values."""
+    in_a_list = st.tuples(
+        st.lists(_VALUE, max_size=2), inner, st.lists(_VALUE, max_size=2)
+    ).map(lambda t: [*t[0], t[1], *t[2]])
+    in_a_mapping = st.tuples(
+        st.dictionaries(_WORD, _VALUE, max_size=2), _WORD, inner
+    ).map(lambda t: {**t[0], t[1]: t[2]})
+    return st.one_of(in_a_list, in_a_mapping)
+
+
+_HOLDING_A_REF = st.recursive(_WORD.map(SecretRef), _around, max_leaves=6)
+
+
+@given(_HOLDING_A_REF)
+def test_a_secret_anywhere_in_the_objects_is_never_digested(value):
+    with pytest.raises(TypeError):
+        digest8(value)

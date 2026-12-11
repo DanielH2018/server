@@ -3,7 +3,7 @@
 # title. A `:latest@sha256:` pin turns a major release into a bare digest bump.
 peanut_k8s_image: brandawg93/peanut:6.2.0@sha256:b6bf626143cff8bc2797dd42cb7b231de833fa9fda9b770321c623c71433ec28
 # peanut's image has no cp, so the seed-config initContainer uses alpine.
-peanut_k8s_init_image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+peanut_k8s_init_image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Stateless RollingUpdate Deployment, no PVC, readinessProbe, digest-pinned image. Talks to the

@@ -6,6 +6,10 @@ holds the same shapes for the roles that still render templates.
 `scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py` holds each function
 to its template.
 
+`digest_job` names the ConfigMap and the Job by a digest of what it is handed, so it lives
+outside `renderer.builders`. A call to it is no library shape, so
+`renderer.builders.secret_uses` refuses a secret a role's builder hands it.
+
 The render context of `verify(ctx)` carries `flux_job_image`, the image every such Job runs,
 and `flux_job_connect` and `flux_job_verify`, the text of the two helpers a script imports.
 """
@@ -13,9 +17,8 @@ and `flux_job_connect` and `flux_job_verify`, the text of the two helpers a scri
 from collections.abc import Mapping, Sequence
 
 from renderer.builders import workload
-from renderer.builders.digest import digest8
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest8 import configmap_digest8
+from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 
 VERIFY_KIND = {"homelab/job-kind": "verify"}
 
@@ -116,7 +119,7 @@ def digest_job(
             "apiVersion": "batch/v1",
             "kind": "Job",
             "metadata": {
-                "name": f"{name}-{digest8(spec)}",
+                "name": f"{name}-{job_spec_digest8({'spec': spec})}",
                 "namespace": namespace,
                 "annotations": dict(annotations),
             },

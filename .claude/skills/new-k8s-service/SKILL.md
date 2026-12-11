@@ -16,7 +16,7 @@ the Pi, use the `new-container` skill instead.
 
 ```bash
 uv run python scripts/dev/new_k8s_service.py <name> \
-    --image <repo:tag> --port <port> --uid <the image's own uid> \
+    --image <repo:tag@sha256:digest> --port <port> --uid <the image's own uid> \
     [--authelia one_factor|two_factor | --auth-exempt REASON] [--no-route] [--strategy Recreate]
 ```
 
@@ -27,6 +27,9 @@ and no manifest template. Beside the builder go a `defaults/main.yml` holding th
 Renovate stance, resources and uid, and a `CLAUDE.md`. It then runs the role-glance generator
 over the new doc. Its output renders clean through `prek run --all-files` with no hand edits
 (`scripts/dev/tests/repo_tools/test_new_k8s_service.py::test_the_builder_writes_each_shared_default_the_entry_earns`).
+The script refuses an `--image` that lacks a tag or a digest, because the
+`every-external-image-pin-carries-a-digest` census row refuses a tag alone
+(`scripts/dev/new_k8s_service.py:image_pin`).
 
 **Each image pin is a row in Renovate's expected-dependency table.** The PR's
 `renovate config validator` job runs Renovate's own extract and fails until
@@ -45,8 +48,10 @@ builder*, has the contract.
 
 - Take each shared shape from `scripts/renderer/builders/`: `workload.py` for the pod-spec
   shell, the container security context and resources, `edge.py` for the Service,
-  IngressRoutes, monitoring route and caller fence of the entry, and `job.py` for a verify
-  Job, which the builder's `verify(ctx)` returns (`k8s/roles/sonarr/builder.py`). A shape the
+  IngressRoutes, monitoring route and caller fence of the entry. A verify Job, which the
+  builder's `verify(ctx)` returns (`k8s/roles/sonarr/builder.py`), comes from
+  `scripts/renderer/renderer_lib/digest_job.py`, outside the library so the secret-use
+  check refuses a secret handed to the hash. A shape the
   library lacks is added there, beside the `k8s/templates/` macro it mirrors, with a case in
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py`.
 - Return `service.yaml` and `ingressroute.yaml` from `manifests` when the entry carries a
