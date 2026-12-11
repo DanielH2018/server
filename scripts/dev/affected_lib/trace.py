@@ -53,7 +53,7 @@ _RESUMED = re.compile(r"^<\.\.\. (\w+) resumed>(.*)$", re.DOTALL)
 _STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _ARGV = re.compile(r'^, \[((?:"(?:[^"\\]|\\.)*"|[^"\]])*)\]')
 _FD = re.compile(r"^(?:AT_FDCWD|-?\d+)(?:<((?:[^>\\]|\\.)*)>)?")
-_RESULT = re.compile(r"\) = (-?\d+)(?:<((?:[^>\\]|\\.)*)>)?(?: (E[A-Z]+) \(.*\))?\s*$")
+_RESULT = re.compile(r"\) += (-?\d+)(?:<((?:[^>\\]|\\.)*)>)?(?: (E[A-Z]+) \(.*\))?\s*$")
 _ESCAPE = re.compile(r"\\([0-7]{1,3}|x[0-9a-fA-F]{2}|.)")
 _SIMPLE_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "v": "\v", "f": "\f"}
 
