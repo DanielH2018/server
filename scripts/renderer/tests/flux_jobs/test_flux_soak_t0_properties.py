@@ -8,6 +8,8 @@ run under the profile `tests/hypothesis_profiles.py` loads.
 
 source-controller's `NewArtifact` Event dates the apply itself, before both stamps, unless
 another revision's artifact was stored after it.
+kube-state-metrics' last report of another revision for `homelab` dates it too, when no Event
+survives.
 """
 
 from hypothesis import given
@@ -104,3 +106,27 @@ def test_the_first_store_dates_t0_unless_another_revision_was_stored_since(
         world, {"authelia-stored": T0 + born, "authelia-early": T0 - before}
     )
     assert judged == ({"authelia-stored"} if other != "since" else set())
+
+
+_SCRAPE_OFFSET = st.integers(min_value=0, max_value=SCRAPE - 1)
+
+
+@given(_AFTER_APPLY, _GAP, _GAP, _GAP, _SCRAPE_OFFSET)
+def test_the_last_report_of_another_revision_dates_t0_when_no_event_survives(
+    born, stamped, created, before, offset
+):
+    world = World()
+    world.now = T0 + 2000
+    world.homelab_updated = T0 + born + stamped
+    world.pods["flux-system"] = [
+        pod("flux-system", OWN_POD, created=T0 + born + created)
+    ]
+    world.stores = {
+        _OTHER_ARTIFACT: [T0 - offset - SCRAPE, T0 - offset],
+        ARTIFACT: [T0 - offset + SCRAPE],
+    }
+    judged = _judged(
+        world,
+        {"authelia-stored": T0 + born, "authelia-early": T0 - SCRAPE - before},
+    )
+    assert judged == {"authelia-stored"}

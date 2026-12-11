@@ -5,9 +5,10 @@ The Job runs in `flux-system`, once per promoted revision R, and its exit is the
 notification-controller posts as `flux/soak`. In order, it:
 
 1. checks that the OCIRepository `homelab` holds R, by the origin key C6 names, and takes T0
-   from source-controller's first `NewArtifact` Event naming the artifact. When that Event is
-   lost, expired or older than another revision's store, T0 is the earlier of the artifact's
-   `lastUpdateTime` and its own pod's creation;
+   as the earliest of four stamps: kube-state-metrics' last report of another revision for
+   `homelab` before R's artifact, source-controller's first `NewArtifact` Event naming the
+   artifact, the artifact's `lastUpdateTime`, and its own pod's creation. A restart re-stamps
+   the artifact and the Event is often dropped, so the Prometheus record usually decides;
 2. computes C2's changed set between `last-good`'s `digests.json` and R's, through the one
    `changed_set` function, and exits 0 at once when the set names no service. source-controller
    verifies both artifacts' cosign signatures against the `promote` workflow's identity, so this
@@ -45,7 +46,6 @@ import tarfile
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from math import inf
 from pathlib import Path
 
 from changed_set import ROOT, changed_set  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # the Job stages each beside this file
@@ -62,6 +62,7 @@ from soak_pods import (
     sidecar_names,
 )
 from soak_reads import Reads, SoakError, TransientError, live_reads, parse_time
+from soak_stores import first_store, stored_after
 from tag_kinds import split_kind  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
 
 TERMINATION_LOG = "/dev/termination-log"
@@ -81,8 +82,14 @@ NEW_ARTIFACTS = (
     f"/api/v1/namespaces/{FLUX_NAMESPACE}/events?fieldSelector=reason%3DNewArtifact,"
     f"involvedObject.kind%3DOCIRepository,involvedObject.name%3D{SOURCE}"
 )
-# source-controller's annotation naming the artifact revision a `NewArtifact` Event stored.
-EVENT_REVISION_KEY = "source.toolkit.fluxcd.io/revision"
+# kube-state-metrics' series for `homelab`, one per artifact revision it has reported.
+STORES = (
+    'gotk_resource_info{customresource_kind="OCIRepository",'
+    f'exported_namespace="{FLUX_NAMESPACE}",name="{SOURCE}"}}'
+)
+# How far before the earlier of the artifact's last store and this pod's creation the read of
+# STORES reaches, so it holds the report of the revision before R's.
+STORES_LOOKBACK_SECONDS = 3600
 DIGESTS_FILE = "digests.json"
 SOAK = "soak"
 # The kube-state-metrics scrape and the rule evaluation that W adds to the longest `for:`.
@@ -268,39 +275,27 @@ def read_sources(reads: Reads, revision: str) -> tuple[dict, Artifact]:
     return sources, anchor(sources[SOURCE], revision)
 
 
-def first_store(events: Iterable[Mapping], revision: str) -> float | None:
-    """When source-controller first stored `revision`, by `homelab`'s `NewArtifact` `events`.
-
-    None when no Event names `revision` after the last store of another revision: an Event
-    expires after an hour, and a re-store of the same revision folds into the older Event.
-    """
-    stores = [
-        (
-            (e["metadata"].get("annotations") or {}).get(EVENT_REVISION_KEY),
-            parse_time(e["firstTimestamp"]),
-            parse_time(e["lastTimestamp"]),
-        )
-        for e in events
-    ]
-    since = max((last for named, _, last in stores if named != revision), default=-inf)
-    found = [first for named, first, _ in stores if named == revision and first > since]
-    return min(found, default=None)
-
-
 def bound_t0(reads: Reads, inputs: Inputs, artifact: Artifact) -> float:
-    """T0: the earliest of the artifact's first store, its last store and this Job's pod's creation.
+    """T0: the earliest of R's first store, as two records date it, and the two later stamps.
 
     A source-controller restart re-stamps the artifact, and kustomize-controller may create R's
-    pods before this one, so the first store is T0 whenever an Event still records it.
+    pods before this one, so either record of the first store is T0 whenever it survives.
     """
     path = f"/api/v1/namespaces/{FLUX_NAMESPACE}/pods"
     deadline = reads.clock() + inputs.wait_seconds
     pods = retry_transient(reads, deadline, lambda: reads.api(path))["items"]
     own = [p["metadata"] for p in pods if p["metadata"]["name"] == inputs.own_pod]
     events = retry_transient(reads, deadline, lambda: reads.api(NEW_ARTIFACTS))["items"]
-    first = first_store(events, artifact.revision)
     stamps = [artifact.stored, *(parse_time(meta["creationTimestamp"]) for meta in own)]
-    return min(stamps if first is None else [*stamps, first])
+    reach = int(reads.clock() - min(stamps)) + STORES_LOOKBACK_SECONDS
+    reports = retry_transient(
+        reads, deadline, lambda: reads.query(f"{STORES}[{reach}s]", None)
+    )
+    found = [
+        first_store(events, artifact.revision),
+        stored_after(reports, artifact.revision, 2 * inputs.scrape_seconds),
+    ]
+    return min([*stamps, *(at for at in found if at is not None)])
 
 
 def await_ready(reads: Reads, inputs: Inputs, digests: tuple, deadline: float) -> Scope:
