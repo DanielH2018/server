@@ -50,6 +50,21 @@ def require_first_run(last_good: str | None) -> None:
         )
 
 
+def _head_digest(reference: str, response: Response) -> str:
+    """The digest in a `HEAD` response for `reference`.
+
+    Raises:
+        ForgeError: any status but 200, or a 200 without a well-formed
+            `Docker-Content-Digest` header.
+    """
+    if response.status != 200:
+        raise ForgeError(f"HEAD {reference}: HTTP {response.status}")
+    digest = response.headers.get("docker-content-digest", "")
+    if not _DIGEST.fullmatch(digest):
+        raise ForgeError(f"HEAD {reference}: no sha256 Docker-Content-Digest header")
+    return digest
+
+
 class Registry:
     """A read-only client for one repository on ghcr.io.
 
@@ -174,16 +189,25 @@ class Registry:
                 header, or no answer.
         """
         response = self._manifest_request("HEAD", reference)
+        return None if response.status == 404 else _head_digest(reference, response)
+
+    def required_digest(self, reference: str) -> str:
+        """The digest of the manifest `reference` names, from one `HEAD`, for a tag that exists.
+
+        For a tag no run deletes once written, a 404 is a failed read. Its error names the
+        response's `x-github-request-id` and `Date`, so GitHub can trace the answer.
+
+        Raises:
+            ForgeError: any status but 200, a 404 included, or as `digest` does.
+        """
+        response = self._manifest_request("HEAD", reference)
         if response.status == 404:
-            return None
-        if response.status != 200:
-            raise ForgeError(f"HEAD {reference}: HTTP {response.status}")
-        digest = response.headers.get("docker-content-digest", "")
-        if not _DIGEST.fullmatch(digest):
+            request_id = response.headers.get("x-github-request-id", "none")
+            date = response.headers.get("date", "none")
             raise ForgeError(
-                f"HEAD {reference}: no sha256 Docker-Content-Digest header"
+                f"HEAD {reference}: HTTP 404 (x-github-request-id {request_id}, date {date})"
             )
-        return digest
+        return _head_digest(reference, response)
 
     def blob(self, digest: str) -> bytes:
         """The bytes of the blob `digest` names.
