@@ -40,20 +40,20 @@ def _source(draw) -> tuple[list[str], list[str]]:
     """A source's lines, and the same source with comment and blank lines inserted."""
     entries = draw(st.lists(_entry(), min_size=1, max_size=6))
     plain, commented = [], []
-    previous_block_indent = None
+    open_block_indent = None
     for indent, lines, block in entries:
         # A comment indented past an open block scalar's key is that scalar's data.
         ceiling = (
-            indent
-            if previous_block_indent is None
-            else min(indent, previous_block_indent)
+            indent if open_block_indent is None else min(indent, open_block_indent)
         )
         for _ in range(draw(st.integers(0, 2))):
             pad = " " * draw(st.integers(0, ceiling))
             commented.append(pad + draw(st.one_of(st.just(""), _COMMENT)))
         plain.extend(lines)
         commented.extend(lines)
-        previous_block_indent = indent if block else None
+        # An entry indented past an open block's key is that block's content, so it stays open.
+        if open_block_indent is None or indent <= open_block_indent:
+            open_block_indent = indent if block else None
     return plain, commented
 
 
