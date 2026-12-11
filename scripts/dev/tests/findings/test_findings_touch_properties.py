@@ -1,4 +1,5 @@
-"""A touch replaces only the detail its own source filed, and keeps what the register reads.
+"""A touch or a reopen replaces only the detail its own source filed, and keeps what the
+register reads.
 
 The seed and the example count come from `tests/hypothesis_profiles.py`.
 """
@@ -15,7 +16,7 @@ from dev.findings_lib.issue_model import (
     verify_by_section,
     with_detail,
 )
-from dev.findings_lib.plans import plan_touch
+from dev.findings_lib.plans import plan_open, plan_touch
 from _findings_fakes import make_issue, typed
 
 FP = "0123456789ab"
@@ -76,3 +77,17 @@ def test_a_body_another_source_filed_or_with_no_trailer_is_never_replaced(
         is None
     )
     assert with_detail(old, new, "backprop") is None
+
+
+@given(details, details, st.one_of(st.none(), st.just("Run backprop.py alerts.")))
+def test_a_reopen_by_the_filing_source_carries_the_regression_detail(
+    old, new, verify_by
+):
+    raw = make_issue(1, state="CLOSED", fp=FP)
+    raw["body"] = _filed(old, verify_by)
+    _, _, plans = plan_open(
+        typed(raw), title="T", body=new, labels=["claude"], fp=FP, source="backprop"
+    )
+    edit, reopen = plans[0], plans[1]
+    assert (edit[:3], reopen[:3]) == (["issue", "edit", "1"], ["issue", "reopen", "1"])
+    assert edit[edit.index("--body") + 1] == with_detail(raw["body"], new, "backprop")
