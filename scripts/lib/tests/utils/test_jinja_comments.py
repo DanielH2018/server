@@ -51,7 +51,7 @@ def test_every_comment_free_template_in_the_tree_is_untouched():
             continue
         assert strip_jinja_comments(text) == text, tmpl
         checked += 1
-    assert checked >= 68
+    assert checked >= 59
 
 
 def test_every_template_in_the_tree_keeps_its_line_count():

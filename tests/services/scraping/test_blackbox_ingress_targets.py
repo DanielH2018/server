@@ -133,7 +133,7 @@ def test_every_target_host_is_pinned_in_the_exporters_host_aliases():
     ctx = host_context()
     deployment: dict = as_object(
         yaml_fast.safe_load(
-            render_role_template("blackbox-exporter", "deployment.yaml.j2")
+            render_role_template("blackbox-exporter", "deployment.yaml")
         ),
         "blackbox-exporter deployment.yaml",
     )

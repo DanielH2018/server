@@ -44,7 +44,7 @@ there, because a reader who skims the role will not expect them.
 - **`INSECURE=true` is correct here and is not a downgrade of the external route.** Traefik
   terminates TLS at the edge and proxies plain HTTP to the pod, so without it v15 refuses the
   request — including the first-boot setup wizard. The external route is still https and
-  Authelia-fronted. See `templates/deployment.yaml.j2`.
+  Authelia-fronted. See `k8s/roles/wg-easy/builder.py:server`.
 - **The admin credential is NOT in SOPS.** v15 owns it in a SQLite DB under `/etc/wireguard`,
   created once through the setup wizard. Rotation is `cli db:admin:reset` inside the pod, which
   is why `secrets/secret_rotation.yml` carries no `wg_easy_password_hash`.
@@ -84,7 +84,7 @@ and logs `iptables -S FORWARD` —
 - Do not narrow peers to "the Traefik VIP and DNS only". That cuts SSH, the way back in.
 - The rules are rendered from the repo, never set as a PostUp in the admin UI: the app's DB is
   lost on a PVC rebuild. Why an init container is enough is
-  `k8s/roles/wg-easy/templates/deployment.yaml.j2:DECIDED: a one-shot init container`.
+  `k8s/roles/wg-easy/builder.py:DECIDED: a one-shot init container`.
 - Enabling per-client filtering in the UI inserts wg-easy's `WG_CLIENTS` jump above these DROPs,
   so a per-client allow rule naming a cluster CIDR would take effect.
 

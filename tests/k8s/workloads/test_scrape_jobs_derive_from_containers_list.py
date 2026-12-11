@@ -81,7 +81,7 @@ def test_every_metrics_item_renders_as_a_scrape_job():
 @pytest.mark.parametrize(
     ("entry_name", "job", "service_file"),
     [
-        ("pihole-exporter", "pihole", "service.yaml.j2"),
+        ("pihole-exporter", "pihole", "service.yaml"),
         ("nut-exporter", "nut", "service.yaml"),
     ],
 )
