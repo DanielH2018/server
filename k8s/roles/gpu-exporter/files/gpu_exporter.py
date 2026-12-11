@@ -1,13 +1,13 @@
 """GPU utilization as Prometheus series, read from the kernel's DRM sysfs.
 
 Transcode load on the render node needs this exporter to be measured: the
-dri-device-plugin advertises `/dev/dri/renderD128` as `devic.es/dri`, jellyfin and tdarr both
-request it, and nothing turned the resulting load into a series. A slow transcode and a
+dri-device-plugin advertises `/dev/dri/renderD128` as `devic.es/dri`, jellyfin
+requests it, and nothing turned the resulting load into a series. A slow transcode and a
 contended one looked identical.
 
 THE TWO NODES HAVE DIFFERENT GPUs, AND THE ISSUE NAMED THE WRONG ONE. Measured 2026-09-10:
 daniel-box is an AMD Phoenix3 on `amdgpu` (`card1`), daniel-server an Intel Iris Xe on `i915`
-(`card0`). Both advertise `devic.es/dri`, and jellyfin and tdarr were both scheduled on
+(`card0`). Both advertise `devic.es/dri`, and jellyfin was scheduled on
 daniel-box — the AMD one — so an `intel_gpu_top`-based exporter would have instrumented the
 node where no transcoding happens. This reads sysfs and branches on the driver, so it follows
 the pods wherever they schedule.
