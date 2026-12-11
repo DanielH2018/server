@@ -29,6 +29,8 @@ from renderer.builders import role
 
 from dev import new_k8s_service as scaffold
 
+_IMAGE = "ghcr.io/example/widget:1.0.0@sha256:" + "a" * 64
+
 
 @pytest.fixture
 def args():
@@ -36,7 +38,7 @@ def args():
         [
             "widget",
             "--image",
-            "ghcr.io/example/widget:1.0.0",
+            _IMAGE,
             "--port",
             "8080",
             "--authelia",
@@ -87,7 +89,7 @@ def _defaults(args) -> dict:
 def test_the_generated_deployment_renders_and_pins_a_uid(args, tmp_path):
     defaults = _defaults(args)
     assert defaults["widget_k8s_uid"] == 101
-    assert defaults["widget_k8s_image"] == "ghcr.io/example/widget:1.0.0"
+    assert defaults["widget_k8s_image"] == _IMAGE
     assert defaults["k8s_autodeploy"] is True
     text = scaffold.defaults_main(
         args.name, args.image, args.autodeploy, args.autodeploy_reason, args.uid
@@ -160,7 +162,7 @@ def test_the_builder_writes_each_shared_default_the_entry_earns(args, tmp_path):
 
 def test_an_unrouted_service_gets_no_ingressroute_and_no_hostname(tmp_path):
     args = scaffold.parse_args(
-        ["widget", "--image", "img:1", "--port", "9000", "--no-route"]
+        ["widget", "--image", _IMAGE, "--port", "9000", "--no-route"]
     )
     entry = _entry(args)
     built = _built(args, tmp_path)
@@ -180,13 +182,13 @@ def test_authelia_writes_the_named_tier(args):
 
 
 def test_a_routed_service_is_gated_at_two_factor_by_default():
-    args = scaffold.parse_args(["widget", "--image", "img:1", "--port", "1"])
+    args = scaffold.parse_args(["widget", "--image", _IMAGE, "--port", "1"])
     assert _entry(args)["auth_tier"] == "two_factor"
 
 
 def test_auth_exempt_writes_the_reason_and_no_tier():
     args = scaffold.parse_args(
-        ["widget", "--image", "img:1", "--port", "1", "--auth-exempt", "apps: no SSO"]
+        ["widget", "--image", _IMAGE, "--port", "1", "--auth-exempt", "apps: no SSO"]
     )
     entry = _entry(args)
     assert entry["auth_exempt"] == "apps: no SSO"
@@ -235,13 +237,21 @@ def test_appending_to_a_file_with_no_containers_list_is_refused(tmp_path):
         scaffold.append_entry(box, "  - name: widget\n")
 
 
+def test_a_tag_only_image_is_refused_at_the_command_line(capsys):
+    with pytest.raises(SystemExit):
+        scaffold.parse_args(
+            ["widget", "--image", "ghcr.io/example/widget:1.0.0", "--port", "1"]
+        )
+    assert "repo:tag@sha256:" in capsys.readouterr().err
+
+
 def test_authelia_without_a_route_is_refused(capsys):
     """A middleware with nothing to attach to is a command-line mistake, not a default."""
     code = scaffold.main(
         [
             "widget",
             "--image",
-            "img:1",
+            _IMAGE,
             "--port",
             "1",
             "--no-route",
@@ -267,6 +277,6 @@ def test_a_routed_service_is_told_to_wait_for_observability_before_the_gate(
     route, printed
 ):
     """The route's probe loads only when Flux applies observability (#5346)."""
-    args = scaffold.parse_args(["widget", "--image", "img:1", "--port", "1", *route])
+    args = scaffold.parse_args(["widget", "--image", _IMAGE, "--port", "1", *route])
     text = scaffold.next_steps(args, scaffold.K8S_ROLES / args.name)
     assert ("applied `observability`" in text) is printed

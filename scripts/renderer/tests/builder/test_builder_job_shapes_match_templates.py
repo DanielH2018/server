@@ -1,8 +1,9 @@
 """The shapes of a role with sidecars and Jobs write what their shared templates write.
 
 `test_builder_shapes_match_templates.py` holds the workload and edge shapes. This module
-holds the ones under `renderer.builders.servarr` and `renderer.builders.job`, the claim and
-declared-Secret files of a builder role, and the monitoring route without the bridge address.
+holds the ones under `renderer.builders.servarr` and `renderer.renderer_lib.digest_job`,
+the claim and declared-Secret files of a builder role, and the monitoring route without
+the bridge address.
 
 Run: uv run pytest scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py
 """
@@ -18,15 +19,16 @@ from lib import yaml_fast
 from lib.k8s_roles import CLAIM_TEMPLATE, SECRET_TEMPLATE
 from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import VERIFY
-from renderer.builders import edge, job, servarr
+from renderer.builders import edge, servarr
 from renderer.builders import role as builder_role
-from renderer.builders.payload import role_file
+from renderer.builders import source as builder_source
 from renderer.renderer_lib.cluster import (
     FLUX_JOB_CONNECT,
     flux_job_image,
     render_tag,
     role_context,
 )
+from renderer.renderer_lib.digest_job import digest_job, verify_sa
 from renderer.renderer_lib.environment import loader_name, render_file, renderer_env
 from renderer.shadow_diff import stub_vars
 
@@ -150,10 +152,10 @@ def test_the_digest_job_matches_its_macro(tmp_path):
     head = {"backoffLimit": 1, "activeDeadlineSeconds": 300}
     env = [{"name": "URL", "value": "http://widget"}]
     built = [
-        *job.digest_job(
+        *digest_job(
             ctx, "widget-verify", "check.py", "print(1)\n", head, env, verify_legs=True
         ),
-        *job.digest_job(
+        *digest_job(
             ctx,
             "widget-seed",
             "seed.py",
@@ -164,7 +166,7 @@ def test_the_digest_job_matches_its_macro(tmp_path):
             container="seed",
             annotations={"homelab/job-kind": "mutation"},
         ),
-        job.verify_sa(ctx, "widget-verify"),
+        verify_sa(ctx, "widget-verify"),
     ]
     assert _same(built, _inline(tmp_path, ctx, _JOBS))
 
@@ -180,12 +182,9 @@ def test_the_notification_seed_matches_its_template():
         "flux_job_image": flux_job_image(),
         "flux_job_connect": FLUX_JOB_CONNECT.read_text(),
     }
-    built = servarr.notification_seed(
-        ctx,
-        role_file(ctx, "defaults/main.yml", role="arr-notification"),
-        role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
-        digest,
-    )
+    sonarr = K8S_ROLES / "sonarr"
+    with builder_source.loaded(sonarr, builder_source.parse(sonarr)) as builder:
+        built = builder["notification"](ctx, digest)
     assert _same(built, rendered)
 
 

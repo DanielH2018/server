@@ -16,7 +16,14 @@ from _autodeploy_rollout import _deployment_docs, _gated_names, _primary_rollout
 
 def _scaffolded_widget(tmp_path: Path) -> Path:
     args = scaffold.parse_args(
-        ["widget", "--image", "img:1", "--port", "8080", "--no-route"]
+        [
+            "widget",
+            "--image",
+            "img:1@sha256:" + "a" * 64,
+            "--port",
+            "8080",
+            "--no-route",
+        ]
     )
     scaffold.write_role(args, tmp_path)
     return tmp_path / "widget"
