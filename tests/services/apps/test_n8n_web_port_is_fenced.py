@@ -16,7 +16,7 @@ Run: uv run pytest tests/services/apps/test_n8n_web_port_is_fenced.py
 """
 
 import pytest
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 
 WEB_PORT = 5678
 BROKER_PORT = 5679
@@ -93,12 +93,8 @@ def test_the_open_shapes_are_flagged(rules):
 
 
 def _n8n_doc(kind: str, name: str) -> dict:
-    for role, _tpl, doc in rendered_docs():
-        if (
-            role == "n8n"
-            and doc.get("kind") == kind
-            and doc["metadata"]["name"] == name
-        ):
+    for _role, _tpl, doc in rendered_role_docs("n8n"):
+        if doc.get("kind") == kind and doc["metadata"]["name"] == name:
             return doc
     raise AssertionError(f"n8n renders no {kind} named {name}")
 

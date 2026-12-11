@@ -8,8 +8,8 @@ loadable YAML, so it would hand-roll a line scanner and pin source literals (`{{
 are ordinary YAML and CSS, so a guard asserts on the parsed document and a `fields:` list is a
 Python list rather than a regex group.
 
-The render itself comes from `_k8s_render.rendered_texts()`, which the whole suite shares — so
-reading the config here costs a YAML parse, not a second render of the tree.
+The render itself comes from `_k8s_render.rendered_role_texts()`, which renders homepage alone or reuses
+the shared render of the tree, so reading the config here never renders a second time.
 
 Kept as a `_`-prefixed sibling because pytest prepends a
 test's own directory to `sys.path`, so each guard reaches this by bare name without it being
@@ -20,7 +20,7 @@ from functools import lru_cache
 
 from lib import yaml_fast
 from lib.json_types import as_list, as_object
-from _k8s_render import host_context, rendered_texts
+from _k8s_render import host_context, rendered_role_texts
 
 CONFIG_SECRET = "config-secret.yaml"
 
@@ -36,8 +36,8 @@ def config_files() -> dict[str, str]:
     """
     found = [
         text
-        for role, template, text in rendered_texts()
-        if role == "homepage" and template == CONFIG_SECRET
+        for _role, template, text in rendered_role_texts("homepage")
+        if template == CONFIG_SECRET
     ]
     assert len(found) == 1, (
         f"expected one rendered homepage/{CONFIG_SECRET}, got {len(found)} — "

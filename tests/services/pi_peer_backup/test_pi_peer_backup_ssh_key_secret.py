@@ -12,7 +12,7 @@ the pi-ssh-name component pins on the k3s nodes, so a re-pin moves both pins at 
 from lib import yaml_fast
 from lib.json_types import as_object
 
-from _k8s_render import host_context, render_role_template, rendered_docs
+from _k8s_render import host_context, render_role_template, rendered_role_docs
 
 ROLE = "pi-peer-backup"
 
@@ -20,8 +20,8 @@ ROLE = "pi-peer-backup"
 def _docs(kind: str) -> dict[str, dict]:
     return {
         doc["metadata"]["name"]: doc
-        for role, _tpl, doc in rendered_docs()
-        if role == ROLE and doc.get("kind") == kind
+        for _role, _tpl, doc in rendered_role_docs(ROLE)
+        if doc.get("kind") == kind
     }
 
 

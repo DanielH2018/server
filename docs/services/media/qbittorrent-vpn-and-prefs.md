@@ -112,9 +112,9 @@ The `qbittorrent-verify` Job starts only once the `qbittorrent` Kustomization re
 
 ## The whole `apply_prefs.py` command
 
-Flux applies `DESIRED` on every revision that rolls the pod, through the `prefs.yaml.j2` Job
-in `qbittorrent-verify`. A hand run is for a PVC restore that no roll follows, or to read
-drift between rolls.
+Flux applies `DESIRED` on every revision that rolls the pod, through the prefs Job
+(`k8s/roles/qbittorrent/builder.py:prefs_job`) in `qbittorrent-verify`. A hand run is for a
+PVC restore that no roll follows, or to read drift between rolls.
 
 Run this from the repo root, against the live pod's IP, with `--dry-run` first. It is
 **operator-only**: the agent guard denies `sops -d`, `--extract` included, because the
@@ -132,7 +132,7 @@ uv run python k8s/roles/qbittorrent/files/apply_prefs.py --dry-run
 Nothing used to re-run `apply_prefs.py` or notice when the PVC's live preferences drifted from
 `DESIRED` (2026-08-27 review, Medium). A daily check closed that. It ran as a daniel-box host
 cron until H2.5d, and runs as the `qbittorrent-prefs-check` CronJob since
-(`k8s/roles/qbittorrent/templates/prefs-check-cronjob.yaml.j2`, 06:37 UTC). Its entry
+(`k8s/roles/qbittorrent/builder.py:prefs_check_cronjob`, 06:37 UTC). Its entry
 point, `files/prefs_check.py`, runs `apply_prefs.py --dry-run --connect-wait 60` and prints one
 `qbittorrent-prefs-check: <verdict>` line to the pod log. Read the verdicts with
 `uv run python scripts/diagnostics/probe.py loki-query '{container="qbittorrent-prefs-check"}' --since 48h`.

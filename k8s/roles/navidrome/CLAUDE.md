@@ -14,8 +14,8 @@ to its web UI and to Subsonic clients.
 <!-- /generated_from -->
 
 - **Pinned `tag@sha256`.**
-- **Host:** daniel-box, by way of the `media-data` local PV's node pin. The template sets no
-  affinity of its own (the `DECIDED:` note in `templates/deployment.yaml.j2`).
+- **Host:** daniel-box, by way of the `media-data` local PV's node pin. The builder sets no
+  affinity of its own (the `DECIDED:` note in `k8s/roles/navidrome/builder.py:deployment`).
 - **The library** is `media-data` at `subPath: media/music`, mounted read-only at `/music`.
   daniel-box's host package creates the directory
   (`hosts/daniel-box/tmpfiles.d/homelab-media-volume.conf.j2`). Nothing backs the library up,
@@ -66,14 +66,15 @@ to its web UI and to Subsonic clients.
 - **`/metrics` is on, with no password.** `ND_PROMETHEUS_ENABLED` serves it on the UI port,
   and the `navidrome` scrape job reads it. The route keeps `/metrics` behind
   Authelia, because only `/rest/` bypasses it.
-- **The route is gated on the replica count.** `defaults/main.yml` lists `ingressroute.yaml` in
-  `manifests_files` only while `navidrome_k8s_replicas` is above 0. Traefik re-reads every
-  IngressRoute on each config refresh and logs `no servers found for homelab/navidrome`
+- **The route is gated on the replica count.** `k8s/roles/navidrome/builder.py:manifests`
+  writes `ingressroute.yaml` only while `navidrome_k8s_replicas` is above 0. Traefik re-reads
+  every IngressRoute on each config refresh and logs `no servers found for homelab/navidrome`
   whenever the EndpointSlice behind one is empty — every ~20s, forever, burying every other
   router error. Flux prunes by its inventory (`prune: true`), so a render that
-  drops the route deletes the live IngressRoute at that promotion. The gate is in the list
-  rather than the template because the prune's labelling wrapper refuses a template that
-  renders no document.
+  drops the route deletes the live IngressRoute at that promotion. The entry's `hostname`
+  earns the route, so the render refuses a parked role that does not also list it in
+  `manifests_exclude_files`
+  (`tests/services/media/test_navidrome_parked_route.py::test_a_parked_navidrome_that_still_earns_its_route_is_refused`).
 - **`Recreate` strategy**, not rolling: the data PVC is RWO on a single Longhorn replica, and
   SQLite wants one writer. A change that rolls it takes the service down briefly.
 
@@ -85,4 +86,6 @@ Set `navidrome_k8s_replicas: 0`, drop `k8s_autodeploy_snapshot_pvcs` and turn
 and add `probe: false` to the `containers_list` entry so the derived ingress probe does not fire
 forever (`scripts/renderer/template_filters/ingress_probes.py:ingress_probe_targets`). Drop the
 entry's `metrics` item too, or the `navidrome` scrape job reads `up == 0` and pages. The route
-leaves with the replica count (`k8s/roles/navidrome/defaults/main.yml:manifests_files`).
+leaves with the replica count, once `defaults/main.yml` also sets
+`manifests_exclude_files: [ingressroute.yaml]`
+(`tests/services/media/test_navidrome_parked_route.py::test_a_parked_navidrome_renders_no_route`).
