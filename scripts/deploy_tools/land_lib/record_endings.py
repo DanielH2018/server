@@ -11,7 +11,7 @@ whose verdict was logged after its last state.
 
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import Field, replace
+from dataclasses import Field, dataclass, replace
 from typing import Any, ClassVar, Protocol
 
 from deploy_tools.land_lib.core.landing_state import State
@@ -41,33 +41,49 @@ _VERDICT_LINE = re.compile(r"VERDICT: (\S+) \(")
 VERDICTS_TIMEOUT_S = 8
 
 
-def ended_by_log[R: Record](record: R, entry: dict) -> R | None:
+@dataclass(frozen=True)
+class Logged:
+    """One landing's line in a verdict log (`verdict_log.parse`)."""
+
+    pr: str
+    at: int
+    rc: int
+    line: str
+    cause: str
+
+    @classmethod
+    def parse(cls, entry: dict) -> "Logged":
+        """The line from the dict `verdict_log.parse` gives, which carries every field."""
+        return cls(entry["pr"], entry["at"], entry["rc"], entry["line"], entry["cause"])
+
+
+def ended_by_log[R: Record](record: R, entry: Logged) -> R | None:
     """`record` as it reads at its verdict, when `entry` logged the verdict of its landing.
 
     Args:
         record: A live record.
-        entry: The newest line of the verdict log (`verdict_log.parse`) of the host that
-            wrote `record`, for the same PR.
+        entry: The newest line of the verdict log of the host that wrote `record`, for
+            the same PR.
 
     Returns:
         None unless `entry` names a `VERDICT:` and was logged no earlier than the second
         `record` entered its state, so a verdict of an earlier landing of the PR never ends
         a later one. The verdict's tags are not logged, so the record names none.
     """
-    found = _VERDICT_LINE.match(entry["line"])
-    if entry["pr"] != record.pr or found is None or entry["at"] < int(record.since):
+    found = _VERDICT_LINE.match(entry.line)
+    if entry.pr != record.pr or found is None or entry.at < int(record.since):
         return None
     verdict = found.group(1)
-    then = next_action(verdict, entry["cause"], entry["rc"])
+    then = next_action(verdict, entry.cause, entry.rc)
     return replace(
         record,
         state=State.VERDICT,
-        since=float(entry["at"]),
+        since=float(entry.at),
         history=(*record.history, (record.state, record.since)),
         progress=None,
         verdict=verdict,
         reason="",
-        cause=entry["cause"],
+        cause=entry.cause,
         tags=(),
         next=then or "",
     )
@@ -95,7 +111,7 @@ def ended[R: Record](
         verdicts: Reads a host's log as `logged_verdicts` does. Each host is read once, and
             a host that does not answer ends nothing.
     """
-    logs: dict[str, dict[str, dict]] = {}
+    logs: dict[str, dict[str, Logged]] = {}
     found = {}
     for r in records:
         host = r.host.split(".")[0]
@@ -103,7 +119,7 @@ def ended[R: Record](
             continue
         if host not in logs:
             try:
-                logs[host] = {e["pr"]: e for e in verdicts(host)}
+                logs[host] = {e["pr"]: Logged.parse(e) for e in verdicts(host)}
             except core.Unreadable:
                 logs[host] = {}
         entry = logs[host].get(r.pr)
