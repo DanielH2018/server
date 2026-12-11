@@ -1,6 +1,6 @@
 """Jellyfin's plugin init containers, read out of the RENDERED Deployment.
 
-A guard that splits `deployment.yaml.j2`'s text on `- name: install-...` and `- |`, then
+A guard that cuts an installer out of its template's text, then
 asserts on lines copied out of the template — `PLUGINS = Path("/config/data/plugins")`,
 `{{ jellyfin_k8s_anisync_version }}` — pins source text rather than behaviour: the cut markers
 break on a reformat that changes nothing the pod runs, and a `{{ ... }}` assertion passes on a
@@ -26,7 +26,7 @@ from _k8s_render import render_role_template, rendered_role_docs
 from lib import yaml_fast
 
 ROLE = "jellyfin"
-DEPLOYMENT = "deployment.yaml.j2"
+DEPLOYMENT = "deployment.yaml"
 
 INSTALLERS = (
     "install-ani-sync",

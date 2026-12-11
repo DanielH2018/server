@@ -170,22 +170,6 @@ def _batch_templates(role: Path) -> list[tuple[str, str]]:
     return out
 
 
-def _strip_comments(text: str) -> str:
-    """`text` with YAML/shell comments removed — whole-line AND trailing, on every line.
-
-    A comment is the argument against a thing, and a text matcher that credits it counts the
-    argument as the thing itself. A commented-out wait counts as a gate, and a comment
-    explaining why a role does NOT use `kubectl wait` satisfies a check for `kubectl wait`.
-    Stripping whole-line comments alone leaves the trailing form open.
-
-    `re.MULTILINE` is what makes the trailing form strip on every line rather than only after
-    the last newline. An expression that legitimately contained ` #` would be truncated, which
-    can only make a check stricter.
-    """
-    kept = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
-    return re.sub(r"\s#.*$", "", "\n".join(kept), flags=re.MULTILINE)
-
-
 _LITERAL_NAME = re.compile(r"^[\w.-]+$")
 
 

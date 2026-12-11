@@ -14,7 +14,7 @@ the line names the server's major, not its minor. The second is the checksum: th
 own asset digest), where ani-sync pins the MD5 its manifest publishes.
 
 The install step is read out of the RENDERED Deployment (`_jellyfin_plugins`), so each assertion
-is about a value the pod receives rather than a line of `deployment.yaml.j2`. The pin reaching the
+is about a value the pod receives rather than a line of its template. The pin reaching the
 container is proved by rendering the role again with the version flipped, which is the half a
 single render cannot show: a literal and a templated expression render identically.
 
@@ -224,7 +224,7 @@ def test_the_guard_rejects_an_installer_that_stopped_acting_on_a_pin(
 ):
     """The red half for the two behaviours no constant carries.
 
-    Both are perturbations of the SCRIPT the pod runs, not of `deployment.yaml.j2`: the pin can
+    Both are perturbations of the SCRIPT the pod runs, not of its template: the pin can
     be present and never acted on, which no constant assertion can see.
     """
     installer = script(INSTALLER)

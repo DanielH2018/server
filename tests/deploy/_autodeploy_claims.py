@@ -10,7 +10,9 @@ Consumed by `test_k8s_autodeploy_guard.py`.
 import re
 from pathlib import Path
 
-from _autodeploy import _LITERAL_NAME, _role_defaults, _strip_comments
+from _autodeploy import _LITERAL_NAME, _role_defaults
+from _k8s_render import rendered_role_docs
+from lib.k8s_yaml import find_claim_name_refs
 
 
 _PVC_KIND = re.compile(
@@ -120,28 +122,21 @@ def _rendered_pvc_claims(role: Path) -> tuple[set[str], list[str]]:
     return resolved, unresolved
 
 
-# Matches the `spec_shell` macro call and the literal form.
-_STRATEGY_RECREATE = re.compile(
-    r"^\s*strategy:\s*$\n\s*type:\s*Recreate\s*$"
-    r"|\{\{\s*spec_shell\(\s*['\"]Recreate['\"]",
-    re.MULTILINE,
-)
+def _role_docs(role: Path) -> list[dict]:
+    """The documents `role` renders, from the shared tree render.
 
-
-def _deployment_strategy_is_recreate(role: Path) -> bool:
-    """Whether any template `role` renders declares `strategy: / type: Recreate`.
-
-    Either as `{{ spec_shell('Recreate') }}` or written out. Comments stripped first so a
-    `# type: Recreate` mentioned in passing (a rationale comment on a RollingUpdate role
-    explaining why it ISN'T Recreate, say) can't be credited — the same discipline
-    `_strip_comments` exists to enforce everywhere else in this file.
+    A builder role writes no template, so a predicate that read `templates/*.j2` would see
+    nothing of it. The render covers a builder role and a template role alike.
     """
-    tdir = role / "templates"
-    if not tdir.is_dir():
-        return False
+    return [doc for _role, _file, doc in rendered_role_docs(role.name)]
+
+
+def _deployment_strategy_is_recreate(docs: list[dict]) -> bool:
+    """Whether any Deployment among `docs` runs `strategy.type: Recreate`."""
     return any(
-        _STRATEGY_RECREATE.search(_strip_comments(t.read_text()))
-        for t in sorted(tdir.glob("*.j2"))
+        doc.get("kind") == "Deployment"
+        and ((doc.get("spec") or {}).get("strategy") or {}).get("type") == "Recreate"
+        for doc in docs
     )
 
 
@@ -168,36 +163,17 @@ def _migrating_state(role: Path) -> bool:
     if it needed snapshot protection for a migration risk RWX doesn't actually carry the same way
     RWO does.
     """
-    return _deployment_strategy_is_recreate(role) and bool(
+    return _deployment_strategy_is_recreate(_role_docs(role)) and bool(
         _rendered_pvc_claims(role)[0]
     )
 
 
-# Roles mounting a claim they do not own (`media-data`) are invisible to `_rendered_pvc_claims`;
-# the ack key lists claim names and proves the question was asked.
-_CLAIM_REF_RE = re.compile(r"^\s*claimName:\s*(?P<token>\S.*?)\s*$", re.MULTILINE)
-
-
-def _claim_name_refs(role: Path) -> tuple[set[str], list[str]]:
-    """Claim names `role`'s own workload templates MOUNT, as `(resolved, unresolved_tokens)`.
+def _claim_name_refs(docs: list[dict]) -> set[str]:
+    """Claim names the workloads among `docs` MOUNT.
 
     Deliberately distinct from `_rendered_pvc_claims`, which reads what a role creates. A role
     can mount a claim another role renders, and that is exactly the coupling being detected.
-
-    An unresolvable token is returned rather than dropped, and the caller treats it as a
-    violation — pihole's `claimName: {{ inst.claim }}` is a loop variable no single-var resolver
-    can reach, and a role like that must not slip through as "no refs found". It is denied today,
-    so this does not bite; it must stay a violation if one is ever promoted.
+    Roles mounting a claim they do not own (`media-data`) are invisible to
+    `_rendered_pvc_claims`; the ack key lists claim names and proves the question was asked.
     """
-    defaults = _role_defaults(role)
-    tdir = role / "templates"
-    resolved: set[str] = set()
-    unresolved: list[str] = []
-    for template in sorted(tdir.glob("*.j2")) if tdir.is_dir() else []:
-        for match in _CLAIM_REF_RE.finditer(template.read_text()):
-            name = _resolve_claim_token(match.group("token"), defaults)
-            if name is not None:
-                resolved.add(name)
-            else:
-                unresolved.append(f"{template.name}: {match.group('token')}")
-    return resolved, unresolved
+    return {name for doc in docs for name in find_claim_name_refs(doc)}

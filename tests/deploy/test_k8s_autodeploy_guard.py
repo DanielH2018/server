@@ -72,6 +72,7 @@ from _autodeploy_claims import (
     _claim_name_refs,
     _deployment_strategy_is_recreate,
     _migrating_state,
+    _role_docs,
     _rendered_pvc_claims,
 )
 
@@ -164,20 +165,22 @@ def test_no_kubectl_invocation_spells_the_daemonset_kind_by_alias() -> None:
     )
 
 
-def test_recreate_is_read_off_the_spec_shell_call(tmp_path: Path) -> None:
-    """The strategy reaches a template through `spec_shell('Recreate')`, not a literal — a
-    scan that matched only the literal would read every Deployment as rolling and leave
-    `test_auto_deployable_migrating_state_roles_declare_snapshot_pvcs` with nothing to
-    check."""
-    role = tmp_path / "widget"
-    (role / "templates").mkdir(parents=True)
-    tpl = role / "templates" / "deployment.yaml.j2"
-    tpl.write_text("spec:\n{{ spec_shell('Recreate') }}\n  replicas: 1\n")
-    assert _deployment_strategy_is_recreate(role)
-    tpl.write_text("spec:\n{{ spec_shell('RollingUpdate') }}\n  replicas: 1\n")
-    assert not _deployment_strategy_is_recreate(role)
-    tpl.write_text("spec:\n  # was {{ spec_shell('Recreate') }} once\n  replicas: 1\n")
-    assert not _deployment_strategy_is_recreate(role)
+def test_recreate_is_read_off_the_rendered_deployment() -> None:
+    """A builder role writes `strategy` into the object it returns, with no template text to
+    match, so the strategy is read off the rendered Deployment. A rolling Deployment, or a
+    Recreate shape on another kind, does not count."""
+    recreate = {"kind": "Deployment", "spec": {"strategy": {"type": "Recreate"}}}
+    rolling = {"kind": "Deployment", "spec": {"strategy": {"type": "RollingUpdate"}}}
+    other = {"kind": "StatefulSet", "spec": {"strategy": {"type": "Recreate"}}}
+    assert _deployment_strategy_is_recreate([rolling, recreate])
+    assert not _deployment_strategy_is_recreate([rolling, other])
+
+
+def test_a_builder_role_is_read_for_its_strategy_and_mounts() -> None:
+    """Non-vacuity: jellyfin renders through a builder, and both readers still see it."""
+    docs = _role_docs(_K8S_ROLES / "jellyfin")
+    assert _deployment_strategy_is_recreate(docs)
+    assert {"jellyfin-config", "media-data"} <= _claim_name_refs(docs)
 
 
 def test_an_unresolvable_claim_var_is_reported_not_dropped(tmp_path: Path) -> None:
@@ -359,7 +362,7 @@ def test_auto_deployable_roles_account_for_every_claim_they_mount() -> None:
         if not defaults.get("k8s_autodeploy"):
             continue
 
-        mounted, unresolved = _claim_name_refs(role)
+        mounted = _claim_name_refs(_role_docs(role))
         owned, _ = _rendered_pvc_claims(role)
         snapshotted = set(defaults.get("k8s_autodeploy_snapshot_pvcs") or [])
         acked = set(defaults.get("k8s_autodeploy_unreverted_claims") or [])
@@ -370,12 +373,6 @@ def test_auto_deployable_roles_account_for_every_claim_they_mount() -> None:
                 f"  {role.name}: mounts {sorted(foreign)}, which it neither renders nor "
                 f"declares in k8s_autodeploy_snapshot_pvcs nor acks in "
                 f"k8s_autodeploy_unreverted_claims"
-            )
-        if unresolved:
-            offenders.append(
-                f"  {role.name}: claimName token(s) this reader cannot resolve "
-                f"({unresolved}) — an auto-deployable role must not mount a claim whose name "
-                f"nothing here can check"
             )
 
     assert not offenders, (

@@ -21,6 +21,12 @@ from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 
 VERIFY_KIND = {"homelab/job-kind": "verify"}
+NOBODY = {
+    "runAsNonRoot": True,
+    "runAsUser": 65534,
+    "runAsGroup": 65534,
+    "seccompProfile": {"type": "RuntimeDefault"},
+}
 JOB_RESOURCES = {
     "requests": {"cpu": "10m", "memory": "32Mi"},
     "limits": {"memory": "64Mi"},
@@ -40,6 +46,10 @@ def digest_job(
     container: str = "verify",
     annotations: Mapping[str, str] = VERIFY_KIND,
     verify_legs: bool = False,
+    token: bool = False,
+    pod_security: Manifest | None = None,
+    resources: Manifest = JOB_RESOURCES,
+    volumes: Sequence[tuple[Manifest, Manifest]] = (),
 ) -> list[Manifest]:
     """A script's ConfigMap and the Job that runs it, each named by a digest of its content.
 
@@ -62,6 +72,11 @@ def digest_job(
         annotations: The Job's annotations, `homelab/job-kind` among them.
         verify_legs: Carry `flux_job_verify.py` beside the script, for a script that
             imports the shared control and isolation legs.
+        token: Mount the ServiceAccount's token, for a script that calls the Kubernetes
+            API with the grant its own `sa` holds.
+        pod_security: The pod's `securityContext`. None runs it as nobody.
+        resources: The container's `resources`.
+        volumes: Each further pod volume, paired with the container's mount of it.
     """
     sa = sa or name
     namespace = ctx["k8s_namespace"]
@@ -76,15 +91,10 @@ def digest_job(
             "metadata": {"labels": {"app": sa}},
             "spec": {
                 "serviceAccountName": sa,
-                "automountServiceAccountToken": False,
+                **({} if token else {"automountServiceAccountToken": False}),
                 "restartPolicy": "Never",
                 "enableServiceLinks": False,
-                "securityContext": {
-                    "runAsNonRoot": True,
-                    "runAsUser": 65534,
-                    "runAsGroup": 65534,
-                    "seccompProfile": {"type": "RuntimeDefault"},
-                },
+                "securityContext": pod_security or NOBODY,
                 "containers": [
                     {
                         "name": container,
@@ -95,18 +105,22 @@ def digest_job(
                             *env,
                             {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
                         ],
-                        "resources": JOB_RESOURCES,
+                        "resources": resources,
                         "securityContext": workload.hardened_security_context(),
                         "volumeMounts": [
                             {
                                 "name": "script",
                                 "mountPath": f"/{container}",
                                 "readOnly": True,
-                            }
+                            },
+                            *(mount for _, mount in volumes),
                         ],
                     }
                 ],
-                "volumes": [{"name": "script", "configMap": {"name": configmap}}],
+                "volumes": [
+                    {"name": "script", "configMap": {"name": configmap}},
+                    *(volume for volume, _ in volumes),
+                ],
             },
         },
     }

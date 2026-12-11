@@ -1,0 +1,83 @@
+{#
+  A copy, not a loop. Webhook's shape; the version's fourth segment encodes the ABI
+  (defaults/main.yml). THIS PLUGIN DELETES MEDIA: this container owns only the install; rules
+  live outside the plugin directory.
+#}
+import hashlib
+import json
+import shutil
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+VERSION = "{{ jellyfin_k8s_mediacleaner_version }}"
+URL = "{{ jellyfin_k8s_mediacleaner_url }}"
+WANT_SHA256 = "{{ jellyfin_k8s_mediacleaner_sha256 }}"
+DLL = "MediaCleaner.dll"
+# The release ships MediaCleaner.Core.dll beside the plugin's own and the plugin does
+# not load without it, so both are checked.
+DEP_DLL = "MediaCleaner.Core.dll"
+PLUGINS = Path("/config/data/plugins")
+# `<Name>_<Version>` from the zip's meta.json; it matches the dashboard installer's
+# name, so a dashboard-installed copy at the pinned version makes the guard match and
+# nothing downloads.
+PLUGIN_DIR = PLUGINS / ("Media Cleaner_" + VERSION)
+
+if (PLUGIN_DIR / DLL).exists():
+    print("media-cleaner " + VERSION + " already installed")
+else:
+    print("installing media-cleaner " + VERSION + " from " + URL)
+    PLUGINS.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(dir=PLUGINS) as tmp:
+        archive = Path(tmp) / "plugin.zip"
+        with urllib.request.urlopen(URL, timeout=60) as response:
+            with archive.open("wb") as handle:
+                shutil.copyfileobj(response, handle)
+
+        # sha256, the digest GitHub reports; the manifest carries an MD5, and the
+        # stronger digest can be re-derived from the release.
+        got = hashlib.sha256(archive.read_bytes()).hexdigest()
+        if got != WANT_SHA256:
+            raise SystemExit("sha256 mismatch: got " + got + ", want " + WANT_SHA256)
+
+        staged = Path(tmp) / "staged"
+        with zipfile.ZipFile(archive) as bundle:
+            bundle.extractall(staged)
+
+        for needed in (DLL, DEP_DLL):
+            if not (staged / needed).exists():
+                found = sorted(path.name for path in staged.iterdir())
+                raise SystemExit(
+                    "archive has no " + needed + ": " + repr(found)
+                )
+
+        if PLUGIN_DIR.is_dir():
+            shutil.rmtree(PLUGIN_DIR)
+        shutil.move(staged, PLUGIN_DIR)
+
+    print("installed media-cleaner " + VERSION)
+
+# Two directories would mean two rule engines deleting from one library.
+for stale in sorted(PLUGINS.glob("Media Cleaner_*")):
+    if stale != PLUGIN_DIR:
+        print("removing superseded " + stale.name)
+        shutil.rmtree(stale)
+
+# ── and stop Jellyfin fetching a newer one ─────────────────────────────────────────
+# The sweep above only removes an unpinned build until `Update Plugins` runs
+# again. Jellyfin's
+# InstallationManager.GetAvailablePluginUpdates skips a plugin whose manifest carries
+# `autoUpdate: false` (read from Emby.Server.Implementations/Updates/
+# InstallationManager.cs at v10.11.11), and PluginManager preserves the local value
+# when it rewrites the manifest. The flag defaults to TRUE, so it is written on every
+# start rather than at install: a directory on this PVC can predate this container,
+# and the already-installed path above needs it too.
+meta_path = PLUGIN_DIR / "meta.json"
+if meta_path.is_file():
+    meta = json.loads(meta_path.read_text())
+    if meta.get("autoUpdate") is not False:
+        meta["autoUpdate"] = False
+        meta_path.write_text(json.dumps(meta, indent=4))
+        print("autoUpdate off in " + PLUGIN_DIR.name + "/meta.json")

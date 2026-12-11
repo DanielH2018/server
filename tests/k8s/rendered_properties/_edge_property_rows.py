@@ -147,7 +147,7 @@ def _vip_node_offence(role: str, pod: dict) -> str | None:
     )
 
 
-# jellyfin pins its LAN address in `service-lan.yaml.j2`.
+# jellyfin pins its LAN address in its `service-lan.yaml`.
 _METALLB_PINNED_ROLES = frozenset({"jellyfin", "mosquitto", "pihole", "traefik"})
 
 

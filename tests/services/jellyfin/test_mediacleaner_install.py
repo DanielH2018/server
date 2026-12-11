@@ -263,7 +263,7 @@ def test_the_guard_rejects_an_installer_that_stopped_acting_on_a_pin(
 ):
     """The red half for the two behaviours no constant carries.
 
-    Both are perturbations of the SCRIPT the pod runs, not of `deployment.yaml.j2`: a pin can be
+    Both are perturbations of the SCRIPT the pod runs, not of its template: a pin can be
     present and never acted on, which no constant assertion can see.
     """
     installer = script(INSTALLER)

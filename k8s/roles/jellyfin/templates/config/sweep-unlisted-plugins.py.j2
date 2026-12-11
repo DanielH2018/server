@@ -1,0 +1,28 @@
+{#
+  Removes plugins this role does not install: Jellyfin rescans the PVC and the read-only SA
+  cannot exec. Runs BEFORE the installers; `configurations/` is never swept;
+  test_jellyfin_plugin_allowlist.py pins KEEP.
+#}
+import shutil
+from pathlib import Path
+
+PLUGINS = Path("/config/data/plugins")
+KEEP = ("Ani-Sync", "Intro Skipper", "Webhook", "Merge Versions", "Media Cleaner")
+SETTINGS = "configurations"
+
+if not PLUGINS.is_dir():
+    print("no " + str(PLUGINS) + " yet, nothing to sweep")
+    raise SystemExit(0)
+unlisted = 0
+for entry in sorted(PLUGINS.iterdir()):
+    if entry.name == SETTINGS:
+        print("keep " + entry.name + " (plugin settings, never swept)")
+    elif not entry.is_dir():
+        print("leave file " + entry.name)
+    elif entry.name.rpartition("_")[0] in KEEP:
+        print("keep " + entry.name)
+    else:
+        print("removing " + entry.name)
+        shutil.rmtree(entry)
+        unlisted += 1
+print("allowlist sweep: " + str(unlisted) + " unlisted plugin(s) removed")

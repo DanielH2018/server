@@ -63,8 +63,8 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
 
 - **A rebuilt volume stays uncapped until the next revision that rolls jellyfin**, because the
   patch runs after the claim applies
-  (`k8s/roles/jellyfin/templates/verify/cap.yaml.j2:DECIDED: under Flux the cap runs in`).
-- **The cap is a mutation Job, `templates/verify/cap.yaml.j2`.** It resolves the volume from
+  (`k8s/roles/jellyfin/builder.py:DECIDED: under Flux the cap runs in`).
+- **The cap is a mutation Job, `k8s/roles/jellyfin/builder.py:snapshot_cap_job`.** It resolves the volume from
   the claim's `spec.volumeName`
   (`k8s/roles/jellyfin/files/jellyfin_snapshot_cap.py:volume_name`) and patches only a differing
   cap, so a re-run writes nothing
@@ -94,7 +94,7 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
 - **The cast photos, `/config/data/metadata/People`, are a writable `media-data` subPath**
   (`k8s/roles/jellyfin/defaults/main.yml:jellyfin_k8s_people_dir`), so they are never backed
   up. The operator ruled that re-fetchable art leaves backup. The `relocate-people`
-  init container (`k8s/templates/relocate-dir.yml.j2`) moves any copy still on the claim. A
+  init container (`scripts/renderer/builders/workload.py:relocate_dir_init`) moves any copy still on the claim. A
   restore of `jellyfin-config` brings back no cast photos, and Jellyfin downloads them again on
   the next metadata refresh.
 - **GPU:** requests the `devic.es/dri` extended resource. `jellyfin-verify` opens the render node
@@ -114,10 +114,13 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   serves through a 340 MB pull from GHCR (`flux_prepull_timeout` in `defaults/main.yml`).
   The pull Job copies the pod's placement, so the pod names its node with a required affinity
   on the same `k8s_primary_node` media-data's PV pins. That pin moves no pod.
+- **Each plugin init container runs its own script, `templates/config/<name>.py.j2`**, in the
+  order `k8s/roles/jellyfin/builder.py:PLUGIN_INIT` lists. A script is a payload template, so its
+  comments reach the pod and a pin reaches it through `defaults/main.yml`.
 - SSDP/DLNA discovery is deliberately unsupported: MetalLB's L2 mode does not carry multicast,
   so this pod stays off `hostNetwork`.
-- **`templates/verify/` holds jellyfin's two Jobs**, which the renderer emits into
-  `jellyfin-verify`: `job.yaml.j2` runs `files/jellyfin_verify.py`, and `cap.yaml.j2` is the
+- **`k8s/roles/jellyfin/builder.py:verify` writes jellyfin's two Jobs**, which the renderer emits into
+  `jellyfin-verify`: `verify_job` runs `files/jellyfin_verify.py`, and `snapshot_cap_job` is the
   snapshot cap above, as a mutation Job. Both specs embed a digest of jellyfin's rendered
   Deployment, so every change that rolls jellyfin renames them and Flux runs them again.
   `tests/test_jellyfin_verify.py` renders the Jobs through the Job census.
