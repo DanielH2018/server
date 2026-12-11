@@ -432,10 +432,25 @@ def _rotate_the_bouncer_key(role) -> None:
     source.write_text("\n".join(lines) + "\n")
 
 
+def _edit_the_secret_template(old: str, new: str):
+    def edit(role) -> None:
+        path = role / "templates" / "config-secret.yaml.j2"
+        text = path.read_text()
+        assert old in text
+        path.write_text(text.replace(old, new))
+
+    return edit
+
+
+_ADD_A_SECRET_KEY = _edit_the_secret_template(
+    "  AGENT_USERNAME:", '  AGENT_EXTRA: "x"\n  AGENT_USERNAME:'
+)
+
+
 @pytest.mark.parametrize(
     "edit",
-    [_edit_a_whitelist, _edit_a_job, _rotate_the_bouncer_key],
-    ids=["whitelist", "job", "rotation"],
+    [_edit_a_whitelist, _edit_a_job, _rotate_the_bouncer_key, _ADD_A_SECRET_KEY],
+    ids=["whitelist", "job", "rotation", "secret-key"],
 )
 def test_a_change_that_rolls_the_pod_renames_the_job(edit, flipped, stubs, tmp_path):
     """Each rolls crowdsec through `checksum/restart` and leaves the Deployment's text alone."""
@@ -443,6 +458,15 @@ def test_a_change_that_rolls_the_pod_renames_the_job(edit, flipped, stubs, tmp_p
     before_env, after_env = _env_of(_job(flipped)), _env_of(_job(after))
     assert before_env["CROWDSEC_ROLL_DIGEST8"] != after_env["CROWDSEC_ROLL_DIGEST8"]
     assert _job(flipped)["metadata"]["name"] != _job(after)["metadata"]["name"]
+
+
+def test_a_comment_in_the_secret_template_keeps_the_job_name(flipped, stubs, tmp_path):
+    """A comment and a blank line under `stringData:` change no Secret, so nothing reruns."""
+    edit = _edit_the_secret_template(
+        "  AGENT_USERNAME:", "\n  # a comment\n  AGENT_USERNAME:"
+    )
+    after = _docs(_render_tree_copy(tmp_path, stubs, edit).kinds[VERIFY])
+    assert _job(flipped)["metadata"]["name"] == _job(after)["metadata"]["name"]
 
 
 def test_every_input_the_pod_names_is_one_the_roll_digest_reads(flipped_tag):
