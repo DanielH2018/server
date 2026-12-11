@@ -117,7 +117,8 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   Its Role grants `get` and `list` on
   EndpointSlices in pihole's namespace (`k8s/roles/pihole/templates/precheck/rbac.yaml.j2`).
 - **The guard re-runs only on a revision that rolls instance 1.** Its name embeds a digest of
-  instance 1's parsed Deployment, the shared ConfigMap and the Secret template, so a change to
+  instance 1's parsed Deployment, the shared ConfigMap and the Secret template's source less its
+  comment lines, so a change to
   `deployment-2.yaml.j2` alone keeps the name and reaches pihole-2 past a passed guard
   (`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_the_guard_renames_exactly_when_instance_1_rolls`).
 - **A failed guard also holds `pihole-deferred`**, which depends on `pihole`. A revision that

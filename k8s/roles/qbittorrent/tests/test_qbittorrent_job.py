@@ -386,10 +386,24 @@ def _rotate_the_wireguard_key(tree) -> None:
     source.write_text("\n".join(lines) + "\n")
 
 
+def _edit_the_secret_template(old: str, new: str):
+    def edit(tree) -> None:
+        path = tree / "k8s" / "roles" / TAG / "templates" / "secret.yaml.j2"
+        text = path.read_text()
+        assert old in text
+        path.write_text(text.replace(old, new))
+
+    return edit
+
+
 @pytest.mark.parametrize(
     "edit",
-    [_edit_netns_reset, _rotate_the_wireguard_key],
-    ids=["netns-reset", "rotation"],
+    [
+        _edit_netns_reset,
+        _rotate_the_wireguard_key,
+        _edit_the_secret_template("  key:", "  key2: 'x'\n  key:"),
+    ],
+    ids=["netns-reset", "rotation", "secret-key"],
 )
 def test_a_change_that_rolls_the_pod_renames_both_jobs(edit, stubs, tmp_path):
     """Each rolls qbittorrent through `checksum/restart` and leaves the Deployment's text alone."""
@@ -402,6 +416,16 @@ def test_a_change_that_rolls_the_pod_renames_both_jobs(edit, stubs, tmp_path):
     assert names.isdisjoint(
         doc["metadata"]["name"] for doc in after if doc["kind"] == "Job"
     )
+
+
+def test_a_comment_in_a_secret_template_keeps_both_job_names(stubs, tmp_path):
+    """A comment and a blank line under `stringData:` change no Secret, so nothing reruns."""
+    edit = _edit_the_secret_template("  key:", "\n  # a comment\n  key:")
+    before = _render_tree_copy(tmp_path / "a", stubs)
+    after = _render_tree_copy(tmp_path / "b", stubs, edit)
+    assert {doc["metadata"]["name"] for doc in before if doc["kind"] == "Job"} == {
+        doc["metadata"]["name"] for doc in after if doc["kind"] == "Job"
+    }
 
 
 def test_every_input_the_pod_names_is_one_the_roll_digest_reads(flipped_tag):

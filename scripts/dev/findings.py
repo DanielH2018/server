@@ -633,9 +633,13 @@ def cmd_sync_board(args: argparse.Namespace, tools: FindingsTools) -> int:
 _ISSUE_WRITES = frozenset({"edit", "close", "reopen", "create", "comment"})
 
 
-def _recording_writes(tools: FindingsTools) -> tuple[FindingsTools, set[int]]:
-    """``tools`` whose `gh` notes each issue a successful write changed, and that set."""
-    written: set[int] = set()
+def _recording_writes(tools: FindingsTools) -> tuple[FindingsTools, dict[int, bool]]:
+    """``tools`` whose `gh` notes each issue a successful write changed.
+
+    The dict maps each written issue to whether the command left it closed, which the
+    hourly board sweep of open issues never reads.
+    """
+    written: dict[int, bool] = {}
     inner = tools.gh
 
     def gh(*argv: str, **kwargs) -> subprocess.CompletedProcess[str]:
@@ -645,7 +649,10 @@ def _recording_writes(tools: FindingsTools) -> tuple[FindingsTools, set[int]]:
                 result.stdout if argv[1] == "create" else str(argv[2])
             )
             if number is not None:
-                written.add(number)
+                if argv[1] in ("close", "reopen"):
+                    written[number] = argv[1] == "close"
+                else:
+                    written.setdefault(number, False)
         return result
 
     return dataclasses.replace(tools, gh=gh), written
@@ -775,7 +782,7 @@ def main(argv: list[str] | None, tools: FindingsTools) -> int:
     if args.cmd != "sync-board" and args.repo in (None, PR_REPO):
         tools, written = _recording_writes(tools)
     else:
-        written = set()
+        written = {}
     try:
         return handler(args, tools)
     except (subprocess.SubprocessError, OSError) as exc:
@@ -790,7 +797,10 @@ def main(argv: list[str] | None, tools: FindingsTools) -> int:
         return 1
     finally:
         if written:
-            warning = board_warning(tools.sync_board(sorted(written), tools.repo))
+            closed = {n for n, is_closed in written.items() if is_closed}
+            warning = board_warning(
+                tools.sync_board(sorted(written), tools.repo), closed
+            )
             if warning:
                 sys.stderr.write(warning + "\n")
 
