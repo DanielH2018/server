@@ -50,6 +50,9 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   indexer, which is UI state (#11514). The operator added it on 2026-12-10, and restoring a
   `prowlarr-config` snapshot older than that drops it. A Query Limit adds 429s rather than
   removing them.
+- **A flaresolverr `Timeout after 60.0 seconds` line names no indexer.** Prowlarr's
+  `Request for <indexer> failed with exception ... flaresolverr:8191` line in the same second
+  names it. On 2026-12-10 and 12-11 every such timeout was 1337x's, not Tokyo Toshokan's.
 - **Move each Deployment's `progressDeadlineSeconds` with the wait.** Both read
   `k8s/roles/prowlarr/defaults/main.yml:manifests_rollout_timeout`, 780s for a cold pull.
 - **Size flaresolverr's memory from a burst, not from steady state.** A full deploy hands a
