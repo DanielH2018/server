@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 import pytest
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 
 import flux_job_verify
 import n8n_verify
@@ -323,10 +323,8 @@ def test_traefiks_fence_admits_the_control_from_any_pod():
     """The control dials traefik:80, which the Service maps to the pod's port 8000."""
     (policy,) = [
         doc
-        for role, _tpl, doc in rendered_docs()
-        if role == "netpol-baseline"
-        and doc.get("kind") == "NetworkPolicy"
-        and doc["metadata"]["name"] == "traefik"
+        for _role, _tpl, doc in rendered_role_docs("netpol-baseline")
+        if doc.get("kind") == "NetworkPolicy" and doc["metadata"]["name"] == "traefik"
     ]
     assert 8000 in _admits(policy, "n8n-verify")
 
