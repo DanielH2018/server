@@ -103,6 +103,18 @@ measurement per plane.
   The planes are `user.slice` (the fleet), `kubepods.slice` and `system.slice`. On
   2026-11-22 that sum came within 0.6 GiB of `MemTotal - MemAvailable` on both hosts.
   Page cache counts as available.
+- **A file under `/tmp` does not count as available.** `/tmp` is a tmpfs, so its files are
+  shared memory. The cgroup reports them as `file`, but `MemAvailable` leaves them out, and
+  they leave RAM only through swap. On 2026-12-10 daniel-box fell to 2.8 GiB from 15:05 to
+  15:45 UTC. `node_memory_Shmem_bytes` rose 5.3 GiB over its baseline in that window.
+  Fleet-wide, fourteen sessions spent tokens then, against fifteen the hour before. One session held
+  eight git worktrees in its scratchpad, and each built its own `.venv` on its first
+  `uv run`. uv hardlinks a venv from its cache only within one filesystem, and the cache is
+  on disk, so each venv was a full copy in RAM. That cost about 0.65 GiB per worktree.
+  Adding the excess shared memory back to `MemAvailable` leaves no 10-minute stretch under
+  8 GiB. 2026-11-27 had the same signature, with shared memory at 8.5 GiB and
+  `MemAvailable` at 1.9 GiB. `block-footguns` refuses a `git worktree add` onto a tmpfs
+  (`.claude/hooks/_tmpfs_worktree_rule.py`).
 - **`memory.high` bounds anon, file and kernel together.** So the worst-case floor is
   `MemTotal - homelab (anon + kernel) - cap`. The old derivation added the fleet's whole
   `memory.current`, page cache included, as if it were already unavailable. That error

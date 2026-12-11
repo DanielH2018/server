@@ -18,7 +18,7 @@ import shutil
 from pathlib import Path
 
 from _helpers import image_tag, load_defaults, K8S_ROLES
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from lib import yaml_fast
 
 TRAEFIK = K8S_ROLES / "traefik"
@@ -49,8 +49,8 @@ def used_crds() -> set[str]:
     """`<plural>.traefik.io` for every traefik.io kind traefik's own render instantiates."""
     return {
         f"{doc['kind'].lower()}s.{GROUP}"
-        for role, _tpl, doc in rendered_docs()
-        if role == "traefik" and str(doc.get("apiVersion", "")).startswith(f"{GROUP}/")
+        for _role, _tpl, doc in rendered_role_docs("traefik")
+        if str(doc.get("apiVersion", "")).startswith(f"{GROUP}/")
     }
 
 

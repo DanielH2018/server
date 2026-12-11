@@ -120,9 +120,9 @@ def test_the_committed_table_reads_both_architectures_of_every_homelab_tool() ->
         for r in read_table(TABLE.read_text())
         if r.file == "hosts/packages/homelab-tools/package.yml"
     ]
-    assert len(rows) == 16, "eight tools, two architectures"
+    assert len(rows) == 18, "nine tools, two architectures"
     assert {r.digest for r in rows} == {"digest"}
-    assert len({r.dep_name for r in rows}) == 8
+    assert len({r.dep_name for r in rows}) == 9
 
 
 def test_a_dep_with_no_value_and_untabled_managers_stay_out_of_the_table() -> None:

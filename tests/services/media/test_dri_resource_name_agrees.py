@@ -23,7 +23,7 @@ import re
 from itertools import pairwise
 
 from _helpers import K8S_ROLES
-from _k8s_render import pod_spec, rendered_docs
+from _k8s_render import pod_spec, rendered_role_docs, rendered_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 
@@ -125,8 +125,8 @@ def _rule_watched(rules_text: str) -> set[str]:
 
 def _plugin_advertised() -> set[str]:
     advertised: set[str] = set()
-    for role, _tpl, doc in rendered_docs():
-        if role == _PLUGIN_ROLE and doc.get("kind") == "DaemonSet":
+    for _role, _tpl, doc in rendered_role_docs(_PLUGIN_ROLE):
+        if doc.get("kind") == "DaemonSet":
             for container in pod_spec(doc).get("containers") or []:
                 advertised |= advertised_resources(container.get("args") or [])
     return advertised
@@ -161,8 +161,8 @@ def test_a_rule_watching_the_unsanitised_name_is_flagged():
 def test_the_plugin_advertises_the_name_the_consumers_request():
     # fact: k8s/roles/dri-device-plugin/CLAUDE.md#dri-device-plugin — advertises the AMD render node as a schedulable resource
     advertised: set[str] = set()
-    for role, _tpl, doc in rendered_docs():
-        if role == _PLUGIN_ROLE and doc.get("kind") == "DaemonSet":
+    for _role, _tpl, doc in rendered_role_docs(_PLUGIN_ROLE):
+        if doc.get("kind") == "DaemonSet":
             for container in pod_spec(doc).get("containers") or []:
                 advertised |= advertised_resources(container.get("args") or [])
     assert advertised, (

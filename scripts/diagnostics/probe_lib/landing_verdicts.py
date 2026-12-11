@@ -63,14 +63,19 @@ def add_verdicts_args(verdicts: ArgumentParser) -> None:
 
 
 def read_other(
-    host: str, read_host: Callable[..., dict] = host_reader.read_host
+    host: str,
+    read_host: Callable[..., dict] = host_reader.read_host,
+    timeout: float = READ_TIMEOUT_S,
 ) -> list[dict]:
     """The newest record of each PR in `host`'s file, read over ssh; none when it has no file.
+
+    Args:
+        timeout: The seconds the read may take before it counts as no answer.
 
     Raises:
         core.Unreadable: the host did not answer, or the file exists and could not be read.
     """
-    doc = read_host({"files": [REMOTE_PATH]}, host, timeout=READ_TIMEOUT_S)
+    doc = read_host({"files": [REMOTE_PATH]}, host, timeout=timeout)
     got = (doc.get("files") or {}).get(REMOTE_PATH) or {}
     if got.get("status") == "absent":
         return []

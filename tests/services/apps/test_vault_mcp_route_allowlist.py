@@ -9,13 +9,13 @@ import ipaddress
 
 import pytest
 
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 
 _ALLOWLIST = "vault-mcp-anthropic-only"
 
 
 def _vault_mcp_docs() -> list[dict]:
-    docs = [doc for role, _, doc in rendered_docs() if role == "vault-mcp"]
+    docs = [doc for _, _, doc in rendered_role_docs("vault-mcp")]
     assert docs, "the vault-mcp role rendered nothing"
     return docs
 

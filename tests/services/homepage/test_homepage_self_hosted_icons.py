@@ -7,7 +7,7 @@ Run: uv run pytest tests/services/homepage/test_homepage_self_hosted_icons.py
 """
 
 from _homepage_config import services_yaml
-from _k8s_render import rendered_texts
+from _k8s_render import rendered_role_texts
 from lib import yaml_fast
 from lib.json_types import as_object
 
@@ -30,8 +30,8 @@ def _icons(node):
 def _shipped_icons() -> set[str]:
     [text] = [
         text
-        for role, template, text in rendered_texts()
-        if role == "homepage" and template == "icons-configmap.yaml"
+        for _role, template, text in rendered_role_texts("homepage")
+        if template == "icons-configmap.yaml"
     ]
     configmap: dict = as_object(yaml_fast.safe_load(text), "icons-configmap.yaml")
     return set(configmap["binaryData"])

@@ -52,6 +52,15 @@ the net for a stale row, so the per-push sweep adds nothing a selection from a g
 leaves out. The parent is not used as the base unless it is green, because a selection
 against a red parent would leave out what the parent broke.
 
+**Extended on 2026-12-11.** A module edited on master since its row was recorded no longer
+runs on every pull request. Its old row is compared with the diff like any other row, until
+the docs-refresh cron records it again. The reasoning is the same: an edit to the module is
+one more way a row misses a dependency gained on master, and the nightly sweep is the net
+for it. Measured on 2026-12-11, nine hours after a record, 70 of the modules a one-line
+change selected were there for an edited module alone (#11966). A module whose own file the
+pull request changes still runs. Recording the edited modules more often was the other
+option. It was left to the operator, because it changes when daniel-box spends CPU.
+
 ## Consequences
 
 - A module broken through a stale row stays broken on master until the next sweep, up to a
