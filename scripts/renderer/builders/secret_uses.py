@@ -40,17 +40,19 @@ subscript reads, as in `ctx[f"app_{component}_limit"]`, and text a known secret 
 into may not. Every other position is refused: an operand, a slice, a method, a
 comparison, a test, a `match` pattern that compares, an error's message, and an argument to
 anything else. So is each way out of a function that the check cannot follow to its
-reader: a `yield`, a method's `return`, an attribute, a class body's name, and a function
-passed or bound as a value. `secret_unreadable` refuses each formatter handed anything but
-literals, each read of a variable by its name and each read of an attribute by a computed
-name, and this module refuses `%` on text whose operand a parameter built.
+reader: a `yield`, a method's `return`, an attribute, a class body's name, a function of the
+module passed or bound as a value, and a library function, a library module or a package
+above them named anywhere but as a call's callee. `secret_unreadable` refuses each formatter
+handed anything but literals, each read of a variable by its name and each read of an
+attribute by a computed name, and this module refuses `%` on text whose operand a parameter
+built.
 
 A library shape is a function of `renderer.builders` or a module under it, through whatever
 import reaches it: `from renderer import builders` and `import renderer` reach one too. The
 check does not follow text into one: a library module is checked on its own, where the secret
 is a parameter. Nor does it follow `ctx`, a copy of it or a library parameter into a callee
 that is neither a function of the module nor a library shape. `SecretRef` covers each of
-these: it raises on every use but a format with no spec. So the check has four bounds, and a
+these: it raises on every use but a format with no spec. So the check has five bounds, and a
 test pins each:
 
 - a library function that transforms a string it was handed with a secret already written
@@ -61,7 +63,10 @@ test pins each:
 - a callee outside the module and the library that formats the value itself, as
   `jinja2.Template('{{ "{}".format(redis_password) }}').render(ctx)` does;
 - a library function that hands a parameter to `plain` or `unwrap` and transforms what
-  comes back. `SecretRef` no longer covers that value.
+  comes back. `SecretRef` no longer covers that value;
+- a library name in CapWords or UPPER_CASE passed or bound as a value. The check reads such a
+  name as a class, a member or a constant, as `Manifest` and `Kind.HOLDER` are, so a library
+  function named that way escapes it.
 
 `renderer.renderer_lib.digest8` and `renderer.renderer_lib.digest_job` hash what they are
 handed and live outside `renderer.builders`, so a secret a role hands either is refused at
@@ -74,6 +79,7 @@ is the first bound above.
 import ast
 from collections.abc import Collection, Iterable, Iterator
 from itertools import takewhile
+from typing import TypeGuard
 
 from renderer.builders.secret_kinds import (
     Kind,
@@ -84,9 +90,9 @@ from renderer.builders.secret_kinds import (
     tracked,
 )
 from renderer.builders.secret_patterns import captures, tests
+from renderer.builders.secret_imports import LibraryImports
 from renderer.builders.secret_unreadable import FORMATTERS, callee, unreadable
 
-LIBRARY = "renderer.builders"
 # Its text holds each secret its template names.
 PAYLOAD = "payload"
 # Each turns every `SecretRef` it is handed back into plain text.
@@ -148,7 +154,7 @@ class _Module:
         self.declared_outer: dict[ast.AST, set[str]] = {}
         self.functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
         self.returns: dict[str, Kind | None] = {}
-        self.imports = dict(_imports(tree))
+        self.library = LibraryImports(tree)
         self._index(tree, tree)
         # A name can be bound from one bound later in the text, and a parameter from a call
         # below its function, so bind until nothing rises.
@@ -439,17 +445,10 @@ class _Module:
     def _is_local(self, function: ast.expr) -> bool:
         return isinstance(function, ast.Name) and function.id in self.functions
 
-    def _shape(self, function: ast.expr) -> str | None:
-        """The library name a call of `function` calls, through whatever import reached it."""
-        root, _, rest = (_dotted(function) or "").partition(".")
-        path = ".".join(filter(None, [self.imports.get(root), rest]))
-        owner, _, name = path.rpartition(".")
-        return name if root in self.imports and _in_library(owner) else None
-
     def _is_modelled(self, call: ast.Call) -> bool:
         """Whether the check knows what `call` returns, and so reads it where it stands."""
         function = call.func
-        if self._is_local(function) or self._shape(function):
+        if self._is_local(function) or self.library.shape(function):
             return True
         if not isinstance(function, ast.Attribute):
             return False
@@ -463,7 +462,7 @@ class _Module:
         function = call.func
         if isinstance(function, ast.Name) and function.id in self.functions:
             return self.returns.get(function.id)
-        shape = self._shape(function)
+        shape = self.library.shape(function)
         kinds = [self.kind(a) for a in _arguments(call)]
         if shape in UNWRAPPERS:
             return Kind.HOLDER if self._holder(kinds) else None
@@ -488,6 +487,11 @@ class _Module:
             if isinstance(node, ast.Name) and self._escapes(node):
                 yield (
                     f"line {node.lineno}: a function that returns a secret is passed or "
+                    "bound, where the check cannot follow its call"
+                )
+            if self._library_escapes(node):
+                yield (
+                    f"line {node.lineno}: a library function or module is passed or "
                     "bound, where the check cannot follow its call"
                 )
             # An expression built on a secret holds the refused use one level down, so
@@ -594,12 +598,25 @@ class _Module:
         )
         return returns and not called and not shadowed
 
+    def _library_escapes(self, node: ast.AST) -> TypeGuard[ast.Name | ast.Attribute]:
+        """Whether `node` names a library function or module, or a package above it, uncalled."""
+        if not isinstance(node, ast.Name | ast.Attribute):
+            return False
+        parent = self.parent[node]
+        called = isinstance(parent, ast.Call) and parent.func is node
+        # `a.b` in `a.b.c` is part of the path, and `a.b.c` is the one judged.
+        inner = isinstance(parent, ast.Attribute) and parent.value is node
+        root = self.library.named_root(node)
+        if called or inner or not isinstance(node.ctx, ast.Load) or root is None:
+            return False
+        return not any(root in self.names[s] for s in self._enclosing(self.scope[node]))
+
     def _takes(self, call: ast.AST, kind: Kind) -> bool:
         """Whether `call` is one a value of `kind` may be an argument of."""
         if not isinstance(call, ast.Call):
             return False
         function = call.func
-        if self._is_local(function) or self._shape(function):
+        if self._is_local(function) or self.library.shape(function):
             return True
         if isinstance(function, ast.Attribute) and function.attr in _FILLERS:
             return True
@@ -611,34 +628,6 @@ class _Module:
         raised = self.parent[call]
         in_an_error = isinstance(raised, ast.Raise) and raised.exc is call
         return kind is Kind.WRITTEN and in_an_error
-
-
-def _imports(tree: ast.Module) -> Iterator[tuple[str, str]]:
-    """Each name `tree` binds by an import, and the dotted path of what it names.
-
-    `import a.b` binds `a` to the package `a`, and `import a.b as c` binds `c` to `a.b`.
-    """
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom):
-            yield from (
-                (a.asname or a.name, f"{node.module}.{a.name}") for a in node.names
-            )
-        elif isinstance(node, ast.Import):
-            for a in node.names:
-                root = a.name.partition(".")[0]
-                yield (a.asname, a.name) if a.asname else (root, root)
-
-
-def _in_library(module: str) -> bool:
-    return module == LIBRARY or module.startswith(f"{LIBRARY}.")
-
-
-def _dotted(node: ast.expr) -> str | None:
-    """`a.b.c` for a chain of attributes read from a name, and None for anything else."""
-    if isinstance(node, ast.Attribute):
-        owner = _dotted(node.value)
-        return owner and f"{owner}.{node.attr}"
-    return node.id if isinstance(node, ast.Name) else None
 
 
 def _defaults(arguments: ast.arguments) -> list[ast.expr]:

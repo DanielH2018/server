@@ -25,6 +25,7 @@ BUILDER_CEILINGS = {
     "role.py": 284,
     "route_copies.py": 140,
     "secret.py": 80,
+    "secret_imports.py": 69,
     "secret_kinds.py": 76,
     "secret_patterns.py": 75,
     "secret_unreadable.py": 143,
