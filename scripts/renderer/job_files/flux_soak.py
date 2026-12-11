@@ -269,16 +269,10 @@ def read_sources(reads: Reads, revision: str) -> tuple[dict, Artifact]:
 
 
 def first_store(events: Iterable[Mapping], revision: str) -> float | None:
-    """When source-controller first stored `revision` as `homelab`'s artifact, by its Events.
+    """When source-controller first stored `revision`, by `homelab`'s `NewArtifact` `events`.
 
-    Args:
-        events: `homelab`'s `NewArtifact` Events.
-        revision: the artifact's `prod@sha256:` revision.
-
-    Returns:
-        The earliest `firstTimestamp` of an Event naming `revision`, or None when no Event names
-        it after the last store of another revision: an Event expires after an hour, and a
-        re-store of the same revision folds into the older Event.
+    None when no Event names `revision` after the last store of another revision: an Event
+    expires after an hour, and a re-store of the same revision folds into the older Event.
     """
     stores = [
         (
