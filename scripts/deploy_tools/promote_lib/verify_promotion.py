@@ -637,6 +637,7 @@ def _read[T](read: Callable[[], T], what: str, sleep: Callable[[float], None]) -
 def wait_settled(
     hold: Callable[[], str | None],
     digest: Callable[[str], str | None],
+    not_found: Callable[[str], str],
     sleep: Callable[[float], None],
     clock: Callable[[], float],
     revert_rule: bool,
@@ -654,6 +655,8 @@ def wait_settled(
     Args:
         hold: DEPLOY_HOLD's value, or None when the variable is missing.
         digest: the digest a tag names, or None when the tag is absent.
+        not_found: the trace of a tag's latest 404 (`forge.Registry.not_found`), which the
+            error for an absent `prod` names.
         sleep: waits the given seconds.
         clock: monotonic seconds.
         revert_rule: whether a `failed=` hold may be passed.
@@ -685,7 +688,7 @@ def wait_settled(
         prod = _read(lambda: digest(PROD_TAG), PROD_TAG, sleep)
         last_good = _read(lambda: digest(LAST_GOOD_TAG), LAST_GOOD_TAG, sleep)
         if prod is None:
-            forge.require_first_run(last_good)
+            forge.require_first_run(last_good, not_found(PROD_TAG))
         if last_good is None or prod is None or prod == last_good:
             return Settled(None, held, prod, last_good, value)
         if _read(lambda: digest(HELD_TAG), HELD_TAG, sleep) == prod:

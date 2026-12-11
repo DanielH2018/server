@@ -651,7 +651,7 @@ jobs:
       # A runner rewrites a module in 20 to 30 ms, so the restore saves that much for each selected module the entry
       # holds. The restore step took 0 to 3 seconds, median 1, over 190 pull-request legs on
       # 2026-11-22. The smallest selection a change makes is still tens of modules, because every
-      # module with no current row in the affected table is selected: a 2-path change selected 65.
+      # module with no row in the affected table is selected: a 2-path change selected 65.
       # That leg restored in 2.5s and rewrote 13 to 14 modules in 0.3 to 0.4s, where 65 cold
       # modules cost about 1.6s. At that floor the restore and its saving are within a second of
       # each other, and from about 80 modules up the restore wins. A size gate would save under a

@@ -29,7 +29,7 @@ from _land_wait_fakes import (
     publish_pipeline_s,
     substituting_promote_timeout,
 )
-from _promote_fakes import FakeTransport, digest_of
+from _promote_fakes import GHCR_404_TRACE, GHCR_404_TRACE_TEXT, FakeTransport, digest_of
 
 SUNDAY = datetime(2026, 10, 18, tzinfo=UTC)
 
@@ -202,8 +202,10 @@ def test_prod_without_a_revision_is_a_read_error():
 def test_a_404_on_prod_beside_last_good_is_a_read_error():
     transport = _prod_transport("t", "g", f"master@sha1:{P}")
     transport.forced["prod"] = 404
-    with pytest.raises(forge.ForgeError, match="prod reads absent"):
+    transport.forced_headers = GHCR_404_TRACE
+    with pytest.raises(forge.ForgeError, match="prod reads absent") as raised:
         wait_reads._in_flight(_forge(transport))
+    assert GHCR_404_TRACE_TEXT in str(raised.value)
 
 
 def test_the_live_reads_wire_the_in_flight_read_to_prod():

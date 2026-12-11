@@ -7,8 +7,8 @@ of the role, so a test can edit the copy and leave the tree alone. ADR-0020 reco
 Run: uv run pytest k8s/roles/qbittorrent/tests/test_qbittorrent_job.py
 """
 
+import ast
 import json
-import re
 import shutil
 import socket
 import threading
@@ -21,8 +21,9 @@ import apply_prefs
 import qbittorrent_job
 from lib import yaml_fast
 from lib.json_types import as_object
+from lib.k8s_lookups import cross_role_files
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import SECRETS
+from lib.repo_paths import BUILDER_FILE, SECRETS
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -34,8 +35,6 @@ TAG = "qbittorrent"
 COOKIE = "QBT_SID_8080=s3ss10n"
 NODE_ADDRESS = "203.0.113.7"
 TUNNEL_ADDRESS = "198.51.100.20"
-# A path into a role's tree, as any lookup names it; group 1 is the role.
-ROLE_PATH = re.compile(r"\bk8s/roles/([^/'\"]+)/")
 
 
 class FakeWebUI:
@@ -154,7 +153,7 @@ def test_traffic_leaving_in_the_clear_fails_the_job(webui, cache, capsys):
 
 
 def test_no_external_address_within_the_wait_fails_the_tunnel_check(webui):
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs in `templates/verify/`
+    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
     webui.external = ""
     ui = qbittorrent_job.WebUI(webui.url)
     ui.login("admin", "hunter2")
@@ -201,7 +200,7 @@ def test_a_rejected_login_fails_the_job_after_one_attempt(webui, cache, capsys):
 
 def test_a_second_apply_writes_nothing(webui, capsys):
     """The `homelab/rerun-safe` test: a second run of the mutation Job writes no preference."""
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs in `templates/verify/`
+    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
     webui.prefs |= {"connection_speed": 30, "preallocate_all": False}
     env = _env(webui, job="apply-prefs")
     assert qbittorrent_job.main([], env) == 0
@@ -224,7 +223,7 @@ def test_an_ignored_write_fails_the_apply(webui, capsys):
 
 
 def test_the_job_applies_the_preferences_apply_prefs_holds():
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs in `templates/verify/`
+    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
     assert qbittorrent_job.DESIRED == apply_prefs.DESIRED
 
 
@@ -268,14 +267,14 @@ def _jobs(docs: list[dict]) -> dict[str, dict]:
 
 
 def test_the_tree_renders_qbittorrent_verify(stubs, flipped_tag):
-    """The flip moved both Jobs to `templates/verify/`, so the tree's own render emits them."""
+    """The builder writes both Jobs, so the tree's own render emits them."""
     assert (
         cluster.render_tag(TAG, stubs).kinds[VERIFY] == flipped_tag.kinds[VERIFY] != {}
     )
 
 
 def test_the_flipped_jobs_pass_every_job_census_row(flipped):
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs in `templates/verify/`
+    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
     kinds = sorted(doc["kind"] for doc in flipped)
     assert kinds == ["ConfigMap", "ConfigMap", "Job", "Job", "ServiceAccount"]
     assert sorted(_jobs(flipped)) == ["mutation", "verify"]
@@ -295,7 +294,7 @@ def test_qbittorrents_fence_admits_both_job_pods_on_the_webui_port(
     flipped, flipped_tag
 ):
     """The caller census: each Job dials the WebUI, which the role-owned fence guards."""
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs in `templates/verify/`
+    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
     (policy,) = [
         doc for doc in _docs(flipped_tag.files) if doc["kind"] == "NetworkPolicy"
     ]
@@ -315,7 +314,7 @@ def test_the_verify_job_mounts_the_sidecars_modcache_from_the_config_claim(
     flipped, flipped_tag
 ):
     """The Job reads the cache where the sidecar writes it, so a tarball there is on the volume."""
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs in `templates/verify/`
+    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
     (deployment,) = [
         doc for doc in _docs(flipped_tag.files) if doc["kind"] == "Deployment"
     ]
@@ -386,23 +385,17 @@ def _rotate_the_wireguard_key(tree) -> None:
     source.write_text("\n".join(lines) + "\n")
 
 
-def _edit_the_secret_template(old: str, new: str):
-    def edit(tree) -> None:
-        path = tree / "k8s" / "roles" / TAG / "templates" / "secret.yaml.j2"
-        text = path.read_text()
-        assert old in text
-        path.write_text(text.replace(old, new))
-
-    return edit
+def _add_a_field_to_the_key_secret(tree) -> None:
+    path = tree / "k8s" / "roles" / TAG / BUILDER_FILE
+    old = '{"key": "wireguard_interface_private_key"}'
+    text = path.read_text()
+    assert old in text
+    path.write_text(text.replace(old, old.replace("}", ', "key2": "mullvad_account"}')))
 
 
 @pytest.mark.parametrize(
     "edit",
-    [
-        _edit_netns_reset,
-        _rotate_the_wireguard_key,
-        _edit_the_secret_template("  key:", "  key2: 'x'\n  key:"),
-    ],
+    [_edit_netns_reset, _rotate_the_wireguard_key, _add_a_field_to_the_key_secret],
     ids=["netns-reset", "rotation", "secret-key"],
 )
 def test_a_change_that_rolls_the_pod_renames_both_jobs(edit, stubs, tmp_path):
@@ -418,45 +411,45 @@ def test_a_change_that_rolls_the_pod_renames_both_jobs(edit, stubs, tmp_path):
     )
 
 
-def test_a_comment_in_a_secret_template_keeps_both_job_names(stubs, tmp_path):
-    """A comment and a blank line under `stringData:` change no Secret, so nothing reruns."""
-    edit = _edit_the_secret_template("  key:", "\n  # a comment\n  key:")
-    before = _render_tree_copy(tmp_path / "a", stubs)
-    after = _render_tree_copy(tmp_path / "b", stubs, edit)
-    assert {doc["metadata"]["name"] for doc in before if doc["kind"] == "Job"} == {
-        doc["metadata"]["name"] for doc in after if doc["kind"] == "Job"
-    }
+def _builder_function(name: str) -> str:
+    source = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
+    (node,) = [
+        node
+        for node in ast.parse(source).body
+        if isinstance(node, ast.FunctionDef) and node.name == name
+    ]
+    segment = ast.get_source_segment(source, node)
+    assert segment
+    return segment
 
 
 def test_every_input_the_pod_names_is_one_the_roll_digest_reads(flipped_tag):
-    """A ConfigMap or Secret the pod gains moves `checksum/restart`, so the digest must read it."""
-    sources = {
-        (doc["kind"], doc["metadata"]["name"]): f"{name}.j2"
-        for name, text in flipped_tag.files.items()
-        for doc in _docs({name: text})
-        if doc.get("kind") in ("ConfigMap", "Secret")
-    }
+    """A ConfigMap or Secret the pod gains moves `checksum/restart`, so the digest must read it.
+
+    The digest reads the netns-reset ConfigMap and every Secret `POD_SECRETS` declares, and
+    the three cases above hold each kind of change to them.
+    """
     (deployment,) = [
         doc for doc in _docs(flipped_tag.files) if doc["kind"] == "Deployment"
     ]
-    named = {sources[ref] for ref in pod_references(deployment["spec"]["template"])}
-    assert named == {
-        "configmap-netns-reset.yaml.j2",
-        "mullvad-account-secret.yaml.j2",
-        "secret.yaml.j2",
+    named = pod_references(deployment["spec"]["template"])
+    source = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
+    (declared,) = [
+        ast.literal_eval(node.value)
+        for node in ast.parse(source).body
+        if isinstance(node, ast.Assign)
+        and [t.id for t in node.targets if isinstance(t, ast.Name)] == ["POD_SECRETS"]
+    ]
+    assert {name for kind, name in named if kind == "Secret"} == set(declared)
+    assert {name for kind, name in named if kind == "ConfigMap"} == {
+        "qbittorrent-netns-reset"
     }
-    for job in ("job.yaml.j2", "prefs.yaml.j2"):
-        text = (K8S_ROLES / TAG / "templates" / "verify" / job).read_text()
-        assert {name for name in named if f"'{name}'" not in text} == set(), job
+    digest = _builder_function("roll_digest8")
+    assert "netns_reset(ctx)" in digest and "POD_SECRETS" in digest
 
 
 def test_the_jobs_read_no_other_roles_file():
-    """The helper and the image come from `render_tag`, never a lookup into another role."""
-    staged = sorted((K8S_ROLES / TAG / "templates" / "verify").glob("*.j2"))
-    assert [p.name for p in staged] == ["job.yaml.j2", "prefs.yaml.j2", "rbac.yaml.j2"]
-    assert [
-        (path.name, role)
-        for path in staged
-        for role in ROLE_PATH.findall(path.read_text())
-        if role != TAG
-    ] == []
+    """The helper and the image come from `render_tag`, never a read of another role's file."""
+    segment = _builder_function("script_job")
+    assert "role_file(" in segment
+    assert cross_role_files(segment) == []

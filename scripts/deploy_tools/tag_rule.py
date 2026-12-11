@@ -56,6 +56,8 @@ class BundleReader(Protocol):
 
     def digest(self, reference: str) -> str | None: ...
 
+    def not_found(self, reference: str) -> str: ...
+
 
 def bundle_tags(paths: Iterable[str]) -> frozenset[str]:
     """The deploy tags a bundle publishes, from its file paths relative to the bundle root."""
@@ -133,7 +135,9 @@ def check_publish(
     try:
         files = registry.bundle(PROD_TAG)
         if files is None:
-            forge.require_first_run(registry.digest(LAST_GOOD_TAG))
+            forge.require_first_run(
+                registry.digest(LAST_GOOD_TAG), registry.not_found(PROD_TAG)
+            )
         reference = files or {}
         volumes = persistent_volume_tags(
             (ident, directory) for ident, directory, _ in bundle_documents(reference)

@@ -280,22 +280,19 @@ def resumable(
             f"with it; record that with `fanout.py place clean {run_id}`, then relaunch "
             f"its issues with {relaunch}"
         )
-    merged = tools.merged_pr(b.branch, b.repo)
-    if merged:
-        return f"{name}: {merged} merged; run `fanout.py place clean {run_id}`"
-    open_branches = tools.open_pr_files(b.repo)
-    if open_branches is None:
-        return (
-            f"{name}: the repo's open PRs could not be read; run the same command again"
-        )
     held = tools.branch_prs(b.branch, b.repo)
-    urls = held.urls if held else []
-    if b.branch not in open_branches or not urls:
+    if held is None:
+        return f"{name}: the PRs of {b.branch} could not be read; run the same command again"
+    if not held.open:
+        if held.merged:
+            return (
+                f"{name}: {held.merged[0]} merged; run `fanout.py place clean {run_id}`"
+            )
         return (
             f"{name}: {b.branch} has no open PR, so nothing is left to land; discard the "
             f"batch with `fanout.py place abandon {run_id} {b.batch}`"
         )
-    url = urls[0]
+    url = held.open[0]
     pr = url.rstrip("/").rsplit("/", 1)[-1]
     live = live_landing(tools, pr)
     if live:

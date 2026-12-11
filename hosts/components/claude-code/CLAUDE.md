@@ -128,7 +128,9 @@ The operator's own Claude Code install is the dotfiles repo's.
   `tmpfiles.d/homelab-claude-tmp-age.conf` ages the contents of each session's scratchpad and
   each `pytest-of-<user>` tree at one day, against Ubuntu's 10 days for the rest of `/tmp`.
   `systemd-tmpfiles-clean.timer` runs the cleanup daily.
-  ENFORCED: `hosts/tests/claude_code/test_claude_tmp_age.py`.
+  ENFORCED: `hosts/tests/claude_code/test_claude_tmp_age.py`. A git worktree there costs about
+  0.65 GiB with its `.venv`, so `block-footguns` refuses a `git worktree add` onto a tmpfs.
+  ENFORCED: `.claude/hooks/tests/bash_guards/test_block_footguns_tmpfs_worktree.py`.
 - **Not packaged:** the operator's own Claude Code install, which the dotfiles repo owns.
   ENFORCED: `hosts/lib/tests/host_baselines/test_claude_code_component.py`,
   `hosts/lib/tests/host_baselines/test_claude_code_on_daniel_box.py`,

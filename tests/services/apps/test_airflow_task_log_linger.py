@@ -6,7 +6,7 @@ and a stub `sleep` rather than the image.
 
 import subprocess
 
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run, write_exec
@@ -24,9 +24,8 @@ TASK_ARGS = [
 def _base_command() -> list[str]:
     template = next(
         doc
-        for role, _, doc in rendered_docs()
-        if role == "airflow"
-        and doc.get("kind") == "ConfigMap"
+        for _, _, doc in rendered_role_docs("airflow")
+        if doc.get("kind") == "ConfigMap"
         and doc["metadata"]["name"] == "airflow-pod-template"
     )
     pod: dict = as_object(

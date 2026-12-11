@@ -15,8 +15,10 @@ k8s_autodeploy_snapshot_pvcs: [navidrome-data]
 # Mounted, never reverted: the library on the shared media volume, read-only here.
 k8s_autodeploy_unreverted_claims: [media-data]
 
-# Zero parks the role; the snapshot declaration must go with it
-# (test_every_snapshot_role_restores_its_own_replicas).
+# Zero parks the role and drops its route (`builder.py:manifests`). The snapshot declaration
+# must go with it (test_every_snapshot_role_restores_its_own_replicas), and
+# `manifests_exclude_files: [ingressroute.yaml]` must come, or the render refuses the route
+# the entry's hostname earns.
 navidrome_k8s_replicas: 1
 
 # The entrypoint runs as root; run as the fleet uid so volume files share one owner.
@@ -40,9 +42,3 @@ k8s_claims:
   - name: "{{ navidrome_k8s_claim }}"
     storage_class: "{{ navidrome_k8s_storage_class }}"
     size: "{{ navidrome_k8s_size }}"
-
-# Route listed only while replicas > 0: dropping the name makes the prune delete the live
-# IngressRoute.
-manifests_files: >-
-  {{ ['deployment.yaml', 'service.yaml']
-     + (['ingressroute.yaml'] if navidrome_k8s_replicas | int > 0 else []) }}

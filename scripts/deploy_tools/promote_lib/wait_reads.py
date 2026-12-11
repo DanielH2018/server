@@ -68,7 +68,7 @@ def _in_flight(f: forge.Forge) -> str | None:
     tagged = f.registry.tagged(PROD_TAG)
     last_good = f.registry.digest(LAST_GOOD_TAG)
     if tagged is None:
-        forge.require_first_run(last_good)
+        forge.require_first_run(last_good, f.registry.not_found(PROD_TAG))
     if tagged is None or last_good is None or tagged[1] == last_good:
         return None
     try:

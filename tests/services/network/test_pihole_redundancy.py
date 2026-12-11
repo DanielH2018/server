@@ -23,7 +23,7 @@ k8s/roles/pihole/tests/test_pihole_gravity.py checks, and the sibling guard hold
 
 from lib.k8s_roles import resolved_manifest_files
 
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 
 
 INSTANCES = {"pihole", "pihole-2"}
@@ -33,8 +33,8 @@ CLAIM_BY_INSTANCE = {"pihole": "pihole-etc", "pihole-2": "pihole-etc-2"}
 def _pihole_deployments() -> dict[str, dict]:
     return {
         doc["metadata"]["name"]: doc
-        for role, _tpl, doc in rendered_docs()
-        if role == "pihole" and doc.get("kind") == "Deployment"
+        for _role, _tpl, doc in rendered_role_docs("pihole")
+        if doc.get("kind") == "Deployment"
     }
 
 
@@ -53,10 +53,8 @@ def test_both_instances_are_selected_by_the_dns_service():
     # fact: k8s/roles/pihole-exporter/CLAUDE.md#Both instances, and why that is the whole point
     dns_selector = next(
         doc["spec"]["selector"]
-        for role, _tpl, doc in rendered_docs()
-        if role == "pihole"
-        and doc.get("kind") == "Service"
-        and doc["metadata"]["name"] == "pihole-dns"
+        for _role, _tpl, doc in rendered_role_docs("pihole")
+        if doc.get("kind") == "Service" and doc["metadata"]["name"] == "pihole-dns"
     )
     for name, dep in _pihole_deployments().items():
         labels = dep["spec"]["template"]["metadata"]["labels"]
@@ -115,8 +113,8 @@ def test_pod_template_carries_a_per_instance_label():
 def _pihole_services() -> dict[str, dict]:
     return {
         doc["metadata"]["name"]: doc
-        for role, _tpl, doc in rendered_docs()
-        if role == "pihole" and doc.get("kind") == "Service"
+        for _role, _tpl, doc in rendered_role_docs("pihole")
+        if doc.get("kind") == "Service"
     }
 
 
@@ -145,8 +143,8 @@ def _deployment_source() -> dict[str, str]:
     """Deployment name -> the template it is rendered from."""
     return {
         doc["metadata"]["name"]: tpl
-        for _role, tpl, doc in rendered_docs()
-        if _role == "pihole" and doc.get("kind") == "Deployment"
+        for _role, tpl, doc in rendered_role_docs("pihole")
+        if doc.get("kind") == "Deployment"
     }
 
 

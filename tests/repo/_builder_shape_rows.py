@@ -215,10 +215,6 @@ _RESOURCES = Census(
         ),
     ),
     allow={
-        "scripts/renderer/renderer_lib/digest_job.py": (
-            "the digest-named Job sets a memory limit and no CPU limit, a shape "
-            "container_resources() does not write"
-        ),
         "scripts/renderer/builders/servarr.py": (
             "the exportarr sidecar writes requests before limits; container_resources() "
             "writes the reverse, and the swap would move the raw-byte digest of every *arr "

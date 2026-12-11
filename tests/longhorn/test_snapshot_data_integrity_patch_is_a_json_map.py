@@ -23,7 +23,7 @@ import json
 import pytest
 
 from _helpers import load_yaml
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
@@ -39,12 +39,8 @@ MAP_SETTINGS = {
 
 def _rendered_value(name: str) -> object:
     """The `value` of the Setting `name` in the `longhorn` role's render."""
-    for role, _tpl, doc in rendered_docs():
-        if (
-            role == "longhorn"
-            and doc.get("kind") == "Setting"
-            and doc["metadata"]["name"] == name
-        ):
+    for _role, _tpl, doc in rendered_role_docs("longhorn"):
+        if doc.get("kind") == "Setting" and doc["metadata"]["name"] == name:
             return doc["value"]
     raise AssertionError(f"the longhorn render holds no Setting {name!r}")
 

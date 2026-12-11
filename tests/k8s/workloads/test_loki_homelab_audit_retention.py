@@ -3,7 +3,7 @@
 import pytest
 
 from lib.estate import shared_vars
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 
@@ -12,8 +12,8 @@ JOB = shared_vars()["loki_streams"]["k8s_audit"]["job"]
 
 @pytest.fixture(scope="module")
 def limits() -> dict:
-    for role, _tpl, doc in rendered_docs():
-        if role == "loki-homelab" and doc.get("kind") == "ConfigMap":
+    for _role, _tpl, doc in rendered_role_docs("loki-homelab"):
+        if doc.get("kind") == "ConfigMap":
             if "loki.yaml" in doc["data"]:
                 loki: dict = as_object(
                     yaml_fast.safe_load(doc["data"]["loki.yaml"]), "loki.yaml"

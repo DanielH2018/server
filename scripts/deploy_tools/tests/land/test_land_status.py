@@ -11,8 +11,7 @@ import io
 import json
 import os
 import subprocess
-from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 
 import pytest
 from deploy_tools import land
@@ -36,35 +35,10 @@ from deploy_tools.land_lib.outcome import (
 )
 from deploy_tools.land_lib.transitions import CHECKS, Transitions
 
-NOW = 1_764_300_000.0
-
-
-@dataclass
-class _Tools:
-    """The `Boundaries` of a landing on `host`, whose clock reads `t`."""
-
-    host: str
-    line: Callable[..., str] | None
-    t: float = 0.0
-
-    def now(self) -> float:
-        return self.t
-
-    def logger(self, _text: str, /) -> None:
-        pass
-
-    def hostname(self) -> str:
-        return self.host
-
-
-def _landing(directory, pr, host, entered):
-    """A landing on `host` that entered each `(state, at)` in turn, through `Transitions`."""
-    tools = _Tools(host, line.here(directory))
-    writer = Transitions(pr, tools)
-    for state, at in entered:
-        tools.t = at
-        writer.enter(state)
-    return writer
+from _land_status_fakes import NOW
+from _land_status_fakes import Tools as _Tools
+from _land_status_fakes import landing as _landing
+from _land_status_fakes import printed as _printed
 
 
 @pytest.fixture
@@ -88,11 +62,6 @@ def hold(lock_dir):
                 fcntl.flock(handle, fcntl.LOCK_EX)
 
         yield take
-
-
-def _printed(lock_dir, hostname="daniel-box") -> dict:
-    """The status as `--status` prints it, which is what the deploy UI reads."""
-    return json.loads(json.dumps(asdict(land_status.read(lock_dir, hostname, NOW))))
 
 
 def _rows(lock_dir, hostname="daniel-box"):
