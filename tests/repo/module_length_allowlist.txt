@@ -27,7 +27,7 @@
 # A code line holds a token that is neither a comment nor part of a docstring
 # (`code_lines` in tests/_ratchet.py). Blank lines, comments and docstrings are free.
 # `uv run python scripts/dev/tighten_ratchets.py --tighten` lowers each entry to its file.
-evals/ablate.py 456
+evals/ablate.py 451
 hosts/components/claude-code/files/homelab_rootq.py 505  # conjoined: 510, because root runs it as the single stdlib file /usr/local/sbin/homelab-rootq under python3 -I, which puts no other directory on sys.path, so a second module would be a second root-owned file the install task, the sudoers grant's reach and the lander's approval list must all name
 hosts/components/fake-remux/tests/test_fake_remux_replace_logic.py 442
 hosts/components/gh-quota/files/gh_quota.py 455  # conjoined: 455, because github_rest loads it by file path from /usr/lib/homelab as the single module the wrappers import, so a second module would be a second installed file that every importer must locate
