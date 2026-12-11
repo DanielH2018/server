@@ -10,8 +10,9 @@ counted (`NOT_FAILURE_CAUSES`).
 One verdict is one gap, whatever its causes, so the finding's title and budget stay the
 verdict's. Its detail counts the PRs by cause and cites each cause at its member of
 `land_lib/outcome.py:Cause`, because the causes of one verdict have different owners and
-remedies. A record with no cause counts as `unrecorded`: one written before the cause field
-existed, or one from a path that sets none, such as the host wait's failed reconcile.
+remedies. A record with no cause counts as `unrecorded`: one whose verdict carries no cause,
+such as `unhealthy`, or one written before its landing path recorded a cause. A host wait's
+failed reconcile records `reconcile-held`.
 
 `backprop.py landings` names the PRs each gap counts, and counts by cause the failing landings
 it leaves out, so the PRs it counts never have to be inferred from `probe.py landing-verdicts`,
