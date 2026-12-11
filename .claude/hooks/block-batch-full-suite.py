@@ -27,11 +27,7 @@ broad directories to get round the first arm meets the second. `--collect-only` 
 informational flags (`--help`, `--version`, `--markers`, `--fixtures`) are allowed.
 
 A batch is recognised by its worktree: the payload's `cwd`, or `CLAUDE_PROJECT_DIR`, lies
-inside `.claude/worktrees/fanout-<batch>`, optionally with a `claude+` prefix and another
-repo's name before the batch (`fanout-dotfiles-763`). A batch id is issue numbers joined by
-`-` (`fanout_lib.claims`), so the name must end in one. A session's own worktree named
-`fanout-ssh-connection-reuse` is not a batch, and the first version of this pattern refused
-its whole-suite run. Every other session keeps the whole suite.
+inside one (`_hook_common.batch_tree`). Every other session keeps the whole suite.
 """
 
 import os
@@ -42,6 +38,7 @@ from pathlib import Path
 from _hook_common import (
     BashCall,
     Unsplittable,
+    batch_tree,
     emit_pretooluse_decision,
     read_payload,
     split_stages,
@@ -49,10 +46,6 @@ from _hook_common import (
 )
 
 MAX_MODULES = 300
-
-_BATCH_TREE = re.compile(
-    r"/\.claude/worktrees/(?:claude\+)?fanout-(?:[A-Za-z][\w.-]*-)?\d+(?:-\d+)*(?:/|$)"
-)
 
 # Words that may stand before `pytest` in a stage: the launchers and their flags.
 _LAUNCHERS = frozenset(
@@ -91,11 +84,6 @@ DENY_REASON = (
     "a host fits. Name the tests beside your change by path (`uv run pytest <test files or "
     "tests/ directory>`), then run the guard set: `uv run python scripts/dev/repo_guards.py`."
 )
-
-
-def in_batch(cwd: str | None, project_dir: str | None) -> bool:
-    """Whether the session runs inside a fan-out batch's worktree."""
-    return any(_BATCH_TREE.search(p) for p in (cwd, project_dir) if p)
 
 
 def pytest_args(words: list[str]) -> list[str] | None:
@@ -174,7 +162,7 @@ def problem(command: str, cwd: Path) -> str | None:
 
 def decision(call: BashCall) -> tuple[str, str] | None:
     """The `(decision, reason)` pair for this call, or None. The `bash-pretool.py` entry point."""
-    if not in_batch(str(call.cwd), os.environ.get("CLAUDE_PROJECT_DIR")):
+    if not batch_tree(str(call.cwd), os.environ.get("CLAUDE_PROJECT_DIR")):
         return None
     found = problem(call.command, call.cwd)
     return ("deny", found) if found else None
