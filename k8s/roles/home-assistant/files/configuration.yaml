@@ -1,5 +1,25 @@
-# Configure a default setup of Home Assistant (frontend, api, etc)
-default_config:
+# The integrations default_config loads, minus its discovery set (bluetooth, dhcp, ssdp, usb,
+# zeroconf), which finds nothing under pod networking. mobile_app carries every
+# notify.mobile_app_* call; history, logbook and energy pull in the recorder.
+# DECIDED: list default_config's dependencies explicitly rather than load default_config. The list
+# does not follow an HA bump, so on each bump diff it against the pinned version's
+# homeassistant/components/default_config/manifest.json and add any new dependency.
+assist_pipeline:
+cloud:
+conversation:
+energy:
+file:
+go2rtc:
+history:
+homeassistant_alerts:
+logbook:
+media_source:
+mobile_app:
+my:
+stream:
+sun:
+usage_prediction:
+webhook:
 
 # Entity friendly-name / icon overrides (templated — see customize.yaml).
 homeassistant:
@@ -19,8 +39,8 @@ homeassistant:
 # Frontend theme — a compact dark theme for the Bedroom dashboard. It is defined but NOT pinned
 # to the view: the pin makes the cast receiver throw on every connect-back cycle.
 # ui-lovelace.yaml says how to re-pin it. Selectable per user in the profile meanwhile. Static color values only
-# (no HA Jinja), so it is safe in this verbatim-copied file; one `frontend:` key, compatible with
-# default_config. Tune the hex values to taste.
+# (no HA Jinja), so it is safe in this verbatim-copied file; one `frontend:` key, which HA loads
+# by default anyway. Tune the hex values to taste.
 frontend:
   themes:
     nest_dark:
@@ -122,8 +142,8 @@ rest: !include rest.yaml
 shell_command:
   bedroom_display_quit_app: /usr/local/bin/python3 /config/cast_quit_app.py 10.0.0.137
 
-# Recorder hygiene: default_config enables the recorder with defaults (SQLite, keep 10 days, record
-# everything); a top-level recorder: block customizes it without disabling default_config. Trim the
+# Recorder hygiene: history, logbook and energy load the recorder with defaults (SQLite, keep 10
+# days, record everything); this top-level recorder: block customizes it. Trim the
 # highest-churn, lowest-value entities so the DB stays lean — faster history queries + faster startup
 # recovery after the (benign) unclean-shutdown WAL replay. Chosen from the ACTUAL top-churn entities in
 # home-assistant_v2.db; none are needed for restore or any automation (those read LIVE state, not
@@ -164,7 +184,7 @@ recorder:
       - sensor.*_linkquality
       - sensor.*_last_seen
 
-# default_config enables system_log without fire_event, so automation.ha_runtime_error_alert would
+# HA always loads system_log, without fire_event, so automation.ha_runtime_error_alert would
 # never trigger. Required.
 system_log:
   fire_event: true

@@ -432,7 +432,7 @@ def single_writer_errors(writes: dict, sanctioned: dict) -> list[str]:
 def system_log_fire_event_errors(config: dict) -> list[str]:
     """HARD: an automation triggering on `system_log_event` needs `system_log: fire_event: true`.
 
-    That setting goes in configuration.yaml. default_config enables system_log WITHOUT it, so
+    That setting goes in configuration.yaml. HA always loads system_log WITHOUT it, so
     the event never fires by default and the trigger never matches — the automation is silently
     dead. A structured-data check, no Jinja or string parsing. (Found the hard way via the
     ha_runtime_error_alert live-fire; this turns it into a pre-deploy gate.)
