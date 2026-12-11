@@ -97,15 +97,33 @@ def test_the_renderer_stays_at_or_under_its_ceilings() -> None:
     assert builder_refusals(names) == []
 
 
-def test_one_line_over_each_ceiling_is_refused() -> None:
-    names = tracked()
-    rest = non_test_lines([n for n in names if not is_builder(n)])
+def test_one_line_over_the_outside_ceiling_is_refused() -> None:
+    rest = non_test_lines([n for n in tracked() if not is_builder(n)])
     assert (
         over_ceiling("the renderer outside builders/", rest, rest - 1)
         == f"the renderer outside builders/ reads {rest} lines against the ceiling of {rest - 1}"
     )
     assert over_ceiling("the renderer outside builders/", rest, rest) is None
-    for base, ceiling in BUILDER_CEILINGS.items():
+
+
+def test_a_builder_one_line_over_its_ceiling_is_refused(monkeypatch) -> None:
+    names = tracked()
+    for base in BUILDER_CEILINGS:
         name = BUILDERS_PREFIX + base
-        assert over_ceiling(name, ceiling + 1, ceiling) is not None
-        assert over_ceiling(name, ceiling, ceiling) is None
+        lines = non_test_lines([name])
+        monkeypatch.setitem(BUILDER_CEILINGS, base, lines)
+        assert builder_refusals([name]) == []
+        monkeypatch.setitem(BUILDER_CEILINGS, base, lines - 1)
+        refusals = builder_refusals(names)
+        assert [r for r in refusals if r.startswith(name + " ")] != [], base
+        monkeypatch.setitem(BUILDER_CEILINGS, base, lines)
+
+
+def test_a_builder_with_no_ceiling_is_refused(monkeypatch) -> None:
+    names = tracked()
+    for base in list(BUILDER_CEILINGS):
+        name = BUILDERS_PREFIX + base
+        monkeypatch.delitem(BUILDER_CEILINGS, base)
+        refusals = builder_refusals(names)
+        assert [r for r in refusals if r.startswith(name + " ")] != [], base
+        monkeypatch.setitem(BUILDER_CEILINGS, base, 10**9)
