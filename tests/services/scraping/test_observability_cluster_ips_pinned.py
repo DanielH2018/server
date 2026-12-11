@@ -20,7 +20,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from _helpers import K8S_ROLES
 from lib.repo_paths import K8S_VARS
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 
 ROLE = K8S_ROLES / "observability"
 DEFAULTS = ROLE / "defaults" / "main.yml"
@@ -52,10 +52,9 @@ def defaults():
 
 def rendered_service(name):
     """The named Service as the observability role renders it at daniel-box's inventory."""
-    for role, _tpl, doc in rendered_docs():
+    for _role, _tpl, doc in rendered_role_docs(ROLE.name):
         if (
-            role == ROLE.name
-            and doc.get("kind") == "Service"
+            doc.get("kind") == "Service"
             and (doc.get("metadata") or {}).get("name") == name
         ):
             return doc

@@ -15,7 +15,7 @@ import json
 import re
 
 from _helpers import REPO
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from docs.fragment_renderers import deadman_crons
 from docs.gen_doc_fragments import deadman_inputs
 from lib.estate import role_defaults
@@ -124,14 +124,15 @@ def test_a_cron_moved_without_the_expectation_is_flagged():
 def test_only_pi_peer_backup_runs_in_the_containers_timezone():
     # pi-peer-backup is a k8s CronJob scheduled in `tz`; every other slug is a UTC host cron.
     expected = cron_zone = None
-    for role, _tpl, doc in rendered_docs():
-        if role == "monitor-bridge" and doc.get("kind") == "Deployment":
+    for _role, _tpl, doc in rendered_role_docs("monitor-bridge"):
+        if doc.get("kind") == "Deployment":
             env = doc["spec"]["template"]["spec"]["containers"][0].get("env", [])
             raw = next(
                 (e["value"] for e in env if e["name"] == "HEALTHCHECKS_EXPECTED"), None
             )
             expected = json.loads(raw) if raw else expected
-        elif role == "pi-peer-backup" and doc.get("kind") == "CronJob":
+    for _role, _tpl, doc in rendered_role_docs("pi-peer-backup"):
+        if doc.get("kind") == "CronJob":
             cron_zone = doc["spec"]["timeZone"]
     assert expected and cron_zone, (
         "the render carried no HEALTHCHECKS_EXPECTED or CronJob"

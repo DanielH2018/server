@@ -9,7 +9,7 @@ total loss)*, step 2). That works only while `cluster-base` renders every class 
 Run: uv run pytest tests/k8s/flux/test_flux_priority_classes_come_from_cluster_base.py
 """
 
-from _k8s_render import pod_spec, rendered_docs
+from _k8s_render import pod_spec, rendered_role_docs
 
 # The classes Kubernetes creates itself, so no render has to carry them.
 BUILT_IN_CLASSES = frozenset({"system-cluster-critical", "system-node-critical"})
@@ -25,16 +25,16 @@ def missing_classes(
 def _flux_classes() -> set[str]:
     return {
         pod_spec(doc)["priorityClassName"]
-        for role, _tpl, doc in rendered_docs()
-        if role == "flux" and pod_spec(doc).get("priorityClassName")
+        for _role, _tpl, doc in rendered_role_docs("flux")
+        if pod_spec(doc).get("priorityClassName")
     }
 
 
 def _cluster_base_classes() -> set[str]:
     return {
         doc["metadata"]["name"]
-        for role, _tpl, doc in rendered_docs()
-        if role == "cluster-base" and doc.get("kind") == "PriorityClass"
+        for _role, _tpl, doc in rendered_role_docs("cluster-base")
+        if doc.get("kind") == "PriorityClass"
     }
 
 

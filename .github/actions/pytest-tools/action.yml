@@ -61,15 +61,15 @@ runs:
         version: ${{ steps.sops.outputs.version }}
         sha256: ${{ steps.sops.outputs.sha256 }}
     # The tree-diff tests run the real dyff, so they check its output and not a stand-in's.
-    # The pin is render-diff.yml's, which Renovate moves, so CI holds no second copy of it.
+    # The pin is the hosts' amd64 one in homelab-tools' package.yml, as for sops.
     - name: Read the dyff pin
       id: dyff
       shell: bash
       run: |
         set -euo pipefail
-        workflow=.github/workflows/render-diff.yml
-        dyff_version=$(awk '$1 == "DYFF_VERSION:" {print $2; exit}' "$workflow")
-        dyff_sha256=$(awk '$1 == "DYFF_SHA256:" {print $2; exit}' "$workflow")
+        tools=hosts/packages/homelab-tools/package.yml
+        dyff_version=$(awk '/^  dyff:/ {s=1} s && /version:/ {print $2; exit}' "$tools")
+        dyff_sha256=$(awk '/^  dyff:/ {s=1} s && /sha256:/ {print $2; exit}' "$tools")
         [ -n "$dyff_version" ] && [ -n "$dyff_sha256" ]
         echo "version=$dyff_version" >> "$GITHUB_OUTPUT"
         echo "sha256=$dyff_sha256" >> "$GITHUB_OUTPUT"
