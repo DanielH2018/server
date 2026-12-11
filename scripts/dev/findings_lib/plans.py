@@ -21,6 +21,7 @@ from dev.findings_lib.issue_model import (
     NO_REOPEN,
     NOT_PLANNED_PREFIX,
     PR_REPO,
+    SESSION_SOURCE,
     _REOBSERVED,
     Blocker,
     Issue,
@@ -469,7 +470,8 @@ def plan_open(
         title: issue title.
         body: issue body, before the verify-by section and the fingerprint/source trailer
             are appended. A reopen also writes it over the matched body's detail when
-            ``source`` filed that issue; a touch leaves the body alone.
+            ``source`` filed that issue and is not the shared `SESSION_SOURCE`; a touch
+            leaves the body alone.
         labels: labels to apply on create. Of these, only `review-leftover` is also added
             to a matched issue that lacks it.
         fp: the finding's fingerprint.
@@ -512,9 +514,13 @@ def plan_open(
     )
     if not existing.is_open:
         note = f"{_REOBSERVED} by {source} after it was closed as fixed: treat as a regression."
-        # DECIDED: a reopen refreshes the body only when `source` filed it, the rule `touch
-        # --body-file` follows, so a regression's paragraph reaches the agent that reads the body.
-        refreshed = with_detail(existing.body, body, source)
+        # Every session shares SESSION_SOURCE, so it never proves one session wrote the body.
+        # TODO: #11848 - the operator rules whether a session re-file may rewrite it.
+        refreshed = (
+            None
+            if source == SESSION_SOURCE
+            else with_detail(existing.body, body, source)
+        )
         edit = [] if refreshed is None else [["issue", "edit", n, "--body", refreshed]]
         if edit:
             note += " The body carries its detail."

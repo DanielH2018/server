@@ -91,3 +91,13 @@ def test_a_reopen_by_the_filing_source_carries_the_regression_detail(
     edit, reopen = plans[0], plans[1]
     assert (edit[:3], reopen[:3]) == (["issue", "edit", "1"], ["issue", "reopen", "1"])
     assert edit[edit.index("--body") + 1] == with_detail(raw["body"], new, "backprop")
+
+
+@given(details, details)
+def test_a_reopen_by_a_session_never_rewrites_a_session_filed_body(old, new):
+    raw = make_issue(1, state="CLOSED", fp=FP)
+    raw["body"] = _filed(old, None).replace("backprop", "session")
+    _, _, plans = plan_open(
+        typed(raw), title="T", body=new, labels=["claude"], fp=FP, source="session"
+    )
+    assert plans[0][:3] == ["issue", "reopen", "1"]
