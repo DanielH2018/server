@@ -11,9 +11,10 @@ some k8s role's `templates/`; a test module must be tracked somewhere in the rep
 """
 
 import re
+from pathlib import PurePosixPath
 
 from _helpers import K8S_ROLES, REPO
-from lib.proc_testing import run
+from dev import pytest_shard
 
 _SOURCE = REPO / "tests" / "k8s" / "workloads" / "test_container_security_context.py"
 _BLOCK = re.compile(r"^_UNCOVERED_ROLES = \{\n(.*?)^\}", re.M | re.S)
@@ -30,11 +31,6 @@ def exemption_block() -> str:
 
 def referenced_files(block: str) -> set[str]:
     return set(_FILE_TOKEN.findall(block))
-
-
-def _tracked_basenames() -> set[str]:
-    listed = run(["git", "ls-files", "-z"], cwd=REPO, check=True).stdout
-    return {rel.rsplit("/", 1)[-1] for rel in listed.split("\0") if rel}
 
 
 def unresolved(block: str, template_names: set[str], test_names: set[str]) -> set[str]:
@@ -55,7 +51,7 @@ def test_every_named_file_in_the_exemption_block_exists():
         f"{sorted(_KNOWN_REFERENCES - found)} — the regex or the block layout changed"
     )
     templates = {p.name for p in K8S_ROLES.glob("*/templates/**/*.j2")}
-    tests = {n for n in _tracked_basenames() if n.startswith("test_")}
+    tests = {PurePosixPath(rel).name for rel in pytest_shard.tracked_test_files()}
     missing = unresolved(block, templates, tests)
     assert not missing, (
         "_UNCOVERED_ROLES justifies an exemption with a file that is not in the tree: "

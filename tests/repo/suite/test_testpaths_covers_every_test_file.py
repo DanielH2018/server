@@ -30,32 +30,12 @@ from dev import pytest_shard
 from _helpers import REPO
 from lib.proc_testing import run
 
-# pytest's default `python_files`, both forms: a hand-kept single glob would hide a `foo_test.py`
-# outside testpaths.
-_TEST_FILE_GLOBS = ("test_*.py", "*_test.py")
-
 
 def _testpaths() -> list[str]:
     data = tomllib.loads((REPO / "pyproject.toml").read_text())
     paths = data["tool"]["pytest"]["ini_options"]["testpaths"]
     assert paths, "pyproject.toml declares no testpaths"
     return paths
-
-
-def _tracked_test_files() -> list[str]:
-    """Every pytest file in THIS commit.
-
-    DECIDED: `git ls-files`, not `rglob` — the same reason `_helpers.discover_docs` gives. This
-    repo grows a full working tree per live session under `.claude/worktrees/<name>/`, holding
-    older copies of these same files; an rglob would judge this commit against other sessions'
-    checkouts and fail on paths that moved legitimately.
-    """
-    listed = run(["git", "ls-files", "-z"], cwd=REPO, check=True).stdout
-    return sorted(
-        rel
-        for rel in listed.split("\0")
-        if rel and any(PurePosixPath(rel).match(g) for g in _TEST_FILE_GLOBS)
-    )
 
 
 def orphaned_test_files(test_files, testpaths) -> list[str]:
@@ -72,7 +52,7 @@ def orphaned_test_files(test_files, testpaths) -> list[str]:
 
 
 def test_repo_has_no_orphaned_test_files() -> None:
-    orphans = orphaned_test_files(_tracked_test_files(), _testpaths())
+    orphans = orphaned_test_files(pytest_shard.tracked_test_files(), _testpaths())
     assert not orphans, (
         "these test files lie under no `testpaths` entry, so `uv run pytest` never collects "
         f"them and they cannot fail: {orphans}. Add the containing directory to `testpaths` in "
@@ -126,7 +106,7 @@ def _tracked_suite_files() -> list[str]:
     A conftest beside shipped code is the same hazard as a test beside it.
     """
     return sorted(
-        set(_tracked_test_files())
+        set(pytest_shard.tracked_test_files())
         | {
             rel
             for rel in run(

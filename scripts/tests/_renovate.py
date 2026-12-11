@@ -11,7 +11,6 @@ import json
 import re
 from typing import NamedTuple
 
-from _ratchet_census import tracked_files
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import REPO
@@ -48,10 +47,6 @@ def workflow_env_pins(
         blocks.append(job.get("env") or {})
         blocks.extend(step.get("env") or {} for step in job.get("steps", []))
     return [(b[version_key], b[digest_key]) for b in blocks if version_key in b]
-
-
-def _tracked_files() -> list[str]:
-    return tracked_files()
 
 
 def _slash_regex(pattern: str) -> re.Pattern:
