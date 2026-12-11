@@ -55,6 +55,21 @@ spec:
         kubernetes.io/hostname: {{ k8s_primary_node }}
       # Edge/auth/DNS eviction ordering — see k8s/roles/cluster-base/builder.py.
 {{ pod_shell(services | tier_priority_class('pihole')) }}
+      initContainers:
+        # unbound rewrites its trust anchor beside the root hints in its run directory, and its
+        # scratch image has no cp to seed that emptyDir itself.
+        - name: unbound-seed
+          image: {{ pihole_k8s_image }}
+          imagePullPolicy: IfNotPresent
+          command: [cp, /seed/root.hints, /seed/root.key, /var/unbound/]
+{{ hardened_security_context(non_root=true, run_as_user=1000, run_as_group=1000) }}
+          volumeMounts:
+            - name: unbound-seed
+              mountPath: /seed
+              readOnly: true
+            - name: unbound-run
+              mountPath: /var/unbound
+{{ container_resources(cpu_limit='100m', mem_limit='32Mi', cpu_request='10m', mem_request='8Mi') }}
       containers:
         # No depends_on: FTL retries its upstream and readiness keeps the Services dark until DNS
         # works.
@@ -116,8 +131,10 @@ spec:
           imagePullPolicy: IfNotPresent
           # Starts as root to read config, then drops to unbound: SETUID/SETGID only; its port is
           # >1024.
-{{ hardened_security_context(writable_root="unbound exits when it cannot rewrite its trust anchor in /var/unbound", add=['SETUID', 'SETGID']) }}
+{{ hardened_security_context(add=['SETUID', 'SETGID']) }}
           volumeMounts:
+            - name: unbound-run
+              mountPath: /var/unbound
             - name: dns-config
               mountPath: /etc/unbound/custom.conf.d/my_settings.conf
               subPath: my_settings.conf
@@ -142,4 +159,14 @@ spec:
         - name: dns-config
           configMap:
             name: pihole-dns-config
+        - name: unbound-seed
+          configMap:
+            name: pihole-dns-config
+            items:
+              - key: unbound-root-hints
+                path: root.hints
+              - key: unbound-trust-anchor
+                path: root.key
+        - name: unbound-run
+          emptyDir: {}
 {%- endmacro %}

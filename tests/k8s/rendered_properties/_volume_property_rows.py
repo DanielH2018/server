@@ -67,6 +67,66 @@ def _crowdsec_workload(name: str, mounts: dict[str, dict]) -> dict:
     }
 
 
+PIHOLE_INSTANCES = frozenset({"pihole", "pihole-2"})
+UNBOUND_RUN_DIR = "/var/unbound"
+
+
+def _pihole_instances(role: str, tpl: str, doc: dict):
+    if role == "pihole" and doc.get("kind") == "Deployment":
+        yield doc["metadata"]["name"], doc
+
+
+def _unbound_run_dir_offence(role: str, doc: dict) -> str | None:
+    if offence := unwritable_paths_offence(
+        doc, "unbound", frozenset({UNBOUND_RUN_DIR})
+    ):
+        return offence
+    spec = pod_spec(doc)
+    unbound = next(c for c in spec["containers"] if c["name"] == "unbound")
+    run_volume = next(
+        m["name"] for m in unbound["volumeMounts"] if m["mountPath"] == UNBOUND_RUN_DIR
+    )
+    if not any(
+        m["name"] == run_volume and not m.get("readOnly")
+        for init in spec.get("initContainers", [])
+        for m in init.get("volumeMounts", [])
+    ):
+        return (
+            f"no init container writes {UNBOUND_RUN_DIR}, so unbound starts with no root "
+            "hints or trust anchor"
+        )
+    return None
+
+
+def _pihole_pod(run_volume: dict, init_mounts: list[dict]) -> dict:
+    """A pihole Deployment whose unbound mounts `run_volume` at its run directory."""
+    return {
+        "metadata": {"name": "pihole"},
+        "spec": {
+            "template": {
+                "spec": {
+                    "volumes": [{"name": "unbound-run", **run_volume}],
+                    "initContainers": [
+                        {"name": "unbound-seed", "volumeMounts": init_mounts}
+                    ],
+                    "containers": [
+                        {
+                            "name": "unbound",
+                            "securityContext": {"readOnlyRootFilesystem": True},
+                            "volumeMounts": [
+                                {"name": "unbound-run", "mountPath": UNBOUND_RUN_DIR}
+                            ],
+                        }
+                    ],
+                }
+            }
+        },
+    }
+
+
+_SEED_MOUNT = {"name": "unbound-run", "mountPath": UNBOUND_RUN_DIR}
+
+
 def _fs_group_pods(role: str, tpl: str, doc: dict):
     if doc.get("kind") not in POD_KINDS:
         return
@@ -149,5 +209,28 @@ VOLUME_PROPERTIES = (
             ),
         ),
         must_find=frozenset(CROWDSEC_ENTRYPOINTS),
+    ),
+    Property(
+        name="unbound-run-dir-is-a-seeded-emptydir",
+        reason=(
+            "pihole's unbound sidecar runs on a read-only root, and unbound calls `fatal_exit` "
+            "when it cannot rewrite its RFC 5011 trust anchor in `/var/unbound` after a root-key "
+            "probe. So that directory is an emptyDir, and because the emptyDir hides the "
+            "image's root hints and anchor, an init container copies the role's copies in. "
+            "Without the emptyDir unbound exits after its first validated query; without the "
+            "seed it exits at start-up. Both render green."
+        ),
+        select=_pihole_instances,
+        offence=_unbound_run_dir_offence,
+        red=("pihole", _pihole_pod({"persistentVolumeClaim": {"claimName": "x"}}, [])),
+        green=("pihole", _pihole_pod({"emptyDir": {}}, [_SEED_MOUNT])),
+        more_red=(
+            ("pihole", _pihole_pod({"emptyDir": {}}, [])),
+            (
+                "pihole",
+                _pihole_pod({"emptyDir": {}}, [{**_SEED_MOUNT, "readOnly": True}]),
+            ),
+        ),
+        must_find=PIHOLE_INSTANCES,
     ),
 )

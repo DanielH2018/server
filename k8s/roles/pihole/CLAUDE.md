@@ -57,12 +57,20 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 - **Airflow's `dns_daily_rollup` reads the same key by name**
   (`k8s/roles/airflow/files/dags/dns_daily_rollup.py:PIHOLE_PASSWORD`). Its task pods start
   fresh each night, so a rotation needs no restart there, but a rename needs that edit too.
-- **Both containers keep a writable root filesystem, and an emptyDir cannot fix either.**
-  Pi-hole's `start.sh` runs `setcap` on `/usr/bin/pihole-FTL` and exits when the write fails,
-  unless `DNSMASQ_USER=root` runs FTL as root. unbound rewrites its RFC 5011 trust anchor in
-  `/var/unbound` after each root-key probe and calls `fatal_exit` when it cannot, and its
-  `scratch` image has no shell to seed an emptyDir there. Each call site's `writable_root`
-  names its reason.
+- **The pihole container keeps a writable root filesystem; unbound runs read-only.** Pi-hole's
+  `start.sh` runs `setcap` on `/usr/bin/pihole-FTL` and exits when the write fails, unless
+  `DNSMASQ_USER=root` runs FTL as root, so its call site's `writable_root` names that.
+- **unbound's run directory is a seeded emptyDir.** unbound rewrites its RFC 5011 trust anchor
+  in `/var/unbound` after each root-key probe and calls `fatal_exit` when it cannot. The
+  emptyDir hides the image's root hints and anchor, and the `scratch` image has no `cp`, so the
+  `unbound-seed` init container, on the pihole image, copies the role's
+  `k8s/roles/pihole/files/unbound/named.root` and
+  `k8s/roles/pihole/files/unbound/root-trust-anchor.ds` in from `pihole-dns-config`. Refresh
+  the hints when internic publishes a new `named.root`, and the anchor when IANA's
+  `root-anchors.xml` adds or retires a root KSK: a pod start seeds from these copies, not from
+  the image, so an image bump never refreshes them. The
+  `unbound-run-dir-is-a-seeded-emptydir` row of
+  `tests/k8s/rendered_properties/_volume_property_rows.py` holds both mounts.
 - **`pihole_k8s_dns_cluster_ip` is a pinned ClusterIP**, immutable once bound — cluster DNS
   forwards there rather than to the LAN VIP, since the VIP is subject to
   `externalTrafficPolicy: Local`. Recreating the Service needs a new address chosen deliberately.
