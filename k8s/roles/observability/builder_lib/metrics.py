@@ -336,9 +336,7 @@ def prometheus(ctx: Context) -> list[Manifest]:
         "name": "prometheus",
         "image": ctx["observability_k8s_prometheus_image"],
         "imagePullPolicy": "IfNotPresent",
-        "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only", non_root=True
-        ),
+        "securityContext": workload.hardened_security_context(non_root=True),
         "args": [
             "--config.file=/etc/prometheus/prometheus.yml",
             # Checks prometheus.yml and every rule file every 30s, the interval flag's
@@ -363,6 +361,7 @@ def prometheus(ctx: Context) -> list[Manifest]:
         ],
         "volumeMounts": [
             {"name": "prometheus-config", "mountPath": "/etc/prometheus"},
+            {"name": "tmp", "mountPath": "/tmp"},
             # DECIDED: rules reload in place. A rule edit reaches the pod through this mount
             # and --config.auto-reload, and the prometheus-rules ConfigMap carries no
             # checksum annotation, so the edit never rolls Prometheus. A roll of this
@@ -418,6 +417,7 @@ def prometheus(ctx: Context) -> list[Manifest]:
                 "name": "prometheus-data",
                 "persistentVolumeClaim": {"claimName": "prometheus-data"},
             },
+            {"name": "tmp", "emptyDir": {}},
             # 0444: prometheus runs as nobody, and a Secret volume's files are root-owned.
             {
                 "name": "prometheus-scrape-creds",

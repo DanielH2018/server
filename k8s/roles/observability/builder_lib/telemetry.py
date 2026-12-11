@@ -112,9 +112,7 @@ def _store(
         "image": ctx[f"observability_k8s_{name}_image"],
         "imagePullPolicy": "IfNotPresent",
         "args": [f"-config.file=/etc/{name}/{config_key}"],
-        "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only", non_root=True
-        ),
+        "securityContext": workload.hardened_security_context(non_root=True),
         "ports": [
             {
                 "name": "http",
@@ -130,6 +128,7 @@ def _store(
         "volumeMounts": [
             {"name": f"{name}-config", "mountPath": f"/etc/{name}"},
             {"name": f"{name}-data", "mountPath": data_path},
+            {"name": "tmp", "mountPath": "/tmp"},
         ],
         "readinessProbe": _probe(ready, port, 20, 10),
         "livenessProbe": _probe(
@@ -150,6 +149,7 @@ def _store(
                 "name": f"{name}-data",
                 "persistentVolumeClaim": {"claimName": f"{name}-data"},
             },
+            {"name": "tmp", "emptyDir": {}},
         ],
     }
     return [
