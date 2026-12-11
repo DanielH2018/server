@@ -27,29 +27,29 @@ def _as_tree(paths: set[str]) -> list[str]:
     return sorted(p for p in paths if not any(o.startswith(f"{p}/") for o in paths))
 
 
-def _load(repo, empty, paths: set[str]) -> list[str]:
+def _load(repo, blob, paths: set[str]) -> list[str]:
     tree = _as_tree(paths)
     git(repo, "read-tree", "--empty")
-    entries = [
-        arg for path in tree for arg in ("--cacheinfo", f"100644,{empty},{path}")
-    ]
+    entries = [arg for path in tree for arg in ("--cacheinfo", f"100644,{blob},{path}")]
     git(repo, "update-index", "--add", *entries)
     return tree
 
 
 @pytest.fixture(scope="module")
 def scratch_repo(tmp_path_factory):
-    repo = init_repo(tmp_path_factory.mktemp("pathspec") / "repo")
-    empty = git_out(repo, "hash-object", "-w", "/dev/null")
-    return repo, empty
+    scratch = tmp_path_factory.mktemp("pathspec")
+    repo = init_repo(scratch / "repo")
+    line = scratch / "line"
+    line.write_text("x\n")
+    return repo, git_out(repo, "hash-object", "-w", str(line))
 
 
 @given(paths=st.sets(_paths, min_size=1, max_size=8), spec=_specs)
 def test_a_spec_matches_exactly_the_paths_git_lists_for_it(scratch_repo, paths, spec):
     start = trace.Start(("git", "ls-files", "--", spec), "/r")
     assume(pathspec.listed_by([start], "/r") == {spec})
-    repo, empty = scratch_repo
-    tree = _load(repo, empty, paths)
+    repo, blob = scratch_repo
+    tree = _load(repo, blob, paths)
 
     listed = set(git(repo, "ls-files", "-z", "--", spec).stdout.split("\0")) - {""}
 
@@ -71,24 +71,28 @@ _args = st.lists(
     paths=st.sets(_paths, min_size=1, max_size=8),
     where=st.sampled_from(("", "a", "a/b", "ab")),
     changes_to=st.booleans(),
+    grep=st.booleans(),
     before=_args,
     after=st.none() | _args,
 )
 def test_a_parsed_command_lists_no_path_its_recorded_specs_miss(
-    scratch_repo, paths, where, changes_to, before, after
+    scratch_repo, paths, where, changes_to, grep, before, after
 ):
-    repo, empty = scratch_repo
-    tree = _load(repo, empty, paths)
+    repo, blob = scratch_repo
+    tree = _load(repo, blob, paths)
     started = repo / where
     started.mkdir(parents=True, exist_ok=True)
-    args = [arg.format(repo=repo) for arg in before]
+    # A grep argument before `--` may be a revision, which the parse never reads as a spec.
+    args = [] if grep else [arg.format(repo=repo) for arg in before]
     if after is not None:
         args += ["--", *(arg.format(repo=repo) for arg in after)]
     head = ("git", "-C", str(started)) if changes_to else ("git",)
-    argv = (*head, "ls-files", "-z", "--full-name", *args)
+    command = ("grep", "--cached", "-l", "-e", "x") if grep else ("ls-files",)
+    argv = (*head, *command, "-z", "--full-name", *args)
     launched_in = repo if changes_to else started
     proc = git(launched_in, *argv[1:], check=False)
-    assume(proc.returncode == 0)
+    # `git grep` exits 1 when it lists nothing.
+    assume(proc.returncode == 0 or (grep and proc.returncode == 1))
     listed = set(proc.stdout.split("\0")) - {""}
 
     recorded = pathspec.listed_by([trace.Start(argv, str(launched_in))], str(repo))
