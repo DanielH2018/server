@@ -2,10 +2,11 @@
 
 import json
 
-from renderer.builders import edge, job, servarr, workload
-from renderer.builders.digest import digest8
+from renderer.builders import edge, servarr, workload
 from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
+from renderer.renderer_lib.digest8 import digest8
+from renderer.renderer_lib.digest_job import digest_job, verify_sa
 from renderer.template_filters.homepage_tiles import netpol_callers
 
 VERIFY_SA = "sonarr-verify"
@@ -44,16 +45,35 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     digest = digest8([deployment(ctx)])
     return {
         "job.yaml": verify_job(ctx, digest),
-        "notification.yaml": servarr.notification_seed(
-            ctx,
-            role_file(ctx, "defaults/main.yml", role="arr-notification"),
-            role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
-            digest,
-        ),
+        "notification.yaml": notification(ctx, digest),
         # No Role: the Jobs read sonarr's API over the pod network and exec into no pod.
-        "rbac.yaml": [job.verify_sa(ctx, VERIFY_SA)],
+        "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
         "release-profile.yaml": release_profile_job(ctx, digest),
     }
+
+
+def notification(ctx: Context, deployment_digest8: str) -> list[Manifest]:
+    """arr-notification's webhook Secret and seed Job, which `arr-notification-seed.yml.j2` also writes."""
+    seed = servarr.notification_seed(
+        ctx,
+        role_file(ctx, "defaults/main.yml", role="arr-notification"),
+        role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
+        deployment_digest8,
+    )
+    return [
+        servarr.notification_secret(ctx),
+        *digest_job(
+            ctx,
+            seed.name,
+            seed.script,
+            seed.script_text,
+            seed.head,
+            seed.env,
+            sa=seed.sa,
+            container=seed.container,
+            annotations=seed.annotations,
+        ),
+    ]
 
 
 def deployment(ctx: Context) -> Manifest:
@@ -128,7 +148,7 @@ def verify_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
     changes sonarr.
     """
     script = "sonarr_verify.py"
-    return job.digest_job(
+    return digest_job(
         ctx,
         "sonarr-verify",
         script,
@@ -161,7 +181,7 @@ def release_profile_job(ctx: Context, deployment_digest8: str) -> list[Manifest]
         "excluded_tags": ctx["sonarr_k8s_air_date_excluded_tags"],
         "excluded_series_types": ctx["sonarr_k8s_air_date_excluded_series_types"],
     }
-    return job.digest_job(
+    return digest_job(
         ctx,
         "sonarr-release-profile",
         script,
