@@ -2009,8 +2009,9 @@ from. The Job's exit is the `flux/soak` status. The design is D5's *The soak as 
   3450s and 3510s.
 - **RBAC.** The ServiceAccount `soak` may get and list `OCIRepository` and Kustomization objects in
   `flux-system`, and list its Events. The soak dates T0 from source-controller's first
-  `NewArtifact` Event for `homelab`'s artifact. When that Event is lost or expired, T0 falls
-  back to the earlier of the artifact's `lastUpdateTime` and the soak pod's creation. A ClusterRole lets it list pods and get and list ReplicaSets in every
+  `NewArtifact` Event for `homelab`'s artifact. When that Event is lost, expired or older than
+  another revision's store, T0 falls back to the earlier of the artifact's `lastUpdateTime` and
+  the soak pod's creation. A ClusterRole lets it list pods and get and list ReplicaSets in every
   namespace. The grant is cluster-wide because `soak` has no `dependsOn` edges, so Flux may
   apply it before a tag whose first revision creates a namespace. A Role in that namespace
   would fail `soak`'s apply, and `flux/soak` would read `failure` (#5380).

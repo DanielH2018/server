@@ -5,9 +5,9 @@ The Job runs in `flux-system`, once per promoted revision R, and its exit is the
 notification-controller posts as `flux/soak`. In order, it:
 
 1. checks that the OCIRepository `homelab` holds R, by the origin key C6 names, and takes T0
-   from source-controller's first `NewArtifact` Event naming the artifact, or, when that
-   Event is lost or expired, from the earlier of the artifact's `lastUpdateTime` and its own
-   pod's creation;
+   from source-controller's first `NewArtifact` Event naming the artifact. When that Event is
+   lost, expired or older than another revision's store, T0 is the earlier of the artifact's
+   `lastUpdateTime` and its own pod's creation;
 2. computes C2's changed set between `last-good`'s `digests.json` and R's, through the one
    `changed_set` function, and exits 0 at once when the set names no service. source-controller
    verifies both artifacts' cosign signatures against the `promote` workflow's identity, so this
