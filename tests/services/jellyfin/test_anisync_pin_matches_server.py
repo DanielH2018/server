@@ -18,7 +18,7 @@ version (`10.11.10ubu2404-ls35`), so the comparison needs no network call and no
 fetch.
 
 What the install step itself does is read out of the RENDERED Deployment (`_jellyfin_plugins`),
-so an assertion names the value the pod receives rather than a line of `deployment.yaml.j2`.
+so an assertion names the value the pod receives rather than a line of its template.
 
 Run: uv run pytest tests/services/jellyfin/test_anisync_pin_matches_server.py
 """
@@ -103,7 +103,7 @@ def test_the_init_container_reads_the_version_from_the_variable():
         script(INSTALLER, {"jellyfin_k8s_anisync_version": "9.9.9.9"})
     )
     assert bumped.get("VERSION") == "9.9.9.9", (
-        "the version is written literally into deployment.yaml.j2: flipping "
+        "the version is written literally into the installer's template: flipping "
         "jellyfin_k8s_anisync_version left the installer installing the old build. Take it from "
         "the variable, so a bump in defaults/main.yml reaches every place that names it."
     )

@@ -8,7 +8,6 @@ The cap script's own tests are in test_jellyfin_snapshot_cap.py.
 Run: uv run pytest k8s/roles/jellyfin/tests/test_jellyfin_verify.py
 """
 
-import re
 import shutil
 
 import pytest
@@ -17,7 +16,9 @@ import flux_job_verify
 import jellyfin_verify
 from lib import yaml_fast
 from lib.json_types import as_object
+from lib.k8s_lookups import cross_role_files
 from lib.k8s_roles import K8S_ROLES
+from lib.repo_paths import BUILDER_FILE
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -25,8 +26,6 @@ from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "jellyfin"
-# A path into a role's tree, as any lookup names it; group 1 is the role.
-ROLE_PATH = re.compile(r"\bk8s/roles/([^/'\"]+)/")
 
 
 def _library(tmp_path, roots=("tv", "movies")):
@@ -137,7 +136,7 @@ def _job(flipped, prefix: str) -> dict:
 
 
 def test_the_tree_renders_jellyfin_verify(stubs, flipped):
-    """The flip moved both Jobs to `templates/verify/`, so the tree's own render emits them."""
+    """The builder's `verify(ctx)` writes both Jobs, so the tree's own render emits them."""
     rendered = cluster.render_tag(TAG, stubs).kinds[VERIFY]
     assert f"{TAG}-verify" in flipped
     assert {"job.yaml", "cap.yaml"} <= {name.removesuffix(".j2") for name in rendered}
@@ -223,6 +222,17 @@ def test_the_cap_job_carries_the_cap_as_longhorn_stores_it(flipped):
     assert pod["serviceAccountName"] == "jellyfin-snapshot-cap"
 
 
+def test_the_cap_job_mounts_its_token(flipped):
+    """The cap calls the API server with its own account's grant, so its pod mounts a token."""
+    pod = _job(flipped, "jellyfin-snapshot-cap-")["spec"]["template"]["spec"]
+    assert pod.get("automountServiceAccountToken", True) is True
+    (container,) = pod["containers"]
+    assert {
+        "name": "SSL_CERT_FILE",
+        "value": "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
+    } in container["env"]
+
+
 def test_only_the_cap_account_holds_a_role(flipped):
     """The verify Job's account stays tokenless and ungranted; the patch grant is the cap's."""
     subjects = {
@@ -235,20 +245,15 @@ def test_only_the_cap_account_holds_a_role(flipped):
 
 
 def test_the_jobs_read_no_other_roles_file():
-    """A role's bundle re-renders, and Flux redeploys it, when a file it `lookup()`s in another
+    """A role's bundle re-renders, and Flux redeploys it, when a file it reads in another
     role changes.
 
     The Jobs take `flux_job_image` and `flux_job_connect` from the renderer, so neither a bump
     of that pin nor an edit to the helper redeploys jellyfin.
     """
-    staged = sorted((K8S_ROLES / TAG / "templates" / "verify").glob("*.j2"))
-    assert [p.name for p in staged] == ["cap.yaml.j2", "job.yaml.j2", "rbac.yaml.j2"]
-    assert [
-        (path.name, role)
-        for path in staged
-        for role in ROLE_PATH.findall(path.read_text())
-        if role != TAG
-    ] == []
+    source = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
+    assert "role_file(" in source
+    assert cross_role_files(source) == []
 
 
 def test_a_deployment_change_renames_both_jobs(stubs, tmp_path):

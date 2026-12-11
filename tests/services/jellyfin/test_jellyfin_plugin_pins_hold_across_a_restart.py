@@ -21,7 +21,7 @@ branch.
 
 Each script comes out of the RENDERED Deployment (`_jellyfin_plugins`), which is also what
 supplies the pinned version and the DLL names the seed needs. Cutting them out of
-`deployment.yaml.j2` meant a hand-rolled `{{ var }}` substitution standing in for Jinja — one that
+the templates meant a hand-rolled `{{ var }}` substitution standing in for Jinja — one that
 resolved a role default and could not see an inventory override at all.
 
 Run: uv run pytest tests/services/jellyfin/test_jellyfin_plugin_pins_hold_across_a_restart.py

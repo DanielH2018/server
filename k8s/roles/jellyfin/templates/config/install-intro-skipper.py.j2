@@ -1,0 +1,105 @@
+{#
+  A second copy of ani-sync's installer rather than one loop over both plugins, and
+  deliberately so: the ani-sync installer's paths are asserted by
+  tests/services/jellyfin/test_anisync_pin_matches_server.py, and a guard stops seeing what it
+  guards the moment the thing moves behind an indirection. The two installs also differ where
+  it matters: see the meta.json note below.
+
+  Intro Skipper publishes its timestamps through Jellyfin's Media Segments API, so the clients
+  draw the skip button themselves. Nothing here touches /usr/share/jellyfin/web; upstream
+  stopped modifying the web client at Jellyfin 10.10. The plugin's SETTINGS (detection
+  parameters, per-library opt-outs) are deliberately unmanaged, exactly as ani-sync's are.
+#}
+import hashlib
+import json
+import shutil
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+VERSION = "{{ jellyfin_k8s_introskipper_version }}"
+URL = "{{ jellyfin_k8s_introskipper_url }}"
+WANT_SHA256 = "{{ jellyfin_k8s_introskipper_sha256 }}"
+TARGET_ABI = "{{ jellyfin_k8s_introskipper_target_abi }}"
+GUID = "{{ jellyfin_k8s_introskipper_guid }}"
+DLL = "IntroSkipper.dll"
+PLUGINS = Path("/config/data/plugins")
+# `<Name>_<Version>`, with the space Jellyfin's installer writes; "Intro Skipper" is
+# the name the published manifest declares.
+PLUGIN_DIR = PLUGINS / ("Intro Skipper_" + VERSION)
+
+if (PLUGIN_DIR / DLL).exists():
+    print("intro-skipper " + VERSION + " already installed")
+else:
+    print("installing intro-skipper " + VERSION + " from " + URL)
+    PLUGINS.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(dir=PLUGINS) as tmp:
+        archive = Path(tmp) / "plugin.zip"
+        with urllib.request.urlopen(URL, timeout=60) as response:
+            with archive.open("wb") as handle:
+                shutil.copyfileobj(response, handle)
+
+        # sha256, not the md5: GitHub reports a sha256 for the asset itself, which can
+        # be re-derived from the release.
+        got = hashlib.sha256(archive.read_bytes()).hexdigest()
+        if got != WANT_SHA256:
+            raise SystemExit("sha256 mismatch: got " + got + ", want " + WANT_SHA256)
+
+        staged = Path(tmp) / "staged"
+        with zipfile.ZipFile(archive) as bundle:
+            bundle.extractall(staged)
+
+        if not (staged / DLL).exists():
+            found = sorted(path.name for path in staged.iterdir())
+            raise SystemExit("archive has no " + DLL + ": " + repr(found))
+
+        # No meta.json in the release: Jellyfin would invent one (id an MD5 of the
+        # folder). Write the real manifest to bind the GUID.
+        meta = {
+            "category": "MoviesAndShows",
+            "description": "Analyzes the audio of television episodes and detects introduction sequences.",
+            "guid": GUID,
+            "name": "Intro Skipper",
+            "overview": "Automatically detect and skip intros in television episodes",
+            "autoUpdate": False,
+        "owner": "AbandonedCart, rlauuzo, jumoog (forked from ConfusedPolarBear)",
+            "targetAbi": TARGET_ABI,
+            "version": VERSION,
+        }
+        (staged / "meta.json").write_text(json.dumps(meta, indent=4))
+
+        if PLUGIN_DIR.is_dir():
+            shutil.rmtree(PLUGIN_DIR)
+        shutil.move(staged, PLUGIN_DIR)
+
+    print("installed intro-skipper " + VERSION)
+
+# Older builds are their OWN directories, because the name carries the version —
+# and Jellyfin's `Update Plugins` task writes one too, dropping a NEWER build beside
+# the pinned one seconds after startup. Swept UNCONDITIONALLY, so an unpinned copy
+# goes on the start where the pinned version is already installed. Still swept
+# AFTER the install above, so a failed download leaves the working version
+# untouched.
+for stale in sorted(PLUGINS.glob("Intro Skipper_*")):
+    if stale != PLUGIN_DIR:
+        print("removing superseded " + stale.name)
+        shutil.rmtree(stale)
+
+# ── and stop Jellyfin fetching a newer one ─────────────────────────────────────────
+# The sweep above only removes an unpinned build until `Update Plugins` runs
+# again. Jellyfin's
+# InstallationManager.GetAvailablePluginUpdates skips a plugin whose manifest carries
+# `autoUpdate: false` (read from Emby.Server.Implementations/Updates/
+# InstallationManager.cs at v10.11.11), and PluginManager preserves the local value
+# when it rewrites the manifest. The flag defaults to TRUE, so it is written on every
+# start rather than at install: a directory on this PVC can predate this container,
+# and the already-installed path above needs it too.
+meta_path = PLUGIN_DIR / "meta.json"
+if meta_path.is_file():
+    meta = json.loads(meta_path.read_text())
+    if meta.get("autoUpdate") is not False:
+        meta["autoUpdate"] = False
+        meta_path.write_text(json.dumps(meta, indent=4))
+        print("autoUpdate off in " + PLUGIN_DIR.name + "/meta.json")

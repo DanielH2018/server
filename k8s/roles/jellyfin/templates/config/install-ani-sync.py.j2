@@ -1,0 +1,91 @@
+{#
+  Installed from its release so a PVC restored from nothing gets it; settings (AniList OAuth
+  token) are NOT managed. python:3.15-alpine: unzip as the owning uid (root has no
+  DAC_OVERRIDE); stdlib only, nothing installs at runtime.
+#}
+import hashlib
+import json
+import shutil
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+VERSION = "{{ jellyfin_k8s_anisync_version }}"
+URL = "{{ jellyfin_k8s_anisync_url }}"
+WANT_MD5 = "{{ jellyfin_k8s_anisync_md5 }}"
+DLL = "jellyfin-ani-sync.dll"
+# /config/data/plugins, not /config/plugins: Jellyfin scans only the former; an
+# install under the latter reports success but GET /Plugins never lists it.
+PLUGINS = Path("/config/data/plugins")
+# `<Name>_<Version>` is Jellyfin's own layout; name and version are meta.json's.
+PLUGIN_DIR = PLUGINS / ("Ani-Sync_" + VERSION)
+
+# The directory is the marker (its name carries the version, renamed in complete). It
+# guards the DOWNLOAD only;
+# sweeping superseded directories and autoUpdate off run on every start.
+if (PLUGIN_DIR / DLL).exists():
+    print("ani-sync " + VERSION + " already installed")
+else:
+    print("installing ani-sync " + VERSION + " from " + URL)
+    PLUGINS.mkdir(parents=True, exist_ok=True)
+
+    # Staged INSIDE the plugins directory, not /tmp: same filesystem, so the swap is a
+    # rename and a half-written directory is never visible.
+    with tempfile.TemporaryDirectory(dir=PLUGINS) as tmp:
+        archive = Path(tmp) / "plugin.zip"
+        with urllib.request.urlopen(URL, timeout=60) as response:
+            with archive.open("wb") as handle:
+                shutil.copyfileobj(response, handle)
+
+        got = hashlib.md5(archive.read_bytes()).hexdigest()
+        if got != WANT_MD5:
+            raise SystemExit("md5 mismatch: got " + got + ", want " + WANT_MD5)
+
+        staged = Path(tmp) / "staged"
+        with zipfile.ZipFile(archive) as bundle:
+            bundle.extractall(staged)
+
+        # Checked: an archive that extracts but carries no DLL leaves a directory
+        # Jellyfin silently ignores.
+        if not (staged / DLL).exists():
+            found = sorted(path.name for path in staged.iterdir())
+            raise SystemExit("archive has no " + DLL + ": " + repr(found))
+
+        # Renamed into place COMPLETE, only once the DLL is present, so a failed
+        # install retries on the next start rather than latching.
+        if PLUGIN_DIR.is_dir():
+            shutil.rmtree(PLUGIN_DIR)
+        shutil.move(staged, PLUGIN_DIR)
+
+    print("installed ani-sync " + VERSION)
+
+# Older builds are their own directories, and `Update Plugins` drops a NEWER one
+# beside the pinned build.
+# Swept UNCONDITIONALLY, but AFTER the install, so a failed download keeps the working
+# version.
+for stale in sorted(PLUGINS.glob("Ani-Sync_*")):
+    if stale != PLUGIN_DIR:
+        print("removing superseded " + stale.name)
+        shutil.rmtree(stale)
+
+# autoUpdate: false stops `Update Plugins` fetching a newer build; the flag defaults
+# to TRUE, so write it on every start.
+meta_path = PLUGIN_DIR / "meta.json"
+if meta_path.is_file():
+    meta = json.loads(meta_path.read_text())
+    if meta.get("autoUpdate") is not False:
+        meta["autoUpdate"] = False
+        meta_path.write_text(json.dumps(meta, indent=4))
+        print("autoUpdate off in " + PLUGIN_DIR.name + "/meta.json")
+
+# DECIDED: keep this, do not "tidy it away" as dead code. The 2026-08-25 first cut
+# of this container installed to /config/plugins, which Jellyfin never scans, and
+# left ~122 KB there on every config volume it ran against. Nothing else reaches
+# that path — the read-only ServiceAccount cannot exec into the pod — so this
+# container is the only thing that can clear what it created. It is reached on
+# every start, and is inert once it has run.
+legacy = Path("/config/plugins/ani-sync")
+if legacy.is_dir():
+    print("removing " + str(legacy) + " (never scanned; installed there in error)")
+    shutil.rmtree(legacy)

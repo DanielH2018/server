@@ -2,9 +2,8 @@
 
 Lidarr's album covers and Jellyfin's cast photos are re-downloaded from their providers. On a
 Longhorn config claim they cost B2 storage in every retained weekly backup, so an init
-container moves them once and the app mounts the new home over the old path. A builder role
-takes it from `scripts/renderer/builders/workload.py:relocate_dir_init`, and a template role
-from `k8s/templates/relocate-dir.yml.j2`.
+container moves them once and the app mounts the new home over the old path. Each role takes
+it from `scripts/renderer/builders/workload.py:relocate_dir_init`.
 """
 
 from pathlib import Path
@@ -39,7 +38,7 @@ RELOCATIONS = (
         "jellyfin",
         "relocate-people",
         "/config/data/metadata/People",
-        "deployment.yaml.j2",
+        "deployment.yaml",
     ),
 )
 
