@@ -78,6 +78,7 @@ def _row(
     alive: bool | None = True,
     state: str = "queued",
     reason: str = "",
+    bulk: bool = False,
 ) -> dict:
     return {
         "pr": pr,
@@ -91,6 +92,7 @@ def _row(
         "alive": alive,
         "queue": queue,
         "position": position,
+        "bulk": bulk,
         "title": "",
     }
 
@@ -149,6 +151,16 @@ def test_a_stepped_out_landing_shows_what_it_waits_for_in_its_row_and_card_is_cl
     shown = reason.replace("'", "&#39;")
     table = html[html.index("<table>") :]
     assert shown in table and shown in html[: html.index("<table>")]
+
+
+def test_a_bulk_landing_is_marked_in_its_row_and_card_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    rows = [_row("2", "waiting", 1), _row("3", "waiting", 2, bulk=True)]
+    html = page_eval(f"queue({json.dumps(_inflight(rows))})")
+    table = html[html.index("<table>") :]
+    assert "waiting #2 · bulk lane" in table
+    assert "waiting #2 · bulk lane" in html[: html.index("<table>")]
+    assert html.count("bulk lane") == 2
 
 
 def test_a_failed_status_read_shows_its_reason_and_no_lock_gauges_is_flagged():

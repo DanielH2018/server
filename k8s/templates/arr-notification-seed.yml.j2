@@ -1,6 +1,7 @@
 {#
   arr-notification's seed as a post-apply mutation Job, for radarr, lidarr and prowlarr.
-  sonarr renders the same Job from `scripts/renderer/builders/servarr.py:notification_seed`.
+  sonarr renders the same Job from the arguments `scripts/renderer/builders/servarr.py:notification_seed`
+  returns, which its builder hands to `digest_job`.
 
   Each app's `templates/verify/notification.yaml.j2` calls `arr_notification_seed`, so the app
   is `container_item.name` and never a literal. The renderer emits the Job into `<app>-verify`

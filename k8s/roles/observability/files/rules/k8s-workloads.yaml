@@ -333,7 +333,7 @@ groups:
           summary: 'dri-device-plugin: no node advertises the devic.es/dri GPU resource.'
           description: >-
             No node reports allocatable resource="devic_es_dri" above 0 for 5 minutes, so jellyfin
-            and tdarr cannot schedule. Check the dri-device-plugin DaemonSet.
+            cannot schedule. Check the dri-device-plugin DaemonSet.
       - alert: K8sNodeAllocatableMissing
         expr: absent(kube_node_status_allocatable)
         for: 5m

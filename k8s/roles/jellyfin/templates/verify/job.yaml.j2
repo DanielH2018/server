@@ -13,8 +13,8 @@
   `flux_job_verify`, the shared verify legs' text, to every `templates/verify/` file
   (`render_tag`). The script imports `flux_job_verify`, which imports the helper.
 
-  The spec embeds a digest of jellyfin's rendered Deployment, as tdarr's verify Job does and
-  for its reason: every revision that rolls jellyfin renames the Job, so Flux runs it again.
+  The spec embeds a digest of jellyfin's rendered Deployment, because every revision that
+  rolls jellyfin then renames the Job, so Flux runs it again.
   k8s/roles/jellyfin/tests/test_jellyfin_verify.py runs the census over this render.
 #}
 {% set script_name = 'jellyfin_verify.py' %}

@@ -965,7 +965,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Both nodes, and each needs its own expression because the drivers expose different things: amdgpu (daniel-box) publishes a busy percentage, i915 (daniel-server) publishes RC6 idle-residency, so its utilization is 1 minus the rate of that counter. A panel plotting only the first would silently cover one node, and which node that is depends on where jellyfin and tdarr happen to be scheduled, since neither is pinned.",
+      "description": "Both nodes, and each needs its own expression because the drivers expose different things: amdgpu (daniel-box) publishes a busy percentage, i915 (daniel-server) publishes RC6 idle-residency, so its utilization is 1 minus the rate of that counter. A panel plotting only the first would silently cover one node, and which node that is depends on where jellyfin happens to be scheduled, since it is not pinned.",
       "fieldConfig": {
         "defaults": {
           "color": {

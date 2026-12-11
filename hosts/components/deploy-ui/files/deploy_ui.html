@@ -159,7 +159,7 @@ const procName=args=>{const w=args.split(/\s+/).filter(Boolean);return base(w.fi
 const prog=p=>p?` <span class="mute">${p.done}/${p.total} ${esc(p.what)}</span>`:'';
 const why=r=>r?` <span class="mute">${esc(r)}</span>`:'';
 const QUEUE_WORDS={turn:'<b>holds the turn</b>','stepped-out':'stepped out'};
-const queueWord=l=>l.alive===false?'<span class="unavail">died</span>':l.alive===null?'<span class="warn-text">liveness unknown</span>':l.queue==='waiting'?`waiting #${l.position}`:QUEUE_WORDS[l.queue]||'';
+const queueWord=l=>l.alive===false?'<span class="unavail">died</span>':l.alive===null?'<span class="warn-text">liveness unknown</span>':(l.queue==='waiting'?`waiting #${l.position}`:QUEUE_WORDS[l.queue]||'')+(l.bulk?' · bulk lane':'');
 // The deploy hold and master CI, which decide a landing after its merge. A gate that could not be
 // read says so on its own gauge. The daemon names each CI state and its tone.
 function gateGauges(g){if(!g)return '';

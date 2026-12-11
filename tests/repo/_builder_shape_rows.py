@@ -16,13 +16,17 @@ _WORKLOAD = "scripts/renderer/builders/workload.py"
 
 
 def _builders() -> list[str]:
-    """Each role's builder and each library module except `workload.py`, which owns the shapes."""
+    """Each role's builder, `digest_job.py`, and each library module but `workload.py`.
+
+    `workload.py` owns the shapes the rows hold the rest to.
+    """
     return [
         rel
         for rel in tracked(
             "k8s/roles/*/builder.py",
             "k8s/roles/*/builder_lib/*.py",
             "scripts/renderer/builders/*.py",
+            "scripts/renderer/renderer_lib/digest_job.py",
         )
         if rel != _WORKLOAD
     ]
@@ -211,7 +215,7 @@ _RESOURCES = Census(
         ),
     ),
     allow={
-        "scripts/renderer/builders/job.py": (
+        "scripts/renderer/renderer_lib/digest_job.py": (
             "the digest-named Job sets a memory limit and no CPU limit, a shape "
             "container_resources() does not write"
         ),
