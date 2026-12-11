@@ -147,6 +147,15 @@ REFUSED = {
         '    module = builders.payload\n    value = module.payload(ctx, "a.j2").upper()',
         "line 6: a library function or module is passed or bound",
     ),
+    "a library function a comprehension rebinds": (
+        "spare = [1 for payload in [ctx]]\n"
+        '    call = payload\n    value = call(ctx, "a.j2").upper()',
+        "line 6: a library function or module is passed or bound",
+    ),
+    "a library function called through a dunder": (
+        'value = payload.__call__(ctx, "a.j2").upper()',
+        "line 5: a library function or module is passed or bound",
+    ),
     "a holder an inner function fills": (
         'held = []\n    def fill():\n        held.append(f"{password}")\n'
         "    fill()\n    value = held[0].upper()",

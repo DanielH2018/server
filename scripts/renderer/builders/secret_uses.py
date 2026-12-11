@@ -77,9 +77,9 @@ test pins each:
   comes back. `SecretRef` no longer covers that value;
 - text that sits as an item of a holder and a tuple target unpacks, as `for a, b in [text]`
   does. A holder of tuples is unpacked the same way and cannot be told apart from it;
-- a library name in CapWords or UPPER_CASE passed or bound as a value. The check reads such
-  a name as a class, a member or a constant, as `Manifest` and `Kind.HOLDER` are, so a
-  library function named that way escapes it.
+- a library path with a name in CapWords or UPPER_CASE, passed or bound as a value. The
+  check reads such a path as a class, a member or a constant, as `Manifest` and
+  `Kind.HOLDER` are, so a library function named that way escapes it.
 
 `renderer.renderer_lib.digest8` and `renderer.renderer_lib.digest_job` hash what they are
 handed and live outside `renderer.builders`, so a secret a role hands either is refused at
@@ -612,19 +612,19 @@ class _Module:
     def _escapes(self, node: ast.expr) -> str | None:
         """What `node` names without calling it that may return a secret, or None.
 
-        That is a function of the module whose return is tracked, or a library function,
-        module or package. Either, passed or bound as a value, is called where the check
-        cannot tell.
+        That is a function of the module whose return is tracked and that no local name
+        shadows, or a library function, module or package whatever name shadows it. Either,
+        passed or bound as a value, is called where the check cannot tell.
         """
         parent = self.parent.get(node)
         path = sources.value_path(node, parent)
-        root = path and sources.library_root(node, parent, self.imports)
-        name = root or (path if tracked(self.returns.get(path or "")) else None)
-        scopes = self._enclosing(self.scope[node])
-        if not name or any(name in self.names[s] for s in scopes):
-            return None
-        if root:
+        if path and sources.is_library_value(node, parent, self.imports):
             return "a library function or module"
+        scopes = self._enclosing(self.scope[node])
+        if not tracked(self.returns.get(path or "")) or any(
+            path in self.names[s] for s in scopes
+        ):
+            return None
         return "a function that returns a secret"
 
     def _takes(self, call: ast.AST, kind: Kind) -> bool:
