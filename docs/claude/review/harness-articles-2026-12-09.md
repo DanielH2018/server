@@ -93,11 +93,11 @@ The dated `review-*-state` ledgers in the memory store record each run's skeptic
 
 | Runs | What the skeptics ruled on | Refuted | Downgraded | Confirmed or split |
 |---|---|---|---|---|
-| 13 runs, 2026-08-13 to 2026-08-31 | 189 High/Medium findings | 31 (16%) | not recorded | 158 |
+| 13 runs, 2026-08-15 to 2026-08-31 | 189 High/Medium findings | 31 (16%) | not recorded | 158 |
 | 7 runs, 2026-09-04 to 2026-11-20 | 67 rulings | 14 (21%) | 19 (28%) | 34 |
-| 6 runs that ruled on the proposed fix as well | 66 proposed fixes | 28 refuted or unsafe (42%) | | 38 |
+| 6 runs whose ledger counts fix verdicts | 66 proposed fixes | 28 refuted or unsafe (42%) | | 38 |
 
-The skeptic step changes about one finding in six and about half of the rulings since 2026-09. It refutes or corrects two fixes in five. The fix rate is the stronger evidence: in the 2026-08-24b run, 8 of 10 proposed fixes were unsafe while every High finding held. The refuted column is the least-checked part of a ledger, because one skeptic run returned a refutation citing line numbers the file did not have. The rate therefore says the step changes outcomes. It does not say each change was right.
+The skeptic step changes about one finding in six and about half of the rulings since 2026-09. It refutes or corrects two fixes in five. The fix rate is the stronger evidence: in the 2026-08-24b run, 8 of 10 proposed fixes were unsafe while every High finding held. The rate says the step changes outcomes. It does not say each change was right: while the `skeptic` eval suite was being built, one skeptic run returned a refutation that cited line numbers the file did not have.
 
 The skeptic verifies other agents' findings and their fixes. It stays out of the fleet ablation below.
 
@@ -111,13 +111,13 @@ Three limits bound what the result can show:
 - `homelab-docs-freshness-reviewer` has no eval cases, so the run cannot measure it.
 - The single arm runs every case on opus. Its cost total includes the price of moving the sonnet reviewers' cases to opus.
 
-The run needs `ANTHROPIC_API_KEY`, which only the operator exports. The whole plan is 11 cases, 2 arms and k=3, which is 66 runs, and it does not fit the $10 cap. Split it by reviewer, on two days that are not the sweep's:
+The run needs `ANTHROPIC_API_KEY`, which only the operator exports. The whole plan is 11 cases, 2 arms and k=3, which is 66 runs, and it does not fit the $10 cap. Split it by reviewer into two runs, neither on the sweep's day:
 
 ```bash
 uv run python evals/ablate.py fleet --agent homelab-backup-observability-reviewer --agent homelab-cicd-reviewer --agent homelab-container-reviewer
 uv run python evals/ablate.py fleet --agent homelab-network-diagnostician --agent security-review
 ```
 
-The priming adds about 120 KB to every run. The plan is priced from past reports of runs that carried no priming, so the estimate is low. The runner stops at the cap whatever the estimate says, and each run's reports price the next plan.
+The priming adds about 120 KB to every run. The plan is priced from past reports of runs that carried no priming, so the estimate is low. The runner stops at the cap whatever the estimate says, and each run's reports price the next plan. The engine caps each agent call at $0.75. A primed call that costs more comes back unhealthy, and the summary marks its case inconclusive. To see the per-run cost before spending the rest, run one case at `--k 1` first.
 
-The result of the run has not been recorded. Step 3 of [#11651](https://github.com/DanielH2018/server/issues/11651), collapsing the reviewers, waits on it.
+The result of the run has not been recorded; [#11928](https://github.com/DanielH2018/server/issues/11928) holds the operator run. Step 3 of [#11651](https://github.com/DanielH2018/server/issues/11651), collapsing the reviewers, waits on it.
