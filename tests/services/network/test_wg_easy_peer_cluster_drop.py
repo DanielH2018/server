@@ -13,6 +13,10 @@ three things a drift would silently undo:
 
 Why an init container rather than a sidecar is the `DECIDED:` marker in the template.
 
+The init container and wg-easy's PostUp both run iptables-legacy on a read-only root, so each
+needs an emptyDir at /run for `/run/xtables.lock`; without it the init exits and the pod never
+starts.
+
 Run: uv run pytest tests/services/network/test_wg_easy_peer_cluster_drop.py
 """
 
@@ -89,3 +93,45 @@ def test_drop_rules_is_flagged(mutate):
     )
     mutate(deployment)
     assert _problems(deployment, [_POD, _SVC]) != []
+
+
+_IPTABLES_CONTAINERS = (_INIT, "wg-easy")
+
+
+def _lock_problems(deployment: dict) -> list[str]:
+    """Each iptables container on a read-only root needs an emptyDir at /run for xtables.lock."""
+    spec = deployment["spec"]["template"]["spec"]
+    empty_dirs = {v["name"] for v in spec.get("volumes", []) if "emptyDir" in v}
+    containers = {
+        c["name"]: c for c in spec.get("initContainers", []) + spec["containers"]
+    }
+    problems = []
+    for name in _IPTABLES_CONTAINERS:
+        container = containers[name]
+        if container["securityContext"].get("readOnlyRootFilesystem") is not True:
+            problems.append(f"{name}'s root is not read-only")
+        if not any(
+            m["mountPath"] == "/run" and m["name"] in empty_dirs
+            for m in container.get("volumeMounts", [])
+        ):
+            problems.append(f"{name} has no emptyDir at /run for /run/xtables.lock")
+    return problems
+
+
+def test_iptables_containers_can_take_the_xtables_lock_is_clean():
+    # fact: k8s/roles/wg-easy/CLAUDE.md#The traps, all of which are written out at their own lines in the role
+    assert _lock_problems(_deployment()) == []
+
+
+@pytest.mark.parametrize("name", _IPTABLES_CONTAINERS)
+def test_iptables_container_without_a_writable_run_is_flagged(name):
+    deployment = copy.deepcopy(_deployment())
+    spec = deployment["spec"]["template"]["spec"]
+    for c in spec.get("initContainers", []) + spec["containers"]:
+        if c["name"] == name:
+            c["volumeMounts"] = [
+                m for m in c["volumeMounts"] if m["mountPath"] != "/run"
+            ]
+    assert _lock_problems(deployment) == [
+        f"{name} has no emptyDir at /run for /run/xtables.lock"
+    ]
