@@ -1,7 +1,7 @@
 """n8n's verify Job: prove the `n8n-broker` NetworkPolicy refuses a pod it does not name.
 
-`templates/verify/` holds the Job, and the renderer emits it into `n8n-verify`, which Flux
-applies after `n8n` (target slice D5). It replaced the `n8n-netpol-probe` Job that
+`verify(ctx)` in the role's `builder.py` writes the Job, and the renderer emits it into
+`n8n-verify`, which Flux applies after `n8n` (target slice D5). It replaced the `n8n-netpol-probe` Job that
 `tasks/main.yml` applied until n8n's flip (#5546), and keeps that probe's three legs:
 
 - the control: `traefik:80` must answer, so a pod with no network cannot pass;
