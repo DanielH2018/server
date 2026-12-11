@@ -68,7 +68,7 @@ def test_a_tag_the_pr_adds_with_its_edges_is_clean():
 
 
 # The real-render pairs. One HEAD copy per test, rendered for the roles the edits reach.
-ROLES = ("bento-pdf", "authelia", "texbrain", "navidrome")
+ROLES = ("bento-pdf", "authelia", "texbrain", "pihole-exporter")
 SERVICES = "k8s/services.yml"
 SHELL = "k8s/templates/workload-shell.yml.j2"
 # The macro body's line, not the header comment's mention of the same field.
@@ -131,7 +131,7 @@ def test_a_shared_template_change_counts_every_importer(
 ):
     head = edited(tmp_path, head_tree, {SHELL: SHELL_EDIT})
     # The other three render through their builders, which import no template.
-    assert gate.counted(head_snapshot, head) == {"navidrome"}
+    assert gate.counted(head_snapshot, head) == {"pihole-exporter"}
 
 
 NETPOL = "NetworkPolicy/homelab/bento-pdf"

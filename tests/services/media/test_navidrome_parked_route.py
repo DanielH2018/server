@@ -71,10 +71,14 @@ def test_the_route_renders_when_navidrome_has_a_pod():
         assert route["spec"]["routes"], "an IngressRoute with no routes matches nothing"
 
 
-def test_a_parked_navidrome_renders_no_route(tmp_path):
-    """The reject half: a parked role writes no route, so the prune deletes the live one."""
+@pytest.mark.parametrize("parked", [PARKED, 'navidrome_k8s_replicas: "0"\n'])
+def test_a_parked_navidrome_renders_no_route(tmp_path, parked):
+    """The reject half: a parked role writes no route, so the prune deletes the live one.
+
+    A quoted count parks it too, as the `| int` of a Jinja expression would.
+    """
     # fact: k8s/roles/navidrome/CLAUDE.md#Parking it again
-    files = _parked_render(tmp_path, PARKED, EXCLUDED)
+    files = _parked_render(tmp_path, parked, EXCLUDED)
     assert "ingressroute.yaml" not in files
     # The prune needs something to keep, and the workload itself must stay.
     assert {"deployment.yaml", "service.yaml"} <= set(files)

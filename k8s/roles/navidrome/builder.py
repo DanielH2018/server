@@ -16,7 +16,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "service.yaml": [edge.default_service(ctx)],
     }
-    if ctx["navidrome_k8s_replicas"] > 0:
+    if int(ctx["navidrome_k8s_replicas"]) > 0:
         files["ingressroute.yaml"] = edge.default_ingressroutes(ctx)
     return files
 
@@ -86,7 +86,7 @@ def deployment(ctx: Context) -> Manifest:
         "spec": {
             # An RWO volume deadlocks a rolling update, and sqlite wants one writer.
             **workload.spec_shell("Recreate"),
-            "replicas": ctx["navidrome_k8s_replicas"],
+            "replicas": int(ctx["navidrome_k8s_replicas"]),
             "selector": {"matchLabels": {"app": "navidrome"}},
             "template": {
                 "metadata": {
