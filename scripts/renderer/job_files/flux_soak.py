@@ -8,18 +8,16 @@ notification-controller posts as `flux/soak`. In order, it:
    from its artifact's `lastUpdateTime`;
 2. computes C2's changed set between `last-good`'s `digests.json` and R's, through the one
    `changed_set` function, and exits 0 at once when the set names no service. source-controller
-   verifies both artifacts' cosign signatures against the `promote` workflow's identity, so
-   this script verifies none. An unverified, unread or malformed file widens the scope to the
-   fleet;
+   verifies both artifacts' cosign signatures against the `promote` workflow's identity, so this
+   script verifies none. An unverified, unread or malformed file widens the scope to the fleet;
 3. waits until every Kustomization in the set reads Ready with `lastAppliedOriginRevision`
    naming R (D5 Open question 19), and fails naming each one still pending at the deadline.
    It prints the pending names whenever they change. Each poll takes the set from a fresh
    list and also waits on the root, because that list settles only once the root has applied
    and pruned R's Kustomizations. Each poll re-runs step 1's check, so the Job exits 1 once
-   `homelab` stops holding R. Until the deadline, steps 1 to 3 read a 5xx, a dropped
-   connection or a timeout from the API server as "not ready yet" and retry it, because a
-   k3s upgrade restarts the API server under the soak and a loaded one times a read out, and
-   step 4's pod reads retry it for as long; a 4xx still fails;
+   `homelab` names another revision. Until the deadline, steps 1 to 3 retry an artifact with no
+   origin key, which a source-controller rollout leaves, and steps 1 to 4 retry a 5xx, a dropped
+   connection or a timeout from a restarting or loaded API server; a 4xx still fails;
 4. waits W past the latest first Ready among the pods R created, then fails on a restart after
    a pod's first Ready, on a pod it cannot map or order, and on a critical or `verify="true"`
    alert activated after T0. A pod with no series of its own whose workload maps to a service
@@ -155,9 +153,11 @@ def _true(obj: Mapping, kind: str) -> bool:
 
 
 def anchor(source: Mapping, revision: str) -> float:
-    """T0, once `source`'s artifact is R by its origin key; SoakError otherwise."""
+    """T0 once `source`'s artifact names R; TransientError while it names none, else SoakError."""
     artifact = (source.get("status") or {}).get("artifact") or {}
     named = (artifact.get("metadata") or {}).get(ORIGIN_KEY)
+    if named is None:
+        raise TransientError(f"OCIRepository {SOURCE}'s artifact names no origin")
     if named != origin(revision):
         raise SoakError(
             f"OCIRepository {SOURCE} holds {named!r}, not {origin(revision)}; "

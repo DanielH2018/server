@@ -30,7 +30,7 @@ class SoakError(Exception):
 
 
 class TransientError(SoakError):
-    """A read failed with a 5xx, a dropped connection or a timeout, so a later read may succeed."""
+    """A read failed or found state a later read may move past, such as a 5xx or a timeout."""
 
 
 def transient(err: OSError) -> bool:
