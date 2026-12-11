@@ -22,3 +22,11 @@ data:
 {% filter indent(4, true) %}
 {% include 'config/pihole-unbound.conf.j2' %}
 {% endfilter %}
+
+{# The unbound-seed init container copies these two into unbound's emptyDir run directory.
+   The hints are internic's named.root and the anchor is the DS records of IANA's
+   root-anchors.xml; refresh them when either source changes. #}
+  unbound-root-hints: |
+{{ lookup('file', role_file('files/unbound/named.root')) | indent(4, true) }}
+  unbound-trust-anchor: |
+{{ lookup('file', role_file('files/unbound/root-trust-anchor.ds')) | indent(4, true) }}

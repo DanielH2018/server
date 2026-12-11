@@ -62,6 +62,12 @@ there, because a reader who skims the role will not expect them.
   `WG_DEFAULT_DNS` and the keepalive are not environment keys in v15.
   `container_item.default_dns` in host_vars stays only as the record of what the value
   should be; nothing renders it.
+- **Every container's root filesystem is read-only.** wg-easy writes its DB and `wg0.conf`
+  under `/etc/wireguard`, the claim. iptables-legacy creates `/run/xtables.lock` and exits
+  when it cannot, so the `wg-easy` and `peer-cluster-drop` containers mount the `wg-easy-run`
+  emptyDir at `/run`
+  (`tests/services/network/test_wg_easy_peer_cluster_drop.py::test_iptables_containers_can_take_the_xtables_lock_is_clean`).
+  The `wg-easy` container also mounts `wg-easy-tmp` at `/tmp`.
 
 ## Peer reach: the LAN, not the cluster networks
 

@@ -121,9 +121,7 @@ def init_containers(ctx: Context, log: AgentLog, uid: int, gid: int) -> list[Man
             "crowdsec-config-install",
             config,
             # The pod uid, not root: it creates the log file the app must then write.
-            workload.hardened_security_context(
-                writable_root="not tried read-only", non_root=True
-            ),
+            workload.hardened_security_context(non_root=True),
             [
                 {"name": "crowdsec-secret", "mountPath": "/seed", "readOnly": True},
                 etc,
@@ -182,9 +180,7 @@ def sidecar(
         ],
         # The pod uid, not root: root with ALL dropped cannot write the tree the init
         # containers hand to the pod uid.
-        "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only", non_root=True
-        ),
+        "securityContext": workload.hardened_security_context(non_root=True),
         # Declared so Prometheus finds it: pod-role discovery emits a target per declared port.
         "ports": [{"name": "cs-metrics", "containerPort": 6060}],
         "volumeMounts": [

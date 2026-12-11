@@ -1,4 +1,4 @@
-"""Rendered-manifest property rows about how the kubelet sets up a pod's volumes.
+"""Rendered-manifest property rows about a pod's volumes and what they leave writable.
 
 `test_rendered_properties.py` runs these rows beside its own. A row lives here only to keep that
 file under the test-module length cap; the rules for what makes a row are in its docstring.
@@ -8,13 +8,125 @@ from types import MappingProxyType
 
 from _k8s_render import pod_spec
 from _property_table import Property
-from _workload_property_rows import POD_KINDS
+from _workload_property_rows import POD_KINDS, unwritable_paths_offence
 
 _FLUX_CONTROLLERS = (
     "source-controller",
     "kustomize-controller",
     "notification-controller",
 )
+
+# The workloads whose container runs the crowdsec image's entrypoint, by workload name: the
+# engine, the node agent, and the two host pods that carry the agent sidecar.
+CROWDSEC_ENTRYPOINTS = MappingProxyType(
+    {
+        "crowdsec": "crowdsec",
+        "crowdsec-node-agent": "crowdsec-agent",
+        "traefik": "crowdsec-agent",
+        "authelia": "crowdsec-agent",
+    }
+)
+# Adding a path is a tightening; removing one needs evidence from the pod.
+CROWDSEC_WRITABLE_PATHS = frozenset({"/etc/crowdsec", "/tmp"})
+
+_EMPTY_DIR = {"emptyDir": {}}
+
+
+def _crowdsec_entrypoint_workloads(role: str, tpl: str, doc: dict):
+    if doc.get("kind") in POD_KINDS and doc["metadata"]["name"] in CROWDSEC_ENTRYPOINTS:
+        yield doc["metadata"]["name"], doc
+
+
+def _crowdsec_writable_offence(role: str, doc: dict) -> str | None:
+    container = CROWDSEC_ENTRYPOINTS[doc["metadata"]["name"]]
+    return unwritable_paths_offence(doc, container, CROWDSEC_WRITABLE_PATHS)
+
+
+def _crowdsec_workload(name: str, mounts: dict[str, dict]) -> dict:
+    """Workload `name` whose read-only entrypoint container mounts each volume at its key."""
+    return {
+        "metadata": {"name": name},
+        "spec": {
+            "template": {
+                "spec": {
+                    "volumes": [
+                        {"name": f"v{i}", **source}
+                        for i, source in enumerate(mounts.values())
+                    ],
+                    "containers": [
+                        {
+                            "name": CROWDSEC_ENTRYPOINTS[name],
+                            "securityContext": {"readOnlyRootFilesystem": True},
+                            "volumeMounts": [
+                                {"name": f"v{i}", "mountPath": path}
+                                for i, path in enumerate(mounts)
+                            ],
+                        }
+                    ],
+                }
+            }
+        },
+    }
+
+
+PIHOLE_INSTANCES = frozenset({"pihole", "pihole-2"})
+UNBOUND_RUN_DIR = "/var/unbound"
+
+
+def _pihole_instances(role: str, tpl: str, doc: dict):
+    if role == "pihole" and doc.get("kind") == "Deployment":
+        yield doc["metadata"]["name"], doc
+
+
+def _unbound_run_dir_offence(role: str, doc: dict) -> str | None:
+    if offence := unwritable_paths_offence(
+        doc, "unbound", frozenset({UNBOUND_RUN_DIR})
+    ):
+        return offence
+    spec = pod_spec(doc)
+    unbound = next(c for c in spec["containers"] if c["name"] == "unbound")
+    run_volume = next(
+        m["name"] for m in unbound["volumeMounts"] if m["mountPath"] == UNBOUND_RUN_DIR
+    )
+    if not any(
+        m["name"] == run_volume and not m.get("readOnly")
+        for init in spec.get("initContainers", [])
+        for m in init.get("volumeMounts", [])
+    ):
+        return (
+            f"no init container writes {UNBOUND_RUN_DIR}, so unbound starts with no root "
+            "hints or trust anchor"
+        )
+    return None
+
+
+def _pihole_pod(run_volume: dict, init_mounts: list[dict]) -> dict:
+    """A pihole Deployment whose unbound mounts `run_volume` at its run directory."""
+    return {
+        "metadata": {"name": "pihole"},
+        "spec": {
+            "template": {
+                "spec": {
+                    "volumes": [{"name": "unbound-run", **run_volume}],
+                    "initContainers": [
+                        {"name": "unbound-seed", "volumeMounts": init_mounts}
+                    ],
+                    "containers": [
+                        {
+                            "name": "unbound",
+                            "securityContext": {"readOnlyRootFilesystem": True},
+                            "volumeMounts": [
+                                {"name": "unbound-run", "mountPath": UNBOUND_RUN_DIR}
+                            ],
+                        }
+                    ],
+                }
+            }
+        },
+    }
+
+
+_SEED_MOUNT = {"name": "unbound-run", "mountPath": UNBOUND_RUN_DIR}
 
 
 def _fs_group_pods(role: str, tpl: str, doc: dict):
@@ -61,5 +173,66 @@ VOLUME_PROPERTIES = (
                 for name in _FLUX_CONTROLLERS
             }
         ),
+    ),
+    Property(
+        name="crowdsec-entrypoint-write-paths-are-emptydirs",
+        reason=(
+            "The crowdsec engine, the node agent and the agent sidecar in traefik and authelia "
+            "run the image's docker_start.sh on a read-only root. It rsyncs the staged config into `/etc/crowdsec` and edits it there with "
+            "`yq -i`, which writes its temp file to `/tmp` before renaming it over the target, "
+            "so every `conf_set` fails without a writable `/tmp`. The LAPI's notification "
+            "plugins also open their sockets in `/tmp`. `/var/lib/crowdsec/data` is left out: "
+            "the entrypoint exits without a volume there whatever the root, and the LAPI's is "
+            "the crowdsec-db claim."
+        ),
+        select=_crowdsec_entrypoint_workloads,
+        offence=_crowdsec_writable_offence,
+        red=(
+            "crowdsec",
+            _crowdsec_workload("crowdsec-node-agent", {"/etc/crowdsec": _EMPTY_DIR}),
+        ),
+        green=(
+            "crowdsec",
+            _crowdsec_workload(
+                "crowdsec-node-agent",
+                {"/etc/crowdsec": _EMPTY_DIR, "/tmp": _EMPTY_DIR},
+            ),
+        ),
+        more_red=(
+            (
+                "crowdsec",
+                _crowdsec_workload(
+                    "crowdsec",
+                    {
+                        "/etc/crowdsec": {"secret": {"secretName": "crowdsec-config"}},
+                        "/tmp": _EMPTY_DIR,
+                    },
+                ),
+            ),
+        ),
+        must_find=frozenset(CROWDSEC_ENTRYPOINTS),
+    ),
+    Property(
+        name="unbound-run-dir-is-a-seeded-emptydir",
+        reason=(
+            "pihole's unbound sidecar runs on a read-only root, and unbound calls `fatal_exit` "
+            "when it cannot rewrite its RFC 5011 trust anchor in `/var/unbound` after a root-key "
+            "probe. So that directory is an emptyDir, and because the emptyDir hides the "
+            "image's root hints and anchor, an init container copies the role's copies in. "
+            "Without the emptyDir unbound exits after its first validated query; without the "
+            "seed it exits at start-up. Both render green."
+        ),
+        select=_pihole_instances,
+        offence=_unbound_run_dir_offence,
+        red=("pihole", _pihole_pod({"persistentVolumeClaim": {"claimName": "x"}}, [])),
+        green=("pihole", _pihole_pod({"emptyDir": {}}, [_SEED_MOUNT])),
+        more_red=(
+            ("pihole", _pihole_pod({"emptyDir": {}}, [])),
+            (
+                "pihole",
+                _pihole_pod({"emptyDir": {}}, [{**_SEED_MOUNT, "readOnly": True}]),
+            ),
+        ),
+        must_find=PIHOLE_INSTANCES,
     ),
 )

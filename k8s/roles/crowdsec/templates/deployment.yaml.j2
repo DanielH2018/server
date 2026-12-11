@@ -43,7 +43,7 @@ spec:
               install -m 644 /seed/whitelist.yaml /seed/trusted-remote-whitelist.yaml
               /etc/crowdsec/parsers/s02-enrich/ &&
               install -m 600 /seed/discord.yaml /etc/crowdsec/notifications/
-{{ hardened_security_context(writable_root="not tried read-only") }}
+{{ hardened_security_context() }}
           volumeMounts:
             - name: crowdsec-seed
               mountPath: /seed
@@ -148,7 +148,7 @@ spec:
           # Root: the LAPI plugin broker forks the notification plugin and drops it to 'nobody'
           # (SETUID/SETGID);
           # CHOWN+DAC_OVERRIDE cover first-touch ownership of the PVC-backed DB dir.
-{{ hardened_security_context(writable_root="not tried read-only", add=['CHOWN', 'DAC_OVERRIDE', 'SETUID', 'SETGID']) }}
+{{ hardened_security_context(add=['CHOWN', 'DAC_OVERRIDE', 'SETUID', 'SETGID']) }}
           volumeMounts:
             - name: crowdsec-etc
               mountPath: /etc/crowdsec

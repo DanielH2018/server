@@ -266,6 +266,21 @@ nothing re-proves the ban against that roll.
 - **A failed Job holds the revision.** Any non-zero exit, a home-ips run's included, fails
   `crowdsec-verify`, and the soak does not pass.
 
+## Every crowdsec agent runs on a read-only root, so the entrypoint writes only to volumes
+
+The engine, the node agent and the agent sidecar in traefik and authelia
+(`k8s/templates/crowdsec-agent.yml.j2`) run the image's `docker_start.sh`. It rsyncs the
+staged config into `/etc/crowdsec`, links data files and downloads hub data into
+`/var/lib/crowdsec/data`, and edits YAML with `yq -i`, which writes its temp file to `/tmp`.
+Each of these containers therefore needs an emptyDir at `/etc/crowdsec` and at `/tmp`, and
+the `crowdsec-entrypoint-write-paths-are-emptydirs` row holds all four workloads
+(`tests/k8s/rendered_properties/_volume_property_rows.py:CROWDSEC_ENTRYPOINTS`,
+`tests/k8s/rendered_properties/_volume_property_rows.py:CROWDSEC_WRITABLE_PATHS`).
+
+One write still targets the image root. A Go panic writes its crash file through the
+`/var/lib/crowdsec/data/trace` link into the image's `/staging`, and that write fails. The
+stack still reaches the container log, so read a crash from Loki rather than the pod.
+
 ## Read the Prometheus job before writing a CrowdSec query, because `node` is not a CrowdSec label
 
 Four CrowdSec containers run here and one job in
