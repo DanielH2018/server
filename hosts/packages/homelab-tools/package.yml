@@ -110,6 +110,22 @@ tools:
       sha256: 73a5bf107c9791d57741ccd59ad138ab00bcd5bb3f62e2e28c999f5c047334a4
       url: https://github.com/coredns/coredns/releases/download/{version}/coredns_{bare}_linux_arm64.tgz
       member: coredns
+  # The dyff that `shadow_diff.py diff` and the suite's tree-diff tests run. The one pin: render-diff.yml
+  # and .github/actions/pytest-tools read the amd64 block, as pytest-tools reads sops. Digests come
+  # from the release's checksums.txt.
+  dyff:
+    amd64:
+      # renovate: datasource=github-release-attachments depName=homeport/dyff
+      version: v1.12.0
+      sha256: 50b43017a7474c2216694d0b5387439488a1d3c2b5eefe1674cd0e5c18bc0316
+      url: https://github.com/homeport/dyff/releases/download/{version}/dyff_{bare}_linux_amd64.tar.gz
+      member: dyff
+    arm64:
+      # renovate: datasource=github-release-attachments depName=homeport/dyff
+      version: v1.12.0
+      sha256: c9710f57940306abc1e34e2bf1a1ba94e6a92c543cde4e5dfaea169ded06e832
+      url: https://github.com/homeport/dyff/releases/download/{version}/dyff_{bare}_linux_arm64.tar.gz
+      member: dyff
   # nfpm and uv stay the last two blocks: hosts/bootstrap-host.sh embeds this tail byte for byte.
   nfpm:
     amd64:

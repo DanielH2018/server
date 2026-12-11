@@ -71,6 +71,10 @@ def test_the_script_and_tmpfiles_install_and_the_timer_is_linked(package):
     assert "homelab-docs-refresh.timer" in package.enable_links()
 
 
+def test_the_package_installs_the_node_the_js_test_modules_run(package):
+    assert "nodejs" in package.depends
+
+
 def test_the_service_creates_directories_as_root_and_runs_as_sys_user(package):
     unit = _text(package, f"{UNITS}/homelab-docs-refresh.service")
     assert f"User={_user()}\n" in unit
