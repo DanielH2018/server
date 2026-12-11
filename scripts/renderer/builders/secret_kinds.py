@@ -72,20 +72,41 @@ def stores_out_of_reach(statement: ast.AST, parent: Mapping[ast.AST, ast.AST]) -
     """Whether a store by `statement` lands where the check cannot follow it to a reader.
 
     That is an unreachable target, and any store in a class body, whose names are read as the
-    class's attributes. `parent` maps each node of the tree to the one that holds it.
+    class's attributes. A walrus is such a store. `parent` maps each node of the tree to the
+    one that holds it.
     """
     if isinstance(statement, ast.Assign):
         targets = statement.targets
-    elif isinstance(statement, ast.AnnAssign | ast.AugAssign | ast.comprehension):
+    elif isinstance(
+        statement, ast.AnnAssign | ast.AugAssign | ast.NamedExpr | ast.comprehension
+    ):
         targets = [statement.target]
     elif isinstance(statement, ast.For | ast.AsyncFor):
         targets = [statement.target]
     else:
         return False
-    holder = parent[statement]
-    while not isinstance(holder, _BODIES):
-        holder = parent[holder]
-    return isinstance(holder, ast.ClassDef) or any(map(unreachable_store, targets))
+    return in_class_body(statement, parent) or any(map(unreachable_store, targets))
+
+
+def in_class_body(node: ast.AST, parent: Mapping[ast.AST, ast.AST]) -> bool:
+    """Whether a name that `node` binds lands in a class body, as the class's attribute.
+
+    A function's defaults and decorators are evaluated in the body around it, so a name one
+    of them binds lands there.
+    """
+    child, holder = node, parent[node]
+    while not isinstance(holder, _BODIES) or _outside(child, holder):
+        child, holder = holder, parent[holder]
+    return isinstance(holder, ast.ClassDef)
+
+
+def _outside(child: ast.AST, function: ast.AST) -> bool:
+    """Whether `child`, held by `function`, is evaluated outside the function's own body."""
+    if isinstance(function, ast.Lambda):
+        return child is not function.body
+    if isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
+        return not any(child is statement for statement in function.body)
+    return False
 
 
 def paired(target: ast.expr, value: ast.expr) -> list[tuple[ast.expr, ast.expr]] | None:

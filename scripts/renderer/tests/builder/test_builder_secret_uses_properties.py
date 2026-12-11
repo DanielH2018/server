@@ -305,3 +305,54 @@ def test_a_holder_added_to_a_store_is_flagged_where_the_check_cannot_follow_it(s
     tree, line = _module("", f"{target.format(i=0)} += [secret]")
     found = {f.partition(":")[0] for f in refused_uses(tree, KEYS, ENTRY)}
     assert found == ({f"line {line}"} if unreachable else set())
+
+
+# Each binds `y` in a class body to what `{name}` carries; `keep` is a function of the module.
+CLASS_BINDERS = [
+    "(y := {name})",
+    "def m(self, x=keep([(y := {name})])):\n    return 1",
+    "f = lambda x=keep([(y := {name})]): 1",
+    "@keep([(y := {name})])\ndef m(self):\n    return 1",
+    "match [{name}]:\n    case [y]:\n        pass",
+    "match [1, {name}]:\n    case [_, *y]:\n        pass",
+    "match [{name}]:\n    case _ as y:\n        pass",
+    'match {{"k": {name}}}:\n    case {{"k": y}}:\n        pass',
+    'match {{"k": {name}}}:\n    case {{**y}}:\n        pass',
+]
+
+# Each opens a block the binder sits in, inside the class body.
+CLASS_BLOCKS = ["class C{i}:", "if True:", "for spare{i} in [1]:"]
+
+
+@given(
+    routes,
+    st.sampled_from(CLASS_BINDERS),
+    st.lists(st.sampled_from(CLASS_BLOCKS), max_size=2),
+)
+def test_a_secret_bound_in_a_class_body_is_flagged_on_the_binder(
+    routes, binder, blocks
+):
+    tree, _line = _builder(routes, "value = 1")
+    lines = ast.unparse(tree).splitlines()[:-1]
+    head = ["    def keep(given):", "        return 1", "    class C:"]
+    opened = [
+        f"{'    ' * (depth + 2)}{block.format(i=depth)}"
+        for depth, block in enumerate(blocks)
+    ]
+    indent = "    " * (len(blocks) + 2)
+    bound = binder.format(name=f"v{len(routes)}").splitlines()
+    first = len(lines) + len(head) + len(opened) + 1
+    source = "\n".join(
+        [
+            *lines,
+            *head,
+            *opened,
+            *(indent + each for each in bound),
+            '    return {"secret.yaml": [value]}',
+        ]
+    )
+    found = {
+        int(f.partition(":")[0].removeprefix("line "))
+        for f in refused_uses(ast.parse(source), KEYS, ENTRY)
+    }
+    assert found and found <= set(range(first, first + len(bound))), source
