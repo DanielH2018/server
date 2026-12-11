@@ -40,7 +40,7 @@ def test_source_controller_is_admitted_to_zots_port_by_one_peer():
     policies: list[dict] = [
         as_object(d, "networkpolicy.yaml.j2")
         for d in yaml_fast.safe_load_all(
-            render_role_template("zot", "networkpolicy.yaml.j2")
+            render_role_template("zot", "networkpolicy.yaml")
         )
         if d
     ]

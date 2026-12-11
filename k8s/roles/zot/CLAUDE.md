@@ -47,7 +47,7 @@ repo-root `CLAUDE.md` for shared conventions.
 - **Break-glass promotion pushes to the local `homelab-manifests` repository**
   (`k8s/roles/flux/defaults/main.yml:flux_break_glass_url`, `docs/recovery/break-glass.md`).
   source-controller reads it anonymously, under a standing grant:
-  `k8s/roles/zot/templates/networkpolicy.yaml.j2:DECIDED: a standing grant for source-controller to zot`
+  `k8s/roles/zot/builder.py:DECIDED: a standing grant for source-controller to zot`
   has why it is not applied by hand at break-glass time.
   `k8s/roles/zot/tests/test_zot_networkpolicy.py::test_source_controller_is_admitted_to_zots_port_by_one_peer`
   holds the peer's shape, and
@@ -75,7 +75,7 @@ later edit from widening it.
   such as break-glass's.
 - **Authoritative source:** the `image` and `imageID` of every pod, Deployment, StatefulSet,
   DaemonSet, CronJob and Job, read through a read-only ClusterRole
-  (`k8s/roles/zot/templates/tagger-rbac.yaml.j2`).
+  (`k8s/roles/zot/builder.py:_tagger_rbac`).
   `tests/k8s/rbac/test_rbac_against_rest_script.py::test_the_zot_tagger_role_grants_every_call_its_script_makes`
   holds the grant to the calls the script makes.
 - **Abort valves:** a zot that has not answered `GET /v2/` once
@@ -96,10 +96,10 @@ later edit from widening it.
 
 ## Editing
 
-- Manifests: `k8s/roles/zot/templates/`. `service.yaml.j2` pins the ClusterIP, so the shared
-  default Service does not render. No IngressRoute: an unauthenticated registry stays off the
-  LAN.
-- zot's config is built in `k8s/roles/zot/templates/deployment.yaml.j2` from
+- Manifests: `k8s/roles/zot/builder.py`. Its `service.yaml` pins the ClusterIP, so the
+  shared default Service does not render. No IngressRoute: an unauthenticated registry stays
+  off the LAN.
+- zot's config is built in `k8s/roles/zot/builder.py:zot_config` from
   `k8s/roles/zot/defaults/main.yml`: the image pin, Renovate stance, resources, uid, claim,
   upstreams, retention and the tagger's settings.
 - The tagger is tested by `k8s/roles/zot/tests/test_zot_tagger.py`.

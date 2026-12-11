@@ -19,6 +19,8 @@ from _helpers import REPO
 
 TRACE_TEST = "scripts/dev/tests/ci/test_affected_trace.py"
 TABLE_TEST = "scripts/dev/tests/ci/test_affected_table.py"
+# Imports `_k8s_render` and renders traefik's templates alone.
+RENDERS_ONE_ROLE = "tests/services/traefik/test_traefik_acme_optional.py"
 
 
 def _already_traced() -> bool:
@@ -28,15 +30,27 @@ def _already_traced() -> bool:
     return False
 
 
-@pytest.mark.skipif(shutil.which("strace") is None, reason="needs strace on the host")
-@pytest.mark.skipif(_already_traced(), reason="already traced, strace cannot attach")
-def test_a_traced_run_records_what_the_module_read():
+pytestmark = [
+    pytest.mark.skipif(
+        shutil.which("strace") is None, reason="needs strace on the host"
+    ),
+    pytest.mark.skipif(
+        _already_traced(), reason="already traced, strace cannot attach"
+    ),
+]
+
+
+def _record(module: str) -> table.Row:
     blobs = table.tracked_blobs(REPO)
     git_dir = record.git("rev-parse", "--absolute-git-dir", cwd=REPO).stdout.strip()
-
-    row = record.record_module(TRACE_TEST, REPO, frozenset(blobs), f"{git_dir}/index")
-
+    row = record.record_module(module, REPO, frozenset(blobs), f"{git_dir}/index")
     assert isinstance(row, table.Row), row
+    return row
+
+
+def test_a_traced_run_records_what_the_module_read():
+    row = _record(TRACE_TEST)
+
     assert {
         TRACE_TEST,
         "scripts/dev/affected_lib/trace.py",
@@ -47,3 +61,10 @@ def test_a_traced_run_records_what_the_module_read():
     assert not {"scripts/dev/tests", "scripts/dev"} & row.dirs
     assert "scripts/dev/tests/__init__.py" in row.missing
     assert not row.tree
+
+
+def test_a_module_that_renders_one_role_reads_no_other_roles_files():
+    row = _record(RENDERS_ONE_ROLE)
+
+    assert "k8s/roles/traefik/defaults/main.yml" in row.files
+    assert "k8s/roles/tft-assistant/defaults/main.yml" not in row.files
