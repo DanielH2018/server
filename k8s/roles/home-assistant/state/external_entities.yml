@@ -96,6 +96,8 @@ entities:
   - number.aqara_t1_detection_period
   - number.bedroom_airgradient_one_display_brightness
   - number.bedroom_airgradient_one_led_bar_brightness
+  - number.bedroom_tower_fan_timer_off
+  - number.bedroom_tower_fan_timer_on
   - number.behind_bed_countdown_to_turn_off
   - number.behind_bed_countdown_to_turn_on
   - number.behind_bed_led_brightness
@@ -187,6 +189,7 @@ entities:
   - sensor.bedroom_airgradient_one_pm2_5
   - sensor.bedroom_airgradient_one_temperature
   - sensor.bedroom_airgradient_one_voc_index
+  - sensor.bedroom_apc_ups_alarms
   - sensor.behind_bed_ac_frequency
   - sensor.behind_bed_current
   - sensor.behind_bed_energy
@@ -242,8 +245,7 @@ entities:
   - text.0x001788010ff4ac53_effect_color
   - text.aqara_fp300_schedule_end_time
   - text.aqara_fp300_schedule_start_time
-  - todo.shopping_list
-  - tts.google_translate_en_com
+  - timer.bedroom_fan_dial
   - update.0x001788010f0ccda4
   - update.0x001788010ff46108
   - update.0x001788010ff47ed0
