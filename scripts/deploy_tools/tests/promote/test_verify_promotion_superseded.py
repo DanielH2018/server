@@ -84,6 +84,12 @@ def test_an_unreadable_prod_never_reads_as_superseded():
     assert verdict == vp.Verdict(vp.VerifyVerdict.GOOD)
 
 
+def test_an_absent_prod_never_reads_as_superseded():
+    """No run deletes `prod`, so a 404 on it is the registry's error, not a later run's move."""
+    verdict = vp.verify(reads(GOOD, [None]), T, PRIOR, EXPECTED, digest=DIGEST)
+    assert verdict == vp.Verdict(vp.VerifyVerdict.GOOD)
+
+
 def test_no_digest_reads_no_prod():
     """A run with no `--digest` behaves as before D7.2."""
     verdict = vp.verify(reads(GOOD, [LATER]), T, PRIOR, EXPECTED)

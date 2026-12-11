@@ -1,0 +1,80 @@
+"""configuration.yaml loads every integration default_config would, except the discovery five.
+
+The recorded manifest belongs to one HA version, so a bump of the pinned image fails here until
+someone re-derives it. That stops an automerged bump from leaving a new default_config
+dependency unloaded.
+"""
+
+import re
+from pathlib import Path
+
+import yaml
+
+ROLE = Path(__file__).resolve().parent.parent
+
+MANIFEST_VERSION = "2026.12.1"
+MANIFEST_DEPENDENCIES = frozenset(
+    {
+        "assist_pipeline",
+        "bluetooth",
+        "cloud",
+        "conversation",
+        "dhcp",
+        "energy",
+        "file",
+        "go2rtc",
+        "history",
+        "homeassistant_alerts",
+        "logbook",
+        "media_source",
+        "mobile_app",
+        "my",
+        "ssdp",
+        "stream",
+        "sun",
+        "usage_prediction",
+        "usb",
+        "webhook",
+        "zeroconf",
+    }
+)
+UNUSED_UNDER_POD_NETWORKING = frozenset(
+    {"bluetooth", "dhcp", "ssdp", "usb", "zeroconf"}
+)
+
+
+def _pinned_ha_version() -> str:
+    image = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())[
+        "home_assistant_k8s_image"
+    ]
+    match = re.search(r":(\d+\.\d+\.\d+)-ls\d+", image)
+    assert match, f"no HA version in {image}"
+    return match.group(1)
+
+
+def _configured_domains() -> set[str]:
+    class _Loader(yaml.SafeLoader):
+        pass
+
+    _Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
+    config = yaml.load(
+        (ROLE / "files" / "configuration.yaml").read_text(), Loader=_Loader
+    )
+    return set(config)
+
+
+def test_recorded_manifest_matches_the_pinned_version():
+    version = _pinned_ha_version()
+    assert version == MANIFEST_VERSION, (
+        f"HA is pinned at {version}, but the default_config manifest was recorded at "
+        f"{MANIFEST_VERSION}. Read the dependencies from https://raw.githubusercontent.com/"
+        f"home-assistant/core/{version}/homeassistant/components/default_config/manifest.json, "
+        "update MANIFEST_DEPENDENCIES and MANIFEST_VERSION, and add any new dependency to "
+        "files/configuration.yaml."
+    )
+
+
+def test_configuration_loads_every_dependency_but_the_discovery_five():
+    configured = _configured_domains()
+    assert MANIFEST_DEPENDENCIES - UNUSED_UNDER_POD_NETWORKING <= configured
+    assert not UNUSED_UNDER_POD_NETWORKING & configured

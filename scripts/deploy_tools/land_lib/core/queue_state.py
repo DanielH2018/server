@@ -133,6 +133,9 @@ class Place:
         kind: What its PR changes, or None while its files are not read.
         conflicts_on: The commit a holder published that its head does not merge onto, as
             its own landing found under the `next` grant, or "".
+        bulk: Whether its landing is one of the many a fan-out or a milestone lands
+            (`lane.py`). A bulk place ranks behind every single-task place that asked
+            less than `queue_machine.BULK_BEHIND_NS` after it.
     """
 
     pr: str
@@ -140,6 +143,7 @@ class Place:
     ticket: int = 0
     kind: Kind | None = None
     conflicts_on: str = ""
+    bulk: bool = False
 
 
 @dataclass(frozen=True)
@@ -270,7 +274,8 @@ class Withheld:
 
     Attributes:
         rule: The rule.
-        before: For `NextRule.OLDER_TICKET`, the place that holds the older ticket.
+        before: For `NextRule.OLDER_TICKET`, the place that ranks first
+            (`queue_machine.order`).
     """
 
     rule: NextRule

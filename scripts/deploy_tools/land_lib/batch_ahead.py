@@ -92,7 +92,7 @@ def _withheld(grants: list[Grant], queue: QueueState) -> str:
         case [Withheld(rule=NextRule.IN_BATCH)]:
             return "the landing that holds the turn tests this PR in its batch"
         case [Withheld(rule=NextRule.OLDER_TICKET, before=Place(pr=pr))]:
-            return f"PR #{pr} asked for the turn first"
+            return f"PR #{pr} ranks first in the line"
         case [Withheld(rule=NextRule.LANDS_ALONE)] if queue.me.kind is Kind.SERIAL:
             return "a serial PR lands alone"
         case [Withheld(rule=NextRule.LANDS_ALONE)]:

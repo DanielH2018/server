@@ -498,7 +498,7 @@ tests:
               verify: "true"
             exp_annotations:
               summary: 'dri-device-plugin: no node advertises the devic.es/dri GPU resource.'
-              description: "No node reports allocatable resource=\"devic_es_dri\" above 0 for 5 minutes, so jellyfin and tdarr cannot schedule. Check the dri-device-plugin DaemonSet."
+              description: "No node reports allocatable resource=\"devic_es_dri\" above 0 for 5 minutes, so jellyfin cannot schedule. Check the dri-device-plugin DaemonSet."
       - alertname: K8sExtendedResourceMissing
         eval_time: 16m
         exp_alerts: []

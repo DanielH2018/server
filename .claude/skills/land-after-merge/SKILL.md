@@ -180,7 +180,9 @@ same blockers and exits 1 while one holds. A live serial landing is neither's bl
 `land.sh` waits in line behind it. It ends 1 as
 `gh-unauthenticated` when `gh` has no login, which needs the operator, not a retry. Cause
 `soak-failed` means the soak Job failed on the promoted revision, which `verify` holds next:
-report the services the printed `kubectl` command names, and stop. A
+report the services the printed `kubectl` command names, and stop. Cause `reconcile-held`
+means a host's failed reconcile holds its updates, and its `--clear-hold` needs root: report
+the host and the command the detail names, and stop. A
 `nothing-to-deploy` whose detail says a tag "is suspended" means Flux applies nothing for that
 tag until a PR removes its `flux_suspend`; the suspend PR itself ends this way. The same wait on a
 PR that also owes a plane ends `needs-manual-apply`, and one that changes a host package goes

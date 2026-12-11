@@ -92,6 +92,15 @@ def test_execstart_pins_permission_mode(unit: str) -> None:
     )
 
 
+def test_claude_rc_runs_under_the_redraw_filter_tagged_claude(unit: str) -> None:
+    """The filter keeps the redraw out of the journal; the tag keeps `journalctl -t claude` whole."""
+    wrapper, claude = directive(unit, "ExecStart")[0].split()[:2]
+    shipped = (ROLE_DIR / "component.yml").read_text()
+    assert f"{{src: files/claude-rc-drop-redraw.sh, dst: {wrapper}," in shipped
+    assert claude.endswith("/.local/bin/claude")
+    assert directive(unit, "SyslogIdentifier") == ["claude"]
+
+
 def test_path_includes_usr_local_bin(unit: str) -> None:
     """Without /usr/local/bin a spawned session reports an empty cluster instead of failing."""
     paths = [v for v in directive(unit, "Environment") if v.startswith("PATH=")]
@@ -371,7 +380,7 @@ def test_agent_user_runs_from_its_own_home_with_hardening() -> None:
     assert [v for v in env if v.startswith("PATH=")][-1].startswith(
         f"PATH={home}/.local/bin:"
     )
-    assert directive(moved, "ExecStart")[0].startswith(f"{home}/.local/bin/claude rc")
+    assert f" {home}/.local/bin/claude rc " in directive(moved, "ExecStart")[0]
     for key in ("NoNewPrivileges", "PrivateTmp"):
         assert directive(moved, key) == ["yes"], (
             f"{key}=yes must render for the agent user"

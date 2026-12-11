@@ -128,6 +128,8 @@ class Landing:
         self.line_head = ""
         # The draft head `turn._wait` started a host test run for, so a head gets one run.
         self.host_tests_head = ""
+        # Whether the landing stands in the bulk lane of the line, once `lane.bulk` decided.
+        self.bulk: bool | None = None
         self.hand_over_turn: Callable[[str], None] | None = None
         # Whether the turn this landing holds over ssh has ended unasked; a batch member reads
         # the holder's.

@@ -30,6 +30,7 @@ from dev.findings_lib.issue_model import (
     reobservations,
     trailer,
     verify_by_section,
+    with_detail,
 )
 
 
@@ -208,17 +209,22 @@ def plan_remedy(issue: Issue, remedy: str) -> list[list[str]]:
     return [*comment, edit]
 
 
-def plan_touch(issue: Issue, source: str) -> list[list[str]]:
-    """A re-observation is one comment; `issue_rows` derives `escalated` from their count."""
-    sighting = reobservations(issue) + 2
+def plan_touch(issue: Issue, source: str, detail: str = "") -> list[list[str]]:
+    """A re-observation is one comment; `issue_rows` derives `escalated` from their count.
+
+    A non-blank ``detail`` first replaces the body's detail when ``source`` filed the issue,
+    so a reader of the body sees this sighting's facts rather than the filing's. On any other
+    issue the touch is the comment alone. The body goes first: a rerun after a failed
+    comment rewrites the same body and posts the comment it missed.
+    """
+    n = str(issue.number)
+    note = f"{_REOBSERVED} by {source} (sighting {reobservations(issue) + 2})."
+    body = with_detail(issue.body, detail, source) if detail.strip() else None
+    if body is None:
+        return [["issue", "comment", n, "--body", note]]
     return [
-        [
-            "issue",
-            "comment",
-            str(issue.number),
-            "--body",
-            f"{_REOBSERVED} by {source} (sighting {sighting}).",
-        ]
+        ["issue", "edit", n, "--body", body],
+        ["issue", "comment", n, "--body", f"{note} The body carries its detail."],
     ]
 
 

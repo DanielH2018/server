@@ -1,8 +1,8 @@
 ---
 # The pins here keep their repo:tag@sha256 form so Renovate's docker manager still tracks them
 # and opens digest-bump PRs. A bare repo@sha256 with NO tag is DIGEST_PINNED_EXEMPT
-# (scripts/tests/test_renovate_managers.py) and gets ZERO Renovate tracking — the fully-manual
-# pull-digest-redeploy loop tdarr is on.
+# (scripts/tests/test_renovate_managers.py) and gets ZERO Renovate tracking — a fully-manual
+# pull-digest-redeploy loop.
 karakeep_k8s_image: ghcr.io/karakeep-app/karakeep:release@sha256:6f7d32ef296ddf1fc7c67ff56b8a201b7006a6a47b92b202afee1338841b353d
 karakeep_k8s_chrome_image: ghcr.io/karakeep-app/karakeep-chrome:release@sha256:c3c6c4c0ec25cc0a843bbf3bc92f51f6c4ba0bbf2bbcbef97854fc83cf88196d
 # Literal: the renderer reads a role's Flux `timeout` only from a literal role default.

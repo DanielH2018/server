@@ -237,6 +237,15 @@ def test_an_unread_prod_writes_nothing_and_fails(tmp_path, jobs):
     assert calls == []
 
 
+def test_an_absent_prod_writes_nothing_and_fails(tmp_path, jobs):
+    result, calls = _reconcile(
+        tmp_path, jobs, FAKE_PROD_STATUS="404", FAKE_PROD_DIGEST=""
+    )
+    assert result.returncode != 0
+    assert calls == []
+    assert "could not be read" in result.stdout
+
+
 # -- verdict-status --------------------------------------------------------------------------
 
 

@@ -116,7 +116,7 @@ def test_a_landing_tries_the_lock_only_once_no_older_ticket_waits(landing, capsy
     assert call_order(calls).count("try_turn") == 1
     assert ln.ledger.turn_wait == 2 * ln.opts.merge_poll
     out = capsys.readouterr().out
-    assert out.count("a landing that asked for it before this one goes first") == 1
+    assert out.count("a landing that ranks before this one in the line goes first") == 1
 
 
 def test_a_waiter_that_loses_the_turn_host_goes_on_without_the_turn(landing, capsys):
@@ -134,7 +134,7 @@ def test_a_waiter_that_loses_the_turn_host_goes_on_without_the_turn(landing, cap
     assert "release_turn" not in order
     assert ln.ledger.turn_wait == ln.opts.merge_poll
     out = capsys.readouterr().out
-    assert out.count("a landing that asked for it before this one goes first") == 1
+    assert out.count("a landing that ranks before this one in the line goes first") == 1
     assert "(ssh daniel-box: no route); going on without a turn" in out
 
 

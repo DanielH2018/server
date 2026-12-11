@@ -7,7 +7,7 @@ k3s_node_static_link: enp88s0
 # The installer's wifi file joins it first; the k3s-agent fallback netplan merges on top.
 k3s_node_wifi_link: wlo1
 ssh_config_path: /etc/ssh/sshd_config
-# Intel XE iGPU present — enables /dev/dri passthrough for jellyfin/tdarr hardware transcode.
+# Intel XE iGPU present — enables /dev/dri passthrough for jellyfin hardware transcode.
 has_igpu: true
 # DECIDED: no fwupd here, because LVFS carries no firmware for this hardware. The host is an
 # Intel NUC11TNHi5 (BIOS TNTGL357) with an SK hynix Platinum P41 NVMe (SHPP41-500GM). On

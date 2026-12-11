@@ -1460,6 +1460,7 @@ gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
+gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{headRefName: (.head.ref), headRefOid: (.head.sha), milestone: (.milestone | if . == null then null else {description} end)}"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
@@ -6496,6 +6497,7 @@ gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
+gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{headRefName: (.head.ref), headRefOid: (.head.sha), milestone: (.milestone | if . == null then null else {description} end)}"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
@@ -6921,6 +6923,7 @@ gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
+gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{headRefName: (.head.ref), headRefOid: (.head.sha), milestone: (.milestone | if . == null then null else {description} end)}"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
@@ -7300,6 +7303,7 @@ gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
+gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{headRefName: (.head.ref), headRefOid: (.head.sha), milestone: (.milestone | if . == null then null else {description} end)}"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
@@ -7484,6 +7488,7 @@ gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
+gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{headRefName: (.head.ref), headRefOid: (.head.sha), milestone: (.milestone | if . == null then null else {description} end)}"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
@@ -9469,6 +9474,7 @@ gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
+gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{headRefName: (.head.ref), headRefOid: (.head.sha), milestone: (.milestone | if . == null then null else {description} end)}"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
@@ -9921,6 +9927,7 @@ gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
+gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{headRefName: (.head.ref), headRefOid: (.head.sha), milestone: (.milestone | if . == null then null else {description} end)}"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
