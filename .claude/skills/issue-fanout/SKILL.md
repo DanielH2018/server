@@ -254,6 +254,9 @@ A fresh reviewer then reads only the issue text and the diff. A finding above th
 threshold resumes the agent for one fix round, and a finding above the stricter hold
 threshold that survives the round holds the PR: the batch ends `needs input:`, naming the
 finding, and nothing lands it. A finding below both thresholds lands with the PR.
+On either host, a PR body with a closing keyword that is not a `Closes #N` line resumes the
+agent once to rewrite it, and a body still carrying one ends the batch `needs input:`
+(`scripts/dev/fanout_lib/review/body_refs.py:stray_refs_hold`).
 `docs/claude/sessions/issue-claiming-and-fanout.md` (*The review pipeline's thresholds and
 labels*) has the severity and confidence each threshold needs. Otherwise the
 pipeline lands the draft with `land.sh` itself

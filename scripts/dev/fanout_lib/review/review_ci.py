@@ -64,6 +64,7 @@ from dataclasses import dataclass, field
 
 from dev.fanout_lib.land_result import FINISHED_VERDICTS
 from dev.fanout_lib.review.batch_run import BatchRun
+from dev.fanout_lib.review.body_refs import pr_body
 from dev.fanout_lib.review.processes import Runner
 from dev.fanout_lib.review.review_land import (
     LAND_MARGIN_S,
@@ -506,7 +507,7 @@ def land_draft(pipe: BatchRun) -> tuple[Landing, dict | None]:
     fixed = pr_head(pipe.run, record.pr, repo)
     if awaits_ci(pipe.host, pipe.target) and not server_lands(pipe, fixed):
         why = f"the CI fix left the PR for a person: {record.land_hold}"
-        return landing, _needs_input(record, why)
+        return landing, needs_input(record, why)
     held = operator_held(pipe)
     if held:
         return landing, held
@@ -516,7 +517,7 @@ def land_draft(pipe: BatchRun) -> tuple[Landing, dict | None]:
         names = CiResult(FAILED, failures=failing_checks(pipe.run, pr, repo)).names()
         record.ci_gate = f"failed{again}: {names}"
         why = f"CI is red{again}, so the PR needs a hand: {names}"
-        return landing, _needs_input(record, why)
+        return landing, needs_input(record, why)
     if landing.verdict in FINISHED_VERDICTS | RESUME_VERDICTS:
         record.ci_gate = f"passed{again}"
     else:
@@ -568,7 +569,7 @@ def ci_gate(pipe: BatchRun, last: Phase) -> tuple[Phase, dict | None]:
             f"Check the PR's runs, "
             f"and re-run `cc-wait gh-ci --pr <n> --repo {pipe.target.repo}`"
         )
-    return last, _needs_input(record, why)
+    return last, needs_input(record, why)
 
 
 OPERATOR_ASK = "operator ruling asked, so the pipeline did not land the PR"
@@ -581,20 +582,15 @@ def operator_held(pipe: BatchRun) -> dict | None:
     counts, and sets `record.land_hold` to the reason. A failed read holds the PR.
     """
     record = pipe.record
-    view = pipe.run(
-        ["gh", "pr", "view", record.pr, "-R", pipe.target.repo,
-         "--json", "body", "-q", ".body"],
-        None,
-    )  # fmt: skip
-    body = view.stdout.removesuffix("\n") if view.returncode == 0 else None
-    why = operator_hold.hold(body, record.operator_ask)
+    why = operator_hold.hold(pr_body(pipe), record.operator_ask)
     if not why:
         return None
     record.land_hold = why
-    return _needs_input(record, f"{OPERATOR_ASK}: {why}")
+    return needs_input(record, f"{OPERATOR_ASK}: {why}")
 
 
-def _needs_input(record: Record, why: str) -> dict:
+def needs_input(record: Record, why: str) -> dict:
+    """The `needs input:` report that ends the batch on `why`, naming its PR."""
     # `status` reads any `https://…/pull/N` as `done`, so the hold names the PR without its scheme.
     pr = record.pr.removeprefix("https://")
     return {"type": "result", "is_error": False, "result": f"needs input: {why}.\n{pr}"}
