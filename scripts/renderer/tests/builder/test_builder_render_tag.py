@@ -216,6 +216,17 @@ def test_a_part_that_transforms_a_secret_is_flagged(tmp_path):
         render_tag("widget", {SECRET: "stub-value"}, roles=roles, inventory=inventory)
 
 
+def test_a_builder_that_rebinds_its_own_name_is_clean(tmp_path):
+    """A name defined twice in one file is ordinary Python, as a wrapped `manifests` is."""
+    roles, inventory = _widget(
+        tmp_path,
+        PLAIN + "\n_built = manifests\n\n\ndef manifests(ctx):\n"
+        "    return _built(ctx)\n",
+    )
+    rendered = render_tag("widget", {}, roles=roles, inventory=inventory)
+    assert "configmap.yaml" in rendered.files
+
+
 def test_two_builder_files_that_define_one_name_are_flagged(tmp_path):
     shapes = "def configmap(ctx):\n    return {}\n"
     roles, inventory = _split(tmp_path, {"shapes.py": shapes, "more.py": shapes})

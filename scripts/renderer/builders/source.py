@@ -64,9 +64,8 @@ def refusals(sources: Sources, keys: Collection[str], entry: str) -> list[str]:
                 raise ValueError(
                     f"{rel} defines `{name}`, which belongs in {BUILDER_FILE}"
                 )
-            if name in defined:
+            if defined.setdefault(name, rel) != rel:
                 raise ValueError(f"{rel} and {defined[name]} both define `{name}`")
-            defined[name] = rel
         shifted = ast.increment_lineno(copy.deepcopy(tree), offset)
         body += [
             node
