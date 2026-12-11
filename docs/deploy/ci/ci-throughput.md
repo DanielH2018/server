@@ -514,8 +514,10 @@ The pull starts in the background instead
 ([#11643](https://github.com/DanielH2018/server/issues/11643)). In each `host_packages` and
 `host_packages_bootstrap` leg, the `Start the test image for this release` step runs
 `build-image.sh` right after checkout, so setup and the hand-off restore, about 10 to 15 s,
-overlap the pull. The `Build the test image for this release` step then waits for the pull,
-replays the script's log and exits with its code. That step's duration is therefore the
+overlap the pull. The `Build the test image for this release` step then waits for the pull
+and exits with its code. While it waits, `tail --pid` streams the script's log, so a slow
+cold build shows its apt fetches in the job log even when the job is cancelled
+([#11922](https://github.com/DanielH2018/server/issues/11922)). That step's duration is therefore the
 part of the pull still left when the hand-off is restored, not the whole pull.
 
 The first ten `ci.yml` runs that pulled the image after this change, from 2026-12-10 19:47
