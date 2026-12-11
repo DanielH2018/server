@@ -24,7 +24,7 @@ from renderer.builders.payload import (
     repo_file,
     role_file_base64,
 )
-from renderer.renderer_lib.builder_source import PACKAGE
+from renderer.builders.source import PACKAGE
 from renderer.builders.secret import wrap
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,

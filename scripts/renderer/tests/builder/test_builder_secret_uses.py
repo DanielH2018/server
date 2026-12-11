@@ -15,7 +15,7 @@ from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, builder_defines
 from lib.tag_kinds import TAG_KINDS
 from renderer.builders.role import ENTRY
 from renderer.builders.secret_uses import refused_uses
-from renderer.renderer_lib import builder_source
+from renderer.builders import source as builder_source
 from renderer.renderer_lib.context import secret_keys
 
 KEYS = {"redis_password"}

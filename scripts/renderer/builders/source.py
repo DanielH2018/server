@@ -103,15 +103,20 @@ def loaded(role_dir: Path, sources: Sources) -> Generator[dict[str, Any]]:
         Exception: Whatever `builder.py` raises at its top level.
     """
     package = f"{PACKAGE}.{role_dir.name}"
-    parts = _Parts(package, role_dir, sources)
+    parts: dict[str, tuple[Path, ast.Module]] = {}
+    for rel, tree in sources.items():
+        if rel.startswith(f"{BUILDER_LIB}/"):
+            parts[f"{package}.{BUILDER_LIB}.{Path(rel).stem}"] = (role_dir / rel, tree)
+    _LOADING[package] = parts
     module: dict[str, Any] = {"__name__": f"{package}.builder", "__package__": package}
-    sys.meta_path.insert(0, parts)
+    sys.meta_path.insert(0, _FINDER)
     try:
         builder = compile(sources[BUILDER_FILE], str(role_dir / BUILDER_FILE), "exec")
         exec(builder, module)
         yield module
     finally:
-        sys.meta_path.remove(parts)
+        sys.meta_path.remove(_FINDER)
+        del _LOADING[package]
         for name in [
             n
             for n in sys.modules
@@ -121,18 +126,7 @@ def loaded(role_dir: Path, sources: Sources) -> Generator[dict[str, Any]]:
 
 
 class _Parts(importlib.abc.MetaPathFinder, importlib.abc.Loader):
-    """Imports a builder's `builder_lib/` parts from their parsed trees.
-
-    It answers only for the names under the role's package.
-    """
-
-    def __init__(self, package: str, role_dir: Path, sources: Sources) -> None:
-        self.packages = {PACKAGE, package, f"{package}.{BUILDER_LIB}"}
-        self.parts = {
-            f"{package}.{BUILDER_LIB}.{Path(rel).stem}": (role_dir / rel, tree)
-            for rel, tree in sources.items()
-            if rel.startswith(f"{BUILDER_LIB}/")
-        }
+    """Imports the `builder_lib/` parts of each builder `loaded` holds open."""
 
     @override
     def find_spec(
@@ -141,14 +135,21 @@ class _Parts(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         path: Sequence[str] | None = None,
         target: ModuleType | None = None,
     ) -> ModuleSpec | None:
-        if fullname in self.packages:
-            return ModuleSpec(fullname, self, is_package=True)
-        if fullname in self.parts:
-            return ModuleSpec(fullname, self, origin=str(self.parts[fullname][0]))
+        for package, parts in _LOADING.items():
+            if fullname in (PACKAGE, package, f"{package}.{BUILDER_LIB}"):
+                return ModuleSpec(fullname, self, is_package=True)
+            if fullname in parts:
+                return ModuleSpec(fullname, self, origin=str(parts[fullname][0]))
         return None
 
     @override
     def exec_module(self, module: ModuleType) -> None:
-        if module.__name__ in self.parts:
-            path, tree = self.parts[module.__name__]
-            exec(compile(tree, str(path), "exec"), module.__dict__)
+        for parts in _LOADING.values():
+            if module.__name__ in parts:
+                path, tree = parts[module.__name__]
+                exec(compile(tree, str(path), "exec"), module.__dict__)
+
+
+# Each role package `loaded` holds open, mapped to its parts by module name.
+_LOADING: dict[str, dict[str, tuple[Path, ast.Module]]] = {}
+_FINDER = _Parts()

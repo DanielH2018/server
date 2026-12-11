@@ -32,6 +32,7 @@ BUILDER_CEILINGS = {
     "secret_unreadable.py": 143,
     "secret_uses.py": 644,
     "servarr.py": 342,
+    "source.py": 155,
     "traefik_writers.py": 73,
     "workload.py": 194,
 }

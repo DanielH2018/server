@@ -17,10 +17,9 @@ for that kind. A builder role without the function may ship the kind's templates
 the builder's documents as `manifests_documents`. The role's claims and declared Secrets come
 from its defaults, as a template role's do (`claim`, `declared_secret`).
 
-A builder may split into parts under `builder_lib/`, which `builder.py` and each other
-import relatively. The entry functions stay in `builder.py`, and a top-level name is defined
-in one file only. `renderer_lib.builder_source` parses, checks and loads the files, and a
-render writes no bytecode into the role.
+A builder may split into parts under `builder_lib/`, imported relatively, with its entry
+functions in `builder.py`. `source.py` beside this module parses, checks and loads the
+files, and a render writes no bytecode into the role.
 """
 
 import copy
@@ -32,7 +31,7 @@ from lib.k8s_roles import declared_secret_file
 from lib.repo_paths import BUILDER_FILE, builder_defines
 from lib.tag_kinds import TagKind
 from renderer.builders.secret import plain, wrap
-from renderer.renderer_lib import builder_source
+from renderer.builders import source as builder_source
 from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.manifest_yaml import dump_manifests
