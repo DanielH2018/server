@@ -1267,8 +1267,9 @@ because that host's updater installs the new shared package (#6859). Before that
 `homelab-tools` change landed `nothing-to-deploy` while every host was about to install it.
 The comparison is per deb: a shared package with tools renders one deb per architecture, and a
 host is a target only when its own architecture's deb or an `arch: all` deb differs
-(`land_lib/host_shared.py`). `land_lib/host_shared.py:HOST_ARCHES` names each host that is
-not amd64. A change confined to the amd64 `homelab-tools` deb publishes nothing for daniel-pi,
+(`land_lib/host_shared.py`). `land_lib/host_shared.py:HOST_ARCHES` names each host's
+architecture, and a test holds it equal to the hosts with a `package.yml`. A host it does not
+name counts as installing every architecture's deb, so the landing waits on it. A change confined to the amd64 `homelab-tools` deb publishes nothing for daniel-pi,
 so a landing that waited on it ended `deferred` (#11999).
 When no host differs, the candidate is cleared and the landing ends
 `nothing-to-deploy`. A render or snapshot that fails makes every host a target, so a failure

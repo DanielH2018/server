@@ -21,8 +21,9 @@ from lib.json_types import as_list
 
 HostTree = dict[str, tuple[str, int, bytes]]
 NFPM = "nfpm.yaml"
-# The Debian architecture of each host apt runs on at other than amd64.
-HOST_ARCHES = {"daniel-pi": "arm64"}
+# The Debian architecture of each host with a `hosts/<host>/package.yml`. A host missing here
+# counts as installing every architecture's deb, so the landing waits on it rather than skipping.
+HOST_ARCHES = {"daniel-box": "amd64", "daniel-pi": "arm64", "daniel-server": "amd64"}
 # The arch of a deb every host installs, and of a changed file no `nfpm.yaml` claims.
 ALL = "all"
 
@@ -61,21 +62,20 @@ def changed_arches(new: HostTree, old: HostTree) -> set[str]:
     }
 
 
-def host_arch(host: str) -> str:
-    """The architecture of the deb `host` installs: amd64 unless `HOST_ARCHES` names it."""
-    return HOST_ARCHES.get(host, "amd64")
-
-
 def installs_changed(host: str, tree: HostTree, changed: dict[str, set[str]]) -> bool:
     """Whether `host`, whose rendered package is `tree`, installs a deb `changed` names.
 
     Args:
-        host: The inventory host name, which gives its architecture.
+        host: The inventory host name. `HOST_ARCHES` gives its architecture; a host it does
+            not name installs every architecture's deb.
         tree: The host's package as rendered at the merge commit.
         changed: `changed_arches` for each shared package whose render differs.
     """
-    wanted = {ALL, host_arch(host)}
-    return any(changed.get(name, set()) & wanted for name in depends_of(tree))
+    arch = HOST_ARCHES.get(host)
+    return any(
+        arches and (arch is None or arches & {ALL, arch})
+        for arches in (changed.get(name, set()) for name in depends_of(tree))
+    )
 
 
 def _by_deb(

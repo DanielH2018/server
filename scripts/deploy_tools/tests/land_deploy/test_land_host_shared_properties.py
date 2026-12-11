@@ -2,7 +2,7 @@
 
 A shared package with tools renders one deb directory per architecture. A change confined to
 some architectures' debs names exactly those architectures, and reaches only the hosts of one
-of them. The property tests run under the profile `tests/hypothesis_profiles.py` loads.
+of them, plus any host `HOST_ARCHES` does not name. The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_host_shared_properties.py
 """
@@ -14,7 +14,6 @@ from deploy_tools.land_lib.host_shared import (
     HOST_ARCHES,
     NFPM,
     changed_arches,
-    host_arch,
     installs_changed,
 )
 from renderer.renderer_lib.host_tools import ARCHES
@@ -23,7 +22,7 @@ _files = st.dictionaries(
     st.sampled_from(["tools.json", "root/usr/lib/homelab/bin/x", "root/etc/y"]),
     st.tuples(st.just("file"), st.sampled_from([0o644, 0o755]), st.binary(max_size=4)),
 )
-_hosts = st.sampled_from(["daniel-box", "daniel-server", *HOST_ARCHES])
+_hosts = st.sampled_from([*HOST_ARCHES, "a-host-not-in-host-arches"])
 
 
 def _render(per_arch: dict[str, dict]) -> dict:
@@ -56,8 +55,12 @@ def test_changed_arches_names_exactly_the_architectures_whose_deb_differs(render
 
 
 @given(_renders(), _hosts)
-def test_a_host_is_reached_only_through_its_own_architectures_deb(renders, host):
+def test_a_host_is_reached_through_its_own_architectures_deb_or_any_when_unlisted(
+    renders, host
+):
     new, old, differ = renders
     tree = {NFPM: ("file", 0o644, b"depends:\n- homelab-tools\n")}
     changed = {"homelab-tools": changed_arches(new, old)}
-    assert installs_changed(host, tree, changed) == (host_arch(host) in differ)
+    arch = HOST_ARCHES.get(host)
+    expected = bool(differ) if arch is None else arch in differ
+    assert installs_changed(host, tree, changed) == expected
