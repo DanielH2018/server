@@ -48,7 +48,7 @@ All measured on this cluster, not assumed.
 
 | Fact | Evidence |
 |---|---|
-| **Ingress policies are enforced**; kube-router's netpol controller runs (k3s default, `--disable-network-policy` not passed) | `n8n/templates/networkpolicy.yaml.j2` header; four live policies |
+| **Ingress policies are enforced**; kube-router's netpol controller runs (k3s default, `--disable-network-policy` not passed) | `n8n-broker` (`k8s/roles/n8n/builder.py:networkpolicy`); four live policies |
 | **Egress policies are enforced, except in the first seconds of a pod's life** | measured 2026-11-25 on both nodes; [ADR-0009](../0009-networkpolicy-default-deny-ingress.md) has the result |
 | **Kubelet probe traffic needs no ingress rule** | `flaresolverr` admits :8191 only from prowlarr, yet is probed on :8191 and runs 1/1. Corroborated by `headlamp` (:4466 from traefik only, 1/1 for 28h) |
 | **hostNetwork pods cannot be policed by podSelector** | `node-exporter` (both nodes), `metallb` `speaker` — pod IP *is* the node IP |
