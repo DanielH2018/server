@@ -68,24 +68,47 @@ def unreachable_store(target: ast.expr) -> bool:
     return not isinstance(target, ast.Name)
 
 
-def stores_out_of_reach(statement: ast.AST, parent: Mapping[ast.AST, ast.AST]) -> bool:
+def stores_out_of_reach(statement: ast.AST) -> bool:
     """Whether a store by `statement` lands where the check cannot follow it to a reader.
 
-    That is an unreachable target, and any store in a class body, whose names are read as the
-    class's attributes. A walrus is such a store. `parent` maps each node of the tree to the
-    one that holds it.
+    That is a target that `unreachable_store` names. A store in a class body is the other
+    such place, and `class_body_values` names each value one stores.
     """
     if isinstance(statement, ast.Assign):
         targets = statement.targets
-    elif isinstance(
-        statement, ast.AnnAssign | ast.AugAssign | ast.NamedExpr | ast.comprehension
-    ):
+    elif isinstance(statement, ast.AnnAssign | ast.AugAssign | ast.comprehension):
         targets = [statement.target]
     elif isinstance(statement, ast.For | ast.AsyncFor):
         targets = [statement.target]
     else:
         return False
-    return in_class_body(statement, parent) or any(map(unreachable_store, targets))
+    return any(map(unreachable_store, targets))
+
+
+def class_body_values(
+    statement: ast.AST, parent: Mapping[ast.AST, ast.AST]
+) -> list[ast.expr]:
+    """Each value `statement` stores into a class body; none for a store elsewhere.
+
+    The check reads no class attribute, so a class body's name escapes it whatever the value
+    carries: a parameter or a copy of one as much as a secret. A walrus is such a store, a
+    `for` or a comprehension stores from its iterable, and an unpacking that a display pairs
+    stores each of its elements.
+    """
+    if isinstance(statement, ast.For | ast.AsyncFor | ast.comprehension):
+        values = [statement.iter]
+    elif isinstance(statement, ast.Assign):
+        values = [v for t in statement.targets for v in _stored(t, statement.value)]
+    elif isinstance(statement, ast.AnnAssign | ast.AugAssign | ast.NamedExpr):
+        values = [statement.value] if statement.value else []
+    else:
+        return []
+    return values if in_class_body(statement, parent) else []
+
+
+def _stored(target: ast.expr, value: ast.expr) -> list[ast.expr]:
+    pairs = paired(target, value)
+    return [v for t, held in pairs for v in _stored(t, held)] if pairs else [value]
 
 
 def in_class_body(node: ast.AST, parent: Mapping[ast.AST, ast.AST]) -> bool:
@@ -183,9 +206,9 @@ def split_target(
 STORED = "a secret is stored on an attribute or in a class body, or under a target no name roots"
 
 
-def position(parent: ast.AST, parents: Mapping[ast.AST, ast.AST]) -> str:
+def position(parent: ast.AST) -> str:
     """Where a refused secret sits, from the node that holds it, for the message."""
-    if stores_out_of_reach(parent, parents):
+    if stores_out_of_reach(parent):
         return STORED
     if isinstance(parent, ast.keyword | ast.Call):
         return "a secret is passed to a call that is no library shape"
