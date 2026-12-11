@@ -21,7 +21,7 @@ into `media/music`.
   `media/music` read-only at `/music`; `false` shares and mounts nothing of the library. A PR
   that flips it restarts the pod with the new share
   (`tests/services/media/test_slskd_share_switch.py`).
-- **The tunnel is the shared `k8s/templates/wireguard-sidecar.yml.j2`**, qbittorrent's
+- **The tunnel is the shared `scripts/renderer/builders/wireguard.py:sidecar`**, qbittorrent's
   sidecar, with a Mullvad device of its own (`slskd_wireguard_private_key`) on the same account.
   qbittorrent's `CLAUDE.md` has its traps: the kill-switch that outlives a container, the netns
   reset, the modcache lock. The netns reset script is qbittorrent's, read across roles, and so
@@ -115,14 +115,14 @@ The sidecar downloads files and imports them into the library with no human in t
 
 ## Editing
 
-- Manifests: `k8s/roles/slskd/templates/`. Soularr's `config.ini` is
+- Manifests: `k8s/roles/slskd/builder.py`. Soularr's `config.ini` is
   `k8s/roles/slskd/templates/config/soularr.ini.j2`, shipped in the `slskd-soularr` Secret
-  (`k8s/roles/slskd/templates/secret-soularr.yaml.j2`) because it carries Lidarr's API key.
+  (`k8s/roles/slskd/builder.py:soularr_secret`) because it carries Lidarr's API key.
   Soularr mounts it through a subPath, which never sees an update; the restart
   `scripts/renderer/renderer_lib/restart.py:restart_values` stamps for a mounted Secret is what
   picks a change up.
 - **The route is LAN-only.** The entry in `k8s/services.yml` sets `public_route: false`,
-  and the shared `k8s/templates/ingressroute-default.yaml.j2` renders no public name from it
+  and `scripts/renderer/builders/edge.py:default_ingressroutes` renders no public name from it
   whatever `k8s_public_route` says. The operator ruled it: WireGuard
   covers remote use.
 - Pins, the share switch, Soularr's interval and file types: `k8s/roles/slskd/defaults/main.yml`.

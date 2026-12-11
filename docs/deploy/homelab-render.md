@@ -328,7 +328,9 @@ rules, the bundle and the round trip.
   namespace with a public route needs. `scripts/renderer/builders/edge.py:service` takes a
   `namespace` for a Service outside `k8s_namespace`.
   `scripts/renderer/builders/crowdsec.py` holds the CrowdSec agent's init containers,
-  sidecar and volumes. `scripts/renderer/renderer_lib/digest_job.py` holds the
+  sidecar and volumes. `scripts/renderer/builders/wireguard.py` holds the Mullvad
+  WireGuard sidecar that qbittorrent and slskd run, with its netns-reset ConfigMap, its two
+  volumes and the sysctl it needs. `scripts/renderer/renderer_lib/digest_job.py` holds the
   digest-named Job and its ServiceAccount. It sits outside the library because it hashes
   what a role hands it, and the secret-use check gates only a call that is no library
   shape. `scripts/renderer/renderer_lib/digest8.py:digest8` is the digest a Job's spec
@@ -472,6 +474,12 @@ once. authelia sets `manifests_prune: false` too. Its files matched as parsed do
 its content digest moved once and its restart stamps did not.
 
 sonarr's render matched as objects, and its raw-byte digest moved once.
+
+bazarr, configarr, navidrome, qbittorrent and slskd matched byte for byte in both modes,
+apart from qbittorrent's two verify Jobs. Their roll digest hashed the source text of the
+Secret templates the pod mounts, which no builder has. The builder hashes the shape of
+each Secret and the `cluster-vars.source` lines of its keys instead
+(`k8s/roles/qbittorrent/builder.py:roll_digest8`), so the two Job names moved once.
 
 ### Where render metadata lives
 
