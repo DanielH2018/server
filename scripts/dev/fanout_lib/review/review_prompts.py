@@ -329,6 +329,28 @@ as unverified and does not hold the PR.
 """
 
 
+def body_fix_prompt(pr: str, stray: Sequence[str]) -> str:
+    """The prompt that resumes the implementer when its PR body carries a stray closing keyword.
+
+    Args:
+        pr: the PR's URL.
+        stray: the body's lines whose closing keyword is not a `Closes #N` line.
+    """
+    return f"""The body of {pr} carries a closing keyword (close, fix, resolve and their forms)
+in front of an issue number on a line that is not a `Closes #N` line of its own. GitHub closes
+that issue when the PR merges, whatever the sentence says, so `land.sh` refuses the PR.
+
+{_as_data("The lines", list(stray))}
+
+Rewrite each line with `gh pr edit {pr} --body-file <file>`. Name an issue this PR does not fix
+with no keyword in front of its number, such as "Filed for later: #N" or "see #N". Move an
+issue it does fix onto a `Closes #N` line of its own. Change nothing else in the body, and
+change no code. Do not merge, land or close anything.
+
+End your final message with the PR URL.
+"""
+
+
 def ci_fix_prompt(pr: str, line: str, failures: Sequence[tuple[str, str]]) -> str:
     """The prompt that resumes the implementer after its PR's CI went red (`review_ci`).
 
