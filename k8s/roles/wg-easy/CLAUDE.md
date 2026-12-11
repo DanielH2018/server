@@ -58,6 +58,11 @@ there, because a reader who skims the role will not expect them.
   compose sets are excluded on purpose. Turning v15's IPv6 support off was chosen over widening
   that allow-list, which would be a k3s server-arg change plus a restart of both nodes — on the
   sole remote-access path. The UI still *displays* IPv6 addresses it will not route.
+- **Every container runs with a read-only root filesystem.** The app writes only under
+  `/etc/wireguard`, the claim. iptables-legacy creates `/run/xtables.lock` and exits when it
+  cannot, so `peer-cluster-drop` and `wg-easy` mount the `wg-easy-run` emptyDir on `/run`, and
+  `wg-easy` also mounts `wg-easy-tmp` on `/tmp`. A new command that writes elsewhere fails at
+  start, on the sole remote-access path.
 - **Client-facing settings live in the app's DB, not in this repo.** `WG_HOST`, `WG_PORT`,
   `WG_DEFAULT_DNS` and the keepalive are not environment keys in v15.
   `container_item.default_dns` in host_vars stays only as the record of what the value

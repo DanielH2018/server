@@ -48,7 +48,7 @@ spec:
             - -R
             - "0:0"
             - /etc/wireguard
-{{ hardened_security_context(writable_root="not tried read-only", add=['CHOWN']) }}
+{{ hardened_security_context(add=['CHOWN']) }}
           volumeMounts:
             - name: wg-easy-config
               mountPath: /etc/wireguard
@@ -83,7 +83,10 @@ spec:
 {% endfor %}
               iptables -S FORWARD
           # NET_RAW because iptables-legacy opens a raw socket; NET_ADMIN to write the table.
-{{ hardened_security_context(writable_root="not tried read-only", add=['NET_ADMIN', 'NET_RAW']) }}
+{{ hardened_security_context(add=['NET_ADMIN', 'NET_RAW']) }}
+          volumeMounts:
+            - name: wg-easy-run
+              mountPath: /run
 {{ container_resources(cpu_limit='250m', mem_limit='128Mi', cpu_request='10m', mem_request='16Mi') }}
       containers:
         - name: wg-easy
@@ -111,10 +114,14 @@ spec:
               value: "true"
           # NET_RAW is carried over from v14 and is a candidate to drop once v15 is proven.
           # No SYS_MODULE: the wireguard module loads on the host, and /lib/modules is read-only.
-{{ hardened_security_context(writable_root="not tried read-only", add=['NET_ADMIN', 'NET_RAW']) }}
+{{ hardened_security_context(add=['NET_ADMIN', 'NET_RAW']) }}
           volumeMounts:
             - name: wg-easy-config
               mountPath: /etc/wireguard
+            - name: wg-easy-run
+              mountPath: /run
+            - name: wg-easy-tmp
+              mountPath: /tmp
             # Read-only view for v15's wireguard module check; the host loads it, so SYS_MODULE
             # stays dropped.
             - name: host-lib-modules
@@ -136,6 +143,13 @@ spec:
         - name: wg-easy-config
           persistentVolumeClaim:
             claimName: {{ wg_easy_k8s_claim }}
+        # iptables-legacy creates /run/xtables.lock and exits when it cannot, so every container
+        # that runs iptables mounts this; the main container's wireguard-go fallback writes
+        # /var/run/wireguard, which Alpine links to /run.
+        - name: wg-easy-run
+          emptyDir: {}
+        - name: wg-easy-tmp
+          emptyDir: {}
         - name: host-lib-modules
           hostPath:
             path: /lib/modules
