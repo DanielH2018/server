@@ -42,9 +42,10 @@ other position is refused: an operand, a slice, a method, a comparison, a test, 
 anything else. So is each way out that the check cannot follow to its reader: a `yield`,
 a method's `return`, and a function passed or bound as a value. So is a store onto an
 attribute or into an item under a chain no name roots (`store()["k"] = secret`), and so is
-an assignment, an annotated or augmented assignment, or a `for` or comprehension target
-in a class body, because the check reads a class body's names as attributes. A walrus or a
-`match` capture in a class body is not covered. So is an item of an item
+an assignment, an annotated or augmented assignment, a walrus, a `for` or comprehension
+target or a `match` capture in a class body, because the check reads a class body's names
+as attributes. A function's defaults, decorators and annotations count as the class body
+they sit in. So is an item of an item
 (`d["k"]["j"] = secret`), which indexes `d["k"]`. So is an item of a name that a tuple, a
 list or a star unpacks into, or that a `for` or comprehension binds, because the check
 binds each name under such a target and refuses the index. So is a secret or text that is
@@ -89,7 +90,9 @@ from itertools import takewhile
 
 from renderer.builders.secret_imports import imports, library_shape
 from renderer.builders.secret_kinds import (
+    STORED,
     Kind,
+    in_class_body,
     item_kind,
     paired,
     position,
@@ -489,6 +492,13 @@ class _Module:
                 for case in node.cases:
                     for part in tests(case.pattern, subject, self._holder, self._read):
                         yield f"line {part.lineno}: a match pattern tests a secret"
+                    if in_class_body(node, self.parent):
+                        found = captures(
+                            case.pattern, subject, self._holder, self._read
+                        )
+                        for part, _, kind in found:
+                            if tracked(kind):
+                                yield f"line {part.lineno}: {STORED}"
             if split := split_target(node, self.kind):
                 yield (
                     f"line {split.lineno}: a secret is unpacked or stored into a slice, "
@@ -531,7 +541,9 @@ class _Module:
             return node is parent.value and self._is_followed(parent)
         if isinstance(parent, ast.Return):
             return self._is_followed(parent)
-        if isinstance(parent, ast.NamedExpr | ast.Expr | ast.Starred):
+        if isinstance(parent, ast.NamedExpr):
+            return not stores_out_of_reach(parent, self.parent)
+        if isinstance(parent, ast.Expr | ast.Starred):
             return True
         if isinstance(parent, _DISPLAYS):
             return True
