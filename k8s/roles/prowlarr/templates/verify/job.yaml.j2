@@ -9,7 +9,7 @@
   which also dropped that probe's peer from prowlarr's `netpol_from`.
 
   DECIDED: the spec embeds a digest of flaresolverr's rendered NetworkPolicy and Deployment,
-  not prowlarr's Deployment as sonarr's and tdarr's embed their app's. flaresolverr's fence is
+  not prowlarr's Deployment as sonarr's embeds its app's. flaresolverr's fence is
   what this Job tests, so an edit to `networkpolicy-flaresolverr.yaml.j2` alone must rename
   the Job and make Flux run it again. flaresolverr's Deployment is in the digest because a
   roll replaces the pod the policy selects.
