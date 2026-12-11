@@ -64,6 +64,7 @@ services:
   - date.set_value
   - datetime.set_value
   - device_tracker.see
+  - dreo.set_rgbic_segments
   - fan.decrease_speed
   - fan.increase_speed
   - fan.oscillate
@@ -178,6 +179,7 @@ services:
   - person.reload
   - recorder.disable
   - recorder.enable
+  - recorder.get_history
   - recorder.get_statistics
   - recorder.purge
   - recorder.purge_entities
@@ -204,14 +206,7 @@ services:
   - select.select_next
   - select.select_option
   - select.select_previous
-  - shopping_list.add_item
-  - shopping_list.clear_completed_items
-  - shopping_list.complete_all
-  - shopping_list.complete_item
-  - shopping_list.incomplete_all
-  - shopping_list.incomplete_item
-  - shopping_list.remove_item
-  - shopping_list.sort
+  - shell_command.reload
   - siren.toggle
   - siren.turn_off
   - siren.turn_on
@@ -229,11 +224,15 @@ services:
   - timer.pause
   - timer.reload
   - timer.start
-  - todo.add_item
-  - todo.get_items
-  - todo.remove_completed_items
-  - todo.remove_item
-  - todo.update_item
+  - timer_list.add_time
+  - timer_list.cancel_timer
+  - timer_list.create_timer
+  - timer_list.finish_timer
+  - timer_list.get_timers
+  - timer_list.pause_timer
+  - timer_list.remove_timer
+  - timer_list.subtract_time
+  - timer_list.unpause_timer
   - tts.clear_cache
   - tts.cloud_say
   - tts.speak
