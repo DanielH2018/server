@@ -2008,10 +2008,13 @@ from. The Job's exit is the `flux/soak` status. The design is D5's *The soak as 
   `timeout` adds another minute. With the eleven tags published on 2026-10-17, that is 3210s,
   3450s and 3510s.
 - **RBAC.** The ServiceAccount `soak` may get and list `OCIRepository` and Kustomization objects in
-  `flux-system`, and list its Events. The soak dates T0 from source-controller's first
-  `NewArtifact` Event for `homelab`'s artifact. When that Event is lost, expired or older than
-  another revision's store, T0 falls back to the earlier of the artifact's `lastUpdateTime` and
-  the soak pod's creation. A ClusterRole lets it list pods and get and list ReplicaSets in every
+  `flux-system`, and list its Events. The soak dates T0 from R's first store, A, by the earlier
+  of two records. kube-state-metrics' `gotk_resource_info` series for `homelab` names the
+  artifact's revision each scrape, so the last scrape that names another revision precedes A.
+  source-controller's first `NewArtifact` Event for the artifact dates A exactly, but the API
+  server often drops it. When neither record survives, T0 falls back to the earlier of the
+  artifact's `lastUpdateTime` and the soak pod's creation, and a source-controller restart
+  moves both past A. A ClusterRole lets it list pods and get and list ReplicaSets in every
   namespace. The grant is cluster-wide because `soak` has no `dependsOn` edges, so Flux may
   apply it before a tag whose first revision creates a namespace. A Role in that namespace
   would fail `soak`'s apply, and `flux/soak` would read `failure` (#5380).

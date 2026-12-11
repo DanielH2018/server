@@ -79,6 +79,7 @@ CONDITIONS = REPO / "scripts/lib/k8s_conditions.py"
 TAG_KINDS = REPO / "scripts/lib/tag_kinds.py"
 SOAK_READS = REPO / "scripts/renderer/job_files/soak_reads.py"
 SOAK_PODS = REPO / "scripts/renderer/job_files/soak_pods.py"
+SOAK_STORES = REPO / "scripts/renderer/job_files/soak_stores.py"
 PARSE = REPO / "scripts/renderer/job_files/flux_job_parse.py"
 VERIFY_LEGS = REPO / "scripts/renderer/job_files/flux_job_verify.py"
 SIBLINGS = {
@@ -90,6 +91,7 @@ SIBLINGS = {
         TAG_KINDS,
         SOAK_READS,
         SOAK_PODS,
+        SOAK_STORES,
         PARSE,
         VERIFY_LEGS,
     )

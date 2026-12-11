@@ -140,6 +140,9 @@ class World:
         self.homelab_updated = T0
         # `homelab`'s `NewArtifact` Events the API server lists; none survives by default.
         self.events = []
+        # kube-state-metrics' reports of `homelab`'s artifact, each revision mapped to its scrape
+        # times; Prometheus holds none by default.
+        self.stores: dict[str, list[float]] = {}
         self.kustomizations = [
             kustomization("authelia"),
             kustomization("sonarr"),
@@ -218,6 +221,15 @@ class World:
                 {"metric": {"namespace": ns, label: name, "service": service}}
                 for (k, ns, name), service in self.workload_services.items()
                 if k == kind
+            ]
+        if promql.startswith("gotk_resource_info{"):
+            labels = {"customresource_kind": "OCIRepository", "name": "homelab"}
+            return [
+                {
+                    "metric": {**labels, "revision": revision},
+                    "values": [[at, "1"] for at in times],
+                }
+                for revision, times in self.stores.items()
             ]
         if promql.startswith("homelab:pod_service:info"):
             return [
