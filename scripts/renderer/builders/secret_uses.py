@@ -32,21 +32,25 @@ It follows each through the names it is bound to, a starred name and a `match` c
 among them, through the items and the iteration of a holder, and into the parameters and
 out of the returns of the module's own functions. A
 secret may then sit in a bare f-string field, as a dict value, as an element, on the right
-of a store into a name or into an item of a name (`d["k"] = secret`), in the `return` of a
-function that is called by name, and as an argument to a library shape, to a function of the
+of a store into a name, or of a single assignment into an item of a name (`d["k"] = secret`),
+in the `return` of a function that is called by name, and as an argument to a library shape, to a function of the
 module or to a call that fills a holder. A holder may also be indexed, iterated, unpacked,
 stored into a slice, matched by a pattern that takes it apart, and asked for its items. Text
 a parameter was written into may be the key a subscript reads, as in
-`ctx[f"app_{component}_limit"]`, and text a known secret was written into may not. Every other position is refused: an operand, a slice, a method, a
-comparison, a test, a `match` pattern that compares, an error's message, and an argument to
+`ctx[f"app_{component}_limit"]`, and text a known secret was written into may not. Every
+other position is refused: an operand, a slice, a method, a comparison, a test, a `match` pattern that compares, an error's message, and an argument to
 anything else. So is each way out that the check cannot follow to its reader: a `yield`,
 a method's `return`, and a function passed or bound as a value. So is a store onto an
 attribute or into an item under a chain no name roots (`store()["k"] = secret`), and so is
 an assignment, an annotated or augmented assignment, or a `for` or comprehension target
-in a class body, because the check reads a class body's names as attributes. A walrus in a
-class body is not covered. So is an item of an item (`d["k"]["j"] = secret`), which indexes
-`d["k"]`. So is a secret or text that is no holder, unpacked by a tuple, a list or a star
-or stored into a slice, because each iterates it and text yields its characters.
+in a class body, because the check reads a class body's names as attributes. A walrus or a
+`match` capture in a class body is not covered. So is an item of an item
+(`d["k"]["j"] = secret`), which indexes `d["k"]`. So is an item of a name that a tuple, a
+list or a star unpacks into, or that a `for` or comprehension binds, because the check
+binds each name under such a target and refuses the index. So is a secret or text that is
+no holder, unpacked by a tuple, a list or a star or stored into a slice, because each
+iterates it and text yields its characters. The check judges by kind, so a holder whose
+items are characters, as `[*text]` and the result of `plain(...)` are, is not covered.
 `secret_unreadable` refuses each formatter handed anything but literals, each read of a
 variable by its name and each read of an attribute by a computed name, and this module
 refuses `%` on text whose operand a parameter built.
@@ -280,31 +284,18 @@ class _Module:
         return self._bind_items(target, self.kind(value))
 
     def _bind_items(self, target: ast.expr, kind: Kind | None) -> bool:
-        """Bind each name `target` stores into, and each name that roots an item it stores.
+        """Bind each name in `target` to what an item of a value of `kind` carries.
 
-        A name takes what an item of a value of `kind` carries, and the root of a stored
-        attribute or item takes it as a holder. A starred name holds a list of the items.
+        A starred name holds a list of the items.
         """
         held = self._holder([kind])
         if held is None:
             return False
         starred = [s for s in ast.walk(target) if isinstance(s, ast.Starred)]
         rest = {id(n) for s in starred for n in ast.walk(s)}
-        stores = [
-            n
-            for n in ast.walk(target)
-            if isinstance(n, ast.Name | ast.Attribute | ast.Subscript)
-            and isinstance(n.ctx, ast.Store)
-        ]
-        bound = [(n, held if id(n) in rest else item_kind(held)) for n in stores]
-        return any(
-            [
-                self._raise_name(n, n.id, k)
-                if isinstance(n, ast.Name)
-                else self._bind_root(n, k)
-                for n, k in bound
-            ]
-        )
+        names = [n for n in ast.walk(target) if isinstance(n, ast.Name)]
+        bound = [(n, held if id(n) in rest else item_kind(held)) for n in names]
+        return any([self._raise_name(n, n.id, k) for n, k in bound])
 
     def _bind_root(self, target: ast.expr, kind: Kind | None) -> bool:
         """Bind the name `target` is stored into or under: `d` for `d[k] = v` and `d |= v`."""

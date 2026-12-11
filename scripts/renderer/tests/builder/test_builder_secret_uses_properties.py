@@ -203,7 +203,6 @@ unpack_shapes = st.recursive(
 # Each store target a leaf may be, and whether the check cannot follow a store into it.
 STORES = [
     ("name{i}", False),
-    ('held["k"]', False),
     ("box.text", True),
     ('store()["k"]', True),
     ('held["k"].text', True),

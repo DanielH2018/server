@@ -29,7 +29,7 @@ BUILDER_CEILINGS = {
     "secret_kinds.py": 189,
     "secret_patterns.py": 75,
     "secret_unreadable.py": 143,
-    "secret_uses.py": 643,
+    "secret_uses.py": 634,
     "servarr.py": 437,
     "source.py": 170,
     "traefik_writers.py": 73,
