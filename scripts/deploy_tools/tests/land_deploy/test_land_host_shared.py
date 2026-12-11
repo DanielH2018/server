@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from deploy_tools.land_lib import host_shared, host_wait
+from deploy_tools.land_lib import host_wait
 from test_land_host_wait import MERGE, PARENT, _nfpm, _reads, _snapshots
 
 
@@ -17,7 +17,7 @@ def _tools(amd64: bytes, arm64: bytes) -> dict:
         f"{arch}/{name}": ("file", 0o644, body)
         for arch, pin in (("amd64", amd64), ("arm64", arm64))
         for name, body in (
-            (host_shared.NFPM, f"arch: {arch}\n".encode()),
+            ("nfpm.yaml", f"arch: {arch}\n".encode()),
             ("tools.json", pin),
         )
     }
@@ -54,7 +54,7 @@ def test_an_arch_all_shared_package_change_targets_every_dependent_host(tmp_path
     snapshot, _ = _snapshots(
         tmp_path, {MERGE: hosts, PARENT: hosts}, packages=["updater"]
     )
-    nfpm = (host_shared.NFPM, ("file", 0o644, b"arch: all\n"))
+    nfpm = ("nfpm.yaml", ("file", 0o644, b"arch: all\n"))
     trees = {
         **{(c, h): _nfpm("updater") for c in "ab" for h in hosts},
         ("a", "updater"): dict([nfpm, ("x", ("file", 0o644, b"new"))]),
