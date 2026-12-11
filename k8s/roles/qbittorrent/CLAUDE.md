@@ -1,8 +1,8 @@
 # qbittorrent — torrent client behind a WireGuard sidecar
 
 qBittorrent with a `wireguard` sidecar that tunnels all egress through Mullvad. The sidecar
-renders from the shared `k8s/templates/wireguard-sidecar.yml.j2`, so a change to it reaches
-every pod that tunnels through Mullvad.
+comes from the shared `scripts/renderer/builders/wireguard.py:sidecar`, so a change to it
+reaches every pod that tunnels through Mullvad.
 
 This file holds the rules; `docs/services/media/qbittorrent-vpn-and-prefs.md` holds the record — the two outages,
 how the gate was measured, LinuxServer's modcache behaviour line by line, the cross-role rollout-gate
@@ -90,7 +90,7 @@ the pod's default route.
 
 ## The modcache, and the lock file it can leave behind
 
-The shared sidecar macro, `k8s/templates/wireguard-sidecar.yml.j2`, mounts the config claim again
+The shared sidecar, `scripts/renderer/builders/wireguard.py:sidecar`, mounts the config claim again
 at `/modcache` (`subPath: modcache`), so the mod cache outlives each pod. `docker-mods.v3` falls
 back to a cached tarball when the registry lookup fails. **A cold cache still fetches over
 the network** — survivable, not impossible.
@@ -103,8 +103,8 @@ logs a skip or a lock timeout rather than `Downloading` or `found in modcache`, 
 
 ## Throughput settings live on the PVC, not in this role
 
-Of qBittorrent's own settings, the role templates only `WEBUI_PORT` and `TORRENTING_PORT`
-(`k8s/roles/qbittorrent/templates/deployment.yaml.j2`), beside the LinuxServer user and umask
+Of qBittorrent's own settings, the role sets only `WEBUI_PORT` and `TORRENTING_PORT`
+(`k8s/roles/qbittorrent/builder.py:deployment`), beside the LinuxServer user and umask
 env. No throughput setting reaches the container from the role. Connection limits, hashing
 threads and the libtorrent working-set bound live in `qBittorrent.conf` on the `qbittorrent-config`
 PVC, so **a WebUI change to any of them is live state no render reproduces and a volume restore
@@ -140,17 +140,17 @@ ratio 0 with no upload slots
 (`k8s/roles/qbittorrent/files/apply_prefs.py:DECIDED: no seeding`). Seeding to a ratio
 would also make qui's cross-seed useful; change both keys and this paragraph together.
 
-**Flux applies `DESIRED` on every revision that rolls the pod.** The `prefs.yaml.j2` Job in
+**Flux applies `DESIRED` on every revision that rolls the pod.** The prefs Job in
 `qbittorrent-verify` (below) runs the apply once the `qbittorrent` Kustomization reads Ready, so a
 changed value in `DESIRED` goes live on the next roll without a human
 (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_a_change_that_rolls_the_pod_renames_both_jobs`).
 The Job starts after the sidecar's five-minute startupProbe window
-(`k8s/templates/wireguard-sidecar.yml.j2`). Run `apply_prefs.py` by hand after a PVC restore that
+(`scripts/renderer/builders/wireguard.py:sidecar`). Run `apply_prefs.py` by hand after a PVC restore that
 no roll follows — the docs page has the command.
 
 ### The daily drift check is log-only, and does not apply anything
 
-The `qbittorrent-prefs-check` CronJob (`templates/prefs-check-cronjob.yaml.j2`, schedule
+The `qbittorrent-prefs-check` CronJob (`k8s/roles/qbittorrent/builder.py:prefs_check_cronjob`, schedule
 `k8s/roles/qbittorrent/defaults/main.yml:qbittorrent_k8s_prefs_check_schedule` on
 Etc/UTC) runs `files/prefs_check.py`, which runs `files/apply_prefs.py --dry-run` against the
 WebUI Service and prints one `qbittorrent-prefs-check: <verdict>` line to the pod log. **It never
@@ -162,7 +162,7 @@ the docs page has why.
   Service and the compat `wireguard` Service select `app=qbittorrent`.
   qbittorrent's `netpol_from` admits the check's label, and this role renders that fence.
 - **The login reaches it from the `qbittorrent-prefs-check` Secret** as one two-line value,
-  `QBT_CREDENTIALS` (`templates/prefs-check-secret.yaml.j2` says why it is not a key each). The
+  `QBT_CREDENTIALS` (`k8s/roles/qbittorrent/builder.py:prefs_check_secret` says why it is not a key each). The
   ConfigMap that stages the code holds no secret.
 - **Flux gates it in `qbittorrent-verify`.** `flux_cronjob_gates` in `defaults/main.yml` names
   it, so the renderer copies its jobTemplate into `qbittorrent-prefs-check-deploy-gate-<spec
@@ -172,32 +172,32 @@ the docs page has why.
   an overlap is harmless.
 - **No daniel-box cron runs it.**
 
-## The Flux Jobs in `templates/verify/`
+## The Flux Jobs of `builder.py:verify`
 
-The renderer emits two Jobs from that directory into `qbittorrent-verify`
+The builder writes two Jobs into `qbittorrent-verify`
 (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_the_flipped_jobs_pass_every_job_census_row`),
 beside the drift check's gate Job
 (`k8s/roles/qbittorrent/defaults/main.yml:flux_cronjob_gates`). Both run
 `k8s/roles/qbittorrent/files/qbittorrent_job.py` with no `pods/exec` grant
-(`k8s/roles/qbittorrent/templates/verify/rbac.yaml.j2`):
+(`k8s/roles/qbittorrent/builder.py:verify`):
 
-- **`job.yaml.j2` runs the verify checks.** The Job dials the WebUI from the pod CIDR
+- **`verify_job` runs the verify checks.** The Job dials the WebUI from the pod CIDR
   (`k8s/roles/qbittorrent/files/qbittorrent_job.py:reach`),
   lists the mod cache through its own read-only mount of the sidecar's claim and subPath
   (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_the_verify_job_mounts_the_sidecars_modcache_from_the_config_claim`), and
   compares qBittorrent's `last_external_address_v4` with its own egress address
   (`k8s/roles/qbittorrent/files/qbittorrent_job.py:tunnel`). The script's
   docstring maps each proof to its Job form.
-- **`prefs.yaml.j2` runs the prefs apply on every revision that rolls the pod.** The sidecar's
+- **`prefs_job` runs the prefs apply on every revision that rolls the pod.** The sidecar's
   startup window has passed by then, because `<tag>-verify` starts once the tag is Ready. It
   reruns safely: a second run writes nothing
   (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_a_second_apply_writes_nothing`).
 - **Their pods reuse two labels the fence already admits**, `qbittorrent-reach-probe` and
   `qbittorrent-prefs-check`
   (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_qbittorrents_fence_admits_both_job_pods_on_the_webui_port`);
-  each template's `DECIDED:` note says why
-  (`k8s/roles/qbittorrent/templates/verify/job.yaml.j2:DECIDED: the pod carries`,
-  `k8s/roles/qbittorrent/templates/verify/prefs.yaml.j2:DECIDED: the pod carries`).
+  each function's `DECIDED:` note says why
+  (`k8s/roles/qbittorrent/builder.py:verify_job`,
+  `k8s/roles/qbittorrent/builder.py:prefs_job`).
 - **The script cannot import `apply_prefs.py`**, because the Job census admits no
   `urllib.request`. Its `DESIRED` is a copy, and `tests/test_qbittorrent_job.py` holds the two
   equal

@@ -105,10 +105,6 @@ TEMPLATE_SOURCE_READERS = {
         "which ROLES name `nut_monitor_password` — every render of that secret is the same "
         "`STUB`, so the census has to key on the variable name"
     ),
-    "services/media/test_qbittorrent_mullvad_account_secret.py": (
-        "the account must render with an int `mullvad_account`, as SOPS types it, and "
-        "`_k8s_render`'s stubs are strings; the to_json red case also mutates the source"
-    ),
     "services/alert_rules/test_storage_rule_literals.py": (
         "which ROLES write `snapshotMaxSize` in a verify Job — the census keys on the field "
         "NAME, which a render does not change, across every role's verify templates"

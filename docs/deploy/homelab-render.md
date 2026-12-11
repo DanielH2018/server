@@ -328,7 +328,9 @@ rules, the bundle and the round trip.
   namespace with a public route needs. `scripts/renderer/builders/edge.py:service` takes a
   `namespace` for a Service outside `k8s_namespace`.
   `scripts/renderer/builders/crowdsec.py` holds the CrowdSec agent's init containers,
-  sidecar and volumes. `scripts/renderer/renderer_lib/digest_job.py` holds the
+  sidecar and volumes. `scripts/renderer/builders/wireguard.py` holds the Mullvad
+  WireGuard sidecar that qbittorrent and slskd run, with its netns-reset ConfigMap, its two
+  volumes and the sysctl it needs. `scripts/renderer/renderer_lib/digest_job.py` holds the
   digest-named Job and its ServiceAccount. It sits outside the library because it hashes
   what a role hands it, and the secret-use check gates only a call that is no library
   shape. `scripts/renderer/renderer_lib/digest8.py:digest8` is the digest a Job's spec
@@ -369,8 +371,9 @@ rules, the bundle and the round trip.
   position is refused, and so is a `format()` or `.format()` call that takes a secret, a
   holder or a parameter. So is a store onto an attribute or into an item under a chain no
   name roots (`store()["k"] = secret`), an item of an item (`d["k"]["j"] = secret`), and an
-  assignment, an annotated or augmented assignment, or a `for` or comprehension target in
-  a class body. A walrus or a `match` capture in a class body is not covered. So is an
+  assignment, an annotated or augmented assignment, a walrus, a `for` or comprehension
+  target or a `match` capture in a class body, or in a default or a decorator of a
+  function defined there. So is an
   item of a name that a tuple, a list or a star unpacks into, or that a `for` or
   comprehension binds. So is a secret or text that is no holder, unpacked by a tuple, a
   list or a star or stored into a slice, because each iterates it and text yields its
@@ -471,6 +474,12 @@ once. authelia sets `manifests_prune: false` too. Its files matched as parsed do
 its content digest moved once and its restart stamps did not.
 
 sonarr's render matched as objects, and its raw-byte digest moved once.
+
+bazarr, configarr, navidrome, qbittorrent and slskd matched byte for byte in both modes,
+apart from qbittorrent's two verify Jobs. Their roll digest hashed the source text of the
+Secret templates the pod mounts, which no builder has. The builder hashes the shape of
+each Secret and the `cluster-vars.source` lines of its keys instead
+(`k8s/roles/qbittorrent/builder.py:roll_digest8`), so the two Job names moved once.
 
 ### Where render metadata lives
 

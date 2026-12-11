@@ -119,6 +119,35 @@ COPY_ENDINGS = [
 routes = st.lists(st.sampled_from(ROUTES), max_size=6)
 
 
+# Each import, and the dotted path that reaches `payload` through it.
+PAYLOAD_IMPORTS = [
+    ("from renderer.builders.payload import payload", "payload"),
+    ("from renderer.builders.payload import payload as text", "text"),
+    ("from renderer.builders import payload", "payload.payload"),
+    ("from renderer import builders", "builders.payload.payload"),
+    ("import renderer.builders.payload", "renderer.builders.payload.payload"),
+    ("import renderer.builders.payload as rendered", "rendered.payload"),
+]
+
+
+@given(st.sampled_from(PAYLOAD_IMPORTS), st.integers(1, 4))
+def test_a_bound_prefix_of_a_path_to_payload_is_flagged(imported, cut):
+    statement, path = imported
+    parts = path.split(".")
+    bound, rest = ".".join(parts[:cut]), "".join(f".{p}" for p in parts[cut:])
+    source = (
+        f"{statement}\n"
+        "def manifests(ctx):\n"
+        f"    alias = {bound}\n"
+        f'    value = alias{rest}(ctx, "a.j2").upper()\n'
+        '    return {"secret.yaml": [value]}\n'
+    )
+    assert (
+        "line 3: a library function or module is passed or bound, where the check "
+        "cannot follow its call"
+    ) in refused_uses(ast.parse(source), KEYS, ENTRY), source
+
+
 @given(st.lists(st.sampled_from(COPY_ROUTES), min_size=1, max_size=5))
 def test_a_copy_of_ctx_that_reaches_a_formatter_is_flagged(copies):
     lines = ['key = "redis_" + ctx["suffix"]', "v0 = ctx"]
@@ -221,14 +250,13 @@ STATEMENTS = [
 ]
 
 PRELUDE = [
-    "from renderer.builders import shapes",
     "CACHE = {}",
     "def store():",
     "    return CACHE",
     "def manifests(ctx):",
     '    secret = ctx["redis_password"]',
     '    text = f"<{secret}>"',
-    "    box = shapes",
+    "    box = object()",
     "    held = {}",
 ]
 
@@ -305,3 +333,54 @@ def test_a_holder_added_to_a_store_is_flagged_where_the_check_cannot_follow_it(s
     tree, line = _module("", f"{target.format(i=0)} += [secret]")
     found = {f.partition(":")[0] for f in refused_uses(tree, KEYS, ENTRY)}
     assert found == ({f"line {line}"} if unreachable else set())
+
+
+# Each binds `y` in a class body to what `{name}` carries; `keep` is a function of the module.
+CLASS_BINDERS = [
+    "(y := {name})",
+    "def m(self, x=keep([(y := {name})])):\n    return 1",
+    "f = lambda x=keep([(y := {name})]): 1",
+    "@keep([(y := {name})])\ndef m(self):\n    return 1",
+    "match [{name}]:\n    case [y]:\n        pass",
+    "match [1, {name}]:\n    case [_, *y]:\n        pass",
+    "match [{name}]:\n    case _ as y:\n        pass",
+    'match {{"k": {name}}}:\n    case {{"k": y}}:\n        pass',
+    'match {{"k": {name}}}:\n    case {{**y}}:\n        pass',
+]
+
+# Each opens a block the binder sits in, inside the class body.
+CLASS_BLOCKS = ["class C{i}:", "if True:", "for spare{i} in [1]:"]
+
+
+@given(
+    routes,
+    st.sampled_from(CLASS_BINDERS),
+    st.lists(st.sampled_from(CLASS_BLOCKS), max_size=2),
+)
+def test_a_secret_bound_in_a_class_body_is_flagged_on_the_binder(
+    routes, binder, blocks
+):
+    tree, _line = _builder(routes, "value = 1")
+    lines = ast.unparse(tree).splitlines()[:-1]
+    head = ["    def keep(given):", "        return 1", "    class C:"]
+    opened = [
+        f"{'    ' * (depth + 2)}{block.format(i=depth)}"
+        for depth, block in enumerate(blocks)
+    ]
+    indent = "    " * (len(blocks) + 2)
+    bound = binder.format(name=f"v{len(routes)}").splitlines()
+    first = len(lines) + len(head) + len(opened) + 1
+    source = "\n".join(
+        [
+            *lines,
+            *head,
+            *opened,
+            *(indent + each for each in bound),
+            '    return {"secret.yaml": [value]}',
+        ]
+    )
+    found = {
+        int(f.partition(":")[0].removeprefix("line "))
+        for f in refused_uses(ast.parse(source), KEYS, ENTRY)
+    }
+    assert found and found <= set(range(first, first + len(bound))), source

@@ -40,11 +40,14 @@ a parameter was written into may be the key a subscript reads, as in
 `ctx[f"app_{component}_limit"]`, and text a known secret was written into may not. Every
 other position is refused: an operand, a slice, a method, a comparison, a test, a `match` pattern that compares, an error's message, and an argument to
 anything else. So is each way out that the check cannot follow to its reader: a `yield`,
-a method's `return`, and a function passed or bound as a value. So is a store onto an
+a method's `return`, a function of the module passed or bound as a value, and a library
+function, a library module or a package above them named anywhere but as a call's callee,
+as `f = payload` and `mod = builders.payload` name one. So is a store onto an
 attribute or into an item under a chain no name roots (`store()["k"] = secret`), and so is
-an assignment, an annotated or augmented assignment, or a `for` or comprehension target
-in a class body, because the check reads a class body's names as attributes. A walrus or a
-`match` capture in a class body is not covered. So is an item of an item
+an assignment, an annotated or augmented assignment, a walrus, a `for` or comprehension
+target or a `match` capture in a class body, because the check reads a class body's names
+as attributes. A function's defaults and decorators count as the class body
+they sit in. So is an item of an item
 (`d["k"]["j"] = secret`), which indexes `d["k"]`. So is an item of a name that a tuple, a
 list or a star unpacks into, or that a `for` or comprehension binds, because the check
 binds each name under such a target and refuses the index. So is a secret or text that is
@@ -60,7 +63,7 @@ import reaches it: `from renderer import builders` and `import renderer` reach o
 check does not follow text into one: a library module is checked on its own, where the secret
 is a parameter. Nor does it follow `ctx`, a copy of it or a library parameter into a callee
 that is neither a function of the module nor a library shape. `SecretRef` covers each of
-these: it raises on every use but a format with no spec. So the check has five bounds, and a
+these: it raises on every use but a format with no spec. So the check has six bounds, and a
 test pins each:
 
 - a library function that transforms a string it was handed with a secret already written
@@ -73,7 +76,10 @@ test pins each:
 - a library function that hands a parameter to `plain` or `unwrap` and transforms what
   comes back. `SecretRef` no longer covers that value;
 - text that sits as an item of a holder and a tuple target unpacks, as `for a, b in [text]`
-  does. A holder of tuples is unpacked the same way and cannot be told apart from it.
+  does. A holder of tuples is unpacked the same way and cannot be told apart from it;
+- a library path with a name in CapWords or UPPER_CASE, passed or bound as a value. The
+  check reads such a path as a class, a member or a constant, as `Manifest` and
+  `Kind.HOLDER` are, so a library function named that way escapes it.
 
 `renderer.renderer_lib.digest8` and `renderer.renderer_lib.digest_job` hash what they are
 handed and live outside `renderer.builders`, so a secret a role hands either is refused at
@@ -87,9 +93,11 @@ import ast
 from collections.abc import Collection, Iterable, Iterator
 from itertools import takewhile
 
-from renderer.builders.secret_imports import imports, library_shape
+from renderer.builders import secret_imports as sources
 from renderer.builders.secret_kinds import (
+    STORED,
     Kind,
+    in_class_body,
     item_kind,
     paired,
     position,
@@ -163,7 +171,7 @@ class _Module:
         self.declared_outer: dict[ast.AST, set[str]] = {}
         self.functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
         self.returns: dict[str, Kind | None] = {}
-        self.imports = imports(tree)
+        self.imports = sources.imports(tree)
         self._index(tree, tree)
         # A name can be bound from one bound later in the text, and a parameter from a call
         # below its function, so bind until nothing rises.
@@ -453,7 +461,7 @@ class _Module:
     def _is_modelled(self, call: ast.Call) -> bool:
         """Whether the check knows what `call` returns, and so reads it where it stands."""
         function = call.func
-        if self._is_local(function) or library_shape(function, self.imports):
+        if self._is_local(function) or sources.library_shape(function, self.imports):
             return True
         if not isinstance(function, ast.Attribute):
             return False
@@ -467,7 +475,7 @@ class _Module:
         function = call.func
         if isinstance(function, ast.Name) and function.id in self.functions:
             return self.returns.get(function.id)
-        shape = library_shape(function, self.imports)
+        shape = sources.library_shape(function, self.imports)
         kinds = [self.kind(a) for a in _arguments(call)]
         if shape in UNWRAPPERS:
             return Kind.HOLDER if self._holder(kinds) else None
@@ -489,15 +497,22 @@ class _Module:
                 for case in node.cases:
                     for part in tests(case.pattern, subject, self._holder, self._read):
                         yield f"line {part.lineno}: a match pattern tests a secret"
+                    if in_class_body(node, self.parent):
+                        found = captures(
+                            case.pattern, subject, self._holder, self._read
+                        )
+                        for part, _, kind in found:
+                            if tracked(kind):
+                                yield f"line {part.lineno}: {STORED}"
             if split := split_target(node, self.kind):
                 yield (
                     f"line {split.lineno}: a secret is unpacked or stored into a slice, "
                     "which iterates it"
                 )
-            if isinstance(node, ast.Name) and self._escapes(node):
+            if isinstance(node, ast.expr) and (escaped := self._escapes(node)):
                 yield (
-                    f"line {node.lineno}: a function that returns a secret is passed or "
-                    "bound, where the check cannot follow its call"
+                    f"line {node.lineno}: {escaped} is passed or bound, where the check "
+                    "cannot follow its call"
                 )
             # An expression built on a secret holds the refused use one level down, so
             # judging it too would report one mistake once per level.
@@ -531,7 +546,9 @@ class _Module:
             return node is parent.value and self._is_followed(parent)
         if isinstance(parent, ast.Return):
             return self._is_followed(parent)
-        if isinstance(parent, ast.NamedExpr | ast.Expr | ast.Starred):
+        if isinstance(parent, ast.NamedExpr):
+            return not stores_out_of_reach(parent, self.parent)
+        if isinstance(parent, ast.Expr | ast.Starred):
             return True
         if isinstance(parent, _DISPLAYS):
             return True
@@ -592,27 +609,30 @@ class _Module:
             )
         return not stores_out_of_reach(statement, self.parent)
 
-    def _escapes(self, node: ast.Name) -> bool:
-        """Whether `node` names a function that returns a secret without calling it.
+    def _escapes(self, node: ast.expr) -> str | None:
+        """What `node` names without calling it that may return a secret, or None.
 
-        A function passed or bound as a value is called where the check cannot tell.
+        That is a function of the module whose return is tracked and that no local name
+        shadows, or a library function, module or package whatever name shadows it. Either,
+        passed or bound as a value, is called where the check cannot tell.
         """
-        if not isinstance(node.ctx, ast.Load):
-            return False
-        parent = self.parent[node]
-        called = isinstance(parent, ast.Call) and parent.func is node
-        returns = tracked(self.returns.get(node.id))
-        shadowed = any(
-            node.id in self.names[s] for s in self._enclosing(self.scope[node])
-        )
-        return returns and not called and not shadowed
+        parent = self.parent.get(node)
+        path = sources.value_path(node, parent)
+        if path and sources.is_library_value(node, parent, self.imports):
+            return "a library function or module"
+        scopes = self._enclosing(self.scope[node])
+        if not tracked(self.returns.get(path or "")) or any(
+            path in self.names[s] for s in scopes
+        ):
+            return None
+        return "a function that returns a secret"
 
     def _takes(self, call: ast.AST, kind: Kind) -> bool:
         """Whether `call` is one a value of `kind` may be an argument of."""
         if not isinstance(call, ast.Call):
             return False
         function = call.func
-        if self._is_local(function) or library_shape(function, self.imports):
+        if self._is_local(function) or sources.library_shape(function, self.imports):
             return True
         if isinstance(function, ast.Attribute) and function.attr in _FILLERS:
             return True

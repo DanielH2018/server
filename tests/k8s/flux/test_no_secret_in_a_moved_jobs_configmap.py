@@ -6,7 +6,7 @@ job reads its secrets from its role's Secret through `secretKeyRef` instead
 (ADR-0029).
 
 The test binds every key name in `secrets/secrets.yml` to a unique sentinel value, renders
-each moved role's top-level templates with those values, and fails when a ConfigMap's data
+each moved role's files with those values, and fails when a ConfigMap's data
 holds a sentinel. Key names are plaintext in the encrypted file, so it decrypts nothing. It
 reads only ConfigMaps: a role's Secrets carry secret values by design.
 
@@ -18,9 +18,9 @@ Run: uv run pytest tests/k8s/flux/test_no_secret_in_a_moved_jobs_configmap.py
 
 from functools import cache
 
-from _helpers import K8S_ROLES
-from _k8s_render import render_role_template
 from lib import yaml_fast
+from renderer.renderer_lib.cluster import render_tag
+from renderer.shadow_diff import stub_vars
 from secrets_mgmt.rotation_tools import sops_names
 
 # Only qbittorrent keeps a push Secret.
@@ -28,7 +28,7 @@ MOVED_ROLES = ("crowdsec", "qbittorrent")
 
 # The second half is the positive control: that key's sentinel must reach that render.
 SECRET_ROLES = {
-    "qbittorrent": ("prefs-check-secret.yaml.j2", "qbittorrent_password"),
+    "qbittorrent": ("prefs-check-secret.yaml", "qbittorrent_password"),
 }
 
 _LEAKING_CONFIGMAP = """\
@@ -67,22 +67,27 @@ def leaked(rendered: str, values: dict[str, str]) -> list[tuple[str, str]]:
 
 
 @cache
+def sentinel_renders(role: str) -> dict[str, str]:
+    """Each file `render_tag` writes for `role`, with every secret bound to its sentinel."""
+    return render_tag(role, {**stub_vars(), **sentinels()}).files
+
+
+@cache
 def moved_configmap_renders() -> dict[tuple[str, str], str]:
-    """`(role, template)` -> its render at the sentinel values, for each ConfigMap template."""
-    out = {}
-    for role in MOVED_ROLES:
-        for path in sorted((K8S_ROLES / role / "templates").glob("*.yaml.j2")):
-            text = render_role_template(role, path.name, sentinels())
-            if "kind: ConfigMap" in text:
-                out[(role, path.name)] = text
-    return out
+    """`(role, file)` -> its render at the sentinel values, for each file with a ConfigMap."""
+    return {
+        (role, name): text
+        for role in MOVED_ROLES
+        for name, text in sentinel_renders(role).items()
+        if "kind: ConfigMap" in text
+    }
 
 
 def test_the_render_reaches_the_known_configmaps() -> None:
     """The named members: crowdsec's sidecar jobs, staged at H2.4b, and qbittorrent's prefs
     check, staged at H2.5d."""
-    assert ("crowdsec", "jobs-configmap.yaml.j2") in moved_configmap_renders()
-    assert ("qbittorrent", "prefs-check-configmap.yaml.j2") in moved_configmap_renders()
+    assert ("crowdsec", "jobs-configmap.yaml") in moved_configmap_renders()
+    assert ("qbittorrent", "prefs-check-configmap.yaml") in moved_configmap_renders()
     assert len(sentinels()) >= 100
 
 
@@ -91,8 +96,8 @@ def test_the_sentinels_reach_the_render() -> None:
 
     Without it, a binding that never reached the templates would leave every ConfigMap clean.
     """
-    for role, (template, key) in SECRET_ROLES.items():
-        assert sentinels()[key] in render_role_template(role, template, sentinels())
+    for role, (name, key) in SECRET_ROLES.items():
+        assert sentinels()[key] in sentinel_renders(role)[name]
 
 
 def test_a_moved_roles_configmaps_carry_no_secret_value_is_clean() -> None:

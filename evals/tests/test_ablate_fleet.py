@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ablate import REPO, agent_source
 from ablate_fleet import (
     GENERAL_DESCRIPTION,
+    GENERAL_EFFORT,
     GENERAL_MODEL,
     SKILL,
     fleet_agents,
@@ -99,7 +100,9 @@ def test_the_general_agent_carries_no_role_and_the_skills_output_contract():
         "name: homelab-cicd-reviewer",
         f"description: {GENERAL_DESCRIPTION}",
         f"model: {GENERAL_MODEL}",
+        f"effort: {GENERAL_EFFORT}",
     ]
+    assert GENERAL_EFFORT == "medium"
     assert "[GAP]" in body
     assert "CI/CD" in body
     reviewer_body = (

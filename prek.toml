@@ -375,8 +375,8 @@ files = '''(?x)^(
   | k8s/roles/qbittorrent/files/qbittorrent_job\.py
   | k8s/roles/slskd/CLAUDE\.md
   | k8s/roles/slskd/defaults/main\.yml
-  | k8s/templates/wireguard-sidecar\.yml\.j2
   | scripts/diagnostics/probe_lib/health_rollout\.py
+  | scripts/renderer/builders/wireguard\.py
   | scripts/renderer/job_files/flux_job_connect\.py
   | secrets/secret_rotation\.yml
   | scripts/(docs|lib)/.*\.py

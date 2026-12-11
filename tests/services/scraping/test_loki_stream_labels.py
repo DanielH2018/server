@@ -376,8 +376,8 @@ _RULE_CONTAINERS = {
     # The rules tell the two cloudflare-ddns Deployments apart by `pod`.
     "cloudflare-ddns": ("cloudflare-ddns", "deployment-direct.yaml.j2"),
     "home-assistant": ("home-assistant", "deployment.yaml"),
-    "soularr": ("slskd", "deployment.yaml.j2"),
-    "configarr": ("configarr", "cronjob.yaml.j2"),
+    "soularr": ("slskd", "deployment.yaml"),
+    "configarr": ("configarr", "cronjob.yaml"),
     "tft-assistant-crawler": ("tft-assistant", "deployment.yaml"),
 }
 

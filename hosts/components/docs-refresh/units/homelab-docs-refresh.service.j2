@@ -10,6 +10,8 @@ User={{ sys_user }}
 ExecStartPre=+/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/homelab-docs-site.conf
 ExecStart=/usr/lib/homelab/docs-refresh
 # The cron's PATH and KUBECONFIG: without them gen_infra_map renders the topology declared-only.
-Environment=PATH=/usr/local/bin:/usr/bin:/bin
+# The sbin directories come last, so `affected_tests.py record` finds visudo, sshd and
+# apparmor_parser: a module that skips a test for want of one gets no row and runs on every PR.
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin
 Environment=KUBECONFIG=/home/{{ sys_user }}/.kube/config
 SyslogIdentifier=docs-refresh

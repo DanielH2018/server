@@ -8,8 +8,11 @@ declares two claims. Each render reads the real tree and a fresh stub file.
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_file_rules.py
 """
 
+import shutil
+
 import pytest
 
+from lib.k8s_roles import K8S_ROLES
 from renderer.renderer_lib.targets import render_targets
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -110,9 +113,24 @@ def test_a_declared_secret_renders_each_field_from_its_sops_key(stubs):
     assert not any(n.startswith("secret.") for n in rendered.files)
 
 
-def test_a_declared_secret_that_reuses_a_rendered_file_name_is_flagged(stubs):
+def test_a_declared_secret_that_reuses_a_template_file_name_is_flagged(stubs, tmp_path):
+    """No template role in the tree ships a `secret-<name>.yaml.j2`, so a copy gains one."""
+    roles = tmp_path / "k8s" / "roles"
+    shutil.copytree(K8S_ROLES / "pihole-exporter", roles / "pihole-exporter")
+    (roles / "pihole-exporter" / "templates" / "secret-extra.yaml.j2").write_text(
+        "---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: extra\n"
+        "  namespace: {{ k8s_namespace }}\n"
+    )
+    entry = {"name": "extra", "string_data": {"key": "pihole_password"}}
+    with pytest.raises(cluster.RenderError, match="templates already render"):
+        cluster.render_tag(
+            "pihole-exporter", {**stubs, "render_secrets": [entry]}, roles=roles
+        )
+
+
+def test_a_declared_secret_that_reuses_a_built_file_name_is_flagged(stubs):
     entry = {"name": "soularr", "string_data": {"key": "slskd_wireguard_private_key"}}
-    with pytest.raises(cluster.RenderError, match="already render"):
+    with pytest.raises(cluster.RenderError, match=r"builder\.py already writes"):
         cluster.render_tag("slskd", {**stubs, "render_secrets": [entry]})
 
 

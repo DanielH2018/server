@@ -2,8 +2,10 @@
 
 That is an attribute, and an item under a chain that no name roots, as `store()["k"]` is. Each
 form of a store is covered: a plain assignment, an unpacking, a `for` or comprehension target
-and an augmented assignment. An item of a name that an unpack, a `for` or a comprehension
-binds is refused as an index, as it is on master.
+and an augmented assignment. In a class body a walrus and a `match` capture are stores too,
+and so is a walrus in a default or a decorator of a function defined there. An item of a
+name that an unpack, a `for` or a comprehension binds is refused as an index, as it is on
+master.
 A text that is no holder, unpacked or stored into a slice, is refused too, because either
 iterates it.
 
@@ -24,36 +26,36 @@ UNROOTED = f"{STORED}, or under a target no name roots"
 INDEXED = "a secret is indexed or sliced"
 SPLIT = "a secret is unpacked or stored into a slice"
 TEXT = 'text = f"<{password}>"\n    '
-STORE = "value = shapes\n    CACHE = {}\n    def store():\n        return CACHE\n    "
+STORE = "value = object()\n    CACHE = {}\n    def store():\n        return CACHE\n    "
 
 # Each is the body of `manifests(ctx)`, and `password` is the secret.
 REFUSED = {
     "a tuple unpacked onto an attribute": (
-        "value = shapes\n    value.text, spare = password, 1",
+        "value = object()\n    value.text, spare = password, 1",
         STORED,
     ),
     "a list unpacked onto an attribute": (
-        "value = shapes\n    [spare, value.text] = [1, password]",
+        "value = object()\n    [spare, value.text] = [1, password]",
         STORED,
     ),
     "a starred attribute": (
-        "value = shapes\n    spare, *value.text = 1, password",
+        "value = object()\n    spare, *value.text = 1, password",
         STORED,
     ),
     "a holder unpacked onto an attribute": (
-        "value = shapes\n    pair = [password, 1]\n    value.text, spare = pair",
+        "value = object()\n    pair = [password, 1]\n    value.text, spare = pair",
         STORED,
     ),
     "a for target that is an attribute": (
-        "value = shapes\n    for value.text in [password]:\n        pass",
+        "value = object()\n    for value.text in [password]:\n        pass",
         STORED,
     ),
     "a comprehension target that is an attribute": (
-        "value = shapes\n    held = [1 for value.text in [password]]",
+        "value = object()\n    held = [1 for value.text in [password]]",
         STORED,
     ),
     "an augmented assignment onto an attribute": (
-        "value = shapes\n    value.text += [password]",
+        "value = object()\n    value.text += [password]",
         STORED,
     ),
     "a call-rooted item in a tuple unpack": (
@@ -126,6 +128,71 @@ REFUSED = {
         "    value = C.held",
         STORED,
     ),
+    "a walrus in a class body": (
+        TEXT + "class C:\n        (y := text)\n    value = C.y.upper()",
+        STORED,
+    ),
+    "a walrus in a nested class body": (
+        TEXT
+        + "class O:\n        class C:\n            (y := text)\n    value = O.C.y.upper()",
+        STORED,
+    ),
+    "a walrus in a method's default": (
+        TEXT + "def keep(v):\n        return 1\n    class C:\n"
+        "        def m(self, x=keep([(y := text)])):\n            return 1\n"
+        "    value = C.y.upper()",
+        STORED,
+    ),
+    "a walrus in a lambda's default": (
+        TEXT + "def keep(v):\n        return 1\n    class C:\n"
+        "        f = lambda x=keep([(y := text)]): 1\n    value = C.y.upper()",
+        STORED,
+    ),
+    "a walrus in a decorator": (
+        TEXT + "def keep(v):\n        return 1\n    class C:\n"
+        "        @keep([(y := text)])\n        def m(self):\n            return 1\n"
+        "    value = C.y.upper()",
+        STORED,
+    ),
+    "a match sequence capture in a class body": (
+        TEXT
+        + "class C:\n        match [text]:\n            case [y]:\n                pass\n"
+        "    value = C.y.upper()",
+        STORED,
+    ),
+    "a match star capture in a class body": (
+        TEXT
+        + "class C:\n        match [text]:\n            case [*y]:\n                pass\n"
+        "    value = C.y[0].upper()",
+        STORED,
+    ),
+    "a match capture by as in a class body": (
+        TEXT
+        + "class C:\n        match [text]:\n            case _ as y:\n                pass\n"
+        "    value = C.y[0].upper()",
+        STORED,
+    ),
+    "a bare match capture in a class body": (
+        TEXT
+        + "class C:\n        match [text]:\n            case y:\n                pass\n"
+        "    value = C.y[0].upper()",
+        STORED,
+    ),
+    "a match mapping capture in a class body": (
+        TEXT + 'class C:\n        match {"k": text}:\n            case {"k": y}:\n'
+        "                pass\n    value = C.y.upper()",
+        STORED,
+    ),
+    "a match mapping capture of a secret key in a class body": (
+        'class C:\n        match ctx:\n            case {"redis_password": y}:\n'
+        "                pass\n    value = C.y",
+        STORED,
+    ),
+    "a match mapping rest in a class body": (
+        TEXT + 'class C:\n        match {"k": text}:\n            case {**y}:\n'
+        '                pass\n    value = C.y["k"].upper()',
+        STORED,
+    ),
     "a text unpacked into a starred item": (
         TEXT + 'd = {}\n    d["k"], *spare = text\n    value = d',
         SPLIT,
@@ -173,14 +240,26 @@ REFUSED = {
 ACCEPTED = {
     "a tuple unpacked into names": "value, spare = password, 1",
     "a tuple unpacked onto an attribute that holds no secret": (
-        'value = shapes\n    value.text, spare = "a", 1'
+        'value = object()\n    value.text, spare = "a", 1'
     ),
     "a for target that is a name": "for value in [password]:\n        pass",
     "a for target that is an attribute over no secret": (
-        "value = shapes\n    for value.text in [1, 2]:\n        pass"
+        "value = object()\n    for value.text in [1, 2]:\n        pass"
     ),
     "a display stored into a slice": "lst = [0]\n    lst[0:1] = [password]\n    value = lst",
     "a holder unpacked into names": "a, *b = [password, 1]\n    value = a",
+    "a walrus in a function body": "z = [(value := password)]",
+    "a walrus in a method body": (
+        "class C:\n        def m(self):\n            z = [(y := password)]\n"
+        "            return 1\n    value = password"
+    ),
+    "a match capture in a function body": (
+        "match [password]:\n        case [value]:\n            pass"
+    ),
+    "a match capture of no secret in a class body": (
+        'class C:\n        match ctx:\n            case {"port": y}:\n'
+        "                pass\n    value = password"
+    ),
     "an item of a name, stored": (
         'd = {}\n    d["k"], spare = password, 1\n    value = d'
     ),
