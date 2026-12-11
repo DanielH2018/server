@@ -194,7 +194,7 @@ def test_an_artifact_still_missing_at_the_deadline_fails_naming_it(world, tmp_pa
     world.homelab_revision = None
     code, message = run(world, tmp_path, wait_seconds=60)
     assert code == 1
-    assert "no artifact naming its origin, still failing at the deadline" in message
+    assert "artifact names no origin, still failing at the deadline" in message
 
 
 def test_the_deadline_fails_naming_every_kustomization_not_ready_at_r(world, tmp_path):

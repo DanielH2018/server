@@ -5,7 +5,6 @@ builds the live one with `live_reads`. Every connection goes through
 `flux_job_connect.open_url`, and the API server's CA reaches `urlopen` through `SSL_CERT_FILE`,
 which the Job sets. A read raises `TransientError` for a 5xx, a dropped connection or
 a timeout, which `flux_soak` retries until its wait deadline, and `SoakError` for any other failure.
-`flux_soak` raises `TransientError` itself for an artifact source-controller has not restored yet.
 
 Run: imported only, by `flux_soak.py`, which the soak Job's ConfigMap carries it beside.
 """
