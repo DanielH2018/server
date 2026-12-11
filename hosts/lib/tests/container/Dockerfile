@@ -80,9 +80,9 @@ RUN --mount=type=secret,id=runner-ca,target=/run/runner-ca.crt,mode=0444 \
             libvirt-clients libvirt-daemon-system multipath-tools netcat-openbsd nfs-common \
             open-iscsi qemu-system-x86 qemu-utils virtinst xorriso zsh; \
         apt-get install -y --no-install-recommends --download-only acl apparmor apt-utils bat \
-            btop chafa fd-find ffmpeg gron lua5.4 mkvtoolnix multipath-tools netcat-openbsd \
-            nfs-common open-iscsi shellcheck squid-openssl strace zsh zsh-autosuggestions \
-            zsh-syntax-highlighting; \
+            btop chafa fd-find ffmpeg gron lua5.4 mkvtoolnix mosquitto-clients multipath-tools \
+            netcat-openbsd nfs-common open-iscsi shellcheck squid-openssl strace zsh \
+            zsh-autosuggestions zsh-syntax-highlighting; \
     fi
 
 # linux-raspi has no amd64 candidate and wireguard pulls a kernel: an empty package stands in, since

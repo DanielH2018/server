@@ -430,14 +430,16 @@ The k3s-server component sets `CATTLE_ELECTION_LEASE_DURATION`,
 `CATTLE_ELECTION_RENEW_DEADLINE` and `CATTLE_ELECTION_RETRY_PERIOD` in `50-homelab.conf`, from
 the same `k3s_leader_*` values as the components' flags. Wrangler v3.7.0, which k3s
 v1.37.2+k3s1 vendors, reads them at start. That gives the supervisor the components' margin.
-No measurement shows it would have saved the four supervisor exits. The same margin did not save
-kube-controller-manager at 23:36, which lost a 45 s lease. Fan-out placement bounds the fleet
-so that k3s keeps its file pages, as *Fan-out placement holds the floor on daniel-box* records.
+The same margin did not save kube-controller-manager at 23:36, which lost a 45 s lease. The one
+measurement since is a shorter stall that k3s survived, as *The stall on 2026-12-10, which k3s
+survived* records. Fan-out placement bounds the fleet so that k3s keeps its file pages, as
+*Fan-out placement holds the floor on daniel-box* records.
 
-To check the supervisor's timings after the next restart window, read the unit's environment:
+To check the supervisor's timings after the next restart window, read the unit with `unitq`.
+`systemctl show -p Environment` prints the unit's secrets too, and a session's hook refuses it.
 
 ```bash
-systemctl show -p Environment k3s.service
+unitq cat k3s.service | grep CATTLE_ELECTION
 ```
 
 ### Fan-out placement holds the floor on daniel-box
@@ -466,6 +468,63 @@ OOM, so the operator chose neither. The Verify-by of #11411 is that a fan-out lo
 
 ```bash
 systemctl show -p NRestarts k3s.service
+```
+
+### The stall on 2026-12-10, which k3s survived
+
+daniel-box went through a memory stall between 13:36 and 13:40 UTC on 2026-12-10, and k3s
+kept every lease. It is the heaviest load since the 45 s supervisor timings and the placement
+floor shipped. It is not the full repeat that the Verify-by of
+[#10119](https://github.com/DanielH2018/server/issues/10119) waits for, because it lasted
+three minutes.
+
+The figures come from Prometheus, over the 40 minutes before each anchor, at a one-minute
+step. Pressure and faults are two-minute rates. The 2026-12-03 window includes the page faults
+k3s took as it restarted after each exit.
+
+| | 2026-12-03, to 23:40 | 2026-12-10, to 13:40 |
+|---|---|---|
+| Memory pressure, full, peak | 0.61 | 0.24 |
+| Minutes with full pressure over 0.1 | 9 | 3 |
+| Major faults per second, peak | 11,900 | 12,000 |
+| Minutes with major faults over 3,000 per second | 9 | 2 |
+| Host `MemAvailable` minimum (GiB) | 1.36 | 1.54 |
+| Minutes with `MemAvailable` under 4 GiB | 13 | 3 |
+| Fleet anon peak (GiB) | 14.9 | 13.1 |
+| `system.slice` file pages minimum (GiB) | 0.13 | 0.20 |
+| `system.slice` swap peak (GiB) | 0.32 | 0.19 |
+| `kubepods.slice` anon peak (GiB) | 6.6 | 6.2 |
+| Fan-out batches on daniel-box | 6 | 0 |
+| k3s exits | 5 | 0 |
+
+- **The stall reached 2026-12-03's depth.** `MemAvailable`, major faults and
+  `system.slice`'s file pages reached the same values. 2026-12-03 stalled repeatedly for
+  about 11 minutes. 2026-12-10 stalled from 13:37 to 13:39 and recovered.
+- **It was heavier than the stall before the first exit of 2026-12-03.** That exit, at
+  23:25:15, came nine minutes after a one-minute spike at 23:16 of 0.30 full pressure and
+  10,550 major faults per second. Host pressure stayed under 0.07 between the spike and the
+  exit.
+- **k3s slowed and kept its leases.** At 13:36 its log shows apiserver handler timeouts, a
+  `/livez` that took 1.7 s, and a 4.5 s renew of Longhorn's `external-attacher` lease. It
+  logged no `leaderelection lost` line, and no k3s exit has followed a lost lease since
+  2026-12-03 23:36.
+- **The 45 s supervisor timings were in force.** `homelab-daniel-box` 0.8965, which ships them,
+  installed at 17:02 on 2026-12-04. The k3s that rode out the stall started at 11:32 on
+  2026-12-07.
+- **The load came from interactive sessions, which placement does not read.** No fan-out batch
+  ran on daniel-box. `user-1000.slice` held 15.0 GiB, and the fleet's anon grew from 1.1 GiB
+  at 13:04 to 12.1 GiB at 13:36.
+  [#11267](https://github.com/DanielH2018/server/issues/11267) records the floor breaches
+  such sessions cause, which the operator ruled on 2026-12-05 to accept.
+
+To compare a later stall with these two, run each read over the 40 minutes before it. The
+first counts the minutes of full pressure over 0.1; `@` takes the anchor as a Unix time:
+
+```bash
+uv run python scripts/diagnostics/probe.py metric \
+  'count_over_time((rate(node_pressure_memory_stalled_seconds_total{instance="daniel-box"}[2m]) > 0.1)[40m:1m] @ 1796910000)'
+uv run python scripts/diagnostics/probe.py metric \
+  'min_over_time(node_memory_MemAvailable_bytes{instance="daniel-box"}[40m] @ 1796910000) / 2^30'
 ```
 
 ## The fleet's CPU weight

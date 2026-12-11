@@ -919,7 +919,22 @@ the state below while it is live, before anyone restarts k3s.
     The gap moves a few pods either way from scrape skew. A gap of tens of pods, or
     `type="assumed_pods"` above 0 for minutes, means the cache holds pods the API does not.
     Both read 0 throughout the 2026-12-06 outage, so there the cache held the right pods and
-    the excess came from how each pod's request was counted.
+    the excess sat in the requests it summed for the node, not in its pod list.
+1. List the node's pods by phase, and the pods it held before the reboot:
+
+    ```bash
+    kubectl get pods -A \
+      --field-selector spec.nodeName=daniel-box,status.phase=Succeeded \
+      -o custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name,OWNER:.metadata.ownerReferences[0].kind
+    ```
+
+    A `ReplicaSet` row is a shutdown tombstone. `Job` rows are finished Jobs, and they stay.
+
+    On 2026-12-06 the phantom matched the pods bound to daniel-box before the reboot. The
+    93 Running pods requested 7.0 cores, so the scheduler counted at least 9.0 cores more.
+    The 174 `Succeeded` shutdown tombstones requested 7.3 cores. 28 more pre-reboot pods,
+    already marked for deletion, requested about 2.4 cores until the kubelet deleted them at
+    20:45:09. Together they come to 9.7 cores. Nothing else on the node comes close.
 1. Dump every pod's allocated resources:
 
     ```bash
@@ -935,8 +950,34 @@ the state below while it is live, before anyone restarts k3s.
     sudo cp /var/lib/kubelet/allocated_pods_state /var/lib/kubelet/actuated_pods_state ~/
     ```
 
-A recovery that does not restart k3s is still open in
-[#11536](https://github.com/DanielH2018/server/issues/11536).
+To recover, clear the tombstones before anyone restarts k3s. A k3s restart restarts the
+kubelet as well as the scheduler. At start-up the kubelet admits the node's pods in creation
+order, so a pod that comes after a large pre-reboot set can be refused.
+
+1. Read the reaper's last run. `failed-pod-reaper` deletes `Succeeded` ReplicaSet pods every
+   15 minutes, and it schedules on daniel-server while daniel-box refuses pods:
+
+    ```bash
+    kubectl -n homelab get jobs -l app=failed-pod-reaper --sort-by=.status.startTime
+    ```
+
+1. Once the capture step's pod listing shows no `ReplicaSet` row, wait 5 minutes for
+   the next `crowdsec-home-ips` run and check whether it schedules.
+1. If it still does not schedule, ask the operator to restart k3s on the node
+   (**operator-only**):
+
+    ```bash
+    sudo systemctl restart k3s
+    ```
+
+    On 2026-12-06 the API held 14.2 cores of Running and `Succeeded` requests on daniel-box at
+    21:33. Without the tombstones it would have held 7.0 cores. That restart refused about 25
+    running pods with `OutOfcpu` and `used: 15970`. That count exceeds even the 14.2 cores, by
+    about 1.8, and the excess is unexplained.
+
+Only a capture at the next occurrence can prove the cause. History cannot, because the
+k3s journal and the audit log both have a gap from 20:20 to 20:45 on 2026-12-06. The
+verify-by is in [#11536](https://github.com/DanielH2018/server/issues/11536).
 
 ## Image pulls through zot
 

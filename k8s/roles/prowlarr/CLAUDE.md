@@ -47,7 +47,9 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
 - **A 429 from `prowlarr:9696/<id>/api` is Prowlarr's own failure backoff, not the site's.**
   Read Prowlarr's log for the failure that started it, such as a `Cloudflare protection
   detected` line. Tokyo Toshokan's search page needs the FlareSolverr proxy's tag on the
-  indexer, which is UI state (#11514). A Query Limit adds 429s rather than removing them.
+  indexer, which is UI state (#11514). The operator added it on 2026-12-10, and restoring a
+  `prowlarr-config` snapshot older than that drops it. A Query Limit adds 429s rather than
+  removing them.
 - **Move each Deployment's `progressDeadlineSeconds` with the wait.** Both read
   `k8s/roles/prowlarr/defaults/main.yml:manifests_rollout_timeout`, 780s for a cold pull.
 - **Size flaresolverr's memory from a burst, not from steady state.** A full deploy hands a
