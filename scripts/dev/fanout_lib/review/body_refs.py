@@ -13,7 +13,7 @@ reads it again before the merge. Commit messages are left to `land.sh`: their re
 branch, which the pipeline does not cut.
 """
 
-from deploy_tools.land_lib.closing_refs import stray_closing_refs
+from deploy_tools.land_lib.closing_keywords import stray_closing_refs
 from dev.fanout_lib.review.batch_run import BatchRun
 from dev.fanout_lib.review.review_prompts import body_fix_prompt
 
