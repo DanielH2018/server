@@ -51,18 +51,42 @@ freshrss_k8s_app_config:
   system:
     base_url: "https://freshrss.{{ domain }}"
     internal_host_allowlist: ["feed-cache.{{ k8s_namespace }}.svc.cluster.local:80"]
-    auth_type: null
-    api_enabled: null
-    default_user: null
-    extensions_enabled: null
+    auth_type: form
+    api_enabled: true
+    default_user: ubuntu
+    extensions_enabled: []
   user:
-    ttl_default: null
-    archiving.keep_period: null
-    archiving.keep_max: null
-    archiving.keep_min: null
-    archiving.keep_favourites: null
-    archiving.keep_labels: null
-    archiving.keep_unreads: null
-    extensions_enabled: null
-  xpath: {}
+    ttl_default: 3600
+    archiving.keep_period: P1M
+    archiving.keep_max: 100
+    archiving.keep_min: 50
+    archiving.keep_favourites: true
+    archiving.keep_labels: true
+    archiving.keep_unreads: false
+    extensions_enabled:
+      Karakeep Button: true
+      Toggle Sidebar: true
+      Wallabag Button: false
+  xpath:
+    Hazy Research:
+      item: "//section[contains(@class,'Blog_post')]"
+      itemAuthor: "normalize-space(.//p[contains(@class,'Blog_meta')]/span)"
+      itemContent: "normalize-space(.//h3)"
+      itemTimestamp: "normalize-space(substring-before(.//p[contains(@class,'Blog_meta')], '·'))"
+      itemTitle: "normalize-space(.//h2/a)"
+      itemUid: "concat(substring('https://hazyresearch.stanford.edu', 1, 33 * not(starts-with(.//h2/a/@href, 'http'))), .//h2/a/@href)"
+      itemUri: "concat(substring('https://hazyresearch.stanford.edu', 1, 33 * not(starts-with(.//h2/a/@href, 'http'))), .//h2/a/@href)"
+    Baseten:
+      item: "//*[local-name()='url'][contains(*[local-name()='loc'],'/blog/') and not(contains(*[local-name()='loc'],'/blog/category'))]"
+      itemTimestamp: "string(*[local-name()='lastmod'])"
+      itemTitle: "translate(substring-after(*[local-name()='loc'],'/blog/'),'-',' ')"
+      itemUid: "string(*[local-name()='loc'])"
+      itemUri: "string(*[local-name()='loc'])"
+    Uber Engineering:
+      item: "//div[@data-testid='newsroom-article-feed-card']"
+      itemThumbnail: "string(.//img/@src)"
+      itemTimestamp: "normalize-space(.//a[normalize-space()]/parent::div/following-sibling::div[1])"
+      itemTitle: "normalize-space(.//a[normalize-space()])"
+      itemUid: "concat(substring('https://www.uber.com', 1, 20 * not(starts-with(.//a[normalize-space()]/@href, 'http'))), .//a[normalize-space()]/@href)"
+      itemUri: "concat(substring('https://www.uber.com', 1, 20 * not(starts-with(.//a[normalize-space()]/@href, 'http'))), .//a[normalize-space()]/@href)"
 freshrss_k8s_config_check_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
