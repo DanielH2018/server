@@ -18,7 +18,7 @@ Run: uv run pytest tests/services/apps/test_n8n_deprecated_defaults_are_pinned.p
 
 import json
 
-from _k8s_render import render_role_template, rendered_docs
+from _k8s_render import render_role_template, rendered_role_docs
 
 BROKER_VARS = frozenset(
     {
@@ -76,12 +76,8 @@ def test_an_allowed_variable_the_launcher_does_not_hold_is_flagged():
 
 
 def _env(name: str) -> dict[str, str]:
-    for role, _tpl, doc in rendered_docs():
-        if (
-            role == "n8n"
-            and doc.get("kind") == "Deployment"
-            and doc["metadata"]["name"] == name
-        ):
+    for _role, _tpl, doc in rendered_role_docs("n8n"):
+        if doc.get("kind") == "Deployment" and doc["metadata"]["name"] == name:
             container = doc["spec"]["template"]["spec"]["containers"][0]
             return {
                 e["name"]: e["value"] for e in container.get("env", []) if "value" in e

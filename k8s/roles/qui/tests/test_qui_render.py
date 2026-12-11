@@ -8,7 +8,7 @@ Run: uv run pytest k8s/roles/qui/tests/test_qui_render.py
 
 import pytest
 
-from _k8s_render import host_context, render_role_template, rendered_docs
+from _k8s_render import host_context, render_role_template, rendered_role_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 from renderer.template_filters.scrape_jobs import metrics_port
@@ -46,8 +46,8 @@ def test_the_metrics_listener_container_port_and_service_share_the_scrape_port()
     assert {"name": "metrics", "containerPort": port} in container["ports"]
     [service] = [
         doc
-        for role, _template, doc in rendered_docs()
-        if role == "qui" and doc["kind"] == "Service"
+        for _role, _template, doc in rendered_role_docs("qui")
+        if doc["kind"] == "Service"
     ]
     assert {"name": "metrics", "port": port} in [
         {"name": p.get("name"), "port": p["port"]} for p in service["spec"]["ports"]

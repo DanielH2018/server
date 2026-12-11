@@ -41,8 +41,8 @@
 # that follows master. It reads CI with `homelab_builder_github_token`
 # (`host_secrets.py sync daniel-server`, operator-only).
 #
-# `uv`, `vale` and `flux` put the homelab-tools binaries on PATH as /usr/bin/uv, /usr/bin/vale
-# and /usr/bin/flux, and `worktree-holders` ships the scan's socket. The dotfiles repo owns the
+# `uv`, `vale`, `flux` and `dyff` put the homelab-tools binaries on PATH as /usr/bin/uv, /usr/bin/vale,
+# /usr/bin/flux and /usr/bin/dyff, and `worktree-holders` ships the scan's socket. The dotfiles repo owns the
 # per-user uv, prek and Python, and the cluster-node procedure runs `prek install`.
 #
 # `gh-quota` ships the GitHub spend ledger that scripts/lib/gh.py and ghread record into
@@ -63,7 +63,7 @@ component: claude-code
 users:
   # The homelab band 900-949 sits below the uids Ubuntu hands out from 999 down.
   - {name: claude, uid: 900, gid: 900, home: /var/lib/claude, shell: /bin/bash, comment: Claude agent}
-components: [reconcile, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, hypervisor, fail2ban, integrity-scans, aide-scan, postfix, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, worktree-holders, gh-quota, host-hardening, rsyslog-filter, loki-route-witness, pi-ssh-name]
+components: [reconcile, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, hypervisor, fail2ban, integrity-scans, aide-scan, postfix, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, loki-route-witness, pi-ssh-name]
 units:
   k3s-agent.service: {policy: windowed}
 credentials:

@@ -264,13 +264,14 @@ def test_a_landing_that_times_out_in_the_turn_ends_on_merge_timeout(land_run):
 
 
 def test_writers_that_raise_leave_the_verdict_as_it_was(capsys):
-    _, settled, _ = _land(capsys, _settles())
+    _, settled, settled_calls = _land(capsys, _settles())
     rc, out, calls = _land(capsys, _settles(), failing_writers=True)
     assert rc == 0
     assert _results(out) == _results(settled)
     assert "could not write PR #999's state record (no turn host)" in out
-    # The first failure stops the record, so a dead turn host costs one try, not one per state.
-    assert len([c for c in calls if c[0] == "record"]) == 1
+    # The first failure stops the record until the verdict, which is tried once all the same.
+    tried = [json.loads(c[1][1])["state"] for c in calls if c[0] == "record"]
+    assert tried == [_records(settled_calls)[0]["state"], "verdict"]
 
 
 def _land(capsys, fakes: Fakes, failing_writers: bool = False):

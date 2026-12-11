@@ -213,6 +213,15 @@ title and the master CI read below.
   row shows `liveness unknown` (`alive: null`), leaves the numbered queue so it cannot push
   a live waiter down, and sorts between the live and the died
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_landing_on_another_host_without_its_pr_lock_is_unknown_not_dead_is_flagged`).
+  A record can stop short of its verdict, because the landing stops writing it after one
+  failed ssh write (`scripts/deploy_tools/land_lib/transitions.py`). So the status read
+  checks each such row against its host's verdict log, one ssh read per host
+  (`scripts/deploy_tools/land_lib/record_endings.py:ended`). A row whose verdict was logged
+  no earlier than its record's last state reads as ended, with that verdict and its `next`
+  action
+  (`scripts/deploy_tools/tests/land/test_land_status_endings.py::test_a_remote_landing_whose_verdict_is_logged_after_its_record_reads_ended_is_flagged`).
+  An older logged verdict, or a host that does not answer, leaves it unknown
+  (`scripts/deploy_tools/tests/land/test_land_status_endings.py::test_a_verdict_log_that_cannot_be_read_leaves_the_landing_unknown_is_flagged`).
 - **Any user can create a file in the line's directory**, so the verb opens a record
   without following a link or blocking, reads only a regular file of at most
   `MAX_RECORD_BYTES`, and skips one that does not decode

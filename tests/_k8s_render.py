@@ -11,6 +11,8 @@ the passes that stamp restarts and swap in placeholders.
 
 import contextlib
 import functools
+from collections.abc import Iterator
+from typing import Any
 from pathlib import Path
 
 import jinja2
@@ -167,6 +169,35 @@ def rendered_tags() -> dict[str, RenderedTag]:
     """
     rendered_docs()
     return dict(_TAGS)
+
+
+@functools.cache
+def _one_role_texts(role: str) -> tuple[tuple[str, str, str], ...]:
+    return tuple(_tag_texts(role, render_tag(role, _stubs(None))))
+
+
+def rendered_role_texts(role: str) -> tuple[tuple[str, str, str], ...]:
+    """The entries of `rendered_texts()` whose role is `role`, rendering no other role.
+
+    A guard over one role reads this rather than filtering the whole render, so the
+    affected-test table charges it with that role's files alone. The shared render serves it
+    once something has built that render; otherwise the role renders on its own, once per
+    process. An unknown role returns nothing.
+    """
+    if _CACHE is not None:
+        return tuple(entry for entry in _TEXTS if entry[0] == role)
+    return _one_role_texts(role)
+
+
+def rendered_role_docs(role: str) -> Iterator[tuple[str, str, Any]]:
+    """The entries of `rendered_docs()` whose role is `role`, rendering no other role.
+
+    Each call parses the texts again, so a reader may change the docs it is handed.
+    """
+    for _role, name, text in rendered_role_texts(role):
+        for doc in yaml_fast.safe_load_all(text):
+            if isinstance(doc, dict) and doc.get("kind"):
+                yield role, name, doc
 
 
 def prebuild(read=rendered_docs) -> None:
@@ -416,7 +447,7 @@ def rendered_k8s_text(role: str, template: str) -> str:
     (which `_render_texts` does not glob), or a renamed file. Each of those would otherwise
     hand a guard a render of nothing.
     """
-    texts = [text for r, t, text in rendered_texts() if (r, t) == (role, template)]
+    texts = [text for _r, t, text in rendered_role_texts(role) if t == template]
     if not texts:
         raise AssertionError(
             f"k8s/{role}/{template} is not among the rendered manifests: "

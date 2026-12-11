@@ -10,7 +10,7 @@ import copy
 from deploy_tools.runbook_gates_lib import etcd_restore
 from lib import yaml_fast
 from lib.json_types import as_object
-from _k8s_render import render_role_template, rendered_docs
+from _k8s_render import render_role_template, rendered_docs, rendered_role_docs
 from _manifest_guards import (
     _role_context,
 )
@@ -326,8 +326,7 @@ def test_homepage_kubernetes_widget_wiring_holds_together():
     """
     docs = {
         (doc["kind"], doc["metadata"]["name"]): doc
-        for r, _tpl, doc in rendered_docs()
-        if r == "homepage"
+        for _role, _tpl, doc in rendered_role_docs("homepage")
     }
     # The Secret embeds the rendered `config/kubernetes.yaml.j2`.
     config_secret = docs["Secret", "homepage-config"]

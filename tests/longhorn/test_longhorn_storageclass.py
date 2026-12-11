@@ -27,7 +27,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.service_tiers import resolved_tier_lists
 
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs, rendered_docs
 
 from _helpers import load_defaults
 from lib.repo_paths import K8S_ROLES, LONGHORN_RECONCILE_ROLE
@@ -84,8 +84,8 @@ def _rendered_setting_names() -> set[str]:
     """The name of every Longhorn `Setting` the `longhorn` role renders."""
     return {
         doc["metadata"]["name"]
-        for role, _tpl, doc in rendered_docs()
-        if role == "longhorn" and doc.get("kind") == "Setting"
+        for _role, _tpl, doc in rendered_role_docs("longhorn")
+        if doc.get("kind") == "Setting"
     }
 
 

@@ -35,7 +35,7 @@ import copy
 import pytest
 
 from _helpers import REPO, load_defaults
-from _k8s_render import pod_spec, pod_template, rendered_docs
+from _k8s_render import pod_spec, pod_template, rendered_role_docs
 from lib.k8s_roles import SECRET_TEMPLATE, declared_secret_file
 
 
@@ -77,7 +77,7 @@ _CHECKSUM_ANNOTATION = "checksum/config"
 
 
 def _role_docs():
-    return [doc for role, _tpl, doc in rendered_docs() if role == _ROLE and doc]
+    return [doc for _role, _tpl, doc in rendered_role_docs(_ROLE) if doc]
 
 
 def _names_of_kind(docs, kind):
@@ -143,8 +143,8 @@ def _secret_files():
             if template == SECRET_TEMPLATE.name
             else template.removesuffix(".j2")
         )
-        for role, template, doc in rendered_docs()
-        if role == _ROLE and doc and doc.get("kind") == "Secret"
+        for _role, template, doc in rendered_role_docs(_ROLE)
+        if doc and doc.get("kind") == "Secret"
     }
 
 

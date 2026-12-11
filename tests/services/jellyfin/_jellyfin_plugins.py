@@ -22,7 +22,7 @@ import re
 
 import pytest
 
-from _k8s_render import render_role_template, rendered_docs
+from _k8s_render import render_role_template, rendered_role_docs
 from lib import yaml_fast
 
 ROLE = "jellyfin"
@@ -50,14 +50,14 @@ def init_containers(overrides: dict | None = None) -> dict[str, dict]:
     """name -> init container, from the rendered jellyfin Deployment.
 
     With `overrides`, the role is rendered again with those variables laid over the inventory;
-    without, the shared tree render is reused.
+    without, the role's own render at inventory values.
     """
     docs: list[dict]
     if overrides is None:
         docs = [
             doc
-            for role, _tpl, doc in rendered_docs()
-            if role == ROLE and doc.get("kind") == "Deployment"
+            for _role, _tpl, doc in rendered_role_docs(ROLE)
+            if doc.get("kind") == "Deployment"
         ]
     else:
         docs = [

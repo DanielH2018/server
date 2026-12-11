@@ -12,6 +12,7 @@ Run: uv run pytest scripts/tests/test_census_rows_test_renders.py
 import pytest
 from _collection_render_rules import render_imports, renders_at_collection
 from _inventory_path_rules import inline_inventory_paths
+from _one_role_render_row import ONE_ROLE_RENDERS
 from _render_helper_rules import (
     bare_jinja_envs,
     local_repo_roots,
@@ -402,6 +403,7 @@ ROWS = (
             }
         ),
     ),
+    ONE_ROLE_RENDERS,
 )
 
 ROWS = share(ROWS)
