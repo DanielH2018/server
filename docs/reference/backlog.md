@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-11 06:17 UTC
-generated_sha: 20bf2bf4c
+generated_at: 2026-12-11 18:17 UTC
+generated_sha: 43c394a7e
 ---
 
 !!! warning "Generated file — do not edit"
@@ -18,20 +18,20 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 |---|---|---|---|---|---|---|---|---|
 | [#11536](https://github.com/DanielH2018/server/issues/11536) | high | gap | container | After a reboot, daniel-box's kubelet counts ~9 phantom CPU cores and refuses every new pod | 2026-12-06 | 0 | - | ✓ |
 | [#11731](https://github.com/DanielH2018/server/issues/11731) | high | gap | backup-observability | daniel-pi's morning unattended upgrade thrashes swap for hours and nothing bounds it | 2026-12-10 | 0 | - | ✓ |
-| [#9667](https://github.com/DanielH2018/server/issues/9667) | medium | improvement | cicd | The landing turn takes 80% of a landing's time from arm to merge under load | 2026-11-20 | 1 | - | ✓ |
-| [#10119](https://github.com/DanielH2018/server/issues/10119) | medium | gap | - | k3s on daniel-box exited three times under session load on 2026-11-25, after #9060's fix — *no vetted remediation* | 2026-11-25 | 1 | - | ✓ |
+| [#11948](https://github.com/DanielH2018/server/issues/11948) | high | gap | security | The secret-use check misses a secret a class body stores from an untracked read | 2026-12-11 | 0 | - | ✓ |
+| [#10119](https://github.com/DanielH2018/server/issues/10119) | medium | gap | - | k3s on daniel-box exited three times under session load on 2026-11-25, after #9060's fix — *no vetted remediation* | 2026-11-25 | 1 | claude/backlog-fanout-173589 | ✓ |
 | [#10157](https://github.com/DanielH2018/server/issues/10157) | medium | improvement | security | AIDE and rkhunter took 13 repairs in a month and still alert on benign changes — *no vetted remediation* | 2026-11-25 | 1 | - | ✓ |
 | [#10338](https://github.com/DanielH2018/server/issues/10338) | medium | gap | - | daniel-pi still resets near 06:00 after the watchdog load limits rose to 24 | 2026-11-26 | 0 | - | ✓ |
-| [#11533](https://github.com/DanielH2018/server/issues/11533) | medium | gap | container | Lidarr's Spotify import list syncs time out | 2026-12-06 | 0 | - | - |
-| [#11649](https://github.com/DanielH2018/server/issues/11649) | medium | gap | - | Verify-by not met: the slow cause is named but not fixed, and 4 of 5 slow runs fall outside a burst | 2026-12-09 | 0 | - | - |
 | [#11666](https://github.com/DanielH2018/server/issues/11666) | medium | gap | backup-observability | kube-scheduler is not scraped, so a phantom CPU reservation cannot be traced to its cache | 2026-12-10 | 0 | - | - |
-| [#11680](https://github.com/DanielH2018/server/issues/11680) | medium | gap | - | The issue's root cause and recovery asks are not delivered | 2026-12-10 | 0 | - | - |
 | [#11689](https://github.com/DanielH2018/server/issues/11689) | medium | gap | container | jellyfin: Media Cleaner deletion paused since 2026-11-19 pending a rules review; transcoding values unrecorded | 2026-12-10 | 0 | - | ✓ |
-| [#11697](https://github.com/DanielH2018/server/issues/11697) | medium | gap | - | Issue's fix and Verify-by are not delivered; the 429s continue after merge | 2026-12-10 | 0 | - | - |
-| [#11729](https://github.com/DanielH2018/server/issues/11729) | medium | gap | security | The secret-use AST check misses a tuple-unpack store onto an attribute | 2026-12-10 | 0 | - | ✓ |
-| [#11730](https://github.com/DanielH2018/server/issues/11730) | medium | gap | security | The secret-use AST check misses a secret bound in a class body by a walrus or a for target | 2026-12-10 | 0 | - | ✓ |
 | [#11764](https://github.com/DanielH2018/server/issues/11764) | medium | gap | security | The secret-use check follows no copy of a parameter in a library module | 2026-12-10 | 0 | - | ✓ |
-| [#11818](https://github.com/DanielH2018/server/issues/11818) | medium | gap | - | A library shape bound to a local name escapes the check | 2026-12-10 | 0 | - | - |
+| [#11877](https://github.com/DanielH2018/server/issues/11877) | medium | gap | backup-observability | Retired Tdarr's two PVCs still back up nightly to B2, tripping LonghornBackupHealthFailed | 2026-12-11 | 0 | - | ✓ |
+| [#11912](https://github.com/DanielH2018/server/issues/11912) | medium | gap | security | The secret-use check allows a filler call on a receiver no name roots | 2026-12-11 | 0 | - | - |
+| [#11930](https://github.com/DanielH2018/server/issues/11930) | medium | gap | security | The secret-use check allows a nested unpack that splits written secret text | 2026-12-11 | 0 | - | - |
+| [#11949](https://github.com/DanielH2018/server/issues/11949) | medium | gap | security | The secret-use check scopes a decorator inside the function it decorates | 2026-12-11 | 0 | - | ✓ |
+| [#11969](https://github.com/DanielH2018/server/issues/11969) | medium | gap | backup-observability | /tmp tmpfs has no per-user bound, so one session can hold GiBs of RAM MemAvailable does not count | 2026-12-11 | 0 | - | ✓ |
+| [#11975](https://github.com/DanielH2018/server/issues/11975) | medium | gap | security | secret-use check: one flat import map lets a nested import hide a library import | 2026-12-11 | 0 | - | - |
+| [#11977](https://github.com/DanielH2018/server/issues/11977) | medium | gap | security | secret-use check: a comprehension or class-body name shadows a module function for the whole function | 2026-12-11 | 0 | - | - |
 | [#7220](https://github.com/DanielH2018/server/issues/7220) | low | improvement | docs | Delete the lock-retired lint rule once no branch predates the G2 flip | 2026-11-05 | 0 | - | ✓ |
 | [#8924](https://github.com/DanielH2018/server/issues/8924) | low | gap | docs | Grade the root CLAUDE.md pilot's notice rows from the 30 days after #8707 against G9's baseline | 2026-11-15 | 0 | - | ✓ |
 | [#8925](https://github.com/DanielH2018/server/issues/8925) | low | gap | docs | G7 step 5: grade 50 comment-class replay rows from 2026-11-15 to 2026-12-14, and promote the class only under 20% false alarms | 2026-11-15 | 0 | - | ✓ |
@@ -41,31 +41,24 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#10226](https://github.com/DanielH2018/server/issues/10226) | low | improvement | cicd | affected_tests.json: measure 30 days of packed growth, and whether missing can be stored as import names — *no vetted remediation* | 2026-11-26 | 0 | - | ✓ |
 | [#10593](https://github.com/DanielH2018/server/issues/10593) | low | improvement | cicd | A stopped landing does not record who sent the signal | 2026-11-28 | 0 | - | - |
 | [#10869](https://github.com/DanielH2018/server/issues/10869) | low | improvement | container | Switch tft-assistant's Set 19 back to Community Dragon once it publishes TFTSet19 | 2026-12-02 | 0 | - | ✓ |
-| [#10878](https://github.com/DanielH2018/server/issues/10878) | low | gap | backup-observability | HostMemoryAvailableLow (daniel-box) fires and clears past its weekly episode budget | 2026-12-02 | 0 | - | ✓ |
 | [#10888](https://github.com/DanielH2018/server/issues/10888) | low | improvement | container | 59 k3s containers have never been tried with a read-only root filesystem | 2026-12-03 | 0 | - | - |
 | [#11061](https://github.com/DanielH2018/server/issues/11061) | low | gap | backup-observability | Confirm B2 billed storage fell after the 2026-12-03 artwork and screenshot moves | 2026-12-03 | 0 | - | ✓ |
 | [#11182](https://github.com/DanielH2018/server/issues/11182) | low | improvement | cicd | Render the arr and media roles through Python builders | 2026-12-03 | 0 | claude/python-builders-d285d3 | ✓ |
 | [#11183](https://github.com/DanielH2018/server/issues/11183) | low | improvement | cicd | Render the edge and security roles through Python builders | 2026-12-03 | 0 | - | ✓ |
 | [#11187](https://github.com/DanielH2018/server/issues/11187) | low | improvement | cicd | Retire the Jinja manifest path once every role renders through a builder | 2026-12-03 | 0 | - | ✓ |
 | [#11188](https://github.com/DanielH2018/server/issues/11188) | low | improvement | cicd | Move secrets out of payload templates so rule 5 can be deleted | 2026-12-03 | 0 | - | ✓ |
-| [#11267](https://github.com/DanielH2018/server/issues/11267) | low | gap | backup-observability | daniel-box breaches the 8 GiB MemAvailable floor on most days of a week | 2026-12-04 | 1 | - | ✓ |
 | [#11494](https://github.com/DanielH2018/server/issues/11494) | low | gap | container | Switch Maintainerr's collections from Do nothing to delete once one holds a title | 2026-12-05 | 0 | - | ✓ |
 | [#11532](https://github.com/DanielH2018/server/issues/11532) | low | gap | container | Lidarr re-grabs a blocklisted torrent because 3.1.6 compares info hashes case-sensitively | 2026-12-06 | 0 | - | - |
 | [#11576](https://github.com/DanielH2018/server/issues/11576) | low | gap | home-assistant | zigbee2mqtt: Tap Dial flaps unavailable under the 60-minute passive timeout | 2026-12-09 | 0 | - | - |
-| [#11587](https://github.com/DanielH2018/server/issues/11587) | low | gap | home-assistant | zigbee2mqtt: apply the Tap Dial per-device availability timeout (needs a device-options mode in set_device_option.sh) | 2026-12-09 | 0 | - | ✓ |
 | [#11602](https://github.com/DanielH2018/server/issues/11602) | low | improvement | cicd | Landing replay: measure the share of holders whose line into Testing says tip=false | 2026-12-09 | 0 | - | ✓ |
 | [#11610](https://github.com/DanielH2018/server/issues/11610) | low | improvement | backup-observability | Run the dotfiles-mirror, config-render and weekly-summary checks once their triggers fire | 2026-12-09 | 0 | - | ✓ |
 | [#11611](https://github.com/DanielH2018/server/issues/11611) | low | gap | container | Measure on the live zot that an untagged manifest younger than retention.delay survives a burst past keepUntagged | 2026-12-09 | 0 | - | ✓ |
-| [#11620](https://github.com/DanielH2018/server/issues/11620) | low | gap | container | A dead Gas Gas Gas torrent is re-grabbed and blocklisted 22 times in four days | 2026-12-09 | 0 | claude/backlog-fanout-173589 | ✓ |
+| [#11620](https://github.com/DanielH2018/server/issues/11620) | low | gap | container | A dead Gas Gas Gas torrent is re-grabbed and blocklisted 22 times in four days | 2026-12-09 | 0 | - | ✓ |
 | [#11633](https://github.com/DanielH2018/server/issues/11633) | low | improvement | docs | Move the implementer maxTurns DECIDED marker beside implementer.md's frontmatter in the dotfiles repo | 2026-12-09 | 0 | - | - |
 | [#11635](https://github.com/DanielH2018/server/issues/11635) | low | gap | cicd | The break-glass kit stamp no longer matches master's pins, so the nightly sweep stays red | 2026-12-09 | 0 | - | ✓ |
-| [#11651](https://github.com/DanielH2018/server/issues/11651) | low | improvement | docs | Ablate homelab-review's fixed per-domain reviewers against one primed agent | 2026-12-09 | 0 | - | ✓ |
+| [#11651](https://github.com/DanielH2018/server/issues/11651) | low | improvement | docs | Ablate homelab-review's fixed per-domain reviewers against one primed agent | 2026-12-09 | 0 | claude/backlog-fanout-173589 | ✓ |
 | [#11654](https://github.com/DanielH2018/server/issues/11654) | low | improvement | docs | Decide four instruction-file conflicts the prompt audit left for the operator | 2026-12-09 | 0 | - | ✓ |
 | [#11663](https://github.com/DanielH2018/server/issues/11663) | low | improvement | docs | Decide whether the pyright LSP pilot on daniel-box stays, spreads or goes | 2026-12-10 | 0 | - | ✓ |
-| [#11682](https://github.com/DanielH2018/server/issues/11682) | low | gap | - | The reject half never runs builder_refusals, so the per-file and no-entry refusals have no red proof | 2026-12-10 | 0 | - | - |
-| [#11686](https://github.com/DanielH2018/server/issues/11686) | low | improvement | cicd | Verify Jobs still digest Secret template source text, so a comment there reruns them | 2026-12-10 | 0 | - | ✓ |
-| [#11718](https://github.com/DanielH2018/server/issues/11718) | low | improvement | cicd | Render n8n and its verify Job through a Python builder, after the verify entry lands | 2026-12-10 | 0 | - | ✓ |
-| [#11719](https://github.com/DanielH2018/server/issues/11719) | low | gap | cicd | A fan-out batch's gh token lacks read:project, so the issues it files miss the board | 2026-12-10 | 0 | - | ✓ |
 | [#11733](https://github.com/DanielH2018/server/issues/11733) | low | feature | - | Sports analytics slice 1: NFL player-week stats, end to end | 2026-12-10 | 0 | - | - |
 | [#11734](https://github.com/DanielH2018/server/issues/11734) | low | feature | - | Sports analytics slice 2: NFL play-by-play and the dedicated store | 2026-12-10 | 0 | - | - |
 | [#11735](https://github.com/DanielH2018/server/issues/11735) | low | feature | - | Sports analytics slice 3: dbt project and the sports image | 2026-12-10 | 0 | - | - |
@@ -76,27 +69,49 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11740](https://github.com/DanielH2018/server/issues/11740) | low | feature | - | Sports analytics slice 8: Statcast nightly in season | 2026-12-10 | 0 | - | - |
 | [#11742](https://github.com/DanielH2018/server/issues/11742) | low | feature | - | Sports analytics slice 9: MLB Grafana board | 2026-12-10 | 0 | - | - |
 | [#11743](https://github.com/DanielH2018/server/issues/11743) | low | feature | - | Sports analytics slice 10: NFL fantasy league sync and start/sit view (optional) | 2026-12-10 | 0 | - | - |
-| [#11749](https://github.com/DanielH2018/server/issues/11749) | low | gap | home-assistant | zigbee2mqtt: run the Tap Dial availability apply once mosquitto-clients ships, and mark the row applied | 2026-12-10 | 0 | - | ✓ |
-| [#11757](https://github.com/DanielH2018/server/issues/11757) | low | improvement | cicd | A fan-out batch's PR body can carry an inline closing keyword that only land.sh catches | 2026-12-10 | 0 | - | ✓ |
-| [#11760](https://github.com/DanielH2018/server/issues/11760) | low | improvement | container | Render zot through a Python builder: no builder wave lists it | 2026-12-10 | 0 | - | ✓ |
-| [#11769](https://github.com/DanielH2018/server/issues/11769) | low | gap | cicd | 43 logic mutants in scripts/deploy_tools survive every test in its suite | 2026-12-10 | 0 | - | ✓ |
-| [#11770](https://github.com/DanielH2018/server/issues/11770) | low | improvement | cicd | One role-default change selects about 400 test modules because every render guard reads every role | 2026-12-10 | 0 | - | ✓ |
+| [#11770](https://github.com/DanielH2018/server/issues/11770) | low | improvement | cicd | One role-default change selects about 400 test modules because every render guard reads every role | 2026-12-10 | 0 | claude/backlog-fanout-173589 | ✓ |
 | [#11774](https://github.com/DanielH2018/server/issues/11774) | low | gap | security | SecretRef exposes its value through _value and __getstate__, which the secret-use check does not refuse | 2026-12-10 | 0 | - | ✓ |
 | [#11775](https://github.com/DanielH2018/server/issues/11775) | low | improvement | security | The secret-use check refuses ordinary builder code that cannot change a secret's text | 2026-12-10 | 0 | - | ✓ |
-| [#11787](https://github.com/DanielH2018/server/issues/11787) | low | improvement | cicd | The ingressroute macro's public_middlewares argument has no template caller | 2026-12-10 | 0 | - | ✓ |
-| [#11790](https://github.com/DanielH2018/server/issues/11790) | low | improvement | docs | Shipped comments and the GPU alert text still name the retired Tdarr | 2026-12-10 | 0 | claude/backlog-fanout-173589 | ✓ |
+| [#11790](https://github.com/DanielH2018/server/issues/11790) | low | improvement | docs | Shipped comments and the GPU alert text still name the retired Tdarr | 2026-12-10 | 0 | - | ✓ |
 | [#11794](https://github.com/DanielH2018/server/issues/11794) | low | improvement | container | configarr: decide whether Sonarr's Anime profile takes TRaSH anime sizes instead of series | 2026-12-10 | 0 | - | ✓ |
 | [#11798](https://github.com/DanielH2018/server/issues/11798) | low | gap | security | Verify a fresh claude.ai sign-in to the vault connector works through the Anthropic-only allowlist | 2026-12-10 | 0 | - | ✓ |
 | [#11799](https://github.com/DanielH2018/server/issues/11799) | low | gap | backup-observability | Check that the operator's workstation exports Claude Code telemetry | 2026-12-10 | 0 | - | ✓ |
 | [#11806](https://github.com/DanielH2018/server/issues/11806) | low | gap | security | The secret-use check reads None for an int index on an open parameter, and refuses no unpacked secret or eval | 2026-12-10 | 0 | - | ✓ |
-| [#11808](https://github.com/DanielH2018/server/issues/11808) | low | gap | cicd | Headless fan-out batches hit a board-scope failure, an rm refusal in the can-fail step, and a hook that reads a Kind enum member as a secrets file | 2026-12-10 | 0 | - | ✓ |
-| [#11826](https://github.com/DanielH2018/server/issues/11826) | low | gap | cicd | findings.py open drops the body when the fingerprint matches, so a backprop regression loses its paragraph | 2026-12-11 | 0 | claude/backlog-fanout-173589 | ✓ |
-| [#11827](https://github.com/DanielH2018/server/issues/11827) | low | gap | cicd | promote: GHCR answered 404 on a HEAD of prod mid-verify, cause unknown | 2026-12-11 | 0 | - | ✓ |
 | [#11837](https://github.com/DanielH2018/server/issues/11837) | low | improvement | cicd | Retire the coordinators' rule that steps bulk landings out for a single-task PR | 2026-12-11 | 0 | - | ✓ |
 | [#11848](https://github.com/DanielH2018/server/issues/11848) | low | gap | cicd | findings.py open on an open match drops the re-filed body; whether it should rewrite needs a ruling | 2026-12-11 | 0 | - | ✓ |
-| [#11857](https://github.com/DanielH2018/server/issues/11857) | low | gap | cicd | The soak misses pods R creates between the artifact's first store and its own pod after a source-controller restart | 2026-12-11 | 0 | claude/backlog-fanout-173589 | ✓ |
-| [#11859](https://github.com/DanielH2018/server/issues/11859) | low | improvement | docs | The docs catalog still follows shared macros for claims, and no shared macro writes one | 2026-12-11 | 0 | - | ✓ |
-| [#11860](https://github.com/DanielH2018/server/issues/11860) | low | improvement | network | netpol-baseline's probe hints name manifest templates that builders replaced | 2026-12-11 | 0 | - | ✓ |
+| [#11886](https://github.com/DanielH2018/server/issues/11886) | low | improvement | container | Run observability with a read-only root filesystem | 2026-12-11 | 0 | claude/readonly-rootfs-2b18e8 | ✓ |
+| [#11887](https://github.com/DanielH2018/server/issues/11887) | low | improvement | container | Run karakeep with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11888](https://github.com/DanielH2018/server/issues/11888) | low | improvement | container | Run livesync with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11889](https://github.com/DanielH2018/server/issues/11889) | low | improvement | container | Run code-server with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11890](https://github.com/DanielH2018/server/issues/11890) | low | improvement | container | Run scrutiny with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11891](https://github.com/DanielH2018/server/issues/11891) | low | improvement | container | Run longhorn-restore-drill with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11892](https://github.com/DanielH2018/server/issues/11892) | low | improvement | container | Run valheim with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11893](https://github.com/DanielH2018/server/issues/11893) | low | improvement | container | Run speedtest with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11894](https://github.com/DanielH2018/server/issues/11894) | low | improvement | container | Run homepage with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11895](https://github.com/DanielH2018/server/issues/11895) | low | improvement | container | Run freshrss with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11897](https://github.com/DanielH2018/server/issues/11897) | low | improvement | container | Run home-assistant with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11898](https://github.com/DanielH2018/server/issues/11898) | low | improvement | container | Run authelia with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11899](https://github.com/DanielH2018/server/issues/11899) | low | improvement | container | Run bazarr with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11901](https://github.com/DanielH2018/server/issues/11901) | low | improvement | container | Run jellyfin with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11902](https://github.com/DanielH2018/server/issues/11902) | low | improvement | container | Run prowlarr with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11903](https://github.com/DanielH2018/server/issues/11903) | low | improvement | container | Run qbittorrent with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11904](https://github.com/DanielH2018/server/issues/11904) | low | improvement | container | Run slskd with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11905](https://github.com/DanielH2018/server/issues/11905) | low | improvement | container | Run the shared wireguard sidecar (qbittorrent, slskd) with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11907](https://github.com/DanielH2018/server/issues/11907) | low | improvement | container | Run the shared servarr builder shape (sonarr, radarr, lidarr) with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11908](https://github.com/DanielH2018/server/issues/11908) | low | improvement | container | Run n8n with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11910](https://github.com/DanielH2018/server/issues/11910) | low | improvement | container | Run crowdsec with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11911](https://github.com/DanielH2018/server/issues/11911) | low | improvement | container | Run pihole with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11913](https://github.com/DanielH2018/server/issues/11913) | low | improvement | container | Run traefik with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11914](https://github.com/DanielH2018/server/issues/11914) | low | improvement | container | Run wg-easy with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11915](https://github.com/DanielH2018/server/issues/11915) | low | improvement | container | Run the shared crowdsec agent sidecar (traefik, authelia) with a read-only root filesystem | 2026-12-11 | 0 | - | ✓ |
+| [#11916](https://github.com/DanielH2018/server/issues/11916) | low | improvement | cicd | A one-test-file change still selects about 100 modules: censuses over every test module, and 63 modules with no row — *no vetted remediation* | 2026-12-11 | 0 | claude/backlog-fanout-173589 | ✓ |
+| [#11922](https://github.com/DanielH2018/server/issues/11922) | low | improvement | cicd | ci: the host test image's background build hides its log until it ends, so a slow cold build reads as a hang | 2026-12-11 | 0 | claude/readonly-rootfs-2b18e8 | ✓ |
+| [#11928](https://github.com/DanielH2018/server/issues/11928) | low | improvement | cicd | Run the ablate.py fleet comparison and record the result | 2026-12-11 | 0 | - | ✓ |
+| [#11953](https://github.com/DanielH2018/server/issues/11953) | low | improvement | container | FlareSolverr times out on 1337x's challenge, so Prowlarr's backoff answers 429 for indexer 15 | 2026-12-11 | 0 | - | ✓ |
+| [#11972](https://github.com/DanielH2018/server/issues/11972) | low | improvement | cicd | An added test file selects every module that read git's index | 2026-12-11 | 0 | - | ✓ |
+| [#11976](https://github.com/DanielH2018/server/issues/11976) | low | gap | security | secret-use check: a star import, importlib, __import__ or sys.modules reaches a library function unseen | 2026-12-11 | 0 | - | - |
+| [#11978](https://github.com/DanielH2018/server/issues/11978) | low | gap | cicd | One failed state-record write skips a landing's terminal verdict write | 2026-12-11 | 0 | claude/backlog-fanout-173589 | - |
+| [#11988](https://github.com/DanielH2018/server/issues/11988) | low | improvement | cicd | 57 index-reading test modules still list the whole index, so any added file selects them | 2026-12-11 | 0 | - | ✓ |
 
 ## Deferred, by date
 
@@ -110,9 +125,7 @@ Open findings carrying a Not Before date, soonest first. `findings.py next` with
 | 2026-12-14 | withheld | [#11666](https://github.com/DanielH2018/server/issues/11666) | kube-scheduler is not scraped, so a phantom CPU reservation cannot be traced to its cache |
 | 2026-12-15 | withheld | [#8924](https://github.com/DanielH2018/server/issues/8924) | Grade the root CLAUDE.md pilot's notice rows from the 30 days after #8707 against G9's baseline |
 | 2026-12-15 | withheld | [#8925](https://github.com/DanielH2018/server/issues/8925) | G7 step 5: grade 50 comment-class replay rows from 2026-11-15 to 2026-12-14, and promote the class only under 20% false alarms |
-| 2026-12-16 | withheld | [#9667](https://github.com/DanielH2018/server/issues/9667) | The landing turn takes 80% of a landing's time from arm to merge under load |
 | 2026-12-16 | withheld | [#10226](https://github.com/DanielH2018/server/issues/10226) | affected_tests.json: measure 30 days of packed growth, and whether missing can be stored as import names |
-| 2026-12-16 | withheld | [#11533](https://github.com/DanielH2018/server/issues/11533) | Lidarr's Spotify import list syncs time out |
 | 2026-12-17 | withheld | [#11611](https://github.com/DanielH2018/server/issues/11611) | Measure on the live zot that an untagged manifest younger than retention.delay survives a burst past keepUntagged |
 | 2026-12-17 | withheld | [#11663](https://github.com/DanielH2018/server/issues/11663) | Decide whether the pyright LSP pilot on daniel-box stays, spreads or goes |
 | 2026-12-19 | withheld | [#9390](https://github.com/DanielH2018/server/issues/9390) | Re-measure the share of rework that removes wrong-shape code, 30 days after the 2026-11-19 gates |
@@ -131,11 +144,10 @@ Open findings with an open "blocked by" issue. `findings.py next` withholds each
 
 | # | Blocked by | Finding |
 |---|---|---|
-| [#10878](https://github.com/DanielH2018/server/issues/10878) | #11267 | HostMemoryAvailableLow (daniel-box) fires and clears past its weekly episode budget |
-| [#11183](https://github.com/DanielH2018/server/issues/11183) | #11729, #11730 | Render the edge and security roles through Python builders |
+| [#10888](https://github.com/DanielH2018/server/issues/10888) | #11886, #11887, #11888, #11889, #11890, #11891, #11892, #11893, #11894, #11895, #11897, #11898, #11899, #11901, #11902, #11903, #11904, #11905, #11907, #11908, #11910, #11911, #11913, #11914, #11915 | 59 k3s containers have never been tried with a read-only root filesystem |
+| [#11183](https://github.com/DanielH2018/server/issues/11183) | #11910, #11911, #11913, #11914, #11915 | Render the edge and security roles through Python builders |
 | [#11187](https://github.com/DanielH2018/server/issues/11187) | #11182, #11183 | Retire the Jinja manifest path once every role renders through a builder |
-| [#11188](https://github.com/DanielH2018/server/issues/11188) | #11187, #11729, #11730 | Move secrets out of payload templates so rule 5 can be deleted |
-| [#11576](https://github.com/DanielH2018/server/issues/11576) | #11587 | zigbee2mqtt: Tap Dial flaps unavailable under the 60-minute passive timeout |
+| [#11188](https://github.com/DanielH2018/server/issues/11188) | #11187 | Move secrets out of payload templates so rule 5 can be deleted |
 | [#11620](https://github.com/DanielH2018/server/issues/11620) | #11532 | A dead Gas Gas Gas torrent is re-grabbed and blocklisted 22 times in four days |
 | [#11734](https://github.com/DanielH2018/server/issues/11734) | #11733 | Sports analytics slice 2: NFL play-by-play and the dedicated store |
 | [#11735](https://github.com/DanielH2018/server/issues/11735) | #11734 | Sports analytics slice 3: dbt project and the sports image |
@@ -146,6 +158,13 @@ Open findings with an open "blocked by" issue. `findings.py next` withholds each
 | [#11740](https://github.com/DanielH2018/server/issues/11740) | #11738 | Sports analytics slice 8: Statcast nightly in season |
 | [#11742](https://github.com/DanielH2018/server/issues/11742) | #11740 | Sports analytics slice 9: MLB Grafana board |
 | [#11743](https://github.com/DanielH2018/server/issues/11743) | #11739 | Sports analytics slice 10: NFL fantasy league sync and start/sit view (optional) |
+| [#11899](https://github.com/DanielH2018/server/issues/11899) | #11182 | Run bazarr with a read-only root filesystem |
+| [#11901](https://github.com/DanielH2018/server/issues/11901) | #11182 | Run jellyfin with a read-only root filesystem |
+| [#11902](https://github.com/DanielH2018/server/issues/11902) | #11182 | Run prowlarr with a read-only root filesystem |
+| [#11903](https://github.com/DanielH2018/server/issues/11903) | #11182 | Run qbittorrent with a read-only root filesystem |
+| [#11904](https://github.com/DanielH2018/server/issues/11904) | #11182 | Run slskd with a read-only root filesystem |
+| [#11905](https://github.com/DanielH2018/server/issues/11905) | #11182 | Run the shared wireguard sidecar (qbittorrent, slskd) with a read-only root filesystem |
+| [#11907](https://github.com/DanielH2018/server/issues/11907) | #11182 | Run the shared servarr builder shape (sonarr, radarr, lidarr) with a read-only root filesystem |
 
 ## Settled findings — do not re-flag
 
@@ -247,6 +266,7 @@ Findings closed with `findings.py close --accepted` (true, and the operator chos
 | [#9024](https://github.com/DanielH2018/server/issues/9024) | refuted | promote.yml runs the promotion state machine as inline bash that no unit test calls | Contract C2 (docs/target-architecture/contracts.md:213-233) keeps the write jobs' bash inline, and the operator kept C2 on 2026-11-19. Six modules under scripts/deploy_tools/tests/ already run that bash under fake flux, gh, docker and curl, so it is not untested. |
 | [#9040](https://github.com/DanielH2018/server/issues/9040) | accepted | Decide whether one golden snapshot per host package replaces the 80 render-and-grep test files | Operator ruling, 2026-11-20: no golden snapshot per host package; the named assertions stay. The re-measure on this issue found 323 of the 792 tests in the 79 rendering files are render-and-grep, about 2,400 lines of test bodies against the 8,000 to 10,000 the finding estimated, and a regenerated snapshot can be approved without reading it. |
 | [#9625](https://github.com/DanielH2018/server/issues/9625) | accepted | Thirty server branches and twenty-seven dotfiles branches are stale, and nothing sweeps them | Delete-on-merge works on both repos and the stale branches are gone; the leak left (closed-unmerged and never-PR'd branches) is too small for a weekly listing job. |
+| [#9667](https://github.com/DanielH2018/server/issues/9667) | accepted | The landing turn takes 80% of a landing's time from arm to merge under load | Operator dropped lever (b) on 2026-12-11 after the replay showed the table rule cannot fire; lever (a) was declined the same day and the scoped fixes have landed, so the remaining landing-turn wait is the accepted trade-off. |
 | [#9730](https://github.com/DanielH2018/server/issues/9730) | accepted | Decide whether to sweep single not-in assertions that pin one removed name inside live tests | Operator ruling 2026-11-22 (accept all 4): no sweep. A single-name absence assertion inside a live test is trimmed only when that test is edited for another reason. |
 | [#9855](https://github.com/DanielH2018/server/issues/9855) | accepted | 59 percent of gh-quota core spend is attributed to neither host's ledger | Operator ruled 2026-11-27 for option (c). Restated Verify-by: every in-repo GitHub REST reader records its calls in the gh-quota ledger (confirmed by the 2026-11-27 fan-out batch: github_rest.github_get, count_github_call, forge.py and lib/gh.py cover await_ci, checkout-sync, the builder and renovate-notify). The residual is a session's bare gh writes plus the operator's own terminal and PC, as the 2026-11-26 join in docs/github-quota.md measures, and gh-quota status already counts each identity's writes against the secondary limits. No PostToolUse recorder (a), and ghread stays read-only (b). Revisit (a) only if a session exhausts the secondary write limit. |
 | [#9944](https://github.com/DanielH2018/server/issues/9944) | accepted | GitHub REST readers left beyond the gh-quota ledger: the deploy-pipeline exporter, github-checks and renovate-notify | Operator accepted on 2026-12-03 alongside #9855: the residual gh-quota spend stays unattributed, so no caller this issue names needs a change. |
@@ -269,6 +289,7 @@ Findings closed with `findings.py close --accepted` (true, and the operator chos
 | [#11395](https://github.com/DanielH2018/server/issues/11395) | accepted | Lidarr's torrent path never re-searches wanted albums, and Standard rejects most MP3 releases as Unknown | Option (a) shipped in #11407 as the scheduled backlog search. Unknown stays out of Standard: option (b) would have fixed 3 of 12 excluded albums, two of them with the wrong release. The operator grabbed The Beatles (30/30 imported) and Beatles for Sale by hand and unmonitored 1. |
 | [#11453](https://github.com/DanielH2018/server/issues/11453) | refuted | Delete code-server's stale extensions tree from its volume | Operator checked on 2026-12-05 at 01:12 UTC: `du` and `find` on `/config/.local/share/code-server/extensions` inside the code-server pod both report `No such file or directory`. The stale tree is already gone, so no delete is owed. |
 | [#11457](https://github.com/DanielH2018/server/issues/11457) | refuted | Check for and delete the orphaned wg-easy-env Secret | Operator checked on 2026-12-05 at 01:11 UTC: `sudo k3s kubectl -n homelab get secret wg-easy-env` returns `Error from server (NotFound)`. The Secret was already deleted, and no pod or repo file references it, so no delete is owed. |
+| [#11533](https://github.com/DanielH2018/server/issues/11533) | accepted | Lidarr's Spotify import list syncs time out | The cause is Lidarr's upstream proxy spotify.lidarr.audio (PR #11592, upstream Lidarr/Lidarr#6195); nothing in this repo can fix it. Operator ruled on 2026-12-11 to close it. |
 
 ### docs
 
@@ -344,6 +365,7 @@ Findings closed with `findings.py close --accepted` (true, and the operator chos
 | [#3896](https://github.com/DanielH2018/server/issues/3896) | accepted | Decide whether the three setup-role service.yml files share a timer_service.yml | Operator decided 2026-10-09: #3709's remainder is closed as refuted, and no shared timer_service.yml is built. The three service.yml files keep their own sequences. |
 | [#4618](https://github.com/DanielH2018/server/issues/4618) | accepted | Nothing detects an expired login on the Remote Control host | Operator decision 2026-10-12: accept the gap. A login that expires while claude-rc is registered pages nothing, but the weekly try-restart caps the blind spot at seven days, and a login dead at start already pages through OnFailure= (PR #4677). |
 | [#4660](https://github.com/DanielH2018/server/issues/4660) | accepted | Workflow subagent run length has no measured outcome, so their cap stays undecided | Operator ruling 2026-11-13 on #8339: accepted. The finding was closed as not planned without a ruling; the operator accepts the closure as it stands. |
+| [#11906](https://github.com/DanielH2018/server/issues/11906) | accepted | Comment-only edit rolls gpu-exporter, against the issue's explicit Fix | Operator ruled option (b) on PR #11900: the comment-only PR closed unlanded, so no workload restarts; #11790 holds the two docstrings to fold into the next change touching each file. |
 
 ## Closed without a ruling
 
