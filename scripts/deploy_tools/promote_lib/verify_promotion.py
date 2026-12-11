@@ -316,14 +316,14 @@ class StatusReads:
             With a time, it leaves out every status updated before it.
         sleep: waits the given seconds.
         clock: monotonic seconds.
-        prod: `prod`'s digest, None when the tag is absent, raising `forge.ForgeError`.
+        prod: `prod`'s digest, raising `forge.ForgeError` on a failed read, a 404 included.
             None in place of the callable reads no digest, so no run is ever superseded.
     """
 
     statuses: Callable[[str, datetime | None], dict[str, str]]
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.monotonic
-    prod: Callable[[], str | None] | None = None
+    prod: Callable[[], str] | None = None
 
 
 class VerifyVerdict(StrEnum):
@@ -526,7 +526,9 @@ def run(f: forge.Forge, args: argparse.Namespace, github_output: str | None) -> 
     if args.digest and not re.fullmatch(r"sha256:[0-9a-f]{64}", args.digest):
         error(f"verify: --digest {args.digest!r} is not sha256:<64 hex>")
         return USAGE_ERROR
-    reads = StatusReads(f.github.statuses, prod=lambda: f.registry.digest(PROD_TAG))
+    reads = StatusReads(
+        f.github.statuses, prod=lambda: f.registry.required_digest(PROD_TAG)
+    )
     verdict = verify(
         reads,
         args.target,
@@ -665,6 +667,8 @@ def wait_settled(
     Raises:
         Whatever `hold`, `digest` and `supersedable` raise, other than a 5xx they recover
         from within READ_ATTEMPTS reads.
+        forge.ForgeError: `prod` reads absent while `last-good` names a digest
+            (`forge.require_first_run`).
     """
     started = clock()
     idle_since: float | None = None
@@ -680,6 +684,8 @@ def wait_settled(
             return Settled(("held", f"{forge_state.HOLD_VARIABLE}={value}"))
         prod = _read(lambda: digest(PROD_TAG), PROD_TAG, sleep)
         last_good = _read(lambda: digest(LAST_GOOD_TAG), LAST_GOOD_TAG, sleep)
+        if prod is None:
+            forge.require_first_run(last_good)
         if last_good is None or prod is None or prod == last_good:
             return Settled(None, held, prod, last_good, value)
         if _read(lambda: digest(HELD_TAG), HELD_TAG, sleep) == prod:

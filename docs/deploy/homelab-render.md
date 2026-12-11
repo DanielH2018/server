@@ -328,12 +328,17 @@ rules, the bundle and the round trip.
   namespace with a public route needs. `scripts/renderer/builders/edge.py:service` takes a
   `namespace` for a Service outside `k8s_namespace`.
   `scripts/renderer/builders/crowdsec.py` holds the CrowdSec agent's init containers,
-  sidecar and volumes. `scripts/renderer/builders/job.py` holds the digest-named Job and
-  its ServiceAccount. `scripts/renderer/builders/servarr.py` holds the \*arr Deployment,
-  its exportarr sidecar and arr-notification's seed Job. Each shape also lives under
-  `k8s/templates/` until its last template reader moves. The `host_backed` Service and
-  those two route arguments have no template, because every role that takes one renders
-  through a builder.
+  sidecar and volumes. `scripts/renderer/renderer_lib/digest_job.py` holds the
+  digest-named Job and its ServiceAccount. It sits outside the library because it hashes
+  what a role hands it, and the secret-use check gates only a call that is no library
+  shape. `scripts/renderer/renderer_lib/digest8.py:digest8` is the digest a Job's spec
+  carries, outside the library for the same reason.
+  `scripts/renderer/builders/servarr.py` holds the \*arr Deployment, its exportarr
+  sidecar, the Allowed Hosts env, and the Secret and arguments of arr-notification's seed
+  Job, which the role hands to `digest_job`. Every other shape also lives under
+  `k8s/templates/` until its last template reader moves. The `servarr.py` shapes, the
+  `host_backed` Service and those two route arguments have no template, because every role
+  that takes one renders through a builder.
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two
   equal, key order included. The library holds the shapes a moved role uses, and only the
   arguments a moved role passes, so a role's move adds what it needs.
@@ -348,7 +353,8 @@ rules, the bundle and the round trip.
   the `homelab/role` label. A Job that takes its name from the objects it checks digests
   `manifests_documents['<file>']`, where a template role digests
   `lookup('template', '<file>.j2') | from_yaml_all`. observability's verify Job digests
-  `collector.yaml` that way, and headlamp's digests its fence and its Deployment.
+  `collector.yaml` that way, headlamp's digests its fence and its Deployment, and
+  media-volume's digests its PersistentVolume and StorageClass.
 - **Secrets.** `scripts/renderer/builders/secret.py:SecretRef` carries each secret key's value
   into a builder. A bare f-string field is the only thing that gives its value. `str()`,
   `%`, a string method, `+`, a comparison, a truth test, a format spec and a slice each
@@ -357,9 +363,19 @@ rules, the bundle and the round trip.
   `scripts/renderer/builders/secret_uses.py:refused_uses` reads the builder's syntax tree
   for that half, before the builder runs. It is an allow-list: a secret, or text or a
   container that holds one, may be a dict value, an element, an f-string field, a
-  `return` or an argument to a library shape or to a function of the same module. Any
-  other position is refused, and so is a `format()` or `.format()` call that takes a
-  secret, a holder or a parameter. The check
+  `return` or an argument to a library shape or to a function of the same module, or
+  the value of a store into a name, or of a single assignment into an item of a name
+  (`d["k"] = secret`). Any other
+  position is refused, and so is a `format()` or `.format()` call that takes a secret, a
+  holder or a parameter. So is a store onto an attribute or into an item under a chain no
+  name roots (`store()["k"] = secret`), an item of an item (`d["k"]["j"] = secret`), and an
+  assignment, an annotated or augmented assignment, or a `for` or comprehension target in
+  a class body. A walrus or a `match` capture in a class body is not covered. So is an
+  item of a name that a tuple, a list or a star unpacks into, or that a `for` or
+  comprehension binds. So is a secret or text that is no holder, unpacked by a tuple, a
+  list or a star or stored into a slice, because each iterates it and text yields its
+  characters. The check judges by kind, so a holder whose items are characters, as
+  `[*text]` and the result of `plain(...)` are, is not covered. The check
   follows a secret through names, containers and the module's own functions. In a role's
   builder only `manifests` is called from outside, so a helper's parameter carries what
   its call sites hand it: a helper that is handed no secret may transform its text. In a

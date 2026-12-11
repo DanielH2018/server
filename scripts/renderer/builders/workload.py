@@ -2,7 +2,8 @@
 
 Each function returns the fields of one shape, and a builder spreads them into the object it
 writes. `k8s/templates/workload-shell.yml.j2`, `security-context.yml.j2`,
-`container-resources.yml.j2`, `pod-affinity.yml.j2` and `lsio-env.yml.j2` hold the same
+`container-resources.yml.j2`, `pod-affinity.yml.j2`, `lsio-env.yml.j2` and
+`relocate-dir.yml.j2` hold the same
 shapes for the roles that still render templates.
 `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds each function
 to its template.
@@ -14,15 +15,29 @@ from collections.abc import Sequence
 from renderer.builders.role import Context, Manifest
 
 
-def spec_shell(strategy: str) -> Manifest:
+def spec_shell(
+    strategy: str, max_surge: int | None = None, max_unavailable: int | None = None
+) -> Manifest:
     """The Deployment `spec` fields every Deployment carries.
 
     Args:
         strategy: `Recreate` or `RollingUpdate`. It has no default, because `Recreate` is a
             gap on every deploy and `RollingUpdate` runs two pods against one volume.
+        max_surge: A `RollingUpdate`'s `maxSurge`. None leaves Kubernetes' default.
+        max_unavailable: A `RollingUpdate`'s `maxUnavailable`. None leaves the default.
     """
+    rolling = {
+        **({"maxSurge": max_surge} if max_surge is not None else {}),
+        **({"maxUnavailable": max_unavailable} if max_unavailable is not None else {}),
+    }
     # Rollbacks are `git revert` and a deploy, so a deeper ReplicaSet history buys nothing.
-    return {"revisionHistoryLimit": 3, "strategy": {"type": strategy}}
+    return {
+        "revisionHistoryLimit": 3,
+        "strategy": {
+            "type": strategy,
+            **({"rollingUpdate": rolling} if rolling else {}),
+        },
+    }
 
 
 def pod_shell(
@@ -184,6 +199,64 @@ def lsio_env(ctx: Context) -> list[Manifest]:
         {"name": "PGID", "value": str(ctx["pgid"])},
         {"name": "TZ", "value": ctx["tz"]},
     ]
+
+
+def relocate_dir_init(
+    ctx: Context,
+    name: str,
+    image: str,
+    config_volume: str,
+    src: str,
+    media_volume: str,
+    dest: str,
+) -> Manifest:
+    """An init container that moves `src` off a backed-up config claim onto `media-data`.
+
+    Re-fetchable bulk on a config claim, such as album covers, costs B2 storage in every
+    retained backup, and Longhorn never backs up `media-data`. The first start copies `src`
+    into `<media root>/<dest>` and deletes `src`; a later start finds it empty and copies
+    nothing. A copy that fails part-way exits non-zero before the delete, so the next start
+    retries and loses nothing. The app's container mounts `dest` as a `subPath` over `src`.
+
+    The whole media volume is mounted rather than a `subPath`, because the kubelet creates a
+    missing `subPath` directory as root, which `puid` could not write.
+
+    Args:
+        ctx: The role's render context. The container runs as its `puid:pgid`, which owns
+            the `media-data` root.
+        name: The init container's name.
+        image: Any pinned image with `sh` and coreutils.
+        config_volume: The pod volume holding the config claim, mounted at `/config`.
+        src: The directory to move, an absolute path under `/config`.
+        media_volume: The pod volume holding `media-data`, mounted whole at `/media-root`.
+        dest: The directory under the `media-data` root that receives `src`.
+    """
+    script = (
+        f'src="{src}"\n'
+        f'dest="/media-root/{dest}"\n'
+        'mkdir -p "$dest"\n'
+        'if [ -d "$src" ] && [ -n "$(ls -A "$src")" ]; then\n'
+        '  echo "moving $src to $dest"\n'
+        '  cp -a "$src"/. "$dest"/\n'
+        '  rm -rf "$src"\n'
+        "fi\n"
+    )
+    return {
+        "name": name,
+        "image": image,
+        "imagePullPolicy": "IfNotPresent",
+        "command": ["sh", "-ceu", script],
+        "securityContext": hardened_security_context(
+            non_root=True, run_as_user=int(ctx["puid"]), run_as_group=int(ctx["pgid"])
+        ),
+        "volumeMounts": [
+            {"name": config_volume, "mountPath": "/config"},
+            {"name": media_volume, "mountPath": "/media-root"},
+        ],
+        "resources": container_resources(
+            cpu_limit="500m", mem_limit="64Mi", cpu_request="10m", mem_request="16Mi"
+        ),
+    }
 
 
 def secret_env(name: str, secret: str, key: str) -> Manifest:

@@ -21,6 +21,7 @@ from dev.findings_lib.issue_model import (
     NO_REOPEN,
     NOT_PLANNED_PREFIX,
     PR_REPO,
+    SESSION_SOURCE,
     _REOBSERVED,
     Blocker,
     Issue,
@@ -30,6 +31,7 @@ from dev.findings_lib.issue_model import (
     reobservations,
     trailer,
     verify_by_section,
+    with_detail,
 )
 
 
@@ -208,17 +210,22 @@ def plan_remedy(issue: Issue, remedy: str) -> list[list[str]]:
     return [*comment, edit]
 
 
-def plan_touch(issue: Issue, source: str) -> list[list[str]]:
-    """A re-observation is one comment; `issue_rows` derives `escalated` from their count."""
-    sighting = reobservations(issue) + 2
+def plan_touch(issue: Issue, source: str, detail: str = "") -> list[list[str]]:
+    """A re-observation is one comment; `issue_rows` derives `escalated` from their count.
+
+    A non-blank ``detail`` first replaces the body's detail when ``source`` filed the issue,
+    so a reader of the body sees this sighting's facts rather than the filing's. On any other
+    issue the touch is the comment alone. The body goes first: a rerun after a failed
+    comment rewrites the same body and posts the comment it missed.
+    """
+    n = str(issue.number)
+    note = f"{_REOBSERVED} by {source} (sighting {reobservations(issue) + 2})."
+    body = with_detail(issue.body, detail, source) if detail.strip() else None
+    if body is None:
+        return [["issue", "comment", n, "--body", note]]
     return [
-        [
-            "issue",
-            "comment",
-            str(issue.number),
-            "--body",
-            f"{_REOBSERVED} by {source} (sighting {sighting}).",
-        ]
+        ["issue", "edit", n, "--body", body],
+        ["issue", "comment", n, "--body", f"{note} The body carries its detail."],
     ]
 
 
@@ -462,7 +469,9 @@ def plan_open(
         existing: the issue matching this finding's fingerprint, or None if it is new.
         title: issue title.
         body: issue body, before the verify-by section and the fingerprint/source trailer
-            are appended.
+            are appended. A reopen also writes it over the matched body's detail when
+            ``source`` filed that issue and is not the shared `SESSION_SOURCE`; a touch
+            leaves the body alone.
         labels: labels to apply on create. Of these, only `review-leftover` is also added
             to a matched issue that lacks it.
         fp: the finding's fingerprint.
@@ -504,18 +513,24 @@ def plan_open(
         [["issue", "edit", n, "--add-label", "review-leftover"]] if leftover else []
     )
     if not existing.is_open:
+        note = f"{_REOBSERVED} by {source} after it was closed as fixed: treat as a regression."
+        # Every session shares SESSION_SOURCE, so it never proves one session wrote the body.
+        # TODO: #11848 - the operator rules whether a session re-file may rewrite it.
+        refreshed = (
+            None
+            if source == SESSION_SOURCE
+            else with_detail(existing.body, body, source)
+        )
+        edit = [] if refreshed is None else [["issue", "edit", n, "--body", refreshed]]
+        if edit:
+            note += " The body carries its detail."
         return (
             "reopened",
             0,
             [
+                *edit,
                 ["issue", "reopen", n],
-                [
-                    "issue",
-                    "comment",
-                    n,
-                    "--body",
-                    f"{_REOBSERVED} by {source} after it was closed as fixed: treat as a regression.",
-                ],
+                ["issue", "comment", n, "--body", note],
                 *relabel,
             ],
         )

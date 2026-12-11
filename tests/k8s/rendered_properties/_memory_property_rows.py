@@ -37,9 +37,12 @@ def _census_containers(role: str, tpl: str, doc: dict):
     if spec.get("priorityClassName") not in CENSUS_PRIORITY_CLASSES:
         return
     p95s = _p95_table()
-    for container in (spec.get("initContainers") or []) + (
-        spec.get("containers") or []
-    ):
+    sidecars = [
+        container
+        for container in spec.get("initContainers") or []
+        if container.get("restartPolicy") == "Always"
+    ]
+    for container in sidecars + (spec.get("containers") or []):
         key = f"{doc['metadata']['namespace']}/{doc['metadata']['name']}/{container['name']}"
         if key in p95s:
             request = ((container.get("resources") or {}).get("requests") or {}).get(
@@ -68,14 +71,17 @@ MEMORY_PROPERTIES = (
             "container of a pod at a tier's PriorityClass (homelab-critical or "
             "homelab-automation) whose request is under half its "
             "recorded 7-day p95. A container with no recorded p95 (a new workload, or one not "
-            "yet at a tier's class) passes until the docs-refresh cron records one."
+            "yet at a tier's class) passes until the docs-refresh cron records one. A plain "
+            "init container is out of the census: one that runs for a second has a p95 only "
+            "when a scrape lands inside that second, so it enters and leaves the table by "
+            "chance. A native sidecar (an init container with `restartPolicy: Always`) stays in."
         ),
         select=_census_containers,
         offence=_under_requested_offence,
         red=("pihole", {"request_mib": 128, "p95_mib": 304}),
         green=("pihole", {"request_mib": 152, "p95_mib": 304}),
         more_green=(("traefik", {"request_mib": 192, "p95_mib": 224}),),
-        min_matches=27,
+        min_matches=25,
         must_find=MUST_RECORD,
     ),
 )

@@ -199,6 +199,13 @@ def test_prod_without_a_revision_is_a_read_error():
         wait_reads._in_flight(_forge(transport))
 
 
+def test_a_404_on_prod_beside_last_good_is_a_read_error():
+    transport = _prod_transport("t", "g", f"master@sha1:{P}")
+    transport.forced["prod"] = 404
+    with pytest.raises(forge.ForgeError, match="prod reads absent"):
+        wait_reads._in_flight(_forge(transport))
+
+
 def test_the_live_reads_wire_the_in_flight_read_to_prod():
     transport = _prod_transport("t", "g", f"master@sha1:{P}")
     reads = wait_reads.live_wait_reads(_forge(transport), REPO, host=FluxHost())

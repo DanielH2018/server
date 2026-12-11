@@ -379,6 +379,8 @@ def parse_issue(data: Mapping) -> Issue:
 _FP_RE = re.compile(r"^Fingerprint: `([0-9a-f]{12})`\s*$", re.M)
 _LINE_SUFFIX = re.compile(r":\d+(?:-\d+)?$")
 _REOBSERVED = "Re-observed"
+# The source every session files under unless it names its own, so it marks no one author.
+SESSION_SOURCE = "session"
 # The section runs from its own heading to the next one, or to the trailer's `---` rule, or
 # to the end of the body. DOTALL so `.` crosses the paragraph's newlines.
 #
@@ -418,6 +420,27 @@ def verify_by_section(instructions: str) -> str:
     command to run", and nothing runs a verify-by any more.
     """
     return f"\n\n## Verify-by\n{instructions.strip()}\n"
+
+
+_TRAILER_SOURCE_RE = re.compile(
+    r"^---[ \t]*\nFingerprint: `[0-9a-f]+`[ \t]*\nSource: ([^\n]*?)[ \t]*$", re.M
+)
+_VERIFY_HEADING_RE = re.compile(r"^## Verify-by[ \t]*$", re.M)
+
+
+def with_detail(body: str, detail: str, source: str) -> str | None:
+    """``body`` with its detail replaced by ``detail``, or None when ``source`` did not file it.
+
+    The verify-by section and the trailer stay. A body with no trailer, or whose trailer
+    names another source, holds detail someone else wrote, so it is never replaced.
+    """
+    text = body.replace("\r\n", "\n")
+    filed = _TRAILER_SOURCE_RE.search(text)
+    if filed is None or filed.group(1) != source:
+        return None
+    verify = _VERIFY_HEADING_RE.search(text, 0, filed.start())
+    end = verify.start() if verify else filed.start()
+    return f"{detail.strip()}\n\n{text[end:]}"
 
 
 def parse_verify_by(body: str) -> str | None:

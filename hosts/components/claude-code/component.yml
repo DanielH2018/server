@@ -70,6 +70,8 @@ depends:
   - acl
   # claude-agent-browser reads and writes the agent's MCP registration as JSON.
   - jq
+  # scripts/z2m/set_device_option.sh runs mosquitto_pub and mosquitto_sub on either host.
+  - mosquitto-clients
   # Installs /etc/zsh before the lines arm, which would create a missing directory 0700.
   - zsh
 outputs:
@@ -102,6 +104,7 @@ files:
   - {src: units/homelab-claude-agent-browser.service.j2, dst: /usr/lib/systemd/system/homelab-claude-agent-browser.service, when: "claude_code_agent_user_enabled"}
   - {src: units/homelab-claude-agent-browser.timer, dst: /usr/lib/systemd/system/homelab-claude-agent-browser.timer, when: "claude_code_agent_user_enabled"}
   - {src: templates/claude-rc.service.j2, dst: /usr/lib/systemd/system/homelab-claude-rc.service}
+  - {src: files/claude-rc-drop-redraw.sh, dst: /usr/lib/homelab/claude-rc/drop-redraw, mode: "0755"}
   - {src: templates/claude-rc-settings.json.j2, dst: /usr/lib/homelab/claude-rc/settings.json, when: "claude_code_user != sys_user"}
   - {src: units/homelab-claude-rc-alert.service, dst: /usr/lib/systemd/system/homelab-claude-rc-alert.service}
   - {src: templates/claude-rc-restart.service.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.service}

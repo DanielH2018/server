@@ -1,7 +1,7 @@
 # prowlarr — indexer manager for the *arr stack
 
 Prowlarr, with a `flaresolverr` Deployment beside it
-(`k8s/roles/prowlarr/templates/deployment-flaresolverr.yaml.j2`) that solves Cloudflare
+(`k8s/roles/prowlarr/builder.py:flaresolverr`) that solves Cloudflare
 challenges for the indexers by rendering attacker-supplied pages in a headless browser.
 
 ## At a glance
@@ -17,10 +17,11 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
 
 ## Editing: the route is LAN-only by the operator's ruling, and WireGuard covers remote use
 
-- Manifest: `k8s/roles/prowlarr/templates/deployment.yaml.j2`,
-  `k8s/roles/prowlarr/templates/deployment-flaresolverr.yaml.j2`
+- Manifests: `k8s/roles/prowlarr/builder.py`, which writes prowlarr's
+  Deployment beside flaresolverr's and takes the exportarr sidecar and the
+  Allowed Hosts env from `scripts/renderer/builders/servarr.py`.
 - **The route is LAN-only.** The entry in `k8s/services.yml` sets `public_route: false`,
-  and the shared `k8s/templates/ingressroute-default.yaml.j2` renders no public name from it
+  and `scripts/renderer/builders/edge.py:default_ingressroutes` renders no public name from it
   whatever `k8s_public_route` says. The operator ruled it: WireGuard
   covers remote use.
 
@@ -28,25 +29,27 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
 
 - **Prowlarr keeps its own copy of each app's API key.** A stale copy fails every indexer
   push with a 401 while RSS through Prowlarr keeps working. The `prowlarr-app-keys` CronJob
-  (`templates/app-keys-cronjob.yaml.j2`, `files/seed_prowlarr_app_keys.py`) writes the SOPS
+  (`k8s/roles/prowlarr/builder.py:app_keys`, `files/seed_prowlarr_app_keys.py`) writes the SOPS
   key back hourly and once per revision as a gate Job. A second run writes nothing
   (`k8s/roles/prowlarr/tests/test_seed_prowlarr_app_keys.py::test_a_second_run_writes_nothing`).
 - **When `ProwlarrAppSyncFailing` pages, read the last `prowlarr-app-keys` run's log.** A
   failure other than the key needs a hand fix in Settings → Apps.
 - **Prowlarr answers 400 to a Host header outside its Allowed Hosts list.**
-  `k8s/templates/arr-allowed-hosts.yml.j2` derives the list from the Service names and the
+  `scripts/renderer/builders/servarr.py:allowed_hosts_env` derives the list from the Service names and the
   `.local.` route. A caller that uses an IP or another name fails quietly, because Prowlarr
   logs the rejection only at debug level.
 - **A `prowlarr-config` revert desyncs indexer IDs.** The other *arr apps store the IDs
   Prowlarr assigned, so a rollback needs a manual re-sync. The next hourly run repairs any
   stale key the snapshot restored.
 - **flaresolverr admits ingress from prowlarr alone**
-  (`templates/networkpolicy-flaresolverr.yaml.j2`). A pod that must reach prowlarr but not
+  (`k8s/roles/prowlarr/builder.py:flaresolverr_fence`). A pod that must reach prowlarr but not
   flaresolverr, such as `prowlarr-verify`, never joins the fence's allow list.
 - **A 429 from `prowlarr:9696/<id>/api` is Prowlarr's own failure backoff, not the site's.**
   Read Prowlarr's log for the failure that started it, such as a `Cloudflare protection
   detected` line. Tokyo Toshokan's search page needs the FlareSolverr proxy's tag on the
-  indexer, which is UI state (#11514). A Query Limit adds 429s rather than removing them.
+  indexer, which is UI state (#11514). The operator added it on 2026-12-10, and restoring a
+  `prowlarr-config` snapshot older than that drops it. A Query Limit adds 429s rather than
+  removing them.
 - **Move each Deployment's `progressDeadlineSeconds` with the wait.** Both read
   `k8s/roles/prowlarr/defaults/main.yml:manifests_rollout_timeout`, 780s for a cold pull.
 - **Size flaresolverr's memory from a burst, not from steady state.** A full deploy hands a

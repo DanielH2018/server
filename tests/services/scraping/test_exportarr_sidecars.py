@@ -1,7 +1,7 @@
 """Guards the exportarr sidecars across the three *arr roles.
 
-The sidecar is one shared macro (`k8s/templates/exportarr.yml.j2`) invoked from three
-Deployments, which is what keeps the three from drifting. What a shared macro cannot pin is
+The sidecar is one shared builder shape (`scripts/renderer/builders/servarr.py:exportarr`)
+called from each Deployment, which is what keeps them from drifting. What a shared shape cannot pin is
 everything AROUND the invocation — the Service port, the Secret, the image pin, the scrape
 job — and every one of those is per-role and silently omissible: leave one out and that *arr
 alone goes unmonitored while the other two prove the pattern works.
@@ -20,15 +20,12 @@ row there.
 
 import re
 
-import yaml
 from _helpers import REPO
 from _k8s_render import rendered_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 
 ARRS = ("sonarr", "radarr", "prowlarr", "lidarr")
-# A role's Deployment template, or the file its builder writes.
-DEPLOYMENT_SOURCES = ("deployment.yaml.j2", "deployment.yaml")
 METRICS_PORT = 9707
 
 
@@ -48,7 +45,7 @@ def _sidecars() -> dict[str, dict]:
     for role, name, doc in _docs():
         if doc.get("kind") != "Deployment" or role not in ARRS:
             continue
-        if name not in DEPLOYMENT_SOURCES:
+        if name != "deployment.yaml":
             continue
         for container in doc["spec"]["template"]["spec"]["containers"]:
             if container.get("name") == "exportarr":
@@ -120,7 +117,7 @@ def test_the_sidecar_cpu_limit_covers_a_scrape_burst():
     The sidecar does its work in one burst per scrape, so a limit that looks like 500x the
     24h mean can still throttle every scrape: at 100m sonarr's sidecar hit the quota in
     ~48% of periods. 500m is the smallest shared value whose 50ms-per-period quota covers
-    sonarr's measured 25-86ms burst; the comment in the macro carries the measurement.
+    sonarr's measured 25-86ms burst; the comment beside the limit in `servarr.exportarr` carries the measurement.
 
     Census first: the loop `continue`s past every container not named `exportarr`,
     so a renamed container or an empty render would otherwise pass with zero assertions.
@@ -181,9 +178,9 @@ def test_the_image_pins_stay_in_lockstep():
     upstream release changes a metric name, and then one dashboard panel goes blank.
 
     Read off the RENDERED container rather than regexed out of each role's defaults.
-    The pin reaches the pod as a macro ARGUMENT — `exportarr(app, image, ...)` in
-    `k8s/templates/exportarr.yml.j2`, passed as `exportarr_image=` by each role — and every
-    role renders in its OWN defaults context. So an invocation naming another role's variable
+    The pin reaches the pod as an ARGUMENT — `exportarr(ctx, app, image, ...)` in
+    `scripts/renderer/builders/servarr.py`, passed by each role's builder — and every
+    role renders in its OWN defaults context. So a call naming another role's variable
     ships `image: STUB` while all three text pins still read identical and agree. Measured on
     this tree: crossing radarr's argument to `sonarr_k8s_exportarr_image` renders
     `{'radarr': 'STUB', ...}` here and leaves the defaults regex clean.
@@ -198,10 +195,10 @@ def test_the_image_pins_stay_in_lockstep():
 def test_each_pin_is_a_variable_renovate_can_see():
     """Where the pin LIVES is the requirement here, so this half stays a source check.
 
-    A pin inlined into the macro invocation renders an identical manifest and is offered no updates,
+    A pin inlined into the builder's call renders an identical manifest and is offered no updates,
     because Renovate's k8s-images manager matches an `_image:` key and nothing else. A pin hoisted
     into group_vars is still offered updates, but it loses automerge and the retired deployer's
-    rollback (`k8s/templates/exportarr.yml.j2` has the reason). No render assertion can
+    rollback. No render assertion can
     see either, because the manifest is the same every way.
     """
     for arr in ARRS:
@@ -224,7 +221,7 @@ def test_only_sonarr_enables_the_additional_metrics_collector():
     `sonarr_episode_quality_total`. Upstream annotates it `(slow)`: the collector issues two
     extra app API calls per series per scrape. radarr's and prowlarr's collectors have no such
     block, so the flag buys them nothing and would only add scrape cost — which is why the
-    shared macro takes a parameter rather than a blanket arg.
+    shared shape takes a parameter rather than a blanket arg.
 
     Non-vacuity first: a renamed role would otherwise leave both halves passing over an empty
     set.
@@ -343,26 +340,6 @@ def test_a_job_that_keeps_on_the_app_label_is_flagged():
 
 def test_a_job_list_without_the_exportarr_entry_is_flagged():
     assert port_keep_rule([{"job_name": "speedtest"}]) is None
-
-
-def test_the_rendered_sidecar_is_a_sibling_container_not_a_nested_key():
-    """The macro is invoked inside a YAML list, and its indentation is load-bearing.
-
-    A macro that renders one level off still parses — it lands as a key on the preceding
-    container instead of as a new list item — so the manifest validator passes and the sidecar
-    silently never runs. Only counting the containers catches that.
-    """
-    for role, name, doc in _docs():
-        if doc.get("kind") != "Deployment" or role not in ARRS:
-            continue
-        if name not in DEPLOYMENT_SOURCES:
-            continue
-        containers = doc["spec"]["template"]["spec"]["containers"]
-        assert len(containers) == 2, (
-            f"{role}/{name} should render exactly the app and its exportarr sidecar, "
-            f"got {[c.get('name') for c in containers]}"
-        )
-        assert yaml_fast.safe_load(yaml.safe_dump(containers)) == containers
 
 
 def test_every_arr_pages_on_its_failing_notifications():

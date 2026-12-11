@@ -5,21 +5,22 @@ The Job runs in `flux-system`, once per promoted revision R, and its exit is the
 notification-controller posts as `flux/soak`. In order, it:
 
 1. checks that the OCIRepository `homelab` holds R, by the origin key C6 names, and takes T0
-   from its artifact's `lastUpdateTime`;
+   as the earliest of four stamps: kube-state-metrics' last report of another revision for
+   `homelab` before R's artifact, source-controller's first `NewArtifact` Event naming the
+   artifact, the artifact's `lastUpdateTime`, and its own pod's creation. A restart re-stamps
+   the artifact and the Event is often dropped, so the Prometheus record usually decides;
 2. computes C2's changed set between `last-good`'s `digests.json` and R's, through the one
    `changed_set` function, and exits 0 at once when the set names no service. source-controller
-   verifies both artifacts' cosign signatures against the `promote` workflow's identity, so
-   this script verifies none. An unverified, unread or malformed file widens the scope to the
-   fleet;
+   verifies both artifacts' cosign signatures against the `promote` workflow's identity, so this
+   script verifies none. An unverified, unread or malformed file widens the scope to the fleet;
 3. waits until every Kustomization in the set reads Ready with `lastAppliedOriginRevision`
    naming R (D5 Open question 19), and fails naming each one still pending at the deadline.
    It prints the pending names whenever they change. Each poll takes the set from a fresh
    list and also waits on the root, because that list settles only once the root has applied
    and pruned R's Kustomizations. Each poll re-runs step 1's check, so the Job exits 1 once
-   `homelab` stops holding R. Until the deadline, steps 1 to 3 read a 5xx, a dropped
-   connection or a timeout from the API server as "not ready yet" and retry it, because a
-   k3s upgrade restarts the API server under the soak and a loaded one times a read out, and
-   step 4's pod reads retry it for as long; a 4xx still fails;
+   `homelab` names another revision. Until the deadline, steps 1 to 3 retry an artifact with no
+   origin key, which a source-controller rollout leaves, and steps 1 to 4 retry a 5xx, a dropped
+   connection or a timeout from a restarting or loaded API server; a 4xx still fails;
 4. waits W past the latest first Ready among the pods R created, then fails on a restart after
    a pod's first Ready, on a pod it cannot map or order, and on a critical or `verify="true"`
    alert activated after T0. A pod with no series of its own whose workload maps to a service
@@ -61,6 +62,7 @@ from soak_pods import (
     sidecar_names,
 )
 from soak_reads import Reads, SoakError, TransientError, live_reads, parse_time
+from soak_stores import first_store, stored_after
 from tag_kinds import split_kind  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
 
 TERMINATION_LOG = "/dev/termination-log"
@@ -76,6 +78,18 @@ SOURCE, BASE_SOURCE = "homelab", "last-good"
 # `.status.artifact.revision` is `prod@sha256:<digest>` and names no commit, so a check against it
 # never matches R.
 ORIGIN_KEY = "org.opencontainers.image.revision"
+NEW_ARTIFACTS = (
+    f"/api/v1/namespaces/{FLUX_NAMESPACE}/events?fieldSelector=reason%3DNewArtifact,"
+    f"involvedObject.kind%3DOCIRepository,involvedObject.name%3D{SOURCE}"
+)
+# kube-state-metrics' series for `homelab`, one per artifact revision it has reported.
+STORES = (
+    'gotk_resource_info{customresource_kind="OCIRepository",'
+    f'exported_namespace="{FLUX_NAMESPACE}",name="{SOURCE}"}}'
+)
+# How far before the earlier of the artifact's last store and this pod's creation the read of
+# STORES reaches, so it holds the report of the revision before R's.
+STORES_LOOKBACK_SECONDS = 3600
 DIGESTS_FILE = "digests.json"
 SOAK = "soak"
 # The kube-state-metrics scrape and the rule evaluation that W adds to the longest `for:`.
@@ -117,7 +131,7 @@ class Inputs:
         stabilise_seconds: `k8s_rollout_stabilise_seconds`, the floor of W.
         scrape_seconds: kube-state-metrics' scrape interval.
         wait_seconds: how long the Kustomization wait runs before it fails.
-        own_pod: this Job's pod name, which is never read.
+        own_pod: this Job's pod name, whose creation bounds T0 and which is never judged.
     """
 
     revision: str
@@ -126,6 +140,14 @@ class Inputs:
     scrape_seconds: int
     wait_seconds: int
     own_pod: str = ""
+
+
+@dataclass(frozen=True)
+class Artifact:
+    """`homelab`'s artifact once it holds R: its `prod@sha256:` revision and its last store."""
+
+    revision: str
+    stored: float
 
 
 @dataclass(frozen=True)
@@ -154,16 +176,18 @@ def _true(obj: Mapping, kind: str) -> bool:
     return parse_conditions(obj).get(kind, NO_CONDITION).status is ConditionStatus.TRUE
 
 
-def anchor(source: Mapping, revision: str) -> float:
-    """T0, once `source`'s artifact is R by its origin key; SoakError otherwise."""
+def anchor(source: Mapping, revision: str) -> Artifact:
+    """`source`'s artifact once it names R; TransientError while it names none, else SoakError."""
     artifact = (source.get("status") or {}).get("artifact") or {}
     named = (artifact.get("metadata") or {}).get(ORIGIN_KEY)
+    if named is None:
+        raise TransientError(f"OCIRepository {SOURCE}'s artifact names no origin")
     if named != origin(revision):
         raise SoakError(
             f"OCIRepository {SOURCE} holds {named!r}, not {origin(revision)}; "
             "an operator reset or a newer promotion moved it"
         )
-    return parse_time(artifact["lastUpdateTime"])
+    return Artifact(artifact["revision"], parse_time(artifact["lastUpdateTime"]))
 
 
 def read_digests(reads: Reads, source: Mapping) -> tuple[object, str]:
@@ -243,12 +267,35 @@ def pending(kustomizations: list, names: Iterable[str], revision: str) -> list[s
     )
 
 
-def read_sources(reads: Reads, revision: str) -> tuple[dict, float]:
-    """The OCIRepositories and T0, once `homelab` holds R; SoakError otherwise."""
+def read_sources(reads: Reads, revision: str) -> tuple[dict, Artifact]:
+    """The OCIRepositories and `homelab`'s artifact, once it holds R; SoakError otherwise."""
     sources = {s["metadata"]["name"]: s for s in reads.api(OCIREPOSITORIES)["items"]}
     if SOURCE not in sources:
         raise SoakError(f"OCIRepository {SOURCE} does not exist")
     return sources, anchor(sources[SOURCE], revision)
+
+
+def bound_t0(reads: Reads, inputs: Inputs, artifact: Artifact) -> float:
+    """T0: the earliest of R's first store, as two records date it, and the two later stamps.
+
+    A source-controller restart re-stamps the artifact, and kustomize-controller may create R's
+    pods before this one, so either record of the first store is T0 whenever it survives.
+    """
+    path = f"/api/v1/namespaces/{FLUX_NAMESPACE}/pods"
+    deadline = reads.clock() + inputs.wait_seconds
+    pods = retry_transient(reads, deadline, lambda: reads.api(path))["items"]
+    own = [p["metadata"] for p in pods if p["metadata"]["name"] == inputs.own_pod]
+    events = retry_transient(reads, deadline, lambda: reads.api(NEW_ARTIFACTS))["items"]
+    stamps = [artifact.stored, *(parse_time(meta["creationTimestamp"]) for meta in own)]
+    reach = int(reads.clock() - min(stamps)) + STORES_LOOKBACK_SECONDS
+    reports = retry_transient(
+        reads, deadline, lambda: reads.query(f"{STORES}[{reach}s]", None)
+    )
+    found = [
+        first_store(events, artifact.revision),
+        stored_after(reports, artifact.revision, 2 * inputs.scrape_seconds),
+    ]
+    return min([*stamps, *(at for at in found if at is not None)])
 
 
 def await_ready(reads: Reads, inputs: Inputs, digests: tuple, deadline: float) -> Scope:
@@ -470,7 +517,7 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     """The soak's verdict on R. Raises SoakError when it cannot reach one."""
     start = reads.clock()
     deadline = start + inputs.wait_seconds
-    sources, t0 = retry_transient(
+    sources, artifact = retry_transient(
         reads, deadline, lambda: read_sources(reads, inputs.revision)
     )
     digests = read_both_digests(reads, inputs, sources)
@@ -487,6 +534,7 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     if not scope.services:
         print("soak: R changes no service; nothing to judge")
         return verdict
+    t0 = bound_t0(reads, inputs, artifact)
     namespaces = _namespaces(inputs, scope)
     first = workload_pods(reads, inputs, namespaces, t0)
     before = {

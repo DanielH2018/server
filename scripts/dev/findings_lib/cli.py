@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import NewType
 
 
-from dev.findings_lib.issue_model import DOMAINS, KINDS, SEVERITIES
+from dev.findings_lib.issue_model import DOMAINS, KINDS, SESSION_SOURCE, SEVERITIES
 from lib.cli_help import ArgumentParser
 
 # How many search hits `history` reads back unless `--limit` says otherwise. A topic search
@@ -72,12 +72,14 @@ def _add_dry_run(parser: argparse.ArgumentParser, *, suppress: bool) -> None:
     )
 
 
-def _add_repo(parser: argparse.ArgumentParser) -> None:
-    """Add ``--repo`` to ``parser``: which repo's `claude` register the subcommand reads and writes.
+def _add_subcommand_flags(parser: argparse.ArgumentParser) -> None:
+    """Add ``--dry-run`` and ``--repo`` to a subcommand's ``parser``.
 
-    On every subparser rather than the root, for the reason `_add_dry_run` gives, with
-    ``SUPPRESS`` so an absent flag leaves the root's None in place.
+    ``--repo`` names which repo's `claude` register the subcommand reads and writes. Both
+    go on every subparser rather than the root, for the reason `_add_dry_run` gives, with
+    ``SUPPRESS`` so an absent flag leaves the root's default in place.
     """
+    _add_dry_run(parser, suppress=True)
     parser.add_argument(
         "--repo",
         metavar="OWNER/NAME",
@@ -118,8 +120,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
             "--kind gap --domain ci"
         ),
     )
-    _add_dry_run(o, suppress=True)
-    _add_repo(o)
+    _add_subcommand_flags(o)
     o.add_argument("--title", required=True)
     o.add_argument("--body-file", required=True, type=Path)
     o.add_argument("--severity", required=True, choices=SEVERITIES)
@@ -129,7 +130,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         "--file",
         help="primary file:line the finding cites; the line is dropped from the fingerprint",
     )
-    o.add_argument("--source", default="session", help="review-<date> or session")
+    o.add_argument("--source", default=SESSION_SOURCE, help="review-<date> or session")
     o.add_argument("--no-vetted-remediation", action="store_true")
     o.add_argument(
         "--verify-by",
@@ -169,8 +170,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         help="withhold an issue from `next` and `claim` until a date, or clear that",
         example=_example("defer 1234 --until 2026-12-01"),
     )
-    _add_dry_run(df, suppress=True)
-    _add_repo(df)
+    _add_subcommand_flags(df)
     df.add_argument("number", type=int)
     when = df.add_mutually_exclusive_group(required=True)
     when.add_argument(
@@ -188,8 +188,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         help="withhold an issue from `next` and `claim` until other issues close, or clear that",
         example=_example("block 1234 --on 1200"),
     )
-    _add_dry_run(bk, suppress=True)
-    _add_repo(bk)
+    _add_subcommand_flags(bk)
     bk.add_argument("number", type=int)
     bk.add_argument(
         "--on",
@@ -209,8 +208,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         help="reserve an issue for the operator, releasing any claim on it, or clear that",
         example=_example("manual 1234"),
     )
-    _add_dry_run(mn, suppress=True)
-    _add_repo(mn)
+    _add_subcommand_flags(mn)
     mn.add_argument("number", type=int)
     mn.add_argument(
         "--clear", action="store_true", help="remove `manual`; `next` offers it again"
@@ -219,8 +217,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
     rm = sub.add_parser(
         "remedy", help="record a ruled remedy and remove `no-vetted-remediation`"
     )
-    _add_dry_run(rm, suppress=True)
-    _add_repo(rm)
+    _add_subcommand_flags(rm)
     rm.add_argument("number", type=int)
     rm.add_argument("--body-file", required=True, type=Path)
 
@@ -229,10 +226,15 @@ def _parser(description: str) -> argparse.ArgumentParser:
         help="record a re-observation; the third sighting marks it escalated",
         example=_example("touch 1234 --source review-2026-11-09"),
     )
-    _add_dry_run(t, suppress=True)
-    _add_repo(t)
+    _add_subcommand_flags(t)
     t.add_argument("number", type=int)
-    t.add_argument("--source", default="session")
+    t.add_argument("--source", default=SESSION_SOURCE)
+    t.add_argument(
+        "--body-file",
+        type=Path,
+        help="when --source filed the issue, replace the body's detail above its verify-by "
+        "section and trailer with this sighting's",
+    )
 
     cm = sub.add_parser(
         "comment",
@@ -240,8 +242,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         "issue's body, say",
         example=_example("comment 1234 --body-file /tmp/comment.md"),
     )
-    _add_dry_run(cm, suppress=True)
-    _add_repo(cm)
+    _add_subcommand_flags(cm)
     cm.add_argument("number", type=int)
     cm.add_argument("--body-file", required=True, type=Path)
 
@@ -255,8 +256,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         "in another branch's open project milestone is refused too: that project's branch "
         "claims it, or `milestone remove` takes it out of the backlog first.",
     )
-    _add_dry_run(cl, suppress=True)
-    _add_repo(cl)
+    _add_subcommand_flags(cl)
     cl.add_argument("numbers", nargs="+", type=int)
     cl.add_argument(
         "--worktree",
@@ -277,8 +277,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         help="release this worktree's claim",
         example=_example("release 1234 --worktree worktree-my-branch"),
     )
-    _add_dry_run(rl, suppress=True)
-    _add_repo(rl)
+    _add_subcommand_flags(rl)
     rl.add_argument("numbers", nargs="*", type=int)
     rl.add_argument(
         "--all",
@@ -293,8 +292,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         help="the stale claims and a count of the live ones",
         example=_example("claims --worktree worktree-my-branch"),
     )
-    _add_dry_run(cs, suppress=True)
-    _add_repo(cs)
+    _add_subcommand_flags(cs)
     cs.add_argument("--json", action="store_true", help="every claim, live or stale")
     cs.add_argument(
         "--all", action="store_true", help="list the live claims too, one row each"
@@ -307,8 +305,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
     )
 
     rp = sub.add_parser("reap", help="release every stale claim")
-    _add_dry_run(rp, suppress=True)
-    _add_repo(rp)
+    _add_subcommand_flags(rp)
 
     ms = sub.add_parser(
         "milestone",
@@ -330,8 +327,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         "owner branch nothing holds any more, and refuses one whose owner is live. "
         "`disown` returns the branch's project to a group.",
     )
-    _add_dry_run(ms, suppress=True)
-    _add_repo(ms)
+    _add_subcommand_flags(ms)
     ms.add_argument(
         "action",
         choices=["start", "group", "status", "close", "disown", "add", "remove"],
@@ -370,8 +366,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         "refuses to reopen a refuted or accepted issue, so the do-not-re-flag list does not "
         "carry either.",
     )
-    _add_dry_run(c, suppress=True)
-    _add_repo(c)
+    _add_subcommand_flags(c)
     c.add_argument("number", type=int)
     how = c.add_mutually_exclusive_group(required=True)
     how.add_argument("--fixed", action="store_true", help="a change fixed it")
@@ -401,8 +396,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         "issues rather than hiding any. Past findings are `history`",
         example=_example("list --severity high --limit 20"),
     )
-    _add_dry_run(ls, suppress=True)
-    _add_repo(ls)
+    _add_subcommand_flags(ls)
     ls.add_argument("--json", action="store_true")
     ls.add_argument("--severity", choices=SEVERITIES, help="only this severity")
     ls.add_argument("--domain", choices=DOMAINS, help="only this domain")
@@ -418,8 +412,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         "history",
         help="search findings in any state by topic or cited file; prints how each closed",
     )
-    _add_dry_run(hs, suppress=True)
-    _add_repo(hs)
+    _add_subcommand_flags(hs)
     hs.add_argument(
         "terms", nargs="*", help="gh search terms, matched against the issue"
     )
@@ -441,8 +434,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         help="one finding's body, outcome, closing PR and comment thread",
         example=_example("show 1234 --full"),
     )
-    _add_dry_run(sh, suppress=True)
-    _add_repo(sh)
+    _add_subcommand_flags(sh)
     sh.add_argument("number", type=int)
     sh.add_argument("--json", action="store_true")
     sh.add_argument(
@@ -461,21 +453,18 @@ def _parser(description: str) -> argparse.ArgumentParser:
         help="write every finding in every state to one JSON file, for the break-glass kit",
         example=_example("export --out /tmp/findings.json"),
     )
-    _add_dry_run(ex, suppress=True)
-    _add_repo(ex)
+    _add_subcommand_flags(ex)
     ex.add_argument("--out", required=True, help="the JSON file to write")
 
     sl = sub.add_parser("sync-labels", help="create any missing label")
-    _add_dry_run(sl, suppress=True)
-    _add_repo(sl)
+    _add_subcommand_flags(sl)
 
     sb = sub.add_parser(
         "sync-board",
         help="make each open issue's Project board item match its state and labels",
         example=_example("sync-board [688 701] [--dry-run]"),
     )
-    _add_dry_run(sb, suppress=True)
-    _add_repo(sb)
+    _add_subcommand_flags(sb)
     sb.add_argument(
         "numbers",
         nargs="*",
@@ -487,14 +476,12 @@ def _parser(description: str) -> argparse.ArgumentParser:
         "verify",
         help="print each finding's stored instructions for how to verify it; runs nothing",
     )
-    _add_dry_run(v, suppress=True)
-    _add_repo(v)
+    _add_subcommand_flags(v)
     v.add_argument("numbers", nargs="*", type=int, help="issue numbers to report on")
     v.add_argument("--all", action="store_true", help="report on every open finding")
 
     nx = sub.add_parser("next", help="issues a session may pick up, best first")
-    _add_dry_run(nx, suppress=True)
-    _add_repo(nx)
+    _add_subcommand_flags(nx)
     # No default bound: a default limit would silently truncate the free set `next --json` returns.
     nx.add_argument(
         "--limit",
@@ -514,8 +501,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         "new-issues",
         help="the `findings` source for cc-wait: a free issue past a baseline",
     )
-    _add_dry_run(ni, suppress=True)
-    _add_repo(ni)
+    _add_subcommand_flags(ni)
     ni.add_argument(
         "--describe", action="store_true", help="print cc-wait's description"
     )

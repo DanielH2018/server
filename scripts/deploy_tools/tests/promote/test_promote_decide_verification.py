@@ -242,6 +242,27 @@ def test_a_5xx_reading_a_digest_mid_wait_is_retried(world):
     assert (decision.verdict, decision.target) == ("promote", tip), decision.reason
 
 
+def test_a_404_on_prod_beside_last_good_ends_the_wait_as_an_error_not_a_first_run(
+    world,
+):
+    _in_flight(world)
+    world.transport.forced["prod"] = 404
+    decision = promote.decide(_reads(world), supersede_on=False)
+    assert decision.verdict == "error"
+    assert "prod reads absent while last-good names" in decision.reason
+
+
+def test_prod_reading_absent_after_the_wait_beside_last_good_is_an_error(world):
+    c0, *_, tip = world.commits
+    world.set_prod(c0)
+    world.set_last_good(c0)
+    world.publish(tip)
+    reads = dataclasses.replace(_reads(world), prod=lambda: None)
+    decision = promote.decide(reads, supersede_on=False)
+    assert decision.verdict == "error"
+    assert "prod reads absent while last-good names" in decision.reason
+
+
 def test_a_5xx_reading_the_superseding_digest_mid_wait_is_retried(world):
     c1, tip = _in_flight(world)
     # `prod`'s run itself superseded one, so T may not take it over and the wait goes on.

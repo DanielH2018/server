@@ -28,7 +28,8 @@ Usage (every subcommand also takes `--repo OWNER/NAME`; see below)::
         [--source review-2026-09-02] [--no-vetted-remediation] \\
         [--verify-by 'Run probe.py health <svc>; it should exit 0.'] \\
         [--not-before 2026-09-12] [--manual] [--repo DanielH2018/dotfiles] [--dry-run]
-    uv run python scripts/dev/findings.py touch 688 [--source review-2026-09-02]
+    uv run python scripts/dev/findings.py touch 688 [--source review-2026-09-02] \\
+        [--body-file detail.md]
     uv run python scripts/dev/findings.py comment 688 --body-file note.md
     uv run python scripts/dev/findings.py defer 688 --until 2026-09-12
     uv run python scripts/dev/findings.py defer 688 --clear
@@ -361,19 +362,25 @@ def cmd_touch(args: argparse.Namespace, tools: FindingsTools) -> int:
     """Handles the ``touch`` subcommand: records a re-observation on an open issue.
 
     Args:
-        args: parsed CLI namespace carrying ``number``, ``source`` and ``dry_run``.
+        args: parsed CLI namespace carrying ``number``, ``source``, ``body_file`` and
+            ``dry_run``. A ``body_file`` replaces the body's detail with its text.
         tools: the process boundaries every gh call goes through.
 
     Returns:
-        3 if the issue is already closed, 0 otherwise.
+        FINDINGS_BAD_ARGS if the body file is missing, 3 if the issue is already closed,
+        0 otherwise.
     """
+    if args.body_file and not args.body_file.is_file():
+        sys.stderr.write(f"touch: body file not found: {args.body_file}\n")
+        return FINDINGS_BAD_ARGS
     issue = _load_issue(args.number, tools)
     if not issue.is_open:
         terminal = sorted(NO_REOPEN & issue.labels)
         why = terminal[0] if terminal else "fixed"
         print(f"#{args.number} is closed ({why}); use open to re-file", file=sys.stderr)
         return 3
-    run(plan_touch(issue, args.source), args.dry_run, tools)
+    detail = args.body_file.read_text() if args.body_file else ""
+    run(plan_touch(issue, args.source, detail), args.dry_run, tools)
     escalated = reobservations(issue) + 1 == ESCALATED_AT
     print(f"#{args.number} touched{' and escalated' if escalated else ''}")
     return 0
@@ -626,9 +633,13 @@ def cmd_sync_board(args: argparse.Namespace, tools: FindingsTools) -> int:
 _ISSUE_WRITES = frozenset({"edit", "close", "reopen", "create", "comment"})
 
 
-def _recording_writes(tools: FindingsTools) -> tuple[FindingsTools, set[int]]:
-    """``tools`` whose `gh` notes each issue a successful write changed, and that set."""
-    written: set[int] = set()
+def _recording_writes(tools: FindingsTools) -> tuple[FindingsTools, dict[int, bool]]:
+    """``tools`` whose `gh` notes each issue a successful write changed.
+
+    The dict maps each written issue to whether the command left it closed, which the
+    hourly board sweep of open issues never reads.
+    """
+    written: dict[int, bool] = {}
     inner = tools.gh
 
     def gh(*argv: str, **kwargs) -> subprocess.CompletedProcess[str]:
@@ -638,7 +649,10 @@ def _recording_writes(tools: FindingsTools) -> tuple[FindingsTools, set[int]]:
                 result.stdout if argv[1] == "create" else str(argv[2])
             )
             if number is not None:
-                written.add(number)
+                if argv[1] in ("close", "reopen"):
+                    written[number] = argv[1] == "close"
+                else:
+                    written.setdefault(number, False)
         return result
 
     return dataclasses.replace(tools, gh=gh), written
@@ -768,7 +782,7 @@ def main(argv: list[str] | None, tools: FindingsTools) -> int:
     if args.cmd != "sync-board" and args.repo in (None, PR_REPO):
         tools, written = _recording_writes(tools)
     else:
-        written = set()
+        written = {}
     try:
         return handler(args, tools)
     except (subprocess.SubprocessError, OSError) as exc:
@@ -783,7 +797,10 @@ def main(argv: list[str] | None, tools: FindingsTools) -> int:
         return 1
     finally:
         if written:
-            warning = board_warning(tools.sync_board(sorted(written), tools.repo))
+            closed = {n for n, is_closed in written.items() if is_closed}
+            warning = board_warning(
+                tools.sync_board(sorted(written), tools.repo), closed
+            )
             if warning:
                 sys.stderr.write(warning + "\n")
 

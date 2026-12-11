@@ -20,9 +20,10 @@ from renderer.renderer_lib.bundle import (
     tag_kustomization,
 )
 
-from deploy_tools import forge
+from deploy_tools import forge, promote
 from deploy_tools.promote_lib import verify_promotion as vp
 from deploy_tools.promote_lib.flux_status import StatusState, flux_states
+from lib.exit_codes import USAGE_ERROR
 
 T = "a" * 40
 PRIOR = "b" * 40
@@ -503,3 +504,17 @@ def test_verify_without_a_zoned_move_time_is_a_usage_error(tmp_path, capsys):
     )
     assert vp.run(forge.connect({"GITHUB_TOKEN": "job-token"}), args, None) == 64
     assert "--moved-at" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("given", "missing"),
+    [
+        (["--moved-at", "2026-10-15T01:00:00+00:00"], "--bundle-dir"),
+        (["--bundle-dir", "bundles"], "--moved-at"),
+    ],
+)
+def test_verify_without_a_required_flag_is_a_usage_error(given, missing, capsys):
+    with pytest.raises(SystemExit) as stop:
+        promote.main(["verify", T, *given])
+    assert stop.value.code == USAGE_ERROR
+    assert missing in capsys.readouterr().err

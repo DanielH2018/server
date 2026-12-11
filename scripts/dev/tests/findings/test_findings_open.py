@@ -98,6 +98,25 @@ def test_open_with_a_fixed_match_reopens_then_comments(issue):
     assert "regression" in plans[1][plans[1].index("--body") + 1].lower()
 
 
+def test_a_reopen_by_the_filing_source_rewrites_the_detail_before_reopening(issue):
+    existing = issue(3, state="CLOSED", fp="f" * 12)
+    _, _, plans = plan_open(
+        typed(existing),
+        title="T",
+        body="Regression: 5 since it closed.",
+        labels=_LABELS,
+        fp="f" * 12,
+        source="review-2026-08-15",
+    )
+    assert [argv[:3] for argv in plans[:2]] == [
+        ["issue", "edit", "3"],
+        ["issue", "reopen", "3"],
+    ]
+    edited = plans[0][plans[0].index("--body") + 1]
+    assert edited.startswith("Regression: 5 since it closed.")
+    assert "Fingerprint: `" + "f" * 12 + "`" in edited
+
+
 def test_open_adds_the_no_vetted_remediation_label():
     _, _, plans = plan_open(
         None,
@@ -220,6 +239,25 @@ def test_open_cli_exits_3_on_accepted(tmp_path, capsys, issue, make_tools):
     assert findings.main(argv, tools) == 3
     assert "#3 accepted" in capsys.readouterr().out
     assert not calls.gh
+
+
+def test_open_cli_regression_puts_its_paragraph_in_the_reopened_body(
+    tmp_path, issue, make_tools
+):
+    body = tmp_path / "b.md"
+    body.write_text(
+        "Alert fired 9 times.\n\nRegression: 9 since it closed on 2026-12-01."
+    )
+    fp = fingerprint("T", "a.py:1")
+    closed = issue(3, state="CLOSED", fp=fp)
+    closed["body"] = closed["body"].replace("review-2026-08-15", "backprop")
+    tools, calls = make_tools(Fakes(issues=[closed]))
+    argv = [*_open_argv(body), "--file", "a.py:1", "--source", "backprop"]
+    assert findings.main(argv, tools) == 0
+    edit = next(
+        c for c in calls.gh if c[:3] == ["issue", "edit", "3"] and "--body" in c
+    )
+    assert "Regression: 9 since it closed" in edit[edit.index("--body") + 1]
 
 
 def test_open_cli_reopen_releases_a_claim_the_closed_issue_still_carries(

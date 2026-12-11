@@ -11,7 +11,7 @@
   `templates/verify/` and `templates/precheck/` file (`render_tag`); import this file
   `with context` so the macros read them and `k8s_namespace`.
 
-  The caller does every `lookup()`, as in `arr-notification-seed.yml.j2`: the static scans
+  The caller does every `lookup()`: the static scans
   that follow a role's lookups read only the role's own templates.
 
   Every `#` line in the arguments renders into the manifest, so each text argument is the YAML

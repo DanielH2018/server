@@ -191,10 +191,15 @@ title and the master CI read below.
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_landings_of_both_hosts_carry_state_progress_and_queue_is_clean`).
   The newest of `queued`, `holding`, `yielded`, `no-turn`, `rejoining` and `merged` in a
   record's history places it: `holding` holds the turn, `queued` waits and `yielded` stepped
-  out. A landing in `ahead` keeps the place its `queued` gave it. The waiting rank by the
-  ticket of their place in the line, the time each first asked, because the turn goes to the
-  oldest ticket (`scripts/deploy_tools/land_lib/core/queue_machine.py:schedule`). A landing
-  back from a step-out keeps its ticket, so it ranks above landings that entered `queued`
+  out. A landing in `ahead` keeps the place its `queued` gave it. The waiting rank by their
+  place in the line, as the turn serves them (`scripts/deploy_tools/land_lib/core/queue_machine.py:order`):
+  by the time each first asked, with a bulk landing ranked an hour behind its own.
+  Each row carries `bulk`, read from the same place, so a bulk landing's drop in position
+  has a visible cause
+  (`scripts/deploy_tools/tests/land/test_land_lane.py::test_the_status_ranks_a_single_task_landing_before_an_older_bulk_one_and_marks_it`).
+  The page adds `bulk lane` after the place in a bulk landing's row and card
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_bulk_landing_is_marked_in_its_row_and_card_is_clean`).
+  A landing back from a step-out keeps its ticket, so it ranks above landings that entered `queued`
   before it (`scripts/deploy_tools/tests/land/test_land_status.py::test_waiting_landings_rank_by_their_ticket_in_the_line_is_clean`).
   A landing with no place, or a place the reader cannot read, ranks by the time it entered
   `queued` (`scripts/deploy_tools/tests/land/test_land_status.py::test_waiting_landings_rank_by_when_they_queued_then_the_stepped_out_is_clean`).
@@ -235,8 +240,8 @@ title and the master CI read below.
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_draws_a_lane_for_each_live_stage_and_names_none_itself_is_clean`).
   An ended landing is reached from *Recently finished landings* or the `ended` stage filter
   on *Changes*. The `ahead` row comes before `queued`, because
-  `queue_machine` grants `next` only to the oldest ticket outside the holder's batch, so that
-  landing takes the turn next. The holder's batch members show in a group with the holder's
+  `queue_machine` grants `next` only to the first-ranked place outside the holder's batch, so
+  that landing takes the turn next. The holder's batch members show in a group with the holder's
   card, and the card of the `next` holder names the landing whose run it is stacked behind. A
   state no stage names gets a lane of its own, by its raw name
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_is_clean`).
@@ -309,7 +314,7 @@ title and the master CI read below.
   The package apply and the checkout sync stay on separate timers (operator ruling).
   A verb the checkout has but whose print lacks a key the daemon reads is a lag too, and it
   exits 0. Each key added to the read after `promotion_causes` (`promotion`, `regraded_by`,
-  `merged_at`, `soak_causes`, a `next` action's `by_hand`) therefore reads, while absent, as the
+  `merged_at`, `soak_causes`, a `next` action's `by_hand`, a landing's `bulk`) therefore reads, while absent, as the
   value that keeps every flag on
   *Needs attention*, and the panel stays up
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_status_from_a_checkout_older_than_the_daemon_reads_and_keeps_every_flag_is_clean`).

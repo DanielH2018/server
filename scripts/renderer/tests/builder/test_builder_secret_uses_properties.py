@@ -189,3 +189,119 @@ def test_a_library_secret_that_lands_where_it_could_change_is_flagged(
     assert [found.partition(":")[0] for found in refused_uses(tree, KEYS)] == [
         f"line {line}"
     ]
+
+
+# A nested unpack's shape: "leaf", or a tuple or a list of shapes.
+unpack_shapes = st.recursive(
+    st.just("leaf"),
+    lambda inner: st.tuples(
+        st.sampled_from(["(", "["]), st.lists(inner, min_size=1, max_size=3)
+    ),
+    max_leaves=8,
+)
+
+# Each store target a leaf may be, and whether the check cannot follow a store into it.
+STORES = [
+    ("name{i}", False),
+    ("box.text", True),
+    ('store()["k"]', True),
+    ('held["k"].text', True),
+    ("store().text", True),
+    ('box.text["k"]', True),
+    ('[held]["k"]', True),
+]
+
+# Each stores the unpacked `{values}` into `{target}`, after the `{setup}` it names.
+STATEMENTS = [
+    ("", "{target} = {values}"),
+    ("pair = {values}", "{target} = pair"),
+    ("", "for {target} in [{values}]:\n        pass"),
+    ("pair = [{values}]", "for {target} in pair:\n        pass"),
+    ("", "spare = [1 for {target} in [{values}]]"),
+]
+
+PRELUDE = [
+    "from renderer.builders import shapes",
+    "CACHE = {}",
+    "def store():",
+    "    return CACHE",
+    "def manifests(ctx):",
+    '    secret = ctx["redis_password"]',
+    '    text = f"<{secret}>"',
+    "    box = shapes",
+    "    held = {}",
+]
+
+
+def _leaves(shape) -> int:
+    return 1 if shape == "leaf" else sum(_leaves(part) for part in shape[1])
+
+
+def _unpack(shape, leaf) -> str:
+    """The text of `shape` with `leaf(i, nested)` standing at its i-th leaf, in order."""
+    counter = iter(range(100))
+
+    def render(part, nested: bool) -> str:
+        if part == "leaf":
+            return leaf(next(counter), nested)
+        opener, parts = part
+        closer = ")" if opener == "(" else "]"
+        items = [render(p, True) for p in parts]
+        # Two starred names in one target do not compile, so only the first keeps its star.
+        stars = [i for i, p in enumerate(parts) if p == "leaf" and items[i][0] == "*"]
+        for i in stars[1:]:
+            items[i] = items[i][1:]
+        return f"{opener}{', '.join(items)},{closer}"
+
+    return render(shape, False)
+
+
+@st.composite
+def unpacks(draw):
+    """A nested shape, the leaf that holds a secret or text, and each leaf's store and star."""
+    shape = draw(unpack_shapes)
+    count = _leaves(shape)
+    stores = draw(st.lists(st.sampled_from(STORES), min_size=count, max_size=count))
+    stars = draw(st.lists(st.booleans(), min_size=count, max_size=count))
+    held = draw(st.sampled_from(["secret", "text"]))
+    return shape, (draw(st.integers(0, count - 1)), held), stores, stars
+
+
+def _module(setup: str, statement: str) -> tuple[ast.Module, int]:
+    """A builder that runs `statement` after `setup`, and the statement's line."""
+    lines = [*PRELUDE, *(f"    {line}" for line in setup.splitlines())]
+    first = len(lines) + 1
+    lines += (
+        f"    {line}" if i == 0 else line
+        for i, line in enumerate(statement.splitlines())
+    )
+    lines.append('    return {"secret.yaml": [1]}')
+    source = "\n".join(lines) + "\n"
+    compile(source, "<builder>", "exec")
+    return ast.parse(source), first
+
+
+@given(unpacks(), st.sampled_from(STATEMENTS))
+def test_a_secret_stored_where_the_check_cannot_follow_it_is_flagged_at_any_depth(
+    unpack, statement
+):
+    shape, (secret_at, held), stores, stars = unpack
+    target = _unpack(
+        shape, lambda i, nested: "*" * (nested and stars[i]) + stores[i][0].format(i=i)
+    )
+    values = _unpack(shape, lambda i, _nested: held if i == secret_at else "1")
+    setup, text = statement
+    tree, line = _module(
+        setup.format(values=values), text.format(target=target, values=values)
+    )
+    found = {f.partition(":")[0] for f in refused_uses(tree, KEYS, ENTRY)}
+    unreachable = any(bad for _store, bad in stores)
+    assert found == ({f"line {line}"} if unreachable else set())
+
+
+@given(st.sampled_from(STORES))
+def test_a_holder_added_to_a_store_is_flagged_where_the_check_cannot_follow_it(store):
+    target, unreachable = store
+    tree, line = _module("", f"{target.format(i=0)} += [secret]")
+    found = {f.partition(":")[0] for f in refused_uses(tree, KEYS, ENTRY)}
+    assert found == ({f"line {line}"} if unreachable else set())

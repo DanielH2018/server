@@ -37,6 +37,7 @@ MODULES = frozenset(
         "pr_lock",
         "slots",
         "line",
+        "lane",
         "batch",
         "batch_ahead",
         "batch_stack",
@@ -49,6 +50,7 @@ MODULES = frozenset(
         "failing_checks",
         "policy",
         "classify",
+        "closing_keywords",
         "closing_refs",
         "ci",
         "deploy",
@@ -153,6 +155,7 @@ ALLOWED = {
     "turn": {
         "landing",
         "outcome",
+        "lane",
         "line",
         "fresh",
         "serial_lock",
@@ -171,6 +174,7 @@ ALLOWED = {
         "landing",
         "outcome",
         "gh_read",
+        "line",
         "live_limit",
         "pin_gate",
         "turn",
@@ -180,6 +184,8 @@ ALLOWED = {
     },
     # The drafts whose landings wait for the turn, which its holder reads; boundaries only.
     "line": {"serial_lock", "core/queue_state"},
+    # Whether a landing stands in the bulk lane of the line, from its PR's branch and files.
+    "lane": {"landing", "live_limit", "outcome", "core/queue_state"},
     # The writer of a landing's state record and transition line, light for the deploy UI.
     "transitions": {"line", "outcome", "core/landing_state", "core/queue_state"},
     # `--status`: the records, places and locks read back, which the deploy UI prints.
@@ -193,6 +199,7 @@ ALLOWED = {
         "turn",
         "core/landing_state",
         "core/queue_machine",
+        "core/queue_state",
     },
     # The verdicts each state may end with; the pipeline checks a landing's end against it.
     "verdict_map": {"outcome", "core/landing_state"},
@@ -246,6 +253,7 @@ ALLOWED = {
         "landing",
         "outcome",
         "classify",
+        "lane",
         "line",
         "merge",
         "slots",
@@ -274,7 +282,9 @@ ALLOWED = {
         # The stale-code refusals name `--fresh` as their remedy.
         "fresh",
     },
-    "closing_refs": {"gh_read", "landing", "outcome", "pr_json"},
+    # The fan-out review unit imports it outside the venv, so it imports no sibling.
+    "closing_keywords": set(),
+    "closing_refs": {"closing_keywords", "gh_read", "landing", "outcome", "pr_json"},
     "ci": {"landing", "outcome", "transitions"},
     "deploy": {
         "landing",

@@ -16,7 +16,7 @@ from lib import yaml_fast
 
 from _k8s_render import render_role_template, rendered_docs
 
-_TEMPLATE = "deployment-flaresolverr.yaml.j2"
+_TEMPLATE = "deployment-flaresolverr.yaml"
 
 
 def _env_of(docs) -> dict:

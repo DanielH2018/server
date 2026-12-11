@@ -77,6 +77,10 @@ class Cause(StrEnum):
     another landing of the PR holds its lock (`pr_lock.py`). It is on the `LAND-RESULT:` line
     only: that stop writes no annotation, so the board never counts it.
 
+    `reconcile-held` rides beside `deploy-failed` from the host wait, when a host it waits on
+    reads `homelab_host_reconcile_ok` 0: the failed reconcile holds every update until the
+    operator runs the detail's `homelab-updater --clear-hold`, which needs root.
+
     `updater-not-due` rides beside `deferred` from the host wait, when a host's updater timer
     is not armed or its next fire is past the wait's 45 minutes, so the detail names the
     updater's start command. Starting it needs root.
@@ -101,6 +105,7 @@ class Cause(StrEnum):
     GATE_STALE = "gate-stale"
     SOAK_FAILED = "soak-failed"
     LANDING_LIVE = "landing-live"
+    RECONCILE_HELD = "reconcile-held"
     UPDATER_NOT_DUE = "updater-not-due"
     OWN_RED = "own-red"
     MASTER_MOVED = "master-moved"
@@ -260,8 +265,9 @@ NEXT: dict[tuple[str, str | int | None], Next] = {
     (Verdict.DEFERRED, Cause.GATE_STALE): Next.RERUN,
     (Verdict.DEFERRED, Cause.UPDATER_NOT_DUE): Next.OPERATOR,
     (Verdict.UNHEALTHY, None): Next.FIX_AND_RERUN,
-    # Without a cause, a host's reconcile failed, and its `--clear-hold` needs sudo.
     (Verdict.DEPLOY_FAILED, None): Next.OPERATOR,
+    # The held host's `--clear-hold` needs sudo.
+    (Verdict.DEPLOY_FAILED, Cause.RECONCILE_HELD): Next.OPERATOR,
     (Verdict.DEPLOY_FAILED, Cause.TAG_MISS): Next.FIX_AND_RERUN,
     (Verdict.DEPLOY_FAILED, Cause.PROMOTE_HELD): Next.WAIT_LANDING_CLEAR,
     (Verdict.DEPLOY_FAILED, Cause.SOAK_FAILED): Next.OPERATOR,

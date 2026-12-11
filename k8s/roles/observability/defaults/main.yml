@@ -190,6 +190,7 @@ observability_dashboard_folders:
   Apps:
     - exportarr-arr-stack.json
     - home-assistant-overview.json
+    - qui-overview.json
     - speedtest-tracker.json
     - valheim-player-stats.json
   Infrastructure:

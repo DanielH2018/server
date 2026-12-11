@@ -16,10 +16,8 @@ from renderer.template_filters.scrape_jobs import metrics_port
 
 def _container(overrides: dict | None = None) -> dict:
     deployment: dict = as_object(
-        yaml_fast.safe_load(
-            render_role_template("qui", "deployment.yaml.j2", overrides)
-        ),
-        "deployment.yaml.j2",
+        yaml_fast.safe_load(render_role_template("qui", "deployment.yaml", overrides)),
+        "deployment.yaml",
     )
     return deployment["spec"]["template"]["spec"]["containers"][0]
 

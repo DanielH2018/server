@@ -102,6 +102,47 @@ def test_an_answer_keeps_a_places_ticket_and_an_older_landings_format(
     assert (tmp_path / "line" / "8").read_text().split() == [HEAD, line.MERGED]
 
 
+def test_a_bulk_place_keeps_its_mark_through_a_stand_and_an_answer(the_line, tmp_path):
+    tip = "c" * 40
+    the_line("join", "9", MOVED, "3", line.BULK)
+    the_line("conflict", "9", MOVED, tip)
+    the_line("join", "8", HEAD, "4")
+    # A landing on older code reads the first `@` word as the ticket, and no answer.
+    assert (tmp_path / "line" / "9").read_text().split() == [MOVED, "@3", line.BULK]
+    _, others = line.Place(the_line, "7", print).stand(HEAD)
+    assert {(p.pr, p.ticket, p.bulk, p.conflicts_on) for p in others} == {
+        ("9", 3, True, tip),
+        ("8", 4, False, ""),
+    }
+    assert [(p.pr, p.bulk) for p in line.waiting(the_line, "7")] == [
+        ("8", False),
+        ("9", True),
+    ]
+    the_line("answer", "9", MOVED, line.SPLIT)
+    assert (tmp_path / "line" / "9").read_text().split() == [
+        MOVED,
+        "@3",
+        line.BULK,
+        line.SPLIT,
+    ]
+
+
+def test_a_place_takes_its_lane_once_and_stands_in_it_on_every_ask(the_line):
+    asked = []
+
+    def bulk() -> bool:
+        asked.append(True)
+        return True
+
+    place = line.Place(the_line, "7", print, bulk)
+    place.stand(HEAD)
+    place.leave()
+    place.stand(HEAD)
+    assert asked == [True]
+    assert place.at(HEAD).bulk
+    assert [p.bulk for p in line.waiting(the_line, "8")] == [True]
+
+
 def test_an_answer_reaches_the_landing_that_stands_with_that_head(the_line):
     the_line("join", "7", HEAD, "1")
     the_line("answer", "7", HEAD, line.MERGED)

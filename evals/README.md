@@ -44,10 +44,11 @@ Two run modes, and they are NOT equally trustworthy:
   incompatible with OAuth (it prints "Not logged in"), so the run takes the fallback path: your
   global `CLAUDE.md`, the superpowers skill framework, and your homelab memory leak into the eval
   agent, and `--tools ""` is not reliably honored. Observed 2026-07-10: a reviewer agent read the
-  live repo and cited `traefik.yml.j2` internals absent from the case input; another opened with a
-  live `grep`; a sound catch-defect case scored 1/3 then 1/1 run-to-run. Good enough for a rough
-  "does the wiring work / does the case catch its defect" sanity check — **not** for regression
-  numbers. Costs subscription usage, not dollars.
+  live repo and cited the internals of a shared Traefik template absent from the case input;
+  another opened with a live `grep`; a sound catch-defect case scored 1/3 then 1/1
+  run-to-run. Good enough for a rough "does the wiring work / does the case catch its
+  defect" sanity check — **not** for regression numbers. Costs subscription usage, not
+  dollars.
 
 `--json report.json` dumps each case's aggregate + per-run detail. Only persist/commit it as a
 baseline from a **hermetic** (API-key) run — a subscription run's numbers are noisy per the above,
@@ -116,6 +117,15 @@ uv run python evals/ablate.py rank                     # repo docs by instructio
 uv run python evals/ablate.py rank --sections CLAUDE.md   # that doc's sections by reads
 uv run python evals/ablate.py run --dry-run --agent skeptic   # the plan and section sizes, free
 uv run python evals/ablate.py run --agent skeptic --section "Secrets Management" --k 3
+```
+
+`fleet` compares `/homelab-review`'s per-domain reviewers with one general agent. Both arms get
+the priming the skill reads before it dispatches. `evals/ablate_fleet.py` documents the arms,
+and `docs/claude/review/harness-articles-2026-12-09.md` (*R3 measurement*) holds the split
+that fits the cap and what the result can and cannot show.
+
+```bash
+uv run python evals/ablate.py fleet --dry-run    # every reviewer's cases, both arms, priced
 ```
 
 - **Each run stays under $10.** The operator set that cap on 2026-10-10, and `--cap-usd` can

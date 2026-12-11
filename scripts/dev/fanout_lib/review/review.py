@@ -19,6 +19,10 @@ THE PHASES, each one `claude -p` in the batch's worktree:
    it reports is left only if it quotes a line the fix head's file has (`delta_confirm`);
    the rest are carried unverified and hold nothing. A finding of medium severity or
    worse left by it earns one more fix and delta review, and no more.
+4a. body — on every host, `body_refs` reads the PR body for a closing keyword that is not a
+   `Closes #N` line, which `land.sh` refuses. One that has one resumes the implementer once, as
+   the `body-fix` phase, to rewrite it. A body still carrying one when read again ends the batch
+   `needs input:`, and nothing lands it.
 4b. ready — on a host that does not land, `review_ci.ready_gate` marks a draft PR ready and
    waits for its CI run. A PR the server lander's rule holds for a person stays a draft, and
    that person's `land.sh` marks it ready at its turn.
@@ -85,10 +89,12 @@ from dev.fanout_lib.review.review_prompts import (
 from dev.fanout_lib.review.fix_round import fix_rounds
 from dev.fanout_lib.review.leftovers import file_leftovers
 from dev.fanout_lib.review.base_check import BaseCheck
+from dev.fanout_lib.review.body_refs import stray_refs_hold
 from dev.fanout_lib.review.processes import reaping
 from dev.fanout_lib.review.review_ci import (
     awaits_ci,
     ci_gate,
+    needs_input,
     operator_held,
     ready_gate,
     server_lands,
@@ -185,7 +191,7 @@ class Pipeline(BatchRun):
         if self.record.actionable and self.session:
             last = fix_rounds(self, issues, base, head, last)
 
-        held = held_for_findings(self.record, self.state_dir)
+        held = held_for_findings(self.record, self.state_dir) or self._body_held()
         # A PR this pipeline or a person lands stays a draft, since `land.sh` gives it its one CI
         # run. Any other is marked ready, since a draft gets no CI.
         lands_it = held is None and (
@@ -212,6 +218,14 @@ class Pipeline(BatchRun):
                 f"read them in {self.state_dir}.\n{final.get('result') or ''}"
             )
         return final
+
+    def _body_held(self) -> dict | None:
+        """A `needs input:` report when the PR body keeps a closing keyword `land.sh` refuses."""
+        why = stray_refs_hold(self)
+        if not why:
+            return None
+        self.record.land_hold = why
+        return needs_input(self.record, why)
 
     def _finish(self, last: Phase, lands_it: bool, operator: dict | None) -> dict:
         if operator or not lands_it:

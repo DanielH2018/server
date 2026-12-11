@@ -15,6 +15,7 @@ import flux_soak
 import host_lib
 from lib.repo_paths import REPO as _REPO
 from _soak_world import (
+    ARTIFACT,
     OTHER,
     T0,
     W,
@@ -22,6 +23,7 @@ from _soak_world import (
     World,
     answered,
     kustomization,
+    new_artifact,
     pod,
     restart,
     run,
@@ -171,6 +173,49 @@ def test_a_reset_that_moves_homelab_off_r_ends_the_wait_within_one_poll(
     assert code == 1
     assert "master@sha1:" + R in message
     assert len(world.sleeps) == 1
+
+
+def test_a_source_controller_restart_during_the_wait_is_waited_out(world, tmp_path):
+    world.kustomizations[0] = kustomization("authelia", ready=False)
+
+    def restart_source_controller(w):
+        w.homelab_revision = None
+
+        def restored(w):
+            w.homelab_revision = R
+            w.kustomizations[0] = kustomization("authelia")
+            w.on_sleep = lambda w: None
+
+        w.on_sleep = restored
+
+    world.on_sleep = restart_source_controller
+    assert run(world, tmp_path) == (0, "")
+
+
+def test_a_restart_before_the_first_read_still_judges_the_pods_r_created(
+    world, tmp_path
+):
+    world.homelab_updated = T0 + 200
+    world.pods["flux-system"] = [pod("flux-system", "soak-abc-x1", created=T0)]
+    restart(world.pods["authelia"][0], T0 + 100)
+    assert run(world, tmp_path) == (1, "failed-services: authelia\n")
+
+
+def test_a_pod_r_created_before_the_soak_pod_is_judged_from_the_first_store(
+    world, tmp_path
+):
+    world.events = [new_artifact(ARTIFACT, T0)]
+    world.homelab_updated = T0 + 200
+    world.pods["flux-system"] = [pod("flux-system", "soak-abc-x1", created=T0 + 100)]
+    restart(world.pods["authelia"][0], T0 + 100)
+    assert run(world, tmp_path) == (1, "failed-services: authelia\n")
+
+
+def test_an_artifact_still_missing_at_the_deadline_fails_naming_it(world, tmp_path):
+    world.homelab_revision = None
+    code, message = run(world, tmp_path, wait_seconds=60)
+    assert code == 1
+    assert "artifact names no origin, still failing at the deadline" in message
 
 
 def test_the_deadline_fails_naming_every_kustomization_not_ready_at_r(world, tmp_path):

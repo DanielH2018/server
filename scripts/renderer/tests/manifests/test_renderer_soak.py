@@ -314,6 +314,7 @@ def test_the_rbac_reads_kustomizations_and_every_namespaces_pods_and_replicasets
         ("RoleBinding", "flux-system", "kustomizations", "get"),
         ("RoleBinding", "flux-system", "kustomizations", "list"),
         ("RoleBinding", "flux-system", "ocirepositories", "get"),
+        ("RoleBinding", "flux-system", "events", "list"),
         ("ClusterRoleBinding", "", "pods", "list"),
         ("ClusterRoleBinding", "", "replicasets", "get"),
         ("ClusterRoleBinding", "", "replicasets", "list"),

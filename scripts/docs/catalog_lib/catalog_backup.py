@@ -20,7 +20,7 @@ from lib.k8s_yaml import find_claim_name_refs
 from lib.k8s_roles import role_dirs
 from lib.estate import Estate, inventory_layers, role_defaults
 from lib.render_guard import load_yaml as _load_yaml
-from lib.repo_paths import SHARED_TPL, builder_files, has_builder
+from lib.repo_paths import builder_files, has_builder
 from lib.service_tiers import resolved_tier_lists
 
 __all__ = [
@@ -45,19 +45,9 @@ _PVC_BLOCK_RE = re.compile(
     re.DOTALL,
 )
 _STORAGE_CLASS_RE = re.compile(r"storageClassName:\s*(\{\{.*?\}\}|\S+)")
-# A shared macro's argument: a quoted literal or a bare variable name.
-_MACRO_ARG = r"'[^']*'|\"[^\"]*\"|[A-Za-z_][A-Za-z0-9_]*"
 # The third pattern — a reference, not a declaration.
 _CLAIM_NAME_RE = re.compile(r"claimName:\s*(\{\{.*?\}\}|\S+)")
 _SIMPLE_VAR_RE = re.compile(r"^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$")
-# A `claimName:` inside a SHARED macro names a parameter the call site binds; no line of the role's
-# templates names it, so a scan stopping at `templates/` drops it.
-_SHARED_IMPORT_RE = re.compile(
-    r"\{%-?\s*from\s*'(?P<file>[^']+)'\s*import\s+(?P<names>[^%]*?)\s*(?:with context\s*)?-?%\}"
-)
-_KWARG_RE = re.compile(
-    rf"(?P<param>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>{_MACRO_ARG})"
-)
 _RUNTIME_CLAIM_TIER = "no declared tier (runtime claim named by a shell variable)"
 
 
@@ -88,17 +78,6 @@ class LonghornTiers:
     r2: frozenset[str] = field(default_factory=frozenset)
     weekly: frozenset[str] = field(default_factory=frozenset)
     nobackup: frozenset[str] = field(default_factory=frozenset)
-
-
-def _macro_arg_expr(arg: str) -> str:
-    """A shared macro's argument as the template expression the resolver reads.
-
-    `'literal'` becomes `literal`; a bare variable name becomes `{{ name }}`, the form a
-    PVC block's `name:` line already uses, so one resolver serves both.
-    """
-    if arg[0] in "'\"":
-        return arg[1:-1]
-    return "{{ " + arg + " }}"
 
 
 def _resolve_expr(expr: str, role_dir: Path) -> str | None:
@@ -202,71 +181,6 @@ def _declared_claims(role_dir: Path) -> list[ClaimDecl]:
     )
 
 
-def _call_kwargs(text: str, macro: str) -> dict[str, str]:
-    """The keyword arguments of the first `macro(...)` call in `text`, as written.
-
-    Reads to the matching close paren rather than to the first one, so a call carrying a
-    nested call (`port=container_item.port`) is not cut short. Positional arguments are
-    ignored: a claim is always passed by name at these call sites.
-    """
-    start = text.find(macro + "(")
-    if start < 0:
-        return {}
-    depth, i = 0, start + len(macro)
-    for i in range(start + len(macro), len(text)):
-        if text[i] == "(":
-            depth += 1
-        elif text[i] == ")":
-            depth -= 1
-            if depth == 0:
-                break
-    return {
-        m.group("param"): m.group("value") for m in _KWARG_RE.finditer(text[start:i])
-    }
-
-
-def _none_default_params(body: str, macro: str) -> frozenset[str]:
-    """The parameters of `macro`'s signature in `body` whose default is `none`."""
-    sig = re.search(rf"\{{%-?\s*macro\s+{re.escape(macro)}\((?P<params>[^)]*)\)", body)
-    if not sig:
-        return frozenset()
-    return frozenset(
-        re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*none\b", sig.group("params"))
-    )
-
-
-def _shared_macro_claim_exprs(text: str, shared_tpl: Path) -> list[str]:
-    """Shape 5: every claim a shared macro this template calls mounts on its behalf.
-
-    A `claimName: {{ <param> }}` in the macro body is rewritten to the expression the call
-    site binds that parameter to, so the role's own defaults resolve it as they would a
-    `claimName:` written out here. A parameter the call site leaves at a `none` default
-    mounts nothing for that caller, so it contributes no claim. A macro-body claim naming
-    anything else is passed through unchanged — it resolves or reports unknown on its own
-    terms.
-    """
-    exprs = []
-    for imp in _SHARED_IMPORT_RE.finditer(text):
-        macro_file = shared_tpl / imp.group("file")
-        if not macro_file.is_file():
-            continue
-        body = strip_jinja_comments(macro_file.read_text())
-        for name in (n.strip() for n in imp.group("names").split(",")):
-            if not name or name + "(" not in text:
-                continue
-            bound = _call_kwargs(text, name)
-            optional = _none_default_params(body, name)
-            for expr in _CLAIM_NAME_RE.findall(body):
-                param = _SIMPLE_VAR_RE.match(expr)
-                if param and param.group(1) in bound:
-                    exprs.append(_macro_arg_expr(bound[param.group(1)]))
-                elif param and param.group(1) in optional:
-                    continue
-                else:
-                    exprs.append(expr)
-    return exprs
-
-
 def _built_claim_names(role_dir: Path) -> list[str]:
     """Every claim a builder role's pods mount, in mount order, from its stub-mode manifests."""
     return [
@@ -277,11 +191,11 @@ def _built_claim_names(role_dir: Path) -> list[str]:
     ]
 
 
-def _referenced_claim_exprs(role_dir: Path, shared_tpl: Path = SHARED_TPL) -> list[str]:
+def _referenced_claim_exprs(role_dir: Path) -> list[str]:
     """Every claim a role's pods name.
 
-    For a template role, each `claimName:` expression its templates name, their own or a
-    shared macro's. For a builder role, each rendered claim name.
+    For a template role, each `claimName:` expression its templates name. For a builder
+    role, each rendered claim name.
     """
     if has_builder(role_dir):
         return _built_claim_names(role_dir)
@@ -292,7 +206,6 @@ def _referenced_claim_exprs(role_dir: Path, shared_tpl: Path = SHARED_TPL) -> li
     for tmpl in sorted(templates.glob("*.j2")):
         text = strip_jinja_comments(tmpl.read_text())
         exprs.extend(_CLAIM_NAME_RE.findall(text))
-        exprs.extend(_shared_macro_claim_exprs(text, shared_tpl))
     return exprs
 
 

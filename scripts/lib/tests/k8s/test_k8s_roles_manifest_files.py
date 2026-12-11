@@ -24,7 +24,7 @@ from lib.k8s_roles import (
 # A role that takes the shared default Service and one that does not, so a fallback that
 # stopped resolving (or started resolving for everyone) fails by name.
 TAKES_THE_DEFAULT = "bazarr"
-SHIPS_ITS_OWN = "zot"
+SHIPS_ITS_OWN = "crowdsec"
 
 
 def _role(tmp_path, name, defaults_body):

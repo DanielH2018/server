@@ -93,3 +93,40 @@ def test_a_run_created_between_page_reads_is_not_a_short_read():
     runs = forge.GitHub(transport, lambda: "token").check_runs(T)
     assert len(runs) == 102
     assert CheckRun.parse(pending) in runs
+
+
+def _counted(total_count: object, full_pages: int | None = None):
+    """An endpoint whose pages are full (100 runs) up to `full_pages`, and the pages it served."""
+    served: list[int] = []
+
+    def transport(method, url, headers):
+        page = int(parse_qs(urlsplit(url).query)["page"][0])
+        served.append(page)
+        full = full_pages is None or page <= full_pages
+        found = [passing(f"run-{page}-{i:03d}") for i in range(100 if full else 0)]
+        body = {"total_count": total_count, "check_runs": found}
+        return forge.Response(200, body=json.dumps(body).encode())
+
+    return transport, served
+
+
+def test_a_full_last_page_is_the_last_one_read():
+    transport, served = _counted(100, full_pages=1)
+    assert len(forge.GitHub(transport, lambda: "token").check_runs(T)) == 100
+    assert served == [1]
+
+
+def test_a_read_stops_at_the_page_cap():
+    transport, served = _counted(10**6)
+    with pytest.raises(
+        forge.ForgeError, match=f"more than {forge.CHECK_RUN_PAGES_MAX} pages"
+    ):
+        forge.GitHub(transport, lambda: "token").check_runs(T)
+    assert served == list(range(1, forge.CHECK_RUN_PAGES_MAX + 1))
+
+
+@pytest.mark.parametrize("total_count", [True, "100"])
+def test_a_total_count_that_is_not_an_integer_is_refused(total_count):
+    transport, _served = _counted(total_count, full_pages=1)
+    with pytest.raises(forge.ForgeError, match="no total_count"):
+        forge.GitHub(transport, lambda: "token").check_runs(T)

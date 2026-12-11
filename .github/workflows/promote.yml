@@ -155,7 +155,8 @@ env:
     ghcr_login_once() { printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin; }
     ghcr_login() { retry ghcr_login_once; }
   # `live_tag <tag>` prints nothing on 404 and fails on any other answer; each caller decides what a
-  # 404 means. curl reads each credential from stdin so none reaches its argv.
+  # 404 means. A 404 names its x-github-request-id and Date on stderr, so GitHub can trace one on a
+  # tag that exists. curl reads each credential from stdin so none reaches its argv.
   REGISTRY_FUNCTIONS: |
     ghcr_pull_token() {
       local token
@@ -176,7 +177,11 @@ env:
           "https://ghcr.io/v2/danielh2018/homelab-manifests/manifests/$1")" || return 1
       case "$status" in
         200) tr -d '\r' < "$heads" | awk 'tolower($1) == "docker-content-digest:" { print $2 }' ;;
-        404) ;;
+        404) tr -d '\r' < "$heads" | awk -v tag="$1" '
+               tolower($1) == "x-github-request-id:" { id = $2 }
+               tolower($1) == "date:" { sub(/^[^:]*: */, ""); date = $0 }
+               END { printf "HEAD %s answered HTTP 404 (x-github-request-id %s, date %s)\n",
+                       tag, id == "" ? "none" : id, date == "" ? "none" : date }' >&2 ;;
         *) echo "HEAD $1 answered HTTP $status" >&2; return 1 ;;
       esac
     }
@@ -838,8 +843,20 @@ jobs:
             exit 0
           fi
 
-          # An absent prod reads as empty, which matches the first run's empty PRIOR_DIGEST.
+          # An absent prod reads as empty, which matches the first run's empty PRIOR_DIGEST. Once
+          # decide read a digest, an absent prod is a failed read: no run deletes prod, and GHCR
+          # has answered 404 for a prod that exists.
           live="$(live_tag prod)" || { echo "::error::prod's digest could not be read"; exit 1; }
+          for reread in 1 2 3; do
+            [ -z "$live" ] && [ -n "$PRIOR_DIGEST" ] || break
+            echo "prod read absent though decide read $PRIOR_DIGEST; reading it again ($reread of 3)"
+            sleep 10
+            live="$(live_tag prod)" || { echo "::error::prod's digest could not be read"; exit 1; }
+          done
+          if [ -z "$live" ] && [ -n "$PRIOR_DIGEST" ]; then
+            echo "::error::prod read absent 4 times though decide read $PRIOR_DIGEST and no run deletes prod, so this run moves nothing"
+            exit 1
+          fi
           if [ "$live" != "$PRIOR_DIGEST" ]; then
             echo "::warning::prod is at '${live:-absent}', not the '${PRIOR_DIGEST:-absent}' decide read: another run moved it first, so this run moves nothing and verifies nothing. The run that moved it dispatches one more run once it settles, when a commit newer than its own is green."
             exit 0
@@ -1066,15 +1083,15 @@ jobs:
           repo=ghcr.io/danielh2018/homelab-manifests
 
           # A verdict on T counts only while `prod` still names T's digest; once a later run moved
-          # it, that run owns the cluster.
+          # it, that run owns the cluster. No run deletes `prod`, so an absent one is a failed read.
           owns_prod() {
             local live
-            if ! live="$(live_tag prod)"; then
+            if ! live="$(live_tag prod)" || [ -z "$live" ]; then
               echo "::warning::prod's digest could not be read, so this run applies its verdict as the owner"
               return 0
             fi
             [ "$live" = "$DIGEST" ] && return 0
-            echo "prod is at '${live:-absent}', not sha-$TARGET's $DIGEST: a later run moved it, so this run writes nothing and dispatches nothing"
+            echo "prod is at '$live', not sha-$TARGET's $DIGEST: a later run moved it, so this run writes nothing and dispatches nothing"
             return 1
           }
           # `verify` already read `prod` past T, so its verdict is not this run's to apply even if
@@ -1317,12 +1334,13 @@ jobs:
           repo=ghcr.io/danielh2018/homelab-manifests
 
           # Exits the step unless `prod` still names DIGEST: 0 when a later run moved it, 1 when the
-          # read failed.
+          # read failed or found `prod` absent, which no run does.
           require_prod() {
             local live
-            live="$(live_tag prod)" || { echo "::error::prod's digest could not be read, so this job writes nothing"; exit 1; }
+            live="$(live_tag prod)" && [ -n "$live" ] \
+              || { echo "::error::prod's digest could not be read, so this job writes nothing"; exit 1; }
             [ "$live" = "$DIGEST" ] && return 0
-            echo "prod is at '${live:-absent}', not $COMMIT's $DIGEST: a later run moved it, so this job writes nothing"
+            echo "prod is at '$live', not $COMMIT's $DIGEST: a later run moved it, so this job writes nothing"
             exit 0
           }
 

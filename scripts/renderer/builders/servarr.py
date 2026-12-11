@@ -1,25 +1,26 @@
-"""The shapes the *arr library managers share: their Deployment and their notification seed.
+"""The shapes the *arr apps share: their Deployment, exportarr sidecar and notification seed.
 
-`k8s/templates/arr-deployment.yml.j2`, `exportarr.yml.j2`,
-`arr-allowed-hosts.yml.j2` and `arr-notification-seed.yml.j2` hold the same shapes for the
-roles that still render templates.
-`scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py` holds each function
-to its template.
+sonarr, radarr and lidarr call `deployment`. prowlarr writes its own Deployment, because it
+mounts no media, installs no mods and prefers a node, and takes the sidecar and the Allowed
+Hosts env from here.
 """
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.role_files import cluster_vars_source_path
-from renderer.builders import job, workload
+from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
 
 METRICS_PORT = 9707
 WEBHOOK_KEY = "arr_discord_webhook_url"
+# The kubelet sends the pod IP as Host, which Allowed Hosts rejects.
+PROBE_HOST_HEADER = [{"name": "Host", "value": "localhost"}]
 
 
 def deployment(
@@ -40,6 +41,9 @@ def deployment(
     mem_request: object,
     additional_metrics: bool = False,
     allowed_hosts_extra: Sequence[str] | None = None,
+    api_key_secret: str | None = None,
+    mediacover_dest: str | None = None,
+    backups_claim: str | None = None,
 ) -> Manifest:
     """The Deployment of one library manager: the app, its exportarr sidecar and two claims.
 
@@ -67,24 +71,68 @@ def deployment(
         mem_request: The app container's memory request.
         additional_metrics: Turn on the sidecar's slow collectors (`exportarr`).
         allowed_hosts_extra: Turn on the app's Allowed Hosts list, with these addresses
-            beyond the names `allowed_hosts` derives. The probes then send
+            beyond the names `allowed_hosts_env` derives. The probes then send
             `Host: localhost`. None leaves the app accepting any Host.
+        api_key_secret: The Secret whose `api_key` the app adopts as its own API key through
+            `<APP>__AUTH__APIKEY`. A fresh app would otherwise mint a key the SOPS copy does
+            not match. None leaves the key config.xml holds.
+        mediacover_dest: The directory under the media claim's root that holds
+            `/config/MediaCover`, so re-fetchable covers stay out of the config claim's
+            backups. An init container moves an existing copy there.
+        backups_claim: The claim mounted at `/config/Backups`, so the app's own backup zip
+            is backed up while the config claim need not be.
     """
     port = ctx["container_item"]["port"]
     prefix = app.upper()
     ping: Manifest = {"path": "/ping", "port": port}
     hosts_env = []
     if allowed_hosts_extra is not None:
-        hosts_env = [
-            {
-                "name": f"{prefix}__SERVER__ALLOWEDHOSTS",
-                "value": ",".join(
-                    f"{host}" for host in allowed_hosts(ctx, allowed_hosts_extra)
-                ),
-            }
+        hosts_env = [allowed_hosts_env(ctx, allowed_hosts_extra)]
+        ping["httpHeaders"] = PROBE_HOST_HEADER
+    key_env = []
+    if api_key_secret is not None:
+        key_env = [
+            workload.secret_env(f"{prefix}__AUTH__APIKEY", api_key_secret, "api_key")
         ]
-        # The kubelet sends the pod IP as Host, which Allowed Hosts rejects.
-        ping["httpHeaders"] = [{"name": "Host", "value": "localhost"}]
+    mounts = [
+        {"name": f"{app}-config", "mountPath": "/config"},
+        {"name": "media", "mountPath": "/data"},
+    ]
+    volumes = [
+        {
+            "name": f"{app}-config",
+            "persistentVolumeClaim": {"claimName": config_claim},
+        },
+        {"name": "media", "persistentVolumeClaim": {"claimName": media_claim}},
+    ]
+    init: Manifest = {}
+    if mediacover_dest is not None:
+        mounts.append(
+            {
+                "name": "media",
+                "mountPath": "/config/MediaCover",
+                "subPath": mediacover_dest,
+            }
+        )
+        init["initContainers"] = [
+            workload.relocate_dir_init(
+                ctx,
+                "relocate-mediacover",
+                image,
+                f"{app}-config",
+                "/config/MediaCover",
+                "media",
+                mediacover_dest,
+            )
+        ]
+    if backups_claim is not None:
+        mounts.append({"name": f"{app}-backups", "mountPath": "/config/Backups"})
+        volumes.append(
+            {
+                "name": f"{app}-backups",
+                "persistentVolumeClaim": {"claimName": backups_claim},
+            }
+        )
     container = {
         "name": app,
         "image": image,
@@ -106,11 +154,11 @@ def deployment(
             {"name": f"{prefix}__AUTH__REQUIRED", "value": "DisabledForLocalAddresses"},
             {"name": "DOCKER_MODS", "value": docker_mods},
             *hosts_env,
+            *key_env,
         ],
-        "volumeMounts": [
-            {"name": f"{app}-config", "mountPath": "/config"},
-            {"name": "media", "mountPath": "/data"},
-        ],
+        # The database stores absolute in-container paths, so a media tree mounted anywhere
+        # but /data still loads the library and fails every import.
+        "volumeMounts": mounts,
         # The mods install before the app serves /ping, and their payload is set upstream.
         # Ten minutes for a first boot, and liveness starts only once this has passed.
         "startupProbe": {"httpGet": ping, "periodSeconds": 10, "failureThreshold": 60},
@@ -148,32 +196,26 @@ def deployment(
                     # No fsGroup: the image chowns /config itself, and an fsGroup would make
                     # the kubelet chown the whole media volume on every mount.
                     **workload.pod_shell("homelab-standard"),
+                    **init,
                     "containers": [
                         container,
                         exportarr(ctx, app, exportarr_image, additional_metrics),
                     ],
-                    "volumes": [
-                        {
-                            "name": f"{app}-config",
-                            "persistentVolumeClaim": {"claimName": config_claim},
-                        },
-                        {
-                            "name": "media",
-                            "persistentVolumeClaim": {"claimName": media_claim},
-                        },
-                    ],
+                    "volumes": volumes,
                 },
             },
         },
     }
 
 
-def allowed_hosts(ctx: Context, extra: Sequence[str]) -> list[str]:
-    """Every Host header the role's app is reached by: its Service's names, its routes, then `extra`.
+def allowed_hosts_env(ctx: Context, extra: Sequence[str] = ()) -> Manifest:
+    """The env entry that turns on the role's app's Allowed Hosts list.
 
-    With the list set, the app answers 400 to any other Host, except `localhost` and the
-    pod's own hostname, and logs it only at debug level. So a caller by IP needs its address
-    in `extra`. The port is not part of a match.
+    The list is every Host header the app is reached by: its Service's names, its routes,
+    then `extra`. With it set, the app answers 400 to any other Host, except `localhost` and
+    the pod's own hostname, and logs it only at debug level. So a caller by IP needs its
+    address in `extra`. The port is not part of a match. The app's probes then send
+    `PROBE_HOST_HEADER`.
     """
     entry, namespace, domain = (
         ctx["container_item"],
@@ -183,7 +225,7 @@ def allowed_hosts(ctx: Context, extra: Sequence[str]) -> list[str]:
     app = entry["name"]
     host = entry.get("hostname", app)
     public = ctx["k8s_public_route"] and entry.get("public_route", True)
-    return [
+    hosts = [
         app,
         f"{app}.{namespace}",
         f"{app}.{namespace}.svc",
@@ -192,6 +234,7 @@ def allowed_hosts(ctx: Context, extra: Sequence[str]) -> list[str]:
         *([f"{host}.{domain}"] if public else []),
         *extra,
     ]
+    return {"name": f"{app.upper()}__SERVER__ALLOWEDHOSTS", "value": ",".join(hosts)}
 
 
 def exportarr(
@@ -209,7 +252,9 @@ def exportarr(
         app: The exportarr subcommand, which selects the API dialect.
         image: The pin, from the role's own defaults, where Renovate reads it.
         additional_metrics: Pass `--enable-additional-metrics`. Only sonarr's episode
-            collector sits behind it, at two more API calls per series per scrape.
+            collector sits behind it, publishing `sonarr_episode_monitored_total`,
+            `_unmonitored_total` and `_quality_total` at two more API calls per series per
+            scrape.
     """
     return {
         "name": "exportarr",
@@ -238,22 +283,98 @@ def exportarr(
         },
         "resources": {
             "requests": {"cpu": "5m", "memory": "24Mi"},
-            # The sidecar does all its work in one burst per scrape, so the CPU limit is
-            # sized against the CFS quota per period: `exportarr.yml.j2` has the numbers.
+            # Without a CPU limit the namespace LimitRange default of 2 CPUs applies.
+            # DECIDED: size this cap against the CFS quota per PERIOD, never against the
+            # average rate. The sidecar does all its work in one burst per scrape, so a 24h
+            # mean of ~0.5 millicores hides a burst that a per-period quota throttles. 100m
+            # is 10ms of CPU per 100ms period and sonarr's scrape costs 25-86ms, so it
+            # spills across 4-7 periods and is throttled. 500m is 50ms per period, so most
+            # sonarr scrapes fit in one. It is a limit, so an idle sidecar costs no more.
             "limits": {"cpu": "500m", "memory": "64Mi"},
         },
     }
 
 
+def key_digest8(ctx: Context, keys: Sequence[str]) -> str:
+    """The first 8 hex digits of the sha256 of `keys`' lines in `cluster-vars.source`.
+
+    The lines hold each key's ciphertext, so the digest moves when a key rotates and no
+    value enters the hash. A Job that embeds it reruns on a rotation that changes nothing
+    else in its role's render.
+
+    Args:
+        ctx: The role's render context.
+        keys: The SOPS keys, whose lines are joined by newlines in this order.
+
+    Raises:
+        ValueError: `cluster-vars.source` holds no line for one of `keys`.
+    """
+    source = cluster_vars_source_path(Path(ctx["role_path"])).read_text().splitlines()
+    lines = []
+    for key in keys:
+        found = [line for line in source if line.split()[:1] == [key]]
+        if not found:
+            raise ValueError(f"cluster-vars.source holds no {key}")
+        lines += found
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:8]
+
+
+class SeedJob(NamedTuple):
+    """The arguments of `renderer.renderer_lib.digest_job.digest_job` for arr-notification's seed."""
+
+    name: str
+    script: str
+    script_text: str
+    head: Mapping[str, int]
+    env: Sequence[Manifest]
+    sa: str
+    container: str
+    annotations: Mapping[str, str]
+
+
+def notification_secret(ctx: Context) -> Manifest:
+    """The Secret `<app>-notification`, which carries the webhook URL the seed Job reads."""
+    return {
+        "apiVersion": "v1",
+        "kind": "Secret",
+        "metadata": {
+            "name": f"{ctx['container_item']['name']}-notification",
+            "namespace": ctx["k8s_namespace"],
+        },
+        "type": "Opaque",
+        "stringData": {"webhook_url": ctx[WEBHOOK_KEY]},
+    }
+
+
 def notification_seed(
     ctx: Context, defaults_text: str, script_text: str, deployment_digest8: str
-) -> list[Manifest]:
-    """arr-notification's seed Job for the entry's app, with its webhook Secret and its script.
+) -> SeedJob:
+    """The arguments of arr-notification's seed Job for the entry's app.
 
     The Job declares the app's Discord notification after each revision that rolls the app.
     It runs as `<app>-verify` and carries that label, so the one `<app>-verify` peer in the
-    app's `netpol_from` admits it. The API key comes from `<app>-exportarr`, which the app's
-    own render applies. `<app>-notification` carries the webhook.
+    app's `netpol_from` admits it.
+
+    DECIDED: the script and the declared values come from arr-notification's files, which
+    the app's builder reads, not from the renderer. The read puts those files in each app's
+    render, so a change there redeploys all four apps. A renderer argument for one role's
+    script would be a special case for four readers.
+
+    DECIDED: the API key comes from `<app>-exportarr`, which the app's own render applies,
+    as sonarr's verify Job does (its `builder.py` says why). The webhook has no such Secret,
+    so `<app>-notification`, which `notification_secret` writes, carries it by
+    substitution. That placeholder makes `<app>-verify` substitute, which gives it
+    `substituteFrom` and the `cluster-vars` edge.
+
+    DECIDED: the spec also embeds the `cluster-vars.source` digest of
+    `arr_discord_webhook_url`, so a rotation of that key alone renames the Job and the seed
+    writes the new URL into the app's database. The rendered `<app>-notification` Secret
+    cannot carry it: it reads a placeholder in the placeholder render and a stub in the
+    stub render, and neither moves when the key rotates.
+
+    The role hands them to `digest_job`, which hashes them into the Job's name. A library
+    function that hashed them would be a library shape, which the secret-use check trusts
+    with any argument.
 
     The caller reads arr-notification's two files, so that the role's own builder holds its
     edge to that role, where `lib.k8s_lookups` reads it.
@@ -262,9 +383,8 @@ def notification_seed(
         ctx: The render context of the role's `verify(ctx)`.
         defaults_text: The text of arr-notification's `defaults/main.yml`.
         script_text: The text of arr-notification's `files/seed_arr_notification.py`,
-            with its trailing whitespace stripped, as `arr-notification-seed.yml.j2`'s
-            callers read it. The ConfigMap's name hashes the text.
-        deployment_digest8: `digest.digest8` of the app's Deployment, which renames the Job
+            with its trailing whitespace stripped. The ConfigMap's name hashes the text.
+        deployment_digest8: `renderer_lib.digest8.digest8` of the app's Deployment, which renames the Job
             whenever the Deployment changes.
 
     Raises:
@@ -274,15 +394,6 @@ def notification_seed(
     defaults = as_object(
         yaml_fast.safe_load(defaults_text), "arr-notification defaults"
     )
-    # A digest of the key's ciphertext, so a rotation of the webhook alone renames the Job
-    # and the seed writes the new URL. The Secret's own text does not move on a rotation.
-    source = cluster_vars_source_path(Path(ctx["role_path"])).read_text()
-    webhook = next(
-        (line for line in source.splitlines() if line.split()[:1] == [WEBHOOK_KEY]),
-        None,
-    )
-    if webhook is None:
-        raise ValueError(f"cluster-vars.source holds no {WEBHOOK_KEY}")
     env = [
         {"name": "ARR_APP", "value": app},
         # The Service by its cluster name. The script appends the app's port.
@@ -305,38 +416,22 @@ def notification_seed(
             "value": str(defaults["arr_notification_include_health_warnings"]).lower(),
         },
         {"name": "ARR_DEPLOYMENT_DIGEST8", "value": deployment_digest8},
-        {
-            "name": "ARR_WEBHOOK_DIGEST8",
-            "value": hashlib.sha256(webhook.encode()).hexdigest()[:8],
-        },
+        {"name": "ARR_WEBHOOK_DIGEST8", "value": key_digest8(ctx, [WEBHOOK_KEY])},
     ]
-    return [
-        {
-            "apiVersion": "v1",
-            "kind": "Secret",
-            "metadata": {
-                "name": f"{app}-notification",
-                "namespace": ctx["k8s_namespace"],
-            },
-            "type": "Opaque",
-            "stringData": {"webhook_url": ctx[WEBHOOK_KEY]},
+    return SeedJob(
+        name=f"{app}-notification-seed",
+        script="seed_arr_notification.py",
+        script_text=script_text,
+        # One retry: the seed adopts and never deletes, so a second run writes only what is
+        # still missing. The deadline stays under the 600s every `<tag>-verify`
+        # Kustomization waits.
+        head={"backoffLimit": 1, "activeDeadlineSeconds": 300},
+        env=env,
+        sa=f"{app}-verify",
+        container="seed",
+        annotations={
+            "homelab/job-kind": "mutation",
+            "homelab/rerun-safe": "k8s/roles/arr-notification/tests/test_seed_job.py"
+            "::test_a_second_run_changes_nothing",
         },
-        *job.digest_job(
-            ctx,
-            f"{app}-notification-seed",
-            "seed_arr_notification.py",
-            script_text,
-            # One retry: the seed adopts and never deletes, so a second run writes only
-            # what is still missing. The deadline stays under the 600s every
-            # `<tag>-verify` Kustomization waits.
-            {"backoffLimit": 1, "activeDeadlineSeconds": 300},
-            env,
-            sa=f"{app}-verify",
-            container="seed",
-            annotations={
-                "homelab/job-kind": "mutation",
-                "homelab/rerun-safe": "k8s/roles/arr-notification/tests/test_seed_job.py"
-                "::test_a_second_run_changes_nothing",
-            },
-        ),
-    ]
+    )

@@ -102,7 +102,7 @@ Host → ClusterIP callers targeting a **fenced** pod:
 1. `hosts/components/fake-remux` → sonarr, from daniel-box. sonarr's own Ansible-era
    verify tasks were a second caller until sonarr's Flux flip (D5.20) moved the reads in-cluster.
    It is same-node and stays that way: sonarr is pinned to daniel-box by the `media-data` PV's
-   *required* `nodeAffinity` (`k8s/roles/media-volume/templates/pv.yaml.j2`).
+   *required* `nodeAffinity` (`k8s/roles/media-volume/builder.py:persistent_volume`).
 2. **containerd on daniel-server → `registry`, cross-node, and working.**
    `hosts/components/k3s-agent/templates/registries.yaml.j2` renders
    `endpoint: http://{{ k8s_registry_cluster_ip }}:{{ k8s_registry_port }}`, installed by

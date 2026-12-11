@@ -33,7 +33,7 @@ works and the measurements behind flaresolverr's sizes.
 - **Prowlarr keeps its own copy of each app's API key.** Settings → Apps stores the Sonarr,
   Radarr and Lidarr keys in Prowlarr's database. A stale copy fails every indexer push with a
   401 while RSS through Prowlarr keeps working.
-- **`templates/app-keys-cronjob.yaml.j2` writes the SOPS keys into those entries.** The
+- **`k8s/roles/prowlarr/builder.py:app_keys` writes the SOPS keys into those entries.** The
   `prowlarr-app-keys` CronJob runs `files/seed_prowlarr_app_keys.py` hourly, reading each key
   from the app's `<app>-exportarr` Secret. Prowlarr's API masks `apiKey` as `********`, so the
   script cannot compare keys. It sends each entry unchanged to `POST /api/v1/applications/test`,
@@ -58,17 +58,17 @@ works and the measurements behind flaresolverr's sizes.
 ## flaresolverr's fence and the verify Jobs
 
 - **flaresolverr is fenced to ingress from prowlarr alone**, via
-  `templates/networkpolicy-flaresolverr.yaml.j2` — a deliberate narrowing from the Compose-era
+  `k8s/roles/prowlarr/builder.py:flaresolverr_fence` — a deliberate narrowing from the Compose-era
   isolated network, since egress policies on this cluster don't hold but ingress does.
-- **`templates/verify/job.yaml.j2` proves flaresolverr's fence holds.** The renderer emits it
+- **`k8s/roles/prowlarr/builder.py:verify_job` proves flaresolverr's fence holds.** The renderer emits it
   into `prowlarr-verify`, which Flux applies once `prowlarr` is Ready. The Job runs
   `files/prowlarr_verify.py`: prowlarr's port must answer, as the control, and flaresolverr's
   must refuse. Its pod carries `app: prowlarr-verify`, which prowlarr's `netpol_from` lists
   and flaresolverr's fence must never admit. Its spec embeds a digest of flaresolverr's
   rendered NetworkPolicy and Deployment, so an edit to either makes Flux run it again.
-  `job.yaml.j2` carries the caller census, and `tests/test_prowlarr_verify.py` renders the
+  `verify_job`'s docstring carries the caller census, and `tests/test_prowlarr_verify.py` renders the
   directory through the Job census and checks both fences against the pod.
-- **`templates/verify/notification.yaml.j2` declares the `Discord (health)` notification.**
+- **`k8s/roles/prowlarr/builder.py:notification` declares the `Discord (health)` notification.**
   It is arr-notification's seed Job (`k8s/roles/arr-notification/`), which writes the SOPS
   `arr_discord_webhook_url` into the row on every rollout. Prowlarr's all-indexers-down error
   reaches Discord only through that row. `ArrNotificationsFailing` in
@@ -94,6 +94,21 @@ works and the measurements behind flaresolverr's sizes.
 - **A search reaches flaresolverr only when the indexer carries the FlareSolverr proxy's
   tag.** Prowlarr routes a request through an indexer proxy by matching tags. Tags and
   proxies are UI state in `prowlarr.db`, and nothing in this repo writes them.
+- **Indexer 21 must carry the FlareSolverr proxy's tag.** The operator added it on
+  2026-12-10. Read back from Prowlarr's API that day, the `Flaresolverr` proxy (Settings ->
+  Indexers) carried tag `2`, and indexer 21 carried tags `[3, 2]`. To check it, open
+  the indexer under Indexers in the UI, or GET `/api/v1/indexer/21` and
+  `/api/v1/indexerproxy` with the API key, and compare the `tags` fields. Restoring a
+  `prowlarr-config` snapshot older than 2026-12-10 drops the tag. After such a restore, add
+  the tag again in the UI.
+- **The tag ended the challenge failures, and the 429s continued.** In the 24 hours ending
+  2026-12-11 13:25 UTC, Prowlarr logged no `Cloudflare protection detected` line for indexer
+  21. Lidarr and Sonarr still logged 6 `prowlarr:9696/21/` 429 lines. Each one followed an
+  `Unable to connect to Tokyo Toshokan` line within a minute: Cloudflare's 522 on the RSS
+  page, which means the site's origin did not answer. No setting here removes a 522.
+  FlareSolverr also logged 9 `Error solving the challenge. Timeout after 60.0 seconds.` lines
+  in that window, each starting a backoff of its own. FlareSolverr logs only at `warning`,
+  so its successful solves leave no line, and its success rate is unknown (#11881).
 - **A Query Limit or a slower backlog search does not stop these 429s.** A Query Limit is a
   second source of 429s: Prowlarr answers `User configurable Indexer Query Limit of N ...
   reached` once it is spent. Spacing Lidarr's searches changes nothing either, because every
@@ -104,7 +119,7 @@ works and the measurements behind flaresolverr's sizes.
 - **Both Deployments wait 780s, above the shared default.** A cold pull on daniel-server took 8m54s for the
   292 MB flaresolverr image and 3m41s for prowlarr's own (#2369). The budget is the literal
   `manifests_rollout_timeout` in `k8s/roles/prowlarr/defaults/main.yml`, which Flux's
-  `timeout` and the drain's wait read, and each template's `progressDeadlineSeconds` reads it
+  `timeout` and the drain's wait read, and each Deployment's `progressDeadlineSeconds` reads it
   through `prowlarr_k8s_rollout_timeout`. The deadline has to move
   with the wait, or `rollout status` fails at the 600s default anyway.
 - **flaresolverr's memory limit is sized from a burst, not from steady state.** It launches a
