@@ -17,6 +17,7 @@ from functools import partial
 
 from deploy_tools.land_lib import (
     classify,
+    lane,
     line,
     merge,
     slots,
@@ -158,7 +159,7 @@ def choose(ln: Landing, head: str, ahead: tuple[str, ...] = ()) -> list[Member]:
     each draft it grants.
     """
     try:
-        waiting = turn.waiting(ln)
+        waiting = line.waiting(turn.line_of(ln), ln.opts.pr)
     except OSError as exc:
         say(f"could not read the line for the landing turn ({exc}); no batch")
         return []
@@ -174,7 +175,10 @@ def choose(ln: Landing, head: str, ahead: tuple[str, ...] = ()) -> list[Member]:
         return []
     kind, why = slots.kind_of(ln, head)
     queue = QueueState(
-        Place(ln.opts.pr, head, kind=kind), Asks.MEMBERS, tuple(waiting), ahead=ahead
+        Place(ln.opts.pr, head, kind=kind, bulk=lane.bulk(ln)),
+        Asks.MEMBERS,
+        tuple(waiting),
+        ahead=ahead,
     )
     # DECIDED: the landing's code is compared with master here, once, and not again before a
     # member's merge. Until the last member merges, master moves only by this batch's own

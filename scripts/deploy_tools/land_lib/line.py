@@ -4,8 +4,12 @@ Every landing that waits for the turn holds a place: one file per PR on `turn.TU
 place holds the landing's ticket, the time on the turn host's clock when the landing first
 asked for the turn. A landing writes the same ticket back each time it stands again, after a
 step out of the turn too, so it keeps its order. As it stands it reads the other fresh
-tickets, and `queue_machine.schedule` defers it to an older one. A place that a landing on
-older code wrote holds no ticket and reads as older than every ticket.
+tickets, and `queue_machine.schedule` defers it to one that ranks first. A place that a
+landing on older code wrote holds no ticket and reads as older than every ticket.
+
+A bulk landing's place also holds `@bulk` after its ticket (`lane.py`), and ranks behind the
+single-task places that asked soon after it (`queue_machine.order`). A reader takes the first
+`@` word as the ticket, so a landing on older code reads the ticket and ignores the lane.
 
 A landing that waits with a draft that has had no CI run also names the head it would test.
 The landing that holds the turn can then test those heads with its own, stacked in one CI run,
@@ -74,6 +78,8 @@ SPLIT = "split"
 CONFLICT = "conflict"
 # The head a place names when its landing has no draft to stack.
 NO_HEAD = "-"
+# The word that marks a bulk landing's place, in the place and in each reply that lists it.
+BULK = "@bulk"
 # A state record untouched this long is a landing that ended or died, and no reader shows it.
 RECORD_KEPT_S = 24 * 3600
 _SSH_TIMEOUT_S = 30
@@ -112,32 +118,34 @@ class Answer:
 def _op(directory: str, op: str, *args: str) -> str:
     """Run one operation on the line kept in `directory`.
 
-    It names nothing but `os`, `stat`, `time`, `FRESH_S`, `NO_HEAD` and `RECORD_KEPT_S`, and
-    uses no syntax newer than
+    It names nothing but `os`, `stat`, `time`, `FRESH_S`, `NO_HEAD`, `BULK` and
+    `RECORD_KEPT_S`, and uses no syntax newer than
     Python 3.10, because `over_ssh` and `turn._POLL` run this source under the turn host's
     own `python3`.
 
-    A place holds its head, then `@<ticket>` when its landing has a ticket, then the answer,
-    if any, then the words the holder wrote after it.
+    A place holds its head, then `@<ticket>` when its landing has a ticket, then `@bulk` for
+    a bulk landing, then the answer, if any, then the words the holder wrote after it.
 
-    - `join <pr> <head> <ticket>` writes the PR's place anew, with no answer. An empty ticket
-      is replaced by the turn host's clock, in nanoseconds.
-    - `stand <pr> <head> <ticket>` refreshes the place. A place that is missing, or names
-      another head or ticket, is written anew.
+    - `join <pr> <head> <ticket> [@bulk]` writes the PR's place anew, with no answer. An
+      empty ticket is replaced by the turn host's clock, in nanoseconds. `@bulk` marks the
+      place as a bulk landing's.
+    - `stand <pr> <head> <ticket> [@bulk]` refreshes the place. A place that is missing, or
+      names another head or ticket, is written anew.
     - Both return `<ticket> <answer>` on the first line, the answer's later words after it,
-      then a `<pr> <ticket>` line for each
+      then a `<pr> <ticket> [@bulk]` line for each
       other PR's place, of any user, that is fresh within `FRESH_S` and whose landing still
       waits. A place with no ticket reads as ticket 0, and one whose ticket is not a number is
-      left out, here and in `waiting`. A third word on that line is the commit `conflict`
-      recorded for the head the place names.
+      left out, here and in `waiting`. The last word on that line, when it is not `@bulk`,
+      is the commit `conflict` recorded for the head the place names.
     - `leave <pr>` removes the place, and this user's `conflict` record for the PR.
     - `conflict <pr> <head> <sha>` replaces this user's record for the PR,
       `<pr>.<uid>.conflict`, with the commit `sha` that `head` does not merge onto.
-    - `waiting <fresh_s>` returns a `<pr> <head> <ticket>` line for each draft's place of this
-      user that is fresh and has no answer, and removes this user's stale places.
+    - `waiting <fresh_s>` returns a `<pr> <head> <ticket> [@bulk]` line for each draft's
+      place of this user that is fresh and has no answer, and removes this user's stale
+      places.
     - `answer <pr> <head> <what>...` writes the words `what` into the place, if it still
       names `head` and holds no answer yet or `split`. An empty `what` leaves the place
-      unanswered.
+      unanswered. The place keeps its ticket and its lane.
     - `record <pr> <text>` replaces this user's state record for the PR, `<pr>.<uid>.state`,
       with `text`, and removes this user's other records last written more than
       `RECORD_KEPT_S` ago.
@@ -207,6 +215,9 @@ def _op(directory: str, op: str, *args: str) -> str:
         head, ticket = (place or [""])[0], (tickets or [""])[0]
         return head, ticket, (answers or [""])[0], answers[1:]
 
+    def lane_of(place: list[str]) -> list[str]:
+        return [BULK] if BULK in place[1:] else []
+
     def tickets(pr: str, ticket: str, answer: str) -> str:
         rows = [f"{ticket} {answer}".rstrip()]
         oldest = time.time() - FRESH_S
@@ -231,7 +242,8 @@ def _op(directory: str, op: str, *args: str) -> str:
                 continue
             if not theirs or number(theirs):
                 on = conflicts.get((name, head), "")
-                rows.append(f"{name} {theirs or 0} {on}".rstrip())
+                row = [name, theirs or "0", *lane_of(place), on]
+                rows.append(" ".join(row).rstrip())
         return "\n".join(rows)
 
     def replace(name: str, text: str) -> None:
@@ -283,11 +295,11 @@ def _op(directory: str, op: str, *args: str) -> str:
                 newest, found = written, " ".join(words(name, anyone=True))
         return found
     if op in ("join", "stand"):
-        pr, head, ticket = args
+        pr, head, ticket, *lane = args
         ticket = ticket or str(time.time_ns())
         held, kept, answer, after = parse(words(pr))
         if op == "join" or (held, kept) != (head, ticket):
-            write(pr, head, f"@{ticket}")
+            write(pr, head, f"@{ticket}", *lane_of([head, *lane]))
             answer, after = "", []
         else:
             os.utime(f"{directory}/{pr}")
@@ -314,18 +326,21 @@ def _op(directory: str, op: str, *args: str) -> str:
             except OSError:
                 # A landing left the line between the listing and this read.
                 continue
-            head, ticket, answer, _ = parse(words(name))
+            place = words(name)
+            head, ticket, answer, _ = parse(place)
             if (
                 head not in ("", NO_HEAD)
                 and not answer
                 and (not ticket or number(ticket))
             ):
-                found.append(f"{name} {head} {ticket or 0}")
+                found.append(" ".join([name, head, ticket or "0", *lane_of(place)]))
         return "\n".join(found)
     pr, head, *what = args
-    held, ticket, answer, _ = parse(words(pr))
+    place = words(pr)
+    held, ticket, answer, _ = parse(place)
     if held == head and answer in ("", "split"):
-        write(pr, head, *([f"@{ticket}"] if ticket else []), *(w for w in what if w))
+        marks = [f"@{ticket}"] if ticket else []
+        write(pr, head, *marks, *lane_of(place), *(w for w in what if w))
     return ""
 
 
@@ -351,6 +366,7 @@ def at_turn_host(hostname: str, directory: Path = DIR) -> Line:
 OP_SOURCE = f"""import os, stat, sys, time
 FRESH_S = {FRESH_S}
 NO_HEAD = {NO_HEAD!r}
+BULK = {BULK!r}
 RECORD_KEPT_S = {RECORD_KEPT_S}
 {inspect.getsource(_op)}
 """
@@ -394,23 +410,52 @@ def over_ssh(host: str, directory: Path = DIR) -> Line:
     return run
 
 
+def waiting(line: Line, pr: str) -> list[queue_state.Place]:
+    """The place of each draft standing in `line`, with its ticket and lane, but `pr`'s own.
+
+    Raises:
+        OSError: The line cannot be read.
+    """
+    rows = line("waiting", str(FRESH_S)).splitlines()
+    return [
+        queue_state.Place(theirs, head, int(ticket), bulk=lane == [BULK])
+        for theirs, head, ticket, *lane in (row.split() for row in rows)
+        if theirs != pr
+    ]
+
+
 class Place:
     """One landing's place in the line, and the ticket it keeps for as long as it lives.
 
-    The first stand takes a ticket from the turn host's clock. Every later one, after a leave
-    too, writes the same ticket back. A line that fails leaves the place doing nothing and
-    reading no other ticket until the leave that ends the wait, and the next wait tries the
-    line again.
+    The first stand takes a ticket from the turn host's clock, and decides the place's lane.
+    Every later one, after a leave too, writes the same ticket and lane back. A line that
+    fails leaves the place doing nothing and reading no other ticket until the leave that
+    ends the wait, and the next wait tries the line again.
+
+    Args:
+        bulk: Decides, once, whether the landing stands in the bulk lane (`lane.py`).
 
     Attributes:
         ticket: The ticket the turn host gave this landing, or 0 before its first stand.
     """
 
-    def __init__(self, line: Line | None, pr: str, say: Callable[[str], None]) -> None:
+    def __init__(
+        self,
+        line: Line | None,
+        pr: str,
+        say: Callable[[str], None],
+        bulk: Callable[[], bool] = lambda: False,
+    ) -> None:
         self._line = self._reach = line
         self._pr, self._say = pr, say
         self.ticket = 0
         self._head: str | None = None
+        self._decide_bulk = bulk
+        self._bulk: bool | None = None
+
+    def at(self, head: str) -> queue_state.Place:
+        """This landing's place as `queue_machine.schedule` reads it, standing with `head`."""
+        return queue_state.Place(self._pr, head, self.ticket, bulk=bool(self._bulk))
 
     def _run(self, op: str, *args: str, through: Line | None = None) -> str:
         if self._line is None:
@@ -442,20 +487,33 @@ class Place:
 
         Returns:
             What the holder of the turn answered, and the other PRs' fresh places, each with
-            its ticket and the commit its conflict record names for its head.
+            its ticket, its lane and the commit its conflict record names for its head.
         """
         op = "stand" if self._head == head else "join"
         self._head = head
+        if self._bulk is None:
+            self._bulk = self._decide_bulk()
+        lane = [BULK] if self._bulk else []
         reply = self._run(
-            op, self._pr, head or NO_HEAD, str(self.ticket or ""), through=through
+            op,
+            self._pr,
+            head or NO_HEAD,
+            str(self.ticket or ""),
+            *lane,
+            through=through,
         )
         if not reply:
             return Answer(), ()
         first, *rows = (row.split() for row in reply.splitlines())
         self.ticket = int(first[0])
         others = tuple(
-            queue_state.Place(pr, ticket=int(t), conflicts_on=" ".join(on))
-            for pr, t, *on in rows
+            queue_state.Place(
+                pr,
+                ticket=int(t),
+                conflicts_on=" ".join(w for w in rest if w != BULK),
+                bulk=BULK in rest,
+            )
+            for pr, t, *rest in rows
         )
         return Answer.read(first[1:]), others
 

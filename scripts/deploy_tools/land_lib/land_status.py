@@ -34,6 +34,7 @@ from pathlib import Path
 from deploy_tools.land_lib import line, next_grant, serial_lock, slots, turn
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
+from deploy_tools.land_lib.core.queue_state import Place
 from deploy_tools.land_lib.outcome import (
     HINTS,
     NEXT_LABELS,
@@ -77,7 +78,7 @@ LABELS: dict[str, str] = {
 
 AFTER_MERGE = "after the merge"
 # The pipeline's stages, in order, each with its states in the order the deploy UI lists them.
-# `ahead` precedes `queued`: `queue_machine` grants `next` only to the oldest ticket outside
+# `ahead` precedes `queued`: `queue_machine` grants `next` only to the first-ranked place outside
 # the holder's batch, so that landing takes the turn next.
 STAGES: tuple[tuple[str, tuple[State, ...]], ...] = (
     (
@@ -325,12 +326,13 @@ def _words(path: Path) -> list[str]:
         return []
 
 
-def _tickets(directory: Path) -> dict[str, float]:
-    """Each place's ticket in epoch seconds, by PR, as `queue_machine.schedule` orders them.
+def _ranks(directory: Path) -> dict[str, float]:
+    """Each place's rank in epoch seconds, by PR, as `queue_machine.order` ranks them.
 
-    A place holds its head, then `@<ticket>` in nanoseconds, then any answer (`line.py`). A
-    place with no ticket reads as older than every ticket, and one whose ticket is not a
-    number is left out.
+    A place holds its head, then `@<ticket>` in nanoseconds, then `@bulk` for a bulk
+    landing, then any answer (`line.py`). A bulk place ranks behind its ticket. A place with
+    no ticket reads as older than every ticket, and one whose ticket is not a number is left
+    out.
     """
     try:
         names = [p for p in directory.iterdir() if _PLACE_NAME.fullmatch(p.name)]
@@ -345,7 +347,9 @@ def _tickets(directory: Path) -> dict[str, float]:
         if not tickets:
             found[path.name] = 0.0
         elif tickets[0].isascii() and tickets[0].isdigit():
-            found[path.name] = int(tickets[0]) / 1e9
+            bulk = line.BULK in words[1:]
+            place = Place(path.name, ticket=int(tickets[0]), bulk=bulk)
+            found[path.name] = queue_machine.order(place)[0] / 1e9
     return found
 
 
@@ -439,7 +443,7 @@ class Landing:
 def landings(records: Sequence[Record], hostname: str, lock_dir: Path) -> list[Landing]:
     """One row per live landing: the turn's holder, the waiting in order, then the rest.
 
-    The waiting landings rank by the ticket of their place in the line, the order
+    The waiting landings rank by their place in the line, in the order
     `queue_machine.schedule` serves them, and `position` numbers them from 1. A landing with
     no place ranks by the time it entered `queued`.
 
@@ -454,7 +458,7 @@ def landings(records: Sequence[Record], hostname: str, lock_dir: Path) -> list[L
     Raises:
         OSError: `/proc/locks` cannot be read.
     """
-    tickets = _tickets(lock_dir / line.DIR.name)
+    ranks = _ranks(lock_dir / line.DIR.name)
     placed = []
     for r in records:
         alive: bool | None
@@ -465,7 +469,7 @@ def landings(records: Sequence[Record], hostname: str, lock_dir: Path) -> list[L
             alive = True if serial_lock.lock_held(str(pr_lock)) else None
         where, queued_at = r.queue() if alive else ("", r.since)
         if where == "waiting":
-            queued_at = tickets.get(r.pr, queued_at)
+            queued_at = ranks.get(r.pr, queued_at)
         rank = (_ALIVE_RANK[alive], _QUEUE_RANK[where], queued_at, r.pr)
         placed.append((rank, r, alive, where))
     placed.sort(key=lambda p: p[0])

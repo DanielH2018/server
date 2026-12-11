@@ -39,8 +39,9 @@ def _ran(commands: Path) -> int:
     return len(commands.read_text().splitlines())
 
 
-def _poll(tmp_path) -> turn._OneSession:
-    place = line.Place(line.over_ssh("turn-host", tmp_path / "line"), "7", say)
+def _poll(tmp_path, bulk: bool = False) -> turn._OneSession:
+    reach = line.over_ssh("turn-host", tmp_path / "line")
+    place = line.Place(reach, "7", say, lambda: bulk)
     return turn._OneSession(
         place, "turn-host", tmp_path / "line", tmp_path / "turn.lock", beat=0.1
     )
@@ -64,6 +65,20 @@ def test_a_poll_that_may_take_a_free_turn_stands_and_locks_in_one_ssh_command(
     free = turn.try_take(tmp_path / "turn.lock")
     assert free is not None
     free()
+
+
+def test_a_bulk_landings_poll_marks_its_place_in_the_one_ssh_command(
+    tmp_path, commands
+):
+    poll = _poll(tmp_path, bulk=True)
+    poll.stand(HEAD)
+    held, _ = poll.take()
+    assert held is not None
+    words = (tmp_path / "line" / "7").read_text().split()
+    assert (words[0], words[2:]) == (HEAD, [line.BULK])
+    assert _ran(commands) == 1
+    held()
+    poll.close()
 
 
 def test_a_poll_whose_try_finds_the_turn_held_gets_no_lock(tmp_path, commands):
