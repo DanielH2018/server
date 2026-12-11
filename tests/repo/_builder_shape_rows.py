@@ -1,7 +1,8 @@
 """Four census rows that hold a Python builder to the shared shapes in `renderer.builders.workload`.
 
 They are the builder halves of the template rows in `_template_macro_rows.py` and of the
-`lsio-env-is-the-macro` and container-resources rows in `test_census_rows_roles.py`. A row
+container-resources rows in `test_census_rows_roles.py`. The LSIO env row has no template
+half, because no template writes that env. A row
 reads each builder's syntax tree, so a comment or an RBAC rule's `resources` list never
 matches. The rendered-fleet checks read a builder's output and catch a wrong object. These
 rows catch a hand-written copy that matches the shared shape today and drifts later.

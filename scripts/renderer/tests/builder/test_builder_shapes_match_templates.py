@@ -156,7 +156,6 @@ _SHELLS = """\
 {% from 'security-context.yml.j2' import hardened_security_context with context %}
 {% from 'container-resources.yml.j2' import container_resources with context %}
 {% from 'pod-affinity.yml.j2' import node_affinity_preference with context %}
-{% from 'lsio-env.yml.j2' import lsio_env with context %}
 spec:
 {{ spec_shell('Recreate') }}
   template:
@@ -171,8 +170,6 @@ spec:
 {{ hardened_security_context() }}
         - name: with-capabilities
 {{ hardened_security_context(writable_root="not tried read-only", run_as_user=1000, run_as_group=1001, add=['CHOWN', 'SETUID']) }}
-          env:
-{{ lsio_env() }}
 bare:
   template:
     spec:
@@ -241,7 +238,6 @@ def test_the_workload_shapes_match_their_macros(tmp_path):
         ),
         capabilities["securityContext"],
     )
-    assert _same(workload.lsio_env(ctx), capabilities["env"])
     assert _same(
         workload.container_resources(
             cpu_limit="500m", mem_limit="256Mi", cpu_request=1, mem_request="64Mi"
@@ -268,28 +264,6 @@ def test_a_rolling_update_shell_matches_its_macro(tmp_path):
     assert _same(
         workload.spec_shell("RollingUpdate", max_unavailable=1), doc["unavailable"]
     )
-
-
-_RELOCATE = """\
-{% from 'relocate-dir.yml.j2' import relocate_dir_init with context %}
-initContainers:
-{{ relocate_dir_init('relocate-covers', 'app:1', 'app-config', '/config/Covers', 'media', 'artwork/app') }}
-"""
-
-
-def test_the_relocate_init_container_matches_its_macro(tmp_path):
-    ctx = _context("jellyfin")
-    ((rendered,),) = [d["initContainers"] for d in _scratch(tmp_path, _RELOCATE, ctx)]
-    built = workload.relocate_dir_init(
-        ctx,
-        "relocate-covers",
-        "app:1",
-        "app-config",
-        "/config/Covers",
-        "media",
-        "artwork/app",
-    )
-    assert _same(built, rendered)
 
 
 _EDGES = """\

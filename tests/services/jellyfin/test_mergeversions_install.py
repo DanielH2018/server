@@ -15,7 +15,7 @@ invents one from the directory name, setting the id to an MD5 of the folder and 
 false — which is why the write is asserted here rather than left to reading the template.
 
 The install step is read out of the RENDERED Deployment (`_jellyfin_plugins`), so each assertion
-is about a value the pod receives rather than a line of `deployment.yaml.j2`. The pin reaching the
+is about a value the pod receives rather than a line of its template. The pin reaching the
 container is proved by rendering the role again with the version flipped, which is the half a
 single render cannot show: a literal and a templated expression render identically.
 
@@ -212,7 +212,7 @@ def test_the_guard_rejects_an_installer_that_stopped_acting_on_a_pin(
 ):
     """The red half for the two behaviours no constant carries.
 
-    Both are perturbations of the SCRIPT the pod runs, not of `deployment.yaml.j2`: a pin can be
+    Both are perturbations of the SCRIPT the pod runs, not of its template: a pin can be
     present and never acted on, which no constant assertion can see.
     """
     installer = script(INSTALLER)

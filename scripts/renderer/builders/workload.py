@@ -2,11 +2,11 @@
 
 Each function returns the fields of one shape, and a builder spreads them into the object it
 writes. `k8s/templates/workload-shell.yml.j2`, `security-context.yml.j2`,
-`container-resources.yml.j2`, `pod-affinity.yml.j2`, `lsio-env.yml.j2` and
-`relocate-dir.yml.j2` hold the same
-shapes for the roles that still render templates.
+`container-resources.yml.j2` and `pod-affinity.yml.j2` hold the same shapes for the roles
+that still render templates.
 `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds each function
-to its template.
+to its template. `lsio_env`, `relocate_dir_init` and an extended resource have no template:
+every role that takes one renders through a builder.
 """
 
 import re
@@ -129,16 +129,30 @@ def hardened_security_context(
 
 
 def container_resources(
-    cpu_limit: object, mem_limit: object, cpu_request: object, mem_request: object
+    cpu_limit: object,
+    mem_limit: object,
+    cpu_request: object,
+    mem_request: object,
+    extended: str | None = None,
 ) -> Manifest:
     """A container's `resources`, each quantity written as a string.
 
     Limits and requests go together: a request with no limit takes the namespace default,
     and admission refuses the pod when the request is the higher of the two.
+
+    Args:
+        cpu_limit: The CPU limit.
+        mem_limit: The memory limit.
+        cpu_request: The CPU request.
+        mem_request: The memory request.
+        extended: An extended resource's name, such as a device plugin's, requested and
+            limited at 1. One argument writes both, because Kubernetes refuses an extended
+            resource whose request and limit differ.
     """
+    device = {extended: 1} if extended else {}
     return {
-        "limits": {"cpu": str(cpu_limit), "memory": str(mem_limit)},
-        "requests": {"cpu": str(cpu_request), "memory": str(mem_request)},
+        "limits": {"cpu": str(cpu_limit), "memory": str(mem_limit), **device},
+        "requests": {"cpu": str(cpu_request), "memory": str(mem_request), **device},
     }
 
 

@@ -89,11 +89,6 @@ def _shipped(pattern: re.Pattern[str], subject: Subject) -> list[tuple[int, str]
     ]
 
 
-# ── Every LSIO container takes PUID/PGID/TZ from lsio_env() ───────────────────────────
-
-_LSIO_LITERAL = re.compile(r"^\s*- name: (PUID|PGID)\s*$", re.MULTILINE)
-_LSIO_CALL = "{{ lsio_env() }}"
-
 # ── A CronJob container takes its resources from job_container_resources() ────────────────
 
 _JOB_RESOURCES_LITERAL = re.compile(
@@ -227,42 +222,6 @@ ROWS = (
         ),
     ),
     Census(
-        name="lsio-env-is-the-macro",
-        reason=(
-            "A linuxserver.io image chowns its config to PUID:PGID and drops to that uid, so "
-            "the PUID, PGID and TZ entries travel together and come from `lsio_env()` in "
-            "k8s/templates/lsio-env.yml.j2 (#3729). A copy is where one goes missing and "
-            "the container runs as the image's default uid. A non-LSIO container that sets "
-            "only TZ writes it out; this row never flags TZ alone."
-        ),
-        files=lambda: [
-            rel
-            for rel in tracked("k8s/roles/*/templates/*.j2", "k8s/templates/*.j2")
-            if rel != "k8s/templates/lsio-env.yml.j2"
-        ],
-        offence=lambda s: [
-            f"`{m.group(1)}` written out instead of lsio_env()"
-            for m in _LSIO_LITERAL.finditer(s.text)
-        ],
-        count=lambda s: s.text.count(_LSIO_CALL),
-        red=(
-            Subject(
-                "deployment.yaml.j2",
-                "          env:\n            - name: PUID\n"
-                '              value: "{{ puid }}"\n',
-            ),
-        ),
-        green=(
-            Subject("deployment.yaml.j2", f"          env:\n{_LSIO_CALL}\n"),
-            Subject(
-                "tz-only.yaml.j2",
-                '          env:\n            - name: TZ\n              value: "{{ tz }}"\n',
-            ),
-        ),
-        min_matches=1,
-        must_find=frozenset({"k8s/roles/jellyfin/templates/deployment.yaml.j2"}),
-    ),
-    Census(
         name="cronjob-container-resources-is-the-macro",
         reason=(
             "A CronJob's containers sit under `jobTemplate`, 14 spaces in, and take their "
@@ -343,8 +302,8 @@ ROWS = (
                 "cronjob.yaml.j2", "              resources:\n                limits:\n"
             ),
         ),
-        min_matches=30,
-        must_find=frozenset({"k8s/roles/jellyfin/templates/deployment.yaml.j2"}),
+        min_matches=23,
+        must_find=frozenset({"k8s/roles/traefik/templates/deployment.yaml.j2"}),
     ),
     Census(
         name="ha-config-reads-no-persistent-notification-state",

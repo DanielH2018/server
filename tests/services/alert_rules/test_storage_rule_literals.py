@@ -105,8 +105,8 @@ def test_a_floor_that_leaves_the_roles_transient_behind_is_flagged():
 def roles_that_cap_a_volume() -> dict[str, str]:
     """Role name -> the claim it caps, derived from the tree rather than from the rule.
 
-    A role caps a volume by writing `spec.snapshotMaxSize` (the Job in
-    k8s/roles/jellyfin/templates/verify/cap.yaml.j2 is the only one). The census matches the
+    A role caps a volume by writing `spec.snapshotMaxSize` (jellyfin's cap Job, from
+    k8s/roles/jellyfin/builder.py, is the only one). The census matches the
     FIELD NAME anywhere in a k8s role's verify Jobs, its templates or its builder's
     `verify(ctx)`, minus the roles that only READ
     it, rather than jellyfin's patch payload: a future role capping a volume through
