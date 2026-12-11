@@ -2,21 +2,22 @@
 
 `affected_tests.py record` writes the table and `pytest_shard.py --changed-since` reads it. A
 row says which tracked files a module's own run resolved, which directories it listed, which
-paths it asked for and did not find, and whether it read git's index. `record.py` has how a
-row is measured.
+paths it asked for and did not find, and through which pathspecs it read git's index.
+`record.py` has how a row is measured, and `pathspec.py` how a pathspec is read and matched.
 
 ## How a change selects a module
 
 - A modified or deleted file selects each module whose row holds it.
 - An added or deleted file selects each module that listed the nearest directory the path
-  sits in, and each module that read git's index. When the change creates or empties
-  directories, each of them counts up to the first one both trees share.
+  sits in, and each module that read git's index through a pathspec the path matches. When
+  the change creates or empties directories, each of them counts up to the first one both
+  trees share.
 - An added file selects each module that asked for that path, or for a directory above it,
   and did not find it.
   A module that asked for a path under a tracked file holds that file instead, so turning
   the file into a directory selects it.
-- A module with no row is always selected, and so is a module whose file changed after its
-  row was recorded: editing a test is the commonest way it gains a dependency.
+- A module with no row is always selected, and so is a module whose own file the diff
+  changes.
 
 ## When the table cannot answer
 
@@ -33,7 +34,10 @@ every module reads, so a rule that distrusted a row after any such change would 
 whole suite on almost every run. The cost is that a module can gain a dependency on master
 after its row was recorded, and a pull request that changes the dependency then leaves the
 module out. The nightly sweep in `.github/workflows/pytest-sweep.yml` runs every module and
-catches it there.
+catches it there. That holds for an edit to the module itself too: its row stays in use until
+the docs-refresh cron records it again. Edits land faster than two records a day can follow,
+and nine hours after a record 70 edited modules were selected on every pull request for that
+alone (2026-12-11).
 
 A row also holds only what the recording host ran. A test that skips there and runs on a CI
 runner reads files the row lacks, so `record.py` gives a module that skipped a test no row.
@@ -43,9 +47,9 @@ runner reads files the row lacks, so `record.py` gives a module that skipped a t
 One JSON object. `modules` maps each module to the start of the git blob id its file had when its
 row was recorded. `files`, `dirs` and `missing` each hold `[paths, readers]` pairs, where `readers`
 indexes the sorted module names: paths read by the same modules share one pair, which is what
-keeps about 550,000 path references under a megabyte. `tree` lists the readers of git's
-index. Nothing in the file moves with the clock, so recording an unchanged row again writes
-the same bytes.
+keeps about 550,000 path references under a megabyte. `tree` holds the pathspecs through
+which modules read git's index, in the same pairs. Nothing in the file moves with the clock,
+so recording an unchanged row again writes the same bytes.
 """
 
 import json
@@ -56,6 +60,7 @@ from pathlib import Path
 # Reach `scripts/lib`: a directly-invoked script gets only its own directory on sys.path.
 
 
+from dev.affected_lib import pathspec
 from lib.git import git
 
 TABLE_PATH = Path(__file__).resolve().parents[1] / "affected_tests.json"
@@ -71,7 +76,7 @@ FULL_SWEEP_PATHS = (
     "scripts/dev/affected_lib/",
     "scripts/dev/pytest_shard.py",
 )
-_KINDS = ("files", "dirs", "missing")
+_KINDS = ("files", "dirs", "missing", "tree")
 _STAMP_LENGTH = 12
 
 
@@ -84,13 +89,15 @@ class Row:
         dirs: Tracked directories whose entries it read; the repository root is `""`.
         missing: Paths it asked for that did not exist. A path under a tracked file is
             held as that file.
-        tree: Whether it read git's index, which lists every tracked path.
+        tree: The pathspecs through which it read git's index, which lists every tracked
+            path; empty when it never read it, and `pathspec.WHOLE_INDEX` for a read that
+            could list every path.
     """
 
     files: frozenset[str]
     dirs: frozenset[str]
     missing: frozenset[str]
-    tree: bool
+    tree: frozenset[str]
 
 
 def parent_dirs(paths: Iterable[str]) -> set[str]:
@@ -173,14 +180,8 @@ def load(path: Path = TABLE_PATH) -> Table:
         for paths, readers in data[kind]:
             for reader in readers:
                 sets[kind][names[reader]].update(paths)
-    tree = {names[reader] for reader in data["tree"]}
     rows = {
-        name: Row(
-            files=frozenset(sets["files"][name]),
-            dirs=frozenset(sets["dirs"][name]),
-            missing=frozenset(sets["missing"][name]),
-            tree=name in tree,
-        )
+        name: Row(**{kind: frozenset(sets[kind][name]) for kind in _KINDS})
         for name in names
     }
     return Table(rows=rows, stamps=dict(data["modules"]))
@@ -212,8 +213,6 @@ def dump(table: Table, path: Path = TABLE_PATH) -> None:
         )
     ]
     parts += [f'"{kind}": {lines(_pairs(table.rows, names, kind))}' for kind in _KINDS]
-    tree = [i for i, n in enumerate(names) if table.rows[n].tree]
-    parts.append(f'"tree": {json.dumps(tree, separators=(",", ":"))}')
     path.write_text("{\n" + ",\n".join(parts) + "\n}\n")
 
 
@@ -270,19 +269,22 @@ def select(
         else:
             membership.add("")
     changed = {path for _, path in changes}
+    listed = added | deleted
     created = added | {
         path.rsplit("/", depth)[0]
         for path in added
         for depth in range(1, path.count("/") + 1)
     }
 
-    selected = {module for module in modules if not table.current(module, blobs)}
+    selected = modules - table.rows.keys()
     unrecorded = len(selected)
     for module in modules - selected:
         row = table.rows[module]
         if (
-            not changed.isdisjoint(row.files)
-            or (membership and (row.tree or not membership.isdisjoint(row.dirs)))
+            module in changed
+            or not changed.isdisjoint(row.files)
+            or not membership.isdisjoint(row.dirs)
+            or any(pathspec.matches(s, path) for s in row.tree for path in listed)
             or not created.isdisjoint(row.missing)
         ):
             selected.add(module)
@@ -290,7 +292,7 @@ def select(
         sorted(selected),
         False,
         f"{len(changes)} changed path(s) select {len(selected)} of {len(modules)} modules, "
-        f"{unrecorded} of them for having no current row",
+        f"{unrecorded} of them for having no row",
     )
 
 

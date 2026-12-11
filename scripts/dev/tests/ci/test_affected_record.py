@@ -7,14 +7,14 @@ Run: uv run pytest scripts/dev/tests/ci/test_affected_record.py
 """
 
 import pytest
-from dev.affected_lib import record, table, trace, traced_pytest
+from dev.affected_lib import pathspec, record, table, trace, traced_pytest
 
 from _helpers import REPO
 
 TRACE_TEST = "scripts/dev/tests/ci/test_affected_trace.py"
 TABLE_TEST = "scripts/dev/tests/ci/test_affected_table.py"
 RECORD_TEST = "scripts/dev/tests/ci/test_affected_record.py"
-EMPTY = table.Row(frozenset(), frozenset(), frozenset(), False)
+EMPTY = table.Row(frozenset(), frozenset(), frozenset(), frozenset())
 
 
 def test_a_row_keeps_what_the_run_touched_in_the_tracked_tree(tmp_path):
@@ -47,7 +47,6 @@ def test_a_row_keeps_what_the_run_touched_in_the_tracked_tree(tmp_path):
         harness_listed={f"{root}/lib", f"{root}/scripts"},
         repo=tmp_path,
         tracked=frozenset({"docs/a.md", "docs/b.md", "lib/x.py", "scripts/s.py"}),
-        git_index="/git/index",
     )
 
     assert row == table.Row(
@@ -55,7 +54,7 @@ def test_a_row_keeps_what_the_run_touched_in_the_tracked_tree(tmp_path):
         # The child's own listing of `lib` stays; the launcher's import-system one does not.
         dirs=frozenset({"docs", "lib"}),
         missing=frozenset({"docs/new.md", "lib/sub/deeper/y.py"}),
-        tree=False,
+        tree=frozenset(),
     )
 
 
@@ -77,7 +76,6 @@ def test_a_missing_path_is_kept_only_when_the_table_can_hold_it(
         set(),
         tmp_path,
         frozenset({"docs/a.md"}),
-        "/git/index",
     )
 
     assert row.missing == kept
@@ -100,14 +98,16 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
         }
     )
 
-    row = record.reduce(touched, set(), tmp_path, tracked, "/git/index")
+    row = record.reduce(touched, set(), tmp_path, tracked)
 
     assert row.missing == {"scripts/b2_drain.py"}
     rows = table.Table()
     rows.put(TRACE_TEST, row, "0" * 40)
     rows.put(
         TABLE_TEST,
-        table.Row(frozenset({"scripts/b2_drain.py"}), frozenset(), frozenset(), False),
+        table.Row(
+            frozenset({"scripts/b2_drain.py"}), frozenset(), frozenset(), frozenset()
+        ),
         "1" * 40,
     )
     blobs = {
@@ -122,10 +122,65 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
     )
 
 
-def test_a_run_that_read_gits_index_depends_on_the_whole_tree(tmp_path):
-    touched = trace.Touched(reads={"/git/index"}, root_pid=1)
+@pytest.mark.parametrize(
+    ("argv", "cwd", "tree"),
+    [
+        pytest.param(
+            ("git", "ls-files", "-z", "--", "*.md", "docs/"),
+            "",
+            {"*.md", "docs/"},
+            id="ls-files-from-the-root-keeps-its-pathspecs",
+        ),
+        pytest.param(
+            ("/usr/bin/git", "grep", "-l", "x", "--", "k8s/"),
+            "",
+            {"k8s/"},
+            id="grep-keeps-the-pathspecs-after-its-separator",
+        ),
+        pytest.param(("git", "ls-files", "-z"), "", {"*"}, id="no-separator"),
+        pytest.param(
+            ("git", "ls-files", "docs", "--", "*.md"),
+            "",
+            {"*"},
+            id="ls-files-pathspec-before-the-separator",
+        ),
+        pytest.param(
+            ("git", "-C", ".", "ls-files", "--", "*.md"),
+            "",
+            {"*"},
+            id="an-option-before-the-subcommand",
+        ),
+        pytest.param(
+            ("git", "ls-files", "--", "*.md"), "/docs", {"*"}, id="started-below-root"
+        ),
+        pytest.param(
+            ("git", "ls-files", "--", ":(glob)*.md"), "", {"*"}, id="pathspec-magic"
+        ),
+        pytest.param(
+            ("git", "log", "--name-only", "--", "docs"), "", {"*"}, id="another-command"
+        ),
+        pytest.param(None, "", {"*"}, id="arguments-strace-cut-short"),
+    ],
+)
+def test_a_run_that_read_gits_index_keeps_the_pathspecs_it_read_through(
+    tmp_path, argv, cwd, tree
+):
+    touched = trace.Touched(index_reads={trace.Start(argv, f"{tmp_path}{cwd}")})
 
-    assert record.reduce(touched, set(), tmp_path, frozenset(), "/git/index").tree
+    row = record.reduce(touched, set(), tmp_path, frozenset())
+
+    assert row.tree == tree
+
+
+def test_one_whole_index_read_outweighs_every_narrow_one(tmp_path):
+    root = str(tmp_path)
+    touched = trace.Touched(
+        index_reads={trace.Start(("git", "ls-files", "--", "*.md"), root), None}
+    )
+
+    row = record.reduce(touched, set(), tmp_path, frozenset())
+
+    assert row.tree == {pathspec.WHOLE_INDEX}
 
 
 @pytest.mark.parametrize(
