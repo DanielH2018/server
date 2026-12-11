@@ -7,6 +7,7 @@ a JSON list of `[name, source, entry]`. Stdout is one JSON object mapping each n
 raised.
 """
 
+import argparse
 import ast
 import json
 import sys
@@ -29,5 +30,8 @@ def judge(source: str, entry: str | None) -> tuple[str | None, list[str]]:
 
 
 if __name__ == "__main__":
+    argparse.ArgumentParser(
+        description="Run refused_uses over the JSON cases on stdin; print JSON results."
+    ).parse_args()
     rows = json.load(sys.stdin)
     json.dump({name: judge(source, entry) for name, source, entry in rows}, sys.stdout)
