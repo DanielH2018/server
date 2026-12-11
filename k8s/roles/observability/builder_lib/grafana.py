@@ -90,7 +90,7 @@ def grafana(ctx: Context) -> list[Manifest]:
     # opening /var/log/grafana/grafana.log on every start.
     log_to_console = env("GF_LOG_MODE", "console")
     data = {"name": "grafana-data", "mountPath": "/var/lib/grafana"}
-    tmp = {"name": "tmp", "mountPath": "/tmp"}
+    tmp = {"name": "grafana-tmp", "mountPath": "/tmp"}
     # Writes the SOPS admin password into Grafana's database before the server starts.
     # GF_SECURITY_ADMIN_PASSWORD is read only when Grafana initialises a new database, so
     # without this a rotated grafana_admin_password rolls the pod and the admin login keeps
@@ -253,7 +253,7 @@ def grafana(ctx: Context) -> list[Manifest]:
                 "name": "grafana-data",
                 "persistentVolumeClaim": {"claimName": "grafana-data"},
             },
-            {"name": "tmp", "emptyDir": {}},
+            {"name": "grafana-tmp", "emptyDir": {}},
         ],
     }
     checksum = _checksum(

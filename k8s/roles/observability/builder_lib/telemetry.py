@@ -128,7 +128,7 @@ def _store(
         "volumeMounts": [
             {"name": f"{name}-config", "mountPath": f"/etc/{name}"},
             {"name": f"{name}-data", "mountPath": data_path},
-            {"name": "tmp", "mountPath": "/tmp"},
+            {"name": f"{name}-tmp", "mountPath": "/tmp"},
         ],
         "readinessProbe": _probe(ready, port, 20, 10),
         "livenessProbe": _probe(
@@ -149,7 +149,7 @@ def _store(
                 "name": f"{name}-data",
                 "persistentVolumeClaim": {"claimName": f"{name}-data"},
             },
-            {"name": "tmp", "emptyDir": {}},
+            {"name": f"{name}-tmp", "emptyDir": {}},
         ],
     }
     return [

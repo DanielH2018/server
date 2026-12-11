@@ -361,7 +361,7 @@ def prometheus(ctx: Context) -> list[Manifest]:
         ],
         "volumeMounts": [
             {"name": "prometheus-config", "mountPath": "/etc/prometheus"},
-            {"name": "tmp", "mountPath": "/tmp"},
+            {"name": "prometheus-tmp", "mountPath": "/tmp"},
             # DECIDED: rules reload in place. A rule edit reaches the pod through this mount
             # and --config.auto-reload, and the prometheus-rules ConfigMap carries no
             # checksum annotation, so the edit never rolls Prometheus. A roll of this
@@ -417,7 +417,7 @@ def prometheus(ctx: Context) -> list[Manifest]:
                 "name": "prometheus-data",
                 "persistentVolumeClaim": {"claimName": "prometheus-data"},
             },
-            {"name": "tmp", "emptyDir": {}},
+            {"name": "prometheus-tmp", "emptyDir": {}},
             # 0444: prometheus runs as nobody, and a Secret volume's files are root-owned.
             {
                 "name": "prometheus-scrape-creds",
