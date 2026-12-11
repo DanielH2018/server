@@ -1,8 +1,9 @@
 """Which pods the soak judges when source-controller re-stamps `homelab`'s artifact past R's apply.
 
 R applies at `_soak_world.T0`. The artifact's `lastUpdateTime` and the soak pod's creation are
-each drawn at or after it, in either order. One authelia pod restarts after its first Ready:
-it is born at or after the earlier of the two stamps, or before R's apply. The property tests
+each drawn at or after it, in either order, and an older soak pod in `flux-system` predates the
+apply. Two authelia pods restart after their first Ready: one born at or after the earlier of
+the two stamps, one born before R's apply but after the older soak pod. The property tests
 run under the profile `tests/hypothesis_profiles.py` loads.
 """
 
@@ -22,27 +23,33 @@ INPUTS = flux_soak.Inputs(
     own_pod=OWN_POD,
 )
 _AFTER_APPLY = st.integers(min_value=0, max_value=600)
+_GAP = st.integers(min_value=1, max_value=100)
 
 
-def _verdict(stamped: int, created: int, born: float) -> list[str]:
-    """The services the soak fails when the authelia pod restarting after Ready was `born`."""
+@given(_AFTER_APPLY, _AFTER_APPLY, _GAP, _GAP)
+def test_the_soak_judges_only_the_pods_born_since_the_earlier_stamp(
+    stamped, created, after, before
+):
     world = World()
     world.now = T0 + 1300
     world.homelab_updated = T0 + stamped
-    world.pods["flux-system"] = [pod("flux-system", OWN_POD, created=T0 + created)]
-    app = pod("authelia", "authelia-1", created=born, ready=born + 20)
-    restart(app, born + 40)
-    world.pods["authelia"] = [app]
-    world.ready_samples = lambda p: [[born + 30, str(born + 20)]]
-    return flux_soak.soak(world.reads(), INPUTS).services()
-
-
-@given(_AFTER_APPLY, _AFTER_APPLY, st.integers(min_value=0, max_value=100))
-def test_a_pod_born_since_the_earlier_stamp_is_judged(stamped, created, after):
-    born = T0 + min(stamped, created) + after
-    assert _verdict(stamped, created, born) == ["authelia"]
-
-
-@given(_AFTER_APPLY, _AFTER_APPLY, st.integers(min_value=1, max_value=100))
-def test_a_pod_born_before_rs_apply_is_never_judged(stamped, created, before):
-    assert _verdict(stamped, created, T0 - before) == []
+    world.pods["flux-system"] = [
+        pod("flux-system", "soak-old-x0", created=T0 - 500),
+        pod("flux-system", OWN_POD, created=T0 + created),
+    ]
+    born = {
+        "authelia-late": T0 + min(stamped, created) + after,
+        "authelia-early": T0 - before,
+    }
+    world.pods["authelia"] = []
+    for name, at in born.items():
+        app = pod("authelia", name, created=at, ready=at + 20)
+        restart(app, at + 40)
+        world.pods["authelia"].append(app)
+    world.ready_samples = lambda p: [
+        [at + 30, str(at + 20)] for at in [born.get(p["metadata"]["name"])] if at
+    ]
+    verdict = flux_soak.soak(world.reads(), INPUTS)
+    assert {
+        name for name in born if any(name in why for _, why in verdict.failures)
+    } == {"authelia-late"}
