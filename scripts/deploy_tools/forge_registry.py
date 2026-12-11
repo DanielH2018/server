@@ -80,8 +80,9 @@ class Registry:
 
         GHCR's bearer is the presented credential, base64-encoded, or an anonymous stamp, so
         it lasts as long as the job's `GITHUB_TOKEN`. On a public package GHCR serves a read
-        whatever a decodable bearer holds, answers 403 to one it cannot decode, and answers
-        404 only for an absent manifest, so a 404 is never retried as an auth failure.
+        whatever a decodable bearer holds and answers 403 to one it cannot decode, so a 404 is
+        never retried as an auth failure. A 404 does not prove a tag absent: GHCR has answered
+        one for a tag that named the same digest just before and after.
         """
         response = self._transport(
             method, url, {**(headers or {}), "Authorization": f"Bearer {self._token()}"}
