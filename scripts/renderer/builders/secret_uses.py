@@ -75,6 +75,7 @@ import ast
 from collections.abc import Collection, Iterable, Iterator
 from itertools import takewhile
 
+from renderer.builders.secret_imports import imports, library_shape
 from renderer.builders.secret_kinds import (
     Kind,
     item_kind,
@@ -86,7 +87,6 @@ from renderer.builders.secret_kinds import (
 from renderer.builders.secret_patterns import captures, tests
 from renderer.builders.secret_unreadable import FORMATTERS, callee, unreadable
 
-LIBRARY = "renderer.builders"
 # Its text holds each secret its template names.
 PAYLOAD = "payload"
 # Each turns every `SecretRef` it is handed back into plain text.
@@ -148,7 +148,7 @@ class _Module:
         self.declared_outer: dict[ast.AST, set[str]] = {}
         self.functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
         self.returns: dict[str, Kind | None] = {}
-        self.imports = dict(_imports(tree))
+        self.imports = imports(tree)
         self._index(tree, tree)
         # A name can be bound from one bound later in the text, and a parameter from a call
         # below its function, so bind until nothing rises.
@@ -282,9 +282,21 @@ class _Module:
             return False
         starred = [s for s in ast.walk(target) if isinstance(s, ast.Starred)]
         rest = {id(n) for s in starred for n in ast.walk(s)}
-        names = [n for n in ast.walk(target) if isinstance(n, ast.Name)]
-        bound = [(n, held if id(n) in rest else item_kind(held)) for n in names]
-        return any([self._raise_name(n, n.id, k) for n, k in bound])
+        stores = [
+            n
+            for n in ast.walk(target)
+            if isinstance(n, ast.Name | ast.Attribute | ast.Subscript)
+            and isinstance(n.ctx, ast.Store)
+        ]
+        bound = [(n, held if id(n) in rest else item_kind(held)) for n in stores]
+        return any(
+            [
+                self._raise_name(n, n.id, k)
+                if isinstance(n, ast.Name)
+                else self._bind_root(n, k)
+                for n, k in bound
+            ]
+        )
 
     def _bind_root(self, target: ast.expr, kind: Kind | None) -> bool:
         """Bind the name `target` is stored into or under: `d` for `d[k] = v` and `d |= v`."""
@@ -439,17 +451,10 @@ class _Module:
     def _is_local(self, function: ast.expr) -> bool:
         return isinstance(function, ast.Name) and function.id in self.functions
 
-    def _shape(self, function: ast.expr) -> str | None:
-        """The library name a call of `function` calls, through whatever import reached it."""
-        root, _, rest = (_dotted(function) or "").partition(".")
-        path = ".".join(filter(None, [self.imports.get(root), rest]))
-        owner, _, name = path.rpartition(".")
-        return name if root in self.imports and _in_library(owner) else None
-
     def _is_modelled(self, call: ast.Call) -> bool:
         """Whether the check knows what `call` returns, and so reads it where it stands."""
         function = call.func
-        if self._is_local(function) or self._shape(function):
+        if self._is_local(function) or library_shape(function, self.imports):
             return True
         if not isinstance(function, ast.Attribute):
             return False
@@ -463,7 +468,7 @@ class _Module:
         function = call.func
         if isinstance(function, ast.Name) and function.id in self.functions:
             return self.returns.get(function.id)
-        shape = self._shape(function)
+        shape = library_shape(function, self.imports)
         kinds = [self.kind(a) for a in _arguments(call)]
         if shape in UNWRAPPERS:
             return Kind.HOLDER if self._holder(kinds) else None
@@ -543,10 +548,12 @@ class _Module:
         if isinstance(parent, ast.Subscript) and node is parent.slice:
             # A key picks a value and ships nowhere, and a miss names it in a KeyError.
             return kind is Kind.WRITTEN
-        if isinstance(parent, ast.AugAssign | ast.Subscript):
+        if isinstance(parent, ast.AugAssign):
+            return holder and node is parent.value and not _on_an_object(parent.target)
+        if isinstance(parent, ast.Subscript):
             return holder and node is parent.value
         if isinstance(parent, ast.For | ast.AsyncFor | ast.comprehension):
-            return holder and node is parent.iter
+            return holder and node is parent.iter and not _on_an_object(parent.target)
         if isinstance(parent, ast.Match):
             # Its patterns take the holder apart, and `tests` refuses each that compares.
             return holder
@@ -576,8 +583,9 @@ class _Module:
             if isinstance(statement, ast.Assign)
             else [statement.target]
         )
-        on_an_object = any(isinstance(t, ast.Attribute) for t in targets)
-        return not on_an_object and not isinstance(self.parent[statement], ast.ClassDef)
+        return not any(map(_on_an_object, targets)) and not isinstance(
+            self.parent[statement], ast.ClassDef
+        )
 
     def _escapes(self, node: ast.Name) -> bool:
         """Whether `node` names a function that returns a secret without calling it.
@@ -599,7 +607,7 @@ class _Module:
         if not isinstance(call, ast.Call):
             return False
         function = call.func
-        if self._is_local(function) or self._shape(function):
+        if self._is_local(function) or library_shape(function, self.imports):
             return True
         if isinstance(function, ast.Attribute) and function.attr in _FILLERS:
             return True
@@ -613,32 +621,13 @@ class _Module:
         return kind is Kind.WRITTEN and in_an_error
 
 
-def _imports(tree: ast.Module) -> Iterator[tuple[str, str]]:
-    """Each name `tree` binds by an import, and the dotted path of what it names.
-
-    `import a.b` binds `a` to the package `a`, and `import a.b as c` binds `c` to `a.b`.
-    """
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom):
-            yield from (
-                (a.asname or a.name, f"{node.module}.{a.name}") for a in node.names
-            )
-        elif isinstance(node, ast.Import):
-            for a in node.names:
-                root = a.name.partition(".")[0]
-                yield (a.asname, a.name) if a.asname else (root, root)
-
-
-def _in_library(module: str) -> bool:
-    return module == LIBRARY or module.startswith(f"{LIBRARY}.")
-
-
-def _dotted(node: ast.expr) -> str | None:
-    """`a.b.c` for a chain of attributes read from a name, and None for anything else."""
-    if isinstance(node, ast.Attribute):
-        owner = _dotted(node.value)
-        return owner and f"{owner}.{node.attr}"
-    return node.id if isinstance(node, ast.Name) else None
+def _on_an_object(target: ast.expr) -> bool:
+    """Whether `target` stores onto an attribute, alone or among the names it unpacks into."""
+    if isinstance(target, ast.Tuple | ast.List):
+        return any(map(_on_an_object, target.elts))
+    if isinstance(target, ast.Starred):
+        return _on_an_object(target.value)
+    return isinstance(target, ast.Attribute)
 
 
 def _defaults(arguments: ast.arguments) -> list[ast.expr]:

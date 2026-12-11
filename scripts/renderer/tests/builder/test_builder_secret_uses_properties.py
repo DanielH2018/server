@@ -189,3 +189,80 @@ def test_a_library_secret_that_lands_where_it_could_change_is_flagged(
     assert [found.partition(":")[0] for found in refused_uses(tree, KEYS)] == [
         f"line {line}"
     ]
+
+
+# A nested unpack's shape: "leaf", or a tuple or a list of shapes.
+unpack_shapes = st.recursive(
+    st.just("leaf"),
+    lambda inner: st.tuples(
+        st.sampled_from(["(", "["]), st.lists(inner, min_size=1, max_size=3)
+    ),
+    max_leaves=8,
+)
+
+
+def _unpack(shape, leaf) -> str:
+    """The text of `shape` with `leaf(i)` standing at its i-th leaf, in order."""
+    counter = iter(range(100))
+
+    def render(part) -> str:
+        if part == "leaf":
+            return leaf(next(counter))
+        opener, parts = part
+        closer = ")" if opener == "(" else "]"
+        return f"{opener}{', '.join(map(render, parts))},{closer}"
+
+    return render(shape)
+
+
+def _leaves(shape) -> int:
+    return 1 if shape == "leaf" else sum(_leaves(part) for part in shape[1])
+
+
+@st.composite
+def unpacks(draw):
+    """A nested shape, and the leaf that holds the secret and the leaf that is an attribute."""
+    shape = draw(unpack_shapes)
+    count = _leaves(shape)
+    return shape, draw(st.integers(0, count - 1)), draw(st.integers(0, count - 1))
+
+
+def _unpacking(shape, secret_at, attribute_at, statement) -> ast.Module:
+    """A builder that unpacks a secret into `shape`, where `attribute_at` is an attribute.
+
+    `attribute_at` None leaves every leaf a name.
+    """
+    target = _unpack(shape, lambda i: "box.text" if i == attribute_at else f"name{i}")
+    values = _unpack(shape, lambda i: "secret" if i == secret_at else "1")
+    source = (
+        "from renderer.builders import shapes\n"
+        "def manifests(ctx):\n"
+        '    secret = ctx["redis_password"]\n'
+        "    box = shapes\n"
+        f"    {statement.format(target=target, values=values)}\n"
+        '    return {"secret.yaml": [1]}\n'
+    )
+    return ast.parse(source)
+
+
+# Each stores the unpacked `{values}` into `{target}` on line 5.
+UNPACKING_STATEMENTS = [
+    "{target} = {values}",
+    "for {target} in [{values}]:\n        pass",
+    "held = [1 for {target} in [{values}]]",
+]
+
+
+@given(unpacks(), st.sampled_from(UNPACKING_STATEMENTS))
+def test_a_secret_unpacked_onto_an_attribute_at_any_depth_is_flagged(unpack, statement):
+    shape, secret_at, attribute_at = unpack
+    tree = _unpacking(shape, secret_at, attribute_at, statement)
+    found = refused_uses(tree, KEYS, ENTRY)
+    assert [f.partition(":")[0] for f in found] == ["line 5"]
+
+
+@given(unpacks(), st.sampled_from(UNPACKING_STATEMENTS))
+def test_a_secret_unpacked_into_names_at_any_depth_is_clean(unpack, statement):
+    shape, secret_at, _attribute_at = unpack
+    tree = _unpacking(shape, secret_at, None, statement)
+    assert refused_uses(tree, KEYS, ENTRY) == []
