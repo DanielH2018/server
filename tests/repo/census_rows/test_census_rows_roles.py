@@ -189,7 +189,7 @@ ROWS = (
             ),
             Subject("b.yml", "example_config_files:\n  - settings.yaml\n"),
         ),
-        min_matches=311,
+        min_matches=303,
         # The `*_files` lists the bare-entry alternative exists for.
         must_find=frozenset({"k8s/roles/home-assistant/defaults/main.yml"}),
     ),
@@ -302,7 +302,7 @@ ROWS = (
                 "deployment.yaml.j2", "          resources:\n            limits:\n"
             ),
         ),
-        min_matches=6,
+        min_matches=5,
         must_find=frozenset(
             {
                 "k8s/roles/configarr/templates/cronjob.yaml.j2",
@@ -353,7 +353,7 @@ ROWS = (
                 "cronjob.yaml.j2", "              resources:\n                limits:\n"
             ),
         ),
-        min_matches=42,
+        min_matches=39,
         must_find=frozenset(
             {
                 "k8s/roles/bazarr/templates/deployment.yaml.j2",

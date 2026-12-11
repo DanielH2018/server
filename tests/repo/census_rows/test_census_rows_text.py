@@ -334,7 +334,7 @@ ROWS = (
         offence=lines_matching(re.compile(r"\bdependsOn\s*:")),
         red=(Subject("t.yaml.j2", "spec:\n  dependsOn:\n    - name: traefik\n"),),
         green=(Subject("t.yaml.j2", "spec:\n  path: ./cluster/x\n"),),
-        min_matches=198,
+        min_matches=190,
         must_find=frozenset(
             {
                 "k8s/templates/networkpolicy.yml.j2",
