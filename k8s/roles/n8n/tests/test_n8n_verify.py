@@ -2,13 +2,13 @@
 
 The script tests run the Job's entry point against local ports: an HTTP server stands in for a port
 that answers, and a port nothing listens on stands in for one the fence refuses. The render
-tests render a copy of the n8n role, so one test can edit the policy and leave the tree alone.
+tests render a copy of the n8n role, so one test can edit the builder's policy and leave the tree
+alone.
 ADR-0020 records the decision.
 
 Run: uv run pytest k8s/roles/n8n/tests/test_n8n_verify.py
 """
 
-import re
 import shutil
 import socket
 import threading
@@ -22,7 +22,9 @@ import flux_job_verify
 import n8n_verify
 from lib import yaml_fast
 from lib.json_types import as_object
+from lib.k8s_lookups import cross_role_files
 from lib.k8s_roles import K8S_ROLES
+from lib.repo_paths import BUILDER_FILE
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -30,8 +32,6 @@ from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "n8n"
-# A path into a role's tree, as any lookup names it; group 1 is the role.
-ROLE_PATH = re.compile(r"\bk8s/roles/([^/'\"]+)/")
 
 
 def _serve(status=200, location=None):
@@ -158,11 +158,12 @@ def stubs(tmp_path_factory):
 def _flip(roles, stubs, edit_policy=False) -> cluster.RenderedTag:
     """Render a copy of the role, its policy edited when `edit_policy` is set."""
     shutil.copytree(K8S_ROLES / TAG, roles / TAG)
-    templates = roles / TAG / "templates"
     if edit_policy:
-        policy = templates / "networkpolicy.yaml.j2"
-        policy.write_text(
-            policy.read_text().replace("app: n8n-runners", "app: n8n-runners-2")
+        builder = roles / TAG / BUILDER_FILE
+        source = builder.read_text()
+        assert 'peers("n8n-runners")' in source
+        builder.write_text(
+            source.replace('peers("n8n-runners")', 'peers("n8n-runners-2")')
         )
     return cluster.render_tag(TAG, stubs, roles=roles)
 
@@ -198,7 +199,7 @@ def _env_of(job: dict) -> dict[str, str]:
 
 
 def test_the_tree_renders_n8n_verify(stubs, flipped_tag):
-    """The flip moved the Job to `templates/verify/`, so the tree's own render emits it."""
+    """The builder's `verify(ctx)` writes the Job, so the tree's own render emits it."""
     assert (
         cluster.render_tag(TAG, stubs).kinds[VERIFY] == flipped_tag.kinds[VERIFY] != {}
     )
@@ -356,17 +357,13 @@ def test_a_policy_only_change_renames_the_job(stubs, tmp_path):
     assert names[0] != names[1]
 
 
-def test_the_staged_job_reads_no_other_roles_file():
-    """The helper and the image come from `render_tag`, never a lookup into another role.
+def test_the_builder_reads_no_other_roles_file():
+    """The helper and the image come from `render_tag`, never a read of another role's file.
 
-    A role's bundle re-renders, and Flux redeploys it, when a file it `lookup()`s in another role
-    changes, and `land.sh`'s cross-role scan reads `verify/` too.
+    A role's bundle re-renders, and Flux redeploys it, when a file it reads in another role
+    changes, and `land.sh`'s cross-role scan reads the builder too. The verify script is the
+    builder's one file read.
     """
-    staged = sorted((K8S_ROLES / TAG / "templates" / "verify").glob("*.j2"))
-    assert [p.name for p in staged] == ["job.yaml.j2", "rbac.yaml.j2"]
-    assert [
-        (path.name, role)
-        for path in staged
-        for role in ROLE_PATH.findall(path.read_text())
-        if role != TAG
-    ] == []
+    source = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
+    assert source.count("role_file(") == 1
+    assert cross_role_files(source) == []
