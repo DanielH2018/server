@@ -14,7 +14,7 @@ netpol_baseline_exempt_workloads:
   - flaresolverr    # k8s/roles/prowlarr/builder.py flaresolverr_fence (app=prowlarr, :8191)
   - headlamp        # the networkpolicy.yaml of k8s/roles/headlamp/builder.py
   - n8n             # k8s/roles/n8n/builder.py networkpolicy (live name `n8n-broker`)
-  - zot             # k8s/roles/zot/templates/networkpolicy.yaml.j2
+  - zot             # the networkpolicy.yaml of k8s/roles/zot/builder.py
   # Exempt because the baseline admits every port and this one is unauthenticated DevTools.
   - karakeep-chrome
 

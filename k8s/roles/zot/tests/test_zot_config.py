@@ -15,9 +15,7 @@ from lib.json_types import as_object
 def _config() -> dict:
     docs: list[dict] = [
         as_object(d, "deployment.yaml.j2")
-        for d in yaml_fast.safe_load_all(
-            render_role_template("zot", "deployment.yaml.j2")
-        )
+        for d in yaml_fast.safe_load_all(render_role_template("zot", "deployment.yaml"))
         if d
     ]
     (config_map,) = [d for d in docs if d["kind"] == "ConfigMap"]

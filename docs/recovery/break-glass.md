@@ -1067,7 +1067,7 @@ emergency change, and silently reverts it. So order the steps:
 
 zot's NetworkPolicy admits source-controller on zot's port at all times, so neither
 direction applies or deletes a policy by hand.
-`k8s/roles/zot/templates/networkpolicy.yaml.j2` has the trade-off, in its `DECIDED:` marker for
+`k8s/roles/zot/builder.py:_network_policy` has the trade-off, in its `DECIDED:` marker for
 that rule.
 
 ## Documented vs drilled

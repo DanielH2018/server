@@ -24,6 +24,9 @@ No doc goes into either arm: CLAUDE.md restates rules some cases grade, so with 
 could pass on the doc and read as not needing its skill. The frontmatter stays because the
 engine needs it to load the file, so its `description:` still reaches the model.
 
+`fleet` arms compare /homelab-review's reviewers with one general agent; ablate_fleet.py
+documents them. The report's per-arm totals carry each arm's passes and cost.
+
 THE BUDGET IS CHECKED BETWEEN RUNS, because that is the finest point an outside caller has:
 run-evals.mjs writes its --json report only when its invocation ends. So each invocation is
 one case at --k 1, and before each one the runner stops if the spend so far plus a
@@ -63,6 +66,8 @@ from ablate_budget import (
     plan_fits,
     selection_flags,
 )
+from ablate_fleet import SINGLE, SKILL, fleet_agents, fleet_arms, memory_store
+from agent_files import doc_without, split_sections, with_doc, without_body
 from ranking import default_transcripts, rank_docs, section_reads
 
 REPO = Path(__file__).resolve().parent.parent
@@ -88,37 +93,6 @@ EXIT_DONE = 0
 EXIT_REFUSED = 2
 EXIT_CAPPED = 3
 
-_FRONTMATTER = re.compile(r"\A(---\n.*?\n---\n?)(.*)\Z", re.S)
-_FENCE = re.compile(r"^(```|~~~)")
-
-
-def split_sections(md: str) -> tuple[str, list[tuple[str, str]]]:
-    """Split a doc into its preamble and its `## ` sections, in doc order.
-
-    Each section's text runs from its heading line up to the next `## ` heading, so it
-    carries its `###` subsections with it. A `## ` line inside a code fence is not a heading.
-    """
-    preamble: list[str] = []
-    sections: list[tuple[str, list[str]]] = []
-    in_fence = False
-    for line in md.splitlines(keepends=True):
-        if _FENCE.match(line):
-            in_fence = not in_fence
-        if not in_fence and line.startswith("## "):
-            sections.append((line[3:].strip(), [line]))
-        elif sections:
-            sections[-1][1].append(line)
-        else:
-            preamble.append(line)
-    return "".join(preamble), [(h, "".join(body)) for h, body in sections]
-
-
-def doc_without(md: str, heading: str) -> str:
-    preamble, sections = split_sections(md)
-    if heading not in [h for h, _ in sections]:
-        raise KeyError(f"no '## {heading}' section")
-    return preamble + "".join(text for h, text in sections if h != heading)
-
 
 def agent_source(name: str, repo: Path = REPO) -> Path:
     """Where the engine would find `name`: a flat agent file, else a skill directory."""
@@ -129,31 +103,6 @@ def agent_source(name: str, repo: Path = REPO) -> Path:
         if path.is_file():
             return path
     raise FileNotFoundError(f"no agent or skill named {name!r} under {repo}/.claude")
-
-
-def without_body(agent_md: str) -> str:
-    """The agent file's frontmatter alone, which the engine still loads as the agent."""
-    m = _FRONTMATTER.match(agent_md)
-    if not m:
-        raise ValueError("agent file has no YAML frontmatter")
-    return m.group(1)
-
-
-def with_doc(agent_md: str, doc_label: str, doc_text: str | None) -> str:
-    """The agent file with the doc appended to its body; unchanged when doc_text is None.
-
-    The framing copies how a live session introduces a project CLAUDE.md, so the agent
-    reads the doc the way a dispatched subagent would.
-    """
-    if doc_text is None:
-        return agent_md
-    head = without_body(agent_md)
-    body = agent_md[len(head) :]
-    return (
-        f"{head}{body.rstrip()}\n\n"
-        f"Contents of {doc_label} (project instructions, checked into the codebase):\n\n"
-        f"{doc_text.rstrip()}\n"
-    )
 
 
 def _local_date(ts: float) -> date:
@@ -311,7 +260,16 @@ def summarize(run: dict, arm_names: list[str], cases: list[dict], k: int) -> dic
             "inconclusive": [cid for cid, r in rows.items() if r["inconclusive"]],
             "cases": rows,
         }
-    return {"k": k, "measured": measured, "unmeasured": unmeasured}
+    # A cut arm's totals cover only the runs before the stop.
+    totals = {
+        arm: {
+            "passes": sum(t["passes"] for t in by_case.values()),
+            "healthy": sum(t["healthy"] for t in by_case.values()),
+            "costUsd": round(sum(t["costUsd"] for t in by_case.values()), 4),
+        }
+        for arm, by_case in results.items()
+    }
+    return {"k": k, "measured": measured, "unmeasured": unmeasured, "totals": totals}
 
 
 def engine_invoke(engine: Path, node: str, out_dir: Path) -> Invoke:
@@ -395,6 +353,8 @@ def _print_summary(summary: dict, run: dict, spent: float) -> None:
             mark = "*" if r["changed"] else " "
             mark = "?" if r["inconclusive"] else mark
             print(f"   {mark} {cid}: with {r['with']}, without {r['without']}")
+    for arm, t in summary["totals"].items():
+        print(f"{arm}: {t['passes']}/{t['healthy']} passed, ${t['costUsd']:.2f}")
     if summary["unmeasured"]:
         print(f"not measured: {', '.join(summary['unmeasured'])}")
     if run["stopped"]:
@@ -471,6 +431,12 @@ def main(argv: list[str] | None = None) -> int:
         parents=[opts],
         help="run each case with its agent or skill file, then with the body removed",
     )
+    sub.add_parser(
+        "fleet",
+        parents=[opts],
+        help="run /homelab-review's reviewer cases as each reviewer, then as one "
+        "general agent, both primed alike; default every reviewer in the skill",
+    )
     args = p.parse_args(argv)
 
     def transcripts() -> list[Path]:
@@ -509,7 +475,8 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return EXIT_REFUSED
-    cases = load_cases(args.case, args.agent)
+    fleet = fleet_agents((REPO / SKILL).read_text()) if args.cmd == "fleet" else []
+    cases = load_cases(args.case, args.agent or fleet)
     agent_names = sorted({c["agent"] for c in cases})
     clashes = [n for n in agent_names if (CHEZMOI_AGENTS / f"{n}.md").exists()]
     if clashes:
@@ -531,6 +498,18 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_REFUSED
         arms = build_arms(args.doc, doc, sections, agent_names)
         subject = f"{args.doc}: baseline, -doc and {len(sections)} section arm(s)"
+    elif args.cmd == "fleet":
+        doc, sections = "", []
+        originals = {n: agent_source(n).read_text() for n in agent_names}
+        try:
+            fleet_files, single_files = fleet_arms(
+                originals, memory_store(primary_root()), REPO
+            )
+        except FileNotFoundError as e:
+            print(e, file=sys.stderr)
+            return EXIT_REFUSED
+        arms = [(BASELINE, fleet_files), (SINGLE, single_files)]
+        subject = f"reviewer fleet: {BASELINE} and {SINGLE}"
     else:
         doc, sections = "", []
         arms = build_skill_arms(agent_names)
