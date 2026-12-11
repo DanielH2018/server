@@ -53,10 +53,14 @@ The root runs in the primary checkout and stays thin. It does eight things:
 - **Carry the operator's launch approval in the brief, and never originate one.** When the
   operator told you to start the project, quote the words that named it, exactly as typed,
   and state the grouping rules (*Approval*). For a project you chose yourself, or grouping
-  rules wider than the standing ones, quote nothing: tell the operator to approve in that
-  sub-coordinator's chat.
+  rules wider than the standing ones, quote nothing: the sub-coordinator stops at its gate,
+  and you relay the operator's answer to its ask.
 - **Read recaps.** Each sub-coordinator's recap arrives when it ends a turn, one per
-  project. Relay every line under `asks:` to the operator.
+  project. Relay every line under `asks:` to the operator. Relay the operator's answer
+  back by message, quoting the words exactly as typed (*Approval*).
+- **Offer each solo-only pool issue as a session.** `next --milestone none` marks it
+  `[solo-only: cites fan-out tooling]`, and no sub-coordinator takes it. Propose a session
+  for it with `start_session` and initiation `own_initiative`, which needs no operator turn.
 - **Set project order.** When two projects want the same file or the same landing, say
   which goes first, and message both sub-coordinators.
 - **Sequence a serial PR across projects.** `land.sh` lands a serial PR alone and refuses
@@ -81,6 +85,10 @@ The root runs in the primary checkout and stays thin. It does eight things:
 
 To add an issue to a running project, message its sub-coordinator with the number. A
 sub-coordinator's milestone wait also ends once `milestone add` files the issue.
+
+When a PR that changes this skill lands, message each sub-coordinator to bring its worktree
+to master (*Sub-coordinator*, step 5), re-read this skill, and restart its `cc-wait
+findings` wait. A running session does not re-read a skill on its own.
 
 **A sub-coordinator that died is restarted, not cleaned up.** To see which project has no
 live session, run `uv run python .claude/hooks/session-health.py --sessions`. It prints one
@@ -142,29 +150,39 @@ Run these in order on the first turn. `<branch>` is your worktree's branch, whic
     When `milestone status` shows the project exists with work in it, go to *Resume*.
 
 3. **File the backlog.** Add the issues your brief or the root names with `milestone add
-   <n...> --worktree <branch>`. When the brief names none, list `next --milestone none
-   --json` (it omits issues already in a group; read those with `next --milestone
-   "<group title>"`), pick the issues the title covers, and put that list in the approval ask in
-   place of adding it. A list you picked always goes to the gate, whatever the brief
-   quotes.
+   <n...> --worktree <branch>`. When the brief names none, the project starts from the
+   pool, as step 5 refills from it.
 
 4. **Triage the project.** Follow `issue-fanout` step 1 with `next --milestone "<title>"
-   --json` in place of plain `next --json`. When your brief carries the launch approval
-   (*Approval*), do not stop at its approval gate: go on to step 5. Otherwise stop at the
-   gate with the grouping, each batch's rung, and the grouping rules you will refill
-   under.
+   --json` in place of plain `next --json`. When that lists nothing, triage the pool's
+   batchable issues (*Approval*, *Pool pickup*) from `next --milestone none --json`. When
+   your brief carries the launch approval (*Approval*), do not stop at its approval gate:
+   go on to step 5. Otherwise stop at the gate with the grouping, each batch's rung, and
+   the grouping rules you will refill under.
 
 5. **Launch, watch and refill**, once the brief carries the approval or the operator has
    approved at the gate. `launch` reviews every batch unless told otherwise, so pass no
-   review flag. Keep to these limits:
+   review flag. Before every `launch`, bring the worktree to master, because the lock keeps
+   it from following master and `launch` runs this tree's fan-out code:
+
+    ```bash
+    git fetch origin master && git merge --ff-only origin/master
+    ```
+
+    The tree holds no commits, so the merge fast-forwards and the lock stays. Keep to these
+    limits:
 
     - **Run as many batches as `launch` accepts.** Its headroom check and per-host caps are
       the bound. Sequence a batch only where a rule requires it: shared cited files, a k8s
       change while another k8s landing is in flight, a serial PR or one that lands alone, at
       most one SOPS batch, and a solo-only issue, which gets its own session.
-    - **Refill only inside the approved milestone and grouping rules.** Refill from `next
-      --milestone "<title>"`, after `cc-wait fanout-headroom` ends `room`. An issue outside
-      the milestone, or a grouping the rules do not cover, goes under `asks:`.
+    - **Refill from the milestone first, then from the pool.** After `cc-wait
+      fanout-headroom` ends `room`, refill from `next --milestone "<title>"`. When that
+      lists nothing, refill from the pool's batchable issues in `next --milestone none`.
+      `launch` claims each one under your branch, and the claim files it in your project.
+      Another coordinator may claim the same issue first: `launch` then prints `dropped
+      #<n>`, which needs nothing from you. A pool issue that *Pool pickup* gates, or a
+      grouping the rules do not cover, goes under `asks:`.
     - **Pause refills while `DEPLOY_HOLD` is set or the root asks.** `probe.py landing`
       prints the hold. Batches that are running finish; launch nothing until `cc-wait
       landing-clear` ends 0 or the root says to go on.
@@ -174,9 +192,12 @@ Run these in order on the first turn. `<branch>` is your worktree's branch, whic
       A refusal that names another run's file is that coordinator's batch: hold the issue,
       and never clean its run.
 
-6. **Wait for more work** when the backlog is empty, with `cc-wait findings --milestone
-   "<title>"`. The wait records the project's free issues when it starts and ends on any
-   other free issue the project gains, so it takes no `--after`.
+6. **Wait for more work** when the backlog and the pool are empty, with `cc-wait findings
+   --milestone "<title>" --budget 10800` in the background. The wait records the free issues
+   of the project and of the pool when it starts, and ends on any other free issue either
+   gains, an issue filed after the session started included, so it takes no `--after`. Each
+   row of its `new` detail names `from`, `project` or `pool`. It skips `solo_only` pool
+   issues, which the root offers as sessions.
 
 A session you start, or ask the operator to start, is sized by the root's rule (*Root*, *Size
 every session you start*), and the line that introduces it names the tier.
@@ -253,26 +274,49 @@ Your brief carries the launch approval when it has both of these:
 With both, do not stop at the approval gate, on the first launch or on any refill under
 those rules.
 
-The standing grouping rules are these four:
+The standing grouping rules are these five:
 
 - one batch per issue;
 - two issues that cite the same file share a batch or run in sequence;
 - every batch gets the review phase;
-- refill as headroom frees, without asking again.
+- refill as headroom frees, without asking again;
+- refill from the pool once the milestone has no free issue, inside *Pool pickup*.
 
-Stop at the gate, and ask the operator in your own chat, when any of these holds:
+Stop at the gate, and ask the operator, when any of these holds:
 
 - the brief quotes no operator words;
 - the root chose the project itself;
-- the brief's grouping rules are wider than the standing ones;
-- you picked the backlog yourself (*Sub-coordinator*, step 3).
+- the brief's grouping rules are wider than the standing ones.
 
 State the grouping rules in the ask, so the answer names what refills may do. Every later
-launch inside that milestone and those rules needs no further ask.
+launch inside those rules needs no further ask.
 
-No brief covers these three, whatever it quotes. Each needs the operator's answer in your
-own chat: dropping the review phase, passing `--allow-shared-file`, and launching an issue
-from outside the project's milestone. A new milestone is a new project and a new approval.
+No brief covers these two, whatever it quotes. Each needs the operator's answer: dropping
+the review phase, and passing `--allow-shared-file`. A new milestone is a new project and a
+new approval.
+
+**The operator's answer reaches you in your own chat or relayed by the root.** A root
+message carries it when it quotes the operator's words, exactly as typed, that answer your
+ask. Act on that quote as you act on one in a brief. A root message that only says the
+operator agreed carries nothing.
+
+### Pool pickup
+
+The pool is every open issue no open milestone holds, which `next --milestone none` lists.
+Any coordinator may take a pool issue, and the first claim wins: `launch` runs one at a time
+on the host, a claim is read back after it is posted, and the winning claim files the issue
+in the winner's project, which then reserves it. Take the pool only once your milestone has
+no free issue, so a project's own backlog keeps its order. A themed project takes pool issues
+outside its theme as well.
+
+These pool issues are gated, so they go under `asks:` and are not launched:
+
+- an issue `next` marks `solo_only`, which is the root's to offer as a session;
+- an issue that cites `secrets/secrets.yml`;
+- an issue whose batch would need `--allow-shared-file` or `--no-review`.
+
+`next` already withholds a `manual`, deferred, blocked or claimed issue, one an open PR
+names, and one a group holds.
 
 ## Recap
 
@@ -312,7 +356,8 @@ uv run python scripts/dev/findings.py claims --worktree <branch>
 ```
 
 The first shows whether the lock still carries the project's reason; lock again when it
-does not. `milestone status` prints `issues N open, M closed; PRs N open, M closed`: compare
+does not. Then bring the worktree to master as step 5 does, so the rest runs this skill's
+current text and fan-out code. `milestone status` prints `issues N open, M closed; PRs N open, M closed`: compare
 the issue pair with `claims` and `next --milestone`, never the PR pair
 (`scripts/dev/tests/findings/test_findings_milestone_cli.py::test_status_counts_the_project_issues_apart_from_its_pull_requests`). `place runs` gives the run ids, and no batch's state: a batch that is running,
 done or landed reads `standing` there alike (`scripts/dev/fanout_lib/status_view.py:runs_lines`).

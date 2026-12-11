@@ -241,8 +241,48 @@ def test_a_project_wait_stays_open_on_the_free_issues_it_started_with(tmp_path):
     new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
     again = new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
     assert again == Reading(
-        new_issue_probe.State.NONE, "no new free issue in `Backups`"
+        new_issue_probe.State.NONE, "no new free issue in `Backups` or the pool"
     )
+
+
+def test_a_project_wait_ends_on_a_pool_issue_filed_after_it_began(tmp_path):
+    baseline = tmp_path / "b.json"
+    tools, _ = _tools([_held(8), _rest_issue(5)], **{f"{REG}/milestones": [[BACKUPS]]})
+    first = new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
+    assert first.state == new_issue_probe.State.NONE
+
+    tools, _ = _tools(
+        [_rest_issue(12), _held(8), _rest_issue(5)],
+        **{f"{REG}/milestones": [[BACKUPS]]},
+    )
+    second = new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
+    assert second.state == new_issue_probe.State.NEW
+    issues = json.loads(second.detail)["issues"]
+    assert [(i["number"], i["from"]) for i in issues] == [(12, "pool")]
+    assert not baseline.exists()
+
+
+def test_a_project_wait_stays_open_on_a_solo_only_pool_issue(tmp_path):
+    baseline = tmp_path / "b.json"
+    tools, _ = _tools([_held(8)], **{f"{REG}/milestones": [[BACKUPS]]})
+    new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
+    solo = _rest_issue(12, body="fix scripts/dev/fanout_lib/launch.py")
+    tools, _ = _tools([solo, _held(8)], **{f"{REG}/milestones": [[BACKUPS]]})
+    again = new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
+    assert again.state == new_issue_probe.State.NONE
+
+
+def test_a_baseline_without_the_pool_records_it_and_still_watches_the_project(
+    tmp_path,
+):
+    baseline = tmp_path / "b.json"
+    baseline.write_text('{"free": [8]}')
+    tools, _ = _tools(
+        [_rest_issue(12), _held(8), _held(3)], **{f"{REG}/milestones": [[BACKUPS]]}
+    )
+    reading = new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
+    issues = json.loads(reading.detail)["issues"]
+    assert [(i["number"], i["from"]) for i in issues] == [(3, "project")]
 
 
 def test_after_with_a_milestone_title_is_refused(capsys):

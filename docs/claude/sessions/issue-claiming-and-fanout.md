@@ -294,9 +294,9 @@ over the project's backlog. A project differs from a session milestone in five w
   take the same flag. `--milestone none` selects the issues that no open milestone holds,
   which is the pool a root session assigns from. A title that no milestone has exits 64
   rather than printing an empty list. `cc-wait findings --milestone "<title>"` waits on one
-  project. It records the project's free issues when the wait starts, and ends on a free
-  issue outside that set, including an older issue that `milestone add` files later. It
-  takes no `--after`.
+  project and on the pool. It records the free issues of each when the wait starts, the
+  pool's less its `solo_only` ones, and ends on a free issue outside either set, including
+  an older issue that `milestone add` files later. It takes no `--after`.
 
 Claim filing, PR joining, the close at zero open items and `reap` treat both forms alike. A
 project with issues in its backlog has open items, so it stays open while its backlog lasts.
@@ -1088,6 +1088,30 @@ under *Decisions, with their dates*.
   landing or a background wait runs in it, or when the app refuses the archive. A
   sub-coordinator starts no sessions, so the duty is the root's alone.
 
+- **2026-12-11: a sub-coordinator refills from the pool without a prompt.** The operator
+  found the fan-out too rigid: "only working on issues that are in it's milestone after the
+  initial start without further prompting. I'd like it to pickup issues as possible that
+  aren't in other milestones without prompting, including ones that were created after the
+  start of it's session." That day 13 free issues sat in the pool while the backlog project
+  waited on an empty milestone. The operator approved this proposal as written:
+    - Pool pickup is the fifth standing grouping rule. A project takes the pool once its
+      milestone has no free issue, a themed project included. The first claim wins, because
+      `launch` runs one at a time, a claim is read back, and the winning claim files the
+      issue in the winner's project, which reserves it. No designated pool project exists,
+      so no project's death leaves the pool unwatched.
+    - A pool issue that is `solo_only`, cites `secrets/secrets.yml`, or needs
+      `--allow-shared-file` or `--no-review` still goes to the operator. The root offers a
+      solo-only issue as a session.
+    - The milestone wait also watches the pool, by a set of free issues rather than a
+      number, so an older issue that frees up ends it too.
+    - A root message that quotes the operator's answer exactly carries the approval as a
+      brief's quote does, which replaces the rule that an answer had to be typed in the
+      sub-coordinator's own chat.
+    - A sub-coordinator fast-forwards its locked worktree before each launch. On the day of
+      the ruling, the backlog project's tree was 148 commits behind master.
+    - A background wait takes `--budget 10800`. The earlier 1740 came from a Monitor's
+      timeout, and each exit 75 cost a coordinator a turn and the root a recap.
+
 ### Who lands a daniel-server batch's PR
 
 A review batch lands its own draft on either host. On daniel-server it does so when the PR
@@ -1243,6 +1267,11 @@ of the user who runs the lander, which is where every coordinator runs.
 - **A project's backlog cannot include an issue another open milestone holds**, until the
   session that holds it releases the issue.
 - **The refill pause under `DEPLOY_HOLD` is a skill rule.** `launch` does not check it.
+- **The pool wait sees the 100 newest open issues.** An older pool issue that frees up,
+  such as one whose blocker closed, does not end it. The coordinator still finds it at its
+  next refill read of `next --milestone none`.
+- **Several coordinators woken by one pool issue each triage it.** Only the first launch
+  claims it, and the others print `dropped #<n>`.
 - **Only daniel-box's primary checkout follows master.** daniel-server's is never synced,
   and its code reads only that host's own manifest directory, so a coordinator started
   there would share no lock and no gate with the tree.
