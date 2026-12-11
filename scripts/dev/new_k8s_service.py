@@ -4,7 +4,12 @@
 Usage::
 
     uv run python scripts/dev/new_k8s_service.py miniflux \\
-        --image ghcr.io/miniflux/miniflux:2.2.16 --port 8080 --authelia one_factor
+        --image ghcr.io/miniflux/miniflux:2.2.16@sha256:<digest> --port 8080 \\
+        --authelia one_factor
+
+`--image` is refused unless it names both a tag and a digest (`repo:tag@sha256:...`): the
+`every-external-image-pin-carries-a-digest` census row refuses a tag alone, and Renovate's
+k8s-defaults manager cannot bump a bare `repo@sha256:...`.
 
 A routed service sits behind Authelia at `two_factor` unless `--authelia` names another tier or
 `--auth-exempt` gives the reason it serves without the gate.
@@ -43,6 +48,7 @@ through the renderer's own builder path to hold that.
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -67,6 +73,23 @@ PRIORITY_CLASSES = (
 )
 
 
+_IMAGE_PIN = re.compile(r"[^\s@\"']+:[^\s@\"':/]+@sha256:[0-9a-f]{64}")
+
+
+def image_pin(ref: str) -> str:
+    """`--image`'s type: a reference carrying both a tag and a digest, returned unchanged.
+
+    Raises:
+        argparse.ArgumentTypeError: `ref` lacks the tag, the digest, or both.
+    """
+    if not _IMAGE_PIN.fullmatch(ref):
+        raise argparse.ArgumentTypeError(
+            f"{ref!r} needs a tag and a digest, as repo:tag@sha256:<64 hex>; the "
+            "every-external-image-pin-carries-a-digest census refuses a tag alone"
+        )
+    return ref
+
+
 def var_prefix(name: str) -> str:
     """The role's variable prefix: `bento-pdf` owns `bento_pdf_k8s_*`."""
     return name.replace("-", "_")
@@ -78,9 +101,8 @@ def defaults_main(
     prefix = var_prefix(name)
     stance = "true" if autodeploy else "false"
     return f"""---
-# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
-# (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
-# with no update signal at all.
+# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside the digest
+# (`repo:tag@sha256:...`): a bare `repo@sha256:...` freezes the image with no update signal.
 {prefix}_k8s_image: {image}
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
@@ -323,7 +345,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "land.sh. Flux applies the tag once `promote` publishes the merge.",
     )
     parser.add_argument("name", help="service and role name, e.g. miniflux")
-    parser.add_argument("--image", required=True, help="image reference for the pin")
+    parser.add_argument(
+        "--image",
+        required=True,
+        type=image_pin,
+        help="image reference for the pin, with its tag and digest: repo:tag@sha256:...",
+    )
     parser.add_argument(
         "--port", required=True, type=int, help="the port the container listens on"
     )
