@@ -28,6 +28,8 @@ After=user@{{ claude_code_user_uid }}.service
 Type=simple
 # This host's journald stores notice and above (MaxLevelStore=notice), so stdout logs at notice.
 SyslogLevel=notice
+# ExecStart opens with the redraw filter, whose name journald would otherwise take as the tag.
+SyslogIdentifier=claude
 User={{ claude_code_user }}
 Group={{ claude_code_user }}
 WorkingDirectory={{ claude_code_rc_workdir }}
@@ -158,7 +160,8 @@ Environment=PYTEST_XDIST_AUTO_NUM_WORKERS={{ claude_code_rc_pytest_workers }}
 # renders User= here, so a changed file always comes with a changed unit, and the manual
 # restart that unit needs rereads it.
 {% endif %}
-ExecStart={{ claude_code_user_home }}/.local/bin/claude rc \
+# files/claude-rc-drop-redraw.sh keeps the status redraw out of the journal, then execs the rest.
+ExecStart=/usr/lib/homelab/claude-rc/drop-redraw {{ claude_code_user_home }}/.local/bin/claude rc \
   --spawn={{ claude_code_rc_spawn_mode }} \
   --permission-mode {{ claude_code_rc_permission_mode }} \
 {% if claude_code_user != sys_user %}

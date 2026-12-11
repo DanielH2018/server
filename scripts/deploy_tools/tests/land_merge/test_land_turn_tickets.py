@@ -37,11 +37,11 @@ def _landing(landing, pr: str, **tools):
 class _Waiter:
     """One landing's `turn._wait` in a thread that polls once each time the test asks."""
 
-    def __init__(self, ln) -> None:
+    def __init__(self, ln, bulk: bool = False) -> None:
         self._asleep, self._wake = threading.Semaphore(0), threading.Semaphore(0)
         self.release = None
         ln.tools = replace(ln.tools, sleep=self._sleep)
-        place = line.Place(turn.line_of(ln), ln.opts.pr, say)
+        place = line.Place(turn.line_of(ln), ln.opts.pr, say, lambda: bulk)
         self._thread = threading.Thread(target=self._run, args=(ln, place), daemon=True)
         self._thread.start()
         assert self._asleep.acquire(timeout=_TIMEOUT_S)
@@ -80,6 +80,23 @@ def test_the_older_waiter_takes_a_freed_turn_though_the_younger_polls_first(land
     younger.poll()
     assert younger.release is not None
     younger.release()
+
+
+def test_a_single_task_landing_takes_the_freed_turn_ahead_of_older_bulk_ones(landing):
+    holder = turn.try_take(_lock())
+    assert holder is not None
+    bulk = [_Waiter(_landing(landing, pr), bulk=True) for pr in ("7", "8")]
+    single = _Waiter(_landing(landing, "9"))
+    holder()
+    for waiter in bulk:
+        waiter.poll()
+        assert waiter.release is None
+    single.poll()
+    assert single.release is not None
+    single.release()
+    bulk[0].poll()
+    assert bulk[0].release is not None
+    bulk[0].release()
 
 
 def test_a_dead_waiters_place_stops_deferring_others_once_it_is_stale(landing):

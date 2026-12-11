@@ -28,7 +28,8 @@ Usage (every subcommand also takes `--repo OWNER/NAME`; see below)::
         [--source review-2026-09-02] [--no-vetted-remediation] \\
         [--verify-by 'Run probe.py health <svc>; it should exit 0.'] \\
         [--not-before 2026-09-12] [--manual] [--repo DanielH2018/dotfiles] [--dry-run]
-    uv run python scripts/dev/findings.py touch 688 [--source review-2026-09-02]
+    uv run python scripts/dev/findings.py touch 688 [--source review-2026-09-02] \\
+        [--body-file detail.md]
     uv run python scripts/dev/findings.py comment 688 --body-file note.md
     uv run python scripts/dev/findings.py defer 688 --until 2026-09-12
     uv run python scripts/dev/findings.py defer 688 --clear
@@ -361,19 +362,25 @@ def cmd_touch(args: argparse.Namespace, tools: FindingsTools) -> int:
     """Handles the ``touch`` subcommand: records a re-observation on an open issue.
 
     Args:
-        args: parsed CLI namespace carrying ``number``, ``source`` and ``dry_run``.
+        args: parsed CLI namespace carrying ``number``, ``source``, ``body_file`` and
+            ``dry_run``. A ``body_file`` replaces the body's detail with its text.
         tools: the process boundaries every gh call goes through.
 
     Returns:
-        3 if the issue is already closed, 0 otherwise.
+        FINDINGS_BAD_ARGS if the body file is missing, 3 if the issue is already closed,
+        0 otherwise.
     """
+    if args.body_file and not args.body_file.is_file():
+        sys.stderr.write(f"touch: body file not found: {args.body_file}\n")
+        return FINDINGS_BAD_ARGS
     issue = _load_issue(args.number, tools)
     if not issue.is_open:
         terminal = sorted(NO_REOPEN & issue.labels)
         why = terminal[0] if terminal else "fixed"
         print(f"#{args.number} is closed ({why}); use open to re-file", file=sys.stderr)
         return 3
-    run(plan_touch(issue, args.source), args.dry_run, tools)
+    detail = args.body_file.read_text() if args.body_file else ""
+    run(plan_touch(issue, args.source, detail), args.dry_run, tools)
     escalated = reobservations(issue) + 1 == ESCALATED_AT
     print(f"#{args.number} touched{' and escalated' if escalated else ''}")
     return 0

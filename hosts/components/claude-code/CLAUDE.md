@@ -204,6 +204,11 @@ directory.
 - **The background-shell pressure reaper is off** (`claude_code_rc_disable_bg_shell_pressure_reap`):
   Node reads the **cgroup**, so `free -m` reads clean while it kills backgrounded Bash tasks.
 - **The weekly restart uses `try-restart`**, which never starts a host kept stopped on purpose.
+- **`ExecStart=` runs `claude rc` under `files/claude-rc-drop-redraw.sh`**, which keeps the
+  once-a-second status redraw out of the journal and execs `claude`, so `claude` stays the main
+  process. The unit sets `SyslogIdentifier=claude`, or journald tags every line `drop-redraw`
+  and `journalctl -t claude` reads empty. A new redraw shape gets a pattern there, and an event
+  line it must keep gets a sample in `hosts/tests/claude_code/test_claude_rc_drop_redraw.py`.
 - **A Python timer writes its verdict through
   `hosts/lib/host_lib.py:write_check_textfile`.** node-exporter
   drops every `homelab_check_*` series whose file omits the HELP and TYPE lines the other

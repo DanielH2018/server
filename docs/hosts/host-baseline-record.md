@@ -359,12 +359,14 @@ host. AppArmor confines `rsyslogd` to `/etc/rsyslog.conf` and `/etc/rsyslog.d/**
 check of a candidate in a temporary directory fails on every run. The profile attaches by path,
 so a copy of the binary in that directory parses the candidate unconfined.
 
-**The filter also drops Remote Control's status redraw.** `claude rc` redraws a six-line status
-block once a second at notice, under the program name `claude`. On 2026-12-10 it wrote 21,582
-lines an hour to daniel-box's syslog, 93% of the host's volume. The redraw and the session
-events (`Session completed`, `removed worktree`) share one stdout stream, and `claude rc` has no
-quiet flag, so the unit cannot send the redraw elsewhere. The filter's third rule matches the
-six shapes by their text and keeps the event lines. The journal still holds every redraw line.
+**Remote Control's status redraw never reaches the journal.** `claude rc` redraws a six-line
+status block once a second at notice, under the program name `claude`. On 2026-12-10 it wrote
+21,582 lines an hour to daniel-box's syslog, 93% of the host's volume, and 70% of the journal's
+entries. The redraw and the session events (`Session completed`, `removed worktree`) share one
+stdout stream, and `claude rc` has no quiet flag. The unit therefore runs `claude rc` under
+`hosts/components/claude-code/files/claude-rc-drop-redraw.sh`, which discards the six shapes by
+their text and keeps the event lines. A journald rate limit cannot do this: it counts the events
+and the redraw against one budget, so the redraw spends it before an event arrives.
 
 **What the cap costs a forensic read, and how to read a boot in spite of it.** Priority-info
 lines are gone from the journal, and from `/var/log/syslog` for every facility except `kern`,

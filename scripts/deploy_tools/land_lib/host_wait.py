@@ -564,6 +564,7 @@ def wait_for_hosts(
                 if (states.get(t.host) or HostState()).reconcile_ok == 0
             ]
             if held:
+                ln.ledger.cause = Cause.RECONCILE_HELD
                 ln.finish(
                     Verdict.DEPLOY_FAILED,
                     1,

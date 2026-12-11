@@ -440,13 +440,21 @@ jobs. Every landing that merges its PR directly takes the turn.
   landing's ticket, the time on daniel-box's clock when the landing first asked for the
   turn. A draft that has had no CI run also names the head it would test.
 - The turn is served first come, first served. A landing tries the lock only when no fresh
-  place holds an older ticket (`land_lib/core/queue_machine.py:schedule`), and its log
-  prints `a landing that asked for it before this one goes first` while it defers. A
-  landing keeps its ticket through a wait out of the turn. A waiter that dies stops
+  place ranks before it (`land_lib/core/queue_machine.py:order`), and its log
+  prints `a landing that ranks before this one in the line goes first` while it defers. A
+  landing keeps its ticket through a wait out of the turn.
+- A single-task landing goes ahead of the bulk landings that asked less than an hour before
+  it (`land_lib/core/queue_machine.py:BULK_BEHIND_NS`). A landing is bulk when its PR is a
+  fan-out batch's, or comes from the branch that started its session milestone, and is not
+  serial (`land_lib/lane.py`).
+  The session of one task can then be closed out without waiting on a fan-out's line, and
+  no coordinator has to step its own landings out for it. A bulk place is marked `@bulk`
+  after its ticket. A single-task holder stacks no bulk draft, and a bulk holder stacks
+  either kind. A waiter that dies stops
   deferring others once its place goes stale, after `line.FRESH_S`, 120 s. The `flock`
   stays the only mutual exclusion.
-- The holder of the turn reads the line to test the drafts with its own, oldest ticket
-  first, which is slice B3 of [CI throughput](../ci/ci-throughput.md). A landing whose place reads
+- The holder of the turn reads the line to test the drafts with its own, in the order the
+  turn serves them, which is slice B3 of [CI throughput](../ci/ci-throughput.md). A landing whose place reads
   `merged` stops waiting, because the holder merged its PR. The line is no gate: a landing
   that cannot reach it waits for the turn without it.
 - A landing that takes the turn with a draft tests the drafts in the line with its own in
@@ -1164,6 +1172,10 @@ was, and each one leaves a different state:
   `prod` and `last-good` commits `probe.py landing` prints.
 - `soak-failed`: Flux applied revision R and R's `flux/soak` then read `failure`, so the change is
   live and `promote`'s verify holds it.
+- `reconcile-held`: a host the landing waited on reads `homelab_host_reconcile_ok` 0. Its failed
+  reconcile holds every update, the package of this merge included, until the operator fixes the
+  cause and runs the `homelab-updater --clear-hold` command the detail names (*Waiting for a
+  host to apply its package*).
 
 ## The health gate
 
@@ -1264,7 +1276,8 @@ host it did not wait on.
 Step 5, `host_wait.wait_for_hosts`, queries Prometheus on loopback and then on the ClusterIP.
 A host settles when `homelab_host_applied_info` equals or descends from the merge commit and
 `homelab_host_reconcile_ok` is 1. A `homelab_host_reconcile_ok` of 0 ends the landing
-`deploy-failed` and names the host's `homelab-updater --clear-hold` command. The step queries
+`deploy-failed` with cause `reconcile-held` and `next=operator`, and names the host's
+`homelab-updater --clear-hold` command. The step queries
 once before it waits, so a host that already settled never delays the landing.
 
 It ends `deferred` in three cases:

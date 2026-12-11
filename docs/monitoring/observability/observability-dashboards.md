@@ -21,6 +21,16 @@ reproduce, and query-variable defaults resolve against the live Prometheus. So i
 overwrite a differing board and writes nothing (#2912); `--overwrite` takes the upstream form,
 after which re-apply the hand edits.
 
+`Apps/qui-overview.json` is a hand import of upstream's board at
+`https://getqui.com/examples/qui-grafana-dashboard.json`, which `grafana.com` does not host, so
+the fetch script cannot seed it. To refresh it, download that file and apply the fetch script's
+transforms by hand: drop `__inputs` and `__requires`, set `id` to null, replace
+`${DS_PROMETHEUS}` with `EGdsQqhVk`, and write it with `export_grafana_dashboards.py:dump`. The
+board carries one hand edit. Upstream's *Collection errors (5m)* panel runs `sum_over_time`
+over the `qbittorrent_scrape_errors_total` counter, which sums cumulative values; the committed
+board reads `increase(...[5m])` instead. The four tracker panels can be empty without a fault. On
+2026-12-11 qBittorrent held no torrents and Prometheus had no `qbittorrent_tracker_*` series.
+
 ## The container board reads kubelet's cAdvisor, not Docker's
 
 `Infrastructure/docker-and-system-monitoring.json` (titled *Containers and system monitoring*)
