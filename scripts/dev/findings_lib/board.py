@@ -14,7 +14,9 @@ THE ISSUE STAYS THE RECORD. `next`, `claim` and the fan-out read the issue, neve
 board, so a board write is best-effort: `findings.main` syncs every issue a command wrote
 to, prints `board_warning`'s one line when that fails, and keeps the command's own exit
 code. `findings.py sync-board` is the repair path, and daniel-box's
-`homelab-board-sync.timer` runs it hourly for the changes findings.py never saw.
+`homelab-board-sync.timer` runs it hourly for the changes findings.py never saw. A gh token
+without the project scope, such as a fan-out batch's on daniel-server, cannot write the
+board at all, so `board_warning` leaves that refusal to the timer and prints nothing for it.
 
 Every call is `gh api graphql`. Issues are read in chunks of aliased lookups. A chunk's
 writes go out as aliased mutations, a few to a request: the adds first, because the Status
@@ -328,9 +330,22 @@ def sync_board(
     return outcomes
 
 
+def _lacks_project_scope(reason: str) -> bool:
+    lowered = reason.lower()
+    return "not been granted the required scopes" in lowered and "project" in lowered
+
+
 def board_warning(outcomes: dict[int, tuple[str, str]]) -> str | None:
-    """The one stderr line naming the issues whose board item could not be synced, or None."""
-    failed = {n: why for n, (outcome, why) in outcomes.items() if outcome == FAILED}
+    """The one stderr line naming the issues whose board item could not be synced, or None.
+
+    A refusal for a token without the project scope is not named: this session can never
+    write the board, and the hourly `homelab-board-sync.timer` adds the item instead.
+    """
+    failed = {
+        n: why
+        for n, (outcome, why) in outcomes.items()
+        if outcome == FAILED and not _lacks_project_scope(why)
+    }
     if not failed:
         return None
     refs = ", ".join(f"#{n}" for n in sorted(failed))
