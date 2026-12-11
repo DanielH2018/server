@@ -58,7 +58,7 @@ def test_a_failed_board_write_warns_once_and_keeps_the_exit_code(capsys):
             issues=[issue],
             view=issue,
             worktree_facts=live_worktree(WT),
-            board={1132: ("failed", "token lacks project scope")},
+            board={1132: ("failed", "gh: HTTP 502: Bad Gateway")},
         )
     )
 
@@ -66,9 +66,44 @@ def test_a_failed_board_write_warns_once_and_keeps_the_exit_code(capsys):
 
     warnings = [ln for ln in capsys.readouterr().err.splitlines() if "board" in ln]
     assert warnings == [
-        "warning: board not updated for #1132: token lacks project scope; "
+        "warning: board not updated for #1132: gh: HTTP 502: Bad Gateway; "
         "repair with `findings.py sync-board 1132`"
     ]
+
+
+SCOPE_REFUSAL = (
+    "gh: Your token has not been granted the required scopes to execute this query. "
+    "The 'id' field requires one of the following scopes: ['read:project']"
+)
+
+
+def test_a_token_without_the_project_scope_leaves_the_board_to_the_timer(capsys):
+    issue = make_issue(1132)
+    tools, _ = build_tools(
+        Fakes(
+            issues=[issue],
+            view=issue,
+            worktree_facts=live_worktree(WT),
+            board={1132: ("failed", SCOPE_REFUSAL)},
+        )
+    )
+
+    assert main(["claim", "1132", "--worktree", WT], tools) == 0
+
+    assert "board not updated" not in capsys.readouterr().err
+
+
+def test_closing_without_the_project_scope_still_warns_as_the_timer_skips_closed_issues(
+    capsys,
+):
+    issue = make_issue(1132)
+    tools, _ = build_tools(
+        Fakes(issues=[issue], view=issue, board={1132: ("failed", SCOPE_REFUSAL)})
+    )
+
+    assert main(["close", "1132", "--fixed", "--pr", "700"], tools) == 0
+
+    assert "board not updated for #1132" in capsys.readouterr().err
 
 
 def test_sync_board_covers_every_open_issue_and_exits_1_on_a_failure(capsys):
