@@ -52,27 +52,48 @@ def test_a_secret_a_digest_job_would_hash_is_flagged(entry, anchor, injected, ca
     assert all("a call that is no library shape" in f for f in found)
 
 
-def test_no_library_module_hashes_through_the_digest_helpers():
-    # The check trusts a library shape with any argument, so a library function that called
-    # one of these would hash a role's secret unrefused.
-    helpers = ("renderer.renderer_lib.digest8", "renderer.renderer_lib.digest_job")
-    modules = {path.name: path for path in LIBRARY.glob("*.py")}
-    assert KNOWN_LIBRARY_MODULES <= modules.keys()
-    importing = {
-        name
-        for name, path in modules.items()
-        for imported in _imported(ast.parse(path.read_text()))
-        if imported.startswith(helpers)
-    }
-    assert importing == set()
+# The check trusts a library shape with any argument, so a library function that called one
+# of these would hash a role's secret unrefused.
+DIGEST_HELPERS = ("renderer.renderer_lib.digest8", "renderer.renderer_lib.digest_job")
 
 
-def _imported(tree: ast.Module) -> list[str]:
-    """The dotted path of each name `tree` imports."""
+def _digest_imports(source: str) -> list[str]:
+    """Each import in `source` that reaches a digest helper, as its dotted path."""
     paths = []
-    for node in ast.walk(tree):
+    for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.ImportFrom):
             paths += [f"{node.module}.{alias.name}" for alias in node.names]
         elif isinstance(node, ast.Import):
             paths += [alias.name for alias in node.names]
-    return paths
+    return [path for path in paths if path.startswith(DIGEST_HELPERS)]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from renderer.renderer_lib.digest8 import digest8",
+        "from renderer.renderer_lib import digest_job",
+        "import renderer.renderer_lib.digest_job as jobs",
+    ],
+)
+def test_an_import_of_a_digest_helper_is_flagged(source):
+    assert _digest_imports(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["import hashlib", "from renderer.renderer_lib.context import secret_keys"],
+)
+def test_an_import_of_anything_else_is_clean(source):
+    assert _digest_imports(source) == []
+
+
+def test_no_library_module_imports_a_digest_helper():
+    modules = {path.name: path for path in LIBRARY.glob("*.py")}
+    assert KNOWN_LIBRARY_MODULES <= modules.keys()
+    importing = {
+        name: found
+        for name, path in modules.items()
+        if (found := _digest_imports(path.read_text()))
+    }
+    assert importing == {}

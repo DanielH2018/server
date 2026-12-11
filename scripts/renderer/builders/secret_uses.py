@@ -63,10 +63,10 @@ test pins each:
 - a library function that hands a parameter to `plain` or `unwrap` and transforms what
   comes back. `SecretRef` no longer covers that value.
 
-So the library hashes nothing a role hands it. `renderer.renderer_lib.digest8` and
-`renderer.renderer_lib.digest_job` hash and name by what they are handed, and they live
-outside `renderer.builders`: a call to either is no library shape, so a secret handed to one
-is refused at the role's call.
+`renderer.renderer_lib.digest8` and `renderer.renderer_lib.digest_job` hash what they are
+handed and live outside `renderer.builders`, so a secret a role hands either is refused at
+the call. No library module calls either. A library function that hashes text it was handed
+is the first bound above.
 
 `renderer.builders.role.build` runs the check on a role's builder before the builder runs.
 """
