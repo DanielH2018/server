@@ -50,8 +50,8 @@
 {% set configmap_name = 'crowdsec-verify-' + ({'data': data, 'binaryData': {}} | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
 {#- The pod's roll inputs, as `checksum/restart` hashes them; see the note above. The Secret
     template and the files it embeds are read unrendered, the template less its comment and blank
-    lines. An embedded file's comment is Secret data, so it stays. `cluster-vars.source` holds a digest of each key's ciphertext, so no value enters the hash. The ConfigMap holds no
-    secret (`tests/k8s/flux/test_no_secret_in_a_moved_jobs_configmap.py`), so it renders. -#}
+    lines. An embedded file's comment is Secret data, so it stays. `cluster-vars.source` holds a
+    digest of each key's ciphertext, so no value enters the hash. The ConfigMap holds no secret (`tests/k8s/flux/test_no_secret_in_a_moved_jobs_configmap.py`), so it renders. -#}
 {% set roll = namespace(
   text=((lookup('template', 'deployment.yaml.j2') | from_yaml_all)
     + (lookup('template', 'jobs-configmap.yaml.j2') | from_yaml_all))
