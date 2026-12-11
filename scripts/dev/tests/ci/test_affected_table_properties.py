@@ -6,6 +6,10 @@ the oracle names and `select` leaves out is a false green: the pull request pass
 the test its change breaks. Selecting more than the oracle is allowed. The property test
 runs under the profile `tests/hypothesis_profiles.py` loads.
 
+An index reader is affected when one of its pathspecs matches a different set of paths in
+the two trees. The oracle asks `pathspec.matches` which paths those are, because
+`test_affected_pathspec_properties.py` already holds that matcher against git.
+
 Run: uv run pytest scripts/dev/tests/ci/test_affected_table_properties.py
 """
 
@@ -13,7 +17,7 @@ import hashlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from dev.affected_lib import table
+from dev.affected_lib import pathspec, table
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -21,6 +25,7 @@ from hypothesis import strategies as st
 _NAMES = ("a", "b", "c")
 _ELSEWHERE = "z/test_elsewhere.py"
 _paths = st.lists(st.sampled_from(_NAMES), min_size=1, max_size=4).map("/".join)
+_SPECS = (pathspec.WHOLE_INDEX, "a", "a/*", "*b", "?", "b/", "c/a")
 
 
 def _blob(tag: str, path: str) -> str:
@@ -100,7 +105,11 @@ def _diffs(draw) -> _Diff:
             missing=frozenset(
                 draw(st.sets(st.sampled_from(paths + dirs[1:]), max_size=2))
             ),
-            tree=draw(st.integers(0, 5)) == 0,
+            tree=frozenset(
+                draw(st.sets(st.sampled_from(_SPECS), max_size=2))
+                if draw(st.integers(0, 2)) == 0
+                else ()
+            ),
         )
         current = draw(st.integers(0, 4)) > 0
         rows.put(module, row, blobs.get(module, "") if current else "0" * 40)
@@ -115,15 +124,22 @@ def _must_select(diff: _Diff) -> set[str]:
         if _listing(diff.base, directory) != _listing(diff.head, directory)
     }
     appeared = (diff.head | _dirs(diff.head)) - (diff.base | _dirs(diff.base))
-    stale = {
-        module for module in diff.census if not diff.rows.current(module, diff.blobs)
-    }
-    return stale | {
+
+    def index_listing_changed(row: table.Row) -> bool:
+        return any(
+            {p for p in diff.base if pathspec.matches(spec, p)}
+            != {p for p in diff.head if pathspec.matches(spec, p)}
+            for spec in row.tree
+        )
+
+    unrecorded = set(diff.census) - diff.rows.rows.keys()
+    return unrecorded | {
         module
-        for module in set(diff.census) - stale
-        if (row := diff.rows.rows[module]).files & changed
+        for module in set(diff.census) - unrecorded
+        if module in changed
+        or (row := diff.rows.rows[module]).files & changed
         or row.dirs & listed
-        or (row.tree and diff.base != diff.head)
+        or index_listing_changed(row)
         or row.missing & appeared
     }
 
