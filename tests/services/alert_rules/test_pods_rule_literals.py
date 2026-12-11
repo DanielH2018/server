@@ -117,7 +117,7 @@ def literal_problems(rules: dict[str, dict]) -> list[str]:
 
     # n8n-export: the CronJob and its age limit.
     [export] = [
-        d for d in rendered("n8n", "cronjob-export.yaml.j2") if d["kind"] == "CronJob"
+        d for d in rendered("n8n", "cronjob-export.yaml") if d["kind"] == "CronJob"
     ]
     limit = PERIODS * daily_period_seconds(export["spec"]["schedule"])
     need(

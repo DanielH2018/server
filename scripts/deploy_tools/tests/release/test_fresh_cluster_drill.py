@@ -148,6 +148,20 @@ def test_the_runbooks_zot_render_keeps_its_node_pin_and_holds_no_secret(tmp_path
     assert sorted(resources) == sorted(set(files) - {"kustomization.yaml"})
 
 
+def test_a_rendered_file_with_nothing_to_drop_is_applied_as_rendered():
+    rendered = fresh.render_tag(
+        "zot", fresh.placeholder_vars(fresh.secret_keys())
+    ).files
+    kept = {
+        name: text
+        for name, text in fresh.zot_files().items()
+        if name != "kustomization.yaml"
+        and not [d for d in _docs({name: text}) if d["kind"] == "Secret"]
+    }
+    assert kept
+    assert kept == {name: rendered[name] for name in kept}
+
+
 def test_zots_claim_binds_a_pre_bound_host_path_volume_owned_for_its_pod():
     rendered = fresh.zot_files()
     claim = next(
@@ -169,6 +183,27 @@ def test_zots_claim_binds_a_pre_bound_host_path_volume_owned_for_its_pod():
         if (d["kind"], d["metadata"]["name"]) == ("Deployment", "zot")
     )["spec"]["template"]["spec"]
     assert dirs[0]["uid"] == pod["securityContext"]["runAsUser"] != 0
+
+
+def test_an_unmounted_claim_gets_no_volume_and_a_pod_with_no_security_context_gets_root():
+    unmounted = {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "metadata": {"name": "zot-scratch", "namespace": "homelab"},
+        "spec": {},
+    }
+    files = {"pvc-zot-scratch.yaml": yaml.safe_dump(unmounted)}
+    for name, text in fresh.zot_files().items():
+        docs: list[dict] = [
+            as_object(d, name) for d in yaml_fast.safe_load_all(text) if d
+        ]
+        for doc in docs:
+            if doc.get("kind") == "Deployment" and doc["metadata"]["name"] == "zot":
+                doc["spec"]["template"]["spec"].pop("securityContext")
+        files[name] = yaml.safe_dump_all(docs)
+    volumes, dirs = fresh.zot_volumes(files)
+    assert list(volumes) == ["pv-zot-data.yaml"]
+    assert [(d["uid"], d["gid"]) for d in dirs] == [(0, 0)]
 
 
 @pytest.mark.parametrize(

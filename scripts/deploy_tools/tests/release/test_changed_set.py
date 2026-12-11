@@ -160,3 +160,10 @@ def test_a_moved_tags_own_predecessor_kinds_join_the_set_as_direct_members():
         "sonarr",
     }
     assert result.direct == {"bento-pdf", "bento-pdf-precheck", "bento-pdf-prepull"}
+
+
+def test_a_moved_tags_dependency_on_another_tags_kind_stays_out():
+    """Only `<tag>-` names are the tag's own predecessors; `sonarr-deferred` is sonarr's."""
+    graph = {**GRAPH, "bento-pdf": ["sonarr-deferred"], "sonarr-deferred": ["sonarr"]}
+    new = digests(bento_pdf="b", sonarr="s", cluster_vars="v", _unclassified="u")
+    assert changed_set(new, OLD, graph).direct == {"bento-pdf"}

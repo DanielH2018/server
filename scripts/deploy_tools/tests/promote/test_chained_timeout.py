@@ -17,6 +17,7 @@ from test_verify_promotion import CHANGED, PROD, T, Clock, digests, ks, ok, read
 
 from deploy_tools import chained_timeout as ct
 from deploy_tools.bundle_census import published_tags
+from deploy_tools.kustomizations import kustomization_graph
 from deploy_tools.promote_lib import verify_promotion as vp
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -214,6 +215,20 @@ def test_an_empty_bundle_times_out_at_the_roots_floor():
         ct.promote_timeout([])
         == ct.ROOT_TIMEOUT_S + ct.OCI_INTERVAL_S + ct.ROOT_RETRY_S
     )
+
+
+def test_a_duration_counts_its_hours_minutes_and_seconds():
+    assert ct.seconds("1h2m3s") == 3723
+
+
+def test_a_kustomization_with_neither_timeout_nor_interval_waits_no_time_of_its_own():
+    chain = docs(ks("a", "b")) + [{"metadata": {"name": "b"}, "spec": {}}]
+    assert ct.promote_timeout(chain, {"a", "b"}) == TEN_M + HOP + TEN_M + TAIL
+
+
+def test_a_depends_on_entry_without_a_name_is_no_edge():
+    item = {"metadata": {"name": "a"}, "spec": {"dependsOn": ["b", {}, {"name": "c"}]}}
+    assert kustomization_graph([item]) == ({"a": ["c"]}, set())
 
 
 def test_an_unreadable_duration_is_an_error():
