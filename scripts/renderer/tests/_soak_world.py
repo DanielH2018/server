@@ -22,6 +22,8 @@ WORKLOAD_RULES = {
 }
 
 R, OTHER = "a" * 40, "b" * 40
+# The `prod@sha256:` revision of `homelab`'s artifact, which names no commit.
+ARTIFACT = "prod@sha256:" + "0" * 64
 T0 = 1_800_000_000.0
 SCRAPE = 30
 SERVICES = {
@@ -63,7 +65,7 @@ def source(
                 {"type": "SourceVerified", "status": str(verified)},
             ],
             "artifact": {
-                "revision": "prod@sha256:" + "0" * 64,
+                "revision": ARTIFACT,
                 "metadata": {flux_soak.ORIGIN_KEY: f"master@sha1:{revision}"},
                 "lastUpdateTime": iso(updated),
                 "url": f"http://source-controller/{name}.tar.gz",
@@ -74,6 +76,17 @@ def source(
     if revision is None:
         del obj["status"]["artifact"]
     return obj
+
+
+def new_artifact(revision: str, first: float, last: float | None = None) -> dict:
+    """source-controller's `NewArtifact` Event for `homelab`, folded over `first` to `last`."""
+    return {
+        "metadata": {"annotations": {"source.toolkit.fluxcd.io/revision": revision}},
+        "reason": "NewArtifact",
+        "involvedObject": {"kind": "OCIRepository", "name": "homelab"},
+        "firstTimestamp": iso(first),
+        "lastTimestamp": iso(first if last is None else last),
+    }
 
 
 def kustomization(name, revision=R, ready=True, depends=(), suspend=False) -> dict:
@@ -125,6 +138,8 @@ class World:
         self.homelab_revision = R
         # When source-controller last stored the artifact, which a restart moves past T0.
         self.homelab_updated = T0
+        # `homelab`'s `NewArtifact` Events the API server lists; none survives by default.
+        self.events = []
         self.kustomizations = [
             kustomization("authelia"),
             kustomization("sonarr"),
@@ -172,6 +187,8 @@ class World:
             return {"items": self._sources()}
         if path == flux_soak.KUSTOMIZATIONS:
             return {"items": copy.deepcopy(self.kustomizations)}
+        if path.startswith("/api/v1/namespaces/flux-system/events?"):
+            return {"items": copy.deepcopy(self.events)}
         if path.endswith("/pods"):
             return {"items": copy.deepcopy(self.pods.get(path.split("/")[4], []))}
         if path in self.forbidden:

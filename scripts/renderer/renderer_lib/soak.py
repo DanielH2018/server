@@ -231,8 +231,8 @@ def _binding(kind: str, namespace: str | None) -> dict:
 def rbac() -> list[dict]:
     """The ServiceAccount `soak` and the reads `flux_soak.py` makes, no more.
 
-    In `flux-system` it reads the OCIRepositories `homelab` and `last-good` and every
-    Kustomization. A ClusterRole lets it list pods and read ReplicaSets, the hop from a
+    In `flux-system` it reads the OCIRepositories `homelab` and `last-good`, every
+    Kustomization, and the Events that date `homelab`'s artifact. A ClusterRole lets it list pods and read ReplicaSets, the hop from a
     Deployment's pod to its Deployment, in any namespace. The grant is cluster-wide because a
     Role in a namespace that a tag's own revision creates would fail `soak`'s apply on that
     revision: `soak` has no `dependsOn` edges, so Flux may apply it before the tag.
@@ -259,6 +259,7 @@ def rbac() -> list[dict]:
                     "resources": ["kustomizations"],
                     "verbs": ["get", "list"],
                 },
+                {"apiGroups": [""], "resources": ["events"], "verbs": ["list"]},
             ],
         },
         _binding("Role", FLUX_NAMESPACE),
