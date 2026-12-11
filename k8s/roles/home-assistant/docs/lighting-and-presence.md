@@ -395,6 +395,7 @@ Status means:
 - **deliberate**: chosen for a recorded reason, given in the *Why* column.
 - **untuned**: nobody chose it; it is the value as read on 2026-12-09.
 - **intended**: the value the device should carry, not yet applied.
+- **applied**: the value the device carries, applied on 2026-12-11 and read back from Z2M.
 
 ### Aqara FP300
 
@@ -443,4 +444,4 @@ it in `devices.yaml`, so a re-pair drops it too. Apply it with
 
 | Key | Value | Status | Action | Why |
 |---|---|---|---|---|
-| `availability` | `{"timeout": 150}` | intended | apply with `--options` | Minutes. The dial checks in about every 124 minutes, so the global 60-minute `availability.passive.timeout` reads it offline for about an hour of each cycle. 150 clears one check-in with margin. The global value stays at 60, because `bedroom_sensor_offline_alert` relies on it to catch an FP300 dropout. |
+| `availability` | `{"timeout": 150}` | applied | apply with `--options` | Minutes. The dial checks in about every 124 minutes, so the global 60-minute `availability.passive.timeout` reads it offline for about an hour of each cycle. 150 clears one check-in with margin. The global value stays at 60, because `bedroom_sensor_offline_alert` relies on it to catch an FP300 dropout. |
