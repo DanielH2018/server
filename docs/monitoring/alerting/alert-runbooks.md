@@ -247,7 +247,8 @@ therefore means the incident is over, not that memory came back for a moment.
   because `MemoryLow` cannot move anon pages out of RAM.
 - Read `node_memory_Shmem_bytes` for the dip. Its baseline is about 1-3 GiB. A rise above that
   is files under the `/tmp` tmpfs, which `MemAvailable` does not count, so read
-  `sudo du -xsh /tmp/user/*/claude-*/*/*/scratchpad/*` for the session that wrote them. On
+  `sudo sh -c 'du -xsh /tmp/user/*/claude-*/*/*/scratchpad/*'` for the session that wrote
+  them. The glob runs as root, because each `/tmp/user/<uid>` is mode 0700. On
   2026-12-10 a session's eight scratchpad git worktrees, each with its own `.venv`, held
   5.3 GiB there. `block-footguns` refuses a `git worktree add` onto a tmpfs.
 - On daniel-box, read `k3s.service`'s `NRestarts`. A k3s exit on a lost lease with
