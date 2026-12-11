@@ -1066,15 +1066,15 @@ jobs:
           repo=ghcr.io/danielh2018/homelab-manifests
 
           # A verdict on T counts only while `prod` still names T's digest; once a later run moved
-          # it, that run owns the cluster.
+          # it, that run owns the cluster. No run deletes `prod`, so an absent one is a failed read.
           owns_prod() {
             local live
-            if ! live="$(live_tag prod)"; then
+            if ! live="$(live_tag prod)" || [ -z "$live" ]; then
               echo "::warning::prod's digest could not be read, so this run applies its verdict as the owner"
               return 0
             fi
             [ "$live" = "$DIGEST" ] && return 0
-            echo "prod is at '${live:-absent}', not sha-$TARGET's $DIGEST: a later run moved it, so this run writes nothing and dispatches nothing"
+            echo "prod is at '$live', not sha-$TARGET's $DIGEST: a later run moved it, so this run writes nothing and dispatches nothing"
             return 1
           }
           # `verify` already read `prod` past T, so its verdict is not this run's to apply even if
@@ -1317,12 +1317,13 @@ jobs:
           repo=ghcr.io/danielh2018/homelab-manifests
 
           # Exits the step unless `prod` still names DIGEST: 0 when a later run moved it, 1 when the
-          # read failed.
+          # read failed or found `prod` absent, which no run does.
           require_prod() {
             local live
-            live="$(live_tag prod)" || { echo "::error::prod's digest could not be read, so this job writes nothing"; exit 1; }
+            live="$(live_tag prod)" && [ -n "$live" ] \
+              || { echo "::error::prod's digest could not be read, so this job writes nothing"; exit 1; }
             [ "$live" = "$DIGEST" ] && return 0
-            echo "prod is at '${live:-absent}', not $COMMIT's $DIGEST: a later run moved it, so this job writes nothing"
+            echo "prod is at '$live', not $COMMIT's $DIGEST: a later run moved it, so this job writes nothing"
             exit 0
           }
 
