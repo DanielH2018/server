@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import NewType
 
 
-from dev.findings_lib.issue_model import DOMAINS, KINDS, SEVERITIES
+from dev.findings_lib.issue_model import DOMAINS, KINDS, SESSION_SOURCE, SEVERITIES
 from lib.cli_help import ArgumentParser
 
 # How many search hits `history` reads back unless `--limit` says otherwise. A topic search
@@ -130,7 +130,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
         "--file",
         help="primary file:line the finding cites; the line is dropped from the fingerprint",
     )
-    o.add_argument("--source", default="session", help="review-<date> or session")
+    o.add_argument("--source", default=SESSION_SOURCE, help="review-<date> or session")
     o.add_argument("--no-vetted-remediation", action="store_true")
     o.add_argument(
         "--verify-by",
@@ -228,7 +228,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
     )
     _add_subcommand_flags(t)
     t.add_argument("number", type=int)
-    t.add_argument("--source", default="session")
+    t.add_argument("--source", default=SESSION_SOURCE)
     t.add_argument(
         "--body-file",
         type=Path,

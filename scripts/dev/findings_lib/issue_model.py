@@ -379,6 +379,8 @@ def parse_issue(data: Mapping) -> Issue:
 _FP_RE = re.compile(r"^Fingerprint: `([0-9a-f]{12})`\s*$", re.M)
 _LINE_SUFFIX = re.compile(r":\d+(?:-\d+)?$")
 _REOBSERVED = "Re-observed"
+# The source every session files under unless it names its own, so it marks no one author.
+SESSION_SOURCE = "session"
 # The section runs from its own heading to the next one, or to the trailer's `---` rule, or
 # to the end of the body. DOTALL so `.` crosses the paragraph's newlines.
 #
