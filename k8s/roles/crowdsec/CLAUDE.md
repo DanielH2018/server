@@ -266,7 +266,7 @@ nothing re-proves the ban against that roll.
 - **A failed Job holds the revision.** Any non-zero exit, a home-ips run's included, fails
   `crowdsec-verify`, and the soak does not pass.
 
-## Every crowdsec container runs on a read-only root, so the entrypoint writes only to volumes
+## The engine and node-agent pods run on a read-only root, so the entrypoint writes only to volumes
 
 The engine and node-agent containers run the image's `docker_start.sh`. It rsyncs the staged
 config into `/etc/crowdsec`, links data files and downloads hub data into
