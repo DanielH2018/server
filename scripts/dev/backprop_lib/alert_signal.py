@@ -22,10 +22,16 @@ from lib.json_types import as_object, as_object_list, object_or_empty
 WINDOW_DAYS = 7
 # Cleared episodes in WINDOW_DAYS that make an alert a gap; an unlisted severity uses warning's.
 EPISODE_BUDGET = {"critical": 2, "warning": 5}
-# An alert that is meant to fire and clear often gets its own budget here, with the reason. Each
-# key must be an alert a tracked rule file declares (`unknown_overrides`). Closing an alert's
-# finding as accepted silences it instead; an entry here raises its threshold.
-BUDGET_OVERRIDES: dict[str, tuple[int, str]] = {}
+# An alert that is meant to fire and clear often on one service gets its own budget here, keyed
+# (alertname, service), with the reason. Each alertname must be one a tracked rule file declares
+# (`unknown_overrides`). Closing an alert's finding as accepted silences it instead; an entry
+# here raises its threshold.
+BUDGET_OVERRIDES: dict[tuple[str, str], tuple[int, str]] = {
+    ("HostMemoryAvailableLow", "daniel-box"): (
+        8,
+        "the operator accepts a breach of the 8 GiB floor on any day (ruling of 2026-12-05)",
+    ),
+}
 FINDING_SEVERITY = {"critical": "medium", "warning": "low"}
 # Alerts from these services are filed to the security domain and reserved for the operator.
 SECURITY_SERVICES = frozenset({"authelia", "crowdsec"})
@@ -62,23 +68,25 @@ def _firing_now(eps: Sequence[Episode], now: float, step_s: int) -> bool:
     return any(now - e["last_s"] <= step_s * alert_history._GAP_STEPS for e in eps)
 
 
-def _severity_budget(alertname: str, eps: Sequence[Episode]) -> tuple[str, int]:
+def _severity_budget(
+    alertname: str, service: str, eps: Sequence[Episode]
+) -> tuple[str, int]:
     """The alert's severity, critical if any episode was, and its budget: its override, else the severity's."""
     severity = max(
         (e["severity"] for e in eps), key=lambda s: s == "critical", default="warning"
     )
-    if alertname in BUDGET_OVERRIDES:
-        return severity, BUDGET_OVERRIDES[alertname][0]
+    if (alertname, service) in BUDGET_OVERRIDES:
+        return severity, BUDGET_OVERRIDES[alertname, service][0]
     return severity, EPISODE_BUDGET.get(severity, EPISODE_BUDGET["warning"])
 
 
 def unknown_overrides(
-    overrides: dict[str, tuple[int, str]], texts: dict[str, str]
+    overrides: dict[tuple[str, str], tuple[int, str]], texts: dict[str, str]
 ) -> list[str]:
-    """The override keys no tracked rule file declares as an alert, or with no reason. Pure."""
+    """The override alertnames no tracked rule file declares as an alert, or with no reason. Pure."""
     return sorted(
         name
-        for name, (_, reason) in overrides.items()
+        for (name, _), (_, reason) in overrides.items()
         if rule_source(name, texts) is None or not reason.strip()
     )
 
@@ -171,7 +179,7 @@ def find_gaps(
         if _firing_now(eps, now, step_s):
             continue
         cleared = [e for e in eps if e["last_s"] > e["first_s"]]
-        severity, budget = _severity_budget(alertname, eps)
+        severity, budget = _severity_budget(alertname, service, eps)
         if len(cleared) < budget:
             continue
         cite = rule_source(alertname, texts or {})
@@ -219,7 +227,7 @@ def fixes_to_confirm(
         eps = grouped.get((alertname, service), [])
         if _firing_now(eps, now, step_s):
             continue
-        _, budget = _severity_budget(alertname, eps)
+        _, budget = _severity_budget(alertname, service, eps)
         cleared = sum(
             1 for e in eps if e["last_s"] > e["first_s"] and e["first_s"] >= since
         )
