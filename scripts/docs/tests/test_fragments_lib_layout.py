@@ -25,20 +25,20 @@ ENTRYPOINT = DOCS / "gen_doc_fragments.py"
 DOMAINS = ("bridge", "deploy", "hosts", "storage")
 
 
-def _tracked() -> list[str]:
-    out = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=True, timeout=60
-    ).stdout
-    return [p for p in out.decode().split("\0") if p]
-
-
 def _lib_modules() -> list[str]:
     """Stems of the tracked modules directly under fragments_lib/."""
     prefix = "scripts/docs/fragments_lib/"
+    out = subprocess.run(
+        ["git", "ls-files", "-z", "--", f"{prefix}*.py"],
+        cwd=REPO,
+        capture_output=True,
+        check=True,
+        timeout=60,
+    ).stdout
     return sorted(
         p[len(prefix) : -len(".py")]
-        for p in _tracked()
-        if p.startswith(prefix) and p.endswith(".py") and "/" not in p[len(prefix) :]
+        for p in out.decode().split("\0")
+        if p and "/" not in p[len(prefix) :]
     )
 
 

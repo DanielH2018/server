@@ -176,12 +176,10 @@ def test_fixture_tree_with_no_roles_is_subject_gone(tmp_path):
 
 def _tracked_role_docs() -> list[str]:
     """Every tracked role CLAUDE.md, as `git ls-files` lists it."""
-    listed = run(["git", "ls-files", "-z"], cwd=REPO, check=True).stdout
-    docs = sorted(
-        p
-        for p in listed.split("\0")
-        if p.startswith("k8s/roles/") and p.endswith("/CLAUDE.md")
-    )
+    listed = run(
+        ["git", "ls-files", "-z", "--", "k8s/roles/*/CLAUDE.md"], cwd=REPO, check=True
+    ).stdout
+    docs = sorted(p for p in listed.split("\0") if p)
     assert "k8s/roles/pihole/CLAUDE.md" in docs, (
         "the role-doc census found no pihole doc — `git ls-files` returned something other "
         "than this repo's role tree, and the assertion below would pass vacuously"

@@ -247,7 +247,7 @@ spec:
                   fi
                 fi
               done
-{{ hardened_security_context(writable_root="not tried read-only", non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           volumeMounts:
             - name: traefik-logs
               mountPath: /var/log/traefik

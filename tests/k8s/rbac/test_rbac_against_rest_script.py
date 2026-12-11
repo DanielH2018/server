@@ -17,6 +17,10 @@ from _k8s_render import render_role_template
 from _script_rbac import grants, missing, rest_needs
 from lib import yaml_fast
 from lib.json_types import as_object, as_object_list
+from lib.tag_kinds import VERIFY
+from renderer import shadow_diff
+from renderer.renderer_lib import cluster
+from renderer.renderer_lib.context import load_stubs
 
 
 def _jellyfin_cap_calls(monkeypatch) -> list[tuple[str, str]]:
@@ -49,18 +53,16 @@ def _jellyfin_cap_calls(monkeypatch) -> list[tuple[str, str]]:
     return calls
 
 
-def _jellyfin_cap_rbac() -> list[dict]:
-    return as_object_list(
-        list(
-            yaml_fast.safe_load_all(
-                render_role_template("jellyfin", "verify/rbac.yaml.j2")
-            )
-        ),
-        "jellyfin verify/rbac.yaml",
-    )
+def _jellyfin_cap_rbac(tmp_path) -> list[dict]:
+    stubs = tmp_path / "stubs.yml"
+    assert shadow_diff.main(["stubs", "--out", str(stubs)]) == 0
+    text = cluster.render_tag("jellyfin", load_stubs(stubs)).kinds[VERIFY]["rbac.yaml"]
+    return as_object_list(list(yaml_fast.safe_load_all(text)), "jellyfin rbac.yaml")
 
 
-def test_the_jellyfin_cap_role_grants_every_call_its_script_makes(monkeypatch) -> None:
+def test_the_jellyfin_cap_role_grants_every_call_its_script_makes(
+    monkeypatch, tmp_path
+) -> None:
     needs = rest_needs(_jellyfin_cap_calls(monkeypatch))
     # The plan's grant set for the cap (*jellyfin's cap*).
     assert needs == {
@@ -68,13 +70,13 @@ def test_the_jellyfin_cap_role_grants_every_call_its_script_makes(monkeypatch) -
         ("longhorn-system", "longhorn.io", "volumes", "get", "pvc-4f1c"),
         ("longhorn-system", "longhorn.io", "volumes", "patch", "pvc-4f1c"),
     }
-    granted = grants(_jellyfin_cap_rbac(), "homelab", "jellyfin-snapshot-cap")
+    granted = grants(_jellyfin_cap_rbac(tmp_path), "homelab", "jellyfin-snapshot-cap")
     assert missing(needs, granted) == []
 
 
-def test_the_jellyfin_cap_role_without_patch_is_flagged(monkeypatch) -> None:
+def test_the_jellyfin_cap_role_without_patch_is_flagged(monkeypatch, tmp_path) -> None:
     needs = rest_needs(_jellyfin_cap_calls(monkeypatch))
-    docs = _jellyfin_cap_rbac()
+    docs = _jellyfin_cap_rbac(tmp_path)
     for doc in docs:
         for rule in doc.get("rules") or []:
             if rule["resources"] == ["volumes"]:
@@ -84,9 +86,9 @@ def test_the_jellyfin_cap_role_without_patch_is_flagged(monkeypatch) -> None:
     ]
 
 
-def test_the_jellyfin_verify_account_holds_no_grant() -> None:
+def test_the_jellyfin_verify_account_holds_no_grant(tmp_path) -> None:
     """The verify Job reads no API; the cap's patch grant must not reach its account."""
-    assert grants(_jellyfin_cap_rbac(), "homelab", "jellyfin-verify") == []
+    assert grants(_jellyfin_cap_rbac(tmp_path), "homelab", "jellyfin-verify") == []
 
 
 def _pihole_guard_calls(monkeypatch) -> list[tuple[str, str]]:

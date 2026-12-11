@@ -191,8 +191,8 @@ on a usage error. `scripts/lib/exit_codes.py` holds the four codes as its `RENDE
 A role's templates render with these variables:
 
 - role defaults, `estate/vars.yml` and `k8s/vars.yml`, in that rising precedence, with the stub file's
-  variables over both. No host's host_vars merge in: a template names the host it reads, as
-  `hosts[k8s_primary_node].render_gid`;
+  variables over both. No host's host_vars merge in: a template or a builder names the host it
+  reads, as jellyfin's builder reads the `render_gid` of `hosts[k8s_primary_node]`;
 - `services`: every entry of `k8s/services.yml`, in the dependency order of
   `toposort_containers`. `scripts/renderer/renderer_lib/context.py` sorts it with
   `scripts/renderer/template_filters/toposort.py`, and templates read that order. An entry's position

@@ -97,7 +97,6 @@ from dev.fanout_lib import sizing
 from dev.fanout_lib import status as status_mod
 from dev.fanout_lib.status_view import one_line, runs_lines, status_lines
 from dev.fanout_lib.brief import render_brief
-from dev.findings_lib.tracked_paths import tracked_files
 from dev.fanout_lib.launch_gates import (
     batch_paths,
     fetch_issues,
@@ -298,7 +297,7 @@ def _launch_locked(
         return FANOUT_PLACE_FAILED
     if refuse_solo_only(batches, fetched, target.repo):
         return FANOUT_PLACE_FAILED
-    tracked = tracked_files() if target.is_server else ()
+    tracked = tools.tracked() if target.is_server else ()
     if refuse_shared_files(batches, fetched, args.allow_shared_file, tracked):
         return FANOUT_PLACE_FAILED
     excused = refuse_live_shared_files(

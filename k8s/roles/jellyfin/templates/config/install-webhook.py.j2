@@ -1,0 +1,80 @@
+{#
+  A copy, not a loop (see Intro Skipper). The zip carries its own meta.json; the digest is the
+  manifest's MD5. Destinations (HA webhook URL, events, templates) are unmanaged, in
+  /config/data/plugins/configurations/.
+#}
+import hashlib
+import json
+import shutil
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+VERSION = "{{ jellyfin_k8s_webhook_version }}"
+URL = "{{ jellyfin_k8s_webhook_url }}"
+WANT_MD5 = "{{ jellyfin_k8s_webhook_md5 }}"
+DLL = "Jellyfin.Plugin.Webhook.dll"
+PLUGINS = Path("/config/data/plugins")
+# `<Name>_<Version>` from the zip's own meta.json ("name": "Webhook").
+PLUGIN_DIR = PLUGINS / ("Webhook_" + VERSION)
+
+if (PLUGIN_DIR / DLL).exists():
+    print("webhook " + VERSION + " already installed")
+else:
+    print("installing webhook " + VERSION + " from " + URL)
+    PLUGINS.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(dir=PLUGINS) as tmp:
+        archive = Path(tmp) / "plugin.zip"
+        with urllib.request.urlopen(URL, timeout=60) as response:
+            with archive.open("wb") as handle:
+                shutil.copyfileobj(response, handle)
+
+        got = hashlib.md5(archive.read_bytes()).hexdigest()
+        if got != WANT_MD5:
+            raise SystemExit("md5 mismatch: got " + got + ", want " + WANT_MD5)
+
+        staged = Path(tmp) / "staged"
+        with zipfile.ZipFile(archive) as bundle:
+            bundle.extractall(staged)
+
+        # This release ships seven bundled dependency DLLs, so "the archive extracted"
+        # says little; the plugin DLL decides whether Jellyfin loads anything.
+        if not (staged / DLL).exists():
+            found = sorted(path.name for path in staged.iterdir())
+            raise SystemExit("archive has no " + DLL + ": " + repr(found))
+
+        if PLUGIN_DIR.is_dir():
+            shutil.rmtree(PLUGIN_DIR)
+        shutil.move(staged, PLUGIN_DIR)
+
+    print("installed webhook " + VERSION)
+
+# Older builds are their OWN directories, because the name carries the version —
+# and Jellyfin's `Update Plugins` task writes one too, dropping a NEWER build beside
+# the pinned one seconds after startup. Swept UNCONDITIONALLY, so an unpinned copy
+# goes on the start where the pinned version is already installed. Still swept
+# AFTER the install above, so a failed download leaves the working version
+# untouched.
+for stale in sorted(PLUGINS.glob("Webhook_*")):
+    if stale != PLUGIN_DIR:
+        print("removing superseded " + stale.name)
+        shutil.rmtree(stale)
+
+# ── and stop Jellyfin fetching a newer one ─────────────────────────────────────────
+# The sweep above only removes an unpinned build until `Update Plugins` runs
+# again. Jellyfin's
+# InstallationManager.GetAvailablePluginUpdates skips a plugin whose manifest carries
+# `autoUpdate: false` (read from Emby.Server.Implementations/Updates/
+# InstallationManager.cs at v10.11.11), and PluginManager preserves the local value
+# when it rewrites the manifest. The flag defaults to TRUE, so it is written on every
+# start rather than at install: a directory on this PVC can predate this container,
+# and the already-installed path above needs it too.
+meta_path = PLUGIN_DIR / "meta.json"
+if meta_path.is_file():
+    meta = json.loads(meta_path.read_text())
+    if meta.get("autoUpdate") is not False:
+        meta["autoUpdate"] = False
+        meta_path.write_text(json.dumps(meta, indent=4))
+        print("autoUpdate off in " + PLUGIN_DIR.name + "/meta.json")
