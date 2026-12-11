@@ -52,7 +52,7 @@
   secrets='',
 ) %}
 {% for name in ['secret.yaml.j2', 'mullvad-account-secret.yaml.j2'] %}
-{% set roll.secrets = roll.secrets + lookup('file', role_file('templates/' + name)) %}
+{% set roll.secrets = roll.secrets + (lookup('file', role_file('templates/' + name)) | strip_yaml_comments) %}
 {% endfor %}
 {% for line in lookup('file', cluster_vars_source()).splitlines() if line and not line.startswith('#') and ('{{ ' + line.split()[0] + ' ') in roll.secrets %}
 {% set roll.text = roll.text + line %}
