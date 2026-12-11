@@ -372,6 +372,7 @@ def chrome_deployment(ctx: Context) -> Manifest:
 def meilisearch_deployment(ctx: Context) -> Manifest:
     # /health answers 200 without the master key, so httpGet works.
     health = {"path": "/health", "port": MEILI_PORT}
+    claim = ctx["karakeep_k8s_meili_claim"]
     container = {
         "name": "meilisearch",
         "image": ctx["karakeep_k8s_meili_image"],
@@ -379,17 +380,10 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
         "ports": [{"containerPort": MEILI_PORT}],
         # Drop ALL — a Rust binary on a high port whose data is its own volume.
         #
-        # DECIDED: no readOnlyRootFilesystem here, though a steady-state meilisearch writes
-        # only under /meili_data. MEILI_UPGRADE_DB below runs the in-place index migration on
-        # exactly one start — the first after an image bump — and on no other. A read-only
-        # root would therefore pass the deploy that introduces it and could still break a
-        # future Renovate bump, whose recovery is a full "Reindex All Bookmarks". A change
-        # whose riskiest path is structurally unexercised by the deploy that validates it is
-        # the shape that lands green and is inert; the migration is the reason to decline it
-        # here, not an absence of evidence about the steady state.
-        "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only"
-        ),
+        # Read-only root: the database, dumps and snapshots are relative to the image's
+        # WORKDIR /meili_data, so never set workingDir or MEILI_DB_PATH elsewhere. Indexing,
+        # the MEILI_UPGRADE_DB migration included, spills to the temp dir, the /tmp emptyDir.
+        "securityContext": workload.hardened_security_context(),
         "env": [
             {"name": "MEILI_NO_ANALYTICS", "value": "true"},
             # Inert except on a version mismatch. The migration is not atomic, and recovery
@@ -397,7 +391,10 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
             {"name": "MEILI_UPGRADE_DB", "value": "true"},
             _secret_env("MEILI_MASTER_KEY"),
         ],
-        "volumeMounts": [{"name": "meilisearch-data", "mountPath": "/meili_data"}],
+        "volumeMounts": [
+            {"name": "meilisearch-data", "mountPath": "/meili_data"},
+            {"name": "meilisearch-tmp", "mountPath": "/tmp"},
+        ],
         **_http_probes(health, ready_after=10, live_after=60),
         "resources": _resources(ctx, "meili_"),
     }
@@ -411,10 +408,10 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
         container,
         # Starts empty and is never seeded. Rebuild it with Reindex All Bookmarks.
         [
-            {
-                "name": "meilisearch-data",
-                "persistentVolumeClaim": {"claimName": ctx["karakeep_k8s_meili_claim"]},
-            }
+            {"name": "meilisearch-data", "persistentVolumeClaim": {"claimName": claim}},
+            # On disk, not Memory: an index build's spill files would count against the
+            # memory limit.
+            {"name": "meilisearch-tmp", "emptyDir": {}},
         ],
     )
 
@@ -462,7 +459,7 @@ def time_tagger_deployment(ctx: Context) -> Manifest:
         # against a cache that no longer persists and changes how the container boots — a
         # bigger change than the hardening it buys.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
+            writable_root="uv pip install --system writes site-packages at every start",
             non_root=True,
             run_as_user=1000,
             run_as_group=1000,
@@ -528,6 +525,8 @@ def deployment(ctx: Context) -> Manifest:
     root = {"path": "/", "port": port}
     env = {
         "TZ": ctx["tz"],
+        # s6-overlay's documented switch for a read-only root.
+        "S6_READ_ONLY_ROOT": "1",
         "DATA_DIR": "/data",
         "LOG_LEVEL": "warn",
         # Truthy on any non-empty string, "false" included.
@@ -578,28 +577,10 @@ def deployment(ctx: Context) -> Manifest:
         # emptyDir owned by root, so preinit finds uid 0 on uid 0 and changes nothing. The
         # image puts nothing else in /run, so the mount hides nothing.
         #
-        # DECIDED: no readOnlyRootFilesystem here, unlike the chrome sidecar and the
-        # wait-for-deps init container above. Three facts, and the third is why this is
-        # recorded rather than tried:
-        #   1. PID 1 is s6-overlay's `/init` (upstream `docker/Dockerfile`'s ENTRYPOINT, and the
-        #      process was measured as s6-svscan at uid 0 — see the ("karakeep",
-        #      "karakeep") entry in _ENTRYPOINT_DROPS,
-        #      tests/k8s/workloads/test_container_security_context.py). s6 rebuilds its whole
-        #      service tree under /run on every start. /run is already an emptyDir, but a
-        #      read-only root also needs S6_READ_ONLY_ROOT=1, which changes how the init
-        #      itself boots.
-        #   2. The image hardcodes HOME=/root, so anything cache-writing lands on the root
-        #      filesystem rather than a mounted path. That is its own open issue; it is not
-        #      fixed here.
-        #   3. Guessing wrong is a manual recovery, not a rollback: k8s_autodeploy is false,
-        #      strategy is Recreate, and the PVC is ReadWriteOnce, so the old pod is gone
-        #      before the replacement's mounts are known-good.
-        # Measuring the writable-path set would settle 1 and 2, and it needs a deploy — the
-        # read-only ServiceAccount is Forbidden on pods/exec, so no live census is possible
-        # from a review session.
-        "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only"
-        ),
+        # Read-only root: s6-overlay writes only /run. The workers and the tools they spawn
+        # (yt-dlp, monolith, ghostscript, SQLite's temp store) write to /tmp. Anything else
+        # needs its own emptyDir.
+        "securityContext": workload.hardened_security_context(),
         "env": [
             *({"name": name, "value": value} for name, value in env.items()),
             _secret_env("MEILI_MASTER_KEY"),
@@ -610,6 +591,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "karakeep-data", "mountPath": "/data"},
             {"name": "karakeep-next-cache", "mountPath": "/app/apps/web/.next/cache"},
             {"name": "karakeep-run", "mountPath": "/run"},
+            {"name": "karakeep-tmp", "mountPath": "/tmp"},
         ],
         **_http_probes(root, ready_after=20, live_after=90),
         "resources": _resources(ctx, ""),
@@ -639,6 +621,9 @@ def deployment(ctx: Context) -> Manifest:
                 "name": "karakeep-run",
                 "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
             },
+            # On disk, not Memory: video, PDF and upload temp files would count against the
+            # memory limit.
+            {"name": "karakeep-tmp", "emptyDir": {}},
         ],
         # Gates on readiness, not start order: a Service has no endpoints until its probe
         # passes.

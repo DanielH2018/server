@@ -69,6 +69,19 @@ The in-cluster time-tagger image is 91.3 MB in six layers. On 2026-10-18 its lar
   every process start. The `karakeep-chrome-write-paths-are-emptydirs` row of
   `tests/k8s/rendered_properties/_workload_property_rows.py` is the guard; add a path to its
   `CHROME_WRITABLE_PATHS` when a chromium flag makes it write somewhere new.
+- **The app and meilisearch run on a read-only root too.** s6-overlay 3.2.1.0 writes only
+  under `/run`, and `S6_READ_ONLY_ROOT=1` changes nothing but preinit's check that `/run` is
+  writable. The workers write their temp files under `os.tmpdir()`: video downloads, crawled
+  assets, PDF and HTML parsing, backups and uploads. `yt-dlp`, `monolith`, `gs` and
+  SQLite's temp store write to `/tmp` as well. Meilisearch keeps its database, dumps and
+  snapshots under `WORKDIR /meili_data` and spills index builds to `/tmp`. Its
+  `MEILI_UPGRADE_DB` migration writes the VERSION file into the database directory and
+  reindexes through the same spill code, so a version bump writes nowhere new. Each `/tmp`
+  is a disk emptyDir, not Memory, so temp files do not count against the memory limit. The
+  `karakeep-app-and-meilisearch-write-paths-are-emptydirs` row of
+  `tests/k8s/rendered_properties/_volume_property_rows.py` is the guard.
+- The time-tagger keeps a writable root. Its `uv pip install --system` writes the image's
+  site-packages on every start.
 - **The app's `/run` is a Memory emptyDir** (#6387). Since 0.34.0 the image ships `/run`
   owned by `node` (karakeep-app/karakeep#3114). s6-overlay's preinit chowns `/run` to the
   container uid when the two differ, and the container runs as root with every capability
