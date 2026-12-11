@@ -11,7 +11,7 @@ from lib.json_types import as_object
 
 
 def test_lidarr_writes_its_backup_zips_to_the_backups_claim():
-    rendered = render_role_template("lidarr", "deployment.yaml.j2")
+    rendered = render_role_template("lidarr", "deployment.yaml")
     docs = [
         as_object(d, "lidarr deployment.yaml")
         for d in yaml_fast.safe_load_all(rendered)

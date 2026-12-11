@@ -2,13 +2,13 @@
 
 The script tests run the Job's entry point against local ports: an HTTP server stands in for a
 port that answers, and a port nothing listens on stands in for one the fence refuses. The render
-tests render the role's `templates/verify/` through `render_tag`, so the Job is checked as Flux
+tests render the builder's `verify(ctx)` through `render_tag`, so the Job is checked as Flux
 receives it in `prowlarr-verify`. ADR-0020 records the decision.
 
 Run: uv run pytest k8s/roles/prowlarr/tests/test_prowlarr_verify.py
 """
 
-import re
+import ast
 import shutil
 import socket
 import threading
@@ -21,8 +21,9 @@ import flux_job_verify
 import prowlarr_verify
 from lib import yaml_fast
 from lib.json_types import as_object
+from lib.k8s_lookups import cross_role_files
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import REPO, SECRETS
+from lib.repo_paths import BUILDER_FILE, REPO, SECRETS
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -30,8 +31,6 @@ from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "prowlarr"
-# A path into a role's tree, as any lookup names it; group 1 is the role.
-ROLE_PATH = re.compile(r"\bk8s/roles/([^/'\"]+)/")
 
 
 def _serve(status=200):
@@ -140,7 +139,7 @@ def stubs(tmp_path_factory):
 def _render_copy(tree, stubs, edit_policy=False) -> cluster.RenderedTag:
     """Render a copy of the role, with flaresolverr's policy edited when `edit_policy`.
 
-    The seeds' lookups read arr-notification, `cluster-vars.source` and `flux_job_connect.py`,
+    The seeds' file reads take arr-notification, `cluster-vars.source` and `flux_job_connect.py`,
     so the copy holds those too, laid out as the repo lays them out.
     """
     roles = tree / "k8s" / "roles"
@@ -154,10 +153,10 @@ def _render_copy(tree, stubs, edit_policy=False) -> cluster.RenderedTag:
         SECRETS / "cluster-vars.source", tree / "secrets" / "cluster-vars.source"
     )
     if edit_policy:
-        policy = roles / TAG / "templates" / "networkpolicy-flaresolverr.yaml.j2"
-        policy.write_text(
-            policy.read_text().replace("['prowlarr']", "['prowlarr', 'sonarr']")
-        )
+        builder = roles / TAG / BUILDER_FILE
+        text = builder.read_text()
+        assert '["prowlarr"]\n' in text
+        builder.write_text(text.replace('["prowlarr"]\n', '["prowlarr", "sonarr"]\n'))
     return cluster.render_tag(TAG, stubs, roles=roles)
 
 
@@ -350,23 +349,17 @@ def test_a_flaresolverr_policy_only_change_renames_the_job(stubs, tmp_path):
 
 
 def test_the_verify_job_reads_no_other_roles_file():
-    """The helper and the image come from `render_tag`, never a lookup into another role.
+    """The helper and the image come from `render_tag`, never a read of another role's file.
 
-    A role's bundle re-renders, and Flux redeploys it, when a file it `lookup()`s in another role
-    changes, and `land.sh`'s cross-role scan reads `verify/` too.
+    A role's bundle re-renders, and Flux redeploys it, when a file it reads in another role
+    changes, and `land.sh`'s cross-role scan reads the builder too.
     """
-    staged = sorted(
-        path
-        for path in (K8S_ROLES / TAG / "templates" / "verify").glob("*.j2")
-        if path.name != f"{SEED}.j2"
-    )
-    assert [p.name for p in staged] == [
-        "job.yaml.j2",
-        "rbac.yaml.j2",
+    source = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
+    (verify_job,) = [
+        node
+        for node in ast.parse(source).body
+        if isinstance(node, ast.FunctionDef) and node.name == "verify_job"
     ]
-    assert [
-        (path.name, role)
-        for path in staged
-        for role in ROLE_PATH.findall(path.read_text())
-        if role != TAG
-    ] == []
+    segment = ast.get_source_segment(source, verify_job)
+    assert segment and "role_file(" in segment
+    assert cross_role_files(segment) == []

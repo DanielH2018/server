@@ -29,7 +29,7 @@ def test_extra_rollouts_are_counted_as_gated() -> None:
     assert _primary_rollout_name(prowlarr) == "prowlarr"
     assert _extra_rollouts(prowlarr) == {"flaresolverr"}
     assert _deployment_docs(
-        _template_texts(prowlarr)["deployment-flaresolverr.yaml.j2"]
+        _template_texts(prowlarr)["deployment-flaresolverr.yaml"]
     ) == [("Deployment", "flaresolverr")]
     assert _ungated_deployment_count(prowlarr) == 0
 
