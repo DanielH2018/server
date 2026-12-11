@@ -42,6 +42,8 @@ from dataclasses import dataclass
 from renderer.renderer_lib.cluster import RenderRefused
 
 ARCHES = ("amd64", "arm64")
+# The Debian architecture of each host apt runs on at other than amd64.
+HOST_ARCHES = {"daniel-pi": "arm64"}
 BIN_DIR = "/usr/lib/homelab/bin"
 # The file a render writes beside `nfpm.yaml`, listing the pins of that architecture's tools.
 PINS_FILE = "tools.json"
@@ -81,6 +83,11 @@ class Pin:
 def tool_path(tool: str) -> str:
     """Where `tool` installs: `BIN_DIR/<tool>`."""
     return f"{BIN_DIR}/{tool}"
+
+
+def host_arch(host: str) -> str:
+    """The Debian architecture `host` installs a package's deb for: amd64 unless `HOST_ARCHES` names it."""
+    return HOST_ARCHES.get(host, "amd64")
 
 
 def parse_tools(spec: dict, where: str) -> dict[str, dict[str, Pin]]:

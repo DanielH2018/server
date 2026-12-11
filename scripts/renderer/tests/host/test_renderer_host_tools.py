@@ -16,7 +16,7 @@ import pytest
 from lib import yaml_fast
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.cluster import RenderRefused
-from renderer.renderer_lib.host_tools import ARCHES, BIN_DIR, PINS_FILE
+from renderer.renderer_lib.host_tools import ARCHES, BIN_DIR, HOST_ARCHES, PINS_FILE
 from lib.json_types import as_object
 from lib.repo_paths import REPO
 
@@ -165,8 +165,10 @@ def arm64_scope_problems(
 
 
 def pi_packages() -> list:
+    arm64_hosts = [host for host, arch in HOST_ARCHES.items() if arch == "arm64"]
+    assert arm64_hosts == ["daniel-pi"]
     return [
-        host_mode.render_host("daniel-pi"),
+        *(host_mode.render_host(host) for host in arm64_hosts),
         host_mode.render_package("homelab-updater"),
     ]
 

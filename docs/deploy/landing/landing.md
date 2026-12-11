@@ -1265,6 +1265,11 @@ trees differ. It renders every shared package under `hosts/packages/` the same w
 target too when its rendered `nfpm.yaml` depends on a shared package whose render differs,
 because that host's updater installs the new shared package (#6859). Before that rule, a
 `homelab-tools` change landed `nothing-to-deploy` while every host was about to install it.
+The comparison is per deb: a shared package with tools renders one deb per architecture, and a
+host is a target only when its own architecture's deb or an `arch: all` deb differs
+(`land_lib/host_shared.py`). `renderer_lib/host_tools.py:HOST_ARCHES` names each host that is
+not amd64. A change confined to the amd64 `homelab-tools` deb publishes nothing for daniel-pi,
+so a landing that waited on it ended `deferred` (#11999).
 When no host differs, the candidate is cleared and the landing ends
 `nothing-to-deploy`. A render or snapshot that fails makes every host a target, so a failure
 waits rather than skips.

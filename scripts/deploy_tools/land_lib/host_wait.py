@@ -8,7 +8,8 @@ contract is C6's *Hosts* bullet in docs/archive/contracts.md.
 at the merge commit and at its first parent, each in a snapshot from `tools.gate_snapshot`,
 and keeps the hosts whose trees differ. It renders every shared package under
 `hosts/packages/` the same way, and a host whose rendered `nfpm.yaml` depends on a shared
-package that differs is a target too: the host's updater installs that package. When a
+package is a target too when that package's deb for the host's architecture, or its `all` deb,
+differs: the host's updater installs that deb (`host_shared.py`). When a
 snapshot or a render fails, every host with a `hosts/<host>/package.yml` at the merge commit
 is a target, so a failure waits rather than skips. A merge-commit render that fails on a module
 the primary's `.venv` lacks, in a merge that changes `uv.lock`, is named as a dependency the
@@ -60,6 +61,11 @@ from typing import Any
 
 from deploy_tools.land_lib.compose_wait import compose_settled, touches_compose
 from deploy_tools.land_lib.host_published import unbuilt_hosts
+from deploy_tools.land_lib.host_shared import (
+    HostTree,
+    changed_arches,
+    installs_changed,
+)
 from deploy_tools.land_lib.host_schedule import (
     deadline,
     next_fire,
@@ -70,9 +76,8 @@ from deploy_tools.land_lib.outcome import Cause, Verdict, say
 from diagnostics.probe_lib.builder import fetch_deadline_s
 from lib.progress import OnChange
 from deploy_tools.land_lib.tools import gate_snapshot
-from lib import snapshot_uv, yaml_fast
+from lib import snapshot_uv
 from lib.git import git as run_git
-from lib.json_types import as_list
 from lib.repo_paths import REPO, K8S_ROLES
 from lib.systemd_timer import timer_settings
 
@@ -85,7 +90,6 @@ from lib.systemd_timer import timer_settings
 # waits on every host.
 RENDERER = "scripts/renderer/homelab_render.py"
 HOST_RENDER_TIMEOUT = 300
-HostTree = dict[str, tuple[str, int, bytes]]
 MISSING_MODULE = re.compile(r"ModuleNotFoundError: No module named '([^'.]+)")
 
 PROMETHEUS_PORT = 9090
@@ -196,20 +200,6 @@ def _render_tree(
         return read_host_tree(Path(out) / subdir)
 
 
-def depends_of(tree: HostTree) -> set[str]:
-    """The package names a rendered tree's `nfpm.yaml` depends on, without version bounds."""
-    entry = tree.get("nfpm.yaml")
-    if entry is None:
-        return set()
-    spec = yaml_fast.safe_load(entry[2].decode())
-    if not isinstance(spec, dict):
-        return set()
-    return {
-        re.split(r"[\s(]", str(dep).strip(), maxsplit=1)[0]
-        for dep in as_list(spec.get("depends") or [], "nfpm.yaml depends")
-    }
-
-
 def read_host_tree(root: Path) -> HostTree:
     """The package directory `write_packages` wrote at `root`, keyed by path under it.
 
@@ -255,7 +245,7 @@ REAL_READS = HostReads()
 def host_targets(
     primary: Path, merge: str, reads: HostReads = REAL_READS
 ) -> list[HostTarget]:
-    """The hosts whose package, or a shared package it depends on, differs from the parent's.
+    """The hosts whose package, or a shared package's deb it installs, differs from the parent's.
 
     The comparison is between the renders at `merge` and at its first parent. A host with no package at the merge commit is never a target: nothing would apply. A host
     whose package the merge adds is one, with nothing armed at the first parent.
@@ -283,7 +273,7 @@ def host_targets(
             if isinstance(new, RenderFailed) or isinstance(old, RenderFailed):
                 _say_render_failed(host, new, at_merge, at_parent)
                 return _every_host(primary, merge, reads)
-            if new != old or depends_of(new) & shared:
+            if new != old or installs_changed(host, new, shared):
                 target = _target(host, old, at_parent)
                 targets.append(replace(target, compose=touches_compose(old, new)))
         return targets
@@ -301,18 +291,21 @@ def _packages_in(root: Path) -> set[str]:
 
 def _changed_packages(
     at_merge: Path, at_parent: Path, reads: HostReads
-) -> set[str] | None:
-    """The shared packages whose render differs between the two snapshots; None on a failure."""
+) -> dict[str, set[str]] | None:
+    """Each shared package whose render differs, with the arch of each deb that differs.
+
+    None on a failure.
+    """
     before = _packages_in(at_parent)
-    changed = set()
+    changed = {}
     for package in sorted(_packages_in(at_merge)):
         new = reads.render_package(at_merge, package)
         old = reads.render_package(at_parent, package) if package in before else {}
         if isinstance(new, RenderFailed) or isinstance(old, RenderFailed):
             _say_render_failed(package, new, at_merge, at_parent)
             return None
-        if new != old:
-            changed.add(package)
+        if arches := changed_arches(new, old):
+            changed[package] = arches
     return changed
 
 
