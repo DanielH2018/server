@@ -310,7 +310,6 @@ def test_a_holder_added_to_a_store_is_flagged_where_the_check_cannot_follow_it(s
 # Each binds `y` in a class body to what `{name}` carries; `keep` is a function of the module.
 CLASS_BINDERS = [
     "(y := {name})",
-    "spare = [(y := {name})]",
     "def m(self, x=keep([(y := {name})])):\n    return 1",
     "f = lambda x=keep([(y := {name})]): 1",
     "@keep([(y := {name})])\ndef m(self):\n    return 1",

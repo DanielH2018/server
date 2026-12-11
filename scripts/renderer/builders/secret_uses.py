@@ -44,7 +44,7 @@ a method's `return`, and a function passed or bound as a value. So is a store on
 attribute or into an item under a chain no name roots (`store()["k"] = secret`), and so is
 an assignment, an annotated or augmented assignment, a walrus, a `for` or comprehension
 target or a `match` capture in a class body, because the check reads a class body's names
-as attributes. A function's defaults, decorators and annotations count as the class body
+as attributes. A function's defaults and decorators count as the class body
 they sit in. So is an item of an item
 (`d["k"]["j"] = secret`), which indexes `d["k"]`. So is an item of a name that a tuple, a
 list or a star unpacks into, or that a `for` or comprehension binds, because the check

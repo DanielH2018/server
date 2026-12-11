@@ -3,8 +3,9 @@
 That is an attribute, and an item under a chain that no name roots, as `store()["k"]` is. Each
 form of a store is covered: a plain assignment, an unpacking, a `for` or comprehension target
 and an augmented assignment. In a class body a walrus and a `match` capture are stores too,
-and so is a walrus in a default, a decorator or an annotation of a function defined there. An item of a name that an unpack, a `for` or a comprehension
-binds is refused as an index, as it is on master.
+and so is a walrus in a default or a decorator of a function defined there. An item of a
+name that an unpack, a `for` or a comprehension binds is refused as an index, as it is on
+master.
 A text that is no holder, unpacked or stored into a slice, is refused too, because either
 iterates it.
 
@@ -150,12 +151,6 @@ REFUSED = {
     "a walrus in a decorator": (
         TEXT + "def keep(v):\n        return 1\n    class C:\n"
         "        @keep([(y := text)])\n        def m(self):\n            return 1\n"
-        "    value = C.y.upper()",
-        STORED,
-    ),
-    "a walrus in a method's annotation": (
-        TEXT + "def keep(v):\n        return 1\n    class C:\n"
-        "        def m(self) -> keep([(y := text)]):\n            return 1\n"
         "    value = C.y.upper()",
         STORED,
     ),

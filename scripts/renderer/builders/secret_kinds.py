@@ -91,8 +91,8 @@ def stores_out_of_reach(statement: ast.AST, parent: Mapping[ast.AST, ast.AST]) -
 def in_class_body(node: ast.AST, parent: Mapping[ast.AST, ast.AST]) -> bool:
     """Whether a name that `node` binds lands in a class body, as the class's attribute.
 
-    A function's defaults, decorators and annotations are evaluated in the body around it,
-    so a name one of them binds lands there.
+    A function's defaults and decorators are evaluated in the body around it, so a name one
+    of them binds lands there.
     """
     child, holder = node, parent[node]
     while not isinstance(holder, _BODIES) or _outside(child, holder):
