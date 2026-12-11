@@ -33,14 +33,14 @@
 } %}
 {% set configmap_name = 'pihole-gravity-' + ({'data': data, 'binaryData': {}} | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
 {#- The roll inputs of both instances, as `checksum/restart` hashes them; see the note above.
-    The Secret template is read raw, never rendered, and `cluster-vars.source` holds a digest of
-    each key's ciphertext, so no value enters the hash. -#}
+    The Secret template is read unrendered, less its comment and blank lines, and
+    `cluster-vars.source` holds a digest of each key's ciphertext, so no value enters the hash. -#}
 {% set roll = namespace(
   text=((lookup('template', 'deployment.yaml.j2') | from_yaml_all)
     + (lookup('template', 'deployment-2.yaml.j2') | from_yaml_all)
     + (lookup('template', 'configmap.yaml.j2') | from_yaml_all))
     | to_json(sort_keys=True, separators=(',', ':')),
-  secrets=lookup('file', role_file('templates/secret.yaml.j2')),
+  secrets=lookup('file', role_file('templates/secret.yaml.j2')) | strip_yaml_comments,
 ) %}
 {% for line in lookup('file', cluster_vars_source()).splitlines() if line and not line.startswith('#') and ('{{ ' + line.split()[0] + ' ') in roll.secrets %}
 {% set roll.text = roll.text + line %}

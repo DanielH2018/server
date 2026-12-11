@@ -389,6 +389,7 @@ def _soak(changed_set: str | None = None) -> dict:
         "flux_soak.py": SOAK_SCRIPT.read_text(),
         "soak_reads.py": SIBLINGS["soak_reads.py"].read_text(),
         "soak_pods.py": SIBLINGS["soak_pods.py"].read_text(),
+        "soak_stores.py": SIBLINGS["soak_stores.py"].read_text(),
         "flux_job_parse.py": SIBLINGS["flux_job_parse.py"].read_text(),
         "k8s_conditions.py": SIBLINGS["k8s_conditions.py"].read_text(),
         "tag_kinds.py": SIBLINGS["tag_kinds.py"].read_text(),

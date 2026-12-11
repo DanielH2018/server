@@ -60,6 +60,8 @@ Each read has three outcomes: a value, absent, or an error, and any error is `er
     The value must be a non-empty list of non-empty strings. `ci_verdict` reads an empty set
     as `pass`, and a string would stall every candidate at `pending` with no error.
   - `prod` absent from the registry is the first run, and promotes the newest eligible commit.
+    A `prod` that reads absent while `last-good` exists is a failed read, because no run
+    deletes `prod` and GHCR has answered 404 for one that exists (`forge.require_first_run`).
     Its walk has no `prod` to stop at, so it examines at most FIRST_RUN_WALK_MAX commits from
     master's tip and reports `current` past them.
   - A `sha-<C>` HEAD that returns 404 makes C ineligible. A CI verdict of pending or fail
@@ -202,6 +204,8 @@ def decide(
         hold_read, flight = settled.hold, settled.in_flight
         required = frozenset(reads.contexts())
         prod = reads.prod()
+        if prod is None:
+            forge.require_first_run(last_good)
         tip = reads.tip()
         if prod == tip:
             return Decision("current", reason=f"prod already names master's tip {tip}")

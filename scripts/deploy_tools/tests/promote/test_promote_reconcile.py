@@ -18,7 +18,17 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.proc_testing import fake_bin
 from lib.proc_testing import run as proc_run
-from test_promote_settle import FAKE_CURL, REPO_URL, WORKFLOW, _fake, _functions, _step
+from test_promote_settle import (
+    DATE,
+    FAKE_CURL,
+    PROD_404,
+    REPO_URL,
+    REQUEST_ID,
+    WORKFLOW,
+    _fake,
+    _functions,
+    _step,
+)
 
 COMMIT = "c" * 40
 DIGEST = "sha256:" + "1" * 64
@@ -74,6 +84,8 @@ def _run(tmp_path, script: str, **env: str):
         "GITHUB_TOKEN": "job-token",
         "GH_TOKEN": "promote-token",
         "RUNNER_TEMP": str(tmp_path),
+        "FAKE_REQUEST_ID": REQUEST_ID,
+        "FAKE_DATE": DATE,
         "PATH": "/usr/bin:/bin",
         **_functions(),
     }
@@ -244,6 +256,7 @@ def test_an_absent_prod_writes_nothing_and_fails(tmp_path, jobs):
     assert result.returncode != 0
     assert calls == []
     assert "could not be read" in result.stdout
+    assert PROD_404 in result.stderr
 
 
 # -- verdict-status --------------------------------------------------------------------------

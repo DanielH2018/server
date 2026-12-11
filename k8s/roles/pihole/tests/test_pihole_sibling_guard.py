@@ -308,7 +308,16 @@ EDITS = {
         _edit("deployment.yaml.j2", "---\n", "---\n# a comment that rolls nothing\n"),
         False,
     ),
+    "secret-comment": (
+        _edit("secret.yaml.j2", "stringData:\n", "stringData:\n\n  # a comment\n"),
+        False,
+    ),
+    "secret-key": (
+        _edit("secret.yaml.j2", "stringData:\n", "stringData:\n  FTLCONF_x: 'y'\n"),
+        True,
+    ),
 }
+COMMENTS = {"yaml-comment", "secret-comment"}
 
 
 @pytest.mark.parametrize("case", sorted(EDITS))
@@ -325,7 +334,7 @@ def test_the_guard_renames_exactly_when_instance_1_rolls(
         _jobs(after.kinds[VERIFY])["pihole-gravity"]
         != _jobs(guard_tag.kinds[VERIFY])["pihole-gravity"]
     )
-    assert gravity_renamed is (case != "yaml-comment")
+    assert gravity_renamed is (case not in COMMENTS)
     renamed = (
         _jobs(after.kinds[PRECHECK])["pihole-sibling-guard"]["metadata"]["name"]
         != _jobs(guard_tag.kinds[PRECHECK])["pihole-sibling-guard"]["metadata"]["name"]

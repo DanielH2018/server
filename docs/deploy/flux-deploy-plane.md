@@ -1012,7 +1012,13 @@ notification-controller posts on T:
 - **Superseded.** Each poll reads `prod`'s digest before T's statuses, and once more before
   a `failed` verdict. When `prod` names another digest, a later run moved it past T, and
   `verify` prints `superseded` and exits 0. A failed read keeps the wait going and never reads
-  as superseded. So does a read that finds `prod` absent, because no run deletes `prod`. A run is superseded only while `promote.SUPERSEDE` is on
+  as superseded. So does a read that finds `prod` absent, because no run deletes `prod`.
+  GHCR has answered such a 404 for a `prod` that exists: on 2026-12-10 at 14:13:31 UTC, one
+  HEAD in promote run 48562817505 answered 404 while `prod` named T's digest before and after,
+  and no workflow run wrote a tag in between (#11871). The next poll is the retry, and the timeout
+  bounds it. `verify` logs such a 404 with the response's `x-github-request-id` and `Date`, and
+  so does every workflow step that reads a tag through `live_tag`, so a report to GitHub can
+  name the request. A run is superseded only while `promote.SUPERSEDE` is on
   (`docs/archive/deploy/d7-superseding-promotions.md`).
 - **T, not the trigger.** `decide` may pick a commit newer than the one whose CI started the
   run, and Flux posts statuses only on the commit `prod` names. `verify` reads T's own bundle,
@@ -1089,6 +1095,8 @@ the variable with `prod`'s live digest and pages on a mismatch.
   350 minutes (*The cap*). A read of `DEPLOY_HOLD` or of a tag's digest, `superseding`
   included, that answers with a 5xx is tried again 10 seconds later, three reads in all,
   before it ends the run as `error` (#6269, #6499). Any other read failure ends it at once.
+  A `prod` that reads absent while `last-good` exists is such a failure, in the wait and in
+  `decide`'s read of `prod`'s commit. Only a registry with neither tag is the first run.
 - `tag` moves `prod` only while it still names the digest `decide` read. Two runs can decide on
   the same `prod` when the second run's `promote` job runs while the first run's `tag` waits
   on the group. The first `tag` moves `prod`, and the second finds it moved, logs a warning,
@@ -1116,6 +1124,12 @@ while `SUPERSEDE` is on (`docs/archive/deploy/d7-superseding-promotions.md`),
 and otherwise both reads are inert
 until then. `scripts/deploy_tools/tests/promote/test_promote_settle_owner.py` runs both steps against fake
 binaries.
+
+`tag` also reads `prod` just before the move, and moves nothing unless `prod` still names the
+digest `decide` read. When `decide` read a digest and `prod` reads absent, `tag` reads it up
+to three more times, 10 seconds apart, because no run deletes `prod` and GHCR has answered 404
+for a `prod` that exists. A `prod` still absent after those reads fails the job, and `tag`
+moves nothing. `scripts/deploy_tools/tests/promote/test_promote_settle.py` runs the step.
 
 `verify` and `settle` join no concurrency group: GitHub keeps one pending job per group and a
 newer one cancels it, so a pending `settle` could be dropped with its hold unwritten. Without
@@ -1793,7 +1807,8 @@ refuses the publish when:
 tag returns or its role directory goes. The first line refuses a tag that
 leaves the bundle while its role stays (*A Flux-owned service stays Flux-owned*). To retire a service, remove its entry and its role in
 one PR (*Retiring a flux-owned service*). A registry with no `prod` is the first run, and only
-the `flux` line applies. Arm 6 of the render-diff gates runs the same rule on a pull request
+the `flux` line applies. A `prod` that reads absent while `last-good` exists is a failed pull,
+which refuses the publish. Arm 6 of the render-diff gates runs the same rule on a pull request
 against the base render, so a PR usually fails before it merges.
 
 ### The publish gates
@@ -2008,7 +2023,13 @@ from. The Job's exit is the `flux/soak` status. The design is D5's *The soak as 
   `timeout` adds another minute. With the eleven tags published on 2026-10-17, that is 3210s,
   3450s and 3510s.
 - **RBAC.** The ServiceAccount `soak` may get and list `OCIRepository` and Kustomization objects in
-  `flux-system`. A ClusterRole lets it list pods and get and list ReplicaSets in every
+  `flux-system`, and list its Events. The soak dates T0 from R's first store, A, by the earlier
+  of two records. kube-state-metrics' `gotk_resource_info` series for `homelab` names the
+  artifact's revision each scrape, so the last scrape that names another revision precedes A.
+  source-controller's first `NewArtifact` Event for the artifact dates A exactly, but the API
+  server often drops it. When neither record survives, T0 falls back to the earlier of the
+  artifact's `lastUpdateTime` and the soak pod's creation, and a source-controller restart
+  moves both past A. A ClusterRole lets it list pods and get and list ReplicaSets in every
   namespace. The grant is cluster-wide because `soak` has no `dependsOn` edges, so Flux may
   apply it before a tag whose first revision creates a namespace. A Role in that namespace
   would fail `soak`'s apply, and `flux/soak` would read `failure` (#5380).

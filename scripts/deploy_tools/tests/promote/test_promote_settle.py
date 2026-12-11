@@ -26,6 +26,12 @@ DIGEST = "sha256:" + "d" * 64
 RESET = "sha256:" + "e" * 64
 # The move step's outputs: `moved`, and the UTC time stamped just before the move.
 MOVED = r"moved=true\nmoved_at=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n"
+REQUEST_ID = "C0DE:1A2B:3C4D:5E6F:675870EB"
+DATE = "Thu, 10 Dec 2026 14:13:31 GMT"
+# What `live_tag` prints on stderr for a 404 on `prod` from the fake curl.
+PROD_404 = (
+    f"HEAD prod answered HTTP 404 (x-github-request-id {REQUEST_ID}, date {DATE})"
+)
 
 _FAKE = """#!/usr/bin/env bash
 [ "{tool}" = docker ] && cat >> "$CALLS.stdin"
@@ -62,9 +68,12 @@ case "$url" in
   *"/token?"*) printf '{"token":"t"}' ;;
   *"/manifests/prod")
     status=${FAKE_PROD_STATUS:-200} digest=$FAKE_PROD_DIGEST
-    [ -e "$RUNNER_TEMP/prod-read" ] && digest=${FAKE_PROD_DIGEST_LATER:-$digest}
+    if [ -e "$RUNNER_TEMP/prod-read" ]; then
+      status=${FAKE_PROD_STATUS_LATER:-$status} digest=${FAKE_PROD_DIGEST_LATER:-$digest}
+    fi
     touch "$RUNNER_TEMP/prod-read"
-    printf 'HTTP/2 %s\r\nDocker-Content-Digest: %s\r\n\r\n' "$status" "$digest" > "$out"
+    printf 'HTTP/2 %s\r\nx-github-request-id: %s\r\ndate: %s\r\nDocker-Content-Digest: %s\r\n\r\n' \
+      "$status" "$FAKE_REQUEST_ID" "$FAKE_DATE" "$digest" > "$out"
     printf '%s' "$status" ;;
   *"/manifests/last-good")
     status=${FAKE_LAST_GOOD_STATUS:-200}
@@ -118,6 +127,8 @@ def _run(tmp_path, script: str, **env: str):
         "GITHUB_TOKEN": "job-token",
         "GH_TOKEN": "promote-token",
         "RUNNER_TEMP": str(tmp_path),
+        "FAKE_REQUEST_ID": REQUEST_ID,
+        "FAKE_DATE": DATE,
         "PATH": "/usr/bin:/bin",
         **_functions(),
     }
@@ -411,6 +422,25 @@ def test_a_first_run_moves_prod_when_prod_is_still_absent(tmp_path, jobs):
     assert result.returncode == 0, result.stderr
     assert calls == [f"flux tag artifact {REPO_URL}@{DIGEST} --tag prod"]
     assert re.fullmatch(MOVED, output), output
+
+
+def test_a_404_on_a_prod_decide_read_is_read_again_and_prod_moves(tmp_path, jobs):
+    """GHCR has answered 404 for a `prod` that exists, and no run deletes `prod`."""
+    result, calls, output = _move(
+        tmp_path, jobs, FAKE_PROD_STATUS="404", FAKE_PROD_STATUS_LATER="200"
+    )
+    assert result.returncode == 0, result.stderr
+    assert calls == [f"flux tag artifact {REPO_URL}@{DIGEST} --tag prod"]
+    assert re.fullmatch(MOVED, output), output
+    assert PROD_404 in result.stderr
+
+
+def test_a_prod_decide_read_that_stays_absent_moves_nothing_and_fails(tmp_path, jobs):
+    result, calls, output = _move(tmp_path, jobs, FAKE_PROD_STATUS="404")
+    assert result.returncode != 0
+    assert (calls, output) == ([], "")
+    assert "prod read absent 4 times" in result.stdout
+    assert result.stderr.count(PROD_404) == 4
 
 
 def test_a_prod_read_that_fails_moves_nothing(tmp_path, jobs):

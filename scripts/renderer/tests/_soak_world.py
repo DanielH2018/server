@@ -9,8 +9,10 @@ import hashlib
 import http.server
 import io
 import json
+import re
 import tarfile
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 import flux_soak
@@ -21,6 +23,13 @@ WORKLOAD_RULES = {
 }
 
 R, OTHER = "a" * 40, "b" * 40
+# kube-state-metrics' series for `homelab`'s artifact revisions, as Prometheus selects it.
+STORES = re.escape(
+    'gotk_resource_info{customresource_kind="OCIRepository",'
+    'exported_namespace="flux-system",name="homelab"}'
+)
+# The `prod@sha256:` revision of `homelab`'s artifact, which names no commit.
+ARTIFACT = "prod@sha256:" + "0" * 64
 T0 = 1_800_000_000.0
 SCRAPE = 30
 SERVICES = {
@@ -45,8 +54,15 @@ def tarball(digests) -> bytes:
     return buffer.getvalue()
 
 
-def source(name: str, revision: str, data: bytes, verified: bool = True) -> dict:
-    return {
+def source(
+    name: str,
+    revision: str | None,
+    data: bytes,
+    verified: bool = True,
+    updated: float = T0,
+) -> dict:
+    """The OCIRepository `name` at `revision`, with no artifact at all when it is None."""
+    obj = {
         "metadata": {"name": name, "generation": 1},
         "status": {
             "observedGeneration": 1,
@@ -55,13 +71,27 @@ def source(name: str, revision: str, data: bytes, verified: bool = True) -> dict
                 {"type": "SourceVerified", "status": str(verified)},
             ],
             "artifact": {
-                "revision": "prod@sha256:" + "0" * 64,
+                "revision": ARTIFACT,
                 "metadata": {flux_soak.ORIGIN_KEY: f"master@sha1:{revision}"},
-                "lastUpdateTime": iso(T0),
+                "lastUpdateTime": iso(updated),
                 "url": f"http://source-controller/{name}.tar.gz",
                 "digest": f"sha256:{hashlib.sha256(data).hexdigest()}",
             },
         },
+    }
+    if revision is None:
+        del obj["status"]["artifact"]
+    return obj
+
+
+def new_artifact(revision: str, first: float, last: float | None = None) -> dict:
+    """source-controller's `NewArtifact` Event for `homelab`, folded over `first` to `last`."""
+    return {
+        "metadata": {"annotations": {"source.toolkit.fluxcd.io/revision": revision}},
+        "reason": "NewArtifact",
+        "involvedObject": {"kind": "OCIRepository", "name": "homelab"},
+        "firstTimestamp": iso(first),
+        "lastTimestamp": iso(first if last is None else last),
     }
 
 
@@ -112,6 +142,13 @@ class World:
         self.base_verified = True
         self.base_revision = OTHER
         self.homelab_revision = R
+        # When source-controller last stored the artifact, which a restart moves past T0.
+        self.homelab_updated = T0
+        # `homelab`'s `NewArtifact` Events the API server lists; none survives by default.
+        self.events = []
+        # kube-state-metrics' reports of `homelab`'s artifact, each revision mapped to its scrape
+        # times; Prometheus holds none by default.
+        self.stores: dict[str, list[float]] = {}
         self.kustomizations = [
             kustomization("authelia"),
             kustomization("sonarr"),
@@ -126,7 +163,7 @@ class World:
         self.unmapped = set()
         # Each workload rule's series, as (kind, namespace, workload) mapped to its service.
         self.workload_services = {}
-        self.ready_samples = None
+        self.ready_samples: Callable[[dict], list] | None = None
         self.scrape_gaps = []
         self.alerts = []
         self.pending_alerts = []
@@ -144,7 +181,7 @@ class World:
             "http://source-controller/last-good.tar.gz": old,
         }
         return [
-            source("homelab", self.homelab_revision, new),
+            source("homelab", self.homelab_revision, new, updated=self.homelab_updated),
             source("last-good", self.base_revision, old, self.base_verified),
         ]
 
@@ -159,6 +196,8 @@ class World:
             return {"items": self._sources()}
         if path == flux_soak.KUSTOMIZATIONS:
             return {"items": copy.deepcopy(self.kustomizations)}
+        if path.startswith("/api/v1/namespaces/flux-system/events?"):
+            return {"items": copy.deepcopy(self.events)}
         if path.endswith("/pods"):
             return {"items": copy.deepcopy(self.pods.get(path.split("/")[4], []))}
         if path in self.forbidden:
@@ -188,6 +227,15 @@ class World:
                 {"metric": {"namespace": ns, label: name, "service": service}}
                 for (k, ns, name), service in self.workload_services.items()
                 if k == kind
+            ]
+        if re.fullmatch(STORES + r"\[\d+s\]", promql):
+            labels = {"customresource_kind": "OCIRepository", "name": "homelab"}
+            return [
+                {
+                    "metric": {**labels, "revision": revision},
+                    "values": [[at, "1"] for at in times],
+                }
+                for revision, times in self.stores.items()
             ]
         if promql.startswith("homelab:pod_service:info"):
             return [

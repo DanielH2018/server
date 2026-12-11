@@ -88,13 +88,13 @@ def test_the_commands_exit_status_reaches_systemd():
 def test_the_shutdown_event_lands_when_systemd_terminates_the_whole_unit():
     """A stop sends SIGTERM to every process in the cgroup, so the filter must outlive claude."""
     child = (
-        "import signal, sys, time\n"
+        "import os, signal, sys, time\n"
         "def stop(*_):\n"
         "    time.sleep(0.5)\n"
-        f"    print({EVENTS[3]!r}, flush=True)\n"
+        f"    os.write(1, {(EVENTS[3] + chr(10)).encode()!r})\n"
         "    sys.exit(0)\n"
         "signal.signal(signal.SIGTERM, stop)\n"
-        "print('up', flush=True)\n"
+        "os.write(1, b'up\\n')\n"
         "time.sleep(30)\n"
     )
     wrapper = subprocess.Popen(

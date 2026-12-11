@@ -30,6 +30,41 @@ from deploy_tools.forge_state import (
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
+def require_first_run(last_good: str | None) -> None:
+    """Accept a `prod` that reads absent only on a first run, which has no `last-good` either.
+
+    No run deletes `prod` once a run has tagged it, and GHCR has answered 404 for a `prod`
+    that exists, so a `prod` that reads absent while `last-good` names a digest is a failed
+    read, never a first run.
+
+    Args:
+        last_good: `last-good`'s digest, or None when that tag is absent too.
+
+    Raises:
+        ForgeError: `last_good` names a digest.
+    """
+    if last_good is not None:
+        raise ForgeError(
+            f"prod reads absent while last-good names {last_good}; no run deletes prod, "
+            "so GHCR's 404 is a failed read"
+        )
+
+
+def _head_digest(reference: str, response: Response) -> str:
+    """The digest in a `HEAD` response for `reference`.
+
+    Raises:
+        ForgeError: any status but 200, or a 200 without a well-formed
+            `Docker-Content-Digest` header.
+    """
+    if response.status != 200:
+        raise ForgeError(f"HEAD {reference}: HTTP {response.status}")
+    digest = response.headers.get("docker-content-digest", "")
+    if not _DIGEST.fullmatch(digest):
+        raise ForgeError(f"HEAD {reference}: no sha256 Docker-Content-Digest header")
+    return digest
+
+
 class Registry:
     """A read-only client for one repository on ghcr.io.
 
@@ -78,8 +113,11 @@ class Registry:
     ) -> Response:
         """One registry request with the bearer token, asking for a new token once on a 401.
 
-        GHCR's pull token expires after a few minutes, and `promote.py land-wait` holds one
-        Registry for its whole wait, so a 401 means "ask again" before it means "refused".
+        GHCR's bearer is the presented credential, base64-encoded, or an anonymous stamp, so
+        it lasts as long as the job's `GITHUB_TOKEN`. On a public package GHCR serves a read
+        whatever a decodable bearer holds and answers 403 to one it cannot decode, so a 404 is
+        never retried as an auth failure. A 404 does not prove a tag absent: GHCR has answered
+        one for a tag that named the same digest just before and after.
         """
         response = self._transport(
             method, url, {**(headers or {}), "Authorization": f"Bearer {self._token()}"}
@@ -151,16 +189,25 @@ class Registry:
                 header, or no answer.
         """
         response = self._manifest_request("HEAD", reference)
+        return None if response.status == 404 else _head_digest(reference, response)
+
+    def required_digest(self, reference: str) -> str:
+        """The digest of the manifest `reference` names, from one `HEAD`, for a tag that exists.
+
+        For a tag no run deletes once written, a 404 is a failed read. Its error names the
+        response's `x-github-request-id` and `Date`, so GitHub can trace the answer.
+
+        Raises:
+            ForgeError: any status but 200, a 404 included, or as `digest` does.
+        """
+        response = self._manifest_request("HEAD", reference)
         if response.status == 404:
-            return None
-        if response.status != 200:
-            raise ForgeError(f"HEAD {reference}: HTTP {response.status}")
-        digest = response.headers.get("docker-content-digest", "")
-        if not _DIGEST.fullmatch(digest):
+            request_id = response.headers.get("x-github-request-id", "none")
+            date = response.headers.get("date", "none")
             raise ForgeError(
-                f"HEAD {reference}: no sha256 Docker-Content-Digest header"
+                f"HEAD {reference}: HTTP 404 (x-github-request-id {request_id}, date {date})"
             )
-        return digest
+        return _head_digest(reference, response)
 
     def blob(self, digest: str) -> bytes:
         """The bytes of the blob `digest` names.
