@@ -7,7 +7,7 @@ asks, "has anything new been filed that I could pick up?", without re-running
 
     findings.py new-issues --describe              # terminal states, as JSON
     findings.py new-issues [--repo R] [--after N] [--milestone none]  # the state now, one JSON line
-    findings.py new-issues [--repo R] --milestone "<title>"           # the same, for one project
+    findings.py new-issues [--repo R] --milestone "<title>"           # one project and the pool
 
 THE STATE.
 
@@ -30,11 +30,18 @@ milestone holds, through `milestone.held_issues`, the filter `next --milestone` 
 is the highest open issue number when the wait starts. Every `none` detail names the
 baseline so a resume can pass it as `--after`.
 
-THE PROJECT BASELINE. `--milestone "<title>"` waits on one milestone, and its baseline is the
-set of free issues that milestone holds when the wait starts. The wait ends on a free issue
-in the milestone outside that set: one filed above every number, an older one that
-`milestone add` files in the project, or one whose claim was released. A number cannot
-express that, so `--after` with a title is refused with exit 64.
+THE PROJECT BASELINE. `--milestone "<title>"` is a sub-coordinator's wait. It watches the
+milestone and the pool, the issues no open milestone holds, because a sub-coordinator refills
+from both. Its baseline is two sets, each recorded when the wait starts. The project set is
+the milestone's free issues, and the wait ends on a free project issue outside it: one filed
+above every number, an older one that `milestone add` files in the project, or one whose
+claim was released, deferral date passed or blocker closed. The pool set is every pool issue
+the wait has read, free or not, and the wait ends on a free pool issue that is not
+`solo_only` and that the set lacks: one filed after the wait began, or one a closed milestone
+returned to the pool. An older pool issue that frees up in place does not end it, because
+re-reading every unfree pool issue each tick costs one call per issue. Each row of the `new`
+detail carries `from`, `project` or `pool`. A number cannot express
+that, so `--after` with a title is refused with exit 64.
 
 WHERE A BASELINE IS KEPT. cc-wait keeps no state between reads, so a file under
 `$XDG_CACHE_HOME/findings-wait/`, keyed on the register, the working directory and the
@@ -47,10 +54,12 @@ deletes it when it reports `new`, so the next wait starts from the project as it
 ANY OTHER FAILED READ EXITS 1, through `findings.main`'s gh-failure handler, and prints
 nothing on stdout, so cc-wait retries it. It is never read as "nothing new".
 
-ONE REST REQUEST A QUIET READ. The open issues come from one `gh api` call: the 100 newest,
-or the 100 newest a project holds. An issue past the baseline costs one more call for open
-PR bodies, plus one per thread it carries (comments, open blockers). A project wait's first
-read threads every issue the project holds, and each later read threads every held issue
+ONE REST REQUEST A QUIET READ. The open issues come from one `gh api` call: the 100 newest.
+A project wait makes two, one for the 100 newest the project holds and one for the pool,
+which it takes from the 100 newest open issues; an older pool issue that frees up is outside
+its view. An issue past the baseline costs one more call for open PR bodies, plus one per
+thread it carries (comments, open blockers). A project wait's first read threads every issue
+the project holds and every unheld pool issue, and each later read threads every such issue
 outside its baseline, claimed ones included. The interval is 300s; see
 `gh_calls.REST_TIMEOUT` for why REST.
 """
@@ -62,6 +71,7 @@ import os
 import subprocess
 import sys
 from datetime import date
+from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
 
@@ -141,8 +151,8 @@ def _recorded(baseline: Path, key: str) -> object:
         return None
 
 
-def _recorded_free(baseline: Path) -> frozenset[int] | None:
-    recorded = _recorded(baseline, "free")
+def _recorded_set(baseline: Path, side: str) -> frozenset[int] | None:
+    recorded = _recorded(baseline, side)
     if not isinstance(recorded, list):
         return None
     try:
@@ -151,9 +161,9 @@ def _recorded_free(baseline: Path) -> frozenset[int] | None:
         return None
 
 
-def _record(baseline: Path, key: str, value: object) -> None:
+def _record(baseline: Path, recorded: Mapping[str, object]) -> None:
     baseline.parent.mkdir(parents=True, exist_ok=True)
-    baseline.write_text(json.dumps({key: value}))
+    baseline.write_text(json.dumps(recorded))
 
 
 def _free_rows(
@@ -168,7 +178,7 @@ def _free_rows(
 
 
 def _new(rows: list[dict], **baseline: object) -> Reading[State]:
-    issues = [{k: r[k] for k in REPORTED} for r in rows]
+    issues = [{k: r[k] for k in (*REPORTED, "from") if k in r} for r in rows]
     return Reading(State.NEW, json.dumps({**baseline, "issues": issues}))
 
 
@@ -198,7 +208,7 @@ def read(
         after = recorded if isinstance(recorded, int) else None
     if after is None:
         after = max(raw, default=0)
-        _record(baseline, "after", after)
+        _record(baseline, {"after": after})
     # Cut before threading: each kept issue costs a read for its comments and blockers.
     kept = held_issues(
         [rest_issue(data) for n, data in raw.items() if n > after],
@@ -217,11 +227,16 @@ def read(
 def read_project(
     tools: FindingsTools, title: str, baseline: Path, today: date
 ) -> Reading[State]:
-    """The state of a wait on the milestone titled ``title``, as cc-wait's state and detail.
+    """The state of a wait on the milestone titled ``title`` and on the pool, as cc-wait's state and detail.
 
-    The first read records the milestone's free issues at ``baseline`` and reports `none`.
-    Each later read reports `new` for a free issue the milestone holds outside that set, and
-    deletes ``baseline`` so the next wait records its own.
+    A sub-coordinator refills from its project first and from the pool second, so the wait
+    watches both. The pool is the issues no open milestone holds, less the `solo_only` ones,
+    which no fan-out batch may take. The first read records at ``baseline`` the project's
+    free issues and every pool issue it read, and reports `none`. Each later read reports
+    `new` for a free issue outside its side's set, each row tagged `from` `project` or
+    `pool`, and deletes ``baseline`` so the next wait records its own. A pool issue read and
+    not free joins the set, so it ends nothing later. A side the file does not record is
+    recorded on this read and ends nothing.
 
     Raises:
         subprocess.SubprocessError, OSError: a gh read failed; there is no verdict.
@@ -229,23 +244,59 @@ def read_project(
         UnknownMilestone: no milestone has the title ``title``.
     """
     number = titled(title, tools.owner_name, gh_json=tools.gh_json)["number"]
-    raw = newest_open_issues(tools, milestone=number)
-    known = _recorded_free(baseline)
+    project_raw = newest_open_issues(tools, milestone=number)
+    pool_raw = {int(str(d["number"])): d for d in newest_open_issues(tools)}
+    unheld = held_issues(
+        [rest_issue(d) for d in pool_raw.values()],
+        NO_MILESTONE,
+        tools.owner_name,
+        gh_json=tools.gh_json,
+    )
+    known = {side: _recorded_set(baseline, side) for side in ("free", "pool")}
+    in_project = {int(str(d["number"])) for d in project_raw}
     # Cut before threading: each kept issue costs a read for its comments and blockers.
-    outside = [d for d in raw if int(str(d["number"])) not in (known or ())]
-    newer = threaded_issues(outside, tools)
-    rows = _free_rows(newer, tools, today, title)
-    if known is None:
-        _record(baseline, "free", sorted(r["number"] for r in rows))
-        return Reading(
-            State.NONE,
-            f"no new free issue in `{title}`; {len(rows)} free at the start",
+    sides = {
+        "free": [
+            d for d in project_raw if int(str(d["number"])) not in (known["free"] or ())
+        ],
+        "pool": [
+            pool_raw[i.number]
+            for i in unheld
+            if i.number not in (known["pool"] or ()) and i.number not in in_project
+        ],
+    }
+    newer = threaded_issues([*sides["free"], *sides["pool"]], tools)
+    pool_numbers = {int(str(d["number"])) for d in sides["pool"]}
+    rows = [
+        {**r, "from": "pool" if r["number"] in pool_numbers else "project"}
+        for r in _free_rows(newer, tools, today, title)
+    ]
+    rows = [r for r in rows if r["from"] == "project" or not r["solo_only"]]
+    found = {
+        "free": [r for r in rows if r["from"] == "project"],
+        "pool": [r for r in rows if r["from"] == "pool"],
+    }
+    fresh = [r for side in known if known[side] is not None for r in found[side]]
+    if fresh:
+        baseline.unlink(missing_ok=True)
+        return _new(fresh)
+    # The pool side keeps every issue it has threaded, free or not, so a claimed or solo-only
+    # pool issue costs one read per wait rather than one per tick.
+    recorded = {
+        "free": sorted(known["free"] or {r["number"] for r in found["free"]}),
+        "pool": sorted({*(known["pool"] or ()), *pool_numbers}),
+    }
+    if known["free"] is None or set(recorded["pool"]) != known["pool"]:
+        _record(baseline, recorded)
+    if None in known.values():
+        note = (
+            f"; {len(found['free'])} free in the project and {len(found['pool'])} in the "
+            "pool at the start"
         )
-    if not rows:
-        held = f"; {len(newer)} outside the baseline withheld" if newer else ""
-        return Reading(State.NONE, f"no new free issue in `{title}`{held}")
-    baseline.unlink(missing_ok=True)
-    return _new(rows)
+    else:
+        withheld = len(newer) - len(pool_numbers)
+        note = f"; {withheld} outside the baseline withheld" if withheld else ""
+    return Reading(State.NONE, f"no new free issue in `{title}` or the pool{note}")
 
 
 def cmd_new_issues(args: argparse.Namespace, tools: FindingsTools) -> int:

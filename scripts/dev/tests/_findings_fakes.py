@@ -320,6 +320,17 @@ def build_tools(f: Fakes | None = None) -> tuple[FindingsTools, Calls]:
                 return [
                     [m for m in page if m["state"] == state] for page in f.api[path]
                 ]
+            if (
+                path.endswith("/issues")
+                and "labels=claude" in argv[1]
+                and "milestone=" in argv[1]
+            ):
+                number = int(argv[1].split("milestone=")[1].split("&")[0])
+                return [
+                    i
+                    for i in f.api[path]
+                    if (i.get("milestone") or {}).get("number") == number
+                ]
             return list(f.api[path])
         key = " ".join(argv[:2])
         if key in f.json_errors:
