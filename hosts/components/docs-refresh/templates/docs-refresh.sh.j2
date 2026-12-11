@@ -3,8 +3,8 @@
 #
 # Usage: docs-refresh.sh [-h|--help]
 # Takes no arguments. homelab-docs-refresh.timer starts the service that runs it as the deploy
-# user on daniel-box at 06:17 and 18:17, with the cron-era PATH and KUBECONFIG. Output goes to
-# the journal under the tag docs-refresh. Running it by hand publishes a PR for real.
+# user on daniel-box at 06:17 and 18:17, with the PATH and KUBECONFIG the unit sets. Output goes
+# to the journal under the tag docs-refresh. Running it by hand publishes a PR for real.
 # It works in its own worktree of the checkout under the deploy user's home and writes the site
 # to docs_host_site_dir. It writes its verdict to docs-refresh.prom, which DocsRefreshFailed and
 # DocsRefreshNotReporting read. Exit 1 means the test suite was red.
