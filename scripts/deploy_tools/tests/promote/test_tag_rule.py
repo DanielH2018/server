@@ -12,7 +12,7 @@ import pytest
 from deploy_tools import promote
 from deploy_tools import tag_rule
 from _bundle_fixtures import bundle
-from _promote_fakes import World, digest_of
+from _promote_fakes import GHCR_404_TRACE, GHCR_404_TRACE_TEXT, World, digest_of
 from lib.exit_codes import FAILED, OK, RENDER_OK
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
@@ -119,10 +119,13 @@ def test_a_404_on_prod_beside_last_good_fails_the_publish(
 ):
     world.set_last_good(world.commits[0])
     world.transport.forced[tag_rule.PROD_TAG] = 404
+    world.transport.forced_headers = GHCR_404_TRACE
     out = tmp_path / "out"
     write_bundle(bundle(_cluster("flux", "bento-pdf")), out)
     assert tag_rule.check_publish(out, world.clients().registry, roles) == FAILED
-    assert "prod reads absent while last-good names" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "prod reads absent while last-good names" in err
+    assert GHCR_404_TRACE_TEXT in err
 
 
 def test_no_prod_in_the_registry_is_the_first_run_and_is_clean(
