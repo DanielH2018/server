@@ -106,9 +106,22 @@ works and the measurements behind flaresolverr's sizes.
   21. Lidarr and Sonarr still logged 6 `prowlarr:9696/21/` 429 lines. Each one followed an
   `Unable to connect to Tokyo Toshokan` line within a minute: Cloudflare's 522 on the RSS
   page, which means the site's origin did not answer. No setting here removes a 522.
-  FlareSolverr also logged 9 `Error solving the challenge. Timeout after 60.0 seconds.` lines
-  in that window, each starting a backoff of its own. FlareSolverr logs only at `warning`,
-  so its successful solves leave no line, and its success rate is unknown (#11881).
+- **FlareSolverr's timeouts in that window were 1337x's, not indexer 21's.** FlareSolverr
+  logged 9 `Error solving the challenge. Timeout after 60.0 seconds.` lines in the same 24
+  hours. Each one came within 7 seconds of a Prowlarr line naming 1337x, either `Request for
+  1337x failed with exception ... flaresolverr:8191` or `1337x server is currently
+  unavailable ... Http request timed out`. The 429s that followed went to indexer 15, which
+  Lidarr names `1337x (Prowlarr)`, not to indexer 21. Indexer 21 logged no term search in
+  that window, and its RSS fetches got the 522 straight from Cloudflare, so none of its
+  requests reached FlareSolverr (#11881).
+- **FlareSolverr's own error line names no indexer.** To attribute one, read Prowlarr's log
+  for the same second: the `Cardigann: Request for <indexer> failed with exception` line
+  names the indexer whose challenge failed. FlareSolverr logs only at `warning`, so a
+  successful solve leaves no line.
+- **flaresolverr was idle, not starved, during those timeouts.** At the 02:58 and 12:06 UTC
+  timeouts on 2026-12-11, its peak CPU over the surrounding 10 minutes was 0.0002 cores
+  against a 2-core limit, with no CFS throttling. Its working set peaked at 1.57 GiB against
+  the 2048Mi limit. A larger CPU or memory limit therefore does not shorten these solves.
 - **A Query Limit or a slower backlog search does not stop these 429s.** A Query Limit is a
   second source of 429s: Prowlarr answers `User configurable Indexer Query Limit of N ...
   reached` once it is spent. Spacing Lidarr's searches changes nothing either, because every
