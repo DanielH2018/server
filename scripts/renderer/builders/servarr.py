@@ -9,13 +9,14 @@ to its template.
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.role_files import cluster_vars_source_path
-from renderer.builders import job, workload
+from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
 
 METRICS_PORT = 9707
@@ -245,15 +246,47 @@ def exportarr(
     }
 
 
+class SeedJob(NamedTuple):
+    """The arguments of `renderer.renderer_lib.digest_job.digest_job` for arr-notification's seed."""
+
+    name: str
+    script: str
+    script_text: str
+    head: Mapping[str, int]
+    env: Sequence[Manifest]
+    sa: str
+    container: str
+    annotations: Mapping[str, str]
+
+
+def notification_secret(ctx: Context) -> Manifest:
+    """The Secret `<app>-notification`, which carries the webhook URL the seed Job reads."""
+    return {
+        "apiVersion": "v1",
+        "kind": "Secret",
+        "metadata": {
+            "name": f"{ctx['container_item']['name']}-notification",
+            "namespace": ctx["k8s_namespace"],
+        },
+        "type": "Opaque",
+        "stringData": {"webhook_url": ctx[WEBHOOK_KEY]},
+    }
+
+
 def notification_seed(
     ctx: Context, defaults_text: str, script_text: str, deployment_digest8: str
-) -> list[Manifest]:
-    """arr-notification's seed Job for the entry's app, with its webhook Secret and its script.
+) -> SeedJob:
+    """The arguments of arr-notification's seed Job for the entry's app.
 
     The Job declares the app's Discord notification after each revision that rolls the app.
     It runs as `<app>-verify` and carries that label, so the one `<app>-verify` peer in the
     app's `netpol_from` admits it. The API key comes from `<app>-exportarr`, which the app's
-    own render applies. `<app>-notification` carries the webhook.
+    own render applies. `<app>-notification`, which `notification_secret` writes, carries the
+    webhook.
+
+    The role hands them to `digest_job`, which hashes them into the Job's name. A library
+    function that hashed them would be a library shape, which the secret-use check trusts
+    with any argument.
 
     The caller reads arr-notification's two files, so that the role's own builder holds its
     edge to that role, where `lib.k8s_lookups` reads it.
@@ -264,7 +297,7 @@ def notification_seed(
         script_text: The text of arr-notification's `files/seed_arr_notification.py`,
             with its trailing whitespace stripped, as `arr-notification-seed.yml.j2`'s
             callers read it. The ConfigMap's name hashes the text.
-        deployment_digest8: `digest.digest8` of the app's Deployment, which renames the Job
+        deployment_digest8: `renderer_lib.digest8.digest8` of the app's Deployment, which renames the Job
             whenever the Deployment changes.
 
     Raises:
@@ -310,33 +343,20 @@ def notification_seed(
             "value": hashlib.sha256(webhook.encode()).hexdigest()[:8],
         },
     ]
-    return [
-        {
-            "apiVersion": "v1",
-            "kind": "Secret",
-            "metadata": {
-                "name": f"{app}-notification",
-                "namespace": ctx["k8s_namespace"],
-            },
-            "type": "Opaque",
-            "stringData": {"webhook_url": ctx[WEBHOOK_KEY]},
+    return SeedJob(
+        name=f"{app}-notification-seed",
+        script="seed_arr_notification.py",
+        script_text=script_text,
+        # One retry: the seed adopts and never deletes, so a second run writes only what is
+        # still missing. The deadline stays under the 600s every `<tag>-verify`
+        # Kustomization waits.
+        head={"backoffLimit": 1, "activeDeadlineSeconds": 300},
+        env=env,
+        sa=f"{app}-verify",
+        container="seed",
+        annotations={
+            "homelab/job-kind": "mutation",
+            "homelab/rerun-safe": "k8s/roles/arr-notification/tests/test_seed_job.py"
+            "::test_a_second_run_changes_nothing",
         },
-        *job.digest_job(
-            ctx,
-            f"{app}-notification-seed",
-            "seed_arr_notification.py",
-            script_text,
-            # One retry: the seed adopts and never deletes, so a second run writes only
-            # what is still missing. The deadline stays under the 600s every
-            # `<tag>-verify` Kustomization waits.
-            {"backoffLimit": 1, "activeDeadlineSeconds": 300},
-            env,
-            sa=f"{app}-verify",
-            container="seed",
-            annotations={
-                "homelab/job-kind": "mutation",
-                "homelab/rerun-safe": "k8s/roles/arr-notification/tests/test_seed_job.py"
-                "::test_a_second_run_changes_nothing",
-            },
-        ),
-    ]
+    )

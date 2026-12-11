@@ -48,8 +48,10 @@ builder*, has the contract.
 
 - Take each shared shape from `scripts/renderer/builders/`: `workload.py` for the pod-spec
   shell, the container security context and resources, `edge.py` for the Service,
-  IngressRoutes, monitoring route and caller fence of the entry, and `job.py` for a verify
-  Job, which the builder's `verify(ctx)` returns (`k8s/roles/sonarr/builder.py`). A shape the
+  IngressRoutes, monitoring route and caller fence of the entry. A verify Job, which the
+  builder's `verify(ctx)` returns (`k8s/roles/sonarr/builder.py`), comes from
+  `scripts/renderer/renderer_lib/digest_job.py`, outside the library so the secret-use
+  check refuses a secret handed to the hash. A shape the
   library lacks is added there, beside the `k8s/templates/` macro it mirrors, with a case in
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py`.
 - Return `service.yaml` and `ingressroute.yaml` from `manifests` when the entry carries a
