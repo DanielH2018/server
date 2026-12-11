@@ -11,6 +11,7 @@ import io
 import json
 import tarfile
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 import flux_soak
@@ -45,7 +46,13 @@ def tarball(digests) -> bytes:
     return buffer.getvalue()
 
 
-def source(name: str, revision: str | None, data: bytes, verified: bool = True) -> dict:
+def source(
+    name: str,
+    revision: str | None,
+    data: bytes,
+    verified: bool = True,
+    updated: float = T0,
+) -> dict:
     """The OCIRepository `name` at `revision`, with no artifact at all when it is None."""
     obj = {
         "metadata": {"name": name, "generation": 1},
@@ -58,7 +65,7 @@ def source(name: str, revision: str | None, data: bytes, verified: bool = True) 
             "artifact": {
                 "revision": "prod@sha256:" + "0" * 64,
                 "metadata": {flux_soak.ORIGIN_KEY: f"master@sha1:{revision}"},
-                "lastUpdateTime": iso(T0),
+                "lastUpdateTime": iso(updated),
                 "url": f"http://source-controller/{name}.tar.gz",
                 "digest": f"sha256:{hashlib.sha256(data).hexdigest()}",
             },
@@ -116,6 +123,8 @@ class World:
         self.base_verified = True
         self.base_revision = OTHER
         self.homelab_revision = R
+        # When source-controller last stored the artifact, which a restart moves past T0.
+        self.homelab_updated = T0
         self.kustomizations = [
             kustomization("authelia"),
             kustomization("sonarr"),
@@ -130,7 +139,7 @@ class World:
         self.unmapped = set()
         # Each workload rule's series, as (kind, namespace, workload) mapped to its service.
         self.workload_services = {}
-        self.ready_samples = None
+        self.ready_samples: Callable[[dict], list] | None = None
         self.scrape_gaps = []
         self.alerts = []
         self.pending_alerts = []
@@ -148,7 +157,7 @@ class World:
             "http://source-controller/last-good.tar.gz": old,
         }
         return [
-            source("homelab", self.homelab_revision, new),
+            source("homelab", self.homelab_revision, new, updated=self.homelab_updated),
             source("last-good", self.base_revision, old, self.base_verified),
         ]
 
