@@ -369,8 +369,9 @@ rules, the bundle and the round trip.
   position is refused, and so is a `format()` or `.format()` call that takes a secret, a
   holder or a parameter. So is a store onto an attribute or into an item under a chain no
   name roots (`store()["k"] = secret`), an item of an item (`d["k"]["j"] = secret`), and an
-  assignment, an annotated or augmented assignment, or a `for` or comprehension target in
-  a class body. A walrus or a `match` capture in a class body is not covered. So is an
+  assignment, an annotated or augmented assignment, a walrus, a `for` or comprehension
+  target or a `match` capture in a class body, or in a default or a decorator of a
+  function defined there. So is an
   item of a name that a tuple, a list or a star unpacks into, or that a `for` or
   comprehension binds. So is a secret or text that is no holder, unpacked by a tuple, a
   list or a star or stored into a slice, because each iterates it and text yields its
