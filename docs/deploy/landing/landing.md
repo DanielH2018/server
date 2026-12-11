@@ -445,7 +445,8 @@ jobs. Every landing that merges its PR directly takes the turn.
   landing keeps its ticket through a wait out of the turn.
 - A single-task landing goes ahead of the bulk landings that asked less than an hour before
   it (`land_lib/core/queue_machine.py:BULK_BEHIND_NS`). A landing is bulk when its PR is a
-  fan-out batch's or sits in a session milestone, and is not serial (`land_lib/lane.py`).
+  fan-out batch's, or comes from the branch that started its session milestone, and is not
+  serial (`land_lib/lane.py`).
   The session of one task can then be closed out without waiting on a fan-out's line, and
   no coordinator has to step its own landings out for it. A bulk place is marked `@bulk`
   after its ticket. A single-task holder stacks no bulk draft, and a bulk holder stacks

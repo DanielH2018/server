@@ -8,6 +8,7 @@ import pytest
 from _land_fakes import Fakes, make_landing
 from deploy_tools.land_lib import lane, line
 from deploy_tools.land_lib.core.landing_state import State
+from dev.findings_lib.milestone import GROUP_DESCRIPTION, description_for
 from test_land_status import NOW, _landing, _rows
 
 HEAD = "a" * 40
@@ -16,10 +17,11 @@ SERIAL_FILE = "k8s/roles/flux/defaults/main.yml"
 
 
 def _bulk(branch: str, milestone: str | None = None, files: tuple[str, ...] = ()):
+    """`lane.bulk` for a PR on `branch`, filed under a milestone whose description is `milestone`."""
     view = {
         "headRefName": branch,
         "headRefOid": HEAD,
-        "milestone": {"title": milestone} if milestone else None,
+        "milestone": None if milestone is None else {"description": milestone},
     }
     fakes = Fakes(
         gh_views={
@@ -39,7 +41,11 @@ def _bulk(branch: str, milestone: str | None = None, files: tuple[str, ...] = ()
     [
         pytest.param("worktree-fanout-11793", None, id="a-fanout-batch"),
         pytest.param("worktree-claude+fanout-12", None, id="an-agent-users-batch"),
-        pytest.param("worktree-fix-dns", "Landing lanes", id="a-milestone-sessions-pr"),
+        pytest.param(
+            "worktree-fix-dns",
+            description_for("worktree-fix-dns"),
+            id="a-milestone-sessions-own-pr",
+        ),
     ],
 )
 def test_a_pr_that_bulk_work_lands_stands_in_the_bulk_lane_is_flagged(
@@ -57,6 +63,23 @@ def test_a_session_pr_with_no_milestone_stands_in_the_single_task_lane_is_clean(
     branch,
 ):
     assert not _bulk(branch)[0]
+
+
+@pytest.mark.parametrize(
+    "milestone",
+    [
+        pytest.param(
+            description_for("worktree-coordinator", project=True),
+            id="a-coordinators-project",
+        ),
+        pytest.param(GROUP_DESCRIPTION, id="a-group"),
+        pytest.param("", id="one-made-by-hand"),
+    ],
+)
+def test_a_pr_in_a_milestone_its_branch_did_not_start_stands_in_the_single_task_lane_is_clean(
+    milestone,
+):
+    assert not _bulk("worktree-fix-dns", milestone)[0]
 
 
 def test_a_serial_pr_keeps_the_single_task_lane_on_a_fanout_branch_is_clean():

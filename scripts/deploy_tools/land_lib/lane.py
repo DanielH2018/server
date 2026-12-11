@@ -1,9 +1,10 @@
 """Which lane of the line for the landing turn a landing stands in: bulk or single-task.
 
 A landing is bulk when its PR is one of many that one piece of work lands: a fan-out batch's
-PR, on the branch `fanout_lib.target.branch_name` names, or a PR the `session-milestone`
-workflow filed under a session's milestone (`findings_lib/milestone.py`). Every other
-landing is single-task. A single-task landing goes ahead of the bulk landings that asked
+PR, on the branch `fanout_lib.target.branch_name` names, or a PR from the branch of a
+session that started a milestone (`findings_lib/milestone.py`). A PR that only closes an
+issue in another branch's milestone joins that milestone too, and stays single-task. Every
+other landing is single-task. A single-task landing goes ahead of the bulk landings that asked
 shortly before it (`queue_machine.order`), so a session with one task can be closed out
 without waiting on a fan-out's line.
 
@@ -18,6 +19,7 @@ from deploy_tools.land_lib import live_limit
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import say
+from dev.findings_lib.milestone import branch_of
 
 # `worktree-fanout-<batch>`, or `worktree-<prefix>+fanout-<batch>` for the agent user.
 _FANOUT_BRANCH = re.compile(r"worktree-(?:[^+/]+\+)?fanout-")
@@ -43,8 +45,9 @@ def _decide(ln: Landing) -> bool:
     view = live_limit.fail_open(lambda: ln.view("headRefName,headRefOid,milestone"))
     if not view:
         return False
-    fanout = _FANOUT_BRANCH.match(view.get("headRefName") or "")
-    if not (fanout or view.get("milestone")):
+    branch = view.get("headRefName") or ""
+    owns_milestone = branch_of(view.get("milestone")) == branch
+    if not (_FANOUT_BRANCH.match(branch) or owns_milestone):
         return False
     head = view.get("headRefOid") or ""
     paths = live_limit.fail_open(lambda: ln.changed_paths(head))

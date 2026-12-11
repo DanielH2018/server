@@ -254,9 +254,10 @@ the only mutual exclusion, because a dead process still releases its lock.
   (`turn._OneSession`). The command stands and prints the tickets, then waits for the
   landing's local `schedule` to write `try` before it tries the `flock`.
 - **A holder stacks the oldest drafts**, in ticket order.
-- **A single-task landing goes ahead of a bulk one.** A landing whose PR is a fan-out batch's
-  or sits in a session milestone stands in the bulk lane (`land_lib/lane.py`), and its place
-  holds `@bulk` after its ticket. `queue_machine.order` ranks a bulk place as if it had asked
+- **A single-task landing goes ahead of a bulk one.** A landing whose PR is a fan-out batch's,
+  or comes from the branch that started its milestone, stands in the bulk lane
+  (`land_lib/lane.py`), and its place holds `@bulk` after its ticket. A PR that joined a
+  milestone only because it closes one of its issues stays single-task. `queue_machine.order` ranks a bulk place as if it had asked
   `BULK_BEHIND_NS`, one hour, later than it did. A single-task landing therefore takes the
   next free turn ahead of every bulk landing that asked less than an hour before it, and a
   bulk landing waits at most that hour longer than its ticket alone would make it. A serial

@@ -32,7 +32,8 @@ class Commit(TypedDict, total=False):
 
 
 class Milestone(TypedDict, total=False):
-    title: str
+    # Names the branch that owns a session milestone (`findings_lib/milestone.py:branch_of`).
+    description: str
 
 
 class CommitMessage(TypedDict, total=False):
@@ -97,7 +98,7 @@ _REST = {
         'if .mergeable == null then "UNKNOWN" elif .mergeable then "MERGEABLE" '
         'else "CONFLICTING" end'
     ),
-    "milestone": ".milestone | if . == null then null else {title} end",
+    "milestone": ".milestone | if . == null then null else {description} end",
     "state": (
         'if .merged then "MERGED" elif .state == "closed" then "CLOSED" else "OPEN" end'
     ),
@@ -217,8 +218,9 @@ def parse_view(obj: JsonObject) -> PrView:
             None
             if held is None
             else {
-                "title": _str(
-                    as_object(held, "milestone").get("title"), "milestone.title"
+                "description": _str(
+                    as_object(held, "milestone").get("description"),
+                    "milestone.description",
                 )
             }
         )
