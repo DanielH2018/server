@@ -35,9 +35,10 @@ IMAGE_STEP = "Build the test image for this release"
 START_STEP = "Start the test image for this release"
 IMAGE_SCRIPT = "hosts/lib/tests/container/build-image.sh"
 SETUP_USES = "$/.github/actions/setup"
-# What the image step must run to surface the background pull's annotations and exit code.
+# What the image step must run to stream the background pull's log and surface its exit code.
+IMAGE_STEP_STREAM = 'tail -n +1 -F --pid="$(cat "$image.pid")" "$image.log"'
 IMAGE_STEP_REPLAY = (
-    'cat "$image.log"',
+    IMAGE_STEP_STREAM,
     'exit_code=$(cat "$image.rc")',
     'exit "$exit_code"',
 )
@@ -422,8 +423,9 @@ CI_ROWS = (
             name="ci-case-jobs-pull-the-test-image-beside-setup",
             reason=(
                 "The GHCR pull of the test image starts before setup and the hand-off restore, "
-                "so those steps overlap the pull instead of preceding it. The image step waits "
-                "for that pull, replays its log so the script's annotations surface, and exits "
+                "so those steps overlap the pull instead of preceding it. The image step streams "
+                "that pull's log while it waits, so a slow or cancelled build shows its output, "
+                "and exits "
                 "with the script's code; running the script there would pull twice."
             ),
             offence=judge(_image_start_problems),
@@ -441,7 +443,12 @@ CI_ROWS = (
                     BOOTSTRAP_JOB, 'exit "$exit_code"', "true"
                 ),
                 a_legs_image_step_that_drops_the_log=_edit_image_step(
-                    LEGS_JOB, 'cat "$image.log"', "true"
+                    LEGS_JOB, IMAGE_STEP_STREAM, "true"
+                ),
+                a_bootstrap_image_step_that_prints_the_log_only_at_the_end=_edit_image_step(
+                    BOOTSTRAP_JOB,
+                    IMAGE_STEP_STREAM,
+                    'until [ -f "$image.rc" ]; do sleep 1; done\ncat "$image.log"',
                 ),
             ),
         )
