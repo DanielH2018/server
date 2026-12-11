@@ -8,8 +8,9 @@ Set a Zigbee2MQTT **device** setting at runtime. Z2M and Mosquitto run in the k3
 daniel-box (`k8s/roles/zigbee2mqtt/`, `k8s/roles/mosquitto/`); the broker is reachable LAN-wide
 at the pinned VIP `k8s/vars.yml:mqtt_k8s_vip` and requires auth
 (`k8s/roles/mosquitto/builder.py:config_secret`). The MQTT clients the script runs come from the
-`mosquitto-clients` host package (install it if missing). Run from the repo root on either
-host.
+`mosquitto-clients` Debian package, which the `claude-code` host component
+(`hosts/components/claude-code/component.yml`) installs on daniel-box and daniel-server. Run
+from the repo root on either host.
 
 **Important:** these settings live on the device / in Z2M's runtime state, **not** in git. A
 **re-pair resets them**, so every setting you apply must be recorded (see step 3) to be

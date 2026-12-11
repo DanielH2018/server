@@ -5,6 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from agent_files import doc_without, split_sections, with_doc
 from ablate import (
     BASELINE,
     NO_SKILL,
@@ -12,10 +13,8 @@ from ablate import (
     SWEEP_WEEKDAY,
     agent_source,
     build_skill_arms,
-    doc_without,
     main,
-    split_sections,
-    with_doc,
+    summarize,
 )
 
 DOC = """# Title
@@ -99,3 +98,19 @@ def test_rank_counts_a_row_with_a_form_and_a_size_in_its_tail(tmp_path, capsys):
     )
     assert main(["rank", "--log", str(log)]) == 0
     assert capsys.readouterr().out.split() == ["1", "a/CLAUDE.md"]
+
+
+def test_the_summary_totals_each_arms_passes_and_cost():
+    def tally(passes, cost):
+        return {"passes": passes, "healthy": 3, "costUsd": cost}
+
+    results = {
+        BASELINE: {"a/1": tally(3, 0.5), "a/2": tally(2, 0.25)},
+        "single": {"a/1": tally(1, 1.0), "a/2": tally(0, 2.0)},
+    }
+    run = {"results": results, "stopped": None, "cut_arm": None}
+    totals = summarize(run, [BASELINE, "single"], CASES, 3)["totals"]
+    assert totals == {
+        BASELINE: {"passes": 5, "healthy": 6, "costUsd": 0.75},
+        "single": {"passes": 1, "healthy": 6, "costUsd": 3.0},
+    }

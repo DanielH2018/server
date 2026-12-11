@@ -312,7 +312,7 @@ def hooks_alone(tmp_path) -> Path:
     shutil.copytree(
         REPO / ".claude/hooks",
         tmp_path / ".claude/hooks",
-        ignore=shutil.ignore_patterns("tests"),
+        ignore=shutil.ignore_patterns("tests", "__pycache__", "*.pyc"),
     )
     return tmp_path
 

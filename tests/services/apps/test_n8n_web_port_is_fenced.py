@@ -1,6 +1,6 @@
 """n8n's web port admits traefik and monitor-bridge only.
 
-`n8n-broker` (k8s/roles/n8n/templates/networkpolicy.yaml.j2) is the ONLY thing fencing the n8n
+`n8n-broker` (`networkpolicy` in k8s/roles/n8n/builder.py) is the ONLY thing fencing the n8n
 pod: `netpol-baseline-exempt: "true"` takes it out of the namespace baseline, so a rule there
 with no `from:` admits every pod in the cluster, so karakeep's headless Chrome, qbittorrent or
 the n8n runners could dial `n8n:5678` directly, skipping Traefik and with it Authelia's

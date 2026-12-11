@@ -1,7 +1,7 @@
 # n8n — Workflow automation
 
 n8n with an external task runner in its own Deployment
-(`k8s/roles/n8n/templates/deployment-runners.yaml.j2`). See repo-root `CLAUDE.md`.
+(`runners_deployment` in `k8s/roles/n8n/builder.py`). See repo-root `CLAUDE.md`.
 
 Flux applies it through `promote`, and nothing applies it by hand. Its two images are built
 from `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfile-runners.j2` and
@@ -48,13 +48,13 @@ from `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfil
 - **Host:** daniel-box · **Port:** 5678 · **Depends on:** traefik, authelia
 - **Network:** the cluster pod network. The broker binds `0.0.0.0:5679` (n8n has no
   per-interface bind option), so the `n8n-broker` NetworkPolicy in
-  `templates/networkpolicy.yaml.j2` is what fences 5679 to `app: n8n-runners`.
+  `k8s/roles/n8n/builder.py:networkpolicy` is what fences 5679 to `app: n8n-runners`.
   The same policy fences 5678 to `app: traefik` and `app: monitor-bridge`, so no other pod
   can reach the web port and skip Authelia, CrowdSec and the rate-limit.
-  The `n8n-verify` Job (`templates/verify/job.yaml.j2`, running `files/n8n_verify.py`)
+  The `n8n-verify` Job (`k8s/roles/n8n/builder.py:verify_job`, running `files/n8n_verify.py`)
   verifies both fences after every apply; Flux runs it in the `n8n-verify` Kustomization once
   `n8n` reads Ready. `n8n_runner_auth_token` is the second layer, not the only one.
-  `job.yaml.j2` carries the Job's caller census.
+  `verify_job`'s docstring carries the Job's caller census.
 - **Config in:** `defaults/main.yml` — images, sizing, claims and the automerge stance. The
   `containers_list` entry in `k8s/services.yml` selects the role, and
   carries deploy metadata only.
@@ -86,8 +86,8 @@ from `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfil
 
 ## Community node packages are PVC state this repo cannot describe
 
-`N8N_COMMUNITY_PACKAGES_ENABLED=true` in `deployment.yaml.j2`, with
-the two sibling scope flags set beside it; the template carries the reasoning for each.
+`N8N_COMMUNITY_PACKAGES_ENABLED=true` in `k8s/roles/n8n/builder.py:deployment`, with
+the two sibling scope flags set beside it; the builder carries the reasoning for each.
 
 n8n npm-installs each package under `/home/node/.n8n/nodes`, a child of the `n8n-data` PVC, so
 a package survives a restart, a rebuild and a redeploy — and **nothing in this repo records
@@ -103,7 +103,7 @@ restored workflow that uses a community node still needs the package reinstalled
 
 ## The nightly workflow export (the autonomous-role contract)
 
-The `n8n-export` CronJob (`templates/cronjob-export.yaml.j2`) runs
+The `n8n-export` CronJob (`k8s/roles/n8n/builder.py:export_cronjob`) runs
 `n8n export:workflow --all --pretty --separate` at 02:00 UTC each night, and once per role
 revision as a gate Job in `n8n-verify`. It writes one JSON file per workflow to the
 `n8n-export` claim, which the daily R2 backup at 03:30 UTC picks up (ADR 0007). A workflow

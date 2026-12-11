@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Hold every image the cluster names in zot, by tagging it `keep-<digest hex>`.
 
-zot's retention keeps a `keep-` tag with no count (`templates/deployment.yaml.j2`), and
+zot's retention keeps a `keep-` tag with no count (`builder.py:zot_config`), and
 removes any other untagged manifest once it is past `retention.delay` and outside the newest
 `keepUntagged`. A digest-pinned image is cached untagged, so without a `keep-` tag zot deletes it
 while a pod still runs it. A node cold-starting during a WAN outage could then not pull it.

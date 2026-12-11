@@ -79,6 +79,8 @@ class Record:
     # The VERDICT line of the landing the pipeline ran, "" when it ran none.
     verdict: str = ""
     land_hold: str = ""
+    # The PR body's lines whose closing keyword `land.sh` refuses, as the pipeline first read them.
+    stray_refs: list[str] = field(default_factory=list)
     # The ruling a reviewer asked the operator for (`operator_hold.hold`), "" when none.
     operator_ask: str = ""
     # The PR then stays a draft with no CI until a person's `land.sh` marks it ready.

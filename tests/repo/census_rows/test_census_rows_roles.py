@@ -189,7 +189,7 @@ ROWS = (
             ),
             Subject("b.yml", "example_config_files:\n  - settings.yaml\n"),
         ),
-        min_matches=289,
+        min_matches=277,
         # The `*_files` lists the bare-entry alternative exists for.
         must_find=frozenset({"k8s/roles/home-assistant/defaults/main.yml"}),
     ),
@@ -296,8 +296,8 @@ ROWS = (
                 "deployment.yaml.j2", "          resources:\n            limits:\n"
             ),
         ),
-        min_matches=3,
-        must_find=frozenset({"k8s/roles/n8n/templates/cronjob-export.yaml.j2"}),
+        min_matches=1,
+        must_find=frozenset({"k8s/roles/crowdsec/templates/home-ips-cronjob.yaml.j2"}),
     ),
     Census(
         name="pod-container-resources-is-the-macro",
@@ -343,7 +343,7 @@ ROWS = (
                 "cronjob.yaml.j2", "              resources:\n                limits:\n"
             ),
         ),
-        min_matches=35,
+        min_matches=30,
         must_find=frozenset({"k8s/roles/jellyfin/templates/deployment.yaml.j2"}),
     ),
     Census(

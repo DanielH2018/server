@@ -409,8 +409,8 @@ def test_python3_through_uv_or_as_a_name_is_clean(line):
 
 
 def test_a_k8s_manifest_runs_in_a_container_and_a_host_script_beside_it_does_not():
-    templates = _K8S / "zot/templates"
-    assert _runs_in_a_container(templates / "deployment.yaml.j2")
+    templates = _K8S / "configarr/templates"
+    assert _runs_in_a_container(templates / "cronjob.yaml.j2")
     assert _runs_in_a_container(_K8S / "configarr/templates/config/config.yml.j2")
     assert not _runs_in_a_container(_HOST_SCRIPT)
     assert not _runs_in_a_container(_REPO / "hosts/components/x/templates/y.yml.j2")

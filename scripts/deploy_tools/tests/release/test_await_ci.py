@@ -304,6 +304,11 @@ def test_an_anonymous_wait_stays_well_under_the_hourly_quota(suites):
     assert requests <= 30
 
 
+def test_a_token_in_the_environment_makes_the_reads_authenticated(monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "env-token")
+    assert await_ci.lookup_token() == "env-token"
+
+
 def test_the_descendant_walk_alone_spends_the_anonymous_quota():
     """The reject half: at the same interval, walking descendants costs more than 60."""
     interval = await_ci.poll_interval(20, False, LAND_BUDGET_S)
