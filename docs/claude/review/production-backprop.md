@@ -31,8 +31,9 @@ Each gap is attributed to the rule file that declares `alert: <Name>`. A file wh
 line starts `# GENERATED` is cited only when no hand-written file declares the alert, so a
 host rule cites its table under `rule-tables/`.
 
-An alert that is meant to fire and clear often gets its own budget in
-`scripts/dev/backprop_lib/alert_signal.py:BUDGET_OVERRIDES`, with the reason beside it. Each key
+An alert that is meant to fire and clear often on one service gets its own budget in
+`scripts/dev/backprop_lib/alert_signal.py:BUDGET_OVERRIDES`, keyed by alert and service, with
+the reason beside it. The same alert on another service keeps its severity's budget. Each key
 must name an alert a tracked rule file declares, and
 `scripts/dev/tests/repo_tools/test_backprop_alert_signal.py::test_every_real_override_names_a_declared_alert_and_gives_a_reason`
 fails one that does not. Closing an alert's finding as accepted silences the alert; an

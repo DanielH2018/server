@@ -512,9 +512,21 @@ The pull starts in the background instead
 `build-image.sh` right after checkout, so setup and the hand-off restore, about 10 to 15 s,
 overlap the pull. The `Build the test image for this release` step then waits for the pull,
 replays the script's log and exits with its code. That step's duration is therefore the
-part of the pull still left when the hand-off is restored, not the whole pull. Nobody has
-measured how much the pull slows the hand-off download and the tools-cache restore that run
-beside it.
+part of the pull still left when the hand-off is restored, not the whole pull.
+
+The first ten `ci.yml` runs that pulled the image after this change, from 2026-12-10 19:47
+to 2026-12-11 04:25 UTC, hold 40 legs, and no leg's step exceeded 30 s
+([#11649](https://github.com/DanielH2018/server/issues/11649)). The step's median was 5 s
+and its longest leg 23 s. None of the ten started within 5 minutes of a Renovate `ci.yml`
+run, and all ten were pull-request runs. The pull itself still has its tail: from the start
+step to the end of the waiting step, the median was 18 s and one leg of run 48633747692
+took 35 s. Setup and the hand-off restore absorbed 12 s of that leg, so its step read 23 s.
+
+The time from checkout to a ready image is what the slowest leg adds to the run. Against
+the ten runs before the change, from 2026-12-07 to 2026-12-10, its median fell from 30 to
+18 s, and its longest leg from 64 to 35 s. Nine legs in ten took 26 s or less, against 42 s
+before. The pull did not measurably slow the hand-off restore beside it. That step's median
+held at 6 s, and nine legs in ten took 10 s or less, against 16 s before.
 
 ## The plan
 

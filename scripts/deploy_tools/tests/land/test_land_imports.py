@@ -50,6 +50,7 @@ MODULES = frozenset(
         "failing_checks",
         "policy",
         "classify",
+        "closing_keywords",
         "closing_refs",
         "ci",
         "deploy",
@@ -281,7 +282,9 @@ ALLOWED = {
         # The stale-code refusals name `--fresh` as their remedy.
         "fresh",
     },
-    "closing_refs": {"gh_read", "landing", "outcome", "pr_json"},
+    # The fan-out review unit imports it outside the venv, so it imports no sibling.
+    "closing_keywords": set(),
+    "closing_refs": {"closing_keywords", "gh_read", "landing", "outcome", "pr_json"},
     "ci": {"landing", "outcome", "transitions"},
     "deploy": {
         "landing",
