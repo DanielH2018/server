@@ -1,4 +1,7 @@
+import subprocess
+from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
@@ -66,3 +69,21 @@ def test_a_ruling_whose_title_names_the_service_silences_an_alert_its_body_names
     )
     action = register.decide(_gap(service="daniel-pi"), [ruling])
     assert (action.kind, action.issue) == ("skip", ruling)
+
+
+def test_a_touch_hands_findings_the_gaps_detail_to_refresh_the_body():
+    sent = {}
+
+    def fake(*args, repo=None):
+        sent["args"] = args
+        sent["body"] = Path(args[args.index("--body-file") + 1]).read_text()
+        return subprocess.CompletedProcess(args, 0, "#7 touched\n", "")
+
+    gap = replace(_gap(), detail="6 episodes since 2026-12-04")
+    open_ = Issue(7, "FooDown fired often", "open", None)
+    assert (
+        register.write(register.Action("touch", gap, open_), findings=fake)
+        == "svc/FooDown: #7 touched"
+    )
+    assert sent["args"][:2] == ("touch", "7")
+    assert sent["body"].startswith("6 episodes since 2026-12-04\n")
