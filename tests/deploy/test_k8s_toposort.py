@@ -127,9 +127,9 @@ OVER_DERIVED_TRAEFIK_EDGE = {
         "CLAUDE.md already states the traefik dependency"
     ),
     "navidrome": (
-        "its route is listed only while `navidrome_k8s_replicas` is above 0, and it is parked "
-        "at 0, so the entry's hostname derives an edge no rendered manifest needs until the "
-        "route comes back"
+        "its builder writes the route only while `navidrome_k8s_replicas` is above 0, so "
+        "while it is parked at 0 the entry's hostname derives an edge no rendered manifest "
+        "needs until the route comes back"
     ),
 }
 

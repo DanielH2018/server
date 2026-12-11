@@ -12,7 +12,7 @@ on exactly that broken shape, and a NetworkPolicy does not look at a Deployment'
 Run: uv run pytest tests/k8s/edge/test_netpol_baseline_labels.py
 """
 
-from _k8s_render import pod_template, rendered_docs
+from _k8s_render import pod_template, rendered_docs, rendered_role_docs
 from _helpers import K8S_ROLES
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -420,9 +420,8 @@ def test_only_traefik_and_homepage_reach_the_longhorn_ui() -> None:
     """Traefik serves the route; homepage's Longhorn widget reads `/v1/nodes` through it."""
     (policy,) = [
         doc
-        for role, _tpl, doc in rendered_docs()
-        if role == "longhorn"
-        and doc.get("kind") == "NetworkPolicy"
+        for _role, _tpl, doc in rendered_role_docs("longhorn")
+        if doc.get("kind") == "NetworkPolicy"
         and doc["spec"]["podSelector"].get("matchLabels") == {"app": "longhorn-ui"}
     ]
     (rule,) = policy["spec"]["ingress"]

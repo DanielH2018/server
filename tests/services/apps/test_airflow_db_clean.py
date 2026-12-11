@@ -3,16 +3,14 @@
 Run: uv run pytest tests/services/apps/test_airflow_db_clean.py
 """
 
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 
 
 def _airflow_doc(kind: str, name: str) -> dict:
     return next(
         doc
-        for role, _, doc in rendered_docs()
-        if role == "airflow"
-        and doc.get("kind") == kind
-        and doc["metadata"]["name"] == name
+        for _, _, doc in rendered_role_docs("airflow")
+        if doc.get("kind") == kind and doc["metadata"]["name"] == name
     )
 
 

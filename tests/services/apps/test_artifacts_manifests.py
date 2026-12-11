@@ -12,7 +12,7 @@ import copy
 import json
 
 from _helpers import K8S_ROLES, load_defaults, load_yaml
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from lib.json_types import as_object
 from lib.repo_paths import K8S_SERVICES
 
@@ -24,8 +24,8 @@ WORKSTATION_ONLY_ENV = frozenset(
 
 
 def _rendered(template: str) -> dict:
-    for role, tpl, doc in rendered_docs():
-        if role == "artifacts" and tpl == template:
+    for _role, tpl, doc in rendered_role_docs("artifacts"):
+        if tpl == template:
             return doc
     raise AssertionError(f"the artifacts {template} did not render")
 

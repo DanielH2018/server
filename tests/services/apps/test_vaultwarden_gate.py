@@ -12,7 +12,7 @@ and unset means signups open.
 
 import ipaddress
 
-from _k8s_render import host_context, render_role_template, rendered_docs
+from _k8s_render import host_context, render_role_template, rendered_role_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 
@@ -67,7 +67,7 @@ def _primary_node_subnet() -> str:
 
 
 def _vaultwarden_docs() -> list[dict]:
-    docs = [doc for role, _, doc in rendered_docs() if role == "vaultwarden"]
+    docs = [doc for _, _, doc in rendered_role_docs("vaultwarden")]
     assert docs, "the vaultwarden role rendered nothing"
     return docs
 

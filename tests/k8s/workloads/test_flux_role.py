@@ -35,7 +35,7 @@ from renderer.template_filters.flux_components import flux_components
 from _helpers import load_defaults, K8S_ROLES
 from lib import yaml_fast
 from lib.json_types import as_object_list
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_role_docs
 from test_volume_names_descriptive import volume_names
 
 FLUX = K8S_ROLES / "flux"
@@ -47,7 +47,7 @@ _DIGEST_PINNED = re.compile(r"^[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}$")
 
 
 def _flux_docs() -> list[dict]:
-    return [doc for role, _tpl, doc in rendered_docs() if role == "flux"]
+    return [doc for _role, _tpl, doc in rendered_role_docs("flux")]
 
 
 def _flux_version() -> str:
@@ -421,10 +421,8 @@ def pod_secret_refs(docs: list[dict]) -> dict[str, set[str]]:
 def _rendered_secret_names() -> set[str]:
     return {
         d["metadata"]["name"]
-        for role, tpl, d in rendered_docs()
-        if role == "flux"
-        and tpl in {"secret.yaml", "github-status-secret.yaml"}
-        and d["kind"] == "Secret"
+        for _role, tpl, d in rendered_role_docs("flux")
+        if tpl in {"secret.yaml", "github-status-secret.yaml"} and d["kind"] == "Secret"
     }
 
 

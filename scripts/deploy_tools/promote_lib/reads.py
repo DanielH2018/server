@@ -53,6 +53,8 @@ class Reads:
         check_runs: GitHub's check-runs for C.
         verify: returns when the signature on a digest verifies, and raises otherwise.
         digest: the digest a tag such as `prod` or `last-good` names, or None when absent.
+        not_found: the `x-github-request-id` and `Date` of the 404 a tag's last read got
+            (`forge.Registry.not_found`).
         bundle: the files of the bundle a digest names, or None when it is absent.
         declared: the objects a `Removes-Object` line declares on the commits after the
             first one up to and including the second.
@@ -84,6 +86,7 @@ class Reads:
     check_runs: Callable[[str], list[forge.CheckRun]]
     verify: Callable[[str], None]
     digest: Callable[[str], str | None]
+    not_found: Callable[[str], str]
     bundle: Callable[[str], dict[str, bytes] | None]
     declared: Callable[[str, str], frozenset[str]]
     last_good_commit: Callable[[], str | None]
@@ -194,6 +197,7 @@ def live_reads(
         check_runs=f.github.check_runs,
         verify=f.cosign.verify,
         digest=f.registry.digest,
+        not_found=f.registry.not_found,
         bundle=f.registry.bundle,
         declared=lambda prod, t: removes_object.declared(
             git_read(repo, "log", "--format=%B", f"{prod}..{t}")

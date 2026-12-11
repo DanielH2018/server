@@ -1,9 +1,0 @@
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: slskd-netns-reset
-  namespace: {{ k8s_namespace }}
-data:
-  netns-reset.sh: |
-{{ lookup('file', role_file('files/netns-reset.sh', role='qbittorrent')) | indent(4, true) }}

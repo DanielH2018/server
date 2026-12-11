@@ -27,7 +27,7 @@ import re
 import stat
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -44,6 +44,7 @@ from deploy_tools.land_lib.outcome import (
     Next,
 )
 from deploy_tools.land_lib.transitions import Progress
+from deploy_tools.land_lib import record_endings
 
 # A record is a few hundred bytes; a larger file is not one.
 MAX_RECORD_BYTES = 64 * 1024
@@ -454,7 +455,8 @@ def landings(records: Sequence[Record], hostname: str, lock_dir: Path) -> list[L
     holds through an ssh session the turn host frees once its heartbeat stops (`pr_lock.py`).
     A free PR lock proves nothing, because a landing goes on without the lock when it cannot
     take or keep it, so that landing's liveness is None: out of the queue, but not called
-    dead. Rows sort live, unknown, then died.
+    dead. Rows sort live, unknown, then died. `read` ends an unknown one whose verdict its
+    host logged.
 
     Raises:
         OSError: `/proc/locks` cannot be read.
@@ -637,25 +639,40 @@ class Status:
     soak_causes: tuple[str, ...]
 
 
-def read(lock_dir: Path, hostname: str, now: float) -> Status:
+def read(
+    lock_dir: Path,
+    hostname: str,
+    now: float,
+    verdicts: Callable[[str], list[dict]] = record_endings.logged_verdicts,
+) -> Status:
     """The status, read from the landing locks and the line in `lock_dir`.
+
+    A landing on another host whose liveness is unknown reads as ended once that host's
+    verdict log holds its verdict (`record_endings.py`), so a record that stopped short of its
+    verdict does not stay live for the records' window.
 
     Args:
         lock_dir: The directory of the turn's locks, which holds the line's directory.
         hostname: The host the read runs on, which tells a local landing's pid from a
             remote one's.
         now: The epoch second the records' window ends at.
+        verdicts: Reads the newest verdict-log line of each PR on the named host, raising
+            `core.Unreadable` when the host does not answer.
 
     Raises:
         OSError: `/proc/locks` cannot be read.
     """
     found = read_records(lock_dir / line.DIR.name, now)
     rows = landings(found.live, hostname, lock_dir)
+    unknown = {row.pr for row in rows if row.alive is None}
+    logged = record_endings.ended(found.live, unknown, verdicts)
+    rows = [row for row in rows if row.pr not in logged]
+    ended = (*found.ended, *logged.values())
     return Status(
         landings=tuple(rows),
         unavailable=found.unavailable,
         turn=turn_locks(lock_dir, rows, now),
-        ended=tuple(sorted(found.ended, key=lambda r: r.since, reverse=True)),
+        ended=tuple(sorted(ended, key=lambda r: r.since, reverse=True)),
         stages=stages(),
         verdicts={v: Hint(*hint) for v, hint in HINTS.items()},
         next={
