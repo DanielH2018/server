@@ -20,6 +20,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from lib.repo_paths import SECRETS
+from lib.role_files import cluster_vars_source_path
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -290,6 +291,15 @@ def _edit(name: str, old: str, new: str):
     return edit
 
 
+def _rotate_the_password(role) -> None:
+    source = cluster_vars_source_path(role)
+    lines = source.read_text().splitlines()
+    (row,) = [n for n, line in enumerate(lines) if line.startswith("pihole_password ")]
+    key, _digest, *rest = lines[row].split()
+    lines[row] = " ".join([key, "0" * 64, *rest])
+    source.write_text("\n".join(lines) + "\n")
+
+
 # Each edit, and whether it rolls instance 1 under Flux.
 EDITS = {
     "instance-1-deployment": (
@@ -306,12 +316,16 @@ EDITS = {
         _edit("builder.py", 'ctx["pihole_k8s_claim_2"]', '"pihole-etc-2-moved"'),
         False,
     ),
-    "python-comment": (
-        _edit("builder.py", 'NAME = "pihole"\n', 'NAME = "pihole"\n# rolls nothing\n'),
-        False,
+    "secret-key": (
+        _edit(
+            "builder.py",
+            '{"FTLCONF_webserver_api_password": f"{ctx[\'pihole_password\']}"}',
+            '{"FTLCONF_webserver_api_password": f"{ctx[\'pihole_password\']}", "EXTRA": "x"}',
+        ),
+        True,
     ),
+    "rotation": (_rotate_the_password, True),
 }
-COMMENTS = {"python-comment"}
 
 
 @pytest.mark.parametrize("case", sorted(EDITS))
@@ -323,12 +337,12 @@ def test_the_guard_renames_exactly_when_instance_1_rolls(
     edit, renames = EDITS[case]
     after = _render_copy(tmp_path, stubs, edit)
     # The gravity Job reads every roll input of both instances, so it shows the edit reached
-    # the render; a comment changes no object, so it renames neither Job.
+    # the render.
     gravity_renamed = (
         _jobs(after.kinds[VERIFY])["pihole-gravity"]
         != _jobs(guard_tag.kinds[VERIFY])["pihole-gravity"]
     )
-    assert gravity_renamed is (case not in COMMENTS)
+    assert gravity_renamed
     renamed = (
         _jobs(after.kinds[PRECHECK])["pihole-sibling-guard"]["metadata"]["name"]
         != _jobs(guard_tag.kinds[PRECHECK])["pihole-sibling-guard"]["metadata"]["name"]

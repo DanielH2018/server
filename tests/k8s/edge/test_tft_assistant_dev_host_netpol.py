@@ -6,6 +6,8 @@ identity, so the grant must stay one host address on one port.
 Run: uv run pytest tests/k8s/edge/test_tft_assistant_dev_host_netpol.py
 """
 
+import pytest
+
 from lib import yaml_fast
 from lib.json_types import as_object
 from _k8s_render import render_role_template
@@ -34,3 +36,13 @@ def test_the_policy_admits_daniel_box_alone_on_the_serve_port():
         }
     ]
     assert DANIEL_BOX_FLANNEL == "10.42.0.0/32"
+
+
+def test_an_empty_flannel_list_fails_the_render_naming_the_variable():
+    """An empty `from` admits every source, so the fence refuses to render rather than open."""
+    with pytest.raises(ValueError, match="k3s_flannel_node_ips is empty"):
+        render_role_template(
+            "netpol-baseline",
+            "networkpolicy-tft-assistant.yaml",
+            {"domain": "example.com", "k3s_flannel_node_ips": []},
+        )

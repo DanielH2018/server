@@ -404,7 +404,7 @@ def test_every_input_either_pod_names_is_one_the_roll_digest_reads(flipped_tag):
     text = (K8S_ROLES / TAG / "templates" / "verify" / "gravity.yaml.j2").read_text()
     reads = {
         "configmap.yaml": "manifests_documents['configmap.yaml']",
-        "secret.yaml": "name: pihole-env",
+        "secret.yaml": "manifests_documents['secret.yaml']",
     }
     assert {name for name in named if reads[name] not in text} == set()
 

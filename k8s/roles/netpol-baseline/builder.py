@@ -63,11 +63,16 @@ def rule(
 ) -> Manifest:
     """One ingress rule. A rule with no `peers` admits every source on its `ports`.
 
-    A rule with `peers=[]` would render `from:` as null, which admits every source by
-    accident rather than by statement, so a rule omits the key instead.
+    `peers=None` omits `from`, which admits every source by statement. `peers=[]` raises:
+    Kubernetes reads `from: []` as allow-all too, so an empty list would open the rule by
+    accident.
     """
     admitted: Manifest = {}
     if peers is not None:
+        if not peers:
+            raise ValueError(
+                "an ingress rule got an empty peer list, which admits every source"
+            )
         admitted["from"] = list(peers)
     if ports is not None:
         admitted["ports"] = list(ports)
@@ -110,6 +115,23 @@ def namespaced(namespace: str, selector: Manifest) -> Manifest:
 
 def cidrs(addresses: Sequence[str]) -> list[Manifest]:
     return [{"ipBlock": {"cidr": address}} for address in addresses]
+
+
+def fence_cidrs(
+    ctx: Context, variable: str, first: int | None = None
+) -> list[Manifest]:
+    """The ipBlock peers of a fence whose only peers are the list `variable` names.
+
+    An empty list fails the render naming `variable`, because the rule would otherwise admit
+    every source on its port. `first` keeps the leading entries only.
+    """
+    addresses = list(ctx[variable])[:first]
+    if not addresses:
+        raise ValueError(
+            f"{variable} is empty, so the fence it feeds would admit every source; "
+            "set it to the addresses that may connect"
+        )
+    return cidrs(addresses)
 
 
 def baseline_selector(scope: str) -> Manifest:
@@ -481,7 +503,7 @@ def tft_assistant(ctx: Context) -> Manifest:
         "tft-assistant-dev-host",
         [
             # daniel-box's flannel.1 address: k8s/vars.yml lists daniel-box first.
-            rule(cidrs(ctx["k3s_flannel_node_ips"][:1]), [port(8080)])
+            rule(fence_cidrs(ctx, "k3s_flannel_node_ips", 1), [port(8080)])
         ],
         app_label="tft-assistant",
     )
@@ -511,7 +533,10 @@ def traefik(ctx: Context) -> Manifest:
             # caller, and host callers need no /32.
             # IPv4 only: an IPv6 ipBlock fences nothing in a single-stack cluster;
             # dual-stack needs the defaults filter removed.
-            rule(cidrs(ctx["netpol_baseline_traefik_https_sources"]), [port(8443)]),
+            rule(
+                fence_cidrs(ctx, "netpol_baseline_traefik_https_sources"),
+                [port(8443)],
+            ),
             # :8080: prometheus is cross-namespace.
             rule(
                 [namespaced(OBSERVABILITY, app_selector("prometheus"))],

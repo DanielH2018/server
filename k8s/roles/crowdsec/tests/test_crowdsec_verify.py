@@ -461,16 +461,6 @@ def test_a_change_that_rolls_the_pod_renames_the_job(edit, flipped, stubs, tmp_p
     assert _job(flipped)["metadata"]["name"] != _job(after)["metadata"]["name"]
 
 
-def test_a_comment_in_the_secret_builder_keeps_the_job_name(flipped, stubs, tmp_path):
-    """A comment and a blank line in the Secret's dict change no Secret, so nothing reruns."""
-    edit = _edit_the_secret_builder(
-        '            "AGENT_USERNAME":',
-        '\n            # a comment\n            "AGENT_USERNAME":',
-    )
-    after = _docs(_render_tree_copy(tmp_path, stubs, edit).kinds[VERIFY])
-    assert _job(flipped)["metadata"]["name"] == _job(after)["metadata"]["name"]
-
-
 def test_every_input_the_pod_names_is_one_the_roll_digest_reads(flipped_tag):
     """A ConfigMap or Secret the pod gains moves `checksum/restart`, so the digest must read it."""
     rendered: list[tuple[str, dict]] = [

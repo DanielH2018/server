@@ -181,3 +181,9 @@ def test_the_rollback_branch_still_renders_allow_all():
     """`netpol_baseline_enforced: false` is the documented undo, and it must not keep the lock."""
     policy = _policy({"netpol_baseline_enforced": False})
     assert policy["spec"]["ingress"] == [{}], policy["spec"]["ingress"]
+
+
+def test_an_empty_source_list_fails_the_render_naming_the_variable():
+    """An empty `from` admits every source, which is the lock's absence, so the render refuses."""
+    with pytest.raises(ValueError, match=f"{SOURCES_VAR} is empty"):
+        _policy({SOURCES_VAR: []})
