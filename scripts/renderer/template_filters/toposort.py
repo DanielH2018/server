@@ -78,7 +78,7 @@ def _entry_is_routed(container: Mapping[str, Any]) -> bool:
     The `hostname` key is the declaration: `ingressroute()` takes it as the host label, and an
     entry carrying one is a service someone reaches through the edge. It is the only routed
     test that survives a route rendered from `scripts/renderer/builders/edge.py:default_ingressroutes`,
-    which leaves nothing in the role for `_role_renders_traefik_crd` to find.
+    which leaves nothing in the role for `builder_writes_traefik_crd` to find.
 
     It also claims an edge no builder writes, for a role whose route lives in traefik's
     own file provider rather than in an IngressRoute of its own -- livesync is the one, and its
@@ -86,11 +86,6 @@ def _entry_is_routed(container: Mapping[str, Any]) -> bool:
     was already true; one too few applies a Traefik CRD before traefik owns the CRDs.
     """
     return bool(container.get("hostname"))
-
-
-def _role_renders_traefik_crd(role_dir: Path) -> bool:
-    """Whether a k8s role's builder writes a traefik.io object; a role with none renders nothing."""
-    return builder_writes_traefik_crd(builder_files(role_dir))
 
 
 def build_k8s_dep_map(
@@ -135,7 +130,9 @@ def build_k8s_dep_map(
         if gated(c) and name != "authelia":
             deps.add("authelia")
         if name != "traefik":
-            if _entry_is_routed(c) or _role_renders_traefik_crd(Path(k8s_roles, name)):
+            if _entry_is_routed(c) or builder_writes_traefik_crd(
+                builder_files(Path(k8s_roles, name))
+            ):
                 deps.add("traefik")
         dep_map[name] = sorted(deps)
     return dep_map

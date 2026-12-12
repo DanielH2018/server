@@ -435,7 +435,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   embeds.
   `scripts/docs/catalog_lib/catalog_backup.py` reads the claims a builder role's pods
   mount, and the PVCs it writes, from its stub-mode manifests.
-  `scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd` reads a
+  `scripts/renderer/builders/traefik_writers.py:builder_writes_traefik_crd` reads a
   builder's syntax tree, because the renderer derives the order before it renders a tag. A
   builder writes a Traefik object when it spells a `traefik.io/` `apiVersion` or calls a
   library function that returns one
