@@ -124,9 +124,8 @@ def test_a_pr_that_is_not_stalled_is_left_to_its_landing(view):
     )
     out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_PR_OPEN
-    assert (
-        out.message
-        == "PR #41 from a previous run is still open (docs-refresh/2026-09-03-0600)"
+    assert out.message.startswith(
+        "PR #41 from a previous run is still open (docs-refresh/2026-09-03-0600, mergeable="
     )
     assert not any(c[:2] == ("gh", "api") for c in rec.calls)
 
@@ -258,7 +257,62 @@ def test_a_pr_github_has_not_marked_conflicting_stays_the_benign_code(mergeable)
             "gh pr view": _view("", "SUCCESS", "", mergeable=mergeable),
         }
     )
-    assert _unlanded(rec).rc == publish_pr.UNLANDED_PR_OPEN
+    out = _unlanded(rec)
+    assert out.rc == publish_pr.UNLANDED_PR_OPEN
+    assert f"mergeable={mergeable})" in out.message
+
+
+def _pr_views(rec: Recorder) -> int:
+    return sum(c[:3] == ("gh", "pr", "view") for c in rec.calls)
+
+
+@pytest.mark.parametrize(
+    "first",
+    [_app_only_view("UNKNOWN"), cp(1, err="HTTP 502")],
+    ids=["unknown", "view-failed"],
+)
+def test_an_undecided_first_read_is_read_again_and_a_conflict_closes_the_pr(first):
+    """GitHub answers UNKNOWN on the first read after the base moves; one cycle was lost to it."""
+    rec = Recorder(
+        {
+            "git ls-remote": cp(0, out=_HEAD),
+            "gh pr list": cp(0, out=_OPEN_PR),
+            "gh pr view": [first, _app_only_view("CONFLICTING")],
+        }
+    )
+    out = publish_pr.unlanded("docs-refresh/", rec.tools(), regenerable=True)
+    assert out.rc == publish_pr.UNLANDED_NOTHING
+    assert "closed PR #41" in out.message
+    assert _pr_views(rec) == 2
+    assert rec.sleeps == [publish_pr.MERGEABLE_REREAD_S]
+
+
+def test_a_pr_that_stays_undecided_is_read_a_bounded_number_of_times():
+    rec = Recorder(
+        {
+            "git ls-remote": cp(0, out=_HEAD),
+            "gh pr list": cp(0, out=_OPEN_PR),
+            "gh pr view": cp(1, err="HTTP 502"),
+        }
+    )
+    out = _unlanded(rec)
+    assert out.rc == publish_pr.UNLANDED_PR_OPEN
+    assert "mergeable=unread)" in out.message
+    assert _pr_views(rec) == 1 + publish_pr.MERGEABLE_REREADS
+
+
+def test_a_decided_first_read_spends_no_second_view():
+    """Every re-read spends from the shared 60/hour quota, so a decided answer is final."""
+    rec = Recorder(
+        {
+            "git ls-remote": cp(0, out=_HEAD),
+            "gh pr list": cp(0, out=_OPEN_PR),
+            "gh pr view": _view("", "SUCCESS", "", mergeable="MERGEABLE"),
+        }
+    )
+    _unlanded(rec)
+    assert _pr_views(rec) == 1
+    assert rec.sleeps == []
 
 
 def test_a_rollup_without_the_ci_gate_is_not_merged():
