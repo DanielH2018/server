@@ -79,7 +79,7 @@ The in-cluster time-tagger image is 91.3 MB in six layers. On 2026-10-18 its lar
   reindexes through the same spill code, so a version bump writes nowhere new. Each `/tmp`
   is a disk emptyDir, not Memory, so temp files do not count against the memory limit. The
   `karakeep-read-only-write-paths-are-emptydirs` row of
-  `tests/k8s/rendered_properties/_volume_property_rows.py` is the guard.
+  `tests/k8s/rendered_properties/_read_only_path_property_rows.py` is the guard.
 - The time-tagger runs on a read-only root too. Its packages are in the image, so it writes
   only `/tmp`: the bookmark cache `/tmp/bookmarks.temp` and the liveness stamp `/tmp/healthy`.
   The same row holds its `/tmp` emptyDir.
