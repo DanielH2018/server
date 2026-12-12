@@ -5,8 +5,10 @@ a template, and a value the check does not track may still hold a secret, as `lo
 So every call of a formatter in `FORMATTERS` is refused, unless each value it is handed is a
 literal. So is a formatter bound or passed as a value, imported under another name, or named
 by a string as `getattr(s, "format")` names one. `locals()`, `globals()`, `vars()`,
-`__builtins__`, `inspect.getmembers()`, an object's `__dict__` and a frame's `f_locals` and
-`f_globals` read a variable by its name, so each is refused too. So is `getattr` or one of its kin handed a
+`__builtins__`, `inspect.getmembers()`, an object's `__dict__`, a function's `__globals__` and
+`__closure__`, a frame's `f_locals` and `f_globals`, and `gc`, whose referrers and objects
+hold every variable, read a variable by its name. So each is refused too, and so is a string
+handed to a call that names one, as `getattr(f, "__globals__")` does. So is `getattr` or one of its kin handed a
 name that is no literal string, or bound or passed as a value, because the check cannot read
 which attribute it reads.
 """
@@ -33,9 +35,16 @@ _INTROSPECTION = {
     "getmembers_static",
     "f_locals",
     "f_globals",
+    "__globals__",
+    "__closure__",
+    "cell_contents",
+    "gc",
+    "get_referrers",
+    "get_referents",
+    "get_objects",
 }
 # Each reads an attribute by the names its arguments in this slice hold.
-_BY_NAME = {
+BY_NAME = {
     "getattr": slice(1, 2),
     "getattr_static": slice(1, 2),
     "__getattribute__": slice(-1, None),
@@ -69,9 +78,9 @@ def unreadable(tree: ast.Module, parent: Mapping[ast.AST, ast.AST]) -> Iterator[
                 f"line {node.lineno}: a formatter is passed or bound as a value, "
                 "where the check cannot read what it is called with"
             )
-        if callee(node) in _INTROSPECTION:
+        if (read := _reads_by_name(node, parent.get(node))) is not None:
             yield (
-                f"line {node.lineno}: {callee(node)} reads a variable by its name, "
+                f"line {node.lineno}: {read} reads a variable by its name, "
                 "where the check cannot follow it"
             )
         if isinstance(node, ast.Call) and _reads_a_computed_name(node):
@@ -79,7 +88,7 @@ def unreadable(tree: ast.Module, parent: Mapping[ast.AST, ast.AST]) -> Iterator[
                 f"line {node.lineno}: {callee(node.func)} reads an attribute by a name "
                 "the check cannot read"
             )
-        if _valued(node, parent.get(node)) in _BY_NAME:
+        if _valued(node, parent.get(node)) in BY_NAME:
             yield (
                 f"line {node.lineno}: {callee(node)} is passed or bound as a value, "
                 "where the check cannot read the name it is handed"
@@ -91,6 +100,15 @@ def callee(function: ast.expr) -> str | None:
     if isinstance(function, ast.Name):
         return function.id
     return function.attr if isinstance(function, ast.Attribute) else None
+
+
+def _reads_by_name(node: ast.expr, parent: ast.AST | None) -> str | None:
+    """The introspection `node` names, as a name, an attribute or a string a call is handed."""
+    if isinstance(node, ast.Constant) and isinstance(parent, ast.Call | ast.keyword):
+        named = node.value if isinstance(node.value, str) else None
+    else:
+        named = callee(node)
+    return named if named in _INTROSPECTION else None
 
 
 def _calls_a_formatter(call: ast.Call) -> bool:
@@ -106,12 +124,12 @@ def _calls_a_formatter(call: ast.Call) -> bool:
 def _renames_a_formatter(alias: ast.alias) -> bool:
     name = alias.name.rpartition(".")[2]
     renamed = alias.asname not in (None, name)
-    return renamed and name in FORMATTERS | _INTROSPECTION | _BY_NAME.keys()
+    return renamed and name in FORMATTERS | _INTROSPECTION | BY_NAME.keys()
 
 
 def _reads_a_computed_name(call: ast.Call) -> bool:
     """Whether `call` reads an attribute by a name that is no literal string."""
-    names = _BY_NAME.get(callee(call.func) or "")
+    names = BY_NAME.get(callee(call.func) or "")
     if names is None:
         return False
     given = call.args[names]

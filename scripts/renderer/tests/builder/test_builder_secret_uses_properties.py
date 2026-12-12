@@ -384,7 +384,7 @@ def test_a_secret_stored_where_the_check_cannot_follow_it_is_flagged_at_any_dept
 @given(st.sampled_from(STORES))
 def test_a_holder_added_to_a_store_is_flagged_where_the_check_cannot_follow_it(store):
     target, unreachable = store
-    tree, line = _module("", f"{target.format(i=0)} += [secret]")
+    tree, line = _module("name0 = []", f"{target.format(i=0)} += [secret]")
     found = {f.partition(":")[0] for f in refused_uses(tree, KEYS, ENTRY)}
     assert found == ({f"line {line}"} if unreachable else set())
 
