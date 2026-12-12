@@ -16,6 +16,7 @@ import re
 
 import pytest
 
+from _ratchet_census import tracked_files
 from _renovate import (
     EXPECTED_DEPS,
     N8N_ROLE_DIR,
@@ -27,6 +28,11 @@ from _renovate import (
     parse_pin_history,
     unacknowledged_downgrades,
 )
+
+
+@pytest.fixture(scope="module")
+def tracked() -> list[str]:
+    return tracked_files("k8s")
 
 
 def test_every_dockerfile_is_renovate_visible(tracked: list[str]) -> None:

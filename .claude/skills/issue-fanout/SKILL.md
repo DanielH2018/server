@@ -568,8 +568,11 @@ Each agent starts with none of this conversation's context, so its brief must ca
   release, `Worked by`, `Re-observed`, defer and manual). An operator decision posted as a
   comment otherwise never reaches the agent, which then ships the value the decision
   replaced. `scripts/dev/fanout_lib/brief.py:operator_comments` selects them for `fanout.py place launch`.
-- That the issues are **already claimed** under the orchestrator's worktree, and it must not
-  claim them again.
+- That the issues are **already claimed** for it, and it must not claim them again. Do not
+  name the orchestrator's branch: a batch given that one name pushed to it, and its PR
+  skipped review.
+- Its **own branch** as the only push target and the PR head: `git push -u origin <its own
+  branch>` and `gh pr create --head <its own branch>`.
 - That its **first act** is to post a plain comment naming its own branch, so the thread
   records which agent actually took the work — `findings.py` never learns this name, because
   the claim stays under the orchestrator's. Give it the comment's exact shape,

@@ -358,7 +358,7 @@ def _launch_locked(
         try:
             pr = launch_mod.pr_to_continue(tools, batch, target)
             brief = render_brief(
-                issues, host, batch, holder, health, target, args.review, tracked, pr
+                issues, host, batch, health, target, args.review, tracked, pr
             )
             launched = launch_mod.launch(
                 tools, host, batch, brief, numbers, target, args.review, rung, pr

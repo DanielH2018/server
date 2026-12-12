@@ -3,7 +3,9 @@
 That is an attribute, and an item under a chain that no name roots, as `store()["k"]` is. Each
 form of a store is covered: a plain assignment, an unpacking, a `for` or comprehension target
 and an augmented assignment. In a class body a walrus and a `match` capture are stores too,
-and so is a walrus in a default or a decorator of a function defined there. An item of a
+and so is a walrus in a default or a decorator of a function defined there. A class body's
+store is refused whatever its value carries, a read of `ctx` by a computed key or a library
+parameter as much as a secret, because the check reads no class attribute. An item of a
 name that an unpack, a `for` or a comprehension binds is refused as an index, as it is on
 master.
 A text that is no holder, unpacked or stored into a slice, is refused too, because either
@@ -26,6 +28,7 @@ UNROOTED = f"{STORED}, or under a target no name roots"
 INDEXED = "a secret is indexed or sliced"
 SPLIT = "a secret is unpacked or stored into a slice"
 TEXT = 'text = f"<{password}>"\n    '
+COMPUTED = 'k = "redis_" + ctx["suffix"]\n    '
 STORE = "value = object()\n    CACHE = {}\n    def store():\n        return CACHE\n    "
 
 # Each is the body of `manifests(ctx)`, and `password` is the secret.
@@ -193,6 +196,34 @@ REFUSED = {
         '                pass\n    value = C.y["k"].upper()',
         STORED,
     ),
+    "a read by a computed key in a class body": (
+        COMPUTED + 'class C:\n        y = ctx[k]\n    value = f"{C.y}".upper()',
+        STORED,
+    ),
+    "a read by a computed key unpacked in a class body": (
+        COMPUTED + 'class C:\n        y, z = ctx[k], 1\n    value = f"{C.y}".upper()',
+        STORED,
+    ),
+    "a for over ctx.values() in a class body": (
+        "class C:\n        for y in ctx.values():\n            pass\n"
+        '    value = f"{C.y}".upper()',
+        STORED,
+    ),
+    "a walrus of a read by a computed key in a class body": (
+        COMPUTED + 'class C:\n        (y := ctx[k])\n    value = f"{C.y}".upper()',
+        STORED,
+    ),
+    "a match capture of a read by a computed key in a class body": (
+        COMPUTED + "class C:\n        match ctx[k]:\n            case y:\n"
+        '                pass\n    value = f"{C.y}".upper()',
+        STORED,
+    ),
+    "a walrus of a read by a computed key in a method's default": (
+        COMPUTED + "def keep(v):\n        return 1\n    class C:\n"
+        "        def m(self, x=keep([(y := ctx[k])])):\n            return 1\n"
+        '    value = f"{C.y}".upper()',
+        STORED,
+    ),
     "a text unpacked into a starred item": (
         TEXT + 'd = {}\n    d["k"], *spare = text\n    value = d',
         SPLIT,
@@ -260,6 +291,9 @@ ACCEPTED = {
         'class C:\n        match ctx:\n            case {"port": y}:\n'
         "                pass\n    value = password"
     ),
+    "a read by a literal key that names no secret, in a class body": (
+        'class C:\n        y = ctx["port"]\n    value = password'
+    ),
     "an item of a name, stored": (
         'd = {}\n    d["k"], spare = password, 1\n    value = d'
     ),
@@ -285,3 +319,17 @@ def test_a_secret_stored_out_of_reach_is_flagged(body, problem):
 @pytest.mark.parametrize("body", ACCEPTED.values(), ids=ACCEPTED.keys())
 def test_a_secret_stored_where_the_check_follows_it_is_clean(body):
     assert not refused_uses(_builder(body), KEYS, ENTRY)
+
+
+LIBRARY_CLASS_STORES = {
+    "an assignment": "k = secret",
+    "an unpacking": "k, spare = secret, 1",
+}
+
+
+@pytest.mark.parametrize(
+    "store", LIBRARY_CLASS_STORES.values(), ids=LIBRARY_CLASS_STORES.keys()
+)
+def test_a_library_parameter_stored_in_a_class_body_is_flagged(store):
+    source = f'def f(secret):\n    class D:\n        {store}\n    return f"{{D.k}}".upper()\n'
+    assert any(STORED in each for each in refused_uses(ast.parse(source), KEYS))

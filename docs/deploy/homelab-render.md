@@ -373,7 +373,9 @@ rules, the bundle and the round trip.
   name roots (`store()["k"] = secret`), an item of an item (`d["k"]["j"] = secret`), and an
   assignment, an annotated or augmented assignment, a walrus, a `for` or comprehension
   target or a `match` capture in a class body, or in a default or a decorator of a
-  function defined there. So is an
+  function defined there. That refusal holds whatever the value carries: an untracked read such
+  as `class C: y = ctx[k]` with a computed `k`, and a copy such as `y = dict(ctx)`, are refused
+  too. So is an
   item of a name that a tuple, a list or a star unpacks into, or that a `for` or
   comprehension binds. So is a secret or text that is no holder, unpacked by a tuple, a
   list or a star or stored into a slice, because each iterates it and text yields its
@@ -391,8 +393,11 @@ rules, the bundle and the round trip.
   observability builder for each config it checksums.
   `scripts/renderer/tests/builder/test_builder_secret_uses.py` runs it over every builder
   and the library, and `test_builder_secret_uses_properties.py` generates the routes a
-  secret takes. The type and the check together do for a builder what rule 5 does for a
-  template.
+  secret takes. To see whether a change to the check loosens it, run
+  `scripts/renderer/tests/secret_differential/secret_differential.py <base> <head>`. It
+  runs the check of each revision over about 15,000 generated builders and counts, per
+  matrix, each case the base refuses and the head passes. The type and the check together
+  do for a builder what rule 5 does for a template.
 - **Payloads.** A config file or a script stays a Jinja template under the role's
   `templates/config/`, because its comments and layout are part of the value.
   `scripts/renderer/builders/payload.py:payload` renders one with the role's context. Rule 5

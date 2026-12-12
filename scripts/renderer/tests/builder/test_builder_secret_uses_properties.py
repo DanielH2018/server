@@ -352,23 +352,17 @@ CLASS_BINDERS = [
 CLASS_BLOCKS = ["class C{i}:", "if True:", "for spare{i} in [1]:"]
 
 
-@given(
-    routes,
-    st.sampled_from(CLASS_BINDERS),
-    st.lists(st.sampled_from(CLASS_BLOCKS), max_size=2),
-)
-def test_a_secret_bound_in_a_class_body_is_flagged_on_the_binder(
-    routes, binder, blocks
-):
-    tree, _line = _builder(routes, "value = 1")
-    lines = ast.unparse(tree).splitlines()[:-1]
+def _bound_in_a_class(
+    lines: list[str], binder: str, name: str, blocks: list[str]
+) -> tuple[str, set[int]]:
+    """`lines` of `manifests`, then `binder` of `name` in a class body, and the binder's lines."""
     head = ["    def keep(given):", "        return 1", "    class C:"]
     opened = [
         f"{'    ' * (depth + 2)}{block.format(i=depth)}"
         for depth, block in enumerate(blocks)
     ]
     indent = "    " * (len(blocks) + 2)
-    bound = binder.format(name=f"v{len(routes)}").splitlines()
+    bound = binder.format(name=name).splitlines()
     first = len(lines) + len(head) + len(opened) + 1
     source = "\n".join(
         [
@@ -379,8 +373,65 @@ def test_a_secret_bound_in_a_class_body_is_flagged_on_the_binder(
             '    return {"secret.yaml": [value]}',
         ]
     )
-    found = {
+    return source, set(range(first, first + len(bound)))
+
+
+def _refused_lines(source: str) -> set[int]:
+    return {
         int(f.partition(":")[0].removeprefix("line "))
         for f in refused_uses(ast.parse(source), KEYS, ENTRY)
     }
-    assert found and found <= set(range(first, first + len(bound))), source
+
+
+@given(
+    routes,
+    st.sampled_from(CLASS_BINDERS),
+    st.lists(st.sampled_from(CLASS_BLOCKS), max_size=2),
+)
+def test_a_secret_bound_in_a_class_body_is_flagged_on_the_binder(
+    routes, binder, blocks
+):
+    tree, _line = _builder(routes, "value = 1")
+    lines = ast.unparse(tree).splitlines()[:-1]
+    source, binder_lines = _bound_in_a_class(lines, binder, f"v{len(routes)}", blocks)
+    found = _refused_lines(source)
+    assert found and found <= binder_lines, source
+
+
+# Each reads from `ctx` what may be a secret, by a key that is no literal.
+CTX_READS = [
+    "ctx[k]",
+    "ctx.get(k)",
+    "ctx",
+    "dict(ctx)",
+    "{**ctx}",
+    "ctx.copy()",
+    "[*ctx.values()][0]",
+]
+
+# Each binds `y` in a class body to what `{name}` carries, as an assignment or a loop does.
+CLASS_STORES = [
+    "y = {name}",
+    "y: str = {name}",
+    'y = ""\ny += {name}',
+    "for y in [{name}]:\n    pass",
+    "y, spare = {name}, 1",
+]
+
+
+@given(
+    st.sampled_from(CTX_READS),
+    st.sampled_from(CLASS_BINDERS + CLASS_STORES),
+    st.lists(st.sampled_from(CLASS_BLOCKS), max_size=2),
+)
+def test_a_read_of_ctx_bound_in_a_class_body_is_flagged_on_the_binder(
+    read, binder, blocks
+):
+    lines = [
+        "def manifests(ctx):",
+        '    k = "redis_" + ctx["suffix"]',
+        "    value = 1",
+    ]
+    source, binder_lines = _bound_in_a_class(lines, binder, read, blocks)
+    found = _refused_lines(source)
+    assert found and found <= binder_lines, source

@@ -38,19 +38,21 @@ def under_a_member(path: str, members: Iterable[str]) -> bool:
     )
 
 
+def _in_repo(opened: Iterable[str]) -> set[str]:
+    """The real paths of `opened` that sit inside the checkout, repo-relative."""
+    repo = os.path.realpath(REPO)
+    return {path[len(repo) + 1 :] for path in opened if path.startswith(repo + os.sep)}
+
+
 def outside_inputs(
     opened: Iterable[str], tracked: frozenset[str], members: Iterable[str]
 ) -> list[str]:
     """Each tracked repo-relative path among the real paths `opened` that is under no member."""
-    repo = os.path.realpath(REPO)
-    found = set()
-    for path in opened:
-        if not path.startswith(repo + os.sep):
-            continue
-        relative = path[len(repo) + 1 :]
-        if relative in tracked and not under_a_member(relative, members):
-            found.add(relative)
-    return sorted(found)
+    return sorted(
+        relative
+        for relative in _in_repo(opened)
+        if relative in tracked and not under_a_member(relative, members)
+    )
 
 
 @pytest.fixture(scope="module")
@@ -77,8 +79,10 @@ def render(tmp_path_factory) -> dict:
 
 
 @pytest.fixture(scope="module")
-def tracked() -> frozenset[str]:
-    return frozenset(git("ls-files", cwd=REPO).stdout.splitlines())
+def tracked(render) -> frozenset[str]:
+    """The tracked paths among those the render opened."""
+    listed = git("ls-files", "-z", "--", *sorted(_in_repo(render["opened"])), cwd=REPO)
+    return frozenset(path for path in listed.stdout.split("\0") if path)
 
 
 def test_every_tracked_file_a_host_render_opens_is_under_a_member_is_clean(
@@ -91,12 +95,7 @@ def test_every_tracked_file_a_host_render_opens_is_under_a_member_is_clean(
 
 
 def test_the_render_opened_the_pi_package_spec(render):
-    opened = {
-        os.path.relpath(p, os.path.realpath(REPO))
-        for p in render["opened"]
-        if p.startswith(os.path.realpath(REPO) + os.sep)
-    }
-    assert PI_SPEC in opened
+    assert PI_SPEC in _in_repo(render["opened"])
 
 
 def test_a_read_under_no_member_is_flagged(render, tracked):
