@@ -369,7 +369,14 @@ rules, the bundle and the round trip.
   the value of a store into a name, or of a single assignment into an item of a name
   (`d["k"] = secret`). Any other
   position is refused, and so is a `format()` or `.format()` call that takes a secret, a
-  holder or a parameter. So is a store onto an attribute or into an item under a chain no
+  holder or a parameter. A literal template of bare fields over reads by a literal key, as
+  in `"{}:{}".format(c["domain"], c["port"])`, is read as the f-string it equals, and passes
+  while no read gives a secret. A holder may be handed whole to `list`, `tuple`, `dict`,
+  `enumerate`, `copy.copy` or `copy.deepcopy`, joined from a list or tuple display by a
+  literal separator, and merged by `|`. A dict the module built may be sorted, counted and
+  tested. A dict that one name holds and nothing changes is read by its literal keys, so
+  `held["name"].lower()` passes when `"name"` holds no secret
+  (`scripts/renderer/builders/secret_holders.py`). So is a store onto an attribute or into an item under a chain no
   name roots (`store()["k"] = secret`), an item of an item (`d["k"]["j"] = secret`), and an
   assignment, an annotated or augmented assignment, a walrus, a `for` or comprehension
   target or a `match` capture in a class body, or in a default or a decorator of a
