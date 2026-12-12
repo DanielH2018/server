@@ -17,7 +17,7 @@ k8s/roles/pihole/tests/test_pihole_gravity.py checks, and the sibling guard hold
     against the resolver they just replaced. The play reports failed=0. Sequencing the restarts
     cannot help, so the apply is sequenced too;
   * split across nodes: every VIP is announced from daniel-box only (marked PERMANENT in
-    k8s/metallb metallb-pool.yaml.j2), and with externalTrafficPolicy: Local a pod on the other
+    k8s/roles/metallb/builder.py), and with externalTrafficPolicy: Local a pod on the other
     node receives nothing, so half the capacity would silently serve no traffic.
 """
 

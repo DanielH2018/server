@@ -187,7 +187,7 @@ def test_the_edge_all_clear_host_is_pinned_by_the_exporter():
     """An unrouted name resolves nowhere unless the probing pod pins it."""
     doc: dict = as_object(
         yaml_fast.safe_load(
-            render_role_template("blackbox-exporter", "deployment.yaml.j2")
+            render_role_template("blackbox-exporter", "deployment.yaml")
         ),
         "blackbox-exporter deployment.yaml",
     )
@@ -219,7 +219,7 @@ def test_every_module_a_target_names_is_in_blackbox_yml():
 
 def test_the_rendered_configmap_names_the_lan_domain_in_the_dns_module():
     domain = host_context()["domain"]
-    rendered = render_role_template("blackbox-exporter", "configmap.yaml.j2")
+    rendered = render_role_template("blackbox-exporter", "configmap.yaml")
     configmap: dict = as_object(yaml_fast.safe_load(rendered), "configmap.yaml")
     modules_text = configmap["data"]["blackbox.yml"]
     config: dict = as_object(yaml_fast.safe_load(modules_text), "blackbox.yml")
