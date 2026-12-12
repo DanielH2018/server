@@ -1,5 +1,8 @@
 """A fill is refused exactly when the name it fills may be a second name for an object, and
-every route to a patch of a module is refused, wherever it sits.
+a patch of a module is refused at the line that writes it, wherever it sits.
+
+The patches reach `copy` and `sys` through what a renderer module the check lets a builder
+import binds, so no refusal of the import itself can stand in for one of the write.
 
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
@@ -26,12 +29,15 @@ FILLS = [
     '{name} |= {{"k": f"{{pw}}"}}',
     'for {name}["k"] in [f"{{pw}}"]:\n    pass',
 ]
-# Each reaches the module `copy`, after the import it names.
+# Each reaches a module the renderer calls, after the import it names.
 REACHES = [
-    ("import copy as {alias}\n", "{alias}"),
-    ("import sys\n", 'sys.modules["copy"]'),
-    ("", '__import__("copy")'),
-    ("import importlib\n", 'importlib.import_module("copy")'),
+    ("from renderer.builders.role import copy as {alias}\n", "{alias}"),
+    ("from renderer.builders import role as {alias}\n", "{alias}.copy"),
+    (
+        "from renderer.builders.role import builder_source as {alias}\n",
+        '{alias}.sys.modules["copy"]',
+    ),
+    ("from renderer.builders.role import builder_source as {alias}\n", "{alias}.sys"),
 ]
 # Each writes `{attr}` of `{module}`.
 WRITES = [
@@ -100,5 +106,12 @@ def test_a_patch_of_a_module_is_refused_wherever_it_sits(
         )
     else:
         source = imports + "def patch():\n" + _indented(patch) + entry
+    last = patch.splitlines()[-1]
+    line = next(
+        i for i, text in enumerate(source.splitlines(), 1) if text.strip() == last
+    )
 
-    assert refused_uses(ast.parse(source), KEYS, ENTRY), source
+    found = refused_uses(ast.parse(source), KEYS, ENTRY)
+
+    assert not [f for f in found if f.startswith("line 1:")], found
+    assert [f for f in found if f.startswith(f"line {line}: a builder ")], found

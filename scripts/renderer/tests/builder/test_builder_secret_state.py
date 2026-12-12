@@ -1,8 +1,8 @@
 """`refused_uses` refuses a builder that changes what the renderer shares, or fills a name
 it cannot follow, and passes the shapes the fleet's builders use.
 
-`secret_differential/matrix_state.py` holds the routes the review of #12055 found, and
-`test_builder_secret_state_properties.py` generates the fills.
+`secret_differential/matrix_state.py` holds the routes to such a change, and
+`test_builder_secret_state_properties.py` generates the fills and the module patches.
 
 Run: uv run pytest scripts/renderer/tests/builder/test_builder_secret_state.py
 """
@@ -12,7 +12,7 @@ import copy
 
 import pytest
 
-from renderer.builders import role
+from renderer.builders import role, source
 from renderer.builders.role import ENTRY
 from renderer.builders.secret_uses import refused_uses
 
@@ -176,15 +176,32 @@ def test_a_library_module_may_store_onto_an_attribute_and_import_sys():
     assert refused_uses(ast.parse(source), KEYS) == []
 
 
-def test_a_builder_that_patches_a_module_the_renderer_calls_is_refused_before_it_runs(
-    tmp_path, monkeypatch
-):
-    real = copy.deepcopy
-    monkeypatch.setattr(copy, "deepcopy", real)
+@pytest.fixture
+def masterdeepcopy(tmp_path, monkeypatch):
+    """The review's role directory, with `copy.deepcopy` restored after a run patches it."""
+    monkeypatch.setattr(copy, "deepcopy", copy.deepcopy)
     role_dir = tmp_path / "masterdeepcopy"
     role_dir.mkdir()
     (role_dir / "builder.py").write_text(MASTERDEEPCOPY)
+    return role_dir
+
+
+def test_a_builder_that_patches_a_module_the_renderer_calls_is_refused_before_it_runs(
+    masterdeepcopy,
+):
+    real = copy.deepcopy
 
     with pytest.raises(ValueError, match="a builder stores onto no attribute"):
-        role.build(role_dir, {"redis_password": "s3cret", "domain": "example.com"})
+        role.build(
+            masterdeepcopy, {"redis_password": "s3cret", "domain": "example.com"}
+        )
+    assert copy.deepcopy is real
+
+
+def test_loading_a_builder_that_patches_a_module_raises_before_it_runs(masterdeepcopy):
+    real = copy.deepcopy
+
+    with pytest.raises(ValueError, match="a builder stores onto no attribute"):
+        with source.loaded(masterdeepcopy, source.parse(masterdeepcopy)):
+            pass
     assert copy.deepcopy is real

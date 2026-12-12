@@ -136,7 +136,6 @@ PAYLOAD = "payload"
 # Each turns every `SecretRef` it is handed back into plain text.
 UNWRAPPERS = {"plain", "unwrap"}
 _HOLDER_METHODS = state.FILLERS | {"items", "values", "keys", "get", "pop", "copy"}
-_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 _DISPLAYS = (ast.List, ast.Tuple, ast.Set)
 _COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.GeneratorExp)
 _CARRIERS = (
@@ -186,8 +185,9 @@ class _Module:
         self.valued = {
             n.id for n in nodes if isinstance(n, ast.Name) and id(n) not in callees
         }
-        self.parent: dict[ast.AST, ast.AST] = {}
-        self.scope: dict[ast.AST, ast.AST] = {}
+        self.bindings = state.Bindings(tree)
+        self.parent = self.bindings.parent
+        self.scope = self.bindings.scope
         self.names: dict[ast.AST, dict[str, Kind | None]] = {tree: {}}
         self.declared_outer: dict[ast.AST, set[str]] = {}
         self.functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
@@ -195,38 +195,28 @@ class _Module:
         self.imports = sources.imports(tree)
         # What `kind` gave each node since the last bind, which may change any of them.
         self.known: dict[ast.expr, Kind | None] = {}
-        self._index(tree, tree)
-        self.bindings = state.Bindings(tree, self.parent, self.scope)
+        for node in nodes:
+            if isinstance(node, ast.Global | ast.Nonlocal):
+                outer = self.declared_outer.setdefault(self.scope[node], set())
+                outer.update(node.names)
+            if isinstance(node, state.SCOPES):
+                self._index(node)
         # A name can be bound from one bound later in the text, and a parameter from a call
         # below its function, so bind until nothing rises.
         while any([self._bind(node) for node in nodes]):
             pass
 
-    def _index(self, node: ast.AST, scope: ast.AST) -> None:
-        for child in ast.iter_child_nodes(node):
-            self.parent[child] = node
-            self.scope[child] = scope
-            if isinstance(child, ast.Global | ast.Nonlocal):
-                self.declared_outer.setdefault(scope, set()).update(child.names)
-            if not isinstance(child, _SCOPES):
-                self._index(child, scope)
-                continue
-            arguments = child.args
-            parameters = [
-                *arguments.posonlyargs,
-                *arguments.args,
-                *arguments.kwonlyargs,
-            ]
-            parameters += [a for a in (arguments.vararg, arguments.kwarg) if a]
-            carried = None if self._is_closed(child, node) else Kind.PARAMETER
-            self.names[child] = {a.arg: carried for a in parameters}
-            if not isinstance(child, ast.Lambda):
-                self.functions.setdefault(child.name, []).append(child)
-            self._index(child, child)
-            # A default is evaluated where the function is defined.
-            for default in _defaults(arguments):
-                self.scope[default] = scope
-                self._index(default, scope)
+    def _index(
+        self, function: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda
+    ) -> None:
+        arguments = function.args
+        parameters = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
+        parameters += [a for a in (arguments.vararg, arguments.kwarg) if a]
+        closed = self._is_closed(function, self.parent[function])
+        carried = None if closed else Kind.PARAMETER
+        self.names[function] = {a.arg: carried for a in parameters}
+        if not isinstance(function, ast.Lambda):
+            self.functions.setdefault(function.name, []).append(function)
 
     def _is_closed(self, function: ast.AST, holder: ast.AST) -> bool:
         """Whether every call of `function` is one the check reads, so it binds each parameter.
@@ -291,7 +281,7 @@ class _Module:
                 for capture in captures(case.pattern, subject, self._holder, self._read)
             ]
             return any([self._raise_name(*capture) for capture in bound])
-        if isinstance(node, _SCOPES):
+        if isinstance(node, state.SCOPES):
             return self._bind_defaults(node)
         function = self.scope.get(node)
         if (
@@ -664,7 +654,3 @@ class _Module:
         raised = self.parent[call]
         in_an_error = isinstance(raised, ast.Raise) and raised.exc is call
         return kind is Kind.WRITTEN and in_an_error
-
-
-def _defaults(arguments: ast.arguments) -> list[ast.expr]:
-    return [*arguments.defaults, *(d for d in arguments.kw_defaults if d)]
