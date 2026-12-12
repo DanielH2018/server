@@ -11,7 +11,8 @@ Rows that would push this file past the test-module length cap live in
 `_config_property_rows.py`, `_workload_property_rows.py`, `_image_property_rows.py`,
 `_scrape_property_rows.py`, `_edge_property_rows.py`, `_rbac_property_rows.py`,
 `_telemetry_property_rows.py`, `_security_property_rows.py`,
-`_volume_property_rows.py`, `_restart_property_rows.py` and `_memory_property_rows.py`, and run
+`_volume_property_rows.py`, `_read_only_path_property_rows.py`, `_restart_property_rows.py` and
+`_memory_property_rows.py`, and run
 here with the rest.
 `_prepull_property_rows.py` holds the rows over a second render, the Flux cluster render of
 every role that sets `flux_prepull_timeout`.
@@ -37,6 +38,7 @@ from _monitoring_property_rows import MONITORING_PROPERTIES
 from _port_property_rows import PORT_PROPERTIES
 from _prepull_property_rows import PREPULL_PROPERTIES
 from _property_table import Property, check
+from _read_only_path_property_rows import READ_ONLY_PATH_PROPERTIES
 from _rbac_property_rows import RBAC_PROPERTIES
 from _restart_property_rows import RESTART_PROPERTIES
 from _scrape_property_rows import SCRAPE_PROPERTIES
@@ -325,6 +327,7 @@ PROPERTIES = (
     + PORT_PROPERTIES
     + RBAC_PROPERTIES
     + VOLUME_PROPERTIES
+    + READ_ONLY_PATH_PROPERTIES
     + MEMORY_PROPERTIES
     + RESTART_PROPERTIES
     + PREPULL_PROPERTIES
