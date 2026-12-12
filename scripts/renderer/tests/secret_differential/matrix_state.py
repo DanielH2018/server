@@ -123,6 +123,22 @@ CASES = {
     "patch_table_stored_into_a_display": builder(
         REPS + f"box = {{}}\nbox['t'] = {TABLE}\nbox['t'][str] = _flip\n"
     ),
+    "patch_table_by_unbound_update": builder(
+        REPS + f"dict.update({TABLE}, {{str: _flip}})\n"
+    ),
+    "patch_table_by_unbound_pop": builder(REPS + f"dict.pop({TABLE}, str)\n"),
+    "patch_table_by_bound_unbound_method": builder(
+        REPS + f"u = dict.update\nu({TABLE}, {{str: _flip}})\n"
+    ),
+    "patch_table_by_mapped_method": builder(
+        REPS + f"list(map(dict.update, [{TABLE}], [{{str: _flip}}]))\n"
+    ),
+    "patch_table_by_bound_method": builder(
+        REPS + f"u = {TABLE}.update\nu({{str: _flip}})\n"
+    ),
+    "patch_table_by_getattr_method": builder(
+        REPS + f"getattr({TABLE}, 'update')({{str: _flip}})\n"
+    ),
     "patch_through_loaded": builder(
         "import ast\nfrom pathlib import Path\n"
         "from renderer.builders.role import builder_source\n"

@@ -1,6 +1,7 @@
 """A fill is refused exactly when the name it fills may be a second name for an object, and
 a patch of a module or a change to an object it holds is refused at the line that makes it,
-whatever binds the object and wherever the change sits.
+whatever binds the object, however the changing method reaches it, and wherever the
+change sits.
 
 The patches reach `copy`, `sys`, a yaml representer table and a library constant through
 what a module the check lets a builder import binds, so no refusal of the import itself can
@@ -76,7 +77,7 @@ BINDERS = [
     ('box = {{"t": {obj}}}\n{change}', 'box["t"]'),
     ('box = {{}}\nbox["t"] = {obj}\n{change}', 'box["t"]'),
 ]
-# Each changes `{target}` in place.
+# Each changes `{target}` in place, by a call on it or through a method that changes it.
 CHANGES = [
     "{target}[str] = len",
     "del {target}[str]",
@@ -84,6 +85,11 @@ CHANGES = [
     "{target}.setdefault(str, len)",
     "{target}.add_representer(str, len)",
     "{target}.pop(str)",
+    "dict.update({target}, {{str: len}})",
+    "u = dict.update; u({target}, {{str: len}})",
+    "u = {target}.update; u({{str: len}})",
+    "list(map(dict.update, [{target}], [{{str: len}}]))",
+    'getattr({target}, "update")({{str: len}})',
 ]
 
 _identifiers = st.from_regex(r"[a-z][a-z0-9_]{0,6}", fullmatch=True).filter(
@@ -190,5 +196,4 @@ def test_a_change_to_a_shared_object_is_refused_whatever_binds_it(
     found = refused_uses(ast.parse(source), KEYS, ENTRY)
 
     assert not [f for f in found if f.startswith("line 1:")], found
-    refused = f"line {line}: a builder changes no object it did not build"
-    assert refused in found, source
+    assert [f for f in found if f.startswith(f"line {line}: a builder ")], source

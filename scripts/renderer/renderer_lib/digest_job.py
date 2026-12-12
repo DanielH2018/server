@@ -14,6 +14,7 @@ The render context of `verify(ctx)` carries `flux_job_image`, the image every su
 and `flux_job_connect` and `flux_job_verify`, the text of the two helpers a script imports.
 """
 
+import copy
 from collections.abc import Mapping, Sequence
 
 from renderer.builders import workload
@@ -44,11 +45,11 @@ def digest_job(
     sa: str | None = None,
     configmap: str | None = None,
     container: str = "verify",
-    annotations: Mapping[str, str] = VERIFY_KIND,
+    annotations: Mapping[str, str] | None = None,
     verify_legs: bool = False,
     token: bool = False,
     pod_security: Manifest | None = None,
-    resources: Manifest = JOB_RESOURCES,
+    resources: Manifest | None = None,
     volumes: Sequence[tuple[Manifest, Manifest]] = (),
 ) -> list[Manifest]:
     """A script's ConfigMap and the Job that runs it, each named by a digest of its content.
@@ -94,7 +95,7 @@ def digest_job(
                 **({} if token else {"automountServiceAccountToken": False}),
                 "restartPolicy": "Never",
                 "enableServiceLinks": False,
-                "securityContext": pod_security or NOBODY,
+                "securityContext": copy.deepcopy(pod_security or NOBODY),
                 "containers": [
                     {
                         "name": container,
@@ -105,7 +106,7 @@ def digest_job(
                             *env,
                             {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
                         ],
-                        "resources": resources,
+                        "resources": copy.deepcopy(resources or JOB_RESOURCES),
                         "securityContext": workload.hardened_security_context(),
                         "volumeMounts": [
                             {
@@ -137,7 +138,7 @@ def digest_job(
             "metadata": {
                 "name": f"{name}-{job_spec_digest8({'spec': spec})}",
                 "namespace": namespace,
-                "annotations": dict(annotations),
+                "annotations": dict(annotations or VERIFY_KIND),
             },
             "spec": spec,
         },

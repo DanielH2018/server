@@ -18,6 +18,8 @@ such a change in a role's builder:
   may hold or return one, through a name's bindings and the stores into it, a function's
   returns, the arguments its calls hand a parameter, and the result of any call but a
   library function's or a builtin's handed nothing shared;
+- a method that changes its object, passed or bound as a value or named to `getattr`, so
+  each such change is a call on the object that `_Sharing` judges;
 - a read of a dunder attribute, and a dunder named by a string handed to `getattr` or one
   of its kin. They reach a function's globals, a class's subclasses and a builtin's module;
 - a class with a base, a keyword, a decorator or a dunder of its own, and a call of `type`
@@ -257,11 +259,8 @@ class _Sharing:
         """Whether `function` is a public function of a module a builder may import."""
         path = imported_path(function, self.imports) or ""
         module, _, name = path.rpartition(".")
-        if not name.isidentifier() or name.startswith("_"):
-            return False
-        within = [module.removeprefix(p) for p in _PACKAGES if module.startswith(p)]
-        flat = bool(within) and "." not in within[0] and _allowed(module)
-        return flat or module in STDLIB | LIBRARY
+        public = name.isidentifier() and not name.startswith("_")
+        return public and owns_results(module)
 
     def _source(self, source: ast.AST | None) -> bool:
         if isinstance(source, ast.expr):
@@ -289,6 +288,17 @@ class _Sharing:
         return any(map(self.holds, [*handed, *defaults]))
 
 
+def owns_results(module: str) -> bool:
+    """Whether a builder owns what a public function of `module` returns, as a new object.
+
+    That holds while no such function returns, embeds or defaults to an object its module
+    keeps, which `test_builder_secret_state_library.py` holds each such module to.
+    """
+    within = [module.removeprefix(p) for p in _PACKAGES if module.startswith(p)]
+    flat = bool(within) and "." not in within[0] and _allowed(module)
+    return flat or module in STDLIB | LIBRARY
+
+
 def shared_changes(bindings: Bindings, entries: Collection[str]) -> Iterator[str]:
     """Each change in a role's builder to what the renderer shares, as `line N: what`.
 
@@ -311,9 +321,13 @@ def shared_changes(bindings: Bindings, entries: Collection[str]) -> Iterator[str
             node.ctx, ast.Store | ast.Del
         ):
             yield f"line {node.lineno}: a builder stores onto no attribute"
-        changed = _changed(node)
-        if changed is not None and sharing.holds(changed):
+        if any(map(sharing.holds, _changed(node))):
             yield f"line {node.lineno}: a builder changes no object it did not build"
+        if _names_a_changer(node, parent.get(node)):
+            yield (
+                f"line {node.lineno}: a builder calls a method that changes its object "
+                "only where it names the object"
+            )
         if _names_a_dunder(node, parent.get(node)):
             yield f"line {node.lineno}: a builder reads no dunder attribute"
         if isinstance(node, ast.ClassDef) and _customises(node):
@@ -452,15 +466,31 @@ def _fills(
     return []
 
 
-def _changed(node: ast.AST) -> ast.expr | None:
-    """The object `node` changes in place, other than by storing onto an attribute."""
+def _changed(node: ast.AST) -> list[ast.expr]:
+    """Each object `node` may change in place, other than by storing onto an attribute.
+
+    A call of a method that changes its object may change what it is handed too, as
+    `dict.update(table, ...)` changes `table`.
+    """
     if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store | ast.Del):
-        return node.value
+        return [node.value]
     if isinstance(node, ast.AugAssign):
-        return node.target
+        return [node.target]
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-        return node.func.value if _changes(node.func.attr) else None
-    return None
+        return [node.func.value, *node.args] if _changes(node.func.attr) else []
+    return []
+
+
+def _names_a_changer(node: ast.AST, parent: ast.AST | None) -> bool:
+    """Whether `node` reaches a method that changes its object other than to call it there.
+
+    That is such a method passed or bound as a value, as `u = table.update` and
+    `map(dict.update, ...)` bind one, and one named to `getattr` or its kin.
+    """
+    if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load):
+        called = isinstance(parent, ast.Call) and parent.func is node
+        return not called and _changes(node.attr)
+    return _changes(_named(node, parent))
 
 
 def _importable(node: ast.Import | ast.ImportFrom) -> bool:

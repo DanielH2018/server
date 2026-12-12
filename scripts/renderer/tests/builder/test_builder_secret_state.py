@@ -77,6 +77,16 @@ REFUSED = {
         'table = getattr(manifest_yaml, "SOME")\ntable.update({})\nvalue = 1',
         "a builder changes no object it did not build",
     ),
+    "a changing method called unbound on what an import binds": (
+        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n",
+        "dict.update(JOB_RESOURCES, {})\nvalue = 1",
+        "a builder changes no object it did not build",
+    ),
+    "a changing method bound as a value": (
+        "",
+        "update = dict.update\nvalue = 1",
+        "a builder calls a method that changes its object only where it names",
+    ),
     "a read of a dunder attribute": (
         "",
         "value = print.__self__",
