@@ -39,7 +39,7 @@ def compose_settled[Reads](
         primary: The primary checkout, for the ancestry check.
         reads: The `HostReads` the host wait holds.
         covers: `host_wait.covers`.
-        query: `host_wait.query`.
+        query: `host_prometheus.query`.
     """
     series = query(UP_RESULT + '{host="%s"}' % host, reads)
     for sample in series:

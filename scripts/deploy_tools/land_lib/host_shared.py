@@ -10,7 +10,7 @@ of another architecture installs, and a landing that waited on that host would e
 Typical usage example (`host_targets`'s, for each host whose own render is unchanged):
 
     changed = {"homelab-tools": changed_arches(new_tools, old_tools)}
-    if installs_changed("daniel-pi", pi_tree, changed): ...
+    via = changed_installs("daniel-pi", pi_tree, changed)
 """
 
 import re
@@ -62,8 +62,10 @@ def changed_arches(new: HostTree, old: HostTree) -> set[str]:
     }
 
 
-def installs_changed(host: str, tree: HostTree, changed: dict[str, set[str]]) -> bool:
-    """Whether `host`, whose rendered package is `tree`, installs a deb `changed` names.
+def changed_installs(
+    host: str, tree: HostTree, changed: dict[str, set[str]]
+) -> frozenset[str]:
+    """The shared packages whose changed deb `host`, whose rendered package is `tree`, installs.
 
     Args:
         host: The inventory host name. `HOST_ARCHES` gives its architecture; a host it does
@@ -72,9 +74,10 @@ def installs_changed(host: str, tree: HostTree, changed: dict[str, set[str]]) ->
         changed: `changed_arches` for each shared package whose render differs.
     """
     arch = HOST_ARCHES.get(host)
-    return any(
-        arches and (arch is None or arches & {ALL, arch})
-        for arches in (changed.get(name, set()) for name in depends_of(tree))
+    return frozenset(
+        name
+        for name in depends_of(tree)
+        if (arches := changed.get(name)) and (arch is None or arches & {ALL, arch})
     )
 
 

@@ -20,6 +20,7 @@ merge adds: the venv gains it when `homelab-checkout-sync` next runs.
 | What it reads | How the landing ends |
 |---|---|
 | every target's applied SHA is the merge or descends from it, with reconcile at 1 | returns |
+| a target reached only through shared packages: each one's installed SHA instead | returns |
 | a target's `homelab_host_reconcile_ok` at 0 | `deploy-failed`, exit 1 |
 | a target whose compose files change has no passing `homelab_compose_up_result` at that SHA | keeps waiting |
 | a target's first-parent package ships no enable link for the updater's timer | `deferred`, exit 75 |
@@ -42,16 +43,11 @@ Typical usage example (`pipeline.py`'s, after master CI is green on the merge co
         wait_for_hosts(ln, targets, merge_sha)
 """
 
-import json
 import os
 import re
-import socket
 import subprocess
 import tempfile
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
@@ -60,11 +56,17 @@ from typing import Any
 
 
 from deploy_tools.land_lib.compose_wait import compose_settled, touches_compose
-from deploy_tools.land_lib.host_published import unbuilt_hosts
+from deploy_tools.land_lib.host_prometheus import (
+    OBSERVABILITY_DEFAULTS,
+    PrometheusUnreachable,
+    fetch_url,
+    query,
+)
+from deploy_tools.land_lib.host_published import package_of, unbuilt_hosts
 from deploy_tools.land_lib.host_shared import (
     HostTree,
     changed_arches,
-    installs_changed,
+    changed_installs,
 )
 from deploy_tools.land_lib.host_schedule import (
     deadline,
@@ -78,7 +80,7 @@ from lib.progress import OnChange
 from deploy_tools.land_lib.tools import gate_snapshot
 from lib import snapshot_uv
 from lib.git import git as run_git
-from lib.repo_paths import REPO, K8S_ROLES
+from lib.repo_paths import REPO
 from lib.systemd_timer import timer_settings
 
 # The renderer's host mode, run from a gate snapshot's root. A daniel-pi render takes about
@@ -92,16 +94,8 @@ RENDERER = "scripts/renderer/homelab_render.py"
 HOST_RENDER_TIMEOUT = 300
 MISSING_MODULE = re.compile(r"ModuleNotFoundError: No module named '([^'.]+)")
 
-PROMETHEUS_PORT = 9090
-LOOPBACK = "127.0.0.1"
-# Read the address from role defaults like `observability_loki_ip`, never through `prom_endpoint`,
-# which decrypts.
-OBSERVABILITY_DEFAULTS = K8S_ROLES / "observability" / "defaults" / "main.yml"
-CLUSTER_IP_KEY = "observability_prometheus_cluster_ip"
-QUERY_TIMEOUT_S = 10
-UNREACHABLE = "Prometheus unreachable on loopback and ClusterIP"
-
 APPLIED = "homelab_host_applied_info"
+INSTALLED = "homelab_package_installed_info"
 RECONCILE_OK = "homelab_host_reconcile_ok"
 LAST_SUCCESS = "homelab_host_update_success_timestamp_seconds"
 
@@ -136,6 +130,9 @@ class HostTarget:
         delay: The timer's `RandomizedDelaySec`, in seconds.
         compose: Whether the merge changes the files the package installs under
             `/usr/lib/homelab/compose/`, so the wait also needs `compose_wait`'s condition.
+        via: The shared packages the merge reaches the host through when its own package is
+            unchanged, so the builder republishes only those and `settled` reads their
+            installed versions. Empty when the merge changes the host's own package.
     """
 
     host: str
@@ -143,6 +140,12 @@ class HostTarget:
     triggers: dict[str, list[str]] | None = None
     delay: int = 0
     compose: bool = False
+    via: frozenset[str] = frozenset()
+
+    @property
+    def packages(self) -> frozenset[str]:
+        """The packages whose publish at the merge an updater run on the host applies."""
+        return self.via or frozenset({package_of(self.host)})
 
 
 @dataclass(frozen=True)
@@ -216,12 +219,6 @@ def read_host_tree(root: Path) -> HostTree:
     return tree
 
 
-def fetch_url(url: str, timeout: float) -> bytes:
-    """The body of an HTTP GET of `url`."""
-    with urllib.request.urlopen(url, timeout=timeout) as response:
-        return response.read()
-
-
 @dataclass(frozen=True)
 class HostReads:
     """Every boundary the host wait crosses, so a test replaces one field."""
@@ -273,9 +270,12 @@ def host_targets(
             if isinstance(new, RenderFailed) or isinstance(old, RenderFailed):
                 _say_render_failed(host, new, at_merge, at_parent)
                 return _every_host(primary, merge, reads)
-            if new != old or installs_changed(host, new, shared):
+            via = frozenset() if new != old else changed_installs(host, new, shared)
+            if new != old or via:
                 target = _target(host, old, at_parent)
-                targets.append(replace(target, compose=touches_compose(old, new)))
+                targets.append(
+                    replace(target, compose=touches_compose(old, new), via=via)
+                )
         return targets
 
 
@@ -390,62 +390,6 @@ def _links(tree: HostTree, unit: str) -> bool:
     )
 
 
-# -- the schedule ------------------------------------------------------------------------
-
-
-# -- the transport -----------------------------------------------------------------------
-
-
-class PrometheusUnreachable(Exception):
-    """Neither the loopback port nor the ClusterIP answered a query."""
-
-
-def prometheus_cluster_ip(defaults: Path = OBSERVABILITY_DEFAULTS) -> str | None:
-    """Prometheus's ClusterIP from observability's role defaults, or None when absent."""
-    try:
-        lines = defaults.read_text().splitlines()
-    except OSError:
-        return None
-    for line in lines:
-        if line.startswith(f"{CLUSTER_IP_KEY}:"):
-            return line.split(":", 1)[1].strip() or None
-    return None
-
-
-def _refused_or_timed_out(exc: OSError) -> bool:
-    reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
-    return isinstance(reason, (ConnectionRefusedError, TimeoutError, socket.timeout))
-
-
-def query(promql: str, reads: HostReads) -> list[dict]:
-    """The instant-vector result of `promql`: loopback first, then the ClusterIP.
-
-    The ClusterIP is asked only when the loopback port refuses or times out.
-
-    Raises:
-        PrometheusUnreachable: Both refused or timed out, or the ClusterIP is not pinned.
-        OSError: The answering Prometheus failed some other way.
-        ValueError: The answer is not a Prometheus success.
-    """
-    params = urllib.parse.urlencode({"query": promql})
-    cluster_ip = prometheus_cluster_ip(reads.defaults)
-    for address in (LOOPBACK, cluster_ip):
-        if address is None:
-            continue
-        url = f"http://{address}:{PROMETHEUS_PORT}/api/v1/query?{params}"
-        try:
-            body = reads.fetch(url, QUERY_TIMEOUT_S)
-        except OSError as exc:
-            if _refused_or_timed_out(exc):
-                continue
-            raise
-        answer = json.loads(body)
-        if not isinstance(answer, dict) or answer.get("status") != "success":
-            raise ValueError(f"Prometheus did not answer {promql!r} with success")
-        return answer["data"]["result"]
-    raise PrometheusUnreachable(UNREACHABLE)
-
-
 # -- the settle rule ---------------------------------------------------------------------
 
 
@@ -455,24 +399,36 @@ class HostState:
 
     Attributes:
         applied: The `sha` label of each `homelab_host_applied_info` series, 12 hex digits.
+        installed: The `sha` label of each `homelab_package_installed_info` series, by its
+            `package` label: what dpkg holds of each shared package the host installs.
         reconcile_ok: `homelab_host_reconcile_ok`, or None when the series is absent.
         last_success: `homelab_host_update_success_timestamp_seconds`, or None when absent.
     """
 
     applied: list[str] = field(default_factory=list)
+    installed: dict[str, list[str]] = field(default_factory=dict)
     reconcile_ok: float | None = None
     last_success: float | None = None
 
 
-def read_states(hosts: list[str], reads: HostReads) -> dict[str, HostState]:
-    """Each host's state, from three queries. A host Prometheus reports nothing for is absent."""
-    selector = '{host=~"%s"}' % "|".join(hosts)
+def read_states(targets: list[HostTarget], reads: HostReads) -> dict[str, HostState]:
+    """Each target host's state. A host Prometheus reports nothing for is absent.
+
+    The installed shared packages are queried only when a target has a `via` to settle on.
+    """
+    selector = '{host=~"%s"}' % "|".join(t.host for t in targets)
     states: dict[str, HostState] = {}
     for sample in query(APPLIED + selector, reads):
         labels = sample["metric"]
         states.setdefault(labels["host"], HostState()).applied.append(
             labels.get("sha", "")
         )
+    shared = "|".join(t.host for t in targets if t.via)
+    installed = query(INSTALLED + '{host=~"%s"}' % shared, reads) if shared else []
+    for sample in installed:
+        labels = sample["metric"]
+        state = states.setdefault(labels["host"], HostState())
+        state.installed.setdefault(labels["package"], []).append(labels.get("sha", ""))
     for sample in query(RECONCILE_OK + selector, reads):
         state = states.setdefault(sample["metric"]["host"], HostState())
         state.reconcile_ok = float(sample["value"][1])
@@ -504,15 +460,26 @@ def covers(applied: str, merge: str, primary: Path, reads: HostReads) -> bool:
 
 
 def settled(
-    state: HostState | None, merge: str, primary: Path, reads: HostReads
+    target: HostTarget,
+    state: HostState | None,
+    merge: str,
+    primary: Path,
+    reads: HostReads,
 ) -> bool:
-    """Whether a host has applied `merge` or a descendant, with reconcile at 1.
+    """Whether `target` has applied `merge` or a descendant, with reconcile at 1.
 
-    An absent series is not settled.
+    A target the merge reaches only through shared packages settles once the installed version
+    of each package in its `via` covers the merge: the builder republishes only those, so the
+    host package's applied version stays at an ancestor. An absent series is not settled.
     """
     if state is None or state.reconcile_ok != 1:
         return False
-    return any(covers(sha, merge, primary, reads) for sha in state.applied)
+    if not target.via:
+        return any(covers(sha, merge, primary, reads) for sha in state.applied)
+    return all(
+        any(covers(sha, merge, primary, reads) for sha in state.installed.get(name, []))
+        for name in target.via
+    )
 
 
 # -- wait_for_hosts ----------------------------------------------------------------------
@@ -568,7 +535,7 @@ def wait_for_hosts(
                 t
                 for t in pending
                 if not (
-                    settled(states.get(t.host), merge, primary, reads)
+                    settled(t, states.get(t.host), merge, primary, reads)
                     and _compose_ok(t, merge, primary, reads)
                 )
             ]
@@ -584,13 +551,19 @@ def wait_for_hosts(
             unwaitable = _unwaitable(pending, green_at, deadlines)
             if unwaitable:
                 _defer(
-                    ln, head, unwaitable, merge, green_at, reads, Cause.UPDATER_NOT_DUE
+                    ln,
+                    head,
+                    unwaitable,
+                    pending,
+                    merge,
+                    green_at,
+                    reads,
+                    Cause.UPDATER_NOT_DUE,
                 )
         late = [t for t in pending if now > deadlines[t.host]]
         if late:
-            _defer(
-                ln, head, _late(late, states, deadlines), merge, green_at, reads, None
-            )
+            reasons = _late(late, states, deadlines)
+            _defer(ln, head, reasons, late, merge, green_at, reads, None)
         progress(f"waiting for hosts to apply: {', '.join(t.host for t in pending)}")
         reads.sleep(POLL_S)
 
@@ -609,7 +582,7 @@ def _compose_ok(t: HostTarget, merge: str, primary: Path, reads: HostReads) -> b
 def _poll(pending: list[HostTarget], reads: HostReads) -> dict[str, HostState] | None:
     """The pending hosts' states, or None, printing why, when Prometheus did not answer."""
     try:
-        return read_states([t.host for t in pending], reads)
+        return read_states(pending, reads)
     except PrometheusUnreachable as exc:
         say(f"{exc}; not settled")
     except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
@@ -621,6 +594,7 @@ def _defer(
     ln: Landing,
     head: str,
     reasons: dict[str, str],
+    targets: list[HostTarget],
     merge: str,
     green_at: float,
     reads: HostReads,
@@ -634,7 +608,8 @@ def _defer(
     `probe.py builder`'s fetch deadline. Past it, the reason stands. `cause` rides beside
     `deferred` only, never beside `unbuilt`.
     """
-    hosts, primary = list(reasons), ln.opts.primary
+    hosts = {t.host: t.packages for t in targets if t.host in reasons}
+    primary = ln.opts.primary
     unbuilt = unbuilt_hosts(hosts, merge, primary, reads, covers, query, green_at)
     while unbuilt is None:
         if reads.clock() > green_at + fetch_deadline_s():

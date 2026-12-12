@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from _land_fakes import make_landing
-from deploy_tools.land_lib import host_schedule, host_shared, host_wait
+from deploy_tools.land_lib import host_prometheus, host_schedule, host_shared, host_wait
 from deploy_tools.land_lib.host_wait import HostReads, HostState, HostTarget
 from deploy_tools.land_lib.outcome import Outcome
 from lib.repo_paths import REPO
@@ -317,7 +317,7 @@ REFUSED = urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"
 
 
 def test_the_clusterip_is_read_from_the_observability_defaults():
-    address = host_wait.prometheus_cluster_ip()
+    address = host_prometheus.prometheus_cluster_ip()
     assert address is not None and address.count(".") == 3
 
 
@@ -326,7 +326,7 @@ def test_a_refused_loopback_falls_back_to_the_clusterip(tmp_path):
     defaults.write_text("observability_prometheus_cluster_ip: 10.43.0.9\n")
     fetch, urls = _prom(loopback=REFUSED)
     reads = HostReads(fetch=fetch, defaults=defaults)
-    assert host_wait.query("up", reads) == []
+    assert host_prometheus.query("up", reads) == []
     assert [u.split("/api")[0] for u in urls] == [
         "http://127.0.0.1:9090",
         "http://10.43.0.9:9090",
@@ -335,17 +335,17 @@ def test_a_refused_loopback_falls_back_to_the_clusterip(tmp_path):
 
 def test_an_answering_loopback_never_asks_the_clusterip(tmp_path):
     fetch, urls = _prom()
-    host_wait.query("up", HostReads(fetch=fetch))
+    host_prometheus.query("up", HostReads(fetch=fetch))
     assert len(urls) == 1 and "//127.0.0.1:9090/" in urls[0]
 
 
 def test_both_refused_is_prometheus_unreachable(tmp_path):
     fetch, _ = _prom(loopback=REFUSED, cluster=urllib.error.URLError(TimeoutError()))
     with pytest.raises(
-        host_wait.PrometheusUnreachable,
+        host_prometheus.PrometheusUnreachable,
         match="Prometheus unreachable on loopback and ClusterIP",
     ):
-        host_wait.query("up", HostReads(fetch=fetch))
+        host_prometheus.query("up", HostReads(fetch=fetch))
 
 
 # -- the settle rule ---------------------------------------------------------------------
@@ -353,13 +353,13 @@ def test_both_refused_is_prometheus_unreachable(tmp_path):
 
 def test_the_merge_sha_with_reconcile_at_one_is_settled():
     state = HostState(applied=[MERGE[:12]], reconcile_ok=1)
-    assert host_wait.settled(state, MERGE, Path("/p"), HostReads(git=_git()))
+    assert host_wait.settled(_pi(), state, MERGE, Path("/p"), HostReads(git=_git()))
 
 
 def test_a_descendant_with_reconcile_at_one_is_settled():
     state = HostState(applied=["c" * 12], reconcile_ok=1)
     reads = HostReads(git=_git(returncodes={"merge-base": 0}))
-    assert host_wait.settled(state, MERGE, Path("/p"), reads)
+    assert host_wait.settled(_pi(), state, MERGE, Path("/p"), reads)
 
 
 @pytest.mark.parametrize(
@@ -374,7 +374,7 @@ def test_a_descendant_with_reconcile_at_one_is_settled():
 )
 def test_an_older_commit_or_an_absent_series_is_not_settled(state):
     reads = HostReads(git=_git(returncodes={"merge-base": 1}))
-    assert not host_wait.settled(state, MERGE, Path("/p"), reads)
+    assert not host_wait.settled(_pi(), state, MERGE, Path("/p"), reads)
 
 
 @pytest.mark.parametrize("label", ["--output=x", "ABCDEF1"])
@@ -389,7 +389,7 @@ def test_a_label_that_is_not_lowercase_hex_is_not_settled_and_git_is_never_calle
 
     state = HostState(applied=[label], reconcile_ok=1)
     reads = HostReads(git=recording_git)
-    assert not host_wait.settled(state, MERGE, Path("/p"), reads)
+    assert not host_wait.settled(_pi(), state, MERGE, Path("/p"), reads)
     assert calls == []
 
 
