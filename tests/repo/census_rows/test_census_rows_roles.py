@@ -20,6 +20,7 @@ from _defaults_and_inventory_rows import DEFAULTS_AND_INVENTORY_ROWS
 from _extra_rollouts_row import EXTRA_ROLLOUTS_RESTART_AS_DECLARED
 from _flux_ownership_row import K8S_ROLES_ARE_REACHABLE
 from _host_script_row import HOST_SCRIPT_WRITES
+from _manifest_template_row import NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE
 from _role_files_rows import DASHBOARDS_IN_EXPORTER_FORM, ROLE_PYTHON_HAS_TESTS
 from _row_table import Census, Subject, check, proof_problems, tracked
 from _secrets_config_rows import SECRETS_CONFIG_ROWS
@@ -310,6 +311,7 @@ ROWS = (
     *TEMPLATE_MACRO_ROWS,
     *BUILDER_SHAPE_ROWS,
     BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE,
+    NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE,
     NO_DESCRIBED_SERVICES,
     VERIFY_SCRIPTS_USE_FLUX_JOB_VERIFY,
 )

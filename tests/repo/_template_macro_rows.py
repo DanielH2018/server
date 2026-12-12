@@ -18,7 +18,7 @@ _LITERAL_WRITABLE_ROOT = re.compile(
 
 
 def _writers() -> list[str]:
-    """Each template and builder module but the two that own the key."""
+    """Each template and builder module but the one that owns the key."""
     return [
         rel
         for rel in tracked(
@@ -31,7 +31,6 @@ def _writers() -> list[str]:
         )
         if rel
         not in {
-            "k8s/templates/security-context.yml.j2",
             "scripts/renderer/builders/workload.py",
         }
     ]

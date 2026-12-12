@@ -6,7 +6,7 @@ red fixtures are D5's (*crowdsec's verify from outside the cluster*): an edge th
 while banned fails naming the edge, and a blocked evidence channel fails naming the channel.
 Every path after the ban must lift it.
 
-The render tests render the role's `templates/verify/`, from the tree and from a copy the red
+The render tests render the role's `builder.py:verify`, from the tree and from a copy the red
 fixtures edit. The machine the flipped Job logs in as must be one the LAPI pod's
 `lapi-register` initContainer registers.
 

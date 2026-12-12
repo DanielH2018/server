@@ -22,7 +22,7 @@ highest-signal findings.
   annotation wherever a ConfigMap/Secret change must roll the pod. `k8s/roles/sonarr/` and
   `k8s/roles/freshrss/` are good reference shapes.
 - **One trap to respect:** for **stale Secret keys**, see `.claude/rules/k8s-templates.md`,
-  *Removing a key from a Secret template*. The renderer derives deploy order from Traefik-CRD
+  *Removing a key from a Secret*. The renderer derives deploy order from Traefik-CRD
   and authelia edges, so a new `containers_list` entry's position needs no check.
 - **Egress NetworkPolicies are enforced, except in the first seconds of a pod's life**
   (ADR-0009). Never report one as a control over a pod that dials as it starts.
@@ -31,9 +31,8 @@ highest-signal findings.
 - **Docker (daniel-pi only)** — the source of truth is
   `hosts/components/pi-compose/services/<svc>/compose.yaml.j2`. Always cite that path, never
   the rendered project under `/usr/lib/homelab/compose/` on the Pi.
-- **A service tree has no `k8s/templates/` on its search path**, so the Pi's compose files
-  write out what a shared macro such as `resources.yml.j2` would
-  render; don't flag the inlined blocks. Write the `healthcheck:` and `ports:` blocks
+- **A service tree shares no shapes with the cluster's builders**, so the Pi's compose files
+  write out their resources and healthchecks in full; don't flag the inlined blocks. Write the `healthcheck:` and `ports:` blocks
   directly, publishing a UI port bound to `{{ server_ip }}` (the Pi's LAN IP, never
   `0.0.0.0`) with no Traefik labels, since the Pi has no Traefik in front of it.
 - **The service set + per-service shape** (port, `auth_exempt` or `auth_tier` on k8s, `use_authelia` on the Pi, networks) live in

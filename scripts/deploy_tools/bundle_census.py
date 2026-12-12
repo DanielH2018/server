@@ -177,8 +177,8 @@ def prechecking_tags(
 ) -> frozenset[str]:
     """The published tags whose role ships pre-apply check Jobs.
 
-    A role ships them as `templates/precheck/*.yaml.j2`, or from its builder's
-    `precheck(ctx)`. Nothing else calls for `<tag>-precheck`. It reads `ships_jobs`, the
+    A role ships them from its builder's `precheck(ctx)`. Nothing else calls for
+    `<tag>-precheck`. It reads `ships_jobs`, the
     reader the renderer decides that directory by too.
     """
     return frozenset(tag for tag in published if ships_jobs(tag, PRECHECK, roles))
@@ -187,8 +187,7 @@ def prechecking_tags(
 def verifying_tags(published: Iterable[str], roles: Path = K8S_ROLES) -> frozenset[str]:
     """The published tags whose role ships verify or post-apply mutation Jobs.
 
-    A role ships them as `templates/verify/*.yaml.j2`, or from its builder's `verify(ctx)`,
-    which makes the renderer write `cluster/<tag>-verify/` and the Kustomization
+    A role ships them from its builder's `verify(ctx)`, which makes the renderer write `cluster/<tag>-verify/` and the Kustomization
     `<tag>-verify` (D5.1a1). A gate Job (`gating_tags`) is the one other input that does. It
     reads `ships_jobs`, the reader the renderer decides that directory by too.
     """

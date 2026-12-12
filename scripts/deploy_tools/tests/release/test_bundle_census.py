@@ -349,30 +349,30 @@ def test_snapshot_claims_that_are_not_a_literal_list_are_a_problem(tmp_path):
     ]
 
 
-VERIFY_TEMPLATE = (
-    "kind: ConfigMap\nmetadata:\n  name: {{ manifests_service }}-verify\n"
-    "  namespace: default\n"
-)
+VERIFY_BUILDER = """
+
+def verify(ctx):
+    name = f"{ctx['manifests_service']}-verify"
+    return {
+        "verify-check.yaml": [
+            {"kind": "ConfigMap", "metadata": {"name": name, "namespace": "default"}}
+        ]
+    }
+"""
 
 
 def _verifying_role(tmp_path, tag):
-    """A copy of the tree's `tag` role that ships one verify manifest, and the copy's root."""
+    """A copy of the tree's `tag` role whose builder writes one verify manifest, and its root."""
     roles = tmp_path / "roles"
     shutil.copytree(K8S_ROLES / tag, roles / tag)
-    verify = roles / tag / "templates" / "verify"
-    verify.mkdir(parents=True)
-    (verify / "verify-check.yaml.j2").write_text(VERIFY_TEMPLATE)
+    with (roles / tag / "builder.py").open("a") as builder:
+        builder.write(VERIFY_BUILDER)
     return roles
 
 
-def test_the_verifying_tags_are_the_roles_that_ship_templates_verify(tmp_path):
-    """Named members: the copy ships `templates/verify/`, the tree's littlelink does not."""
+def test_the_copy_with_a_verify_verifies_and_the_trees_littlelink_does_not(tmp_path):
     roles = _verifying_role(tmp_path, "littlelink")
-    (roles / "bento-pdf" / "templates").mkdir(parents=True)
-    (roles / "bento-pdf" / "templates" / "verify-job.yaml.j2").write_text("")
-    assert bundle_census.verifying_tags(["littlelink", "bento-pdf"], roles) == {
-        "littlelink"
-    }
+    assert bundle_census.verifying_tags(["littlelink"], roles) == {"littlelink"}
     assert bundle_census.verifying_tags(["littlelink"]) == frozenset()
 
 

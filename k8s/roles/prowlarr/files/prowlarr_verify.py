@@ -1,6 +1,6 @@
 """prowlarr's verify Job: prove the `flaresolverr` NetworkPolicy refuses a pod that is not prowlarr.
 
-`templates/verify/` holds the Job, and the renderer emits it into `prowlarr-verify` (target
+`k8s/roles/prowlarr/builder.py:verify` builds the Job, and the renderer emits it into `prowlarr-verify` (target
 slice D5, *A verify conversion lands as inert code*). It replaced the `flaresolverr-netpol-probe`
 Job that `tasks/main.yml` applied until prowlarr's flip (#5594), and keeps that probe's two legs:
 

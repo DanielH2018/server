@@ -127,7 +127,7 @@ def flipped(stubs, tmp_path_factory) -> dict[str, list[dict]]:
 
 
 def test_the_tree_renders_media_volume_verify(stubs, tmp_path):
-    """The flip moved the Job to `templates/verify/`, so the tree's own render emits it."""
+    """The tree's own render emits the Job `k8s/roles/media-volume/builder.py:verify` builds."""
     own = cluster.render_tag(TAG, stubs).kinds[VERIFY]
     assert own == _flipped_render(stubs, tmp_path).kinds[VERIFY] != {}
 

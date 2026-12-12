@@ -93,7 +93,7 @@ def _rendered_pvc_claims(role: Path) -> tuple[set[str], list[str]]:
     1. A `kind: PersistentVolumeClaim` document in the role's own `templates/*.j2`, such as
        the observability claims.
     2. A `name:` in the role's `k8s_claims` default, which the renderer renders from the
-       shared `claim-default.yaml.j2` — the path every claim takes.
+       `scripts/renderer/builders/role.py:claim` — the path every claim takes.
 
     Every token found by any path is resolved through `_resolve_claim_token`. A token that
     doesn't resolve is returned UNCHANGED in the second element rather than dropped — dropping
@@ -155,7 +155,7 @@ def _migrating_state(role: Path) -> bool:
     and bites instead of matching an empty loop.
 
     Almost every PVC `_rendered_pvc_claims` can find in this repo is `ReadWriteOnce` (direct
-    templates, and `claim-default.yaml.j2` when a `k8s_claims` entry sets no `access_modes`), so a
+    templates, and `role.py:claim` when a `k8s_claims` entry sets no `access_modes`), so a
     rendered claim existing at all is normally sufficient without a separate accessModes read. The
     one exception: `k8s/media-volume`'s `media-data` entry sets `access_modes: [ReadWriteMany]`. It does not corrupt this predicate
     today — `media-volume` itself renders no Recreate Deployment, so `_migrating_state` never

@@ -100,7 +100,7 @@ def build_rows(
             ServiceRow(
                 name=entry["name"],
                 host=K8S_HOST,
-                route=k8s_route(entry, k8s_roles, inventory),
+                route=k8s_route(entry, k8s_roles),
                 auth_tier=auth_tier(entry),
                 backup_tier=backup_tier(
                     entry,

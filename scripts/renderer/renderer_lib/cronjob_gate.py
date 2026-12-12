@@ -165,7 +165,7 @@ def gate_files(
 
     Raises:
         RenderError: A gate names a CronJob `tag` does not render, its file name is one the
-            role's `templates/verify/` already renders, or it copies a `$` from a
+            role builder's `verify` already writes, or it copies a `$` from a
             substituting directory.
     """
     rendered = _cronjobs(tag.files)
@@ -179,7 +179,7 @@ def gate_files(
     for name, gate in sorted(gates.items()):
         out = f"{name}-deploy-gate.yaml"
         if out in files:
-            raise RenderError(f"{tag.tag}: templates/verify/ already renders {out}")
+            raise RenderError(f"{tag.tag}: its builder's verify already writes {out}")
         text = dump(gate_job(rendered[name], digest8, gate))
         if substitutes and "$" in text:
             raise RenderError(

@@ -3,9 +3,9 @@
 
 ``role_dirs`` is the one census of a role tree for code under ``scripts/``: every reader
 that lists the roles calls it and passes the names it skips as ``exclude``.
-``SKIP_ROLES`` and ``is_manifest_template`` are the half other guards ask about
+``SKIP_ROLES`` is the half other guards ask about
 (``scripts/validate/tests/renders/test_skip_roles_hold.py``,
-``scripts/diagnostics/probe_lib/health.py``), which is why they are their own module rather
+``scripts/diagnostics/probe_lib/health.py``), which is why it is in its own module rather
 than private to the validator.
 
 ``K8S_ROLES`` comes from ``lib.repo_paths`` rather than being derived a second time here.
@@ -22,36 +22,27 @@ import jinja2
 import yaml
 
 from lib import yaml_fast
-from lib.jinja_comments import strip_jinja_comments
 from lib.json_types import JsonObject, as_object
 from lib.k8s_role_callers import role_callers
-from lib.repo_paths import K8S_ROLES, K8S_SERVICES, SHARED_TPL
+from lib.repo_paths import K8S_ROLES, K8S_SERVICES
 
 __all__ = [
-    "CLAIM_TEMPLATE",
     "K8S_ROLES",
     "RoleDefaults",
     "RoleDefaultsError",
     "MANIFESTS_PRUNE_DEFAULT",
     "ROLLOUT_TIMEOUT_DEFAULT",
-    "SHARED_MANIFEST_DEFAULTS",
     "SKIP_ROLES",
-    "claim_contexts",
     "declared_secret_file",
     "is_leftover_dir",
-    "is_manifest_template",
     "k8s_autodeploy_denylist",
-    "manifest_template",
-    "shared_default_templates",
     "k8s_entries",
-    "misplaced_template_lookups",
     "non_manifest_documents",
     "role_callers",
     "resolved_manifest_files",
     "role_defaults",
     "role_dirs",
     "RENDER_KEYS",
-    "SECRET_TEMPLATE",
 ]
 
 
@@ -172,8 +163,8 @@ def k8s_autodeploy_denylist(roles_dir: Path | str = K8S_ROLES) -> list[str]:
     return denied
 
 
-# Helper roles, which no service entry names. None has a manifest template, and
-# `test_skip_roles_hold.py` holds that, so a role that grows its first one stops being exempt.
+# Helper roles, which no service entry names. None has a builder, and
+# `test_skip_roles_hold.py` holds that, so a role that grows one stops being exempt.
 SKIP_ROLES = {
     # Applies one Longhorn Snapshot CR per claim, which the renderer builds
     # (`scripts/renderer/tests/bundle/test_renderer_snapshot.py`).
@@ -187,62 +178,12 @@ SKIP_ROLES = {
 }
 
 
-def is_manifest_template(path: Path) -> bool:
-    """True if this `.j2` under a role's templates/ is a manifest this script should parse.
-
-    A role may also ship a helper script (a `*.sh.j2`) or a Dockerfile
-    for image-builder (homelab-mcp). Shell is rendered and linted by validate/render_lib/shell.py;
-    a Dockerfile is consumed by buildctl. Parsing either here reports a comment line as malformed
-    YAML.
-
-    Module-level so `test_skip_roles_hold.py` asks the same question this script does.
-    A test that reimplemented the predicate would keep passing after this one changed.
-    """
-    return not path.name.endswith(".sh.j2") and not path.name.startswith("Dockerfile")
-
-
-_TEMPLATE_LOOKUP = re.compile(r"""lookup\(\s*['"]template['"]\s*,\s*([^)]*)\)""")
-_TEMPLATES_PATH = re.compile(r"""['"](?:[^'"]*/)?templates/([^'"]*)['"]""")
-_YAML_COMMENT_LINE = re.compile(r"^\s*#.*$", re.M)
-
-
-def misplaced_template_lookups(source: str) -> list[str]:
-    """The `lookup('template', …)` targets in a manifest's source that sit at `templates/` top level.
-
-    App config a manifest embeds belongs in `templates/config/`, one level down: the validator
-    parses every top-level `templates/*.j2` as a manifest, so config sitting there is
-    schema-checked as nothing (a document with no `kind` is skipped) and placement-checked as
-    nothing.
-
-    A `*.sh.j2` target is not judged: it is a script, not app config. Only a literal path is judged: a target
-    passed as a variable resolves at render time, which a text scan cannot see. Comments are stripped first — a
-    `{# #}` block and a `#` line — so a comment that names a lookup by example (pihole's
-    configmap.yaml.j2 does) is not judged as a call.
-    """
-    source = _YAML_COMMENT_LINE.sub("", strip_jinja_comments(source))
-    misplaced = []
-    for call in _TEMPLATE_LOOKUP.finditer(source):
-        path = _TEMPLATES_PATH.search(call.group(1))
-        # A `*.sh.j2` is a shell script the shell-template gate renders and lints, and
-        # `is_manifest_template` already keeps it out of the manifest corpus, so a script a
-        # ConfigMap embeds may sit at `templates/` top level (longhorn-restore-drill).
-        if (
-            path
-            and not path.group(1).startswith("config/")
-            and not path.group(1).endswith(".sh.j2")
-        ):
-            misplaced.append(path.group(1))
-    return misplaced
-
-
 def non_manifest_documents(docs: Iterable[object]) -> list:
-    """The parsed documents of a rendered top-level template that are not Kubernetes objects.
+    """The parsed documents of a rendered manifest file that are not Kubernetes objects.
 
     A manifest renders one object per document, each carrying `kind`. A dict without one, a
-    list, or a scalar is app config parsed as a manifest — the same placement failure as
-    `misplaced_template_lookups`, seen from the render side for a file nothing embeds by a
-    literal path. An empty document (`None`) is not counted: a template that renders nothing
-    under a condition is still a manifest template.
+    list, or a scalar is app config written as a manifest. An empty document (`None`) is not
+    counted.
     """
     return [
         d for d in docs if d is not None and not (isinstance(d, dict) and "kind" in d)
@@ -277,12 +218,6 @@ def k8s_tags(services: Path = K8S_SERVICES) -> set[str]:
 MANIFESTS_PRUNE_DEFAULT = True
 ROLLOUT_TIMEOUT_DEFAULT = "600s"
 
-# The template that renders each manifest a role ships no template for.
-SHARED_MANIFEST_DEFAULTS = {
-    "service.yaml": "service-default.yaml.j2",
-    "ingressroute.yaml": "ingressroute-default.yaml.j2",
-}
-
 # The file-list keys a role sets, and the basenames inside whichever value shape it wrote. Read
 # textually rather than by loading the file: authelia and traefik build their lists with a folded
 # `>-` expression that no plain YAML load resolves to a list at all.
@@ -292,15 +227,7 @@ _MANIFEST_FILE_KEY = re.compile(
 _MANIFEST_BASENAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml\b")
 _YAML_COMMENT = re.compile(r"(^|\s)#.*$")
 
-# The derivation for a role that sets no `manifests_files`.
-#
-# A role's own manifests are its top-level `templates/*.yaml.j2`. A Dockerfile, a `.sh.j2` and a
-# `templates/config/` file are not, by their name or their depth.
-MANIFEST_TEMPLATE_GLOB = "*.yaml.j2"
-# A one-off Job is staged in a reserved directory by the role's own task and applied on its own
-# (registry's selftests, the netpol probes). In the directory apply it would run on every deploy.
-JOB_MANIFEST_SUFFIX = "-job.yaml"
-# The containers_list key that earns a role each shared default, when it ships no own template.
+# The containers_list key that earns a role each default file its builder must write.
 SHARED_DEFAULT_TRIGGERS = {"service.yaml": "port", "ingressroute.yaml": "hostname"}
 
 
@@ -372,114 +299,35 @@ def _cached_k8s_entries() -> dict[str, dict]:
 def resolved_manifest_files(
     role: str, k8s_roles: Path | None = None, entry: Mapping[str, object] | None = None
 ) -> set[str]:
-    """Every manifest basename the renderer renders for `role`.
+    """Every manifest basename `role`'s builder must write.
 
-    A `manifests_files` the role sets wins. Otherwise the list is derived: the role's own
-    manifest templates, minus any one-off `-job.yaml`, its `manifests_deferred_files` and its
-    `manifests_exclude_files`, plus `service.yaml` and `ingressroute.yaml` from the shared
-    defaults when its containers_list entry carries a `port` or a `hostname` and it ships no
-    template of that name.
+    A `manifests_files` the role sets wins. Otherwise it is `service.yaml` and
+    `ingressroute.yaml` when its containers_list entry carries a `port` or a `hostname`, minus
+    its `manifests_exclude_files` and its `manifests_deferred_files`.
 
     `entry` is the containers_list entry. Omitted, it is read from the k8s host's vars for the
     real tree, and taken as `{}` for any other `k8s_roles`, whose caller holds its own entries
     and passes the one it means.
-
-    Over-inclusive for a list the caller passes as a Jinja expression: every `*.yaml` basename
-    in the value counts, including one in a conditional branch the deploy may not take. That
-    is the safe direction for the offline harnesses, which render what this returns.
     """
     roles_dir = Path(k8s_roles or K8S_ROLES)
     named = _named_files(role, roles_dir)
     if "manifests_files" in named:
         return named["manifests_files"]
-    templates = roles_dir / role / "templates"
-    own = (
-        {p.name.removesuffix(".j2") for p in templates.glob(MANIFEST_TEMPLATE_GLOB)}
-        if templates.is_dir()
-        else set()
-    )
     if entry is None:
         entry = _real_entry(role) if roles_dir == K8S_ROLES else {}
-    shared = {
-        basename
-        for basename, key in SHARED_DEFAULT_TRIGGERS.items()
-        if key in entry and basename not in own
+    earned = {
+        basename for basename, key in SHARED_DEFAULT_TRIGGERS.items() if key in entry
     }
-    candidates = {name for name in own if not name.endswith(JOB_MANIFEST_SUFFIX)}
     return (
-        (candidates | shared)
+        earned
         - named.get("manifests_exclude_files", set())
         - named.get("manifests_deferred_files", set())
     )
 
 
-def manifest_template(
-    role: str,
-    basename: str,
-    k8s_roles: Path | None = None,
-    entry: Mapping[str, object] | None = None,
-) -> Path | None:
-    """The template the renderer renders `basename` from for `role`, or None if it renders none.
-
-    The role's own `templates/<basename>.j2` first, then the shared default under
-    `k8s/templates/` for a basename the role resolves into `manifests_files` and ships
-    no template for. `entry` is as for `resolved_manifest_files`.
-
-    The one place a reader asks "does this role get a `<basename>`, and from where". Every
-    caller that answered it with `(role/'templates'/f'{basename}.j2').is_file()` silently
-    returned False for the 25 roles whose Service and the 16 whose IngressRoute moved to a
-    shared default -- a docs generator printing "no route" for a routed service,
-    or a guard skipping the role it was written to cover.
-    """
-    roles_dir = Path(k8s_roles or K8S_ROLES)
-    own = roles_dir / role / "templates" / f"{basename}.j2"
-    if own.is_file():
-        return own
-    shared = SHARED_MANIFEST_DEFAULTS.get(basename)
-    if shared and basename in resolved_manifest_files(role, roles_dir, entry):
-        return SHARED_TPL / shared
-    return None
-
-
-def shared_default_templates(
-    role: str, k8s_roles: Path | None = None, entry: Mapping[str, object] | None = None
-) -> list[Path]:
-    """The shared templates the renderer renders for `role` because it ships none itself.
-
-    Sorted, so a harness iterating this renders in a stable order.
-    """
-    roles_dir = Path(k8s_roles or K8S_ROLES)
-    declared = resolved_manifest_files(role, roles_dir, entry)
-    return sorted(
-        SHARED_TPL / shared
-        for basename, shared in SHARED_MANIFEST_DEFAULTS.items()
-        if basename in declared
-        and not (roles_dir / role / "templates" / f"{basename}.j2").is_file()
-    )
-
-
-# The shared template the renderer renders once per entry of a role's `k8s_claims`, as
-# `claim-<name>.yaml`. One template, many renders, so a harness cannot find these claims by
-# walking templates: it renders this once per context `claim_contexts` returns.
-CLAIM_TEMPLATE = SHARED_TPL / "claim-default.yaml.j2"
-# The shared template the renderer renders once per entry of a role's `render_secrets`, the
-# same way, to the file `declared_secret_file` names.
-SECRET_TEMPLATE = SHARED_TPL / "secret-default.yaml.j2"
-
-
 def declared_secret_file(name: str) -> str:
     """The file a `render_secrets` entry named `name` renders to: `secret-<name>.yaml`."""
     return f"secret-{name}.yaml"
-
-
-def claim_contexts(ctx: dict) -> list[dict]:
-    """One render context per `k8s_claims` entry in a role's resolved context `ctx`.
-
-    `manifests_claim` is the loop variable the deploy's render task binds, so rendering
-    CLAIM_TEMPLATE under each of these gives the bytes the deploy stages. Empty for a role
-    that declares no claims.
-    """
-    return [{**ctx, "manifests_claim": claim} for claim in ctx.get("k8s_claims") or []]
 
 
 class RoleDefaultsError(ValueError):

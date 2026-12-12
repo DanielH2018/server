@@ -47,9 +47,13 @@ _DEPLOYMENT = "deployment.yaml"
 
 
 def _flagged_files(role: str) -> list[str]:
-    """Each file of `role`'s builder that renders with the flag off."""
+    """Each file of `role`'s builder that renders with the flag off, its claims left out."""
     texts = render_texts({_FLAGS[role]: False}, only=frozenset({role}))
-    return sorted(name for _role, name, _text in texts if not name.endswith(".j2"))
+    return sorted(
+        name
+        for _role, name, _text in texts
+        if not name.startswith(("claim-", "secret-"))
+    )
 
 
 def _render(role: str, template: str, **overrides) -> str:

@@ -1,6 +1,6 @@
 """media-volume's verify Job: prove /data/torrents and /data/media are one filesystem.
 
-`templates/verify/` holds the Job, and the renderer emits it into `media-volume-verify`, which
+`k8s/roles/media-volume/builder.py:verify` builds the Job, and the renderer emits it into `media-volume-verify`, which
 Flux applies after `media-volume` (target slice D5). It replaced the hardlink probe Job that
 `tasks/main.yml` applied on every deploy until media-volume's flip, and makes the same check: a
 file in torrents/ is hardlinked into media/, and the link count must read 2.

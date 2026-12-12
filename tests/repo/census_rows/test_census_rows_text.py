@@ -162,7 +162,7 @@ ROWS = (
         offence=_missing_macro_offence,
         red=(Subject("a.md", "{% from 'gone-macro.yml.j2' import x %}\n"),),
         green=(
-            Subject("a.md", "{% from 'service.yml.j2' import x %}\n"),
+            Subject("a.md", "{% from 'docker-compose.yml.j2' import x %}\n"),
             Subject("b.md", "`templates/config/app.yml.j2`, then app.yml.j2 again\n"),
         ),
         must_find=frozenset({"docs/adr/index.md", "CLAUDE.md"}),
@@ -236,7 +236,7 @@ ROWS = (
             Subject("a.j2", "{% for key, value in k8s_psa_labels | dictsort %}"),
             Subject("b.j2", "{% for key, value in labels.items() | sort %}"),
         ),
-        min_matches=344,
+        min_matches=331,
         must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
     ),
     Census(
@@ -330,10 +330,10 @@ ROWS = (
         offence=lines_matching(re.compile(r"\bdependsOn\s*:")),
         red=(Subject("t.yaml.j2", "spec:\n  dependsOn:\n    - name: traefik\n"),),
         green=(Subject("t.yaml.j2", "spec:\n  path: ./cluster/x\n"),),
-        min_matches=75,
+        min_matches=62,
         must_find=frozenset(
             {
-                "k8s/templates/service.yml.j2",
+                "k8s/templates/cron-worktree.j2",
                 "k8s/roles/karma/templates/config/karma.yaml.j2",
             }
         ),

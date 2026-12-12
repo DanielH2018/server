@@ -37,8 +37,8 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
 - **`templates/` (role root) — k8s manifests ONLY.** `configmap.yaml.j2`, `deployment.yaml.j2`,
   `ingressroute.yaml.j2`, `secret.yaml.j2`. `scripts/validate/render_lib/k8s.py` renders
   and YAML-parses every `*.j2` it finds here, so HA config must never land in this directory.
-  The Service is not here: the renderer renders the shared
-  `k8s/templates/service-default.yaml.j2` for it, and the named port HA needs comes from
+  The Service is not here: `scripts/renderer/builders/edge.py:default_service` builds it,
+  and the named port HA needs comes from
   `service_port_name` on its containers_list entry.
 - **`files/` — every HA config file, shipped VERBATIM.** `configuration.yaml`, `customize.yaml`,
   `ui-lovelace.yaml`, `scenes.yaml`, `templates.yaml`, `rest.yaml` at the root;

@@ -343,7 +343,7 @@ def flipped(stubs) -> list[dict]:
 
 
 def test_the_tree_renders_netpol_baseline_verify(stubs):
-    """The tree's own render emits the Job from `templates/verify/`."""
+    """The tree's own render emits the Job from `k8s/roles/netpol-baseline/builder.py:verify`."""
     assert any(doc["kind"] == "Job" for doc in _docs(_verify_render(stubs)))
 
 

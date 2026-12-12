@@ -46,11 +46,9 @@ def _render_texts(overrides: dict | None = None, *, only: frozenset[str] | None 
     """(role, template name, rendered TEXT) for every manifest `render_tag` writes for a role.
 
     `overrides` go on top of each role's context, for a guard that sets a value the inventory
-    does not hold, and `only` keeps the named roles. A shared default or a claim carries its
-    source template's name, and a file a builder writes carries its own, such as
-    `deployment.yaml`. A template out of the role's file lists is not here, and a guard
-    reads one with `render_role_template`. Raises `RenderError` on a render failure rather
-    than skipping it — a template that stopped rendering would otherwise quietly drop out of
+    does not hold, and `only` keeps the named roles. Each entry carries its file name, such as
+    `deployment.yaml` or `claim-bazarr-config.yaml`. Raises `RenderError` on a render failure
+    rather than skipping it — a role that stopped rendering would otherwise quietly drop out of
     every guard built on this.
     """
     for role in _roles(only):
@@ -69,11 +67,11 @@ def _roles(only: frozenset[str] | None = None):
 
 
 def _tag_texts(role: str, tag: RenderedTag):
-    """(role, template name, rendered TEXT) for each manifest in one role's `RenderedTag`."""
+    """(role, file name, rendered TEXT) for each manifest in one role's `RenderedTag`."""
     for files in (tag.files, tag.kinds.get(DEFERRED, {})):
         for name, text in sorted(files.items()):
             if name != KUSTOMIZATION:
-                yield role, tag.sources[name], text
+                yield role, name, text
 
 
 def _render_all(tags: dict[str, RenderedTag]):

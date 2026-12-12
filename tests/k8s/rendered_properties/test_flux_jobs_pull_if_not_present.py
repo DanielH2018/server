@@ -1,8 +1,8 @@
 """The digest pull-policy row, run over the Jobs only the renderer emits.
 
-`rendered_docs()` reads a role's top-level `templates/*.j2`. A role's verify and precheck Jobs,
-from `templates/verify/` and `templates/precheck/` or from its builder's `verify(ctx)` and
-`precheck(ctx)`, render only through `renderer_lib.cluster.render_tag`, into the
+`rendered_docs()` reads a role's manifest files. A role's verify and precheck Jobs, from its
+builder's `verify(ctx)` and `precheck(ctx)`, render only through
+`renderer_lib.cluster.render_tag`, into the
 `<tag>-verify` and `<tag>-precheck` directories Flux applies, so the row in
 `_image_property_rows.py` cannot see them. This module hands it that render.
 

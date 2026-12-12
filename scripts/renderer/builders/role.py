@@ -1,22 +1,21 @@
 """A role's builder: the Python file that returns the role's manifests (ADR-0046).
 
-A role with a `builder.py` renders its manifests through that file's `manifests(ctx)`, where
-a template role renders its top-level templates. `manifests` takes the role's render context
-and returns each manifest file's documents, keyed by file name:
+A role with a `builder.py` renders its manifests through that file's `manifests(ctx)`.
+`manifests` takes the role's render context and returns each manifest file's documents, keyed
+by file name:
 
     def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         return {"deployment.yaml": [deployment(ctx)], "service.yaml": [default_service(ctx)]}
 
-The context is the one a template reads, with each secret value as a `SecretRef`. The
+The context is the role's render context, with each secret value as a `SecretRef`. The
 modules beside this one hold the shapes that roles share. `cluster.render_tag` calls
-`tag_files`, and everything after it reads the text as it reads a template's.
+`tag_files`, and everything after it reads the text it writes.
 
 A builder that also defines `verify(ctx)` or `precheck(ctx)` writes the role's `<tag>-verify`
-or `<tag>-precheck` Jobs with it, in the same shape (`job_files`), and keeps no template
-for that kind. A builder role without the function may ship the kind's templates, which read
-the builder's documents as `manifests_documents`, each secret in them as `${key}`
-(`tag_files`). The role's claims and declared Secrets come
-from its defaults, as a template role's do (`claim`, `declared_secret`).
+or `<tag>-precheck` Jobs with it, in the same shape (`job_files`). Those functions read the
+builder's documents as `ctx["manifests_documents"]`, each secret in them as `${key}`
+(`tag_files`). The role's claims and declared Secrets come from its defaults (`claim`,
+`declared_secret`).
 
 A builder may split into parts under `builder_lib/`, imported relatively, with its entry
 functions in `builder.py`. `source.py` beside this module parses, checks and loads the
@@ -128,8 +127,8 @@ def tag_files(
         tag: The deploy tag.
         role_dir: The role's directory, which holds the builder.
         ctx: The role's render context.
-        files: The file list the template rules give the role: each top-level manifest
-            template it lists, and each shared default its entry earns.
+        files: The files the role's entry earns: `service.yaml` and `ingressroute.yaml`
+            (`lib.k8s_roles.resolved_manifest_files`).
         deferred: The role's `manifests_deferred_files`.
         listed: Whether the role's defaults set `manifests_files`.
         prune: Whether the role arms the prune, so each document carries `homelab/role`.
@@ -137,32 +136,20 @@ def tag_files(
             them.
 
     Returns:
-        Each file's text, then the documents of each file the builder writes, which a
-        verify or precheck template reads as `manifests_documents`. Those are built with
+        Each file's text, then the documents of each file the builder writes, which
+        `verify(ctx)` and `precheck(ctx)` read as `manifests_documents`. Those are built with
         each secret as Flux's `${key}`, so a Job name digested from them is the same in the
         placeholder render, the stub render and every round-trip pass.
 
     Raises:
-        RenderError: The builder fails, the role also lists a manifest template or sets
-            `manifests_files`, the builder leaves out a shared default its entry earns or
-            a deferred file its defaults list, or it writes a file a declared Secret also
-            writes.
+        RenderError: The builder fails, the role sets `manifests_files`, the builder leaves
+            out a file its entry earns or a deferred file its defaults list, or it writes a
+            file a declared Secret also writes.
     """
     if listed:
         raise RenderError(
             f"{tag}: sets manifests_files and has a {BUILDER_FILE}, whose `manifests` "
             "names the role's files. Delete the key"
-        )
-    templates = sorted(
-        f"{name}.j2"
-        for name in files | deferred
-        if (role_dir / "templates" / f"{name}.j2").is_file()
-    )
-    if templates:
-        raise RenderError(
-            f"{tag}: has a {BUILDER_FILE} and the manifest templates {templates}. A role "
-            "renders its manifests through one or the other, so move each into the "
-            "builder and delete it"
         )
     try:
         built = build(role_dir, ctx)
@@ -220,20 +207,14 @@ def job_files(tag: str, role_dir: Path, ctx: Context, kind: TagKind) -> dict[str
         such function.
 
     Raises:
-        RenderError: The builder fails, or the builder writes `kind` and the role also
-            ships templates for it.
-        ValueError: `kind` renders from no `templates/` directory.
+        RenderError: The builder fails.
+        ValueError: `kind` is no kind a builder writes.
     """
-    templates = kind.templates(role_dir / "templates")
-    entry = templates.name
+    entry = kind.builder_entry
+    if entry is None:
+        raise ValueError(f"{kind.suffix} is written by no builder function")
     if not builder_defines(role_dir, entry):
         return {}
-    stray = sorted(p.name for p in templates.glob("*.yaml.j2"))
-    if stray:
-        raise RenderError(
-            f"{tag}: its {BUILDER_FILE} defines `{entry}(ctx)` and it keeps the templates "
-            f"{stray} under templates/{entry}/. Move each into the builder and delete it"
-        )
     try:
         return texts(build(role_dir, ctx, entry), None)
     except Exception as exc:

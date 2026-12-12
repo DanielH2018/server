@@ -72,10 +72,9 @@ def render_file(env: jinja2.Environment, name: str, variables: dict) -> str:
 def _template_lookup(env: jinja2.Environment, ctx: dict) -> Callable[..., object]:
     """`make_lookup`, with `template` rendered through `env` and the calling template's variables.
 
-    The labelling wrapper calls `lookup('template', manifests_label_src)`, and
-    the inner template reads the task's loop variable (`manifests_claim`). So the lookup renders
-    with the caller's variables, through the same strict environment and loader, where
-    `make_lookup` renders with the role context and a `StubUndefined` environment.
+    The lookup renders with the calling template's variables, through the same strict
+    environment and loader, where `make_lookup` renders with the role context and a
+    `StubUndefined` environment.
 
     A relative name resolves on the loader's search path, as Ansible's lookup finds a bare name
     in the role's `templates/`. An absolute path outside it renders from its own text.

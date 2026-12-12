@@ -18,7 +18,6 @@ from docs import gen_role_glance
 from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
 from lib.k8s_roles import (
-    SHARED_MANIFEST_DEFAULTS,
     resolved_manifest_files,
 )
 from lib.inventory_lists import K8S_HOST
@@ -151,7 +150,6 @@ def test_the_builder_writes_each_shared_default_the_entry_earns(args, tmp_path):
     # fact: .claude/skills/new-k8s-service/SKILL.md#1. The role — scaffold it, do not copy a sibling
     built = _built(args, tmp_path)
     earned = resolved_manifest_files("widget", tmp_path, _entry(args))
-    assert {"service.yaml", "ingressroute.yaml"} <= SHARED_MANIFEST_DEFAULTS.keys()
     assert earned == {"service.yaml", "ingressroute.yaml"}
     assert built.keys() == {"deployment.yaml", *earned}
     routes = [

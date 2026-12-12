@@ -62,7 +62,7 @@ Flux applies the tag.
      - If a ConfigMap/Secret change appears not to have taken effect, check whether the
        Deployment carries a `checksum/config` pod annotation; without it the pod isn't
        rolled. For **stale Secret keys**, see `.claude/rules/k8s-templates.md`, *Removing a
-       key from a Secret template*.
+       key from a Secret*.
    - **Docker (Pi only), after the package installs:** `uv run python
      scripts/diagnostics/probe.py health <service> --docker` — exit 0 = running + healthy;
      allow-listed. Run it from daniel-box as written: `--docker` reaches the Pi's Docker daemon

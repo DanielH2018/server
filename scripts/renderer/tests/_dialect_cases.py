@@ -130,13 +130,6 @@ CASES = (
     ),
     Case(
         "filter",
-        "homelab_role_label",
-        "{{ 'kind: Service\nmetadata:\n  name: x\n' | homelab_role_label('app') }}",
-        {},
-        "kind: Service\nmetadata:\n  name: x\n  labels:\n    homelab/role: app\n",
-    ),
-    Case(
-        "filter",
         "homepage_href",
         "{{ services | homepage_href('app', 'example.com', '/x', lan=true) }}",
         ENTRIES,

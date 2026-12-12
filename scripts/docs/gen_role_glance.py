@@ -86,7 +86,7 @@ from docs.catalog_lib.catalog_facts import auth_tier, k8s_route
 from docs.catalog_lib.catalog_model import K3S_DEFAULTS, K8S_ROLES
 from docs.catalog_lib.route_facts import NO_PAGE
 from lib.cli_help import ArgumentParser
-from lib.estate import REPO_INVENTORY, Estate, Inventory, role_defaults
+from lib.estate import Estate, role_defaults
 from lib.render_guard import entry_tags
 from lib.repo_paths import REPO
 
@@ -183,7 +183,6 @@ def glance_lines(
     *,
     group_vars: dict[str, Any],
     k8s_roles: Path = K8S_ROLES,
-    inventory: Inventory = REPO_INVENTORY,
     k3s_defaults: Path = K3S_DEFAULTS,
     claim_classes: dict[str, str | None] | None = None,
     tiers: LonghornTiers | None = None,
@@ -205,9 +204,9 @@ def glance_lines(
         pins = ", ".join(f"`{pulled_repository(ref)}` (`{var}`)" for var, ref in images)
         lines.append(f"- **{label}:** {pins}")
 
-    route = k8s_route(entry, k8s_roles, inventory)
+    route = k8s_route(entry, k8s_roles)
     if route.startswith("no route"):
-        lines.append("- **Route:** none (no `templates/ingressroute.yaml.j2`)")
+        lines.append("- **Route:** none (its builder writes no `ingressroute.yaml`)")
     else:
         route, lan_only = (
             route.removesuffix(" (LAN only)"),
@@ -342,7 +341,6 @@ def stale_k8s_docs(
                 role_dir,
                 group_vars=group_vars,
                 k8s_roles=k8s_roles,
-                inventory=estate.inventory,
                 k3s_defaults=k3s_defaults,
                 claim_classes=claim_classes,
                 tiers=tiers,

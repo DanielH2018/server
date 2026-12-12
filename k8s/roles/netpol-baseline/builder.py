@@ -473,7 +473,7 @@ def pihole(ctx: Context) -> Manifest:
             #
             # pihole-gravity is pihole's gravity reconcile Job, which writes the declared
             # blocklists through the same API on both instances
-            # (pihole/templates/verify-inert/gravity.yaml.j2).
+            # (k8s/roles/pihole/builder.py:verify).
             #
             # airflow-task is the warehouse's dns_daily_rollup, which reads both instances'
             # query databases through the same API

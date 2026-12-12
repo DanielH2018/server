@@ -108,7 +108,7 @@ lifespans. `test_headlamp_login_lasts_eighteen_hours` in
 
 ## The negative self-test and the deferred observability RBAC
 
-The `headlamp-verify` Job in `k8s/roles/headlamp/templates/verify/` must FAIL to reach headlamp from a non-traefik pod, which proves the role's `networkpolicy.yaml` fences it.
+The `headlamp-verify` Job that `k8s/roles/headlamp/builder.py:verify` builds must FAIL to reach headlamp from a non-traefik pod, which proves the role's `networkpolicy.yaml` fences it.
 
 The Job runs `files/headlamp_verify.py`. Traefik's port must answer, as the control, so a failure is attributable to the policy rather than to DNS or a dead pod. Headlamp's port must refuse. The pod carries `app: headlamp-verify`, which headlamp's fence must never admit.
 

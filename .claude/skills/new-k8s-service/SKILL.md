@@ -80,14 +80,12 @@ service. A PVC is a `k8s_claims` entry and a Secret a `render_secrets` entry in
 `defaults/main.yml`, and the renderer writes each file. A NetworkPolicy is another file that
 `manifests` returns, from `edge.networkpolicy`.
 
-**Two censuses a new role always joins**, which `prek` does not run and CI does — the
-scaffolder names both when it finishes:
+**One census a new role always joins**, which `prek` does not run and CI does — the
+scaffolder names it when it finishes:
 
 - `BORN_FENCED_ROLES` in `tests/k8s/edge/test_netpol_baseline_labels.py`, with the sentence
   saying why Traefik is the pod's only caller. A service that dials out drops the
   `netpol-baseline: enforced` pod label and gets its own NetworkPolicy instead.
-- `ROLES_WITH_A_DEFAULT_SERVICE` in `tests/k8s/workloads/test_shared_manifest_defaults.py`, and
-  `ROLES_WITH_A_DEFAULT_INGRESSROUTE` beside it for a routed role.
 
 The new role moves the Renovate stance docs fragment. The `regen-doc-fragments` prek hook
 rewrites it on your commit and fails once, so stage what it wrote and commit again.
@@ -178,7 +176,7 @@ Secret field to its SOPS key (`scripts/renderer/builders/role.py:declared_secret
 `add-secret` skill covers the rotation registry that has to be updated alongside.
 
 To avoid **stale Secret keys**, read `.claude/rules/k8s-templates.md`, *Removing a key from a
-Secret template*, before you remove a key from a `secret.yaml.j2`.
+Secret*, before you remove a key from a Secret a builder writes.
 
 ## 4. Deploy
 

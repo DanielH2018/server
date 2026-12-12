@@ -48,7 +48,7 @@ lidarr_k8s_exportarr_image: ghcr.io/onedr0p/exportarr:v2.3.0@sha256:af535d94061c
 # The image's s6 init drops to PUID 1000 (lsio_env).
 lidarr_k8s_uid: 1000
 
-# The quality profiles the seed Job in templates/verify/quality-profiles.yaml.j2 declares, named
+# The quality profiles the seed Job that k8s/roles/lidarr/builder.py:verify declares, named
 # by Lidarr's own quality names. The seed adopts a live profile of the same name and never
 # deletes one. `Standard` and `Lossless` are profiles Lidarr ships, so they are updated in place.
 #

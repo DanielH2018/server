@@ -7,7 +7,7 @@ attacker rotates edges. `ipStrategy.depth: 1` keys on the client Cloudflare appe
 X-Forwarded-For. The `.local.` names are DNS-only and reached direct, where the remote address
 IS the client and no XFF arrives; Traefik's DepthStrategy returns "" for a missing header, so
 depth there would pool the whole LAN into one bucket. The two hosts therefore sit on separate
-Rules with separate middlewares (k8s/templates/ingressroute.yml.j2), and this guard keeps
+Rules with separate middlewares (scripts/renderer/builders/edge.py:ingressroutes), and this guard keeps
 the pairing honest however a route is next hand-rolled:
 
 - a `-proxied` limiter carries depth >= 1 and a plain one carries no sourceCriterion;

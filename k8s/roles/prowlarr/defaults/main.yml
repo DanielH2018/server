@@ -71,7 +71,7 @@ flux_cronjob_gates:
 # networkpolicy-flaresolverr.yaml.j2 holds it narrow: ingress on 8191 from pods labelled
 # app=prowlarr only. INGRESS is the enforced direction on this cluster — n8n-broker proves it,
 # and B3 proved egress policies here do nothing — so this is a control that actually holds, and
-# the prowlarr-verify Job (templates/verify/) says so rather than assuming.
+# the prowlarr-verify Job (k8s/roles/prowlarr/builder.py:verify) says so rather than assuming.
 #
 # A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
 # title. A `:latest@sha256:` pin turns a major release into a bare digest bump.

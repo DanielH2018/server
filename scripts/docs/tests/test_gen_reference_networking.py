@@ -1,12 +1,14 @@
 """Tests for scripts/docs/reference/networking.py.
 
-Fixture-driven: synthetic service list, roles and group_vars under tmp_path.
+Fixture-driven: synthetic service list and builder roles under tmp_path. A builder renders
+against the repo's own inventory, so each role is named for a role the repo has.
 
 Run: uv run pytest scripts/docs/tests/test_gen_reference_networking.py
 """
 
 import textwrap
 
+from _catalog_fixtures import write_builder
 from docs.reference import networking as g
 from lib.estate import Inventory
 
@@ -22,6 +24,7 @@ def _make(tmp_path):
           - name: crowdsec
             hostname: crowdsec
             auth_exempt: machine keys
+            public_route: false
           - name: karakeep
             hostname: karakeep
             auth_tier: one_factor
@@ -35,23 +38,20 @@ def _make(tmp_path):
         path.parent.mkdir(parents=True)
         path.write_text("---\n")
 
-    def _tpl(role, body):
+    def _builder(role, routes):
         _defaults(role)
-        path = roles / role / "templates" / "ingressroute.yaml.j2"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(textwrap.dedent(body))
+        write_builder(roles / role, routes)
 
-    _tpl("sonarr", "{{ ingressroute(a, b, c, d) }}\n")
-    _tpl("crowdsec", "{{ ingressroute(a, b, c, d, public=false) }}\n")
-    _tpl(
+    _builder("sonarr", "edge.default_ingressroutes(ctx)")
+    _builder("crowdsec", "edge.default_ingressroutes(ctx)")
+    _builder(
         "karakeep",
-        "{{ ingressroute(a, b, c, d, extra_middlewares=['csp-karakeep']) }}\n",
+        "edge.default_ingressroutes(ctx, extra_middlewares=['csp-karakeep'])",
     )
-    # media-volume: an infra role with no ingressroute template at all.
+    # media-volume: an infra role whose entry earns no route.
     _defaults("media-volume")
-    (roles / "media-volume" / "templates").mkdir(parents=True)
     estate_vars = tmp_path / "estate-vars.yml"
-    estate_vars.write_text("k8s_public_route: true\n")
+    estate_vars.write_text("k8s_namespace: homelab\n")
     inventory = Inventory(
         estate_vars=estate_vars,
         k8s_vars=tmp_path / "k8s-vars.yml",
@@ -67,19 +67,11 @@ def test_only_services_with_a_route_appear(tmp_path):
     assert names == {"sonarr", "crowdsec", "karakeep"}
 
 
-def test_public_false_is_reported_as_lan_only(tmp_path):
+def test_public_route_false_is_reported_as_lan_only(tmp_path):
     inventory, roles = _make(tmp_path)
     rows = {r["name"]: r for r in g.build_rows(inventory, roles)}
     assert rows["crowdsec"]["reach"] == "LAN only"
     assert rows["sonarr"]["reach"] == "LAN + public"
-
-
-def test_public_route_flag_off_makes_every_route_lan_only(tmp_path):
-    """`public=false` is one of two gates; the cluster-wide flag is the other."""
-    inventory, roles = _make(tmp_path)
-    inventory.estate_vars.write_text("k8s_public_route: false\n")
-    for row in g.build_rows(inventory, roles):
-        assert row["reach"] == "LAN only", row["name"]
 
 
 def test_a_lan_only_route_is_never_offered_on_the_public_name(tmp_path):

@@ -30,7 +30,6 @@ FILTERS = frozenset(
         "from_yaml_all",
         "grafana_deploy_annotated",
         "hash",
-        "homelab_role_label",
         "homepage_href",
         "homepage_widget_url",
         "in_service_tier",

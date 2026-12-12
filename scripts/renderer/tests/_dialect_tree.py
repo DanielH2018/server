@@ -1,8 +1,9 @@
 """The dialect's spec fixture for variable semantics: a role tree and its inventory.
 
-`write_tree` writes them, and `TREE_LITERAL` is what the template renders to. A k8s
-render merges no host's layer, so h1's values reach no line; a template names a host through
-`hosts`. A render key ranks as the role default it is (ADR-0028's amendment).
+`write_tree` writes them: the role `widget`, whose builder embeds its payload template in
+`configmap.yaml`, and `TREE_LITERAL` is what the payload renders to. A k8s render merges no
+host's layer, so h1's values reach no line; a template names a host through `hosts`. A render
+key ranks as the role default it is (ADR-0028's amendment).
 """
 
 from pathlib import Path
@@ -41,6 +42,16 @@ _H2_VARS = """\
 server_ip: 10.9.9.9
 """
 _SERVICES = "containers_list:\n  - name: widget\n"
+# The payload the fixture builder embeds, under the role's `templates/`.
+PAYLOAD = "config/widget.conf.j2"
+_BUILDER = f"""\
+from renderer.builders.payload import payload
+
+
+def manifests(ctx):
+    data = {{"widget.conf": payload(ctx, "{PAYLOAD}")}}
+    return {{"configmap.yaml": [{{"kind": "ConfigMap", "metadata": {{"name": "w"}}, "data": data}}]}}
+"""
 # What `_TREE_TEMPLATE` renders to, with no extra vars. No host's layer is merged in.
 TREE_LITERAL = """\
 default=from-defaults
@@ -54,15 +65,16 @@ missing_with_default=fallback
 
 
 def write_tree(root: Path, template: str = _TREE_TEMPLATE) -> tuple[Path, Inventory]:
-    """Write the role `widget` and its inventory under `root`.
+    """Write the role `widget`, its builder and payload `template`, and its inventory.
 
     Returns:
         The role tree, as `render_tag`'s `roles`, and the inventory.
     """
     role = root / "k8s" / "roles" / "widget"
-    (role / "templates").mkdir(parents=True)
+    (role / "templates" / "config").mkdir(parents=True)
     (role / "defaults").mkdir()
-    (role / "templates" / "configmap.yaml.j2").write_text(template)
+    (role / "templates" / PAYLOAD).write_text(template)
+    (role / "builder.py").write_text(_BUILDER)
     (role / "defaults" / "main.yml").write_text(_ROLE_DEFAULTS)
     host_vars = root / "hosts"
     for host in ("h1", "h2"):

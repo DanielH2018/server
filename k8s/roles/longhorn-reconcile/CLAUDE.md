@@ -20,7 +20,7 @@ Deployment write here.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn-reconcile` gates the
   rollout
 - **Image:** `python` (`longhorn_reconcile_k8s_image`)
-- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 

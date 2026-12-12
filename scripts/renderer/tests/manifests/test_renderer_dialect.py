@@ -47,7 +47,9 @@ def _render(tmp_path: Path, template: str, variables: dict) -> str:
 def _tree_render(tmp_path: Path, stubs: dict | None = None, **kwargs) -> str:
     roles, inventory = write_tree(tmp_path, **kwargs)
     tag = render_tag("widget", stubs or {}, roles=roles, inventory=inventory)
-    return tag.files["configmap.yaml"]
+    (doc,) = yaml_fast.safe_load_all(tag.files["configmap.yaml"])
+    data = as_object(as_object(doc, "configmap.yaml")["data"], "configmap data")
+    return str(data["widget.conf"])
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: f"{c.kind}-{c.name}")
@@ -175,10 +177,9 @@ def _variable_layers() -> dict[str, dict]:
 
 def test_every_template_stays_on_the_list():
     paths = _template_paths()
-    assert len(paths) >= 93
-    assert K8S_ROLES / "maintainerr" / "templates" / "deployment.yaml.j2" in paths
-    assert K8S_ROLES / "crowdsec" / "templates" / "verify" / "job.yaml.j2" in paths, (
-        "the census no longer reaches a verify template"
+    assert len(paths) >= 60
+    assert K8S_ROLES / "karma" / "templates" / "config" / "karma.yaml.j2" in paths, (
+        "the census no longer reaches a payload template"
     )
     offenders = {str(p): off for p in paths if (off := off_the_list(p.read_text()))}
     assert offenders == {}

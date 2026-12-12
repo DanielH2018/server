@@ -3,7 +3,8 @@ id: "0046"
 title: Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages
 status: Accepted
 date: 2026-12-03
-governs: []
+governs:
+  - "tests/repo/_manifest_template_row.py#a role's manifests come only from its builder"
 ---
 
 # ADR-0046: Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages
@@ -85,11 +86,12 @@ and placeholder mode.
   reviewer reads the builder library to see a field's name.
 - Rule 5 stays for every payload template that names a secret. #8980 counted at least 13 that do
   by design. Rule 5 and its modules go only if #11188 removes every one.
-- ADR-0028's closed Jinja subset narrows to payload templates and host packages once #11187 lands.
+- ADR-0028's closed Jinja subset narrows to payload templates and host packages.
 - Reversing this means porting the builders back to templates behind the same normalised-render
   check.
 
 ## Governs
 
-No single line enforces this decision yet. #11187 adds the census row that refuses a manifest
-template under `k8s/roles/*/templates/`, and that row's site becomes the anchor.
+`tests/repo/_manifest_template_row.py:NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE` carries the marker.
+The census row refuses a YAML template under a role's `templates/` outside `templates/config/`,
+and `scripts/renderer/renderer_lib/cluster.py:render_tag` reads no template for a manifest.
