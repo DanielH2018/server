@@ -4,16 +4,17 @@ A holder's kind does not tell a dict or a list of whole values from a holder of 
 characters, as `plain(text)` and `[*text]` are. So a call in `KEEPS_ORDER` may take any
 holder, because it hands each item on unchanged and in order, as `[*held]` does. A call in
 `READS_KEYS` and a truth test reorder, count or test what they read, so each takes only
-what `Holders.allows` names: a dict display or comprehension, whose keys the check
-refuses to be a secret, a name bound to nothing else, or its `.items()` or `.keys()`. A
-`str.join` on a literal separator takes a list or tuple display with no star, whose
-elements it writes whole. `a | b` of holders is a new holder, as `a |= b` fills one.
+a dict: a display or comprehension, whose keys the check refuses to be a secret, a name
+bound to nothing else, or its `.items()` or `.keys()`. A `str.join` on a literal separator
+takes a list or tuple display with no star, whose elements it writes whole. `a | b` of
+holders is a new holder, as `a |= b` fills one.
 
 A name is sealed when it is bound once, to a dict display whose keys are literal strings,
-and is read nowhere but by a literal key, by a call that hands its items on, by `.items()`,
-`.keys()` or `.values()`, and as a test. Nothing can then change what it holds, so
-`Holders.known` gives what a literal key reads: the value the display put under it,
-when that value is text or an object the module reaches by another name too.
+and nothing can change it or a value in it. A literal key reads a value in place, by a `str`
+method or an f-string field, and the whole dict is read only for its keys or its length,
+as a test, or by a deep copy. `Holders.known` then gives what a literal key reads: the value
+the display put under it, when that value is text or an object the module reaches by
+another name too.
 """
 
 import ast
@@ -28,8 +29,11 @@ KEEPS_ORDER = frozenset(
     {"list", "tuple", "dict", "enumerate", "copy.copy", "copy.deepcopy"}
 )
 READS_KEYS = frozenset({"sorted", "len"})
-_VIEWS = {"items", "keys", "values"}
-_COPIES = _VIEWS | {"copy"}
+_COPIES = {"items", "keys", "values", "copy"}
+# Each reads only a dict's keys or length, or copies it deep.
+_READS_KEYS_ONLY = {"list", "tuple", "enumerate", "sorted", "len", "copy.deepcopy"}
+# No `str` method changes its receiver, and no container shares a changing method's name.
+_STR_METHODS = {name for name in dir(str) if not name.startswith("_")}
 _TESTS = (ast.IfExp, ast.If, ast.While)
 
 
@@ -196,22 +200,39 @@ class Holders:
         return path in KEEPS_ORDER or (path in READS_KEYS and self._is_mapping(handed))
 
     def _reads_whole(self, name: ast.Name) -> bool:
-        """Whether `name` sits where it is read and neither changed nor handed on."""
+        """Whether `name` sits where it is read and neither it nor a value in it can change.
+
+        A value is read in place, by a `str` method or an f-string field. The whole dict is
+        read for its keys or its length, tested, or copied deep: a view of its values or a
+        shallow copy would hand a value on to be changed.
+        """
         parent = self.parent[name]
         if isinstance(parent, ast.Assign):
             return parent.targets[0] is name
         if isinstance(parent, ast.Subscript):
-            return isinstance(parent.ctx, ast.Load) and _literal(parent.slice)
+            literal = isinstance(parent.ctx, ast.Load) and _literal(parent.slice)
+            return literal and self._read_in_place(parent)
         if isinstance(parent, ast.Attribute):
             call = self.parent[parent]
             if not (isinstance(call, ast.Call) and call.func is parent):
                 return False
-            return not call.args and parent.attr in _VIEWS
+            return not call.args and parent.attr == "keys"
         if isinstance(parent, _TESTS):
             return parent.test is name
-        if not isinstance(parent, ast.Call):
+        if not isinstance(parent, ast.Call) or parent.keywords or parent.args != [name]:
             return False
-        return name in parent.args and self._passes_on(parent)
+        return self._call_path(parent.func) in _READS_KEYS_ONLY
+
+    def _read_in_place(self, read: ast.Subscript) -> bool:
+        """Whether `read` is formatted or asked for a `str` method, which change no value."""
+        parent = self.parent[read]
+        if isinstance(parent, ast.FormattedValue):
+            return True
+        call = self.parent.get(parent)
+        asked = isinstance(call, ast.Call) and call.func is parent
+        return (
+            asked and isinstance(parent, ast.Attribute) and parent.attr in _STR_METHODS
+        )
 
 
 def _bindings(tree: ast.Module) -> Counter[str]:
