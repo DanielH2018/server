@@ -127,10 +127,7 @@ def deployment(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
-            non_root=True,
-            run_as_user=uid,
-            run_as_group=uid,
+            non_root=True, run_as_user=uid, run_as_group=uid
         ),
         "env": [
             workload.secret_env("SLSKD_SLSK_USERNAME", "slskd-soulseek", "username"),
@@ -149,6 +146,10 @@ def deployment(ctx: Context) -> Manifest:
         "volumeMounts": [
             {"name": "slskd-config", "mountPath": "/app"},
             {"name": "slskd-options", "mountPath": "/etc/slskd", "readOnly": True},
+            # The single-file bundle extracts its native libraries into
+            # DOTNET_BUNDLE_EXTRACT_BASE_DIR, which the image sets to /.net on the root.
+            {"name": "slskd-bundle", "mountPath": "/.net"},
+            {"name": "slskd-tmp", "mountPath": "/tmp"},
             # torrents/ only, as qbittorrent mounts it: slskd needs no write access to the
             # library.
             torrents,
@@ -202,10 +203,7 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["slskd_k8s_soularr_image"],
         "imagePullPolicy": "IfNotPresent",
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
-            non_root=True,
-            run_as_user=uid,
-            run_as_group=uid,
+            non_root=True, run_as_user=uid, run_as_group=uid
         ),
         "env": [
             {"name": "SCRIPT_INTERVAL", "value": ctx["slskd_k8s_soularr_interval"]},
@@ -305,6 +303,8 @@ def deployment(ctx: Context) -> Manifest:
                             "configMap": {"name": "slskd-track-fetch"},
                         },
                         {"name": "track-fetch-tmp", "emptyDir": {}},
+                        {"name": "slskd-bundle", "emptyDir": {"sizeLimit": "256Mi"}},
+                        {"name": "slskd-tmp", "emptyDir": {"sizeLimit": "256Mi"}},
                         {
                             "name": "slskd-config",
                             "persistentVolumeClaim": {

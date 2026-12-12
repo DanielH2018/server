@@ -311,7 +311,7 @@ before deciding what is due. Examples:
   lands. **Do NOT skip the bouncer delete.** Without it the LAPI keeps the old key's hash, and
   the rolled Traefik pod presents a key the LAPI rejects. The edge then refuses every
   request with a 403 from the first one. The bouncer sends its LAPI key to AppSec too,
-  because `k8s/roles/traefik/templates/dynamic.yaml.j2` sets no `crowdsecAppsecKey`.
+  because `k8s/roles/traefik/builder_lib/middlewares.py` sets no `crowdsecAppsecKey`.
   AppSec checks that key against the LAPI and answers 401, and the bouncer turns any AppSec
   answer other than 200 or 500 into a 403. The plugin's `bouncer.go` at
   `traefik_k8s_bouncer_plugin_version` has this, and so does CrowdSec's AppSec

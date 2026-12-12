@@ -23,6 +23,10 @@ when both paths share one mount.
 - **Persists:** `radarr-config` PVC (`longhorn`, ~30Mi) — `radarr.db` holds the library and
   absolute root-folder paths. Also mounts `media-data` (`radarr_k8s_media_claim`), shared RWX.
 - **`radarr-striptracks`** Docker mod strips unwanted audio/subtitle tracks on import.
+- **The root filesystem stays writable.** On a read-only root the LinuxServer init leaves
+  the app at uid 911, which cannot import into the estate-owned movie folders, and skips
+  every `DOCKER_MODS` entry, striptracks included. `k8s/roles/sonarr/CLAUDE.md` has the
+  detail, since the Deployment shape is shared.
 - **Flux applies it.** Its
   `containers_list` entry is in `k8s/services.yml`, so nothing applies it by hand, and a merged change
   reaches the cluster when `promote` publishes and verifies the next bundle. Its image-bump PRs

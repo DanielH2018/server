@@ -399,7 +399,7 @@ def test_the_real_rules_globs_match_their_own_examples():
     root = _mod._checkout_root(_REPO)
     assert ".claude/rules/secrets.md" in _mod.docs_for(root, "secrets/secrets.yml")
     assert ".claude/rules/k8s-templates.md" in _mod.docs_for(
-        root, "k8s/roles/traefik/templates/deployment.yaml.j2"
+        root, "k8s/roles/maintainerr/templates/deployment.yaml.j2"
     )
 
 

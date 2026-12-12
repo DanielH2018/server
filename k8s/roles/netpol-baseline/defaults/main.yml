@@ -101,31 +101,31 @@ netpol_baseline_obs_node_cidrs: "{{ k3s_cni0_gateways + k3s_flannel_node_ips }}"
 # the sentinel, and to nothing else.
 #
 netpol_baseline_probe_targets:
-  - {service: littlelink, plane: homelab, port: 3000, expect: refused, policy: "the default-deny baseline, netpol-baseline/templates/networkpolicy.yaml.j2"}
+  - {service: littlelink, plane: homelab, port: 3000, expect: refused, policy: "the default-deny baseline, netpol-baseline/builder.py:homelab_baseline"}
   # Per-workload caller lists: each admits named callers, and this pod is none of them.
   - {service: sonarr, plane: homelab, port: 8989, expect: refused, policy: "sonarr's netpol_from (k8s/services.yml)"}
   - {service: radarr, plane: homelab, port: 7878, expect: refused, policy: "radarr's netpol_from (k8s/services.yml)"}
   - {service: prowlarr, plane: homelab, port: 9696, expect: refused, policy: "prowlarr's netpol_from (k8s/services.yml)"}
   - {service: qbittorrent, plane: homelab, port: 8080, expect: refused, policy: "qbittorrent's netpol_from (k8s/services.yml)"}
   # grafana and tempo admit only the intra-namespace peer, which a homelab probe cannot exercise.
-  - {service: prometheus, plane: observability, port: 9090, expect: refused, policy: networkpolicy-prometheus.yaml.j2}
-  - {service: loki, plane: observability, port: 3100, expect: refused, policy: networkpolicy-loki.yaml.j2}
+  - {service: prometheus, plane: observability, port: 9090, expect: refused, policy: netpol-baseline/builder.py:prometheus_callers}
+  - {service: loki, plane: observability, port: 3100, expect: refused, policy: netpol-baseline/builder.py:loki_callers}
   # Two policies select alertmanager; written as two list items, the caller selectors would admit
   # this pod.
-  - {service: alertmanager, plane: observability, port: 9093, expect: refused, policy: "networkpolicy-observability.yaml.j2 or networkpolicy-alertmanager.yaml.j2"}
+  - {service: alertmanager, plane: observability, port: 9093, expect: refused, policy: "netpol-baseline/builder.py:observability_baseline or netpol-baseline/builder.py:alertmanager_callers"}
   - {service: grafana, plane: observability}
   - {service: tempo, plane: observability}
   # The infra tier.
   - {service: authelia, plane: homelab, port: 9091, expect: refused, policy: "authelia's netpol_from (k8s/services.yml)"}
-  - {service: crowdsec, plane: homelab, port: 8080, expect: refused, policy: networkpolicy-crowdsec.yaml.j2}
-  - {service: nut, plane: homelab, port: 3493, expect: refused, policy: networkpolicy-nut.yaml.j2}
-  - {service: mosquitto, plane: homelab, port: 1883, expect: refused, policy: networkpolicy-mosquitto.yaml.j2}
+  - {service: crowdsec, plane: homelab, port: 8080, expect: refused, policy: netpol-baseline/builder.py:crowdsec}
+  - {service: nut, plane: homelab, port: 3493, expect: refused, policy: netpol-baseline/builder.py:nut}
+  - {service: mosquitto, plane: homelab, port: 1883, expect: refused, policy: netpol-baseline/builder.py:mosquitto}
   # :53 is open to every source, so only the web port can show the fence going red.
-  - {service: pihole, plane: homelab, port: 80, expect: refused, policy: networkpolicy-pihole.yaml.j2}
+  - {service: pihole, plane: homelab, port: 80, expect: refused, policy: netpol-baseline/builder.py:pihole}
   # scrutiny's Service name differs from its pod label (`app: scrutiny-web`), the mistake most
   # likely to select nothing.
   - {service: home-assistant, plane: homelab, port: 8123, expect: refused, policy: "home-assistant's netpol_from (k8s/services.yml)"}
-  - {service: loki-homelab, plane: homelab, port: 3100, expect: refused, policy: networkpolicy-loki-homelab.yaml.j2}
+  - {service: loki-homelab, plane: homelab, port: 3100, expect: refused, policy: netpol-baseline/builder.py:loki_homelab}
   - {service: scrutiny, plane: homelab, port: 8080, expect: refused, policy: "scrutiny's netpol_from, pod label scrutiny-web"}
   - {service: karakeep-meilisearch, plane: homelab, port: 7700, expect: refused, policy: "karakeep's netpol_fences (k8s/services.yml)"}
   # Each Service maps port 80 to a NAMED target port, so rows dial 80 and name the pod port behind

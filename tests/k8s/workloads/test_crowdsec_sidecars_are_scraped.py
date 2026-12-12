@@ -13,7 +13,7 @@ Three parts have to hold together per sidecar, and each fails silently on its ow
 - **The sidecar declares that port.** Without it the keep above matches nothing — the job
   renders, applies and discovers zero targets, which reads identically to a job nobody added.
 - **The netpol admits prometheus to it.** netpol-baseline's
-  `networkpolicy-crowdsec-sidecars.yaml.j2` renders one policy per app in
+  `networkpolicy-crowdsec-sidecars.yaml` renders one policy per app in
   `crowdsec_k8s_sidecar_agents`, so a pod that leaves `baseline-ingress` for a bespoke fence
   does not lose the scrape. That grant is a `from` item of its own: a NetworkPolicy
   rule ANDs its `from` with its `ports`, so appending 6060 to an existing rule admits that
@@ -230,7 +230,7 @@ def _sidecar_grants(agents):
     """netpol-baseline's sidecar grants rendered for `agents`, keyed by the app they select."""
     text = render_role_template(
         "netpol-baseline",
-        "networkpolicy-crowdsec-sidecars.yaml.j2",
+        "networkpolicy-crowdsec-sidecars.yaml",
         {"crowdsec_k8s_sidecar_agents": agents},
     )
     docs: list[dict] = [
@@ -239,7 +239,7 @@ def _sidecar_grants(agents):
     return {doc["spec"]["podSelector"]["matchLabels"]["app"]: doc for doc in docs}
 
 
-def test_a_new_map_entry_renders_its_grant_with_no_template_edit():
+def test_a_new_map_entry_renders_its_grant_with_no_builder_edit():
     """A third app in the map gets its :6060 grant from the map alone."""
     before = _sidecar_grants({"traefik": "t", "authelia": "a"})
     assert "newapp" not in before, "the grant renders for an app the map does not name"

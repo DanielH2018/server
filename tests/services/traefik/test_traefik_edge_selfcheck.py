@@ -3,7 +3,7 @@
 If Traefik's boot-time download of the CrowdSec bouncer plugin times out, the `crowdsec`
 Middleware resolves to "invalid middleware type", every router on the https entrypoint is
 rejected, and the pod sits 3/3 Ready serving 404 to the whole fleet. A startupProbe
-(deployment.yaml.j2) aims at a router of Traefik's own (edge-selfcheck-ingressroute.yaml.j2)
+(deployment.yaml) aims at a router of Traefik's own (edge-selfcheck-ingressroute.yaml)
 that is rejected by that same failure.
 
 The probe only detects anything because of a coupling that nothing in either file states: the
@@ -27,9 +27,12 @@ import pytest
 from lib import yaml_fast
 from lib.json_types import as_object
 
-from lib.repo_paths import K8S_ROLES
-
-from _k8s_render import host_context, render_role_template, traefik_static_config
+from _k8s_render import (
+    host_context,
+    render_role_template,
+    render_texts,
+    traefik_static_config,
+)
 
 _ROLE = "traefik"
 # A cluster without the bouncer plugin has neither the failure mode nor the probe.
@@ -42,7 +45,7 @@ def _render(template: str, overrides: dict | None = None) -> str:
 
 def _traefik_container(overrides: dict | None = None) -> dict:
     doc: dict = as_object(
-        yaml_fast.safe_load(_render("deployment.yaml.j2", overrides)),
+        yaml_fast.safe_load(_render("deployment.yaml", overrides)),
         "deployment.yaml",
     )
     containers = doc["spec"]["template"]["spec"]["containers"]
@@ -51,7 +54,7 @@ def _traefik_container(overrides: dict | None = None) -> dict:
 
 def _selfcheck_route() -> dict:
     doc: dict = as_object(
-        yaml_fast.safe_load(_render("edge-selfcheck-ingressroute.yaml.j2")),
+        yaml_fast.safe_load(_render("edge-selfcheck-ingressroute.yaml")),
         "edge-selfcheck-ingressroute.yaml",
     )
     assert doc["kind"] == "IngressRoute", doc["kind"]
@@ -196,7 +199,7 @@ def test_the_route_has_no_host_matcher() -> None:
 def test_the_route_is_a_traefik_service_not_a_kubernetes_one() -> None:
     """`ping@internal` needs `kind: TraefikService` and no port. Give it the default kind and
     Traefik looks for a k8s Service of that name, finds nothing, and the route 404s silently —
-    the trap dashboard-ingressroute.yaml.j2 records, and here it would wedge the edge."""
+    the trap dashboard-ingressroute.yaml records, and here it would wedge the edge."""
     for service in _selfcheck_route()["spec"]["routes"][0]["services"]:
         assert service["kind"] == "TraefikService", service
         assert "port" not in service, service
@@ -211,20 +214,13 @@ def test_the_probe_is_absent_without_crowdsec() -> None:
 
 
 def test_the_route_ships_only_where_the_probe_does() -> None:
-    """The route is gated in `manifests_files` rather than in the template, the same way the ACME
-    manifests are, so defaults/main.yml is where its pairing with the probe is stated."""
-    defaults = (K8S_ROLES / _ROLE / "defaults" / "main.yml").read_text()
-    line = next(
-        (
-            ln
-            for ln in defaults.splitlines()
-            if "edge-selfcheck-ingressroute.yaml" in ln and "#" not in ln
-        ),
-        None,
-    )
-    assert line, (
-        "defaults/main.yml no longer ships edge-selfcheck-ingressroute.yaml at all"
-    )
-    assert "traefik_k8s_manage_crowdsec" in line, (
-        f"the self-check route is not gated on traefik_k8s_manage_crowdsec: {line.strip()!r}"
-    )
+    """The builder writes the route only with `traefik_k8s_manage_crowdsec`, the flag that
+    also gates the probe."""
+
+    def files(overrides: dict) -> set[str]:
+        texts = render_texts(overrides, only=frozenset({_ROLE}))
+        return {name for _role, name, _text in texts}
+
+    route = "edge-selfcheck-ingressroute.yaml"
+    assert route in files({"traefik_k8s_manage_crowdsec": True})
+    assert route not in files(_WITHOUT_CROWDSEC)

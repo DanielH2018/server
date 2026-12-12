@@ -95,7 +95,7 @@ loop to auto-tag bookmarks
   write somewhere new.
 - **The app, meilisearch and the time-tagger run on a read-only root too**, each with a
   disk emptyDir at `/tmp`. A path one of them starts writing goes into
-  `KARAKEEP_WRITABLE_PATHS` in `tests/k8s/rendered_properties/_volume_property_rows.py`.
+  `KARAKEEP_WRITABLE_PATHS` in `tests/k8s/rendered_properties/_read_only_path_property_rows.py`.
   The tagger's packages are installed into its image at build time, from
   `karakeep_k8s_tagger_packages` in `k8s/roles/karakeep/defaults/main.yml`.
 - **The app's `/run` stays a Memory emptyDir**, or s6-overlay's preinit exits 111

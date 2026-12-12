@@ -18,9 +18,9 @@ _FLAG = "traefik_k8s_manage_crowdsec"
 
 
 def _bouncer_declared(overrides: dict | None = None) -> bool:
-    text = render_role_template("traefik", "static-config.yaml.j2", overrides)
+    text = render_role_template("traefik", "static-config.yaml", overrides)
     # Off the parsed entrypoint chains, not a substring: comments name crowdsec either way.
-    configmap: dict = as_object(yaml_fast.safe_load(text), "static-config.yaml.j2")
+    configmap: dict = as_object(yaml_fast.safe_load(text), "static-config.yaml")
     config: dict = as_object(
         yaml_fast.safe_load(configmap["data"]["traefik.yml"]), "traefik.yml"
     )

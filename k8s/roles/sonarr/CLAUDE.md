@@ -69,6 +69,12 @@ conventions.
 - **The Deployment is one call to a shared shape.** The body the \*arr apps share is
   `scripts/renderer/builders/servarr.py:deployment`, which radarr and lidarr call too.
   `additional_metrics` and `allowed_hosts_extra` are sonarr's alone.
+- **The root filesystem stays writable, for all three apps on the shared shape.** On a
+  read-only root the LinuxServer init skips the `usermod` that applies `PUID`, so the app
+  runs as uid 911. The show folders on `media-data` are owned by the estate uid with mode
+  2755, so uid 911 cannot import an episode into them. The init also skips every
+  `DOCKER_MODS` entry on a read-only root, so striptracks would stop running.
+  bazarr's and qbittorrent's roles record the same constraint.
 - **`builder.py:verify_job` is sonarr's verify Job, which proves the library loaded.**
   A running pod alone proves nothing about a broken import. The renderer emits the Job into
   `sonarr-verify`, which Flux applies once `sonarr` is Ready. It runs `files/sonarr_verify.py`,

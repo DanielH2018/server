@@ -34,7 +34,7 @@ desktop, so your real ISP IP is never exposed to anything.
 ### One ingress IP
 
 Pi-hole's `local.<domain>` wildcard answers the cluster ingress VIP for everything
-(`pihole_wildcard_ip = k3s_metallb_ingress_vip` in `k8s/roles/pihole/templates/configmap.yaml.j2`).
+(`pihole_wildcard_ip = k3s_metallb_ingress_vip` in `k8s/roles/pihole/builder.py:configmap`).
 
 - **Let Pi-hole resolve** and you need no per-service mapping at all, because one wildcard covers
   every `.local` name.

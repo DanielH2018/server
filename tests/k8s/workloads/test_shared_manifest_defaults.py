@@ -50,6 +50,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
         "bento-pdf",
         "blackbox-exporter",
         "code-server",
+        "crowdsec",
         "deploy-ui",
         "docs",
         "freshrss",
@@ -70,6 +71,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
         "n8n",
         "navidrome",
         "peanut",
+        "pihole",
         "pihole-exporter",
         "prowlarr",
         "qbittorrent",
@@ -81,6 +83,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
         "texbrain",
         "tft-assistant",
         "tft-dev",
+        "traefik",
         "vault-mcp",
         "vaultwarden",
         "wg-easy",
@@ -243,7 +246,7 @@ def test_no_two_roles_ship_a_byte_identical_template(basename):
 
 # Roles whose own template the render comparison must reach, so an empty candidate set fails.
 MUST_COMPARE = {
-    "service.yaml": frozenset({"pihole"}),
+    "service.yaml": frozenset(),
     "ingressroute.yaml": frozenset(),
 }
 

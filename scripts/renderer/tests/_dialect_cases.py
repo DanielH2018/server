@@ -286,13 +286,6 @@ CASES = (
     Case("filter", "string", "{{ 1 | string }}{{ true | string }}", {}, "1True"),
     Case(
         "filter",
-        "strip_yaml_comments",
-        "{{ text | strip_yaml_comments }}",
-        {"text": "# note\na: 1\n\n  # indented note\nb: |\n  # data\n"},
-        "a: 1\nb: |\n  # data",
-    ),
-    Case(
-        "filter",
         "tier_priority_class",
         "{{ services | tier_priority_class('app') }}",
         ENTRIES,

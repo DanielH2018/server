@@ -24,8 +24,8 @@ from docs.doc_values_lib.readers import (
 )
 
 _SERVICES = "k8s/services.yml"
-_PIHOLE_NETPOL = "k8s/roles/netpol-baseline/templates/networkpolicy-pihole.yaml.j2"
-_ADMIN_UI_PORT = r"# The admin UI[\s\S]*?- port: (\d+)"
+_PIHOLE_NETPOL = "k8s/roles/netpol-baseline/builder.py"
+_ADMIN_UI_PORT = r"# The admin UI[\s\S]*?\[port\((\d+)\)\]"
 _NODE_EXPORTER = "k8s/roles/node-exporter/CLAUDE.md"
 _CONFIGARR = "k8s/roles/configarr/CLAUDE.md"
 _CONFIGARR_PROFILE = "docs/services/media/configarr-anime-profile.md"
@@ -188,7 +188,7 @@ VALUES = rows(
         _PIHOLE_NETPOL: [
             (
                 _role("pihole-exporter", "CLAUDE.md"),
-                r"networkpolicy-pihole\.yaml\.j2`, on port (\d+)",
+                r"builder\.py:pihole`, on port (\d+)",
                 match(_ADMIN_UI_PORT),
             ),
             (

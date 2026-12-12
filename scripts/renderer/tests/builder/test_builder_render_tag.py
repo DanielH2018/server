@@ -297,6 +297,25 @@ def test_a_verify_template_reads_the_builders_documents_without_the_role_label(
     assert labelled["metadata"]["labels"] == {ROLE_LABEL: "widget"}
 
 
+def test_a_verify_template_reads_each_secret_as_its_placeholder_in_every_mode(tmp_path):
+    roles, inventory = _widget(tmp_path, _secret("f'redis://:{secret}@redis'"))
+    verify = roles / "widget" / "templates" / "verify" / "job.yaml.j2"
+    verify.parent.mkdir()
+    verify.write_text(
+        "kind: ConfigMap\nmetadata:\n  name: digested\n"
+        "data:\n  url: {{ manifests_documents['secret.yaml'][0].stringData.url | to_json }}\n"
+    )
+
+    for value in ("stub-value", "0123"):
+        rendered = render_tag(
+            "widget", {SECRET: value}, roles=roles, inventory=inventory
+        )
+        (job,) = _docs(rendered.kinds[VERIFY]["job.yaml"])
+        assert job["data"]["url"] == "redis://:${" + SECRET + "}@redis"
+        (secret,) = _docs(rendered.files["secret.yaml"])
+        assert secret["stringData"]["url"] == f"redis://:{value}@redis"
+
+
 TWO_FILES = """\
 def manifests(ctx):
     return {

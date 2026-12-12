@@ -98,5 +98,5 @@ bump; `promote`'s verification gates the apply.
 The pod carries `netpol-baseline: enforced`, which is what admits Prometheus to it
 (`tests/k8s/edge/test_netpol_baseline_labels.py::test_exactly_the_fenced_roles_carry_the_baseline_label`).
 Its outbound polls are admitted by the `app: pihole-exporter` podSelector added to
-`k8s/roles/netpol-baseline/templates/networkpolicy-pihole.yaml.j2`, on port 80 — a podSelector and not an
+`k8s/roles/netpol-baseline/builder.py:pihole`, on port 80 — a podSelector and not an
 ipBlock, because pod → ClusterIP → pod traffic keeps the caller's pod IP.

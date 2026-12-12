@@ -77,9 +77,7 @@ def test_a_job_that_does_not_export_exports_nothing():
 def pod():
     deployments: list[dict] = as_object_list(
         list(
-            yaml_fast.safe_load_all(
-                render_role_template("crowdsec", "deployment.yaml.j2")
-            )
+            yaml_fast.safe_load_all(render_role_template("crowdsec", "deployment.yaml"))
         ),
         "crowdsec deployment.yaml",
     )
@@ -114,9 +112,7 @@ def test_the_sidecar_listens_where_the_scrape_job_and_the_service_point(pod):
     [declared] = sidecar["ports"]
     assert declared == {"name": "jobs-metrics", "containerPort": _port()}
     services: list[dict] = as_object_list(
-        list(
-            yaml_fast.safe_load_all(render_role_template("crowdsec", "service.yaml.j2"))
-        ),
+        list(yaml_fast.safe_load_all(render_role_template("crowdsec", "service.yaml"))),
         "crowdsec service.yaml",
     )
     [service] = services
@@ -128,7 +124,7 @@ def test_prometheus_may_reach_the_sidecar_port():
     docs: list[dict] = [
         as_object(doc, "networkpolicy-crowdsec.yaml")
         for doc in yaml_fast.safe_load_all(
-            render_role_template("netpol-baseline", "networkpolicy-crowdsec.yaml.j2")
+            render_role_template("netpol-baseline", "networkpolicy-crowdsec.yaml")
         )
         if doc
     ]

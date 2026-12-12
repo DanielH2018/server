@@ -1,0 +1,107 @@
+"""traefik's ConfigMaps and Secrets: static config, plugin source, tokens and the LiveSync gate."""
+
+from renderer.builders.payload import opaque_secret, payload, role_file
+from renderer.builders.role import Context, Manifest
+
+# The log the crowdsec-agent sidecar tails, shared through the `traefik-logs` volume.
+LOG_DIRECTORY = "/var/log/traefik"
+LOG_FILE = "access.log"
+
+
+def static_config(ctx: Context) -> Manifest:
+    return {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {"name": "traefik-static", "namespace": ctx["k8s_namespace"]},
+        "data": {"traefik.yml": payload(ctx, "config/traefik.yml.j2")},
+    }
+
+
+def realip_plugin(ctx: Context) -> Manifest:
+    return {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {
+            "name": "traefik-cloudflare-realip",
+            "namespace": ctx["k8s_namespace"],
+        },
+        "data": {
+            "cloudflarerealip.go": role_file(
+                ctx, "files/cloudflare-realip/cloudflarerealip.go"
+            )
+            + "\n",
+            "traefik-plugin.yml": role_file(
+                ctx, "files/cloudflare-realip/traefik-plugin.yml"
+            )
+            + "\n",
+        },
+    }
+
+
+def cloudflare_token(ctx: Context) -> Manifest:
+    # As CF_DNS_API_TOKEN_FILE: keeps the token out of the pod spec; lego strips a trailing
+    # newline.
+    return opaque_secret(
+        ctx, "traefik-cloudflare", {"cf_dns_token": ctx["cloudflare_dns_token"]}
+    )
+
+
+def crowdsec_secret(ctx: Context) -> Manifest:
+    """The Secret of two consumers: the traefik container's key file and the sidecar's seed.
+
+    The traefik container mounts `lapi_key`, which stays out of the Middleware CRD because the
+    read-only kubeconfig can read CRDs. The sidecar reads `acquis.yaml` and the whitelists.
+    """
+    return opaque_secret(
+        ctx,
+        "traefik-crowdsec",
+        {
+            "lapi_key": ctx["crowdsec_k8s_bouncer_api_key"],
+            "AGENT_PASSWORD": ctx["crowdsec_k8s_agent_password"],
+            "acquis.yaml": (
+                f"filenames:\n  - {LOG_DIRECTORY}/{LOG_FILE}\nlabels:\n  type: traefik\n"
+            ),
+            "whitelist.yaml": role_file(
+                ctx, "files/crowdsec-whitelist.yaml", role="crowdsec"
+            )
+            + "\n",
+            "trusted-remote-whitelist.yaml": role_file(
+                ctx, "files/crowdsec-trusted-remote-whitelist.yaml", role="crowdsec"
+            )
+            + "\n",
+            "authenticated-app-whitelist.yaml": role_file(
+                ctx,
+                "files/crowdsec-authenticated-app-whitelist.yaml",
+                role="crowdsec",
+            )
+            + "\n",
+        },
+    )
+
+
+def livesync_gate(ctx: Context) -> Manifest:
+    """The k8s edge's token gates: LiveSync's X-Sync-Token and the homelab-mcp bearer.
+
+    One Secret, one file: the static config's file provider takes a single `filename:`
+    (directory-watch double-parses Secret `..data` symlinks), so every token-gated router
+    lives here. It is a Secret-mounted file-provider config, NOT an IngressRoute: the
+    readonly kubeconfig can read CRDs but is RBAC-denied Secrets, so a token in a CRD would
+    be readable.
+
+    Router semantics:
+      - a request without the matching token matches NO router for the host and 404s
+        before CouchDB; CouchDB's require_valid_user is the second layer
+      - /_utils carve-out at priority 200 behind Authelia (k8s portal, same cookie domain)
+      - the probe router is LAN-only by construction (.local host, no public sibling) and
+        exists so ONE probe exercises edge to CouchDB end-to-end (blackbox-extra's
+        `http_401` module expects its 401)
+
+    Middleware and TLS-option refs are provider-qualified (@kubernetescrd): a file-provider
+    router referencing CRD objects needs the namespace-prefixed form, as the entrypoint
+    middlewares in the static config do.
+    """
+    return opaque_secret(
+        ctx,
+        "traefik-livesync-gate",
+        {"livesync-gate.yml": payload(ctx, "config/livesync-gate.yml.j2")},
+    )

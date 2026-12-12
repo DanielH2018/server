@@ -42,7 +42,7 @@ files or deploy. You are read-only.
 - **Split-horizon DNS:** the same hostname resolves to the ingress VIP `10.0.0.240` on the
   inside vs Cloudflare's proxy IPs on the outside. Pi-hole serves the whole
   `local.<domain>` space from one wildcard pinned to that VIP
-  (`k8s/roles/pihole/templates/configmap.yaml.j2`). A "works external, fails over WG"
+  (`k8s/roles/pihole/builder.py:configmap`). A "works external, fails over WG"
   symptom is almost always which IP the client resolved + whether that path is in the WG
   `AllowedIPs`. Cloudflare IPs are deliberately **not** in `AllowedIPs`.
   - Known trap: Pi-hole answers **AAAA `::`** per query type, which wedges grpc-go clients on

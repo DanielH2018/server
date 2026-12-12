@@ -49,6 +49,9 @@ shared conventions.
   `netpol_from` on bazarr's `containers_list` entry, rendered through
   `scripts/renderer/builders/edge.py:networkpolicy`
   (`scripts/renderer/template_filters/homepage_tiles.py:netpol_callers`).
+- **The root filesystem stays writable.** On a read-only root the LSIO init skips the
+  `usermod` that applies `PUID`, so bazarr runs as uid 911. The media folders on `media-data`
+  are mode 2755 and owned by the estate uid, so uid 911 cannot write subtitles beside them.
 
 ## Subtitle providers — PVC state, checked daily against a list in the defaults
 

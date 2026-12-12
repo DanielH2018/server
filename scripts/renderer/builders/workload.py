@@ -5,12 +5,13 @@ writes. `k8s/templates/workload-shell.yml.j2`, `security-context.yml.j2`,
 `container-resources.yml.j2` and `pod-affinity.yml.j2` hold the same shapes for the roles
 that still render templates.
 `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds each function
-to its template. `lsio_env`, `node_affinity_required`, `relocate_dir_init` and an extended
-resource have no template: every role that takes one renders through a builder.
+to its template. `lsio_env`, `node_affinity_required`, `relocate_dir_init`,
+`seed_from_image_init` and an extended resource have no template: every role that takes one
+renders through a builder.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from renderer.builders.role import Context, Manifest
 
@@ -90,6 +91,24 @@ def pod_shell(
     }
 
 
+def root_filesystem(writable_root: str | None = None) -> Manifest:
+    """A container's `readOnlyRootFilesystem` key, written either way.
+
+    The key is never omitted, so a rendered container without it was built by hand, and
+    `readOnlyRootFilesystem: false` only ever renders beside a stated reason.
+
+    Args:
+        writable_root: Why the container needs a writable root filesystem, as a phrase of
+            two or more words. None writes `readOnlyRootFilesystem: true`.
+
+    Raises:
+        ValueError: `writable_root` is not a phrase.
+    """
+    if writable_root is not None and not re.search("[a-z]+ [a-z]", writable_root):
+        raise ValueError("writable_root takes the reason, as two or more words")
+    return {"readOnlyRootFilesystem": writable_root is None}
+
+
 def hardened_security_context(
     writable_root: str | None = None,
     non_root: bool = False,
@@ -103,8 +122,8 @@ def hardened_security_context(
     false are different admission outcomes.
 
     Args:
-        writable_root: Why the container needs a writable root filesystem, as a phrase of
-            two or more words. None writes `readOnlyRootFilesystem: true`.
+        writable_root: Why the container needs a writable root filesystem, as
+            `root_filesystem` takes it.
         non_root: Write `runAsNonRoot: true`.
         run_as_user: The container's `runAsUser`. Never 0: a root container writes its
             block out in full, beside the reason it reaches for root.
@@ -114,13 +133,11 @@ def hardened_security_context(
     Raises:
         ValueError: `writable_root` is not a phrase, or `run_as_user` is 0.
     """
-    if writable_root is not None and not re.search("[a-z]+ [a-z]", writable_root):
-        raise ValueError("writable_root takes the reason, as two or more words")
     if run_as_user == 0:
         raise ValueError("a root container writes its securityContext out in full")
     return {
         "allowPrivilegeEscalation": False,
-        **({"readOnlyRootFilesystem": True} if writable_root is None else {}),
+        **root_filesystem(writable_root),
         **({"runAsNonRoot": True} if non_root else {}),
         **({"runAsUser": run_as_user} if run_as_user is not None else {}),
         **({"runAsGroup": run_as_group} if run_as_group is not None else {}),
@@ -269,6 +286,46 @@ def relocate_dir_init(
         ],
         "resources": container_resources(
             cpu_limit="500m", mem_limit="64Mi", cpu_request="10m", mem_request="16Mi"
+        ),
+    }
+
+
+# Takes (image path, volume) pairs as its arguments.
+_SEED_SCRIPT = 'while [ "$#" -gt 0 ]; do cp -R "$1/." "/seed/$2/"; shift 2; done'
+
+
+def seed_from_image_init(
+    ctx: Context, name: str, image: str, seeded: Mapping[str, str]
+) -> Manifest:
+    """An init container that copies image trees into the emptyDirs that replace them.
+
+    A container on a read-only root still writes into a few trees of its image. Each such
+    tree becomes an emptyDir mounted over its path, and this container fills each emptyDir
+    from the image first, so the files and directories the app expects are still there.
+
+    It runs as the estate uid: an emptyDir is world-writable, so every tree it copies must be
+    world-readable in the image. The app's own init can then chown the copies.
+
+    Args:
+        ctx: The role's render context, for `puid` and `pgid`.
+        name: The init container's name.
+        image: The app's image, which holds the trees.
+        seeded: Each emptyDir volume's name, mapped to the image path it replaces.
+    """
+    trees = [arg for volume, path in seeded.items() for arg in (path, volume)]
+    return {
+        "name": name,
+        "image": image,
+        "imagePullPolicy": "IfNotPresent",
+        "command": ["/bin/sh", "-ceu", _SEED_SCRIPT, "seed", *trees],
+        "securityContext": hardened_security_context(
+            non_root=True, run_as_user=int(ctx["puid"]), run_as_group=int(ctx["pgid"])
+        ),
+        "volumeMounts": [
+            {"name": volume, "mountPath": f"/seed/{volume}"} for volume in seeded
+        ],
+        "resources": container_resources(
+            cpu_limit="250m", mem_limit="64Mi", cpu_request="10m", mem_request="16Mi"
         ),
     }
 

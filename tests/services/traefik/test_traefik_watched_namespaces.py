@@ -1,6 +1,6 @@
 """Traefik's two namespace lists must agree, and must be a list.
 
-`rbac.yaml.j2` renders one namespaced Role per watched namespace; `static-config.yaml.j2`
+`rbac.yaml` renders one namespaced Role per watched namespace; `static-config.yaml`
 lists the same set as `providers.kubernetesCRD.namespaces`. Both read one variable,
 `traefik_k8s_watched_namespaces`, so they cannot drift — this file is what holds that true
 once someone wraps one side in a filter or reintroduces a literal list.
@@ -41,10 +41,10 @@ def _render(template: str, overrides: dict | None = None) -> str:
 
 
 def _role_namespaces(overrides: dict | None = None) -> list[str]:
-    """Every namespace rbac.yaml.j2 renders a Role for, in order."""
+    """Every namespace rbac.yaml renders a Role for, in order."""
     docs: list[dict] = [
         d
-        for d in yaml_fast.safe_load_all(_render("rbac.yaml.j2", overrides))
+        for d in yaml_fast.safe_load_all(_render("rbac.yaml", overrides))
         if isinstance(d, dict)
     ]
     return [d["metadata"]["namespace"] for d in docs if d.get("kind") == "Role"]
@@ -53,12 +53,12 @@ def _role_namespaces(overrides: dict | None = None) -> list[str]:
 def _provider_namespaces(overrides: dict | None = None) -> list[str]:
     """The provider list, read out of the ConfigMap's embedded Traefik config.
 
-    static-config.yaml.j2 is a ConfigMap whose data value is a block scalar, so the config is
+    static-config.yaml is a ConfigMap whose data value is a block scalar, so the config is
     a STRING at the manifest level and has to be parsed a second time. Parsing the manifest
     alone compares comments, not configuration.
     """
     doc: dict = as_object(
-        yaml_fast.safe_load(_render("static-config.yaml.j2", overrides)),
+        yaml_fast.safe_load(_render("static-config.yaml", overrides)),
         "static-config.yaml",
     )
     config: dict = as_object(
@@ -76,12 +76,12 @@ def disagreements(watched: list[str], granted: list[str]) -> list[str]:
     out = []
     if unwatched:
         out.append(
-            f"Traefik watches {sorted(unwatched)} but rbac.yaml.j2 renders no Role there — "
+            f"Traefik watches {sorted(unwatched)} but rbac.yaml renders no Role there — "
             f"its IngressRoutes will 404 with nothing reported wrong."
         )
     if ungranted:
         out.append(
-            f"rbac.yaml.j2 renders a Role in {sorted(ungranted)}, which Traefik does not "
+            f"rbac.yaml renders a Role in {sorted(ungranted)}, which Traefik does not "
             f"watch — an unused grant, and an apply failure if the namespace is absent."
         )
     return out
@@ -171,7 +171,7 @@ def empty_services_problem(provider: dict) -> str | None:
 
     Dropping that router unmaps its host's TLS options, so a handshake in the window records
     `default` and SNICheck answers that connection 421 for life once the router returns.
-    The DECIDED marker in static-config.yaml.j2 has the mechanism.
+    The DECIDED marker in config/traefik.yml.j2 has the mechanism.
     """
     if provider.get("allowEmptyServices") is not True:
         return (
@@ -184,7 +184,7 @@ def empty_services_problem(provider: dict) -> str | None:
 
 def _provider(overrides: dict | None = None) -> dict:
     doc: dict = as_object(
-        yaml_fast.safe_load(_render("static-config.yaml.j2", overrides)),
+        yaml_fast.safe_load(_render("static-config.yaml", overrides)),
         "static-config.yaml",
     )
     config: dict = as_object(
@@ -211,10 +211,10 @@ _PER_NAMESPACE = len(["homelab", "observability", "longhorn-system"])
 @pytest.mark.parametrize(
     ("template", "kind", "count"),
     [
-        ("rbac.yaml.j2", "ClusterRole", 1),
-        ("rbac-binding.yaml.j2", "ClusterRoleBinding", 1),
-        ("rbac.yaml.j2", "Role", _PER_NAMESPACE),
-        ("rbac.yaml.j2", "RoleBinding", _PER_NAMESPACE),
+        ("rbac.yaml", "ClusterRole", 1),
+        ("rbac-binding.yaml", "ClusterRoleBinding", 1),
+        ("rbac.yaml", "Role", _PER_NAMESPACE),
+        ("rbac.yaml", "RoleBinding", _PER_NAMESPACE),
     ],
 )
 def test_rbac_is_exempt_from_prune(template: str, kind: str, count: int) -> None:

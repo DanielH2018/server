@@ -56,7 +56,6 @@ def plugin_init(ctx: Context, name: str) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "-c", public_payload(ctx, f"config/{name}.py.j2")],
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
             non_root=True,
             run_as_user=int(ctx["puid"]),
             run_as_group=int(ctx["pgid"]),
@@ -78,7 +77,8 @@ def deployment(ctx: Context) -> Manifest:
         "ports": [{"containerPort": port}],
         # The s6 privilege-drop set, without FOWNER and DAC_OVERRIDE.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only", add=["CHOWN", "SETUID", "SETGID"]
+            writable_root="read-only mode leaves abc at uid 911, which cannot write the uid 1000 config and cast photos",
+            add=["CHOWN", "SETUID", "SETGID"],
         ),
         "env": [
             *workload.lsio_env(ctx),

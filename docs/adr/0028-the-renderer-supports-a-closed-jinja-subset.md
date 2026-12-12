@@ -80,7 +80,6 @@ outlive H7.
 | `selectattr` | Jinja | See the spec case. |
 | `sort` | Jinja | See the spec case. |
 | `string` | Jinja | See the spec case. |
-| `strip_yaml_comments` | `scripts/renderer/template_filters/` | Drops blank lines and whole-line `#` comments, keeping a `#` line inside a block scalar. |
 | `tier_priority_class` | `scripts/renderer/template_filters/` | See the spec case. |
 | `to_json` | `jinja_filters.py` | Keeps key order and escapes non-ASCII to `\uXXXX`. No `<` escape, unlike `tojson`. |
 | `tojson` | Jinja | Sorts keys and escapes `<`, `>`, `&` and `'` for HTML. |

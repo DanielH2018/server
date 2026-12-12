@@ -8,6 +8,10 @@ from renderer.renderer_lib.digest_job import digest_job, verify_sa
 from renderer.template_filters.homepage_tiles import netpol_callers
 
 FLARESOLVERR = "flaresolverr"
+RUN = "prowlarr-run"
+TMP = "prowlarr-tmp"
+FS_APP = "flaresolverr-app"
+FS_TMP = "flaresolverr-tmp"
 SYNCED_APPS = ("sonarr", "radarr", "lidarr")
 
 
@@ -126,12 +130,19 @@ def deployment(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
         # The s6 privilege-drop set.
+        #
+        # Read-only root: the LSIO init detects it and skips the PUID/PGID usermod, so abc keeps
+        # the image's uid 911 and the init re-owns /config to it.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
             add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
         ),
         "env": [
+            # Kept for TZ; on a read-only root the init ignores PUID and PGID.
             *workload.lsio_env(ctx),
+            {"name": "S6_READ_ONLY_ROOT", "value": "1"},
+            # The image points TMPDIR at /run/prowlarr-temp, on the memory-backed /run. The
+            # scheduled backup copies the whole database there before zipping it.
+            {"name": "TMPDIR", "value": "/tmp"},
             {"name": "PROWLARR__LOG__LEVEL", "value": ctx["prowlarr_k8s_log_level"]},
             {"name": "PROWLARR__LOG__ROTATE", "value": ctx["prowlarr_k8s_log_rotate"]},
             # Usage analytics to servarr.com, which are on by default.
@@ -141,7 +152,11 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "PROWLARR__AUTH__REQUIRED", "value": "DisabledForLocalAddresses"},
             servarr.allowed_hosts_env(ctx),
         ],
-        "volumeMounts": [{"name": "prowlarr-config", "mountPath": "/config"}],
+        "volumeMounts": [
+            {"name": "prowlarr-config", "mountPath": "/config"},
+            {"name": RUN, "mountPath": "/run"},
+            {"name": TMP, "mountPath": "/tmp"},
+        ],
         "readinessProbe": {
             "httpGet": ping,
             "initialDelaySeconds": 15,
@@ -191,7 +206,15 @@ def deployment(ctx: Context) -> Manifest:
                             "persistentVolumeClaim": {
                                 "claimName": ctx["prowlarr_k8s_claim"]
                             },
-                        }
+                        },
+                        # Memory because s6 expects a tmpfs at /run; it counts against the
+                        # memory limit. kubelet makes it root-owned, which keeps the LSIO init
+                        # out of its non-root mode.
+                        {
+                            "name": RUN,
+                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
+                        },
+                        {"name": TMP, "emptyDir": {}},
                     ],
                 },
             },
@@ -215,7 +238,7 @@ def flaresolverr(ctx: Context) -> Manifest:
         # No capability back: the image does not chown its config at start, so it has no
         # root phase. The uid is pinned because it renders untrusted pages.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only", non_root=True, run_as_user=1000
+            non_root=True, run_as_user=1000
         ),
         "env": [
             # At info the log is mostly readiness probes; a solve failure logs at ERROR.
@@ -228,7 +251,11 @@ def flaresolverr(ctx: Context) -> Manifest:
             },
             {"name": "TZ", "value": ctx["tz"]},
         ],
-        "volumeMounts": [{"name": "flaresolverr-config", "mountPath": "/config"}],
+        "volumeMounts": [
+            {"name": "flaresolverr-config", "mountPath": "/config"},
+            {"name": FS_APP, "mountPath": "/app"},
+            {"name": FS_TMP, "mountPath": "/tmp"},
+        ],
         "readinessProbe": {
             "httpGet": probe,
             "initialDelaySeconds": 10,
@@ -271,14 +298,28 @@ def flaresolverr(ctx: Context) -> Manifest:
                 "spec": {
                     **workload.pod_shell("homelab-standard"),
                     **workload.node_affinity_preference("daniel-server"),
+                    # undetected_chromedriver patches /app/chromedriver in place, and HOME is
+                    # /app, so the app tree is a seeded emptyDir.
+                    "initContainers": [
+                        workload.seed_from_image_init(
+                            ctx,
+                            "seed-app",
+                            ctx["prowlarr_k8s_flaresolverr_image"],
+                            {FS_APP: "/app"},
+                        )
+                    ],
                     "containers": [container],
                     "volumes": [
                         {
                             "name": "flaresolverr-config",
-                            # The cap on the Chrome profile: runaway growth would put the
-                            # node under ephemeral-storage pressure and evict other pods.
                             "emptyDir": {"sizeLimit": "1Gi"},
-                        }
+                        },
+                        # Chrome's cache and config under HOME.
+                        {"name": FS_APP, "emptyDir": {"sizeLimit": "1Gi"}},
+                        # The cap on the Chrome profile, which undetected_chromedriver makes
+                        # with mkdtemp, and Xvfb's socket: runaway growth would put the node
+                        # under ephemeral-storage pressure and evict other pods.
+                        {"name": FS_TMP, "emptyDir": {"sizeLimit": "1Gi"}},
                     ],
                 },
             },

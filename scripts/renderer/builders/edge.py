@@ -1,8 +1,9 @@
 """The Services, IngressRoutes and caller fences of a role.
 
-`k8s/templates/service-default.yaml.j2`, `ingressroute-default.yaml.j2`, `service.yml.j2`,
-`ingressroute.yml.j2` and `networkpolicy.yml.j2` hold the same shapes for the roles that
-still render templates. `host_service` and a route's `rate_limit` and `native_lb` have no
+`k8s/templates/service-default.yaml.j2`, `ingressroute-default.yaml.j2`, `service.yml.j2`
+and `ingressroute.yml.j2` hold the same shapes for the roles that still render templates.
+`networkpolicy` has no template: every role that writes a caller fence renders through a
+builder. `host_service` and a route's `rate_limit` and `native_lb` have no
 template: every role that takes one renders through a builder.
 `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds each function
 to its template, and each default for every role that takes it.
@@ -246,8 +247,8 @@ def ingressroutes(
         public: Whether to write the public route.
         extra_middlewares: The role's own Middleware names, applied to each route after
             the rate limit and Authelia.
-        rate_limit: A rate-limit profile of the traefik role's `dynamic.yaml.j2`. The
-            `.local.` route names it as given, and the public route its `-proxied` twin.
+        rate_limit: A profile of `k8s/roles/traefik/builder_lib/middlewares.py:RATE_LIMIT_PROFILES`.
+            The `.local.` route names it as given, and the public route its `-proxied` twin.
         native_lb: Send each route to the Service's cluster IP, so kube-proxy picks the
             endpoint. Traefik picks the pod itself by default and skips one that is not
             serving, whatever the Service's `publishNotReadyAddresses` says.

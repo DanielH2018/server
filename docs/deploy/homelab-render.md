@@ -278,7 +278,9 @@ rules, the bundle and the round trip.
 - **The parts.** A builder too long for one module splits into parts under
   `k8s/roles/<role>/builder_lib/`, which `builder.py` and each other import relatively, as
   `k8s/roles/observability/builder.py` does. `manifests`, `verify` and `precheck` stay in
-  `builder.py`, and a top-level name is defined in one file only.
+  `builder.py`, and a top-level name is defined in one file only. A role whose directory name
+  is no Python identifier, such as `netpol-baseline`, keeps one `builder.py`: ty resolves no
+  relative import inside it.
   `scripts/renderer/builders/source.py:refusals` checks the secret uses of every
   file as one module, and `scripts/renderer/builders/source.py:loaded` imports the
   parts with no bytecode cache. A tool that reads a builder's source reads every file
@@ -303,7 +305,9 @@ rules, the bundle and the round trip.
   file is a branch in `manifests`, as authelia's three are.
 - **The deferred files.** A builder writes each file its role's `manifests_deferred_files`
   lists, under the listed name. `render_tag` moves those files to `DIR/cluster/<tag>-deferred/`
-  unlabelled, and refuses a builder that leaves one out. flux and headlamp each defer one.
+  unlabelled, and refuses a builder that leaves one out. flux, headlamp, pihole and
+  netpol-baseline defer files. A deferred file is the builder's YAML dump, as every other
+  file is.
 - **The shared shapes.** `scripts/renderer/builders/workload.py` holds the workload shell,
   the hardened container security context, container resources, the node preference, the
   required node pin and the linuxserver.io env.
@@ -352,11 +356,15 @@ rules, the bundle and the round trip.
 - **A verify Job reads the builder's documents.** `render_tag` passes every template under
   the role's `templates/verify/` and `templates/precheck/` the variable
   `manifests_documents`: each manifest file's documents as the builder wrote them, without
-  the `homelab/role` label. A Job that takes its name from the objects it checks digests
-  `manifests_documents['<file>']`, where a template role digests
-  `lookup('template', '<file>.j2') | from_yaml_all`. observability's verify Job digests
-  `collector.yaml` that way, headlamp's digests its fence and its Deployment, and
-  media-volume's digests its PersistentVolume and StorageClass.
+  the `homelab/role` label. `scripts/renderer/builders/role.py:tag_files` builds them a
+  second time with each secret key as Flux's `${key}`, so a digest of a Secret is the same in
+  the placeholder render, the stub render and both round-trip passes. A Job that takes its
+  name from the objects it checks digests `manifests_documents['<file>']`, where a template
+  role digests `lookup('template', '<file>.j2') | from_yaml_all`. observability's verify Job
+  digests `collector.yaml` that way, headlamp's digests its fence and its Deployment, and
+  media-volume's digests its PersistentVolume and StorageClass. The `crowdsec` verify Job and
+  pihole's guard and gravity Jobs digest their pod's Secrets too, and add the
+  `cluster-vars.source` line of each key whose `${key}` the Secret holds.
 - **Secrets.** `scripts/renderer/builders/secret.py:SecretRef` carries each secret key's value
   into a builder. A bare f-string field is the only thing that gives its value. `str()`,
   `%`, a string method, `+`, a comparison, a truth test, a format spec and a slice each

@@ -4,6 +4,14 @@ from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
 
 NAME = "speedtest"
+RUN = "speedtest-run"
+TMP = "speedtest-tmp"
+STORAGE = "speedtest-storage"
+BOOTSTRAP_CACHE = "speedtest-bootstrap-cache"
+
+# The init's artisan optimize, migrate and Laravel log write into these two trees under /app/www.
+# Each is an emptyDir, seeded from the image so the directories Laravel expects still exist.
+_SEEDED = {STORAGE: "/app/www/storage", BOOTSTRAP_CACHE: "/app/www/bootstrap/cache"}
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
@@ -28,8 +36,10 @@ def deployment(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
         # The s6 privilege-drop set plus NET_BIND_SERVICE for :80.
+        #
+        # Read-only root: the LSIO init detects it and skips the PUID/PGID usermod, so abc keeps
+        # the image's uid 911 and the init re-owns /config to it.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
             add=[
                 "CHOWN",
                 "SETUID",
@@ -40,7 +50,12 @@ def deployment(ctx: Context) -> Manifest:
             ],
         ),
         "env": [
+            # Kept for TZ; on a read-only root the init ignores PUID and PGID.
             *workload.lsio_env(ctx),
+            {"name": "S6_READ_ONLY_ROOT", "value": "1"},
+            # Without it the init symlinks /app/www/database/database.sqlite to /config, which
+            # fails on the read-only root and leaves Laravel opening a database that is missing.
+            {"name": "DB_DATABASE", "value": "/config/database.sqlite"},
             # APP_URL names the route's only host: Laravel builds redirects and asset URLs
             # from it.
             {
@@ -66,7 +81,12 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "PRUNE_RESULTS_OLDER_THAN", "value": "30"},
         ],
         "envFrom": [{"secretRef": {"name": NAME}}],
-        "volumeMounts": [{"name": "speedtest-config", "mountPath": "/config"}],
+        "volumeMounts": [
+            {"name": "speedtest-config", "mountPath": "/config"},
+            {"name": RUN, "mountPath": "/run"},
+            {"name": TMP, "mountPath": "/tmp"},
+            *({"name": volume, "mountPath": path} for volume, path in _SEEDED.items()),
+        ],
         "readinessProbe": {
             "httpGet": {"path": "/", "port": port},
             "initialDelaySeconds": 15,
@@ -100,6 +120,14 @@ def deployment(ctx: Context) -> Manifest:
                     # fight it.
                     **workload.pod_shell("homelab-best-effort"),
                     **workload.node_affinity_preference("daniel-server"),
+                    "initContainers": [
+                        workload.seed_from_image_init(
+                            ctx,
+                            "seed-laravel-dirs",
+                            ctx["speedtest_k8s_image"],
+                            _SEEDED,
+                        )
+                    ],
                     "containers": [container],
                     "volumes": [
                         {
@@ -107,7 +135,17 @@ def deployment(ctx: Context) -> Manifest:
                             "persistentVolumeClaim": {
                                 "claimName": ctx["speedtest_k8s_claim"]
                             },
-                        }
+                        },
+                        # Memory because s6 expects a tmpfs at /run; it counts against the
+                        # memory limit. kubelet makes it root-owned, which keeps the LSIO init
+                        # out of its non-root mode.
+                        {
+                            "name": RUN,
+                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
+                        },
+                        # nginx's temp paths in /config/nginx/nginx.conf point here.
+                        {"name": TMP, "emptyDir": {}},
+                        *({"name": volume, "emptyDir": {}} for volume in _SEEDED),
                     ],
                 },
             },

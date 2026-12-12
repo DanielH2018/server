@@ -165,13 +165,13 @@ def _autodeploy_coverage() -> tuple[str, list[str]]:
 
 
 def _crowdsec_agent_liveness() -> tuple[str, list[str]]:
-    source = "k8s/roles/crowdsec/templates/node-agent-daemonset.yaml.j2"
+    source = "k8s/roles/crowdsec/builder_lib/node_agent.py"
     text = (REPO / source).read_text()
-    after_probe = text[text.index("livenessProbe:") :]
+    after_probe = text[text.index('"livenessProbe":') :]
     period_line = next(
-        line for line in after_probe.splitlines() if "periodSeconds:" in line
+        line for line in after_probe.splitlines() if '"periodSeconds":' in line
     )
-    period_s = int(period_line.split(":")[1].strip())
+    period_s = int(period_line.split(":")[1].strip().rstrip(","))
     return render_crowdsec_agent_liveness(period_s), [source]
 
 

@@ -9,7 +9,7 @@ nothing.
              This cluster's Prometheus labels the node-agent DaemonSet `node`
              (`job_name: crowdsec-node-agents` in observability/templates/config/prometheus.yml.j2) and
              labels the central LAPI pod with neither. It also acquires from FILES and appsec
-             only (crowdsec/templates/node-agent-acquis.yaml.j2, config-secret.yaml.j2), so the
+             only (crowdsec/templates/config/node-agent-acquis.yaml.j2, builder_lib/config.py), so the
              journald, syslog and CloudWatch acquisition counters can never exist.
              `node` is not CrowdSec's own label either: alloy's DaemonSet carries it, so a
              selector naming `node` alone answers with alloy's series alongside CrowdSec's --

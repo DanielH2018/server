@@ -216,10 +216,16 @@ def deployment(ctx: Context) -> Manifest:
         # Explicit uid pins the image's `USER node`, a name the kubelet refuses under
         # runAsNonRoot; drop ALL since the tree is uid 1000.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only", non_root=True, run_as_user=1000
+            non_root=True, run_as_user=1000
         ),
         "env": [*env, RUNNER_TOKEN],
         "volumeMounts": [
+            # The image ships nothing in /home/node but .n8n. The emptyDir under it takes
+            # npm's cache for community-node installs and anything else written to $HOME.
+            {"name": "n8n-home", "mountPath": "/home/node"},
+            # A disk emptyDir: VACUUM_ON_STARTUP's temp copy of the database lands in /tmp,
+            # and a Memory medium would charge it to the memory limit.
+            {"name": "n8n-tmp", "mountPath": "/tmp"},
             {"name": "n8n-data", "mountPath": "/home/node/.n8n"},
             {"name": "n8n-files", "mountPath": "/files"},
             # n8n's .cache is re-derived (kopia's .cache/ rule).
@@ -283,6 +289,8 @@ def deployment(ctx: Context) -> Manifest:
                             },
                         },
                         {"name": "n8n-cache", "emptyDir": {}},
+                        {"name": "n8n-home", "emptyDir": {}},
+                        {"name": "n8n-tmp", "emptyDir": {}},
                     ],
                 },
             },
@@ -299,9 +307,7 @@ def runners_deployment(ctx: Context) -> Manifest:
         "image": ctx["n8n_k8s_wait_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["sh", "-c", f"until nc -z n8n {broker_port}; do sleep 5; done"],
-        "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only"
-        ),
+        "securityContext": workload.hardened_security_context(),
         "resources": workload.container_resources(
             cpu_limit="250m", mem_limit="128Mi", cpu_request="10m", mem_request="16Mi"
         ),
@@ -313,8 +319,14 @@ def runners_deployment(ctx: Context) -> Manifest:
         # Pinned uid: the image's `USER runner` could move to 0 on a rebuild, and this
         # workload runs arbitrary workflow code.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only", non_root=True, run_as_user=1000
+            non_root=True, run_as_user=1000
         ),
+        # /home/runner is each runner's workdir in n8n-task-runners.json, and Code nodes
+        # write there or to /tmp. The image ships both empty.
+        "volumeMounts": [
+            {"name": "runners-home", "mountPath": "/home/runner"},
+            {"name": "runners-tmp", "mountPath": "/tmp"},
+        ],
         "env": [
             {
                 "name": "N8N_RUNNERS_TASK_BROKER_URI",
@@ -360,6 +372,10 @@ def runners_deployment(ctx: Context) -> Manifest:
                     # 16 threads to daniel-server's 8.
                     **workload.node_affinity_preference(ctx["k8s_primary_node"]),
                     "containers": [container],
+                    "volumes": [
+                        {"name": "runners-home", "emptyDir": {}},
+                        {"name": "runners-tmp", "emptyDir": {}},
+                    ],
                 },
             },
         },
@@ -487,7 +503,7 @@ def verify_job(ctx: Context) -> list[Manifest]:
 
     The caller census (D5, *A fence admits every Job that dials through it*). The pod is
     `app: n8n-verify` in `k8s_namespace`, and it dials four ports and execs into nothing:
-      - traefik:80, the control. netpol-baseline's `networkpolicy-traefik.yaml.j2` admits its
+      - traefik:80, the control. netpol-baseline's `builder.py:traefik` admits its
         pod port 8000 with no `from:`, so any pod reaches it, and no peer is added;
       - traefik:443, because :80 answers with a redirect to `https://traefik/` and urllib
         follows it. The same policy admits pod port 8443 from `k3s_pod_cidr`, one of

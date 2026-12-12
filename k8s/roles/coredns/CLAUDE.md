@@ -18,10 +18,10 @@ the bundle from GHCR. A bad apply here stops name resolution, and host probes st
   `homelab-daniel-box` package's (`hosts/components/k3s-server/`). On a rebuilt
   cluster the marker goes back only once Deployment `coredns` exists: `docs/deploy/host-packages.md`,
   *Rebuilding daniel-box*, has that step.
-- **The templates are derived, not vendored.** They come from k3s's `manifests/coredns.yaml`
+- **The builder is derived, not vendored.** `builder.py` comes from k3s's `manifests/coredns.yaml`
   at `k3s_version`, with each `%{...}%` placeholder written as the value k3s substitutes here.
   That file is not YAML until k3s substitutes it, so no byte-for-byte copy can render and no
-  sha256 pin or `vendor_manifest.py` refresh applies. A k3s bump refreshes the templates by hand
+  sha256 pin or `vendor_manifest.py` refresh applies. A k3s bump refreshes the builder by hand
   (`docs/recovery/upgrades/k3s-upgrade.md`).
 - **`coredns_image` is a pin, not a Renovate target.** The k3s addon stopped reconciling the
   image when the marker went in. `renovate.json` disables Renovate for this key.

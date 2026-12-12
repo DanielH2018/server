@@ -117,6 +117,13 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
 - **Each plugin init container runs its own script, `templates/config/<name>.py.j2`**, in the
   order `k8s/roles/jellyfin/builder.py:PLUGIN_INIT` lists. A script is a payload template, so its
   comments reach the pod and a pin reaches it through `defaults/main.yml`.
+- **The plugin init containers run on a read-only root, and the jellyfin container does
+  not.** The installers (`k8s/roles/jellyfin/builder.py:plugin_init`) write only under
+  `/config` and stage inside
+  `/config/data/plugins`, so they need no `emptyDir`. On a read-only root the LSIO init skips
+  the `usermod` that applies `PUID`, so jellyfin would run as uid 911. Its database and the
+  cast photos on `media-data` belong to uid 1000, and `init-jellyfin-config` re-owns
+  `/config/data/plugins` to uid 911, which locks out the installers on the next start.
 - SSDP/DLNA discovery is deliberately unsupported: MetalLB's L2 mode does not carry multicast,
   so this pod stays off `hostNetwork`.
 - **`k8s/roles/jellyfin/builder.py:verify` writes jellyfin's two Jobs**, which the renderer emits into

@@ -92,5 +92,5 @@ and logs `iptables -S FORWARD` —
 
 Authelia gates the Traefik ingress, not the in-cluster ClusterIP path. The
 `netpol-baseline` policy for this workload is what stands between an arbitrary pod and the admin
-API — check `k8s/roles/netpol-baseline/templates/networkpolicy-wg-easy.yaml.j2` before assuming
+API — check `k8s/roles/netpol-baseline/builder.py:wg_easy` before assuming
 the edge is the only way in.

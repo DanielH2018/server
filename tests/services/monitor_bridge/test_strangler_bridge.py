@@ -16,15 +16,13 @@ Run: uv run pytest tests/services/monitor_bridge/test_strangler_bridge.py
 from lib.k8s_roles import resolved_manifest_files
 from lib import yaml_fast
 from lib.json_types import as_object
-from jinja2 import ChainableUndefined
-from lib.guard_jinja_env import template_env
 from _helpers import K8S_ROLES, SHARED_TPL
+from _k8s_render import render_role_template
 from lib.container_entry import ContainerEntry
 from lib.render_guard import k8s_services
 from lib.estate import shared_vars
 
 
-GATE = K8S_ROLES / "traefik" / "templates" / "livesync-gate-secret.yaml.j2"
 DOMAIN = "example.com"
 
 
@@ -34,11 +32,14 @@ def _containers() -> tuple[ContainerEntry, ...]:
 
 def _gate_config() -> dict:
     """The livesync token gate as rendered into the k8s traefik's file provider."""
-    env = template_env(GATE.parent, undefined_cls=ChainableUndefined)
-    rendered = env.get_template(GATE.name).render(
-        domain=DOMAIN,
-        k8s_namespace="homelab",
-        livesync_sync_token="TESTTOKEN",
+    rendered = render_role_template(
+        "traefik",
+        "livesync-gate-secret.yaml",
+        {
+            "domain": DOMAIN,
+            "livesync_sync_token": "TESTTOKEN",
+            "traefik_k8s_manage_livesync_gate": True,
+        },
     )
     manifest: dict = as_object(
         yaml_fast.safe_load(rendered), "livesync-gate-secret.yaml"

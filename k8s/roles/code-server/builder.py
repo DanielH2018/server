@@ -63,6 +63,7 @@ def deployment(ctx: Context) -> Manifest:
         "securityContext": {
             "runAsUser": 0,
             "allowPrivilegeEscalation": False,
+            "readOnlyRootFilesystem": True,
             "capabilities": {
                 "drop": ["ALL"],
                 # A fresh claim's root is root:root and the files are the pod uid's:

@@ -52,7 +52,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   come to arrive with per-peer source IPs. No test fails when the allowlist admits a public
   address, so whoever widens it must check this bullet. Building it takes three steps: set `LOG_FILE` on a shared emptyDir, add a
   CrowdSec sidecar on the `crowdsec_k8s_sidecar_agents` pattern in
-  `k8s/templates/crowdsec-agent.yml.j2`, and add a hub collection or a local parser and
+  `scripts/renderer/builders/crowdsec.py`, and add a hub collection or a local parser and
   scenario. The repo has no local scenario yet.
 - **Signups are off and `/admin` is disabled.** No `ADMIN_TOKEN` is set, so nothing can delete
   a stray account. To register, set `vaultwarden_k8s_signups_allowed: true` and narrow

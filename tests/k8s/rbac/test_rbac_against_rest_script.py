@@ -182,7 +182,7 @@ def _home_ips_rbac() -> list[dict]:
     return as_object_list(
         list(
             yaml_fast.safe_load_all(
-                render_role_template("crowdsec", "home-ips-rbac.yaml.j2")
+                render_role_template("crowdsec", "home-ips-rbac.yaml")
             )
         ),
         "crowdsec home-ips-rbac.yaml",
