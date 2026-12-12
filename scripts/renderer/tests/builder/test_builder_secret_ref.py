@@ -5,6 +5,10 @@
 Run: uv run pytest scripts/renderer/tests/builder/test_builder_secret_ref.py
 """
 
+import copy
+import operator
+import pickle
+
 import pytest
 
 from renderer.builders.secret import SecretRef, plain, unwrap, wrap
@@ -21,6 +25,11 @@ TRANSFORMS = {
     "str": lambda s: str(s),
     "percent": lambda s: "%s" % s,
     "map": lambda s: list(map(str, [s])),
+    "attribute": lambda s: s._value,
+    "attrgetter": operator.attrgetter("_value"),
+    "getstate": lambda s: s.__getstate__(),
+    "pickle": pickle.dumps,
+    "deepcopy": copy.deepcopy,
 }
 
 
@@ -28,6 +37,10 @@ TRANSFORMS = {
 def test_a_transform_of_a_secret_is_flagged(transform):
     with pytest.raises((TypeError, AttributeError)):
         transform(SecretRef(VALUE))
+
+
+def test_the_default_pickle_state_of_a_secret_holds_no_value():
+    assert object.__getstate__(SecretRef(VALUE)) is None
 
 
 def test_wrap_makes_a_ref_of_each_named_string_and_unwrap_puts_it_back():
