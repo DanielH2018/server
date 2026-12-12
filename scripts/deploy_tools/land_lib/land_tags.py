@@ -48,7 +48,9 @@ _ROTATION_NOTE = (
     "OLD value until its own role renders again. Resolve them: `uv run python "
     "scripts/secrets_mgmt/secret_rotation.py consumers <secret>` greps the tree for who now "
     "holds a stale copy and prints the exact repair command per plane; run each printed "
-    "command."
+    "command. To retire a key instead, follow `docs/deploy/secret-rotation.md#retiring-a-secret`: "
+    "list it in `RETIRED` (`scripts/secrets_mgmt/git_dates.py`), and `secret_rotation.py sync` "
+    "drops its registry row."
 )
 
 _K8S_READERS_NOTE = (

@@ -168,7 +168,7 @@ def test_due_date_is_none_for_a_tier_without_a_cadence():
 def test_sync_adds_missing_and_preserves_existing():
     today = dt.date(2026, 6, 11)
     reg = _reg(("kept_push_token", "assisted", "2026-05-05"))
-    added, _stale = sync(reg, ["kept_push_token", "new_push_token"], today)
+    added, _dropped, _stale = sync(reg, ["kept_push_token", "new_push_token"], today)
     assert added == ["new_push_token"]
     assert reg.entries["kept_push_token"].last_rotated == dt.date(
         2026, 5, 5
@@ -179,8 +179,19 @@ def test_sync_adds_missing_and_preserves_existing():
 def test_sync_reports_stale_registry_entries():
     today = dt.date(2026, 6, 11)
     reg = _reg(("gone_push_token", "assisted", "2026-05-05"))
-    _added, stale = sync(reg, [], today)
-    assert stale == ["gone_push_token"]
+    _added, dropped, stale = sync(reg, [], today)
+    assert (dropped, stale) == ([], ["gone_push_token"])
+    assert "gone_push_token" in reg.entries
+
+
+def test_sync_deletes_the_row_of_a_departed_retired_key():
+    today = dt.date(2026, 6, 11)
+    reg = _reg(("gone_push_token", "assisted", "2026-05-05"))
+    _added, dropped, stale = sync(
+        reg, [], today, retired=frozenset({"gone_push_token"})
+    )
+    assert (dropped, stale) == (["gone_push_token"], [])
+    assert reg.entries == {}
 
 
 def test_sync_preserves_a_manual_tier_override():
