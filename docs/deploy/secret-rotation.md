@@ -19,7 +19,7 @@ pulls a due date **earlier** than the tier cadence below, never later. The
 ## Daily use
 
 ```bash
-uv run python scripts/secrets_mgmt/secret_rotation.py sync     # after adding/removing a secret — registers it
+uv run python scripts/secrets_mgmt/secret_rotation.py sync     # after adding/removing a secret — registers it, drops a RETIRED key's row
 uv run python scripts/secrets_mgmt/secret_rotation.py audit    # what's due / overdue, by tier
 ```
 
@@ -53,6 +53,23 @@ table fails CI rather than resetting the clock. A key dropped outright goes in `
 Rename every consumer of the variable in the same commit. Every value is unchanged, so a
 deploy cannot detect a half-done rename — the template render is the only signal, and it
 fails on the undefined variable.
+
+## Retiring a secret
+
+To drop a key that nothing reads any more, take these steps in one commit:
+
+1. Remove the key from the store: `sops unset secrets/secrets.yml '["<name>"]'`.
+1. Add `"<name>"` to `RETIRED` in `scripts/secrets_mgmt/git_dates.py`, with a one-line
+   reason.
+1. Run `uv run python scripts/secrets_mgmt/secret_rotation.py sync`. `sync` deletes the
+   registry row of every departed key that `RETIRED` lists, and prints each one as `- <name>`.
+1. When a k8s role read the key, regenerate the cluster file with `cluster_vars.py write`
+   (operator-only, see the next section).
+
+`sync` keeps the row of a departed key that `RETIRED` does not list, and reports it stale.
+The `secret-rotation-registry-sync` pre-commit hook (`audit --check`) refuses a commit with a
+stale row, so a retirement that skips step 2 fails at commit time. A `RENAMED_FROM` source
+keeps its row too, because `record` moves that row to the new name.
 
 ## The cluster file — the values Flux substitutes
 
