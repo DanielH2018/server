@@ -208,9 +208,9 @@ JOIN_REFUSED = {
 }
 
 
-def _builder(body: str) -> str:
+def _builder(body: str, imports: str = "import contextlib, copy\n") -> str:
     return (
-        "import contextlib, copy\n"
+        f"{imports}"
         "def manifests(ctx):\n"
         '    key = "redis_" + ctx["suffix"]\n'
         f"    {HELD}{body}\n"
@@ -220,7 +220,7 @@ def _builder(body: str) -> str:
 
 @pytest.mark.parametrize("body", JOIN_PASSED.values(), ids=JOIN_PASSED.keys())
 def test_a_join_of_a_display_by_a_str_literal_is_clean(body):
-    assert refused_uses(ast.parse(_builder(body)), KEYS, ENTRY) == []
+    assert refused_uses(ast.parse(_builder(body, imports="")), KEYS, ENTRY) == []
 
 
 @pytest.mark.parametrize(

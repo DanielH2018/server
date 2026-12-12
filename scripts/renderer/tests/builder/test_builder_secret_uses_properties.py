@@ -303,6 +303,9 @@ STATEMENTS = [
     ("", "spare = [1 for {target} in [{values}]]"),
 ]
 
+# What `secret_state` words its refusals with, which these properties do not judge.
+SHARED_STATE = ("a builder ", "a secret fills what the check cannot follow")
+
 PRELUDE = [
     "CACHE = {}",
     "def store():",
@@ -376,7 +379,11 @@ def test_a_secret_stored_where_the_check_cannot_follow_it_is_flagged_at_any_dept
     tree, line = _module(
         setup.format(values=values), text.format(target=target, values=values)
     )
-    found = {f.partition(":")[0] for f in refused_uses(tree, KEYS, ENTRY)}
+    found = {
+        f.partition(":")[0]
+        for f in refused_uses(tree, KEYS, ENTRY)
+        if not f.partition(": ")[2].startswith(SHARED_STATE)
+    }
     unreachable = any(bad for _store, bad in stores)
     assert found == ({f"line {line}"} if unreachable else set())
 
@@ -384,8 +391,12 @@ def test_a_secret_stored_where_the_check_cannot_follow_it_is_flagged_at_any_dept
 @given(st.sampled_from(STORES))
 def test_a_holder_added_to_a_store_is_flagged_where_the_check_cannot_follow_it(store):
     target, unreachable = store
-    tree, line = _module("", f"{target.format(i=0)} += [secret]")
-    found = {f.partition(":")[0] for f in refused_uses(tree, KEYS, ENTRY)}
+    tree, line = _module("name0 = []", f"{target.format(i=0)} += [secret]")
+    found = {
+        f.partition(":")[0]
+        for f in refused_uses(tree, KEYS, ENTRY)
+        if not f.partition(": ")[2].startswith(SHARED_STATE)
+    }
     assert found == ({f"line {line}"} if unreachable else set())
 
 

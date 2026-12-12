@@ -377,8 +377,8 @@ def test_a_bound_secret_ships_in_a_field_and_is_refused_a_transform(binding, bou
 
 @pytest.mark.parametrize("body, problem", REFUSED.values(), ids=REFUSED.keys())
 def test_a_secret_that_could_ship_changed_is_flagged(body, problem):
-    (found,) = refused_uses(_builder(body), KEYS, ENTRY)
-    assert problem in found
+    found = refused_uses(_builder(body), KEYS, ENTRY)
+    assert sum(problem in line for line in found) == 1, found
 
 
 @pytest.mark.parametrize("body", ACCEPTED.values(), ids=ACCEPTED.keys())

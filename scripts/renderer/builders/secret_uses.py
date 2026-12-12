@@ -65,7 +65,11 @@ iterates it and text yields its characters. The check judges by kind, so a holde
 items are characters, as `[*text]` and the result of `plain(...)` are, is not covered.
 `secret_unreadable` refuses each formatter handed anything but literals, each read of a
 variable by its name and each read of an attribute by a computed name, and this module
-refuses `%` on text whose operand a parameter built.
+refuses `%` on text whose operand a parameter built. `secret_state` refuses a fill of a
+secret into anything but a name that a new display or a call of `dict`, `list` or `set`
+bound, because a second name for the same object is one the check never raises. In a
+role's builder it also refuses each change to what the renderer shares: a patched module,
+a builtin or a class that rewrites copying or iterating.
 
 A library shape is a function of `renderer.builders` or a module under it, through whatever
 import reaches it: `from renderer import builders` and `import renderer` reach one too. The
@@ -124,15 +128,14 @@ from renderer.builders.secret_kinds import (
     tracked,
 )
 from renderer.builders.secret_patterns import captures, tests
+from renderer.builders import secret_state as state
 from renderer.builders.secret_unreadable import FORMATTERS, callee, unreadable
 
 # Its text holds each secret its template names.
 PAYLOAD = "payload"
 # Each turns every `SecretRef` it is handed back into plain text.
 UNWRAPPERS = {"plain", "unwrap"}
-_FILLERS = {"append", "extend", "insert", "add", "update", "setdefault"}
-_HOLDER_METHODS = _FILLERS | {"items", "values", "keys", "get", "pop", "copy"}
-_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+_HOLDER_METHODS = state.FILLERS | {"items", "values", "keys", "get", "pop", "copy"}
 _DISPLAYS = (ast.List, ast.Tuple, ast.Set)
 _COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.GeneratorExp)
 _CARRIERS = (
@@ -182,8 +185,9 @@ class _Module:
         self.valued = {
             n.id for n in nodes if isinstance(n, ast.Name) and id(n) not in callees
         }
-        self.parent: dict[ast.AST, ast.AST] = {}
-        self.scope: dict[ast.AST, ast.AST] = {}
+        self.bindings = state.Bindings(tree)
+        self.parent = self.bindings.parent
+        self.scope = self.bindings.scope
         self.names: dict[ast.AST, dict[str, Kind | None]] = {tree: {}}
         self.declared_outer: dict[ast.AST, set[str]] = {}
         self.functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
@@ -191,37 +195,28 @@ class _Module:
         self.imports = sources.imports(tree)
         # What `kind` gave each node since the last bind, which may change any of them.
         self.known: dict[ast.expr, Kind | None] = {}
-        self._index(tree, tree)
+        for node in nodes:
+            if isinstance(node, ast.Global | ast.Nonlocal):
+                outer = self.declared_outer.setdefault(self.scope[node], set())
+                outer.update(node.names)
+            if isinstance(node, state.SCOPES):
+                self._index(node)
         # A name can be bound from one bound later in the text, and a parameter from a call
         # below its function, so bind until nothing rises.
         while any([self._bind(node) for node in nodes]):
             pass
 
-    def _index(self, node: ast.AST, scope: ast.AST) -> None:
-        for child in ast.iter_child_nodes(node):
-            self.parent[child] = node
-            self.scope[child] = scope
-            if isinstance(child, ast.Global | ast.Nonlocal):
-                self.declared_outer.setdefault(scope, set()).update(child.names)
-            if not isinstance(child, _SCOPES):
-                self._index(child, scope)
-                continue
-            arguments = child.args
-            parameters = [
-                *arguments.posonlyargs,
-                *arguments.args,
-                *arguments.kwonlyargs,
-            ]
-            parameters += [a for a in (arguments.vararg, arguments.kwarg) if a]
-            carried = None if self._is_closed(child, node) else Kind.PARAMETER
-            self.names[child] = {a.arg: carried for a in parameters}
-            if not isinstance(child, ast.Lambda):
-                self.functions.setdefault(child.name, []).append(child)
-            self._index(child, child)
-            # A default is evaluated where the function is defined.
-            for default in _defaults(arguments):
-                self.scope[default] = scope
-                self._index(default, scope)
+    def _index(
+        self, function: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda
+    ) -> None:
+        arguments = function.args
+        parameters = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
+        parameters += [a for a in (arguments.vararg, arguments.kwarg) if a]
+        closed = self._is_closed(function, self.parent[function])
+        carried = None if closed else Kind.PARAMETER
+        self.names[function] = {a.arg: carried for a in parameters}
+        if not isinstance(function, ast.Lambda):
+            self.functions.setdefault(function.name, []).append(function)
 
     def _is_closed(self, function: ast.AST, holder: ast.AST) -> bool:
         """Whether every call of `function` is one the check reads, so it binds each parameter.
@@ -238,15 +233,8 @@ class _Module:
             and not isinstance(holder, ast.ClassDef)
         )
 
-    def _enclosing(self, scope: ast.AST) -> Iterator[ast.AST]:
-        """`scope`, then each scope around it, out to the module."""
-        while scope is not self.tree:
-            yield scope
-            scope = self.scope[scope]
-        yield scope
-
     def _lookup(self, name: ast.Name) -> Kind | None:
-        for scope in self._enclosing(self.scope[name]):
+        for scope in self.bindings.enclosing(self.scope[name]):
             if name.id in self.names[scope]:
                 return self.names[scope][name.id]
         return None
@@ -266,7 +254,10 @@ class _Module:
         scope = self.scope[node]
         if not outward and name not in self.declared_outer.get(scope, ()):
             return raise_kind(self.names[scope], name, kind)
-        outer = [raise_kind(self.names[s], name, kind) for s in self._enclosing(scope)]
+        outer = [
+            raise_kind(self.names[s], name, kind)
+            for s in self.bindings.enclosing(scope)
+        ]
         return any(outer)
 
     def _bind(self, node: ast.AST) -> bool:
@@ -290,7 +281,7 @@ class _Module:
                 for capture in captures(case.pattern, subject, self._holder, self._read)
             ]
             return any([self._raise_name(*capture) for capture in bound])
-        if isinstance(node, _SCOPES):
+        if isinstance(node, state.SCOPES):
             return self._bind_defaults(node)
         function = self.scope.get(node)
         if (
@@ -366,7 +357,7 @@ class _Module:
 
     def _bind_call(self, call: ast.Call) -> bool:
         function = call.func
-        if isinstance(function, ast.Attribute) and function.attr in _FILLERS:
+        if isinstance(function, ast.Attribute) and function.attr in state.FILLERS:
             filled = self._holder(self.kind(a) for a in call_arguments(call))
             copy = self._copy(call) if function.attr == "update" else None
             return self._bind_root(function.value, filled or copy)
@@ -507,6 +498,9 @@ class _Module:
 
     def refusals(self) -> Iterator[str]:
         yield from unreadable(self.tree, self.parent)
+        if self.entry is not None:
+            yield from state.shared_changes(self.bindings, {self.entry})
+        yield from state.unfollowed_fills(self.bindings, self.kind)
         for node in ast.walk(self.tree):
             if isinstance(node, ast.expr) and self._formats_with_percent(node):
                 yield (
@@ -634,7 +628,7 @@ class _Module:
         path = sources.value_path(node, parent)
         if path and sources.is_library_value(node, parent, self.imports):
             return "a library function or module"
-        scopes = self._enclosing(self.scope[node])
+        scopes = self.bindings.enclosing(self.scope[node])
         if not tracked(self.returns.get(path or "")) or any(
             path in self.names[s] for s in scopes
         ):
@@ -648,7 +642,7 @@ class _Module:
         function = call.func
         if self._is_local(function) or sources.library_shape(function, self.imports):
             return True
-        if isinstance(function, ast.Attribute) and function.attr in _FILLERS:
+        if isinstance(function, ast.Attribute) and function.attr in state.FILLERS:
             return True
         if joins_whole(call, self.kind):
             return True
@@ -660,7 +654,3 @@ class _Module:
         raised = self.parent[call]
         in_an_error = isinstance(raised, ast.Raise) and raised.exc is call
         return kind is Kind.WRITTEN and in_an_error
-
-
-def _defaults(arguments: ast.arguments) -> list[ast.expr]:
-    return [*arguments.defaults, *(d for d in arguments.kw_defaults if d)]

@@ -188,9 +188,12 @@ PASSED = {
 }
 
 
-def _builder(body: str) -> str:
+def _builder(
+    body: str,
+    imports: str = "import base64, collections, contextlib, copy, string, sys, types\n",
+) -> str:
     return (
-        "import base64, collections, contextlib, copy, string, sys, types\n"
+        f"{imports}"
         "def manifests(ctx):\n"
         '    key = "redis_" + ctx["suffix"]\n'
         f"    {body}\n"
@@ -223,7 +226,7 @@ def test_a_formatter_or_a_copy_of_ctx_that_could_ship_a_secret_is_flagged(
 
 @pytest.mark.parametrize("body", PASSED.values(), ids=PASSED.keys())
 def test_an_f_string_of_keys_that_name_no_secret_is_clean(body):
-    assert refused_uses(ast.parse(_builder(body)), KEYS, ENTRY) == []
+    assert refused_uses(ast.parse(_builder(body, imports="")), KEYS, ENTRY) == []
 
 
 def _library(body: str) -> str:
