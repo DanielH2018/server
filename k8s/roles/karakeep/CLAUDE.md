@@ -93,6 +93,10 @@ loop to auto-tag bookmarks
   runs on a read-only root. Add a path to `CHROME_WRITABLE_PATHS` in
   `tests/k8s/rendered_properties/_workload_property_rows.py` when a chromium flag makes it
   write somewhere new.
+- **The app and meilisearch run on a read-only root too**, each with a disk emptyDir at
+  `/tmp`. A path either one starts writing goes into `KARAKEEP_WRITABLE_PATHS` in
+  `tests/k8s/rendered_properties/_volume_property_rows.py`. Only the time-tagger keeps a
+  writable root, for its `uv pip install --system`.
 - **The app's `/run` stays a Memory emptyDir**, or s6-overlay's preinit exits 111
   before the app starts. The `karakeep-run-is-an-emptydir` row of
   `tests/k8s/rendered_properties/_image_property_rows.py` is the guard.

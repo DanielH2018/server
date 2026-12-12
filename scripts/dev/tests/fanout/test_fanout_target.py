@@ -63,7 +63,7 @@ def test_a_dotfiles_tree_comes_from_its_own_checkout_and_ignores_fanout():
     cmd = create_worktree_command("763", DOTFILES)
     assert (
         "git -C /home/ubuntu/.local/share/chezmoi worktree add -b worktree-fanout-763 "
-        f"{DOT_WT} origin/main" in cmd
+        f"--no-track {DOT_WT} origin/main" in cmd
     )
     assert "/home/ubuntu/server" not in cmd
     assert cmd.index("fanout-step: exclude") < cmd.index("worktree add")
