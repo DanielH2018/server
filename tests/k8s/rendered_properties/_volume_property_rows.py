@@ -75,6 +75,7 @@ KARAKEEP_WRITABLE_PATHS = MappingProxyType(
     {
         "karakeep": ("karakeep", frozenset({"/tmp", "/app/apps/web/.next/cache"})),
         "karakeep-meilisearch": ("meilisearch", frozenset({"/tmp"})),
+        "karakeep-time-tagger": ("time-tagger", frozenset({"/tmp"})),
     }
 )
 
@@ -91,6 +92,18 @@ def _karakeep_read_only_workloads(role: str, tpl: str, doc: dict):
 def _karakeep_writable_offence(role: str, doc: dict) -> str | None:
     container, paths = KARAKEEP_WRITABLE_PATHS[doc["metadata"]["name"]]
     return unwritable_paths_offence(doc, container, paths)
+
+
+LIVESYNC_LOCAL_D = frozenset({"/opt/couchdb/etc/local.d"})
+
+
+def _livesync_deployment(role: str, tpl: str, doc: dict):
+    if role == "livesync" and doc.get("kind") == "Deployment":
+        yield doc["metadata"]["name"], doc
+
+
+def _livesync_local_d_offence(role: str, doc: dict) -> str | None:
+    return unwritable_paths_offence(doc, "couchdb", LIVESYNC_LOCAL_D)
 
 
 PIHOLE_INSTANCES = frozenset({"pihole", "pihole-2"})
@@ -241,14 +254,16 @@ VOLUME_PROPERTIES = (
         must_find=frozenset(CROWDSEC_ENTRYPOINTS),
     ),
     Property(
-        name="karakeep-app-and-meilisearch-write-paths-are-emptydirs",
+        name="karakeep-read-only-write-paths-are-emptydirs",
         reason=(
-            "karakeep and karakeep-meilisearch run on a read-only root. The karakeep workers "
+            "karakeep, karakeep-meilisearch and karakeep-time-tagger run on a read-only root. The karakeep workers "
             "and the tools they spawn (yt-dlp, monolith, ghostscript, SQLite's temp store) "
             "write to `/tmp`, and Next.js writes its cache under `/app/apps/web/.next/cache`. "
             "Meilisearch spills index builds, the upgrade migration's included, to `/tmp`. "
             "Without the emptyDir each write fails at run time, while the pod still starts "
-            "and reads Ready. `/run` has its own row, karakeep-run-is-an-emptydir."
+            "and reads Ready. The time-tagger writes its bookmark cache and its liveness stamp, "
+            "`/tmp/healthy`, to `/tmp`; without the emptyDir the probe kills it. "
+            "`/run` has its own row, karakeep-run-is-an-emptydir."
         ),
         select=_karakeep_read_only_workloads,
         offence=_karakeep_writable_offence,
@@ -275,6 +290,32 @@ VOLUME_PROPERTIES = (
             ),
         ),
         must_find=frozenset(KARAKEEP_WRITABLE_PATHS),
+    ),
+    Property(
+        name="livesync-couchdb-local-d-is-an-emptydir",
+        reason=(
+            "livesync's CouchDB runs on a read-only root. Its entrypoint touches and appends "
+            "the admin to `local.d/docker.ini` under `set -e`, and CouchDB persists runtime "
+            "config changes to the last ini file in that directory. The image's own `local.d` "
+            "is on the root, so without the emptyDir the container exits at start-up."
+        ),
+        select=_livesync_deployment,
+        offence=_livesync_local_d_offence,
+        red=(
+            "livesync",
+            _read_only_workload(
+                "livesync",
+                "couchdb",
+                {"/opt/couchdb/data": {"persistentVolumeClaim": {"claimName": "x"}}},
+            ),
+        ),
+        green=(
+            "livesync",
+            _read_only_workload(
+                "livesync", "couchdb", {"/opt/couchdb/etc/local.d": _EMPTY_DIR}
+            ),
+        ),
+        must_find=frozenset({"livesync"}),
     ),
     Property(
         name="unbound-run-dir-is-a-seeded-emptydir",
