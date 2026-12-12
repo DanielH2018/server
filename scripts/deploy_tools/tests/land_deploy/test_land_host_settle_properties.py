@@ -8,6 +8,7 @@ profile `tests/hypothesis_profiles.py` loads.
 Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_host_settle_properties.py
 """
 
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -54,4 +55,14 @@ def test_settled_reads_the_via_packages_installed_shas_or_else_the_applied_sha(
         expected = _covered(state.applied)
     assert settled(target, state, MERGE, Path("/p"), READS) == (
         state.reconcile_ok == 1 and expected
+    )
+
+
+@given(_via.filter(bool), _states, _shas)
+def test_a_shared_package_target_ignores_the_host_package_s_applied_sha(
+    via, state, applied
+):
+    target = HostTarget("daniel-box", via=via)
+    assert settled(target, state, MERGE, Path("/p"), READS) == settled(
+        target, replace(state, applied=applied), MERGE, Path("/p"), READS
     )
