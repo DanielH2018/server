@@ -81,8 +81,8 @@ def test_the_census_reads_the_index_through_pathspecs_an_added_test_file_matches
         for line in log.read_text().splitlines()
     ]
     specs = pathspec.listed_by(starts, str(repo))
-    assert any(pathspec.matches(spec, "tests/test_new.py") for spec in specs)
-    assert not any(pathspec.matches(spec, "docs/new.md") for spec in specs)
+    assert any(spec.matches("tests/test_new.py") for spec in specs)
+    assert not any(spec.matches("docs/new.md") for spec in specs)
 
 
 @pytest.mark.parametrize(

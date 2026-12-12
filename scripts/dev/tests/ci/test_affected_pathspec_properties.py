@@ -1,4 +1,4 @@
-"""`affected_lib/pathspec.py:matches` agrees with `git ls-files` over generated trees and specs.
+"""`affected_lib/pathspec.py:Spec.matches` agrees with `git ls-files` over generated trees and specs.
 
 A matcher that leaves out a path git lists would leave out a module the add or delete
 affects, and only the nightly sweep would notice. So the oracle is git itself: each example
@@ -52,13 +52,13 @@ def empty_tree(scratch_repo):
 @given(paths=st.sets(_paths, min_size=1, max_size=8), spec=_specs)
 def test_a_spec_matches_exactly_the_paths_git_lists_for_it(scratch_repo, paths, spec):
     start = trace.Start(("git", "ls-files", "--", spec), "/r")
-    assume(pathspec.listed_by([start], "/r") == {spec})
+    assume(pathspec.listed_by([start], "/r") == {pathspec.Spec(spec)})
     repo, blob = scratch_repo
     tree = _load(repo, blob, paths)
 
     listed = set(git(repo, "ls-files", "-z", "--", spec).stdout.split("\0")) - {""}
 
-    assert {path for path in tree if pathspec.matches(spec, path)} == listed
+    assert {path for path in tree if pathspec.Spec(spec).matches(path)} == listed
 
 
 _args = st.lists(
@@ -80,7 +80,7 @@ _args = st.lists(
     before=_args,
     after=st.none() | _args,
 )
-def test_a_parsed_command_lists_no_path_its_recorded_specs_miss(
+def test_a_parsed_command_lists_exactly_the_paths_its_recorded_specs_match(
     scratch_repo, empty_tree, paths, where, changes_to, subcommand, before, after
 ):
     repo, blob = scratch_repo
@@ -107,9 +107,5 @@ def test_a_parsed_command_lists_no_path_its_recorded_specs_miss(
     recorded = pathspec.listed_by([trace.Start(argv, str(launched_in))], str(repo))
 
     assume(recorded != {pathspec.WHOLE_INDEX})
-    matched = {
-        path for path in tree if any(pathspec.matches(s, path) for s in recorded)
-    }
-    assert listed <= matched
-    if not any(arg.startswith(":!") for arg in args):
-        assert listed == matched
+    matched = {path for path in tree if any(s.matches(path) for s in recorded)}
+    assert listed == matched
