@@ -93,6 +93,18 @@ def _karakeep_writable_offence(role: str, doc: dict) -> str | None:
     return unwritable_paths_offence(doc, container, paths)
 
 
+LIVESYNC_LOCAL_D = frozenset({"/opt/couchdb/etc/local.d"})
+
+
+def _livesync_deployment(role: str, tpl: str, doc: dict):
+    if role == "livesync" and doc.get("kind") == "Deployment":
+        yield doc["metadata"]["name"], doc
+
+
+def _livesync_local_d_offence(role: str, doc: dict) -> str | None:
+    return unwritable_paths_offence(doc, "couchdb", LIVESYNC_LOCAL_D)
+
+
 PIHOLE_INSTANCES = frozenset({"pihole", "pihole-2"})
 UNBOUND_RUN_DIR = "/var/unbound"
 
@@ -275,6 +287,32 @@ VOLUME_PROPERTIES = (
             ),
         ),
         must_find=frozenset(KARAKEEP_WRITABLE_PATHS),
+    ),
+    Property(
+        name="livesync-couchdb-local-d-is-an-emptydir",
+        reason=(
+            "livesync's CouchDB runs on a read-only root. Its entrypoint touches and appends "
+            "the admin to `local.d/docker.ini` under `set -e`, and CouchDB persists runtime "
+            "config changes to the last ini file in that directory. The image's own `local.d` "
+            "is on the root, so without the emptyDir the container exits at start-up."
+        ),
+        select=_livesync_deployment,
+        offence=_livesync_local_d_offence,
+        red=(
+            "livesync",
+            _read_only_workload(
+                "livesync",
+                "couchdb",
+                {"/opt/couchdb/data": {"persistentVolumeClaim": {"claimName": "x"}}},
+            ),
+        ),
+        green=(
+            "livesync",
+            _read_only_workload(
+                "livesync", "couchdb", {"/opt/couchdb/etc/local.d": _EMPTY_DIR}
+            ),
+        ),
+        must_find=frozenset({"livesync"}),
     ),
     Property(
         name="unbound-run-dir-is-a-seeded-emptydir",
