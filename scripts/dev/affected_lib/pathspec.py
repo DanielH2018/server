@@ -18,9 +18,13 @@ every path, so the module is selected by any add or delete as if it had no paths
   option before it is one of `_LS_FILES_FLAGS`, which take no value;
 - no pathspec with `:` magic, a `\\` escape, a `[` class or an empty or `.` component,
   which git rewrites or reads as magic. An exclude (`:!`, `:^`, `:(exclude)`) is the one
-  magic kept, and it is dropped: leaving it out can only widen what the command listed;
-- a command with no pathspec left lists the directory it started in, but a `diff` or `log`
-  lists the whole tree.
+  magic kept, and the same rules hold for the path it names;
+- a command with no positive pathspec lists the directory it started in, but a `diff` or
+  `log` lists the whole tree.
+
+Each positive pathspec is recorded as a `Spec` that carries every exclude of its command, so
+`git grep -l x -- ':!*tests/*'` at the root records the root less `*tests/*`. One command's
+excludes never reach another command's specs: a path the other command listed stays listed.
 
 The matcher follows git's default pathspec rules: a spec matches the path it names and
 everything below it, `*` matches any run of characters including `/`, and `?` matches any
@@ -30,11 +34,32 @@ one. `test_affected_pathspec_properties.py` holds it against `git ls-files` itse
 import os.path
 import re
 from collections.abc import Iterable
+from dataclasses import dataclass
 from functools import cache
 
 from dev.affected_lib.trace import Start
 
-WHOLE_INDEX = "*"
+
+@dataclass(frozen=True, order=True)
+class Spec:
+    """One positive pathspec, from the repository root, less its command's excludes.
+
+    Attributes:
+        include: The positive pathspec; `""` names the repository root.
+        exclude: The pathspecs of every exclude the command gave, sorted.
+    """
+
+    include: str
+    exclude: tuple[str, ...] = ()
+
+    def matches(self, path: str) -> bool:
+        """Whether the command this spec came from could have listed `path`."""
+        return _matches(self.include, path) and not any(
+            _matches(spec, path) for spec in self.exclude
+        )
+
+
+WHOLE_INDEX = Spec("")
 _LIST_FROM_CWD = frozenset({"ls-files", "grep"})
 _LIST_FROM_ROOT = frozenset({"diff", "log"})
 _SUBCOMMANDS = _LIST_FROM_CWD | _LIST_FROM_ROOT
@@ -42,12 +67,15 @@ _PAST_PATHSPECS = frozenset({"--no-index", "--full-diff", "--follow"})
 _LS_FILES_FLAGS = frozenset(
     {"-z", "-s", "--stage", "-c", "--cached", "--full-name", "--error-unmatch"}
 )
-_EXCLUDES = (":!", ":^", ":(exclude)")
+_LONG_EXCLUDE = ":(exclude)"
+_SHORT_EXCLUDES = (":!", ":^")
+# Further short magic after `:!` or `:^`: another exclude sign, or `/` for the root.
+_SHORT_MAGIC = ("!", "^", "/")
 _UNSUPPORTED = re.compile(r"[:\\\[]")
 _LITERAL = re.compile(r"[:\\\[*?]")
 
 
-def listed_by(starts: Iterable[Start | None], repo: str) -> frozenset[str]:
+def listed_by(starts: Iterable[Start | None], repo: str) -> frozenset[Spec]:
     """The pathspecs through which the processes `starts` read the index of `repo`.
 
     Returns:
@@ -58,7 +86,7 @@ def listed_by(starts: Iterable[Start | None], repo: str) -> frozenset[str]:
     return frozenset({WHOLE_INDEX}) if WHOLE_INDEX in specs else specs
 
 
-def _read_by(start: Start | None, repo: str) -> frozenset[str]:
+def _read_by(start: Start | None, repo: str) -> frozenset[Spec]:
     whole = frozenset({WHOLE_INDEX})
     if start is None or start.argv is None:
         return whole
@@ -74,18 +102,13 @@ def _read_by(start: Start | None, repo: str) -> frozenset[str]:
     specs = _pathspecs(rest[0], rest[1:])
     if prefix is None or specs is None:
         return whole
-    rooted = []
-    for spec in specs:
-        if spec.startswith("/"):
-            spec = spec[len(repo) + 1 :] if spec.startswith(f"{repo}/") else ""
-        elif prefix:
-            spec = prefix + spec
-        if not _supported(spec):
-            return whole
-        rooted.append(spec)
-    if rooted:
-        return frozenset(rooted)
-    return frozenset({prefix}) if prefix and rest[0] in _LIST_FROM_CWD else whole
+    included, excluded = (_rooted(group, prefix, repo) for group in specs)
+    if included is None or excluded is None:
+        return whole
+    if not included:
+        included = [prefix if rest[0] in _LIST_FROM_CWD else ""]
+    exclude = tuple(sorted(set(excluded)))
+    return frozenset(Spec(spec, exclude) for spec in included)
 
 
 def _prefix(cwd: str, repo: str) -> str | None:
@@ -96,8 +119,11 @@ def _prefix(cwd: str, repo: str) -> str | None:
     return f"{below}/" if below and not _LITERAL.search(below) else None
 
 
-def _pathspecs(subcommand: str, args: list[str]) -> list[str] | None:
-    """The positive pathspecs `git <subcommand> <args>` names, or None when unsure."""
+def _pathspecs(subcommand: str, args: list[str]) -> tuple[list[str], list[str]] | None:
+    """The positive and the exclude pathspecs `git <subcommand> <args>` names, or None when unsure.
+
+    An exclude comes back as the pathspec it names, without its magic.
+    """
     split = args.index("--") if "--" in args else len(args)
     before, after = args[:split], args[split + 1 :]
     if subcommand != "ls-files":
@@ -111,7 +137,31 @@ def _pathspecs(subcommand: str, args: list[str]) -> list[str] | None:
                 return None
         else:
             specs.append(arg)
-    return [spec for spec in specs + after if not spec.startswith(_EXCLUDES)]
+    included, excluded = [], []
+    for spec in specs + after:
+        if spec.startswith(_LONG_EXCLUDE):
+            excluded.append(spec.removeprefix(_LONG_EXCLUDE))
+        elif spec.startswith(_SHORT_EXCLUDES):
+            if spec[2:].startswith(_SHORT_MAGIC):
+                return None
+            excluded.append(spec[2:])
+        else:
+            included.append(spec)
+    return included, excluded
+
+
+def _rooted(specs: list[str], prefix: str, repo: str) -> list[str] | None:
+    """`specs`, given in the directory `prefix` names, from the repository root; None when unsure."""
+    rooted = []
+    for spec in specs:
+        if spec.startswith("/"):
+            spec = spec[len(repo) + 1 :] if spec.startswith(f"{repo}/") else ""
+        elif prefix:
+            spec = prefix + spec
+        if not _supported(spec):
+            return None
+        rooted.append(spec)
+    return rooted
 
 
 def _supported(spec: str) -> bool:
@@ -124,9 +174,11 @@ def _supported(spec: str) -> bool:
     )
 
 
-def matches(spec: str, path: str) -> bool:
+def _matches(spec: str, path: str) -> bool:
     """Whether the pathspec `spec`, given from the repository root, matches `path`."""
-    if path == spec or path.startswith(spec if spec.endswith("/") else f"{spec}/"):
+    if path == spec or path.startswith(
+        spec if not spec or spec.endswith("/") else f"{spec}/"
+    ):
         return True
     pattern = _wildcard(spec)
     return pattern is not None and pattern.fullmatch(path) is not None

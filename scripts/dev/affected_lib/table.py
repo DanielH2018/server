@@ -48,8 +48,9 @@ One JSON object. `modules` maps each module to the start of the git blob id its 
 row was recorded. `files`, `dirs` and `missing` each hold `[paths, readers]` pairs, where `readers`
 indexes the sorted module names: paths read by the same modules share one pair, which is what
 keeps about 550,000 path references under a megabyte. `tree` holds the pathspecs through
-which modules read git's index, in the same pairs. Nothing in the file moves with the clock,
-so recording an unchanged row again writes the same bytes.
+which modules read git's index, in the same pairs, each as a list of its positive pathspec
+followed by its command's excludes. Nothing in the file moves with the clock, so recording an
+unchanged row again writes the same bytes.
 """
 
 import json
@@ -97,7 +98,7 @@ class Row:
     files: frozenset[str]
     dirs: frozenset[str]
     missing: frozenset[str]
-    tree: frozenset[str]
+    tree: frozenset[pathspec.Spec]
 
 
 def parent_dirs(paths: Iterable[str]) -> set[str]:
@@ -173,11 +174,13 @@ def load(path: Path = TABLE_PATH) -> Table:
         return Table()
     data = json.loads(path.read_text())
     names = sorted(data["modules"])
-    sets: dict[str, dict[str, set[str]]] = {
+    sets: dict[str, dict[str, set]] = {
         kind: {n: set() for n in names} for kind in _KINDS
     }
     for kind in _KINDS:
         for paths, readers in data[kind]:
+            if kind == "tree":
+                paths = [pathspec.Spec(spec[0], tuple(spec[1:])) for spec in paths]
             for reader in readers:
                 sets[kind][names[reader]].update(paths)
     rows = {
@@ -187,15 +190,23 @@ def load(path: Path = TABLE_PATH) -> Table:
     return Table(rows=rows, stamps=dict(data["modules"]))
 
 
+def _encoded(entry: str | pathspec.Spec) -> str | list[str]:
+    if isinstance(entry, pathspec.Spec):
+        return [entry.include, *entry.exclude]
+    return entry
+
+
 def _pairs(rows: dict[str, Row], names: list[str], kind: str) -> list[list]:
-    readers: dict[str, list[int]] = {}
+    readers: dict[str | pathspec.Spec, list[int]] = {}
     for index, name in enumerate(names):
-        for path in getattr(rows[name], kind):
-            readers.setdefault(path, []).append(index)
-    shared: dict[tuple[int, ...], list[str]] = {}
-    for path, who in readers.items():
-        shared.setdefault(tuple(who), []).append(path)
-    return sorted([sorted(paths), list(who)] for who, paths in shared.items())
+        for entry in getattr(rows[name], kind):
+            readers.setdefault(entry, []).append(index)
+    shared: dict[tuple[int, ...], list[str | pathspec.Spec]] = {}
+    for entry, who in readers.items():
+        shared.setdefault(tuple(who), []).append(entry)
+    return sorted(
+        [sorted(map(_encoded, entries)), list(who)] for who, entries in shared.items()
+    )
 
 
 def dump(table: Table, path: Path = TABLE_PATH) -> None:
@@ -284,7 +295,7 @@ def select(
             module in changed
             or not changed.isdisjoint(row.files)
             or not membership.isdisjoint(row.dirs)
-            or any(pathspec.matches(s, path) for s in row.tree for path in listed)
+            or any(spec.matches(path) for spec in row.tree for path in listed)
             or not created.isdisjoint(row.missing)
         ):
             selected.add(module)
