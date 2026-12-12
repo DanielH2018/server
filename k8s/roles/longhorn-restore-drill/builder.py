@@ -46,7 +46,7 @@ def cronjob(ctx: Context) -> Manifest:
                 "mountPath": "/config",
                 "readOnly": True,
             },
-            {"name": "tmp", "mountPath": "/tmp"},
+            {"name": "longhorn-restore-drill-tmp", "mountPath": "/tmp"},
         ],
         "resources": workload.container_resources(
             cpu_limit=ctx["longhorn_restore_drill_cpu_limit"],
@@ -105,7 +105,7 @@ def cronjob(ctx: Context) -> Manifest:
                                     "name": "longhorn-restore-drill-code",
                                     "configMap": {"name": NAME},
                                 },
-                                {"name": "tmp", "emptyDir": {}},
+                                {"name": "longhorn-restore-drill-tmp", "emptyDir": {}},
                             ],
                         },
                     },
