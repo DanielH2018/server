@@ -74,9 +74,7 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["valheim_k8s_mods_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["sh", "-eu", "-c", INSTALL_MODS],
-        "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only"
-        ),
+        "securityContext": workload.hardened_security_context(),
         "resources": workload.container_resources(
             cpu_limit="200m", mem_limit="64Mi", cpu_request="10m", mem_request="16Mi"
         ),
@@ -115,7 +113,8 @@ def deployment(ctx: Context) -> Manifest:
         # calls initgroups(), which needs it even as root; without it every cron job fails
         # silently (`initgroups(0) failed`).
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only", add=["SYS_NICE", "SETGID"]
+            writable_root="steamcmd self-updates the install baked into /opt/steamcmd",
+            add=["SYS_NICE", "SETGID"],
         ),
         "volumeMounts": VOLUME_MOUNTS,
         "startupProbe": {

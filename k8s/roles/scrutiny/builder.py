@@ -172,9 +172,8 @@ def influxdb(ctx: Context) -> Manifest:
         "name": "influxdb",
         "image": ctx["scrutiny_k8s_influxdb_image"],
         "imagePullPolicy": "IfNotPresent",
-        # The entrypoint chowns the data directory, then drops root through gosu.
+        # The entrypoint chowns the data directory, then drops root through setpriv.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
             add=["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER"],
         ),
         "env": [
@@ -192,6 +191,8 @@ def influxdb(ctx: Context) -> Manifest:
             # An emptyDir for the image's VOLUME /etc/influxdb2: the web uses token auth
             # and never reads it.
             {"name": "scrutiny-influxdb-cli-config", "mountPath": "/etc/influxdb2"},
+            # First-run setup writes its init config to /tmp/config.json.
+            {"name": "scrutiny-influxdb-tmp", "mountPath": "/tmp"},
             # /etc, not /run/secrets: the latter shadows the ServiceAccount token, and
             # runc cannot mount it.
             {
@@ -219,6 +220,7 @@ def influxdb(ctx: Context) -> Manifest:
                     },
                 },
                 {"name": "scrutiny-influxdb-cli-config", "emptyDir": {}},
+                {"name": "scrutiny-influxdb-tmp", "emptyDir": {}},
                 _credentials_volume("scrutiny-influxdb-credentials"),
             ],
         },
@@ -281,9 +283,7 @@ def web(ctx: Context) -> Manifest:
             "exec /opt/scrutiny/bin/scrutiny start",
         ],
         # Root, writing its SQLite config database and WAL in the claim's mount.
-        "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only", add=["DAC_OVERRIDE"]
-        ),
+        "securityContext": workload.hardened_security_context(add=["DAC_OVERRIDE"]),
         "env": [
             {"name": "SCRUTINY_WEB_INFLUXDB_HOST", "value": INFLUXDB},
             {"name": "SCRUTINY_WEB_INFLUXDB_PORT", "value": str(INFLUXDB_PORT)},
@@ -294,6 +294,9 @@ def web(ctx: Context) -> Manifest:
         "ports": [{"name": "http", "containerPort": WEB_PORT}],
         "volumeMounts": [
             {"name": "scrutiny-web-config", "mountPath": "/opt/scrutiny/config"},
+            # SQLite's temp files: without a writable /tmp it falls back to the read-only
+            # working directory.
+            {"name": "scrutiny-web-tmp", "mountPath": "/tmp"},
             # /etc, not /run/secrets, for the reason on the InfluxDB mount.
             {
                 "name": "scrutiny-web-credentials",
@@ -321,6 +324,7 @@ def web(ctx: Context) -> Manifest:
                     },
                 },
                 _credentials_volume("scrutiny-web-credentials"),
+                {"name": "scrutiny-web-tmp", "emptyDir": {}},
             ],
         },
     )
