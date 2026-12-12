@@ -34,7 +34,7 @@ BUILDER_CEILINGS = {
     "source.py": 170,
     "traefik_writers.py": 73,
     "wireguard.py": 185,
-    "workload.py": 320,
+    "workload.py": 322,
 }
 BUILDERS_PREFIX = "scripts/renderer/builders/"
 # Exit 6's command, `git ls-files 'scripts/renderer/*.py' | grep -v /tests/ | xargs cat | wc -l`.

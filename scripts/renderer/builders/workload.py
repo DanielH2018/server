@@ -274,6 +274,10 @@ def relocate_dir_init(
     }
 
 
+# Takes (image path, volume) pairs as its arguments.
+_SEED_SCRIPT = 'while [ "$#" -gt 0 ]; do cp -R "$1/." "/seed/$2/"; shift 2; done'
+
+
 def seed_from_image_init(
     ctx: Context, name: str, image: str, seeded: Mapping[str, str]
 ) -> Manifest:
@@ -292,14 +296,12 @@ def seed_from_image_init(
         image: The app's image, which holds the trees.
         seeded: Each emptyDir volume's name, mapped to the image path it replaces.
     """
-    script = " && ".join(
-        f"cp -R {path}/. /seed/{volume}/" for volume, path in seeded.items()
-    )
+    trees = [arg for volume, path in seeded.items() for arg in (path, volume)]
     return {
         "name": name,
         "image": image,
         "imagePullPolicy": "IfNotPresent",
-        "command": ["/bin/sh", "-ceu", script],
+        "command": ["/bin/sh", "-ceu", _SEED_SCRIPT, "seed", *trees],
         "securityContext": hardened_security_context(
             non_root=True, run_as_user=int(ctx["puid"]), run_as_group=int(ctx["pgid"])
         ),

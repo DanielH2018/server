@@ -5,8 +5,6 @@ the app then mounts over it. A seed from another image, or a mount at another pa
 app reading an empty directory.
 """
 
-import re
-
 import pytest
 
 from _k8s_render import rendered_role_docs
@@ -39,12 +37,8 @@ def test_a_seed_fills_each_tree_the_app_mounts_from_the_app_image(
     pod = _pod(role, deployment)
     app_container = _named(pod["containers"], app)
     seed_container = _named(pod["initContainers"], seed)
-    copies = {
-        volume: path
-        for path, volume in re.findall(
-            r"cp -R (\S+)/\. /seed/(\S+)/", seed_container["command"][-1]
-        )
-    }
+    trees = seed_container["command"][4:]
+    copies = dict(zip(trees[1::2], trees[0::2], strict=True))
     mounts = {m["name"]: m["mountPath"] for m in app_container["volumeMounts"]}
     empty_dirs = {v["name"] for v in pod["volumes"] if "emptyDir" in v}
 
