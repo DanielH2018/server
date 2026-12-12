@@ -132,7 +132,6 @@ container = {
 _SECURITY_CONTEXT = Census(
     name="builder-container-security-context-comes-from-workload",
     reason=(
-        "The builder half of `container-security-context-comes-from-the-macro`. "
         "`workload.hardened_security_context()` holds the `allowPrivilegeEscalation: false` "
         "+ `capabilities.drop: [ALL]` body the containers share, and a hand-written copy is "
         "where it drifts. A literal `securityContext` dict holding `allowPrivilegeEscalation` "
@@ -184,8 +183,7 @@ def _resources_literals(subject: Subject) -> list[str]:
 _RESOURCES = Census(
     name="builder-container-resources-come-from-workload",
     reason=(
-        "The builder half of `pod-container-resources-is-the-macro` and "
-        "`cronjob-container-resources-is-the-macro`. `workload.container_resources()` writes "
+        "`workload.container_resources()` writes "
         "limits and requests together, each quantity a string. A copy is where a request "
         "loses its limit and takes the namespace default. Only a container dict, one with an "
         "`image`, is read, so an RBAC rule's list and a PVC's storage request never match."
@@ -358,7 +356,7 @@ j = {
 _SHELL = Census(
     name="builder-workload-shell-comes-from-workload",
     reason=(
-        "The builder half of `workload-shell-comes-from-the-macros`. `workload.spec_shell` "
+        "`workload.spec_shell` "
         "holds a Deployment's `revisionHistoryLimit` and `strategy`, and `workload.pod_shell` "
         "the pod fields every long-running workload shares: `enableServiceLinks`, "
         "`priorityClassName`, `serviceAccountName`, `automountServiceAccountToken` and the "

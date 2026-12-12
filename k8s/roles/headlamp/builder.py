@@ -7,7 +7,10 @@ the fence admits Traefik alone and the grants are read-only.
 """
 
 from renderer.builders import edge, workload
+from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
+from renderer.renderer_lib.digest8 import digest8
+from renderer.renderer_lib.digest_job import digest_job, verify_sa
 from renderer.template_filters.homepage_tiles import netpol_callers
 
 NAME = "headlamp"
@@ -48,6 +51,52 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "rbac.yaml": cluster_rbac(ctx),
         "service.yaml": [edge.default_service(ctx)],
     }
+
+
+def verify(ctx: Context) -> dict[str, list[Manifest]]:
+    """headlamp's negative self-test: the Job passes only while headlamp's fence refuses it.
+
+    The pod is `app: headlamp-verify` in `k8s_namespace`. It dials traefik's web port as the
+    control, which netpol-baseline's `traefik` fence opens to every pod, and headlamp's port,
+    which headlamp's fence must refuse. So `headlamp-verify` is never a peer of headlamp's
+    `netpol_from`: admitting it would open the hole the Job proves closed. The port 80 is a
+    literal because traefik's defaults do not resolve in this role.
+
+    The Job's spec carries a digest of headlamp's NetworkPolicy and Deployment. The fence is
+    what the Job tests, and a roll replaces the pod the fence selects, so a change to either
+    renames the Job and Flux runs it again.
+    """
+    docs = ctx["manifests_documents"]
+    entry = ctx["container_item"]
+    namespace = ctx["k8s_namespace"]
+    script = "headlamp_verify.py"
+    job = digest_job(
+        ctx,
+        "headlamp-verify",
+        script,
+        role_file(ctx, f"files/{script}", rstrip=False),
+        # A flaky check fails rather than passing on a retry. The deadline is below the 600s
+        # `manifests_rollout_timeout_default`: the control takes 60s of connect retries, then
+        # one 5s connect.
+        {"backoffLimit": 0, "activeDeadlineSeconds": 180},
+        [
+            {
+                "name": "CONTROL_URL",
+                "value": f"http://traefik.{namespace}.svc.cluster.local:80/",
+            },
+            {
+                "name": "HEADLAMP_URL",
+                "value": f"http://{entry['name']}.{namespace}.svc.cluster.local:{entry['port']}/",
+            },
+            {
+                "name": "HEADLAMP_RENDER_DIGEST8",
+                "value": digest8(docs["networkpolicy.yaml"] + docs["deployment.yaml"]),
+            },
+        ],
+        verify_legs=True,
+    )
+    # No Role: the Job dials over the pod network and execs into no pod.
+    return {"job.yaml": job, "rbac.yaml": [verify_sa(ctx, "headlamp-verify")]}
 
 
 def _subjects(ctx: Context) -> list[Manifest]:

@@ -4,13 +4,24 @@ The homelab policies are the top-level files. The four observability policies ar
 `manifests_deferred_files` lists, which the armed apply's `-n homelab` would refuse.
 """
 
+import json
 from collections.abc import Sequence
 
 from lib.guard_jinja_env import ansible_bool
 from renderer.builders import edge
+from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
+from renderer.renderer_lib.digest8 import digest8
+from renderer.renderer_lib.digest_job import (
+    NOBODY,
+    SERVICE_ACCOUNT_CA,
+    VERIFY_KIND,
+    named_job,
+    script_configmap,
+    script_container,
+)
 from renderer.template_filters.homepage_tiles import netpol_caller_fences
-from renderer.template_filters.scrape_jobs import metrics_port
+from renderer.template_filters.scrape_jobs import entry_port, metrics_port
 
 OBSERVABILITY = "observability"
 
@@ -754,3 +765,271 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "networkpolicy-wg-easy.yaml": [wg_easy(ctx)],
         "networkpolicy.yaml": [homelab_baseline(ctx)],
     }
+
+
+def verify(ctx: Context) -> dict[str, list[Manifest]]:
+    """`netpol-baseline-verify`: the Job that proves the policies fence what they claim to.
+
+    `netpol-baseline-verify` depends on `netpol-baseline-deferred`, so the Job starts once the
+    deferred observability policies have applied.
+
+    DECIDED: the spec carries a digest of every policy this builder writes, the deferred
+    observability four included. Those are what the Job tests, and the role renders no
+    Deployment whose roll could rename it. The target table renames it too, because the rows
+    reach the spec as JSON. A fence another role renders, such as flux's `allow-egress` or a
+    `netpol_role_owned` fence, does not rename the Job: reading it would be a cross-role
+    lookup, which `lib.k8s_role_callers` reads as a dependency. Such a fence is re-verified at
+    this role's next change.
+
+    DECIDED: the readiness gate is an initContainer, not a step of the main container's
+    script. It reads the API server, whose CA reaches `urlopen` through `SSL_CERT_FILE`. That
+    variable replaces the image's CA bundle, so the liveness leg, which verifies littlelink's
+    public certificate, could not run in the same container. The census admits no `ssl`
+    import that would give each request its own context.
+
+    The exempt-set check lists the `netpol-baseline-exempt` pods of each namespace whose scope
+    lever is `namespace`. It runs after the apply, so drift fails this Job and the revision's
+    soak acts on it. `tests/test_netpol_baseline_flux_gates.py` checks the levers at render
+    time, because a post-apply Job sees only the render they already coerced.
+
+    The caller census. The pod is `app: netpol-baseline-verify` and `netpol-probe: control`
+    in `k8s_namespace`. It execs into nothing, and it dials:
+
+    - kubernetes.default.svc:443, from the gate, for EndpointSlices and the exempt pods'
+      metadata. The API server runs on the host network, where no NetworkPolicy selects it;
+    - traefik:80, the control, which the `traefik` policy admits from every source;
+    - speedtest:80, the sentinel, which the `netpol_sentinel` policy admits by the
+      `netpol-probe: control` label this pod carries;
+    - www.local.<domain>:443 through traefik, which admits `k3s_pod_cidr` on pod port 8443;
+    - every `refused` row, each of which must refuse this pod, so no caller list may name
+      `netpol-baseline-verify`;
+    - pihole's DNS, reached through CoreDNS rather than from this pod.
+    """
+    name = "netpol-baseline-verify"
+    namespace = ctx["k8s_namespace"]
+    script = "netpol_baseline_verify.py"
+    docs = ctx["manifests_documents"]
+    configmap = script_configmap(
+        namespace,
+        name,
+        {
+            script: role_file(ctx, f"files/{script}", rstrip=False),
+            "flux_job_connect.py": ctx["flux_job_connect"],
+            "flux_job_parse.py": ctx["flux_job_parse"],
+            "flux_job_verify.py": ctx["flux_job_verify"],
+        },
+    )
+    policies = [
+        *docs["networkpolicy.yaml"],
+        *(
+            doc
+            for file in sorted(docs)
+            if file != "networkpolicy.yaml"
+            for doc in docs[file]
+        ),
+    ]
+    render_digest8 = digest8(policies)
+    homelab = enabled(ctx, "netpol_baseline_enforced")
+    gate_rows, leg_rows = probe_rows(ctx)
+    gate_env = [
+        {"name": "NETPOL_VERIFY_STAGE", "value": "gate"},
+        {"name": "GATE_TARGETS", "value": json.dumps(gate_rows)},
+        {"name": "EXEMPT_SETS", "value": json.dumps(exempt_sets(ctx))},
+        {"name": "SSL_CERT_FILE", "value": SERVICE_ACCOUNT_CA},
+        {"name": "NETPOL_VERIFY_DIGEST8", "value": render_digest8},
+    ]
+    legs_env = [
+        {"name": "NETPOL_VERIFY_STAGE", "value": "legs"},
+        {
+            "name": "CONTROL_URL",
+            "value": f"http://traefik.{namespace}.svc.cluster.local:80/",
+        },
+        {
+            "name": "SENTINEL_URL",
+            "value": f"http://speedtest.{namespace}.svc.cluster.local:80/",
+        },
+        # The liveness and DNS legs test the homelab baseline, so they run only under its
+        # lever.
+        {
+            "name": "LIVENESS_URL",
+            "value": f"https://www.local.{ctx['domain']}/" if homelab else "",
+        },
+        {"name": "TARGETS", "value": json.dumps(leg_rows)},
+        # daniel-pi.lan is pihole-only, so it traverses `forward .`; the trailing dot skips the
+        # search list against `ndots:5`.
+        {
+            "name": "DNS_NAMES",
+            "value": "daniel-pi.lan.,daniel-pi.lan" if homelab else "",
+        },
+        {"name": "NETPOL_VERIFY_DIGEST8", "value": render_digest8},
+    ]
+    spec = {
+        # A flaky probe fails rather than passing on a retry.
+        "backoffLimit": 0,
+        # Above the worst case under DROP rather than REJECT (~310s), below the 600s
+        # `manifests_rollout_timeout_default`.
+        "activeDeadlineSeconds": 480,
+        "template": {
+            "metadata": {
+                "labels": {
+                    # No caller list in the repo names this label, so every `refused` row
+                    # must refuse it.
+                    "app": name,
+                    # Admits this pod to the sentinel (speedtest:80) and nothing else.
+                    "netpol-probe": "control",
+                }
+            },
+            "spec": {
+                "serviceAccountName": name,
+                # The gate reads EndpointSlices with this token. The legs never read it.
+                "automountServiceAccountToken": True,
+                "restartPolicy": "Never",
+                "enableServiceLinks": False,
+                "securityContext": NOBODY,
+                "initContainers": [
+                    script_container(ctx, "gate", "/verify", script, gate_env)
+                ],
+                "containers": [
+                    script_container(ctx, "verify", "/verify", script, legs_env)
+                ],
+                "volumes": [
+                    {
+                        "name": "script",
+                        "configMap": {"name": configmap["metadata"]["name"]},
+                    }
+                ],
+            },
+        },
+    }
+    return {
+        "job.yaml": [configmap, named_job(namespace, name, spec, VERIFY_KIND)],
+        "rbac.yaml": verify_rbac(ctx),
+    }
+
+
+def exempt_sets(ctx: Context) -> list[Manifest]:
+    """One row per namespace whose baseline is namespace-scoped, for the exempt-set check."""
+    levers = [
+        (
+            "netpol_baseline_scope",
+            ctx["k8s_namespace"],
+            "netpol_baseline_exempt_workloads",
+        ),
+        (
+            "netpol_baseline_obs_scope",
+            ctx["k8s_observability_namespace"],
+            "netpol_baseline_obs_exempt_workloads",
+        ),
+    ]
+    return [
+        {"namespace": namespace, "variable": variable, "apps": sorted(ctx[variable])}
+        for scope, namespace, variable in levers
+        if ctx[scope] == "namespace"
+    ]
+
+
+def probe_rows(ctx: Context) -> tuple[list[Manifest], list[Manifest]]:
+    """The gate's EndpointSlice targets and the legs' dials, from `netpol_baseline_probe_active`.
+
+    A row with `service_port` dials the Service port, which maps to a different pod `port`.
+    """
+    gate_rows, leg_rows = [], []
+    for target in ctx["netpol_baseline_probe_active"]:
+        plane = target["plane"]
+        target_ns = ctx["netpol_baseline_probe_namespaces"][plane]
+        gate_rows.append(
+            {"service": target["service"], "namespace": target_ns, "plane": plane}
+        )
+        if "expect" not in target:
+            continue
+        if "service_port" in target:
+            port = target["service_port"]
+        elif "port" in target:
+            port = target["port"]
+        else:
+            port = entry_port(ctx["services"], target["service"])
+        if plane == "flux-system":
+            hint = (
+                f"Either {target['policy']} no longer fences pod port {target['port']}, "
+                "or another policy in flux-system admits this namespace. This role has no "
+                "lever for either."
+            )
+        else:
+            lever = (
+                "netpol_baseline_enforced"
+                if plane == "homelab"
+                else "netpol_baseline_obs_enforced"
+            )
+            hint = (
+                f"Either {lever} is false, the netpol-baseline label is missing from the "
+                "target's POD TEMPLATE (spec.template.metadata.labels), or "
+                f"{target['policy']} admits too much."
+            )
+        leg_rows.append(
+            {
+                "url": f"http://{target['service']}.{target_ns}.svc.cluster.local:{port}/",
+                "expect": target["expect"],
+                "policy": target["policy"],
+                "hint": hint,
+            }
+        )
+    return gate_rows, leg_rows
+
+
+def verify_rbac(ctx: Context) -> list[Manifest]:
+    """The verify Job's identity, and its read grant in each namespace the gate reads.
+
+    The gate lists EndpointSlices in every namespace the target table dials, by label
+    selector and never by name, so `list` alone. A namespace whose baseline is
+    namespace-scoped also grants `list` on `pods`, for the exempt-set check. A `pods` list can
+    return whole pod specs, env values included, and RBAC cannot narrow it to metadata. The
+    script asks the API server for metadata only
+    (`k8s/roles/netpol-baseline/files/netpol_baseline_verify.py:METADATA_ONLY`); the grant
+    stays wider than that, which is a stated trade.
+    """
+    name = "netpol-baseline-verify"
+    home = ctx["k8s_namespace"]
+    pod_readers = [row["namespace"] for row in exempt_sets(ctx)]
+    namespaces = sorted(
+        {*ctx["netpol_baseline_probe_namespaces"].values(), *pod_readers}
+    )
+    docs: list[Manifest] = [
+        {
+            "apiVersion": "v1",
+            "kind": "ServiceAccount",
+            "metadata": {"name": name, "namespace": home},
+        }
+    ]
+    for namespace in namespaces:
+        rules = [
+            {
+                "apiGroups": ["discovery.k8s.io"],
+                "resources": ["endpointslices"],
+                "verbs": ["list"],
+            }
+        ]
+        if namespace in pod_readers:
+            rules.append({"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]})
+        meta = {"name": name, "namespace": namespace}
+        docs += [
+            {
+                "apiVersion": "rbac.authorization.k8s.io/v1",
+                "kind": "Role",
+                "metadata": meta,
+                "rules": rules,
+            },
+            {
+                "apiVersion": "rbac.authorization.k8s.io/v1",
+                "kind": "RoleBinding",
+                "metadata": dict(meta),
+                "roleRef": {
+                    "apiGroup": "rbac.authorization.k8s.io",
+                    "kind": "Role",
+                    "name": name,
+                },
+                "subjects": [
+                    {"kind": "ServiceAccount", "name": name, "namespace": home}
+                ],
+            },
+        ]
+    return docs

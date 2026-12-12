@@ -216,10 +216,10 @@ PROPERTIES = (
                 "Kubernetes defaults revisionHistoryLimit to 10, so an unpinned Deployment keeps ten "
                 "scaled-to-zero ReplicaSets and `kubectl get rs -A` stops being readable. Rollbacks "
                 "go through `git revert` + a redeploy, so depth is not a reason to raise it. "
-                "`spec_shell` in k8s/templates/workload-shell.yml.j2 emits the pin and "
-                "the workload-shell-comes-from-the-macros census row refuses a hand-written one; this row reads "
-                "the RENDERED spec, which tells a template that never calls the macro from one that "
-                "does. A DaemonSet owns no ReplicaSets and is out of scope."
+                "`workload.spec_shell` in scripts/renderer/builders/workload.py emits the pin and "
+                "the builder-workload-shell-comes-from-workload census row refuses a hand-written "
+                "one; this row reads the RENDERED spec, which tells a builder that never calls the "
+                "function from one that does. A DaemonSet owns no ReplicaSets and is out of scope."
             ),
             select=_deployments,
             offence=_revision_history_offence,

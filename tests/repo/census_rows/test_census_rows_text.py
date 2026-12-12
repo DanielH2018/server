@@ -236,12 +236,8 @@ ROWS = (
             Subject("a.j2", "{% for key, value in k8s_psa_labels | dictsort %}"),
             Subject("b.j2", "{% for key, value in labels.items() | sort %}"),
         ),
-        min_matches=362,
-        must_find=frozenset(
-            {
-                "k8s/roles/system-upgrade/templates/verify/job.yaml.j2",
-            }
-        ),
+        min_matches=344,
+        must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
     ),
     Census(
         name="no-init-py-in-namespace-dirs",
@@ -334,11 +330,11 @@ ROWS = (
         offence=lines_matching(re.compile(r"\bdependsOn\s*:")),
         red=(Subject("t.yaml.j2", "spec:\n  dependsOn:\n    - name: traefik\n"),),
         green=(Subject("t.yaml.j2", "spec:\n  path: ./cluster/x\n"),),
-        min_matches=93,
+        min_matches=75,
         must_find=frozenset(
             {
                 "k8s/templates/service.yml.j2",
-                "k8s/roles/maintainerr/templates/deployment.yaml.j2",
+                "k8s/roles/karma/templates/config/karma.yaml.j2",
             }
         ),
     ),

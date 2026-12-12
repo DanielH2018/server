@@ -4,7 +4,16 @@ The controller and the Plan CRD are vendored files under `files/upstream/`, whic
 renderer attaches to the tag as they are.
 """
 
+from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
+from renderer.renderer_lib.digest_job import (
+    NOBODY,
+    SERVICE_ACCOUNT_CA,
+    VERIFY_KIND,
+    named_job,
+    script_configmap,
+    script_container,
+)
 
 NAMESPACE = "system-upgrade"
 # Both Plans name this account in `serviceAccountName`, because SUC's own `system-upgrade`
@@ -37,6 +46,80 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         ],
         "rbac.yaml": rbac(),
     }
+
+
+def verify(ctx: Context) -> dict[str, list[Manifest]]:
+    """`system-upgrade-verify`: one Job per node in `system_upgrade_nodes`, and their script.
+
+    Each Job hashes its node's k3s binary against the pin (H6, *The installed binary matches
+    the release*). The script comes from this ConfigMap, not the host's
+    `/usr/lib/homelab/`, because the Job census admits only a mounted ConfigMap's script; only
+    the binary arrives by hostPath, read-only. Each spec carries its node, `k3s_version` and
+    `k3s_binary_sha256_amd64`, so a pin bump renames every Job and Flux runs them again.
+    A Job that fails turns `flux/system-upgrade-verify` red, which holds promotion.
+
+    The pod dials the API server only, which no NetworkPolicy fences, and reads its Node as
+    `k3s-plan`, whose ClusterRole grants `get` on nodes.
+    """
+    script = "system_upgrade_verify.py"
+    binary = "/host/usr/local/bin/k3s"
+    configmap = script_configmap(
+        NAMESPACE,
+        "system-upgrade-verify",
+        {
+            script: role_file(ctx, f"files/{script}", rstrip=False),
+            "flux_job_connect.py": ctx["flux_job_connect"],
+            "flux_job_verify.py": ctx["flux_job_verify"],
+        },
+    )
+    docs = [configmap]
+    for node in ctx["system_upgrade_nodes"] or []:
+        env = [
+            {"name": "NODE_NAME", "value": node},
+            {"name": "K3S_VERSION", "value": ctx["k3s_version"]},
+            {"name": "K3S_SHA256", "value": ctx["k3s_binary_sha256_amd64"]},
+            {"name": "K3S_BINARY", "value": binary},
+            # The API server's certificate is signed by the cluster CA the token mount carries.
+            {"name": "SSL_CERT_FILE", "value": SERVICE_ACCOUNT_CA},
+        ]
+        # k3s installs the binary 0755, so uid 65534 can read it.
+        mount = {"name": "k3s-binary", "mountPath": binary, "readOnly": True}
+        spec = {
+            # A flaky check fails rather than passing on a retry.
+            "backoffLimit": 0,
+            "activeDeadlineSeconds": 180,
+            "template": {
+                "metadata": {"labels": {"app": "system-upgrade-verify"}},
+                "spec": {
+                    "serviceAccountName": ACCOUNT,
+                    # The Job reads its Node through the API, so its pod mounts the token.
+                    "automountServiceAccountToken": True,
+                    "restartPolicy": "Never",
+                    "enableServiceLinks": False,
+                    "nodeSelector": {"kubernetes.io/hostname": node},
+                    "securityContext": NOBODY,
+                    "containers": [
+                        script_container(
+                            ctx, "verify", "/verify", script, env, mounts=[mount]
+                        )
+                    ],
+                    "volumes": [
+                        {
+                            "name": "script",
+                            "configMap": {"name": configmap["metadata"]["name"]},
+                        },
+                        {
+                            "name": "k3s-binary",
+                            "hostPath": {"path": "/usr/local/bin/k3s", "type": "File"},
+                        },
+                    ],
+                },
+            },
+        }
+        docs.append(
+            named_job(NAMESPACE, f"system-upgrade-verify-{node}", spec, VERIFY_KIND)
+        )
+    return {"job.yaml": docs}
 
 
 def default_deny_ingress() -> Manifest:

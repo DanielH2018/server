@@ -1,21 +1,26 @@
 """The plain Job that Flux applies: a script in a ConfigMap, run once under nobody.
 
-A role's `verify(ctx)` writes its verify and post-apply mutation Jobs with `digest_job`, and
-the token-less ServiceAccount they run as with `verify_sa`. `k8s/templates/digest-job.yml.j2`
-holds the same shapes for the roles that still render templates.
-`scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py` holds each function
-to its template.
+A role's `verify(ctx)` or `precheck(ctx)` writes its Jobs with `digest_job`, and the
+token-less ServiceAccount they run as with `verify_sa`. A Job whose pod `digest_job` cannot
+shape, such as one whose `app` label is not its ServiceAccount, builds its spec from
+`script_container` and names it and its ConfigMap with `script_configmap` and `named_job`.
+`roll_digest8` is the digest a Job carries to run again whenever its role's pod rolls.
 
-`digest_job` names the ConfigMap and the Job by a digest of what it is handed, so it lives
-outside `renderer.builders`. A call to it is no library shape, so
-`renderer.builders.secret_uses` refuses a secret a role's builder hands it.
+These name a ConfigMap and a Job by a digest of what they are handed, so they live outside
+`renderer.builders`. A call to one is no library shape, so `renderer.builders.secret_uses`
+refuses a secret a role's builder hands it.
 
-The render context of `verify(ctx)` carries `flux_job_image`, the image every such Job runs,
-and `flux_job_connect` and `flux_job_verify`, the text of the two helpers a script imports.
+The render context of `verify(ctx)` and `precheck(ctx)` carries `flux_job_image`, the image
+every such Job runs, and `flux_job_connect`, `flux_job_parse` and `flux_job_verify`, the text
+of the helpers a script imports.
 """
 
+import hashlib
+import json
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
+from lib.role_files import cluster_vars_source_path
 from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
@@ -31,6 +36,9 @@ JOB_RESOURCES = {
     "requests": {"cpu": "10m", "memory": "32Mi"},
     "limits": {"memory": "64Mi"},
 }
+# The cluster CA a pod's token mount carries, which a script calling the API server trusts
+# through `SSL_CERT_FILE`.
+SERVICE_ACCOUNT_CA = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 
 
 def digest_job(
@@ -83,8 +91,7 @@ def digest_job(
     data = {script: script_text, "flux_job_connect.py": ctx["flux_job_connect"]}
     if verify_legs:
         data["flux_job_verify.py"] = ctx["flux_job_verify"]
-    data = dict(sorted(data.items()))
-    configmap = f"{configmap or name}-{configmap_digest8({'data': data})}"
+    scripts = script_configmap(namespace, configmap or name, data)
     spec = {
         **head,
         "template": {
@@ -96,52 +103,141 @@ def digest_job(
                 "enableServiceLinks": False,
                 "securityContext": pod_security or NOBODY,
                 "containers": [
-                    {
-                        "name": container,
-                        "image": ctx["flux_job_image"],
-                        "imagePullPolicy": "IfNotPresent",
-                        "command": ["python3", f"/{container}/{script}"],
-                        "env": [
-                            *env,
-                            {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
-                        ],
-                        "resources": resources,
-                        "securityContext": workload.hardened_security_context(),
-                        "volumeMounts": [
-                            {
-                                "name": "script",
-                                "mountPath": f"/{container}",
-                                "readOnly": True,
-                            },
-                            *(mount for _, mount in volumes),
-                        ],
-                    }
+                    script_container(
+                        ctx,
+                        container,
+                        f"/{container}",
+                        script,
+                        env,
+                        resources=resources,
+                        mounts=[mount for _, mount in volumes],
+                    )
                 ],
                 "volumes": [
-                    {"name": "script", "configMap": {"name": configmap}},
+                    {
+                        "name": "script",
+                        "configMap": {"name": scripts["metadata"]["name"]},
+                    },
                     *(volume for volume, _ in volumes),
                 ],
             },
         },
     }
-    return [
-        {
-            "apiVersion": "v1",
-            "kind": "ConfigMap",
-            "metadata": {"name": configmap, "namespace": namespace},
-            "data": data,
+    return [scripts, named_job(namespace, name, spec, annotations)]
+
+
+def script_container(
+    ctx: Context,
+    name: str,
+    script_dir: str,
+    script: str,
+    env: Sequence[Manifest],
+    *,
+    resources: Manifest = JOB_RESOURCES,
+    mounts: Sequence[Manifest] = (),
+) -> Manifest:
+    """The container that runs `python3 <script_dir>/<script>` from the `script` volume.
+
+    Args:
+        ctx: The render context, which carries `flux_job_image`.
+        name: The container's name.
+        script_dir: Where the `script` volume, the script's ConfigMap, mounts.
+        script: The script's file name in that ConfigMap.
+        env: The container's env entries. `PYTHONDONTWRITEBYTECODE` follows them.
+        resources: The container's `resources`.
+        mounts: Each further volume mount, after the script's.
+    """
+    return {
+        "name": name,
+        "image": ctx["flux_job_image"],
+        "imagePullPolicy": "IfNotPresent",
+        "command": ["python3", f"{script_dir}/{script}"],
+        "env": [*env, {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"}],
+        "resources": resources,
+        "securityContext": workload.hardened_security_context(),
+        "volumeMounts": [
+            {"name": "script", "mountPath": script_dir, "readOnly": True},
+            *mounts,
+        ],
+    }
+
+
+def script_configmap(namespace: str, name: str, data: Mapping[str, str]) -> Manifest:
+    """The ConfigMap of a Job's scripts, named `<name>-<digest8 of its data>`.
+
+    The Job's spec names the ConfigMap, so a script change renames the Job too (D5,
+    *Script delivery*).
+    """
+    data = dict(sorted(data.items()))
+    return {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {
+            "name": f"{name}-{configmap_digest8({'data': data})}",
+            "namespace": namespace,
         },
-        {
-            "apiVersion": "batch/v1",
-            "kind": "Job",
-            "metadata": {
-                "name": f"{name}-{job_spec_digest8({'spec': spec})}",
-                "namespace": namespace,
-                "annotations": dict(annotations),
-            },
-            "spec": spec,
+        "data": data,
+    }
+
+
+def named_job(
+    namespace: str, name: str, spec: Manifest, annotations: Mapping[str, str]
+) -> Manifest:
+    """The Job of `spec`, named `<name>-<digest8 of spec>`.
+
+    A Job's pod template is immutable, so a spec change makes a Job with another name, and
+    Flux runs it (D5, *Rules for every Job Flux applies*).
+    """
+    return {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "metadata": {
+            "name": f"{name}-{job_spec_digest8({'spec': spec})}",
+            "namespace": namespace,
+            "annotations": dict(annotations),
         },
+        "spec": spec,
+    }
+
+
+def roll_digest8(
+    ctx: Context, documents: Sequence[Manifest], secrets: Sequence[Manifest]
+) -> str:
+    """A digest of a pod's roll inputs, the ones `checksum/restart` hashes under Flux.
+
+    `documents` are the role's objects the pod reads, and `secrets` the Secrets it mounts, as
+    `ctx["manifests_documents"]` holds them: with each secret value as Flux's `${key}`. The
+    `cluster-vars.source` line of each key a Secret reads joins the hash. The line holds a
+    digest of the key's ciphertext, so a rotation renames the Job and no value enters the
+    hash.
+    """
+    secret_text = json.dumps(secrets, sort_keys=True, separators=(",", ":"))
+    lines = [
+        line
+        for line in _cluster_vars_lines(ctx)
+        if "${" + line.split()[0] + "}" in secret_text
     ]
+    plain = json.dumps(documents, sort_keys=True, separators=(",", ":"))
+    text = plain + "".join(lines) + secret_text
+    return hashlib.sha256(text.encode()).hexdigest()[:8]
+
+
+def key_ciphertext_digest(ctx: Context, key: str) -> str:
+    """The `cluster-vars.source` digest of `key`'s ciphertext, or "" when it lists no `key`.
+
+    A Job that carries it in its spec is renamed by a rotation of `key`, and no value enters
+    the spec.
+    """
+    found = [
+        line.split()[1] for line in _cluster_vars_lines(ctx) if line.split()[0] == key
+    ]
+    return found[-1] if found else ""
+
+
+def _cluster_vars_lines(ctx: Context) -> list[str]:
+    """Each key line of `cluster-vars.source`: `<key> <sha256 of its ciphertext> ...`."""
+    source = cluster_vars_source_path(Path(ctx["role_path"])).read_text()
+    return [line for line in source.splitlines() if line and not line.startswith("#")]
 
 
 def verify_sa(ctx: Context, name: str) -> Manifest:

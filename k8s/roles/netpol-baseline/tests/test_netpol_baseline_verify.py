@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from _k8s_render import rendered_docs
-from _netpol_baseline_render import TAG, VERIFY_DIR, write_stubs
+from _netpol_baseline_render import TAG, write_stubs
 from _netpol_baseline_render import docs as _docs
 from _netpol_baseline_render import env_of as _env_of
 from _netpol_baseline_render import job as _job
@@ -31,9 +31,6 @@ from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import K8S_ROLES
 from lib.render_guard import k8s_services
 from renderer.tests._job_census import problems
-
-# A path into a role's tree, as any lookup names it; group 1 is the role.
-ROLE_PATH = re.compile(r"\bk8s/roles/([^/'\"]+)/")
 
 
 def _serve(status=200, location=None):
@@ -509,16 +506,3 @@ def test_no_rendered_policy_admits_the_verify_pod():
         and "netpol-baseline-verify" in json.dumps(doc)
     ]
     assert admitting == []
-
-
-def test_the_verify_job_reads_no_other_roles_file():
-    """A role's bundle re-renders, and Flux redeploys it, when a file it `lookup()`s in another
-    role changes."""
-    staged = sorted(VERIFY_DIR.glob("*.j2"))
-    assert [p.name for p in staged] == ["job.yaml.j2", "rbac.yaml.j2"]
-    assert [
-        (path.name, role)
-        for path in staged
-        for role in ROLE_PATH.findall(path.read_text())
-        if role != TAG
-    ] == []

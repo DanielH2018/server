@@ -188,7 +188,7 @@ The `validate-alert-rules` hook runs `otelcol-contrib validate`, at the tag of
 not the DaemonSet.
 
 The `observability-verify` Job reads the pin back from the live DaemonSet and fails without it.
-It lives in `templates/verify/`, digests the collector's documents from the builder, and runs `files/observability_verify.py` with `get` on the
+It is `k8s/roles/observability/builder.py:verify`, which digests the collector's documents and runs `files/observability_verify.py` with `get` on the
 `otel-collector` DaemonSet and no other grant.
 `k8s/roles/observability/tests/test_observability_verify.py` renders it through the
 Job census and fails it on the collector render with its `hostIP` removed.

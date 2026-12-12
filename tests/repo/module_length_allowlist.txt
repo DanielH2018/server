@@ -32,4 +32,5 @@ hosts/components/claude-code/files/homelab_rootq.py 505  # conjoined: 510, becau
 hosts/components/fake-remux/tests/test_fake_remux_replace_logic.py 442
 hosts/components/gh-quota/files/gh_quota.py 455  # conjoined: 455, because github_rest loads it by file path from /usr/lib/homelab as the single module the wrappers import, so a second module would be a second installed file that every importer must locate
 k8s/roles/monitor-bridge/tests/check_bodies/test_check_service.py 409
+k8s/roles/netpol-baseline/builder.py 593  # conjoined: 593, because netpol-baseline is no Python identifier, so ty resolves no relative import from its builder and the role cannot split it into builder_lib/
 scripts/backup/tests/test_longhorn_reap_logic.py 428

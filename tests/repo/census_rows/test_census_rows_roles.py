@@ -15,6 +15,7 @@ import pytest
 
 from lib.repo_paths import BUILDER_FILE, BUILDER_LIB
 from _config_file_rows import CONFIG_FILE_ROWS
+from _cross_role_files_row import BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE
 from _defaults_and_inventory_rows import DEFAULTS_AND_INVENTORY_ROWS
 from _extra_rollouts_row import EXTRA_ROLLOUTS_RESTART_AS_DECLARED
 from _flux_ownership_row import K8S_ROLES_ARE_REACHABLE
@@ -92,10 +93,6 @@ def _shipped(pattern: re.Pattern[str], subject: Subject) -> list[tuple[int, str]
 
 # The `limits:`/`requests:` line separates a container's block from authelia's access-control
 # `resources:` list at the same indent.
-_POD_RESOURCES_LITERAL = re.compile(
-    r"^ {10}resources:\n {12}(limits|requests):", re.MULTILINE
-)
-_POD_RESOURCES_CALL = "{{ container_resources("
 
 _DOTTED_DATA_JSONPATH = re.compile(r"jsonpath=['\"]?\{\.data\.[^}]*\\\.")
 
@@ -214,7 +211,7 @@ ROWS = (
             ),
             Subject("b.yml", "example_config_files:\n  - settings.yaml\n"),
         ),
-        min_matches=241,
+        min_matches=224,
         # The `*_files` lists the bare-entry alternative exists for.
         must_find=frozenset({"k8s/roles/home-assistant/defaults/main.yml"}),
     ),
@@ -236,52 +233,6 @@ ROWS = (
         green=(Subject("builder.py", _FENCE_WITH_A_MARKER),),
         min_matches=15,
         must_find=frozenset({"k8s/roles/netpol-baseline/builder.py"}),
-    ),
-    Census(
-        name="pod-container-resources-is-the-macro",
-        reason=(
-            "A Deployment, DaemonSet, StatefulSet or Job container sits 10 spaces in and takes "
-            "its requests and limits from `container_resources()` in "
-            "k8s/templates/container-resources.yml.j2 (#4090). A "
-            "copy is where a request loses its limit and is refused at admission against the "
-            "namespace default."
-        ),
-        files=lambda: tracked("k8s/roles/*/templates/*.j2"),
-        offence=lambda s: [
-            f"`resources.{m.group(1)}` written out instead of container_resources()"
-            for m in _POD_RESOURCES_LITERAL.finditer(s.text)
-        ],
-        count=lambda s: s.text.count(_POD_RESOURCES_CALL),
-        red=(
-            Subject(
-                "deployment.yaml.j2",
-                "          resources:\n            limits:\n"
-                '              cpu: "100m"\n',
-            ),
-            Subject(
-                "deployment.yaml.j2",
-                "          resources:\n            requests:\n"
-                '              cpu: "100m"\n',
-            ),
-        ),
-        green=(
-            Subject(
-                "deployment.yaml.j2",
-                f'{_POD_RESOURCES_CALL}cpu_limit="1", mem_limit="1Gi", '
-                'cpu_request="1", mem_request="1Gi") }}\n',
-            ),
-            # authelia's access-control rules carry a `resources:` list at the same depth.
-            Subject(
-                "config-secret.yaml.j2",
-                '          resources:\n            - "^/api/push/.*$"\n',
-            ),
-            # A CronJob renders through a builder, so its depth is not this row's.
-            Subject(
-                "cronjob.yaml.j2", "              resources:\n                limits:\n"
-            ),
-        ),
-        min_matches=1,
-        must_find=frozenset({"k8s/roles/maintainerr/templates/deployment.yaml.j2"}),
     ),
     Census(
         name="ha-config-reads-no-persistent-notification-state",
@@ -358,6 +309,7 @@ ROWS = (
     *DEFAULTS_AND_INVENTORY_ROWS,
     *TEMPLATE_MACRO_ROWS,
     *BUILDER_SHAPE_ROWS,
+    BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE,
     NO_DESCRIBED_SERVICES,
     VERIFY_SCRIPTS_USE_FLUX_JOB_VERIFY,
 )

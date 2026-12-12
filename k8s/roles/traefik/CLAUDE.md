@@ -52,7 +52,7 @@ The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
 - **A rejected bouncer key is refused before the roll by `traefik-precheck`**
   (switched on through `traefik_k8s_bouncer_key_precheck`). The startupProbe also
   catches a key the LAPI rejects, through AppSec's 401, but only on the new pod, and the roll
-  is `Recreate`. The Job in `templates/precheck/bouncer-key.yaml.j2` runs after `crowdsec`
+  is `Recreate`. The Job, `k8s/roles/traefik/builder.py:precheck`, runs after `crowdsec`
   and before `traefik`, sends the key to the LAPI as a HEAD, and fails on a 403, so Flux
   holds `traefik` while the old pod serves. The Job and its netpol-baseline fence peer
   deadlock in one revision, so a change that removes the peer switches the Job off first;
