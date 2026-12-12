@@ -126,6 +126,26 @@ def _scrutiny_tmp_offence(role: str, doc: dict) -> str | None:
     return unwritable_paths_offence(doc, container, frozenset({"/tmp"}))
 
 
+def _restore_drill_cronjob(role: str, tpl: str, doc: dict):
+    if role == "longhorn-restore-drill" and doc.get("kind") == "CronJob":
+        yield doc["metadata"]["name"], doc
+
+
+def _restore_drill_tmp_offence(role: str, doc: dict) -> str | None:
+    return unwritable_paths_offence(doc, "longhorn-restore-drill", frozenset({"/tmp"}))
+
+
+def _restore_drill_cronjob_with(mounts: dict[str, dict]) -> dict:
+    job = _read_only_workload(
+        "longhorn-restore-drill", "longhorn-restore-drill", mounts
+    )
+    return {
+        "kind": "CronJob",
+        "metadata": job["metadata"],
+        "spec": {"jobTemplate": {"spec": job["spec"]}},
+    }
+
+
 PIHOLE_INSTANCES = frozenset({"pihole", "pihole-2"})
 UNBOUND_RUN_DIR = "/var/unbound"
 
@@ -361,6 +381,26 @@ VOLUME_PROPERTIES = (
             _read_only_workload("scrutiny-influxdb", "influxdb", {"/tmp": _EMPTY_DIR}),
         ),
         must_find=frozenset(SCRUTINY_TMP_CONTAINERS),
+    ),
+    Property(
+        name="restore-drill-tmp-is-an-emptydir",
+        reason=(
+            "the restore drill's CronJob runs on a read-only root, and its script makes its "
+            "manifest with `mktemp /tmp/restore-drill.XXXXXX` and keeps kubectl's cache "
+            "under HOME=/tmp. Without the emptyDir the 04:10 UTC run fails at mktemp, "
+            "which `land.sh` never exercises."
+        ),
+        select=_restore_drill_cronjob,
+        offence=_restore_drill_tmp_offence,
+        red=(
+            "longhorn-restore-drill",
+            _restore_drill_cronjob_with({"/config": {"configMap": {"name": "x"}}}),
+        ),
+        green=(
+            "longhorn-restore-drill",
+            _restore_drill_cronjob_with({"/tmp": _EMPTY_DIR}),
+        ),
+        must_find=frozenset({"longhorn-restore-drill"}),
     ),
     Property(
         name="unbound-run-dir-is-a-seeded-emptydir",
