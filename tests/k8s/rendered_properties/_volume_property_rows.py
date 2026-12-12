@@ -106,6 +106,26 @@ def _livesync_local_d_offence(role: str, doc: dict) -> str | None:
     return unwritable_paths_offence(doc, "couchdb", LIVESYNC_LOCAL_D)
 
 
+# Each read-only scrutiny Deployment, by name, to the container that needs a writable /tmp.
+SCRUTINY_TMP_CONTAINERS = MappingProxyType(
+    {"scrutiny-influxdb": "influxdb", "scrutiny-web": "web"}
+)
+
+
+def _scrutiny_deployments(role: str, tpl: str, doc: dict):
+    if (
+        role == "scrutiny"
+        and doc.get("kind") == "Deployment"
+        and doc["metadata"]["name"] in SCRUTINY_TMP_CONTAINERS
+    ):
+        yield doc["metadata"]["name"], doc
+
+
+def _scrutiny_tmp_offence(role: str, doc: dict) -> str | None:
+    container = SCRUTINY_TMP_CONTAINERS[doc["metadata"]["name"]]
+    return unwritable_paths_offence(doc, container, frozenset({"/tmp"}))
+
+
 PIHOLE_INSTANCES = frozenset({"pihole", "pihole-2"})
 UNBOUND_RUN_DIR = "/var/unbound"
 
@@ -316,6 +336,31 @@ VOLUME_PROPERTIES = (
             ),
         ),
         must_find=frozenset({"livesync"}),
+    ),
+    Property(
+        name="scrutiny-tmp-is-an-emptydir",
+        reason=(
+            "scrutiny's InfluxDB and web containers run on a read-only root. InfluxDB's "
+            "entrypoint writes `/tmp/config.json` on first-run setup, when no bolt file exists, "
+            "and exits without it. scrutiny-web's SQLite puts its temp files in the first "
+            "writable of `/var/tmp`, `/usr/tmp` and `/tmp`, else the read-only working "
+            "directory, so a VACUUM or a large sort fails at run time while the pod reads Ready."
+        ),
+        select=_scrutiny_deployments,
+        offence=_scrutiny_tmp_offence,
+        red=(
+            "scrutiny",
+            _read_only_workload(
+                "scrutiny-web",
+                "web",
+                {"/opt/scrutiny/config": {"persistentVolumeClaim": {"claimName": "x"}}},
+            ),
+        ),
+        green=(
+            "scrutiny",
+            _read_only_workload("scrutiny-influxdb", "influxdb", {"/tmp": _EMPTY_DIR}),
+        ),
+        must_find=frozenset(SCRUTINY_TMP_CONTAINERS),
     ),
     Property(
         name="unbound-run-dir-is-a-seeded-emptydir",
