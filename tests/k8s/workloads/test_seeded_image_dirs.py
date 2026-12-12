@@ -13,6 +13,7 @@ from _k8s_render import rendered_role_docs
 SEEDED = (
     ("speedtest", "speedtest", "speedtest", "seed-laravel-dirs"),
     ("freshrss", "freshrss", "freshrss", "seed-app-www"),
+    ("prowlarr", "flaresolverr", "flaresolverr", "seed-app"),
 )
 
 
