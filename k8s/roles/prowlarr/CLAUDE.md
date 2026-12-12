@@ -25,6 +25,28 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   whatever `k8s_public_route` says. The operator ruled it: WireGuard
   covers remote use.
 
+## Both root filesystems are read-only; prowlarr's abc runs as uid 911
+
+- **prowlarr runs with `readOnlyRootFilesystem: true` and `S6_READ_ONLY_ROOT=1`.** The LSIO
+  init detects the read-only root and skips its writes outside `/config` and `/run`. `/run` is
+  a 64Mi Memory emptyDir, and `/tmp` is a disk emptyDir. Any other path a new image version
+  writes needs its own emptyDir.
+- **`TMPDIR` names `/tmp`, not the image's `/run/prowlarr-temp`.** Prowlarr's scheduled backup
+  copies the whole `prowlarr.db` into its temp folder before zipping it. On the 64Mi `/run`,
+  the first backup after the database outgrew it would evict the pod.
+- **abc keeps the image's uid 911, and `/config` is owned by 911.** On a read-only root the
+  init skips the `usermod` that applies `PUID` and `PGID`, then re-owns `/config` to abc.
+  Nothing else mounts `prowlarr-config`: exportarr and the `prowlarr-app-keys` seed reach
+  Prowlarr over its API. A writable root would chown `/config` back to the estate uid on its
+  next start.
+- **flaresolverr's `/app` is an emptyDir seeded from its image.** undetected_chromedriver
+  patches `/app/chromedriver` in place, and the image's `HOME` is `/app`, where Chrome keeps
+  its cache. The `seed-app` init container
+  (`scripts/renderer/builders/workload.py:seed_from_image_init`) copies the tree as uid 1000,
+  flaresolverr's own uid. `/tmp` holds the Chrome profile and Xvfb's socket. A missed write
+  path fails the startup browser test, so the pod never goes Ready and the old pod keeps
+  serving.
+
 ## Traps: stale API-key copies, a revert's indexer IDs, Prowlarr's own 429s, flaresolverr's fence and its burst-sized memory
 
 - **Prowlarr keeps its own copy of each app's API key.** A stale copy fails every indexer
