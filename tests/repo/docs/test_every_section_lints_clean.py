@@ -68,7 +68,7 @@ def test_the_lint_hook_fires_on_exactly_the_instruction_files():
         for hook in repo["hooks"]
     ]
     files = next(h["files"] for h in hooks if h["id"] == "facts-lint-changed")
-    assert not _hook_misses(files, tracked_files(REPO))
+    assert not _hook_misses(files, tracked_files(REPO, ["*.md"]))
 
 
 def test_a_hook_pattern_that_skips_the_rules_is_flagged():

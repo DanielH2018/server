@@ -11,6 +11,7 @@ change here plus a paired test, never an ad-hoc regex in a caller.
 """
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +19,11 @@ from pathlib import Path
 from lib.git import git
 
 FORMS = frozenset({"path", "symbol", "yaml", "test", "marker"})
+# Pathspec magic, an escape or a glob class: `affected_lib/pathspec.py` reads each as the whole index.
+_PATHSPEC_MAGIC = re.compile(r"[:\\\[]")
+# The affected-test trace reads a command whose argv strace cut short (past 4096 items) as
+# listing the whole index.
+_SPECS_PER_CALL = 1000
 
 
 @dataclass(frozen=True)
@@ -367,15 +373,45 @@ def repo_docs(repo: Path) -> list[Path]:
     return [repo / p for p in sorted(listed.split("\0")) if p and is_fact_doc(p)]
 
 
-def tracked_files(repo: Path) -> frozenset[str]:
+def tracked_files(repo: Path, pathspecs: Iterable[str] | None = None) -> frozenset[str]:
     """Every path ``git ls-files`` lists, repo-relative with forward slashes.
 
     This is the one call every support check runs against: a citation names support only
     when it names something in this set, so an untracked or gitignored file reads the same
     on every checkout, never just the one that happens to have it on disk.
+
+    Args:
+      repo: the repository to list.
+      pathspecs: list only the tracked paths these git pathspecs match, such as the paths a
+        doc cites or ``*.md``. A spec holding ``:``, ``[`` or ``\\``, a ``.`` or ``..``
+        component, or a leading or doubled ``/`` is dropped, because git reads it as magic
+        or never lists such a path; no spec left lists nothing. None lists the whole index,
+        which makes the affected-test table select the caller's tests on every added file.
     """
-    listed = git("ls-files", "-z", cwd=repo).stdout
-    return frozenset(p for p in listed.split("\0") if p)
+    if pathspecs is None:
+        batches = [[]]
+    else:
+        specs = sorted({p for p in pathspecs if _spellable(p)})
+        batches = [
+            ["--", *specs[i : i + _SPECS_PER_CALL]]
+            for i in range(0, len(specs), _SPECS_PER_CALL)
+        ]
+    return frozenset(
+        p
+        for batch in batches
+        for p in git("ls-files", "-z", *batch, cwd=repo).stdout.split("\0")
+        if p
+    )
+
+
+def _spellable(spec: str) -> bool:
+    """Whether ``spec`` is a plain path or glob that a tracked path could match."""
+    parts = spec.removesuffix("/").split("/")
+    return (
+        bool(spec)
+        and not _PATHSPEC_MAGIC.search(spec)
+        and not {"", ".", ".."} & set(parts)
+    )
 
 
 def in_tree(c: Citation, tracked: frozenset[str]) -> bool:
@@ -401,19 +437,20 @@ Citations = dict[str, list[Citation]]
 def repo_citations(repo: Path) -> Citations:
     """Every section's IN-TREE citations, keyed by unit.
 
-    The tracked set is read once per call: an out-of-tree span (``origin/master``, an
-    untracked or gitignored file) parses as a path citation but is not support, so it is
-    dropped. A section that cites nothing maps to an empty list. A section with no prose
-    (``has_prose``) is left out: it has nothing to bind, so counting it as uncited would
-    rank a title above the sections a reader can act on.
+    An out-of-tree span (``origin/master``, an untracked or gitignored file) parses as a path
+    citation but is not support, so it is dropped. A section that cites nothing maps to an
+    empty list. A section with no prose (``has_prose``) is left out: it has nothing to bind,
+    so counting it as uncited would rank a title above the sections a reader can act on.
     """
-    tracked = tracked_files(repo)
     out: dict[str, list[Citation]] = {}
     for doc in repo_docs(repo):
         rel = doc.relative_to(repo).as_posix()
-        for sec in sections(rel, doc.read_text(encoding="utf-8")):
-            if not has_prose(sec):
-                continue
-            cites, _ = parse_citations(sec.body)
-            out[sec.key] = [c for c in cites if in_tree(c, tracked)]
+        cited = {
+            sec.key: parse_citations(sec.body)[0]
+            for sec in sections(rel, doc.read_text(encoding="utf-8"))
+            if has_prose(sec)
+        }
+        tracked = tracked_files(repo, (c.path for cs in cited.values() for c in cs))
+        for key, cites in cited.items():
+            out[key] = [c for c in cites if in_tree(c, tracked)]
     return out

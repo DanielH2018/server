@@ -28,8 +28,6 @@ CLASS_FLOOR = 10
 # One markdown table row: starts with `| <digit>` and is not the header/separator line.
 ROW = re.compile(r"^\|\s*\d+\s*\|.*\|\s*$", re.M)
 
-TRACKED = tracked_files(REPO)
-
 
 def rows(text: str) -> list[str]:
     return ROW.findall(text)
@@ -41,7 +39,7 @@ def citations(row: str) -> list[tuple[str, str]]:
 
 
 def citation_resolves(path: str, name: str) -> bool:
-    if path not in TRACKED:
+    if path not in tracked_files(REPO, [path]):
         return False
     text = (REPO / path).read_text(errors="replace")
     return (

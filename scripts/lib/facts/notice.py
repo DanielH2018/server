@@ -13,10 +13,14 @@ either end through one interface, with two backends.
   ``None`` and sends no request, so a ``missing`` reply can only mean a damaged object store,
   and ``Tree`` raises on it rather than waiting for a size that never comes.
 - **At the working tree.** ``git ls-files`` gives the tracked set, and text comes from disk, so
-  an uncommitted edit is read. A listed file that is missing on disk reads as ``None``.
+  an uncommitted edit is read. A listed file that is missing on disk reads as ``None``. The
+  full listing runs only when a caller reads ``tracked``, and the docs come from
+  ``citations.repo_docs``, which lists ``*.md`` alone. A test that reads only the docs is
+  then selected by an added Markdown file, not by every added file.
 
-``git ls-tree`` takes no glob: a ``'**/CLAUDE.md'`` pathspec lists the root doc alone. Both
-backends therefore pick the docs out of the full listing with ``citations.is_fact_doc``.
+``git ls-tree`` takes no glob: a ``'**/CLAUDE.md'`` pathspec lists the root doc alone. The
+revision backend therefore picks the docs out of the full listing with
+``citations.is_fact_doc``.
 
 A doc's sections are cached by path and blob id for the life of the process, so a replay over
 many commits splits a doc that no commit changed only once.
@@ -46,7 +50,9 @@ from .citations import (
     in_tree,
     is_fact_doc,
     parse_citations,
+    repo_docs,
     sections,
+    tracked_files,
 )
 from .lint import bodies_at
 
@@ -66,12 +72,10 @@ class Tree:
     Attributes:
       repo: the repository, which alone decides what git reads.
       rev: the revision read, or None for the working tree.
-      tracked: every tracked path at ``rev``, repo-relative with forward slashes, in the
-        shape ``citations.in_tree`` takes.
     """
 
     def __init__(self, repo: Path, rev: str | None = None) -> None:
-        """Lists the tracked paths at ``rev``, or in the index when ``rev`` is None.
+        """Lists the tracked paths at ``rev``; the working tree lists the index on first use.
 
         Raises:
           subprocess.CalledProcessError: ``rev`` does not name a commit or tree.
@@ -81,9 +85,8 @@ class Tree:
         self._batch = None
         self._blobs: dict[str, str] | None = None
         self._present: frozenset[str] | None = None
+        self._tracked: frozenset[str] | None = None
         if rev is None:
-            listed = git("ls-files", "-z", cwd=repo).stdout
-            self.tracked = frozenset(p for p in listed.split("\0") if p)
             return
         self._blobs = {}
         paths = []
@@ -95,7 +98,14 @@ class Tree:
             paths.append(path)
             if kind == "blob":
                 self._blobs[path] = oid
-        self.tracked = frozenset(paths)
+        self._tracked = frozenset(paths)
+
+    @property
+    def tracked(self) -> frozenset[str]:
+        """Every tracked path at ``rev``, repo-relative, in the shape ``citations.in_tree`` takes."""
+        if self._tracked is None:
+            self._tracked = tracked_files(self.repo)
+        return self._tracked
 
     def __enter__(self) -> "Tree":
         return self
@@ -130,6 +140,8 @@ class Tree:
 
     def docs(self) -> list[str]:
         """Every tracked instruction file, as ``citations.is_fact_doc`` defines one, sorted."""
+        if self._blobs is None:
+            return [p.relative_to(self.repo).as_posix() for p in repo_docs(self.repo)]
         return sorted(p for p in self.tracked if is_fact_doc(p))
 
     def text(self, rel: str) -> str | None:

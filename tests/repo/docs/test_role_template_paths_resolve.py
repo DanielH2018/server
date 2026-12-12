@@ -18,7 +18,7 @@ _ROLE_TEMPLATE = re.compile(r"k8s/roles/[a-z0-9-]+/templates/[A-Za-z0-9_./-]+\.j
 _TREES = ("k8s/", "hosts/", "scripts/")
 _DATA = ("scripts/dev/affected_tests.json",)
 
-TRACKED = tracked_files(REPO)
+TRACKED = tracked_files(REPO, _TREES)
 
 
 def is_scanned(rel: str) -> bool:
