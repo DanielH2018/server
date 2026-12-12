@@ -146,6 +146,30 @@ def _slskd_writable_offence(role: str, doc: dict) -> str | None:
     return unwritable_paths_offence(doc, "slskd", SLSKD_WRITABLE_PATHS)
 
 
+# Each n8n Deployment, by name, to its container and the paths it writes.
+# Adding a path is a tightening; removing one needs evidence from the pod.
+N8N_WRITABLE_PATHS = MappingProxyType(
+    {
+        "n8n": ("n8n", frozenset({"/home/node", "/tmp"})),
+        "n8n-runners": ("n8n-runners", frozenset({"/home/runner", "/tmp"})),
+    }
+)
+
+
+def _n8n_deployments(role: str, tpl: str, doc: dict):
+    if (
+        role == "n8n"
+        and doc.get("kind") == "Deployment"
+        and doc["metadata"]["name"] in N8N_WRITABLE_PATHS
+    ):
+        yield doc["metadata"]["name"], doc
+
+
+def _n8n_writable_offence(role: str, doc: dict) -> str | None:
+    container, paths = N8N_WRITABLE_PATHS[doc["metadata"]["name"]]
+    return unwritable_paths_offence(doc, container, paths)
+
+
 def _restore_drill_cronjob(role: str, tpl: str, doc: dict):
     if role == "longhorn-restore-drill" and doc.get("kind") == "CronJob":
         yield doc["metadata"]["name"], doc
@@ -349,6 +373,39 @@ READ_ONLY_PATH_PROPERTIES = (
             ("slskd", _read_only_workload("slskd", "slskd", {"/.net": _EMPTY_DIR})),
         ),
         must_find=frozenset({"slskd"}),
+    ),
+    Property(
+        name="n8n-read-only-write-paths-are-emptydirs",
+        reason=(
+            "n8n and n8n-runners run on a read-only root. n8n npm-installs community nodes "
+            "with its cache under `/home/node/.npm`, and SQLite writes the startup VACUUM's "
+            "temp copy of the database to `/tmp`. The runners' JavaScript and Python "
+            "processes start in their workdir, `/home/runner`, where Code nodes write. A "
+            "missing emptyDir fails those writes while the pod still reads Ready."
+        ),
+        select=_n8n_deployments,
+        offence=_n8n_writable_offence,
+        red=(
+            "n8n",
+            _read_only_workload(
+                "n8n",
+                "n8n",
+                {"/home/node/.n8n": {"persistentVolumeClaim": {"claimName": "x"}}},
+            ),
+        ),
+        green=(
+            "n8n",
+            _read_only_workload(
+                "n8n", "n8n", {"/home/node": _EMPTY_DIR, "/tmp": _EMPTY_DIR}
+            ),
+        ),
+        more_red=(
+            (
+                "n8n",
+                _read_only_workload("n8n-runners", "n8n-runners", {"/tmp": _EMPTY_DIR}),
+            ),
+        ),
+        must_find=frozenset({"n8n", "n8n-runners"}),
     ),
     Property(
         name="restore-drill-tmp-is-an-emptydir",
