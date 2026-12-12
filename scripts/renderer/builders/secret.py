@@ -14,7 +14,7 @@ Typical usage example:
 """
 
 from collections.abc import Collection, Mapping
-from typing import Any, final
+from typing import Any, ClassVar, final
 
 
 @final
@@ -29,12 +29,18 @@ class SecretRef:
 
     `format(ref)` and `"{}".format(ref)` reach the value the way an f-string does, and no
     method here can tell them apart. `secret_uses.refused_uses` refuses both in the source.
+
+    The value sits in a name-mangled slot, so `ref._value` and `attrgetter("_value")` raise
+    `AttributeError`. `__getstate__` raises, which refuses `pickle`, `copy` and `deepcopy`,
+    and `object.__getstate__(ref)` returns `None`.
     """
 
-    __slots__ = ("_value",)
+    __slots__ = ("__value",)
+    # object.__getstate__ reads the slots it lists from here, and CPython requires a list.
+    __slotnames__: ClassVar[list[str]] = []
 
     def __init__(self, value: str) -> None:
-        self._value = value
+        self.__value = value
 
     def __str__(self) -> str:
         raise TypeError(
@@ -44,13 +50,16 @@ class SecretRef:
     def __format__(self, spec: str) -> str:
         if spec:
             raise TypeError("a secret is interpolated with no format spec")
-        return self._value
+        return self.__value
 
     def __bool__(self) -> bool:
         raise TypeError("a builder must not branch on a secret's value")
 
     def __eq__(self, other: object) -> bool:
         raise TypeError("a builder must not compare a secret's value")
+
+    def __getstate__(self) -> object:
+        raise TypeError("a secret is never pickled or copied")
 
 
 def wrap(ctx: Mapping[str, Any], keys: Collection[str]) -> dict[str, Any]:
