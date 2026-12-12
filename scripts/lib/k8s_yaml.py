@@ -8,7 +8,7 @@ than one walk.
 """
 
 import json
-from collections.abc import Callable, Hashable, Mapping
+from collections.abc import Callable, Hashable
 from pathlib import Path
 from typing import Any, cast
 
@@ -19,7 +19,6 @@ from jinja2.runtime import Context
 from jinja2.utils import missing
 
 from lib import yaml_fast
-from lib.render_guard import make_env
 
 __all__ = [
     "AppTagLoader",
@@ -106,19 +105,6 @@ class AppTagLoader(StrictKeyLoader):
 AppTagLoader.add_multi_constructor("!", lambda loader, suffix, node: f"<{suffix}>")
 
 
-def _from_json(value: object) -> object:
-    """Ansible's ``from_json`` for looked-up templates.
-
-    home-assistant's secrets.yaml.j2 parses a SOPS-stored service-account blob with it. Under
-    this guard the value is a StubUndefined, not JSON — return an empty dict so attribute
-    access on the result stubs out like any other undefined instead of aborting the render.
-    """
-    try:
-        return json.loads(str(value))
-    except ValueError, TypeError:
-        return {}
-
-
 def to_json_stub(value: object, **kwargs) -> str:
     """Ansible's ``to_json`` for looked-up templates.
 
@@ -129,33 +115,28 @@ def to_json_stub(value: object, **kwargs) -> str:
     return json.dumps(value, default=str, **kwargs)
 
 
-def install_lookup(env: Environment, ctx: Mapping[str, object]) -> None:
-    """Set `env`'s ``lookup`` global to `make_lookup(ctx)`."""
+def install_lookup(env: Environment) -> None:
+    """Set `env`'s ``lookup`` global to `make_lookup()`."""
     # jinja2 leaves `Environment.globals` unannotated, so the cast is needed.
-    cast(dict[str, Any], env.globals)["lookup"] = make_lookup(ctx)
+    cast(dict[str, Any], env.globals)["lookup"] = make_lookup()
 
 
-def make_lookup(ctx: Mapping[str, object]) -> Callable[..., Any]:
-    """The renderer's ``lookup``: ``file``, ``template`` and ``vars``.
+def make_lookup() -> Callable[..., Any]:
+    """The renderer's ``lookup``: ``file`` and ``vars``.
 
-    A ConfigMap that embeds a config file the Docker role already owns reads it with a lookup
-    rather than keeping a second copy. Stubbing the result would let a malformed embed through,
-    so the real file is read here — the whole point of this guard is that what renders in CI is
-    what a deploy renders.
-
-    ``template`` needs the render context, hence the closure: livesync's CouchDB local.ini is a
-    Jinja template on the Docker side, and reading it with ``file`` would leave any variable
-    added to it later embedded as literal ``{{ ... }}`` in the ConfigMap.
+    A ConfigMap that embeds a file a role ships reads it with a lookup rather than keeping a
+    second copy. Stubbing the result would let a malformed embed through, so the real file is
+    read here — the whole point of this guard is that what renders in CI is what a deploy
+    renders.
 
     ``vars`` reads a variable named at render time from the calling template's own context, so
     an undefined one comes back as that environment's undefined (``STUB``, or a named stub), the
-    way a plain ``{{ name }}`` would. monitor-bridge's env-secret names each push token through
-    it, from the check table in that role's defaults.
+    way a plain ``{{ name }}`` would.
     """
 
     @pass_context
     def lookup(context: Context, kind: str, *args: str, **kwargs) -> object:
-        """Resolve one `lookup()` call: `file`, `template` or `vars`.
+        """Resolve one `lookup()` call: `file` or `vars`.
 
         Args:
             kind: The lookup plugin name.
@@ -166,7 +147,7 @@ def make_lookup(ctx: Mapping[str, object]) -> Callable[..., Any]:
                 the file's exact bytes.
 
         Raises:
-            ValueError: `kind` is not one of the three supported plugins.
+            ValueError: `kind` is not one of the two supported plugins.
         """
         if kind == "vars":
             value = context.resolve_or_missing(args[0])
@@ -178,20 +159,8 @@ def make_lookup(ctx: Mapping[str, object]) -> Callable[..., Any]:
             text = path.read_text()
             # ansible-core's `file` lookup strips all trailing whitespace, not only newlines.
             return text.rstrip() if kwargs.get("rstrip", True) else text
-        if kind == "template":
-            env = make_env([path.parent])
-            # jinja2 leaves `Environment.globals` unannotated, so the cast is needed.
-            cast(dict[str, Any], env.globals)["lookup"] = lookup
-            # A deploy's lookup('template') sees every filter the calling template does
-            # (homepage_href).
-            env.filters.update(context.environment.filters)
-            env.filters["from_json"] = _from_json
-            env.filters["to_json"] = to_json_stub
-            # Not rstripped: ansible-core's `template` lookup keeps the trailing newlines.
-            return env.get_template(path.name).render(ctx)
         raise ValueError(
-            "lib.k8s_yaml implements lookup('file'), lookup('template') and lookup('vars'), "
-            f"got {kind!r}"
+            f"lib.k8s_yaml implements lookup('file') and lookup('vars'), got {kind!r}"
         )
 
     return lookup

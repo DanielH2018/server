@@ -8,8 +8,8 @@ decides it, and records each form it passed on the way.
 
 A use passes through a filter that keeps the value's text, a `~` concatenation, a list, tuple
 or dict literal, the value branch of a conditional, `+` on a container literal, and a macro
-argument, whose value the call's output carries. It is accepted at an output, a `{% call %}`,
-a binding or an `is defined` test. A container alias also passes through a part selected by
+argument, whose value the call's output carries. It is accepted at an output, a binding or
+an `is defined` test. A container alias also passes through a part selected by
 a constant name, and a set-bound literal one is accepted at an `{% if %}`. Every other
 enclosing node refuses it, so each use yields at most one refusal.
 
@@ -17,14 +17,13 @@ enclosing node refuses it, so each use yields at most one refusal.
 `docs/archive/render/r2-secret-placeholders.md` the plan.
 """
 
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
 from jinja2 import nodes
 
-from lib.repo_paths import K8S_ROLES, SHARED_TPL
+from lib.repo_paths import K8S_ROLES
 
 TRUTHINESS = "truthiness test in an if"
 CONTAINER = "container literal"
@@ -258,9 +257,6 @@ def _terminal(parent: nodes.Node, fname: str, dynamic: bool) -> str | None:
     """The accepted form that ends a walk at `parent`, or None when `parent` refuses it."""
     if isinstance(parent, nodes.Output):
         return "output"
-    # A `{% call %}` writes its macro's output where it stands.
-    if isinstance(parent, nodes.CallBlock) and fname == "call":
-        return "output"
     if dynamic:
         return None
     if isinstance(parent, nodes.Assign) and fname == "node":
@@ -296,22 +292,6 @@ def _refused_form(parent: nodes.Node, fname: str) -> str:
     return type(parent).__name__
 
 
-class Embed(NamedTuple):
-    """An `{% include %}` or `lookup('template', ...)` of another template.
-
-    Attributes:
-        kind: `include` or `lookup`.
-        target: The include's name, or the lookup's path. A `role_file()` path reads
-            `role_file:<role>:<path>`, with an empty role for the template's own. None when
-            the target is not a literal, so it cannot be resolved.
-        use: The embed judged as a use of the keys its target names.
-    """
-
-    kind: str
-    target: str | None
-    use: Use
-
-
 @dataclass
 class TemplateScan:
     """Every use of a secret key in one template.
@@ -319,144 +299,20 @@ class TemplateScan:
     Attributes:
         names_key: The tree names a secret key, as a loaded name or a literal `vars` lookup.
         uses: Every use, accepted or refused, in tree order.
-        lookup_sites: The argument text of every non-literal `vars` lookup, allowlisted or not.
         keys: The keys the tree names, itself or through an alias.
-        embeds: Every include and template lookup.
-        bindings: `(name, is an alias)` for each name a binding in the tree sets.
     """
 
     names_key: bool = False
     uses: list[Use] = field(default_factory=list)
-    lookup_sites: list[str] = field(default_factory=list)
     keys: set[str] = field(default_factory=set)
-    embeds: list[Embed] = field(default_factory=list)
-    bindings: list[tuple[str, bool]] = field(default_factory=list)
 
 
-def _template_lookup(node: nodes.Node) -> tuple[str | None] | None:
-    """`(path,)` when `node` is `lookup('template', path)`, in `Embed.target`'s form."""
-    if not (
-        isinstance(node, nodes.Call)
-        and isinstance(node.node, nodes.Name)
-        and node.node.name == "lookup"
-        and len(node.args) > 1
-        and isinstance(node.args[0], nodes.Const)
-        and node.args[0].value == "template"
-    ):
-        return None
-    path = node.args[1]
-    if isinstance(path, nodes.Const):
-        return (str(path.value),)
-    if (
-        isinstance(path, nodes.Call)
-        and isinstance(path.node, nodes.Name)
-        and path.node.name == "role_file"
-        and len(path.args) == 1
-        and isinstance(path.args[0], nodes.Const)
-    ):
-        roles = [
-            arg.value.value
-            for arg in path.kwargs
-            if arg.key == "role" and isinstance(arg.value, nodes.Const)
-        ]
-        if len(roles) == len(path.kwargs):
-            return (f"role_file:{''.join(roles)}:{path.args[0].value}",)
-    return (None,)
-
-
-def embed_of(
-    node: nodes.Node, ancestors: Ancestors, macros: set[str], policy: Policy
-) -> Embed | None:
-    """The embed `node` is, judged with the forms its output passes through, or None."""
-    if isinstance(node, nodes.Include):
-        name = node.template.value if isinstance(node.template, nodes.Const) else None
-        use = _through_blocks(f"include {name}", ["include"], ancestors, policy, False)
-        return Embed("include", name, use)
-    lookup = _template_lookup(node)
-    if lookup is None:
-        return None
-    (target,) = lookup
-    return Embed(
-        "lookup",
-        target,
-        judge(f"template {target}", ancestors, macros, policy),
-    )
-
-
-def rule5_templates(roles: Path = K8S_ROLES, shared: Path = SHARED_TPL) -> list[Path]:
-    """Every template rule 5 reads: each `.j2` but `*.sh.j2` under the two template roots."""
-    paths = [*roles.glob("*/templates/**/*.j2"), *shared.glob("**/*.j2")]
+def rule5_templates(roles: Path = K8S_ROLES) -> list[Path]:
+    """Every template rule 5 reads: each `.j2` but `*.sh.j2` under a role's `templates/`."""
+    paths = roles.glob("*/templates/**/*.j2")
     return sorted(p for p in paths if not p.name.endswith(".sh.j2"))
 
 
 def template_tag(path: Path, roles: Path = K8S_ROLES) -> str:
-    """The role a template belongs to, or `shared` for `k8s/templates/`."""
+    """The role a template belongs to, or `shared` for a fixture outside the roles."""
     return path.relative_to(roles).parts[0] if path.is_relative_to(roles) else "shared"
-
-
-def resolve_embed(
-    path: Path,
-    embed: Embed,
-    roles: Path = K8S_ROLES,
-    shared: Path = SHARED_TPL,
-) -> Path | None:
-    """The template `embed` in `path` reads, as the renderer resolves it, or None.
-
-    An include searches the role's `templates/`, then the shared directory. A template
-    lookup reads a `role_file()` path from its role, or a relative path under the role's
-    `templates/`.
-    """
-    if embed.target is None:
-        return None
-    tag = template_tag(path, roles)
-    own = roles / tag / "templates"
-    if embed.kind == "include":
-        candidates = [own / embed.target, shared / embed.target]
-    elif embed.target.startswith("role_file:"):
-        _, role, rest = embed.target.split(":", 2)
-        candidates = [roles / (role or tag) / rest]
-    else:
-        candidates = [own / embed.target]
-    return next((c for c in candidates if c.is_file()), None)
-
-
-def embed_refusals(
-    scans: dict[Path, TemplateScan],
-    resolve: Callable[[Path, Embed], Path | None],
-    multi_line: frozenset[str],
-) -> list[tuple[Path, str, str]]:
-    """`(template, key, form)` for each key an embed carries through a form that changes it.
-
-    The embedded template's uses are judged in its own file as if it stood alone, so the
-    filters its embedder applies are judged here. An embed of a template that names a key
-    is refused on a refused form, and on `indent` when the key is in `multi_line`. An embed
-    whose target is not a literal is refused on a refused form alone.
-    """
-    named: dict[Path, set[str]] = {}
-
-    def keys_of(path: Path, seen: frozenset[Path] = frozenset()) -> set[str]:
-        if path not in named:
-            found = set(scans[path].keys) if path in scans else set()
-            for embed in scans[path].embeds if path in scans else []:
-                target = resolve(path, embed)
-                if target is not None and target not in seen:
-                    found |= keys_of(target, seen | {path})
-            named[path] = found
-        return named[path]
-
-    refusals = []
-    for path, found in sorted(scans.items()):
-        for embed in found.embeds:
-            target = resolve(path, embed)
-            keys = keys_of(target) if target is not None else {embed.use.key}
-            form = embed.use.forms[-1]
-            if embed.use.refused:
-                refusals.extend(
-                    (path, key, f"embeds through {form}") for key in sorted(keys)
-                )
-            elif {"filter indent", "block filter indent"} & set(embed.use.forms):
-                refusals.extend(
-                    (path, key, "embeds through indent")
-                    for key in sorted(keys & multi_line)
-                )
-    return refusals

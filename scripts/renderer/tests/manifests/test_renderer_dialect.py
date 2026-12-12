@@ -41,7 +41,7 @@ ADR = REPO / "docs" / "adr" / "0028-the-renderer-supports-a-closed-jinja-subset.
 def _render(tmp_path: Path, template: str, variables: dict) -> str:
     (tmp_path / "case.j2").write_text(template)
     ctx = {**variables, "lookup_dir": str(FIXTURES)}
-    return render_file(renderer_env(tmp_path, ctx), "case.j2", ctx)
+    return render_file(renderer_env(tmp_path), "case.j2", ctx)
 
 
 def _tree_render(tmp_path: Path, stubs: dict | None = None, **kwargs) -> str:
@@ -104,6 +104,7 @@ def test_an_off_the_list_test_fails_the_render_and_the_census(tmp_path):
         ("env", "'HOME'"),
         ("pipe", "'base64 -w0 ' ~ lookup_dir ~ '/text.txt'"),
         ("ansible.builtin.template", "lookup_dir ~ '/inner.j2'"),
+        ("template", "lookup_dir ~ '/inner.j2'"),
     ],
 )
 def test_an_off_the_list_lookup_fails_the_render_and_the_census(

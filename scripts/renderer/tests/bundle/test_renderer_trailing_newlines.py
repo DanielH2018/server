@@ -37,5 +37,5 @@ SERVICE = "apiVersion: v1\nkind: Service\nmetadata:\n  name: {{ name }}\n"
 def test_a_template_ends_as_the_template_module_writes_it(tmp_path, source, expected):
     (tmp_path / "file.yaml.j2").write_text(source)
     variables = {"name": "littlelink", "block": "a: 1\nb: 2\n"}
-    env = environment.renderer_env(tmp_path, variables)
+    env = environment.renderer_env(tmp_path)
     assert environment.render_file(env, "file.yaml.j2", variables) == expected

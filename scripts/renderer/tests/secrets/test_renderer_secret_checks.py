@@ -14,16 +14,13 @@ Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_secret_checks.py
 
 import json
 from collections.abc import Callable
-from pathlib import Path
 
 import pytest
 from _template_scan import scan_template
 
-from lib.repo_paths import SHARED_TPL
 from renderer.renderer_lib.cluster import RenderedTag
-from renderer.renderer_lib.environment import renderer_env
-from renderer.renderer_lib.jinja_aliases import scan_templates
-from renderer.renderer_lib.jinja_uses import Policy, Use, embed_refusals, resolve_embed
+from renderer.renderer_lib.jinja_aliases import UNFOLLOWED
+from renderer.renderer_lib.jinja_uses import Use
 from renderer.renderer_lib.placeholders import apply_placeholders, sentinel
 from renderer.renderer_lib.secret_checks import (
     CONFINED_TO_SECRET,
@@ -35,10 +32,8 @@ from renderer.renderer_lib.secret_checks import (
     SOPS_MANIFEST_KEYS,
     NamedUse,
     Rule5,
-    VarsLookupSite,
     output_members,
     output_violations,
-    rule5,
     rule5_members,
 )
 
@@ -229,8 +224,6 @@ def _refused(source: str, **kwargs) -> list[tuple[str, str]]:
         # Each shape used bare.
         "{% set x %}{{ fixture_key }}{% endset %}{{ x }}",
         "{% macro m() %}{{ fixture_key }}{% endmacro %}{{ m() }}",
-        "{% macro m() %}{{ caller() }}{% endmacro %}"
-        "{% call m() %}{{ fixture_key }}{% endcall %}",
     ],
 )
 def test_no_secret_expression_is_clean(source):
@@ -273,21 +266,11 @@ def test_no_secret_expression_is_clean(source):
             "{% filter trim %}{% for c in fixture_key %}{{ c }}{% endfor %}{% endfilter %}",
             "block filter trim",
         ),
-        # A filter where a captured block, a macro or a call body is used.
+        # A filter where a captured block or a macro is used.
         ("{% set x %}{{ fixture_key }}{% endset %}{{ x | trim }}", "filter trim"),
         (
             "{% macro m() %}{{ fixture_key }}{% endmacro %}{{ m() | trim }}",
             "filter trim",
-        ),
-        (
-            "{% macro m() %}{{ caller() | trim }}{% endmacro %}"
-            "{% call m() %}{{ fixture_key }}{% endcall %}",
-            "filter trim",
-        ),
-        (
-            "{% macro m() %}{{ fixture_key }}{% endmacro %}"
-            "{% filter trim %}{% call m() %}{% endcall %}{% endfilter %}",
-            "block filter trim",
         ),
     ],
 )
@@ -296,130 +279,39 @@ def test_no_secret_expression_is_flagged(source, form):
     assert refused[1] == form
 
 
-IMPORTER = "{% from 'b.j2' import m %}{{ m()"
-
-
-def _imported_refusals(importer: str) -> list[tuple[str, str]]:
-    """`(key, form)` refused in `importer`, which imports `m` from a template outputting a key."""
-    sources = {
-        Path("a.j2"): importer,
-        Path("b.j2"): "{% macro m() %}{{ fixture_key }}{% endmacro %}",
-    }
-    policy = Policy(PASSTHROUGH_FILTERS, SOPS_MANIFEST_KEYS)
-    env = renderer_env(SHARED_TPL)
-    scans = scan_templates(
-        sources, frozenset(FIXTURE_KEYS), policy, env, resolve=lambda _, n: Path(n)
-    )
-    return [(use.key, use.forms[-1]) for use in scans[Path("a.j2")].uses if use.refused]
-
-
-def test_a_macro_imported_with_from_used_bare_is_clean():
-    assert _imported_refusals(IMPORTER + " }}") == []
-
-
-def test_a_macro_imported_with_from_transformed_is_flagged():
-    assert _imported_refusals(IMPORTER + " | trim }}") == [(KEY, "filter trim")]
-
-
-def _embed_refusals(includer: str, embedded: str) -> list[tuple[str, str]]:
-    """`(key, form)` refused when `includer` embeds a template whose source is `embedded`."""
-    names = frozenset(FIXTURE_KEYS)
-    scans = {
-        Path("a.j2"): scan_template(includer, names),
-        Path("b.j2"): scan_template(embedded, names),
-    }
-    found = embed_refusals(scans, lambda path, embed: Path("b.j2"), SOPS_MANIFEST_KEYS)
-    return [(key, form) for _, key, form in found]
-
-
-INCLUDE_TRIM = "{% filter trim %}{% include 'b.j2' %}{% endfilter %}"
-LOOKUP = "{{ lookup('template', 'b.j2') | %s }}"
-
-
 @pytest.mark.parametrize(
-    ("includer", "embedded"),
+    ("source", "construct"),
     [
-        (LOOKUP % "indent(4)", "{{ fixture_key }}"),
-        (INCLUDE_TRIM, "no key here"),
-        ("{% filter indent(4) %}{% include 'b.j2' %}{% endfilter %}", "{{ email }}"),
-    ],
-)
-def test_an_embed_that_keeps_its_keys_intact_is_clean(includer, embedded):
-    assert _embed_refusals(includer, embedded) == []
-
-
-@pytest.mark.parametrize(
-    ("includer", "embedded", "refused"),
-    [
-        (INCLUDE_TRIM, "{{ fixture_key }}", (KEY, "embeds through block filter trim")),
-        (LOOKUP % "trim", "{{ fixture_key }}", (KEY, "embeds through filter trim")),
+        ("{% include 'b.j2' %}", "{% include %}"),
+        ("{% import 'b.j2' as b %}{{ b.m() }}", "{% import %}"),
+        ("{% from 'b.j2' import m %}{{ m() }}", "{% from %}"),
         (
-            LOOKUP % "indent(4)",
-            "{{ pi_peer_backup_ssh_key | to_json }}",
-            (SOPS_KEY, "embeds through indent"),
+            "{% macro m() %}{{ caller() }}{% endmacro %}"
+            "{% call m() %}{{ fixture_key }}{% endcall %}",
+            "{% call %}",
         ),
+        ("{{ lookup('template', 'b.j2') }}", "lookup('template')"),
     ],
 )
-def test_an_embed_that_transforms_its_keys_is_flagged(includer, embedded, refused):
-    assert _embed_refusals(includer, embedded) == [refused]
+def test_a_construct_that_reads_another_body_is_flagged(source, construct):
+    assert (construct, UNFOLLOWED) in _refused(source)
 
 
-def _role_tree(tmp_path: Path) -> Path:
-    """Two roles, `reader` and `owner`, each with a config template holding a multi-line key."""
-    roles = tmp_path / "roles"
-    for role in ("reader", "owner"):
-        config = roles / role / "templates" / "config"
-        config.mkdir(parents=True)
-        (config / "b.j2").write_text("{{ pi_peer_backup_ssh_key | to_json }}\n")
-    return roles
-
-
-@pytest.mark.parametrize(
-    ("call", "owner"),
-    [
-        ("role_file('templates/config/b.j2')", "reader"),
-        ("role_file('templates/config/b.j2', role='owner')", "owner"),
-    ],
-)
-def test_a_role_file_template_lookup_resolves_in_the_named_role(tmp_path, call, owner):
-    roles = _role_tree(tmp_path)
-    source = f"{{{{ lookup('template', {call}) | indent(4) }}}}"
-    (embed,) = scan_template(source, frozenset(FIXTURE_KEYS)).embeds
-    resolved = resolve_embed(roles / "reader" / "templates" / "a.yaml.j2", embed, roles)
-    assert resolved == roles / owner / "templates" / "config" / "b.j2"
-
-
-def test_a_multi_line_key_indented_through_a_role_file_lookup_is_flagged(tmp_path):
-    roles = _role_tree(tmp_path)
-    includer = roles / "reader" / "templates" / "a.yaml.j2"
-    embedded = roles / "reader" / "templates" / "config" / "b.j2"
-    names = frozenset(FIXTURE_KEYS)
-    source = "{{ lookup('template', role_file('templates/config/b.j2')) | indent(4) }}"
-    scans = {
-        includer: scan_template(source, names),
-        embedded: scan_template(embedded.read_text(), names),
-    }
-    found = embed_refusals(
-        scans, lambda path, embed: resolve_embed(path, embed, roles), SOPS_MANIFEST_KEYS
-    )
-    assert [(key, form) for _, key, form in found] == [
-        (SOPS_KEY, "embeds through indent")
-    ]
+def test_a_macro_of_the_templates_own_and_a_file_lookup_are_clean():
+    source = "{% macro m() %}{{ fixture_key }}{% endmacro %}{{ m() }}"
+    assert _refused(source + "{{ lookup('file', 'f.txt') }}") == []
 
 
 def test_named_members_and_the_floor_found_are_clean():
     member = NamedUse("t.j2", KEY, "filter default", 1)
     use = Use(KEY, ("filter default", "output"), False)
     result = Rule5(naming=["t.j2"] * RULE5_FLOOR, accepted=[("t.j2", use)])
-    assert (
-        rule5_members(result, FIXTURE_KEYS, frozenset(), (member,), not_aliases=())
-        == []
-    )
+    assert rule5_members(result, (member,)) == []
 
 
 def test_a_rule5_result_under_the_floor_is_flagged():
     result = Rule5(naming=["t.j2"] * (RULE5_FLOOR - 1))
-    (problem,) = rule5_members(result, FIXTURE_KEYS, frozenset(), (), not_aliases=())
+    (problem,) = rule5_members(result, ())
     assert f"{RULE5_FLOOR - 1} templates name a secret key, under the floor" in problem
 
 
@@ -427,9 +319,7 @@ def test_a_rule5_result_missing_a_named_use_is_flagged():
     member = NamedUse("t.j2", KEY, "filter default", 1)
     use = Use(KEY, ("output",), False)
     result = Rule5(naming=["t.j2"] * RULE5_FLOOR, accepted=[("t.j2", use)])
-    (problem,) = rule5_members(
-        result, FIXTURE_KEYS, frozenset(), (member,), not_aliases=()
-    )
+    (problem,) = rule5_members(result, (member,))
     assert (
         f"named member gone: 1 accepted uses of {KEY} through filter default" in problem
     )
@@ -475,43 +365,3 @@ def test_a_literal_vars_lookup_transformed_is_flagged_as_its_key():
     assert _refused("{{ lookup('vars', 'fixture_key') | trim }}") == [
         (KEY, "filter trim")
     ]
-
-
-def test_an_allowlisted_vars_lookup_is_clean():
-    source = "{% if lookup('vars', job.replicas_var) | int > 0 %}x{% endif %}"
-    assert _refused(source, non_secret=frozenset({"job.replicas_var"})) == []
-    assert _refused(source) == [("lookup('vars', job.replicas_var)", "filter int")]
-
-
-def _site(names: set[str]) -> VarsLookupSite:
-    return VarsLookupSite("t.yaml.j2", "job.replicas_var", lambda: names)
-
-
-def _rule5_over(tmp_path, source: str) -> Rule5:
-    template = tmp_path / "t.yaml.j2"
-    template.write_text(source)
-    return rule5(FIXTURE_KEYS, [template], frozenset({_site(set())}), root=tmp_path)
-
-
-LOOKUP = "{{ lookup('vars', job.replicas_var) | int }}"
-
-
-def test_a_non_secret_vars_lookup_entry_is_clean(tmp_path):
-    result = _rule5_over(tmp_path, LOOKUP)
-    site = _site({"terraria_k8s_replicas"})
-    assert result.violations == []
-    assert rule5_members(result, FIXTURE_KEYS, frozenset({site}), (), 0, ()) == []
-
-
-def test_a_non_secret_vars_lookup_entry_naming_a_key_is_flagged(tmp_path):
-    result = _rule5_over(tmp_path, LOOKUP)
-    sites = frozenset({_site({KEY})})
-    (problem,) = rule5_members(result, FIXTURE_KEYS, sites, (), 0, ())
-    assert f"can read the secret keys ['{KEY}']" in problem
-
-
-def test_a_non_secret_vars_lookup_entry_whose_site_has_gone_is_flagged(tmp_path):
-    result = _rule5_over(tmp_path, "{{ x }}")
-    sites = frozenset({_site(set())})
-    (problem,) = rule5_members(result, FIXTURE_KEYS, sites, (), 0, ())
-    assert "stale NON_SECRET_VARS_LOOKUPS entry" in problem

@@ -268,7 +268,7 @@ def render_role_template(
             f"{role}'s builder writes {sorted(files)}, and no {template}"
         )
         return files[template]
-    env = renderer_env(K8S_ROLES / role / "templates", ctx)
+    env = renderer_env(K8S_ROLES / role / "templates")
     try:
         return render_file(env, template, ctx)
     except jinja2.TemplateError as exc:
@@ -384,7 +384,7 @@ def _render_build_files(overrides: dict | None = None):
         if not templates:
             continue
         ctx = role_context(role, _stubs(overrides))[0]
-        env = renderer_env(role_dir / "templates", ctx)
+        env = renderer_env(role_dir / "templates")
         for tpl in templates:
             try:
                 yield role, tpl.name, render_file(env, tpl.name, ctx)

@@ -6,7 +6,7 @@ build's context. Both read one environment, so the two see the same filters and 
 
 Typical usage example:
 
-    env = renderer_env(K8S_ROLES / "nut" / "templates", ctx)
+    env = renderer_env(K8S_ROLES / "nut" / "templates")
     text = render_file(env, "deployment.yaml.j2", ctx)
 """
 
@@ -44,12 +44,12 @@ def strict_env(
     return env
 
 
-def renderer_env(templates: Path, ctx: dict | None = None) -> jinja2.Environment:
+def renderer_env(templates: Path) -> jinja2.Environment:
     """The strict environment a role's templates render in: its own directory, then the shared one.
 
     The template census in `scripts/renderer/tests/` parses every template through this
     environment, so a filter or test the renderer lacks fails there before a render meets it.
-    With `ctx`, the environment's `lookup` reads files and renders templates against it.
+    Its `lookup` reads a file or a variable, the dialect's two lookups.
 
     It holds only the filters and tests in `dialect`, so a template that uses any other fails
     when it compiles, with Jinja's error naming the construct.
@@ -57,9 +57,8 @@ def renderer_env(templates: Path, ctx: dict | None = None) -> jinja2.Environment
     env = strict_env(templates)
     env.filters = {name: env.filters[name] for name in FILTERS}
     env.tests = {name: env.tests[name] for name in TESTS}
-    if ctx is not None:
-        # jinja2 leaves `Environment.globals` unannotated, so its inferred type rejects a callable.
-        cast(dict[str, Any], env.globals)["lookup"] = _template_lookup(env, ctx)
+    # jinja2 leaves `Environment.globals` unannotated, so its inferred type rejects a callable.
+    cast(dict[str, Any], env.globals)["lookup"] = _dialect_lookup()
     return env
 
 
@@ -69,17 +68,9 @@ def render_file(env: jinja2.Environment, name: str, variables: dict) -> str:
     return pad_to_source_newlines(source, env.get_template(name).render(variables))
 
 
-def _template_lookup(env: jinja2.Environment, ctx: dict) -> Callable[..., object]:
-    """`make_lookup`, with `template` rendered through `env` and the calling template's variables.
-
-    The lookup renders with the calling template's variables, through the same strict
-    environment and loader, where `make_lookup` renders with the role context and a
-    `StubUndefined` environment.
-
-    A relative name resolves on the loader's search path, as Ansible's lookup finds a bare name
-    in the role's `templates/`. An absolute path outside it renders from its own text.
-    """
-    base = make_lookup(ctx)
+def _dialect_lookup() -> Callable[..., object]:
+    """`make_lookup`, refusing a lookup the dialect does not name."""
+    base = make_lookup()
 
     @pass_context
     def lookup(context: Context, kind: str, *args, **kwargs) -> object:
@@ -87,10 +78,7 @@ def _template_lookup(env: jinja2.Environment, ctx: dict) -> Callable[..., object
             raise jinja2.TemplateRuntimeError(
                 f"lookup {kind!r} is not in the renderer's dialect"
             )
-        if kind != "template":
-            return base(context, kind, *args, **kwargs)
-        # Not rstripped: ansible-core's `template` lookup keeps the trailing newlines.
-        return lookup_render(env, Path(args[0]), context.get_all())
+        return base(context, kind, *args, **kwargs)
 
     return lookup
 

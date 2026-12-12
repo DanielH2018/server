@@ -413,9 +413,8 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   whitelists this way.
 - **A SOPS manifest.** A `render_sops_manifests` entry of a builder role names a file the
   builder writes. The first two clauses of `sops-manifest-entries` and rule 4 read the
-  sentinel render, so they hold the entry. The third clause compares template sources, and
-  `scripts/renderer/renderer_lib/secret_checks.py:sops_entry_templates` leaves a builder
-  role out of it.
+  sentinel render, so they hold the entry. The third clause refuses any template that names
+  a `SOPS_MANIFEST_KEYS` key.
 - **The label and the text.** A role that arms `manifests_prune` gets `homelab/role` on each
   document from `scripts/renderer/template_filters/role_label.py:label_documents`.
   `scripts/renderer/renderer_lib/manifest_yaml.py:dump_manifests` writes the text: a
@@ -549,9 +548,8 @@ context with the map as an override, the precedence `set_fact` has over every fi
 `scripts/deploy_tools/tests/release/test_ci_images.py` holds one tag as the literal ansible-core
 2.22 computed from the same files.
 
-`lookup('template')` keeps the render's trailing newlines.
-`scripts/lib/k8s_yaml.py:make_lookup`, which the render guards under `scripts/validate/` read
-through, follows the same rules, so a guard checks the bytes the renderer writes.
+`scripts/lib/k8s_yaml.py:make_lookup` implements `lookup` for the renderer, and the render guards under
+`scripts/validate/` read through it too, so a guard checks the bytes the renderer writes.
 
 ## Placeholder mode
 
@@ -621,7 +619,7 @@ rule, the tag, the file, the document as `Kind/name` or the refused form, and th
 | `no-bare-dollar-brace` | the output, read as Flux reads it, each `$$` paired first | a `${` that is not a placeholder of pass 3, and a sentinel fragment in any directory |
 | `confined-to-secret` | the kind of each rendered document | a placeholder outside `kind: Secret`, except `email` (`PLACEHOLDER_ANYWHERE`) |
 | `no-sops-manifest-key` | the output | a placeholder of a key in `SOPS_MANIFEST_KEYS`, the multi-line or all-digit standalone keys Flux cannot substitute as written |
-| `no-secret-expression` | the syntax tree of every `.j2` under the k8s roles' `templates/` and `k8s/templates/`, but `*.sh.j2` | any form of a secret key that could change its value |
+| `no-secret-expression` | the syntax tree of every `.j2` under the k8s roles' `templates/`, but `*.sh.j2` | any form of a secret key that could change its value |
 
 Rule 5 allows a key only bare, under `default`, `to_json` or `indent` (not for a
 `SOPS_MANIFEST_KEYS` key), inside a `~` concatenation, as the subject of `is defined`, as an
@@ -629,16 +627,16 @@ argument to a member of `PASSTHROUGH_FILTERS`, or bound to a name or placed in a
 or dict. It refuses every other filter, every attribute, subscript or method call, every
 comparison and every truthiness test, `{% if K | default('') %}` included. It reads a key
 reached through `lookup('vars', 'K')` as `K`. A non-literal `lookup('vars', X)` counts as a
-possible secret reference, held to bare, `default` and `to_json`, unless
-`NON_SECRET_VARS_LOOKUPS` names its site. That set is empty: the tree holds no non-literal
-`vars` lookup. An entry fails when a name its argument can take is a secret key, or when its
-site has gone.
+possible secret reference, held to bare, `default` and `to_json`.
 
 An output inside a `{% filter %}` block, or a `{% set %}` block with a filter, passes through
-that block's filters too, and rule 5 holds it to the same list. An `{% include %}` or a
-`lookup('template', ...)` counts as a use of every key its target names, and through its
-target's own embeds. Rule 5 resolves the target as the renderer does, then refuses the
-embed on a refused form, or on `indent` when the target names a `SOPS_MANIFEST_KEYS` key.
+that block's filters too, and rule 5 holds it to the same list.
+
+Rule 5 judges a key inside one template, and it follows a call to a macro the template defines.
+It refuses an `{% include %}`, `{% import %}`, `{% from %}`, `{% call %}` or
+`lookup('template')` outright, because each would carry a key into or out of a body the walk
+does not read (`scripts/renderer/renderer_lib/jinja_aliases.py:UNFOLLOWED`). The dialect
+refuses `lookup('template')` at render time as well.
 
 Rule 5 also follows a key through a name bound to it, so a transform of the name fails as a
 transform of the key.

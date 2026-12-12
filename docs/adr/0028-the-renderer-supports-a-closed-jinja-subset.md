@@ -108,8 +108,11 @@ as a filter named as an argument of `map` does.
 | Lookup | Note |
 |---|---|
 | `file` | Reads a path. Strips trailing whitespace unless `rstrip=False`. |
-| `template` | Renders a path with the caller's variables, keeping its trailing newlines. |
 | `vars` | Reads a variable named at render time. |
+
+A payload reads another template through its builder, never through a lookup: `template` left
+the list with the manifest templates that embedded payloads
+([#11187](https://github.com/DanielH2018/server/issues/11187)).
 
 ### Variable semantics
 

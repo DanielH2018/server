@@ -339,12 +339,5 @@ CASES = (
         {},
         "[plain line]",
     ),
-    Case(
-        "lookup",
-        "template",
-        "[{{ lookup('template', lookup_dir ~ '/inner.j2') }}]",
-        {"value": "v"},
-        "[inner v\n]",
-    ),
     Case("lookup", "vars", "{{ lookup('vars', 'value') }}", {"value": "v"}, "v"),
 )

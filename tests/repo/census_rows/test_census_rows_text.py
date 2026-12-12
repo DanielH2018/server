@@ -227,7 +227,7 @@ ROWS = (
             "rendered bytes with no change in meaning: the manifests role restarts the workload "
             "and image-builder rebuilds. Use `{% for k, v in d | dictsort %}`; keys differing "
             "only by case need `dictsort(true)`. Every `.j2` counts: a `templates/config/` file "
-            "is ConfigMap bytes through `lookup('template')`."
+            "is ConfigMap bytes through `payload(ctx, ...)`."
         ),
         files=lambda: tracked("*.j2"),
         offence=lines_matching(UNSORTED_ITEMS),
