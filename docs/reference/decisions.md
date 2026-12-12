@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-12 02:38 UTC
-generated_sha: d3dcafc9d
+generated_at: 2026-12-12 16:32 UTC
+generated_sha: b0313f21a
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: d3dcafc9d
 
 # Decisions
 
-703 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+702 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -181,7 +181,6 @@ generated_sha: d3dcafc9d
 | keep this, do not "tidy it away" as dead code. of this container installed to /config/plugins, which Jellyfin never scans, and left ~122 KB there on every config volume it ran against. Nothing else reaches that path — the read-only ServiceAccount cannot exec into the pod — so this container is the only thing that can clear what it created. It is reached on every start, and is inert once it has run. | `k8s/roles/jellyfin/templates/config/install-ani-sync.py.j2` | 2026-12-11 |
 | an emptyDir alone, no env var. fontconfig's cache. This is the FIRST entry in the cachedir list the image's fonts.conf ships, so with a read-only root and no mount here fontconfig finds nothing writable — it logs `Fontconfig error: No writable cache directories` once per chrome process and rescans the whole font tree on each start. An emptyDir is the whole fix: fontconfig needs the directory to be writable, not preserved, and one rescan per pod is what it costs. No env var goes with it — the two fallbacks in that log (`$HOME/.cache/fontconfig`, `$HOME/.fontconfig`, with HOME=/nonexistent for uid 65534) are only consulted when this path fails, so XDG_CACHE_HOME would be redundant, and FONTCONFIG_PATH names the CONFIG dir rather than the cache and would change font discovery. | `k8s/roles/karakeep/builder.py` | 2026-12-10 |
 | a plain (non-subPath) ConfigMap mount under a re-exec loop, so an edited script takes effect after kubelet syncs, with no rollout. The script writes no log file, so the command has no rotated-log prune. | `k8s/roles/karakeep/builder.py` | 2026-12-10 |
-| no readOnlyRootFilesystem here, unlike the wait-for-karakeep init container above. The `uv pip install ... --system` in the command block installs five packages into the interpreter's site-packages, on the image's own root filesystem, on EVERY container start — `--system` is what targets it there rather than a venv. A read-only root makes that first command fail, so the container never reaches the script. The chown changes who may write that path, never whether the path is writable, so the in-cluster build does not reopen this. Redirecting the install into a mounted emptyDir instead (a venv on /work, or PYTHONUSERBASE) would make read-only reachable, but it re-resolves the same install against a cache that no longer persists and changes how the container boots — a bigger change than the hardening it buys. | `k8s/roles/karakeep/builder.py` | 2026-12-10 |
 | the profiles come from `lidarr_quality_profiles` and | `k8s/roles/lidarr/builder.py` | 2026-12-11 |
 | the API key comes from `lidarr-exportarr`, which lidarr's own render applies, as | `k8s/roles/lidarr/builder.py` | 2026-12-11 |
 | the operator's ruling on #8190 (2026-11-12). V0, AAC 256 and above, and Opus 192 and above, with cutoff MP3 320. Lidarr 3.1.6.5079 has no Opus quality, so the profile drops the Opus tier rather than stand in OGG Vorbis for it, and no Vorbis tier is allowed. AAC-VBR is the AAC tier above AAC-256. The lossless profile allows 16-bit FLAC only, so `FLAC 24bit`, ALAC and the rest stay unallowed. `Lossless` sets upgradeAllowed false, because it allows one quality. `Standard` sets it false too, under the 2026-12-09 ruling below. | `k8s/roles/lidarr/defaults/main.yml` | 2026-11-13 |
