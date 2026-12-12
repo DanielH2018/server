@@ -322,17 +322,23 @@ ROWS = (
         reason=(
             "The renderer generates every Flux `dependsOn` from toposort.py's map, so the play "
             "and Flux order roles by one source (D4.2). A hand-written edge would drift from "
-            "it. Templates are the only place one takes effect outside the renderer: no k8s "
-            "role applies a static manifest from `files/`. Left out: the flux role's vendored "
-            "`gotk-components.yaml`, whose CRD schema names the field, and `docs/`'s examples."
+            "it. A role's manifests come from its `builder.py` and `builder_lib/`, which write "
+            "the key quoted as a Python dict key, and from the templates they still render; "
+            "no k8s role applies a static manifest from `files/`. Left out: the flux role's "
+            "vendored `gotk-components.yaml`, whose CRD schema names the field, and `docs/`'s "
+            "examples."
         ),
         files=lambda: [
             rel
             for rel in tracked("k8s/roles/*", "k8s/templates/*")
-            if rel.startswith("k8s/templates/") or rel.split("/")[3:4] == ["templates"]
+            if rel.startswith("k8s/templates/")
+            or rel.split("/")[3:4] in (["templates"], ["builder.py"], ["builder_lib"])
         ],
-        offence=lines_matching(re.compile(r"\bdependsOn\s*:")),
-        red=(Subject("t.yaml.j2", "spec:\n  dependsOn:\n    - name: traefik\n"),),
+        offence=lines_matching(re.compile(r"\bdependsOn[\"']?\s*:")),
+        red=(
+            Subject("t.yaml.j2", "spec:\n  dependsOn:\n    - name: traefik\n"),
+            Subject("builder.py", 'spec = {"dependsOn": [{"name": "traefik"}]}\n'),
+        ),
         green=(Subject("t.yaml.j2", "spec:\n  path: ./cluster/x\n"),),
         min_matches=93,
         must_find=frozenset(
