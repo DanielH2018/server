@@ -311,14 +311,14 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             FANOUT_PLACE_OK,
             "FANOUT_PLACE_OK",
             "`launch`: every batch launched with every issue claimed. `status`: every batch "
-            "is running, done, landed or cleaned.",
+            "is running unthrottled, done, landed or cleaned.",
         ),
         _c(
             FANOUT_PLACE_FAILED,
             "FANOUT_PLACE_FAILED",
             "`launch`: refused before placing (a claim holder, a live batch, an issue fetch or "
             "label, a solo-only or shared-file issue), or a batch failed to launch. `status`: "
-            "a batch needs a hand (needs-input, no-pr, no-verdict, no-report).",
+            "a batch is parked, needs-input, no-pr, no-verdict, no-report or throttled.",
             "stderr names the refusal; for `status`, read the batch's line.",
         ),
         _c(
