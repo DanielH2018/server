@@ -104,6 +104,16 @@ REFUSED = {
         "value = []\nfill(value, pw)",
         "a secret fills what the check cannot follow",
     ),
+    "a secret filled into a set() the module rebinds": (
+        "set = list\n",
+        'value = set()\nvalue.append(f"{pw}")',
+        "a secret fills what the check cannot follow",
+    ),
+    "a secret added to an item in place": (
+        "",
+        'value = {"k": []}\nvalue["k"] += [f"{pw}"]',
+        "a secret fills what the check cannot follow",
+    ),
 }
 
 # Each is a shape the fleet's builders use.
@@ -111,6 +121,10 @@ ACCEPTED = {
     "a secret filled into a name a display bound": (
         "",
         'value = {}\nvalue["k"] = f"{pw}"\nvalue |= {"j": f"{pw}"}',
+    ),
+    "a secret filled into a name a call of set() bound": (
+        "",
+        'value = set()\nvalue.add(f"{pw}")',
     ),
     "a secret filled into an annotated name a display bound": (
         "",

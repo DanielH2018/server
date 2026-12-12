@@ -28,7 +28,8 @@ A fill makes the name it fills a holder: `d["k"] = v`, `d.update(v)`, `d |= v` a
 `for d["k"] in v`. The check follows names, not objects, so a fill through a second name for
 an object, or into an object a call returned, leaves every other name for that object
 untracked. `unfollowed_fills` refuses a fill that hands a secret, text or a holder to
-anything but a name whose every binding is a new display or comprehension.
+anything but a name whose every binding is a new display or comprehension, or a call
+of `dict`, `list` or `set`.
 """
 
 import ast
@@ -62,10 +63,11 @@ REFUSED = {
 }
 _PACKAGES = ("renderer", "lib")
 _NEW = (ast.Dict, ast.List, ast.Set, ast.DictComp, ast.ListComp, ast.SetComp)
+_CONSTRUCTORS = {"dict", "list", "set"}
 
 
 class Bindings:
-    """Where a module binds each name, and whether each binding is a new display."""
+    """Where a module binds each name, and whether each binding builds a new object."""
 
     def __init__(
         self,
@@ -83,18 +85,20 @@ class Bindings:
         self.tree = tree
         self.parent = parent
         self.scope = scope
-        # Each name a scope binds, mapped to whether every binding of it there is new.
-        self.new: dict[tuple[ast.AST, str], bool] = {}
+        # Each name a scope binds, mapped to the value each binding of it there stores,
+        # or None for one that stores no value an assignment names.
+        self.values: dict[tuple[ast.AST, str], list[ast.expr | None]] = {}
         self.imported: set[tuple[ast.AST, str]] = set()
         self.declared: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Global | ast.Nonlocal):
                 self.declared.update(node.names)
-            for name, new in _binds(node, parent):
+            for name, value in _binds(node, parent):
                 key = (scope[node], name)
-                self.new[key] = self.new.get(key, True) and new
+                self.values.setdefault(key, []).append(value)
                 if isinstance(node, ast.alias):
                     self.imported.add(key)
+        self.bound = {name for _, name in self.values}
 
     def enclosing(self, scope: ast.AST) -> Iterator[ast.AST]:
         """`scope`, then each scope around it, out to the module."""
@@ -106,16 +110,26 @@ class Bindings:
     def binder(self, name: ast.Name) -> tuple[ast.AST, str] | None:
         """The scope that binds what `name` reads, with the name, or None for a builtin."""
         for scope in self.enclosing(self.scope[name]):
-            if (scope, name.id) in self.new:
+            if (scope, name.id) in self.values:
                 return scope, name.id
         return None
 
     def is_new(self, node: ast.expr) -> bool:
-        """Whether `node` is a name that each of its bindings sets to a new display."""
+        """Whether `node` is a name that each of its bindings sets to a new object.
+
+        A new object is a display, a comprehension, or a call of `dict`, `list` or `set`
+        that the module never rebinds.
+        """
         if not isinstance(node, ast.Name) or node.id in self.declared:
             return False
         key = self.binder(node)
-        return key is not None and self.new[key]
+        return key is not None and all(map(self._builds, self.values[key]))
+
+    def _builds(self, value: ast.expr | None) -> bool:
+        if isinstance(value, ast.Call) and isinstance(value.func, ast.Name):
+            name = value.func.id
+            return name in _CONSTRUCTORS and name not in self.bound
+        return isinstance(value, _NEW)
 
     def is_shared(self, target: ast.expr) -> bool:
         """Whether `target` roots at an import, a call or a name the module never binds."""
@@ -174,26 +188,28 @@ def unfollowed_fills(
                 )
 
 
-def _binds(node: ast.AST, parent: Mapping[ast.AST, ast.AST]) -> list[tuple[str, bool]]:
-    """Each name `node` binds, with whether it binds a new display or comprehension."""
+def _binds(
+    node: ast.AST, parent: Mapping[ast.AST, ast.AST]
+) -> list[tuple[str, ast.expr | None]]:
+    """Each name `node` binds, with the value an assignment of the name alone stores."""
     if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
         statement = parent[node]
         if isinstance(statement, ast.AugAssign):
             return []
         if isinstance(statement, ast.Assign) and node in statement.targets:
-            return [(node.id, isinstance(statement.value, _NEW))]
+            return [(node.id, statement.value)]
         if isinstance(statement, ast.AnnAssign):
-            return [(node.id, isinstance(statement.value, _NEW))]
-        return [(node.id, False)]
+            return [(node.id, statement.value)]
+        return [(node.id, None)]
     if isinstance(node, ast.arg):
-        return [(node.arg, False)]
+        return [(node.arg, None)]
     if isinstance(node, ast.alias):
-        return [(node.asname or node.name.partition(".")[0], False)]
+        return [(node.asname or node.name.partition(".")[0], None)]
     named = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler)
     if isinstance(node, (*named, ast.MatchAs, ast.MatchStar)) and node.name:
-        return [(node.name, False)]
+        return [(node.name, None)]
     if isinstance(node, ast.MatchMapping) and node.rest:
-        return [(node.rest, False)]
+        return [(node.rest, None)]
     return []
 
 

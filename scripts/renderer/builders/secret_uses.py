@@ -66,10 +66,10 @@ items are characters, as `[*text]` and the result of `plain(...)` are, is not co
 `secret_unreadable` refuses each formatter handed anything but literals, each read of a
 variable by its name and each read of an attribute by a computed name, and this module
 refuses `%` on text whose operand a parameter built. `secret_state` refuses a fill of a
-secret into anything but a name a new display bound, because a second name for the same
-object is one the check never raises. In a role's builder it also refuses each change to
-what the renderer shares: a patched module, a builtin or a class that rewrites copying or
-iterating.
+secret into anything but a name that a new display or a call of `dict`, `list` or `set`
+bound, because a second name for the same object is one the check never raises. In a
+role's builder it also refuses each change to what the renderer shares: a patched module,
+a builtin or a class that rewrites copying or iterating.
 
 A library shape is a function of `renderer.builders` or a module under it, through whatever
 import reaches it: `from renderer import builders` and `import renderer` reach one too. The

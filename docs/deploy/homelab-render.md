@@ -391,10 +391,10 @@ rules, the bundle and the round trip.
   list or a star or stored into a slice, because each iterates it and text yields its
   characters. The check judges by kind, so a holder whose items are characters, as
   `[*text]` and the result of `plain(...)` are, is not covered. A fill of a secret
-  (`d["k"] = secret`, `d.update(...)`, `d |= ...`) must name a name that a new display or
-  comprehension bound, because the check follows names and not objects: a fill through a
-  second name for a dict, or into a dict a call returned, would leave the name it ships
-  untracked. A role's builder runs in the same process as the renderer, so the check refuses
+  (`d["k"] = secret`, `d.update(...)`, `d |= ...`) must name a name that a new display, a
+  comprehension or a call of `dict`, `list` or `set` bound. The check follows names and
+  not objects, so a fill through a second name for a dict, or into a dict a call
+  returned, would leave the name it ships untracked. A role's builder runs in the same process as the renderer, so the check refuses
   each change it could make to what the renderer runs after it
   (`scripts/renderer/builders/secret_state.py:shared_changes`). That covers an import
   outside `renderer`, `lib` and a short stdlib list, a store onto any attribute, an item
