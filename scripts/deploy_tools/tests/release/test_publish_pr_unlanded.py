@@ -249,7 +249,7 @@ def test_a_conflicting_pr_is_the_red_code():
 
 @pytest.mark.parametrize("mergeable", ["MERGEABLE", "UNKNOWN"])
 def test_a_pr_github_has_not_marked_conflicting_stays_the_benign_code(mergeable):
-    """UNKNOWN is GitHub still computing mergeability, which clears on its own."""
+    """An UNKNOWN that outlasts the re-reads is left to the next run, not read as a conflict."""
     rec = Recorder(
         {
             "git ls-remote": cp(0, out=_HEAD),
@@ -285,6 +285,19 @@ def test_an_undecided_first_read_is_read_again_and_a_conflict_closes_the_pr(firs
     assert "closed PR #41" in out.message
     assert _pr_views(rec) == 2
     assert rec.sleeps == [publish_pr.MERGEABLE_REREAD_S]
+
+
+def test_a_failed_first_read_does_not_hide_a_red_check_on_the_re_read():
+    rec = Recorder(
+        {
+            "git ls-remote": cp(0, out=_HEAD),
+            "gh pr list": cp(0, out=_OPEN_PR),
+            "gh pr view": [cp(1, err="HTTP 502"), _view("", "FAILURE")],
+        }
+    )
+    out = _unlanded(rec)
+    assert out.rc == publish_pr.UNLANDED_PR_RED
+    assert f"failed checks ({CI_GATE_NAME})" in out.message
 
 
 def test_a_pr_that_stays_undecided_is_read_a_bounded_number_of_times():

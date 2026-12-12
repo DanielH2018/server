@@ -565,7 +565,7 @@ def unlanded(
             branch,
         )
     if number:
-        view = pr_view(number, tools)
+        view = settled_view(number, pr_view(number, tools), tools)
         red = failed_checks(view)
         if red:
             return PublishOutcome(
@@ -575,7 +575,6 @@ def unlanded(
                 f"run skips until it is fixed or closed",
                 branch,
             )
-        view = settled_view(number, view, tools)
         if mergeable(view) == "CONFLICTING":
             if regenerable:
                 return discard_conflicting(number, branch, tools)
