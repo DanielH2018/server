@@ -79,7 +79,7 @@ environment:
 
 - There is ONE edge (the cluster's k8s Traefik) and ONE LAPI. Confirm the bouncer middleware is
   attached entrypoint-wide in
-  `k8s/roles/traefik/templates/static-config.yaml.j2`. A middleware that fails to construct is not a
+  `k8s/roles/traefik/builder_lib/configs.py:static_config`. A middleware that fails to construct is not a
   partial failure: Traefik 404s every router referencing it, so "the edge is down" and "the WAF is off"
   look different, but "the plugin silently disabled itself" (unwritable `/plugins-storage`) looks like
   neither.

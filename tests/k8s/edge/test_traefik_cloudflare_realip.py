@@ -89,7 +89,7 @@ def test_a_late_or_missing_rewrite_is_flagged(chain: list[str]) -> None:
 
 def test_only_cloudflare_is_a_trusted_forwarder() -> None:
     """No entrypoint keeps a client-sent XFF from the LAN (see the DECIDED comment on
-    static-config.yaml.j2's trustedIPs), and the Middleware trusts exactly Cloudflare."""
+    static-config.yaml's trustedIPs), and the Middleware trusts exactly Cloudflare."""
     ctx = host_context()
     expected = set(ctx["cloudflare_ips"]) | {"127.0.0.1/32"}
     for name in ("http", "https"):
@@ -100,8 +100,8 @@ def test_only_cloudflare_is_a_trusted_forwarder() -> None:
         )
         assert trusted == expected, f"{name}: {sorted(trusted ^ expected)}"
     docs: list[dict] = [
-        as_object(d, "dynamic.yaml.j2")
-        for d in yaml_fast.safe_load_all(_render("dynamic.yaml.j2"))
+        as_object(d, "dynamic.yaml")
+        for d in yaml_fast.safe_load_all(_render("dynamic.yaml"))
         if d
     ]
     middleware = next(
@@ -122,8 +122,8 @@ def test_the_local_plugin_names_agree() -> None:
     module = local["moduleName"]
 
     dynamic: list[dict] = [
-        as_object(d, "dynamic.yaml.j2")
-        for d in yaml_fast.safe_load_all(_render("dynamic.yaml.j2"))
+        as_object(d, "dynamic.yaml")
+        for d in yaml_fast.safe_load_all(_render("dynamic.yaml"))
         if d
     ]
     middleware = next(
@@ -132,7 +132,7 @@ def test_the_local_plugin_names_agree() -> None:
     assert list(middleware["spec"]["plugin"]) == [local_name]
 
     deployment: dict = as_object(
-        yaml_fast.safe_load(_render("deployment.yaml.j2")), "deployment.yaml.j2"
+        yaml_fast.safe_load(_render("deployment.yaml")), "deployment.yaml"
     )
     pod = deployment["spec"]["template"]["spec"]
     volume = next(v for v in pod["volumes"] if v["name"] == "cloudflare-realip-plugin")
@@ -151,8 +151,8 @@ def test_the_local_plugin_names_agree() -> None:
     assert mount["mountPath"] == "/plugins-local"
 
     configmap: dict = as_object(
-        yaml_fast.safe_load(_render("cloudflare-realip-plugin.yaml.j2")),
-        "cloudflare-realip-plugin.yaml.j2",
+        yaml_fast.safe_load(_render("cloudflare-realip-plugin.yaml")),
+        "cloudflare-realip-plugin.yaml",
     )
     assert configmap["metadata"]["name"] == volume["configMap"]["name"]
     assert set(configmap["data"]) == set(paths)

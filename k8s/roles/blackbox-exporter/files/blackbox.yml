@@ -1,5 +1,5 @@
 ---
-# blackbox_exporter modules. Carried verbatim into the cluster by templates/configmap.yaml.j2.
+# blackbox_exporter modules. Carried verbatim into the cluster by the role's builder.py.
 #
 # Every http module sends `Accept: */*`. Authelia answers an SSO-gated name with 302 only when
 # the request's Accept header admits it, and with 401 when there is none; blackbox sends no
@@ -42,7 +42,7 @@ modules:
     tcp:
       preferred_ip_protocol: ip4
   # The Pi-hole check: an A query for a local record, sent to the VIP the target names. NOERROR with at least one answer passes, so an empty answer or an NXDOMAIN fails.
-  # The domain in the query name is a placeholder that templates/configmap.yaml.j2 replaces
+  # The domain in the query name is a placeholder that the role's builder.py replaces
   # with the LAN domain, because this file is otherwise carried into the cluster unchanged and
   # holds no inventory value.
   dns_a_homepage:

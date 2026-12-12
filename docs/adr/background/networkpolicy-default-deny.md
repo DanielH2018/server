@@ -270,10 +270,10 @@ Prometheus is the only thing that reaches it — but the baseline admits Prometh
 so the label alone fences it exactly as intended. It also dials out, to `upsd` on the nut pod,
 which the other four do not. That is egress, which the baseline does not fence;
 the inbound half of that call is admitted by an `app: nut-exporter` podSelector added to
-`networkpolicy-nut.yaml.j2`.
+`k8s/roles/netpol-baseline/builder.py:nut`.
 **pihole-exporter** (2026-09-10) is the same shape again, one layer out: no IngressRoute,
 Prometheus its only caller, and an outbound poll of both Pi-holes' admin API on port 80 admitted
-by an `app: pihole-exporter` podSelector in `networkpolicy-pihole.yaml.j2`. Two of these
+by an `app: pihole-exporter` podSelector in `k8s/roles/netpol-baseline/builder.py:pihole`. Two of these
 metrics-only workloads landing on one day is what turned "Traefik is its only caller" from the
 definition of this set into one of two shapes it holds.
 **gpu-exporter** (2026-09-10) is the metrics-only shape at its simplest, and the only member
@@ -320,7 +320,7 @@ it first means debugging slices 2–4 with the monitoring possibly impaired.
   have ready endpoints — for the HTTP liveness assertion earlier slices use.
 - **`observability` gets its own node-CIDR list**, `netpol_baseline_obs_node_cidrs`, rather than
   widening the shared `homelab` baseline's two addresses. The policy that reads that shared list
-  (`networkpolicy.yaml.j2`) lives in `homelab`, and a NetworkPolicy only ever selects pods in its own
+  (`k8s/roles/netpol-baseline/builder.py:homelab_baseline`) lives in `homelab`, and a NetworkPolicy only ever selects pods in its own
   namespace — so widening the list would not have reached `observability` pods even if edited. It
   stays separate anyway for a real, independent reason: the 16 already-enforcing homelab roles read
   that list today, and editing it for observability's benefit would put all 16 at risk of a

@@ -109,7 +109,7 @@ def test_a_role_shell_template_selects_shell_and_the_k8s_render_that_can_embed_i
 
 
 def test_a_role_manifest_template_selects_the_k8s_family_alone():
-    assert _chosen("k8s/roles/traefik/templates/deployment.yaml.j2") == {"k8s"}
+    assert _chosen("k8s/roles/maintainerr/templates/deployment.yaml.j2") == {"k8s"}
 
 
 def test_a_role_s_defaults_select_each_family_that_renders_over_them():

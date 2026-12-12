@@ -49,6 +49,29 @@ repo-root `CLAUDE.md` for shared conventions.
   `speedtest` scrape job in observability's `k8s/roles/observability/templates/config/prometheus.yml.j2` returns 404 forever — see
   below for why this cannot be set any other way.
 
+## The root filesystem is read-only, and abc runs as uid 911
+
+- **The container runs with `readOnlyRootFilesystem: true`.** The LSIO init detects the
+  read-only root and skips its writes outside `/config` and `/run`. `/run` is a Memory
+  emptyDir. `/tmp` is a disk emptyDir that holds nginx's temp paths, which
+  `/config/nginx/nginx.conf` points there. Any other path a new image version writes needs its
+  own emptyDir.
+- **Laravel's two writable trees are seeded emptyDirs.** The init's `artisan optimize`,
+  `migrate` and log symlink write into `/app/www/storage` and `/app/www/bootstrap/cache`.
+  The `seed-laravel-dirs` init container
+  (`scripts/renderer/builders/workload.py:seed_from_image_init`) copies each tree from the
+  image first, so the directories Laravel expects exist.
+- **`DB_DATABASE` names `/config/database.sqlite`.** Without it the init symlinks the database
+  into `/app/www/database`, which the read-only root refuses, and Laravel opens a missing file.
+- **abc keeps the image's uid 911, and `/config` is owned by 911.** On a read-only root the
+  init skips the `usermod` that applies `PUID` and `PGID`, then re-owns `/config` to abc. The
+  `PUID` and `PGID` env therefore has no effect; `lsio_env` stays for `TZ`. A writable root
+  would chown `/config` back to the estate uid on its next start.
+- **Cron runs from the image's `/etc/crontabs/abc`.** The init cannot install a crontab on the
+  read-only root, and the image ships none under `/defaults/crontabs`, so the baked crontab's
+  per-minute `artisan schedule:run` is what fires `SPEEDTEST_SCHEDULE`. A ready pod does not
+  show the scheduler works: a new result at the next scheduled tick does.
+
 ## Notable
 
 - The image is pinned `<version>@sha256` rather than a bare digest, deliberately

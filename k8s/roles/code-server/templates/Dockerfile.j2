@@ -5,6 +5,15 @@
 # k8s/roles/n8n for the full reasoning behind pinning a built image's base.
 FROM lscr.io/linuxserver/code-server:4.146.0-ls379@sha256:c92acedc80d6d313c55ec90940bd0075e12f0fb05c794707e047cd7d09bfeeb3
 
+# 0. The estate's uid and gid for abc, set at build time. The pod runs on a read-only root, where
+#    the init's init-adduser skips its usermod, so PUID and PGID no longer reach /etc/passwd at
+#    start; without this, code-server runs as 911 against a /config owned by the estate uid.
+#    The home moves to /root around the change, as init-adduser does, so usermod chowns nothing.
+RUN usermod -d /root abc \
+    && groupmod -o -g {{ pgid }} abc \
+    && usermod -o -u {{ puid }} abc \
+    && usermod -d /config abc
+
 # 1. Install system dependencies
 #    No TeX Live here: LaTeX compiles in the browser through the texbrain workload (a
 #    WebAssembly pdfTeX, k8s/roles/texbrain). This image cannot compile a document, and there

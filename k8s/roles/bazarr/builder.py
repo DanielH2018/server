@@ -34,8 +34,9 @@ def deployment(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
         # The s6 privilege-drop set; no NET_BIND_SERVICE, since the port is above 1024.
+        # The media folders are mode 2755 and owned by the estate uid.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
+            writable_root="read-only mode leaves abc at uid 911, which cannot write beside the media",
             add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
         ),
         "env": workload.lsio_env(ctx),

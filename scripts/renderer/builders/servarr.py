@@ -140,7 +140,7 @@ def deployment(
         "ports": [{"containerPort": port}],
         # The s6 privilege-drop set.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
+            writable_root="read-only mode leaves abc at uid 911, which cannot import into the media tree",
             add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
         ),
         "env": [

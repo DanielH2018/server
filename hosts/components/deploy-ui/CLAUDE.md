@@ -23,7 +23,7 @@ visible decision:
 
 DECIDED: a pod inside the cluster reaches the daemon without Authelia. Accepted because
 a hostile pod already has kubectl-adjacent reach. Nothing stops it at the network layer:
-netpol-baseline is INGRESS ONLY (`k8s/roles/netpol-baseline/templates/networkpolicy.yaml.j2`),
+netpol-baseline is INGRESS ONLY (`k8s/roles/netpol-baseline/builder.py:homelab_baseline`),
 so pod egress is unfenced on this cluster.
 Every POST also needs `X-Deploy-UI: 1` so a cross-site form cannot ride the Authelia cookie.
 

@@ -43,7 +43,7 @@
             # ClusterIP, not the `prometheus.local.{{ domain }}` Traefik route: monitor-bridge
             # and homelab-mcp already read prometheus this way, and that route's ClientIP list
             # is written for callers that cannot reach the ClusterIP. Cross-namespace, so
-            # `prometheus-callers` (k8s/roles/netpol-baseline/templates/networkpolicy-prometheus.yaml.j2)
+            # `prometheus-callers` (k8s/roles/netpol-baseline/builder.py)
             # must name homepage — fenced out, this fails as a widget-proxy error that reads
             # nothing like a NetworkPolicy problem.
             # DECIDED: hand-written, not homepage_widget_url. Prometheus is in another
@@ -107,7 +107,7 @@
             widget:
                 type: pihole
                 # DECIDED: hand-written, not homepage_widget_url. pihole's fence is bespoke
-                # (networkpolicy-pihole.yaml.j2 names homepage), and `homepage_widget` on its
+                # (netpol-baseline/builder.py:pihole names homepage), and `homepage_widget` on its
                 # entry would make the callers loop render a second `pihole` policy.
                 url: http://pihole:80
                 version: 6

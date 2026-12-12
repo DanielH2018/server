@@ -10,8 +10,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   (`pihole_k8s_unbound_image`)
 - **Route:** `pihole.<domain>` · `pihole.local.<domain>`, Authelia one_factor
 - **Claims:** `pihole-etc` (no backup (StorageClass longhorn-nobackup)), `pihole-etc-2` (no
-  backup (StorageClass longhorn-nobackup)), plus the claims a template loop declares (`{{ claim
-  }}`)
+  backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
 
 - **The unbound sidecar** listens on
@@ -32,8 +31,8 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   them into each FTL. `pihole-FTL.db` moves on every DNS query, so a seeded copy could never
   pass a quiescent-state verification.
 - **The two Deployments render in separate Kustomizations on purpose.** Instance 1 is
-  `templates/deployment.yaml.j2` in `pihole`, and instance 2 is `templates/deployment-2.yaml.j2`
-  in `pihole-deferred`, both from one macro body in `templates/pihole-deployment.yaml.j2`. With
+  `deployment.yaml` in `pihole`, and instance 2 is `deployment-2.yaml` in `pihole-deferred`,
+  both from `builder.py:deployment`. With
   both in one directory an image-pin bump changes both pod templates in the same second and the
   controller Recreate-cycles both instances: 52s of LAN DNS downtime, with both replacement
   pods failing their image pull against the resolver they had just replaced.
@@ -88,7 +87,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   no Role. It adds what is absent, sets `enabled` where it differs, reads the result back, and
   rebuilds gravity on both instances only after a change. FTL validates a regex before storing
   it, so an invalid pattern in `pihole_k8s_regex_deny` fails the Job rather than sitting unused.
-  netpol-baseline's `networkpolicy-pihole.yaml.j2` admits its label, `app: pihole-gravity`, on
+  `k8s/roles/netpol-baseline/builder.py:pihole` admits its label, `app: pihole-gravity`, on
   port 80.
 - **The one-at-a-time roll is Kustomization order.** Instance 1 renders in
   `pihole`, instance 2 in `pihole-deferred`, and `pihole-deferred` depends on `pihole` with
@@ -131,9 +130,9 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   Its Role grants `get` and `list` on
   EndpointSlices in pihole's namespace (`k8s/roles/pihole/templates/precheck/rbac.yaml.j2`).
 - **The guard re-runs only on a revision that rolls instance 1.** Its name embeds a digest of
-  instance 1's parsed Deployment, the shared ConfigMap and the Secret template's source less its
-  comment lines, so a change to
-  `deployment-2.yaml.j2` alone keeps the name and reaches pihole-2 past a passed guard
+  instance 1's parsed Deployment, the shared ConfigMap and the `pihole-env` Secret's text. Both `templates/precheck/guard.yaml.j2` and `templates/verify/gravity.yaml.j2`
+  hash `manifests_documents['secret.yaml']`, the builder's Secret with each secret written as `${key}`,
+  so a change to instance 2's Deployment alone keeps the name and reaches pihole-2 past a passed guard
   (`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_the_guard_renames_exactly_when_instance_1_rolls`).
 - **A failed guard also holds `pihole-deferred`**, which depends on `pihole`. A revision that
   rolls instance 1 and would also fix a down pihole-2 cannot reach it while the guard fails.

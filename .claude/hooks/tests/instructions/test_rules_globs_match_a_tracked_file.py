@@ -59,7 +59,7 @@ def matching_globs(globs, tracked):
 
 
 def test_a_glob_over_a_tracked_tree_matches():
-    tracked = [PurePosixPath("k8s/roles/traefik/templates/deployment.yaml.j2")]
+    tracked = [PurePosixPath("k8s/roles/maintainerr/templates/deployment.yaml.j2")]
     assert matching_globs(["k8s/roles/**/templates/**"], tracked) == [
         "k8s/roles/**/templates/**"
     ]

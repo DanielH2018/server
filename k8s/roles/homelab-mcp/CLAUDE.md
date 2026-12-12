@@ -47,7 +47,7 @@ Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
 
 ## Keep the `homelab-mcp-probe` router an exact Path on /health; the bearer token stays in the gate Secret
 
-- **No IngressRoute** — routed through the k8s edge's file-provider gate Secret (`k8s/roles/traefik/templates/livesync-gate-secret.yaml.j2`)
+- **No IngressRoute** — routed through the k8s edge's file-provider gate Secret (`k8s/roles/traefik/builder_lib/configs.py:livesync_gate`)
   instead, so its bearer token stays out of CRD objects the readonly kubeconfig can list.
   **Two routers there, not one.** `homelab-mcp-local` carries the bearer predicate and serves
   everything; `homelab-mcp-probe` is LAN-only, matches the single exact `Path(`/health`)`, and

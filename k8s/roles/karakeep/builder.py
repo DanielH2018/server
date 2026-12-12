@@ -7,17 +7,6 @@ from renderer.builders.role import Context, Manifest
 CHROME_PORT = 9222
 MEILI_PORT = 7700
 
-# The time-tagger's runtime packages, installed at every container start. Each is pinned so
-# a start does not re-resolve it to the newest release on PyPI. Renovate's custom manager
-# reads every `name==version` in this file, so write that form nowhere else in it.
-TAGGER_PACKAGES = [
-    "karakeep-python-api==1.9.1",
-    "fire==0.7.1",
-    "tqdm==4.70.1",
-    "beautifulsoup4==4.15.0",
-    "loguru==0.7.3",
-]
-
 # Needs unsafe-inline and unsafe-eval, so it blocks external loads, not inline injection.
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; base-uri 'self'; object-src 'none'; "
@@ -422,7 +411,6 @@ def time_tagger_deployment(ctx: Context) -> Manifest:
     # takes effect after kubelet syncs, with no rollout.
     # The script writes no log file, so the command has no rotated-log prune.
     run = (
-        f"uv pip install {' '.join(TAGGER_PACKAGES)} -q --system && "
         "while true; do "
         "python /script/karakeep-time-tagger.py --cache_file /tmp/bookmarks.temp "
         "--reset_all=True && touch /tmp/healthy; sleep 900; done"
@@ -439,27 +427,9 @@ def time_tagger_deployment(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "command": ["bash", "-c", run],
         "workingDir": "/work",
-        # uid 1000, and the IMAGE is what makes that possible: a securityContext cannot reach
-        # the two reasons the stock uv image needs root, the uv cache under Debian's 0700
-        # `/root` and `uv pip install --system` writing into the image's own site-packages.
-        # `templates/Dockerfile.j2` chowns site-packages to 1000 and relocates the cache to
-        # `/uv-cache` via `UV_CACHE_DIR`; read it before changing either path here. No
-        # DAC_OVERRIDE and no added capability: the container owns what it writes instead of
-        # overriding the permission check.
-        #
-        # DECIDED: no readOnlyRootFilesystem here, unlike the wait-for-karakeep init container
-        # above. The `uv pip install ... --system` in the command block installs five packages
-        # into the interpreter's site-packages, on the image's own root filesystem, on EVERY
-        # container start — `--system` is what targets it there rather than a venv. A read-only
-        # root makes that first command fail, so the container never reaches the script. The
-        # chown changes who may write that path, never whether the path is writable, so the
-        # in-cluster build does not reopen this.
-        # Redirecting the install into a mounted emptyDir instead (a venv on /work, or
-        # PYTHONUSERBASE) would make read-only reachable, but it re-resolves the same install
-        # against a cache that no longer persists and changes how the container boots — a
-        # bigger change than the hardening it buys.
+        # The script's packages are in the image (`templates/Dockerfile.j2`), so nothing writes
+        # the root; the script writes only `/tmp`.
         "securityContext": workload.hardened_security_context(
-            writable_root="uv pip install --system writes site-packages at every start",
             non_root=True,
             run_as_user=1000,
             run_as_group=1000,
@@ -476,9 +446,7 @@ def time_tagger_deployment(ctx: Context) -> Manifest:
         ],
         "volumeMounts": [
             {"name": "time-tagger-script", "mountPath": "/script", "readOnly": True},
-            # Matches UV_CACHE_DIR in Dockerfile.j2. An emptyDir is 0777, so uid 1000
-            # writes it.
-            {"name": "time-tagger-uv-cache", "mountPath": "/uv-cache"},
+            {"name": "time-tagger-tmp", "mountPath": "/tmp"},
             {"name": "time-tagger-work", "mountPath": "/work"},
         ],
         "livenessProbe": {
@@ -499,7 +467,7 @@ def time_tagger_deployment(ctx: Context) -> Manifest:
                 "name": "time-tagger-script",
                 "configMap": {"name": "karakeep-time-tagger"},
             },
-            {"name": "time-tagger-uv-cache", "emptyDir": {}},
+            {"name": "time-tagger-tmp", "emptyDir": {}},
             {"name": "time-tagger-work", "emptyDir": {}},
         ],
         # A start gate: a tagger that starts before karakeep restart-loops, because its

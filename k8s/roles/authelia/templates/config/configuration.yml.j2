@@ -1,5 +1,8 @@
 server:
   address: 'tcp4://:9091'
+  # Stops the write of /app/.healthcheck.env, which a read-only root refuses and Authelia
+  # exits on with only "Errors occurred performing startup checks". The pod probes /api/health.
+  disable_healthcheck: true
   buffers:
     read: 16384
 log:

@@ -140,7 +140,62 @@ def _binding(policy: str) -> dict:
     }
 
 
+def _unstated_root_filesystem_offence(role: str, pod: dict) -> str | None:
+    unstated = [
+        container.get("name")
+        for key in ("initContainers", "containers")
+        for container in pod.get(key) or []
+        if not isinstance(
+            (container.get("securityContext") or {}).get("readOnlyRootFilesystem"), bool
+        )
+    ]
+    if not unstated:
+        return None
+    return (
+        f"containers {unstated} do not set readOnlyRootFilesystem. Write "
+        "`readOnlyRootFilesystem: true`, with an emptyDir for each path the container "
+        "writes, or `workload.root_filesystem(writable_root=<reason>)`"
+    )
+
+
+def _containers(*contexts: dict) -> dict:
+    return {
+        "containers": [
+            {"name": f"c{i}", "securityContext": context}
+            for i, context in enumerate(contexts)
+        ]
+    }
+
+
 SECURITY_PROPERTIES = (
+    Property(
+        name="every-container-states-its-root-filesystem",
+        reason=(
+            "A container runs with a writable root unless its securityContext says "
+            "`readOnlyRootFilesystem: true`. `workload.hardened_security_context` and "
+            "`workload.root_filesystem` always write the key, and they write `false` only beside "
+            "a `writable_root` reason at the call site. A container that omits the key was "
+            "built by hand and runs writable with no stated reason, which the "
+            "`writable_root` call-site census cannot see. The census row "
+            "`writable-root-states-its-reason` refuses a literal `false`."
+        ),
+        select=pod_specs,
+        offence=_unstated_root_filesystem_offence,
+        red=("nut", _containers({"privileged": True})),
+        green=(
+            "nut",
+            _containers(
+                {"readOnlyRootFilesystem": True},
+                {"privileged": True, "readOnlyRootFilesystem": False},
+            ),
+        ),
+        more_red=(
+            ("nut", {"initContainers": [{"name": "seed"}], "containers": []}),
+            ("nut", _containers({"readOnlyRootFilesystem": "true"})),
+        ),
+        min_matches=MIN_POD_TEMPLATES,
+        must_find=POD_TEMPLATES_MUST_FIND,
+    ),
     Property(
         name="no-pod-runs-seccomp-unconfined",
         reason=(

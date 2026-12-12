@@ -4,7 +4,7 @@ A container with no readinessProbe AND no startupProbe is Ready the instant it s
 Service publishes it before it can serve. That is worth fixing where a Service fronts it — and
 actively harmful for a sidecar, because pod Ready is the AND of all containers: giving traefik's
 CrowdSec agent a readinessProbe would take every route in the homelab out of service whenever
-the agent hiccups. `traefik/templates/deployment.yaml.j2` says so in as many words.
+the agent hiccups. `traefik/builder_lib/deployment.py` says so in as many words.
 
 The `startupProbe` half of that first sentence is load-bearing. The kubelet holds a container's Ready condition at its zero value — false — for as long
 as its startupProbe runs: `pkg/kubelet/prober/prober_manager.go`, `UpdatePodStatus`, which

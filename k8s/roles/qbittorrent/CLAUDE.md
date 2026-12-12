@@ -87,6 +87,15 @@ the pod's default route.
   digits, which no Flux placeholder can carry as a string, so `render_sops_manifests` ships
   `mullvad-account-secret.yaml` as a SOPS-encrypted copy, and the `qbittorrent`
   Kustomization renders `decryption`.
+- **The qbittorrent container's root filesystem stays writable.** On a read-only root the
+  LinuxServer init skips the `usermod` that applies `PUID`, so qBittorrent runs as uid 911.
+  The torrents tree on `media-data` is owned by the estate uid with mode 2775 or 2755, so
+  uid 911 cannot write a download there. bazarr's role records the same constraint.
+- **The wireguard sidecar's root filesystem stays writable too**
+  (`scripts/renderer/builders/wireguard.py:sidecar`). The base image's `/docker-mods` stage
+  finds `/` mounted read-only and skips every `DOCKER_MODS` entry, Mullvad's included, so
+  wg0 and the kill-switch never come up and the startup probe never passes. No emptyDir
+  set fixes it, because the installer copies the mod's tree over `/`.
 
 ## The modcache, and the lock file it can leave behind
 

@@ -29,7 +29,9 @@ Run: uv run pytest tests/services/network/test_pihole_node_host_records.py
 from functools import lru_cache
 
 from _k8s_render import render_role_template
+from lib import yaml_fast
 from lib.estate import host_vars
+from lib.json_types import as_object
 
 REQUIRED = ("daniel-box", "daniel-server")
 
@@ -39,7 +41,7 @@ HOSTS = ("daniel-pi", "daniel-box", "daniel-server")
 # Distinct per host so a record following the wrong host's entry reads as a crossed pairing.
 SENTINELS = {host: f"203.0.113.{n}" for n, host in enumerate(HOSTS, start=1)}
 
-CONFIGMAP = "configmap.yaml.j2"
+CONFIGMAP = "configmap.yaml"
 
 
 def host_records(conf: str) -> dict[str, str]:
@@ -79,10 +81,17 @@ def rendered_records(address_overrides: dict[str, str] | None = None) -> dict[st
             below is a membership or equality test against this mapping, and an empty one
             would fail them while naming the wrong cause.
     """
-    conf = render_role_template(
-        "pihole", CONFIGMAP, {"hosts": _hosts(address_overrides)}
+    configmap = as_object(
+        yaml_fast.safe_load(
+            render_role_template(
+                "pihole", CONFIGMAP, {"hosts": _hosts(address_overrides)}
+            )
+        ),
+        CONFIGMAP,
     )
-    records = host_records(conf)
+    records = host_records(
+        str(as_object(configmap["data"], CONFIGMAP)["02-wildcard.conf"])
+    )
     assert records, (
         f"pihole/{CONFIGMAP} rendered no host-record= line — the census is empty, so nothing "
         "below is checking the records"

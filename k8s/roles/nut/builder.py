@@ -54,7 +54,12 @@ def deployment(ctx: Context) -> Manifest:
         # Privileged: k8s has no `devices:` whitelist, so a non-privileged pod's cgroup
         # refuses a hostPath'd USB node. Containment: own built image, pinned node,
         # loopback hostPort only.
-        "securityContext": {"privileged": True},
+        "securityContext": {
+            "privileged": True,
+            **workload.root_filesystem(
+                writable_root="upsmon writes its POWERDOWNFLAG to /etc/killpower when it raises FSD",
+            ),
+        },
         "env": [{"name": "TZ", "value": ctx["tz"]}],
         "volumeMounts": [
             {"name": "nut-config", "mountPath": "/nut-config", "readOnly": True},

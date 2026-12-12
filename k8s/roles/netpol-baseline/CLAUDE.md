@@ -1,9 +1,9 @@
 # netpol-baseline — default-deny NetworkPolicies for the cluster
 
 Renders the baseline NetworkPolicy for both `homelab`
-(`k8s/roles/netpol-baseline/templates/networkpolicy.yaml.j2`) and `observability`
-(`k8s/roles/netpol-baseline/templates/networkpolicy-observability.yaml.j2`), plus a
-per-workload override under `templates/networkpolicy-*.yaml.j2` for a service that needs a
+(`k8s/roles/netpol-baseline/builder.py:homelab_baseline`) and `observability`
+(`k8s/roles/netpol-baseline/builder.py:observability_baseline`), plus a
+per-workload override, one function each in `builder.py`, for a service that needs a
 tighter or looser allow-list than the baseline
 (`tests/k8s/edge/test_netpol_baseline_labels.py::test_every_exempt_workload_is_selected_by_its_own_policy`). Deploys no workload of its own.
 
@@ -56,7 +56,7 @@ tighter or looser allow-list than the baseline
   Job's `gate` initContainer lists the `netpol-baseline-exempt` pods in each
   namespace-scoped baseline's namespace. It runs after the apply, so drift fails the Job and
   the revision's soak acts on it.
-  `tests/k8s/edge/test_netpol_baseline_labels.py` pins the set against templates.
+  `tests/k8s/edge/test_netpol_baseline_labels.py` pins the set against the policies.
 - **`netpol_baseline_node_cidrs` are `/32` host addresses on purpose** — a `/16` here would
   silently cancel the whole policy.
 - **Flux orders the role last.** `K8S_APPLIES_LAST` in `scripts/renderer/template_filters/toposort.py`
@@ -92,17 +92,15 @@ needs, decides which one.
 
 - **In this role**, when the policy reads one of this role's variables: the
   `netpol_baseline_enforced` lever or `netpol_baseline_node_cidrs`. Role defaults are
-  role-scoped, so neither resolves in another role. Every `templates/networkpolicy-*.yaml.j2`
-  file here reads one of them.
-  Each one but `networkpolicy-callers.yaml.j2` also opens with a `DECIDED:` marker naming the
-  shape the callers model below cannot express: an ipBlock, a from-less open port, UDP, a
-  second port, a cross-namespace peer or a non-`app:` peer. The
-  `bespoke-netpol-says-why-it-is-not-a-callers-fence`
-  row of `tests/repo/census_rows/test_census_rows_roles.py` fails on one that does not.
+  role-scoped, so neither resolves in another role. Every policy function of
+  `builder.py` reads one of them.
+  Each one but `homelab_baseline` and `callers` also carries a `# DECIDED:`
+  marker naming the shape the callers model below cannot express: an ipBlock, a from-less
+  open port, UDP, a second port, a cross-namespace peer or a non-`app:` peer.
 - **As data on the `containers_list` entry**, when the fence is one port and a list of caller
-  pods: `netpol_from: [apps]`, rendered through the `networkpolicy` macro in
-  `k8s/templates/networkpolicy.yml.j2`. `templates/networkpolicy-callers.yaml.j2` renders
-  the `netpol_caller_fences` filter's fence for every entry carrying the key, behind the `netpol_baseline_enforced` lever. An entry
+  pods: `netpol_from: [apps]`, rendered through
+  `scripts/renderer/builders/edge.py:networkpolicy`. The `callers` function of `builder.py` renders
+  `netpol_caller_fences`' fence for every entry carrying the key, behind the `netpol_baseline_enforced` lever. An entry
   whose pod label is not its own name sets `netpol_app:` to the label (scrutiny's
   `scrutiny-web`). A sub-workload with no entry of its own is a `netpol_fences: [{app, port,
   from}]` item on its role's entry, carrying its own label and port (freshrss's feed cache).
@@ -118,11 +116,12 @@ needs, decides which one.
     headlamp, n8n, registry, prowlarr's flaresolverr and karakeep's chrome. Exempt, it is
     fenced by nothing else.
     headlamp's single-caller fence is `netpol_from` on its entry with `netpol_role_owned: true`,
-    and flaresolverr's calls the macro directly because its port is a prowlarr role default.
+    and flaresolverr's calls `edge.networkpolicy` directly because its port is a prowlarr
+    role default.
   - A backend that the pod's startup waits on ships with the pod. The precedents are
     authelia's session store and the scrutiny and karakeep backends.
     authelia's and karakeep's are `netpol_fences` items with `role_owned: true`, each rendered
-    through the macro by a template in that role.
+    through `edge.networkpolicy` by that role's builder.
   - The additive caller rules of the *arr stack and qbittorrent live with the workload they
     admit callers to. sonarr's, radarr's, prowlarr's, bazarr's and qbittorrent's caller lists
     are `netpol_from` on their entries, with `netpol_role_owned: true`.

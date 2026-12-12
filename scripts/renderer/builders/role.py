@@ -14,7 +14,8 @@ modules beside this one hold the shapes that roles share. `cluster.render_tag` c
 A builder that also defines `verify(ctx)` or `precheck(ctx)` writes the role's `<tag>-verify`
 or `<tag>-precheck` Jobs with it, in the same shape (`job_files`), and keeps no template
 for that kind. A builder role without the function may ship the kind's templates, which read
-the builder's documents as `manifests_documents`. The role's claims and declared Secrets come
+the builder's documents as `manifests_documents`, each secret in them as `${key}`
+(`tag_files`). The role's claims and declared Secrets come
 from its defaults, as a template role's do (`claim`, `declared_secret`).
 
 A builder may split into parts under `builder_lib/`, imported relatively, with its entry
@@ -136,8 +137,10 @@ def tag_files(
             them.
 
     Returns:
-        Each file's text, then the documents of each file the builder writes as `build`
-        returns them, which a verify template digests.
+        Each file's text, then the documents of each file the builder writes, which a
+        verify or precheck template reads as `manifests_documents`. Those are built with
+        each secret as Flux's `${key}`, so a Job name digested from them is the same in the
+        placeholder render, the stub render and every round-trip pass.
 
     Raises:
         RenderError: The builder fails, the role also lists a manifest template or sets
@@ -163,6 +166,8 @@ def tag_files(
         )
     try:
         built = build(role_dir, ctx)
+        placeholders = {key: "${" + key + "}" for key in secret_keys()}
+        digested = build(role_dir, {**ctx, **placeholders})
     # A builder is the role's own code, so any exception it raises is a failed render.
     except Exception as exc:
         raise RenderError(f"{tag}/{BUILDER_FILE}: {type(exc).__name__}: {exc}") from exc
@@ -198,7 +203,7 @@ def tag_files(
         }
     except Exception as exc:
         raise RenderError(f"{tag}/{BUILDER_FILE}: {type(exc).__name__}: {exc}") from exc
-    return written, built
+    return written, digested
 
 
 def job_files(tag: str, role_dir: Path, ctx: Context, kind: TagKind) -> dict[str, str]:

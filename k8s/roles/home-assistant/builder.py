@@ -159,7 +159,10 @@ def deployment(ctx: Context) -> Manifest:
         # The s6 privilege-drop set, and no NET_BIND_SERVICE because HA binds 8123. s6 goes
         # root -> PUID and never up, so no escalation is needed.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
+            writable_root=(
+                "the LSIO init moves the image's Python tree from"
+                " /usr/local/lib/python3.X.bak into place at start"
+            ),
             add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
         ),
         "env": workload.lsio_env(ctx),

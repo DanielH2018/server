@@ -29,6 +29,12 @@ into `media/music`.
   under one manifest only, so `mullvad_account` cannot ship in a second one.
 - **slskd and Soularr run as the sidecar's PUID**, because `netns-reset.sh` fences only that uid
   off `eth0` while the tunnel is down. A container added here at another uid could leak.
+- **slskd, Soularr and track-fetch run on a read-only root.** slskd writes its database and
+  logs under `/app`, the `slskd-config` claim. Its single-file .NET bundle extracts native
+  libraries into `/.net`, the image's `DOTNET_BUNDLE_EXTRACT_BASE_DIR`, so `/.net` and `/tmp`
+  are emptyDirs (`k8s/roles/slskd/builder.py:deployment`). Soularr writes its state under
+  `/data`, an emptyDir, and moves files only inside `torrents/`. A path a new image version
+  writes outside these needs its own emptyDir.
 - **slskd runs with web auth off.** Authelia gates the UI. Soularr reaches the API over
   localhost with a placeholder key, which slskd's passthrough scheme accepts. Turning auth on
   breaks Soularr until it gets a real key. Homepage shows no slskd tile, so the entry carries

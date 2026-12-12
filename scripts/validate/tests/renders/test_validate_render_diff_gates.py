@@ -3,8 +3,8 @@
 Most pairs judge two synthetic snapshots, with the dependency map built by the play's own
 `build_k8s_dep_map`. The `hostname`/`auth_tier` pair and the `workload-shell.yml.j2` test only
 prove something through a real render, because the question is which roles' output an edit
-moves; they render bento-pdf, authelia and texbrain from a copy of HEAD's tree. Arm 1's pairs went with
-the arm in D6.12.
+moves; they render bento-pdf, authelia, texbrain and maintainerr from a copy of HEAD's tree.
+Arm 1's pairs went with the arm in D6.12.
 
 Run: uv run pytest scripts/validate/tests/renders/test_validate_render_diff_gates.py
 """
@@ -68,7 +68,7 @@ def test_a_tag_the_pr_adds_with_its_edges_is_clean():
 
 
 # The real-render pairs. One HEAD copy per test, rendered for the roles the edits reach.
-ROLES = ("bento-pdf", "authelia", "texbrain", "pihole-exporter")
+ROLES = ("bento-pdf", "authelia", "texbrain", "maintainerr")
 SERVICES = "k8s/services.yml"
 SHELL = "k8s/templates/workload-shell.yml.j2"
 # The macro body's line, not the header comment's mention of the same field.
@@ -131,7 +131,7 @@ def test_a_shared_template_change_counts_every_importer(
 ):
     head = edited(tmp_path, head_tree, {SHELL: SHELL_EDIT})
     # The other three render through their builders, which import no template.
-    assert gate.counted(head_snapshot, head) == {"pihole-exporter"}
+    assert gate.counted(head_snapshot, head) == {"maintainerr"}
 
 
 NETPOL = "NetworkPolicy/homelab/bento-pdf"

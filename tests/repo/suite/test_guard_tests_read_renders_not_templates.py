@@ -85,10 +85,6 @@ TEMPLATE_SOURCE_READERS = {
         "the tmpfiles `d` line's owner and mode are the subject, and the file is a one-line "
         "package path, not a shell script with a render to run"
     ),
-    "k8s/flux/test_job_names_ignore_template_comments.py": (
-        "the `lookup('template', ...)` calls in `verify/` and `precheck/` name what a Job "
-        "digests, and a comment written into a copy's source is the edit under test"
-    ),
     "k8s/workloads/test_priority_class_is_derived_from_tier.py": (
         "whether a tiered role's `pod_shell(...)` call passes a literal class or the derived "
         "one — both render the same `priorityClassName`, so only the source tells them apart"
@@ -122,20 +118,10 @@ TEMPLATE_SOURCE_READERS = {
         "`_k8s_render` skips, all denylisted. Every role the render reaches reads its render, "
         "and `test_the_render_reaches_every_auto_deployable_role` holds the denylisted half"
     ),
-    "k8s/workloads/test_crowdsec_agent_sidecar_shares_one_macro.py": (
-        "whether traefik's and authelia's templates CALL the shared CrowdSec agent macros or "
-        "write a container or volume out beside them; both render the same pod, so only the "
-        "source tells them apart. The map the macros read is checked on the render"
-    ),
     "k8s/workloads/test_shared_manifest_defaults.py": (
         "whether two roles ship BYTE-IDENTICAL templates the shared default should replace; "
         "each renders with its own `container_item`, so two identical sources render "
         "differently and the duplication is visible only in the bytes"
-    ),
-    "k8s/workloads/test_configmap_keys_not_absorbed.py": (
-        "the SOURCE key names written at the `data:` indent, which are one side of the "
-        "comparison: absorption shows up as a key present in the source and absent from the "
-        "PARSED render, so reading only the render erases the defect"
     ),
     "longhorn/test_longhorn_reap_never_scheduled.py": (
         "the host components' unit templates, which no render covers, and the synthetic "
@@ -191,7 +177,6 @@ KNOWN_MEMBERS = frozenset(
         "deploy/_autodeploy_claims.py",
         "deploy/test_k8s_autodeploy_rollout_gates.py",
         "k8s/_manifest_guards.py",
-        "k8s/workloads/test_configmap_keys_not_absorbed.py",
         "k8s/workloads/test_checksum_annotations_documented.py",
         "k8s/workloads/test_root_needs_dac_capability.py",
         "k8s/workloads/test_volume_names_descriptive.py",

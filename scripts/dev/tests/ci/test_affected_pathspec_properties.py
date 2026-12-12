@@ -1,4 +1,4 @@
-"""`affected_lib/pathspec.py:matches` agrees with `git ls-files` over generated trees and specs.
+"""`affected_lib/pathspec.py:Spec.matches` agrees with `git ls-files` over generated trees and specs.
 
 A matcher that leaves out a path git lists would leave out a module the add or delete
 affects, and only the nightly sweep would notice. So the oracle is git itself: each example
@@ -44,16 +44,21 @@ def scratch_repo(tmp_path_factory):
     return repo, git_out(repo, "hash-object", "-w", str(line))
 
 
+@pytest.fixture(scope="module")
+def empty_tree(scratch_repo):
+    return git_out(scratch_repo[0], "hash-object", "-t", "tree", "/dev/null")
+
+
 @given(paths=st.sets(_paths, min_size=1, max_size=8), spec=_specs)
 def test_a_spec_matches_exactly_the_paths_git_lists_for_it(scratch_repo, paths, spec):
     start = trace.Start(("git", "ls-files", "--", spec), "/r")
-    assume(pathspec.listed_by([start], "/r") == {spec})
+    assume(pathspec.listed_by([start], "/r") == {pathspec.Spec(spec)})
     repo, blob = scratch_repo
     tree = _load(repo, blob, paths)
 
     listed = set(git(repo, "ls-files", "-z", "--", spec).stdout.split("\0")) - {""}
 
-    assert {path for path in tree if pathspec.matches(spec, path)} == listed
+    assert {path for path in tree if pathspec.Spec(spec).matches(path)} == listed
 
 
 _args = st.lists(
@@ -71,36 +76,36 @@ _args = st.lists(
     paths=st.sets(_paths, min_size=1, max_size=8),
     where=st.sampled_from(("", "a", "a/b", "ab")),
     changes_to=st.booleans(),
-    grep=st.booleans(),
+    subcommand=st.sampled_from(("ls-files", "grep", "diff")),
     before=_args,
     after=st.none() | _args,
 )
-def test_a_parsed_command_lists_no_path_its_recorded_specs_miss(
-    scratch_repo, paths, where, changes_to, grep, before, after
+def test_a_parsed_command_lists_exactly_the_paths_its_recorded_specs_match(
+    scratch_repo, empty_tree, paths, where, changes_to, subcommand, before, after
 ):
     repo, blob = scratch_repo
     tree = _load(repo, blob, paths)
     started = repo / where
     started.mkdir(parents=True, exist_ok=True)
-    # A grep argument before `--` may be a revision, which the parse never reads as a spec.
-    args = [] if grep else [arg.format(repo=repo) for arg in before]
+    # An argument before `--` may be a revision, which the parse never reads as a spec.
+    args = [arg.format(repo=repo) for arg in before] if subcommand == "ls-files" else []
     if after is not None:
         args += ["--", *(arg.format(repo=repo) for arg in after)]
     head = ("git", "-C", str(started)) if changes_to else ("git",)
-    command = ("grep", "--cached", "-l", "-e", "x") if grep else ("ls-files",)
-    argv = (*head, *command, "-z", "--full-name", *args)
+    command = {
+        "ls-files": ("ls-files", "-z", "--full-name"),
+        "grep": ("grep", "--cached", "-l", "-e", "x", "-z", "--full-name"),
+        "diff": ("diff", "--cached", "--name-only", "-z", empty_tree),
+    }[subcommand]
+    argv = (*head, *command, *args)
     launched_in = repo if changes_to else started
     proc = git(launched_in, *argv[1:], check=False)
     # `git grep` exits 1 when it lists nothing.
-    assume(proc.returncode == 0 or (grep and proc.returncode == 1))
+    assume(proc.returncode == 0 or (subcommand == "grep" and proc.returncode == 1))
     listed = set(proc.stdout.split("\0")) - {""}
 
     recorded = pathspec.listed_by([trace.Start(argv, str(launched_in))], str(repo))
 
     assume(recorded != {pathspec.WHOLE_INDEX})
-    matched = {
-        path for path in tree if any(pathspec.matches(s, path) for s in recorded)
-    }
-    assert listed <= matched
-    if not any(arg.startswith(":!") for arg in args):
-        assert listed == matched
+    matched = {path for path in tree if any(s.matches(path) for s in recorded)}
+    assert listed == matched

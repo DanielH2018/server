@@ -1,0 +1,6 @@
+# The DIRECTORY /var/log is the hostPath mount, not the file: a single-file hostPath pins the
+# inode, and logrotate's `create` swaps it.
+filenames:
+  - /var/log/auth.log
+labels:
+  type: syslog

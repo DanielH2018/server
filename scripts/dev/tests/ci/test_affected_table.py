@@ -53,7 +53,11 @@ def _table(blobs=None) -> table.Table:
         INDEXER, _row(files=[INDEXER], tree=[pathspec.WHOLE_INDEX]), blobs[INDEXER]
     )
     rows.put(NARROW, _row(files=[NARROW, "lib/n.py"]), blobs[NARROW])
-    rows.put(GLOBBER, _row(files=[GLOBBER], tree=["k8s/*.yml"]), blobs[GLOBBER])
+    rows.put(
+        GLOBBER,
+        _row(files=[GLOBBER], tree=[pathspec.Spec("k8s/*.yml", ("k8s/roles/z/",))]),
+        blobs[GLOBBER],
+    )
     return rows
 
 
@@ -105,6 +109,12 @@ def _selected(changes, tree=TREE, modules=MODULES) -> list[str]:
             [*TREE, "k8s/roles/y/defaults/main.yml"],
             [GLOBBER, INDEXER],
             id="added-file-selects-an-index-reader-whose-pathspec-matches-it",
+        ),
+        pytest.param(
+            [("A", "k8s/roles/z/defaults/main.yml")],
+            [*TREE, "k8s/roles/z/defaults/main.yml"],
+            [INDEXER],
+            id="added-file-an-index-readers-exclude-matches-selects-no-reader",
         ),
     ],
 )

@@ -360,8 +360,8 @@ files = '''(?x)^(
   | k8s/roles/media-volume/CLAUDE\.md
   | k8s/roles/media-volume/templates/verify/job\.yaml\.j2
   | k8s/roles/metallb/CLAUDE\.md
-  | k8s/roles/metallb/templates/metallb-pool\.yaml\.j2
-  | k8s/roles/netpol-baseline/templates/networkpolicy-pihole\.yaml\.j2
+  | k8s/roles/metallb/builder\.py
+  | k8s/roles/netpol-baseline/builder\.py
   | k8s/roles/node-exporter/CLAUDE\.md
   | k8s/roles/node-exporter/builder\.py
   | k8s/roles/nut-exporter/CLAUDE\.md

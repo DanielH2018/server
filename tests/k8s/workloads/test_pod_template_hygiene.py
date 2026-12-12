@@ -45,7 +45,7 @@ _SYSTEM_TIER = {
     # workload consuming `devic.es/dri`.
     ("dri-device-plugin", "daemonset.yaml"): "system-node-critical",
     # CoreDNS outranks every homelab tier as k3s ships it and everything resolves through it.
-    ("coredns", "deployment.yaml.j2"): "system-cluster-critical",
+    ("coredns", "deployment.yaml"): "system-cluster-critical",
 }
 
 _MIN_LONG_RUNNING = 60

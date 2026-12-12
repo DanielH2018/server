@@ -85,7 +85,7 @@ def _live_inputs() -> tuple[str, str, str]:
     )
     pin = coredns["coredns_image"]
     deployment: dict = as_object(
-        yaml_fast.safe_load(render_role_template("coredns", "deployment.yaml.j2")),
+        yaml_fast.safe_load(render_role_template("coredns", "deployment.yaml")),
         "coredns deployment.yaml",
     )
     containers = deployment["spec"]["template"]["spec"]["containers"]

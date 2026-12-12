@@ -77,11 +77,7 @@ GENERIC = frozenset(
 ALLOWED_UNPREFIXED = frozenset({"media"})
 
 
-SOURCE_FALLBACK_WITH_VOLUMES = frozenset(
-    {
-        "pihole/pihole-deployment.yaml.j2",
-    }
-)
+SOURCE_FALLBACK_WITH_VOLUMES: frozenset[str] = frozenset()
 
 
 def source_fallback() -> dict[str, str]:
@@ -100,9 +96,7 @@ def manifest_texts() -> dict[str, str]:
     """The census: each template's render where `_k8s_render` reaches its role, else its source.
 
     Rendered entries include the shared defaults from `k8s/templates/` that a role picks up
-    for a manifest it ships no template for, since the pod reads those too. A macro-only file
-    such as pihole's `pihole-deployment.yaml.j2` renders empty; its volumes are checked in the
-    `deployment.yaml.j2` and `deployment-2.yaml.j2` renders that call it.
+    for a manifest it ships no template for, since the pod reads those too.
     """
     texts = {f"{role}/{name}": text for role, name, text in rendered_texts()}
     return texts | source_fallback()

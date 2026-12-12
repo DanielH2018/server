@@ -8,6 +8,7 @@ Run: uv run pytest scripts/dev/tests/ci/test_affected_record.py
 
 import pytest
 from dev.affected_lib import pathspec, record, table, trace, traced_pytest
+from dev.affected_lib.pathspec import WHOLE_INDEX, Spec
 
 from _helpers import REPO
 
@@ -128,106 +129,174 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
         pytest.param(
             ("git", "ls-files", "-z", "--", "*.md", "docs/"),
             "",
-            {"*.md", "docs/"},
+            {Spec("*.md"), Spec("docs/")},
             id="ls-files-from-the-root-keeps-its-pathspecs",
         ),
         pytest.param(
             ("/usr/bin/git", "grep", "-l", "x", "--", "k8s/"),
             "",
-            {"k8s/"},
+            {Spec("k8s/")},
             id="grep-keeps-the-pathspecs-after-its-separator",
         ),
         pytest.param(
-            ("git", "ls-files", "-z"), "", {"*"}, id="no-pathspec-at-the-root"
+            ("git", "ls-files", "-z"), "", {WHOLE_INDEX}, id="no-pathspec-at-the-root"
         ),
         pytest.param(
             ("git", "ls-files", "-z", "k8s/roles"),
             "",
-            {"k8s/roles"},
+            {Spec("k8s/roles")},
             id="ls-files-pathspec-with-no-separator",
         ),
         pytest.param(
             ("git", "ls-files", "docs", "--", "*.md"),
             "",
-            {"docs", "*.md"},
+            {Spec("docs"), Spec("*.md")},
             id="ls-files-pathspecs-either-side-of-the-separator",
         ),
         pytest.param(
             ("git", "ls-files", "-x", "*.md", "docs"),
             "",
-            {"*"},
+            {WHOLE_INDEX},
             id="ls-files-option-that-may-take-a-value",
         ),
         pytest.param(
-            ("git", "grep", "-l", "x", "docs"), "", {"*"}, id="grep-with-no-separator"
+            ("git", "grep", "-l", "x", "docs"),
+            "",
+            {WHOLE_INDEX},
+            id="grep-with-no-separator",
         ),
         pytest.param(
             ("git", "-C", ".", "ls-files", "--", "*.md"),
             "",
-            {"*"},
+            {WHOLE_INDEX},
             id="a-relative-directory-to-change-to",
         ),
         pytest.param(
             ("git", "-C", "{repo}/docs", "ls-files", "--", "*.md"),
             "",
-            {"docs/*.md"},
+            {Spec("docs/*.md")},
             id="an-absolute-directory-to-change-to",
         ),
         pytest.param(
             ("git", "-C", "{repo}", "ls-files", "-z"),
             "/docs",
-            {"*"},
+            {WHOLE_INDEX},
             id="changed-to-the-root",
         ),
         pytest.param(
             ("git", "ls-files", "--", "*.md"),
             "/docs",
-            {"docs/*.md"},
+            {Spec("docs/*.md")},
             id="started-below-root",
         ),
         pytest.param(
             ("git", "ls-files", "-z"),
             "/k8s/roles",
-            {"k8s/roles/"},
+            {Spec("k8s/roles/")},
             id="no-pathspec-below-root",
         ),
         pytest.param(
             ("git", "ls-files", "--", "*.md"),
             "-sibling",
-            {"*"},
+            {WHOLE_INDEX},
             id="started-outside-the-repository",
         ),
         pytest.param(
             ("git", "ls-files", "{repo}/k8s/roles/x/files"),
             "/k8s",
-            {"k8s/roles/x/files"},
+            {Spec("k8s/roles/x/files")},
             id="absolute-pathspec-in-the-repository",
         ),
         pytest.param(
             ("git", "ls-files", "/elsewhere/docs"),
             "",
-            {"*"},
+            {WHOLE_INDEX},
             id="absolute-pathspec-outside-the-repository",
         ),
         pytest.param(
-            ("git", "ls-files", "--", "hosts/*", ":(exclude)hosts/*.json", ":!*.md"),
+            (
+                "git",
+                "ls-files",
+                "--",
+                "hosts/*",
+                "k8s",
+                ":(exclude)hosts/*.json",
+                ":!*.md",
+            ),
             "",
-            {"hosts/*"},
-            id="an-exclude-is-dropped",
+            {
+                Spec("hosts/*", ("*.md", "hosts/*.json")),
+                Spec("k8s", ("*.md", "hosts/*.json")),
+            },
+            id="each-positive-pathspec-keeps-its-commands-excludes",
         ),
         pytest.param(
             ("git", "grep", "-l", "x", "--", ":!*tests/*", ":^*.md"),
             "",
-            {"*"},
+            {Spec("", ("*.md", "*tests/*"))},
             id="only-excludes-list-the-root",
         ),
         pytest.param(
-            ("git", "ls-files", "--", ":(glob)*.md"), "", {"*"}, id="pathspec-magic"
+            ("git", "ls-files", "--", ":!*.md"),
+            "/docs",
+            {Spec("docs/", ("docs/*.md",))},
+            id="only-excludes-below-root",
         ),
         pytest.param(
-            ("git", "log", "--name-only", "--", "docs"), "", {"*"}, id="another-command"
+            ("git", "diff", "--name-only", "HEAD", "--", ":!*.md"),
+            "/docs",
+            {Spec("", ("docs/*.md",))},
+            id="diff-with-only-excludes-below-root",
         ),
-        pytest.param(None, "", {"*"}, id="arguments-strace-cut-short"),
+        pytest.param(
+            ("git", "grep", "-l", "x", "--", "k8s", ":!/docs"),
+            "",
+            {WHOLE_INDEX},
+            id="exclude-with-further-short-magic",
+        ),
+        pytest.param(
+            ("git", "grep", "-l", "x", "--", "k8s", ":![ab].md"),
+            "",
+            {WHOLE_INDEX},
+            id="exclude-the-parse-cannot-read",
+        ),
+        pytest.param(
+            ("git", "ls-files", "--", ":(glob)*.md"),
+            "",
+            {WHOLE_INDEX},
+            id="pathspec-magic",
+        ),
+        pytest.param(
+            ("git", "diff", "--quiet", "HEAD", "--", "a.py"),
+            "",
+            {Spec("a.py")},
+            id="diff-keeps-the-pathspecs-after-its-separator",
+        ),
+        pytest.param(
+            ("git", "log", "--format=%cs", "--name-only", "--", "*.md"),
+            "/docs",
+            {Spec("docs/*.md")},
+            id="log-keeps-the-pathspecs-after-its-separator",
+        ),
+        pytest.param(
+            ("git", "diff", "--name-only", "HEAD", "--"),
+            "/docs",
+            {WHOLE_INDEX},
+            id="diff-with-no-pathspec-below-root",
+        ),
+        pytest.param(
+            ("git", "log", "--follow", "--name-only", "--", "docs/a.md"),
+            "",
+            {WHOLE_INDEX},
+            id="log-following-renames",
+        ),
+        pytest.param(
+            ("git", "show", "--name-only", "--", "docs"),
+            "",
+            {WHOLE_INDEX},
+            id="another-command",
+        ),
+        pytest.param(None, "", {WHOLE_INDEX}, id="arguments-strace-cut-short"),
     ],
 )
 def test_a_run_that_read_gits_index_keeps_the_pathspecs_it_read_through(

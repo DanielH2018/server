@@ -8,12 +8,8 @@
   depth and neither has cpu/memory under it.
 
   Indentation is fixed at 10 spaces, the container-list depth in a Deployment, DaemonSet or
-  StatefulSet pod template. A CronJob's containers sit one level further in, under
-  `jobTemplate`, and take `job_container_resources()`: the same arguments and body, fixed at 14
-  spaces. Each macro emits at one depth, so neither takes an indent argument. Calling the
-  10-space one at CronJob depth puts `resources:` on the pod spec and leaves the container with
-  none, which tests/k8s/workloads/test_namespace_resource_defaults.py's
-  test_every_rendered_container_sets_requests_and_limits reports.
+  StatefulSet pod template, so the macro takes no indent argument. A CronJob renders through a
+  builder (`scripts/renderer/builders/workload.py:container_resources`).
 
   image-builder's build Job is outside `_k8s_render.rendered_docs()`, being caller-rendered.
   test_namespace_resource_defaults.py's
@@ -40,8 +36,3 @@
               cpu: "{{ cpu_request }}"
               memory: "{{ mem_request }}"
 {% endmacro %}
-
-{# The same block at CronJob `jobTemplate` depth (14 spaces) — see "Indentation" above. #}
-{% macro job_container_resources(cpu_limit, mem_limit, cpu_request, mem_request) %}
-{{ container_resources(cpu_limit=cpu_limit, mem_limit=mem_limit, cpu_request=cpu_request, mem_request=mem_request) | indent(4, first=true) }}
-{%- endmacro %}

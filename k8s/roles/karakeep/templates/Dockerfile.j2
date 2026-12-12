@@ -1,24 +1,8 @@
-# A one-layer image whose only job is to make the time-tagger runnable as a non-root uid.
+# The time-tagger's image: the uv base with the script's pinned runtime packages installed.
 #
-# The tagger installs its five pinned runtime deps on every container start
-# (`uv pip install ... --system`, in builder.py:time_tagger_deployment's command) and caches the
-# wheels. Both of those writes land on paths that root owns in the stock uv image, so the stock
-# image can only run as root — no securityContext fixes it from the manifest side. Two paths,
-# for two different reasons:
-#
-#   the interpreter's site-packages and its script directory
-#             `--system` is what targets the image's own interpreter rather than a venv, so the
-#             install writes here on every start. Owned by root:root 0755 upstream.
-#   the uv cache
-#             Debian's `/root` is 0700 root:root, so a non-root uid cannot traverse to
-#             `/root/.cache/uv`. `UV_CACHE_DIR` below relocates the cache to `/uv-cache`, so an
-#             image that never names `/root` cannot regrow the coupling. Nothing chowns
-#             `/uv-cache` — kubelet creates an emptyDir 0777, and the mount replaces whatever
-#             this image put there.
-#
-# Chowning site-packages lets the app rewrite its own installed packages. That is still
-# strictly LESS privilege than running PID 1 as root, which can rewrite every path in the
-# container.
+# The packages are `karakeep_k8s_tagger_packages` in defaults/main.yml. Installing them here, as
+# root at build time, leaves nothing for the container to write on its root filesystem, so the
+# tagger runs as uid 1000 with `readOnlyRootFilesystem: true`.
 #
 # DIGEST-PINNED on a mutable tag, so the digest is the entire pin, and Renovate's built-in
 # dockerfile manager raises the bump PR. karakeep is `k8s_autodeploy: false`, so renovate.json's
@@ -27,15 +11,4 @@
 # tests/repo/ci_workflows/test_python_version_consistency.py holds; uv publishes 3.15 on trixie only.
 FROM ghcr.io/astral-sh/uv:python3.15-trixie-slim@sha256:4293845b089f4edea0dec16e1293ca170c53525b22c159b5d01f851109dbf8c8
 
-# Read off the interpreter so a base-image bump cannot leave this chowning a missing path; `test -d`
-# fails the build.
-RUN set -eu; \
-    purelib="$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"; \
-    scripts="$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["scripts"])')"; \
-    test -d "$purelib" && test -d "$scripts"; \
-    chown -R 1000:1000 "$purelib" "$scripts"
-
-# uv's default cache is `$XDG_CACHE_HOME/uv`, falling back to `$HOME/.cache/uv` — and a uid with
-# no /etc/passwd entry gets HOME=/, which is root-owned too. Naming the directory outright is the
-# only form that does not depend on either.
-ENV UV_CACHE_DIR=/uv-cache
+RUN uv pip install --system --no-cache --compile-bytecode {{ karakeep_k8s_tagger_packages | join(' ') }}

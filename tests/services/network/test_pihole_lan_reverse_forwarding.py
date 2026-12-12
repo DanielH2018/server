@@ -30,12 +30,12 @@ def _dnsmasq_conf() -> str:
     docs: list[dict] = [
         as_object(doc, tpl)
         for _role, tpl, text in rendered_role_texts("pihole")
-        if tpl.endswith("configmap.yaml.j2")
+        if tpl == "configmap.yaml"
         for doc in yaml_fast.safe_load_all(text)
         if doc
     ]
     values = [value for doc in docs for value in doc["data"].values()]
-    assert values, "pihole's configmap template rendered nothing — the census is empty"
+    assert values, "pihole's ConfigMap rendered nothing — the census is empty"
     return "\n".join(values)
 
 

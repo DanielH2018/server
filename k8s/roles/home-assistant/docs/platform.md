@@ -424,7 +424,7 @@ Read them soon after the rollout. Prometheus' `7GiB` retention size ends the win
   snapshot, and the Kustomization's `wait` holds the rollout.
 - **Port 8123, no Authelia**, so the companion app works unchanged. MQTT goes via the
   in-cluster `mosquitto` Service, NUT via the in-cluster `nut` Service (admitted by
-  `k8s/roles/netpol-baseline/templates/networkpolicy-nut.yaml.j2`).
+  `k8s/roles/netpol-baseline/builder.py:nut`).
 - **Pinned to `k8s_primary_node`** with the home-critical chain, beside mosquitto and the
   VIPs (#3452):
   `k8s/roles/home-assistant/builder.py:DECIDED: every Deployment of a home-critical`.

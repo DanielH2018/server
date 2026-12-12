@@ -6,6 +6,13 @@ from renderer.builders import edge, workload
 from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
 
+APP_WWW = "freshrss-app-www"
+RUN = "freshrss-run"
+TMP = "freshrss-tmp"
+# The image's abc uid and gid. On a read-only root the LSIO init skips the PUID/PGID usermod,
+# so abc keeps them, and init-freshrss-config re-owns all of /config to abc.
+ABC_ID = 911
+
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
@@ -150,9 +157,8 @@ def deployment(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "/snapshot/config_check.py"],
         "env": [{"name": "PYTHONDONTWRITEBYTECODE", "value": "1"}],
-        # The LSIO init chowns the config files to PUID/PGID.
         "securityContext": workload.hardened_security_context(
-            non_root=True, run_as_user=ctx["puid"], run_as_group=ctx["pgid"]
+            non_root=True, run_as_user=ABC_ID, run_as_group=ABC_ID
         ),
         "volumeMounts": [
             {"name": "freshrss-config", "mountPath": "/config", "readOnly": True},
@@ -173,7 +179,6 @@ def deployment(ctx: Context) -> Manifest:
         "ports": [{"containerPort": port}],
         # The s6 privilege-drop set plus NET_BIND_SERVICE for :80.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
             add=[
                 "CHOWN",
                 "SETUID",
@@ -183,9 +188,18 @@ def deployment(ctx: Context) -> Manifest:
                 "NET_BIND_SERVICE",
             ],
         ),
-        "env": workload.lsio_env(ctx),
+        "env": [
+            # Kept for TZ; on a read-only root the init ignores PUID and PGID.
+            *workload.lsio_env(ctx),
+            {"name": "S6_READ_ONLY_ROOT", "value": "1"},
+        ],
         "volumeMounts": [
             {"name": "freshrss-config", "mountPath": "/config"},
+            # init-freshrss-config swaps /app/www/data and /app/www/extensions for symlinks
+            # into /config, so /app/www is a copy of the image's tree that it can write.
+            {"name": APP_WWW, "mountPath": "/app/www"},
+            {"name": RUN, "mountPath": "/run"},
+            {"name": TMP, "mountPath": "/tmp"},
             # FreshRSS's favicon and content cache, fetched again on demand.
             {
                 "name": "freshrss-app-cache",
@@ -224,10 +238,18 @@ def deployment(ctx: Context) -> Manifest:
                     "labels": {"app": "freshrss", "netpol-baseline": "enforced"}
                 },
                 "spec": {
-                    # No fsGroup: this LSIO image chowns /config to PUID/PGID on startup.
+                    # No fsGroup: this LSIO image chowns /config to abc on startup.
                     **workload.pod_shell("homelab-standard"),
                     **workload.node_affinity_preference("daniel-server"),
-                    "initContainers": [config_check],
+                    "initContainers": [
+                        workload.seed_from_image_init(
+                            ctx,
+                            "seed-app-www",
+                            ctx["freshrss_k8s_image"],
+                            {APP_WWW: "/app/www"},
+                        ),
+                        config_check,
+                    ],
                     "containers": [container],
                     "volumes": [
                         {
@@ -237,6 +259,16 @@ def deployment(ctx: Context) -> Manifest:
                             },
                         },
                         {"name": "freshrss-app-cache", "emptyDir": {}},
+                        {"name": APP_WWW, "emptyDir": {}},
+                        # Memory because s6 expects a tmpfs at /run; it counts against the
+                        # memory limit. kubelet makes it root-owned, which keeps the LSIO init
+                        # out of its non-root mode.
+                        {
+                            "name": RUN,
+                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
+                        },
+                        # nginx's temp paths, PHP's sessions and the cron refresh's log.
+                        {"name": TMP, "emptyDir": {}},
                         {
                             "name": "freshrss-config-check",
                             "configMap": {"name": "freshrss-config-check"},
