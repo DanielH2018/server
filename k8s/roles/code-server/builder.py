@@ -5,6 +5,8 @@ from renderer.builders.role import Context, Manifest
 
 CONFIG = "code-server-config"
 WORKSPACE = "code-server-workspace"
+RUN = "code-server-run"
+TMP = "code-server-tmp"
 
 
 # Runs before the subPath mounts shadow /config/workspace, .ssh and .config. It deletes
@@ -84,12 +86,17 @@ def deployment(ctx: Context) -> Manifest:
         "ports": [{"containerPort": health["port"]}],
         # s6/DOCKER_MODS init chmods files it doesn't own; without FOWNER that EPERMs and
         # .ssh stays world-readable 0755.
+        #
+        # Read-only root: the LSIO init detects it and skips every write outside /config, /run
+        # and /tmp, PUID/PGID's usermod included, which the image bakes in instead.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
             add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
         ),
         "env": [
+            # Still read on a read-only root: init-code-server chowns all of /config whenever
+            # .profile's owner differs from PUID, which defaults to 911.
             *workload.lsio_env(ctx),
+            {"name": "S6_READ_ONLY_ROOT", "value": "1"},
             {
                 "name": "EXTENSIONS_GALLERY",
                 "value": '{"serviceUrl": "https://open-vsx.org/vscode/gallery", '
@@ -108,6 +115,8 @@ def deployment(ctx: Context) -> Manifest:
                     (".config", "config"),
                 ]
             ),
+            {"name": RUN, "mountPath": "/run"},
+            {"name": TMP, "mountPath": "/tmp"},
         ],
         # First boot runs 10-extensions.sh before the listener comes up: allow up to 5 min
         # before liveness takes over.
@@ -160,6 +169,15 @@ def deployment(ctx: Context) -> Manifest:
                                 "claimName": ctx["code_server_k8s_workspace_claim"]
                             },
                         },
+                        # Memory because s6 expects a tmpfs at /run; it counts against the
+                        # memory limit. kubelet makes it root-owned, which keeps the LSIO
+                        # init out of its non-root mode.
+                        {
+                            "name": RUN,
+                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
+                        },
+                        # On disk: VS Code's server, node and the terminal's tools write here.
+                        {"name": TMP, "emptyDir": {}},
                     ],
                 },
             },
