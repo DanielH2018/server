@@ -94,9 +94,9 @@ rules below.
   change reaches the cluster when `promote` publishes and verifies the next bundle. `k8s_autodeploy:
   false` still stops Renovate's
   automerge of a base-image or build-pin bump.
-- **The password Secret substitutes from `homelab-cluster-vars`.** `code_server_password` and
-  `code_server_sudo_password` are `${<key>}` placeholders in the published render. Flux
-  substitutes the values from the `homelab-cluster-vars` Secret, which it decrypts from the
+- **The password Secret substitutes from `homelab-cluster-vars`.** `code_server_password` is a
+  `${<key>}` placeholder in the published render. Flux
+  substitutes the value from the `homelab-cluster-vars` Secret, which it decrypts from the
   SOPS cluster file in `secrets/`. The Kustomization depends on `cluster-vars`, so a
   rotated value is live before code-server reconciles. A rotation reaches the cluster only
   through `cluster_vars.py write`. The renderer stamps a restart checksum on the Deployment, so
