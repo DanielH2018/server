@@ -68,10 +68,10 @@ def literal_problems(rules: dict[str, dict]) -> list[str]:
     for alert in ("AutofixBridgeDown", "AutofixBridgeStale"):
         need(alert, ['job="autofix-bridge"'])
 
-    # cloudflare-ddns: both Deployments, by the names the templates render.
+    # cloudflare-ddns: both Deployments, by the names the builder renders.
     deployments = sorted(
         d["metadata"]["name"]
-        for template in ("deployment-direct.yaml.j2", "deployment-proxied.yaml.j2")
+        for template in ("deployment-direct.yaml", "deployment-proxied.yaml")
         for d in rendered("cloudflare-ddns", template)
         if d["kind"] == "Deployment"
     )
@@ -168,7 +168,7 @@ def log_rule_problems(rules: dict[str, dict], deployments: set[str]) -> list[str
 def test_the_cloudflare_ddns_log_rules_page_and_name_a_rendered_deployment():
     deployments = {
         d["metadata"]["name"]
-        for template in ("deployment-direct.yaml.j2", "deployment-proxied.yaml.j2")
+        for template in ("deployment-direct.yaml", "deployment-proxied.yaml")
         for d in rendered("cloudflare-ddns", template)
         if d["kind"] == "Deployment"
     }

@@ -2,8 +2,7 @@
 
 Runs `favonia/cloudflare-ddns` twice: one Deployment updates the **direct** (unproxied)
 records, the other a **proxied** one behind Cloudflare's edge
-(`k8s/roles/cloudflare-ddns/templates/deployment-direct.yaml.j2`,
-`k8s/roles/cloudflare-ddns/templates/deployment-proxied.yaml.j2`). See repo-root `CLAUDE.md` for shared
+(`k8s/roles/cloudflare-ddns/builder.py:manifests`). See repo-root `CLAUDE.md` for shared
 conventions.
 
 ## At a glance
@@ -52,6 +51,5 @@ conventions.
 
 ## Editing
 
-- Manifests: `k8s/roles/cloudflare-ddns/templates/deployment-direct.yaml.j2`,
-  `k8s/roles/cloudflare-ddns/templates/deployment-proxied.yaml.j2`, and the Secret in
+- Manifests: `k8s/roles/cloudflare-ddns/builder.py`, and the Secret in
   `k8s/roles/cloudflare-ddns/defaults/main.yml:render_secrets`.

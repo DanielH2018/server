@@ -2,7 +2,7 @@
 """Every VIP-backed workload must be pinned to the node that announces the VIP.
 
 WHY THIS IS A TEST AND NOT A COMMENT. MetalLB's L2Advertisement announces from
-daniel-box alone (k8s/roles/metallb/templates/metallb-pool.yaml.j2 documents why that is
+daniel-box alone (k8s/roles/metallb/builder.py documents why that is
 permanent). With `externalTrafficPolicy: Local`, the announcing node forwards a packet
 only to a backend on *itself* — so a VIP-backed pod scheduled onto daniel-server makes
 its own service black-hole every packet.
@@ -75,19 +75,19 @@ def _sentinel_overrides() -> dict:
 
 
 def _sentinel_metallb_pool() -> str:
-    """metallb-pool.yaml.j2 alone, rendered with the sentinel laid over every role's context."""
+    """metallb-pool.yaml alone, rendered with the sentinel laid over every role's context."""
     texts = [
         text
         for role, tpl, text in render_texts(_sentinel_overrides())
-        if (role, tpl) == ("metallb", "metallb-pool.yaml.j2")
+        if (role, tpl) == ("metallb", "metallb-pool.yaml")
     ]
-    assert texts, "the sentinel render holds no metallb/metallb-pool.yaml.j2"
+    assert texts, "the sentinel render holds no metallb/metallb-pool.yaml"
     return "\n".join(texts)
 
 
 def announcing_nodes() -> set[str]:
     """The nodes the inventory render's L2Advertisements announce from."""
-    return _announcing_nodes(rendered_k8s_text("metallb", "metallb-pool.yaml.j2"))
+    return _announcing_nodes(rendered_k8s_text("metallb", "metallb-pool.yaml"))
 
 
 def test_announcement_and_the_primary_node_variable_agree():

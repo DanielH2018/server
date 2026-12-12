@@ -23,10 +23,9 @@ conventions.
   keyword modules. ENFORCED:
   the `blackbox-exporter-http-modules-send-accept-any` row of
   `tests/repo/_config_file_rows.py:CONFIG_FILE_ROWS`.
-- **Ingress names resolve pinned to the VIP.** The pod's `hostAliases` come from the
-  `ingress_host_aliases()` macro in `k8s/templates/ingress-host-aliases.yml.j2`, and this
-  role's Deployment is its only caller. Every ingress name is pinned to the ingress VIP, so a
-  CoreDNS or Pi-hole fault stays out of the probe path. A routed `containers_list` change
+- **Ingress names resolve pinned to the VIP.** The pod's `hostAliases` come from
+  `k8s/roles/blackbox-exporter/builder.py:ingress_host_aliases`. Every ingress name is pinned
+  to the ingress VIP, so a CoreDNS or Pi-hole fault stays out of the probe path. A routed `containers_list` change
   therefore rolls this pod.
 - **No deploy-order edge against `observability`.** The entry carries no `depends_on`, and no
   prose states an order between this role and Prometheus. An edge onto it would move
@@ -50,9 +49,9 @@ conventions.
 
 ## Editing
 
-- Modules: `files/blackbox.yml`, carried by `templates/configmap.yaml.j2` with the domain placeholder
+- Modules: `files/blackbox.yml`, carried by `k8s/roles/blackbox-exporter/builder.py:configmap` with the domain placeholder
   in the `dns_a_homepage` query name replaced by the LAN domain, so an
   edit, a comment included, moves the restart checksum and rolls the pod. Check one with
   `blackbox_exporter --config.check --config.file=files/blackbox.yml`.
-- Manifests: `templates/`. The Service renders from `k8s/templates/service-default.yaml.j2`, off the containers_list entry. No IngressRoute: callers reach it in-cluster by Service name.
+- Manifests: `k8s/roles/blackbox-exporter/builder.py`. The Service renders from `scripts/renderer/builders/edge.py:default_service`, off the containers_list entry. No IngressRoute: callers reach it in-cluster by Service name.
 - Image pin, automerge stance, resources and uid: `defaults/main.yml`.
