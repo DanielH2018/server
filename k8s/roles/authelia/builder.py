@@ -102,11 +102,8 @@ def deployment(ctx: Context) -> Manifest:
         "args": ["--config", "/secrets/configuration.yml"],
         "ports": [{"name": "http", "containerPort": ctx["container_item"]["port"]}],
         "env": env,
-        # With a read-only root Authelia dies during provider construction, before any
-        # startup check, and logs only "Errors occurred performing startup checks".
-        "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only", non_root=True
-        ),
+        # Read-only only while configuration.yml sets `server.disable_healthcheck`.
+        "securityContext": workload.hardened_security_context(non_root=True),
         "volumeMounts": mounts,
         "readinessProbe": {
             "httpGet": health,
@@ -278,9 +275,7 @@ def seed_claude_totp(
                 },
             },
         ],
-        "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only", non_root=True
-        ),
+        "securityContext": workload.hardened_security_context(non_root=True),
         "volumeMounts": mounts,
         "resources": resources,
     }
