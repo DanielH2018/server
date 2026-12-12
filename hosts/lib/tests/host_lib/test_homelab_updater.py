@@ -252,12 +252,15 @@ def test_an_installed_shared_package_with_a_newer_one_published_is_named(host):
 def test_a_half_installed_shared_package_reports_no_installed_version(host):
     host.with_tools()
     host.state["installed"]["homelab-tools"] = ["iU ", V1]
+    host.state["installed"]["homelab-extra"] = ["ii ", V2]
     host.state_dir.mkdir(parents=True)
     host.hold.write_text("held\n")
 
     host.run()
 
-    assert "homelab_package_installed_info" not in host.metrics()
+    assert host.metrics()["homelab_package_installed_info"] == (
+        f'{{host="daniel-pi",package="homelab-extra",sha="bbbbbbbbbbbb",version="{V2}"}} 1'
+    )
 
 
 def test_an_installed_shared_package_with_nothing_newer_is_not_named(host):
