@@ -75,6 +75,23 @@ rules below.
   There is no local fallback: texbrain needs the pod, a browser, and a jsDelivr mirror for any
   package outside its bundled TeX Live subset.
 
+## The root filesystem is read-only; the image owns abc's uid, and packages install at build time
+
+- **The container runs with `readOnlyRootFilesystem: true`.** The LSIO init detects the
+  read-only root and skips every write outside `/config`, `/run` and `/tmp`. `/run` is a Memory
+  emptyDir and `/tmp` a disk emptyDir. Any other path a new tool writes needs its own emptyDir.
+- **abc's uid and gid are baked into the image** from the estate's `puid` and `pgid`, by step 0
+  of `k8s/roles/code-server/templates/Dockerfile.j2`. On a read-only root the init skips its
+  `usermod`, so the `PUID`/`PGID` env does not set them, and changing either in the estate
+  takes an image rebuild.
+  `tests/services/apps/test_code_server_build_is_pinned.py::test_the_image_sets_abc_to_the_estate_uid_and_gid`
+  holds the image to the estate. The env stays, because `init-code-server` compares
+  `/config/.profile`'s owner with `PUID` and chowns all of `/config` on a mismatch.
+- **Packages install at build time only.** `pip install` into `/opt/venv`, `npm install -g`
+  and `apt` all fail in the running pod. `sudo` cannot elevate either: `allowPrivilegeEscalation:
+  false` sets `no_new_privs`, and the init skips the sudoers setup on a read-only root. A
+  project's own `uv` or `npm` environment under `/config` still works.
+
 ## The pod has no `DOCKER_HOST`, so the in-IDE docker CLI and devcontainers do not work
 
 - The operator ruled that the pod carries no docker plumbing: no docker proxy and no docker network.

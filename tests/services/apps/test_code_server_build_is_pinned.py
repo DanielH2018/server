@@ -17,6 +17,7 @@ import re
 
 import pytest
 
+from lib.estate import shared_vars
 from _helpers import K8S_ROLES, REPO, load_defaults
 from _k8s_render import rendered_build_text, rendered_k8s_text
 
@@ -234,6 +235,14 @@ def test_cargo_writes_stay_off_the_backed_up_claim() -> None:
             f"{mount} is no longer a mount in the rendered deployment; update BACKED_UP_MOUNTS"
         )
     assert not cargo_path_problems(_rendered_dockerfile(), BACKED_UP_MOUNTS)
+
+
+def test_the_image_sets_abc_to_the_estate_uid_and_gid() -> None:
+    # fact: k8s/roles/code-server/CLAUDE.md#The root filesystem is read-only; the image owns abc's uid, and packages install at build time
+    estate = shared_vars()
+    rendered = _rendered_dockerfile()
+    assert f"groupmod -o -g {estate['pgid']} abc" in rendered
+    assert f"usermod -o -u {estate['puid']} abc" in rendered
 
 
 def test_no_build_step_resolves_a_version_from_the_network() -> None:
