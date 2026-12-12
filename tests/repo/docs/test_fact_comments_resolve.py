@@ -17,7 +17,7 @@ from _helpers import REPO
 from lib.facts.atoms import _BACKREF
 from lib.facts.citations import sections, tracked_files
 
-TRACKED = tracked_files(REPO)
+TRACKED = tracked_files(REPO, ["*.py", "*.md"])
 PYTHON = sorted(p for p in TRACKED if p.endswith(".py"))
 
 

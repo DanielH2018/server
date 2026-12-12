@@ -24,11 +24,20 @@ def imports(tree: ast.Module) -> dict[str, str]:
 
 def library_shape(function: ast.expr, bound: Mapping[str, str]) -> str | None:
     """The library function a call of `function` calls, through the names `bound` holds."""
-    root, _, rest = (_dotted(function) or "").partition(".")
-    path = ".".join(filter(None, [bound.get(root), rest]))
-    owner, _, name = path.rpartition(".")
+    owner, _, name = (imported_path(function, bound) or "").rpartition(".")
     in_library = owner == LIBRARY or owner.startswith(f"{LIBRARY}.")
-    return name if root in bound and in_library else None
+    return name if in_library else None
+
+
+def imported_path(node: ast.expr, bound: Mapping[str, str]) -> str | None:
+    """The dotted path of a name or a chain of attributes whose root an import binds.
+
+    `bound` is what `imports` read. None for anything else.
+    """
+    root, _, rest = (_dotted(node) or "").partition(".")
+    if root not in bound:
+        return None
+    return ".".join(filter(None, [bound[root], rest]))
 
 
 def value_path(node: ast.expr, parent: ast.AST | None) -> str | None:

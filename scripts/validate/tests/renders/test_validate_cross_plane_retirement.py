@@ -24,9 +24,10 @@ FILE = "rbac-observability.yaml"
 def _rewrite_deferred_file(tree: Path, statement: str) -> None:
     """Make the builder in `tree` run `statement` on `files`, the files it returns."""
     builder = tree / ROLE / "builder.py"
+    renamed = builder.read_text().replace("def manifests(", "def _built(", 1)
     builder.write_text(
-        builder.read_text()
-        + "\n_built = manifests\n\n\ndef manifests(ctx):\n"
+        renamed
+        + "\n\ndef manifests(ctx):\n"
         + f"    files = _built(ctx)\n    {statement}\n    return files\n"
     )
 

@@ -74,6 +74,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -120,6 +121,11 @@ LAND_START_TIMEOUT_S = 60.0
 # `gh pr create` prints the new PR's URL as its last line.
 PR_URL = re.compile(r"/pull/(\d+)\s*$")
 
+# GitHub computes `mergeable` lazily after the base moves, so a first read can answer UNKNOWN.
+MERGEABLE_SETTLED = frozenset({"MERGEABLE", "CONFLICTING"})
+MERGEABLE_REREADS = 3
+MERGEABLE_REREAD_S = 5.0
+
 # The shell's convention for a command killed on timeout; callers must not meet it as a traceback.
 GH_TIMEOUT_RC = 124
 
@@ -133,6 +139,7 @@ class PublishTools:
     git: Runner
     gh: Runner
     land: Runner
+    sleep: Callable[[float], None] = time.sleep
 
 
 def real_tools(
@@ -348,6 +355,28 @@ def pr_view(number: str, tools: PublishTools) -> dict:
     return view if isinstance(view, dict) else {}
 
 
+def mergeable(view: dict) -> str:
+    """GitHub's ``mergeable`` answer in ``view``, or ``"unread"`` when the view holds none."""
+    return str(view.get("mergeable") or "unread")
+
+
+def settled_view(number: str, view: dict, tools: PublishTools) -> dict:
+    """``view``, re-read until GitHub has decided whether the PR conflicts with its base.
+
+    Re-reads at most ``MERGEABLE_REREADS`` times, ``MERGEABLE_REREAD_S`` apart, while
+    ``mergeable`` is neither MERGEABLE nor CONFLICTING; a failed read counts as undecided.
+
+    Returns:
+      The last view read, which is still undecided when every re-read was.
+    """
+    for _ in range(MERGEABLE_REREADS):
+        if mergeable(view) in MERGEABLE_SETTLED:
+            break
+        tools.sleep(MERGEABLE_REREAD_S)
+        view = pr_view(number, tools)
+    return view
+
+
 def failed_checks(view: dict) -> list[str]:
     """The names of the checks in ``view`` that concluded red, in rollup order.
 
@@ -536,7 +565,7 @@ def unlanded(
             branch,
         )
     if number:
-        view = pr_view(number, tools)
+        view = settled_view(number, pr_view(number, tools), tools)
         red = failed_checks(view)
         if red:
             return PublishOutcome(
@@ -546,7 +575,7 @@ def unlanded(
                 f"run skips until it is fixed or closed",
                 branch,
             )
-        if view.get("mergeable") == "CONFLICTING":
+        if mergeable(view) == "CONFLICTING":
             if regenerable:
                 return discard_conflicting(number, branch, tools)
             return PublishOutcome(
@@ -561,8 +590,8 @@ def unlanded(
         merged = merge_if_stalled(number, view, tools)
         return PublishOutcome(
             UNLANDED_PR_OPEN,
-            f"PR #{number} from a previous run is still open ({branch})"
-            + (f"; {merged}" if merged else ""),
+            f"PR #{number} from a previous run is still open ({branch}, "
+            f"mergeable={mergeable(view)})" + (f"; {merged}" if merged else ""),
             branch,
         )
     return PublishOutcome(

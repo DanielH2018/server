@@ -30,6 +30,8 @@ import json
 import re
 from pathlib import Path
 
+from .citations import tracked_files
+
 _JS_GROUP = re.compile(r"\(\?<(?=[A-Za-z])")
 _TOP_KEY = re.compile(r"^([A-Za-z0-9_]+):")
 _TOP_ITEM = re.compile(r"^-(?:\s|$)")
@@ -136,6 +138,14 @@ _VAR_FILES = re.compile(
 _COMPOSE_FILES = re.compile(
     r"^hosts/components/pi-compose/services/[^/]+/compose\.ya?ml\.j2$"
 )
+# Git's `*` crosses `/`, so these list a superset of the two patterns above.
+_PIN_FILE_GLOBS = (
+    "k8s/roles/*/defaults/*",
+    "estate/vars.*",
+    "k8s/vars.*",
+    "hosts/*vars.*",
+    "hosts/components/pi-compose/services/*/compose.*",
+)
 _IMAGE_VAR = re.compile(r"^(?P<var>[a-z0-9_]+_image):\s*['\"]?(?P<ref>[^\s'\"]+)", re.M)
 _COMPOSE_IMAGE = re.compile(r"^\s*image:\s*['\"]?(?P<ref>[^\s'\"]+)", re.M)
 
@@ -153,15 +163,13 @@ def split_image_ref(ref: str) -> tuple[str, str] | None:
     return ref[:colon], ref[colon + 1 :]
 
 
-def image_pins(
-    repo: Path, tracked: frozenset[str]
-) -> dict[str, tuple[tuple[str, str, str], ...]]:
-    """Image name -> every ``(tag, variable, file)`` that pins it, in file then line order.
+def image_pins(repo: Path) -> dict[str, tuple[tuple[str, str, str], ...]]:
+    """Image name -> every tracked ``(tag, variable, file)`` that pins it, in file then line order.
 
     A compose pin has no variable, so its second field reads ``image:``.
     """
     found: dict[str, list[tuple[str, str, str]]] = {}
-    for rel in sorted(tracked):
+    for rel in sorted(tracked_files(repo, _PIN_FILE_GLOBS)):
         if _VAR_FILES.match(rel):
             rx = _IMAGE_VAR
         elif _COMPOSE_FILES.match(rel):

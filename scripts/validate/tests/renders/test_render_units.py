@@ -279,7 +279,9 @@ def test_check_polkit_rule_catches_unbalanced_braces(tmp_path):
 def test_run_skips_the_polkit_check_when_node_missing(monkeypatch):
     real_which = v.shutil.which
     monkeypatch.setattr(
-        v.shutil, "which", lambda name: None if name == "node" else real_which(name)
+        v.shutil,
+        "which",
+        lambda name, **kwargs: None if name == "node" else real_which(name, **kwargs),
     )
     # A missing node must not fail the whole run closed — only a missing systemd-analyze does.
     assert v.run(print)[1] == 0

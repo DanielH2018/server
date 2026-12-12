@@ -20,6 +20,7 @@ from types import CodeType, ModuleType
 from typing import Any, override
 
 from lib.repo_paths import BUILDER_FILE, BUILDER_LIB, builder_files
+from renderer.builders.secret_state import Bindings, shared_changes
 from renderer.builders.secret_uses import refused_uses
 
 # The package each role's builder runs in, as `<PACKAGE>.<role>.builder`.
@@ -54,6 +55,25 @@ def refusals(sources: Sources, keys: Collection[str], entry: str) -> list[str]:
     Raises:
         ValueError: Two files define one top-level name, or a part defines an entry function.
     """
+    tree, starts = _joined(sources)
+    found = []
+    for refusal in refused_uses(tree, keys, entry):
+        match = _LINE.match(refusal)
+        if match is None or len(sources) == 1:
+            found.append(refusal)
+            continue
+        line = int(match[1])
+        start, rel = max(s for s in starts if s[0] < line)
+        found.append(f"{rel} line {line - start}: {refusal[match.end() :]}")
+    return found
+
+
+def _joined(sources: Sources) -> tuple[ast.Module, list[tuple[int, str]]]:
+    """Every file of a builder as one module, with the line each file starts after.
+
+    Raises:
+        ValueError: Two files define one top-level name, or a part defines an entry function.
+    """
     body: list[ast.stmt] = []
     starts: list[tuple[int, str]] = []
     defined: dict[str, str] = {}
@@ -74,16 +94,7 @@ def refusals(sources: Sources, keys: Collection[str], entry: str) -> list[str]:
         ]
         starts.append((offset, rel))
         offset += max((node.end_lineno or 0 for node in tree.body), default=0)
-    found = []
-    for refusal in refused_uses(ast.Module(body=body, type_ignores=[]), keys, entry):
-        match = _LINE.match(refusal)
-        if match is None or len(sources) == 1:
-            found.append(refusal)
-            continue
-        line = int(match[1])
-        start, rel = max(s for s in starts if s[0] < line)
-        found.append(f"{rel} line {line - start}: {refusal[match.end() :]}")
-    return found
+    return ast.Module(body=body, type_ignores=[]), starts
 
 
 def _top_level_names(tree: ast.Module) -> list[str]:
@@ -109,8 +120,17 @@ def loaded(role_dir: Path, sources: Sources) -> Generator[dict[str, Any]]:
     when called. Each module the block loaded is then dropped from `sys.modules`.
 
     Raises:
+        ValueError: A file changes what the renderer shares, which `shared_changes` reads,
+            so no caller runs such a builder without the check `refusals` runs.
         Exception: Whatever `builder.py` raises at its top level.
     """
+    joined, _ = _joined(sources)
+    changed = sorted(set(shared_changes(Bindings(joined), ENTRIES)))
+    if changed:
+        raise ValueError(
+            "a builder must not change what the renderer runs, at these lines of its "
+            "files joined in order: " + "; ".join(changed)
+        )
     package = f"{PACKAGE}.{role_dir.name}"
     parts: dict[str, tuple[Path, ast.Module]] = {}
     for rel, tree in sources.items():

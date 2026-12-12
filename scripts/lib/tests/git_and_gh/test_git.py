@@ -4,7 +4,18 @@ import subprocess
 
 import pytest
 
-from lib.git import git, git_dirty, git_env, git_stdout
+from dev.affected_lib import pathspec
+from dev.affected_lib.trace import Start
+from lib import git as lib_git
+from lib.git import (
+    git,
+    git_dirty,
+    git_env,
+    git_stdout,
+    is_plain_pathspec,
+    pathspec_batches,
+    tracked_matching,
+)
 from lib.proc_testing import run
 
 
@@ -118,3 +129,67 @@ def test_an_ambient_git_dir_cannot_redirect_the_answer(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_DIR", str(dirty / ".git"))
     monkeypatch.setenv("GIT_WORK_TREE", str(dirty))
     assert git_dirty(clean) is False
+
+
+@pytest.mark.parametrize("spec", ["a/b.py", "docs/", "*.md", "*/x?.py", "...add"])
+def test_a_path_or_glob_is_a_plain_pathspec(spec):
+    assert is_plain_pathspec(spec)
+
+
+@pytest.mark.parametrize(
+    "spec",
+    ["", "/a", "a//b", "a/./b", "../a", ":(top)a", ":!a", "a\\*", "[ab].py", "/"],
+)
+def test_magic_or_a_path_no_tracked_file_spells_is_not_a_plain_pathspec(spec):
+    assert not is_plain_pathspec(spec)
+
+
+def test_pathspec_batches_drop_refused_specs_and_split_past_the_argv_cap():
+    specs = [f"d/{i:04}.py" for i in range(1500)]
+    batches = pathspec_batches([*reversed(specs), ":(top)x", specs[0]])
+    assert [b[0] for b in batches] == ["--"] * len(batches) and len(batches) > 1
+    assert [s for b in batches for s in b[1:]] == specs
+    assert pathspec_batches([":!a", "a/../b"]) == []
+
+
+def test_tracked_matching_keeps_star_inside_one_segment_and_lists_only_the_index(
+    tmp_path,
+):
+    _init_repo(tmp_path)
+    for rel in (
+        "roles/a/x.sh.j2",
+        "roles/a/b/y.sh.j2",
+        "comps/c/templates/z.sh.j2",
+        "comps/c/templates/deep/w.sh.j2",
+        "roles/a/notes.md",
+    ):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("t\n")
+        git("add", rel, cwd=tmp_path)
+    (tmp_path / "roles" / "untracked.sh.j2").write_text("t\n")
+    found = tracked_matching(tmp_path, "roles/**/*.sh.j2", "comps/*/templates/*.sh.j2")
+    assert found == [
+        tmp_path / "comps/c/templates/z.sh.j2",
+        tmp_path / "roles/a/b/y.sh.j2",
+        tmp_path / "roles/a/x.sh.j2",
+    ]
+
+
+def test_tracked_matching_reads_the_index_through_a_narrow_pathspec():
+    """The affected-test table must see a pathspec, not a whole-index read, or any add selects the caller."""
+    repo = "/repo"
+    argv = ("git", *lib_git._ls_files_args(["k8s/roles/**/*.sh.j2", "hosts/*/x.sh.j2"]))
+    specs = pathspec.listed_by([Start(argv, repo)], repo)
+    assert specs == {
+        pathspec.Spec("k8s/roles/**.sh.j2"),
+        pathspec.Spec("hosts/*/x.sh.j2"),
+    }
+
+
+def test_tracked_matching_finds_a_literal_segment_after_a_double_star(tmp_path):
+    _init_repo(tmp_path)
+    rel = "hosts/components/c/templates/x.j2"
+    (tmp_path / rel).parent.mkdir(parents=True)
+    (tmp_path / rel).write_text("t\n")
+    git("add", rel, cwd=tmp_path)
+    assert tracked_matching(tmp_path, "hosts/**/templates/*.j2") == [tmp_path / rel]
