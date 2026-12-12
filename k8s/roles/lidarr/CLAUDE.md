@@ -62,6 +62,9 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 - Manifest: `k8s/roles/lidarr/builder.py`. Its Deployment is one call to
   `scripts/renderer/builders/servarr.py:deployment`, the shape radarr and sonarr
   render from too.
+- The root filesystem stays writable. On a read-only root the LinuxServer init leaves the
+  app at uid 911, and the `music/` tree on `media-data` is owned by the estate uid with mode
+  2755, so uid 911 cannot import an album. `k8s/roles/sonarr/CLAUDE.md` has the detail.
 - Image pin, Renovate stance, resources and log bounds: `defaults/main.yml`.
 
 ## The seed Job owns the quality and release profiles, and Lidarr has no Opus tier by the operator's ruling
