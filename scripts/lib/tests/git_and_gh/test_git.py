@@ -4,6 +4,9 @@ import subprocess
 
 import pytest
 
+from dev.affected_lib import pathspec
+from dev.affected_lib.trace import Start
+from lib import git as lib_git
 from lib.git import (
     git,
     git_dirty,
@@ -11,6 +14,7 @@ from lib.git import (
     git_stdout,
     is_plain_pathspec,
     pathspec_batches,
+    tracked_matching,
 )
 from lib.proc_testing import run
 
@@ -146,3 +150,37 @@ def test_pathspec_batches_drop_refused_specs_and_split_past_the_argv_cap():
     assert [b[0] for b in batches] == ["--"] * len(batches) and len(batches) > 1
     assert [s for b in batches for s in b[1:]] == specs
     assert pathspec_batches([":!a", "a/../b"]) == []
+
+
+def test_tracked_matching_keeps_star_inside_one_segment_and_lists_only_the_index(
+    tmp_path,
+):
+    _init_repo(tmp_path)
+    for rel in (
+        "roles/a/x.sh.j2",
+        "roles/a/b/y.sh.j2",
+        "comps/c/templates/z.sh.j2",
+        "comps/c/templates/deep/w.sh.j2",
+        "roles/a/notes.md",
+    ):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("t\n")
+        git("add", rel, cwd=tmp_path)
+    (tmp_path / "roles" / "untracked.sh.j2").write_text("t\n")
+    found = tracked_matching(tmp_path, "roles/**/*.sh.j2", "comps/*/templates/*.sh.j2")
+    assert found == [
+        tmp_path / "comps/c/templates/z.sh.j2",
+        tmp_path / "roles/a/b/y.sh.j2",
+        tmp_path / "roles/a/x.sh.j2",
+    ]
+
+
+def test_tracked_matching_reads_the_index_through_a_narrow_pathspec():
+    """The affected-test table must see a pathspec, not a whole-index read, or any add selects the caller."""
+    repo = "/repo"
+    argv = ("git", *lib_git._ls_files_args(["k8s/roles/**/*.sh.j2", "hosts/*/x.sh.j2"]))
+    specs = pathspec.listed_by([Start(argv, repo)], repo)
+    assert specs == {
+        pathspec.Spec("k8s/roles/*.sh.j2"),
+        pathspec.Spec("hosts/*/x.sh.j2"),
+    }
