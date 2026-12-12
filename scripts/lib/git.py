@@ -17,11 +17,49 @@ commits and needs ``GIT_AUTHOR_*`` passes its own ``env`` to ``subprocess`` dire
 """
 
 import os
+import re
 import subprocess
 import tarfile
 import tempfile
 from collections.abc import Iterable
 from pathlib import Path
+
+
+_PATHSPEC_MAGIC = re.compile(r"[:\\\[]")
+
+
+def is_plain_pathspec(spec: str) -> bool:
+    """Whether git reads ``spec``, given from the repository root, as a plain path or glob.
+
+    False for pathspec magic (``:``), an escape (``\\``) or a glob class (``[``), and for an
+    empty, ``.`` or ``..`` component or a leading or doubled ``/``, which no tracked path
+    spells. A trailing ``/`` is plain: it names a directory. ``*`` and ``?`` are plain globs.
+    """
+    parts = spec.removesuffix("/").split("/")
+    return (
+        bool(spec)
+        and not _PATHSPEC_MAGIC.search(spec)
+        and not {"", ".", ".."} & set(parts)
+    )
+
+
+# The affected-test trace reads a command whose argv strace cut short (past 4096 items) as
+# reading the whole index.
+_PATHSPECS_PER_CALL = 1000
+
+
+def pathspec_batches(pathspecs: Iterable[str]) -> list[list[str]]:
+    """The plain specs of ``pathspecs``, deduplicated and sorted, as ``["--", *specs]`` batches.
+
+    Each batch goes after a git subcommand that takes pathspecs, one call per batch. A spec
+    ``is_plain_pathspec`` refuses is dropped, so no spec left gives no batch: the caller runs
+    no git at all, where a bare ``--`` would read the whole tree.
+    """
+    specs = sorted({p for p in pathspecs if is_plain_pathspec(p)})
+    return [
+        ["--", *specs[i : i + _PATHSPECS_PER_CALL]]
+        for i in range(0, len(specs), _PATHSPECS_PER_CALL)
+    ]
 
 
 def git_env() -> dict[str, str]:

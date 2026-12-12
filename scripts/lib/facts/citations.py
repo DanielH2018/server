@@ -16,14 +16,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-from lib.git import git
+from lib.git import git, pathspec_batches
 
 FORMS = frozenset({"path", "symbol", "yaml", "test", "marker"})
-# Pathspec magic, an escape or a glob class: `affected_lib/pathspec.py` reads each as the whole index.
-_PATHSPEC_MAGIC = re.compile(r"[:\\\[]")
-# The affected-test trace reads a command whose argv strace cut short (past 4096 items) as
-# listing the whole index.
-_SPECS_PER_CALL = 1000
 
 
 @dataclass(frozen=True)
@@ -383,34 +378,18 @@ def tracked_files(repo: Path, pathspecs: Iterable[str] | None = None) -> frozens
     Args:
       repo: the repository to list.
       pathspecs: list only the tracked paths these git pathspecs match, such as the paths a
-        doc cites or ``*.md``. A spec holding ``:``, ``[`` or ``\\``, a ``.`` or ``..``
-        component, or a leading or doubled ``/`` is dropped, because git reads it as magic
-        or never lists such a path; no spec left lists nothing. None lists the whole index,
-        which makes the affected-test table select the caller's tests on every added file.
+        doc cites or ``*.md``. A spec ``lib.git.is_plain_pathspec`` refuses is dropped, and
+        no spec left lists nothing. None lists the whole index, which makes the
+        affected-test table select the caller's tests on every added file.
     """
-    if pathspecs is None:
-        batches = [[]]
-    else:
-        specs = sorted({p for p in pathspecs if _spellable(p)})
-        batches = [
-            ["--", *specs[i : i + _SPECS_PER_CALL]]
-            for i in range(0, len(specs), _SPECS_PER_CALL)
-        ]
+    batches: list[list[str]] = (
+        [[]] if pathspecs is None else pathspec_batches(pathspecs)
+    )
     return frozenset(
         p
         for batch in batches
         for p in git("ls-files", "-z", *batch, cwd=repo).stdout.split("\0")
         if p
-    )
-
-
-def _spellable(spec: str) -> bool:
-    """Whether ``spec`` is a plain path or glob that a tracked path could match."""
-    parts = spec.removesuffix("/").split("/")
-    return (
-        bool(spec)
-        and not _PATHSPEC_MAGIC.search(spec)
-        and not {"", ".", ".."} & set(parts)
     )
 
 

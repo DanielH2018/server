@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from lib.facts.citations import tracked_files
-from lib.git import git_stdout
+from lib.git import git_stdout, pathspec_batches
 
 # Path-like words, not whole spans: docs name files inside commands. The extension starts with a
 # letter so `10.0.0.240:51820` is not a file.
@@ -123,12 +123,12 @@ def last_change_dates(repo: Path, paths: Iterable[str] | None = None) -> dict[st
         return parse_change_dates(
             git_stdout("log", "--format=%cs", "--name-only", cwd=repo)
         )
-    paths = sorted(set(paths))
-    if not paths:
-        return {}
-    return parse_change_dates(
-        git_stdout("log", "--format=%cs", "--name-only", "--", *paths, cwd=repo)
-    )
+    dates: dict[str, str] = {}
+    for batch in pathspec_batches(paths):
+        dates |= parse_change_dates(
+            git_stdout("log", "--format=%cs", "--name-only", *batch, cwd=repo)
+        )
+    return dates
 
 
 def resolve(named: str, page: str, tracked: AbstractSet[str]) -> str | None:

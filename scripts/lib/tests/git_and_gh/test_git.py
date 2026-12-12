@@ -4,7 +4,14 @@ import subprocess
 
 import pytest
 
-from lib.git import git, git_dirty, git_env, git_stdout
+from lib.git import (
+    git,
+    git_dirty,
+    git_env,
+    git_stdout,
+    is_plain_pathspec,
+    pathspec_batches,
+)
 from lib.proc_testing import run
 
 
@@ -118,3 +125,24 @@ def test_an_ambient_git_dir_cannot_redirect_the_answer(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_DIR", str(dirty / ".git"))
     monkeypatch.setenv("GIT_WORK_TREE", str(dirty))
     assert git_dirty(clean) is False
+
+
+@pytest.mark.parametrize("spec", ["a/b.py", "docs/", "*.md", "*/x?.py", "...add"])
+def test_a_path_or_glob_is_a_plain_pathspec(spec):
+    assert is_plain_pathspec(spec)
+
+
+@pytest.mark.parametrize(
+    "spec",
+    ["", "/a", "a//b", "a/./b", "../a", ":(top)a", ":!a", "a\\*", "[ab].py", "/"],
+)
+def test_magic_or_a_path_no_tracked_file_spells_is_not_a_plain_pathspec(spec):
+    assert not is_plain_pathspec(spec)
+
+
+def test_pathspec_batches_drop_refused_specs_and_split_past_the_argv_cap():
+    specs = [f"d/{i:04}.py" for i in range(1500)]
+    batches = pathspec_batches([*reversed(specs), ":(top)x", specs[0]])
+    assert [b[0] for b in batches] == ["--"] * len(batches) and len(batches) > 1
+    assert [s for b in batches for s in b[1:]] == specs
+    assert pathspec_batches([":!a", "a/../b"]) == []

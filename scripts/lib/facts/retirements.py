@@ -142,15 +142,13 @@ def census(repo: Path) -> list[Remaining]:
     Raises:
         ValueError: a manifest does not parse.
     """
-    tracked = tracked_files(repo)
     manifests = [
         Manifest.parse(rel, (repo / rel).read_text(encoding="utf-8"))
-        for rel in sorted(tracked)
-        if rel.endswith(MANIFEST_SUFFIX)
+        for rel in sorted(tracked_files(repo, [f"*{MANIFEST_SUFFIX}"]))
     ]
     if not manifests:
         return []
-    paths = sorted(rel for rel in tracked if _searched(rel))
+    paths = sorted(rel for rel in tracked_files(repo) if _searched(rel))
     texts = _texts(repo, paths)
     out = []
     for manifest in manifests:
