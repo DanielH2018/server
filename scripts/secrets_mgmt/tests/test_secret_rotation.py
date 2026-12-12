@@ -198,3 +198,34 @@ def test_record_refuses_a_date_after_today(capsys):
     assert sr.cmd_record(_record_args("tok", "2026-09-02"), tools) == 64
     assert "save_registry" not in named_calls(recorded)
     assert "after today" in capsys.readouterr().err
+
+
+# ── sync, then the pre-commit gate: a retirement converges ─────────────────
+
+
+def test_sync_drops_a_retired_keys_row_and_the_check_then_passes(capsys):
+    """A key unset from the store and listed in RETIRED leaves no row the hook refuses."""
+    reg = _plain(
+        ("code_server_sudo_password", "assisted", "2026-08-01"),
+        ("fresh_push_token", "assisted", "2026-08-01"),
+    )
+    tools, recorded = build_tools(Fakes(registry=reg, names=["fresh_push_token"]))
+    assert sr.cmd_sync(argparse.Namespace(), tools) == 0
+    saved = [c[1][0] for c in recorded if c[0] == "save_registry"][0]
+    assert sorted(saved["entries"]) == ["fresh_push_token"]
+    assert "  - code_server_sudo_password" in capsys.readouterr().out
+
+    check, _ = build_tools(Fakes(registry=saved, names=["fresh_push_token"]))
+    assert sr.cmd_audit(_audit_check_args(), check) == 0
+
+
+def test_audit_check_names_the_repair_for_a_departed_key_retired_does_not_list(capsys):
+    reg = _plain(
+        ("unlisted_push_token", "assisted", "2026-08-01"),
+        ("fresh_push_token", "assisted", "2026-08-01"),
+    )
+    tools, _ = build_tools(Fakes(registry=reg, names=["fresh_push_token"]))
+    assert sr.cmd_audit(_audit_check_args(), tools) == 1
+    err = capsys.readouterr().err
+    assert "stale registry rows unlisted_push_token" in err
+    assert "RETIRED (scripts/secrets_mgmt/git_dates.py)" in err

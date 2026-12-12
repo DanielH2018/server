@@ -8,8 +8,9 @@ Four subcommands:
            and host packages are called out separately, each with its own apply command.
   sync   — reconcile the registry (secrets/secret_rotation.yml) with the live secret
            names. New secrets are classified into a tier and given a STAGGERED seed
-           date so their rotations never all fall due on the same day. Removed secrets
-           are reported. Existing entries (tier overrides + real rotation dates) are
+           date so their rotations never all fall due on the same day. A removed secret's
+           row is deleted when git_dates.RETIRED lists it, and reported stale otherwise,
+           since a renamed key's row waits for `record`. Existing entries (tier overrides + real rotation dates) are
            preserved.
   audit  — compute which secrets are due / overdue per tier and print a report. Dates
            come from the registry, advanced to the date git shows the secret's ciphertext
@@ -112,14 +113,29 @@ def cmd_consumers(args: argparse.Namespace) -> int:
 def cmd_sync(_args: argparse.Namespace, tools: RotationTools) -> int:
     """Reconcile the registry with secrets.yml, save it, and print what changed."""
     reg = tools.load_registry()
-    added, stale = sync(reg, tools.sops_names(), tools.today(), tools.tier_days)
+    added, dropped, stale = sync(
+        reg, tools.sops_names(), tools.today(), tools.tier_days
+    )
     tools.save_registry(reg)
-    print("sync: %d added, %d stale" % (len(added), len(stale)))
+    print(
+        "sync: %d added, %d retired dropped, %d stale"
+        % (len(added), len(dropped), len(stale))
+    )
     for n in added:
         print("  + %-40s %s" % (n, reg.entries[n].tier))
+    for n in dropped:
+        print("  - %s" % n)
     for n in stale:
         print("  ! stale (in registry, not in secrets.yml): %s" % n)
+    if stale:
+        print("  " + STALE_REPAIR)
     return 0
+
+
+STALE_REPAIR = (
+    "a stale row clears once its key is in RETIRED (scripts/secrets_mgmt/git_dates.py) and "
+    "`sync` runs, or, for a rename, once `record --key <new name>` moves it"
+)
 
 
 def audit_summary(
@@ -144,9 +160,10 @@ def audit_summary(
     if missing:
         summary += "; %d unregistered (run sync)" % len(missing)
     if stale:
-        summary += "; %d stale registry entr%s (run sync)" % (
+        summary += "; %d stale registry entr%s: %s" % (
             len(stale),
             "y" if len(stale) == 1 else "ies",
+            ", ".join(stale),
         )
     if unknown:
         summary += "; %d row(s) with no tier cadence: %s" % (
@@ -205,11 +222,14 @@ def cmd_audit(args: argparse.Namespace, tools: RotationTools) -> int:
         return 1
     # --check gates registry sync and tier cadence, NOT overdue: a due secret must not block an
     # unrelated commit. Read-only.
-    if getattr(args, "check", False) and (missing or stale):
+    if getattr(args, "check", False) and missing:
         error(
             "registry out of sync with secrets.yml — run "
             "`uv run python scripts/secrets_mgmt/secret_rotation.py sync` and commit."
         )
+        return 1
+    if getattr(args, "check", False) and stale:
+        error("stale registry rows %s: %s" % (", ".join(stale), STALE_REPAIR))
         return 1
     if getattr(args, "check", False) and unknown:
         error(
