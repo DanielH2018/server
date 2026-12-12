@@ -155,10 +155,11 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["homepage_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # docker-entrypoint.sh chowns /app/config to PUID/PGID, best-effort: it warns and
-        # continues against the read-only mount.
+        # Read-only root. docker-entrypoint.sh chowns the /app/config emptyDir to PUID/PGID
+        # and su-execs to them. The app writes its config skeleton and logs/homepage.log
+        # there, and nothing else but /tmp.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only", add=["CHOWN", "SETUID", "SETGID"]
+            add=["CHOWN", "SETUID", "SETGID"]
         ),
         "env": [
             *workload.lsio_env(ctx),
@@ -168,6 +169,7 @@ def deployment(ctx: Context) -> Manifest:
         ],
         "volumeMounts": [
             {"name": "homepage-config-live", "mountPath": "/app/config"},
+            {"name": "homepage-tmp", "mountPath": "/tmp"},
             {
                 "name": "homepage-icons",
                 "mountPath": "/app/public/icons",
@@ -226,6 +228,7 @@ def deployment(ctx: Context) -> Manifest:
                             "secret": {"secretName": "homepage-config"},
                         },
                         {"name": "homepage-config-live", "emptyDir": {}},
+                        {"name": "homepage-tmp", "emptyDir": {}},
                         {
                             "name": "homepage-icons",
                             "configMap": {"name": "homepage-icons"},
