@@ -21,7 +21,7 @@
 #   it keeps polling `sync/maindata` into a run of 403s.
 #
 # Router names are Traefik's: `<namespace>-<ingressroute>-<hash>@kubernetescrd` for a CRD
-# route, the key in `traefik/templates/livesync-gate-secret.yaml.j2` for the gate.
+# route, the key in `k8s/roles/traefik/builder_lib/configs.py:livesync_gate` for the gate.
 # `tests/test_authenticated_app_whitelist.py` derives both from the render.
 name: local/authenticated-app-whitelist
 description: "Drop events a backend answered behind its own authentication"

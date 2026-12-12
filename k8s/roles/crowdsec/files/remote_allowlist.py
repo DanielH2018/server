@@ -43,7 +43,7 @@ Usage:
 
 Takes no arguments and reads no environment variables. It reads Traefik's access log and
 the IngressRoutes through the sidecar's `kubectl`, as the pod's `crowdsec-jobs`
-ServiceAccount (`templates/jobs-rbac.yaml.j2`). It edits the allowlist through the sidecar's
+ServiceAccount (`k8s/roles/crowdsec/builder_lib/jobs.py:jobs_rbac`). It edits the allowlist through the sidecar's
 own copy of `cscli`, which reads the LAPI's database from the shared `crowdsec-db` volume.
 Exit 0 means the list is current. Exit 1 means the list is at its cap or a kubectl or cscli
 call failed, and the last stdout line says why. `-h` and `--help` print this text and exit 0.

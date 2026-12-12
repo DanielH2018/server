@@ -85,9 +85,9 @@ The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
   is not trusted, and `templates/config/traefik.yml.j2`'s `DECIDED:` comment has why.
 - **Every public `x.<domain>` router requires Cloudflare's origin-pull client certificate**
   — the `cloudflare-origin-pull` TLSOption, rendered by
-  `scripts/renderer/builders/route_copies.py`. Traefik picks TLS options by SNI, so the
-  `ingressroute()` macro renders public and `.local.` hosts as two objects and only the public
-  one names the option.
+  `scripts/renderer/builders/route_copies.py`. Traefik picks TLS options by SNI, so
+  `scripts/renderer/builders/edge.py:ingressroutes` writes public and `.local.` hosts as two
+  objects and only the public one names the option.
   `tests/k8s/edge/test_public_routes_require_cloudflare_origin_pull.py` holds two traps:
   every router on one public host names the SAME option, and the option resolves in the
   ROUTE's namespace.
