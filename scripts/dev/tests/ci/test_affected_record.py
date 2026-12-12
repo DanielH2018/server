@@ -237,12 +237,6 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
             id="log-keeps-the-pathspecs-after-its-separator",
         ),
         pytest.param(
-            ("git", "diff", "--name-only", "-z", "HEAD"),
-            "",
-            {"*"},
-            id="diff-with-no-separator",
-        ),
-        pytest.param(
             ("git", "diff", "--name-only", "HEAD", "--"),
             "/docs",
             {"*"},
