@@ -49,9 +49,8 @@ def pool(name: str, addresses: str, *, auto_assign: bool = True) -> Manifest:
 def l2_advertisement(ctx: Context) -> Manifest:
     """The announcement of both pools, from the primary node alone.
 
-    When daniel-server's speaker wins the L2 election for `k3s_metallb_ingress_vip`, every
-    Docker container on that host loses the cluster, because a Docker-bridge client cannot
-    reach a VIP its own host announces (the hairpin class).
+    With externalTrafficPolicy Local, a node delivers a VIP's traffic only to pods on that
+    node, so the node that announces a VIP must also run the pods behind it.
 
     PERMANENT (operator decision, design.md §10 #6): with ETP Local load-bearing for
     client-IP preservation and two asymmetric nodes, this pin and the VIP-backed workloads'
