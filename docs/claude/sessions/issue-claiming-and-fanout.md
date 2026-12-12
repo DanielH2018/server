@@ -870,7 +870,7 @@ A PR that merged with no lander result reads `landed`: a coordinator landed it b
 
 With no result yet, `status` reads the ruling the lander made on the PR from the lander unit's
 journal, in the same call to daniel-box. Each lander pass prints one line per candidate PR,
-and `scripts/dev/fanout_lib/status.py:lander_rulings` takes the newest pass's line.
+and `scripts/dev/fanout_lib/lander_read.py:lander_rulings` takes the newest pass's line.
 
 - A ruling the lander does not clear itself reads `needs-input: the server lander will not
   land #N`, followed by the next step and the ruling.

@@ -22,50 +22,58 @@ def _claims_line(entry, role_dir, roles, k3s_defaults, group_vars=None):
     return next(line for line in lines if line.startswith("- **Claim"))
 
 
+def _declare(role, **classes):
+    """Write `role`'s defaults: one `k8s_claims` entry per claim, `media_data` as `media-data`."""
+    (role / "defaults").mkdir(parents=True)
+    claims = [
+        {"name": name.replace("_", "-"), "storage_class": storage_class}
+        for name, storage_class in classes.items()
+    ]
+    (role / "defaults" / "main.yml").write_text(yaml.safe_dump({"k8s_claims": claims}))
+
+
+_MOUNTING_BUILDER = """\
+def manifests(ctx):
+    volumes = [
+        {"name": name, "persistentVolumeClaim": {"claimName": name}}
+        for name in ("app-config", "media-data")
+    ]
+    pod = {"containers": [], "volumes": volumes}
+    return {
+        "deployment.yaml": [
+            {
+                "apiVersion": "apps/v1",
+                "kind": "Deployment",
+                "metadata": {"name": "jellyfin"},
+                "spec": {"template": {"spec": pod}},
+            }
+        ]
+    }
+"""
+
+
 def test_claims_line_carries_each_claims_tier_and_moves_with_the_tier_lists(tmp_path):
     """A tier beside every named claim, read from the lists — never typed (red-proof pair)."""
     roles = tmp_path / "roles"
-    entry = {"name": "svc"}
-    role = roles / "svc"
-    (role / "templates").mkdir(parents=True)
-    (role / "defaults").mkdir()
-    (role / "defaults" / "main.yml").write_text("---\n")
-    (role / "tasks").mkdir()
-    (role / "templates" / "pvc.yaml.j2").write_text(
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: svc-cache\n"
-        "spec:\n  storageClassName: longhorn-nobackup\n"
-    )
-    (role / "templates" / "deployment.yaml.j2").write_text(
-        "      volumes:\n"
-        "        - persistentVolumeClaim:\n            claimName: svc-config\n"
-        "        - persistentVolumeClaim:\n            claimName: media-data\n"
-    )
-    (role / "tasks" / "main.yml").write_text(
-        "- ansible.builtin.include_role:\n    name: k8s/volume-claim\n"
-        "  vars:\n    volume_claim_name: svc-config\n"
-        "    volume_claim_storage_class: longhorn\n"
-    )
-    (roles / "media-volume" / "templates").mkdir(parents=True)
-    (roles / "media-volume" / "defaults").mkdir()
-    (roles / "media-volume" / "defaults" / "main.yml").write_text("---\n")
-    (roles / "media-volume" / "templates" / "pvc.yaml.j2").write_text(
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: media-data\n"
-        "spec:\n  storageClassName: media-local\n"
-    )
+    entry = {"name": "jellyfin"}
+    role = roles / "jellyfin"
+    _declare(role, app_cache="longhorn-nobackup")
+    (role / "builder.py").write_text(_MOUNTING_BUILDER)
+    _declare(roles / "media-volume", media_data="media-local")
     k3s_defaults = tmp_path / "k3s.yml"
     k3s_defaults.write_text(
-        yaml.safe_dump({"k3s_longhorn_weekly_volumes": ["homelab/svc-config"]})
+        yaml.safe_dump({"k3s_longhorn_weekly_volumes": ["homelab/app-config"]})
     )
     assert _claims_line(entry, role, roles, k3s_defaults) == (
-        "- **Claims:** `svc-config` (weekly -> B2 (default target)), "
+        "- **Claims:** `app-config` (weekly -> B2 (default target)), "
         "`media-data` (not Longhorn (media-local)), "
-        "`svc-cache` (no backup (StorageClass longhorn-nobackup))"
+        "`app-cache` (no backup (StorageClass longhorn-nobackup))"
     )
     # Moving the claim between lists moves the line, so the gate catches an edited list.
     k3s_defaults.write_text(
-        yaml.safe_dump({"k3s_longhorn_nobackup_volumes": ["homelab/svc-config"]})
+        yaml.safe_dump({"k3s_longhorn_nobackup_volumes": ["homelab/app-config"]})
     )
-    assert "`svc-config` (no backup (listed in k3s_longhorn_nobackup_volumes))" in (
+    assert "`app-config` (no backup (listed in k3s_longhorn_nobackup_volumes))" in (
         _claims_line(entry, role, roles, k3s_defaults)
     )
 
@@ -87,13 +95,7 @@ def test_claims_line_reads_a_group_vars_override_of_a_tier_list(tmp_path):
     """An estate-vars override of a tier list moves the claim's tier, as in a deploy."""
     roles = tmp_path / "roles"
     role = roles / "svc"
-    (role / "templates").mkdir(parents=True)
-    (role / "defaults").mkdir()
-    (role / "defaults" / "main.yml").write_text("---\n")
-    (role / "templates" / "pvc.yaml.j2").write_text(
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: svc-config\n"
-        "spec:\n  storageClassName: longhorn\n"
-    )
+    _declare(role, svc_config="longhorn")
     k3s_defaults = tmp_path / "k3s.yml"
     k3s_defaults.write_text(
         yaml.safe_dump(
@@ -118,13 +120,7 @@ def test_stale_k8s_docs_derives_the_r2_set_from_the_injected_service_list(tmp_pa
     """The role's R2 expression reads the estate the generator was given, not the repo."""
     roles = tmp_path / "roles"
     role = roles / "svc"
-    (role / "templates").mkdir(parents=True)
-    (role / "defaults").mkdir()
-    (role / "defaults" / "main.yml").write_text("---\n")
-    (role / "templates" / "pvc.yaml.j2").write_text(
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: svc-config\n"
-        "spec:\n  storageClassName: longhorn\n"
-    )
+    _declare(role, svc_config="longhorn")
     (role / "CLAUDE.md").write_text(f"# svc\n\n{g.HEADING}\n")
     k3s_defaults = tmp_path / "k3s.yml"
     k3s_defaults.write_text(

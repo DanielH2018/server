@@ -20,13 +20,10 @@ from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.status import (
     AWAIT_LANDER_S,
     AWAITING_LANDER,
-    LANDER_LOG,
-    LANDER_LOGS,
-    LANDER_UNIT,
     NEXT_STEP,
-    RULINGS,
     collect,
 )
+from dev.fanout_lib.lander_read import LANDER_LOG, LANDER_LOGS, LANDER_UNIT, RULINGS
 from dev.fanout_lib.status_view import one_line
 from lib.exit_codes import FANOUT_PLACE_FAILED, FANOUT_PLACE_OK
 from _fanout_fakes import fake_tools, ok

@@ -354,9 +354,19 @@ def test_every_brief_asks_for_proof_that_new_tests_fail_and_names_the_pr_body_se
         base = "origin/master" if target is None else target.base
         assert "## Prove each new test can fail" in brief
         assert "`## Tests fail without the change`" in brief
-        assert f"git merge-base HEAD {base})" in brief
+        assert f"`git merge-base HEAD {base}`" in brief
         assert "each new\ntest that still passes is reported" in brief
         assert brief.index("## Prove each new test") < brief.index("## Landing")
+
+
+def test_the_red_proof_step_names_only_forms_claude_guard_allows_a_headless_batch():
+    for target in (None, DOTFILES):
+        args = (ISSUES, "daniel-server", "1345-1386", [])
+        brief = render_brief(*args) if target is None else render_brief(*args, target)
+        start = brief.index("## Prove each new test can fail")
+        step = brief[start : brief.index("\n## ", start + 1)]
+        assert "`redproof <sha> <path> <path>… -- uv run pytest " in step
+        assert "$(" not in step and "`rm " not in step and "git checkout" not in step
 
 
 CONTINUED = OpenPr(
