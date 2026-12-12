@@ -122,6 +122,25 @@ contention explains its rise. The batch mix and the landing waits are not measur
 The limit did what it was for on daniel-box: fleet PSI halved and the fleet stayed under its
 cap while batches nearly doubled.
 
+## Amendment 2026-12-12: a batch stalled over its MemoryHigh is reported
+
+On 2026-12-11 batch 11948 held 4.78 GiB against its 4 GiB `MemoryHigh`, with nothing left
+that reclaim could free. The kernel throttled every task in the unit, nothing OOM-killed it,
+and `status` read `running` for about two hours (#12015). Raising `MemoryHigh` at runtime
+released it.
+
+The limits stay as the 2026-11-08 amendment set them. Dropping `MemoryHigh` would turn the
+stall into an OOM kill at `MemoryMax` that loses the batch's work. Raising it would spend
+daniel-box's headroom, which sits near its 8 GiB `MemAvailable` floor (#11952).
+
+`status` reports the stall instead. It reads each running unit's `MemoryCurrent`,
+`MemoryHigh` and the `full avg60` of its cgroup's `memory.pressure`. A unit over its
+`MemoryHigh` whose tasks all stalled for half the last minute reads `running (throttled: …)`
+and exits 1, and `cc-wait fanout` ends as `needs-attention`. The line names the
+`systemctl --user set-property --runtime` command that raises the unit's `MemoryHigh` to its
+`MemoryMax`. A unit's `memory.events` `high` counter is not the signal: healthy batches
+raise it every week.
+
 ## Governs
 
 The per-batch limits are set in `systemd_run_command` in `scripts/dev/fanout_lib/launch.py`.

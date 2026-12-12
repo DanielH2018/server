@@ -5,9 +5,9 @@ allows 5 per 30s: two reads plus `MAX_BATCHES_PER_REMOTE_HOST` launches) leaves 
 a call of its own. `transport.read_host` therefore appends this read to the headroom command
 when a host holds uncleaned batches, behind `MARKER` so the headroom parse never sees it.
 
-This module holds only the command and the marker. Interpreting the reply stays with
-`status.parse_status`, which is what `place status` uses, so the two cannot disagree about
-whether a unit has stopped.
+This module holds the command, the marker and `throttled_note`, which reads the memory
+properties the command adds. Deciding whether a unit has stopped stays with
+`status.parse_status`, which is what `place status` uses, so the two cannot disagree about it.
 """
 
 from collections.abc import Sequence
@@ -17,13 +17,27 @@ from dev.fanout_lib.manifest import Batch
 
 # Cannot start with `=== ` (each batch's block) and no signing-key line begins with `--- `.
 MARKER = "--- unit states"
+PRESSURE_PROP = "MemoryPressureFull"
+# A unit over its MemoryHigh with nothing left to reclaim stalls every task in the kernel's
+# throttle, and nothing OOM-kills it. A healthy batch's full memory pressure is near zero.
+THROTTLED_PRESSURE = 50.0
+GIB = 1024**3
 
 
 def unit_props_command(b: Batch) -> str:
-    """The block for one batch: its id header, then the three unit properties."""
+    """The block for one batch: its id header, the unit properties, then `PRESSURE_PROP`.
+
+    `PRESSURE_PROP` is the `full avg60` of the unit cgroup's `memory.pressure`: the share of
+    the last minute in which every task in the unit stalled on memory. It is absent for a unit
+    with no cgroup.
+    """
     return (
         f"echo '=== {b.batch}'; "
-        f"systemctl --user show {b.unit} -p ActiveState -p Result -p ExecMainStatus"
+        f"systemctl --user show {b.unit} -p ActiveState -p Result -p ExecMainStatus "
+        "-p MemoryCurrent -p MemoryHigh -p MemoryMax; "
+        f"cg=$(systemctl --user show -p ControlGroup --value {b.unit}); "
+        f'[ -z "$cg" ] || awk \'$1 == "full" {{ sub(/avg60=/, "", $3); '
+        f'print "{PRESSURE_PROP}=" $3 }}\' "/sys/fs/cgroup$cg/memory.pressure" 2>/dev/null'
     )
 
 
@@ -43,3 +57,31 @@ def split_reply(stdout: str) -> tuple[str, str]:
     """`stdout` as (headroom reply, unit blocks); the blocks are empty when no marker came."""
     head, _, units = stdout.partition(f"\n{MARKER}\n")
     return head, units
+
+
+def _number(text: str) -> float | None:
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def throttled_note(unit: str, props: dict[str, str]) -> str:
+    """The note for a running unit `props` show stalled over its MemoryHigh, or "".
+
+    Stalled means `MemoryCurrent` above `MemoryHigh` and `PRESSURE_PROP` at or above
+    `THROTTLED_PRESSURE`. The note names the command that raises the unit's MemoryHigh to its
+    MemoryMax.
+    """
+    current = _number(props.get("MemoryCurrent", ""))
+    high = _number(props.get("MemoryHigh", ""))
+    pressure = _number(props.get(PRESSURE_PROP, ""))
+    if current is None or high is None or pressure is None:
+        return ""
+    if current <= high or pressure < THROTTLED_PRESSURE:
+        return ""
+    return (
+        f"throttled: {current / GIB:.2f} GiB over its MemoryHigh of {high / GIB:.2f} GiB, "
+        f"stalled {pressure:.0f}% of the last minute; run `systemctl --user set-property "
+        f"--runtime {unit} MemoryHigh={props.get('MemoryMax', 'infinity')}` or stop it"
+    )

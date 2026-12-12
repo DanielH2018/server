@@ -378,7 +378,11 @@ and exit 1, because there is no PR to land, or the PR is held. A host whose read
 unless another batch exits 1 or 5; `place.py`'s docstring has every tier. When GitHub cannot be
 asked for a batch's PR, the batch keeps its state and the PR URL its final text names, and the
 count line names it (`…; GitHub could not be asked for the PR of <batch>`); the row's
-`pr_unconfirmed` is true under `--json`. A daniel-server batch reports `done <PR URL>` once its PR's CI has passed, so land that
+`pr_unconfirmed` is true under `--json`. A `running` batch whose unit holds more than its
+`MemoryHigh` while its tasks stall on memory reads `running (throttled: …)`, exits 1 and
+ends `cc-wait fanout` as `needs-attention`: nothing OOM-kills it, so it stalls until you
+raise its `MemoryHigh` with the command the line prints or stop it
+(`scripts/dev/tests/fanout_status/test_fanout_status_throttled.py::test_a_unit_stalled_over_its_memory_high_is_flagged`). A daniel-server batch reports `done <PR URL>` once its PR's CI has passed, so land that
 PR from this session with `land.sh`. A daniel-server batch whose PR the server lander holds
 for a person or for you reads `needs-input: the server lander will not land #N`, with the
 next step and the lander's ruling (`scripts/dev/fanout_lib/status.py:with_lander_verdict`).
