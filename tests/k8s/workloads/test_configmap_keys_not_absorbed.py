@@ -137,7 +137,7 @@ def test_the_scan_finds_keys_across_most_configmaps() -> None:
     # The floors sit just under the measured counts: stopping at a `{# #}` header or the first
     # column-0 `{{ lookup }}` line drops coverage silently while most templates still pass, so a
     # round number well below would miss it.
-    assert templates >= 12, (
+    assert templates >= 11, (
         f"only {templates} templates carry scanned keys — the source scan broke"
     )
     assert keys >= 35, f"only {keys} keys are being checked — the source scan broke"

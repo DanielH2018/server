@@ -10,7 +10,8 @@ read the `metallb.io` Service annotations, which the
 from lib import yaml_fast
 from lib.json_types import as_object
 
-from _manifest_guards import ALL_VARS_VALUES, K8S, _render
+from _k8s_render import rendered_k8s_text
+from _manifest_guards import ALL_VARS_VALUES, K8S
 
 METALLB_ROLE = K8S / "metallb"
 METALLB_DEFAULTS = METALLB_ROLE / "defaults" / "main.yml"
@@ -26,13 +27,9 @@ def _ip_to_int(addr: str) -> int:
 
 def _pool_docs() -> list[dict]:
     """IPAddressPool documents in FILE order — the order kubectl applies them in."""
-    rendered = _render(
-        METALLB_ROLE / "templates" / "metallb-pool.yaml.j2",
-        k3s_metallb_ingress_vip=ALL_VARS_VALUES["k3s_metallb_ingress_vip"],
-        k3s_metallb_pool=METALLB_DEFAULT_VALUES["k3s_metallb_pool"],
-    )
+    rendered = rendered_k8s_text("metallb", "metallb-pool.yaml")
     docs: list[dict] = [
-        as_object(d, "metallb-pool.yaml.j2")
+        as_object(d, "metallb-pool.yaml")
         for d in yaml_fast.safe_load_all(rendered)
         if d
     ]
@@ -89,5 +86,5 @@ def test_metallb_version_still_supports_the_metallb_io_annotations():
     major, minor = (int(p) for p in pin.split(".")[:2])
     assert (major, minor) >= (0, 15), (
         f"k3s_metallb_version is {pin}, which predates the metallb.io/ Service annotations "
-        "the templates use. Either raise the pin or revert them to metallb.universe.tf/."
+        "the role uses. Either raise the pin or revert them to metallb.universe.tf/."
     )

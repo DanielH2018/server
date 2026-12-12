@@ -1,7 +1,7 @@
 # pihole-exporter — Pi-hole's DNS statistics as Prometheus series
 
 `ekofr/pihole-exporter` polling Pi-hole's v6 admin API and serving `pihole_*` on `:9617`. One
-Deployment, one Service (`k8s/roles/pihole-exporter/templates/`), no volume, no route, no
+Deployment, one Service (`k8s/roles/pihole-exporter/builder.py`), no volume, no route, no
 secret of its own (`k8s/roles/pihole-exporter/defaults/main.yml:manifests_outside_secrets`).
 
 ## At a glance

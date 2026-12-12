@@ -70,6 +70,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
         "n8n",
         "navidrome",
         "peanut",
+        "pihole-exporter",
         "prowlarr",
         "qbittorrent",
         "qui",
@@ -82,6 +83,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
         "tft-dev",
         "vault-mcp",
         "vaultwarden",
+        "wg-easy",
         "zigbee2mqtt",
     }
 )

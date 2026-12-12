@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """blackbox-exporter pins every ingress name to the ingress VIP.
 
-Its Deployment calls `ingress_host_aliases()` (`k8s/templates/ingress-host-aliases.yml.j2`).
-The macro cannot stop the call from being lost: without it the probes resolve `*.local.<domain>` through cluster DNS, the failure the pin exists to exclude.
+Its builder writes them with `ingress_host_aliases` (`k8s/roles/blackbox-exporter/builder.py`).
+The function cannot stop the call from being lost: without it the probes resolve `*.local.<domain>` through cluster DNS, the failure the pin exists to exclude.
 
-Rendered with the real `services`, because `rendered_docs()` leaves it empty and the macro's loop
+Rendered with the real `services`, because `rendered_docs()` leaves it empty and the function's loop
 would then yield only the one literal probe host.
 
 Run: uv run pytest tests/services/scraping/test_blackbox_exporter_host_aliases.py
@@ -23,7 +23,7 @@ PROBE_HOST_PREFIX = "edge-selfcheck.local."
 def _host_aliases() -> list[dict]:
     doc: dict = as_object(
         yaml_fast.safe_load(
-            render_role_template("blackbox-exporter", "deployment.yaml.j2")
+            render_role_template("blackbox-exporter", "deployment.yaml")
         ),
         "blackbox-exporter deployment.yaml",
     )
