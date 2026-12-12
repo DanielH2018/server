@@ -58,8 +58,9 @@ repo-root `CLAUDE.md` for shared conventions.
   own emptyDir.
 - **Laravel's two writable trees are seeded emptyDirs.** The init's `artisan optimize`,
   `migrate` and log symlink write into `/app/www/storage` and `/app/www/bootstrap/cache`.
-  The `seed-laravel-dirs` init container (`k8s/roles/speedtest/builder.py:seed_container`)
-  copies each tree from the image first, so the directories Laravel expects exist.
+  The `seed-laravel-dirs` init container
+  (`scripts/renderer/builders/workload.py:seed_from_image_init`) copies each tree from the
+  image first, so the directories Laravel expects exist.
 - **`DB_DATABASE` names `/config/database.sqlite`.** Without it the init symlinks the database
   into `/app/www/database`, which the read-only root refuses, and Laravel opens a missing file.
 - **abc keeps the image's uid 911, and `/config` is owned by 911.** On a read-only root the

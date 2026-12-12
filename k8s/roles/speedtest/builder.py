@@ -27,32 +27,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     }
 
 
-def seed_container(ctx: Context) -> Manifest:
-    """An init container that seeds the Laravel storage and bootstrap-cache emptyDirs from the image.
-
-    It runs as the estate uid: both trees are world-readable in the image, and an emptyDir
-    is world-writable. The app's init then chowns both to abc.
-    """
-    script = " && ".join(
-        f"cp -R {path}/. /seed/{volume}/" for volume, path in _SEEDED.items()
-    )
-    return {
-        "name": "seed-laravel-dirs",
-        "image": ctx["speedtest_k8s_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "command": ["/bin/sh", "-ceu", script],
-        "securityContext": workload.hardened_security_context(
-            non_root=True, run_as_user=int(ctx["puid"]), run_as_group=int(ctx["pgid"])
-        ),
-        "volumeMounts": [
-            {"name": volume, "mountPath": f"/seed/{volume}"} for volume in _SEEDED
-        ],
-        "resources": workload.container_resources(
-            cpu_limit="250m", mem_limit="64Mi", cpu_request="10m", mem_request="16Mi"
-        ),
-    }
-
-
 def deployment(ctx: Context) -> Manifest:
     entry = ctx["container_item"]
     port = entry["port"]
@@ -146,7 +120,14 @@ def deployment(ctx: Context) -> Manifest:
                     # fight it.
                     **workload.pod_shell("homelab-best-effort"),
                     **workload.node_affinity_preference("daniel-server"),
-                    "initContainers": [seed_container(ctx)],
+                    "initContainers": [
+                        workload.seed_from_image_init(
+                            ctx,
+                            "seed-laravel-dirs",
+                            ctx["speedtest_k8s_image"],
+                            _SEEDED,
+                        )
+                    ],
                     "containers": [container],
                     "volumes": [
                         {
