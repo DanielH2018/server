@@ -225,7 +225,6 @@ def alloy(ctx: Context) -> list[Manifest]:
             {"name": "alloy-config", "mountPath": "/etc/alloy"},
             {"name": "alloy-varlog", "mountPath": "/var/log", "readOnly": True},
             {"name": "alloy-positions", "mountPath": "/var/lib/alloy/data"},
-            # The daniel-pi copy runs read-only with only /tmp writable.
             {"name": "alloy-tmp", "mountPath": "/tmp"},
             *(
                 [{"name": "k8s-audit", "mountPath": audit_dir, "readOnly": True}]
