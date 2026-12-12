@@ -101,6 +101,21 @@ Authelia. `docs/services/n8n-community-packages.md` has the whole account.
 The `n8n-export` CronJob below does not cover this. It exports workflow definitions only, so a
 restored workflow that uses a community node still needs the package reinstalled.
 
+## Every container runs on a read-only root filesystem
+
+- **n8n writes only to its mounts.** `/home/node` and `/tmp` are emptyDirs, and the `n8n-data`
+  PVC mounts over `/home/node/.n8n` inside the first. npm's cache for a community-node install
+  lands in `/home/node/.npm`, and SQLite writes the startup VACUUM's temp copy of the database
+  to `/tmp`, so `/tmp` stays a disk emptyDir: a Memory medium would charge that copy to the
+  memory limit.
+- **The runners write to `/home/runner` and `/tmp`.** `/home/runner` is each runner's `workdir`
+  in `templates/config/n8n-task-runners.json.j2`. A Code node that writes anywhere else fails
+  with `EROFS`.
+- **`wait-for-broker` needs no mount**, because `nc -z` writes nothing.
+- A path a new n8n release writes outside these mounts needs its own emptyDir. The
+  `n8n-read-only-write-paths-are-emptydirs` row of
+  `tests/k8s/rendered_properties/_read_only_path_property_rows.py` holds the list.
+
 ## The nightly workflow export (the autonomous-role contract)
 
 The `n8n-export` CronJob (`k8s/roles/n8n/builder.py:export_cronjob`) runs
