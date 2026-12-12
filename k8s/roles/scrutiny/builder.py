@@ -76,7 +76,12 @@ def collector(ctx: Context) -> Manifest:
         # Privileged: capabilities plus a CharDevice hostPath are not enough, because the
         # device cgroup refuses the open, and k8s has no per-device grant short of a
         # device plugin.
-        "securityContext": {"privileged": True},
+        "securityContext": {
+            "privileged": True,
+            **workload.root_filesystem(
+                writable_root="the image entrypoint writes /env.sh and edits /etc/cron.d/scrutiny in place",
+            ),
+        },
         "env": [
             # The in-cluster Service, so no route and no Authelia sit in the path.
             {

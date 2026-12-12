@@ -32,7 +32,7 @@ def daemonset(ctx: Context) -> Manifest:
         # The one privileged component in the media stack: registering the device-plugin
         # gRPC socket and handing the kubelet device file descriptors need privilege, so the
         # consumers stay unprivileged.
-        "securityContext": {"privileged": True},
+        "securityContext": {"privileged": True, "readOnlyRootFilesystem": True},
         "resources": workload.container_resources(
             cpu_limit="100m", mem_limit="60Mi", cpu_request="10m", mem_request="20Mi"
         ),
