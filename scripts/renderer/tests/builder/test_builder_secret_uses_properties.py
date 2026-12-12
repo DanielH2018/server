@@ -57,6 +57,7 @@ SHIPS_UNCHANGED = [
     'value = f"requirepass {{{name}}}"',
     'value = ["--password", {name}]',
     "value = shapes.env({name})",
+    'value = "\\n".join([f"requirepass {{{name}}}", "port 6379"])',
 ]
 
 COULD_CHANGE = [
@@ -75,6 +76,11 @@ COULD_CHANGE = [
     'value = {name} == "x"',
     "value = [char for char in {name}]",
     "value = bytes({name}, 'utf-8')",
+    'value = sorted([*f"<{{{name}}}>"])',
+    "value = len(shapes.plain({name}))",
+    "value = 1 if shapes.plain({name}) else 2",
+    'value = "-".join([*f"<{{{name}}}>"])',
+    'value = "-".join([{name}]).upper()',
 ]
 
 

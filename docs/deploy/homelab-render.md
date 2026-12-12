@@ -375,7 +375,9 @@ rules, the bundle and the round trip.
   container that holds one, may be a dict value, an element, an f-string field, a
   `return` or an argument to a library shape or to a function of the same module, or
   the value of a store into a name, or of a single assignment into an item of a name
-  (`d["k"] = secret`). Any other
+  (`d["k"] = secret`). A str literal may join a list or tuple display with no star, as
+  `"\n".join([f"requirepass {pw}", "port 6379"])` does, and the result is still a secret.
+  No builder can rebind a method of a str literal, so no other rule reaches it. Any other
   position is refused, and so is a `format()` or `.format()` call that takes a secret, a
   holder or a parameter. So is a store onto an attribute or into an item under a chain no
   name roots (`store()["k"] = secret`), an item of an item (`d["k"]["j"] = secret`), and an

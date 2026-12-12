@@ -41,7 +41,10 @@ secret may then sit in a bare f-string field, as a dict value, as an element, on
 of a store into a name, or of a single assignment into an item of a name (`d["k"] = secret`),
 in the `return` of a function that is called by name, and as an argument to a library shape, to a function of the
 module or to a call that fills a holder. A holder may also be indexed, iterated, unpacked,
-stored into a slice, matched by a pattern that takes it apart, and asked for its items. Text
+stored into a slice, matched by a pattern that takes it apart, and asked for its items. A
+str literal may join a list or tuple display of it, as `"\n".join([a, "b"])` does, which
+writes each element whole into a secret, because no builder can rebind a method of a str
+literal. Text
 a parameter was written into may be the key a subscript reads, as in
 `ctx[f"app_{component}_limit"]`, and text a known secret was written into may not. Every
 other position is refused: an operand, a slice, a method, a comparison, a test, a `match` pattern that compares, an error's message, and an argument to
@@ -109,6 +112,7 @@ from renderer.builders.secret_kinds import (
     copied,
     handed,
     in_class_body,
+    joins_whole,
     item_kind,
     names_in,
     paired,
@@ -480,6 +484,8 @@ class _Module:
             return True
         if not isinstance(function, ast.Attribute):
             return False
+        if joins_whole(call, self.kind):
+            return True
         reads_a_key = bool(call.args) and self._names_a_key(call.args[0])
         return self.kind(function.value) is Kind.HOLDER or (
             function.attr == "get" and reads_a_key
@@ -643,6 +649,8 @@ class _Module:
         if self._is_local(function) or sources.library_shape(function, self.imports):
             return True
         if isinstance(function, ast.Attribute) and function.attr in _FILLERS:
+            return True
+        if joins_whole(call, self.kind):
             return True
         # `refusals` reports a formatter once, for the call itself.
         if callee(function) in FORMATTERS:
