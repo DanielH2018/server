@@ -93,6 +93,11 @@ REFUSED = {
     ),
     "setattr": ("", 'setattr(print, "x", 1)\nvalue = 1', "nor sets or imports"),
     "exec": ("", 'exec("value = 1")\nvalue = 1', "a builder neither runs text"),
+    "a call of source.loaded": (
+        "from renderer.builders.role import builder_source\n",
+        "with builder_source.loaded(None, {}):\n    pass\nvalue = 1",
+        "a builder neither runs text",
+    ),
     "__globals__": (
         "def anchor():\n    pass\n",
         'value = getattr(anchor, "__globals__")',
@@ -179,6 +184,17 @@ def test_a_shape_the_fleet_uses_is_clean(pre, body):
 def test_a_library_module_may_store_onto_an_attribute_and_import_sys():
     source = "import sys\nclass Ref:\n    def __init__(self, v):\n        self.v = v\n"
     assert refused_uses(ast.parse(source), KEYS) == []
+
+
+def test_a_library_module_that_reads_a_closure_is_flagged():
+    source = "def cell(f):\n    return f.__closure__[0].cell_contents\n"
+
+    found = refused_uses(ast.parse(source), KEYS)
+
+    assert [f.partition(" reads")[0] for f in found] == [
+        "line 2: __closure__",
+        "line 2: cell_contents",
+    ]
 
 
 @pytest.fixture
