@@ -75,6 +75,7 @@ KARAKEEP_WRITABLE_PATHS = MappingProxyType(
     {
         "karakeep": ("karakeep", frozenset({"/tmp", "/app/apps/web/.next/cache"})),
         "karakeep-meilisearch": ("meilisearch", frozenset({"/tmp"})),
+        "karakeep-time-tagger": ("time-tagger", frozenset({"/tmp"})),
     }
 )
 
@@ -241,14 +242,16 @@ VOLUME_PROPERTIES = (
         must_find=frozenset(CROWDSEC_ENTRYPOINTS),
     ),
     Property(
-        name="karakeep-app-and-meilisearch-write-paths-are-emptydirs",
+        name="karakeep-read-only-write-paths-are-emptydirs",
         reason=(
-            "karakeep and karakeep-meilisearch run on a read-only root. The karakeep workers "
+            "karakeep, karakeep-meilisearch and karakeep-time-tagger run on a read-only root. The karakeep workers "
             "and the tools they spawn (yt-dlp, monolith, ghostscript, SQLite's temp store) "
             "write to `/tmp`, and Next.js writes its cache under `/app/apps/web/.next/cache`. "
             "Meilisearch spills index builds, the upgrade migration's included, to `/tmp`. "
             "Without the emptyDir each write fails at run time, while the pod still starts "
-            "and reads Ready. `/run` has its own row, karakeep-run-is-an-emptydir."
+            "and reads Ready. The time-tagger writes its bookmark cache and its liveness stamp, "
+            "`/tmp/healthy`, to `/tmp`; without the emptyDir the probe kills it. "
+            "`/run` has its own row, karakeep-run-is-an-emptydir."
         ),
         select=_karakeep_read_only_workloads,
         offence=_karakeep_writable_offence,

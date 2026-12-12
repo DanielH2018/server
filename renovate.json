@@ -288,9 +288,9 @@
     },
     {
       "customType": "regex",
-      "description": "karakeep-time-tagger runtime pip deps pinned inside its container command (`uv pip install <pkg>==<ver>`), which would otherwise re-resolve to the newest PyPI release on every start (review M3). The packageRule below keeps bumps manual.",
+      "description": "karakeep-time-tagger runtime pip deps, pinned as `karakeep_k8s_tagger_packages` (`<pkg>==<ver>`) in the role's defaults; templates/Dockerfile.j2 installs them into the tagger's image at build time (review M3). The packageRule below keeps bumps manual.",
       "managerFilePatterns": [
-        "/(^|/)k8s/roles/karakeep/builder\\.py$/"
+        "/(^|/)k8s/roles/karakeep/defaults/main\\.yml$/"
       ],
       "matchStrings": [
         "(?<depName>[A-Za-z0-9._-]+)==(?<currentValue>[0-9][^\\s\"']*)"
