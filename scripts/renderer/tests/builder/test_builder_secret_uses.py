@@ -296,6 +296,10 @@ BOUNDS = {
         None,
         'def opaque(data):\n    return {"password": f"{data[\'password\']}".upper()}\n',
     ),
+    "a literal key a library reads from a dict it built around a parameter": (
+        None,
+        "def text(ctx, key):\n    return f\"{ {'all': ctx}['all'][key]}\".upper()\n",
+    ),
     "a library parameter handed to plain": (
         None,
         "from renderer.builders.secret import plain\n"
