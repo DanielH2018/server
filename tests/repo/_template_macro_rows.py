@@ -79,8 +79,8 @@ _CONTAINER_SECURITY_CONTEXT_USES_THE_MACRO = Census(
         "+ `capabilities.drop: [ALL]` body the container specs share, and a hand-written copy "
         "is where it drifts. The rendered-result check cannot tell a macro call from a copy "
         "that still matches. A literal `allowPrivilegeEscalation:` line, at 12 spaces (under "
-        "`hardened_security_context()`) or 16 (under `job_hardened_security_context()`, a "
-        "CronJob's depth), must sit in a block that sets `runAsUser: 0`: the macro refuses "
+        "`hardened_security_context()`) or 16 (a CronJob's depth), must sit in a block that "
+        "sets `runAsUser: 0`: the macro refuses "
         "uid 0, so each root site keeps the comment saying which uid owns the files and why."
     ),
     files=lambda: tracked(_ROLE_TEMPLATES),
@@ -146,7 +146,7 @@ _ROOT_SECURITY_CONTEXT_IS_WRITTEN_OUT = Census(
     ),
     # Macro call sites, not files: a renamed macro or moved glob would read as a clean tree.
     count=lambda s: len(_MACRO_CALL.findall(s.text)),
-    min_matches=5,
+    min_matches=2,
     must_find=frozenset({"k8s/roles/maintainerr/templates/deployment.yaml.j2"}),
 )
 

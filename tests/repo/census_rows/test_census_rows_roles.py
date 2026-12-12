@@ -275,7 +275,7 @@ ROWS = (
                 "config-secret.yaml.j2",
                 '          resources:\n            - "^/api/push/.*$"\n',
             ),
-            # CronJob depth belongs to job_container_resources(), not to this row.
+            # A CronJob renders through a builder, so its depth is not this row's.
             Subject(
                 "cronjob.yaml.j2", "              resources:\n                limits:\n"
             ),
