@@ -30,7 +30,8 @@ import sys
 from pathlib import Path
 
 from lib.cli_help import answer_help
-from lib.repo_paths import K8S, REPO
+from lib.git import tracked_matching
+from lib.repo_paths import REPO
 
 # Deliberately narrow: `${` alone is ordinary Jinja-safe shell.
 COLLISION = "${#"
@@ -78,9 +79,9 @@ def find_collisions(text: str) -> list[tuple[int, str]]:
     ]
 
 
-def templates(root: Path = K8S) -> list[Path]:
-    """Every Jinja template under `root`, sorted."""
-    return sorted(root.rglob("*.j2"))
+def templates() -> list[Path]:
+    """Every tracked Jinja template under k8s/, sorted."""
+    return tracked_matching(REPO, "k8s/**/*.j2")
 
 
 def main(argv: Sequence[str] = ()) -> int:

@@ -37,6 +37,7 @@ from pathlib import Path
 from lib.estate import role_defaults
 from lib.render_context import render_context
 from lib.render_guard import dump_numbered
+from lib.git import tracked_matching
 from lib.repo_paths import K8S_ROLES, REPO
 from validate.validate_lib.host_specs import load_component, load_package
 from validate.validate_lib.shipped_render import render_shipped
@@ -93,8 +94,8 @@ def component_host(name: str) -> str | None:
 
 def discover_templates() -> list[Path]:
     """Return every *.sh.j2 under k8s/roles/ and under a host component's templates/."""
-    return sorted(K8S_ROLES.rglob("*.sh.j2")) + sorted(
-        COMPONENTS.glob("*/templates/*.sh.j2")
+    return tracked_matching(
+        REPO, "k8s/roles/**/*.sh.j2", "hosts/components/*/templates/*.sh.j2"
     )
 
 

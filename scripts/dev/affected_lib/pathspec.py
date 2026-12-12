@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from functools import cache
 
 from dev.affected_lib.trace import Start
+from lib.git import is_plain_pathspec
 
 
 @dataclass(frozen=True, order=True)
@@ -71,7 +72,6 @@ _LONG_EXCLUDE = ":(exclude)"
 _SHORT_EXCLUDES = (":!", ":^")
 # Further short magic after `:!` or `:^`: another exclude sign, or `/` for the root.
 _SHORT_MAGIC = ("!", "^", "/")
-_UNSUPPORTED = re.compile(r"[:\\\[]")
 _LITERAL = re.compile(r"[:\\\[*?]")
 
 
@@ -158,20 +158,10 @@ def _rooted(specs: list[str], prefix: str, repo: str) -> list[str] | None:
             spec = spec[len(repo) + 1 :] if spec.startswith(f"{repo}/") else ""
         elif prefix:
             spec = prefix + spec
-        if not _supported(spec):
+        if not is_plain_pathspec(spec):
             return None
         rooted.append(spec)
     return rooted
-
-
-def _supported(spec: str) -> bool:
-    return (
-        bool(spec)
-        and not spec.startswith("/")
-        and "//" not in spec
-        and not _UNSUPPORTED.search(spec)
-        and not {".", ".."} & set(spec.split("/"))
-    )
 
 
 def _matches(spec: str, path: str) -> bool:
