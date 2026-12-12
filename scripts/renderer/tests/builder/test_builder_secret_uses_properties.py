@@ -202,6 +202,23 @@ def _library(read: str, routes: list[str], ending: str) -> tuple[ast.Module, int
     return ast.parse(source), 2 + len(lines)
 
 
+# A literal key reads nothing from a library parameter, so a dict that holds one under
+# "all" is a documented bound of the check there.
+LIBRARY_COPY_ROUTES = [route for route in COPY_ROUTES if '"all"' not in route]
+
+
+@given(st.lists(st.sampled_from(LIBRARY_COPY_ROUTES), min_size=1, max_size=5))
+def test_a_copy_of_a_library_parameter_written_into_text_and_changed_is_flagged(copies):
+    lines = ["v0 = data"]
+    for i, route in enumerate(copies):
+        lines += route.format(old=f"v{i}", new=f"v{i + 1}", i=i).splitlines()
+    lines.append(f'value = f"{{v{len(copies)}[key]}}".upper()')
+    body = "".join(f"    {line}\n" for line in lines)
+    source = f"import copy\ndef opaque(data, key):\n{body}    return value\n"
+    found = [f.partition(":")[0] for f in refused_uses(ast.parse(source), KEYS)]
+    assert found == [f"line {2 + len(lines)}"], source
+
+
 @given(library_reads, routes, st.sampled_from(SHIPS_UNCHANGED))
 def test_a_library_secret_that_lands_where_it_ships_unchanged_is_clean(
     read, routes, ending

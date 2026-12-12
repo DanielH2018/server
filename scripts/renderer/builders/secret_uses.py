@@ -20,7 +20,11 @@ The check is an allow-list. It tracks:
 - in a role's builder, a value built from a parameter, as `dict(ctx)`, `{**ctx}` and the
   loop variable of `ctx.values()` are. Any key may read a secret from it, so it carries
   what a parameter does. A library module is checked with every parameter standing for a
-  secret, so the check follows no copy there.
+  secret, and its code builds lists of its parameters, so there the check follows only a
+  copy: a call handed a parameter or of its `copy`, `values` or `items`, a `**` spread, a
+  dict comprehension of its values, the loop variable of its `values()` or `items()`, a
+  name it is stored into or under, and a function's return. A copy carries a parameter.
+  A key built on a secret reads a secret from either.
   In a role's builder only its entry is called from outside: `manifests`, or the `verify`
   or `precheck` of a Job kind, whichever `renderer.builders.role.build` runs. So a
   parameter of any other plain function that is only ever called by name carries what its
@@ -69,8 +73,9 @@ test pins each:
 - a library function that transforms a string it was handed with a secret already written
   into it, without an f-string of its own;
 - a library function that reads a secret by a literal key that names no secret, from a dict
-  a role built, as `data["password"]` reads one. A library reads the role's `ctx` by its
-  keys, as `ctx["domain"]` does, so the check cannot tell the two apart;
+  a role built, as `data["password"]` reads one, or from one it built around a parameter,
+  as `{"all": ctx}["all"]` reads `ctx`. A library reads the role's `ctx` by its keys, as
+  `ctx["domain"]` does, so the check cannot tell them apart;
 - a callee outside the module and the library that formats the value itself, as
   `jinja2.Template('{{ "{}".format(redis_password) }}').render(ctx)` does;
 - a library function that hands a parameter to `plain` or `unwrap` and transforms what
@@ -91,15 +96,19 @@ is the first bound above.
 
 import ast
 from collections.abc import Collection, Iterable, Iterator
-from itertools import takewhile
 
 from renderer.builders import secret_imports as sources
 from renderer.builders.secret_kinds import (
     STORED,
     Kind,
+    asks_for_values,
+    call_arguments,
     class_body_values,
+    copied,
+    handed,
     in_class_body,
     item_kind,
+    names_in,
     paired,
     position,
     raise_kind,
@@ -157,9 +166,10 @@ class _Module:
         self.tree = tree
         self.keys = keys
         self.entry = entry
-        # A role's builder holds `ctx` itself, so a copy of it may hand a secret on. A
-        # library module is checked with every parameter standing for a secret instead.
-        self.follows_copies = entry is not None
+        # A role's builder holds `ctx` itself, so any value built from it may hand a secret
+        # on. A library module, where every parameter stands for a secret, follows only what
+        # `copied` names, because its lists of parameters hold none.
+        self.follows_derived = entry is not None
         nodes = list(ast.walk(tree))
         callees = {id(n.func) for n in nodes if isinstance(n, ast.Call)}
         # A function named anywhere but as the callee of a call may be called from anywhere.
@@ -173,6 +183,8 @@ class _Module:
         self.functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
         self.returns: dict[str, Kind | None] = {}
         self.imports = sources.imports(tree)
+        # What `kind` gave each node since the last bind, which may change any of them.
+        self.known: dict[ast.expr, Kind | None] = {}
         self._index(tree, tree)
         # A name can be bound from one bound later in the text, and a parameter from a call
         # below its function, so bind until nothing rises.
@@ -195,8 +207,8 @@ class _Module:
                 *arguments.kwonlyargs,
             ]
             parameters += [a for a in (arguments.vararg, arguments.kwarg) if a]
-            handed = None if self._is_closed(child, node) else Kind.PARAMETER
-            self.names[child] = {a.arg: handed for a in parameters}
+            carried = None if self._is_closed(child, node) else Kind.PARAMETER
+            self.names[child] = {a.arg: carried for a in parameters}
             if not isinstance(child, ast.Lambda):
                 self.functions.setdefault(child.name, []).append(child)
             self._index(child, child)
@@ -252,6 +264,7 @@ class _Module:
         return any(outer)
 
     def _bind(self, node: ast.AST) -> bool:
+        self.known.clear()
         if isinstance(node, ast.Assign):
             return any([self._bind_target(t, node.value) for t in node.targets])
         if isinstance(node, ast.AnnAssign | ast.NamedExpr) and node.value is not None:
@@ -259,7 +272,8 @@ class _Module:
         if isinstance(node, ast.AugAssign):
             return self._bind_root(node.target, self.kind(node.value))
         if isinstance(node, ast.For | ast.AsyncFor | ast.comprehension):
-            return self._bind_items(node.target, self.kind(node.iter))
+            items = self._bind_items(node.target, self.kind(node.iter))
+            return any([items, self._bind_values(node.target, node.iter)])
         if isinstance(node, ast.Call):
             return self._bind_call(node)
         if isinstance(node, ast.Match):
@@ -278,9 +292,7 @@ class _Module:
             and node.value is not None
             and isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef)
         ):
-            kind = self.kind(node.value)
-            followed = tracked(kind) or self.follows_copies
-            return followed and raise_kind(self.returns, function.name, kind)
+            return raise_kind(self.returns, function.name, self.kind(node.value))
         return False
 
     def _bind_target(self, target: ast.expr, value: ast.expr) -> bool:
@@ -302,21 +314,30 @@ class _Module:
             return False
         starred = [s for s in ast.walk(target) if isinstance(s, ast.Starred)]
         rest = {id(n) for s in starred for n in ast.walk(s)}
-        names = [n for n in ast.walk(target) if isinstance(n, ast.Name)]
-        bound = [(n, held if id(n) in rest else item_kind(held)) for n in names]
+        bound = [
+            (n, held if id(n) in rest else item_kind(held)) for n in names_in(target)
+        ]
         return any([self._raise_name(n, n.id, k) for n, k in bound])
+
+    def _bind_values(self, target: ast.expr, iterable: ast.expr) -> bool:
+        """Bind each name in `target` to a parameter when `iterable` gives a copy's values."""
+        if not asks_for_values(iterable) or self._copy(iterable) is None:
+            return False
+        names = names_in(target)
+        return any([self._raise_name(n, n.id, Kind.PARAMETER) for n in names])
 
     def _bind_root(self, target: ast.expr, kind: Kind | None) -> bool:
         """Bind the name `target` is stored into or under: `d` for `d[k] = v` and `d |= v`."""
         root = target
         while isinstance(root, ast.Subscript | ast.Attribute):
             root = root.value
-        if not isinstance(root, ast.Name) or self._holder([kind]) is None:
+        if not isinstance(root, ast.Name):
             return False
-        if not tracked(kind):
-            stored = Kind.DERIVED
-        else:
+        if tracked(kind):
             stored = kind if root is target else Kind.HOLDER
+        else:
+            # In a library module, a parameter stored into or under a name copies it.
+            stored = Kind.DERIVED if self._holder([kind]) else kind
         return self._raise_name(root, root.id, stored, outward=True)
 
     def _bind_defaults(
@@ -340,51 +361,27 @@ class _Module:
     def _bind_call(self, call: ast.Call) -> bool:
         function = call.func
         if isinstance(function, ast.Attribute) and function.attr in _FILLERS:
-            filled = self._holder(self.kind(a) for a in _arguments(call))
-            return self._bind_root(function.value, filled)
+            filled = self._holder(self.kind(a) for a in call_arguments(call))
+            copy = self._copy(call) if function.attr == "update" else None
+            return self._bind_root(function.value, filled or copy)
         if not isinstance(function, ast.Name):
             return False
         bound = [
-            handed
+            (self.names[definition], *parameter)
             for definition in self.functions.get(function.id, [])
-            for handed in self._handed(definition, call)
+            for parameter in handed(
+                definition.args, call, self.names[definition], self.kind, self._holder
+            )
         ]
         return any([raise_kind(names, name, kind) for names, name, kind in bound])
 
-    def _handed(
-        self, definition: ast.FunctionDef | ast.AsyncFunctionDef, call: ast.Call
-    ) -> Iterator[tuple[dict[str, Kind | None], str, Kind | None]]:
-        """What `call` hands each parameter of `definition`, as (its names, name, kind).
-
-        `*args` holds each positional value past the named parameters, and `**kwargs` each
-        keyword that names none of them.
-        """
-        names = self.names[definition]
-        arguments = definition.args
-        positional = [*arguments.posonlyargs, *arguments.args]
-        plain = list(takewhile(lambda a: not isinstance(a, ast.Starred), call.args))
-        for parameter, value in zip(positional, plain, strict=False):
-            yield names, parameter.arg, self.kind(value)
-        by_name = {a.arg for a in [*arguments.args, *arguments.kwonlyargs]}
-        named = [k for k in call.keywords if k.arg is not None]
-        for keyword in named:
-            if keyword.arg in by_name:
-                yield names, keyword.arg, self.kind(keyword.value)
-        loose = [k.value for k in named if k.arg not in by_name]
-        extra = [(arguments.vararg, plain[len(positional) :]), (arguments.kwarg, loose)]
-        for variadic, values in extra:
-            if variadic:
-                yield names, variadic.arg, self._holder(map(self.kind, values))
-        # From the first star on, no telling which parameter takes a value.
-        spread = [*call.args[len(plain) :]]
-        spread += [k.value for k in call.keywords if k.arg is None]
-        spread_kind = self._holder(map(self.kind, spread))
-        held = {a.arg for a, _values in extra if a}
-        for name in names:
-            yield names, name, spread_kind if name in held else item_kind(spread_kind)
-
     def kind(self, node: ast.expr) -> Kind | None:
         """What `node` carries, or None for a value the check does not track."""
+        if node not in self.known:
+            self.known[node] = self._kind(node)
+        return self.known[node]
+
+    def _kind(self, node: ast.expr) -> Kind | None:
         if isinstance(node, ast.Name):
             return self._lookup(node)
         if isinstance(node, ast.Starred | ast.NamedExpr):
@@ -396,29 +393,30 @@ class _Module:
             fields = [v for v in node.values if isinstance(v, ast.FormattedValue)]
             return text_kind((self.kind(f.value) for f in fields), Kind.PARAMETER)
         if isinstance(node, ast.Dict):
-            return self._holder(self.kind(v) for v in node.values)
+            return self._holder(self.kind(v) for v in node.values) or self._copy(node)
         if isinstance(node, _DISPLAYS):
             return self._holder(self.kind(e) for e in node.elts)
         if isinstance(node, _COMPREHENSIONS):
             return self._holder([self.kind(node.elt)])
         if isinstance(node, ast.DictComp) and node.value is not None:
-            return self._holder([self.kind(node.value)])
+            return self._holder([self.kind(node.value)]) or self._copy(node)
         if isinstance(node, ast.Subscript):
             return self._read(self.kind(node.value), node.slice)
         if isinstance(node, ast.Call) and self._is_modelled(node):
             return self._call_kind(node)
         if isinstance(node, ast.Call) and self._gets_from_a_parameter(node):
             read = self._read(Kind.PARAMETER, node.args[0])
-            default = self._derived(self.kind(a) for a in _arguments(node)[1:])
+            default = self._derived(self.kind(a) for a in call_arguments(node)[1:])
             return max((k for k in (read, default) if k), default=None)
         # Any other expression built on a secret is one, so a name bound to it stays tracked,
         # and one built on a parameter may hold a secret, as `dict(ctx)` does.
         children = (
-            [node.func, *_arguments(node)]
+            [node.func, *call_arguments(node)]
             if isinstance(node, ast.Call)
             else [c for c in ast.iter_child_nodes(node) if isinstance(c, ast.expr)]
         )
-        return self._derived(self.kind(c) for c in children)
+        built = self._derived(self.kind(c) for c in children)
+        return max(filter(None, (built, self._copy(node))), default=None)
 
     def _read(self, base: Kind | None, key: ast.expr) -> Kind | None:
         """What `key` reads from a value of `base`."""
@@ -426,7 +424,9 @@ class _Module:
             return Kind.SECRET
         if base is Kind.PARAMETER:
             plain = isinstance(key, ast.Constant) and isinstance(key.value, str)
-            return None if plain else Kind.PARAMETER
+            # A key built on a secret reads what any value built on one carries.
+            keyed = text_kind([self.kind(key)], Kind.HOLDER)
+            return keyed or (None if plain else Kind.PARAMETER)
         return self._derived([base, self.kind(key)])
 
     def _names_a_key(self, node: ast.expr) -> bool:
@@ -441,13 +441,18 @@ class _Module:
         carried = [k for k in kinds if k is not None]
         if any(tracked(k) for k in carried):
             return Kind.HOLDER
-        return Kind.DERIVED if carried and self.follows_copies else None
+        return Kind.DERIVED if carried and self.follows_derived else None
 
     def _derived(self, kinds: Iterable[Kind | None]) -> Kind | None:
         """What an expression built from values of `kinds` carries."""
         carried = [k for k in kinds if k is not None]
         built = text_kind(carried, Kind.HOLDER)
-        return built or (Kind.DERIVED if carried and self.follows_copies else None)
+        return built or (Kind.DERIVED if carried and self.follows_derived else None)
+
+    def _copy(self, node: ast.expr) -> Kind | None:
+        """`Kind.PARAMETER` when `node` is what `copied` names in a library module."""
+        parts = [] if self.follows_derived else copied(node)
+        return Kind.PARAMETER if Kind.PARAMETER in map(self.kind, parts) else None
 
     def _gets_from_a_parameter(self, call: ast.Call) -> bool:
         """Whether `call` is `.get()` of a parameter, which reads what a subscript does."""
@@ -477,7 +482,7 @@ class _Module:
         if isinstance(function, ast.Name) and function.id in self.functions:
             return self.returns.get(function.id)
         shape = sources.library_shape(function, self.imports)
-        kinds = [self.kind(a) for a in _arguments(call)]
+        kinds = [self.kind(a) for a in call_arguments(call)]
         if shape in UNWRAPPERS:
             return Kind.HOLDER if self._holder(kinds) else None
         if shape is not None and shape != PAYLOAD:
@@ -642,7 +647,3 @@ class _Module:
 
 def _defaults(arguments: ast.arguments) -> list[ast.expr]:
     return [*arguments.defaults, *(d for d in arguments.kw_defaults if d)]
-
-
-def _arguments(call: ast.Call) -> list[ast.expr]:
-    return [*call.args, *(keyword.value for keyword in call.keywords)]

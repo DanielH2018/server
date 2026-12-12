@@ -224,3 +224,62 @@ def test_a_formatter_or_a_copy_of_ctx_that_could_ship_a_secret_is_flagged(
 @pytest.mark.parametrize("body", PASSED.values(), ids=PASSED.keys())
 def test_an_f_string_of_keys_that_name_no_secret_is_clean(body):
     assert refused_uses(ast.parse(_builder(body)), KEYS, ENTRY) == []
+
+
+def _library(body: str) -> str:
+    return (
+        "import collections, copy, types\n"
+        "def text(ctx, key):\n"
+        f"    {body}\n"
+        "    return value\n"
+    )
+
+
+# A library module refuses every formatter, so a copy of a parameter reaches a secret's
+# text only through an f-string.
+LIBRARY_ROUTES = {
+    "a copy bound to a name": 'held = dict(ctx)\n    value = f"{held[key]}".upper()',
+    "a copy a helper returns": (
+        "def copied(c):\n        return dict(c)\n"
+        '    value = f"{copied(ctx)[key]}".upper()'
+    ),
+    "a copy .update() fills": (
+        'held = {}\n    held.update(ctx)\n    value = f"{held[key]}".upper()'
+    ),
+    "a copy |= fills": 'held = {}\n    held |= ctx\n    value = f"{held[key]}".upper()',
+    "a parameter stored under a computed key": (
+        'held = {}\n    held[key] = ctx\n    value = f"{held[key][key]}".upper()'
+    ),
+    "the values of a parameter": 'value = [f"{v}".upper() for v in ctx.values()]',
+    "the items of a parameter": 'value = [f"{v}".upper() for _, v in ctx.items()]',
+    "a copy read by a key built on a secret": 'value = dict(ctx)[f"{key}"].upper()',
+}
+
+LIBRARY_REFUSED = {
+    **{
+        f"an f-string of {copy}": _library(USES["an f-string"][0].format(copy=text))
+        for copy, text in COPIES.items()
+    },
+    **{name: _library(body) for name, body in LIBRARY_ROUTES.items()},
+}
+
+# A library builds lists of its parameters, and an item of one is no copy of a mapping.
+LIBRARY_PASSED = {
+    "a list display of parameters": (
+        'value = " || ".join(f"<{c}>" for c in [*ctx, *key])'
+    ),
+    "a list a parameter is appended to": (
+        'held = []\n    held.append(ctx)\n    value = " ".join(f"<{c}>" for c in held)'
+    ),
+}
+
+
+@pytest.mark.parametrize("source", LIBRARY_REFUSED.values(), ids=LIBRARY_REFUSED.keys())
+def test_a_copy_of_a_library_parameter_written_into_text_and_changed_is_flagged(source):
+    found = refused_uses(ast.parse(source), KEYS)
+    assert any("a secret's .upper is read" in line for line in found), found
+
+
+@pytest.mark.parametrize("body", LIBRARY_PASSED.values(), ids=LIBRARY_PASSED.keys())
+def test_a_list_of_library_parameters_written_into_text_is_clean(body):
+    assert refused_uses(ast.parse(_library(body)), KEYS) == []
