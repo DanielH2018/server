@@ -98,7 +98,7 @@ def _render_copy(tmp_path, stubs, switch: str = "true", key_digest: str | None =
     tree = tmp_path
     role = tree / "k8s" / "roles" / TAG
     shutil.copytree(K8S_ROLES / TAG, role)
-    # `crowdsec-secret.yaml.j2` embeds crowdsec's whitelists.
+    # The traefik-crowdsec Secret embeds crowdsec's whitelists.
     shutil.copytree(
         K8S_ROLES / "crowdsec" / "files", role.parent / "crowdsec" / "files"
     )
@@ -197,9 +197,9 @@ def test_switched_off_renders_no_job_and_leaves_the_service_account(stubs, tmp_p
 def test_the_lapi_fence_admits_the_precheck_on_the_lapi_port_alone():
     """The peer the switched-on Job dials through; it must not share traefik's AppSec port."""
     policies: list[dict] = [
-        as_object(d, "networkpolicy-crowdsec.yaml.j2")
+        as_object(d, "networkpolicy-crowdsec.yaml")
         for d in yaml_fast.safe_load_all(
-            render_role_template("netpol-baseline", "networkpolicy-crowdsec.yaml.j2")
+            render_role_template("netpol-baseline", "networkpolicy-crowdsec.yaml")
         )
     ]
     (policy,) = policies

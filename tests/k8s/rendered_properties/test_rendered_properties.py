@@ -261,7 +261,7 @@ PROPERTIES = (
         Property(
             name="observability-namespace-is-sole-tenant",
             reason=(
-                "networkpolicy-observability.yaml.j2 admits a bare `podSelector: {}` as the "
+                "the observability policy in netpol-baseline's builder_lib admits a bare `podSelector: {}` as the "
                 "intra-namespace ingress peer, which is sound only while observability is the one "
                 "role rendering workloads into that namespace. A second role landing a pod there "
                 "gets unrestricted ingress to every fenced pod in it with no policy change of its "

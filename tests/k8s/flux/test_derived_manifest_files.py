@@ -12,10 +12,6 @@ from lib.k8s_roles import MANIFEST_TEMPLATE_GLOB, resolved_manifest_files
 from _helpers import K8S_ROLES
 
 
-# The deploy evaluates the Jinja list; the offline copy over-includes by design.
-JINJA_LIST_ROLES = frozenset({"traefik"})
-
-
 def unlisted_templates(role: str, k8s_roles: Path | None = None) -> set[str]:
     """`role`'s top-level manifest templates that nothing in the role renders.
 
@@ -31,13 +27,6 @@ def unlisted_templates(role: str, k8s_roles: Path | None = None) -> set[str]:
         for p in (roles_dir / role / "templates").glob(MANIFEST_TEMPLATE_GLOB)
     }
     return own - resolved_manifest_files(role, roles_dir, {})
-
-
-def test_every_template_of_a_jinja_list_role_is_listed_is_clean():
-    assert {name: unlisted_templates(name) for name in JINJA_LIST_ROLES} == {
-        name: set() for name in JINJA_LIST_ROLES
-    }
-    assert "rbac.yaml" in resolved_manifest_files("traefik")
 
 
 def test_a_template_an_explicit_list_leaves_out_is_flagged(tmp_path):

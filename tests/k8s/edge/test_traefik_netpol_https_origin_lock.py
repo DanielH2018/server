@@ -4,7 +4,7 @@ Port 8443 is the https entrypoint's POD port, and a policy open to every source 
 that resolved the origin IP and sent a public Host header reach the backend without passing
 Cloudflare's WAF, with no trusted X-Forwarded-For, sharing one rate-limit bucket keyed on ""
 with every other origin-direct request. The ipBlock list in
-networkpolicy-traefik.yaml.j2 is the origin lock; `netpol_baseline_traefik_https_sources` in
+the traefik policy in builder.py is the origin lock; `netpol_baseline_traefik_https_sources` in
 the role's defaults composes it from the four inventory ranges.
 
 Four things have to hold, and each drops a different caller if it stops holding:
@@ -30,10 +30,10 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.render_context import render_context
 from lib.repo_paths import K8S_ROLES
-from _manifest_guards import _render
+from _k8s_render import render_role_template
 
 ROLE = "netpol-baseline"
-TEMPLATE = K8S_ROLES / ROLE / "templates" / "networkpolicy-traefik.yaml.j2"
+FILE = "networkpolicy-traefik.yaml"
 SOURCES_VAR = "netpol_baseline_traefik_https_sources"
 HTTPS_POD_PORT = 8443
 HTTP_POD_PORT = 8000
@@ -51,10 +51,12 @@ EXPECTED = {
 }
 
 
-def _policy(ctx: dict) -> dict:
+def _policy(overrides: dict) -> dict:
     docs: list[dict] = [
         as_object(d, "NetworkPolicy")
-        for d in yaml_fast.safe_load_all(_render(TEMPLATE, **ctx))
+        for d in yaml_fast.safe_load_all(
+            render_role_template(ROLE, FILE, overrides or None)
+        )
         if d
     ]
     assert len(docs) == 1 and docs[0]["kind"] == "NetworkPolicy", docs
@@ -119,7 +121,7 @@ def test_the_composed_source_list_is_exactly_the_four_inventory_ranges():
 
 
 def test_the_https_port_admits_exactly_the_four_sources_is_clean():
-    admitted = _sources_admitted(_policy(CTX), HTTPS_POD_PORT)
+    admitted = _sources_admitted(_policy({}), HTTPS_POD_PORT)
     assert admitted is not None, (
         f"pod port {HTTPS_POD_PORT} is open to every source again — the origin lock (#1974) "
         "is gone"
@@ -136,7 +138,7 @@ def test_the_https_port_admits_no_ipv6_range_is_clean():
     assert any(":" in c for c in CTX["cloudflare_ips"]), (
         "cloudflare_ips holds no IPv6 range, so this test no longer proves the filter"
     )
-    admitted = _sources_admitted(_policy(CTX), HTTPS_POD_PORT)
+    admitted = _sources_admitted(_policy({}), HTTPS_POD_PORT)
     assert admitted is not None
     assert not _ipv6_sources(admitted)
 
@@ -148,9 +150,7 @@ def test_a_render_that_admits_ipv6_ranges_is_flagged():
         CTX["wg_client_subnet"],
         CTX["k3s_pod_cidr"],
     ]
-    admitted = _sources_admitted(
-        _policy({**CTX, SOURCES_VAR: unfiltered}), HTTPS_POD_PORT
-    )
+    admitted = _sources_admitted(_policy({SOURCES_VAR: unfiltered}), HTTPS_POD_PORT)
     assert admitted is not None
     assert _ipv6_sources(admitted) == {c for c in CTX["cloudflare_ips"] if ":" in c}
 
@@ -160,7 +160,7 @@ def test_a_render_that_drops_a_source_is_flagged(dropped: str):
     """The rejecting half: each of the four, removed from the composed list, is named."""
     thinned = [c for c in CTX[SOURCES_VAR] if c not in EXPECTED[dropped]]
     assert len(thinned) < len(CTX[SOURCES_VAR])
-    admitted = _sources_admitted(_policy({**CTX, SOURCES_VAR: thinned}), HTTPS_POD_PORT)
+    admitted = _sources_admitted(_policy({SOURCES_VAR: thinned}), HTTPS_POD_PORT)
     assert _missing_sources(admitted) == {dropped}
 
 
@@ -171,7 +171,7 @@ def test_the_http_port_stays_open_to_every_source():
     traefik:80 to prove it has a network) and turn the redirect into a timeout for the exact
     origin-direct client the :8443 rule is meant to redirect-then-refuse.
     """
-    assert _sources_admitted(_policy(CTX), HTTP_POD_PORT) is None, (
+    assert _sources_admitted(_policy({}), HTTP_POD_PORT) is None, (
         f"pod port {HTTP_POD_PORT} carries a `from:` — the redirect entrypoint and the netpol "
         "probe control legs are fenced"
     )
@@ -179,5 +179,11 @@ def test_the_http_port_stays_open_to_every_source():
 
 def test_the_rollback_branch_still_renders_allow_all():
     """`netpol_baseline_enforced: false` is the documented undo, and it must not keep the lock."""
-    policy = _policy({**CTX, "netpol_baseline_enforced": False})
+    policy = _policy({"netpol_baseline_enforced": False})
     assert policy["spec"]["ingress"] == [{}], policy["spec"]["ingress"]
+
+
+def test_an_empty_source_list_fails_the_render_naming_the_variable():
+    """An empty `from` admits every source, which is the lock's absence, so the render refuses."""
+    with pytest.raises(ValueError, match=f"{SOURCES_VAR} is empty"):
+        _policy({SOURCES_VAR: []})

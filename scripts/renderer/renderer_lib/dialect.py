@@ -60,7 +60,6 @@ FILTERS = frozenset(
         "selectattr",
         "sort",
         "string",
-        "strip_yaml_comments",
         "tier_priority_class",
         "to_json",
         "tojson",

@@ -16,7 +16,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   `docs/archive/monitoring/alertmanager-ui-and-readers.md` records why. Karma
   reads Alertmanager in-cluster, and `proxy: true` sends the silence writes its UI makes
   through the Karma pod, because a browser cannot reach the in-cluster URI.
-  `k8s/roles/netpol-baseline/templates/networkpolicy-alertmanager.yaml.j2` admits it.
+  `k8s/roles/netpol-baseline/builder.py:alertmanager_callers` admits it.
 - **Both routes need `admins` at `two_factor`.** Karma can silence every page. The authelia
   role's hand-written rule pairs for `karma.local` and `karma.<domain>` admit `group:admins` and
   deny everyone else. The `karma.local` pair admits RFC1918 sources only. The public pair admits

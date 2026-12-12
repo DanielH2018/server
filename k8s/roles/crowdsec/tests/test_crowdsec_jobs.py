@@ -217,7 +217,7 @@ def test_a_late_wake_still_runs_the_minute_it_slept_to():
 @pytest.fixture(scope="module")
 def cronjob():
     [doc] = yaml_fast.safe_load_all(
-        render_role_template("crowdsec", "home-ips-cronjob.yaml.j2")
+        render_role_template("crowdsec", "home-ips-cronjob.yaml")
     )
     return doc
 
@@ -226,9 +226,7 @@ def cronjob():
 def pod():
     deployments: list[dict] = as_object_list(
         list(
-            yaml_fast.safe_load_all(
-                render_role_template("crowdsec", "deployment.yaml.j2")
-            )
+            yaml_fast.safe_load_all(render_role_template("crowdsec", "deployment.yaml"))
         ),
         "crowdsec deployment.yaml",
     )
@@ -404,7 +402,7 @@ def fields_an_apply_would_own(configmap: dict) -> list[str]:
     """The data keys a rendered ConfigMap hands to Ansible's and Flux's apply.
 
     The CronJob is the only writer of crowdsec-home-ips' data (the DECIDED marker in
-    templates/home-ips-configmap.yaml.j2). A key in the render would be reset on every deploy,
+    builder_lib/jobs.py:home_ips_configmap). A key in the render would be reset on every deploy,
     clobbering the lookup the CronJob wrote.
     """
     return sorted({**configmap.get("data", {}), **configmap.get("binaryData", {})})
@@ -414,7 +412,7 @@ def test_the_home_ips_configmap_renders_no_field_the_cronjob_writes():
     configmaps: list[dict] = as_object_list(
         list(
             yaml_fast.safe_load_all(
-                render_role_template("crowdsec", "home-ips-configmap.yaml.j2")
+                render_role_template("crowdsec", "home-ips-configmap.yaml")
             )
         ),
         "home-ips-configmap.yaml",

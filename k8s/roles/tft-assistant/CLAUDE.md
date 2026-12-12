@@ -38,7 +38,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **The API checks nobody's identity.** Authelia is the only thing between the route and a
   write to the notes, which is a second reason the route keeps its login.
 - **daniel-box's host reaches the Service directly, for `tft dev`.**
-  `k8s/roles/netpol-baseline/templates/networkpolicy-tft-assistant.yaml.j2` admits daniel-box's
+  `k8s/roles/netpol-baseline/builder.py:tft_assistant` admits daniel-box's
   flannel.1 address on port 8080, and nothing else. The operator accepted
   its cost: a NetworkPolicy cannot filter by HTTP method, so any process on daniel-box can also
   write the notes. The route still goes through Authelia.
@@ -69,7 +69,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   every icon its views use in one load, 630 for Set 19, and each image release renames them,
   so every reader's first visit after a release is a cold load. The edge's default burst of
   150 answered part of that load with 429. The profile is in
-  `k8s/roles/traefik/templates/dynamic.yaml.j2`, and
+  `k8s/roles/traefik/builder_lib/middlewares.py`, and
   `tests/k8s/edge/test_tft_assistant_rate_limit.py` holds its burst above two cold loads.
 - **The page keeps its endpoint while the pod is unready.**
   `k8s/roles/tft-assistant/builder.py:DECIDED: the page keeps its endpoint while the pod is unready`

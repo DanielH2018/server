@@ -17,8 +17,8 @@ than synthetic ones:
     copied belong to the pod uid.
   * The other four are the CrowdSec seeding init containers, one pair rendered into each of
     authelia's `deployment.yaml`, which its builder writes from
-    `scripts/renderer/builders/crowdsec.py`, and `traefik/templates/deployment.yaml.j2`, from the
-    shared `k8s/templates/crowdsec-agent.yml.j2`. `crowdsec-hub-install` adds CHOWN + DAC_READ_SEARCH: it reads the image's root-only staged
+    `scripts/renderer/builders/crowdsec.py`, and traefik's `deployment.yaml`, which its builder
+    writes from the same module. `crowdsec-hub-install` adds CHOWN + DAC_READ_SEARCH: it reads the image's root-only staged
     hub tree and hands the copy to the pod uid. `crowdsec-data-install` adds DAC_READ_SEARCH
     alone, to read the 0600 data sources into a root-owned emptyDir it can already write.
 
@@ -31,7 +31,7 @@ WHAT IT READS. Every role template, as the deploy renders it: the k8s manifests 
 `_k8s_render.rendered_texts`, each role's `Dockerfile*.j2` from `rendered_build_texts`, the
 setup plane from `_setup_render.rendered_setup_texts`, and every `*.sh.j2` in any plane from
 `_shell_render.rendered_shell_texts`. No single render covers that file set, so `template_texts`
-indexes all four by (plane, role, template name) and reads the SOURCE only for the three
+indexes all four by (plane, role, template name) and reads the SOURCE only for the
 templates none of them reaches — `FALLBACK_TEMPLATES`, held by
 `test_the_render_reaches_every_role_template`. Reading the render is what lets the scan see a
 securityContext a Jinja macro builds, or a `runAsUser` that arrives through a variable.
@@ -69,9 +69,8 @@ _ADD = re.compile(r"^\s*add:\s*$")
 _DROP = re.compile(r"^\s*drop:\s*$")
 
 
-# The role template no render reaches: pihole's Deployment template holds only macros. Its
-# source is read instead.
-FALLBACK_TEMPLATES = frozenset({"k8s/roles/pihole/templates/pihole-deployment.yaml.j2"})
+# The role templates no render reaches, whose source is read instead.
+FALLBACK_TEMPLATES: frozenset[str] = frozenset()
 
 
 def _manifest_files() -> list[Path]:
@@ -224,7 +223,7 @@ def test_every_documented_root_site_still_renders_a_clean_root_block() -> None:
         "k8s/roles/loki-homelab/alloy-daemonset.yaml": 1,
         "k8s/roles/code-server/deployment.yaml": 1,
         "k8s/roles/authelia/deployment.yaml": 2,
-        "k8s/roles/traefik/templates/deployment.yaml.j2": 2,
+        "k8s/roles/traefik/deployment.yaml": 2,
     }
     texts = template_texts()
     found = {key: _dac_root_blocks(texts.get(key, "")) for key in expected}

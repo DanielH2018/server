@@ -6,7 +6,7 @@ to look for a mechanism that was never there.
 
 The census reads each role's manifests out of `_k8s_render.rendered_texts`, so a name a builder
 writes or a Jinja expression assembles arrives expanded. Only the files no render covers are read as source: the `*.yaml`/`*.yml` task
-files, and the four kinds of template `_render_texts` skips (`SOURCE_FALLBACK_MEMBERS` names
+files, and the three kinds of template `_render_texts` skips (`SOURCE_FALLBACK_MEMBERS` names
 one of each).
 
 A name counts as DEFINED only where it is a real annotation key. Matching the bare string credited a comment discussing the annotation as the annotation
@@ -52,7 +52,7 @@ def _rendered_by_role() -> dict[str, dict[str, str]]:
     return by_role
 
 
-# The four kinds of `*.j2` `_k8s_render._render_texts` does not render, each with why. A
+# The three kinds of `*.j2` `_k8s_render._render_texts` does not render, each with why. A
 # template of any other shape that falls back is the drift this file's fallback test catches:
 # it means a manifest template dropped out of the render and the census silently went back to
 # scanning `{{ ... }}`.
@@ -69,27 +69,18 @@ SOURCE_FALLBACK_REASONS = {
         "a `*.sh.j2` script, which the shell-template gate renders and a ConfigMap template "
         "embeds, so it holds no pod annotation"
     ),
-    "unlisted": (
-        "a top-level template out of the role's file lists, which `render_tag` does not write: "
-        "pihole's macro file"
-    ),
 }
 
 SOURCE_FALLBACK_MEMBERS = {
     "code-server/templates/Dockerfile.j2": "build",
     "homepage/templates/config/services.yaml.j2": "nested",
     "longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2": "shell",
-    "pihole/templates/pihole-deployment.yaml.j2": "unlisted",
 }
 
 
 CENSUS_MEMBERS = {
     "observability": "config",
 }
-
-
-# Named rather than derived, so a manifest template that drops out of the render still fails.
-_UNLISTED = frozenset({"pihole/pihole-deployment.yaml.j2"})
 
 
 def _fallback_category(role: Path, path: Path) -> str | None:
@@ -102,7 +93,7 @@ def _fallback_category(role: Path, path: Path) -> str | None:
         return "shell"
     if path.parent != role / "templates":
         return "nested"
-    return "unlisted" if f"{role.name}/{path.name}" in _UNLISTED else None
+    return None
 
 
 def _source_fallbacks() -> dict[str, str | None]:
@@ -193,7 +184,7 @@ def test_the_census_finds_each_named_doc_that_names_an_annotation():
 
 
 def test_every_source_fallback_is_a_template_no_render_covers():
-    """The source half of the census reads only the four kinds of template `_render_texts` skips.
+    """The source half of the census reads only the three kinds of template `_render_texts` skips.
 
     A manifest template of any other shape reading as a fallback means it dropped out of the
     render, and the census went back to scanning its Jinja — where `checksum/{{ name }}`

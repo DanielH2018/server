@@ -45,7 +45,7 @@ def corefile_problems(corefile: str, pihole_first: str) -> list[str]:
 def _rendered_corefile() -> tuple[str, str]:
     """The rendered Corefile, and the pihole-dns Service address it must forward to first."""
     cm: dict = as_object(
-        yaml_fast.safe_load(render_role_template("coredns", "configmap.yaml.j2")),
+        yaml_fast.safe_load(render_role_template("coredns", "configmap.yaml")),
         "coredns configmap.yaml",
     )
     defaults: dict = as_object(
@@ -61,7 +61,7 @@ def _rendered_corefile() -> tuple[str, str]:
 def test_the_configmap_carries_only_the_corefile_key():
     # fact: k8s/roles/coredns/CLAUDE.md#coredns — cluster DNS, derived from k3s's bundled addon
     cm: dict = as_object(
-        yaml_fast.safe_load(render_role_template("coredns", "configmap.yaml.j2")),
+        yaml_fast.safe_load(render_role_template("coredns", "configmap.yaml")),
         "coredns configmap.yaml",
     )
     assert cm["kind"] == "ConfigMap"

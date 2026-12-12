@@ -21,7 +21,7 @@
 
   DECIDED: the Job, behind `traefik_k8s_bouncer_key_precheck`, and its fence peer land in
   separate revisions, the peer first. Switched on in one PR with its fence peer, it
-  deadlocks. The Job dials the LAPI through netpol-baseline's `networkpolicy-crowdsec.yaml.j2`,
+  deadlocks. The Job dials the LAPI through netpol-baseline's `builder.py:crowdsec`,
   and netpol-baseline applies last, after `traefik`. Before the peer applies, the fence
   refuses the Job, the refused Job holds `traefik`, and a held `traefik` keeps
   netpol-baseline, and with it the peer, from applying. So the peer landed first, with the
@@ -31,7 +31,7 @@
   The caller census (D5, *A fence admits every Job that dials through it*). The pod is
   `app: traefik-precheck` in `k8s_namespace`. It execs into nothing and dials one Service:
     - crowdsec:{{ crowdsec_k8s_lapi_port }}, the LAPI, through the LAPI fence in
-      netpol-baseline's `networkpolicy-crowdsec.yaml.j2`, which lists `traefik-precheck` on
+      netpol-baseline's `builder.py:crowdsec`, which lists `traefik-precheck` on
       the LAPI port alone. netpol-baseline's crowdsec row (`expect: refused`) shows that fence
       refuses an unlisted pod.
   Without the peer, the helper's 60 seconds of refused connects run out and the Job fails

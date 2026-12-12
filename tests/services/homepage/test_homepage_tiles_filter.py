@@ -91,7 +91,7 @@ def test_href_refuses_an_entry_with_no_route():
 
 
 # Its entry cannot carry `homepage_widget` without rendering a second policy of the same name.
-BESPOKE_FENCES = {"pihole": "networkpolicy-pihole.yaml.j2"}
+BESPOKE_FENCES = {"pihole": "networkpolicy-pihole.yaml"}
 
 # Targets the census must find. Named, because a reshaped URL drops out of a pattern silently.
 KNOWN_TARGETS = frozenset({"sonarr", "radarr", "qbittorrent", "ical-proxy", "pihole"})

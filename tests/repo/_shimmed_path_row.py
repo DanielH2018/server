@@ -128,6 +128,10 @@ SHIMMED_PATHS = Census(
             "`DOCKER_STUB_PATH` is where the case writes a stub INSIDE a test container; "
             "it names no binary on this host"
         ),
+        "k8s/roles/crowdsec/builder_lib/engine.py": (
+            "a builder source: `/usr/bin/kubectl` is a file the `jobs-kubectl` init container "
+            "copies out of its image, and no test runs the builder's commands"
+        ),
     },
 )
 

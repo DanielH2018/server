@@ -30,17 +30,17 @@ FLAGS = [
     (
         "traefik",
         "traefik_k8s_manage_acme",
-        ("deployment.yaml.j2", "static-config.yaml.j2"),
+        ("deployment.yaml", "static-config.yaml"),
     ),
     (
         "traefik",
         "traefik_k8s_manage_livesync_gate",
-        ("deployment.yaml.j2", "static-config.yaml.j2"),
+        ("deployment.yaml", "static-config.yaml"),
     ),
     (
         "traefik",
         "traefik_k8s_manage_crowdsec",
-        ("deployment.yaml.j2", "static-config.yaml.j2", "dynamic.yaml.j2"),
+        ("deployment.yaml", "static-config.yaml", "dynamic.yaml"),
     ),
     ("authelia", "authelia_k8s_manage_crowdsec", ("deployment.yaml",)),
 ]

@@ -34,8 +34,8 @@ traefik_k8s_uid: 65532
 # next promotion. Flipping either to false on prod therefore sheds a subsystem the edge
 # still serves.
 # The flags exist so a new cluster can come up without the subsystem, not so prod can shed it.
-# Namespaces this cluster's Traefik watches. rbac.yaml.j2 renders one namespaced Role per
-# entry, and static-config.yaml.j2 lists the same set as `providers.kubernetesCRD.namespaces`.
+# Namespaces this cluster's Traefik watches. The builder writes one namespaced Role per
+# entry, and the static config lists the same set as `providers.kubernetesCRD.namespaces`.
 # ONE variable, so the two cannot drift.
 # ENFORCED by tests/services/traefik/test_traefik_watched_namespaces.py, which compares the RENDERED
 # manifests (Role namespaces vs the provider list), not the templates' text.
@@ -75,7 +75,7 @@ traefik_k8s_manage_crowdsec: true
 # `traefik_k8s_manage_crowdsec` is false.
 #
 # DECIDED: the Job and its fence peer land in separate revisions, the peer first. #6095 landed
-# the `traefik-precheck` peer in netpol-baseline's `networkpolicy-crowdsec.yaml.j2` with this
+# the `traefik-precheck` peer in netpol-baseline's `builder.py:crowdsec` with this
 # false, and the flag went true once the live `crowdsec` NetworkPolicy listed the peer. Both in
 # one revision deadlock: the fence refuses the Job, the failed Job holds `traefik`, and
 # netpol-baseline, which applies after `traefik`, never applies the peer. So a change that
@@ -83,7 +83,7 @@ traefik_k8s_manage_crowdsec: true
 # template's header has the full chain.
 traefik_k8s_bouncer_key_precheck: true
 
-# The file-provider token gate (livesync-gate-secret.yaml.j2) and the file provider that
+# The file-provider token gate (`config/livesync-gate.yml.j2`) and the file provider that
 # reads it. False for a cluster that runs neither CouchDB nor homelab-mcp, which are what
 # every router in that file routes to.
 #
@@ -146,15 +146,3 @@ traefik_k8s_logrotate_mem_request: 16Mi
 # Threshold plus 2 generations plus the live file is ~300Mi worst case, under the 1Gi cap.
 traefik_k8s_access_log_rotate_mb: 100
 traefik_k8s_access_log_keep: 2
-
-# The ACME Secret is concatenated: dropping its name is how traefik_k8s_manage_acme reaches it.
-# rbac.yaml is one file so a single apply moves the cluster and namespaced halves together.
-manifests_files: >-
-  {{ ['rbac.yaml', 'rbac-binding.yaml', 'static-config.yaml', 'dynamic.yaml',
-      'deployment.yaml', 'service.yaml', 'metrics-service.yaml',
-      'dashboard-ingressroute.yaml', 'origin-pull-secret.yaml']
-     + (['edge-selfcheck-ingressroute.yaml'] if traefik_k8s_manage_crowdsec | bool else [])
-     + (['cloudflare-realip-plugin.yaml'] if traefik_k8s_manage_crowdsec | bool else [])
-     + (['crowdsec-secret.yaml'] if traefik_k8s_manage_crowdsec | bool else [])
-     + (['cf-token-secret.yaml'] if traefik_k8s_manage_acme | bool else [])
-     + (['livesync-gate-secret.yaml'] if traefik_k8s_manage_livesync_gate | bool else []) }}

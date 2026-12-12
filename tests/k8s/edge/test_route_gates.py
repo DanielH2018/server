@@ -222,6 +222,6 @@ def test_a_file_provider_router_without_forward_auth_is_flagged():
             )
         },
     }
-    routes = _served_routes([("traefik", "livesync-gate-secret.yaml.j2", gate)])
+    routes = _served_routes([("traefik", "livesync-gate-secret.yaml", gate)])
     assert routes == [("traefik", "fixture-sync", ["rate-limit"])]
     assert "no recorded reason" in _route_offences(routes, [])[0]

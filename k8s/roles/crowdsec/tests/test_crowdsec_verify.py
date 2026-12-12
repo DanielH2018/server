@@ -339,7 +339,7 @@ def test_the_lapi_pod_registers_the_machine_the_flipped_job_logs_in_as(flipped):
     (container,) = job["spec"]["template"]["spec"]["containers"]
     env = {e["name"]: e.get("value") for e in container["env"]}
     deployments: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all(render_role_template(TAG, "deployment.yaml.j2"))),
+        list(yaml_fast.safe_load_all(render_role_template(TAG, "deployment.yaml"))),
         "crowdsec deployment.yaml",
     )
     [deployment] = deployments
@@ -432,9 +432,9 @@ def _rotate_the_bouncer_key(role) -> None:
     source.write_text("\n".join(lines) + "\n")
 
 
-def _edit_the_secret_template(old: str, new: str):
+def _edit_the_secret_builder(old: str, new: str):
     def edit(role) -> None:
-        path = role / "templates" / "config-secret.yaml.j2"
+        path = role / "builder_lib" / "config.py"
         text = path.read_text()
         assert old in text
         path.write_text(text.replace(old, new))
@@ -442,8 +442,9 @@ def _edit_the_secret_template(old: str, new: str):
     return edit
 
 
-_ADD_A_SECRET_KEY = _edit_the_secret_template(
-    "  AGENT_USERNAME:", '  AGENT_EXTRA: "x"\n  AGENT_USERNAME:'
+_ADD_A_SECRET_KEY = _edit_the_secret_builder(
+    '            "AGENT_USERNAME":',
+    '            "AGENT_EXTRA": "x",\n            "AGENT_USERNAME":',
 )
 
 
@@ -460,15 +461,6 @@ def test_a_change_that_rolls_the_pod_renames_the_job(edit, flipped, stubs, tmp_p
     assert _job(flipped)["metadata"]["name"] != _job(after)["metadata"]["name"]
 
 
-def test_a_comment_in_the_secret_template_keeps_the_job_name(flipped, stubs, tmp_path):
-    """A comment and a blank line under `stringData:` change no Secret, so nothing reruns."""
-    edit = _edit_the_secret_template(
-        "  AGENT_USERNAME:", "\n  # a comment\n  AGENT_USERNAME:"
-    )
-    after = _docs(_render_tree_copy(tmp_path, stubs, edit).kinds[VERIFY])
-    assert _job(flipped)["metadata"]["name"] == _job(after)["metadata"]["name"]
-
-
 def test_every_input_the_pod_names_is_one_the_roll_digest_reads(flipped_tag):
     """A ConfigMap or Secret the pod gains moves `checksum/restart`, so the digest must read it."""
     rendered: list[tuple[str, dict]] = [
@@ -478,7 +470,7 @@ def test_every_input_the_pod_names_is_one_the_roll_digest_reads(flipped_tag):
         if doc
     ]
     sources = {
-        (doc["kind"], doc["metadata"]["name"]): f"{name}.j2"
+        (doc["kind"], doc["metadata"]["name"]): name
         for name, doc in rendered
         if doc.get("kind") in ("ConfigMap", "Secret")
     }
@@ -492,8 +484,8 @@ def test_every_input_the_pod_names_is_one_the_roll_digest_reads(flipped_tag):
         if ref in sources
     }
     assert named == {
-        "config-secret.yaml.j2",
-        "jobs-configmap.yaml.j2",
+        "config-secret.yaml",
+        "jobs-configmap.yaml",
     }
     text = (K8S_ROLES / TAG / "templates" / "verify" / "job.yaml.j2").read_text()
     assert {name for name in named if f"{name}'" not in text} == set()

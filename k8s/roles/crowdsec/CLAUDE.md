@@ -19,7 +19,7 @@ dashboard and the dashboard findings.
 ## The `lapi-register` initContainer holds the LAPI down if it fails
 
 Machine registration and the two allowlist creates run in the `lapi-register` initContainer of
-`k8s/roles/crowdsec/templates/deployment.yaml.j2`, against `crowdsec-db` before the LAPI
+`k8s/roles/crowdsec/builder_lib/engine.py:lapi_register`, against `crowdsec-db` before the LAPI
 serves. cscli writes the SQLite file directly, and
 `k8s/roles/crowdsec/tests/test_jobs_image.py::test_the_lapi_register_init_runs_against_a_fresh_database_with_no_lapi`
 runs the rendered script in the pinned image with no network. That module runs in
@@ -78,7 +78,7 @@ sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli decisions 
 
 The tailer read a Traefik access-log line before Traefik finished writing it. Each occurrence
 was one request the WAF never saw, about 0.05% of traffic, and the syslog sources
-(`k8s/roles/crowdsec/templates/node-agent-acquis.yaml.j2`) lost lines silently.
+(`k8s/roles/crowdsec/templates/config/node-agent-acquis.yaml.j2`) lost lines silently.
 
 Only the engine binary fixes it. crowdsecurity/crowdsec#4678 sets `CompleteLines: true` on the
 file datasource's tailer, and every release from v1.8.2 carries it. `CompleteLines` is not an
@@ -118,7 +118,7 @@ renamed route fails there rather than exempting nothing.
   that needs its credential.
 - **The LAPI has no Traefik route.** Every agent and bouncer dials the `crowdsec` Service
   in-cluster. `disable_remote_lapi_registration` is set in `config.yaml.local`
-  (`k8s/roles/crowdsec/templates/config-secret.yaml.j2`), so `POST /v1/watchers` answers only
+  (`k8s/roles/crowdsec/builder_lib/config.py:config_secret`), so `POST /v1/watchers` answers only
   callers inside the pod. Every machine is added there, by `lapi-register` or the
   entrypoint's `cscli machines add`. `crowdsec-db` is on the no-backup tier because decisions
   expire and re-derive from logs.
@@ -130,7 +130,7 @@ renamed route fails there rather than exempting nothing.
 ## The `crowdsec-jobs` sidecar runs four jobs beside the LAPI
 
 `files/crowdsec_jobs.py` runs in the `crowdsec-jobs` container of the engine pod
-(`k8s/roles/crowdsec/templates/deployment.yaml.j2`) and starts each job on a UTC schedule: the
+(`k8s/roles/crowdsec/builder_lib/engine.py:jobs_sidecar`) and starts each job on a UTC schedule: the
 remote allowlist every 5 minutes, the AppSec verify every 15, the bouncer prune at minute 17,
 and the home allowlist every 5 minutes from minute 1. No daniel-box cron runs them. The operator
 chose the sidecar over a `pods/exec` grant.
@@ -180,17 +180,17 @@ operator split the job in two:
 - **The `crowdsec-home-ips` CronJob looks the addresses up.** It runs
   `k8s/roles/crowdsec/files/home_ips_discover.py` every 5 minutes
   (`k8s/roles/crowdsec/defaults/main.yml:crowdsec_k8s_home_ips_period_minutes`) on daniel-box
-  with `hostNetwork: true` (`k8s/roles/crowdsec/templates/home-ips-cronjob.yaml.j2`). It takes
+  with `hostNetwork: true` (`k8s/roles/crowdsec/builder_lib/jobs.py:home_ips_cronjob`). It takes
   the IPv4 address from ipify and the /64 from the host's global addresses in
   `/proc/net/if_inet6`. It writes both, with `looked_up_at`, into the `crowdsec-home-ips`
   ConfigMap
   (`k8s/roles/crowdsec/tests/test_home_ips_discover.py::test_a_good_run_writes_both_values_and_clears_both_errors`).
   Its ServiceAccount may `patch` that one ConfigMap and nothing else
-  (`k8s/roles/crowdsec/templates/home-ips-rbac.yaml.j2`), and it runs no
+  (`k8s/roles/crowdsec/builder_lib/jobs.py:home_ips_rbac`), and it runs no
   `cscli`. Flux runs it once per role revision as a gate Job in `crowdsec-verify`
   (`k8s/roles/crowdsec/defaults/main.yml:flux_cronjob_gates`).
 - **The ConfigMap's `data` has one writer.** The role renders the object with no `data` keys
-  (`k8s/roles/crowdsec/templates/home-ips-configmap.yaml.j2:DECIDED: rendered with no`), so no apply owns a field
+  (`k8s/roles/crowdsec/builder_lib/jobs.py:DECIDED: rendered with no`), so no apply owns a field
   the CronJob writes. Read it with `kubectl -n homelab get configmap crowdsec-home-ips -o yaml`.
 - **The sidecar's `crowdsec-home-allowlist` job syncs the list.**
   `k8s/roles/crowdsec/files/home_allowlist.py`
@@ -269,7 +269,7 @@ nothing re-proves the ban against that roll.
 ## Every crowdsec agent runs on a read-only root, so the entrypoint writes only to volumes
 
 The engine, the node agent and the agent sidecar in traefik and authelia
-(`k8s/templates/crowdsec-agent.yml.j2`) run the image's `docker_start.sh`. It rsyncs the
+(`scripts/renderer/builders/crowdsec.py`) run the image's `docker_start.sh`. It rsyncs the
 staged config into `/etc/crowdsec`, links data files and downloads hub data into
 `/var/lib/crowdsec/data`, and edits YAML with `yq -i`, which writes its temp file to `/tmp`.
 Each of these containers therefore needs an emptyDir at `/etc/crowdsec` and at `/tmp`, and
@@ -297,5 +297,5 @@ DaemonSet job attaches one, so a per-node selector on an engine or sidecar metri
 (ENFORCED by `tests/services/dashboards/test_dashboard_queries_match_this_clusters_labels.py`).
 
 **A sidecar job also needs the pod's containerPort and a :6060 grant**, which netpol-baseline's
-`networkpolicy-crowdsec-sidecars.yaml.j2` renders from the same map. ENFORCED by
+`k8s/roles/netpol-baseline/builder.py:crowdsec_sidecars` renders from the same map. ENFORCED by
 `tests/k8s/workloads/test_crowdsec_sidecars_are_scraped.py`.

@@ -154,7 +154,7 @@ block and took its whole grid row from 120px to 136px.
   role's policy-probe Job). So the tile shows cluster-state counts from a `customapi` widget
   against `prometheus.<observability-ns>:9090`, with the PromQL in `defaults/main.yml` as
   `homepage_k8s_headlamp_cluster_query`. That call is cross-namespace, so `prometheus-callers`
-  (`k8s/roles/netpol-baseline/templates/networkpolicy-prometheus.yaml.j2`) names `homepage` — a
+  (`k8s/roles/netpol-baseline/builder.py:prometheus_callers`) names `homepage` — a
   widget-proxy error on that tile is the symptom of it being dropped.
 - **The Longhorn widget dials `longhorn-frontend`, not `longhorn-backend`.** Longhorn's own
   chart-owned `longhorn-manager` policy admits six same-namespace components and nothing else,
@@ -169,7 +169,7 @@ block and took its whole grid row from 120px to 136px.
   CrowdSec (#1385 — a LAPI machine credential is read/write on decisions) and Healthchecks
   (#1386 — needs a project API key created in the UI). Read the issue before adding one; each
   records why it was not simply plumbed in. Traefik was a fourth (#1383 — `api.insecure: false`
-  and the `DECIDED:` marker in `k8s/roles/traefik/templates/dashboard-ingressroute.yaml.j2` mean
+  and the `DECIDED:` marker in `k8s/roles/traefik/builder_lib/routes.py:dashboard_route` mean
   `/api` is served nowhere the widget can reach); its tile was replaced by the deploy queue on
   2026-09-10, so it has no tile to add a widget to.
 - **A re-added Jellyfin tile needs `version: 2`.** The tile was dropped on 2026-09-10 and stays

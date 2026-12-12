@@ -329,7 +329,7 @@ into the fenced set and would otherwise demand a label on `n8n` itself.
 **The probes' unfenced control had to be replaced before anything else.** Slices 1 and 2 proved
 their probe pod had a network by dialing `homepage:3000`, which worked only because homepage
 happened to be unfenced. Slice 4.5 fences homepage and slice 5 leaves no unfenced pod at all.
-`networkpolicy-netpol-sentinel.yaml.j2` now admits pods labelled `netpol-probe: control` to
+`k8s/roles/netpol-baseline/builder.py:netpol_sentinel` now admits pods labelled `netpol-probe: control` to
 `speedtest:80`, and that is strictly stronger than the leg it replaced: reaching an unfenced pod
 proved only that the probe had a network, where reaching a FENCED pod that admits us proves the
 admit path itself works. Not `littlelink` — that is slice 1's DENIED target, and a target cannot

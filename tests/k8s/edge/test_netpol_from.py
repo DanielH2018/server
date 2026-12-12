@@ -1,6 +1,6 @@
 """Guards `netpol_from:`, the caller list a containers_list entry declares for its fence.
 
-Two templates render the same key. netpol-baseline's `networkpolicy-callers.yaml.j2` loops over
+Two templates render the same key. netpol-baseline's `callers` builder loops over
 every entry carrying it, and a role that must carry its own fence (sonarr, radarr, prowlarr,
 qbittorrent, bazarr, headlamp) renders it from its own template while its entry sets `netpol_role_owned: true`.
 An entry whose pod label is not its own name names the label in `netpol_app`, and the fence

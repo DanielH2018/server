@@ -325,9 +325,7 @@ def test_the_crowdsec_jobs_role_grants_every_call_the_remote_allowlist_makes(
     assert module.main(runner=record) == 0
     docs: list[dict] = as_object_list(
         list(
-            yaml_fast.safe_load_all(
-                render_role_template("crowdsec", "jobs-rbac.yaml.j2")
-            )
+            yaml_fast.safe_load_all(render_role_template("crowdsec", "jobs-rbac.yaml"))
         ),
         "crowdsec jobs-rbac.yaml",
     )
@@ -367,9 +365,7 @@ def test_the_crowdsec_jobs_role_grants_every_call_the_home_allowlist_makes(
     assert needs == {("homelab", "", "configmaps", "get", "crowdsec-home-ips")}
     docs: list[dict] = as_object_list(
         list(
-            yaml_fast.safe_load_all(
-                render_role_template("crowdsec", "jobs-rbac.yaml.j2")
-            )
+            yaml_fast.safe_load_all(render_role_template("crowdsec", "jobs-rbac.yaml"))
         ),
         "crowdsec jobs-rbac.yaml",
     )
@@ -382,9 +378,7 @@ def test_the_crowdsec_jobs_role_without_its_configmap_rule_is_flagged(
     needs = recorded_needs(_home_allowlist_argvs(monkeypatch))
     rendered: list[dict] = as_object_list(
         list(
-            yaml_fast.safe_load_all(
-                render_role_template("crowdsec", "jobs-rbac.yaml.j2")
-            )
+            yaml_fast.safe_load_all(render_role_template("crowdsec", "jobs-rbac.yaml"))
         ),
         "crowdsec jobs-rbac.yaml",
     )

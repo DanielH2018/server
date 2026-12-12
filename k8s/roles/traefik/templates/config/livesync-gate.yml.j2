@@ -1,0 +1,129 @@
+http:
+  routers:
+{# `suffix` picks the limiter keying: public is Cloudflare-proxied, `.local.` is direct.
+   `tls_option`: only the public name requires Cloudflare's origin-pull certificate. #}
+{% for key, host, suffix, tls_option in [('public', 'livesync.' ~ domain, '-proxied', 'cloudflare-origin-pull'), ('local', 'livesync.local.' ~ domain, '', 'modern')] %}
+    livesync-sync-{{ key }}:
+      entryPoints:
+        - https
+      rule: "Host(`{{ host }}`) && Header(`X-Sync-Token`, `{{ livesync_sync_token }}`)"
+      service: livesync-couchdb
+      middlewares:
+        # High ceiling: a phone 429s mid-sync on the default limiter.
+        - {{ k8s_namespace }}-rate-limit-public-livesync{{ suffix }}@kubernetescrd
+      tls:
+{% if k8s_tls_cert_resolver %}
+        certResolver: {{ k8s_tls_cert_resolver }}
+{% endif %}
+        options: {{ k8s_namespace }}-{{ tls_option }}@kubernetescrd
+{% if k8s_tls_cert_resolver %}
+        domains:
+          - main: "{{ domain }}"
+            sans:
+              - "*.{{ domain }}"
+              - "*.local.{{ domain }}"
+{% endif %}
+    livesync-utils-{{ key }}:
+      entryPoints:
+        - https
+      rule: "Host(`{{ host }}`) && (PathPrefix(`/_utils/`) || Path(`/_utils`))"
+      service: livesync-couchdb
+      priority: 200
+      middlewares:
+        - {{ k8s_namespace }}-rate-limit{{ suffix }}@kubernetescrd
+        - {{ k8s_namespace }}-authelia@kubernetescrd
+      tls:
+{% if k8s_tls_cert_resolver %}
+        certResolver: {{ k8s_tls_cert_resolver }}
+{% endif %}
+        options: {{ k8s_namespace }}-{{ tls_option }}@kubernetescrd
+{% if k8s_tls_cert_resolver %}
+        domains:
+          - main: "{{ domain }}"
+            sans:
+              - "*.{{ domain }}"
+              - "*.local.{{ domain }}"
+{% endif %}
+{% endfor %}
+{# Path, not PathPrefix; CouchDB answers 401, which the blackbox `http_401` module accepts.
+   A Jinja comment: a YAML one is Secret data and moves traefik's checksum/restart. #}
+    livesync-probe:
+      entryPoints:
+        - https
+      rule: "Host(`livesync.local.{{ domain }}`) && Path(`/`)"
+      service: livesync-couchdb
+      priority: 200
+      middlewares:
+        - {{ k8s_namespace }}-rate-limit@kubernetescrd
+      tls:
+{% if k8s_tls_cert_resolver %}
+        certResolver: {{ k8s_tls_cert_resolver }}
+{% endif %}
+        options: {{ k8s_namespace }}-modern@kubernetescrd
+{% if k8s_tls_cert_resolver %}
+        domains:
+          - main: "{{ domain }}"
+            sans:
+              - "*.{{ domain }}"
+              - "*.local.{{ domain }}"
+{% endif %}
+    homelab-mcp-local:
+      entryPoints:
+        - https
+      # LAN-only and the exact bearer token, else no router matches and the request 404s before
+      # the app.
+      rule: "Host(`mcp.local.{{ domain }}`) && Header(`Authorization`, `Bearer {{ homelab_mcp_token }}`)"
+      service: homelab-mcp
+      middlewares:
+        - {{ k8s_namespace }}-rate-limit@kubernetescrd
+      tls:
+{% if k8s_tls_cert_resolver %}
+        certResolver: {{ k8s_tls_cert_resolver }}
+{% endif %}
+        options: {{ k8s_namespace }}-modern@kubernetescrd
+{% if k8s_tls_cert_resolver %}
+        domains:
+          - main: "{{ domain }}"
+            sans:
+              - "*.{{ domain }}"
+              - "*.local.{{ domain }}"
+{% endif %}
+    homelab-mcp-probe:
+      entryPoints:
+        - https
+      # Same shape and purpose as livesync-probe above: LAN-only, one exact Path, no public
+      # sibling, so ONE monitor exercises edge -> app end-to-end. A probe of /mcp with no
+      # bearer that accepts the 404 would not do: that 404 is Traefik's own, byte-identical
+      # to the one a router-less edge returns for everything, so the monitor would read green
+      # through a total-404 outage. A 200 from the app's own /health cannot be forged by the
+      # edge failing.
+      #
+      # No token on this router, and none needed: app.py's _BearerAuth exempts /health,
+      # which returns the bare string "ok" and reads nothing. Every other path still
+      # requires the exact bearer, on this edge and again in the app.
+      rule: "Host(`mcp.local.{{ domain }}`) && Path(`/health`)"
+      service: homelab-mcp
+      priority: 200
+      middlewares:
+        - {{ k8s_namespace }}-rate-limit@kubernetescrd
+      tls:
+{% if k8s_tls_cert_resolver %}
+        certResolver: {{ k8s_tls_cert_resolver }}
+{% endif %}
+        options: {{ k8s_namespace }}-modern@kubernetescrd
+{% if k8s_tls_cert_resolver %}
+        domains:
+          - main: "{{ domain }}"
+            sans:
+              - "*.{{ domain }}"
+              - "*.local.{{ domain }}"
+{% endif %}
+  services:
+    livesync-couchdb:
+      loadBalancer:
+        servers:
+          - url: "http://livesync.{{ k8s_namespace }}.svc.cluster.local:5984"
+    homelab-mcp:
+      loadBalancer:
+        servers:
+          - url: "http://homelab-mcp.{{ k8s_namespace }}.svc.cluster.local:8000"

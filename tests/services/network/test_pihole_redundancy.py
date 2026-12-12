@@ -21,9 +21,10 @@ k8s/roles/pihole/tests/test_pihole_gravity.py checks, and the sibling guard hold
     node receives nothing, so half the capacity would silently serve no traffic.
 """
 
-from lib.k8s_roles import resolved_manifest_files
+from lib.render_guard import load_yaml
+from lib.repo_paths import K8S_ROLES
 
-from _k8s_render import rendered_role_docs
+from _k8s_render import rendered_role_docs, rendered_role_texts
 
 
 INSTANCES = {"pihole", "pihole-2"}
@@ -140,7 +141,7 @@ def test_only_the_web_service_is_pinned_to_one_instance():
 
 
 def _deployment_source() -> dict[str, str]:
-    """Deployment name -> the template it is rendered from."""
+    """Deployment name -> the file it is rendered into."""
     return {
         doc["metadata"]["name"]: tpl
         for _role, tpl, doc in rendered_role_docs("pihole")
@@ -148,7 +149,7 @@ def _deployment_source() -> dict[str, str]:
     }
 
 
-def test_each_instance_is_rendered_from_its_own_template():
+def test_each_instance_is_rendered_from_its_own_file():
     """One file per instance is what lets the two be applied separately.
 
     Asserting the mapping rather than just "two distinct files" is deliberate: a change that
@@ -157,16 +158,21 @@ def test_each_instance_is_rendered_from_its_own_template():
     which file carries which instance (`manifests_files` names `deployment.yaml`, so the swap
     would put instance 2 in the shared apply and instance 1 in the sequenced one)."""
     assert _deployment_source() == {
-        "pihole": "deployment.yaml.j2",
-        "pihole-2": "deployment-2.yaml.j2",
+        "pihole": "deployment.yaml",
+        "pihole-2": "deployment-2.yaml",
     }
 
 
 def test_the_shared_apply_carries_instance_one_only():
-    """`manifests_files` is the directory the shared role applies in one request. Naming
-    `deployment-2.yaml` there would put both Deployments back in that request and re-open the
+    """The shared role applies the directory in one request. Leaving `deployment-2.yaml` out of
+    `manifests_deferred_files` would put both Deployments back in that request and re-open the
     simultaneous-apply outage with every other guard in this file still green."""
-    files = resolved_manifest_files("pihole")
+    deferred = set(
+        load_yaml(K8S_ROLES / "pihole" / "defaults" / "main.yml")[
+            "manifests_deferred_files"
+        ]
+    )
+    files = {name for _role, name, _text in rendered_role_texts("pihole")} - deferred
     assert "deployment.yaml" in files, files
     assert "deployment-2.yaml" not in files, (
         "instance 2 must not be staged in the directory the shared role applies — "

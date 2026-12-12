@@ -31,7 +31,7 @@ repo-root `CLAUDE.md` for shared conventions.
   `http://sonarr:8989` and `http://radarr:7878`. A public hostname sends the calls into
   Authelia's forward-auth, which answers 302. Sonarr's and Radarr's NetworkPolicies admit `app: maintainerr` through `netpol_from` on their entries in
   `k8s/services.yml`. Jellyfin's `:8096` admits every source
-  (`k8s/roles/netpol-baseline/templates/networkpolicy-jellyfin.yaml.j2`).
+  (`k8s/roles/netpol-baseline/builder.py:jellyfin`).
 - **Deletion off is runtime state, not repo config.** A collection's action lives in the
   database, so no template can hold it off. Bring the role up in this order:
   1. Create each rule's collection with the action *Do nothing* (`DO_NOTHING`).

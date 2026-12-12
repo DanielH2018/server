@@ -4,8 +4,8 @@ A client that reaches the origin IP directly can send a public `Host: x.<domain>
 Cloudflare's WAF. The netpol admits only `cloudflare_ips` on :8443, but that list admits
 any source inside Cloudflare's ranges whether or not the connection is Cloudflare's.
 Authenticated Origin Pulls closes the rest: Cloudflare presents a client certificate on every
-origin connection, and the `cloudflare-origin-pull` TLSOption (k8s/templates/
-origin-pull.yml.j2) requires and verifies one. Traefik picks TLS options by SNI, so the
+origin connection, and the `cloudflare-origin-pull` TLSOption (traefik's
+builder_lib/middlewares.py) requires and verifies one. Traefik picks TLS options by SNI, so the
 public and `.local.` hosts sit on separate IngressRoute objects and only the public one names
 the option — a LAN or WireGuard client holds no certificate.
 
@@ -38,8 +38,9 @@ import re
 
 import pytest
 from _k8s_render import rendered_docs
-from _manifest_guards import K8S, _render
+from _manifest_guards import K8S
 from lib import yaml_fast
+from renderer.builders.route_copies import origin_pull_ca_secret
 
 ORIGIN_PULL = "cloudflare-origin-pull"
 CA_SECRET = "cloudflare-origin-pull-ca"
@@ -210,13 +211,11 @@ def test_the_origin_pull_option_is_modern_plus_client_auth():
 def test_the_render_fails_without_the_ca_file(tmp_path):
     """A missing CA must stop the render, not ship a Secret with an empty CA."""
     assert CA_FILE.is_file()
-    tpl = K8S / "traefik" / "templates" / "origin-pull-secret.yaml.j2"
-    assert _render(tpl, k8s_namespace="homelab")  # renders against the real tree
+    real = {"role_path": str(K8S / "traefik")}
+    assert origin_pull_ca_secret(real, "homelab")  # builds against the real tree
     with pytest.raises(FileNotFoundError):
-        _render(
-            tpl,
-            k8s_namespace="homelab",
-            role_path=str(tmp_path / "k8s" / "roles" / "traefik"),
+        origin_pull_ca_secret(
+            {"role_path": str(tmp_path / "k8s" / "roles" / "traefik")}, "homelab"
         )
 
 

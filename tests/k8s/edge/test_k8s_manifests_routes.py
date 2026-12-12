@@ -21,7 +21,6 @@ from _manifest_guards import (
     ALL_VARS_VALUES,
     K8S,
     _k8s_entries,
-    _render,
     _route_files,
 )
 
@@ -138,18 +137,9 @@ def test_every_public_host_rule_is_reachable_only_from_the_docker_edge():
 
 
 def _tlsoption_names() -> set:
-    rendered = _render(
-        K8S / "traefik" / "templates" / "dynamic.yaml.j2",
-        **ALL_VARS_VALUES,
-        **as_object(
-            yaml_fast.safe_load(
-                (K8S / "traefik" / "defaults" / "main.yml").read_text()
-            ),
-            "traefik defaults/main.yml",
-        ),
-    )
+    rendered = render_role_template("traefik", "dynamic.yaml")
     docs: list[dict] = [
-        as_object(d, "dynamic.yaml.j2") for d in yaml_fast.safe_load_all(rendered) if d
+        as_object(d, "dynamic.yaml") for d in yaml_fast.safe_load_all(rendered) if d
     ]
     return {d["metadata"]["name"] for d in docs if d.get("kind") == "TLSOption"}
 
@@ -220,19 +210,14 @@ def test_no_monitoring_route_serves_a_bare_path_prefix():
 
 
 def _dashboard_route_match() -> str:
-    rendered = _render(
-        K8S / "traefik" / "templates" / "dashboard-ingressroute.yaml.j2",
-        **ALL_VARS_VALUES,
-    )
-    doc: dict = as_object(
-        yaml_fast.safe_load(rendered), "dashboard-ingressroute.yaml.j2"
-    )
+    rendered = render_role_template("traefik", "dashboard-ingressroute.yaml")
+    doc: dict = as_object(yaml_fast.safe_load(rendered), "dashboard-ingressroute.yaml")
     return doc["spec"]["routes"][0]["match"]
 
 
 def _assert_dashboard_match_does_not_serve_api(match: str) -> None:
     """`api@internal` answers `/api/http/routers` with every router's `rule` string verbatim
-    — the file-provider routers in livesync-gate-secret.yaml.j2 embed
+    — the file-provider routers in the livesync gate's config/livesync-gate.yml.j2 embed
     `livesync_sync_token` and the `homelab_mcp_token` bearer in `Header()` matchers, so a
     match that routes `/api` behind this Authelia session reads every credential back.
     """

@@ -100,10 +100,6 @@ ALLOWLIST: list[tuple[str, str]] = [
         "test_lan_address_rules_agree.py holds each equal to the rendered "
         "LoadBalancer Service's address",
     ),
-    (
-        r"^k8s/roles/traefik/templates/service\.yaml\.j2$",
-        "comment citing the broad 10.0.0.0/8 RFC1918 supernet, not the /24 lan_subnet",
-    ),
 ]
 _ALLOWLIST_RE = [(re.compile(pattern), reason) for pattern, reason in ALLOWLIST]
 
@@ -210,9 +206,8 @@ CONVERTED_FILES = frozenset(
         "estate/vars.yml",
         "k8s/vars.yml",
         "k8s/roles/netpol-baseline/defaults/main.yml",
-        "k8s/roles/netpol-baseline/templates/networkpolicy-mosquitto.yaml.j2",
-        "k8s/roles/netpol-baseline/templates/networkpolicy-nut.yaml.j2",
-        "k8s/roles/traefik/templates/static-config.yaml.j2",
+        "k8s/roles/netpol-baseline/builder.py",
+        "k8s/roles/traefik/templates/config/traefik.yml.j2",
         "k8s/roles/authelia/templates/config/configuration.yml.j2",
         "hosts/components/pi-docker/templates/daemon.json.j2",
         "docs/edge/wireguard-private-homelab-access.md",

@@ -23,7 +23,7 @@ from lib.k8s_roles import (
     shared_default_templates,
 )
 from lib.repo_paths import K8S_ROLES
-from renderer.builders import crowdsec, edge, route_copies, workload
+from renderer.builders import edge, workload
 from renderer.renderer_lib.cluster import role_context
 from renderer.renderer_lib.environment import render_file, renderer_env
 from renderer.shadow_diff import stub_vars
@@ -268,7 +268,6 @@ def test_a_rolling_update_shell_matches_its_macro(tmp_path):
 
 _EDGES = """\
 {% from 'service.yml.j2' import service with context %}
-{% from 'networkpolicy.yml.j2' import networkpolicy with context %}
 {% from 'ingressroute.yml.j2' import ingressroute, monitoring_route with context %}
 ---
 {{ service('exporter', 9100, port_name='metrics') }}
@@ -276,8 +275,6 @@ _EDGES = """\
 {{ service('plain', 80) }}
 ---
 {{ service('apart', 80, port_name='http', namespace='elsewhere') }}
----
-{{ networkpolicy('exporter', 9100, ['prometheus', 'homepage']) }}
 ---
 {{ monitoring_route(container_item.name, container_item.hostname, container_item.port, '/api/', extra_client_cidrs=['10.42.0.0/16']) }}
 ---
@@ -310,7 +307,6 @@ def test_the_edge_shapes_match_their_macros(tmp_path, overrides):
             edge.service(ctx, "exporter", 9100, port_name="metrics"),
             edge.service(ctx, "plain", 80),
             edge.service(ctx, "apart", 80, port_name="http", namespace="elsewhere"),
-            edge.networkpolicy(ctx, "exporter", 9100, ["prometheus", "homepage"]),
             edge.monitoring_route(ctx, "/api/", extra_client_cidrs=["10.42.0.0/16"]),
             edge.monitoring_route(ctx, "/health"),
             edge.monitoring_route(ctx, "/push", ["10.0.0.9/32"], door="-push"),
@@ -320,36 +316,6 @@ def test_the_edge_shapes_match_their_macros(tmp_path, overrides):
             ),
         ],
         rendered,
-    )
-
-
-_ORIGIN_PULL = """\
-{% from 'origin-pull.yml.j2' import origin_pull_ca_secret, origin_pull_tlsoption with context %}
----
-{{ origin_pull_tlsoption('elsewhere') }}
----
-{{ origin_pull_ca_secret('elsewhere') }}
-"""
-
-
-def test_the_origin_pull_copies_match_their_macros(tmp_path):
-    ctx = _context("karma")
-    (tmp_path / "origin-pull.yaml.j2").write_text(_ORIGIN_PULL)
-    rendered = [
-        d
-        for d in yaml_fast.safe_load_all(
-            render_file(renderer_env(tmp_path, ctx), "origin-pull.yaml.j2", ctx)
-        )
-        if d
-    ]
-
-    copies = route_copies.route_copies(ctx, "elsewhere", public=True)
-    assert [copy["metadata"]["name"] for copy in copies[-2:]] == [
-        "modern",
-        "cloudflare-origin-pull",
-    ]
-    assert _same(
-        [copies[-1], route_copies.origin_pull_ca_secret(ctx, "elsewhere")], rendered
     )
 
 
@@ -371,30 +337,3 @@ def _scratch(tmp_path: Path, source: str, ctx: dict) -> list:
     (tmp_path / "scratch.yaml.j2").write_text(source)
     text = render_file(renderer_env(tmp_path, ctx), "scratch.yaml.j2", ctx)
     return [d for d in yaml_fast.safe_load_all(text) if d]
-
-
-_AGENT = """\
-{% from 'crowdsec-agent.yml.j2' import crowdsec_agent_init_containers, crowdsec_agent_sidecar, crowdsec_agent_volumes with context %}
-initContainers:
-{{ crowdsec_agent_init_containers('authelia', log_volume='app-logs', log_dir='/var/log/app', log_file='app.log', uid=1000, gid=1001) }}
-containers:
-{{ crowdsec_agent_sidecar('authelia', collections='owner/app', log_volume='app-logs', log_dir='/var/log/app', cpu_limit='0.5', mem_limit='256Mi', cpu_request='50m', mem_request='64Mi') }}
-volumes:
-{{ crowdsec_agent_volumes('authelia') }}
-"""
-
-
-def test_the_crowdsec_agent_shapes_match_their_macros(tmp_path):
-    ctx = _context("authelia")
-    log = crowdsec.AgentLog("app-logs", "/var/log/app", "app.log")
-    (pod,) = _scratch(tmp_path, _AGENT, ctx)
-    resources = workload.container_resources(
-        cpu_limit="0.5", mem_limit="256Mi", cpu_request="50m", mem_request="64Mi"
-    )
-
-    assert _same(crowdsec.init_containers(ctx, log, 1000, 1001), pod["initContainers"])
-    assert _same(
-        [crowdsec.sidecar(ctx, "authelia", log, "owner/app", resources)],
-        pod["containers"],
-    )
-    assert _same(crowdsec.volumes("authelia"), pod["volumes"])

@@ -11,14 +11,8 @@
   sysctls) stays written out at its call site.
 
   Indentation is fixed at 10 spaces, the container-list depth in a Deployment, DaemonSet or
-  StatefulSet pod template. A CronJob's containers sit one level further in, under
-  `jobTemplate`, and take `job_hardened_security_context()` instead: the same arguments and the
-  same body, fixed at 14 spaces. Each macro emits at one depth, so neither takes an indent
-  argument. Calling the 10-space one at CronJob depth puts a second pod-level `securityContext:`
-  in the pod spec and leaves the container with none, which
-  tests/k8s/workloads/test_container_security_context.py's
-  test_every_container_drops_all_capabilities reports, because it reads the rendered CronJob
-  containers.
+  StatefulSet pod template, so the macro takes no indent argument. A CronJob renders through a
+  builder (`scripts/renderer/builders/workload.py:hardened_security_context`).
 
   NOT FOR `runAsUser: 0`. A root container that drops ALL and adds no DAC capability is weaker
   than the pod's own uid, because it can no longer read another uid's files — so every root site
@@ -26,7 +20,7 @@
   for at all. A one-line macro call has nowhere to put that, and the capabilities stay written
   literally so a grep for `DAC_OVERRIDE` finds every container granted it. code-server's
   builder.py, loki-homelab's builder.py:alloy and the CrowdSec seeding init
-  containers in crowdsec-agent.yml.j2 (rendered into authelia's and traefik's pods) are the
+  containers in scripts/renderer/builders/crowdsec.py (in authelia's and traefik's pods) are the
   `runAsUser: 0` sites in this family and stay written out in full.
   The root-security-context-is-written-out-in-full row of
   tests/repo/census_rows/test_census_rows_roles.py refuses a macro call
@@ -77,9 +71,4 @@
 {% endif %}
               drop:
                 - ALL
-{%- endmacro %}
-
-{# The same block at CronJob `jobTemplate` depth (14 spaces) — see "Indentation" above. #}
-{% macro job_hardened_security_context(writable_root=none, non_root=false, run_as_user=none, run_as_group=none, add=[]) %}
-{{ hardened_security_context(writable_root=writable_root, non_root=non_root, run_as_user=run_as_user, run_as_group=run_as_group, add=add) | indent(4, first=true) }}
 {%- endmacro %}
