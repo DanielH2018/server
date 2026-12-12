@@ -2,14 +2,18 @@
 
 `Kind` orders what a value may carry from the least restricted to the most, so a name that
 two values reach is bound to the greater. `position` words a refusal from the node that
-holds the refused value.
+holds the refused value. `handed` says what a call hands each parameter, and `copied` what
+a library module's copy of a parameter is made of.
 """
 
 import ast
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from enum import IntEnum
+from itertools import takewhile
 
 _BODIES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.Module)
+_VALUES = {"values", "items"}
+_CONTENTS = _VALUES | {"copy"}
 
 
 class Kind(IntEnum):
@@ -231,3 +235,81 @@ def position(parent: ast.AST) -> str:
     if isinstance(parent, ast.Assign | ast.AnnAssign):
         return STORED
     return f"a secret sits in a {type(parent).__name__}"
+
+
+def handed(
+    arguments: ast.arguments,
+    call: ast.Call,
+    names: Iterable[str],
+    kind_of: Callable[[ast.expr], Kind | None],
+    holder: Callable[[Iterable[Kind | None]], Kind | None],
+) -> Iterator[tuple[str, Kind | None]]:
+    """What `call` hands each parameter of a function that takes `arguments`, as (name, kind).
+
+    `*args` holds each positional value past the named parameters, and `**kwargs` each
+    keyword that names none of them. A value past the first star may reach any of `names`.
+
+    Args:
+        arguments: The function's parameters.
+        call: A call of the function.
+        names: Each name the function binds.
+        kind_of: What an expression carries.
+        holder: What a holder of values of the kinds it is given carries.
+    """
+    positional = [*arguments.posonlyargs, *arguments.args]
+    plain = list(takewhile(lambda a: not isinstance(a, ast.Starred), call.args))
+    for parameter, value in zip(positional, plain, strict=False):
+        yield parameter.arg, kind_of(value)
+    by_name = {a.arg for a in [*arguments.args, *arguments.kwonlyargs]}
+    named = [k for k in call.keywords if k.arg is not None]
+    for keyword in named:
+        if keyword.arg in by_name:
+            yield keyword.arg, kind_of(keyword.value)
+    loose = [k.value for k in named if k.arg not in by_name]
+    extra = [(arguments.vararg, plain[len(positional) :]), (arguments.kwarg, loose)]
+    for variadic, values in extra:
+        if variadic:
+            yield variadic.arg, holder(map(kind_of, values))
+    # From the first star on, no telling which parameter takes a value.
+    spread = [*call.args[len(plain) :]]
+    spread += [k.value for k in call.keywords if k.arg is None]
+    spread_kind = holder(map(kind_of, spread))
+    held = {a.arg for a, _values in extra if a}
+    for name in names:
+        yield name, spread_kind if name in held else item_kind(spread_kind)
+
+
+def copied(node: ast.expr) -> list[ast.expr]:
+    """What `node` makes a copy of, when a parameter among them makes it one in a library.
+
+    A copy is a call handed a parameter, or a call of its `copy`, `values` or `items`; a
+    dict display that spreads one with `**`; a dict comprehension whose values are one; and
+    an `and` or `or` with one as an operand. A list, tuple or set display of parameters is
+    none, nor is a dict display that holds one as a value.
+    """
+    if isinstance(node, ast.Call):
+        function = node.func
+        if isinstance(function, ast.Attribute) and function.attr in _CONTENTS:
+            return [*call_arguments(node), function.value]
+        return call_arguments(node)
+    if isinstance(node, ast.Dict):
+        return [v for k, v in zip(node.keys, node.values, strict=True) if k is None]
+    if isinstance(node, ast.DictComp) and node.value is not None:
+        return [node.value]
+    if isinstance(node, ast.BoolOp):
+        return node.values
+    return []
+
+
+def asks_for_values(node: ast.expr) -> bool:
+    """Whether `node` calls `.values()` or `.items()`, whose loop variable holds a value."""
+    function = getattr(node, "func", None)
+    return isinstance(function, ast.Attribute) and function.attr in _VALUES
+
+
+def names_in(target: ast.expr) -> list[ast.Name]:
+    return [n for n in ast.walk(target) if isinstance(n, ast.Name)]
+
+
+def call_arguments(call: ast.Call) -> list[ast.expr]:
+    return [*call.args, *(keyword.value for keyword in call.keywords)]

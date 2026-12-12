@@ -225,7 +225,34 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
             ("git", "ls-files", "--", ":(glob)*.md"), "", {"*"}, id="pathspec-magic"
         ),
         pytest.param(
-            ("git", "log", "--name-only", "--", "docs"), "", {"*"}, id="another-command"
+            ("git", "diff", "--quiet", "HEAD", "--", "a.py"),
+            "",
+            {"a.py"},
+            id="diff-keeps-the-pathspecs-after-its-separator",
+        ),
+        pytest.param(
+            ("git", "log", "--format=%cs", "--name-only", "--", "*.md"),
+            "/docs",
+            {"docs/*.md"},
+            id="log-keeps-the-pathspecs-after-its-separator",
+        ),
+        pytest.param(
+            ("git", "diff", "--name-only", "HEAD", "--"),
+            "/docs",
+            {"*"},
+            id="diff-with-no-pathspec-below-root",
+        ),
+        pytest.param(
+            ("git", "log", "--follow", "--name-only", "--", "docs/a.md"),
+            "",
+            {"*"},
+            id="log-following-renames",
+        ),
+        pytest.param(
+            ("git", "show", "--name-only", "--", "docs"),
+            "",
+            {"*"},
+            id="another-command",
         ),
         pytest.param(None, "", {"*"}, id="arguments-strace-cut-short"),
     ],

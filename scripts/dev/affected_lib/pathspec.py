@@ -7,18 +7,20 @@ the module's row, and `table.py:select` matches an added or deleted path against
 The parse is conservative. A command it cannot narrow records `WHOLE_INDEX`, which matches
 every path, so the module is selected by any add or delete as if it had no pathspecs:
 
-- only `git ls-files` and `git grep`, with no option before the subcommand but `-C` with an
-  absolute directory;
+- only `git ls-files`, `git grep`, `git diff` and `git log`, with no option before the
+  subcommand but `-C` with an absolute directory;
 - started, after any `-C`, at the repository root or a directory below it, whose path then
   prefixes each relative pathspec; an absolute pathspec under the root loses the root;
-- for `grep`, only the arguments after `--`, because a pattern or a revision can stand
-  before it;
+- for `grep`, `diff` and `log`, only the arguments after `--`, because a pattern or a
+  revision can stand before it. A `diff` or `log` with `--no-index`, `--full-diff` or
+  `--follow` before it reads past its pathspecs;
 - for `ls-files`, the arguments after `--` and the non-options before it, provided every
   option before it is one of `_LS_FILES_FLAGS`, which take no value;
 - no pathspec with `:` magic, a `\\` escape, a `[` class or an empty or `.` component,
   which git rewrites or reads as magic. An exclude (`:!`, `:^`, `:(exclude)`) is the one
   magic kept, and it is dropped: leaving it out can only widen what the command listed;
-- a command with no pathspec left lists the directory it started in.
+- a command with no pathspec left lists the directory it started in, but a `diff` or `log`
+  lists the whole tree.
 
 The matcher follows git's default pathspec rules: a spec matches the path it names and
 everything below it, `*` matches any run of characters including `/`, and `?` matches any
@@ -33,7 +35,10 @@ from functools import cache
 from dev.affected_lib.trace import Start
 
 WHOLE_INDEX = "*"
-_SUBCOMMANDS = frozenset({"ls-files", "grep"})
+_LIST_FROM_CWD = frozenset({"ls-files", "grep"})
+_LIST_FROM_ROOT = frozenset({"diff", "log"})
+_SUBCOMMANDS = _LIST_FROM_CWD | _LIST_FROM_ROOT
+_PAST_PATHSPECS = frozenset({"--no-index", "--full-diff", "--follow"})
 _LS_FILES_FLAGS = frozenset(
     {"-z", "-s", "--stage", "-c", "--cached", "--full-name", "--error-unmatch"}
 )
@@ -80,7 +85,7 @@ def _read_by(start: Start | None, repo: str) -> frozenset[str]:
         rooted.append(spec)
     if rooted:
         return frozenset(rooted)
-    return frozenset({prefix}) if prefix else whole
+    return frozenset({prefix}) if prefix and rest[0] in _LIST_FROM_CWD else whole
 
 
 def _prefix(cwd: str, repo: str) -> str | None:
@@ -95,8 +100,8 @@ def _pathspecs(subcommand: str, args: list[str]) -> list[str] | None:
     """The positive pathspecs `git <subcommand> <args>` names, or None when unsure."""
     split = args.index("--") if "--" in args else len(args)
     before, after = args[:split], args[split + 1 :]
-    if subcommand == "grep":
-        if split == len(args):
+    if subcommand != "ls-files":
+        if split == len(args) or _PAST_PATHSPECS & set(before):
             return None
         before = []
     specs = []
