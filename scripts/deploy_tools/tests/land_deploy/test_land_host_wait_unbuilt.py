@@ -11,6 +11,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_host_wait_un
 
 import json
 import urllib.parse
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -265,3 +266,23 @@ def test_an_unbuilt_host_s_next_action_is_a_builder_repair():
     line = _result_line(_pi(PI_DROPIN), stale, _clock(_at(12, 0)))
     assert "verdict=unbuilt cause=- " in line
     assert line.endswith(" next=fix-builder-and-rerun")
+
+
+def test_a_shared_package_target_is_unbuilt_on_the_shared_package_not_its_own():
+    tools = replace(_pi(PI_DROPIN), via=frozenset({"homelab-tools"}))
+    stale_host = _published("homelab-daniel-pi", BEFORE)
+
+    built = _wait(
+        tools,
+        _fetch([stale_host, _published("homelab-tools", AFTER)]),
+        _clock(_at(12, 0)),
+    )
+    unbuilt = _wait(
+        tools,
+        _fetch([stale_host, _published("homelab-tools", BEFORE)]),
+        _clock(_at(12, 0)),
+    )
+
+    assert built is not None and built.verdict == Verdict.DEFERRED
+    assert unbuilt is not None and unbuilt.verdict == Verdict.UNBUILT
+    assert "no homelab-tools at or after" in unbuilt.detail

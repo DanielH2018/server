@@ -133,6 +133,15 @@ class Host:
             series[name] = "{" + rest
         return series
 
+    def installed_rows(self) -> list[str]:
+        """The labels and value of each `homelab_package_installed_info` line, in order."""
+        prefix = "homelab_package_installed_info{"
+        return [
+            line.removeprefix(prefix[:-1])
+            for line in self.prom.read_text().splitlines()
+            if line.startswith(prefix)
+        ]
+
     def with_tools(self, installed: str = V1, published: str = V1) -> None:
         """Install homelab-tools at `installed`, and publish `published` beside the rest."""
         self.state["installed"]["homelab-tools"] = ["ii ", installed]

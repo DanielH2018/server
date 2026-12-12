@@ -16,7 +16,8 @@ Prometheus query the host wait already uses:
 
 Typical usage example (`host_wait.py`'s, before it ends a landing `deferred`):
 
-    unbuilt = unbuilt_hosts(["daniel-pi"], merge, primary, reads, covers, query, green_at)
+    hosts = {"daniel-pi": frozenset({"homelab-daniel-pi"})}
+    unbuilt = unbuilt_hosts(hosts, merge, primary, reads, covers, query, green_at)
 """
 
 from collections.abc import Callable
@@ -39,7 +40,7 @@ def package_of(host: str) -> str:
 
 
 def unbuilt_hosts[Reads](
-    hosts: list[str],
+    hosts: dict[str, frozenset[str]],
     merge: str,
     primary: Path,
     reads: Reads,
@@ -47,7 +48,7 @@ def unbuilt_hosts[Reads](
     query: Callable[[str, Reads], list[dict]],
     fetched_after: float | None = None,
 ) -> list[str] | None:
-    """One sentence for each of `hosts` whose package the builder has not published at `merge`.
+    """One sentence for each package of `hosts` the builder has not published at `merge`.
 
     A host counts only while the builder's reason is outside `LAGGING`.
 
@@ -57,17 +58,19 @@ def unbuilt_hosts[Reads](
     stay `deferred`. Any other reason means no build is coming.
 
     Args:
-        hosts: The hosts the landing would defer on.
+        hosts: Each host the landing would defer on, mapped to the packages whose publish at
+            `merge` an updater run there applies: its own package, or the shared packages
+            the merge reaches it through (`host_wait.HostTarget.packages`).
         merge: The merge commit's full SHA.
         primary: The checkout `covers` asks git in.
         reads: `host_wait.HostReads`, passed through to `covers` and `query`.
         covers: `host_wait.covers`.
-        query: `host_wait.query`.
+        query: `host_prometheus.query`.
         fetched_after: When the landing saw master CI green at the merge. A failing reason
             counts only from a builder that fetched after it; None trusts any reason.
 
     Returns:
-        An empty list when every host's package is published at or after `merge`, when the
+        An empty list when every such package is published at or after `merge`, when the
         builder is healthy, or when a series cannot be read: an unread source proves nothing.
         None when the reason is failing but the builder last fetched before `fetched_after`.
     """
@@ -87,20 +90,22 @@ def unbuilt_hosts[Reads](
     if fetched_after is not None and fetched and max(fetched) < fetched_after:
         return None
     sentences = []
-    for host in hosts:
-        package = package_of(host)
-        rows = [labels for labels in published if labels.get("package") == package]
-        if not rows:
-            say(f"Prometheus reports no {PUBLISHED} for {package}; deferring {host}")
-            continue
-        if any(covers(r.get("sha", ""), merge, primary, reads) for r in rows):
-            continue
-        versions = ", ".join(sorted(r.get("version", "?") for r in rows))
-        sentences.append(
-            f"the builder has published no {package} at or after {merge[:12]}, so no "
-            f"updater fire on {host} can apply it: the builder's reason is `{reason}`, "
-            f"and the last {package} it published is {versions}. Read "
-            "`uv run python scripts/diagnostics/probe.py builder`, fix the builder, then "
-            "re-run land.sh"
-        )
+    for host, packages in hosts.items():
+        for package in sorted(packages):
+            rows = [labels for labels in published if labels.get("package") == package]
+            if not rows:
+                say(
+                    f"Prometheus reports no {PUBLISHED} for {package}; deferring {host}"
+                )
+                continue
+            if any(covers(r.get("sha", ""), merge, primary, reads) for r in rows):
+                continue
+            versions = ", ".join(sorted(r.get("version", "?") for r in rows))
+            sentences.append(
+                f"the builder has published no {package} at or after {merge[:12]}, so no "
+                f"updater fire on {host} can apply it: the builder's reason is `{reason}`, "
+                f"and the last {package} it published is {versions}. Read "
+                "`uv run python scripts/diagnostics/probe.py builder`, fix the builder, then "
+                "re-run land.sh"
+            )
     return sentences

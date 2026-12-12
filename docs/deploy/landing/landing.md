@@ -1281,7 +1281,11 @@ host it did not wait on.
 
 Step 5, `host_wait.wait_for_hosts`, queries Prometheus on loopback and then on the ClusterIP.
 A host settles when `homelab_host_applied_info` equals or descends from the merge commit and
-`homelab_host_reconcile_ok` is 1. A `homelab_host_reconcile_ok` of 0 ends the landing
+`homelab_host_reconcile_ok` is 1. A host the merge reaches only through a shared package settles
+on `homelab_package_installed_info` instead, which `homelab-updater` writes for each other
+`homelab-*` package `dpkg` holds: each such package's `sha` must equal or descend from the merge.
+The builder rebuilds only the packages whose render changed, so the host package's applied
+version stays at an ancestor, and a landing that read it ended `deferred` on every host (#12000). A `homelab_host_reconcile_ok` of 0 ends the landing
 `deploy-failed` with cause `reconcile-held` and `next=operator`, and names the host's
 `homelab-updater --clear-hold` command. The step queries
 once before it waits, so a host that already settled never delays the landing.

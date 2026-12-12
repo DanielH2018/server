@@ -127,7 +127,10 @@ reconciled() {
 
 # Write homelab_host.prom with M3's write rule: mktemp in the directory, chmod 0644, mv. $1 is
 # homelab_host_reconcile_ok. The applied version is the record's last_ok, and the success
-# timestamp is the one last_success keeps.
+# timestamp is the one last_success keeps. homelab_package_installed_info names the version dpkg
+# holds of each installed homelab-* package beyond the host package, homelab-updater included,
+# which the landing reads for a host a merge reaches only through a shared package
+# (host_wait.settled).
 write_metrics() {
     tmp=$(mktemp "$TEXTFILE_DIR/.homelab_host.prom.XXXXXX") || return 1
     mismatches=$(dpkg --verify "$UPDATER" "$HOST_PKG" 2>/dev/null | awk 'END { print NR }')
@@ -136,6 +139,12 @@ write_metrics() {
             printf 'homelab_host_applied_info{host="%s",sha="%s",version="%s"} 1\n' \
                 "$HOST" "${LAST_OK_HOST##*+g}" "$LAST_OK_HOST"
         fi
+        for shared in $UPDATER $EXTRAS; do
+            [ "$(state_of "$(status_of "$shared")")" = ok ] || continue
+            version=$(version_of "$shared")
+            printf 'homelab_package_installed_info{host="%s",package="%s",sha="%s",version="%s"} 1\n' \
+                "$HOST" "$shared" "${version##*+g}" "$version"
+        done
         if [ -s "$LAST_SUCCESS" ]; then
             printf 'homelab_host_update_success_timestamp_seconds{host="%s"} %s\n' \
                 "$HOST" "$(cat "$LAST_SUCCESS")"

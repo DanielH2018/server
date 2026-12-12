@@ -244,6 +244,23 @@ def test_an_installed_shared_package_with_a_newer_one_published_is_named(host):
         ["homelab-updater", "homelab-daniel-pi", "homelab-tools"]
     ]
     assert host.state["installed"]["homelab-tools"] == ["ii ", V2]
+    assert host.installed_rows() == [
+        f'{{host="daniel-pi",package="homelab-updater",sha="aaaaaaaaaaaa",version="{V1}"}} 1',
+        f'{{host="daniel-pi",package="homelab-tools",sha="bbbbbbbbbbbb",version="{V2}"}} 1',
+    ]
+
+
+def test_a_half_installed_shared_package_reports_no_installed_version(host):
+    host.with_tools()
+    host.state["installed"]["homelab-tools"] = ["iU ", V1]
+    host.state_dir.mkdir(parents=True)
+    host.hold.write_text("held\n")
+
+    host.run()
+
+    assert host.installed_rows() == [
+        f'{{host="daniel-pi",package="homelab-updater",sha="aaaaaaaaaaaa",version="{V1}"}} 1'
+    ]
 
 
 def test_an_installed_shared_package_with_nothing_newer_is_not_named(host):
