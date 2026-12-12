@@ -68,6 +68,7 @@ from pathlib import Path, PurePosixPath
 from validate.validate_lib.host_specs import load_package
 from validate.validate_lib.shipped_render import render_shipped
 from lib.render_context import render_context
+from lib.git import tracked_matching
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib import host as host_mode
 from lib.render_guard import (
@@ -86,27 +87,24 @@ _FAIL_MESSAGE = re.compile(r"Unknown key|Failed to parse|Assignment outside of s
 
 # A host component keeping role-shaped sources (`templates/` beside `defaults/main.yml`), such as
 # claude-code.
-COMPONENT_TEMPLATES = REPO / "hosts" / "components"
+_TEMPLATE_DIRS = ("k8s/roles/**", "hosts/components/*/templates")
+
+
+def _templates(*names: str) -> list[Path]:
+    """The tracked templates named `names` under a role or a component's templates/."""
+    return tracked_matching(
+        REPO, *(f"{d}/{name}" for d in _TEMPLATE_DIRS for name in names)
+    )
 
 
 def discover_templates() -> list[Path]:
     """Every *.service.j2 / *.timer.j2 / *.socket.j2 under k8s/roles/ and a component's templates/."""
-    return sorted(
-        path
-        for root, pattern in ((K8S_ROLES, "**/"), (COMPONENT_TEMPLATES, "*/templates/"))
-        for suffix in ("service", "timer", "socket")
-        for path in root.glob(f"{pattern}*.{suffix}.j2")
-    )
+    return _templates("*.service.j2", "*.timer.j2", "*.socket.j2")
 
 
 def discover_rules() -> list[Path]:
     """Every polkit rule template (*.rules.j2) under k8s/roles/ and a component's templates/."""
-    return sorted(
-        [
-            *K8S_ROLES.rglob("*.rules.j2"),
-            *COMPONENT_TEMPLATES.glob("*/templates/*.rules.j2"),
-        ]
-    )
+    return _templates("*.rules.j2")
 
 
 def systemd_verify(unit_path: Path, systemd_analyze_bin: str) -> str | None:

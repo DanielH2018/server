@@ -22,7 +22,7 @@ import subprocess
 import tarfile
 import tempfile
 from collections.abc import Iterable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
 _PATHSPEC_MAGIC = re.compile(r"[:\\\[]")
@@ -115,6 +115,29 @@ def git_process(*args: str, cwd: str | Path) -> subprocess.Popen[bytes]:
 def git_stdout(*args: str, cwd: str | Path | None = None, **kwargs) -> str:
     """``git(...).stdout`` with surrounding whitespace removed."""
     return git(*args, cwd=cwd, **kwargs).stdout.strip()
+
+
+def _ls_files_args(globs: Iterable[str]) -> tuple[str, ...]:
+    """The `git ls-files` arguments that list a superset of what `globs` match."""
+    # git's own `*` crosses `/` and matches empty, so `*` for `**/` lists a superset.
+    return ("ls-files", "-z", "--", *(glob.replace("**/", "*") for glob in globs))
+
+
+def tracked_matching(repo: Path, *globs: str) -> list[Path]:
+    """The tracked files of the checkout at `repo` that match one of `globs`, absolute and sorted.
+
+    Each glob is repo-relative with `PurePath.full_match` semantics: `*` stays inside one path
+    segment and `**` spans any number. git's index supplies the candidates instead of a
+    directory walk, so the affected-test table records the read as a pathspec, and an added
+    file outside the globs does not select the test that called this
+    (`scripts/dev/affected_lib/pathspec.py`).
+    """
+    listed = git(*_ls_files_args(globs), cwd=repo).stdout
+    return sorted(
+        repo / path
+        for path in listed.split("\0")
+        if path and any(PurePosixPath(path).full_match(glob) for glob in globs)
+    )
 
 
 def extract(
