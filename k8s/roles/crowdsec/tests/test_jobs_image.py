@@ -2,7 +2,7 @@
 
 The other tests run the modules under the repo's interpreter. These run them where the pod
 does: in `crowdsec_k8s_jobs_image`, with the rendered `/jobs` volume mounted read-only,
-the root filesystem read-only, and every capability dropped, as `templates/deployment.yaml.j2`
+the root filesystem read-only, and every capability dropped, as `builder_lib/engine.py:deployment`
 runs the sidecar. The AppSec verify and the home allowlist run end to end against stub `cscli`
 and `kubectl` binaries, and the home-ips discovery answers `--help` under the same confinement
 its CronJob gives it. The real `cscli`,
@@ -210,9 +210,7 @@ def test_the_engines_cscli_runs_in_the_jobs_image(docker, jobs, tmp_path):
 def _lapi_register_command() -> list[str]:
     deployments: list[dict] = as_object_list(
         list(
-            yaml_fast.safe_load_all(
-                render_role_template("crowdsec", "deployment.yaml.j2")
-            )
+            yaml_fast.safe_load_all(render_role_template("crowdsec", "deployment.yaml"))
         ),
         "crowdsec deployment.yaml",
     )
@@ -234,7 +232,7 @@ def _seed_etc(etc) -> None:
     docs: list[dict] = as_object_list(
         list(
             yaml_fast.safe_load_all(
-                render_role_template("crowdsec", "config-secret.yaml.j2")
+                render_role_template("crowdsec", "config-secret.yaml")
             )
         ),
         "crowdsec config-secret.yaml",

@@ -6,9 +6,8 @@ therefore holds a copy of each one its routes name. The originals live in the tr
 authelia roles, and a copy can drift from them:
 `tests/k8s/edge/test_forwardauth_rebuilds_request_target.py` holds every copy of authelia's
 forward-auth pair together, and `tests/k8s/edge/test_public_routes_require_cloudflare_origin_pull.py`
-holds each namespace with a public route to its `cloudflare-origin-pull` option.
-`k8s/templates/origin-pull.yml.j2` holds the origin-pull shapes for the traefik role, which
-still renders templates.
+holds each namespace with a public route to its `cloudflare-origin-pull` option. The traefik
+role's builder writes the originals through these same functions.
 """
 
 from pathlib import Path

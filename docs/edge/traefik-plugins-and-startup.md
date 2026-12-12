@@ -10,7 +10,7 @@ resolved to `invalid middleware type`, every router on that entrypoint was rejec
 pod sat 3/3 Ready serving 404 to the whole fleet for 3.5 hours (#1322). Traefik does not retry
 the download.
 
-The probe targets `edge-selfcheck-ingressroute.yaml.j2`, a router of Traefik's own on the
+The probe targets `k8s/roles/traefik/builder_lib/routes.py:edge_selfcheck_route`, a router of Traefik's own on the
 `https` entrypoint backed by `ping@internal`, so the same failure that kills every app route
 kills it too and kubelet restarts the container instead.
 
@@ -53,7 +53,7 @@ failure.
 Nothing in the cluster reads the bouncer's usage metrics. They only fill the bouncer's
 dropped-request counts in `cscli metrics`, so the Middleware sets
 `metricsUpdateIntervalSeconds: 0` and the plugin starts no metrics ticker. The
-`DECIDED: no usage-metrics ticker` comment in `templates/dynamic.yaml.j2` holds the ruling.
+`DECIDED: no usage-metrics ticker` comment in `k8s/roles/traefik/builder_lib/middlewares.py` holds the ruling.
 
 Plugin v1.7.1 had a defect with the default 600s ticker: it intermittently stopped the 60s
 stream ticker for 600s or 1200s, and a ban or an unban made in that window did not reach the
@@ -108,7 +108,7 @@ either reader**: it skips Cloudflare's append, so its leftmost entry is also its
 
 ## Cloudflare origin-pull, and the two traps the guard exists for
 
-`k8s/templates/origin-pull.yml.j2` renders the `cloudflare-origin-pull` TLSOption
+`scripts/renderer/builders/route_copies.py` renders the `cloudflare-origin-pull` TLSOption
 (`modern` plus `clientAuth: RequireAndVerifyClientCert`) and the `cloudflare-origin-pull-ca`
 Secret it verifies against, from `files/cloudflare-origin-pull-ca.crt` — Cloudflare's
 published CA, public, provenance and expiry (2029-11-01) in the file header (#1990).
@@ -157,7 +157,7 @@ the per-router 421 rate instead and pages when one stays up for 10 minutes (#275
 
 The CRD provider drops a route whose Service has no endpoints (`no servers found for
 homelab/loki-homelab`, 07:49:00Z–07:49:35Z on the reboot, 16s before the first 421 — #2747,
-#2758). `static-config.yaml.j2` keeps the router instead, so the handshake records the
+#2758). `k8s/roles/traefik/builder_lib/configs.py:static_config` keeps the router instead, so the handshake records the
 router's own option and the client retries through a 503; its `DECIDED: keep a router` marker
 has the source trail.
 

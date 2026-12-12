@@ -134,7 +134,6 @@ def repo_filters() -> dict[str, FunctionType]:
         role_label,
         scrape_jobs,
         service_tier,
-        yaml_comments,
     )
 
     funcs: tuple[FunctionType, ...] = (
@@ -161,7 +160,6 @@ def repo_filters() -> dict[str, FunctionType]:
         scrape_jobs.scrape_jobs,
         service_tier.in_service_tier,
         service_tier.tier_priority_class,
-        yaml_comments.strip_yaml_comments,
     )
     return {func.__name__: as_filter(func) for func in funcs}
 
@@ -213,8 +211,7 @@ def register_ansible_filters(env: Environment) -> Environment:
     ``from_yaml`` and ``regex_replace`` serve the role task expressions ``homelab-render``
     evaluates: image-builder's content tag parses its context render with the first.
     ``from_yaml_all`` parses a rendered manifest a verify Job's name digests, so the name moves
-    with the objects and not with the template's comments. ``strip_yaml_comments`` drops the
-    comment and blank lines of the unrendered Secret template source those Jobs digest.
+    with the objects and not with the template's comments.
     ``combine``: observability's ``manifests_self_rollouts`` adds each workload's namespace
     with it, and ``homelab-render`` evaluates that list to stamp ``checksum/restart`` on those
     workloads. ``basename`` and ``dirname`` serve the setup-role task expressions

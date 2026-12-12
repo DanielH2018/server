@@ -1,6 +1,6 @@
-"""traefik and authelia render their CrowdSec agent from one macro file, driven by one map.
+"""traefik and authelia build their CrowdSec agent from one library module, driven by one map.
 
-`k8s/templates/crowdsec-agent.yml.j2` carries the three seeding init containers, the
+`scripts/renderer/builders/crowdsec.py` carries the three seeding init containers, the
 `crowdsec-agent` sidecar and the volumes they share.
 
 `crowdsec_k8s_sidecar_agents` in group_vars maps each host app to the LAPI machine its agent
@@ -11,7 +11,7 @@ sidecar's AGENT_USERNAME, the crowdsec LAPI pod's `lapi-register` initContainer,
 that cannot log in, or one nothing scrapes.
 
 The caller guard is textual, because a call and a written-out copy render the same manifest,
-so only the source tells them apart. The map's readers are checked on the render.
+so only the builder's source tells them apart. The map's readers are checked on the render.
 
 Run: uv run pytest tests/k8s/workloads/test_crowdsec_agent_sidecar_shares_one_macro.py
 """
@@ -19,28 +19,14 @@ Run: uv run pytest tests/k8s/workloads/test_crowdsec_agent_sidecar_shares_one_ma
 import re
 
 from _helpers import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE
+from lib.repo_paths import builder_files
 from _k8s_render import host_context, rendered_role_docs, rendered_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 
 CALLERS = ("authelia", "traefik")
 
-_IMPORT = "{% from 'crowdsec-agent.yml.j2' import"
-_CALLS = (
-    "crowdsec_agent_init_containers",
-    "crowdsec_agent_sidecar",
-    "crowdsec_agent_volumes",
-)
-# A container or volume the macros own, written out as a list item in the caller.
-_COPIED = re.compile(
-    r"^\s*- name: (crowdsec-(?:agent|hub-install|config-install|data-install|etc|data|"
-    r"agent-tmp|secret))\s*$",
-    re.MULTILINE,
-)
-
-
-# The same three in `scripts/renderer/builders/crowdsec.py`, for a caller with a builder.
+# The three shapes of `scripts/renderer/builders/crowdsec.py`, and a copy of what they write.
 _SHAPES = ("init_containers", "sidecar", "volumes")
 _COPIED_IN_BUILDER = re.compile(
     r'"name": "(crowdsec-(?:agent|hub-install|config-install|data-install|etc|data|'
@@ -48,52 +34,8 @@ _COPIED_IN_BUILDER = re.compile(
 )
 
 
-def call_offences(text: str) -> list[str]:
-    """One line per way this template is not just calling the shared macros."""
-    offences = []
-    if _IMPORT not in text:
-        offences.append("does not import from crowdsec-agent.yml.j2")
-    for name in _CALLS:
-        if not re.search(r"\{\{\s*" + name + r"\(", text):
-            offences.append(f"no {name}() call")
-    for m in _COPIED.finditer(text):
-        offences.append(f"`{m.group(1)}` written out instead of the macro")
-    return offences
-
-
 def _agents() -> dict[str, str]:
     return host_context()["crowdsec_k8s_sidecar_agents"]
-
-
-def test_a_written_out_copy_is_flagged():
-    """Reject case: a sidecar and a volume written out beside no call."""
-    copy = (
-        "      containers:\n"
-        "        - name: crowdsec-agent\n"
-        "          image: {{ crowdsec_k8s_image }}\n"
-        "      volumes:\n"
-        "        - name: crowdsec-tmp\n"
-        "          emptyDir: {}\n"
-        "        - name: crowdsec-etc\n"
-    )
-    offences = call_offences(copy)
-    assert "does not import from crowdsec-agent.yml.j2" in offences
-    assert "no crowdsec_agent_sidecar() call" in offences
-    assert "`crowdsec-agent` written out instead of the macro" in offences
-    assert "`crowdsec-etc` written out instead of the macro" in offences
-
-
-def test_a_bare_call_is_clean():
-    text = (
-        "{% from 'crowdsec-agent.yml.j2' import crowdsec_agent_init_containers, "
-        "crowdsec_agent_sidecar, crowdsec_agent_volumes with context %}\n"
-        "{{ crowdsec_agent_init_containers('x', log_volume='l', log_dir='/d', "
-        "log_file='f', uid=1, gid=1) }}\n"
-        "{{ crowdsec_agent_sidecar('x') }}\n"
-        "        - name: crowdsec-key\n"
-        "{{ crowdsec_agent_volumes('x') }}\n"
-    )
-    assert call_offences(text) == []
 
 
 def builder_offences(text: str) -> list[str]:
@@ -126,15 +68,10 @@ def test_a_builder_that_calls_the_shapes_is_clean():
     assert builder_offences(text) == []
 
 
-def test_each_caller_calls_the_macros_and_copies_nothing():
+def test_each_caller_calls_the_shapes_and_copies_nothing():
     for role in CALLERS:
-        builder = K8S_ROLES / role / BUILDER_FILE
-        if builder.is_file():
-            offences = builder_offences(builder.read_text())
-        else:
-            template = K8S_ROLES / role / "templates" / "deployment.yaml.j2"
-            offences = call_offences(template.read_text())
-        assert offences == [], f"{role}: {offences}"
+        source = "".join(path.read_text() for path in builder_files(K8S_ROLES / role))
+        assert builder_offences(source) == [], role
 
 
 def test_the_agent_map_names_exactly_the_callers():

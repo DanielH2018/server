@@ -93,15 +93,23 @@ def group_vars_image_pins(text: str) -> set[str]:
 
 
 def roles_reading(var: str, roles_dir: Path = _K8S_ROLES) -> set[str]:
-    """The k8s roles whose files reference `var` from inside a Jinja tag."""
-    pattern = re.compile(_JINJA_REF_PREFIX + re.escape(var) + r"\b")
+    """The k8s roles whose files reference `var` from inside a Jinja tag or a builder's `ctx[...]`."""
+    jinja = re.compile(_JINJA_REF_PREFIX + re.escape(var) + r"\b")
+    builder = re.compile(r"""ctx\[["']""" + re.escape(var) + r"""["']\]""")
     readers: set[str] = set()
     for role in role_dirs(roles_dir):
         for f in role.rglob("*"):
-            if f.is_file() and f.suffix in {".j2", ".yml", ".yaml"}:
-                if pattern.search(f.read_text(errors="replace")):
-                    readers.add(role.name)
-                    break
+            if not f.is_file():
+                continue
+            if f.suffix == ".py":
+                pattern = builder
+            elif f.suffix in {".j2", ".yml", ".yaml"}:
+                pattern = jinja
+            else:
+                continue
+            if pattern.search(f.read_text(errors="replace")):
+                readers.add(role.name)
+                break
     return readers
 
 
@@ -488,6 +496,14 @@ def test_the_jinja_reference_census_ignores_a_comment(tmp_path: Path) -> None:
         "# see x_image in group_vars\n"
     )
     assert roles_reading("x_image", tmp_path) == {"reader"}
+
+
+def test_a_builder_reading_the_pin_from_ctx_counts_as_a_reader(tmp_path: Path) -> None:
+    (tmp_path / "built").mkdir()
+    (tmp_path / "built" / "builder.py").write_text('image = ctx["x_image"]\n')
+    (tmp_path / "citer").mkdir()
+    (tmp_path / "citer" / "builder.py").write_text("# the x_image pin\n")
+    assert roles_reading("x_image", tmp_path) == {"built"}
 
 
 def test_a_missing_manual_rule_fails_rather_than_passing_over_nothing() -> None:

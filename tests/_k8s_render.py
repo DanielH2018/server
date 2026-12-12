@@ -349,15 +349,15 @@ def render_pod_env(role: str, overrides: dict | None = None) -> dict[str, str]:
 def traefik_static_config(overrides: dict | None = None) -> dict:
     """Traefik's static config itself, parsed, not the ConfigMap that wraps it.
 
-    `static-config.yaml.j2`'s data value is a block scalar, so the config is a STRING at the
+    `static-config.yaml`'s data value is a block scalar, so the config is a STRING at the
     manifest level and has to be parsed a second time. Checked on the render rather than the
     template's text: the indirection trap in `textual-guard-checks-break-on-indirection`.
     """
     doc: dict = as_object(
         yaml_fast.safe_load(
-            render_role_template("traefik", "static-config.yaml.j2", overrides)
+            render_role_template("traefik", "static-config.yaml", overrides)
         ),
-        "traefik static-config.yaml.j2",
+        "traefik static-config.yaml",
     )
     return as_object(yaml_fast.safe_load(doc["data"]["traefik.yml"]), "traefik.yml")
 

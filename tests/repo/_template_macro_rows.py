@@ -96,7 +96,7 @@ _CONTAINER_SECURITY_CONTEXT_USES_THE_MACRO = Census(
     ),
     # No role template holds a literal root block since code-server and loki-homelab took
     # builders, so the green fixtures are the exemption's proof and every template is a member.
-    must_find=frozenset({"k8s/roles/traefik/templates/deployment.yaml.j2"}),
+    must_find=frozenset({"k8s/roles/maintainerr/templates/deployment.yaml.j2"}),
 )
 
 # ── A root securityContext is written out, never built by the macro ─────────────────────
@@ -146,13 +146,8 @@ _ROOT_SECURITY_CONTEXT_IS_WRITTEN_OUT = Census(
     ),
     # Macro call sites, not files: a renamed macro or moved glob would read as a clean tree.
     count=lambda s: len(_MACRO_CALL.findall(s.text)),
-    min_matches=27,
-    must_find=frozenset(
-        {
-            "k8s/roles/traefik/templates/deployment.yaml.j2",
-            "k8s/templates/crowdsec-agent.yml.j2",
-        }
-    ),
+    min_matches=5,
+    must_find=frozenset({"k8s/roles/maintainerr/templates/deployment.yaml.j2"}),
 )
 
 # ── Every Deployment and DaemonSet takes its pod-spec shell from the macros ─────────────
@@ -291,14 +286,8 @@ _WORKLOAD_SHELL_USES_THE_MACROS = Census(
         Subject("a.yaml.j2", _JOB),
     ),
     count=lambda s: len(_workload_documents(s.text)),
-    min_matches=6,
-    must_find=frozenset(
-        {
-            "k8s/roles/traefik/templates/deployment.yaml.j2",
-            "k8s/roles/pihole/templates/pihole-deployment.yaml.j2",
-            "k8s/roles/crowdsec/templates/deployment.yaml.j2",
-        }
-    ),
+    min_matches=1,
+    must_find=frozenset({"k8s/roles/maintainerr/templates/deployment.yaml.j2"}),
 )
 
 TEMPLATE_MACRO_ROWS = (

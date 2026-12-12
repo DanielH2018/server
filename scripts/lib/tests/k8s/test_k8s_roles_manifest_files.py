@@ -21,10 +21,9 @@ from lib.k8s_roles import (
     shared_default_templates,
 )
 
-# A role that takes the shared default Service and one that does not, so a fallback that
-# stopped resolving (or started resolving for everyone) fails by name.
+# A role that takes the shared default Service, so a fallback that stopped resolving fails by
+# name.
 TAKES_THE_DEFAULT = "bazarr"
-SHIPS_ITS_OWN = "crowdsec"
 
 
 def _role(tmp_path, name, defaults_body):
@@ -155,8 +154,6 @@ def test_the_real_tree_answers_both_ways():
         "ingressroute-default.yaml.j2",
         "service-default.yaml.j2",
     ]
-    assert "service.yaml" in resolved_manifest_files(SHIPS_ITS_OWN)
-    assert shared_default_templates(SHIPS_ITS_OWN) == []
 
 
 def test_manifest_template_prefers_the_roles_own_over_the_shared_default(tmp_path):

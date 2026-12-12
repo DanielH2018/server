@@ -35,10 +35,10 @@
 
   DECIDED: the spec embeds a digest of instance 1's roll inputs alone, the ones
   `checksum/restart` hashes for it under Flux: its rendered Deployment, the `pihole-dns-config`
-  ConfigMap, the `pihole-env` Secret template, and the `cluster-vars.source` digest of each key
+  ConfigMap, the `pihole-env` Secret's text, and the `cluster-vars.source` digest of each key
   that template reads. So the guard runs on every revision that rolls instance 1, and a guard
   that kept its name would satisfy `dependsOn` with the previous revision's pass. A revision
-  that changes only `deployment-2.yaml.j2` keeps the name, so a fix to a down pihole-2 is not
+  that changes only instance 2's Deployment keeps the name, so a fix to a down pihole-2 is not
   held by the pihole-2 it fixes, as `roll_one.yml` skipped instance 1's sibling check for that
   change. The two rendered manifests are hashed parsed, so a YAML-comment edit, which
   rolls nothing, renames nothing. This is not the gravity Job's digest, which also reads
@@ -55,16 +55,15 @@
   'flux_job_parse.py': flux_job_parse,
 } %}
 {% set configmap_name = 'pihole-sibling-guard-' + ({'data': data, 'binaryData': {}} | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
-{#- Instance 1's roll inputs; see the DECIDED note above. The Secret template is read unrendered,
-    less its comment and blank lines, and `cluster-vars.source` holds a digest of each key's
-    ciphertext, so no value enters the hash. -#}
+{#- Instance 1's roll inputs; see the DECIDED note above. The builder's documents carry each
+    secret as `${key}` in every render mode, and `cluster-vars.source` holds a digest of each
+    key's ciphertext, so no value enters the hash. -#}
 {% set roll = namespace(
-  text=((lookup('template', 'deployment.yaml.j2') | from_yaml_all)
-    + (lookup('template', 'configmap.yaml.j2') | from_yaml_all))
+  text=(manifests_documents['deployment.yaml'] + manifests_documents['configmap.yaml'])
     | to_json(sort_keys=True, separators=(',', ':')),
-  secrets=lookup('file', role_file('templates/secret.yaml.j2')) | strip_yaml_comments,
+  secrets=manifests_documents['secret.yaml'] | to_json(sort_keys=True, separators=(',', ':')),
 ) %}
-{% for line in lookup('file', cluster_vars_source()).splitlines() if line and not line.startswith('#') and ('{{ ' + line.split()[0] + ' ') in roll.secrets %}
+{% for line in lookup('file', cluster_vars_source()).splitlines() if line and not line.startswith('#') and ('${' + line.split()[0] + '}') in roll.secrets %}
 {% set roll.text = roll.text + line %}
 {% endfor %}
 {% set roll_digest8 = ((roll.text + roll.secrets) | hash('sha256'))[:8] %}

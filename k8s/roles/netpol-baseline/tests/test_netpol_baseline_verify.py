@@ -428,19 +428,13 @@ def test_the_roles_grant_only_lists(flipped):
     }
 
 
-def test_every_policy_template_renames_the_job():
-    """A policy template the digest leaves out would change without Flux re-running the Job."""
-    listed = set(
-        re.findall(
-            r"lookup\('template', '(networkpolicy[\w-]*\.yaml\.j2)'\)",
-            (VERIFY_DIR / "job.yaml.j2").read_text(),
-        )
-    )
-    present = {
-        p.name for p in (K8S_ROLES / TAG / "templates").glob("networkpolicy*.yaml.j2")
-    }
-    assert "networkpolicy-netpol-sentinel.yaml.j2" in present
-    assert listed == present
+def test_a_deferred_policy_change_renames_the_job(stubs):
+    """A deferred policy the digest leaves out would change without Flux re-running the Job."""
+    names = []
+    for cidrs in (["10.42.0.1/32"], ["10.42.0.2/32"]):
+        docs = _docs(_verify_render(stubs, {"netpol_baseline_obs_node_cidrs": cidrs}))
+        names.append(_job(docs)["metadata"]["name"])
+    assert names[0] != names[1]
 
 
 def _policy_hints() -> dict[str, str]:
@@ -458,14 +452,20 @@ def _policy_hints() -> dict[str, str]:
 def _stale_policy_hints(hints: dict[str, str]) -> list[str]:
     """Each file or entry key a hint names that the tree does not hold.
 
-    A bare file name is one of this role's templates; a path is under `k8s/roles/`.
+    A path is under `k8s/roles/`, and a `<file>.py:<function>` names a function that file
+    defines.
     """
     entries = {entry.name: entry for entry in k8s_services()}
     stale = []
     for service, hint in hints.items():
-        for name in re.findall(r"[\w./-]+\.yaml(?:\.j2)?", hint):
-            path = K8S_ROLES / (name if "/" in name else f"{TAG}/templates/{name}")
-            if not path.is_file():
+        for name, function in re.findall(
+            r"([\w./-]+\.(?:yaml|py)(?:\.j2)?)(?::(\w+))?", hint
+        ):
+            path = K8S_ROLES / name
+            present = path.is_file() and (
+                not function or f"def {function}(" in path.read_text()
+            )
+            if not present:
                 stale.append(f"{service}: {name}")
         for owner, key in re.findall(r"([\w-]+)'s (netpol_from|netpol_fences)", hint):
             if key not in entries.get(owner, {}):
@@ -483,7 +483,7 @@ def test_every_policy_hint_names_what_the_tree_holds():
 @pytest.mark.parametrize(
     "hint",
     [
-        "networkpolicy-gone.yaml.j2",
+        "netpol-baseline/builder.py:gone",
         "prowlarr/templates/networkpolicy-prowlarr.yaml.j2",
         "littlelink's netpol_from (k8s/services.yml)",
     ],

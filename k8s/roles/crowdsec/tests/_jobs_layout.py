@@ -13,11 +13,11 @@ from lib.json_types import as_object, as_object_list
 
 
 def jobs_configmaps() -> dict[str, dict[str, str]]:
-    """Each ConfigMap `jobs-configmap.yaml.j2` renders, by name, to its data."""
+    """Each ConfigMap the `jobs_configmap` builder function writes, by name, to its data."""
     docs: list[dict] = [
         as_object(doc, "jobs-configmap.yaml")
         for doc in yaml_fast.safe_load_all(
-            render_role_template("crowdsec", "jobs-configmap.yaml.j2")
+            render_role_template("crowdsec", "jobs-configmap.yaml")
         )
         if doc
     ]
@@ -28,9 +28,7 @@ def write_jobs_dir(root: Path) -> Path:
     """Write the sidecar's `/jobs` under `root` from the rendered volume and ConfigMaps."""
     deployments: list[dict] = as_object_list(
         list(
-            yaml_fast.safe_load_all(
-                render_role_template("crowdsec", "deployment.yaml.j2")
-            )
+            yaml_fast.safe_load_all(render_role_template("crowdsec", "deployment.yaml"))
         ),
         "crowdsec deployment.yaml",
     )

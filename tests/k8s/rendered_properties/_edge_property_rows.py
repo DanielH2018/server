@@ -88,7 +88,7 @@ def _inline_credential_offence(role: str, doc: dict) -> str | None:
     return (
         f"carries a credential inline at {', '.join(findings)}. Put the value in a Secret and "
         "reference it: `basicAuth.secret`, a `...KeyFile` path mounted from a Secret, or a file "
-        "provider carried in a Secret (k8s/roles/traefik/templates/livesync-gate-secret.yaml.j2)"
+        "provider carried in a Secret (k8s/roles/traefik/templates/config/livesync-gate.yml.j2)"
     )
 
 

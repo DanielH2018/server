@@ -8,19 +8,19 @@ Run: uv run pytest tests/k8s/edge/test_tft_assistant_dev_host_netpol.py
 
 from lib import yaml_fast
 from lib.json_types import as_object
-from _manifest_guards import ALL_VARS_VALUES, K8S, _render, _role_context
+from _k8s_render import render_role_template
+from _manifest_guards import ALL_VARS_VALUES
 
 # The order k8s/vars.yml lists the nodes' flannel.1 addresses in; the registry guard pins it.
 DANIEL_BOX_FLANNEL = ALL_VARS_VALUES["k3s_flannel_node_ips"][0]
 
 
 def test_the_policy_admits_daniel_box_alone_on_the_serve_port():
-    rendered = _render(
-        K8S / "netpol-baseline" / "templates" / "networkpolicy-tft-assistant.yaml.j2",
-        **_role_context("netpol-baseline", domain="example.com"),
+    rendered = render_role_template(
+        "netpol-baseline", "networkpolicy-tft-assistant.yaml", {"domain": "example.com"}
     )
     docs: list[dict] = [
-        as_object(d, "networkpolicy-tft-assistant.yaml.j2")
+        as_object(d, "networkpolicy-tft-assistant.yaml")
         for d in yaml_fast.safe_load_all(rendered)
         if d
     ]

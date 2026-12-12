@@ -8,6 +8,7 @@ names, which a render does not change.
 Run: uv run pytest tests/repo/census_rows/test_census_rows_roles.py
 """
 
+import ast
 import re
 
 import pytest
@@ -89,13 +90,6 @@ def _shipped(pattern: re.Pattern[str], subject: Subject) -> list[tuple[int, str]
     ]
 
 
-# ── A CronJob container takes its resources from job_container_resources() ────────────────
-
-_JOB_RESOURCES_LITERAL = re.compile(
-    r"^ {14}resources:\n {16}(limits|requests):", re.MULTILINE
-)
-_JOB_RESOURCES_CALL = "{{ job_container_resources("
-
 # The `limits:`/`requests:` line separates a container's block from authelia's access-control
 # `resources:` list at the same indent.
 _POD_RESOURCES_LITERAL = re.compile(
@@ -104,6 +98,42 @@ _POD_RESOURCES_LITERAL = re.compile(
 _POD_RESOURCES_CALL = "{{ container_resources("
 
 _DOTTED_DATA_JSONPATH = re.compile(r"jsonpath=['\"]?\{\.data\.[^}]*\\\.")
+
+_FENCE_WITHOUT_A_MARKER = """
+def valheim(ctx: Context) -> Manifest:
+    return policy("valheim", [])
+"""
+_FENCE_WITH_A_MARKER = """
+def valheim(ctx: Context) -> Manifest:
+    # DECIDED: valheim opens two UDP ports to every source.
+    return policy("valheim", [])
+"""
+
+
+def _bespoke_policies(text: str) -> list[tuple[str, str]]:
+    """(name, source) of each `def name(ctx) -> Manifest` in a netpol-baseline builder file.
+
+    The homelab baseline is the one such function that is no per-workload fence.
+    """
+    tree = ast.parse(text)
+    return [
+        (node.name, ast.get_source_segment(text, node) or "")
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+        and [a.arg for a in node.args.args] == ["ctx"]
+        and isinstance(node.returns, ast.Name)
+        and node.returns.id == "Manifest"
+        and node.name != "homelab_baseline"
+    ]
+
+
+def _bespoke_policies_without_a_decision(subject: Subject) -> list[str]:
+    return [
+        f"{name} opens with no DECIDED: marker"
+        for name, source in _bespoke_policies(subject.text)
+        if "# DECIDED: " not in source
+    ]
+
 
 ROWS = (
     Census(
@@ -184,7 +214,7 @@ ROWS = (
             ),
             Subject("b.yml", "example_config_files:\n  - settings.yaml\n"),
         ),
-        min_matches=275,
+        min_matches=241,
         # The `*_files` lists the bare-entry alternative exists for.
         must_find=frozenset({"k8s/roles/home-assistant/defaults/main.yml"}),
     ),
@@ -193,78 +223,26 @@ ROWS = (
         reason=(
             "A per-workload NetworkPolicy of one TCP port admitting same-namespace `app:` "
             "callers belongs on its containers_list entry as `netpol_from`/`netpol_fences`, "
-            "where the callers template renders it. Every hand-written one in netpol-baseline "
-            "is of another shape, and its opening `{# DECIDED:` says which (#3701). A new one "
-            "either moves onto the entry or opens with that marker, so the next census does "
-            "not have to re-derive it."
+            "where the callers builder renders it. Every hand-written one in netpol-baseline's "
+            "`builder_lib` is of another shape, and a `# DECIDED:` comment in its function says "
+            "which (#3701). A new one either moves onto the entry or carries that marker, so "
+            "the next census does not have to re-derive it."
         ),
-        # The callers loop is the model itself; the homelab baseline falls outside the glob.
-        files=lambda: [
-            rel
-            for rel in tracked(
-                "k8s/roles/netpol-baseline/templates/networkpolicy-*.yaml.j2"
-            )
-            if not rel.endswith("/networkpolicy-callers.yaml.j2")
-        ],
-        offence=lambda s: (
-            []
-            if s.text.startswith("{# DECIDED: ")
-            else ["opens with no DECIDED: marker"]
-        ),
-        red=(Subject("networkpolicy-new.yaml.j2", "---\nkind: NetworkPolicy\n"),),
-        green=(Subject("networkpolicy-old.yaml.j2", "{# DECIDED: x. #}\n---\n"),),
+        # The callers loop is the model itself, and the homelab baseline is not a per-workload fence.
+        files=lambda: tracked("k8s/roles/netpol-baseline/builder.py"),
+        offence=_bespoke_policies_without_a_decision,
+        count=lambda s: len(_bespoke_policies(s.text)),
+        red=(Subject("builder.py", _FENCE_WITHOUT_A_MARKER),),
+        green=(Subject("builder.py", _FENCE_WITH_A_MARKER),),
         min_matches=15,
-        must_find=frozenset(
-            {
-                "k8s/roles/netpol-baseline/templates/networkpolicy-traefik.yaml.j2",
-                "k8s/roles/netpol-baseline/templates/networkpolicy-loki.yaml.j2",
-            }
-        ),
-    ),
-    Census(
-        name="cronjob-container-resources-is-the-macro",
-        reason=(
-            "A CronJob's containers sit under `jobTemplate`, 14 spaces in, and take their "
-            "requests and limits from `job_container_resources()` in "
-            "k8s/templates/container-resources.yml.j2 (#3721). The 10-space "
-            "`container_resources()` left that depth out, and 12 CronJob containers there had "
-            "become hand-written copies. A copy is where a request loses its limit and is "
-            "refused at admission against the namespace default."
-        ),
-        files=lambda: tracked("k8s/roles/*/templates/*.j2"),
-        offence=lambda s: [
-            f"`resources.{m.group(1)}` written out instead of job_container_resources()"
-            for m in _JOB_RESOURCES_LITERAL.finditer(s.text)
-        ],
-        count=lambda s: s.text.count(_JOB_RESOURCES_CALL),
-        red=(
-            Subject(
-                "cronjob.yaml.j2",
-                "              resources:\n                limits:\n"
-                '                  cpu: "100m"\n',
-            ),
-        ),
-        green=(
-            Subject(
-                "cronjob.yaml.j2",
-                f'{_JOB_RESOURCES_CALL}cpu_limit="1", mem_limit="1Gi", '
-                'cpu_request="1", mem_request="1Gi") }}\n',
-            ),
-            # Pod-template depth belongs to container_resources(), not to this row.
-            Subject(
-                "deployment.yaml.j2", "          resources:\n            limits:\n"
-            ),
-        ),
-        min_matches=1,
-        must_find=frozenset({"k8s/roles/crowdsec/templates/home-ips-cronjob.yaml.j2"}),
+        must_find=frozenset({"k8s/roles/netpol-baseline/builder.py"}),
     ),
     Census(
         name="pod-container-resources-is-the-macro",
         reason=(
             "A Deployment, DaemonSet, StatefulSet or Job container sits 10 spaces in and takes "
             "its requests and limits from `container_resources()` in "
-            "k8s/templates/container-resources.yml.j2. The CronJob row above covers only "
-            "`jobTemplate` depth, so a hand-written block here passed every check (#4090). A "
+            "k8s/templates/container-resources.yml.j2 (#4090). A "
             "copy is where a request loses its limit and is refused at admission against the "
             "namespace default."
         ),
@@ -297,13 +275,13 @@ ROWS = (
                 "config-secret.yaml.j2",
                 '          resources:\n            - "^/api/push/.*$"\n',
             ),
-            # CronJob depth belongs to job_container_resources(), the row above.
+            # CronJob depth belongs to job_container_resources(), not to this row.
             Subject(
                 "cronjob.yaml.j2", "              resources:\n                limits:\n"
             ),
         ),
-        min_matches=17,
-        must_find=frozenset({"k8s/roles/traefik/templates/deployment.yaml.j2"}),
+        min_matches=1,
+        must_find=frozenset({"k8s/roles/maintainerr/templates/deployment.yaml.j2"}),
     ),
     Census(
         name="ha-config-reads-no-persistent-notification-state",

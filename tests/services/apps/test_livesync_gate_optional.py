@@ -1,6 +1,6 @@
 """Traefik must render without the LiveSync token gate for a cluster that has no backends for it.
 
-Every router in `livesync-gate-secret.yaml.j2` routes to CouchDB or homelab-mcp, and neither
+Every router in `config/livesync-gate.yml.j2` routes to CouchDB or homelab-mcp, and neither
 is in the staging subset. The Secret also reads `homelab_mcp_token` and
 `livesync_sync_token`, which staging's secrets file does not carry —
 those are the ONLY variables left unaccounted for once ACME and CrowdSec are gated, so this
@@ -37,7 +37,7 @@ def _render(template: str, manage: bool) -> str:
 
 def _pod_spec(manage: bool) -> dict:
     deployment: dict = as_object(
-        yaml_fast.safe_load(_render("deployment.yaml.j2", manage)), "deployment.yaml"
+        yaml_fast.safe_load(_render("deployment.yaml", manage)), "deployment.yaml"
     )
     return deployment["spec"]["template"]["spec"]
 

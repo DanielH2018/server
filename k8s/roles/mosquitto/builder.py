@@ -39,7 +39,7 @@ def config_secret(ctx: Context) -> Manifest:
     # A script-only user, restricted to `device/options`, buys nothing:
     # set_device_option.sh decrypts it from secrets/secrets.yml, and any shell that can do
     # that can decrypt the shared one too.
-    # The exposure bound is the fence in netpol-baseline's networkpolicy-mosquitto.yaml.j2:
+    # The exposure bound is the fence in netpol-baseline's builder.py:mosquitto:
     # the zigbee2mqtt, home-assistant and blackbox-exporter pods, plus anything from a node's
     # cni0 gateway (any host process or hostNetwork pod). With `netpol_baseline_enforced`
     # false the fence is allow-all, and the mosquitto-lan VIP exposes 1883 to the LAN.

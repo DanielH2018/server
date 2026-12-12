@@ -6,10 +6,11 @@ the four share. The host role places each in its own pod spec and writes the
 `<app>-crowdsec` Secret, which carries `AGENT_PASSWORD`, `acquis.yaml` and the three
 whitelist parsers.
 
-`k8s/templates/crowdsec-agent.yml.j2` holds the same shapes for the roles that still render
-templates, with the reasoning behind each command.
-`scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds each function
-to its macro. `docs/edge/crowdsec-waf-record.md` has what a third protected app takes.
+DECIDED: the Secret stays a per-app shape in each host role rather than a shared one (#4088).
+The two copies differ in the log path, the `type` label and traefik's bouncer key, so a
+shared shape would take three arguments to save roughly ten lines.
+
+`docs/edge/crowdsec-waf-record.md` has what a third protected app takes.
 """
 
 from dataclasses import dataclass
@@ -88,9 +89,15 @@ def init_containers(ctx: Context, log: AgentLog, uid: int, gid: int) -> list[Man
         "chmod -R a+rX,u+w /etc/crowdsec/hub || "
         'echo "hub stage incomplete" >&2; exit 0'
     )
-    # The rsync is the image entrypoint's own first-start step. A non-root rsync exits 23 on
-    # the root-only credentials, which the agent regenerates, so 23 alone is tolerated and
-    # any other status fails the pod. The seeds install after it, so they win.
+    # The rsync is the image entrypoint's own first-start step. The seeds install after it,
+    # so they win.
+    # DECIDED: tolerate exit 23 only, never `|| true`. This moves the failure from a
+    # sidecar restart to a failed init container, and both host pods roll under
+    # Recreate — the old pod is already gone, so a non-23 rsync failure takes the edge or
+    # SSO down rather than costing one restart. Exit 23 alone is safe because the files
+    # it skips are the LAPI and online credentials, which the agent regenerates (`cscli
+    # lapi register`) on start regardless; any OTHER rsync status is a real seed failure
+    # and must fail the pod rather than start an agent with a half-populated config.
     config = (
         "(rsync -a --ignore-existing /staging/etc/crowdsec/* /etc/crowdsec "
         '|| [ "$?" -eq 23 ]) && '
@@ -139,7 +146,12 @@ def init_containers(ctx: Context, log: AgentLog, uid: int, gid: int) -> list[Man
 
 
 def sidecar(
-    ctx: Context, app: str, log: AgentLog, collections: str, resources: Manifest
+    ctx: Context,
+    app: str,
+    log: AgentLog,
+    collections: str,
+    resources: Manifest,
+    parsers: str = "",
 ) -> Manifest:
     """The agent container: it tails `log` and ships signals to the in-cluster LAPI.
 
@@ -153,31 +165,33 @@ def sidecar(
         log: The host app's log.
         collections: The hub collections the agent installs.
         resources: The container's `resources`.
+        parsers: The hub parsers the agent installs on top, as its `PARSERS` env. Empty
+            writes no such env.
     """
+    env = [
+        {"name": "TZ", "value": ctx["tz"]},
+        {"name": "DISABLE_LOCAL_API", "value": "true"},
+        {
+            "name": "LOCAL_API_URL",
+            "value": f"http://crowdsec:{ctx['crowdsec_k8s_lapi_port']}",
+        },
+        # The crowdsec role registers this machine on the LAPI from the same map.
+        {"name": "AGENT_USERNAME", "value": ctx["crowdsec_k8s_sidecar_agents"][app]},
+        {
+            "name": "AGENT_PASSWORD",
+            "valueFrom": {
+                "secretKeyRef": {"name": f"{app}-crowdsec", "key": "AGENT_PASSWORD"}
+            },
+        },
+        {"name": "COLLECTIONS", "value": collections},
+    ]
+    if parsers:
+        env.append({"name": "PARSERS", "value": parsers})
     return {
         "name": "crowdsec-agent",
         "image": ctx["crowdsec_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
-        "env": [
-            {"name": "TZ", "value": ctx["tz"]},
-            {"name": "DISABLE_LOCAL_API", "value": "true"},
-            {
-                "name": "LOCAL_API_URL",
-                "value": f"http://crowdsec:{ctx['crowdsec_k8s_lapi_port']}",
-            },
-            # The crowdsec role registers this machine on the LAPI from the same map.
-            {
-                "name": "AGENT_USERNAME",
-                "value": ctx["crowdsec_k8s_sidecar_agents"][app],
-            },
-            {
-                "name": "AGENT_PASSWORD",
-                "valueFrom": {
-                    "secretKeyRef": {"name": f"{app}-crowdsec", "key": "AGENT_PASSWORD"}
-                },
-            },
-            {"name": "COLLECTIONS", "value": collections},
-        ],
+        "env": env,
         # The pod uid, not root: root with ALL dropped cannot write the tree the init
         # containers hand to the pod uid.
         "securityContext": workload.hardened_security_context(non_root=True),
@@ -211,5 +225,9 @@ def volumes(app: str) -> list[Manifest]:
         },
         {"name": "crowdsec-etc", "emptyDir": {}},
         {"name": "crowdsec-data", "emptyDir": {}},
+        # DECIDED: `crowdsec-agent-tmp` in every host pod (#3741). Authelia's copy called it
+        # `crowdsec-tmp`; the longer name says which container mounts it, in a pod where the
+        # app has a /tmp volume of its own, and it stays distinct from the node-agent
+        # DaemonSet's `crowdsec-tmp`.
         {"name": "crowdsec-agent-tmp", "emptyDir": {}},
     ]

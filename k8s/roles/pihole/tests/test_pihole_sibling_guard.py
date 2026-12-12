@@ -282,7 +282,7 @@ def test_the_guard_reads_the_two_single_instance_services(guard_tag, guard_rende
 
 def _edit(name: str, old: str, new: str):
     def edit(role) -> None:
-        path = role / "templates" / name
+        path = role / name
         text = path.read_text()
         assert old in text, name
         path.write_text(text.replace(old, new))
@@ -293,31 +293,25 @@ def _edit(name: str, old: str, new: str):
 # Each edit, and whether it rolls instance 1 under Flux.
 EDITS = {
     "instance-1-deployment": (
-        _edit("deployment.yaml.j2", "pihole_k8s_claim)", "'pihole-etc-moved')"),
+        _edit("builder.py", 'ctx["pihole_k8s_claim"]', '"pihole-etc-moved"'),
         True,
     ),
     "shared-config": (
-        _edit("config/pihole-dnsmasq.conf.j2", "\n", "\n# a dnsmasq-only edit\n"),
+        _edit(
+            "templates/config/pihole-dnsmasq.conf.j2", "\n", "\n# a dnsmasq-only edit\n"
+        ),
         True,
     ),
     "instance-2-deployment": (
-        _edit("deployment-2.yaml.j2", "pihole_k8s_claim_2)", "'pihole-etc-2-moved')"),
+        _edit("builder.py", 'ctx["pihole_k8s_claim_2"]', '"pihole-etc-2-moved"'),
         False,
     ),
-    "yaml-comment": (
-        _edit("deployment.yaml.j2", "---\n", "---\n# a comment that rolls nothing\n"),
+    "python-comment": (
+        _edit("builder.py", 'NAME = "pihole"\n', 'NAME = "pihole"\n# rolls nothing\n'),
         False,
-    ),
-    "secret-comment": (
-        _edit("secret.yaml.j2", "stringData:\n", "stringData:\n\n  # a comment\n"),
-        False,
-    ),
-    "secret-key": (
-        _edit("secret.yaml.j2", "stringData:\n", "stringData:\n  FTLCONF_x: 'y'\n"),
-        True,
     ),
 }
-COMMENTS = {"yaml-comment", "secret-comment"}
+COMMENTS = {"python-comment"}
 
 
 @pytest.mark.parametrize("case", sorted(EDITS))

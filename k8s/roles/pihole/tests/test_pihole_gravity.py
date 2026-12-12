@@ -383,7 +383,7 @@ def test_a_change_that_rolls_a_pihole_or_moves_the_declaration_renames_the_job(
 def test_every_input_either_pod_names_is_one_the_roll_digest_reads(flipped_tag):
     """A ConfigMap or Secret a Pi-hole pod gains moves `checksum/restart`, so the digest must read it."""
     sources = {
-        (doc["kind"], doc["metadata"]["name"]): f"{name}.j2"
+        (doc["kind"], doc["metadata"]["name"]): name
         for name, text in flipped_tag.files.items()
         for doc in _docs({name: text})
         if doc.get("kind") in ("ConfigMap", "Secret")
@@ -400,9 +400,13 @@ def test_every_input_either_pod_names_is_one_the_roll_digest_reads(flipped_tag):
         for deployment in deployments
         for ref in pod_references(deployment["spec"]["template"])
     }
-    assert named == {"configmap.yaml.j2", "secret.yaml.j2"}
+    assert named == {"configmap.yaml", "secret.yaml"}
     text = (K8S_ROLES / TAG / "templates" / "verify" / "gravity.yaml.j2").read_text()
-    assert {name for name in named if f"{name}'" not in text} == set()
+    reads = {
+        "configmap.yaml": "manifests_documents['configmap.yaml']",
+        "secret.yaml": "name: pihole-env",
+    }
+    assert {name for name in named if reads[name] not in text} == set()
 
 
 def test_the_pihole_fence_admits_the_gravity_job_on_the_web_port(flipped_tag, stubs):

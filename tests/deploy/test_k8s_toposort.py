@@ -122,7 +122,7 @@ def _derived_traefik_edge(entries: list[dict]) -> set[str]:
 OVER_DERIVED_TRAEFIK_EDGE = {
     "livesync": (
         "its route is a file-provider router in the traefik role "
-        "(templates/livesync-gate-secret.yaml.j2), not an IngressRoute of its own, so the "
+        "(templates/config/livesync-gate.yml.j2), not an IngressRoute of its own, so the "
         "entry's hostname derives an edge no manifest of livesync's renders. The role's own "
         "CLAUDE.md already states the traefik dependency"
     ),

@@ -1,0 +1,61 @@
+set -eu
+LOG=/var/log/traefik/access.log
+MAX_BYTES=$(( {{ traefik_k8s_access_log_rotate_mb }} * 1024 * 1024 ))
+KEEP={{ traefik_k8s_access_log_keep }}
+ROTATE_DISABLED=0
+
+log() { echo "access-log-rotate: $*"; }
+
+# BusyBox tail may not reseek after truncation, so it restarts on every rotation
+# (`-n +1`).
+start_tail() {
+  tail -f -n +1 "$LOG" &
+  TAIL_PID=$!
+}
+
+# stat is O(1); wc -c re-reads the whole file. Falls back if stat lacks -c.
+file_size() {
+  stat -c%s "$LOG" 2>/dev/null || wc -c < "$LOG"
+}
+
+rotate() {
+  i=$KEEP
+  while [ "$i" -gt 1 ]; do
+    prev=$((i - 1))
+    if [ -e "$LOG.$prev" ]; then
+      mv "$LOG.$prev" "$LOG.$i"
+    fi
+    i=$prev
+  done
+  cp "$LOG" "$LOG.1"
+  : > "$LOG"
+  kill "$TAIL_PID" 2>/dev/null || true
+  wait "$TAIL_PID" 2>/dev/null || true
+  start_tail
+
+  # Without O_APPEND the file regrows to its old size, so fail loud and stop rotating.
+  size_after=$(file_size)
+  if [ "$size_after" -ge "$MAX_BYTES" ]; then
+    log "truncate did not shrink $LOG (still ${size_after}B) — disabling further rotation"
+    ROTATE_DISABLED=1
+  fi
+}
+
+start_tail
+
+while true; do
+  sleep 60
+  if ! kill -0 "$TAIL_PID" 2>/dev/null; then
+    log "tail exited, restarting"
+    start_tail
+  fi
+  if [ "$ROTATE_DISABLED" -eq 1 ]; then
+    continue
+  fi
+  if [ -f "$LOG" ]; then
+    size=$(file_size)
+    if [ "$size" -ge "$MAX_BYTES" ]; then
+      rotate
+    fi
+  fi
+done

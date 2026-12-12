@@ -14,7 +14,7 @@
 
   The caller census (D5, *A fence admits every Job that dials through it*). The pod is
   `app: headlamp-verify` in `k8s_namespace`, and it dials two ports and execs into nothing:
-    - traefik:80, the control. netpol-baseline's `networkpolicy-traefik.yaml.j2` opens
+    - traefik:80, the control. netpol-baseline's `builder.py:traefik` opens
       traefik's web port with a rule that names no `from`, so every pod reaches it and no
       peer is added. The port is a literal because traefik's defaults do not resolve in this
       role; the probe this Job replaces dials the same literal. If that rule narrowed, the

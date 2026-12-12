@@ -116,14 +116,16 @@ def test_a_declared_secret_renders_each_field_from_its_sops_key(stubs):
 def test_a_declared_secret_that_reuses_a_template_file_name_is_flagged(stubs, tmp_path):
     """No template role in the tree ships a `secret-<name>.yaml.j2`, so a copy gains one."""
     roles = tmp_path / "k8s" / "roles"
-    shutil.copytree(K8S_ROLES / "coredns", roles / "coredns")
-    (roles / "coredns" / "templates" / "secret-extra.yaml.j2").write_text(
+    shutil.copytree(K8S_ROLES / "maintainerr", roles / "maintainerr")
+    (roles / "maintainerr" / "templates" / "secret-extra.yaml.j2").write_text(
         "---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: extra\n"
         "  namespace: {{ k8s_namespace }}\n"
     )
     entry = {"name": "extra", "string_data": {"key": "pihole_password"}}
     with pytest.raises(cluster.RenderError, match="templates already render"):
-        cluster.render_tag("coredns", {**stubs, "render_secrets": [entry]}, roles=roles)
+        cluster.render_tag(
+            "maintainerr", {**stubs, "render_secrets": [entry]}, roles=roles
+        )
 
 
 def test_a_declared_secret_that_reuses_a_built_file_name_is_flagged(stubs):
@@ -158,10 +160,13 @@ def test_a_declared_secret_of_the_right_shape_is_clean():
     assert cluster.secret_entries("widget", [entry], {"k": "v"}) == [entry]
 
 
-def test_a_render_key_that_does_not_resolve_is_flagged(stubs):
-    unresolvable = {**stubs, "traefik_k8s_manage_crowdsec": "{{ no_such_name }}"}
+def test_a_render_key_that_does_not_resolve_is_flagged(stubs, tmp_path):
+    roles = tmp_path / "k8s" / "roles"
+    shutil.copytree(K8S_ROLES / "coredns", roles / "coredns")
+    with (roles / "coredns" / "defaults" / "main.yml").open("a") as defaults:
+        defaults.write('\nmanifests_files: "{{ no_such_name }}"\n')
     with pytest.raises(cluster.RenderError, match=r"render keys \['manifests_files'"):
-        cluster.render_tag("traefik", unresolvable)
+        cluster.render_tag("coredns", stubs, roles=roles)
 
 
 def test_a_listed_file_with_no_template_is_flagged(tmp_path):
