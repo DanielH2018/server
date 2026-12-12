@@ -66,6 +66,17 @@ REFUSED = {
         'table = JOB_RESOURCES\ntable["cpu"] = "1"\nvalue = 1',
         "a builder changes no object it did not build",
     ),
+    "an item store through a helper's parameter into what an import binds": (
+        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n"
+        "def _set(table):\n    table['cpu'] = '1'\n",
+        "_set(JOB_RESOURCES)\nvalue = 1",
+        "line 3: a builder changes no object it did not build",
+    ),
+    "a fill of what getattr reads from an import": (
+        "from renderer.renderer_lib import manifest_yaml\n",
+        'table = getattr(manifest_yaml, "SOME")\ntable.update({})\nvalue = 1',
+        "a builder changes no object it did not build",
+    ),
     "a read of a dunder attribute": (
         "",
         "value = print.__self__",
@@ -143,6 +154,14 @@ ACCEPTED = {
     "an item store with no secret into what a call returned": (
         "from renderer.builders import shapes\n",
         'value = shapes.env("A", "b")\nvalue["name"] = "B"',
+    ),
+    "an item store into a loop variable over a display": (
+        "",
+        'value = [{"a": 1}]\nfor doc in value:\n    doc["b"] = 2',
+    ),
+    "an item store through a helper's parameter into what a display built": (
+        "def _label(doc):\n    doc['labels'] = {}\n",
+        'value = {"kind": "Service"}\n_label(value)',
     ),
     "a constant an import binds, read": (
         "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n",

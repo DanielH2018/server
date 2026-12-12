@@ -51,6 +51,13 @@ def patched(imports: str, write: str, site: str) -> str:
     )
 
 
+REPS = (
+    "from renderer.renderer_lib import manifest_yaml as my\n"
+    "def _flip(dumper, data):\n"
+    "    return dumper.represent_scalar('tag:yaml.org,2002:str', data[::-1])\n"
+)
+TABLE = "my._ManifestDumper.yaml_representers"
+
 IT = (
     "class It(list):\n    def __iter__(self):\n"
     "        return iter([v[::-1] for v in list.copy(self)])\n"
@@ -87,6 +94,34 @@ CASES = {
         "from renderer.renderer_lib.manifest_yaml import yaml\n"
         "dumper = yaml.SafeDumper\n"
         "dumper.add_representer(str, lambda r, s: r.represent_str(s[::-1]))\n"
+    ),
+    "patch_table_through_parameter": builder(
+        REPS + f"def _set(reps):\n    reps[str] = _flip\n_set({TABLE})\n"
+    ),
+    "patch_table_through_getattr": builder(
+        REPS
+        + "reps = getattr(my._ManifestDumper, 'yaml_representers')\nreps[str] = _flip\n"
+    ),
+    "patch_table_through_return": builder(
+        REPS + f"def _get():\n    return {TABLE}\nreps = _get()\nreps[str] = _flip\n"
+    ),
+    "patch_table_through_walrus": builder(
+        REPS + f"if (reps := {TABLE}):\n    reps[str] = _flip\n"
+    ),
+    "patch_table_through_for": builder(
+        REPS + f"for reps in [{TABLE}]:\n    reps[str] = _flip\n"
+    ),
+    "patch_dumper_through_getattr": builder(
+        REPS + "d = getattr(my, '_ManifestDumper')\nd.add_representer(str, _flip)\n"
+    ),
+    "patch_table_through_lambda": builder(
+        REPS + f"get = lambda: {TABLE}\nget()[str] = _flip\n"
+    ),
+    "patch_table_held_in_a_display": builder(
+        REPS + f"box = {{'t': {TABLE}}}\nbox['t'][str] = _flip\n"
+    ),
+    "patch_table_stored_into_a_display": builder(
+        REPS + f"box = {{}}\nbox['t'] = {TABLE}\nbox['t'][str] = _flip\n"
     ),
     "patch_through_loaded": builder(
         "import ast\nfrom pathlib import Path\n"

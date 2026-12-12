@@ -1,8 +1,10 @@
 """A fill is refused exactly when the name it fills may be a second name for an object, and
-a patch of a module is refused at the line that writes it, wherever it sits.
+a patch of a module or a change to an object it holds is refused at the line that makes it,
+whatever binds the object and wherever the change sits.
 
-The patches reach `copy` and `sys` through what a renderer module the check lets a builder
-import binds, so no refusal of the import itself can stand in for one of the write.
+The patches reach `copy`, `sys`, a yaml representer table and a library constant through
+what a module the check lets a builder import binds, so no refusal of the import itself can
+stand in for one of the change.
 
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
@@ -44,6 +46,44 @@ WRITES = [
     "{module}.{attr} = len",
     'setattr({module}, "{attr}", len)',
     "m = {module}\nm.{attr} = len",
+]
+
+# Each reaches an object the renderer reads after a builder runs, after the import it names.
+OBJECTS = [
+    (
+        "from renderer.renderer_lib import manifest_yaml as {alias}\n",
+        "{alias}._ManifestDumper.yaml_representers",
+    ),
+    (
+        "from renderer.renderer_lib.digest_job import JOB_RESOURCES as {alias}\n",
+        "{alias}",
+    ),
+    (
+        "from renderer.builders.role import copy as {alias}\n",
+        "{alias}._deepcopy_dispatch",
+    ),
+]
+# Each carries `{obj}` to the change it makes to `{target}`, which the change's last line holds.
+BINDERS = [
+    ("{change}", "{obj}"),
+    ("m = {obj}\n{change}", "m"),
+    ("def f(m):\n    {change}\nf({obj})", "m"),
+    ("def g():\n    return {obj}\nm = g()\n{change}", "m"),
+    ('m = getattr({obj}, "copy")()\n{change}', "m"),
+    ("if (m := {obj}):\n    {change}", "m"),
+    ("for m in [{obj}]:\n    {change}", "m"),
+    ("m, n = {obj}, 1\n{change}", "m"),
+    ('box = {{"t": {obj}}}\n{change}', 'box["t"]'),
+    ('box = {{}}\nbox["t"] = {obj}\n{change}', 'box["t"]'),
+]
+# Each changes `{target}` in place.
+CHANGES = [
+    "{target}[str] = len",
+    "del {target}[str]",
+    "{target}.update({{str: len}})",
+    "{target}.setdefault(str, len)",
+    "{target}.add_representer(str, len)",
+    "{target}.pop(str)",
 ]
 
 _identifiers = st.from_regex(r"[a-z][a-z0-9_]{0,6}", fullmatch=True).filter(
@@ -115,3 +155,40 @@ def test_a_patch_of_a_module_is_refused_wherever_it_sits(
 
     assert not [f for f in found if f.startswith("line 1:")], found
     assert [f for f in found if f.startswith(f"line {line}: a builder ")], found
+
+
+@given(
+    reach=st.sampled_from(OBJECTS),
+    binder=st.sampled_from(BINDERS),
+    change=st.sampled_from(CHANGES),
+    site=st.sampled_from(["top", "entry", "helper"]),
+    alias=_identifiers,
+)
+def test_a_change_to_a_shared_object_is_refused_whatever_binds_it(
+    reach, binder, change, site, alias
+):
+    imports, obj = (part.format(alias=alias) for part in reach)
+    text, target = binder
+    changed = change.format(target=target.format(obj=obj))
+    block = text.format(obj=obj, change=changed)
+    entry = 'def manifests(ctx):\n    return {"secret.yaml": [1]}\n'
+    if site == "top":
+        source = imports + block + "\n" + entry
+    elif site == "entry":
+        source = (
+            imports
+            + "def manifests(ctx):\n"
+            + _indented(block)
+            + '    return {"secret.yaml": [1]}\n'
+        )
+    else:
+        source = imports + "def patch():\n" + _indented(block) + entry
+    line = next(
+        i for i, text in enumerate(source.splitlines(), 1) if text.strip() == changed
+    )
+
+    found = refused_uses(ast.parse(source), KEYS, ENTRY)
+
+    assert not [f for f in found if f.startswith("line 1:")], found
+    refused = f"line {line}: a builder changes no object it did not build"
+    assert refused in found, source

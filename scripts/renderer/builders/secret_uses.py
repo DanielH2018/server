@@ -499,7 +499,7 @@ class _Module:
     def refusals(self) -> Iterator[str]:
         yield from unreadable(self.tree, self.parent)
         if self.entry is not None:
-            yield from state.shared_changes(self.bindings)
+            yield from state.shared_changes(self.bindings, {self.entry})
         yield from state.unfollowed_fills(self.bindings, self.kind)
         for node in ast.walk(self.tree):
             if isinstance(node, ast.expr) and self._formats_with_percent(node):

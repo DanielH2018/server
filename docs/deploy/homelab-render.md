@@ -398,9 +398,10 @@ rules, the bundle and the round trip.
   process as the renderer, so the check refuses each change it could make to what the
   renderer runs after it (`scripts/renderer/builders/secret_state.py:shared_changes`).
   That covers an import outside the modules `secret_state` lists, a store onto any
-  attribute, an item store or a fill rooted at an import, a read of a `__name__`-style
-  attribute, a class that could rewrite copying or iterating, and `exec`, `setattr` and
-  their kin. `cp.deepcopy = flip` is the case that rule answers: `role.texts` would copy
+  attribute, and an item store or a fill of a value that may be, or hold, an object an
+  import reaches. Such a value is followed through names, parameters, returns and stores
+  into a container. The rule also covers a read of a `__name__`-style attribute, a class
+  that could rewrite copying or iterating, and `exec`, `setattr` and their kin. `cp.deepcopy = flip` is the case that rule answers: `role.texts` would copy
   every manifest through `flip`. `source.loaded` runs the same rule before it runs a
   builder, for a caller that skips `role.build`. The check
   follows a secret through names, containers and the module's own functions. In a role's

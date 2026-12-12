@@ -13,9 +13,11 @@ such a change in a role's builder:
   relative imports of its own parts before the check reads it;
 - a store onto an attribute or a delete of one, wherever it roots. No builder stores one;
 - an item store or delete, an augmented assignment, or a call of `MUTATORS`, a dunder or
-  a method named `add_...`, `register...` or `set_...`, whose target roots at a name an
-  import binds, at a call, or at a name the module never binds, as a builtin is, or at a
-  name an assignment binds to a path from one of those, as `d = yaml.SafeDumper` does;
+  a method named `add_...`, `register...` or `set_...`, on a value that may be shared.
+  `_Sharing` reads which are: a value an import reaches, and whatever
+  may hold or return one, through a name's bindings and the stores into it, a function's
+  returns, the arguments its calls hand a parameter, and the result of any call but a
+  library function's or a builtin's handed nothing shared;
 - a read of a dunder attribute, and a dunder named by a string handed to `getattr` or one
   of its kin. They reach a function's globals, a class's subclasses and a builtin's module;
 - a class with a base, a keyword, a decorator or a dunder of its own, and a call of `type`
@@ -38,8 +40,9 @@ of `dict`, `list` or `set`.
 """
 
 import ast
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 
+from renderer.builders.secret_imports import imported_path, imports
 from renderer.builders.secret_kinds import Kind, call_arguments, tracked
 from renderer.builders.secret_unreadable import BY_NAME, callee
 
@@ -99,7 +102,6 @@ class Bindings:
         # Each name a scope binds, mapped to the value each binding of it there stores,
         # or None for one that stores no value an assignment names.
         self.values: dict[tuple[ast.AST, str], list[ast.expr | None]] = {}
-        self.imported: set[tuple[ast.AST, str]] = set()
         self.declared: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Global | ast.Nonlocal):
@@ -107,8 +109,6 @@ class Bindings:
             for name, value in _binds(node, self.parent):
                 key = (self.scope[node], name)
                 self.values.setdefault(key, []).append(value)
-                if isinstance(node, ast.alias):
-                    self.imported.add(key)
         self.bound = {name for _, name in self.values}
 
     def _index(self, node: ast.AST, scope: ast.AST) -> None:
@@ -156,33 +156,148 @@ class Bindings:
             return name in _CONSTRUCTORS and name not in self.bound
         return isinstance(value, _NEW)
 
-    def is_shared(self, target: ast.expr) -> bool:
-        """Whether `target` roots at an import, a call or a name the module never binds.
 
-        A name an assignment binds to a path that roots at one of those, other than through
-        a call, as `d = yaml.SafeDumper` binds `d`, roots there too.
-        """
-        return self._roots_shared(target, set())
+class _Sharing:
+    """Which values of a role's builder may be, or may hold, an object the renderer shares.
 
-    def _roots_shared(self, target: ast.expr, seen: set[tuple[ast.AST, str]]) -> bool:
-        while isinstance(target, ast.Attribute | ast.Subscript):
-            target = target.value
-        if not isinstance(target, ast.Name):
-            return True
-        key = self.binder(target)
-        if key is None or key in self.imported:
-            return True
-        if key in seen:
+    Every value an import reaches is shared, and no builtin name is. Sharing then flows to a
+    name from each of its bindings and each store into it, to a function's call from its
+    returns, and to a parameter from what each call hands it. A parameter of an entry or of
+    a plain function only ever called by name carries what it is handed. Every other
+    parameter, the name an `except` binds, and the result of a call of anything
+    but a function the module defines, a library function and a builtin, is shared.
+    """
+
+    def __init__(self, bindings: Bindings, entries: Collection[str]) -> None:
+        self.bindings = bindings
+        self.entries = entries
+        tree = bindings.tree
+        self.imports = imports(tree)
+        self.sources: dict[tuple[ast.AST, str], list[ast.AST | None]] = {}
+        self.calls: dict[str, list[ast.Call]] = {}
+        self.returns: dict[ast.AST, list[ast.expr]] = {}
+        nodes = list(ast.walk(tree))
+        callees = {id(n.func) for n in nodes if isinstance(n, ast.Call)}
+        self.valued = {
+            n.id for n in nodes if isinstance(n, ast.Name) and id(n) not in callees
+        }
+        for node in nodes:
+            for name, source in _sources(node, bindings.parent):
+                key = (bindings.scope[node], name)
+                self.sources.setdefault(key, []).append(source)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                self.calls.setdefault(node.func.id, []).append(node)
+            if isinstance(node, ast.Return) and node.value is not None:
+                self.returns.setdefault(bindings.scope[node], []).append(node.value)
+        for node in nodes:
+            for target, values in _fills(node, _changes):
+                root = _root(target)
+                key = isinstance(root, ast.Name) and bindings.binder(root)
+                if key:
+                    self.sources[key].extend(values)
+        # A name or a function shares once any source does, and none ever stops.
+        self.shared: set[object] = set()
+        while risen := self._risen():
+            self.shared |= risen
+
+    def _risen(self) -> set[object]:
+        names: set[object] = {
+            key
+            for key, sources in self.sources.items()
+            if key not in self.shared and any(map(self._source, sources))
+        }
+        functions = {
+            function
+            for function, values in self.returns.items()
+            if function not in self.shared and any(map(self.holds, values))
+        }
+        return names | functions
+
+    def holds(self, node: ast.expr) -> bool:
+        """Whether `node` may be, or may hold, an object the renderer shares."""
+        if isinstance(node, ast.Constant | ast.JoinedStr | ast.Lambda):
             return False
-        seen.add(key)
-        paths = (ast.Name, ast.Attribute, ast.Subscript)
-        bound = [v for v in self.values[key] if isinstance(v, paths)]
-        return any(self._roots_shared(v, seen) for v in bound)
+        if isinstance(node, ast.Name):
+            return self._name(node)
+        if isinstance(
+            node, ast.Attribute | ast.Subscript | ast.Starred | ast.NamedExpr
+        ):
+            return self.holds(node.value)
+        if isinstance(node, ast.Call):
+            return self._call(node)
+        return any(map(self.holds, _parts(node)))
+
+    def _name(self, name: ast.Name) -> bool:
+        if name.id in self.bindings.declared:
+            return any(
+                key[1] == name.id for key in self.shared if isinstance(key, tuple)
+            )
+        key = self.bindings.binder(name)
+        return key in self.shared
+
+    def _call(self, call: ast.Call) -> bool:
+        if any(map(self.holds, call_arguments(call))):
+            return True
+        function = call.func
+        if self._library_function(function):
+            return False
+        if isinstance(function, ast.Attribute):
+            return self.holds(function.value)
+        if not isinstance(function, ast.Name):
+            return True
+        key = self.bindings.binder(function)
+        if key is None:
+            return False
+        defined = self.sources[key]
+        if all(isinstance(d, ast.FunctionDef | ast.AsyncFunctionDef) for d in defined):
+            return any(d in self.shared for d in defined)
+        return True
+
+    def _library_function(self, function: ast.expr) -> bool:
+        """Whether `function` is a public function of a module a builder may import."""
+        path = imported_path(function, self.imports) or ""
+        module, _, name = path.rpartition(".")
+        if not name.isidentifier() or name.startswith("_"):
+            return False
+        within = [module.removeprefix(p) for p in _PACKAGES if module.startswith(p)]
+        flat = bool(within) and "." not in within[0] and _allowed(module)
+        return flat or module in STDLIB | LIBRARY
+
+    def _source(self, source: ast.AST | None) -> bool:
+        if isinstance(source, ast.expr):
+            return self.holds(source)
+        if isinstance(source, ast.arg):
+            return self._parameter(source)
+        named = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+        return not isinstance(source, named)
+
+    def _parameter(self, parameter: ast.arg) -> bool:
+        function = self.bindings.scope[parameter]
+        if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
+            return True
+        outer = self.bindings.parent[function]
+        if function.name in self.entries and outer is self.bindings.tree:
+            return False
+        closed = not function.decorator_list and not isinstance(outer, ast.ClassDef)
+        if not closed or function.name in self.valued:
+            return True
+        arguments = function.args
+        defaults = [*arguments.defaults, *filter(None, arguments.kw_defaults)]
+        handed = [
+            a for c in self.calls.get(function.name, []) for a in call_arguments(c)
+        ]
+        return any(map(self.holds, [*handed, *defaults]))
 
 
-def shared_changes(bindings: Bindings) -> Iterator[str]:
-    """Each change in a role's builder to what the renderer shares, as `line N: what`."""
+def shared_changes(bindings: Bindings, entries: Collection[str]) -> Iterator[str]:
+    """Each change in a role's builder to what the renderer shares, as `line N: what`.
+
+    Args:
+        bindings: The builder's bindings.
+        entries: The functions the renderer calls, whose parameters it hands nothing shared.
+    """
     parent = bindings.parent
+    sharing = _Sharing(bindings, entries)
     for node in ast.walk(bindings.tree):
         if not isinstance(node, ast.stmt | ast.expr | ast.alias):
             continue
@@ -197,7 +312,7 @@ def shared_changes(bindings: Bindings) -> Iterator[str]:
         ):
             yield f"line {node.lineno}: a builder stores onto no attribute"
         changed = _changed(node)
-        if changed is not None and bindings.is_shared(changed):
+        if changed is not None and sharing.holds(changed):
             yield f"line {node.lineno}: a builder changes no object it did not build"
         if _names_a_dunder(node, parent.get(node)):
             yield f"line {node.lineno}: a builder reads no dunder attribute"
@@ -220,7 +335,7 @@ def unfollowed_fills(
 ) -> Iterator[str]:
     """Each fill that hands a tracked value to what a name a display bound does not hold."""
     for node in ast.walk(bindings.tree):
-        for filled, values in _fills(node):
+        for filled, values in _fills(node, FILLERS.__contains__):
             if any(tracked(kind(v)) for v in values) and not bindings.is_new(filled):
                 yield (
                     f"line {filled.lineno}: a secret fills what the check cannot follow; "
@@ -253,10 +368,70 @@ def _binds(
     return []
 
 
-def _fills(node: ast.AST) -> list[tuple[ast.expr, list[ast.expr]]]:
-    """What `node` fills, each with the values it fills it with."""
+def _sources(
+    node: ast.AST, parent: Mapping[ast.AST, ast.AST]
+) -> list[tuple[str, ast.AST | None]]:
+    """Each name `node` binds, with what it binds it from, or None for an unknown value.
+
+    A name a target unpacks is bound from the whole value, an iteration target from what it
+    iterates, a `with` target from its context, and a `match` capture from the subject.
+    """
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+        holder = parent[node]
+        while isinstance(holder, ast.Tuple | ast.List | ast.Starred):
+            holder = parent[holder]
+        if isinstance(holder, ast.AugAssign):
+            return []
+        if isinstance(holder, ast.Assign | ast.AnnAssign | ast.NamedExpr):
+            return [(node.id, holder.value)] if holder.value is not None else []
+        if isinstance(holder, ast.For | ast.AsyncFor | ast.comprehension):
+            return [(node.id, holder.iter)]
+        if isinstance(holder, ast.withitem):
+            return [(node.id, holder.context_expr)]
+        return [(node.id, None)]
+    named = (ast.arg, ast.alias, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+    if isinstance(node, named):
+        return [(name, node) for name, _ in _binds(node, parent)]
+    match = node
+    while isinstance(match, ast.pattern | ast.match_case):
+        match = parent[match]
+    subject = match.subject if isinstance(match, ast.Match) else None
+    return [(name, subject) for name, _ in _binds(node, parent)]
+
+
+def _root(target: ast.expr) -> ast.expr:
+    while isinstance(target, ast.Attribute | ast.Subscript):
+        target = target.value
+    return target
+
+
+def _parts(node: ast.AST) -> list[ast.expr]:
+    """The values `node` is built from: its expressions, and what each `for` of it iterates."""
+    parts = []
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.comprehension):
+            parts += [child.iter, *child.ifs]
+        elif isinstance(child, ast.expr):
+            parts.append(child)
+    return parts
+
+
+def _changes(method: str) -> bool:
+    """Whether a call of `method` may change the object it is called on."""
+    return method in MUTATORS or method.startswith(_SETTERS) or _is_dunder(method)
+
+
+def _fills(
+    node: ast.AST, fills: Callable[[str], bool]
+) -> list[tuple[ast.expr, list[ast.expr]]]:
+    """What `node` fills, each with the values it fills it with.
+
+    Args:
+        node: Any node of a module.
+        fills: Whether a call of a method of that name fills the object it is called on.
+    """
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-        filled = node.func.attr in FILLERS
+        filled = fills(node.func.attr)
         return [(node.func.value, call_arguments(node))] if filled else []
     if isinstance(node, ast.AugAssign):
         return [(node.target, [node.value])]
@@ -284,11 +459,7 @@ def _changed(node: ast.AST) -> ast.expr | None:
     if isinstance(node, ast.AugAssign):
         return node.target
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-        method = node.func.attr
-        changes = (
-            method in MUTATORS or method.startswith(_SETTERS) or _is_dunder(method)
-        )
-        return node.func.value if changes else None
+        return node.func.value if _changes(node.func.attr) else None
     return None
 
 

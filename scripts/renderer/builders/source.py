@@ -125,7 +125,7 @@ def loaded(role_dir: Path, sources: Sources) -> Generator[dict[str, Any]]:
         Exception: Whatever `builder.py` raises at its top level.
     """
     joined, _ = _joined(sources)
-    changed = sorted(set(shared_changes(Bindings(joined))))
+    changed = sorted(set(shared_changes(Bindings(joined), ENTRIES)))
     if changed:
         raise ValueError(
             "a builder must not change what the renderer runs, at these lines of its "
