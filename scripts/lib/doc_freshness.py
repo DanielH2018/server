@@ -23,9 +23,11 @@ tests/ copy makes it ambiguous. This is deliberately wider than the citation gua
 citations because a bare path there is a claim it cannot always check. Here an unresolved
 path costs nothing: it is simply not a source.
 
-ONE GIT CALL. `git log --format=%cs --name-only` over the whole history, walked once: the
+ONE GIT LOG. `git log --format=%cs --name-only` over the whole history, walked once: the
 first date a path appears under is its last change. A per-file `git log -1` would cost one
-process per named source, several hundred per build.
+process per named source, several hundred per build. `survey` limits the listing and the log
+to the pages and the paths they could name, so the affected-test table selects its tests on
+an added file only when a page could name it.
 
 A mechanical rewrite that touches many pages (the 2026-09-01 test-path rename rewrote 305
 citations) resets those pages' `changed` without anyone reading them. Accepted: the `moved`
@@ -33,10 +35,13 @@ count is the more honest number, and it survives.
 """
 
 import re
+from collections.abc import Iterable
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lib.git import git_stdout
+from lib.facts.citations import tracked_files
+from lib.git import git_stdout, pathspec_batches
 
 # Path-like words, not whole spans: docs name files inside commands. The extension starts with a
 # letter so `10.0.0.240:51820` is not a file.
@@ -95,10 +100,6 @@ class PageFreshness:
     moved: list[tuple[str, str]] = field(default_factory=list)
 
 
-def tracked_files(repo: Path) -> set[str]:
-    return {p for p in git_stdout("ls-files", "-z", cwd=repo).split("\0") if p}
-
-
 def parse_change_dates(log: str) -> dict[str, str]:
     """The last-change date per path, from `git log --format=%cs --name-only` output.
 
@@ -116,13 +117,21 @@ def parse_change_dates(log: str) -> dict[str, str]:
     return dates
 
 
-def last_change_dates(repo: Path) -> dict[str, str]:
-    return parse_change_dates(
-        git_stdout("log", "--format=%cs", "--name-only", cwd=repo)
-    )
+def last_change_dates(repo: Path, paths: Iterable[str] | None = None) -> dict[str, str]:
+    """The last-change date of every path in history, or of `paths` alone when given."""
+    if paths is None:
+        return parse_change_dates(
+            git_stdout("log", "--format=%cs", "--name-only", cwd=repo)
+        )
+    dates: dict[str, str] = {}
+    for batch in pathspec_batches(paths):
+        dates |= parse_change_dates(
+            git_stdout("log", "--format=%cs", "--name-only", *batch, cwd=repo)
+        )
+    return dates
 
 
-def resolve(named: str, page: str, tracked: set[str]) -> str | None:
+def resolve(named: str, page: str, tracked: AbstractSet[str]) -> str | None:
     """The tracked path a backticked name refers to, or None when it names nothing here.
 
     Doc-relative, then repo-relative, then the unique tracked path ending in `/<named>`.
@@ -139,7 +148,7 @@ def resolve(named: str, page: str, tracked: set[str]) -> str | None:
     return matches[0] if len(matches) == 1 else None
 
 
-def named_sources(text: str, page: str, tracked: set[str]) -> list[str]:
+def named_sources(text: str, page: str, tracked: AbstractSet[str]) -> list[str]:
     """Every distinct tracked file the page names, in order of first mention."""
     seen: list[str] = []
     for named in named_paths(text):
@@ -150,7 +159,7 @@ def named_sources(text: str, page: str, tracked: set[str]) -> list[str]:
 
 
 def page_freshness(
-    page: str, text: str, dates: dict[str, str], tracked: set[str]
+    page: str, text: str, dates: dict[str, str], tracked: AbstractSet[str]
 ) -> PageFreshness:
     changed = dates.get(page, "")
     sources = [(p, dates.get(p, "")) for p in named_sources(text, page, tracked)]
@@ -176,7 +185,7 @@ def is_hand_written(page: str, text: str) -> bool:
     return GENERATED_MARKER not in frontmatter
 
 
-def hand_written_pages(repo: Path, tracked: set[str]) -> list[str]:
+def hand_written_pages(repo: Path, tracked: AbstractSet[str]) -> list[str]:
     return sorted(
         p
         for p in tracked
@@ -188,9 +197,11 @@ def hand_written_pages(repo: Path, tracked: set[str]) -> list[str]:
 
 def survey(repo: Path) -> list[PageFreshness]:
     """Every hand-written page, dated, with its sources -- the input both consumers share."""
-    tracked = tracked_files(repo)
-    dates = last_change_dates(repo)
-    return [
-        page_freshness(p, (repo / p).read_text(encoding="utf-8"), dates, tracked)
-        for p in hand_written_pages(repo, tracked)
-    ]
+    pages = hand_written_pages(repo, tracked_files(repo, ["docs/*.md"]))
+    texts = {p: (repo / p).read_text(encoding="utf-8") for p in pages}
+    # `*<named>` lists every path `resolve` can return: `named`, and each path ending in `/<named>`.
+    tracked = tracked_files(
+        repo, (f"*{named}" for text in texts.values() for named in named_paths(text))
+    )
+    dates = last_change_dates(repo, [*pages, *tracked])
+    return [page_freshness(p, text, dates, tracked) for p, text in texts.items()]

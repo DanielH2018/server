@@ -9,7 +9,7 @@ import functools
 import json
 import re
 
-from lib.doc_freshness import tracked_files
+from lib.facts.citations import tracked_files
 from lib.repo_paths import REPO
 from test_eval_cases import AGENTS_DIR, CASES_DIR, SKILLS_DIR, _all_case_files, _strings
 

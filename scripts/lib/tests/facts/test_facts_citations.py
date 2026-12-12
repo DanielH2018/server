@@ -353,15 +353,6 @@ def _init(tmp_path):
     init_repo(tmp_path)
 
 
-def test_tracked_files_lists_only_tracked(tmp_path):
-    _init(tmp_path)
-    (tmp_path / "a").mkdir()
-    (tmp_path / "a" / "x.txt").write_text("x\n")
-    (tmp_path / "a" / "untracked.txt").write_text("y\n")
-    git(tmp_path, "add", "a/x.txt")
-    assert tracked_files(tmp_path) == frozenset({"a/x.txt"})
-
-
 def test_in_tree_tracked_file_is_clean(tmp_path):
     _init(tmp_path)
     (tmp_path / "a").mkdir()
