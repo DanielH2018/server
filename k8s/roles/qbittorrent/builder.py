@@ -111,8 +111,9 @@ def deployment(ctx: Context) -> Manifest:
             {"containerPort": port, "name": "webui"},
             {"containerPort": torrenting, "name": "torrent"},
         ],
+        # The torrents tree on media-data is owned by the estate uid, mode 2775 and 2755.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
+            writable_root="read-only mode leaves abc at uid 911, which cannot write the torrents tree",
             add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
         ),
         "env": [
