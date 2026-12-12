@@ -36,6 +36,10 @@ reads as `/app/config` (`k8s/roles/homepage/builder.py:deployment`):
 Edit the `.j2` files, never the live config: the emptyDir is reseeded from the Secret on every
 pod start, so a live edit is lost at the next restart.
 
+The container runs on a read-only root. It writes only to the `/app/config` emptyDir (its
+config skeleton and `logs/homepage.log`) and the `/tmp` emptyDir. A path it starts writing
+goes into `HOMEPAGE_WRITABLE_PATHS` in `tests/k8s/rendered_properties/_volume_property_rows.py`.
+
 ## A config edit alone triggers these: a credential in `key:`, `ingress: false`, `homepage_widget: true`, group names
 
 `docs/services/homepage-widgets-and-layout.md` holds the grid and stat-block derivations, the

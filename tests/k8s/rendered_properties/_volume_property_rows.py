@@ -126,6 +126,19 @@ def _scrutiny_tmp_offence(role: str, doc: dict) -> str | None:
     return unwritable_paths_offence(doc, container, frozenset({"/tmp"}))
 
 
+# Adding a path is a tightening; removing one needs evidence from the pod.
+HOMEPAGE_WRITABLE_PATHS = frozenset({"/app/config", "/tmp"})
+
+
+def _homepage_deployment(role: str, tpl: str, doc: dict):
+    if role == "homepage" and doc.get("kind") == "Deployment":
+        yield doc["metadata"]["name"], doc
+
+
+def _homepage_writable_offence(role: str, doc: dict) -> str | None:
+    return unwritable_paths_offence(doc, "homepage", HOMEPAGE_WRITABLE_PATHS)
+
+
 def _restore_drill_cronjob(role: str, tpl: str, doc: dict):
     if role == "longhorn-restore-drill" and doc.get("kind") == "CronJob":
         yield doc["metadata"]["name"], doc
@@ -381,6 +394,29 @@ VOLUME_PROPERTIES = (
             _read_only_workload("scrutiny-influxdb", "influxdb", {"/tmp": _EMPTY_DIR}),
         ),
         must_find=frozenset(SCRUTINY_TMP_CONTAINERS),
+    ),
+    Property(
+        name="homepage-write-paths-are-emptydirs",
+        reason=(
+            "homepage runs on a read-only root. It copies its config skeleton into "
+            "`/app/config` and writes `logs/homepage.log` there, which is also where the "
+            "seed-config init container puts the repo's config. `/tmp` is where Node and "
+            "any library it loads put a temp file; homepage's own code at v2.10.0 writes "
+            "none."
+        ),
+        select=_homepage_deployment,
+        offence=_homepage_writable_offence,
+        red=(
+            "homepage",
+            _read_only_workload("homepage", "homepage", {"/app/config": _EMPTY_DIR}),
+        ),
+        green=(
+            "homepage",
+            _read_only_workload(
+                "homepage", "homepage", {"/app/config": _EMPTY_DIR, "/tmp": _EMPTY_DIR}
+            ),
+        ),
+        must_find=frozenset({"homepage"}),
     ),
     Property(
         name="restore-drill-tmp-is-an-emptydir",
