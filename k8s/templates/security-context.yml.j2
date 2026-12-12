@@ -34,8 +34,10 @@
   Arguments:
     writable_root  why the container needs a writable root filesystem, as a phrase of two or
                    more words.
-                   Omitted, the block sets `readOnlyRootFilesystem: true`; there is no other
-                   way to leave it out.
+                   Omitted, the block sets `readOnlyRootFilesystem: true`; given, `false`.
+                   The key is always written, so a rendered container without it was built
+                   by hand, and the `every-container-states-its-root-filesystem` row in
+                   tests/k8s/rendered_properties/_security_property_rows.py refuses it.
     non_root       emit `runAsNonRoot: true`.
     run_as_user    emit `runAsUser: <value>`; omitted when none. Never pass 0 — see above.
     run_as_group   emit `runAsGroup: <value>`; omitted when none.
@@ -50,9 +52,7 @@
 {% if writable_root is not none and writable_root is not search('[a-z]+ [a-z]') %}{{ hardened_security_context_writable_root_needs_a_reason() }}{% endif %}
           securityContext:
             allowPrivilegeEscalation: false
-{% if writable_root is none %}
-            readOnlyRootFilesystem: true
-{% endif %}
+            readOnlyRootFilesystem: {{ 'true' if writable_root is none else 'false' }}
 {% if non_root %}
             runAsNonRoot: true
 {% endif %}

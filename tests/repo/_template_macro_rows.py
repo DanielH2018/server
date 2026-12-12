@@ -1,5 +1,6 @@
-"""Three census rows over the k8s templates' calls of the shared securityContext and shell macros.
+"""Four census rows over the k8s templates' calls of the shared securityContext and shell macros.
 
+The fourth reads the Python builders too, for the one key both kinds of source write.
 `test_census_rows_roles.py` runs them with its own rows, from a module of their own so that
 file stays under its module-length cap. Each rule is textual on purpose: a macro cannot force
 its own call, and a render cannot tell a macro call from a copy that still matches it.
@@ -7,7 +8,7 @@ its own call, and a render cannot tell a macro call from a copy that still match
 
 import re
 
-from _row_table import Census, Subject, tracked
+from _row_table import Census, Subject, lines_matching, tracked
 
 _ROLE_TEMPLATES = "k8s/roles/*/templates/*.yaml.j2"
 
@@ -290,8 +291,73 @@ _WORKLOAD_SHELL_USES_THE_MACROS = Census(
     must_find=frozenset({"k8s/roles/maintainerr/templates/deployment.yaml.j2"}),
 )
 
+# ── A writable root filesystem renders only beside its reason ───────────────────────────
+
+_ROOT_FILESYSTEM = re.compile(r"readOnlyRootFilesystem[\"']?\s*:")
+_LITERAL_WRITABLE_ROOT = re.compile(
+    r"readOnlyRootFilesystem[\"']?\s*:\s*(false|False)\b"
+)
+
+
+def _writers() -> list[str]:
+    """Each template and builder module but the two that own the key."""
+    return [
+        rel
+        for rel in tracked(
+            "k8s/roles/*/templates/*.j2",
+            "k8s/templates/*.j2",
+            "k8s/roles/*/builder.py",
+            "k8s/roles/*/builder_lib/*.py",
+            "scripts/renderer/builders/*.py",
+            "scripts/renderer/renderer_lib/*.py",
+        )
+        if rel
+        not in {
+            "k8s/templates/security-context.yml.j2",
+            "scripts/renderer/builders/workload.py",
+        }
+    ]
+
+
+_WRITABLE_ROOT_STATES_ITS_REASON = Census(
+    name="writable-root-states-its-reason",
+    reason=(
+        "`workload.root_filesystem()` and the `hardened_security_context` macro write "
+        "`readOnlyRootFilesystem: false` only when given `writable_root`, a reason of two or "
+        "more words. The rendered row `every-container-states-its-root-filesystem` refuses a "
+        "container that omits the key, so a literal `false` written by hand is the one way "
+        "left to a writable root with no reason. A value computed in a variable is not read."
+    ),
+    files=_writers,
+    offence=lines_matching(_LITERAL_WRITABLE_ROOT),
+    red=(
+        Subject(
+            "a.yaml.j2",
+            "          securityContext:\n            readOnlyRootFilesystem: false\n",
+        ),
+        Subject(
+            "builder.py", 'c = {"privileged": True, "readOnlyRootFilesystem": False}\n'
+        ),
+    ),
+    green=(
+        Subject(
+            "a.yaml.j2",
+            "          securityContext:\n            readOnlyRootFilesystem: true\n",
+        ),
+        Subject(
+            "builder.py",
+            'c = {"privileged": True, **workload.root_filesystem("cron edits its crontab")}\n',
+        ),
+    ),
+    count=lambda s: len(_ROOT_FILESYSTEM.findall(s.text)),
+    must_find=frozenset(
+        {"scripts/renderer/builders/crowdsec.py", "k8s/roles/loki-homelab/builder.py"}
+    ),
+)
+
 TEMPLATE_MACRO_ROWS = (
     _CONTAINER_SECURITY_CONTEXT_USES_THE_MACRO,
     _ROOT_SECURITY_CONTEXT_IS_WRITTEN_OUT,
     _WORKLOAD_SHELL_USES_THE_MACROS,
+    _WRITABLE_ROOT_STATES_ITS_REASON,
 )

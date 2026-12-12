@@ -1,8 +1,8 @@
 """A hardened container's root filesystem is read-only unless its call site says why not.
 
 `hardened_security_context()` in `k8s/templates/security-context.yml.j2` sets
-`readOnlyRootFilesystem: true` by default. `writable_root="<reason>"` is the only way to leave
-it out, and the reason must be a phrase of two or more words.
+`readOnlyRootFilesystem: true` by default. `writable_root="<reason>"` is the only way to set it
+false, and the reason must be a phrase of two or more words.
 """
 
 import jinja2
@@ -44,7 +44,7 @@ def test_a_container_without_a_reason_is_read_only():
 
 def test_a_writable_root_with_a_reason_is_clean():
     context = _security_context('writable_root="s6-overlay writes /run"')
-    assert "readOnlyRootFilesystem" not in context
+    assert context["readOnlyRootFilesystem"] is False
 
 
 @pytest.mark.parametrize("reason", ['""', "true", '"untested"'])

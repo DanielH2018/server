@@ -91,6 +91,24 @@ def pod_shell(
     }
 
 
+def root_filesystem(writable_root: str | None = None) -> Manifest:
+    """A container's `readOnlyRootFilesystem` key, written either way.
+
+    The key is never omitted, so a rendered container without it was built by hand, and
+    `readOnlyRootFilesystem: false` only ever renders beside a stated reason.
+
+    Args:
+        writable_root: Why the container needs a writable root filesystem, as a phrase of
+            two or more words. None writes `readOnlyRootFilesystem: true`.
+
+    Raises:
+        ValueError: `writable_root` is not a phrase.
+    """
+    if writable_root is not None and not re.search("[a-z]+ [a-z]", writable_root):
+        raise ValueError("writable_root takes the reason, as two or more words")
+    return {"readOnlyRootFilesystem": writable_root is None}
+
+
 def hardened_security_context(
     writable_root: str | None = None,
     non_root: bool = False,
@@ -104,8 +122,8 @@ def hardened_security_context(
     false are different admission outcomes.
 
     Args:
-        writable_root: Why the container needs a writable root filesystem, as a phrase of
-            two or more words. None writes `readOnlyRootFilesystem: true`.
+        writable_root: Why the container needs a writable root filesystem, as
+            `root_filesystem` takes it.
         non_root: Write `runAsNonRoot: true`.
         run_as_user: The container's `runAsUser`. Never 0: a root container writes its
             block out in full, beside the reason it reaches for root.
@@ -115,13 +133,11 @@ def hardened_security_context(
     Raises:
         ValueError: `writable_root` is not a phrase, or `run_as_user` is 0.
     """
-    if writable_root is not None and not re.search("[a-z]+ [a-z]", writable_root):
-        raise ValueError("writable_root takes the reason, as two or more words")
     if run_as_user == 0:
         raise ValueError("a root container writes its securityContext out in full")
     return {
         "allowPrivilegeEscalation": False,
-        **({"readOnlyRootFilesystem": True} if writable_root is None else {}),
+        **root_filesystem(writable_root),
         **({"runAsNonRoot": True} if non_root else {}),
         **({"runAsUser": run_as_user} if run_as_user is not None else {}),
         **({"runAsGroup": run_as_group} if run_as_group is not None else {}),

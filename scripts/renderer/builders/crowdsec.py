@@ -60,6 +60,7 @@ def _root(add: list[str]) -> Manifest:
     """
     return {
         "allowPrivilegeEscalation": False,
+        "readOnlyRootFilesystem": True,
         "runAsUser": 0,
         "capabilities": {"add": add, "drop": ["ALL"]},
     }

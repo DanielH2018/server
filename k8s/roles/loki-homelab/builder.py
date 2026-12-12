@@ -218,12 +218,15 @@ def alloy(ctx: Context) -> list[Manifest]:
         "securityContext": {
             "runAsUser": 0,
             "allowPrivilegeEscalation": False,
+            "readOnlyRootFilesystem": True,
             "capabilities": {"drop": ["ALL"], "add": ["DAC_READ_SEARCH"]},
         },
         "volumeMounts": [
             {"name": "alloy-config", "mountPath": "/etc/alloy"},
             {"name": "alloy-varlog", "mountPath": "/var/log", "readOnly": True},
             {"name": "alloy-positions", "mountPath": "/var/lib/alloy/data"},
+            # The daniel-pi copy runs read-only with only /tmp writable.
+            {"name": "alloy-tmp", "mountPath": "/tmp"},
             *(
                 [{"name": "k8s-audit", "mountPath": audit_dir, "readOnly": True}]
                 if audit_dir
@@ -315,6 +318,7 @@ def alloy(ctx: Context) -> list[Manifest]:
                                 if audit_dir
                                 else []
                             ),
+                            {"name": "alloy-tmp", "emptyDir": {}},
                         ],
                     },
                 },
