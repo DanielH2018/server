@@ -143,6 +143,7 @@ from dev.shard_weight_gate import (
 # DECIDED: six shards, on slot-seconds per landing and p90 queue wait (#8456, 2026-11-14; kept 2026-11-20)
 CI_LEGS = 6
 
+# pytest's default `python_files`, both forms: one glob alone would miss a `foo_test.py`.
 _TEST_FILE_GLOBS = ("test_*.py", "*_test.py")
 
 # Per-file import cost at collection; without it the split balances seconds and leaves file counts
@@ -166,25 +167,32 @@ def under_testpaths(rel: str, paths: Iterable[str]) -> bool:
     return any(PurePosixPath(rel).full_match(f"{entry}/**") for entry in paths)
 
 
-def census(repo: Path = REPO) -> list[str]:
-    """Every test file this commit's `testpaths` reach, as repo-relative posix paths.
+def tracked_test_files(repo: Path = REPO) -> list[str]:
+    """Every tracked file named like a pytest module, inside `testpaths` or not, sorted.
 
-    DECIDED: `git ls-files`, not `rglob` — the reason
-    `test_testpaths_covers_every_test_file.py` gives. This repo grows a full working tree per
-    live session under `.claude/worktrees/<name>/`, so an rglob would shard other sessions'
-    copies of these same files alongside this commit's. The cost is that a test file you have
-    written but not yet `git add`ed is in no shard; CI only ever sees committed files, so this
-    bites in a local `--summary` and never on the runner.
+    DECIDED: `git ls-files`, not `rglob`. This repo grows a full working tree per live session
+    under `.claude/worktrees/<name>/`, so an rglob would take other sessions' copies of these
+    same files alongside this commit's. The cost is that a test file you have written but not
+    yet `git add`ed is missing; CI only ever sees committed files, so this bites in a local
+    `--summary` and never on the runner.
+
+    The pathspecs keep the affected-test table's row for each caller to test-file names, so an
+    added file of any other name selects none of them (`dev/affected_lib/pathspec.py`).
     """
-    listed = git("ls-files", "-z", cwd=repo).stdout
-    paths = testpaths()
+    listed = git(
+        "ls-files", "-z", "--", *(f"*{glob}" for glob in _TEST_FILE_GLOBS), cwd=repo
+    ).stdout
     return sorted(
         rel
         for rel in listed.split("\0")
-        if rel
-        and any(PurePosixPath(rel).match(g) for g in _TEST_FILE_GLOBS)
-        and under_testpaths(rel, paths)
+        if rel and any(PurePosixPath(rel).match(g) for g in _TEST_FILE_GLOBS)
     )
+
+
+def census(repo: Path = REPO) -> list[str]:
+    """Every test file this commit's `testpaths` reach, as repo-relative posix paths."""
+    paths = testpaths()
+    return [rel for rel in tracked_test_files(repo) if under_testpaths(rel, paths)]
 
 
 def packing_seconds(
