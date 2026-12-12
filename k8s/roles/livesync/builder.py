@@ -38,9 +38,7 @@ def deployment(ctx: Context) -> Manifest:
             "cp /config/local.ini /opt/couchdb/etc/local.d/local.ini",
         ],
         "volumeMounts": [{"name": "livesync-config", "mountPath": "/config"}, local_d],
-        "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only"
-        ),
+        "securityContext": workload.hardened_security_context(),
         "resources": workload.container_resources(
             cpu_limit="250m", mem_limit="128Mi", cpu_request="10m", mem_request="16Mi"
         ),
@@ -63,7 +61,6 @@ def deployment(ctx: Context) -> Manifest:
         # pass, and without FOWNER that fails EPERM and `set -e` kills the container with
         # nothing logged.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
             add=["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER"],
         ),
         "env": [
