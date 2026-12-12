@@ -14,6 +14,7 @@ from typing import Any
 from docs.catalog_lib.catalog_model import K3S_DEFAULTS, K8S_ROLES, UNKNOWN
 from docs.catalog_lib.route_facts import built_manifest_texts
 from lib import yaml_fast
+from lib.jinja_comments import strip_jinja_comments
 from lib.k8s_objects import K8sObject
 from lib.k8s_yaml import find_claim_name_refs
 from lib.k8s_roles import role_dirs
@@ -44,6 +45,7 @@ _PVC_BLOCK_RE = re.compile(
     re.DOTALL,
 )
 _STORAGE_CLASS_RE = re.compile(r"storageClassName:\s*(\S+)")
+_TEMPLATE_CLAIM_NAME_RE = re.compile(r"claimName:\s*(\{\{.*?\}\}|\S+)")
 _SIMPLE_VAR_RE = re.compile(r"^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$")
 _RUNTIME_CLAIM_TIER = "no declared tier (runtime claim named by a shell variable)"
 
@@ -175,10 +177,22 @@ def _declared_claims(role_dir: Path) -> list[ClaimDecl]:
     return _built_declarations(role_dir) + _k8s_claims_entries(role_dir)
 
 
-def _built_claim_names(role_dir: Path) -> list[str]:
-    """Every claim a builder role's pods mount, in mount order, from its stub-mode manifests."""
+def _mounted_claims(role_dir: Path) -> list[str]:
+    """Every claim a role's pods mount, in mount order.
+
+    A builder role's come from its stub-mode manifests, each a literal name. A role with no
+    builder still renders its `templates/*.j2`, so each `claimName:` expression there is read
+    as written, for `_decl` to resolve.
+    """
     if not has_builder(role_dir):
-        return []
+        # TODO: https://github.com/DanielH2018/server/issues/12098 - delete once #11187 retires manifest templates.
+        return [
+            expr
+            for tmpl in sorted((role_dir / "templates").glob("*.j2"))
+            for expr in _TEMPLATE_CLAIM_NAME_RE.findall(
+                strip_jinja_comments(tmpl.read_text())
+            )
+        ]
     return [
         name
         for text in built_manifest_texts(role_dir)
@@ -198,7 +212,7 @@ def _role_claims(role_dir: Path) -> list[ClaimDecl]:
     """
     declared = _declared_claims(role_dir)
     by_name = {claim.name: claim for claim in declared if claim.resolved}
-    ordered = [_decl(name, None, role_dir) for name in _built_claim_names(role_dir)]
+    ordered = [_decl(expr, None, role_dir) for expr in _mounted_claims(role_dir)]
     ordered.extend(declared)
     seen: list[ClaimDecl] = []
     for claim in ordered:
