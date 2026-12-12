@@ -172,7 +172,7 @@ entry = "uv run --frozen python scripts/validate/jinja_bash_collisions.py"
 language = "system"
 pass_filenames = false
 # This reads template text and renders nothing, so no inventory or defaults file is in scope.
-files = "^(k8s/.*\\.j2|scripts/validate/jinja_bash_collisions\\.py|scripts/lib/(cli_help|exit_codes|repo_paths)\\.py)$"
+files = "^(k8s/.*\\.j2|scripts/validate/jinja_bash_collisions\\.py|scripts/lib/(cli_help|exit_codes|git|repo_paths)\\.py)$"
 
 # A hidden file is never staged, so no `files` pattern can trigger this: it runs on every commit.
 [[repos.hooks]]

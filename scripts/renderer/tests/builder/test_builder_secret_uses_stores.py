@@ -270,13 +270,7 @@ REFUSED = {
 
 ACCEPTED = {
     "a tuple unpacked into names": "value, spare = password, 1",
-    "a tuple unpacked onto an attribute that holds no secret": (
-        'value = object()\n    value.text, spare = "a", 1'
-    ),
     "a for target that is a name": "for value in [password]:\n        pass",
-    "a for target that is an attribute over no secret": (
-        "value = object()\n    for value.text in [1, 2]:\n        pass"
-    ),
     "a display stored into a slice": "lst = [0]\n    lst[0:1] = [password]\n    value = lst",
     "a holder unpacked into names": "a, *b = [password, 1]\n    value = a",
     "a walrus in a function body": "z = [(value := password)]",

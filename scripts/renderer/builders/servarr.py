@@ -5,6 +5,7 @@ mounts no media, installs no mods and prefers a node, and takes the sidecar and 
 Hosts env from here.
 """
 
+import copy
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
@@ -88,7 +89,7 @@ def deployment(
     hosts_env = []
     if allowed_hosts_extra is not None:
         hosts_env = [allowed_hosts_env(ctx, allowed_hosts_extra)]
-        ping["httpHeaders"] = PROBE_HOST_HEADER
+        ping["httpHeaders"] = copy.deepcopy(PROBE_HOST_HEADER)
     key_env = []
     if api_key_secret is not None:
         key_env = [
