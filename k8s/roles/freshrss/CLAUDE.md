@@ -70,6 +70,28 @@ FreshRSS with a small nginx feed-cache Deployment beside it
   `scripts/freshrss/scrape_feed.py`. FreshRSS stores the rules in its SQLite database on the
   config volume, and the snapshot's `xpath` map records them in git.
 
+## The root filesystem is read-only, and abc runs as uid 911
+
+- **The `freshrss` container runs with `readOnlyRootFilesystem: true`.** The LSIO init
+  detects the read-only root and skips its writes outside `/config` and `/run`. `/run` is a
+  Memory emptyDir holding s6's state and `/run/nginx.pid`. `/tmp` is a disk emptyDir: the
+  nginx temp paths in `/config/nginx/nginx.conf`, PHP's sessions and the cron refresh's log
+  write there. Any other path a new image version writes needs its own emptyDir.
+- **`/app/www` is an emptyDir seeded from the image.** `init-freshrss-config` moves
+  `/app/www/data` and `/app/www/extensions` aside and symlinks each to
+  `/config/www/freshrss/`. The `seed-app-www` init container
+  (`scripts/renderer/builders/workload.py:seed_from_image_init`) copies the image's tree in
+  first, so the init can make those symlinks. Without them FreshRSS would read the image's
+  empty `data` directory instead of the volume.
+- **abc keeps the image's uid 911, and `/config` is owned by 911.** On a read-only root the
+  init skips the `usermod` that applies `PUID` and `PGID`, then re-owns `/config` to abc. The
+  `config-check` init container therefore runs as 911 too. A writable root would chown
+  `/config` back to the estate uid on its next start.
+- **The feed refresh runs from the image's `/etc/crontabs/abc`.** The init cannot install a
+  crontab on the read-only root, and the image ships none under `/defaults/crontabs`, so
+  busybox crond reads the baked crontab. It runs `actualize_script.php` every 15 minutes. A
+  ready pod does not show the refresh works: a feed's last-update time advancing does.
+
 ## The settings snapshot and its log-only check
 
 FreshRSS writes its settings to `data/config.php` (system) and `data/users/<user>/config.php`
