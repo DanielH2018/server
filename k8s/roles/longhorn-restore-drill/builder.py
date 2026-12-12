@@ -39,15 +39,14 @@ def cronjob(ctx: Context) -> Manifest:
         "command": ["bash", "/config/longhorn-restore-drill.sh"],
         # kubectl's discovery cache goes under $HOME, and the image has no home for this uid.
         "env": [{"name": "HOME", "value": "/tmp"}],
-        "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only"
-        ),
+        "securityContext": workload.hardened_security_context(),
         "volumeMounts": [
             {
                 "name": "longhorn-restore-drill-code",
                 "mountPath": "/config",
                 "readOnly": True,
-            }
+            },
+            {"name": "tmp", "mountPath": "/tmp"},
         ],
         "resources": workload.container_resources(
             cpu_limit=ctx["longhorn_restore_drill_cpu_limit"],
@@ -105,7 +104,8 @@ def cronjob(ctx: Context) -> Manifest:
                                 {
                                     "name": "longhorn-restore-drill-code",
                                     "configMap": {"name": NAME},
-                                }
+                                },
+                                {"name": "tmp", "emptyDir": {}},
                             ],
                         },
                     },
