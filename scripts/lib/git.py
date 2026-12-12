@@ -119,8 +119,8 @@ def git_stdout(*args: str, cwd: str | Path | None = None, **kwargs) -> str:
 
 def _ls_files_args(globs: Iterable[str]) -> tuple[str, ...]:
     """The `git ls-files` arguments that list a superset of what `globs` match."""
-    # git's own `*` crosses `/`, so dropping `**/` keeps every match and full_match narrows after.
-    return ("ls-files", "-z", "--", *(glob.replace("**/", "") for glob in globs))
+    # git's own `*` crosses `/` and matches empty, so `*` for `**/` lists a superset.
+    return ("ls-files", "-z", "--", *(glob.replace("**/", "*") for glob in globs))
 
 
 def tracked_matching(repo: Path, *globs: str) -> list[Path]:

@@ -181,6 +181,15 @@ def test_tracked_matching_reads_the_index_through_a_narrow_pathspec():
     argv = ("git", *lib_git._ls_files_args(["k8s/roles/**/*.sh.j2", "hosts/*/x.sh.j2"]))
     specs = pathspec.listed_by([Start(argv, repo)], repo)
     assert specs == {
-        pathspec.Spec("k8s/roles/*.sh.j2"),
+        pathspec.Spec("k8s/roles/**.sh.j2"),
         pathspec.Spec("hosts/*/x.sh.j2"),
     }
+
+
+def test_tracked_matching_finds_a_literal_segment_after_a_double_star(tmp_path):
+    _init_repo(tmp_path)
+    rel = "hosts/components/c/templates/x.j2"
+    (tmp_path / rel).parent.mkdir(parents=True)
+    (tmp_path / rel).write_text("t\n")
+    git("add", rel, cwd=tmp_path)
+    assert tracked_matching(tmp_path, "hosts/**/templates/*.j2") == [tmp_path / rel]
