@@ -3,8 +3,7 @@
 Each form reaches a value where the check cannot read which one. A formatter interpolates by
 a template, and a value the check does not track may still hold a secret, as `locals()` does.
 So every call of a formatter in `FORMATTERS` is refused, unless each value it is handed is a
-literal or `writes_bare_fields` names the call, whose template the check reads as an
-f-string's. So is a formatter bound or passed as a value, imported under another name, or named
+literal. So is a formatter bound or passed as a value, imported under another name, or named
 by a string as `getattr(s, "format")` names one. `locals()`, `globals()`, `vars()`,
 `__builtins__`, `inspect.getmembers()`, an object's `__dict__` and a frame's `f_locals` and
 `f_globals` read a variable by its name, so each is refused too. So is `getattr` or one of its kin handed a
@@ -13,8 +12,6 @@ which attribute it reads.
 """
 
 import ast
-import re
-import string
 from collections.abc import Iterator, Mapping
 
 FORMATTERS = {
@@ -98,47 +95,12 @@ def callee(function: ast.expr) -> str | None:
 
 def _calls_a_formatter(call: ast.Call) -> bool:
     """Whether `call` calls a formatter on a value that is not a literal."""
-    if callee(call.func) not in FORMATTERS or writes_bare_fields(call):
+    if callee(call.func) not in FORMATTERS:
         return False
     handed = [*call.args, *(keyword.value for keyword in call.keywords)]
     if isinstance(call.func, ast.Attribute):
         handed.append(call.func.value)
     return not all(isinstance(value, ast.Constant) for value in handed)
-
-
-def writes_bare_fields(call: ast.Call) -> bool:
-    """Whether `call` is `"{}:{}".format(c["domain"], 1)`: bare fields of literal-key reads.
-
-    A bare field, `{}` or `{0}`, formats its argument as an f-string field does. Each
-    argument is a literal or a read by a literal key, and `secret_uses` refuses one that
-    reads a secret. An index, an attribute, a conversion, a spec, a keyword or a star in the
-    call reads where the check cannot.
-    """
-    function = call.func
-    if not (isinstance(function, ast.Attribute) and function.attr == "format"):
-        return False
-    template = function.value
-    if not isinstance(template, ast.Constant) or call.keywords:
-        return False
-    if not all(map(_literal_or_keyed, call.args)):
-        return False
-    if not isinstance(template.value, str):
-        return False
-    try:
-        fields = list(string.Formatter().parse(template.value))
-    except ValueError:
-        return False
-    return all(
-        name is None or (re.fullmatch("[0-9]*", name) and not spec and not conversion)
-        for _, name, spec, conversion in fields
-    )
-
-
-def _literal_or_keyed(value: ast.expr) -> bool:
-    key = value.slice if isinstance(value, ast.Subscript) else value
-    return isinstance(key, ast.Constant) and (
-        key is value or isinstance(key.value, str)
-    )
 
 
 def _renames_a_formatter(alias: ast.alias) -> bool:

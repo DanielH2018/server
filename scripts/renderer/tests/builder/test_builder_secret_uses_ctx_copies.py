@@ -4,11 +4,8 @@
 formatter that reaches a `SecretRef` hands the plaintext on:
 `"{0[redis_password]}".format(dict(ctx)).upper()` returns it uppercased. A formatter is
 refused whatever it takes, because a value the check does not track, such as `locals()`,
-can still hold one. The one exception is a literal template of bare fields whose every
-argument is a literal or a read by a literal key that gives no secret, and
-`test_builder_secret_uses_holders.py` holds its rows. A copy of `ctx` is followed into an
-f-string. The table is the specification of the rule; a change to the check keeps every row
-green.
+can still hold one. A copy of `ctx` is followed into an f-string. The table is the
+specification of the rule; a change to the check keeps every row green.
 
 Run: uv run pytest scripts/renderer/tests/builder/test_builder_secret_uses_ctx_copies.py
 """
@@ -146,7 +143,7 @@ UNTRACKED = {
     "a frame's locals": (
         'pw = ctx["redis_password"]\n'
         '    value = "{0}".format(sys._getframe().f_locals["pw"]).upper()',
-        "f_locals reads a variable by its name",
+        ".format() interpolates",
     ),
     "unwrap()": (
         "from renderer.builders.secret import unwrap\n"
@@ -187,11 +184,6 @@ PASSED = {
     ),
     "a helper handed ctx": (
         "def host(c):\n        return f\"{c['domain']}\".upper()\n    value = host(ctx)"
-    ),
-    "a format of literal-key reads in a helper handed a copy of ctx": (
-        "def addr(c):\n"
-        '        return "{}:{}".format(c["domain"], c["port"])\n'
-        "    value = addr(dict(ctx))"
     ),
 }
 

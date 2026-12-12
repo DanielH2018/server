@@ -307,6 +307,27 @@ def asks_for_values(node: ast.expr) -> bool:
     return isinstance(function, ast.Attribute) and function.attr in _VALUES
 
 
+def joins_whole(call: ast.Call, kind_of: Callable[[ast.expr], Kind | None]) -> bool:
+    """Whether `call` is `"sep".join([a, b])`, which writes each element whole.
+
+    The separator is a str literal, which no builder can rebind a method of. The argument
+    is a list or tuple display, with no star and no holder element, that holds a secret. A
+    name or a generator reads where the check cannot.
+    """
+    function = call.func
+    if not (isinstance(function, ast.Attribute) and function.attr == "join"):
+        return False
+    separator = function.value
+    if not (isinstance(separator, ast.Constant) and isinstance(separator.value, str)):
+        return False
+    shown = call.args[0] if len(call.args) == 1 and not call.keywords else None
+    if not isinstance(shown, ast.List | ast.Tuple):
+        return False
+    if any(isinstance(element, ast.Starred) for element in shown.elts):
+        return False
+    return tracked(kind_of(shown)) and Kind.HOLDER not in map(kind_of, shown.elts)
+
+
 def names_in(target: ast.expr) -> list[ast.Name]:
     return [n for n in ast.walk(target) if isinstance(n, ast.Name)]
 

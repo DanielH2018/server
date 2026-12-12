@@ -41,11 +41,10 @@ secret may then sit in a bare f-string field, as a dict value, as an element, on
 of a store into a name, or of a single assignment into an item of a name (`d["k"] = secret`),
 in the `return` of a function that is called by name, and as an argument to a library shape, to a function of the
 module or to a call that fills a holder. A holder may also be indexed, iterated, unpacked,
-stored into a slice, matched by a pattern that takes it apart, and asked for its items.
-`secret_holders` names more: a call such as `list(held)` that hands its items on whole, a
-`str.join` of a list display, `a | b`, and `sorted`, `len` and a test of a dict whose keys
-hold no secret. It also reads a dict that a name holds alone by its literal keys, so
-`held["name"].lower()` passes when `"name"` holds no secret. Text
+stored into a slice, matched by a pattern that takes it apart, and asked for its items. A
+str literal may join a list or tuple display of it, as `"\n".join([a, "b"])` does, which
+writes each element whole into a secret, because no builder can rebind a method of a str
+literal. Text
 a parameter was written into may be the key a subscript reads, as in
 `ctx[f"app_{component}_limit"]`, and text a known secret was written into may not. Every
 other position is refused: an operand, a slice, a method, a comparison, a test, a `match` pattern that compares, an error's message, and an argument to
@@ -66,9 +65,7 @@ iterates it and text yields its characters. The check judges by kind, so a holde
 items are characters, as `[*text]` and the result of `plain(...)` are, is not covered.
 `secret_unreadable` refuses each formatter handed anything but literals, each read of a
 variable by its name and each read of an attribute by a computed name, and this module
-refuses `%` on text whose operand a parameter built. The one formatter it passes is a
-literal template of bare fields over literal-key reads, as `"{}:{}".format(c["domain"],
-c["port"])` is, and this module refuses each such read that gives a secret.
+refuses `%` on text whose operand a parameter built.
 
 A library shape is a function of `renderer.builders` or a module under it, through whatever
 import reaches it: `from renderer import builders` and `import renderer` reach one too. The
@@ -104,10 +101,8 @@ is the first bound above.
 
 import ast
 from collections.abc import Collection, Iterable, Iterator
-from typing import TypeIs
 
 from renderer.builders import secret_imports as sources
-from renderer.builders.secret_holders import Holders
 from renderer.builders.secret_kinds import (
     STORED,
     Kind,
@@ -117,6 +112,7 @@ from renderer.builders.secret_kinds import (
     copied,
     handed,
     in_class_body,
+    joins_whole,
     item_kind,
     names_in,
     paired,
@@ -196,7 +192,6 @@ class _Module:
         # What `kind` gave each node since the last bind, which may change any of them.
         self.known: dict[ast.expr, Kind | None] = {}
         self._index(tree, tree)
-        self.holders = Holders(tree, self.parent, self.imports, self.kind)
         # A name can be bound from one bound later in the text, and a parameter from a call
         # below its function, so bind until nothing rises.
         while any([self._bind(node) for node in nodes]):
@@ -393,8 +388,6 @@ class _Module:
         return self.known[node]
 
     def _kind(self, node: ast.expr) -> Kind | None:
-        if self.holders.knows(node):
-            return self.holders.known(node)
         if isinstance(node, ast.Name):
             return self._lookup(node)
         if isinstance(node, ast.Starred | ast.NamedExpr):
@@ -484,18 +477,16 @@ class _Module:
     def _is_local(self, function: ast.expr) -> bool:
         return isinstance(function, ast.Name) and function.id in self.functions
 
-    def _is_modelled(self, node: ast.AST) -> TypeIs[ast.expr]:
-        """Whether the check knows what `node` gives, and so reads it where it stands."""
-        if isinstance(node, ast.expr) and self.holders.knows(node):
-            return True
-        if not isinstance(node, ast.Call):
-            return False
-        function = node.func
+    def _is_modelled(self, call: ast.Call) -> bool:
+        """Whether the check knows what `call` returns, and so reads it where it stands."""
+        function = call.func
         if self._is_local(function) or sources.library_shape(function, self.imports):
             return True
         if not isinstance(function, ast.Attribute):
             return False
-        reads_a_key = bool(node.args) and self._names_a_key(node.args[0])
+        if joins_whole(call, self.kind):
+            return True
+        reads_a_key = bool(call.args) and self._names_a_key(call.args[0])
         return self.kind(function.value) is Kind.HOLDER or (
             function.attr == "get" and reads_a_key
         )
@@ -549,7 +540,9 @@ class _Module:
                 )
             # An expression built on a secret holds the refused use one level down, so
             # judging it too would report one mistake once per level.
-            if not (isinstance(node, _CARRIERS) or self._is_modelled(node)):
+            if not isinstance(node, _CARRIERS) and not (
+                isinstance(node, ast.Call) and self._is_modelled(node)
+            ):
                 continue
             if isinstance(getattr(node, "ctx", None), ast.Store | ast.Del):
                 continue
@@ -573,8 +566,6 @@ class _Module:
     def _allowed(self, node: ast.expr, kind: Kind) -> bool:
         parent = self.parent[node]
         holder = kind is Kind.HOLDER
-        if self.holders.allows(node, kind):
-            return True
         if isinstance(parent, ast.Assign | ast.AnnAssign):
             return node is parent.value and self._is_followed(parent)
         if isinstance(parent, ast.Return):
@@ -659,10 +650,11 @@ class _Module:
             return True
         if isinstance(function, ast.Attribute) and function.attr in _FILLERS:
             return True
-        # `refusals` reports a formatter once, for the call itself, unless the check reads
-        # its template; then it takes no secret.
+        if joins_whole(call, self.kind):
+            return True
+        # `refusals` reports a formatter once, for the call itself.
         if callee(function) in FORMATTERS:
-            return not self.holders.knows(call)
+            return True
         # An error may name a parameter. It may not name what the module knows is a secret,
         # because a failed render prints the error.
         raised = self.parent[call]

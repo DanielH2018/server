@@ -58,12 +58,6 @@ SHIPS_UNCHANGED = [
     'value = ["--password", {name}]',
     "value = shapes.env({name})",
     'value = "\\n".join([f"requirepass {{{name}}}", "port 6379"])',
-    "value = list([{name}, 1])",
-    "value = [each for _, each in enumerate([{name}])]",
-    'value = len({{"password": {name}}})',
-    'value = dict(sorted({{"password": {name}}}.items()))',
-    'value = {{"password": {name}}} if {{"password": {name}}} else {{}}',
-    'value = {{"password": {name}}} | {{"port": 1}}',
 ]
 
 COULD_CHANGE = [
@@ -87,7 +81,6 @@ COULD_CHANGE = [
     "value = 1 if shapes.plain({name}) else 2",
     'value = "-".join([*f"<{{{name}}}>"])',
     'value = "-".join([{name}]).upper()',
-    'value = ({{"password": {name}}} | {{"port": 1}})["password"].upper()',
 ]
 
 

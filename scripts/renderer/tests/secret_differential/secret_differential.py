@@ -7,7 +7,7 @@ sources over one family of routes a secret can take. For each revision, the runn
 check there in an interpreter that loads no site packages and finds `renderer` only in that
 tree. The output leads with one count line, then one line per matrix:
 
-    10 matrices, base c9b1aac head ae6da9a: 0 master-refuses/pr-passes, 0 errors
+    11 matrices, base c9b1aac head ae6da9a: 0 master-refuses/pr-passes, 0 errors
     w: total 2178 errors 0 master-refuses/pr-passes 0 master-passes/pr-refuses 1 ...
 
 `master` names the base revision and `pr` the head. Each case the base refuses and the head
@@ -29,6 +29,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import matrix_adv
 import matrix_b
 import matrix_c
 import matrix_e2e
@@ -58,6 +59,7 @@ MATRICES: dict[str, Mapping[str, Case]] = {
     "c": matrix_c.CASES,
     "wr": matrix_wr.CASES,
     "l": matrix_l.CASES,
+    "adv": matrix_adv.CASES,
 }
 
 

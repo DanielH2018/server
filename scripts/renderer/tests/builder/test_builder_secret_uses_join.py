@@ -1,12 +1,14 @@
-"""The case table for a holder's items and literal-key formats: what `refused_uses` decides.
+"""The case table for a str literal's join: what `refused_uses` decides about holders.
 
-`renderer.builders.secret_holders` names each call, test, `|` and literal-key read that keeps
-a holder's items whole, and the literal template of bare fields over literal-key reads that
-`secret_unreadable.writes_bare_fields` names. Each row that passes sits beside rows that
-could change a secret, or reach one by a route the literal-key read cannot see. The table is
-the specification of the rule; a change to the check keeps every row green.
+`refused_uses` passes `"sep".join([a, b])`, a str literal over a list or tuple display
+with no star, because it writes each element whole and no builder can rebind a method of a
+str literal. Every other call, test, `|`, format and read that hands a holder's items on
+stays refused, because a builder can rebind `list`, `sorted`, `copy.deepcopy` and the rest
+by an alias, `setattr`, `sys.modules` or `__import__`, or reach a class's `__ror__` or
+`__deepcopy__`. Each refused row sits beside the passed row it could be mistaken for. The
+table is the specification of the rule; a change to the check keeps every row green.
 
-Run: uv run pytest scripts/renderer/tests/builder/test_builder_secret_uses_holders.py
+Run: uv run pytest scripts/renderer/tests/builder/test_builder_secret_uses_join.py
 """
 
 import ast
@@ -18,39 +20,21 @@ from renderer.builders.secret_uses import refused_uses
 
 KEYS = {"redis_password"}
 
-# `held` is a dict a literal key reads a secret from, which no other line changes.
+# `held` is a dict that holds a secret under a literal key.
 HELD = 'pw = ctx["redis_password"]\n    held = {"name": ctx["domain"], "pw": pw}\n    '
 
-# Each keeps the items of a holder whole, so the secret in it ships unchanged.
-HOLDER_PASSED = {
+# Each writes its elements whole into a secret, which then ships unchanged.
+JOIN_PASSED = {
     "a join of a list display": 'value = "\\n".join([f"requirepass {pw}", "port 6379"])',
-    "enumerate of a holder": "value = [v for _, v in enumerate(held)]",
-    "len of a dict": "value = len(held)",
-    "list of a holder": "value = list(held)",
-    "copy.deepcopy of a dict display": 'value = copy.deepcopy({"p": pw})',
-    "a dict of a dict's sorted items": "value = dict(sorted(held.items()))",
-    "a method on a dict's item that a literal key reads": (
-        'value = held["name"].lower()'
-    ),
-    "a dict as a conditional's test": "value = held if held else []",
-    "a dict as an if's test": "value = []\n    if held:\n        value = [held]",
-    "a dict as a while's test": "value = []\n    while held:\n        break",
-    "a holder as an operand of |": 'value = held | {"x": 1}',
-    "the items of a holder iterated": 'value = [f"{v}" for k, v in held.items()]',
-    "a method on a dict's item, then the dict shipped as an element": (
-        'name = held["name"].lower()\n    value = [name, held]'
-    ),
-    "a method on a dict's item, then the dict shipped as a dict value": (
-        'name = held["name"].lower()\n    value = {"cfg": held, "name": name}'
-    ),
+    "a join of a tuple display": 'value = "-".join((f"{pw}", "port"))',
 }
 
-# Each sits beside a row of `HOLDER_PASSED` and could change a secret, or reaches one by a
+# Each sits beside a row of `JOIN_PASSED` and could change a secret, or reaches one by a
 # route the literal-key read cannot see.
 # Pairs whose keys are the characters of a secret.
 CHARACTER_PAIRS = '[(c, 1) for c in [*f"{pw}"]]'
 
-HOLDER_REFUSED = {
+JOIN_REFUSED = {
     "sorted of a secret's characters": (
         'value = sorted([*f"{pw}"])',
         "passed to a call",
@@ -202,16 +186,16 @@ HOLDER_REFUSED = {
     ),
     "a format of a secret a literal key reads": (
         'value = "{}".format(ctx["redis_password"])',
-        "passed to a call",
+        ".format() interpolates",
     ),
     "a method on a format of literal-key reads": (
         'value = "{}".format(ctx["domain"]).upper()',
-        "a secret's .upper is read",
+        ".format() interpolates",
     ),
     "a format of literal-key reads in an error": (
         "with contextlib.nullcontext(ctx) as c:\n"
         '        raise ValueError("{}".format(c["domain"]))',
-        "passed to a call",
+        ".format() interpolates",
     ),
     "a format with a spec": (
         'value = "{:>9}".format(ctx["domain"])',
@@ -234,14 +218,14 @@ def _builder(body: str) -> str:
     )
 
 
-@pytest.mark.parametrize("body", HOLDER_PASSED.values(), ids=HOLDER_PASSED.keys())
-def test_a_holder_whose_items_are_handed_on_whole_is_clean(body):
+@pytest.mark.parametrize("body", JOIN_PASSED.values(), ids=JOIN_PASSED.keys())
+def test_a_join_of_a_display_by_a_str_literal_is_clean(body):
     assert refused_uses(ast.parse(_builder(body)), KEYS, ENTRY) == []
 
 
 @pytest.mark.parametrize(
-    "body, problem", HOLDER_REFUSED.values(), ids=HOLDER_REFUSED.keys()
+    "body, problem", JOIN_REFUSED.values(), ids=JOIN_REFUSED.keys()
 )
-def test_a_holder_route_that_could_change_a_secret_is_flagged(body, problem):
+def test_a_route_that_could_change_a_secret_is_flagged(body, problem):
     found = refused_uses(ast.parse(_builder(body)), KEYS, ENTRY)
     assert any(problem in line for line in found), found
