@@ -22,14 +22,15 @@ PRESSURE_PROP = "MemoryPressureFull"
 # throttle, and nothing OOM-kills it. A healthy batch's full memory pressure is near zero.
 THROTTLED_PRESSURE = 50.0
 GIB = 1024**3
+CGROUP_ROOT = "/sys/fs/cgroup"
 
 
-def unit_props_command(b: Batch) -> str:
+def unit_props_command(b: Batch, cgroup_root: str = CGROUP_ROOT) -> str:
     """The block for one batch: its id header, the unit properties, then `PRESSURE_PROP`.
 
-    `PRESSURE_PROP` is the `full avg60` of the unit cgroup's `memory.pressure`: the share of
-    the last minute in which every task in the unit stalled on memory. It is absent for a unit
-    with no cgroup.
+    `PRESSURE_PROP` is the `full avg60` of the unit cgroup's `memory.pressure`: the percentage
+    of time, averaged over about the last minute, in which every task in the unit stalled on
+    memory. It is absent for a unit with no cgroup, and on a host without PSI.
     """
     return (
         f"echo '=== {b.batch}'; "
@@ -37,7 +38,7 @@ def unit_props_command(b: Batch) -> str:
         "-p MemoryCurrent -p MemoryHigh -p MemoryMax; "
         f"cg=$(systemctl --user show -p ControlGroup --value {b.unit}); "
         f'[ -z "$cg" ] || awk \'$1 == "full" {{ sub(/avg60=/, "", $3); '
-        f'print "{PRESSURE_PROP}=" $3 }}\' "/sys/fs/cgroup$cg/memory.pressure" 2>/dev/null'
+        f'print "{PRESSURE_PROP}=" $3 }}\' "{cgroup_root}$cg/memory.pressure" 2>/dev/null'
     )
 
 
@@ -66,12 +67,12 @@ def _number(text: str) -> float | None:
         return None
 
 
-def throttled_note(unit: str, props: dict[str, str]) -> str:
-    """The note for a running unit `props` show stalled over its MemoryHigh, or "".
+def throttled_note(b: Batch, props: dict[str, str]) -> str:
+    """The note for `b`'s running unit when `props` show it stalled over its MemoryHigh, or "".
 
     Stalled means `MemoryCurrent` above `MemoryHigh` and `PRESSURE_PROP` at or above
-    `THROTTLED_PRESSURE`. The note names the command that raises the unit's MemoryHigh to its
-    MemoryMax.
+    `THROTTLED_PRESSURE`. The note names the command, and the host to run it on, that raises
+    the unit's MemoryHigh to its MemoryMax.
     """
     current = _number(props.get("MemoryCurrent", ""))
     high = _number(props.get("MemoryHigh", ""))
@@ -82,6 +83,7 @@ def throttled_note(unit: str, props: dict[str, str]) -> str:
         return ""
     return (
         f"throttled: {current / GIB:.2f} GiB over its MemoryHigh of {high / GIB:.2f} GiB, "
-        f"stalled {pressure:.0f}% of the last minute; run `systemctl --user set-property "
-        f"--runtime {unit} MemoryHigh={props.get('MemoryMax', 'infinity')}` or stop it"
+        f"full memory pressure {pressure:.0f}%; on {b.host} run `systemctl --user "
+        f"set-property --runtime {b.unit} MemoryHigh={props.get('MemoryMax') or 'infinity'}` "
+        "or stop the batch"
     )

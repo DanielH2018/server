@@ -135,8 +135,10 @@ daniel-box's headroom, which sits near its 8 GiB `MemAvailable` floor (#11952).
 
 `status` reports the stall instead. It reads each running unit's `MemoryCurrent`,
 `MemoryHigh` and the `full avg60` of its cgroup's `memory.pressure`. A unit over its
-`MemoryHigh` whose tasks all stalled for half the last minute reads `running (throttled: …)`
-and exits 1, and `cc-wait fanout` ends as `needs-attention`. The line names the
+`MemoryHigh` with `full avg60` at 50 or more reads `running (throttled: …)` and exits 1.
+`full avg60` is the percentage of time, averaged over about a minute, in which every task in
+the unit stalled on memory. `cc-wait fanout` names the batch in its detail, and ends as
+`needs-attention` once no other batch runs. The line names the host and the
 `systemctl --user set-property --runtime` command that raises the unit's `MemoryHigh` to its
 `MemoryMax`. A unit's `memory.events` `high` counter is not the signal: healthy batches
 raise it every week.

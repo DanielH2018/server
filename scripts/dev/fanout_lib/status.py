@@ -92,7 +92,7 @@ class BatchStatus:
         pr_unconfirmed: GitHub could not be asked for the branch's PR, so `pr_url` is the
             first url the final text names and `merged` is unknown.
         throttled: a `running` unit holds more than its MemoryHigh while every task in it
-            stalled on memory for at least `THROTTLED_PRESSURE` percent of the last minute.
+            stalled on memory, as `unit_state.throttled_note` judges it.
             It stays stalled until someone raises its MemoryHigh or stops it.
     """
 
@@ -229,7 +229,7 @@ def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
         note = ""
         if props.get("ActiveState") in ("active", "activating"):
             state = BatchState.RUNNING
-            note = throttled_note(b.unit, props)
+            note = throttled_note(b, props)
         elif props.get("Result") == "success" and final and not is_error:
             # A non-empty final text is not a finish: a turn ending on "Next I will open the PR"
             # exits as cleanly as one that opened it.
@@ -605,8 +605,9 @@ def collect(
     Each row carries `batch`, `host`, `branch`, `state`, `pr_url`, `line`, the text line
     `status` prints, `awaiting_lander`, true for a `done` batch whose PR the server lander
     has yet to land, `pr_unconfirmed`, true when GitHub could not be asked for the
-    batch's PR, and `throttled`, true for a `running` batch stalled over its MemoryHigh. `status --json` prints the rows themselves, so `fanout.py probe` reads
-    those fields instead of a regex over the line. Two states come from here rather
+    batch's PR, and `throttled`, true for a `running` batch stalled over its MemoryHigh.
+    `status --json` prints the rows themselves, so `fanout.py probe` reads those fields
+    instead of a regex over the line. Two states come from here rather
     than from a host: `cleaned` for a batch `clean` removed, and `unread` for a host whose
     read timed out, which still counts as running.
 

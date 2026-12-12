@@ -15,8 +15,8 @@ ONE DEFINITION OF A BATCH'S STATE. This runs `fanout_lib.place.main(["status", <
 that decides a batch's state and its exit tier (the issue-fanout skill documents both). A
 regex over the text lines would break silently when their wording changes.
 
-THE STATE. `running` while any batch runs, could not be read, or is `done` with its PR still
-the server lander's to land (the row's `awaiting_lander` field), with a count of the finished
+THE STATE. `running` while any batch runs unthrottled, could not be read, or is `done` with
+its PR still the server lander's to land (the row's `awaiting_lander` field), with a count of the finished
 batches as its detail, and the name of each one that needs a hand. `status` ends an awaiting
 batch as `landed` or as `needs-input` (`status.AWAIT_LANDER_S` bounds a wait the lander
 never ends), so this wait ends with it. A Monitor running `cc-wait

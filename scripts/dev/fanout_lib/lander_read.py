@@ -4,9 +4,9 @@
 through `lander_logs` and `lander_rulings`.
 """
 
+import json
 import re
 from collections.abc import Sequence
-import json
 
 LANDER_LOGS = "$HOME/.local/state/fanout-server-lander/logs"
 # The line `lander_command` prints for a PR whose newest lander log exists.
