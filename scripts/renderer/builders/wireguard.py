@@ -66,9 +66,10 @@ def sidecar(
             "/opt/netns-reset/netns-reset.sh && exec /init",
         ],
         # NET_RAW: the kill-switch initialises the iptables `raw` table. Not privileged; no
-        # SYS_MODULE.
+        # SYS_MODULE. The Mullvad mod builds wg0 and the kill-switch, and docker-mods installs
+        # a mod by copying it over `/`.
         "securityContext": workload.hardened_security_context(
-            writable_root="not tried read-only",
+            writable_root="docker-mods skips the Mullvad mod on a read-only root",
             add=[
                 "NET_ADMIN",
                 "NET_RAW",
