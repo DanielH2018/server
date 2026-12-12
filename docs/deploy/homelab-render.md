@@ -394,13 +394,15 @@ rules, the bundle and the round trip.
   (`d["k"] = secret`, `d.update(...)`, `d |= ...`) must name a name that a new display, a
   comprehension or a call of `dict`, `list` or `set` bound. The check follows names and
   not objects, so a fill through a second name for a dict, or into a dict a call
-  returned, would leave the name it ships untracked. A role's builder runs in the same process as the renderer, so the check refuses
-  each change it could make to what the renderer runs after it
-  (`scripts/renderer/builders/secret_state.py:shared_changes`). That covers an import
-  outside `renderer`, `lib` and a short stdlib list, a store onto any attribute, an item
-  store or a fill rooted at an import, a read of a `__name__`-style attribute, a class
-  that could rewrite copying or iterating, and `exec`, `setattr` and their kin. `cp.deepcopy = flip` is the case that
-  rule answers: `role.texts` would copy every manifest through `flip`. The check
+  returned, would leave the name it ships untracked. A role's builder runs in the same
+  process as the renderer, so the check refuses each change it could make to what the
+  renderer runs after it (`scripts/renderer/builders/secret_state.py:shared_changes`).
+  That covers an import outside the modules `secret_state` lists, a store onto any
+  attribute, an item store or a fill rooted at an import, a read of a `__name__`-style
+  attribute, a class that could rewrite copying or iterating, and `exec`, `setattr` and
+  their kin. `cp.deepcopy = flip` is the case that rule answers: `role.texts` would copy
+  every manifest through `flip`. `source.loaded` runs the same rule before it runs a
+  builder, for a caller that skips `role.build`. The check
   follows a secret through names, containers and the module's own functions. In a role's
   builder only `manifests` is called from outside, so a helper's parameter carries what
   its call sites hand it: a helper that is handed no secret may transform its text. In a
