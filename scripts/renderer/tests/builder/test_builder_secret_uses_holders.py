@@ -37,10 +37,19 @@ HOLDER_PASSED = {
     "a dict as a while's test": "value = []\n    while held:\n        break",
     "a holder as an operand of |": 'value = held | {"x": 1}',
     "the items of a holder iterated": 'value = [f"{v}" for k, v in held.items()]',
+    "a method on a dict's item, then the dict shipped as an element": (
+        'name = held["name"].lower()\n    value = [name, held]'
+    ),
+    "a method on a dict's item, then the dict shipped as a dict value": (
+        'name = held["name"].lower()\n    value = {"cfg": held, "name": name}'
+    ),
 }
 
 # Each sits beside a row of `HOLDER_PASSED` and could change a secret, or reaches one by a
 # route the literal-key read cannot see.
+# Pairs whose keys are the characters of a secret.
+CHARACTER_PAIRS = '[(c, 1) for c in [*f"{pw}"]]'
+
 HOLDER_REFUSED = {
     "sorted of a secret's characters": (
         'value = sorted([*f"{pw}"])',
@@ -141,6 +150,51 @@ HOLDER_REFUSED = {
             ),
         }.items()
     },
+    **{
+        f"{use} of a dict {route}": (
+            f"{fill}\n    value = {ending}",
+            "passed to a call" if "(" in ending else "sits in a IfExp",
+        )
+        for route, fill in {
+            ".update() fills with a secret's characters": (
+                f"keyed = {{}}\n    keyed.update({CHARACTER_PAIRS})"
+            ),
+            ".update() fills with a dict of a secret's characters": (
+                f"keyed = {{}}\n    keyed.update(dict({CHARACTER_PAIRS}))"
+            ),
+            ".setdefault() fills with a secret's characters": (
+                'keyed = {}\n    for c in [*f"{pw}"]:\n        keyed.setdefault(c, 1)'
+            ),
+            "a ** spread of a secret's characters builds": (
+                f"keyed = {{**dict({CHARACTER_PAIRS})}}"
+            ),
+        }.items()
+        for use, ending in {
+            "sorted": "sorted(keyed)",
+            "sorted items": "dict(sorted(keyed.items()))",
+            "len": "len(keyed)",
+            "a test": "1 if keyed else 2",
+        }.items()
+    },
+    "sorted in a closure of a dict filled after": (
+        "keyed = {}\n    def keys():\n        return sorted(keyed)\n"
+        f"    keyed.update({CHARACTER_PAIRS})\n    value = keys()",
+        "passed to a call",
+    ),
+    "a method on a dict's item, then its values iterated": (
+        'name = held["name"].lower()\n    value = [f"{v}" for k, v in held.items()]',
+        "a secret's .lower is read",
+    ),
+    "a dict's shared item filled through a list it was shipped into": (
+        'lst = []\n    shared = {"name": lst, "pw": pw}\n    box = [shared]\n'
+        '    box[0]["name"].append(f"{pw}")\n    value = shared["name"][0].upper()',
+        "a secret's .upper is read",
+    ),
+    "a method on a dict's item, then the dict stored into through an alias": (
+        'name = held["name"].lower()\n    alias = held\n    alias["name"] = pw\n'
+        "    value = [name, held]",
+        "a secret's .lower is read",
+    ),
     "an operand of | that is text": ('value = held | f"{pw}"', "an operand of BitOr"),
     "a method on an item of a merged holder": (
         'value = (held | {"x": 1})["pw"].upper()',

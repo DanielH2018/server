@@ -4,22 +4,28 @@ A holder's kind does not tell a dict or a list of whole values from a holder of 
 characters, as `plain(text)` and `[*text]` are. So a call in `KEEPS_ORDER` may take any
 holder, because it hands each item on unchanged and in order, as `[*held]` does. A call in
 `READS_KEYS` and a truth test reorder, count or test what they read, so each takes only
-a dict: a display or comprehension, whose keys the check refuses to be a secret, a name
-bound to nothing else, or its `.items()` or `.keys()`. A `str.join` on a literal separator
-takes a list or tuple display with no star, whose elements it writes whole. `a | b` of
-holders is a new holder, as `a |= b` fills one.
+a dict whose keys no secret reaches: a display or comprehension, whose keys the check
+refuses to be a secret, or its `.items()` or `.keys()`, or a name bound to nothing else
+that nothing can add a key to. A `str.join` on a literal separator takes a list or tuple
+display with no star, whose elements it writes whole. `a | b` of holders is a new holder,
+as `a |= b` fills one.
 
 A name is sealed when it is bound once, to a dict display whose keys are literal strings,
 and nothing can change it or a value in it. A literal key reads a value in place, by a `str`
-method or an f-string field, and the whole dict is read only for its keys or its length,
-as a test, or by a deep copy. `Holders.known` then gives what a literal key reads: the value
-the display put under it, when that value is text or an object the module reaches by
-another name too.
+method or an f-string field. The whole dict is read only for its keys or its length, as a
+test, by a deep copy, or shipped. `Holders.known` then gives what a literal key reads: the
+value the display put under it.
+
+Both hold only while each read of the name sits in the function that binds it. A dict is
+shipped when it leaves that function only by its `return`, through a conditional's
+branches, displays, dict values and names that do nothing else, because nothing in the
+function runs after the return. A fill through another name, as `alias = d` then
+`alias.update(...)`, leaves `d` a value the check does not track, so no rule here reads it.
 """
 
 import ast
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from typing import TypeGuard
 
 from renderer.builders.secret_kinds import Kind
@@ -35,6 +41,9 @@ _READS_KEYS_ONLY = {"list", "tuple", "enumerate", "sorted", "len", "copy.deepcop
 # No `str` method changes its receiver, and no container shares a changing method's name.
 _STR_METHODS = {name for name in dir(str) if not name.startswith("_")}
 _TESTS = (ast.IfExp, ast.If, ast.While)
+# Each reads a dict or drops a key, and none adds one.
+_KEEPS_KEYS_METHODS = {"items", "keys", "values", "get", "copy", "pop"}
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.Module)
 
 
 class Holders:
@@ -59,27 +68,38 @@ class Holders:
         self.imports = imports
         self.kind_of = kind_of
         self.bound = _bindings(tree)
+        self.loads: dict[str, list[ast.Name]] = {}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                self.loads.setdefault(node.id, []).append(node)
         assigned = [
-            (n.targets[0].id, n.value)
+            (n.targets[0].id, n.value, self._function_of(n))
             for n in ast.walk(tree)
             if isinstance(n, ast.Assign)
             and len(n.targets) == 1
             and isinstance(n.targets[0], ast.Name)
             and isinstance(n.value, ast.Dict | ast.DictComp)
+            and None not in getattr(n.value, "keys", [])
         ]
-        displays = Counter(name for name, _ in assigned)
-        self.mappings = {n for n in displays if displays[n] == self.bound[n]}
+        displays = Counter(name for name, _, _ in assigned)
+        scopes: dict[str, set[ast.AST]] = {}
+        for name, _, scope in assigned:
+            scopes.setdefault(name, set()).add(scope)
+        self.mappings = {
+            name
+            for name, _, scope in assigned
+            if displays[name] == self.bound[name]
+            and len(scopes[name]) == 1
+            and self._loaded_only(name, scope, self._keeps_keys)
+        }
         self.sealed = {
             name: value
-            for name, value in assigned
+            for name, value, scope in assigned
             if isinstance(value, ast.Dict)
             and self.bound[name] == 1
             and all(map(_literal, value.keys))
+            and self._loaded_only(name, scope, self._reads_whole)
         }
-        loads = [n for n in ast.walk(tree) if isinstance(n, ast.Name)]
-        for name in loads:
-            if name.id in self.sealed and not self._reads_whole(name):
-                del self.sealed[name.id]
 
     def knows(self, node: ast.expr) -> bool:
         """Whether this module tells what `node` gives.
@@ -146,11 +166,7 @@ class Holders:
         return function.attr in {"items", "keys"} and self._is_mapping(function.value)
 
     def _sealed_values(self, read: ast.Subscript) -> list[ast.expr] | None:
-        """What `read` gives when it reads a sealed name by a literal key, else None.
-
-        None too when a value under the key is an object only the dict reaches, as a
-        display or a call's return is, since a name bound to the read may change it.
-        """
+        """What `read` gives when it reads a sealed name by a literal key, else None."""
         name, key = read.value, read.slice
         if not (
             isinstance(name, ast.Name) and name.id in self.sealed and _literal(key)
@@ -159,7 +175,7 @@ class Holders:
         display = self.sealed[name.id]
         pairs = zip(display.keys, display.values, strict=True)
         values = [v for k, v in pairs if _literal(k) and k.value == key.value]
-        return values if all(map(_shared, values)) else None
+        return values
 
     def _views(self, call: ast.Call) -> bool:
         """Whether `call` asks a holder for a view or a copy, which holds its items."""
@@ -199,29 +215,90 @@ class Holders:
         path = self._call_path(function)
         return path in KEEPS_ORDER or (path in READS_KEYS and self._is_mapping(handed))
 
-    def _reads_whole(self, name: ast.Name) -> bool:
-        """Whether `name` sits where it is read and neither it nor a value in it can change.
+    def _loaded_only(
+        self, name: str, scope: ast.AST, where: Callable[[ast.Name, ast.AST], bool]
+    ) -> bool:
+        """Whether each read of `name` sits at a position `where` accepts, in `scope`.
 
-        A value is read in place, by a `str` method or an f-string field. The whole dict is
-        read for its keys or its length, tested, or copied deep: a view of its values or a
-        shallow copy would hand a value on to be changed.
+        `scope` is the function that binds the name. A read in a closure could run after
+        a caller changed what the function returned.
+        """
+        reads = self.loads.get(name, [])
+        return all(self._function_of(n) is scope and where(n, scope) for n in reads)
+
+    def _keeps_keys(self, name: ast.Name, scope: ast.AST) -> bool:
+        """Whether `name` sits where nothing can add a key to the dict it holds."""
+        parent = self.parent[name]
+        if isinstance(parent, ast.Subscript) and parent.value is name:
+            return isinstance(parent.ctx, ast.Load) or _literal(parent.slice)
+        if isinstance(parent, ast.Attribute):
+            call = self.parent[parent]
+            asked = isinstance(call, ast.Call) and call.func is parent
+            return asked and parent.attr in _KEEPS_KEYS_METHODS
+        if isinstance(parent, ast.BinOp):
+            return isinstance(parent.op, ast.BitOr)
+        if isinstance(parent, ast.FormattedValue):
+            return True
+        return self._reads_keys(name, scope, KEEPS_ORDER | _READS_KEYS_ONLY)
+
+    def _reads_whole(self, name: ast.Name, scope: ast.AST) -> bool:
+        """Whether `name` sits where neither the dict it holds nor a value in it can change.
+
+        A value is read in place, by a `str` method or an f-string field. A view of its
+        values or a shallow copy would hand a value on to be changed.
         """
         parent = self.parent[name]
-        if isinstance(parent, ast.Assign):
-            return parent.targets[0] is name
-        if isinstance(parent, ast.Subscript):
+        if isinstance(parent, ast.Subscript) and parent.value is name:
             literal = isinstance(parent.ctx, ast.Load) and _literal(parent.slice)
             return literal and self._read_in_place(parent)
         if isinstance(parent, ast.Attribute):
             call = self.parent[parent]
-            if not (isinstance(call, ast.Call) and call.func is parent):
-                return False
-            return not call.args and parent.attr == "keys"
-        if isinstance(parent, _TESTS):
-            return parent.test is name
-        if not isinstance(parent, ast.Call) or parent.keywords or parent.args != [name]:
+            asked = isinstance(call, ast.Call) and call.func is parent
+            return asked and parent.attr == "keys"
+        return self._reads_keys(name, scope, _READS_KEYS_ONLY)
+
+    def _reads_keys(
+        self, name: ast.Name, scope: ast.AST, calls: Collection[str]
+    ) -> bool:
+        """Whether `name` is tested, handed alone to one of `calls`, or shipped."""
+        parent = self.parent[name]
+        if isinstance(parent, _TESTS) and parent.test is name:
+            return True
+        if isinstance(parent, ast.Call) and parent.args == [name]:
+            return not parent.keywords and self._call_path(parent.func) in calls
+        return self._shipped(name, scope, set())
+
+    def _shipped(self, node: ast.AST, scope: ast.AST, seen: set[str]) -> bool:
+        """Whether `node` leaves `scope` only by its `return`, which ends what can read it.
+
+        It may pass through a conditional's branches, displays, dict values and names that
+        do nothing else on the way.
+        """
+        parent = self.parent[node]
+        while _carries(node, parent):
+            node, parent = parent, self.parent[parent]
+        if isinstance(parent, ast.Return):
+            return self._function_of(parent) is scope
+        if not (isinstance(parent, ast.Assign) and len(parent.targets) == 1):
             return False
-        return self._call_path(parent.func) in _READS_KEYS_ONLY
+        target = parent.targets[0]
+        if not isinstance(target, ast.Name):
+            return False
+        if target.id in seen:
+            return True
+        reads = self.loads.get(target.id, [])
+        alias = seen | {target.id}
+        return all(
+            self._function_of(n) is scope and self._shipped(n, scope, alias)
+            for n in reads
+        )
+
+    def _function_of(self, node: ast.AST) -> ast.AST:
+        """The function, class or module whose body `node` runs in."""
+        node = self.parent[node]
+        while not isinstance(node, _SCOPES):
+            node = self.parent[node]
+        return node
 
     def _read_in_place(self, read: ast.Subscript) -> bool:
         """Whether `read` is formatted or asked for a `str` method, which change no value."""
@@ -233,6 +310,15 @@ class Holders:
         return (
             asked and isinstance(parent, ast.Attribute) and parent.attr in _STR_METHODS
         )
+
+
+def _carries(node: ast.AST, parent: ast.AST) -> bool:
+    """Whether `parent` holds `node`'s value whole: as a branch, an element or a dict value."""
+    if isinstance(parent, ast.IfExp):
+        return node is not parent.test
+    if isinstance(parent, ast.Dict):
+        return any(node is value for value in parent.values)
+    return isinstance(parent, ast.List | ast.Tuple | ast.Set)
 
 
 def _bindings(tree: ast.Module) -> Counter[str]:
@@ -273,8 +359,3 @@ def _root(node: ast.expr) -> list[str]:
 
 def _literal(node: ast.expr | None) -> TypeGuard[ast.Constant]:
     return isinstance(node, ast.Constant) and isinstance(node.value, str)
-
-
-def _shared(value: ast.expr) -> bool:
-    """Whether `value` is text or read from a name, so the module reaches it elsewhere too."""
-    return isinstance(value, ast.Constant | ast.JoinedStr) or bool(_root(value))

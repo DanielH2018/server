@@ -43,8 +43,8 @@ in the `return` of a function that is called by name, and as an argument to a li
 module or to a call that fills a holder. A holder may also be indexed, iterated, unpacked,
 stored into a slice, matched by a pattern that takes it apart, and asked for its items.
 `secret_holders` names more: a call such as `list(held)` that hands its items on whole, a
-`str.join` of a list display, `a | b`, and `sorted`, `len` and a test of a dict the module
-built. It also reads a dict that a name holds alone by its literal keys, so
+`str.join` of a list display, `a | b`, and `sorted`, `len` and a test of a dict whose keys
+hold no secret. It also reads a dict that a name holds alone by its literal keys, so
 `held["name"].lower()` passes when `"name"` holds no secret. Text
 a parameter was written into may be the key a subscript reads, as in
 `ctx[f"app_{component}_limit"]`, and text a known secret was written into may not. Every
