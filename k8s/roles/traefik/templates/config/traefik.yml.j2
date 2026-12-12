@@ -142,8 +142,8 @@ providers:
     watch: true
 {% endif %}
   kubernetesCRD:
-    # One list shared with rbac.yaml.j2. A namespace missing here fails silently: its routes
-    # 404.
+    # One list shared with builder_lib/rbac.py:watched_rbac. A namespace missing here fails
+    # silently: its routes 404.
     # `allowCrossNamespace` stays OFF.
     namespaces:
 {% for ns in traefik_k8s_watched_namespaces %}

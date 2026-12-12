@@ -1,5 +1,5 @@
 # The Loki ruler's LogQL rules for the cluster log store. The ruler sends each firing alert to
-# Alertmanager in the observability namespace (templates/configmap.yaml.j2's ruler block).
+# Alertmanager in the observability namespace (templates/config/loki.yaml.j2's ruler block).
 # `interval: 5m` matches monitor-bridge's INTERVAL, so the ruler issues the bridge's query
 # load rather than five times it under Loki's 1m default.
 #

@@ -381,3 +381,40 @@ def test_a_builder_that_writes_a_declared_secrets_file_is_flagged(tmp_path):
         RenderError, match=r"secret-w-key\.yaml, which the role's builder\.py"
     ):
         render_tag("widget", STUBS, roles=roles, inventory=inventory)
+
+
+def _builderless(
+    tmp_path: Path, defaults: str, entry: str = ""
+) -> tuple[Path, Inventory]:
+    """The fixture role with no `builder.py`, `defaults` as its defaults and `entry` keys."""
+    roles, inventory = _widget(tmp_path, PLAIN, defaults=defaults)
+    (roles / "widget" / "builder.py").unlink()
+    inventory.services.write_text(f"containers_list:\n  - name: widget\n{entry}")
+    return roles, inventory
+
+
+@pytest.mark.parametrize(
+    ("defaults", "entry"),
+    [
+        ("k8s_claims:\n  - {name: w-data, storage_class: longhorn, size: 1Gi}\n", ""),
+        (
+            f"render_secrets:\n  - name: w-key\n    string_data: {{token: {SECRET}}}\n",
+            "",
+        ),
+        ("manifests_prune: true\n", "    port: 80\n"),
+        ("manifests_deferred_files: [late.yaml]\n", ""),
+    ],
+    ids=["a-claim", "a-declared-secret", "an-entry-with-a-port", "a-deferred-file"],
+)
+def test_a_role_without_a_builder_that_declares_manifests_is_flagged(
+    tmp_path, defaults, entry
+):
+    roles, inventory = _builderless(tmp_path, defaults, entry)
+    with pytest.raises(RenderError, match=r"declares manifests and has no builder\.py"):
+        render_tag("widget", STUBS, roles=roles, inventory=inventory)
+
+
+def test_a_role_without_a_builder_or_a_declaration_renders_no_file_is_clean(tmp_path):
+    roles, inventory = _builderless(tmp_path, "manifests_prune: true\n")
+    rendered = render_tag("widget", STUBS, roles=roles, inventory=inventory)
+    assert sorted(rendered.files) == [KUSTOMIZATION]

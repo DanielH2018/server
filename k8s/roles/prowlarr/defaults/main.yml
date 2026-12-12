@@ -46,7 +46,7 @@ flux_verify_after:
   - radarr
   - sonarr
 
-# ── the app-keys seed (templates/app-keys-cronjob.yaml.j2) ──────────────────────────────────
+# ── the app-keys seed (builder.py:app_keys) ─────────────────────────────────────────────────
 # The same python:3.15-alpine digest flux_job_image pins; Renovate moves both in one PR.
 prowlarr_k8s_app_keys_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
 # Hourly: Prowlarr pages (ApplicationLongTermStatusCheck) only after 6h of failed syncs, so a stale

@@ -70,8 +70,8 @@ These are **not** captured by `deploy.yml` — they're device/app/UI state:
 
 ## 4. Files in this role
 
-Every HA config file lives under `files/` and ships **verbatim** — `templates/configmap.yaml.j2`
-carries each one into the cluster with `lookup('file')`, and the Deployment's init container
+Every HA config file lives under `files/` and ships **verbatim** — `builder.py:configmaps`
+carries each one into the cluster with `role_file`, and the Deployment's init container
 installs them onto the `/config` PVC on every pod start. A file ships only once it is named in
 one of the four `home_assistant_*_files` lists in `defaults/main.yml`; the validator fails when
 a list and its directory disagree. `files/automations/README.md` and `files/scripts/README.md`
@@ -183,7 +183,7 @@ Two **independent**, self-hosted (no Nabu Casa) integrations with a Nest Hub Max
 ### 10a. Prerequisite — give the Hub Max a fixed IP
 `cast` `known_hosts` needs a stable address. Reserve a DHCP lease for the Hub Max's MAC (home
 router, or — if Pi-hole serves DHCP — a `dhcp-host=<MAC>,<IP>` line in
-`pihole/templates/dnsmasq.yml.j2`). Find the MAC in the Google Home app (device → Settings →
+`k8s/roles/pihole/templates/config/pihole-dnsmasq.conf.j2`). Find the MAC in the Google Home app (device → Settings →
 Technical information) or the router's lease table. Record the IP for `known_hosts`.
 
 ### 10b. Voice control — Google-side (one-time clickops; not captured by `deploy.yml`)

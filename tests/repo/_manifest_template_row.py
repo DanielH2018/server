@@ -1,4 +1,12 @@
-"""The census row that refuses a Jinja manifest template under a k8s role (ADR-0046)."""
+"""The census rows that keep k8s roles off the retired manifest template path (ADR-0046).
+
+One refuses a Jinja manifest template under a role. The other refuses a file under a role
+that names a `.yaml.j2` or `.yml.j2` template no tracked path ends with, such as a comment
+that still points at a template a builder replaced.
+"""
+
+import functools
+import re
 
 from _row_table import Census, Subject, tracked
 
@@ -39,4 +47,63 @@ NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE = Census(
     ),
     min_matches=60,
     must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
+)
+
+
+_TEMPLATE_NAME = re.compile(r"[\w./-]+\.ya?ml\.j2")
+
+
+@functools.cache
+def _tracked_suffixes() -> frozenset[str]:
+    """Every tracked path, and each tail of it that starts after a `/`."""
+    suffixes = set()
+    for path in tracked():
+        parts = path.split("/")
+        suffixes.update("/".join(parts[i:]) for i in range(len(parts)))
+    return frozenset(suffixes)
+
+
+def _template_names(subject: Subject) -> list[str]:
+    return [name.lstrip("./") for name in _TEMPLATE_NAME.findall(subject.text)]
+
+
+def _stale_template_names(subject: Subject) -> list[str]:
+    return [
+        f"names {name}, which no tracked file is; name the builder function or payload "
+        "template that writes the object"
+        for name in _template_names(subject)
+        if name not in _tracked_suffixes()
+    ]
+
+
+NO_ROLE_FILE_NAMES_A_MISSING_TEMPLATE = Census(
+    name="no-role-file-names-a-missing-template",
+    reason=(
+        "A role's builder writes its manifests, so a comment or docstring that names a "
+        "`.yaml.j2` template sends its reader to a file that does not exist. The files a role "
+        "ships carry such comments into ConfigMaps, where nothing else reads them. A name "
+        "counts as present when some tracked path ends with it, so `traefik.yml.j2` and "
+        "`templates/config/traefik.yml.j2` both resolve. A role's tests are left out: their "
+        "fixtures name templates on purpose."
+    ),
+    files=lambda: [rel for rel in tracked("k8s/roles/*") if "/tests/" not in rel],
+    offence=_stale_template_names,
+    red=(
+        Subject(
+            "k8s/roles/a/files/job.py", "# The RBAC is templates/jobs-rbac.yaml.j2.\n"
+        ),
+        Subject("k8s/roles/a/defaults/main.yml", "# see networkpolicy-gone.yml.j2\n"),
+    ),
+    green=(
+        Subject(
+            "k8s/roles/a/files/job.py",
+            "# templates/config/traefik.yml.j2 loads it, and builder.py:verify runs it.\n",
+        ),
+        Subject("k8s/roles/a/files/plain.py", "# No template named here.\n"),
+    ),
+    min_matches=50,
+    must_find=frozenset(
+        {"k8s/roles/traefik/files/cloudflare-realip/traefik-plugin.yml"}
+    ),
+    count=lambda subject: len(_template_names(subject)),
 )
