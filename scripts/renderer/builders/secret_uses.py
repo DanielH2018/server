@@ -22,9 +22,11 @@ The check is an allow-list. It tracks:
   what a parameter does. A library module is checked with every parameter standing for a
   secret, and its code builds lists of its parameters, so there the check follows only a
   copy: a call handed a parameter or of its `copy`, `values` or `items`, a `**` spread, a
-  dict comprehension of its values, the loop variable of its `values()` or `items()`, a
-  name it is stored into or under, and a function's return. A copy carries a parameter.
-  A key built on a secret reads a secret from either.
+  dict comprehension of its values, an `and` or `or` of one, a name it is stored into or
+  under, and a function's return. A copy carries a parameter. A copy of its `values()` or
+  `items()`, however a name, a call or an `or` passes it on, carries `DERIVED`, and its
+  loop variable and its items carry a parameter. A key built on a secret reads a secret
+  from any of them.
   In a role's builder only its entry is called from outside: `manifests`, or the `verify`
   or `precheck` of a Job kind, whichever `renderer.builders.role.build` runs. So a
   parameter of any other plain function that is only ever called by name carries what its
@@ -321,7 +323,7 @@ class _Module:
 
     def _bind_values(self, target: ast.expr, iterable: ast.expr) -> bool:
         """Bind each name in `target` to a parameter when `iterable` gives a copy's values."""
-        if not asks_for_values(iterable) or self._copy(iterable) is None:
+        if self.follows_derived or self.kind(iterable) is not Kind.DERIVED:
             return False
         names = names_in(target)
         return any([self._raise_name(n, n.id, Kind.PARAMETER) for n in names])
@@ -422,6 +424,8 @@ class _Module:
         """What `key` reads from a value of `base`."""
         if base is Kind.HOLDER or self._names_a_key(key):
             return Kind.SECRET
+        if base is Kind.DERIVED and not self.follows_derived:
+            base = Kind.PARAMETER  # an item of a library parameter's values
         if base is Kind.PARAMETER:
             plain = isinstance(key, ast.Constant) and isinstance(key.value, str)
             # A key built on a secret reads what any value built on one carries.
@@ -450,9 +454,14 @@ class _Module:
         return built or (Kind.DERIVED if carried and self.follows_derived else None)
 
     def _copy(self, node: ast.expr) -> Kind | None:
-        """`Kind.PARAMETER` when `node` is what `copied` names in a library module."""
-        parts = [] if self.follows_derived else copied(node)
-        return Kind.PARAMETER if Kind.PARAMETER in map(self.kind, parts) else None
+        """What `node` carries as a copy `copied` names in a library module, else None.
+
+        `Kind.DERIVED` marks a copy of a parameter's values, as `sorted(ctx.values())` is.
+        """
+        kinds = set() if self.follows_derived else set(map(self.kind, copied(node)))
+        if Kind.DERIVED in kinds or (asks_for_values(node) and Kind.PARAMETER in kinds):
+            return Kind.DERIVED
+        return Kind.PARAMETER if Kind.PARAMETER in kinds else None
 
     def _gets_from_a_parameter(self, call: ast.Call) -> bool:
         """Whether `call` is `.get()` of a parameter, which reads what a subscript does."""

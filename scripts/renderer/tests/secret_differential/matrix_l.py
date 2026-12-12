@@ -20,6 +20,8 @@ COPIES = {
     "list_star": "[*p, *q]",
     "sorted": "sorted(p)",
     "with_secret": 'dict(p, pw=p["redis_password"])',
+    "or_default": "p or {}",
+    "and_key": "key and p",
 }
 
 # Each holds `{c}` under the expression its second item names.
@@ -54,6 +56,17 @@ ENDINGS = {
 }
 
 
+# Each loops `v` over the values of what `{t}` names.
+LOOPS = {
+    "values_loop": "for v in {t}.values():",
+    "values_name_loop": "vs = {t}.values()\nfor v in vs:",
+    "sorted_values_loop": "for v in sorted({t}.values()):",
+    "list_values_loop": "for v in list({t}.values()):",
+    "enumerate_items_loop": "for _, (k, v) in enumerate({t}.items()):",
+    "or_values_loop": "for v in {t}.values() or []:",
+}
+
+
 def _function(lines: list[str]) -> str:
     body = "\n".join(line for line in lines if line)
     return (
@@ -72,14 +85,15 @@ for cname, copied in COPIES.items():
                 landed = ending.format(r=read.format(h=target))
                 body = [prelude, f"return {landed}"]
                 CASES[f"{cname}|{hname}|{rname}|{ename}"] = (_function(body), None)
-            loop = [
-                prelude,
-                "out = []",
-                f"for v in {target}.values():",
-                f"    out.append({ending.format(r='v')})",
-                "return out",
-            ]
-            CASES[f"{cname}|{hname}|values_loop|{ename}"] = (_function(loop), None)
+            for lname, loop in LOOPS.items():
+                body = [
+                    prelude,
+                    "out = []",
+                    loop.format(t=target),
+                    f"    out.append({ending.format(r='v')})",
+                    "return out",
+                ]
+                CASES[f"{cname}|{hname}|{lname}|{ename}"] = (_function(body), None)
 CASES["issue"] = (
     'def text(ctx, key):\n    return f"{dict(ctx)[key]}".upper()\n',
     None,

@@ -283,9 +283,9 @@ def copied(node: ast.expr) -> list[ast.expr]:
     """What `node` makes a copy of, when a parameter among them makes it one in a library.
 
     A copy is a call handed a parameter, or a call of its `copy`, `values` or `items`; a
-    dict display that spreads one with `**`; and a dict comprehension whose values are one.
-    A list, tuple or set display of parameters is none, nor is a dict display that holds
-    one as a value.
+    dict display that spreads one with `**`; a dict comprehension whose values are one; and
+    an `and` or `or` with one as an operand. A list, tuple or set display of parameters is
+    none, nor is a dict display that holds one as a value.
     """
     if isinstance(node, ast.Call):
         function = node.func
@@ -296,6 +296,8 @@ def copied(node: ast.expr) -> list[ast.expr]:
         return [v for k, v in zip(node.keys, node.values, strict=True) if k is None]
     if isinstance(node, ast.DictComp) and node.value is not None:
         return [node.value]
+    if isinstance(node, ast.BoolOp):
+        return node.values
     return []
 
 

@@ -253,6 +253,16 @@ LIBRARY_ROUTES = {
     "the values of a parameter": 'value = [f"{v}".upper() for v in ctx.values()]',
     "the items of a parameter": 'value = [f"{v}".upper() for _, v in ctx.items()]',
     "a copy read by a key built on a secret": 'value = dict(ctx)[f"{key}"].upper()',
+    "a copy an or defaults": 'held = ctx or {}\n    value = f"{held[key]}".upper()',
+    "the values of a parameter bound to a name": (
+        'held = ctx.values()\n    value = [f"{v}".upper() for v in held]'
+    ),
+    "the values of a parameter sorted": (
+        'value = [f"{v}".upper() for v in sorted(ctx.values())]'
+    ),
+    "the items of a parameter enumerated": (
+        'value = [f"{v}".upper() for _, (k, v) in enumerate(ctx.items())]'
+    ),
 }
 
 LIBRARY_REFUSED = {
@@ -270,6 +280,9 @@ LIBRARY_PASSED = {
     ),
     "a list a parameter is appended to": (
         'held = []\n    held.append(ctx)\n    value = " ".join(f"<{c}>" for c in held)'
+    ),
+    "a parameter an or defaults to a list, sorted": (
+        'value = " ".join(f"<{c}>" for c in sorted(ctx or []))'
     ),
 }
 
