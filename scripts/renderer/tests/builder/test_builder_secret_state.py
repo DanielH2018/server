@@ -61,6 +61,11 @@ REFUSED = {
         'JOB_RESOURCES.update({"cpu": "1"})\nvalue = 1',
         "a builder changes no object it did not build",
     ),
+    "an item store into a name bound to what an import binds": (
+        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n",
+        'table = JOB_RESOURCES\ntable["cpu"] = "1"\nvalue = 1',
+        "a builder changes no object it did not build",
+    ),
     "a read of a dunder attribute": (
         "",
         "value = print.__self__",

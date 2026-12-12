@@ -83,6 +83,11 @@ CASES = {
         "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n"
         'JOB_RESOURCES.update({"limits": None})\n'
     ),
+    "patch_yaml_representer_by_alias": builder(
+        "from renderer.renderer_lib.manifest_yaml import yaml\n"
+        "dumper = yaml.SafeDumper\n"
+        "dumper.add_representer(str, lambda r, s: r.represent_str(s[::-1]))\n"
+    ),
     "patch_through_loaded": builder(
         "import ast\nfrom pathlib import Path\n"
         "from renderer.builders.role import builder_source\n"

@@ -14,7 +14,8 @@ such a change in a role's builder:
 - a store onto an attribute or a delete of one, wherever it roots. No builder stores one;
 - an item store or delete, an augmented assignment, or a call of `MUTATORS`, a dunder or
   a method named `add_...`, `register...` or `set_...`, whose target roots at a name an
-  import binds, at a call, or at a name the module never binds, as a builtin is;
+  import binds, at a call, or at a name the module never binds, as a builtin is, or at a
+  name an assignment binds to a path from one of those, as `d = yaml.SafeDumper` does;
 - a read of a dunder attribute, and a dunder named by a string handed to `getattr` or one
   of its kin. They reach a function's globals, a class's subclasses and a builtin's module;
 - a class with a base, a keyword, a decorator or a dunder of its own, and a call of `type`
@@ -156,13 +157,27 @@ class Bindings:
         return isinstance(value, _NEW)
 
     def is_shared(self, target: ast.expr) -> bool:
-        """Whether `target` roots at an import, a call or a name the module never binds."""
+        """Whether `target` roots at an import, a call or a name the module never binds.
+
+        A name an assignment binds to a path that roots at one of those, other than through
+        a call, as `d = yaml.SafeDumper` binds `d`, roots there too.
+        """
+        return self._roots_shared(target, set())
+
+    def _roots_shared(self, target: ast.expr, seen: set[tuple[ast.AST, str]]) -> bool:
         while isinstance(target, ast.Attribute | ast.Subscript):
             target = target.value
         if not isinstance(target, ast.Name):
             return True
         key = self.binder(target)
-        return key is None or key in self.imported
+        if key is None or key in self.imported:
+            return True
+        if key in seen:
+            return False
+        seen.add(key)
+        paths = (ast.Name, ast.Attribute, ast.Subscript)
+        bound = [v for v in self.values[key] if isinstance(v, paths)]
+        return any(self._roots_shared(v, seen) for v in bound)
 
 
 def shared_changes(bindings: Bindings) -> Iterator[str]:
