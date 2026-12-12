@@ -25,7 +25,12 @@ from hypothesis import strategies as st
 _NAMES = ("a", "b", "c")
 _ELSEWHERE = "z/test_elsewhere.py"
 _paths = st.lists(st.sampled_from(_NAMES), min_size=1, max_size=4).map("/".join)
-_SPECS = (pathspec.WHOLE_INDEX, "a", "a/*", "*b", "?", "b/", "c/a")
+_SPECS = (
+    pathspec.WHOLE_INDEX,
+    *map(pathspec.Spec, ("a", "a/*", "*b", "?", "b/", "c/a")),
+    pathspec.Spec("", ("*b",)),
+    pathspec.Spec("a", ("a/a", "*/b")),
+)
 
 
 def _blob(tag: str, path: str) -> str:
@@ -127,8 +132,8 @@ def _must_select(diff: _Diff) -> set[str]:
 
     def index_listing_changed(row: table.Row) -> bool:
         return any(
-            {p for p in diff.base if pathspec.matches(spec, p)}
-            != {p for p in diff.head if pathspec.matches(spec, p)}
+            {p for p in diff.base if spec.matches(p)}
+            != {p for p in diff.head if spec.matches(p)}
             for spec in row.tree
         )
 
