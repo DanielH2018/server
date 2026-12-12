@@ -77,6 +77,10 @@
   default because the renderer reads no include var: as an include var, it would leave Flux
   at the 600s default. `valheim_k8s_rollout_timeout` names it for the builder.
   `/opt/valheim` is a PVC so that download happens once.
+- **The `mods` initContainer runs read-only; the server cannot.** The init copy writes only
+  to its two claims. The server's `steamcmd.sh` self-updates the install the image bakes into
+  `/opt/steamcmd`, which an emptyDir would hide. Its bootstrap also rewrites `/etc/passwd`,
+  `/etc/localtime` and the supervisord `conf.d` on every start.
 - **The hourly world zips go to the NOBACKUP claim** (`BACKUPS_DIRECTORY`). At the image's
   default they would sit on the backed-up claim, and every weekly Longhorn backup would
   re-upload the whole rotation.
