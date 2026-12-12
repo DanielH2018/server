@@ -2,7 +2,7 @@
 
 MetalLB's controller, its speaker DaemonSet and its CRDs
 (`k8s/roles/metallb/files/upstream/metallb-native.yaml`), plus the two address pools and the
-L2Advertisement (`k8s/roles/metallb/templates/metallb-pool.yaml.j2`) that announce every
+L2Advertisement (`k8s/roles/metallb/builder.py:manifests`) that announce every
 LoadBalancer VIP (Traefik's edge, Pi-hole's DNS, Mosquitto, Jellyfin's LAN address, wg-easy
 and Valheim). A bad apply here takes the edge and DNS offline together while host
 probes stay green.
@@ -63,7 +63,7 @@ probes stay green.
   `tests/k8s/workloads/test_shed_set_is_derived_from_tier.py::test_never_shed_matches_the_untiered_roles_that_never_prune`
   holds the set equal to the untiered roles that set `flux_prune: false`.
 - **`k3s_metallb_pool` is defined here**, and `tests/repo/docs/test_lan_facts_have_one_source.py`
-  exempts this file for it. `templates/metallb-pool.yaml.j2` carries the
+  exempts this file for it. `k8s/roles/metallb/builder.py:l2_advertisement` carries the
   `DECIDED:` and `PERMANENT` comments: the L2Advertisement announces from `k8s_primary_node`
   alone, and every VIP-backed workload's `nodeSelector` is the same variable.
   `tests/k8s/edge/test_vip_pins.py::test_announcement_and_the_primary_node_variable_agree`

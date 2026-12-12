@@ -42,8 +42,8 @@ def _crowdsec_writable_offence(role: str, doc: dict) -> str | None:
     return unwritable_paths_offence(doc, container, CROWDSEC_WRITABLE_PATHS)
 
 
-def _crowdsec_workload(name: str, mounts: dict[str, dict]) -> dict:
-    """Workload `name` whose read-only entrypoint container mounts each volume at its key."""
+def _read_only_workload(name: str, container: str, mounts: dict[str, dict]) -> dict:
+    """Workload `name` whose read-only `container` mounts each volume at its key."""
     return {
         "metadata": {"name": name},
         "spec": {
@@ -55,7 +55,7 @@ def _crowdsec_workload(name: str, mounts: dict[str, dict]) -> dict:
                     ],
                     "containers": [
                         {
-                            "name": CROWDSEC_ENTRYPOINTS[name],
+                            "name": container,
                             "securityContext": {"readOnlyRootFilesystem": True},
                             "volumeMounts": [
                                 {"name": f"v{i}", "mountPath": path}
@@ -67,6 +67,43 @@ def _crowdsec_workload(name: str, mounts: dict[str, dict]) -> dict:
             }
         },
     }
+
+
+# Each read-only karakeep Deployment, by name, to its container and the paths it writes.
+# Adding a path is a tightening; removing one needs evidence from the pod.
+KARAKEEP_WRITABLE_PATHS = MappingProxyType(
+    {
+        "karakeep": ("karakeep", frozenset({"/tmp", "/app/apps/web/.next/cache"})),
+        "karakeep-meilisearch": ("meilisearch", frozenset({"/tmp"})),
+        "karakeep-time-tagger": ("time-tagger", frozenset({"/tmp"})),
+    }
+)
+
+
+def _karakeep_read_only_workloads(role: str, tpl: str, doc: dict):
+    if (
+        role == "karakeep"
+        and doc.get("kind") == "Deployment"
+        and doc["metadata"]["name"] in KARAKEEP_WRITABLE_PATHS
+    ):
+        yield doc["metadata"]["name"], doc
+
+
+def _karakeep_writable_offence(role: str, doc: dict) -> str | None:
+    container, paths = KARAKEEP_WRITABLE_PATHS[doc["metadata"]["name"]]
+    return unwritable_paths_offence(doc, container, paths)
+
+
+LIVESYNC_LOCAL_D = frozenset({"/opt/couchdb/etc/local.d"})
+
+
+def _livesync_deployment(role: str, tpl: str, doc: dict):
+    if role == "livesync" and doc.get("kind") == "Deployment":
+        yield doc["metadata"]["name"], doc
+
+
+def _livesync_local_d_offence(role: str, doc: dict) -> str | None:
+    return unwritable_paths_offence(doc, "couchdb", LIVESYNC_LOCAL_D)
 
 
 PIHOLE_INSTANCES = frozenset({"pihole", "pihole-2"})
@@ -189,19 +226,23 @@ VOLUME_PROPERTIES = (
         offence=_crowdsec_writable_offence,
         red=(
             "crowdsec",
-            _crowdsec_workload("crowdsec-node-agent", {"/etc/crowdsec": _EMPTY_DIR}),
+            _read_only_workload(
+                "crowdsec-node-agent", "crowdsec-agent", {"/etc/crowdsec": _EMPTY_DIR}
+            ),
         ),
         green=(
             "crowdsec",
-            _crowdsec_workload(
+            _read_only_workload(
                 "crowdsec-node-agent",
+                "crowdsec-agent",
                 {"/etc/crowdsec": _EMPTY_DIR, "/tmp": _EMPTY_DIR},
             ),
         ),
         more_red=(
             (
                 "crowdsec",
-                _crowdsec_workload(
+                _read_only_workload(
+                    "crowdsec",
                     "crowdsec",
                     {
                         "/etc/crowdsec": {"secret": {"secretName": "crowdsec-config"}},
@@ -211,6 +252,70 @@ VOLUME_PROPERTIES = (
             ),
         ),
         must_find=frozenset(CROWDSEC_ENTRYPOINTS),
+    ),
+    Property(
+        name="karakeep-read-only-write-paths-are-emptydirs",
+        reason=(
+            "karakeep, karakeep-meilisearch and karakeep-time-tagger run on a read-only root. The karakeep workers "
+            "and the tools they spawn (yt-dlp, monolith, ghostscript, SQLite's temp store) "
+            "write to `/tmp`, and Next.js writes its cache under `/app/apps/web/.next/cache`. "
+            "Meilisearch spills index builds, the upgrade migration's included, to `/tmp`. "
+            "Without the emptyDir each write fails at run time, while the pod still starts "
+            "and reads Ready. The time-tagger writes its bookmark cache and its liveness stamp, "
+            "`/tmp/healthy`, to `/tmp`; without the emptyDir the probe kills it. "
+            "`/run` has its own row, karakeep-run-is-an-emptydir."
+        ),
+        select=_karakeep_read_only_workloads,
+        offence=_karakeep_writable_offence,
+        red=(
+            "karakeep",
+            _read_only_workload(
+                "karakeep-meilisearch",
+                "meilisearch",
+                {"/meili_data": {"persistentVolumeClaim": {"claimName": "x"}}},
+            ),
+        ),
+        green=(
+            "karakeep",
+            _read_only_workload(
+                "karakeep-meilisearch", "meilisearch", {"/tmp": _EMPTY_DIR}
+            ),
+        ),
+        more_red=(
+            (
+                "karakeep",
+                _read_only_workload(
+                    "karakeep", "karakeep", {"/app/apps/web/.next/cache": _EMPTY_DIR}
+                ),
+            ),
+        ),
+        must_find=frozenset(KARAKEEP_WRITABLE_PATHS),
+    ),
+    Property(
+        name="livesync-couchdb-local-d-is-an-emptydir",
+        reason=(
+            "livesync's CouchDB runs on a read-only root. Its entrypoint touches and appends "
+            "the admin to `local.d/docker.ini` under `set -e`, and CouchDB persists runtime "
+            "config changes to the last ini file in that directory. The image's own `local.d` "
+            "is on the root, so without the emptyDir the container exits at start-up."
+        ),
+        select=_livesync_deployment,
+        offence=_livesync_local_d_offence,
+        red=(
+            "livesync",
+            _read_only_workload(
+                "livesync",
+                "couchdb",
+                {"/opt/couchdb/data": {"persistentVolumeClaim": {"claimName": "x"}}},
+            ),
+        ),
+        green=(
+            "livesync",
+            _read_only_workload(
+                "livesync", "couchdb", {"/opt/couchdb/etc/local.d": _EMPTY_DIR}
+            ),
+        ),
+        must_find=frozenset({"livesync"}),
     ),
     Property(
         name="unbound-run-dir-is-a-seeded-emptydir",

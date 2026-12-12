@@ -119,11 +119,10 @@ def test_case_inputs_cover_the_cases_script_its_imports_and_the_image_context() 
 
 
 def test_every_case_input_pathspec_matches_a_tracked_file() -> None:
-    tracked = git_out(REPO, "ls-files").splitlines()
+    specs = _case_input_pathspecs()
+    tracked = git_out(REPO, "ls-files", "--", *specs).splitlines()
     stale = [
-        spec
-        for spec in _case_input_pathspecs()
-        if not any(_matches(path, spec) for path in tracked)
+        spec for spec in specs if not any(_matches(path, spec) for path in tracked)
     ]
     assert not stale, f"CASE_INPUTS lists {stale}, which match no tracked file"
 

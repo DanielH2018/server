@@ -374,7 +374,7 @@ def test_a_loki_rule_on_an_unknown_machine_is_flagged():
 # A value with no entry fails, so a new rule adds its mapping.
 _RULE_CONTAINERS = {
     # The rules tell the two cloudflare-ddns Deployments apart by `pod`.
-    "cloudflare-ddns": ("cloudflare-ddns", "deployment-direct.yaml.j2"),
+    "cloudflare-ddns": ("cloudflare-ddns", "deployment-direct.yaml"),
     "home-assistant": ("home-assistant", "deployment.yaml"),
     "soularr": ("slskd", "deployment.yaml"),
     "configarr": ("configarr", "cronjob.yaml"),
@@ -430,9 +430,9 @@ def test_a_loki_rule_on_an_undeclared_container_is_flagged():
     assert _undeclared_containers({"r": expr}) == {
         "r": ["uptime-kuma2: no template is mapped"]
     }
-    mapping = {"uptime-kuma2": ("cloudflare-ddns", "deployment-direct.yaml.j2")}
+    mapping = {"uptime-kuma2": ("cloudflare-ddns", "deployment-direct.yaml")}
     assert _undeclared_containers({"r": expr}, mapping) == {
-        "r": ["uptime-kuma2: cloudflare-ddns/deployment-direct.yaml.j2 declares none"]
+        "r": ["uptime-kuma2: cloudflare-ddns/deployment-direct.yaml declares none"]
     }
 
 

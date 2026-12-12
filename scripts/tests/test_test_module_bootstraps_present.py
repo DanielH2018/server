@@ -52,7 +52,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from _renovate import _tracked_files
+from _ratchet_census import tracked_python_files
 from _bootstrap_eval import (
     _insert_target,
     _parsed,
@@ -91,7 +91,7 @@ def _tracked_python() -> list[Path]:
     (ENFORCED by `tests/repo/ratchets/test_tracked_python_hazards.py`). This checkout is itself
     one of those worktrees, so the hazard is not hypothetical here.
     """
-    return [REPO / rel for rel in _tracked_files() if rel.endswith(".py")]
+    return [REPO / rel for rel in tracked_python_files()]
 
 
 def _provides(directory: Path, name: str) -> bool:

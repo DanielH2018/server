@@ -10,6 +10,7 @@ Run: uv run pytest scripts/dev/tests/ci/test_pytest_shard_selection.py
 import ast
 import json
 import os
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -18,9 +19,10 @@ from pathlib import Path
 from dev import affected_tests
 import pytest
 from dev import pytest_shard
-from dev.affected_lib import table
+from dev.affected_lib import pathspec, table, trace
 
 from lib.git_testing import commit, init_repo
+from lib.proc_testing import fake_bin, path_with
 from lib.repo_paths import REPO
 
 EMPTY = table.Row(frozenset(), frozenset(), frozenset(), frozenset())
@@ -56,6 +58,31 @@ def test_the_diff_from_a_base_selects_its_readers(tmp_path):
 
     assert not selection.full
     assert selection.modules == ["tests/test_reads_x.py"]
+
+
+def test_the_census_reads_the_index_through_pathspecs_an_added_test_file_matches(
+    tmp_path, monkeypatch
+):
+    repo = init_repo(tmp_path / "repo")
+    commit(
+        repo,
+        "base",
+        **dict.fromkeys(
+            ("tests/test_a.py", "tests/b_test.py", "tests/mytest_c.py", "lib/x.py"), ""
+        ),
+    )
+    log = tmp_path / "git-calls"
+    logging_git = f'printf "%s\\t" "$@" >> {log}\necho >> {log}\nexec {shutil.which("git")} "$@"\n'
+    monkeypatch.setenv("PATH", path_with(fake_bin(tmp_path / "bin", git=logging_git)))
+
+    assert pytest_shard.census(repo) == ["tests/b_test.py", "tests/test_a.py"]
+    starts = [
+        trace.Start(("git", *line.rstrip("\t").split("\t")), str(repo))
+        for line in log.read_text().splitlines()
+    ]
+    specs = pathspec.listed_by(starts, str(repo))
+    assert any(pathspec.matches(spec, "tests/test_new.py") for spec in specs)
+    assert not any(pathspec.matches(spec, "docs/new.md") for spec in specs)
 
 
 @pytest.mark.parametrize(

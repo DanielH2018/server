@@ -35,7 +35,7 @@ _SVC = "10.98.0.0/16"
 
 def _deployment(overrides: dict | None = None) -> dict:
     docs = yaml_fast.safe_load_all(
-        render_role_template("wg-easy", "deployment.yaml.j2", overrides)
+        render_role_template("wg-easy", "deployment.yaml", overrides)
     )
     return next(
         d for d in docs if isinstance(d, dict) and d.get("kind") == "Deployment"

@@ -3,12 +3,6 @@
 import sys
 
 import pytest
-from _renovate import _tracked_files
-
-
-@pytest.fixture(scope="module")
-def tracked() -> list[str]:
-    return _tracked_files()
 
 
 # DECIDED: the census pass leaves `--durations`, as the k8s render does in

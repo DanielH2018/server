@@ -8,10 +8,11 @@ it, and both halves fail as a crashloop the checksum pin cannot see:
 
 - the flags the time-tagger's command passes must be parameters of the script's `main()` — `fire.Fire(main)` rejects an unknown flag at startup, so a rename
   upstream that the pin is later moved to follow takes the tagger down on the next deploy;
-- every top-level module the script imports must come from a package the container's
-  `uv pip install ...` line installs, or from the image's standard library.
+- every top-level module the script imports must come from a package the image's
+  `uv pip install ...` layer installs, or from the image's standard library.
 
-Both are read statically: the command from the rendered Deployment, the script through `ast`.
+Both are read statically: the command from the rendered Deployment, the install from the
+rendered `templates/Dockerfile.j2`, and the script through `ast`.
 
 Run: uv run pytest k8s/roles/karakeep/tests
 """
@@ -21,6 +22,7 @@ import re
 import sys
 from pathlib import Path
 
+from _k8s_render import rendered_build_text
 from _tagger_render import tagger_container
 
 ROLE = Path(__file__).resolve().parents[1]
@@ -52,9 +54,11 @@ def flags_passed(invocation: str) -> set[str]:
     return set(re.findall(r"--([A-Za-z_]+)", invocation))
 
 
-def _installed_modules(command: str) -> set[str]:
-    match = re.search(r"uv pip install ((?:\S+==\S+\s*)+)", command)
-    assert match, "the time-tagger's command no longer pins the script's packages"
+def _installed_modules(dockerfile: str) -> set[str]:
+    match = re.search(r"uv pip install (?:--\S+ )*((?:\S+==\S+\s*)+)", dockerfile)
+    assert match, (
+        "the time-tagger's image no longer installs the script's pinned packages"
+    )
     dists = [spec.split("==")[0] for spec in match.group(1).split()]
     return {_MODULE_OF.get(d, d.replace("-", "_")) for d in dists}
 
@@ -90,9 +94,9 @@ def test_every_import_the_script_makes_is_installed():
     assert "karakeep_python_api" in needed, (
         "the import census no longer sees the API client"
     )
-    missing = needed - _installed_modules(_command())
+    missing = needed - _installed_modules(rendered_build_text("karakeep"))
     assert not missing, (
-        f"the script imports {sorted(missing)} but the container's `uv pip install` line "
+        f"the script imports {sorted(missing)} but the image's `uv pip install` layer "
         "installs no package providing it"
     )
 

@@ -15,8 +15,7 @@ from dev.fanout_lib.launch import SNAPSHOT_PATHS, SYSTEM_PROMPT_FILE
 from dev.fanout_lib.resume import RESUME_SNAPSHOT_PATHS, resume_command
 from dev.fanout_lib.review.held_hooks import HELD_TREES, HOOKS_DIR, RULES_DIR
 from _fanout_fakes import as_operator
-from lib.doc_freshness import tracked_files
-from lib.repo_paths import REPO
+from _ratchet_census import tracked_files
 
 
 def test_the_resume_command_runs_masters_pipeline_from_a_fresh_snapshot_of_it():
@@ -60,7 +59,8 @@ def untracked(paths, trees, tracked: set[str]) -> list[str]:
 
 def test_every_snapshot_path_and_held_tree_names_a_tracked_file():
     paths = sorted({*SNAPSHOT_PATHS, *RESUME_SNAPSHOT_PATHS})
-    assert untracked(paths, HELD_TREES, tracked_files(REPO)) == []
+    tracked = tracked_files(*paths, *(top.as_posix() for top, _ in HELD_TREES))
+    assert untracked(paths, HELD_TREES, set(tracked)) == []
 
 
 @pytest.mark.parametrize(

@@ -69,6 +69,20 @@ The in-cluster time-tagger image is 91.3 MB in six layers. On 2026-10-18 its lar
   every process start. The `karakeep-chrome-write-paths-are-emptydirs` row of
   `tests/k8s/rendered_properties/_workload_property_rows.py` is the guard; add a path to its
   `CHROME_WRITABLE_PATHS` when a chromium flag makes it write somewhere new.
+- **The app and meilisearch run on a read-only root too.** s6-overlay 3.2.1.0 writes only
+  under `/run`, and `S6_READ_ONLY_ROOT=1` changes nothing but preinit's check that `/run` is
+  writable. The workers write their temp files under `os.tmpdir()`: video downloads, crawled
+  assets, PDF and HTML parsing, backups and uploads. `yt-dlp`, `monolith`, `gs` and
+  SQLite's temp store write to `/tmp` as well. Meilisearch keeps its database, dumps and
+  snapshots under `WORKDIR /meili_data` and spills index builds to `/tmp`. Its
+  `MEILI_UPGRADE_DB` migration writes the VERSION file into the database directory and
+  reindexes through the same spill code, so a version bump writes nowhere new. Each `/tmp`
+  is a disk emptyDir, not Memory, so temp files do not count against the memory limit. The
+  `karakeep-read-only-write-paths-are-emptydirs` row of
+  `tests/k8s/rendered_properties/_volume_property_rows.py` is the guard.
+- The time-tagger runs on a read-only root too. Its packages are in the image, so it writes
+  only `/tmp`: the bookmark cache `/tmp/bookmarks.temp` and the liveness stamp `/tmp/healthy`.
+  The same row holds its `/tmp` emptyDir.
 - **The app's `/run` is a Memory emptyDir** (#6387). Since 0.34.0 the image ships `/run`
   owned by `node` (karakeep-app/karakeep#3114). s6-overlay's preinit chowns `/run` to the
   container uid when the two differ, and the container runs as root with every capability
@@ -101,12 +115,12 @@ The in-cluster time-tagger image is 91.3 MB in six layers. On 2026-10-18 its lar
   lever is a netpol-baseline role default and role defaults are role-scoped, so it does not
   resolve here.
 - **The time-tagger's image is built in-cluster**, from `templates/Dockerfile.j2`, since #2672
-  — one `chown` layer over the pinned `ghcr.io/astral-sh/uv` digest, plus
-  `UV_CACHE_DIR=/uv-cache`. It exists only so the tagger can run as uid 1000. Two paths blocked
-  that from the manifest side, and neither was reachable with a `securityContext`: `uv pip
-  install --system` writes the image's own site-packages on every container start, and the uv
-  cache was mounted at `/root/.cache/uv`, behind Debian's 0700 `/root`. The relocation is why
-  the mount path and `UV_CACHE_DIR` have to move together. The base digest sits in that `FROM`
+  — one `uv pip install --system` layer over the pinned `ghcr.io/astral-sh/uv` digest. That
+  layer installs the script's packages, `karakeep_k8s_tagger_packages` in
+  `defaults/main.yml`, at build time. Nothing then writes the container's root filesystem, so
+  the tagger runs as uid 1000 with `readOnlyRootFilesystem: true` and writes only its `/tmp`
+  emptyDir. A pin bump changes the rendered Dockerfile, which moves the content tag and
+  rebuilds the image. The base digest sits in that `FROM`
   line, where Renovate's dockerfile manager reads it. A
   merged bump moves the content tag, and promote's `images` job builds
   `ghcr.io/danielh2018/karakeep` and rolls the pods that run it. `renovate.json`'s

@@ -61,11 +61,11 @@ def test_a_module_no_test_names_or_imports_maps_to_nothing(tmp_path):
 
 def test_the_brief_carries_the_block_for_this_repo_only():
     issue = Issue(1, "t", IssueState.OPEN, f"Fix `{SONARR}`.")
-    brief = render_brief([issue], "daniel-box", "1", "worktree-orch", [])
+    brief = render_brief([issue], "daniel-box", "1", [])
     assert "## Precomputed from the cited paths" in brief
     assert "`promote` applies the k8s half" in brief
     dotfiles = Target("DanielH2018/dotfiles", "/tmp/dotfiles", "origin/main")
-    other = render_brief([issue], "daniel-box", "1", "w", [], target=dotfiles)
+    other = render_brief([issue], "daniel-box", "1", [], target=dotfiles)
     assert "## Precomputed" not in other
 
 

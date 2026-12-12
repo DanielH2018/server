@@ -250,7 +250,7 @@ def _pipeline(
     sleep=None,
 ):
     (tmp_path / ".fanout").mkdir()
-    brief = render_brief(ISSUES, host, "1345", "worktree-orch", [], review=True)
+    brief = render_brief(ISSUES, host, "1345", [], review=True)
     run = FakeRunner(tmp_path, reports, heads)
     pipeline = Pipeline(
         tmp_path,

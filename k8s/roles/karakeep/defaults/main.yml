@@ -25,14 +25,21 @@ karakeep_k8s_rollout_timeout: "{{ manifests_rollout_timeout }}"
 flux_prepull_timeout: 4500s
 karakeep_k8s_meili_image: getmeili/meilisearch:v1.55.0@sha256:ff546679970126f8822e15d1b6a06bfbff1f2ce2e43f810cfb5258012f92de5c
 # Built in-cluster. The base-image pin (uv `python3.15-trixie-slim` digest) lives in
-# `templates/Dockerfile.j2`'s `FROM` line, where Renovate's dockerfile manager reads it. All five
-# pinned pip deps below must resolve wheel-only under the base's interpreter, because
-# trixie-slim ships no compiler and an sdist fallback crashloops the boot-time
-# `uv pip install`.
+# `templates/Dockerfile.j2`'s `FROM` line, where Renovate's dockerfile manager reads it.
 #
 # `k8s_built_image_tags` is a play-scoped fact k8s/image-builder publishes, so the `.get` fallback
 # is what a deploy that skipped the build renders — see that role's CLAUDE.md.
 karakeep_k8s_tagger_image: "{{ k8s_ghcr_pull_host }}/karakeep:{{ k8s_built_image_tags.get('karakeep', 'latest') }}"
+# The time-tagger script's runtime packages, which `templates/Dockerfile.j2` installs into the
+# image, so a bump moves the content tag and rebuilds it. Each must resolve wheel-only under the
+# base's interpreter: trixie-slim ships no compiler, so an sdist fails the build. Renovate's
+# custom manager reads every `name==version` in this file, so write that form nowhere else in it.
+karakeep_k8s_tagger_packages:
+  - karakeep-python-api==1.9.1
+  - fire==0.7.1
+  - tqdm==4.70.1
+  - beautifulsoup4==4.15.0
+  - loguru==0.7.3
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Three independent reasons, not one: (1) stateful — a meilisearch bump migrates the index in

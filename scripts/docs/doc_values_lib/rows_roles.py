@@ -237,11 +237,11 @@ VALUES = rows(
                 count(r'"homelab-[a-z-]+",\s+\d+,', cardinal),
             ),
         ],
-        _role("metallb", "templates/metallb-pool.yaml.j2"): [
+        _role("metallb", "builder.py"): [
             (
                 _role("metallb", "CLAUDE.md"),
                 r"plus the (\w+) address pools",
-                count(r"^kind: IPAddressPool$", cardinal),
+                count(r'\bpool\(\s*"[a-z-]+-pool"', cardinal),
             ),
         ],
         _role("crowdsec", "defaults/main.yml"): [
