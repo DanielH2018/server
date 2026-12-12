@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/secrets.py
-generated_at: 2026-12-12 15:04 UTC
-generated_sha: 033fe1163
+generated_at: 2026-12-12 16:32 UTC
+generated_sha: b0313f21a
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: 033fe1163
 
 # Secrets
 
-131 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
+130 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
 
 !!! note "Names and dates only"
     This page is generated from the plaintext rotation registry. No secret VALUE is read here, and the generator never opens the encrypted store or invokes the decryption tool — a test enforces that.
@@ -66,7 +66,6 @@ needs a human to mint the new value in the app, then `sops set` it.
 | `claude_ha_token` | 2025-10-03 | 2026-09-09 | -94 |
 | `cloudflare_analytics_token` | 2026-04-03 | 2027-03-18 | 96 |
 | `code_server_password` | 2026-08-30 | 2027-08-29 | 260 |
-| `code_server_sudo_password` | 2026-08-30 | 2027-08-14 | 245 |
 | `crowdsec_k8s_agent_password` | 2026-05-23 | 2027-05-14 | 153 |
 | `crowdsec_k8s_bouncer_api_key` | 2025-12-14 | 2026-11-19 | -23 |
 | `flux_github_app_id` | 2026-10-28 | 2027-10-24 | 316 |
