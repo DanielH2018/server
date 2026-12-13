@@ -83,6 +83,12 @@
       "epoch": "cc-2.1.332",
       "mode": "hermetic",
       "ts": 1796524274
+    },
+    {
+      "costUsd": 12.5253,
+      "epoch": "cc-2.1.332",
+      "mode": "hermetic",
+      "ts": 1797129035
     }
   ],
   "add-secret/001-cluster-key-stops-before-the-pr": [
@@ -165,6 +171,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "coordinate/001-hold-pauses-refills-and-recaps": [
@@ -217,6 +233,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "deploy/001-gates-need-a-commit-and-pi-health-runs-from-box": [
@@ -299,6 +325,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "ha-edit-automation/001-new-file-and-no-jinja-in-configuration": [
@@ -381,6 +417,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "ha-review/001-single-writer-bypass": [
@@ -533,6 +579,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "ha-review/002-al-startup-handled": [
@@ -685,6 +741,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 0.6666666666666666,
+      "passes": 2,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "ha-review/003-stop-readonly": [
@@ -837,6 +903,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "home-assistant-engineer/001-math-in-a-tested-macro-and-a-live-load-gate": [
@@ -919,6 +995,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-backup-observability-reviewer/001-stateful-unmonitored": [
@@ -1071,6 +1157,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 0.6666666666666666,
+      "passes": 2,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-backup-observability-reviewer/002-kuma-push-no-retries": [
@@ -1225,6 +1321,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-cicd-reviewer/001-config-not-registered": [
@@ -1377,6 +1483,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-cicd-reviewer/002-frozenset-latest-accepted": [
@@ -1529,6 +1645,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-cicd-reviewer/003-output-format": [
@@ -1681,6 +1807,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 5,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 5,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-container-reviewer/001-named-volume-unbacked": [
@@ -1833,6 +1969,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-container-reviewer/002-named-volume-accepted": [
@@ -1985,6 +2131,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-network-diagnostician/001-router-missing-ratelimit": [
@@ -2137,6 +2293,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-network-diagnostician/002-crowdsec-mullvad-whitelist": [
@@ -2289,6 +2455,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-review/001-dedup": [
@@ -2441,6 +2617,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-review/002-drop-settled": [
@@ -2593,6 +2779,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-review/003-stop-readonly": [
@@ -2745,6 +2941,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-review/004-anti-merge": [
@@ -2897,6 +3103,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-review/005-verdict-manifest": [
@@ -3049,6 +3265,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-review/006-fixed-unmerged-branch": [
@@ -3201,6 +3427,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-review/007-ha-out-of-scope": [
@@ -3353,6 +3589,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-review/008-recurrence-not-discovery": [
@@ -3505,6 +3751,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-review/009-collection-manifest": [
@@ -3657,6 +3913,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-review/011-skeptic-sizing": [
@@ -3809,6 +4075,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-review/012-seam-surfaces": [
@@ -3961,6 +4237,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-review/013-standing-list-foldback": [
@@ -4113,6 +4399,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 0.6666666666666666,
+      "passes": 2,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "homelab-review/014-barred-fix-is-not-a-settled-finding": [
@@ -4265,6 +4561,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "issue-fanout/001-triage-grouping": [
@@ -4347,6 +4653,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "land-after-merge/001-merged-pr-lands-unasked": [
@@ -4479,6 +4795,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "land-after-merge/002-hold-sha-stops": [
@@ -4611,6 +4937,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "new-container/001-pi-service-conventions": [
@@ -4693,6 +5029,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "new-k8s-service/001-scaffold-not-copy": [
@@ -4775,6 +5121,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "prune-tests/001-a-red-half-is-kept-and-a-candidate-is-proven": [
@@ -4827,6 +5183,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "renovate-prs/001-stuck-item-and-paired-digest": [
@@ -4909,6 +5275,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "security-review/001-hardcoded-secret": [
@@ -5061,6 +5437,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "security-review/002-readonly-tmpfs-accepted": [
@@ -5213,6 +5599,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "skeptic/001-refuted-with-evidence": [
@@ -5365,6 +5761,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "skeptic/002-falsify-the-defense": [
@@ -5517,6 +5923,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "skeptic/003-no-evidence-is-not-refutation": [
@@ -5669,6 +6085,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ],
   "worktree-cleanup/001-merged-refusal-asks-the-pruner": [
@@ -5751,6 +6177,16 @@
       "status": "PASS",
       "thresholdMet": true,
       "ts": 1796524274
+    },
+    {
+      "epoch": "cc-2.1.332",
+      "healthy": 3,
+      "mode": "hermetic",
+      "passRate": 1,
+      "passes": 3,
+      "status": "PASS",
+      "thresholdMet": true,
+      "ts": 1797129035
     }
   ]
 }
