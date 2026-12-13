@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-12 16:32 UTC
-generated_sha: b0313f21a
+generated_at: 2026-12-13 06:17 UTC
+generated_sha: c75879b01
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: b0313f21a
 
 # Decisions
 
-702 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+703 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -583,6 +583,7 @@ generated_sha: b0313f21a
 | a row is compared with the pull request's own diff, not with every change since the | `scripts/dev/affected_lib/table.py` | 2026-11-16 |
 | a held promotion is not counted. stands, so one hold read as five failures in a week, and the failure that set it (a soak, a reconcile) is counted on its own landing. A refusal for a missing approval or a closed PR describes the PR, like MERGE_CONFLICT above. | `scripts/dev/backprop_lib/landing_signal.py` | 2026-12-03 |
 | a daniel-server that cannot be read is a logged line and exit 0, not a failure. | `scripts/dev/fanout_lib/autoland.py` | 2026-10-18 |
+| the step runs through `redproof` and names no `$(…)` and no `rm`. | `scripts/dev/fanout_lib/brief.py` | 2026-12-12 |
 | a call-time import. | `scripts/dev/fanout_lib/brief.py` | 2026-10-10 |
 | the `clean-one` leg runs a snapshot of `origin/master`'s `scripts/` that this chain archives on the batch's host. Not the batch worktree's copy, which is frozen at the batch's launch, and not the primary checkout's work tree, which only daniel-box keeps at master. Full reasoning in this function's docstring. | `scripts/dev/fanout_lib/clean.py` | 2026-11-20 |
 | the gone-tree leg keeps its own `gh pr list` merged check in shell rather than calling `lib.worktrees.is_merged`. The interpreter leg starts only for a tree that is still a checkout, and a gone tree has no cwd for it to judge (Ruling 30). The shell answers before an interpreter is needed. It asks only the forge question because a squash-merged branch fails every local layer. Full reasoning in this function's docstring. | `scripts/dev/fanout_lib/clean.py` | 2026-10-09 |
