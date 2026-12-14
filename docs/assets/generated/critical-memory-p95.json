@@ -5,7 +5,7 @@
     "flux-system/notification-controller/manager": 112,
     "flux-system/source-controller/manager": 112,
     "homelab/authelia-redis/redis": 16,
-    "homelab/authelia/authelia": 176,
+    "homelab/authelia/authelia": 80,
     "homelab/authelia/crowdsec-agent": 48,
     "homelab/crowdsec-node-agent/crowdsec-agent": 192,
     "homelab/crowdsec-node-agent/wait-for-lapi": 16,
@@ -17,7 +17,7 @@
     "homelab/nut/nut": 16,
     "homelab/pihole-2/pihole": 304,
     "homelab/pihole-2/unbound": 48,
-    "homelab/pihole/pihole": 304,
+    "homelab/pihole/pihole": 288,
     "homelab/pihole/unbound": 48,
     "homelab/traefik/access-log-rotate": 16,
     "homelab/traefik/crowdsec-agent": 96,
@@ -26,7 +26,7 @@
     "homelab/zigbee2mqtt/zigbee2mqtt": 144,
     "homelab/zot/zot": 224,
     "observability/alertmanager/alertmanager": 64,
-    "observability/prometheus/prometheus": 2096,
-    "system-upgrade/system-upgrade-controller/system-upgrade-controller": 64
+    "observability/prometheus/prometheus": 2000,
+    "system-upgrade/system-upgrade-controller/system-upgrade-controller": 32
   }
 }

@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-13 06:17 UTC
-generated_sha: c75879b01
+generated_at: 2026-12-14 06:17 UTC
+generated_sha: 9fb00fd14
 ---
 
 !!! warning "Generated file — do not edit"
@@ -104,9 +104,9 @@ Open findings carrying a Not Before date, soonest first. `findings.py next` with
 | Not before | State | # | Finding |
 |---|---|---|---|
 | 2026-12-12 | date passed | [#11602](https://github.com/DanielH2018/server/issues/11602) | Landing replay: measure the share of holders whose line into Testing says tip=false |
-| 2026-12-14 | withheld | [#10869](https://github.com/DanielH2018/server/issues/10869) | Switch tft-assistant's Set 19 back to Community Dragon once it publishes TFTSet19 |
-| 2026-12-14 | withheld | [#11536](https://github.com/DanielH2018/server/issues/11536) | After a reboot, daniel-box's kubelet counts ~9 phantom CPU cores and refuses every new pod |
-| 2026-12-14 | withheld | [#11666](https://github.com/DanielH2018/server/issues/11666) | kube-scheduler is not scraped, so a phantom CPU reservation cannot be traced to its cache |
+| 2026-12-14 | date passed | [#10869](https://github.com/DanielH2018/server/issues/10869) | Switch tft-assistant's Set 19 back to Community Dragon once it publishes TFTSet19 |
+| 2026-12-14 | date passed | [#11536](https://github.com/DanielH2018/server/issues/11536) | After a reboot, daniel-box's kubelet counts ~9 phantom CPU cores and refuses every new pod |
+| 2026-12-14 | date passed | [#11666](https://github.com/DanielH2018/server/issues/11666) | kube-scheduler is not scraped, so a phantom CPU reservation cannot be traced to its cache |
 | 2026-12-15 | withheld | [#8924](https://github.com/DanielH2018/server/issues/8924) | Grade the root CLAUDE.md pilot's notice rows from the 30 days after #8707 against G9's baseline |
 | 2026-12-15 | withheld | [#8925](https://github.com/DanielH2018/server/issues/8925) | G7 step 5: grade 50 comment-class replay rows from 2026-11-15 to 2026-12-14, and promote the class only under 20% false alarms |
 | 2026-12-16 | withheld | [#10226](https://github.com/DanielH2018/server/issues/10226) | affected_tests.json: measure 30 days of packed growth, and whether missing can be stored as import names |
