@@ -50,7 +50,7 @@ shared conventions.
   `scripts/renderer/builders/edge.py:networkpolicy`
   (`scripts/renderer/template_filters/homepage_tiles.py:netpol_callers`).
 - **Bazarr answers 400 to a Host header outside its allowed hosts list.** The list is
-  `general.allowed_hosts`, set in the UI under Settings → Application → General → Security and
+  `general.allowed_hosts`, set in the UI under Settings → Application → General → Host and
   stored on the `bazarr-config` PVC. Bazarr reads it from its config file alone, so no env var
   can carry it and nothing in this role sets it. It must hold `bazarr.local.<domain>` (the
   route), `bazarr.homelab.svc.cluster.local` (monitor-bridge and `bazarr-providers-check` dial
