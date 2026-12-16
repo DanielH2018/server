@@ -314,6 +314,25 @@ def test_a_pr_that_stays_undecided_is_read_a_bounded_number_of_times():
     assert _pr_views(rec) == 1 + publish_pr.MERGEABLE_REREADS
 
 
+def test_a_view_whose_rollup_does_not_parse_reads_as_unread():
+    malformed = cp(
+        0,
+        out='{"headRefOid": "abc1234def", "mergeable": "MERGEABLE", '
+        '"reviewDecision": "", "statusCheckRollup": {"nodes": []}}',
+    )
+    rec = Recorder(
+        {
+            "git ls-remote": cp(0, out=_HEAD),
+            "gh pr list": cp(0, out=_OPEN_PR),
+            "gh pr view": malformed,
+        }
+    )
+    out = _unlanded(rec)
+    assert out.rc == publish_pr.UNLANDED_PR_OPEN
+    assert "mergeable=unread)" in out.message
+    assert not any(c[:2] == ("gh", "api") for c in rec.calls)
+
+
 def test_a_decided_first_read_spends_no_second_view():
     """Every re-read spends from the shared 60/hour quota, so a decided answer is final."""
     rec = Recorder(
