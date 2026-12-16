@@ -16,6 +16,7 @@ from _ci_script_cache_row import SCRIPT_DOWNLOADS_ARE_CACHED
 from _ci_k3s_download_rows import K3S_DOWNLOAD_ROWS
 from _ci_sweep_workflow_rows import SWEEP_ROWS
 from _ci_workflow_rows import CI_ROWS
+from _docker_hub_login_row import DOCKER_HUB_LOGIN_IS_DROPPED
 from _k3s_download_leg_row import K3S_DOWNLOAD_LEG_DOES_NOT_GATE
 from _promote_render_workflow_rows import PROMOTE_RENDER_ROWS
 from _promote_verify_workflow_rows import PROMOTE_VERIFY_ROWS
@@ -44,6 +45,7 @@ ROWS = (
     K3S_DOWNLOAD_LEG_DOES_NOT_GATE,
     SCRIPT_DOWNLOADS_ARE_CACHED,
     BUNDLE_SCAN_MATCHES_PROMOTE,
+    DOCKER_HUB_LOGIN_IS_DROPPED,
     *SETUP_ACTION_ROWS,
     *SCHEDULED_REPORT_ROWS,
 )

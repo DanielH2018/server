@@ -66,6 +66,20 @@ loop to auto-tag bookmarks
     ownerReference to the CronJob. The rules key on age, so an overlapping run acts only on
     what is already due.
 
+## A failed or missing nightly pruner run pages
+
+The gate Job proves one run per revision, so two rules in the observability role's
+`k8s/roles/observability/files/rules/pods.yaml` watch the nightly runs.
+
+- **`KarakeepArchivePrunerFailed`** fires an hour after a scheduled run that has not
+  succeeded. The hold outlasts `karakeep_k8s_pruner_deadline_seconds`, so a run in progress
+  stays quiet.
+- **`KarakeepArchivePrunerNotReporting`** fires when the CronJob has not succeeded in three
+  schedule periods. It covers a CronJob that is suspended, gone or no longer scheduling.
+
+`tests/services/alert_rules/test_pods_rule_literals.py::test_the_rules_name_what_the_roles_and_the_script_render`
+holds both rules to the CronJob's rendered name, schedule and deadline.
+
 ## Edit the tagger script and its sha256 row together; `AUTH_TRUSTED_ORIGINS` is two names
 
 - **`files/karakeep-time-tagger.py` is a fork of upstream's script, held to its own sha256.**

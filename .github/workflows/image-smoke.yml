@@ -128,6 +128,7 @@ jobs:
           LIST: ${{ steps.images.outputs.list }}  # via env so refs are data, never shell source
         run: |
           set -euo pipefail
+          docker logout  # promote.yml's `images` job has the reason
           fail=0
           while IFS= read -r img; do
             [ -z "$img" ] && continue

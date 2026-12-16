@@ -29,6 +29,16 @@ agent), and `daniel-pi` (the one remaining Docker host). The
   documents its result.
 - **Artifacts** is not a page. It is a link off this site to the artifact browser.
 
+## Reading these pages when the site is down
+
+This site runs as a pod on daniel-box, behind Traefik and Authelia, so an outage of any of them
+takes the runbooks down with it. Two copies of the same pages do not depend on the cluster:
+
+- **GitHub:** [the `docs/` directory](https://github.com/DanielH2018/server/tree/master/docs) is
+  public and needs no login. Start at
+  [Break glass](https://github.com/DanielH2018/server/blob/master/docs/recovery/break-glass.md).
+- **On daniel-box and daniel-server:** the checkout at `~/server/docs/`.
+
 ## Commands in runbooks
 
 The operator runs as `ubuntu`, so a command in a runbook runs from that shell as written.

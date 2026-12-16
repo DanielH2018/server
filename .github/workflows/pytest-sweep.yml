@@ -43,7 +43,7 @@ jobs:
   sweep:
     name: every test module (nightly sweep)
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 90 # twice the slowest suite step seen; it stops a hung run, not a slow one
     outputs:
       modules: ${{ steps.failed.outputs.modules }}
     env:
@@ -68,11 +68,12 @@ jobs:
       # fixes the collection order, not which xdist worker runs which module; `-n 0` on the
       # whole suite replays one serial order for the seed. `--hypothesis-profile=sweep` draws
       # fresh property-test inputs; a failure prints a `@reproduce_failure` blob to pin as an
-      # `@example` (tests/hypothesis_profiles.py).
+      # `@example` (tests/hypothesis_profiles.py). `--durations=30` names the slowest tests, and
+      # with it tests/phase_timing.py prints each worker's idle tail.
       - name: Run the whole test suite
         run: |
           set -euo pipefail
-          uv run --with pytest-randomly python -m pytest --hypothesis-profile=sweep --github-report | tee "$RUNNER_TEMP/sweep.log"
+          uv run --with pytest-randomly python -m pytest --hypothesis-profile=sweep --durations=30 --github-report | tee "$RUNNER_TEMP/sweep.log"
 
       # `-m image` replaces addopts' deselection; no paths, because collecting the tree finds a
       # marked test wherever it lives.
@@ -80,6 +81,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
+          docker logout  # promote.yml's `images` job has the reason
           uv run python -m pytest -n 0 -m image --github-report | tee -a "$RUNNER_TEMP/sweep.log"
 
       # The break-glass kit the operator holds (docs/recovery/break-glass.md, item 8) must still

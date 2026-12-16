@@ -137,6 +137,39 @@ dispatch runs every module. A push whose tree a pull-request run tested runs not
   A parent whose run has not finished is skipped the same way. With no green ancestor
   within `MAX_BASE_WALK` commits, or a lookup that fails, the push runs every module.
 
+## What the table costs in git history
+
+The docs-refresh cron commits `scripts/dev/affected_tests.json` about twice a day, and each
+commit stores a new 21 MB blob. Both measurements below are from 2026-12-16
+([#10226](https://github.com/DanielH2018/server/issues/10226)).
+
+- **Packed growth.** Master holds 65 versions of the table, committed from 2026-11-15
+  to 2026-12-16, which come to 1,208 MB raw. A fresh bare clone stores them in 12.8 MB of
+  pack, and 17.4 MB after `git repack -adf`. Why the repack grew it was not checked: the
+  likely cause is that `-f` recomputed the deltas under git's default window and depth.
+  Most versions are 100-250 KB deltas, and about seven are near-full copies of 1.4-1.9 MB.
+  Master's whole pack is about 101 MB, so one month of the table is 13-17% of it. At the
+  same rate a year adds about 160-200 MB, a projection, not a measurement. The host's
+  shared `.git`, with 20 packs and loose objects, holds the 65 versions in 38.4 MB.
+- **`missing` as import names.** `missing` is 19.3 MB of the file: 287,159 paths, 271,507
+  of them ending in `.py`. Nearly every path is an import probe, `<root>/<dotted/name>`
+  with `.py`, `/__init__.py` or no suffix. Factoring each row into its import roots and
+  the dotted names it probed, plus 9,811 leftover paths, cuts `missing` to 1.26 MB, 6.5%
+  of the path form, and the cross product holds every recorded path. A root here is a
+  directory where a stdlib or installed top-level module name was probed.
+- **What the factored form selects.** The current table was replayed through
+  `scripts/dev/affected_lib/table.py:select` over the 1,586 first-parent master commits
+  since 2026-11-16, with the table's modules as the census. The factored form lost no
+  module on any commit. It selected 260 extra module runs in 97 commits, on top of
+  213,703 (about 0.12%). The sample is smaller than the commit count: 811 commits fell
+  back to the whole census, 542 of them because a changed file is in no row of today's
+  table, and only 228 of the 774 answered commits added a file, the only change
+  `missing` decides.
+- **What stays open.** How the factored form changes packed growth was not measured, and
+  a 15x smaller blob does not imply 15x smaller deltas. Whether the table leaves git is
+  the operator's decision. Storing `missing` as import names is
+  [#12212](https://github.com/DanielH2018/server/issues/12212).
+
 ## pytest-testmon selects local reruns only
 
 To rerun only the tests a local edit can affect, install the `local` dependency group and
@@ -211,8 +244,8 @@ dependency the module gained, which no selected run is told to run.
 **The saving is on the pull-request run, and the push run keeps it.** On 2026-11-14 a run
 with no host change used a median 1,414 slot-seconds, about 1,020 of them in the six
 `pytest` legs. A pull request whose selection fits one leg saves most of those 1,020, and
-its push run skips as proven. The nightly sweep costs one runner for about ten minutes a
-day. `scripts/dev/ci_slot_cost.py --recent 20` prints the measured figure.
+its push run skips as proven. The nightly sweep costs one runner for 31 to 45 minutes a
+day, measured on 2026-12-11 to 2026-12-16, under a 90-minute `timeout-minutes`. `scripts/dev/ci_slot_cost.py --recent 20` prints the measured figure.
 
 **A pytest leg's setup is spread over many short steps, and the apt cache is not one of the
 costs.** On 2026-11-22, `ci_slot_cost.py --recent 10` read a median 26.0s per leg outside
