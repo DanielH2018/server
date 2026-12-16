@@ -131,13 +131,16 @@ A missed run delays work and hides no damage:
 - `homelab-kernel-upgrade` (daniel-pi) installs kernel packages before the Sunday reboot.
   A missed Sunday leaves the kernel one week older. A hand stop lasts until the next package
   install, and `hosts/lib/tests/host_baselines/test_pi_kernel_window.py` holds the enable link.
-- `homelab-pi-journal-warnings` (daniel-pi) copies journal warnings to Loki for the case of
-  a hard reboot. A stopped copier loses nothing until such a reboot. Lost read access fails
-  the unit, which `SystemdUnitsFailed` pages.
 
-`homelab-claude-config-render` (daniel-box) has a deadline:
-`ClaudeConfigRenderNotReporting` pages a stopped timer, because the triage and Renovate
-sessions would otherwise keep reading old settings with no signal.
+Two timers from the same survey are not exempt:
+
+- `homelab-pi-journal-warnings` (daniel-pi) has no deadline and no reason to need none.
+  Lost read access fails the unit, which `SystemdUnitsFailed` pages. A stopped timer shows
+  only after the hard reboot the copy exists for. The gap is
+  [#12243](https://github.com/DanielH2018/server/issues/12243).
+- `homelab-claude-config-render` (daniel-box) has a deadline of its own.
+  `ClaudeConfigRenderNotReporting` pages a stopped timer, because the triage and Renovate
+  sessions would otherwise keep reading old settings with no signal.
 
 ## Scrape-target rules and their inhibits
 
