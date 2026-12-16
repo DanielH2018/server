@@ -32,6 +32,7 @@ from pathlib import Path as _Path
 
 # DECIDED: imported as `dev.findings_lib.<leaf>`, never as bare siblings — see the marker in findings.py.
 from dev.findings_lib.boundaries import FindingsTools
+from dev.findings_lib.cli import Subcommand, example_command
 from dev.findings_lib.gh_calls import (
     HISTORY_FIELDS,
     ISSUE_LIST_CAP,
@@ -194,3 +195,16 @@ def cmd_export(
     _write_atomically(args.out, json.dumps(document, indent=1) + "\n")
     print(f"wrote {len(issues)} issues to {args.out}")
     return 0
+
+
+def _export_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--out", required=True, help="the JSON file to write")
+
+
+EXPORT = Subcommand(
+    name="export",
+    help="write every finding in every state to one JSON file, for the break-glass kit",
+    example=example_command("export --out /tmp/findings.json"),
+    run=cmd_export,
+    arguments=_export_arguments,
+)
