@@ -61,3 +61,21 @@ def test_an_open_finding_that_names_the_alert_is_touched_whatever_else_is_closed
     closed = Issue(1, f"{SERVICE} {words}", outcome, "2026-11-20")
     open_ = Issue(2, f"{ALERT} ({SERVICE}) {words}", "open", None)
     assert register.decide(GAP, [closed, open_]).issue == open_
+
+
+_SUFFIXES = sorted(register.TITLE_SUFFIXES.values())
+
+
+@given(
+    suffixes=st.lists(st.sampled_from(_SUFFIXES), min_size=2, max_size=2, unique=True),
+    outcome=st.sampled_from(["open", "not planned", "accepted", "refuted", "fixed"]),
+)
+def test_another_signals_finding_on_the_same_subject_never_decides_the_gap(
+    suffixes, outcome
+):
+    own, other = suffixes
+    gap = Gap(ALERT, SERVICE, own, GAP.starts, 5, "low", "")
+    theirs = Issue(1, f"{ALERT} ({SERVICE}){other}", outcome, "2026-11-20")
+    assert register.decide(gap, [theirs]).kind == "open"
+    mine = Issue(2, gap.title, "open", None)
+    assert register.decide(gap, [theirs, mine]).issue == mine
