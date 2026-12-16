@@ -6,7 +6,7 @@ text. The builder's own documents still pass through the renderer's code in that
 the change: a library shape such as `role.texts`, the f-string that writes a `SecretRef`,
 and Jinja when it renders a payload. `cp.deepcopy = flip` at a builder's top level makes a
 `role.texts` call in the builder copy its own secret through `flip`. `shared_changes`
-refuses each route to such a change in a role's builder:
+refuses the routes to such a change that this list names, in a role's builder:
 
 - an import of anything but `STDLIB`, or a `from` import of anything but `LIBRARY` and
   the modules under `renderer.builders` and `renderer.template_filters`, other than

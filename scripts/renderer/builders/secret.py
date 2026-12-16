@@ -1,8 +1,8 @@
 """`SecretRef`: a secret value a builder may interpolate and nothing else.
 
-A builder reads every key of `secrets/secrets.yml` as a `SecretRef`. Placeholder mode puts a
-sentinel in each one, and Flux substitutes the real value for it after the render, so any
-transform of the sentinel ships a value the secret never had. A template is held to
+A builder reads every key of `secrets/secrets.yml` as a `SecretRef` that holds a token. The
+parent swaps in the mode's stub or sentinel after the build, and Flux the real value for
+a sentinel, so a transform of one ships a value the secret never had. A template is held to
 interpolation by rule 5 of `secret_checks.py`, which reads its syntax tree. A builder is
 held to it by this type, wherever the value travels, and by `secret_uses.refused_uses`,
 which reads the builder's syntax tree for what the text does after the interpolation.
@@ -19,7 +19,7 @@ from typing import Any, ClassVar, final
 
 @final
 class SecretRef:
-    """One secret's render value: the mode's stub or its sentinel.
+    """One secret's render value as a builder reads it: a token for the stub or sentinel.
 
     A bare f-string field gives the value, and nothing else does. The type is no `str` and
     defines no other operation, so Python raises `TypeError` on a string method, `+`, an

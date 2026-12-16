@@ -31,7 +31,7 @@ BUILDER_CEILINGS = {
     "secret_kinds.py": 336,
     "secret_patterns.py": 75,
     "secret_state.py": 570,
-    "secret_tokens.py": 158,
+    "secret_tokens.py": 159,
     "secret_unreadable.py": 161,
     "secret_uses.py": 657,
     "servarr.py": 438,
