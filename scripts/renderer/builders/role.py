@@ -20,9 +20,9 @@ from its defaults, as a template role's do (`claim`, `declared_secret`).
 
 A builder may split into parts under `builder_lib/`, imported relatively, with its entry
 functions in `builder.py`. `source.py` beside this module parses and checks the files, and
-a render writes no bytecode into the role. Each call of `build` runs the builder in a child
-process of its own (`isolation.py`), which hands the documents back as plain data. So no
-builder runs in the process that writes the text, and no builder can patch it.
+a render writes no bytecode into the role. Each call of `build` runs the builder twice in
+child processes (`isolation.py`), each time with other tokens in place of the secrets. The
+parent swaps in the values and refuses the role when the two builds ship different text.
 """
 
 import copy
@@ -34,7 +34,7 @@ from lib.k8s_roles import declared_secret_file
 from lib.repo_paths import BUILDER_FILE, builder_defines
 from lib.tag_kinds import TagKind
 from renderer.builders import source as builder_source
-from renderer.builders.isolation import BuilderError, run_builder
+from renderer.builders.isolation import BuilderError, Shipped, run_builder
 from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.manifest_yaml import dump_manifests
@@ -54,12 +54,12 @@ def build(
     Args:
         role_dir: The role's directory, which holds the builder.
         ctx: The role's render context. The builder reads each secret key in it as a
-            `SecretRef`.
+            `SecretRef` that holds a token, never the value.
         entry: The builder function to call: `manifests`, or a Job kind's `verify` or
             `precheck`.
 
     Returns:
-        The documents as the builder wrote them, with each `SecretRef` as its string and
+        The documents as the builder wrote them, with each `SecretRef` as its value and
         no `homelab/role` label.
 
     Raises:
@@ -67,8 +67,14 @@ def build(
         ValueError: Two of its files define one top-level name, or `refused_uses` finds a
             secret where it could ship changed.
         BuilderError: The builder raised in its process, a `KeyError` for a name `ctx`
-            lacks among the causes, defines no `entry`, or writes a file with no document.
+            lacks among the causes, defines no `entry`, writes a file with no document, or
+            ships text that depends on a secret's token (`isolation.run_builder`).
     """
+    return _shipped(role_dir, ctx, entry).built
+
+
+def _shipped(role_dir: Path, ctx: Context, entry: str) -> Shipped:
+    """`build`, with the documents in each form `isolation.run_builder` returns."""
     sources = builder_source.parse(role_dir)
     keys = secret_keys()
     refused = builder_source.refusals(sources, keys, entry)
@@ -157,9 +163,7 @@ def tag_files(
             "builder and delete it"
         )
     try:
-        built = build(role_dir, ctx)
-        placeholders = {key: "${" + key + "}" for key in secret_keys()}
-        digested = build(role_dir, {**ctx, **placeholders})
+        built, digested = _shipped(role_dir, ctx, ENTRY)
     # A builder is the role's own code, so any exception it raises is a failed render.
     except Exception as exc:
         raise RenderError(f"{tag}/{BUILDER_FILE}: {_failure(exc)}") from exc

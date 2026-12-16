@@ -82,11 +82,11 @@ def test_a_role_that_patches_the_writer_leaves_the_next_role_and_the_parent_unch
     solo = _texts(clean)
     deepcopy = copy.deepcopy
 
-    built = run_builder(
+    shipped = run_builder(
         patching, source.parse(patching), CTX, secret_keys(), "manifests"
     )
 
-    assert role.texts(built, None) == {"secret.yaml": SECRET}
+    assert role.texts(shipped.built, None) == {"secret.yaml": SECRET}
     assert copy.deepcopy is deepcopy
     assert _texts(clean) == solo == {"secret.yaml": SECRET}
 
