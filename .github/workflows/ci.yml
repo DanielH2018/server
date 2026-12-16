@@ -942,6 +942,7 @@ jobs:
           set -euo pipefail
           registry_image=$(awk '/^zot_k8s_image:/ {print $2}' k8s/roles/zot/defaults/main.yml)
           [ -n "$registry_image" ]
+          docker logout  # promote.yml's `images` job has the reason
           kind create cluster --name proof --image "$KIND_NODE_IMAGE" --wait 120s
           docker run -d --name kind-registry --network kind -p 127.0.0.1:5001:5000 "$registry_image"
           kubectl apply --server-side -f k8s/roles/flux/files/gotk-components.yaml
@@ -1405,6 +1406,7 @@ jobs:
             exit 0
           fi
           image="$RUNNER_TEMP/test-image"
+          docker logout  # promote.yml's `images` job has the reason
           # The redirect keeps the step's stdout closed, or the runner waits on the pull.
           (
             set +e
@@ -1510,6 +1512,7 @@ jobs:
             exit 0
           fi
           image="$RUNNER_TEMP/test-image"
+          docker logout  # promote.yml's `images` job has the reason
           # The redirect keeps the step's stdout closed, or the runner waits on the pull.
           (
             set +e
@@ -1625,6 +1628,7 @@ jobs:
             echo "::notice::The merge base is HEAD, so no case can upgrade; no image is built."
             exit 0
           fi
+          docker logout  # promote.yml's `images` job has the reason
           hosts/lib/tests/container/build-image.sh 26.04
 
       - name: Run the bootstrap case that downloads k3s from its release
@@ -1685,6 +1689,7 @@ jobs:
             echo "::notice::host_packages_build built no homelab-tools, so there is nothing to install."
             exit 0
           fi
+          docker logout  # promote.yml's `images` job has the reason
           hosts/lib/tests/container/build-image.sh 26.04
           docker run --rm -v "$RUNNER_TEMP/debs:/debs:ro" homelab-host-test:26.04 sh -euc '
             test "$(dpkg --print-architecture)" = arm64

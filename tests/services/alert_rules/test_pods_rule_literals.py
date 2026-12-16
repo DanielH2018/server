@@ -128,10 +128,40 @@ def literal_problems(rules: dict[str, dict]) -> list[str]:
             f"[{limit // 3600}h]",
         ],
     )
+
+    # karakeep-archive-pruner: the CronJob, its age limit, and a Failed hold past its deadline.
+    [pruner] = [
+        d
+        for d in rendered("karakeep", "cronjob-archive-pruner.yaml")
+        if d["kind"] == "CronJob"
+    ]
+    selector = f'cronjob="{pruner["metadata"]["name"]}"'
+    limit = PERIODS * daily_period_seconds(pruner["spec"]["schedule"])
+    need("KarakeepArchivePrunerFailed", [selector])
+    need(
+        "KarakeepArchivePrunerNotReporting",
+        [selector, f"> {limit}", f"[{limit // 3600}h]"],
+    )
+    deadline = pruner["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"]
+    hold = rules["KarakeepArchivePrunerFailed"]["for"]
+    if hold_seconds(hold) <= deadline:
+        problems.append(
+            f"KarakeepArchivePrunerFailed: hold {hold} does not outlast the "
+            f"{deadline}s deadline"
+        )
     return problems
 
 
+def hold_seconds(hold: str) -> int:
+    """Seconds in a `for:` duration of one `<n>s`, `<n>m` or `<n>h` term."""
+    found = re.fullmatch(r"(\d+)([smh])", hold)
+    assert found, hold
+    number, unit = found.groups()
+    return int(number) * {"s": 1, "m": 60, "h": 3600}[unit]
+
+
 def test_the_rules_name_what_the_roles_and_the_script_render():
+    # fact: k8s/roles/karakeep/CLAUDE.md#A failed or missing nightly pruner run pages
     assert literal_problems(rules_by_name(RULES.read_text())) == []
 
 
@@ -192,6 +222,8 @@ def test_the_rules_find_every_named_alert():
         "AutofixBridgeDown",
         "AutofixBridgeStale",
         "CloudflareDdnsUnavailable",
+        "KarakeepArchivePrunerFailed",
+        "KarakeepArchivePrunerNotReporting",
         "N8nExportNotReporting",
         "PiPeerBackupFailed",
         "PiPeerBackupNotReporting",
@@ -211,6 +243,18 @@ def test_the_rules_find_every_named_alert():
         ("[72h]", "[48h]", "PiPeerBackupNotReporting"),
         ('cronjob="n8n-export"', 'cronjob="n8n-exports"', "N8nExportNotReporting"),
         ("> 259200", "> 172800", "N8nExportNotReporting"),
+        (
+            'cronjob="karakeep-archive-pruner"',
+            'cronjob="karakeep-pruner"',
+            "KarakeepArchivePrunerFailed",
+        ),
+        ("for: 1h", "for: 5m", "KarakeepArchivePrunerFailed"),
+        (
+            'cronjob="karakeep-archive-pruner"',
+            'cronjob="karakeep-pruner"',
+            "KarakeepArchivePrunerNotReporting",
+        ),
+        ("[72h]", "[48h]", "KarakeepArchivePrunerNotReporting"),
         (
             'deployment="cloudflare-ddns-proxied"',
             'deployment="cloudflare-ddns-proxy"',
