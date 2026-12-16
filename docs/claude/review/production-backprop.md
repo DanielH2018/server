@@ -96,12 +96,18 @@ unreadable, never clean.
 
 ## autofix-bridge actions
 
-`backprop.py autofix` counts autofix-bridge's `Blocklisted + re-searched` lines per reason
-in the homelab Loki with a LogQL metric query. The reason's text after its first colon names
-one release, and its digits name one episode, so both are removed before counting. A reason
-that drove 10 or more actions (`ACTION_BUDGET`) is a gap, cited at `item_reason` in
-`k8s/roles/autofix-bridge/files/autofix.py`. The finding says the fix is usually upstream,
-in what the *arr stack grabs, because each action is the bridge working as designed.
+`backprop.py autofix` counts autofix-bridge's `Blocklisted + re-searched` lines per app and
+reason in the homelab Loki with a LogQL metric query. The reason's text after its first colon
+names one release, and its digits name one episode, so both are removed before counting. A
+reason that drove 10 or more actions (`ACTION_BUDGET`) is a gap.
+
+The finding cites the actuator that wrote the reason
+(`scripts/dev/backprop_lib/autofix_signal.py:source`). A Sonarr or Radarr line cites
+`item_reason` in `k8s/roles/autofix-bridge/files/autofix.py`. A Lidarr line in the
+dead-torrent shape cites `DeadRecord.reason` in `lidarr_stalls.py`, and any other Lidarr line
+cites `plan` in `lidarr_imports.py`. Each action is the bridge working as designed, so the
+finding says where that actuator's fix usually lies. For a dead torrent, that is the Lidarr
+re-grab loop the operator ruled to wait out, or indexers that offer torrents with no seeders.
 
 ## Unrouted triage falls
 

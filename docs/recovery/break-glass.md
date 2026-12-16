@@ -70,10 +70,9 @@ otherwise; none of the values below are secrets themselves, only names and locat
    volume: B2 (`s3://daniel-server-kopia@us-east-005/longhorn`, credential Secret
    `longhorn-b2`, rendered from the `longhorn_b2_*` SOPS keys) holds everything not
    explicitly routed to R2; R2 (credential Secret
-   `longhorn-r2`, rendered from the `r2_*` SOPS keys) holds
-   `traefik-acme`, `authelia-config`, `home-assistant-config`, `zigbee2mqtt-data` and
-   `airflow-postgres-data` — the TLS material, the SSO store, the two slow-to-rebuild
-   home-automation stores and the Airflow warehouse. Both
+   `longhorn-r2`, rendered from the `r2_*` SOPS keys) holds the daily tier. The
+   generated tier table in `docs/recovery/longhorn-disaster-recovery.md` lists its
+   volumes, which include the password vault, `vaultwarden-data`. Both
    credential sets decrypt from SOPS, so item 1 gates this too.
    Source: `docs/recovery/longhorn-disaster-recovery.md` ("Two targets") and
    `docs/adr/0014-kopia-retired-longhorn-owns-the-b2-credentials.md`.
@@ -768,7 +767,8 @@ before you count on them:
   daniel-box's own disk keeps a further 28 local snapshots (kit item 3), which no R2 delete
   reaches.
 - **The R2 daily tier (`longhorn/` on R2).** It has no lock and R2 keeps no versions. A
-  delete there loses the five R2 volumes (kit item 4) for good. Rebuild each one the way
+  delete there loses the volumes in the daily tier (kit item 4) for good. Rebuild each
+  one the way
   [the no-backup volumes](longhorn-disaster-recovery.md#what-is-and-isnt-in-the-backupstore)
   are rebuilt.
 

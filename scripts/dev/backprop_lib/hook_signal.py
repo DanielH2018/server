@@ -27,7 +27,6 @@ WINDOW_DAYS = 7
 # Erroring runs of one hook matcher in WINDOW_DAYS before it is a gap.
 ERROR_BUDGET = 5
 SCOPE = "claude-hooks"
-TITLE_SUFFIX = " hooks report errors past their weekly budget"
 DOTFILES = "DanielH2018/dotfiles"
 WHAT = "hook matcher(s) erroring past their weekly budget, last 7d"
 _RUNS = 'sum by (hook_name) (count_over_time({{service_name="claude-code"}} | event_name="hook_execution_complete"{filter} [{days}d]))'
@@ -65,7 +64,7 @@ def find_gaps(runs: dict[str, int], errors: dict[str, int], now: float) -> list[
             Gap(
                 name=hook,
                 scope=SCOPE,
-                suffix=TITLE_SUFFIX,
+                suffix=register.TITLE_SUFFIXES["hooks"],
                 starts=(now,) * n,
                 budget=ERROR_BUDGET,
                 severity="low",
