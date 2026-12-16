@@ -1,10 +1,10 @@
-# `renovate_agent` — what bounds a run, and what its digest measures
+# `renovate-agent` — what bounds a run, and what its digest measures
 
 Working-out moved off `hosts/components/renovate-agent/CLAUDE.md` (#2995), which a session
 reads on every touch of the unattended agent. The role doc keeps the arming procedure and the
 autonomous-role contract; this page keeps the modules `files/` ships, the lander, the session's
 own identity and the arming checklist, the four bounds and why each is the var it is, where the
-session works, what the Discord digest measures, and the exit codes behind the alive verdict. `docs/services/renovate/renovate-notify-internals.md` is the sibling page for the reporting half.
+session works, what the Discord digest measures, and the exit codes behind the alive verdict. `docs/repo/renovate/renovate-notify-internals.md` is the sibling page for the reporting half.
 
 ## The modules `files/` ships
 

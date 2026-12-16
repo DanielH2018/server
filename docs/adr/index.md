@@ -110,3 +110,7 @@ archive, because the record states the decision and the document holds the evide
 | [Renderer options compared](background/renderer-options-comparison.md) | [ADR-0046](0046-python-builders-render-the-cluster-manifests.md) |
 | [Argo and Flux evaluation](../archive/gitops-argo-flux-evaluation.md) | [ADR-0010](0010-pull-based-gitops-over-argo-and-flux.md) |
 | [Self-hosted runner spike](../archive/self-hosted-runner-spike.md) | [ADR-0018](0018-the-repository-stays-public-and-ci-stays-hosted.md) |
+
+*Background* also lists
+[What the target-architecture migration built](background/what-the-migration-built.md), which
+describes the result of several records together and links each one.
