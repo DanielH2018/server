@@ -9,6 +9,8 @@ import re
 import sys as _sys
 
 
+from diagnostics.probe_lib.cli_parser import Subcommand, flag
+
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
@@ -16,6 +18,8 @@ from lib import prom_duration
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, as_list, as_object
 from diagnostics.probe_lib.core import (
+    LOKI_STORE_HELP,
+    LOKI_STORES,
     loki_endpoint,
     loki_query_url,
     prom_endpoint,
@@ -185,3 +189,68 @@ def run_query(ns: argparse.Namespace) -> int:
             print(warning, file=_sys.stderr)
     print(formatter(data))
     return 0
+
+
+def _metric_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("promql")
+    flag(parser, "--json", "print raw JSON instead of the formatted view")
+
+
+def _loki_query_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("logql")
+    parser.add_argument(
+        "--loki",
+        choices=LOKI_STORES,
+        default=None,
+        help=LOKI_STORE_HELP
+        + "; unset, `homelab` unless the query is the claude-code selector",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=100,
+        help="how many lines to return (default 100). These are the NEWEST N, not the "
+        "first N: a selector matching a busy stream and a quiet one spends the whole budget "
+        "on the busy one, and the quiet stream's older lines never appear. Pin the pod in "
+        "the selector, or raise --limit.",
+    )
+    parser.add_argument(
+        "--since",
+        help="how far back to look, e.g. 30m/6h/2d/1w. Loki defaults to ONE HOUR, and "
+        "anything older simply returns nothing — an empty result reads as 'no logs' rather "
+        "than 'you did not ask far enough back'.",
+    )
+    parser.add_argument(
+        "--until",
+        help="where the window ends, parsed like --since: how far back from now, e.g. "
+        "3h/2d. `--since 8d --until 3d` reads from 8 days ago to 3 days ago. Unset, the "
+        "window ends now. A long metric range is slow, so read it in chunks of this.",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        help="curl --max-time in seconds for the formatted view (default 10). `--json` and "
+        "`--dry-run` run the stream path, which uses the 10s default.",
+    )
+    parser.add_argument(
+        "--step",
+        help="evaluation step of a metric query, e.g. 5m. Unset, Loki picks range/250, so "
+        "--since 7d samples once every 2419s and steps over anything shorter.",
+    )
+    flag(parser, "--json", "print raw JSON instead of the log lines")
+
+
+METRIC = Subcommand(
+    name="metric",
+    summary="Prometheus instant query",
+    help="Prometheus instant query",
+    arguments=_metric_arguments,
+    run=run_query,
+)
+LOKI_QUERY = Subcommand(
+    name="loki-query",
+    summary="Loki range query",
+    help="Loki range query",
+    arguments=_loki_query_arguments,
+    run=run_query,
+)

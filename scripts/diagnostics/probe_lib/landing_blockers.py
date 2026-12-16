@@ -67,6 +67,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+from diagnostics.probe_lib.cli_parser import Subcommand, flag
 from deploy_tools import forge_state
 from deploy_tools.land_lib.detach import (
     _VERDICT_LINE,
@@ -499,3 +500,19 @@ def run_landing(ns: argparse.Namespace, collect: Callable[..., dict] = collect) 
     )
     print(json.dumps(snap) if ns.json else format_text(snap))
     return 1 if snap["blockers"] else 0
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    flag(parser, "--json", "print one JSON document, every worktree included")
+
+
+LANDING = Subcommand(
+    name="landing",
+    summary="what would stop a landing now, the runs in flight and the worktrees with their "
+    "claims (exit 1 when something blocks)",
+    help="what would stop a landing now (hold, red master CI, owed manual planes), the "
+    "runs in flight and the worktrees with their claims",
+    arguments=_arguments,
+    run=run_landing,
+    exits=("nothing blocks", "something blocks"),
+)

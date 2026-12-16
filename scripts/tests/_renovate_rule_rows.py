@@ -193,13 +193,16 @@ CLUSTER_GATED = (
 
 # Every site that reports the repo's Python to Renovate moves in one PR.
 PYTHON_CI = Dep("python", ".github/actions/setup/action.yml", "python-version")
+PYTHON_ESTATE = Dep("python", "estate/vars.yml", "python-version")
 PYTHON_PYENV = Dep("python", ".python-version", "docker", manager="pyenv")
 PYTHON_K8S = [
     Dep("python", "k8s/roles/monitor-bridge/defaults/main.yml", "docker"),
     Dep("python", "k8s/roles/prowlarr/defaults/main.yml", "docker"),
 ]
+# The two full-version pins; every other site is major.minor, so it takes no patch.
+PYTHON_PATCH_SITES = [PYTHON_CI, PYTHON_ESTATE]
 PYTHON_SITES = [
-    PYTHON_CI,
+    *PYTHON_PATCH_SITES,
     PYTHON_PYENV,
     *(
         Dep(
@@ -226,7 +229,6 @@ TRAEFIK_CRDS = Dep(
     "github-releases",
     "annotated-pin",
 )
-PYTHON_ESTATE = Dep("python", "estate/vars.yml", "python-version")
 
 
 def _drop_file(path: str) -> Callable[[dict], None]:
@@ -410,8 +412,10 @@ HOST_ROWS = [
             Has("python (manual"),
             shares="python",
         )
-        for d in PYTHON_SITES
-        for u in ("minor", "major")
+        for d, u in (
+            *((d, u) for d in PYTHON_SITES for u in ("minor", "major")),
+            *((d, "patch") for d in PYTHON_PATCH_SITES),
+        )
     ),
     Row(
         "python-rule-without-a-site-drops-it",
@@ -422,11 +426,18 @@ HOST_ROWS = [
         rules=edited(PYTHON_RULE, _drop_file(".python-version")),
     ),
     Row(
-        "python-ci-patch-stays-out-of-the-group",
+        "python-rule-without-patch-splits-the-ci-pin-off",
         PYTHON_CI,
         "patch",
         "groupName",
         "{{depName}}",
+        rules=edited(
+            PYTHON_RULE, lambda rule: rule["matchUpdateTypes"].remove("patch")
+        ),
+    ),
+    *(
+        Row(f"python-{d.file}-patch-automerge", d, "patch", "automerge", False)
+        for d in PYTHON_PATCH_SITES
     ),
     Row(
         "python-k8s-digest-stays-out-of-the-group",
@@ -457,12 +468,5 @@ HOST_ROWS = [
         "patch",
         "groupName",
         Has("traefik CRDs (manual", "vendor_manifest.py traefik-crds"),
-    ),
-    Row(
-        "python-estate-minor-group",
-        PYTHON_ESTATE,
-        "minor",
-        "groupName",
-        Has("python (manual"),
     ),
 ]

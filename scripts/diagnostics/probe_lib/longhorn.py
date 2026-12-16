@@ -18,9 +18,11 @@ b2_ledger imports this module back by module object, so no helper module may imp
 
 import argparse
 
+from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import b2_ledger as ledger
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.b2_api import (
+    LONGHORN_PREFIX,
     b2_longhorn_lines,
     format_longhorn_summary,
     parse_longhorn_listing,
@@ -121,3 +123,33 @@ def run_b2_longhorn(ns: argparse.Namespace) -> int:
     )
     print(text)
     return code
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--bucket", help="override the bucket inventory's k3s_longhorn_b2_bucket names"
+    )
+    parser.add_argument(
+        "--prefix", default=LONGHORN_PREFIX, help="B2 prefix Longhorn writes under"
+    )
+
+
+B2_LONGHORN = Subcommand(
+    name="b2-longhorn",
+    summary="Longhorn backup objects in B2, per volume — proves DATA blocks landed, not just "
+    "metadata (exit 1 if any volume has none)",
+    help="Longhorn backup objects in B2, per volume — proves DATA blocks landed, "
+    "not just metadata",
+    arguments=_arguments,
+    run=run_b2_longhorn,
+    exits=("every volume has data blocks", "a volume has none"),
+)
+B2_BUDGET = Subcommand(
+    name="b2-budget",
+    summary="per-shard Class C projection against B2's free-tier daily cap (exit 1 if a "
+    "weekly shard is over budget)",
+    help="per-shard Class C projection against B2's free-tier daily cap",
+    arguments=_arguments,
+    run=run_b2_budget,
+    exits=("every weekly shard is within budget", "a weekly shard is over budget"),
+)

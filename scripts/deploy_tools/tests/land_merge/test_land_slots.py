@@ -357,6 +357,29 @@ def test_a_serial_pr_the_drain_cannot_clear_is_refused_without_waiting(
     assert "sleep" not in _names(calls)
 
 
+def _refused_in_the_turn(landing, **fakes):
+    """A serial PR refused in the turn while no slot frees: (landing, seconds slept, why)."""
+    ln, calls = _merging(landing, _SERIAL, slot=[False], **fakes)
+    ln.opts = replace(ln.opts, merge_timeout=4 * queue_machine.DRAIN_S)
+    ln.give_back_turn = lambda: None
+    with pytest.raises(Outcome) as stop:
+        slots.refuse_before_merge(ln, HEAD)
+    assert stop.value.rc == 75
+    slept = _names(calls).count("sleep") * ln.opts.merge_poll
+    return ln, slept, stop.value.error
+
+
+def test_a_wait_in_the_turn_for_the_verdicts_ends_at_drain_s_with_budget_left(landing):
+    ln, slept, _ = _refused_in_the_turn(landing)
+    assert slept == ln.ledger.drain_wait
+    assert queue_machine.DRAIN_S - ln.opts.merge_poll < slept <= queue_machine.DRAIN_S
+
+
+def test_a_wait_for_the_verdicts_hands_on_a_hold_read_mid_wait_at_once(landing):
+    ln, slept, why = _refused_in_the_turn(landing, deploy_hold=["none", "x"])
+    assert slept == ln.ledger.drain_wait == ln.opts.merge_poll and "holds 'x'" in why
+
+
 @pytest.mark.parametrize(
     ("paths", "draft", "fakes"),
     [

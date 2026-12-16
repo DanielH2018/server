@@ -769,7 +769,7 @@
       "automerge": false
     },
     {
-      "description": "Every Python pin the repo keeps in lockstep, in ONE PR (#5479): the CI setup action, `.python-version`, Dockerfile `FROM python:` tags and the k8s `python:<minor>-alpine` pins (#8532). A PR that bumped only the CI pin stayed red against tests/repo/ci_workflows/test_python_version_consistency.py. The group carries `k8s_autodeploy: false` because it owns denied roles' pins. ENFORCED: the `python-` rows of scripts/tests/_renovate_rule_rows.py.",
+      "description": "Every Python pin the repo keeps in lockstep, in ONE PR (#5479): the CI setup action, `host_python_version` in estate/vars.yml, `.python-version`, Dockerfile `FROM python:` tags and the k8s `python:<minor>-alpine` pins (#8532). A PR that bumped only the CI pin stayed red against tests/repo/ci_workflows/test_python_version_consistency.py. Patches are in (#12136) because that test holds the CI pin equal to `host_python_version`, and they never automerge because each host needs the interpreter before the pin names it. Digests stay out, so the k8s pins' digest bumps still automerge. The group carries `k8s_autodeploy: false` because it owns denied roles' pins. ENFORCED: the `python-` rows of scripts/tests/_renovate_rule_rows.py.",
       "matchManagers": [
         "custom.regex",
         "pyenv",
@@ -787,10 +787,14 @@
         "k8s/roles/*/defaults/main.yml"
       ],
       "matchUpdateTypes": [
+        "patch",
         "minor",
         "major"
       ],
-      "groupName": "python (manual — lockstep: .github/actions/setup/action.yml, .python-version, the Dockerfile python tags and the k8s python image pins; run the suite and image smoke on the new interpreter; k8s_autodeploy: false)",
+      "groupName": "python (manual — hosts first: uv, then the dotfiles python pin and chezmoi apply; lockstep: the CI, host, .python-version, Dockerfile and k8s image pins; run the suite and image smoke; k8s_autodeploy: false)",
+      "prBodyNotes": [
+        "Before merging, install the new interpreter on daniel-box and daniel-server: host units run `uv` with `--no-python-downloads`, so a host without it runs none of them. First move uv to a release that ships this CPython, then land the dotfiles `python` pin, run `chezmoi apply` on both hosts and check `~/.local/bin/uv python list --only-installed` on each. In this PR, also move the copies of the full version that Renovate cannot reach: `git grep -nF '<old version>' -- .claude/hooks scripts/dev docs/monitoring` lists them. After merging, stock a new break-glass kit (docs/recovery/break-glass.md, item 8), because the kit holds the old interpreter; that command writes `secrets/bootstrap_kit.stamp`, so do not edit the stamp by hand."
+      ],
       "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on monday"

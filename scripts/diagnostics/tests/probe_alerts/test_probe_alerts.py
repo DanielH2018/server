@@ -5,7 +5,7 @@ import json
 import pytest
 
 from diagnostics.probe_lib import alerts
-from diagnostics.probe_lib import cli_parser
+from diagnostics.probe_lib import subcommands
 from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib import pi_plane
@@ -71,7 +71,7 @@ def _capture_fetch(monkeypatch, body='{"data":{"result":[]}}'):
 
 def test_run_query_sends_the_since_window_to_loki(monkeypatch):
     seen = _capture_fetch(monkeypatch)
-    ns = cli_parser._build_parser().parse_args(
+    ns = subcommands.build_parser().parse_args(
         ["loki-query", '{job="syslog"}', "--since", "3d", "--limit", "5000"]
     )
     assert metrics.run_query(ns) == 0
@@ -85,7 +85,7 @@ def test_run_query_sends_the_until_window_to_loki(monkeypatch):
     # --until moves the END back from now; the span is --since minus --until, and the end sits
     # --until before the clock, not at it.
     seen = _capture_fetch(monkeypatch)
-    ns = cli_parser._build_parser().parse_args(
+    ns = subcommands.build_parser().parse_args(
         ["loki-query", "up", "--since", "8d", "--until", "3d"]
     )
     assert metrics.run_query(ns) == 0
@@ -105,7 +105,7 @@ def test_since_not_further_back_than_until_is_a_usage_error():
 def test_run_query_sends_timeout_only_when_asked(monkeypatch):
     # The formatted path must hand --timeout down to fetch; unset leaves fetch its default.
     seen = _capture_fetch(monkeypatch)
-    p = cli_parser._build_parser()
+    p = subcommands.build_parser()
     metrics.run_query(p.parse_args(["loki-query", "up", "--timeout", "120"]))
     metrics.run_query(p.parse_args(["loki-query", "up"]))
     assert seen.kwargs == [{"timeout": 120}, {}]
@@ -113,7 +113,7 @@ def test_run_query_sends_timeout_only_when_asked(monkeypatch):
 
 def test_run_query_sends_the_step_to_loki(monkeypatch):
     seen = _capture_fetch(monkeypatch)
-    ns = cli_parser._build_parser().parse_args(
+    ns = subcommands.build_parser().parse_args(
         [
             "loki-query",
             'count_over_time({job="k8s"}[5m])',
@@ -143,7 +143,7 @@ def test_run_query_omits_direction_so_limit_keeps_the_newest_lines(monkeypatch):
     # then sorts. `run_alerts` asks for that same end by name, since `alert_episodes`' own sort
     # already covers oldest-first episode reconstruction.
     seen = _capture_fetch(monkeypatch)
-    ns = cli_parser._build_parser().parse_args(
+    ns = subcommands.build_parser().parse_args(
         ["loki-query", '{job="syslog"}', "--since", "6h"]
     )
     metrics.run_query(ns)
@@ -154,7 +154,7 @@ def test_run_query_serves_metric_which_has_no_since_flag(monkeypatch):
     # `metric`'s subparser has no --since and `run_query` serves both, so a bare `ns.since` would
     # kill every `probe.py metric`.
     seen = _capture_fetch(monkeypatch)
-    ns = cli_parser._build_parser().parse_args(["metric", "up"])
+    ns = subcommands.build_parser().parse_args(["metric", "up"])
     assert not hasattr(ns, "since")
     assert metrics.run_query(ns) == 0
     assert "/api/v1/query?" in seen[0]
@@ -292,7 +292,7 @@ def test_alerts_prints_the_episodes_it_read(monkeypatch, capsys):
         "data": {"result": [_series("PiHostDown", "daniel-pi", [NOW])]},
     }
     _fetch_returns(monkeypatch, body)
-    ns = cli_parser._build_parser().parse_args(["alerts", "--days", "1"])
+    ns = subcommands.build_parser().parse_args(["alerts", "--days", "1"])
     assert alerts.run_alerts(ns, now=NOW) == 0
     assert "daniel-pi/PiHostDown" in capsys.readouterr().out
 
@@ -303,7 +303,7 @@ def test_alerts_all_lists_every_episode(monkeypatch, capsys):
         "data": {"result": [_series("PiHostDown", "daniel-pi", [NOW - 3600, NOW])]},
     }
     _fetch_returns(monkeypatch, body)
-    ns = cli_parser._build_parser().parse_args(["alerts", "--days", "1", "--all"])
+    ns = subcommands.build_parser().parse_args(["alerts", "--days", "1", "--all"])
     assert alerts.run_alerts(ns, now=NOW) == 0
     out = capsys.readouterr().out
     assert out.count("daniel-pi/PiHostDown") == 2
@@ -314,7 +314,7 @@ def test_alerts_that_cannot_read_prometheus_is_unreadable_not_an_all_clear(
     monkeypatch, capsys
 ):
     _fetch_returns(monkeypatch, core.Unreadable("curl: (7) Failed to connect"))
-    ns = cli_parser._build_parser().parse_args(["alerts"])
+    ns = subcommands.build_parser().parse_args(["alerts"])
     assert alerts.run_alerts(ns, now=NOW) == PROBE_UNREADABLE
     assert "no firing alerts" not in capsys.readouterr().out
 
@@ -325,7 +325,7 @@ def test_alerts_over_a_window_past_retention_warns_on_stderr_not_stdout(
     _fetch_returns(
         monkeypatch, {"status": "success", "data": {"result": []}}, 22.6 * 86400
     )
-    ns = cli_parser._build_parser().parse_args(["alerts", "--days", "30", "--json"])
+    ns = subcommands.build_parser().parse_args(["alerts", "--days", "30", "--json"])
     assert alerts.run_alerts(ns, now=NOW) == 0
     out = capsys.readouterr()
     assert out.out.strip() == "[]"

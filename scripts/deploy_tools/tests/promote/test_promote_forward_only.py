@@ -261,6 +261,17 @@ def test_after_a_cleared_hold_on_a_failed_bump_one_more_gated_bump_promotes(
     assert result.outputs["reset_digest"] == digest_of(_base(world))
 
 
+def test_an_ungated_bump_between_last_good_and_prod_holds(world, monkeypatch, capsys):
+    world.store(digest_of(_base(world)))
+    world.set_last_good(_base(world))
+    bump = world.commit_files("bump", {PINS: _pins(longhorn="v1.13.0")})
+    world.set_prod(bump)
+    world.transport.tags["held"] = digest_of(bump)
+    world.publish(world.commit("another session's PR"))
+    result = _decide(world, monkeypatch, capsys)
+    _assert_held(world, result, f"{bump[:9]} changes k3s_longhorn_version")
+
+
 # -- the in-flight wait ----------------------------------------------------------------------
 
 

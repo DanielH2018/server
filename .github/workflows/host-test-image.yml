@@ -13,6 +13,9 @@ name: host-test-image
 # The weekly run republishes a tag that went missing. The pinned digest went with it, so the legs
 # pull the republished tag, and the summary prints the new pin.
 #
+# A red run on master reaches the operator through one GitHub issue, which
+# `scripts/dev/scheduled_report.py` opens on a red run and closes on the next green one.
+#
 # tests/repo/ci_workflows/test_host_test_image.py holds these jobs equal to ci.yml's build sites,
 # because the tag carries the release and the runner's architecture.
 
@@ -97,3 +100,29 @@ jobs:
             echo "$line"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  report:
+    needs: [amd64, arm64]
+    if: ${{ always() && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+        with:
+          uv: "false"
+      - name: Open, update or close the publish issue
+        env:
+          PYTHONPATH: scripts
+          GH_TOKEN: ${{ github.token }}
+          # Red when either leg failed; a cancelled leg with no failure gives no verdict.
+          RESULT: ${{ contains(needs.*.result, 'failure') && 'failure' || (contains(needs.*.result, 'cancelled') && 'cancelled') || 'success' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python scripts/dev/scheduled_report.py --workflow "$GITHUB_WORKFLOW" \
+            --repo "$GITHUB_REPOSITORY" --result "$RESULT" --run-url "$RUN_URL"

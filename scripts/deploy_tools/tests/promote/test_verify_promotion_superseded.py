@@ -132,6 +132,31 @@ def test_a_404_on_prod_keeps_waiting_and_names_ghcrs_request_id(tmp_path, capsys
     assert f"target={T} verdict=good" in out
 
 
+def test_a_status_github_stamps_just_before_the_move_time_counts(tmp_path):
+    """GitHub's clock may run behind the runner's, so `--moved-at` is not a hard bound."""
+    clock = Clock()
+    fake = FakeTransport(
+        tags={"prod": DIGEST},
+        statuses={T: GOOD},
+        status_times={T: "2026-10-15T00:59:30Z"},
+    )
+    vp.write_handoff(tmp_path, PROD, CHANGED)
+    args = argparse.Namespace(
+        target=T,
+        prior=PRIOR,
+        bundle_dir=tmp_path,
+        moved_at="2026-10-15T01:00:00Z",
+        digest=DIGEST,
+    )
+    clients = forge.Forge(
+        registry=forge.Registry(fake, "job-token"),
+        github=forge.GitHub(fake, lambda: "job-token"),
+        cosign=forge.Cosign(),
+    )
+    assert vp.run(clients, args, None, sleep=clock.sleep, clock=clock) == 0
+    assert clock.sleeps == 0
+
+
 def test_no_digest_reads_no_prod():
     """A run with no `--digest` behaves as before D7.2."""
     verdict = vp.verify(reads(GOOD, [LATER]), T, PRIOR, EXPECTED)

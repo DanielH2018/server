@@ -287,9 +287,8 @@ def test_the_publisher_covers_every_build_site_on_its_own_runner() -> None:
 def test_only_the_publisher_publishes_and_only_from_master() -> None:
     assert all("--publish" in line for _, line in _build_lines(PUBLISHER))
     assert not any("--publish" in line for _, line in _build_lines(CI_WORKFLOW))
-    doc: dict = as_object(yaml_fast.safe_load(PUBLISHER.read_text()), PUBLISHER.name)
-    jobs: list[dict] = list(doc["jobs"].values())
-    assert all(job["if"] == "github.ref == 'refs/heads/master'" for job in jobs)
+    publishers = [job for job, _ in _build_lines(PUBLISHER)]
+    assert all(job["if"] == "github.ref == 'refs/heads/master'" for job in publishers)
 
 
 @pytest.mark.parametrize("job", ["host_packages", "host_tools_arm64"])

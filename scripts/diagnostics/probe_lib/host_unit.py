@@ -28,6 +28,7 @@ import re
 import time
 from collections.abc import Callable, Sequence
 
+from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.host_reader import (
     BOX,
@@ -36,7 +37,6 @@ from diagnostics.probe_lib.host_reader import (
     journal_entries,
     read_host,
 )
-from lib.cli_help import ArgumentParser, VerdictHelp
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 from lib.inventory_lists import host_names
 
@@ -63,13 +63,6 @@ _ROUTINE = re.compile(
 
 _FAILED = re.compile(r"Failed with result '([^']+)'")
 _SUCCEEDED = re.compile(r"Deactivated successfully|^Finished |: Succeeded\.$")
-
-UNIT_HELP = (
-    "a host unit's run state: ActiveState and Result, the last start and end, the timer's "
-    "next trigger, and the newest non-routine journal lines from the unit and its syslog tag",
-    "the unit is loaded, its last run succeeded, and its timer has a next trigger",
-    "the unit is not loaded, its last run failed, or its timer has no next trigger",
-)
 
 
 def base_name(unit: str) -> str:
@@ -238,24 +231,35 @@ def run_unit(
     return code
 
 
-def add_parser(
-    sub: argparse._SubParsersAction[ArgumentParser],
-    verdict_help: Callable[[str, str, str], VerdictHelp],
-) -> None:
-    """Add `unit` to probe.py's subparsers; it lives here while cli_parser.py sits at its cap."""
-    up = sub.add_parser("unit", **verdict_help(*UNIT_HELP))
-    up.add_argument(
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
         "unit", help="the unit, e.g. homelab-aide-check or homelab-builder.timer"
     )
-    up.add_argument(
+    parser.add_argument(
         "--host",
         choices=host_names(),
         default=BOX,
         help="the host it runs on (default daniel-box)",
     )
-    up.add_argument(
+    parser.add_argument(
         "-n", dest="last", type=int, default=10, help="journal lines to show"
     )
-    up.add_argument(
+    parser.add_argument(
         "--dry-run", action="store_true", help="print the read without making it"
     )
+
+
+UNIT = Subcommand(
+    name="unit",
+    summary="a host unit's result, last start and end, next timer trigger and newest "
+    "non-routine journal lines (exit 1 when it failed or will not run again)",
+    help="a host unit's run state: ActiveState and Result, the last start and end, the "
+    "timer's next trigger, and the newest non-routine journal lines from the unit and its "
+    "syslog tag",
+    arguments=_arguments,
+    run=run_unit,
+    exits=(
+        "the unit is loaded, its last run succeeded, and its timer has a next trigger",
+        "the unit is not loaded, its last run failed, or its timer has no next trigger",
+    ),
+)
