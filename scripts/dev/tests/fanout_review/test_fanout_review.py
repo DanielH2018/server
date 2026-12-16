@@ -397,9 +397,18 @@ def test_a_resumed_phase_loads_no_settings_file_the_agent_can_write(tmp_path):
     pipeline, run = _pipeline(tmp_path, reports)
     run.verdict = "VERDICT: needs-manual-apply (run the playbook)"
     held = json.loads(pipeline.project_settings)
+    hooks = pipeline.hook_root / ".claude" / "hooks"
+    present = []
+
+    def records_the_guard_hook(argv, stdin):
+        if "--settings" in argv:
+            present.append((hooks / "block-protected-edits.py").is_file())
+        return run(argv, stdin)
+
+    pipeline.run = records_the_guard_hook
     pipeline.run_all()
 
-    hooks = pipeline.hook_root / ".claude" / "hooks"
+    assert present == [True] * 5
     fix, apply = run.claude[2][0], run.claude[4][0]
     for argv in (fix, apply):
         assert argv[argv.index("--setting-sources") + 1] == "user"
@@ -423,7 +432,6 @@ def test_a_resumed_phase_loads_no_settings_file_the_agent_can_write(tmp_path):
         )
         assert all(c.startswith(f"{hooks}/run-hook.sh ") for c in commands)
         assert settings["permissions"] == held["permissions"]
-        assert (hooks / "block-protected-edits.py").is_file()
     # No agent has written the tree yet, so the implement phase keeps the project source.
     assert "--setting-sources" not in run.claude[0][0]
 
@@ -498,3 +506,10 @@ def test_the_review_unit_exits_1_when_its_report_is_an_error():
 
     assert exit_code(_report("failed: no PR", is_error=True)) == 1
     assert exit_code(_report(f"Opened {PR}")) == 0
+
+
+def test_a_run_that_ends_removes_its_hook_copy_and_keeps_its_record(tmp_path):
+    pipeline, _run = _pipeline(tmp_path, [_report("needs input: CI is red")])
+    pipeline.run_all()
+    assert not pipeline.hook_root.exists()
+    assert _record(tmp_path)["outcome"] == "needs-input"
