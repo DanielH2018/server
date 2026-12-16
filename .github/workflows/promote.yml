@@ -431,6 +431,9 @@ jobs:
         run: |
           set -euo pipefail
           eval "$RETRY_FUNCTIONS"
+          # Docker Hub can refuse the login a hosted runner ships with, and the build sends it on
+          # every base pull. Without it the pull is anonymous.
+          docker logout
           ghcr_login
           python3 scripts/deploy_tools/ci_images.py push out
 
