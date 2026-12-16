@@ -168,17 +168,31 @@ jobs:
       - uses: $/.github/actions/setup
         with:
           uv: "false"
-      - name: Open, update or close the sweep issues
+      - name: Open, update or close the sweep issue
         env:
           PYTHONPATH: scripts
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ needs.sweep.result }}
-          CHECKS_RESULT: ${{ needs.checks.result }}
           MODULES: ${{ needs.sweep.outputs.modules }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          python scripts/dev/scheduled_report.py --report "$GITHUB_WORKFLOW" \
+          python scripts/dev/scheduled_report.py report --report "$GITHUB_WORKFLOW" \
             --repo "$GITHUB_REPOSITORY" \
             --result "$RESULT" --run-url "$RUN_URL" --modules "$MODULES"
-          python scripts/dev/scheduled_report.py --report "$GITHUB_WORKFLOW-checks" \
-            --repo "$GITHUB_REPOSITORY" --result "$CHECKS_RESULT" --run-url "$RUN_URL"
+      - name: Open, update or close the checks issue
+        if: ${{ always() }}
+        env:
+          PYTHONPATH: scripts
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.checks.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python scripts/dev/scheduled_report.py report --report "$GITHUB_WORKFLOW-checks" \
+            --repo "$GITHUB_REPOSITORY" --result "$RESULT" --run-url "$RUN_URL"
+      # always(), so a failed report above never skips the watch, and a failed watch fails no report.
+      - name: Open or close each stopped-schedule issue
+        if: ${{ always() }}
+        env:
+          PYTHONPATH: scripts
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/dev/scheduled_report.py watch --repo "$GITHUB_REPOSITORY"

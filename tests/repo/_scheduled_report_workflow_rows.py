@@ -9,6 +9,7 @@ from pathlib import PurePosixPath
 
 from _row_table import Census, Subject, tracked
 from _workflow_rows import (
+    condition,
     jobs,
     judge,
     mutants,
@@ -21,10 +22,15 @@ from _workflow_rows import (
 from dev.scheduled_report import WORKFLOWS
 
 CANARY = ".github/workflows/renovate-config-canary.yml"
+SWEEP = ".github/workflows/pytest-sweep.yml"
+CHECK_STEPS = (
+    "Check the recorded break-glass kit's stamp",
+    "Check for duplicated blocks the baseline does not hold",
+)
 HOST_IMAGE = ".github/workflows/host-test-image.yml"
 REPORTED = frozenset(
     {
-        ".github/workflows/pytest-sweep.yml",
+        SWEEP,
         ".github/workflows/prune-artifacts.yml",
         CANARY,
         HOST_IMAGE,
@@ -55,7 +61,49 @@ def _report_problems(wf: dict) -> list[str]:
         found.append("the report job cannot write issues")
     if granted.get("actions") != "read":
         found.append("the report job cannot read the runs its overdue watch checks")
+    watch = [s for s in steps(report) if "scheduled_report.py watch" in runs(s)]
+    if not any("always()" in condition(s) for s in watch):
+        found.append("no step runs the overdue watch after a failed report")
     return found
+
+
+def _step_names(job: dict) -> set[str]:
+    return {str(s.get("name")) for s in steps(job)}
+
+
+def _checks_apart_problems(wf: dict) -> list[str]:
+    found = []
+    for name in CHECK_STEPS:
+        if name not in _step_names(jobs(wf).get("checks", {})):
+            found.append(f"{name!r} is not a step of the checks job")
+        if name in _step_names(jobs(wf).get("sweep", {})):
+            found.append(
+                f"{name!r} runs in the sweep job, whose result is the test report's"
+            )
+    report = jobs(wf).get("report", {})
+    if "checks" not in (report.get("needs") or []):
+        found.append("the report job does not wait on the checks job")
+    files_checks = any(
+        '"$GITHUB_WORKFLOW-checks"' in runs(s)
+        and (s.get("env") or {}).get("RESULT") == "${{ needs.checks.result }}"
+        and "always()" in condition(s)
+        for s in steps(report)
+    )
+    if not files_checks:
+        found.append("no step files the checks job's result under its own report")
+    return found
+
+
+def _move_kit_step_into_sweep(wf: dict) -> None:
+    checks = jobs(wf)["checks"]["steps"]
+    kit = next(s for s in checks if s.get("name") == CHECK_STEPS[0])
+    checks.remove(kit)
+    jobs(wf)["sweep"]["steps"].append(kit)
+
+
+def _drop_checks_report(wf: dict) -> None:
+    report = jobs(wf)["report"]["steps"]
+    report[:] = [s for s in report if '"$GITHUB_WORKFLOW-checks"' not in runs(s)]
 
 
 def _unreported(subject: Subject) -> list[str]:
@@ -84,6 +132,7 @@ SCHEDULED_REPORT_ROWS = (
             *mutants(
                 CANARY,
                 a_canary_with_no_report=lambda wf: jobs(wf).pop("report"),
+                a_canary_with_no_watch=lambda wf: jobs(wf)["report"]["steps"].pop(),
                 a_report_that_skips_a_red_canary=lambda wf: jobs(wf)["report"].update(
                     {"if": "${{ github.ref == 'refs/heads/master' }}"}
                 ),
@@ -102,6 +151,27 @@ SCHEDULED_REPORT_ROWS = (
                     {"permissions": {"contents": "read"}}
                 ),
             ),
+        ),
+    ),
+    Census(
+        name="pytest-sweep-reports-its-checks-apart-from-its-tests",
+        reason=(
+            "The kit stamp and duplicated-block checks run in their own job, and the report "
+            "files that job's result under its own issue. In the sweep job they would turn the "
+            "test issue red while every test passed, and a suite that hits its time limit "
+            "would skip them."
+        ),
+        files=lambda: tracked(SWEEP),
+        offence=judge(_checks_apart_problems),
+        must_find=frozenset({SWEEP}),
+        green=(Subject(SWEEP),),
+        red=mutants(
+            SWEEP,
+            a_kit_stamp_in_the_sweep_job=_move_kit_step_into_sweep,
+            a_report_that_does_not_wait_on_checks=lambda wf: jobs(wf)["report"].update(
+                needs="sweep"
+            ),
+            a_report_with_no_checks_step=_drop_checks_report,
         ),
     ),
     Census(

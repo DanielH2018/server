@@ -2,7 +2,9 @@ from datetime import UTC, datetime
 
 from dev.backprop_lib import sweep_signal
 from dev.backprop_lib.sweep_signal import Failure, SweepRun
-from lib.json_types import JsonValue
+from lib import yaml_fast
+from lib.json_types import JsonValue, as_object
+from lib.repo_paths import REPO
 
 NOW = datetime(2026, 12, 3, tzinfo=UTC).timestamp()
 DAY = 86400.0
@@ -59,3 +61,36 @@ def test_a_cancelled_run_is_not_read_as_green():
     }
     runs = sweep_signal.read_runs(NOW, api=lambda path: doc)
     assert [(r.run_id, r.failed) for r in runs] == [(2, True)]
+
+
+def _jobs_doc(sweep: str, checks: str) -> JsonValue:
+    stamp = datetime.fromtimestamp(NOW - DAY, UTC).isoformat()
+    return {
+        "workflow_runs": [{"id": 3, "created_at": stamp, "conclusion": "failure"}],
+        "jobs": [
+            {"id": 30, "name": sweep_signal.SWEEP_JOB, "conclusion": sweep},
+            {"id": 31, "name": "kit stamp and duplicated blocks", "conclusion": checks},
+        ],
+    }
+
+
+def test_a_run_red_only_in_its_checks_job_reads_as_a_green_night():
+    doc = _jobs_doc("success", "failure")
+    runs = sweep_signal.read_runs(NOW, api=lambda path: doc)
+    assert [(r.run_id, r.failed) for r in runs] == [(3, False)]
+
+
+def test_a_run_whose_sweep_job_failed_reads_as_a_failed_night():
+    doc = _jobs_doc("failure", "success")
+    runs = sweep_signal.read_runs(
+        NOW, api=lambda path: [] if "annotations" in path else doc
+    )
+    assert [(r.run_id, r.failed) for r in runs] == [(3, True)]
+
+
+def test_the_sweep_job_name_is_the_workflows():
+    wf = as_object(
+        yaml_fast.safe_load((REPO / sweep_signal.WORKFLOW).read_text()), "wf"
+    )
+    sweep = as_object(as_object(wf["jobs"], "jobs")["sweep"], "sweep")
+    assert sweep["name"] == sweep_signal.SWEEP_JOB

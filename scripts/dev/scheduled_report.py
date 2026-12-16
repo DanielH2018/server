@@ -8,18 +8,19 @@ stays red, and closes it on the next green run. At most one such issue per repor
 at a time, found by its exact title in `REPORTS`. pytest-sweep files two reports, one for the
 test suite and one for its checks that are not tests, so either closes on its own green.
 
-Each run also watches every workflow in `WORKFLOWS` for a schedule that has stopped: a workflow
+The `watch` command checks every workflow in `WORKFLOWS` for a schedule that has stopped: a workflow
 whose newest scheduled run on master is older than its cron allows gets an issue titled
 `Scheduled <workflow> runs have stopped`, which the first run after a fresh one closes. A
 workflow GitHub disabled, or whose `schedule:` trigger is gone, never reaches its own report
-job, so the other workflows' report jobs watch it.
+job, so every report job runs `watch` as a step of its own, after its reports.
 
 The issue carries no `claude` label, so the findings register never lists it: the register
 drops an issue a bot account opened (`findings_lib/gh_calls.py`).
 
 Usage:
-    python scripts/dev/scheduled_report.py --report pytest-sweep --repo OWNER/NAME \
+    python scripts/dev/scheduled_report.py report --report pytest-sweep --repo OWNER/NAME \
         --result failure --run-url URL --modules "tests/a/test_x.py tests/b/test_y.py"
+    python scripts/dev/scheduled_report.py watch --repo OWNER/NAME
 
 `--report` is a `REPORTS` key, which is the workflow's `name:` for a whole-workflow report.
 `--result` is the reported job's result. `failure` is red, and so is `cancelled` for a report
@@ -264,19 +265,32 @@ def watch_schedules(
 
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
-    parser.add_argument("--report", required=True, choices=sorted(REPORTS))
-    parser.add_argument("--repo", required=True)
-    parser.add_argument("--result", required=True)
-    parser.add_argument("--run-url", required=True)
-    parser.add_argument("--modules", default="", help="space-separated module paths")
+    sub = parser.add_subparsers(dest="command", required=True)
+    one = sub.add_parser(
+        "report", help="bring one report's issue to its result's state"
+    )
+    one.add_argument("--report", required=True, choices=sorted(REPORTS))
+    one.add_argument("--repo", required=True)
+    one.add_argument("--result", required=True)
+    one.add_argument("--run-url", required=True)
+    one.add_argument("--modules", default="", help="space-separated module paths")
+    watch = sub.add_parser("watch", help="open or close each stopped-schedule issue")
+    watch.add_argument("--repo", required=True)
     args = parser.parse_args(argv)
     try:
-        done = [
-            report(
-                args.repo, args.report, args.result, args.run_url, args.modules.split()
-            ),
-            *watch_schedules(args.repo, datetime.now(UTC)),
-        ]
+        if args.command == "report":
+            done = [
+                report(
+                    args.repo,
+                    args.report,
+                    args.result,
+                    args.run_url,
+                    args.modules.split(),
+                )
+            ]
+        else:
+            done = watch_schedules(args.repo, datetime.now(UTC))
+            done.insert(0, f"{len(WORKFLOWS)} scheduled workflows watched")
         print("\n".join(done))
     except subprocess.CalledProcessError as exc:
         print(f"gh failed: {(exc.stderr or '').strip()[:300]}", file=_sys.stderr)
