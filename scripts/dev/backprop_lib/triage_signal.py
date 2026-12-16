@@ -27,7 +27,6 @@ FALL_BUDGET = 3
 METRIC = "homelab_triage_unrouted_falls_total"
 QUERY = f"sum by (alertname, service) ({METRIC})"
 PINS = "hosts/components/claude-code/templates/claude-triage-pins.j2"
-TITLE_SUFFIX = " keeps falling with no triage route"
 WHAT = "alert(s) falling with no triage route past their weekly budget, last 7d"
 
 
@@ -82,7 +81,7 @@ def find_gaps(
             Gap(
                 name=alertname,
                 scope=scope,
-                suffix=TITLE_SUFFIX,
+                suffix=register.TITLE_SUFFIXES["triage"],
                 starts=starts,
                 budget=FALL_BUDGET,
                 severity="low",
