@@ -8,7 +8,7 @@ import json
 
 import pytest
 from diagnostics.probe_lib import core, landing_verdicts
-from diagnostics.probe_lib.cli_parser import _build_parser
+from diagnostics.probe_lib.subcommands import build_parser
 from diagnostics.probe_lib import landing_blockers as landing
 from diagnostics.probe_lib.promote_state import PromoteReads
 from lib.json_types import as_object
@@ -158,7 +158,7 @@ def test_a_serial_landing_with_no_number_for_its_pr_is_named_by_no_pr():
 
 
 def test_the_probe_exits_0_while_a_serial_landing_is_live():
-    ns = _build_parser().parse_args(["landing"])
+    ns = build_parser().parse_args(["landing"])
     assert landing.run_landing(ns, collect=lambda **reads: _with_serial("9418")) == 0
 
 
@@ -296,7 +296,7 @@ def _verdicts(monkeypatch, tmp_path, capsys, argv, records, server=lambda host: 
     path = tmp_path / "landing-verdicts.jsonl"
     path.write_text("".join(json.dumps(r) + "\n" for r in records))
     monkeypatch.setenv(verdict_log.PATH_ENV, str(path))
-    ns = _build_parser().parse_args(["landing-verdicts", *argv])
+    ns = build_parser().parse_args(["landing-verdicts", *argv])
     rc = landing_verdicts.run_landing_verdicts(ns, "daniel-box", server)
     return rc, capsys.readouterr().out
 

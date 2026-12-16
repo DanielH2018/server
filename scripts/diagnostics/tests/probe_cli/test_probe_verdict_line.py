@@ -19,7 +19,7 @@ import pytest
 
 from diagnostics import probe
 from lib import proc_testing
-from diagnostics.probe_lib.cli_parser import _build_parser
+from diagnostics.probe_lib.subcommands import build_parser
 from lib.exit_codes import FAILED, OK, PROBE_NOT_APPLICABLE, TEMP_FAIL, contract
 from lib.exit_messages import verdict_line
 
@@ -75,7 +75,7 @@ def _completed(argv, stdout, returncode=0):
 
 
 def _subparser(path):
-    parser = _build_parser()
+    parser = build_parser()
     help_text = ""
     for name in path:
         action = next(

@@ -28,6 +28,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.host_reader import (
     BOX,
@@ -37,7 +38,6 @@ from diagnostics.probe_lib.host_reader import (
     read_host,
     unit_span_s,
 )
-from lib.cli_help import ArgumentParser, VerdictHelp
 from lib.exit_codes import PROBE_FAILED, PROBE_OK
 from lib.inventory_lists import host_names
 from lib.json_types import as_object, as_object_list
@@ -51,15 +51,6 @@ REPO_PROM = f"{TEXTFILE_DIR}/homelab_repo.prom"
 # The two reasons that publish: `canary` waits on the canary host's applied version, by design.
 HEALTHY = frozenset({"ok", "canary"})
 HOSTS_QUERY = '{__name__=~"homelab_host_applied_info|homelab_host_reconcile_ok"}'
-
-# `probe.py builder`'s help as `cli_parser._verdict_help` takes it (summary, exit 0, exit 1).
-BUILDER_HELP = (
-    "the host-package builder on daniel-box: its reason and commit, the last fetch, the "
-    "versions the repository serves, the newest builds and the failures in the window, and "
-    "each host's applied version, reconcile state and whether it is behind",
-    "the builder is ok or waiting on the canary, and fetched recently",
-    "another reason, or the last fetch is stale",
-)
 
 _SAMPLE = re.compile(r"^(\w+)(?:\{([^}]*)\})?\s+(\S+)\s*$")
 _LABEL = re.compile(r'(\w+)="([^"]*)"')
@@ -247,16 +238,27 @@ def run_builder(
     return code
 
 
-def add_parser(
-    sub: argparse._SubParsersAction[ArgumentParser],
-    verdict_help: Callable[[str, str, str], VerdictHelp],
-) -> None:
-    """Add `builder` to probe.py's subparsers; it lives here while cli_parser.py sits at its cap."""
-    bp = sub.add_parser("builder", **verdict_help(*BUILDER_HELP))
-    bp.add_argument(
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
         "-n", dest="last", type=int, default=5, help="builds and failures to show"
     )
-    bp.add_argument("--since", default="24h", help="journal window, e.g. 6h or 2d")
-    bp.add_argument(
+    parser.add_argument("--since", default="24h", help="journal window, e.g. 6h or 2d")
+    parser.add_argument(
         "--dry-run", action="store_true", help="print the read without making it"
     )
+
+
+BUILDER = Subcommand(
+    name="builder",
+    summary="the host-package builder's reason, published versions, newest builds, "
+    "failures, and each host's applied version (exit 1 when it is not publishing)",
+    help="the host-package builder on daniel-box: its reason and commit, the last fetch, "
+    "the versions the repository serves, the newest builds and the failures in the window, "
+    "and each host's applied version, reconcile state and whether it is behind",
+    arguments=_arguments,
+    run=run_builder,
+    exits=(
+        "the builder is ok or waiting on the canary, and fetched recently",
+        "another reason, or the last fetch is stale",
+    ),
+)

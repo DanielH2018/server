@@ -21,6 +21,8 @@ from collections.abc import Set as AbstractSet
 import sys as _sys
 
 
+from diagnostics.probe_lib.cli_parser import Subcommand, exits, flag
+
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
@@ -296,3 +298,51 @@ def run_pi_containers(ns: argparse.Namespace) -> int:
     text, code = format_pi_containers(containers)
     print(text)
     return code
+
+
+def _targets_arguments(parser: argparse.ArgumentParser) -> None:
+    flag(
+        parser, "--json", "print the raw /api/v1/targets JSON instead, with no verdict"
+    )
+    flag(
+        parser,
+        "--pi",
+        "scope to daniel-pi's own scrape jobs (derived from the k8s_pi_client_ip static "
+        "targets in observability's prometheus.yml.j2), formatted rather than raw JSON, and "
+        "judged: "
+        + exits(
+            "every declared job is up", "a declared job is down or has gone missing"
+        ),
+    )
+
+
+def _pi_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "subpath",
+        choices=["containers"],
+        help="`containers`: a one-ssh docker inspect view of every container on the host "
+        "(the glances API this took until 2026-09-18 retired with glances, #2004)",
+    )
+
+
+TARGETS = Subcommand(
+    name="targets",
+    summary="Prometheus scrape-target health: down targets and the up count, a job whose "
+    "Deployment is scaled to 0 exempt (--pi scopes to daniel-pi, --json prints the raw "
+    "API response)",
+    help="Prometheus scrape-target health: each down target, then the up count",
+    arguments=_targets_arguments,
+    run=run_targets,
+    exits=(
+        "every target is up, or down with its Deployment scaled to 0",
+        "a target is down",
+    ),
+)
+PI = Subcommand(
+    name="pi",
+    summary="daniel-pi container view (`pi containers`, one ssh + docker inspect)",
+    help="daniel-pi container view over one ssh",
+    arguments=_pi_arguments,
+    run=run_pi_containers,
+    exits=("every container is clean", "a container is detached or unhealthy"),
+)

@@ -14,6 +14,8 @@ control-first pattern the netpol probe Jobs use.
 
 import argparse
 
+from diagnostics.probe_lib.cli_parser import Subcommand, flag
+
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
@@ -113,3 +115,21 @@ def run_readonly_rbac(ns: argparse.Namespace) -> int:
     text, code = format_readonly_rbac(denied, allowed)
     print(text)
     return code
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--namespace", help="namespace to ask about (default: the workload one)"
+    )
+    flag(parser, "--dry-run", "print the can-i calls without making them")
+
+
+READONLY_RBAC = Subcommand(
+    name="readonly-rbac",
+    summary="assert plain kubectl is still read-only (exit 1 on privilege creep)",
+    help="assert plain kubectl is still read-only. A refused control verb means nothing can "
+    "be concluded, which is the unreadable exit. Uses `auth can-i`, writes nothing.",
+    arguments=_arguments,
+    run=run_readonly_rbac,
+    exits=("still read-only", "privilege creep"),
+)

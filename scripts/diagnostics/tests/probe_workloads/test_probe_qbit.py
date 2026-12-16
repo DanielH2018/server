@@ -13,7 +13,7 @@ import sys
 import pytest
 
 from diagnostics.probe_lib import qbit
-from diagnostics.probe_lib.cli_parser import _build_parser
+from diagnostics.probe_lib.subcommands import build_parser
 from lib.proc_testing import fake_bin, path_with
 
 QBIT_IP = "10.43.0.80"
@@ -96,7 +96,7 @@ def fake_qbit(tmp_path, monkeypatch):
 
 
 def _run(argv):
-    return qbit.run_qbit(_build_parser().parse_args(["qbit", *argv]))
+    return qbit.run_qbit(build_parser().parse_args(["qbit", *argv]))
 
 
 @pytest.mark.parametrize(

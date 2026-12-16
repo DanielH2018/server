@@ -57,7 +57,7 @@ operator's time).
   (`git ls-files 'k8s/roles/*/templates/*cronjob*' 'hosts/components/*/units/*.timer'`).
 - `uv run python scripts/diagnostics/probe.py targets` / `metric '<promql>'` / `loki-query '<logql>'` /
   `scrutiny` — live scrape-target, metric, and log state
-  (`scripts/diagnostics/probe_lib/subcommands.py:SUBCOMMANDS`). Never run a command that writes state.
+  (`scripts/diagnostics/probe_lib/subcommands.py:SUBCOMMANDS` lists every subcommand). Never run a command that writes state.
 
 ## Method
 1. For each candidate gap, CHECK monitor-bridge `check_table.py`, the observability rules, the
