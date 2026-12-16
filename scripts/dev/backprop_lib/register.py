@@ -27,6 +27,15 @@ MAX_LOOKUPS = 24
 # The gaps one signal may look up, so the first signal in a run cannot spend every lookup.
 SIGNAL_LOOKUPS = 10
 _RULED = frozenset({"not planned", "accepted", "refuted"})
+# Each signal's title suffix, keyed by the signal's CLI name. A title is `<name> (<scope>)<suffix>`.
+TITLE_SUFFIXES = {
+    "alerts": " fires and clears past its weekly episode budget",
+    "autofix": " drives autofix-bridge blocklisting past its weekly budget",
+    "hooks": " hooks report errors past their weekly budget",
+    "landings": " ends landings across PRs past its weekly budget",
+    "sweep": " fails the nightly sweep past its weekly budget",
+    "triage": " keeps falling with no triage route",
+}
 
 
 @dataclass(frozen=True)
@@ -123,10 +132,21 @@ def rules_on(title: str, gap: Gap) -> bool:
     return re.search(rf"\b{re.escape(gap.scope)}\b", title) is not None
 
 
+def another_signals(title: str, gap: Gap) -> bool:
+    """Whether a finding's title is another signal's title for this gap's subject."""
+    subject = f"{gap.name} ({gap.scope})"
+    return any(
+        title == subject + suffix
+        for suffix in TITLE_SUFFIXES.values()
+        if suffix != gap.suffix
+    )
+
+
 def decide(gap: Gap, issues: list[Issue]) -> Action:
     """The action for one gap, given the register's search hits for its subject's name. Pure.
 
-    An open finding whose title names the subject is touched. A finding the operator closed as
+    A finding another signal filed for the same subject is set aside first, so each signal keeps
+    its own finding, body and verify-by. Of the rest, an open finding whose title names the subject is touched. A finding the operator closed as
     not planned, accepted or refuted silences the gap when its title names the subject or its
     scope, because the search found the subject in it. Otherwise the newest finding closed as
     fixed whose title leads with the subject is judged by the occurrences from the day after it
@@ -134,6 +154,7 @@ def decide(gap: Gap, issues: list[Issue]) -> Action:
     only mentions the subject is no evidence about it. With none of these, a new finding is
     opened.
     """
+    issues = [i for i in issues if not another_signals(i.title, gap)]
     open_ = [i for i in issues if i.outcome == "open" and names_subject(i.title, gap)]
     if open_:
         return Action("touch", gap, max(open_, key=lambda i: i.number))

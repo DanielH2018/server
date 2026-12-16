@@ -140,5 +140,10 @@ def test_an_entry_of_neither_family_is_never_touched():
     )
 
 
+def test_a_wanted_address_of_the_wrong_family_is_refused():
+    decided = ha.plan({4: NEW_V6, 6: "98.42.7.10"}, ["98.42.7.9", OLD_V6])
+    assert (decided.add, decided.remove, decided.changes) == ([], [], [])
+
+
 def test_the_skip_marker_matches_what_the_discovery_writes():
     assert ha.WAN_UNREACHABLE == home_ips_discover.WAN_UNREACHABLE

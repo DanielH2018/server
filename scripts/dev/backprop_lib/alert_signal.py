@@ -35,9 +35,10 @@ BUDGET_OVERRIDES: dict[tuple[str, str], tuple[int, str]] = {
 FINDING_SEVERITY = {"critical": "medium", "warning": "low"}
 # Alerts from these services are filed to the security domain and reserved for the operator.
 SECURITY_SERVICES = frozenset({"authelia", "crowdsec"})
-TITLE_SUFFIX = " fires and clears past its weekly episode budget"
 WHAT = "alert(s) over their weekly episode budget, last 7d"
-_OWN_TITLE = re.compile(rf"^(\S+) \(([^)]+)\){re.escape(TITLE_SUFFIX)}$")
+_OWN_TITLE = re.compile(
+    rf"^(\S+) \(([^)]+)\){re.escape(register.TITLE_SUFFIXES['alerts'])}$"
+)
 _RULE_SUFFIXES = (".yaml", ".yml", ".j2")
 _RULE_START = re.compile(
     r"^[ \t]*-?[ \t]*(alert|record):[ \t]*(\S+)[ \t]*$", re.MULTILINE
@@ -226,7 +227,7 @@ def find_gaps(
             Gap(
                 name=alertname,
                 scope=service,
-                suffix=TITLE_SUFFIX,
+                suffix=register.TITLE_SUFFIXES["alerts"],
                 starts=tuple(sorted((e["first_s"] for e in cleared), reverse=True)),
                 budget=budget,
                 severity=FINDING_SEVERITY.get(severity, "low"),

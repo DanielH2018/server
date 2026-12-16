@@ -25,6 +25,10 @@ bucket, and [#9699](https://github.com/DanielH2018/server/issues/9699) tracks th
 2026-11-23 the operator chose a canary as the R2 rule's standing reader
 ([#9702](https://github.com/DanielH2018/server/issues/9702)), and the *Decision* records it.
 
+Amended on 2026-12-16. *Context* had said an on-demand etcd snapshot counts toward the
+scheduled retention. k3s's source shows that it does not, and that nothing prunes it
+([#12146](https://github.com/DanielH2018/server/issues/12146)). The decision is unchanged.
+
 ## Context
 
 Longhorn writes to both backup buckets, and k3s writes the etcd snapshots to R2. The
@@ -80,9 +84,15 @@ and the default set to none, metadata and data backups completed.
 k3s prunes its S3 snapshots by count (`etcd-snapshot-retention` in
 `hosts/components/k3s-server/component.yml`), and deletes only the snapshots past that
 count. The scheduled snapshots alone reach about 14 days before a prune, so a 7-day lock
-never meets a scheduled prune. An on-demand `k3s etcd-snapshot save --etcd-s3` counts toward
-the same retention. More than 14 of them in a week would bring a prune inside the lock, and
-R2 would refuse that delete until the lock expires.
+never meets a scheduled prune. k3s counts and prunes only the snapshots whose name starts
+with the saving process's snapshot name (`snapshotRetention` in k3s's `pkg/etcd/snapshot.go`).
+A scheduled save therefore prunes only the `offbox-*` set. A `k3s etcd-snapshot save
+--etcd-s3` takes the CLI's default name, `on-demand`, so it never counts toward the scheduled
+retention. The `save` subcommand also sets its own retention to 0, which disables pruning
+for that run (`save` in k3s's `pkg/cli/etcdsnapshot/etcd_snapshot.go`, at `v1.37.2+k3s1`).
+Nothing prunes an on-demand snapshot automatically, so each one stays on R2 and on daniel-box
+until the operator runs `k3s etcd-snapshot delete` or `k3s etcd-snapshot prune`. Only that
+manual delete can meet the lock, and R2 refuses it for a snapshot younger than 7 days.
 
 ## Decision
 
@@ -182,7 +192,7 @@ tag `b2-retention`, and report `down` on a refused extension or on a day with no
 **The etcd snapshots are whole files**, so each locked snapshot restores on its own. The
 lock covers every snapshot younger than 7 days.
 
-**The R2 daily tier stays open to deletion.** The five daily volumes have no off-site copy but
+**The R2 daily tier stays open to deletion.** The daily volumes have no off-site copy but
 R2's. Locking it waits on a Longhorn prune that tolerates a refused delete.
 
 **A drain stops at a locked version.** `scripts/backup/b2_drain.py` deletes

@@ -499,8 +499,23 @@ def add_parser(
     )
 
 
-def run(f: forge.Forge, args: argparse.Namespace, github_output: str | None) -> int:
-    """`promote.py verify`: read the handoff, wait, and report."""
+def run(
+    f: forge.Forge,
+    args: argparse.Namespace,
+    github_output: str | None,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> int:
+    """`promote.py verify`: read the handoff, wait, and report.
+
+    Args:
+        f: the clients.
+        args: the parsed `verify` arguments.
+        github_output: the step-output file `report` writes, or None.
+        sleep: waits the given seconds between status reads.
+        clock: monotonic seconds, which bound the wait.
+    """
     if not _SHA.fullmatch(args.target) or (
         args.prior and not _SHA.fullmatch(args.prior)
     ):
@@ -527,7 +542,10 @@ def run(f: forge.Forge, args: argparse.Namespace, github_output: str | None) -> 
         error(f"verify: --digest {args.digest!r} is not sha256:<64 hex>")
         return USAGE_ERROR
     reads = StatusReads(
-        f.github.statuses, prod=lambda: f.registry.required_digest(PROD_TAG)
+        f.github.statuses,
+        sleep,
+        clock,
+        prod=lambda: f.registry.required_digest(PROD_TAG),
     )
     verdict = verify(
         reads,

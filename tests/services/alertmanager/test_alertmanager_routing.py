@@ -129,7 +129,7 @@ ROUTED = [
             "CrowdSecJobsExporterAbsent",
         },
     ),
-    ("pods.yaml", 7, {"AutofixBridgeDown", "AutofixBridgeStale"}),
+    ("pods.yaml", 9, {"AutofixBridgeDown", "AutofixBridgeStale"}),
     ("registry.yaml", 8, set()),
     ("scrape-targets.yaml", 49, set()),
     (
@@ -525,8 +525,8 @@ def test_a_routed_rule_that_regains_shadow_is_flagged():
     rules = rules_of("pods.yaml")
     [autofix] = [r for r in rules if r["alert"] == "AutofixBridgeDown"]
     autofix["labels"]["shadow"] = "true"
-    assert row_problems(rules, 7, {"AutofixBridgeDown", "AutofixBridgeStale"}) == [
-        "6 paging rules, not 7",
+    assert row_problems(rules, 9, {"AutofixBridgeDown", "AutofixBridgeStale"}) == [
+        "8 paging rules, not 9",
         "critical ['AutofixBridgeStale'], not ['AutofixBridgeDown', 'AutofixBridgeStale']",
     ]
 

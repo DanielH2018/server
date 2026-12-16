@@ -20,6 +20,7 @@ from pathlib import PurePosixPath
 import pytest
 from _fetch_before_worktree_add_row import FETCH_BEFORE_WORKTREE_ADD
 from _helpers import REPO
+from _probe_parser_row import CLI_PARSER_NAMES_NO_SUBCOMMAND
 from _promote_names_row import PROMOTE_STATE_ROWS
 from _row_table import (
     Census,
@@ -308,7 +309,7 @@ ROWS = (
             "Three or more flat sibling modules sharing a first or last `_`-word, one of them "
             "an entrypoint, read as several programs where there is one. They live in a "
             "`<prefix>_lib/` package behind that one entrypoint, as `land_lib/` and "
-            "`probe_lib/` do (docs/deploy/ci/python-code-organization.md, the operator's 2026-10-10 "
+            "`probe_lib/` do (docs/repo/python-code-organization.md, the operator's 2026-10-10 "
             "ruling). The census reads the modules directly in a `scripts/` subdirectory or a "
             "role's `files/`; a module inside a package is grouped already. A forwarding shim "
             "left at an old path holds no logic and does not count. Move the libraries, or "
@@ -461,6 +462,7 @@ ROWS = (
         ),
     ),
     *PROMOTE_STATE_ROWS,
+    CLI_PARSER_NAMES_NO_SUBCOMMAND,
 )
 _IDS = [row.name for row in ROWS]
 

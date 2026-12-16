@@ -26,6 +26,7 @@ import re
 from collections.abc import Iterable, Sequence
 
 
+from diagnostics.probe_lib.cli_parser import Subcommand, flag
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.health_alerts import (
     Query,
@@ -522,3 +523,19 @@ def run_usage(ns: argparse.Namespace) -> int:
     routes = ingressroutes(getattr(ns, "cluster", DEFAULT_CLUSTER))
     print("\n".join(report(routes=routes, show_all=ns.all)))
     return 0
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    flag(parser, "--all", "list every container and PVC, not only the flagged ones")
+
+
+USAGE = Subcommand(
+    name="usage",
+    summary="requests per service over the retention window, memory and CPU request and "
+    "limit against the 7d p95 with CPU throttling and pressure, and PVC fill with days to "
+    "full",
+    help="requests per service over the retention window, memory and CPU request and limit "
+    "against the 7d p95 with CPU throttling and pressure, and PVC fill with days to full",
+    arguments=_arguments,
+    run=run_usage,
+)

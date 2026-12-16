@@ -6,25 +6,49 @@ agent), and `daniel-pi` (the one remaining Docker host). The
 
 ## Where to start
 
-- **Reference** pages are generated from this repository by the scripts under `scripts/docs/`. They carry the timestamp and commit
-  their content was last built from, and a cron regenerates them. Do not edit them by hand — a
-  hook rejects it.
+- **Hosts** and **Services** say what runs here. Each opens with a generated table of every host
+  or every service, and the hand-written records of single hosts and services follow it.
+- **Reference** holds the other generated tables: networking, secrets, scheduled jobs and the
+  state of the lab's loops.
 - **Decisions** are the architecture-decision records: what was chosen, why, and what it cost.
-  A decision still in force lives there; the state it produced lives in the reference pages.
-  Its *Background* pages are the long-form working-out behind three of those records.
-- **Operations** are the hand-written procedures and records. Its first page,
-  [How the lab is built](overview.md), describes the three planes that each
-  have one write path from git, and links the page that documents each. The groups after it
-  are ordered day-to-day first and recovery last: deploying, CI, monitoring, access, Claude
-  tooling and each role's record, then upgrading or restoring a subsystem after something
-  broke.
-  [Break glass](recovery/break-glass.md) is the last one — the single entry point for rebuilding or
-  recovering the lab when the author is unavailable or daniel-box is gone.
+  Its *Background* pages are the long-form working-out behind some of those records. The first,
+  [What the target-architecture migration built](adr/background/what-the-migration-built.md),
+  describes how the cluster, the monitoring and the hosts are each managed from git, and is the
+  page to read first for how the lab fits together.
+- **Deploy, Land and CI**, **Monitoring and Alerting** and **Edge and Access** cover day-to-day
+  operation.
+- **Recovery and Upgrades** is for upgrading a subsystem, or restoring one after something broke.
+  [Break glass](recovery/break-glass.md) is the single entry point for rebuilding or recovering
+  the lab when the author is unavailable or daniel-box is gone.
+- **The Repo** describes the repository itself: how its Python is laid out, what each script
+  does, and how Renovate updates it.
+- **Claude Tooling** covers the Claude Code sessions that work in the repository.
 - **The archive** is not in the navigation. It is the record of work that shipped, spikes
   that concluded and workloads that retired, and none of it is instructions. The
   [archive index](archive/README.md) lists each archived page and names the page that
   documents its result.
 - **Artifacts** is not a page. It is a link off this site to the artifact browser.
+
+## Reading these pages when the site is down
+
+This site runs as a pod on daniel-box, behind Traefik and Authelia, so an outage of any of them
+takes the runbooks down with it. Two copies of the same pages do not depend on the cluster:
+
+- **GitHub:** [the `docs/` directory](https://github.com/DanielH2018/server/tree/master/docs) is
+  public and needs no login. Start at
+  [Break glass](https://github.com/DanielH2018/server/blob/master/docs/recovery/break-glass.md).
+- **On daniel-box and daniel-server:** the checkout at `~/server/docs/`.
+
+A page's URL names its file. Drop the site's host, add `docs/` in front of the path, and
+replace the trailing slash with `.md`. An alert's `runbook_url` of
+`https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/` is therefore
+`docs/recovery/k3s-etcd-restore.md`. A URL that names a directory, such as `/adr/`, is that
+directory's `index.md`. The part after `#` is a heading on that page.
+
+The generated pages under `docs/reference/` are committed, so GitHub and the checkouts show
+them too. A table that a page pulls in from a generated fragment shows on GitHub as its include
+line, `--8<-- "assets/generated/fragments/<name>.md"`. Open that file under
+`docs/assets/generated/fragments/` to read the table.
 
 ## Commands in runbooks
 
@@ -35,6 +59,10 @@ holds a root shell opens its code block with `sudo -i` and shows the commands af
 neither. Plain `kubectl` needs no `sudo`, because the `ubuntu` kubeconfig reads the cluster.
 
 ## What generates what
+
+A generated page starts with a *Generated file* banner, whichever section lists it. The scripts
+under `scripts/docs/` render it from this repository, and a cron regenerates it. Do not edit one
+by hand: a hook rejects the edit.
 
 The reference pages read `containers_list` in `k8s/services.yml`, the Pi's `compose_services`,
 the per-role IngressRoute macro calls, the Longhorn backup-tier volume lists, and each role's

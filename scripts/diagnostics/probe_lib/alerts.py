@@ -28,6 +28,8 @@ from urllib.parse import urlencode
 import sys as _sys
 
 
+from diagnostics.probe_lib.cli_parser import Subcommand, flag
+
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core, metrics, pi_plane
@@ -289,3 +291,48 @@ def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
     else:
         print(format_alert_episodes(episodes, ns.days, step_s, now, ns.all))
     return 0
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--days",
+        type=float,
+        default=7,
+        help="lookback window in days (default 7). Prometheus' size cap holds less than its "
+        "configured 30d, and a window past what it holds warns with the oldest sample's age",
+    )
+    parser.add_argument(
+        "--check", help="filter to alerts whose name or service contains this substring"
+    )
+    flag(
+        parser,
+        "--pi",
+        "scope to alerts attributable to daniel-pi: a `job` among the Pi's scrape jobs in "
+        "observability's prometheus.yml.j2 (the k8s_pi_client_ip targets and "
+        "blackbox-pi-ports), or `service=daniel-pi`",
+    )
+    parser.add_argument(
+        "--gap-min",
+        type=float,
+        help="minutes without a firing sample that split one episode from the next "
+        "(default two query steps)",
+    )
+    flag(
+        parser,
+        "--all",
+        "list every episode with its start and end, not one row per alert",
+    )
+    flag(parser, "--json", "print episodes as JSON (epoch-second times)")
+
+
+ALERTS = Subcommand(
+    name="alerts",
+    summary="firing-alert history from Prometheus' ALERTS, collapsed to episodes",
+    help="firing-alert history from Prometheus' ALERTS, collapsed to episodes",
+    arguments=_arguments,
+    run=run_alerts,
+    exits=(
+        "the history was read, whatever it holds",
+        "never, because a firing episode is history rather than a failure",
+    ),
+)

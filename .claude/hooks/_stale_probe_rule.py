@@ -36,7 +36,7 @@ from pathlib import Path
 from _hook_common import primary_checkout
 
 GATE_SUBCOMMANDS = frozenset({"health", "takeover"})
-# The root options of `probe_lib/cli_parser.py:_build_parser` that take a separate value.
+# The root options of `probe_lib/cli_parser.py:root_parser` that take a separate value.
 _VALUED_ROOT_OPTIONS = frozenset({"--cluster"})
 _READ_PATHS = ("k8s", "estate", "scripts")
 # How many stale files the denial lists by name.

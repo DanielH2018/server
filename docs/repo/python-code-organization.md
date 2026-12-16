@@ -67,7 +67,7 @@ the env from `uv.lock` first, and needs [uv installed][uv-install] once. The
 install writes a `.pth` that names `scripts/`, so every interpreter in the venv imports
 `lib.x` or `dev.x` with no insert. A no-venv run (`uv run --no-project`) gets no `.pth`, and
 its launcher sets `PYTHONPATH` to its own checkout's `scripts/` instead.
-[ADR-0039](../../adr/0039-scripts-is-installed-in-place.md) has the decision and why nothing moved to
+[ADR-0039](../adr/0039-scripts-is-installed-in-place.md) has the decision and why nothing moved to
 `src/`. It also covers the one cost: code run under another checkout's venv falls through to
 that checkout's `scripts/` for a module its own tree lacks. `required-version` holds uv to the
 range `uv_build` names, so every sync uses the backend bundled with uv
@@ -87,7 +87,7 @@ the `sys.path` bootstraps and the layout meta-guards, but it would not reach the
 which have no checkout and no install step.
 
 **HISTORY —** On 2026-11-19 `scripts/` was installed in place
-([ADR-0039](../../adr/0039-scripts-is-installed-in-place.md)), so in a venv it no longer runs
+([ADR-0039](../adr/0039-scripts-is-installed-in-place.md)), so in a venv it no longer runs
 uninstalled, and its modules carry no `sys.path` bootstraps. The role-shipped programs and
 the files a host package or a Job stages still run with no install.
 
@@ -135,7 +135,7 @@ A directly run script gets only its own directory as `sys.path[0]` ([sys.path
 initialization][syspath]). `python -m scripts.dir.name` would put the current directory
 first instead, but that requires every cron and every hook to start from the repo root, and
 the role-shipped programs have no repo root at all. `scripts/` itself is the installed import
-root ([ADR-0039](../../adr/0039-scripts-is-installed-in-place.md)), so every module under it
+root ([ADR-0039](../adr/0039-scripts-is-installed-in-place.md)), so every module under it
 imports dotted, as `from lib.repo_paths import REPO` or `from dev.fanout_lib import place`
 does, and carries no insert. That holds inside a module's own directory too, because one
 file imported under two names is two module objects.

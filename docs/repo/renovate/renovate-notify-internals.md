@@ -1,4 +1,4 @@
-# renovate_notify internals — the sandbox, the parsers and the module layout
+# `renovate-notify` internals — the sandbox, the parsers and the module layout
 
 `hosts/components/renovate-notify/CLAUDE.md` is the role doc, and it keeps the operating
 rules: the five arms, the fingerprint gate, the two ways the stuck-pending clock goes inert.

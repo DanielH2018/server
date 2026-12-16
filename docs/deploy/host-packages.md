@@ -639,7 +639,11 @@ No other LVM volume exists on either node.
 
 1. To keep the node's existing age recipient, restore its key to `/etc/homelab/age.key` (root,
    mode 0600) before the first run. Otherwise step 3 creates a fresh key, and the host decrypts
-   nothing until the recipient steps in the header of `secrets/.sops.yaml` have run.
+   nothing until the key is a recipient. On daniel-server the key joins only its own host file,
+   by the recipient steps in the header of `secrets/.sops.yaml`. On daniel-box it joins six
+   rules: follow *Re-keying a rebuilt daniel-box* in
+   [the break-glass doc](../recovery/break-glass.md#re-keying-a-rebuilt-daniel-box), between
+   the two script runs below.
 
 ### Rebuilding daniel-box
 

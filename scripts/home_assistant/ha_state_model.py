@@ -26,6 +26,7 @@ from lib.json_types import as_object, JsonObject, as_list, as_object_list
 from home_assistant.validate_ha_config import ROLE_DIR, HAConfigLoader, assemble_config
 
 _TEMPLATE_MARKERS = ("{{", "{%")
+_TRIGGER_ENTITY = re.compile(r"\{\{\s*trigger\.entity_id\s*\}\}")
 
 
 def slugify(name: str) -> str:
@@ -108,20 +109,42 @@ def automation_writer(auto: dict) -> str:
     return "automation." + slugify(auto.get("alias") or auto.get("id") or "unknown")
 
 
+def trigger_entities(auto: dict) -> list[str]:
+    """Every entity an automation's triggers watch: the values `trigger.entity_id` can take."""
+    ids: list[str] = []
+    for trig in auto.get("trigger") or []:
+        ids.extend(call_targets(trig))
+    return ids
+
+
+def light_group_members(config: dict) -> dict[str, str]:
+    """Map each member bulb to the `light:` group that holds it."""
+    return {
+        member: f"light.{slugify(group['name'])}"
+        for group in config.get("light") or []
+        if group.get("platform") == "group"
+        for member in group.get("entities") or []
+    }
+
+
 def extract_writes(
     automations: list | None,
     scripts: dict | None,
     scene_map: dict[str, list[str]],
+    group_of: dict[str, str] | None = None,
 ) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     """Return (writes, dynamic_writes).
 
     writes[entity] = sorted writer names; dynamic_writes [writer] = sorted templated target strings
-    that couldn't be resolved to an entity.
+    that couldn't be resolved to an entity. A target of exactly `{{ trigger.entity_id }}` resolves
+    to the automation's trigger entities. A write to a member in `group_of` also counts as a write
+    to its group, so the group's single-writer check covers it.
     """
+    group_of = group_of or {}
     writes: dict[str, set] = defaultdict(set)
     dynamic: dict[str, set] = defaultdict(set)
 
-    def record(writer: str, call: dict) -> None:
+    def record(writer: str, call: dict, triggers: Sequence[str] = ()) -> None:
         """Attribute one service call's write(s) to `writer` in `writes`/`dynamic`.
 
         A `scene.turn_on` targeting a known scene fans out to that scene's own
@@ -130,7 +153,13 @@ def extract_writes(
         not a device-state write and is skipped.
         """
         svc = call_service(call)
-        for ent in call_targets(call):
+        targets = [
+            resolved
+            for ent in call_targets(call)
+            for resolved in (triggers if _TRIGGER_ENTITY.fullmatch(ent) else ())
+            or [ent]
+        ]
+        for ent in targets:
             if _is_templated(ent):
                 dynamic[writer].add(ent)
             elif svc == "scene.turn_on" and ent in scene_map:
@@ -140,11 +169,14 @@ def extract_writes(
                 continue  # scene.create / scene.reload — not a device-state write
             else:
                 writes[ent].add(writer)
+                if ent in group_of:
+                    writes[group_of[ent]].add(writer)
 
     for auto in automations or []:
         writer = automation_writer(auto)
+        triggers = trigger_entities(auto)
         for call in iter_service_calls(auto.get("action", [])):
-            record(writer, call)
+            record(writer, call, triggers)
     for name, body in (scripts or {}).items():
         writer = f"script.{name}"
         for call in iter_service_calls((body or {}).get("sequence", [])):
@@ -314,7 +346,10 @@ def build_model(config: dict) -> dict:
     scenes = config.get("scene") or []
     cells = extract_cells(config)
     writes, dynamic = extract_writes(
-        config.get("automation"), config.get("script"), scene_entity_map(scenes)
+        config.get("automation"),
+        config.get("script"),
+        scene_entity_map(scenes),
+        light_group_members(config),
     )
     actuators = set(_actuator_lights(config)) | {"fan.tower_fan"}
     actuators |= {e for e in writes if e.split(".")[0] in ("light", "fan")}
@@ -345,8 +380,9 @@ def render_state_md(model: dict) -> str:
         "",
         "> Writer lists are **entity_id-static-only**: they attribute writes by the literal "
         "`entity_id` of each service call. A write that targets a cell/actuator by `device_id`, "
-        "`area_id`, `label_id`, or a templated `{{ }}` entity is NOT attributed here (the real "
-        "config uses none today). The override-writer tripwire's guarantee holds for "
+        "`area_id`, `label_id`, or a templated `{{ }}` entity is NOT attributed here, with one "
+        "exception: `{{ trigger.entity_id }}` resolves to the automation's trigger entities. A "
+        "write to a member bulb also counts as a write to its light group. The override-writer tripwire's guarantee holds for "
         "entity_id-targeted writes — which is every write in this config.",
         "",
         "## Cells (coordination state)",

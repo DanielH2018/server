@@ -1031,9 +1031,17 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       says whether the holder published a tip (`tip=true|false`). In a replay of a window
       written since then, a holder that stacks no draft publishes none where the record
       shows none. The count of `tip=false` lines gives the share of holders that published
-      none. From 2026-12-09 22:52 to 2026-12-10 13:50 UTC, 7 of the 40 lines into `testing`
-      on both hosts read `tip=false`. Five of those seven landings ended `merge-conflict`
-      within 20 s, because their branch update failed.
+      none. On both hosts, the lines into `testing` that read `tip=false` were 11 of 63
+      on 2026-12-10 (17.5%, the first full day written since then), 2 of 89 on 2026-12-11
+      and 2 of 44 on 2026-12-12: 15 of 196 over the three days (7.7%). From 2026-12-09
+      22:52 to 2026-12-10 13:50 UTC, 7 of the 40 lines read `tip=false`, and five of those
+      seven landings ended `merge-conflict` within 20 s, because their branch update
+      failed. The share is not small on every day, so the gain above is an upper bound
+      that some days discount heavily.
+    - A replay of 2026-12-10 with `--ran pipelined-capped-6` does not reproduce that
+      day's ledger (246780 s of turn wait replayed against 182040 s). `pipelined-6`,
+      `pushed-6` and `tickets-6` each reproduce it within 10%. The figures of that replay
+      therefore do not replace the slice's.
 1. **Post-merge phases as states**
    ([#10572](https://github.com/DanielH2018/server/issues/10572)), built. Resolving, master
    CI, promotion, hosts and health are states of the machine. Slice 1 wrote their transition

@@ -44,7 +44,7 @@ class Registry:
 
     Each entry carries a description, a callable, an optional `module` (which package
     submodule backs it, for the completeness guard below) and optional `flags`
-    (caller-defined markers, e.g. "handler" for "main() dispatches to this func directly").
+    (caller-defined markers, e.g. "verdict" for "main() ends the output with a verdict line").
     """
 
     def __init__(self, label: str = "registry") -> None:

@@ -120,6 +120,7 @@ jobs:
           set -euo pipefail
           node_image=$(awk '/KIND_NODE_IMAGE: / {print $2; exit}' .github/workflows/ci.yml)
           [ -n "$node_image" ]
+          docker logout  # promote.yml's `images` job has the reason
           kind create cluster --name drill --image "$node_image" --wait 120s
           kubectl apply --server-side -f k8s/roles/flux/files/gotk-components.yaml
           for d in source-controller kustomize-controller notification-controller; do
