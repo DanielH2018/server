@@ -317,7 +317,15 @@ The steps, all operator-only:
 1. In the Longhorn UI, take a snapshot of the damaged volume. The snapshot stays inside that
     volume, which step 4 keeps, so it costs no transaction against a backup target. A backup
     would cost one, and on the weekly tier it counts toward the few backups the tier keeps.
-1. Suspend every Flux Kustomization of the app's tag. List them with
+1. Hold promotions, then suspend the app's tag. A hand suspend is not in `digests.json`, so
+    a promotion whose changed set holds the suspended tag would wait on it in `verify` until
+    it timed out. Set the hold first, and note the reason you set:
+
+    ```bash
+    gh variable set DEPLOY_HOLD --body <reason> -R DanielH2018/server
+    ```
+
+    Then suspend every Flux Kustomization of the tag. List them with
     `kubectl -n flux-system get kustomizations | grep <tag>`: a tag can have `<tag>`,
     `<tag>-deferred`, `<tag>-snapshot` and `<tag>-verify`. Suspend each with the hand-suspend
     command in [*Stopping one service*](../deploy/flux-deploy-plane.md#stopping-one-service-flux_suspend),
@@ -427,10 +435,21 @@ The steps, all operator-only:
     `kubectl -n homelab get pvc <pvc>` must show `Bound` to `recover-<pvc>` before the next
     step.
 
-1. Resume each Kustomization with the same command and `false`. Flux re-applies the claim,
-    which is unchanged, and the workload at its rendered replica count. Then check the app with
-    `uv run python scripts/diagnostics/probe.py health <tag>`, and check the data in the app
-    itself.
+1. Before the resume, read the hold with `gh variable get DEPLOY_HOLD -R DanielH2018/server`
+    and compare it with step 2's reason. The hold does not stop a `promote` run that was
+    already past `decide`. A different value means such a run's `verify` failed and wrote its
+    revision over the reason, and it may have reset `prod` to `last-good`. In that case, follow
+    step 4 of break-glass's *one node is down and the survivor runs short of memory* scenario
+    before you resume. Otherwise, resume each Kustomization with the same command and `false`.
+    Flux re-applies the claim, which is unchanged, and the workload at its rendered replica
+    count. Wait until each Kustomization reads Ready, then clear the hold:
+
+    ```bash
+    gh variable set DEPLOY_HOLD --body none -R DanielH2018/server
+    ```
+
+    Check the app with `uv run python scripts/diagnostics/probe.py health <tag>`, and check
+    the data in the app itself.
 1. Within the hour, the `longhorn-reconcile` CronJob sets the restored volume's group labels
     and backup target from its claim. The command under *Two targets* shows the result. The
     nightly drill adds the volume to its rotation under the new name.
