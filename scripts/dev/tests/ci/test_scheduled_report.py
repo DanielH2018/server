@@ -1,22 +1,36 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
-from dev.scheduled_report import REPORTS, report
+from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
+from lib.repo_paths import REPO as ROOT
+from dev.scheduled_report import (
+    REPORTS,
+    WORKFLOWS,
+    allowance,
+    cron_period,
+    report,
+    watch_schedules,
+)
 
 REPO = "o/r"
 RUN = "https://github.com/o/r/actions/runs/1"
 SWEEP = REPORTS["pytest-sweep"].title
 PRUNE = REPORTS["prune-artifacts"].title
+CHECKS = REPORTS["pytest-sweep-checks"].title
+NOW = datetime(2026, 12, 16, 12, tzinfo=UTC)
 
 
 def _report(
     result: str,
     issues: list[dict],
     modules=("tests/a/test_x.py",),
-    workflow="pytest-sweep",
+    name="pytest-sweep",
 ):
     calls = []
     report(
         REPO,
-        workflow,
+        name,
         result,
         RUN,
         list(modules),
@@ -48,15 +62,40 @@ def test_an_issue_whose_title_only_contains_the_words_is_not_the_sweep_issue():
     assert calls == []
 
 
-@pytest.mark.parametrize("result", ["cancelled", "skipped"])
-def test_a_sweep_with_no_verdict_changes_nothing(result):
-    calls = _report(result, [{"number": 7, "title": SWEEP}])
+def test_a_skipped_sweep_changes_nothing():
+    calls = _report("skipped", [{"number": 7, "title": SWEEP}])
     assert calls == []
+
+
+def test_a_cancelled_sweep_opens_an_issue_that_names_no_module():
+    calls = _report("cancelled", [])
+    assert [c[:2] for c in calls] == [("issue", "create")]
+    body = calls[0][calls[0].index("--body") + 1]
+    assert "cancelled" in body and "`tests/a/test_x.py`" not in body
+
+
+def test_a_cancelled_canary_changes_nothing_because_a_branch_run_can_cancel_it():
+    issues = [{"number": 7, "title": REPORTS["renovate-config-canary"].title}]
+    assert _report("cancelled", issues, (), name="renovate-config-canary") == []
+
+
+def test_red_checks_open_their_own_issue_beside_the_open_sweep_issue():
+    calls = _report(
+        "failure", [{"number": 7, "title": SWEEP}], (), name="pytest-sweep-checks"
+    )
+    assert [c[:2] for c in calls] == [("issue", "create")]
+    assert calls[0][calls[0].index("--title") + 1] == CHECKS
+
+
+def test_a_green_suite_closes_the_sweep_issue_and_leaves_the_checks_issue_open():
+    issues = [{"number": 7, "title": SWEEP}, {"number": 8, "title": CHECKS}]
+    calls = _report("success", issues)
+    assert [c[:3] for c in calls] == [("issue", "close", "7")]
 
 
 def test_a_red_prune_opens_its_own_issue_under_its_own_title():
     calls = _report(
-        "failure", [{"number": 7, "title": SWEEP}], (), workflow="prune-artifacts"
+        "failure", [{"number": 7, "title": SWEEP}], (), name="prune-artifacts"
     )
     assert [c[:2] for c in calls] == [("issue", "create")]
     assert calls[0][calls[0].index("--title") + 1] == PRUNE
@@ -66,12 +105,79 @@ def test_a_red_prune_opens_its_own_issue_under_its_own_title():
 
 def test_a_green_prune_closes_only_the_prune_issue():
     issues = [{"number": 7, "title": SWEEP}, {"number": 8, "title": PRUNE}]
-    calls = _report("success", issues, (), workflow="prune-artifacts")
+    calls = _report("success", issues, (), name="prune-artifacts")
     assert [c[:3] for c in calls] == [("issue", "close", "8")]
 
 
 @pytest.mark.parametrize("workflow", ["renovate-config-canary", "host-test-image"])
 def test_a_red_run_opens_an_issue_under_the_workflows_own_title(workflow):
-    calls = _report("failure", [{"number": 7, "title": SWEEP}], (), workflow=workflow)
+    calls = _report("failure", [{"number": 7, "title": SWEEP}], (), name=workflow)
     assert [c[:2] for c in calls] == [("issue", "create")]
     assert calls[0][calls[0].index("--title") + 1] == REPORTS[workflow].title
+
+
+def test_a_daily_cron_allows_a_day_and_a_weekly_cron_a_week():
+    assert cron_period("30 9 * * *") == timedelta(days=1)
+    assert cron_period("23 4 * * 1") == timedelta(days=7)
+
+
+def test_a_cron_restricting_the_day_of_the_month_is_refused():
+    with pytest.raises(ValueError, match="day of the month"):
+        cron_period("0 0 1 * *")
+
+
+@pytest.mark.parametrize("workflow", sorted(WORKFLOWS))
+def test_the_allowance_reads_the_cron_github_reads(workflow):
+    text = (ROOT / ".github" / "workflows" / f"{workflow}.yml").read_text()
+    doc = as_object(yaml_fast.safe_load(text), workflow)
+    on = as_object(next(v for k, v in doc.items() if k in ("on", True)), "on")
+    schedule = as_object_list(on["schedule"], "schedule")
+    shortest = min(cron_period(str(s["cron"])) for s in schedule)
+    assert allowance(text) == shortest + timedelta(days=1)
+
+
+def _watch(tmp_path, newest: datetime | None, issues: list[dict], text: str = ""):
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    for workflow in WORKFLOWS:
+        (workflows / f"{workflow}.yml").write_text(
+            text or "on:\n  schedule:\n    - cron: '0 9 * * *'\n"
+        )
+
+    def read(*args):
+        if args[:2] == ("run", "list"):
+            return [{"createdAt": newest.isoformat()}] if newest else []
+        return issues
+
+    calls = []
+    watch_schedules(REPO, NOW, run=lambda *a: calls.append(a), read=read, root=tmp_path)
+    return calls
+
+
+def test_a_workflow_whose_newest_scheduled_run_is_too_old_gets_an_issue(tmp_path):
+    calls = _watch(tmp_path, NOW - timedelta(days=3), [])
+    titles = {c[c.index("--title") + 1] for c in calls if c[:2] == ("issue", "create")}
+    assert titles == {f"Scheduled {w} runs have stopped" for w in WORKFLOWS}
+
+
+def test_a_workflow_that_ran_within_its_allowance_gets_no_issue(tmp_path):
+    assert _watch(tmp_path, NOW - timedelta(hours=30), []) == []
+
+
+def test_a_workflow_with_no_schedule_gets_an_issue(tmp_path):
+    calls = _watch(tmp_path, NOW - timedelta(hours=1), [], text="on: push\n")
+    assert len(calls) == len(WORKFLOWS)
+
+
+def test_a_fresh_run_closes_the_stopped_schedule_issue(tmp_path):
+    title = "Scheduled pytest-sweep runs have stopped"
+    calls = _watch(tmp_path, NOW - timedelta(hours=1), [{"number": 5, "title": title}])
+    assert [c[:3] for c in calls] == [("issue", "close", "5")]
+
+
+def test_a_stopped_schedule_with_its_issue_open_adds_nothing(tmp_path):
+    issues = [
+        {"number": n, "title": f"Scheduled {w} runs have stopped"}
+        for n, w in enumerate(WORKFLOWS)
+    ]
+    assert _watch(tmp_path, NOW - timedelta(days=3), issues) == []

@@ -7,10 +7,11 @@ name: pytest-sweep
 #
 # It then runs the tests marked `image`, which addopts deselects from the suite and image-leg.yml
 # runs only on a pull request whose diff matches its `paths:`. They run `docker run`, so the
-# sweep stays on a hosted runner. Then it fails while the break-glass kit stamp the operator
-# recorded differs from master's pins (`scripts/validate/bootstrap_kit.py check`). Last, it fails
-# on a duplicated block of non-test Python that `scripts/dev/duplicate_blocks_baseline.txt`
-# does not hold.
+# sweep stays on a hosted runner. A second job, `checks`, fails while the break-glass kit stamp
+# the operator recorded differs from master's pins (`scripts/validate/bootstrap_kit.py check`),
+# or on a duplicated block of non-test Python that `scripts/dev/duplicate_blocks_baseline.txt`
+# does not hold. It is its own job so a red check reports apart from the tests, and a suite
+# that hits its time limit still lets the checks run.
 #
 # A red run here is on whatever SHA is master's head when GitHub starts it, which has been
 # 8 to 10 hours after the cron time for this repository; it is not that commit's
@@ -19,8 +20,9 @@ name: pytest-sweep
 # red sweep under that name would hold every landing behind a SHA whose own run was green.
 # ENFORCED by the pytest-sweep-* rows of tests/repo/census_rows/test_census_rows_workflows.py.
 #
-# The run reaches the operator through one GitHub issue, which `scripts/dev/scheduled_report.py`
-# opens on a red sweep and closes on the next green one.
+# The run reaches the operator through two GitHub issues, one for the tests and one for the
+# checks, which `scripts/dev/scheduled_report.py` opens on a red or cancelled job and closes on
+# the next green one.
 #
 # It is its own workflow for the reasons renovate-config-canary.yml gives: a `schedule:` on
 # ci.yml would run every job and the gate, in the head SHA's concurrency group.
@@ -49,10 +51,6 @@ jobs:
     env:
       # Skips pyproject.toml's `lint` group, as ci.yml's pytest job does.
       UV_NO_GROUP: lint
-      # The scb-check release the duplicated-block step runs through uvx. It stays out of
-      # pyproject.toml because it pins pydantic==2.13.3, below the project's floor, and runs on
-      # Python 3.13 because its pinned tree-sitter and pydantic-core may have no 3.15 wheel.
-      SCB_CHECK_VERSION: 0.2.0
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -84,11 +82,46 @@ jobs:
           docker logout  # promote.yml's `images` job has the reason
           uv run python -m pytest -n 0 -m image --github-report | tee -a "$RUNNER_TEMP/sweep.log"
 
+      # The one writer of ci.yml's rewrite cache: it collects every module and restores nothing
+      # first, so an entry never carries a deleted module.
+      - name: Save pytest's rewritten test modules
+        if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: "**/__pycache__/*-pytest-*.pyc"
+          key: pytest-rewrite-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # The list is capped so a suite-wide break cannot outgrow an issue body.
+      - name: List the modules that failed
+        id: failed
+        if: failure()
+        run: |
+          set -euo pipefail
+          modules=$({ grep -oE '^(FAILED|ERROR) [^: ]+\.py' "$RUNNER_TEMP/sweep.log" || true; } \
+            | cut -d' ' -f2 | sort -u | head -n 40 | tr '\n' ' ')
+          echo "modules=$modules" >> "$GITHUB_OUTPUT"
+
+  # The checks that are not tests. The report files their result under its own issue.
+  checks:
+    name: kit stamp and duplicated blocks (nightly sweep)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      UV_NO_GROUP: lint
+      # The scb-check release the duplicated-block step runs through uvx. It stays out of
+      # pyproject.toml because it pins pydantic==2.13.3, below the project's floor, and runs on
+      # Python 3.13 because its pinned tree-sitter and pydantic-core may have no 3.15 wheel.
+      SCB_CHECK_VERSION: 0.2.0
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+
       # The break-glass kit the operator holds (docs/recovery/break-glass.md, item 8) must still
       # match master's pins. Only this run checks it, because a pull request that bumps uv.lock
       # would otherwise stay red until the operator stocked a new kit.
       - name: Check the recorded break-glass kit's stamp
-        if: ${{ !cancelled() }}
         run: uv run python scripts/validate/bootstrap_kit.py check
 
       # The duplicated-block check (scripts/dev/duplicate_blocks.py runs it and says how). It
@@ -117,29 +150,10 @@ jobs:
             exit 1
           fi
 
-      # The one writer of ci.yml's rewrite cache: it collects every module and restores nothing
-      # first, so an entry never carries a deleted module.
-      - name: Save pytest's rewritten test modules
-        if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
-        uses: actions/cache/save@v6.1.0
-        with:
-          path: "**/__pycache__/*-pytest-*.pyc"
-          key: pytest-rewrite-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-      # The list is capped so a suite-wide break cannot outgrow an issue body.
-      - name: List the modules that failed
-        id: failed
-        if: failure()
-        run: |
-          set -euo pipefail
-          modules=$({ grep -oE '^(FAILED|ERROR) [^: ]+\.py' "$RUNNER_TEMP/sweep.log" || true; } \
-            | cut -d' ' -f2 | sort -u | head -n 40 | tr '\n' ' ')
-          echo "modules=$modules" >> "$GITHUB_OUTPUT"
-
   # `issues: write` sits on this job alone, which runs one script and no test.
   report:
     name: report the sweep
-    needs: sweep
+    needs: [sweep, checks]
     if: ${{ always() && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -153,14 +167,17 @@ jobs:
       - uses: $/.github/actions/setup
         with:
           uv: "false"
-      - name: Open, update or close the sweep issue
+      - name: Open, update or close the sweep issues
         env:
           PYTHONPATH: scripts
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ needs.sweep.result }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
           MODULES: ${{ needs.sweep.outputs.modules }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          python scripts/dev/scheduled_report.py --workflow "$GITHUB_WORKFLOW" \
+          python scripts/dev/scheduled_report.py --report "$GITHUB_WORKFLOW" \
             --repo "$GITHUB_REPOSITORY" \
             --result "$RESULT" --run-url "$RUN_URL" --modules "$MODULES"
+          python scripts/dev/scheduled_report.py --report "$GITHUB_WORKFLOW-checks" \
+            --repo "$GITHUB_REPOSITORY" --result "$CHECKS_RESULT" --run-url "$RUN_URL"

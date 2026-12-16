@@ -1,7 +1,8 @@
 """Each scheduled workflow hands its result to a guarded `report` job.
 
-`scheduled_report.REPORTS` keys its issue on the workflow's `name:`, which matches each file's
-basename here. Every workflow with a `schedule:` trigger is in `REPORTS` or in `UNREPORTED`.
+`scheduled_report.WORKFLOWS` names each reported workflow by its `name:`, which matches each
+file's basename here. Every workflow with a `schedule:` trigger is in `WORKFLOWS` or in
+`UNREPORTED`.
 """
 
 from pathlib import PurePosixPath
@@ -17,7 +18,7 @@ from _workflow_rows import (
     steps,
     triggers,
 )
-from dev.scheduled_report import REPORTS
+from dev.scheduled_report import WORKFLOWS
 
 CANARY = ".github/workflows/renovate-config-canary.yml"
 HOST_IMAGE = ".github/workflows/host-test-image.yml"
@@ -30,13 +31,22 @@ REPORTED = frozenset(
     }
 )
 UNREPORTED = {
-    "promote": "a failed scheduled promotion opens no issue yet (#12215)",
+    # DECIDED: a failed scheduled promote opens no issue. A run that fails leaves a green master
+    # commit unpromoted, and PromotionStalled in
+    # k8s/roles/observability/files/rules/deploy-pipeline.yaml pages on that age once the
+    # reboot window closes, whichever event started the run. A hold that stops it pages as
+    # DeployHoldActive.
+    "promote": "PromotionStalled pages on the commit a failed scheduled run left unpromoted",
 }
 _NIGHTLY = "on:\n  schedule:\n    - cron: '0 0 * * *'\njobs: {}\n"
 
 
 def _report_problems(wf: dict) -> list[str]:
     found = report_job_problems(wf)
+    if "schedule" not in triggers(wf):
+        found.append(
+            "the workflow has no schedule, so its overdue watch always reads stopped"
+        )
     report = jobs(wf).get("report", {})
     if not any("scripts/dev/scheduled_report.py" in runs(s) for s in steps(report)):
         found.append("the report job does not run scheduled_report.py")
@@ -49,9 +59,9 @@ def _unreported(subject: Subject) -> list[str]:
     name = PurePosixPath(subject.rel).stem
     if "schedule" not in triggers(parsed(subject)):
         return []
-    if name in REPORTS or name in UNREPORTED:
+    if name in WORKFLOWS or name in UNREPORTED:
         return []
-    return [f"scheduled workflow {name!r} is in neither REPORTS nor UNREPORTED"]
+    return [f"scheduled workflow {name!r} is in neither WORKFLOWS nor UNREPORTED"]
 
 
 SCHEDULED_REPORT_ROWS = (
@@ -60,9 +70,10 @@ SCHEDULED_REPORT_ROWS = (
         reason=(
             "No deploy gate reads these workflows' scheduled runs, so a red one reaches the "
             "operator only through the issue scheduled_report.py keeps. The report job must "
-            "run after a red run and speak only for master."
+            "run after a red run and speak only for master. The workflow keeps its "
+            "`schedule:`, which the report jobs' overdue watch reads the allowed gap from."
         ),
-        files=lambda: tracked(*(f".github/workflows/{name}.yml" for name in REPORTS)),
+        files=lambda: tracked(*(f".github/workflows/{name}.yml" for name in WORKFLOWS)),
         offence=judge(_report_problems),
         must_find=REPORTED,
         green=tuple(Subject(path) for path in sorted(REPORTED)),
@@ -77,6 +88,7 @@ SCHEDULED_REPORT_ROWS = (
             *mutants(
                 HOST_IMAGE,
                 a_publisher_with_no_report=lambda wf: jobs(wf).pop("report"),
+                a_publisher_with_no_schedule=lambda wf: triggers(wf).pop("schedule"),
                 a_report_from_any_branch=lambda wf: jobs(wf)["report"].update(
                     {"if": "${{ always() }}"}
                 ),

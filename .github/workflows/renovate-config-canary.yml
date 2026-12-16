@@ -81,5 +81,5 @@ jobs:
           RESULT: ${{ needs.validate.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          python scripts/dev/scheduled_report.py --workflow "$GITHUB_WORKFLOW" \
+          python scripts/dev/scheduled_report.py --report "$GITHUB_WORKFLOW" \
             --repo "$GITHUB_REPOSITORY" --result "$RESULT" --run-url "$RUN_URL"
