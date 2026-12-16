@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-15 06:17 UTC
-generated_sha: 5bcf90302
+generated_at: 2026-12-16 14:39 UTC
+generated_sha: 51a0a3733
 ---
 
 !!! warning "Generated file — do not edit"
@@ -114,7 +114,7 @@ Open findings carrying a Not Before date, soonest first. `findings.py next` with
 | 2026-12-14 | date passed | [#11666](https://github.com/DanielH2018/server/issues/11666) | kube-scheduler is not scraped, so a phantom CPU reservation cannot be traced to its cache |
 | 2026-12-15 | date passed | [#8924](https://github.com/DanielH2018/server/issues/8924) | Grade the root CLAUDE.md pilot's notice rows from the 30 days after #8707 against G9's baseline |
 | 2026-12-15 | date passed | [#8925](https://github.com/DanielH2018/server/issues/8925) | G7 step 5: grade 50 comment-class replay rows from 2026-11-15 to 2026-12-14, and promote the class only under 20% false alarms |
-| 2026-12-16 | withheld | [#10226](https://github.com/DanielH2018/server/issues/10226) | affected_tests.json: measure 30 days of packed growth, and whether missing can be stored as import names |
+| 2026-12-16 | date passed | [#10226](https://github.com/DanielH2018/server/issues/10226) | affected_tests.json: measure 30 days of packed growth, and whether missing can be stored as import names |
 | 2026-12-17 | withheld | [#11611](https://github.com/DanielH2018/server/issues/11611) | Measure on the live zot that an untagged manifest younger than retention.delay survives a burst past keepUntagged |
 | 2026-12-17 | withheld | [#11663](https://github.com/DanielH2018/server/issues/11663) | Decide whether the pyright LSP pilot on daniel-box stays, spreads or goes |
 | 2026-12-19 | withheld | [#9390](https://github.com/DanielH2018/server/issues/9390) | Re-measure the share of rework that removes wrong-shape code, 30 days after the 2026-11-19 gates |
