@@ -61,6 +61,9 @@ slskd_k8s_uid: 1000
 # each match and downloads nothing.
 slskd_k8s_track_fetch_dry_run: false
 
+# Days the track-fetch sidecar leaves a download that no library entry shares before it deletes it.
+slskd_k8s_unlinked_download_days: 30
+
 # Seconds between Soularr's runs. Soularr and track-fetch search on one Soulseek account, and
 # the albums left wanted mostly have no whole-album folder for Soularr to match, so Soularr
 # runs rarely and track-fetch takes the searches (`SEARCHES_PER_CYCLE` in files/track_fetch.py).
