@@ -77,6 +77,7 @@ from pathlib import Path
 
 
 from dev.findings_lib.boundaries import FindingsTools
+from dev.findings_lib.cli import Subcommand, add_milestone
 from dev.findings_lib.claim import free_issues
 from dev.findings_lib.gh_calls import (
     newest_open_issues,
@@ -331,3 +332,26 @@ def cmd_new_issues(args: argparse.Namespace, tools: FindingsTools) -> int:
         reading = Reading(State.GH_UNAUTHENTICATED, detail[0])
     print(reading.to_json())
     return 0
+
+
+def _new_issues_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--describe", action="store_true", help="print cc-wait's description"
+    )
+    parser.add_argument(
+        "--after",
+        type=int,
+        metavar="N",
+        help="end on a free issue numbered above N; the highest open number when the "
+        'wait starts by default. Refused with --milestone "<title>", whose baseline is '
+        "the project's free issues",
+    )
+    add_milestone(parser)
+
+
+NEW_ISSUES = Subcommand(
+    name="new-issues",
+    help="the `findings` source for cc-wait: a free issue past a baseline",
+    run=cmd_new_issues,
+    arguments=_new_issues_arguments,
+)

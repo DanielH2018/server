@@ -11,6 +11,7 @@ import sys
 
 
 from dev.findings_lib.boundaries import FindingsTools
+from dev.findings_lib.cli import Subcommand, add_milestone
 from dev.findings_lib.claim import free_issues
 from dev.findings_lib.gh_calls import open_pr_refs
 from dev.findings_lib.issue_model import today_utc, waiting, waiting_line
@@ -90,3 +91,28 @@ def cmd_next(args: argparse.Namespace, tools: FindingsTools) -> int:
     if not rows:
         print("nothing to pick up")
     return 0
+
+
+def _next_arguments(parser: argparse.ArgumentParser) -> None:
+    # No default bound: a default limit would silently truncate the free set `next --json` returns.
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="show at most N issues; every pickable issue by default",
+    )
+    parser.add_argument("--json", action="store_true")
+    add_milestone(parser)
+    parser.add_argument(
+        "--waiting",
+        action="store_true",
+        help="list the deferred and blocked issues one line each, in place of their count",
+    )
+
+
+NEXT = Subcommand(
+    name="next",
+    help="issues a session may pick up, best first",
+    run=cmd_next,
+    arguments=_next_arguments,
+)

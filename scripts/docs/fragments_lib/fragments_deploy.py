@@ -210,26 +210,35 @@ def render_findings_labels(labels: list[tuple[str, str, str]]) -> str:
 
 
 def findings_subcommands(lib_dir: _Path) -> list[tuple[str, str]]:
-    """`(name, help)` for every `add_parser` call in the findings package, in file order.
+    """`(name, help)` for each entry of `command_table.py:SUBCOMMANDS`, in its order.
 
-    The parsers are registered in `cli.py` today. The scan covers the whole package so a
-    subcommand that moves to another module stays in the list.
+    Each entry is `<module>.<CONSTANT>`, and the reader takes the name and help from the
+    `Subcommand(...)` call that module assigns to the constant.
     """
-    found = []
-    for path in sorted(lib_dir.glob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text())):
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "add_parser"
-            ):
-                name = ast.literal_eval(node.args[0])
-                help_text = next(
-                    (_text(k.value, {}) for k in node.keywords if k.arg == "help"), ""
-                )
-                found.append((node.lineno, path.name, name, help_text))
-    found.sort(key=lambda row: (row[1], row[0]))
-    return [(name, help_text) for _, _, name, help_text in found]
+    table = ast.parse((lib_dir / "command_table.py").read_text())
+    entries = next(
+        node.value
+        for node in table.body
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and node.target.id == "SUBCOMMANDS"
+    )
+    assert isinstance(entries, ast.Tuple)
+    rows = []
+    for entry in entries.elts:
+        assert isinstance(entry, ast.Attribute) and isinstance(entry.value, ast.Name)
+        module = ast.parse((lib_dir / f"{entry.value.id}.py").read_text())
+        call = next(
+            node.value
+            for node in module.body
+            if isinstance(node, ast.Assign)
+            and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id == entry.attr
+        )
+        assert isinstance(call, ast.Call)
+        keywords = {k.arg: k.value for k in call.keywords}
+        rows.append((ast.literal_eval(keywords["name"]), _text(keywords["help"], {})))
+    return rows
 
 
 def render_findings_subcommands(rows: list[tuple[str, str]]) -> str:
