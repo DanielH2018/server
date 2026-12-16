@@ -228,13 +228,34 @@ the per-volume map and each exclusion's rationale:
    ```bash
    kubectl -n homelab get pvc <pvc-name> \
      -o jsonpath='{.spec.storageClassName} {.spec.volumeName}{"\n"}'
-   kubectl get pv <pv-name> -o jsonpath='{.spec.storageClassName}{"\n"}'
+   kubectl get pv <pv-name> \
+     -o jsonpath='{.spec.storageClassName} {.spec.persistentVolumeReclaimPolicy}{"\n"}'
    ```
 
-   Both must print the claim's rendered class. If either prints `longhorn-static`, delete
-   the claim and the PV, then create them again before you apply the root. A restore by
-   `Volume` CR can skip the dialog entirely: create the PV and the claim from the manifests
-   in *Replacing a claim's data* below, with the rendered class in both.
+   Both classes must be the claim's rendered class. If either reads `longhorn-static`,
+   replace the pair before you apply the root:
+
+   1. Confirm the PV's reclaim policy reads `Retain`. Longhorn's Create PV writes `Retain`,
+       but a PV with `Delete` takes the restored volume with it when its claim goes. If it
+       reads `Delete`, patch it first:
+
+       ```bash
+       sudo k3s kubectl patch pv <pv-name> -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+       ```
+
+   1. Delete the claim, then the PV. The restored Longhorn volume stays, detached:
+
+       ```bash
+       sudo k3s kubectl -n homelab delete pvc <pvc-name>
+       sudo k3s kubectl delete pv <pv-name>
+       ```
+
+   1. Run **Create PV/PVC** on the volume again, and this time type the class into the
+       StorageClassName field. A blank field gives `longhorn-static` a second time.
+   1. Read both classes back again.
+
+   A restore by `Volume` CR can skip the dialog entirely: create the PV and the claim from
+   the manifests in *Replacing a claim's data* below, with the rendered class in both.
 
    If you restored etcd first (`k3s-etcd-restore.md`, for lost cluster objects), the snapshot
    already carries the PV and PVC objects with their volume bindings. It also carries
