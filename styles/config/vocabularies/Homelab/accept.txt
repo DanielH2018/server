@@ -8,7 +8,7 @@
 # AN ENTRY HERE ALSO PINS ITS CASING, ACROSS THE WHOLE CORPUS. Vale builds `Vale.Terms` from
 # this file, so adding `[Uu]fw` does not merely permit `ufw` — it makes every existing `UFW`
 # an error ("Use '[Uu]fw' instead of 'UFW'"), in files the author never opened. Adding
-# `[Uu]fw` for one new sentence fails docs/edge/security-tools.md:213, which the author never
+# `[Uu]fw` for one new sentence fails docs/hosts/security-tools.md:213, which the author never
 # touched.
 #
 # Two consequences worth knowing before you add a term:
@@ -368,7 +368,7 @@ OOMKilled
 # The hash the Pi's wg-easy admin password is stored as
 bcrypt
 
-# Python layout and tooling terms (docs/deploy/ci/python-code-organization.md)
+# Python layout and tooling terms (docs/repo/python-code-organization.md)
 conftest
 src
 basename
@@ -645,7 +645,7 @@ logfmt
 # Reviewer domain label (scripts/dev/findings_lib/issue_model.py DOMAINS)
 cicd
 
-# Renovate PR states (docs/services/renovate/renovate-notify-internals.md, the autoclosed arm)
+# Renovate PR states (docs/repo/renovate/renovate-notify-internals.md, the autoclosed arm)
 [Aa]utoclosed?
 [Uu]nmerged
 

@@ -4,8 +4,8 @@ This page lists every label on `DanielH2018/server` and `DanielH2018/dotfiles`, 
 that reads each one, and where each one belongs. It ends with the migration plan for the
 `domain/*` family, which the operator asked to become a GitHub field on 2026-11-22. Slices
 0 to 5 have shipped in code: the Domain field exists, it is backfilled, `findings.py` writes
-and reads it, and no reader takes a retired label. The 69 retired labels themselves wait on
-the operator, under [#11158][i11158].
+and reads it, and no reader takes a retired label. The 69 retired labels are deleted, and
+[#11158][i11158] is closed.
 
 ## Summary
 
