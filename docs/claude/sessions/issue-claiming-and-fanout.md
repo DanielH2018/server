@@ -226,7 +226,7 @@ name a branch nothing here has checked out, so each would read as stale.
 
 `findings.py --help` lists the subcommands, and `findings.py <cmd> --help` owns each one's
 flags. This page does not restate the flags, because a third copy drifts whenever a flag changes.
-The table of subcommands is generated from `findings_lib/subcommands.py:SUBCOMMANDS`, which lists
+The table of subcommands is generated from `findings_lib/command_table.py:SUBCOMMANDS`, which lists
 each subcommand's declaration beside its handler.
 
 --8<-- "assets/generated/fragments/findings-subcommands.md"

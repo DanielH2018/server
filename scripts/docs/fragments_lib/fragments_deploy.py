@@ -210,12 +210,12 @@ def render_findings_labels(labels: list[tuple[str, str, str]]) -> str:
 
 
 def findings_subcommands(lib_dir: _Path) -> list[tuple[str, str]]:
-    """`(name, help)` for each entry of `subcommands.py:SUBCOMMANDS`, in its order.
+    """`(name, help)` for each entry of `command_table.py:SUBCOMMANDS`, in its order.
 
     Each entry is `<module>.<CONSTANT>`, and the reader takes the name and help from the
     `Subcommand(...)` call that module assigns to the constant.
     """
-    table = ast.parse((lib_dir / "subcommands.py").read_text())
+    table = ast.parse((lib_dir / "command_table.py").read_text())
     entries = next(
         node.value
         for node in table.body

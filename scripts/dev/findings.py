@@ -17,7 +17,7 @@ it is stripped and the command shown as the instruction it always was.
 
 This file is `main` and the exit contract: the `--repo` checkout refusal, the gh error handling
 and the board sync after a write. Each subcommand's parser and handler sit together in a
-`findings_lib/*_cli.py` module, and `findings_lib/subcommands.py:SUBCOMMANDS` lists them once,
+`findings_lib/*_cli.py` module, and `findings_lib/command_table.py:SUBCOMMANDS` lists them once,
 for both the parser and the dispatch. The vocabulary and the pure reads are
 `findings_lib/issue_model.py`, the gh argv are `findings_lib/plans.py`, the gh calls are
 `findings_lib/gh_calls.py`, claim staleness is `findings_lib/claim.py`, and verify-by is
@@ -195,7 +195,7 @@ from dev.findings_lib.board import board_warning
 from lib.cli_help import refuse_help_under_describe
 from lib.exit_codes import FINDINGS_BAD_ARGS
 from lib.worktrees import held_by_readable_process
-from dev.findings_lib.subcommands import BY_NAME, build_parser
+from dev.findings_lib.command_table import BY_NAME, build_parser
 from dev.findings_lib.gh_calls import created_number
 from dev.findings_lib.issue_model import PR_REPO
 from dev.fanout_lib.target import REGISTER_CHECKOUTS

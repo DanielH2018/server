@@ -1,4 +1,4 @@
-"""findings.py's parser and dispatch read one table, `findings_lib/subcommands.py:SUBCOMMANDS`.
+"""findings.py's parser and dispatch read one table, `findings_lib/command_table.py:SUBCOMMANDS`.
 
 Each check runs against the real tree and against a planted handler or parser it must flag.
 
@@ -14,7 +14,7 @@ from types import ModuleType
 
 import dev.findings_lib as findings_lib
 from dev import findings
-from dev.findings_lib.subcommands import BY_NAME, SUBCOMMANDS, build_parser
+from dev.findings_lib.command_table import BY_NAME, SUBCOMMANDS, build_parser
 
 COMMAND_MODULES = frozenset({"claim_cli", "report_cli", "withhold_cli", "register_cli"})
 

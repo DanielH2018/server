@@ -1,7 +1,7 @@
 """What every `findings.py` subcommand declaration shares: its shape and its common arguments.
 
 Each subcommand is a `Subcommand` declared beside its handler, in the `findings_lib/*_cli.py`
-module that holds the handler. `findings_lib/subcommands.py` lists the declarations and builds
+module that holds the handler. `findings_lib/command_table.py` lists the declarations and builds
 the parser from them, so a subcommand's name, help and arguments are written once. This module
 holds what the command modules import: the `Subcommand` shape, the root parser, the `--dry-run`,
 `--repo` and `--milestone` arguments, the `worktree_name` type of every `--worktree`, and
