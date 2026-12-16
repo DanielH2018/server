@@ -44,6 +44,6 @@ def test_settled_view_stops_at_the_first_decided_answer_within_its_budget(answer
     budget += [answers[-1]] * (1 + publish_pr.MERGEABLE_REREADS - len(budget))
     decided = [i for i, a in enumerate(budget) if a in publish_pr.MERGEABLE_SETTLED]
     last = decided[0] if decided else len(budget) - 1
-    assert publish_pr.mergeable(view) == (budget[last] or "unread")
+    assert view.mergeable == (budget[last] or "unread")
     assert len(rec.calls) == last
     assert len(rec.sleeps) == last
