@@ -254,3 +254,38 @@ def test_a_local_named_as_a_module_function_leaves_its_parameters_unshared(name)
     )
 
     assert refused_uses(ast.parse(source), KEYS, ENTRY) == []
+
+
+# Each binds `{alias}`, the name of an imported library module, to a holder of `{obj}`.
+SHADOWS = [
+    "def _set({alias}):\n    t = {alias}.{method}('t')\n    t[str] = len\n_set({{'t': {obj}}})",
+    "def _set():\n    {alias} = {{'t': {obj}}}\n    t = {alias}.{method}('t')\n    t[str] = len",
+    "for {alias} in [{{'t': {obj}}}]:\n    t = {alias}.{method}('t')\n    t[str] = len",
+]
+_methods = _identifiers.filter(lambda name: not name.startswith("_"))
+
+
+@given(
+    shadow=st.sampled_from(SHADOWS),
+    library=st.sampled_from(["renderer.builders", "renderer.renderer_lib"]),
+    alias=_identifiers,
+    method=_methods,
+)
+def test_a_call_through_a_name_that_shadows_a_library_import_is_not_trusted(
+    shadow, library, alias, method
+):
+    imports = (
+        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n"
+        f"from {library} import digest8 as {alias}\n"
+    )
+    block = shadow.format(alias=alias, method=method, obj="JOB_RESOURCES")
+    source = imports + block + '\ndef manifests(ctx):\n    return {"a.yaml": [1]}\n'
+    line = next(
+        i
+        for i, text in enumerate(source.splitlines(), 1)
+        if text.strip() == "t[str] = len"
+    )
+
+    found = refused_uses(ast.parse(source), KEYS, ENTRY)
+
+    assert f"line {line}: a builder changes no object it did not build" in found, source

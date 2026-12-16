@@ -288,7 +288,17 @@ class _Sharing:
         return True
 
     def _library_function(self, function: ast.expr) -> bool:
-        """Whether `function` is a public function of a module a builder may import."""
+        """Whether `function` is a public function of a module a builder may import.
+
+        Its root name must read an import's binding, so a parameter or a local that
+        shadows the import is not taken for the library.
+        """
+        root = function
+        while isinstance(root, ast.Attribute):
+            root = root.value
+        key = isinstance(root, ast.Name) and self.bindings.binder(root)
+        if not key or not all(isinstance(s, ast.alias) for s in self.sources[key]):
+            return False
         path = imported_path(function, self.imports) or ""
         module, _, name = path.rpartition(".")
         public = name.isidentifier() and not name.startswith("_")

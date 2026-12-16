@@ -131,6 +131,14 @@ REFUSED = {
         'box = {"t": [JOB_RESOURCES]}\nbox["t"][0]["cpu"] = "1"\nvalue = 1',
         "a builder changes no object it did not build",
     ),
+    "a call through a parameter that shadows an imported library module": (
+        "from renderer.renderer_lib import manifest_yaml as my\n"
+        "from renderer.builders import role\n"
+        "def _set(role):\n    t = role.get('t')\n    t[str] = len\n"
+        "_set({'t': my._ManifestDumper.yaml_representers})\n",
+        "value = 1",
+        "line 5: a builder changes no object it did not build",
+    ),
     "__globals__": (
         "def anchor():\n    pass\n",
         'value = getattr(anchor, "__globals__")',
