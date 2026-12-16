@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/freshness.py
-generated_at: 2026-12-16 18:17 UTC
-generated_sha: 85a42dbfc
+generated_at: 2026-12-16 20:10 UTC
+generated_sha: 36455b77e
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,14 +12,14 @@ generated_sha: 85a42dbfc
 
 # Doc freshness
 
-140 hand-written page(s). *Changed* is the page's last commit; *moved* counts the repo files the page names whose last commit is later than that. A moved source does not prove the page is wrong -- it marks the page to reread next. The generated reference pages are not listed: they are rebuilt from the tree.
+138 hand-written page(s). *Changed* is the page's last commit; *moved* counts the repo files the page names whose last commit is later than that. A moved source does not prove the page is wrong -- it marks the page to reread next. The generated reference pages are not listed: they are rebuilt from the tree.
 
 | Page | Changed | Sources named | Moved since | Most recently moved |
 |---|---|---|---|---|
+| [repo/python-code-organization.md](../repo/python-code-organization.md) | — | 45 | 45 | `tests/repo/census_rows/test_census_rows_layout.py` (2026-12-16) |
 | [target-architecture/docs-guard/g5-shrink-root-claude-md.md](../target-architecture/docs-guard/g5-shrink-root-claude-md.md) | 2026-12-02 | 53 | 41 | `.github/workflows/ci.yml` (2026-12-13) |
-| [deploy/ci/python-code-organization.md](../deploy/ci/python-code-organization.md) | 2026-12-02 | 45 | 32 | `tests/repo/census_rows/test_census_rows_layout.py` (2026-12-16) |
+| [repo/renovate/renovate-agent-bounds-and-digest.md](../repo/renovate/renovate-agent-bounds-and-digest.md) | — | 37 | 36 | `renovate.json` (2026-12-12) |
 | [target-architecture/docs-guard/g2-retire-lock.md](../target-architecture/docs-guard/g2-retire-lock.md) | 2026-12-02 | 38 | 27 | `docs/reference/scripts.md` (2026-12-16) |
-| [services/renovate/renovate-agent-bounds-and-digest.md](../services/renovate/renovate-agent-bounds-and-digest.md) | 2026-12-02 | 37 | 20 | `renovate.json` (2026-12-12) |
 | [target-architecture/docs-guard/g4-drop-size-test.md](../target-architecture/docs-guard/g4-drop-size-test.md) | 2026-12-02 | 29 | 20 | `docs/reference/backlog.md` (2026-12-16) |
 | [monitoring/observability/monitor-bridge-checks.md](../monitoring/observability/monitor-bridge-checks.md) | 2026-12-09 | 49 | 20 | `k8s/roles/home-assistant/docs/platform.md` (2026-12-12) |
 | [claude/sessions/claude-agent-user.md](../claude/sessions/claude-agent-user.md) | 2026-12-10 | 68 | 20 | `.github/workflows/ci.yml` (2026-12-13) |
@@ -27,12 +27,13 @@ generated_sha: 85a42dbfc
 | [target-architecture/docs-guard/g3-freshness-reviewer.md](../target-architecture/docs-guard/g3-freshness-reviewer.md) | 2026-12-02 | 24 | 18 | `.github/workflows/ci.yml` (2026-12-13) |
 | [hosts/k3s-node-plane-crons-and-incidents.md](../hosts/k3s-node-plane-crons-and-incidents.md) | 2026-12-02 | 20 | 17 | `docs/edge/traefik-plugins-and-startup.md` (2026-12-12) |
 | [adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md](../adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md) | 2026-11-26 | 20 | 14 | `secrets/secret_rotation.yml` (2026-12-12) |
-| [claude/review/github-label-audit.md](../claude/review/github-label-audit.md) | 2026-12-03 | 23 | 14 | `.github/workflows/ci.yml` (2026-12-13) |
 | [target-architecture/docs-guard/handoff.md](../target-architecture/docs-guard/handoff.md) | 2026-11-25 | 14 | 13 | `scripts/lib/facts/citations.py` (2026-12-12) |
+| [hosts/security-tools.md](../hosts/security-tools.md) | — | 12 | 12 | `hosts/bootstrap-host.sh` (2026-12-12) |
 | [adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md) | 2026-12-02 | 13 | 12 | `docs/deploy/landing/landing.md` (2026-12-12) |
 | [recovery/longhorn-disaster-recovery.md](../recovery/longhorn-disaster-recovery.md) | 2026-12-02 | 21 | 12 | `docs/reference/state.md` (2026-12-16) |
 | [recovery/upgrades/k3s-upgrade.md](../recovery/upgrades/k3s-upgrade.md) | 2026-12-02 | 22 | 12 | `renovate.json` (2026-12-12) |
 | [deploy/ci/github-quota.md](../deploy/ci/github-quota.md) | 2026-12-03 | 25 | 12 | `scripts/dev/fanout_lib/launch.py` (2026-12-16) |
+| [repo/renovate/renovate-notify-internals.md](../repo/renovate/renovate-notify-internals.md) | — | 11 | 11 | `renovate.json` (2026-12-12) |
 | [deploy/flux-deploy-plane.md](../deploy/flux-deploy-plane.md) | 2026-12-11 | 99 | 11 | `.github/workflows/ci.yml` (2026-12-13) |
 | [recovery/host-bring-up.md](../recovery/host-bring-up.md) | 2026-12-10 | 23 | 10 | `hosts/bootstrap-host.sh` (2026-12-12) |
 | [target-architecture/docs-guard/g11-binding-sweep.md](../target-architecture/docs-guard/g11-binding-sweep.md) | 2026-11-26 | 12 | 9 | `CLAUDE.md` (2026-12-11) |
@@ -44,7 +45,6 @@ generated_sha: 85a42dbfc
 | [deploy/host-packages.md](../deploy/host-packages.md) | 2026-12-10 | 63 | 8 | `hosts/packages/homelab-tools/package.yml` (2026-12-13) |
 | [deploy/ci/ci-throughput.md](../deploy/ci/ci-throughput.md) | 2026-12-11 | 41 | 8 | `scripts/dev/affected_tests.json` (2026-12-16) |
 | [adr/0016-code-scanning-stays-on-default-setup.md](../adr/0016-code-scanning-stays-on-default-setup.md) | 2026-11-26 | 8 | 7 | `scripts/deploy_tools/land_lib/land_tags.py` (2026-12-12) |
-| [services/renovate/renovate-notify-internals.md](../services/renovate/renovate-notify-internals.md) | 2026-12-02 | 11 | 7 | `renovate.json` (2026-12-12) |
 | [target-architecture/docs-guard/g7-removed-names.md](../target-architecture/docs-guard/g7-removed-names.md) | 2026-12-02 | 10 | 7 | `scripts/lib/facts/citations.py` (2026-12-12) |
 | [deploy/deploying.md](../deploy/deploying.md) | 2026-12-03 | 14 | 7 | `hosts/bootstrap-host.sh` (2026-12-12) |
 | [adr/background/variable-layout-migration.md](../adr/background/variable-layout-migration.md) | 2026-12-10 | 34 | 7 | `scripts/dev/affected_tests.json` (2026-12-16) |
@@ -68,7 +68,6 @@ generated_sha: 85a42dbfc
 | [adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md](../adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md) | 2026-12-02 | 6 | 4 | `k8s/roles/system-upgrade/CLAUDE.md` (2026-12-10) |
 | [adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) | 2026-12-02 | 4 | 4 | `k8s/roles/monitor-bridge/tests/check_bodies/test_check_bucket_locks.py` (2026-12-09) |
 | [adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md](../adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md) | 2026-12-02 | 5 | 4 | `tests/repo/census_rows/test_census_rows_text.py` (2026-12-12) |
-| [deploy/landing/promote-failure-record.md](../deploy/landing/promote-failure-record.md) | 2026-12-02 | 4 | 4 | `docs/deploy/landing/landing.md` (2026-12-12) |
 | [hosts/docker-engine-pins-and-runtime.md](../hosts/docker-engine-pins-and-runtime.md) | 2026-12-02 | 9 | 4 | `hosts/bootstrap-host.sh` (2026-12-12) |
 | [services/n8n-community-packages.md](../services/n8n-community-packages.md) | 2026-12-02 | 5 | 4 | `k8s/roles/n8n/CLAUDE.md` (2026-12-12) |
 | [adr/0042-each-variable-lives-with-what-it-describes.md](../adr/0042-each-variable-lives-with-what-it-describes.md) | 2026-12-03 | 7 | 4 | `renovate.json` (2026-12-12) |
@@ -98,7 +97,6 @@ generated_sha: 85a42dbfc
 | [adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md](../adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md) | 2026-12-02 | 2 | 2 | `scripts/lib/gh.py` (2026-12-04) |
 | [index.md](../index.md) | 2026-12-02 | 2 | 2 | `tests/repo/census_rows/test_census_rows_text.py` (2026-12-12) |
 | [target-architecture/docs-guard/g6-repair-audit-defects.md](../target-architecture/docs-guard/g6-repair-audit-defects.md) | 2026-12-02 | 4 | 2 | `docs/claude/sessions/claude-memory-sync.md` (2026-12-04) |
-| [edge/security-tools.md](../edge/security-tools.md) | 2026-12-04 | 12 | 2 | `hosts/bootstrap-host.sh` (2026-12-12) |
 | [services/code-server-image-and-volumes.md](../services/code-server-image-and-volumes.md) | 2026-12-04 | 4 | 2 | `k8s/roles/code-server/CLAUDE.md` (2026-12-12) |
 | [adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md](../adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md) | 2026-12-10 | 2 | 2 | `k8s/roles/zot/tests/test_zot_config.py` (2026-12-11) |
 | [recovery/upgrades/longhorn-upgrade.md](../recovery/upgrades/longhorn-upgrade.md) | 2026-12-10 | 17 | 2 | `renovate.json` (2026-12-12) |
@@ -106,6 +104,7 @@ generated_sha: 85a42dbfc
 | [claude/review/harness-articles-2026-12-09.md](../claude/review/harness-articles-2026-12-09.md) | 2026-12-11 | 18 | 2 | `scripts/dev/fanout_lib/launch.py` (2026-12-16) |
 | [deploy/landing/landing-architecture.md](../deploy/landing/landing-architecture.md) | 2026-12-11 | 37 | 2 | `scripts/deploy_tools/tests/land/test_land_imports.py` (2026-12-12) |
 | [services/media/prowlarr-deploy-and-sizing.md](../services/media/prowlarr-deploy-and-sizing.md) | 2026-12-11 | 10 | 2 | `k8s/roles/prowlarr/CLAUDE.md` (2026-12-12) |
+| [adr/background/what-the-migration-built.md](../adr/background/what-the-migration-built.md) | — | 1 | 1 | `CLAUDE.md` (2026-12-11) |
 | [adr/0002-k3s-over-docker-compose-for-the-cluster-nodes.md](../adr/0002-k3s-over-docker-compose-for-the-cluster-nodes.md) | 2026-11-13 | 1 | 1 | `scripts/diagnostics/probe.py` (2026-12-04) |
 | [adr/0005-traefik-is-the-edge-with-ingressroute-crds.md](../adr/0005-traefik-is-the-edge-with-ingressroute-crds.md) | 2026-11-13 | 1 | 1 | `k8s/templates/ingressroute.yml.j2` (2026-12-11) |
 | [adr/0006-longhorn-for-cluster-storage.md](../adr/0006-longhorn-for-cluster-storage.md) | 2026-11-13 | 1 | 1 | `tests/longhorn/test_pvc_sizes_match_block_size.py` (2026-12-05) |
@@ -114,7 +113,6 @@ generated_sha: 85a42dbfc
 | [adr/0011-one-lock-serialises-every-deploy-path.md](../adr/0011-one-lock-serialises-every-deploy-path.md) | 2026-11-20 | 1 | 1 | `scripts/lib/tree_lock.py` (2026-11-26) |
 | [adr/0009-networkpolicy-default-deny-ingress.md](../adr/0009-networkpolicy-default-deny-ingress.md) | 2026-11-25 | 1 | 1 | `k8s/roles/netpol-baseline/defaults/main.yml` (2026-12-12) |
 | [adr/0018-the-repository-stays-public-and-ci-stays-hosted.md](../adr/0018-the-repository-stays-public-and-ci-stays-hosted.md) | 2026-11-26 | 3 | 1 | `secrets/secrets.yml` (2026-12-12) |
-| [overview.md](../overview.md) | 2026-12-02 | 1 | 1 | `CLAUDE.md` (2026-12-11) |
 | [services/artifacts-star-list.md](../services/artifacts-star-list.md) | 2026-12-02 | 1 | 1 | `k8s/roles/artifacts/CLAUDE.md` (2026-12-10) |
 | [services/games/valheim-modding.md](../services/games/valheim-modding.md) | 2026-12-03 | 1 | 1 | `k8s/roles/valheim/CLAUDE.md` (2026-12-12) |
 | [adr/0007-backup-tiering-r2-daily-b2-weekly.md](../adr/0007-backup-tiering-r2-daily-b2-weekly.md) | 2026-12-09 | 3 | 1 | `docs/recovery/break-glass.md` (2026-12-11) |

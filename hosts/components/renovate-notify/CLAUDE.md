@@ -11,7 +11,7 @@ host duplicates every notification. A merged change reaches the host when the bu
 next package version and the updater installs it.
 
 The last section holds the contract. The working-out behind the rules below is
-`docs/services/renovate/renovate-notify-internals.md`: the sandbox's two overrides, the dashboard parsers, the
+`docs/repo/renovate/renovate-notify-internals.md`: the sandbox's two overrides, the dashboard parsers, the
 module layout and what a dry run does not prove.
 
 ## What it watches, and why each arm exists
@@ -26,7 +26,7 @@ Four signals, read from the same repo, each blind to what the others see:
 | Autoclosed | recently closed PRs | a PR Renovate closed unmerged while the dashboard still lists its update |
 
 **The third arm parses two independently rendered blocks**, and missing either is invisible:
-`find_dashboard_problems` unions a parser for each. `docs/services/renovate/renovate-notify-internals.md` has
+`find_dashboard_problems` unions a parser for each. `docs/repo/renovate/renovate-notify-internals.md` has
 both blocks and why a lookup failure leaves the other two arms quiet.
 
 ## The stuck-pending clock, and the two ways it goes inert
@@ -43,7 +43,7 @@ two apart using `last_run`.
 **Each item carries two clocks**, because a mutable tag's branch outlives any one digest, and
 **a grouped row takes the digest soak**, because it carries no update type of its own.
 
-`docs/services/renovate/renovate-notify-internals.md` has both failure shapes in full — the runtime checks that
+`docs/repo/renovate/renovate-notify-internals.md` has both failure shapes in full — the runtime checks that
 catch a renamed marker, the two-clock mechanism, the digest-soak exceptions — and every
 measurement behind this section: the dwell that over-reported 18.8 days, the grouped row four
 days late, and why a reset posts twice.
@@ -74,7 +74,7 @@ whatever Discord did. The `+` prefix runs that one line outside the sandbox, bec
 
 The unit is sandboxed (`ProtectSystem=strict` + `ProtectHome=read-only`), and one override is
 load-bearing: `UV_CACHE_DIR=/tmp/uv-cache`, without which the unit dies with exit 2 before
-Python starts on every tick. `docs/services/renovate/renovate-notify-internals.md` has it, and the gaps the alive
+Python starts on every tick. `docs/repo/renovate/renovate-notify-internals.md` has it, and the gaps the alive
 verdict leaves. `ReadWritePaths=-/var/lib/gh-quota` is the one writable path besides the state
 directory: without it `github_rest.github_get` fails open and the notifier's reads count as
 spend beyond the gh-quota ledger (`docs/deploy/ci/github-quota.md`).
@@ -99,7 +99,7 @@ daniel-box and is mode `0600` for `sys_user`. Run the dry run there as
 that user; anywhere else it stops at `FileNotFoundError` once the imports resolve.
 
 **A dry run proves only the paths today's dashboard exercises.** That, plus the
-captured-fixture rule a new parsing arm meets, is in `docs/services/renovate/renovate-notify-internals.md`.
+captured-fixture rule a new parsing arm meets, is in `docs/repo/renovate/renovate-notify-internals.md`.
 
 ## Verifying a deploy took effect
 

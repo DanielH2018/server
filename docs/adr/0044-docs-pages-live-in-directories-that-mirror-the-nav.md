@@ -15,6 +15,12 @@ Accepted on 2026-12-02. The operator approved the reorganisation that this recor
 It supersedes in part [ADR-0001](0001-mkdocs-site-with-generated-reference.md), whose
 *Decision* kept every hand-written page where it was.
 
+Amended on 2026-12-16. The operator approved listing generated pages outside the Reference
+section: *All hosts* opens Hosts, *All services* opens Services, *Decision markers* sits under
+Decisions, and *Scripts*, *Repo size* and *Doc freshness* sit under The Repo. Their files stay in
+`docs/reference/`, because the docs-refresh cron stages only that directory and the hook that
+rejects a hand edit protects it. The *Decision* below still binds every hand-written page.
+
 ## Context
 
 ADR-0001 left the hand-written pages flat under `docs/`. The nav named each page in place,
