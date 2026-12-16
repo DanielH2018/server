@@ -26,6 +26,7 @@ import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.host_reader import (
     Entry,
@@ -36,7 +37,6 @@ from diagnostics.probe_lib.host_reader import (
     unit_span_s,
 )
 from lib import yaml_fast
-from lib.cli_help import ArgumentParser, VerdictHelp
 from lib.exit_codes import PROBE_FAILED, PROBE_OK
 from lib.json_types import as_object
 from lib.estate import shared_vars
@@ -51,14 +51,6 @@ SHOW = ["LoadState", "ActiveState", "Result", "ExecMainExitTimestamp"]
 # Both unread lines of `autoland.run` end with this; a prefix match missed the one naming the host
 # first, and that pass exits 0.
 UNREAD = "unreadable, nothing landed:"
-
-LANDER_HELP = (
-    "the daniel-server batch lander on daniel-box: the newest pass with its eligible and "
-    "ineligible line per PR, each landing it started with its VERDICT, and every other PR "
-    "the window named",
-    "the newest pass ran on time and read both sources",
-    "the lander is not installed, its newest run failed or is stale, or a source was unread",
-)
 
 _PR = re.compile(r"^#(\d+) ")
 _LOG = re.compile(r"^land(\d+)-")
@@ -199,14 +191,26 @@ def run_lander(
     return code
 
 
-def add_parser(
-    sub: argparse._SubParsersAction[ArgumentParser],
-    verdict_help: Callable[[str, str, str], VerdictHelp],
-) -> None:
-    """Add `lander` to probe.py's subparsers; it lives here while cli_parser.py sits at its cap."""
-    lp = sub.add_parser("lander", **verdict_help(*LANDER_HELP))
-    lp.add_argument("--pr", type=int, help="narrow every section to this PR")
-    lp.add_argument("--since", default="6h", help="journal window, e.g. 2h or 1d")
-    lp.add_argument(
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--pr", type=int, help="narrow every section to this PR")
+    parser.add_argument("--since", default="6h", help="journal window, e.g. 2h or 1d")
+    parser.add_argument(
         "--dry-run", action="store_true", help="print the read without making it"
     )
+
+
+LANDER = Subcommand(
+    name="lander",
+    summary="the daniel-server batch lander's newest pass, the landings it started with "
+    "their VERDICT, and the PRs it named (exit 1 when the lander is failing or stale)",
+    help="the daniel-server batch lander on daniel-box: the newest pass with its eligible "
+    "and ineligible line per PR, each landing it started with its VERDICT, and every other "
+    "PR the window named",
+    arguments=_arguments,
+    run=run_lander,
+    exits=(
+        "the newest pass ran on time and read both sources",
+        "the lander is not installed, its newest run failed or is stale, or a source was "
+        "unread",
+    ),
+)

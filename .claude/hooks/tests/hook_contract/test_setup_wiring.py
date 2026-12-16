@@ -17,6 +17,8 @@ import json
 import os
 import re
 
+from diagnostics.probe_lib.subcommands import REGISTRY
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # .claude/hooks/tests -> .claude/hooks -> .claude -> repo root
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -60,22 +62,11 @@ def test_settings_hook_scripts_exist():
 _PRUNE = {".git", ".venv", "node_modules", "__pycache__", "collections"}
 
 
-def _probe_subcommands():
-    # probe.py holds only main() and its dispatch table.
-    lib = os.path.join(REPO, "scripts", "diagnostics", "probe_lib")
-    body = "\n".join(
-        _read(os.path.join(lib, name))
-        for name in sorted(os.listdir(lib))
-        if name.endswith(".py")
-    )
-    return set(re.findall(r'\.add_parser\(\s*"([\w-]+)"', body))
-
-
 def test_probe_subcommands_referenced_in_skills_and_agents_exist():
-    """Every `probe.py <sub>` mentioned in a skill or agent is a real probe.py subparser."""
-    valid = _probe_subcommands()
+    """Every `probe.py <sub>` mentioned in a skill or agent is a real probe.py subcommand."""
+    valid = set(REGISTRY.names())
     assert "health" in valid and "ha" in valid, (
-        f"probe.py subparser scan looks wrong: {valid}"
+        f"probe.py's REGISTRY looks wrong: {valid}"
     )
     referenced = set()
     for sub in ("skills", "agents"):

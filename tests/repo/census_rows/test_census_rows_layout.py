@@ -20,6 +20,7 @@ from pathlib import PurePosixPath
 import pytest
 from _fetch_before_worktree_add_row import FETCH_BEFORE_WORKTREE_ADD
 from _helpers import REPO
+from _probe_parser_row import CLI_PARSER_NAMES_NO_SUBCOMMAND
 from _promote_names_row import PROMOTE_STATE_ROWS
 from _row_table import (
     Census,
@@ -461,6 +462,7 @@ ROWS = (
         ),
     ),
     *PROMOTE_STATE_ROWS,
+    CLI_PARSER_NAMES_NO_SUBCOMMAND,
 )
 _IDS = [row.name for row in ROWS]
 

@@ -20,6 +20,7 @@ import argparse
 import time
 from dataclasses import dataclass
 
+from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.health_alerts import prom_query
 from diagnostics.probe_lib.obs_api import loki_query_url
@@ -145,3 +146,18 @@ def run_claude_spend(ns: argparse.Namespace) -> int:
         raise core.Unreadable(f"Loki refused the coordinator query: {str(data)[:300]}")
     print("\n".join(format_spend(costs, parse_session_ids(data), ns.since)))
     return 0
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--since", default="7d", help="window, e.g. 6h/2d/1w")
+
+
+CLAUDE_SPEND = Subcommand(
+    name="claude-spend",
+    summary="Claude Code spend per session kind over --since, unlabelled desktop sessions "
+    "split into coordinator and interactive",
+    help="Claude Code spend per session kind over --since, unlabelled desktop sessions "
+    "split into coordinator and interactive",
+    arguments=_arguments,
+    run=run_claude_spend,
+)

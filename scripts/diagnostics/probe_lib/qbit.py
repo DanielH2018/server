@@ -10,11 +10,11 @@ qBittorrent 5 answers 405 to a GET on any endpoint that changes state.
 
 import argparse
 
+from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.arr import curl_host, format_arr_response, resolve_arr_ip
 from diagnostics.probe_lib.core import config_get, ha_curl_argv
 
-from lib.cli_help import ArgumentParser
 from lib.kubectl import DEFAULT_CLUSTER
 
 SERVICE = "qbittorrent"
@@ -68,22 +68,27 @@ def run_qbit(ns: argparse.Namespace) -> int:
     return rc
 
 
-def add_parser(sub: argparse._SubParsersAction[ArgumentParser]) -> None:
-    """Add `qbit` to probe.py's subparsers; it lives here while cli_parser.py sits at its cap."""
-    qb = sub.add_parser(
-        "qbit", help="read-only qBittorrent API GET (API key from SOPS, fed via stdin)"
-    )
-    qb.add_argument(
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
         "path", help="api path, e.g. torrents/info?category=lidarr, app/preferences"
     )
-    qb.add_argument(
+    parser.add_argument(
         "--json",
         action="store_true",
         help="print one-line JSON instead of pretty-printed",
     )
-    qb.add_argument(
+    parser.add_argument(
         "--show-secrets",
         action="store_true",
         help="print credential-bearing values instead of <redacted> "
         "(they land in the transcript — see issue #1388)",
     )
+
+
+QBIT = Subcommand(
+    name="qbit",
+    summary="read-only qBittorrent API GET (API key from SOPS, fed via stdin)",
+    help="read-only qBittorrent API GET (API key from SOPS, fed via stdin)",
+    arguments=_arguments,
+    run=run_qbit,
+)
