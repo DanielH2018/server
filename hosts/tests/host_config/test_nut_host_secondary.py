@@ -19,6 +19,8 @@ indistinguishable from a working one until the power cut it exists for.
 Run: uv run pytest hosts/tests/host_config/test_nut_host_secondary.py
 """
 
+import re
+
 from lib import yaml_fast
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
@@ -26,7 +28,7 @@ from _k8s_render import render_role_template
 from _shell_render import rendered_shell_text
 from lib.estate import shared_vars
 from lib.json_types import as_list, as_object
-from lib.proc_testing import run
+from lib.proc_testing import fake_bin, run, write_exec
 from lib.repo_paths import REPO
 
 
@@ -191,49 +193,117 @@ NUT_HOST_DEFAULTS: dict = as_object(
     "nut-secondary defaults/main.yml",
 )
 
-# The fifth field is a fake stand-in for the credential, searched for in the extractor's output.
+# The fifth field is a fake stand-in for the credential, which no output may carry.
 _FAKE_CREDENTIAL = "not-a-real-value-xyz"
-_MONITOR_LINE = f"MONITOR apc-ups@10.43.171.124 1 upsmon {_FAKE_CREDENTIAL} secondary"
+_MONITOR_LINE = f"MONITOR apc-ups@10.43.171.124 1 upsmon {_FAKE_CREDENTIAL} secondary\n"
+_ENDPOINT = "apc-ups@10.43.171.124"
+_REAL_LIB = "/usr/lib/homelab/homelab-check-lib.sh"
+_CHECK_LIB = (
+    REPO / "hosts" / "components" / "check-lib" / "files" / "homelab-check-lib.sh"
+)
+_PROM = "ups-secondary-health.prom"
+_SSL_NOISE = "Init SSL without certificate database"
 
 
-def _endpoint_extractor() -> str:
-    """The awk program the shipped script uses, taken from the render rather than retyped.
+def _run_watchdog(
+    tmp_path,
+    *,
+    conf: str | None = _MONITOR_LINE,
+    unit="active",
+    upsc="echo 'OL CHRG'\n",
+):
+    """Run the rendered watchdog once; return (homelab_check_success, stderr, textfile text).
 
-    Retyping it would guard a copy: the script could switch to a bare grep and these tests
-    would keep passing against the awk they still held.
+    `conf` is the upsmon.conf text, or None for no file. `unit` is what the fake
+    `systemctl is-active` prints. `upsc` is the body of the fake, which prints the SSL line
+    on stderr first, as the real one does on every call.
     """
-    import re
-
-    match = re.search(r"ENDPOINT=\"\$\(awk '([^']+)'", WATCHDOG)
-    assert match, (
-        "no awk endpoint extraction found in the watchdog — did it change shape?"
+    match = re.search(r"^UPSMON_CONF=(\S+)$", WATCHDOG, re.M)
+    assert match and _REAL_LIB in WATCHDOG, "the watchdog changed shape"
+    conf_path = tmp_path / "upsmon.conf"
+    if conf is not None:
+        conf_path.write_text(conf)
+    script = write_exec(
+        tmp_path / "ups-secondary-health.sh",
+        WATCHDOG.replace(_REAL_LIB, str(_CHECK_LIB)).replace(
+            match.group(1), str(conf_path)
+        ),
     )
-    return match.group(1)
+    stubs = fake_bin(
+        tmp_path / "bin",
+        systemctl=f"echo '{unit}'\n[ '{unit}' = active ]\n",
+        upsc=f"echo '{_SSL_NOISE}' >&2\n{upsc}",
+    )
+    textfile_dir = tmp_path / "textfile"
+    textfile_dir.mkdir()
+    result = run(
+        ["bash", str(script)],
+        env={"TEXTFILE_DIR": str(textfile_dir), "PATH": "/usr/bin:/bin"},
+        stub_bin=stubs,
+        check=True,
+    )
+    prom = (textfile_dir / _PROM).read_text()
+    sample = re.search(r"^homelab_check_success\{[^}]*\} (\d)$", prom, re.M)
+    assert sample, prom
+    return int(sample.group(1)), result.stderr, prom
 
 
-def _extract_endpoint(conf_text: str) -> str:
-
-    return run(
-        ["awk", _endpoint_extractor()], input=conf_text, check=True
-    ).stdout.strip()
-
-
-def test_the_extractor_returns_the_endpoint():
-    assert _extract_endpoint(_MONITOR_LINE) == "apc-ups@10.43.171.124"
+def test_a_healthy_upsd_on_line_power_reports_up(tmp_path):
+    success, stderr, _ = _run_watchdog(tmp_path)
+    assert success == 1
+    assert f"upsd reachable at {_ENDPOINT} (ups.status=OL CHRG)" in stderr
 
 
-def test_the_extractor_never_prints_the_fifth_field():
-    """The rejecting half, and the reason this is awk rather than grep.
-
-    `grep MONITOR upsmon.conf` returns the whole line — including the credential in field 5 —
-    into syslog and into any transcript that ran the check, so the credential needs rotating.
-    """
-    assert _FAKE_CREDENTIAL not in _extract_endpoint(_MONITOR_LINE)
+def test_a_healthy_upsd_on_battery_still_reports_up(tmp_path):
+    """Battery state is the UPS* rules' job; paging on OB here double-pages one event."""
+    success, stderr, _ = _run_watchdog(tmp_path, upsc="echo 'OB DISCHRG'\n")
+    assert success == 1
+    assert "ups.status=OB DISCHRG" in stderr
 
 
-def test_the_extractor_is_empty_when_no_monitor_line_exists():
-    """Drives the script's `no MONITOR line` DOWN branch — an empty result must not read clean."""
-    assert _extract_endpoint("MINSUPPLIES 1\nPOLLFREQ 5\n") == ""
+def test_an_unreadable_conf_reports_down(tmp_path):
+    success, stderr, _ = _run_watchdog(tmp_path, conf=None)
+    assert success == 0
+    assert "is unreadable" in stderr
+
+
+def test_a_conf_without_a_monitor_line_reports_down(tmp_path):
+    success, stderr, _ = _run_watchdog(tmp_path, conf="MINSUPPLIES 1\nPOLLFREQ 5\n")
+    assert success == 0
+    assert "no MONITOR line" in stderr
+
+
+def test_an_inactive_nut_monitor_reports_down(tmp_path):
+    success, stderr, _ = _run_watchdog(tmp_path, unit="inactive")
+    assert success == 0
+    assert "nut-monitor is inactive" in stderr
+
+
+def test_an_unreachable_upsd_reports_down(tmp_path):
+    success, stderr, _ = _run_watchdog(
+        tmp_path, upsc="echo 'Error: Connection refused' >&2\nexit 1\n"
+    )
+    assert success == 0
+    assert f"upsd unreachable at {_ENDPOINT}" in stderr
+    assert "Connection refused" in stderr
+
+
+def test_an_empty_ups_status_reports_down(tmp_path):
+    """The SSL line upsc prints on stderr must not make the status look non-empty."""
+    success, stderr, _ = _run_watchdog(tmp_path, upsc="exit 0\n")
+    assert success == 0
+    assert "returned an empty ups.status" in stderr
+
+
+def test_a_multi_line_status_is_logged_on_one_line(tmp_path):
+    _, stderr, _ = _run_watchdog(tmp_path, upsc="printf 'OL\\nCHRG\\n'\n")
+    assert "(ups.status=OL CHRG)" in stderr
+
+
+def test_no_run_prints_the_monitor_credential(tmp_path):
+    """The extraction is field-scoped awk, so field 5 never reaches syslog or the textfile."""
+    _, stderr, prom = _run_watchdog(tmp_path)
+    assert _FAKE_CREDENTIAL not in stderr + prom
 
 
 def test_the_watchdog_reads_the_deployed_conf_not_an_ansible_var():
@@ -244,12 +314,6 @@ def test_the_watchdog_reads_the_deployed_conf_not_an_ansible_var():
     """
     assert "UPSMON_CONF=/var/lib/homelab-secrets/etc/nut/upsmon.conf" in WATCHDOG
     assert "nut_host_upsd_host" not in WATCHDOG
-
-
-def test_the_watchdog_checks_both_the_unit_and_the_link():
-    """Either alone is a half-check: a live nut-monitor talking to nothing still never fires."""
-    assert "systemctl is-active nut-monitor" in WATCHDOG
-    assert "upsc" in WATCHDOG
 
 
 def test_the_watchdog_logs_above_the_journald_store_cap():
@@ -272,25 +336,3 @@ def test_the_watchdog_is_armable_and_armed():
     )
     enable = component["enable"]
     assert enable["homelab-ups-watchdog.timer"]["when"] == "nut_host_watchdog_armed"
-
-
-def test_the_watchdog_does_not_page_on_battery_state():
-    """check_ups already owns battery state; alerting on OB here double-pages one event."""
-    assert "ups.status" in WATCHDOG
-    assert '"OB"' not in WATCHDOG
-
-
-def test_the_watchdog_keeps_upsc_stdout_and_stderr_apart():
-    """`2>&1` on the upsc call puts its diagnostics inside the VALUE.
-
-    upsc writes "Init SSL without certificate database" to stderr on every successful call
-    against this endpoint. Folding the streams makes the logged message multi-line and makes the
-    empty-status branch unreachable, since the noise is never empty.
-    """
-    assert 'upsc "$ENDPOINT" ups.status 2>&1' not in WATCHDOG
-    assert 'ups.status 2>"$UPSC_STDERR"' in WATCHDOG
-
-
-def test_the_watchdog_collapses_newlines_out_of_its_message():
-    """A newline in either half breaks the syslog line."""
-    assert WATCHDOG.count("tr '\\n' ' '") >= 2
