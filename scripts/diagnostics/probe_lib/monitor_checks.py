@@ -290,10 +290,11 @@ def _suppressed(
 def print_checks(
     ns: argparse.Namespace,
     now: float | None = None,
-    fetch: Callable[..., JsonValue] = observability.CLIENT.parsed,
+    fetch: Callable[..., JsonValue] | None = None,
 ) -> int:
     """Read the check series and the streak lines, print the table, return the exit code."""
     now = time.time() if now is None else now
+    fetch = fetch or observability.CLIENT.parsed
     base, pin = observability.prom_endpoint()
     url = prom_query_url(base, CHECK_QUERY)
     if ns.dry_run:
