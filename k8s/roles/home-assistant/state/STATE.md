@@ -3,7 +3,7 @@
 
 Generated from the real automations/scripts/config. The *why* (runtime traps, feedback loops) lives in this role's `CLAUDE.md`.
 
-> Writer lists are **entity_id-static-only**: they attribute writes by the literal `entity_id` of each service call. A write that targets a cell/actuator by `device_id`, `area_id`, `label_id`, or a templated `{{ }}` entity is NOT attributed here (the real config uses none today). The one template resolved is `{{ trigger.entity_id }}`, to the automation's trigger entities, and a write to a member bulb also counts as a write to its light group. The override-writer tripwire's guarantee holds for entity_id-targeted writes — which is every write in this config.
+> Writer lists are **entity_id-static-only**: they attribute writes by the literal `entity_id` of each service call. A write that targets a cell/actuator by `device_id`, `area_id`, `label_id`, or a templated `{{ }}` entity is NOT attributed here, with one exception: `{{ trigger.entity_id }}` resolves to the automation's trigger entities. A write to a member bulb also counts as a write to its light group. The override-writer tripwire's guarantee holds for entity_id-targeted writes — which is every write in this config.
 
 ## Cells (coordination state)
 
