@@ -231,8 +231,16 @@ def _run_watchdog(
     )
     stubs = fake_bin(
         tmp_path / "bin",
-        systemctl=f"echo '{unit}'\n[ '{unit}' = active ]\n",
-        upsc=f"echo '{_SSL_NOISE}' >&2\n{upsc}",
+        systemctl=(
+            '[ "$*" = "is-active nut-monitor" ] || { echo unknown; exit 3; }\n'
+            f"echo '{unit}'\n[ '{unit}' = active ]\n"
+        ),
+        upsc=(
+            f"echo '{_SSL_NOISE}' >&2\n"
+            f'[ "$*" = "{_ENDPOINT} ups.status" ] || '
+            "{ echo 'Error: wrong arguments' >&2; exit 1; }\n"
+            f"{upsc}"
+        ),
     )
     textfile_dir = tmp_path / "textfile"
     textfile_dir.mkdir()
