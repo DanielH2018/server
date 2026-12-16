@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/freshness.py
-generated_at: 2026-12-14 18:17 UTC
-generated_sha: 54b95e44e
+generated_at: 2026-12-16 14:24 UTC
+generated_sha: 180a00454
 ---
 
 !!! warning "Generated file — do not edit"
@@ -42,12 +42,12 @@ generated_sha: 54b95e44e
 | [recovery/drills/volume-snapshot-drills.md](../recovery/drills/volume-snapshot-drills.md) | 2026-12-02 | 12 | 8 | `.github/workflows/promote.yml` (2026-12-11) |
 | [recovery/k3s-etcd-restore.md](../recovery/k3s-etcd-restore.md) | 2026-12-03 | 15 | 8 | `secrets/secrets.yml` (2026-12-12) |
 | [deploy/host-packages.md](../deploy/host-packages.md) | 2026-12-10 | 63 | 8 | `hosts/packages/homelab-tools/package.yml` (2026-12-13) |
+| [deploy/ci/ci-throughput.md](../deploy/ci/ci-throughput.md) | 2026-12-11 | 41 | 8 | `.github/actions/setup/action.yml` (2026-12-15) |
 | [adr/0016-code-scanning-stays-on-default-setup.md](../adr/0016-code-scanning-stays-on-default-setup.md) | 2026-11-26 | 8 | 7 | `scripts/deploy_tools/land_lib/land_tags.py` (2026-12-12) |
 | [services/renovate/renovate-notify-internals.md](../services/renovate/renovate-notify-internals.md) | 2026-12-02 | 11 | 7 | `renovate.json` (2026-12-12) |
 | [target-architecture/docs-guard/g7-removed-names.md](../target-architecture/docs-guard/g7-removed-names.md) | 2026-12-02 | 10 | 7 | `scripts/lib/facts/citations.py` (2026-12-12) |
 | [deploy/deploying.md](../deploy/deploying.md) | 2026-12-03 | 14 | 7 | `hosts/bootstrap-host.sh` (2026-12-12) |
 | [adr/background/variable-layout-migration.md](../adr/background/variable-layout-migration.md) | 2026-12-10 | 34 | 7 | `scripts/dev/affected_tests.json` (2026-12-14) |
-| [deploy/ci/ci-throughput.md](../deploy/ci/ci-throughput.md) | 2026-12-11 | 41 | 7 | `scripts/dev/affected_tests.json` (2026-12-14) |
 | [target-architecture/docs-guard/g9-blocking-gate.md](../target-architecture/docs-guard/g9-blocking-gate.md) | 2026-11-19 | 8 | 6 | `.github/workflows/ci.yml` (2026-12-13) |
 | [adr/0040-dead-names-copied-tests-and-unused-parameters-are-gated.md](../adr/0040-dead-names-copied-tests-and-unused-parameters-are-gated.md) | 2026-11-21 | 7 | 6 | `prek.toml` (2026-12-12) |
 | [adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md](../adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) | 2026-12-02 | 8 | 6 | `secrets/secrets.yml` (2026-12-12) |
