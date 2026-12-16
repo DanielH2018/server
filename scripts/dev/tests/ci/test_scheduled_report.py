@@ -68,3 +68,10 @@ def test_a_green_prune_closes_only_the_prune_issue():
     issues = [{"number": 7, "title": SWEEP}, {"number": 8, "title": PRUNE}]
     calls = _report("success", issues, (), workflow="prune-artifacts")
     assert [c[:3] for c in calls] == [("issue", "close", "8")]
+
+
+@pytest.mark.parametrize("workflow", ["renovate-config-canary", "host-test-image"])
+def test_a_red_run_opens_an_issue_under_the_workflows_own_title(workflow):
+    calls = _report("failure", [{"number": 7, "title": SWEEP}], (), workflow=workflow)
+    assert [c[:2] for c in calls] == [("issue", "create")]
+    assert calls[0][calls[0].index("--title") + 1] == REPORTS[workflow].title
