@@ -38,9 +38,9 @@ pytestmark = pytest.mark.ui
 
 @pytest.fixture(scope="module")
 def domain() -> str:
-    from diagnostics.probe_lib import core
+    from lib import estate
 
-    return core.domain()
+    return estate.domain()
 
 
 # Hardcoded for the reason `test_ui_smoke.SERVICES` is: deriving would enlist every new board into a

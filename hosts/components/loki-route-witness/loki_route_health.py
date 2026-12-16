@@ -2,7 +2,7 @@
 """Turn `probe.py loki-labels` output into an up/down verdict for the Loki read-route witness.
 
 WHY THE EXIT CODE CANNOT BE THE VERDICT. `probe.py` builds its curl argv without
-`-f` (`scripts/diagnostics/probe_lib/core.py`, `curl_argv`), so a request Traefik refuses returns
+`-f` (`scripts/lib/observability.py`, `curl_argv`), so a request Traefik refuses returns
 the body `404 page not found` and exits **0**. A check that pushed on the exit code alone would
 read UP while this route was dead from daniel-server — green and inert. `docs/claude/review/failure-classes.md` records this as class 2, a check that
 observes a proxy rather than the property.

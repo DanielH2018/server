@@ -20,8 +20,8 @@ from datetime import UTC, datetime
 
 from dev.backprop_lib import register
 from dev.backprop_lib.register import Budget, Gap, Outcome
-from diagnostics.probe_lib import core
-from diagnostics.probe_lib.obs_api import loki_query_url
+from lib import observability
+from lib.obs_api import loki_query_url
 from lib.json_types import as_list, as_object, as_object_list, object_or_empty
 
 WINDOW_DAYS = 7
@@ -159,7 +159,7 @@ def _metric(
     logql: str, now: float, labels: tuple[str, ...]
 ) -> dict[tuple[str, ...], int]:
     """Each series' count at the end of the window, keyed by its `labels` values."""
-    base, pin = core.loki_endpoint()
+    base, pin = observability.loki_endpoint()
     url = loki_query_url(
         base,
         logql,
@@ -169,8 +169,10 @@ def _metric(
         step="3600",
     )
     try:
-        doc = as_object(core.fetch_parsed(url, resolve=pin), "homelab Loki response")
-    except core.Unreadable as e:
+        doc = as_object(
+            observability.CLIENT.parsed(url, resolve=pin), "homelab Loki response"
+        )
+    except observability.Unreadable as e:
         raise Unreadable("homelab Loki unread") from e
     if doc.get("status") != "success":
         raise Unreadable(f"homelab Loki: status {doc.get('status')!r}")

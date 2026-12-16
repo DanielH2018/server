@@ -15,7 +15,7 @@ import json
 import subprocess
 from collections.abc import Callable
 
-from diagnostics.probe_lib.core import Unreadable
+from lib.observability import Unreadable
 from lib.k8s_objects import BackupTarget
 from lib.kubectl import DEFAULT_CLUSTER, kubectl
 

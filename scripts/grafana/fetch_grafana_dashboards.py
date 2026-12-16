@@ -48,7 +48,7 @@ from pathlib import Path
 
 import sys as _sys
 
-from diagnostics.probe_lib import core
+from lib import observability
 from lib.cli_help import ArgumentParser
 from lib.json_types import (
     JsonObject,
@@ -57,7 +57,8 @@ from lib.json_types import (
     object_or_empty,
     text_or,
 )
-from diagnostics.probe_lib.core import prom_endpoint, prom_query_url
+from lib.observability import prom_endpoint
+from lib.obs_api import prom_query_url
 
 # Datasource uids we provision (adopted from the pre-existing hand-made datasources).
 UID_BY_PLUGIN = {
@@ -115,7 +116,7 @@ def prom_series(
     endpoint: Callable[[], tuple[str, str | None]] = prom_endpoint,
     fetch_json: Callable[
         ..., tuple[JsonObject, None] | tuple[None, int]
-    ] = core.fetch_json,
+    ] = observability.CLIENT.json_object,
 ) -> list[JsonObject]:
     """Run `promql` against the cluster Prometheus and return its series list.
 

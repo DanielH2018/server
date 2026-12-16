@@ -6,8 +6,7 @@ sops_extract` holds its own reference in its globals, taken at import time, and
 that reference never sees the patch — the test passes while patching nothing.
 
 The failure is silent in the direction that matters: a test believing it stubbed
-out SOPS would really shell out to `sops`, and one believing it stubbed `fetch`
-would really reach the network. Splitting gen_infra_map hit exactly this,
+out SOPS would really shell out to `sops`. Splitting gen_infra_map hit exactly this,
 which is why it is a check rather than a comment.
 
 Run: uv run pytest scripts/diagnostics/tests/probe_cli/test_probe_boundaries.py
@@ -26,15 +25,7 @@ KNOWN_CONSUMERS = frozenset(
 )
 
 # Keep in step with the `setattr(core, ...)` calls in test_probe*.py.
-PATCHED = frozenset(
-    {
-        "domain",
-        "fetch",
-        "k8s_namespace",
-        "metallb_vip",
-        "sops_extract",
-    }
-)
+PATCHED = frozenset({"k8s_namespace", "sops_extract"})
 
 
 def _probe_modules() -> list[Path]:

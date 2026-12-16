@@ -40,8 +40,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from deploy_tools.land_lib.sim import figures, jobs, records, simulator
-from diagnostics.probe_lib.core import Unreadable, fetch_parsed, loki_endpoint
-from diagnostics.probe_lib.obs_api import loki_query_url
+from lib.observability import CLIENT, Unreadable, loki_endpoint
+from lib.obs_api import loki_query_url
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK, TEMP_FAIL
 from lib.gh import gh
@@ -84,7 +84,7 @@ def _loki(start_ns: int, end_ns: int) -> list[str]:
     url = loki_query_url(
         base, LOGQL, LIMIT, start=start_ns, end=end_ns, direction="forward"
     )
-    return loki_lines(fetch_parsed(url, resolve=pin))
+    return loki_lines(CLIENT.parsed(url, resolve=pin))
 
 
 def loki_lines(response: JsonValue) -> list[str]:
@@ -110,7 +110,7 @@ def read_lines(
     """The transition lines from `TAIL_S` before `since` to `TAIL_S` past `until`, read by `query`.
 
     Raises:
-        probe_lib.core.Unreadable: Loki did not answer.
+        Unreadable: Loki did not answer.
         SystemExit: `TEMP_FAIL`, when Loki returned `LIMIT` lines, which may not be all.
     """
     start = since - timedelta(seconds=TAIL_S)
@@ -129,7 +129,7 @@ def _actions(start: datetime, end: datetime) -> list[str]:
     """The Actions runs created from `start` to a second before `end`, one JSON object a line.
 
     Raises:
-        probe_lib.core.Unreadable: gh failed.
+        Unreadable: gh failed.
     """
     created = (
         f"{start:%Y-%m-%dT%H:%M:%SZ}..{end - timedelta(seconds=1):%Y-%m-%dT%H:%M:%SZ}"
@@ -164,7 +164,7 @@ def read_actions(
     The context starts `TAIL_S` before `since`, as `read_lines` reads it.
 
     Raises:
-        probe_lib.core.Unreadable: GitHub did not answer.
+        Unreadable: GitHub did not answer.
         SystemExit: `TEMP_FAIL`, when an hour's query returned `ACTIONS_LIMIT` runs, which may
             not be all.
     """

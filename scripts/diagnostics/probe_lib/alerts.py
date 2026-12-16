@@ -33,7 +33,9 @@ from diagnostics.probe_lib.cli_parser import Subcommand, flag
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core, metrics, pi_plane
-from diagnostics.probe_lib.core import PI_HOST, prom_endpoint
+from lib import observability
+from lib.inventory_lists import PI_HOST
+from lib.observability import prom_endpoint
 from diagnostics.probe_lib.health_alerts import series_labels, to_float
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, as_list, as_object, as_object_list
@@ -262,8 +264,10 @@ def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
     if ns.dry_run:
         return core.print_dry_run(url, resolve=pin)
     try:
-        data = as_object(core.fetch_parsed(url, resolve=pin), "ALERTS response")
-    except core.Unreadable:
+        data = as_object(
+            observability.CLIENT.parsed(url, resolve=pin), "ALERTS response"
+        )
+    except observability.Unreadable:
         return PROBE_UNREADABLE  # Unreadable printed its own message
     if data.get("status") != "success":
         detail = data.get("error") or f"status {data.get('status')!r}"

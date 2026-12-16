@@ -6,7 +6,8 @@ Run: uv run pytest scripts/diagnostics/tests/probe_alerts/test_probe_alertmanage
 
 import pytest
 
-from diagnostics.probe_lib import alertmanager_api, core, health_alerts
+from diagnostics.probe_lib import alertmanager_api, health_alerts
+from lib import observability
 from lib.exit_codes import PROBE_UNREADABLE
 
 TAG = "littlelink"
@@ -72,7 +73,7 @@ def test_a_muted_alert_outside_the_gated_set_is_not_named():
 
 def test_an_unread_alertmanager_is_a_note_and_leaves_the_verdict():
     def unreadable(tag):
-        raise core.Unreadable("curl: (22) 404")
+        raise observability.Unreadable("curl: (22) 404")
 
     code, lines = _gate(unreadable)
     assert code == 1, lines
@@ -132,7 +133,7 @@ def test_report_folds_an_unread_alertmanager_into_the_exit_code(
 ):
     def silences():
         if isinstance(fetched, str):
-            raise core.Unreadable(fetched)
+            raise observability.Unreadable(fetched)
         return fetched
 
     assert alertmanager_api.report(monitors_code, silences) == expected
@@ -141,7 +142,7 @@ def test_report_folds_an_unread_alertmanager_into_the_exit_code(
 
 
 def test_a_body_that_is_not_a_list_is_unreadable():
-    with pytest.raises(core.Unreadable):
+    with pytest.raises(observability.Unreadable):
         alertmanager_api.read(
             "https://x/api/v2/silences", None, fetch=lambda u, resolve: {"code": 404}
         )

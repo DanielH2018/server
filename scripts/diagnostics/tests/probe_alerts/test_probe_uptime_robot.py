@@ -8,8 +8,7 @@ import argparse
 
 import pytest
 
-
-from diagnostics.probe_lib import core
+from lib import observability
 from diagnostics.probe_lib import uptime_robot as ur
 
 _DOCUMENTED = [
@@ -52,12 +51,12 @@ def test_a_partial_page_is_unreadable_not_a_deletion():
     payload = _payload((803868101, _UP)) | {
         "pagination": {"offset": 0, "limit": 1, "total": 2}
     }
-    with pytest.raises(core.Unreadable):
+    with pytest.raises(observability.Unreadable):
         ur.format_uptime_robot(_DOCUMENTED, payload)
 
 
 def test_a_refused_api_call_is_unreadable_not_a_verdict():
-    with pytest.raises(core.Unreadable):
+    with pytest.raises(observability.Unreadable):
         ur.format_uptime_robot(
             _DOCUMENTED, {"stat": "fail", "error": {"type": "invalid_parameter"}}
         )
@@ -72,7 +71,7 @@ def test_the_doc_table_yields_the_known_monitors_with_ids():
 def test_a_reworded_doc_table_fails_without_reading_as_unreadable():
     with pytest.raises(SystemExit) as exc:
         ur.documented_monitors("| Auth Health | 803868101 | no backticks |\n")
-    assert not isinstance(exc.value, core.Unreadable)
+    assert not isinstance(exc.value, observability.Unreadable)
 
 
 def test_the_key_reaches_curl_on_stdin_not_argv():

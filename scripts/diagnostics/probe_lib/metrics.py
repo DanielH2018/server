@@ -14,19 +14,18 @@ from diagnostics.probe_lib.cli_parser import Subcommand, flag
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
+from lib import observability
 from lib import prom_duration
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, as_list, as_object
 from diagnostics.probe_lib.core import (
     LOKI_STORE_HELP,
     LOKI_STORES,
-    loki_endpoint,
-    loki_query_url,
-    prom_endpoint,
-    prom_query_url,
     since_window_ns,
     pick_loki_store,
 )
+from lib.observability import loki_endpoint, prom_endpoint
+from lib.obs_api import loki_query_url, prom_query_url
 
 
 # Prometheus retains ~11.5 days, so a `[30d]` selector silently returns eleven days; `metric`
@@ -66,7 +65,9 @@ def covered_span_seconds(base: str, pin: str | None) -> float | None:
     failing the `metric` command it annotates.
     """
     try:
-        data = json.loads(core.fetch(prom_query_url(base, SPAN_PROMQL), resolve=pin))
+        data = json.loads(
+            observability.CLIENT.fetch(prom_query_url(base, SPAN_PROMQL), resolve=pin)
+        )
         result = ((data.get("data") or {}).get("result")) or []
         span = float(result[0]["value"][1])
     except SystemExit, OSError, ValueError, KeyError, IndexError, TypeError:
@@ -179,7 +180,9 @@ def run_query(ns: argparse.Namespace) -> int:
             base, ns.logql, ns.limit, start=start, end=end, step=ns.step
         )
         formatter = format_loki
-    data, err = core.fetch_json(url, resolve=pin, timeout=getattr(ns, "timeout", None))
+    data, err = observability.CLIENT.json_object(
+        url, resolve=pin, timeout=getattr(ns, "timeout", None)
+    )
     if err or data is None:
         return err or PROBE_UNREADABLE
     if ns.cmd == "metric":

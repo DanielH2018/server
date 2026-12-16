@@ -18,7 +18,8 @@ import pytest
 
 
 from diagnostics import probe
-from diagnostics.probe_lib import core, ha
+from diagnostics.probe_lib import ha
+from lib import observability
 from lib.exit_codes import FAILED, TEMP_FAIL, USAGE_ERROR
 from lib.repo_paths import ESTATE_VARS, HOSTS_SHARED_VARS, K8S_VARS
 
@@ -109,5 +110,7 @@ def test_ha_websocket_auth_refusal_exits_unreadable(monkeypatch):
 
 def test_non_json_response_exits_unreadable():
     with pytest.raises(SystemExit) as exc:
-        core.parse_json("https://loki.example.test/q", "<html>502 Bad Gateway</html>")
+        observability.parse_json(
+            "https://loki.example.test/q", "<html>502 Bad Gateway</html>"
+        )
     assert exc.value.code == TEMP_FAIL

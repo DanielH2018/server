@@ -38,8 +38,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from diagnostics.probe_lib import core
-from diagnostics.probe_lib.core import _rows_from_loki, loki_endpoint, prom_query_url
-from diagnostics.probe_lib.obs_api import loki_query_url
+from lib import observability
+from diagnostics.probe_lib.core import _rows_from_loki
+from lib.observability import loki_endpoint
+from lib.obs_api import loki_query_url, prom_query_url
 from lib import yaml_fast
 from lib.exit_codes import PROBE_FAILED, PROBE_OK
 from lib.json_types import JsonObject, JsonValue, as_object, as_object_list, text_or
@@ -262,7 +264,7 @@ def _held(
     try:
         loki = as_object(fetch(url, resolve=pin), "Loki response")
         return streaks(_rows_from_loki(loki), rows)
-    except core.Unreadable as exc:
+    except observability.Unreadable as exc:
         return exc.message
 
 
@@ -278,7 +280,7 @@ def _suppressed(
             fetch(prom_query_url(base, f'up{{job=~"{jobs}"}}'), resolve=pin),
             "Prometheus response",
         )
-    except core.Unreadable as exc:
+    except observability.Unreadable as exc:
         return exc.message
     if data.get("status") != "success":
         return f"Prometheus answered {data.get('error') or data.get('status')!r}"
@@ -288,22 +290,22 @@ def _suppressed(
 def print_checks(
     ns: argparse.Namespace,
     now: float | None = None,
-    fetch: Callable[..., JsonValue] = core.fetch_parsed,
+    fetch: Callable[..., JsonValue] = observability.CLIENT.parsed,
 ) -> int:
     """Read the check series and the streak lines, print the table, return the exit code."""
     now = time.time() if now is None else now
-    base, pin = core.prom_endpoint()
+    base, pin = observability.prom_endpoint()
     url = prom_query_url(base, CHECK_QUERY)
     if ns.dry_run:
         return core.print_dry_run(url, resolve=pin)
     data = as_object(fetch(url, resolve=pin), "Prometheus response")
     if data.get("status") != "success":
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"monitors --checks: Prometheus answered {data.get('error') or data.get('status')!r}"
         )
     rows = rows_of(_result(data))
     if not rows:
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"monitors --checks: Prometheus holds no series for {CHECK_QUERY}"
         )
     source = CHECK_TABLE.read_text()
