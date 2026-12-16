@@ -39,6 +39,17 @@ takes the runbooks down with it. Two copies of the same pages do not depend on t
   [Break glass](https://github.com/DanielH2018/server/blob/master/docs/recovery/break-glass.md).
 - **On daniel-box and daniel-server:** the checkout at `~/server/docs/`.
 
+A page's URL names its file. Drop the site's host, add `docs/` in front of the path, and
+replace the trailing slash with `.md`. An alert's `runbook_url` of
+`https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/` is therefore
+`docs/recovery/k3s-etcd-restore.md`. A URL that names a directory, such as `/adr/`, is that
+directory's `index.md`. The part after `#` is a heading on that page.
+
+The generated pages under `docs/reference/` are committed, so GitHub and the checkouts show
+them too. A table that a page pulls in from a generated fragment shows on GitHub as its include
+line, `--8<-- "assets/generated/fragments/<name>.md"`. Open that file under
+`docs/assets/generated/fragments/` to read the table.
+
 ## Commands in runbooks
 
 The operator runs as `ubuntu`, so a command in a runbook runs from that shell as written.
