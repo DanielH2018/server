@@ -81,6 +81,12 @@ and placeholder mode.
   in `k8s/templates/` and in the builder library until its last Jinja reader goes.
 - Rendered manifests lose their `#` comments. A `DECIDED:` marker in a manifest template moves
   into the builder source beside the field it governs.
+- A builder is code the render runs, so each call runs in a forked child process that hands
+  its documents back as JSON (`scripts/renderer/builders/isolation.py:run_builder`). No
+  patch a builder makes reaches another role or the process that writes the text. The
+  operator ruled for this boundary on 2026-12-12, in
+  [#12100](https://github.com/DanielH2018/server/issues/12100), after each static rule
+  against such patches was met by another route.
 - Type mistakes replace indentation mistakes. A builder writes `int` and `str` explicitly, and a
   reviewer reads the builder library to see a field's name.
 - Rule 5 stays for every payload template that names a secret. #8980 counted at least 13 that do

@@ -68,8 +68,8 @@ variable by its name and each read of an attribute by a computed name, and this 
 refuses `%` on text whose operand a parameter built. `secret_state` refuses a fill of a
 secret into anything but a name that a new display or a call of `dict`, `list` or `set`
 bound, because a second name for the same object is one the check never raises. In a
-role's builder it also refuses each change to what the renderer shares: a patched module,
-a builtin or a class that rewrites copying or iterating.
+role's builder it also refuses each change that could rewrite its own secrets in its
+process: a patched module, a builtin or a class that rewrites copying or iterating.
 
 A library shape is a function of `renderer.builders` or a module under it, through whatever
 import reaches it: `from renderer import builders` and `import renderer` reach one too. The
@@ -499,7 +499,7 @@ class _Module:
     def refusals(self) -> Iterator[str]:
         yield from unreadable(self.tree, self.parent)
         if self.entry is not None:
-            yield from state.shared_changes(self.bindings, {self.entry})
+            yield from state.shared_changes(self.bindings)
         yield from state.unfollowed_fills(self.bindings, self.kind)
         for node in ast.walk(self.tree):
             if isinstance(node, ast.expr) and self._formats_with_percent(node):

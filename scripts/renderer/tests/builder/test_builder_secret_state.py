@@ -1,4 +1,4 @@
-"""`refused_uses` refuses a builder that changes what the renderer shares, or fills a name
+"""`refused_uses` refuses a builder that changes what its own process runs, or fills a name
 it cannot follow, and passes the shapes the fleet's builders use.
 
 `secret_differential/matrix_state.py` holds the routes to such a change, and
@@ -12,7 +12,7 @@ import copy
 
 import pytest
 
-from renderer.builders import role, source
+from renderer.builders import role
 from renderer.builders.role import ENTRY
 from renderer.builders.secret_uses import refused_uses
 
@@ -51,42 +51,6 @@ REFUSED = {
         "shapes.env = None\nvalue = 1",
         "a builder stores onto no attribute",
     ),
-    "an item store into what an import binds": (
-        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n",
-        'JOB_RESOURCES["cpu"] = "1"\nvalue = 1',
-        "a builder changes no object it did not build",
-    ),
-    "a fill of what an import binds": (
-        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n",
-        'JOB_RESOURCES.update({"cpu": "1"})\nvalue = 1',
-        "a builder changes no object it did not build",
-    ),
-    "an item store into a name bound to what an import binds": (
-        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n",
-        'table = JOB_RESOURCES\ntable["cpu"] = "1"\nvalue = 1',
-        "a builder changes no object it did not build",
-    ),
-    "an item store through a helper's parameter into what an import binds": (
-        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n"
-        "def _set(table):\n    table['cpu'] = '1'\n",
-        "_set(JOB_RESOURCES)\nvalue = 1",
-        "line 3: a builder changes no object it did not build",
-    ),
-    "a fill of what getattr reads from an import": (
-        "from renderer.renderer_lib import manifest_yaml\n",
-        'table = getattr(manifest_yaml, "SOME")\ntable.update({})\nvalue = 1',
-        "a builder changes no object it did not build",
-    ),
-    "a changing method called unbound on what an import binds": (
-        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n",
-        "dict.update(JOB_RESOURCES, {})\nvalue = 1",
-        "a builder changes no object it did not build",
-    ),
-    "a changing method bound as a value": (
-        "",
-        "update = dict.update\nvalue = 1",
-        "a builder calls a method that changes its object only where it names",
-    ),
     "a read of a dunder attribute": (
         "",
         "value = print.__self__",
@@ -114,9 +78,9 @@ REFUSED = {
     ),
     "setattr": ("", 'setattr(print, "x", 1)\nvalue = 1', "nor sets or imports"),
     "exec": ("", 'exec("value = 1")\nvalue = 1', "a builder neither runs text"),
-    "a call of source.loaded": (
-        "from renderer.builders.role import builder_source\n",
-        "with builder_source.loaded(None, {}):\n    pass\nvalue = 1",
+    "a call of run_builder": (
+        "from renderer.builders.role import run_builder\n",
+        'run_builder(None, {}, {}, (), "manifests")\nvalue = 1',
         "a builder neither runs text",
     ),
     "__globals__": (
@@ -172,6 +136,17 @@ ACCEPTED = {
     "an item store through a helper's parameter into what a display built": (
         "def _label(doc):\n    doc['labels'] = {}\n",
         'value = {"kind": "Service"}\n_label(value)',
+    ),
+    "a library constant held in a list the builder fills": (
+        "from renderer.renderer_lib.digest_job import NOBODY, VERIFY_KIND\n",
+        'value = [{"securityContext": NOBODY}]\nvalue.append({"labels": VERIFY_KIND})',
+    ),
+    "a module function another function's local shares the name of": (
+        "def port(number):\n    return {'port': number}\n"
+        "def rule(ports):\n    admitted = {}\n    admitted['ports'] = list(ports)\n"
+        "    return admitted\n"
+        "def width():\n    port = 1\n    return port\n",
+        "value = rule([port(80)])",
     ),
     "a constant an import binds, read": (
         "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n",
@@ -245,13 +220,4 @@ def test_a_builder_that_patches_a_module_the_renderer_calls_is_refused_before_it
         role.build(
             masterdeepcopy, {"redis_password": "s3cret", "domain": "example.com"}
         )
-    assert copy.deepcopy is real
-
-
-def test_loading_a_builder_that_patches_a_module_raises_before_it_runs(masterdeepcopy):
-    real = copy.deepcopy
-
-    with pytest.raises(ValueError, match="a builder stores onto no attribute"):
-        with source.loaded(masterdeepcopy, source.parse(masterdeepcopy)):
-            pass
     assert copy.deepcopy is real

@@ -19,20 +19,22 @@ the builder's documents as `manifests_documents`, each secret in them as `${key}
 from its defaults, as a template role's do (`claim`, `declared_secret`).
 
 A builder may split into parts under `builder_lib/`, imported relatively, with its entry
-functions in `builder.py`. `source.py` beside this module parses, checks and loads the
-files, and a render writes no bytecode into the role.
+functions in `builder.py`. `source.py` beside this module parses and checks the files, and
+a render writes no bytecode into the role. Each call of `build` runs the builder in a child
+process of its own (`isolation.py`), which hands the documents back as plain data. So no
+builder runs in the process that writes the text, and no builder can patch it.
 """
 
 import copy
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from lib.k8s_roles import declared_secret_file
 from lib.repo_paths import BUILDER_FILE, builder_defines
 from lib.tag_kinds import TagKind
-from renderer.builders.secret import plain, wrap
 from renderer.builders import source as builder_source
+from renderer.builders.isolation import BuilderError, run_builder
 from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.manifest_yaml import dump_manifests
@@ -40,7 +42,6 @@ from renderer.template_filters.role_label import label_documents
 
 type Context = Mapping[str, Any]
 type Manifest = dict[str, Any]
-type Build = Callable[[Context], Mapping[str, list[Manifest]]]
 
 ENTRY = "manifests"
 
@@ -62,27 +63,18 @@ def build(
         no `homelab/role` label.
 
     Raises:
-        ValueError: The builder defines no `entry`, two of its files define one top-level
-            name, `refused_uses` finds a secret where it could ship changed, or a file holds
-            no document.
-        Exception: Whatever the builder raises, a `SyntaxError` and a `KeyError` for a name
-            `ctx` lacks among them.
+        SyntaxError: A file of the builder does not parse.
+        ValueError: Two of its files define one top-level name, or `refused_uses` finds a
+            secret where it could ship changed.
+        BuilderError: The builder raised in its process, a `KeyError` for a name `ctx`
+            lacks among the causes, defines no `entry`, or writes a file with no document.
     """
     sources = builder_source.parse(role_dir)
     keys = secret_keys()
     refused = builder_source.refusals(sources, keys, entry)
     if refused:
         raise ValueError("a secret must ship as it was read: " + "; ".join(refused))
-    with builder_source.loaded(role_dir, sources) as module:
-        if entry not in module:
-            raise ValueError(f"it defines no `{entry}(ctx)`")
-        function: Build = module[entry]
-        built: dict[str, list[Manifest]] = {}
-        for name, documents in function(wrap(ctx, keys)).items():
-            if not documents:
-                raise ValueError(f"{name} holds no document")
-            built[name] = cast("list[Manifest]", [plain(doc) for doc in documents])
-    return built
+    return run_builder(role_dir, sources, ctx, keys, entry)
 
 
 def texts(built: Mapping[str, list[Manifest]], label: str | None) -> dict[str, str]:
@@ -170,7 +162,7 @@ def tag_files(
         digested = build(role_dir, {**ctx, **placeholders})
     # A builder is the role's own code, so any exception it raises is a failed render.
     except Exception as exc:
-        raise RenderError(f"{tag}/{BUILDER_FILE}: {type(exc).__name__}: {exc}") from exc
+        raise RenderError(f"{tag}/{BUILDER_FILE}: {_failure(exc)}") from exc
     missing = sorted(files - built.keys())
     if missing:
         raise RenderError(
@@ -202,7 +194,7 @@ def tag_files(
             **texts(later, None),
         }
     except Exception as exc:
-        raise RenderError(f"{tag}/{BUILDER_FILE}: {type(exc).__name__}: {exc}") from exc
+        raise RenderError(f"{tag}/{BUILDER_FILE}: {_failure(exc)}") from exc
     return written, digested
 
 
@@ -237,9 +229,12 @@ def job_files(tag: str, role_dir: Path, ctx: Context, kind: TagKind) -> dict[str
     try:
         return texts(build(role_dir, ctx, entry), None)
     except Exception as exc:
-        raise RenderError(
-            f"{tag}/{BUILDER_FILE} `{entry}`: {type(exc).__name__}: {exc}"
-        ) from exc
+        raise RenderError(f"{tag}/{BUILDER_FILE} `{entry}`: {_failure(exc)}") from exc
+
+
+def _failure(exc: Exception) -> str:
+    """`exc` as `<type>: <message>`, with the type the builder raised in its own process."""
+    return str(exc) if isinstance(exc, BuilderError) else f"{type(exc).__name__}: {exc}"
 
 
 def claim(ctx: Context, entry: Mapping[str, Any]) -> Manifest:
