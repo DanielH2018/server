@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/freshness.py
-generated_at: 2026-12-16 14:39 UTC
-generated_sha: 51a0a3733
+generated_at: 2026-12-16 18:17 UTC
+generated_sha: 85a42dbfc
 ---
 
 !!! warning "Generated file — do not edit"
@@ -18,12 +18,12 @@ generated_sha: 51a0a3733
 |---|---|---|---|---|
 | [target-architecture/docs-guard/g5-shrink-root-claude-md.md](../target-architecture/docs-guard/g5-shrink-root-claude-md.md) | 2026-12-02 | 53 | 41 | `.github/workflows/ci.yml` (2026-12-13) |
 | [deploy/ci/python-code-organization.md](../deploy/ci/python-code-organization.md) | 2026-12-02 | 45 | 32 | `tests/repo/census_rows/test_census_rows_layout.py` (2026-12-16) |
-| [target-architecture/docs-guard/g2-retire-lock.md](../target-architecture/docs-guard/g2-retire-lock.md) | 2026-12-02 | 38 | 27 | `scripts/dev/pytest_shard_runner_weights.json` (2026-12-16) |
+| [target-architecture/docs-guard/g2-retire-lock.md](../target-architecture/docs-guard/g2-retire-lock.md) | 2026-12-02 | 38 | 27 | `docs/reference/scripts.md` (2026-12-16) |
 | [services/renovate/renovate-agent-bounds-and-digest.md](../services/renovate/renovate-agent-bounds-and-digest.md) | 2026-12-02 | 37 | 20 | `renovate.json` (2026-12-12) |
 | [target-architecture/docs-guard/g4-drop-size-test.md](../target-architecture/docs-guard/g4-drop-size-test.md) | 2026-12-02 | 29 | 20 | `docs/reference/backlog.md` (2026-12-16) |
 | [monitoring/observability/monitor-bridge-checks.md](../monitoring/observability/monitor-bridge-checks.md) | 2026-12-09 | 49 | 20 | `k8s/roles/home-assistant/docs/platform.md` (2026-12-12) |
 | [claude/sessions/claude-agent-user.md](../claude/sessions/claude-agent-user.md) | 2026-12-10 | 68 | 20 | `.github/workflows/ci.yml` (2026-12-13) |
-| [target-architecture/docs-guard/g1-diff-notice.md](../target-architecture/docs-guard/g1-diff-notice.md) | 2026-12-02 | 27 | 18 | `.github/workflows/ci.yml` (2026-12-13) |
+| [target-architecture/docs-guard/g1-diff-notice.md](../target-architecture/docs-guard/g1-diff-notice.md) | 2026-12-02 | 27 | 18 | `docs/reference/scripts.md` (2026-12-16) |
 | [target-architecture/docs-guard/g3-freshness-reviewer.md](../target-architecture/docs-guard/g3-freshness-reviewer.md) | 2026-12-02 | 24 | 18 | `.github/workflows/ci.yml` (2026-12-13) |
 | [hosts/k3s-node-plane-crons-and-incidents.md](../hosts/k3s-node-plane-crons-and-incidents.md) | 2026-12-02 | 20 | 17 | `docs/edge/traefik-plugins-and-startup.md` (2026-12-12) |
 | [adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md](../adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md) | 2026-11-26 | 20 | 14 | `secrets/secret_rotation.yml` (2026-12-12) |
@@ -74,7 +74,7 @@ generated_sha: 51a0a3733
 | [adr/0042-each-variable-lives-with-what-it-describes.md](../adr/0042-each-variable-lives-with-what-it-describes.md) | 2026-12-03 | 7 | 4 | `renovate.json` (2026-12-12) |
 | [claude/sessions/claude-memory-sync.md](../claude/sessions/claude-memory-sync.md) | 2026-12-04 | 5 | 4 | `CLAUDE.md` (2026-12-11) |
 | [monitoring/alerting/alert-plane-rules.md](../monitoring/alerting/alert-plane-rules.md) | 2026-12-10 | 41 | 4 | `tests/services/scraping/test_blackbox_ingress_targets.py` (2026-12-12) |
-| [claude/sessions/issue-claiming-and-fanout.md](../claude/sessions/issue-claiming-and-fanout.md) | 2026-12-12 | 49 | 4 | `scripts/dev/fanout_lib/launch.py` (2026-12-16) |
+| [claude/sessions/issue-claiming-and-fanout.md](../claude/sessions/issue-claiming-and-fanout.md) | 2026-12-12 | 49 | 4 | `docs/reference/scripts.md` (2026-12-16) |
 | [adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md](../adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md) | 2026-11-26 | 5 | 3 | `hosts/lib/checkout_sync.py` (2026-12-03) |
 | [adr/0024-code-scanning-is-off.md](../adr/0024-code-scanning-is-off.md) | 2026-11-26 | 3 | 3 | `.github/workflows/ci.yml` (2026-12-13) |
 | [adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md](../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) | 2026-12-02 | 3 | 3 | `secrets/secrets.yml` (2026-12-12) |
