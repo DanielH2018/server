@@ -509,6 +509,19 @@ deadline.
   nothing either. An empty store is not a healthy state, so restore the store.
 - If `claude_code_memory_sync_enabled` is false on purpose, delete this rule.
 
+### `ClaudeConfigRenderNotReporting`
+
+The render of the triage and Renovate sessions' Claude Code config on daniel-box has not
+reported within its deadline. The sessions keep reading the last published settings, so a
+newly verified dotfiles tag or a changed overlay does not reach them.
+
+- The timer stopped firing, or every run since failed and its `OnFailure` unit posted to
+  Discord.
+- The unit's `ConditionPathExists=` skips a run while the dotfiles mirror has no
+  `verified.json`, and a skipped run writes nothing. `ClaudeDotfilesMirrorNotReporting` or
+  `ClaudeDotfilesMirrorFailed` names that cause.
+- If `claude_code_config_render_enabled` is false on purpose, delete this rule.
+
 ### `ClaudePipelineTimelineNotReporting`
 
 The daily PR timeline snapshot has not reported within its deadline. The journal inputs it
