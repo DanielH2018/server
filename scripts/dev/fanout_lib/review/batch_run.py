@@ -5,7 +5,9 @@
 module defines, so none of them imports the pipeline that calls it.
 """
 
+import functools
 import json
+import shutil
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -47,6 +49,26 @@ OWN_COPY = Path(".fanout") / "stop-hook"
 STATE_DIR = Path.home() / ".local" / "state" / "fanout-review"
 
 # One process boundary for claude, git and gh: argv and stdin in, the finished process out.
+
+
+def drops_hooks[**P, R](method: Callable[P, R]) -> Callable[P, R]:
+    """Remove the run's held hook copy when `method`, a `BatchRun` run, ends.
+
+    Each phase rewrites the copy before it runs, so nothing reads it after the last one, and
+    one batch leaves about 7 MB. The worktree's `OWN_COPY` marker stays: its hook still
+    stands down.
+    """
+
+    @functools.wraps(method)
+    def run(*args: P.args, **kwargs: P.kwargs) -> R:
+        batch_run = args[0]
+        assert isinstance(batch_run, BatchRun)
+        try:
+            return method(*args, **kwargs)
+        finally:
+            shutil.rmtree(batch_run.hook_root, ignore_errors=True)
+
+    return run
 
 
 class BatchRun:
