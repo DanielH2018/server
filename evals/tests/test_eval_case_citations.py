@@ -20,12 +20,10 @@ _PATTERN_FILE_RE = re.compile(
 
 
 @functools.cache
-def _tracked_names() -> frozenset[str]:
-    """Every tracked path with each trailing run of its segments, as `a/b.py` and `b.py`."""
-    return frozenset(
-        "/".join(parts[i:])
-        for parts in (p.split("/") for p in tracked_files(REPO))
-        for i in range(len(parts))
+def _is_tracked_name(name: str) -> bool:
+    """Whether a tracked file is named `name`, asking git for only the paths that end in it."""
+    return any(
+        p == name or p.endswith("/" + name) for p in tracked_files(REPO, [f"*{name}"])
     )
 
 
@@ -43,7 +41,7 @@ def uncited_pattern_files(obj: dict, tracked: frozenset[str] | None = None) -> s
     An answer cites a file its input names, a tool its own skill or agent file names, or a
     file the repo holds. A pattern naming anything else can only match by accident.
     """
-    known = tracked if tracked is not None else _tracked_names()
+    is_tracked = tracked.__contains__ if tracked is not None else _is_tracked_name
     shown = "\n".join(_strings(obj.get("input", ""))) + _target_text(
         obj.get("agent", "")
     )
@@ -51,7 +49,7 @@ def uncited_pattern_files(obj: dict, tracked: frozenset[str] | None = None) -> s
         name
         for pattern in obj.get("assert", {}).get("must_match", [])
         for name in (m.replace("\\.", ".") for m in _PATTERN_FILE_RE.findall(pattern))
-        if name not in shown and name not in known
+        if name not in shown and not is_tracked(name)
     }
 
 
