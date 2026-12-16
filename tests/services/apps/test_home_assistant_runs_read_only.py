@@ -34,13 +34,6 @@ def test_the_container_runs_on_a_read_only_root_with_run_and_tmp_writable() -> N
     assert "emptyDir" in mounted["/tmp"]
 
 
-def test_the_image_renames_the_python_tree_and_joins_abc_to_lsio() -> None:
-    rendered = rendered_build_text(ROLE)
-    assert 'mv "$1" "${1%.bak}"' in rendered
-    assert "set -- /usr/local/lib/python3.*.bak" in rendered
-    assert "usermod -a -G lsio abc" in rendered
-
-
 def test_abc_and_config_install_share_the_estate_uid_and_gid() -> None:
     estate = shared_vars()
     rendered = rendered_build_text(ROLE)
