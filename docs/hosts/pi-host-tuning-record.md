@@ -328,7 +328,7 @@ The caps themselves, set when the tmpfs was 81% full on 2026-06-11:
 - `HISTORY=2` cuts sysstat's shipped 7 days — 18 sa/sar files, 9.9 MB — to 2.
 
 **Every cap here is a cap, never a disable.** `sar`, `lastcomm` and `ausearch` each have a
-triage row in `docs/edge/security-tools.md`, so a census that finds no machine consumer has not
+triage row in `docs/hosts/security-tools.md`, so a census that finds no machine consumer has not
 found that nothing reads them.
 
 **These trims pay twice.** `Shmem` is about 2.6 MB against 75 MB of content in the tmpfs, so
@@ -965,5 +965,5 @@ Pi's Alloy ships no journal line to Loki. #9926 tracks that gap.
 ## See also
 
 - `hosts/components/pi-heartbeats/CLAUDE.md` — the container-recovery contract.
-- [Security tools](../edge/security-tools.md) — the triage rows for `sar`, `lastcomm` and `ausearch`,
+- [Security tools](security-tools.md) — the triage rows for `sar`, `lastcomm` and `ausearch`,
   whose retention the log RAM budget caps.

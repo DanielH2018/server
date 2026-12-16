@@ -440,7 +440,7 @@ def test_the_real_classifier_derives_nothing_from_a_docs_only_path(land_run):
         pull_ref_rc=1,
         gh_views={
             "files,changedFiles": {
-                "files": [{"path": "docs/deploy/ci/python-code-organization.md"}],
+                "files": [{"path": "docs/repo/python-code-organization.md"}],
                 "changedFiles": 1,
             }
         },

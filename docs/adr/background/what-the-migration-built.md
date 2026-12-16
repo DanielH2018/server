@@ -14,14 +14,14 @@ server-side, with prune and wait. No other path applies a k8s workload,
 and a bad change reverts through `promote` or holds through the `DEPLOY_HOLD` repository
 variable.
 
-- Decision: [ADR-0020](adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md).
+- Decision: [ADR-0020](../0020-flux-applies-the-cluster-from-a-promoted-artifact.md).
 - The renderer and the Jinja subset it supports:
-  [ADR-0028](adr/0028-the-renderer-supports-a-closed-jinja-subset.md) and
-  [the render contract](deploy/homelab-render.md).
+  [ADR-0028](../0028-the-renderer-supports-a-closed-jinja-subset.md) and
+  [the render contract](../../deploy/homelab-render.md).
 - The cluster's own SOPS file and age key:
-  [ADR-0022](adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md).
-- How a change reaches the cluster: [Flux deploy plane](deploy/flux-deploy-plane.md),
-  [Deploying](deploy/deploying.md) and [Landing](deploy/landing/landing.md).
+  [ADR-0022](../0022-the-cluster-decrypts-its-own-file-with-its-own-key.md).
+- How a change reaches the cluster: [Flux deploy plane](../../deploy/flux-deploy-plane.md),
+  [Deploying](../../deploy/deploying.md) and [Landing](../../deploy/landing/landing.md).
 
 ## Monitoring: one alert plane on Prometheus and Alertmanager
 
@@ -31,9 +31,9 @@ textfile metric, `blackbox_exporter` runs the ingress probes, and the `loki-home
 the log rules. monitor-bridge is an exporter for the checks that only it can read. A
 `Watchdog` rule always fires to Healthchecks.io, so an Alertmanager outage still pages.
 
-- Decision: [ADR-0026](adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md).
-- The checks monitor-bridge still owns: [monitor-bridge checks](monitoring/observability/monitor-bridge-checks.md).
-- The off-site deadman: [Healthchecks.io deadman](monitoring/alerting/healthchecks-io-deadman.md).
+- Decision: [ADR-0026](../0026-one-alert-plane-on-prometheus-and-alertmanager.md).
+- The checks monitor-bridge still owns: [monitor-bridge checks](../../monitoring/observability/monitor-bridge-checks.md).
+- The off-site deadman: [Healthchecks.io deadman](../../monitoring/alerting/healthchecks-io-deadman.md).
 
 ## Hosts: each host is configured by its own package
 
@@ -43,13 +43,13 @@ builds only a master commit with a green CI verdict. `dpkg` removes a file the p
 shipping, and the reconcilers in `homelab-reconcile` own the state `dpkg` cannot. The Pi's
 Compose services ship in its own package. system-upgrade-controller upgrades k3s.
 
-- Decision: [ADR-0029](adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md).
+- Decision: [ADR-0029](../0029-each-host-is-configured-by-its-own-package-not-ansible.md).
 - What the builder trusts:
-  [ADR-0021](adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md).
-- k3s upgrades: [ADR-0025](adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md)
-  and [the k3s upgrade runbook](recovery/upgrades/k3s-upgrade.md).
-- Packages, components and bring-up: [Host packages](deploy/host-packages.md) and
-  [Host bring-up](recovery/host-bring-up.md).
+  [ADR-0021](../0021-the-host-package-builder-trusts-master-plus-green-ci.md).
+- k3s upgrades: [ADR-0025](../0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md)
+  and [the k3s upgrade runbook](../../recovery/upgrades/k3s-upgrade.md).
+- Packages, components and bring-up: [Host packages](../../deploy/host-packages.md) and
+  [Host bring-up](../../recovery/host-bring-up.md).
 
 ## Docs: facts are generated or pointed at
 
@@ -57,18 +57,18 @@ Compose services ship in its own package. system-upgrade-controller upgrades k3s
 `docs/reference/`, in `# DECIDED:` markers and in `--help` text. A non-blocking CI notice lists
 the `CLAUDE.md` sections that cite code a PR changed.
 
-- Decision: [ADR-0023](adr/0023-fact-support-is-a-diff-notice.md).
-- The generated pages: [Reference](reference/services.md) and
-  [Decisions](reference/decisions.md).
+- Decision: [ADR-0023](../0023-fact-support-is-a-diff-notice.md).
+- The generated pages: [Reference](../../reference/services.md) and
+  [Decisions](../../reference/decisions.md).
 
 ## The plans
 
-[The design](archive/design.md) says why the migration ran and in what order.
-[The contracts](archive/contracts.md) state the interfaces the slices built
+[The design](../../archive/design.md) says why the migration ran and in what order.
+[The contracts](../../archive/contracts.md) state the interfaces the slices built
 against. Each slice plan's `Status:` line records the PRs that carried it. The plans sit in
 the archive under `deploy/`, `host/`, `render/` and `monitoring/`.
 
 The docs-guard slices G6 to G11 continue past the migration's end.
-[ADR-0031](adr/0031-each-kind-of-fact-has-one-stateless-detector.md) opened them on
+[ADR-0031](../0031-each-kind-of-fact-has-one-stateless-detector.md) opened them on
 2026-11-13. G11 is in progress, and
-[the docs-guard handoff](target-architecture/docs-guard/handoff.md) lists the open items.
+[the docs-guard handoff](../../target-architecture/docs-guard/handoff.md) lists the open items.
