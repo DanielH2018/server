@@ -83,6 +83,7 @@ __all__ = [
 BUILT_IMAGE_TAG_STUBS: dict[str, str] = {
     "airflow": "sha-a1f10e0aaaaa",
     "code-server": "sha-c0de5e2e7000",
+    "home-assistant": "sha-0a55e7a1aaaa",
     "homelab-mcp": "sha-70c1ab0e1111",
     "ical-proxy": "sha-1ca17e2d2222",
     "karakeep": "sha-ca4a6eef9999",

@@ -1,7 +1,7 @@
 """configuration.yaml loads every integration default_config would, except the discovery five.
 
 The recorded manifest belongs to one HA version, so a bump of the pinned image fails here until
-someone re-derives it. That stops an automerged bump from leaving a new default_config
+someone re-derives it. That stops a landed bump from leaving a new default_config
 dependency unloaded.
 """
 
@@ -44,11 +44,13 @@ UNUSED_UNDER_POD_NETWORKING = frozenset(
 
 
 def _pinned_ha_version() -> str:
-    image = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())[
-        "home_assistant_k8s_image"
-    ]
-    match = re.search(r":(\d+\.\d+\.\d+)-ls\d+", image)
-    assert match, f"no HA version in {image}"
+    dockerfile = (ROLE / "templates" / "Dockerfile.j2").read_text()
+    match = re.search(
+        r"^FROM lscr\.io/linuxserver/homeassistant:(\d+\.\d+\.\d+)-ls\d+",
+        dockerfile,
+        re.M,
+    )
+    assert match, "no HA version in the FROM line of templates/Dockerfile.j2"
     return match.group(1)
 
 
