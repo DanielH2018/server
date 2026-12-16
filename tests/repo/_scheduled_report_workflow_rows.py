@@ -1,18 +1,41 @@
-"""Each workflow `scheduled_report.REPORTS` names hands its result to a guarded `report` job.
+"""Each scheduled workflow hands its result to a guarded `report` job.
 
-The tool keys its issue on the workflow's `name:`, which matches each file's basename here.
+`scheduled_report.REPORTS` keys its issue on the workflow's `name:`, which matches each file's
+basename here. Every workflow with a `schedule:` trigger is in `REPORTS` or in `UNREPORTED`.
 """
 
+from pathlib import PurePosixPath
+
 from _row_table import Census, Subject, tracked
-from _workflow_rows import jobs, judge, mutants, report_job_problems, runs, steps
+from _workflow_rows import (
+    jobs,
+    judge,
+    mutants,
+    parsed,
+    report_job_problems,
+    runs,
+    steps,
+    triggers,
+)
 from dev.scheduled_report import REPORTS
 
-REPORTED = tuple(f".github/workflows/{name}.yml" for name in REPORTS)
 CANARY = ".github/workflows/renovate-config-canary.yml"
 HOST_IMAGE = ".github/workflows/host-test-image.yml"
+REPORTED = frozenset(
+    {
+        ".github/workflows/pytest-sweep.yml",
+        ".github/workflows/prune-artifacts.yml",
+        CANARY,
+        HOST_IMAGE,
+    }
+)
+UNREPORTED = {
+    "promote": "a failed scheduled promotion opens no issue yet (#12215)",
+}
+_NIGHTLY = "on:\n  schedule:\n    - cron: '0 0 * * *'\njobs: {}\n"
 
 
-def _problems(wf: dict) -> list[str]:
+def _report_problems(wf: dict) -> list[str]:
     found = report_job_problems(wf)
     report = jobs(wf).get("report", {})
     if not any("scripts/dev/scheduled_report.py" in runs(s) for s in steps(report)):
@@ -20,6 +43,15 @@ def _problems(wf: dict) -> list[str]:
     if (report.get("permissions") or {}).get("issues") != "write":
         found.append("the report job cannot write issues")
     return found
+
+
+def _unreported(subject: Subject) -> list[str]:
+    name = PurePosixPath(subject.rel).stem
+    if "schedule" not in triggers(parsed(subject)):
+        return []
+    if name in REPORTS or name in UNREPORTED:
+        return []
+    return [f"scheduled workflow {name!r} is in neither REPORTS nor UNREPORTED"]
 
 
 SCHEDULED_REPORT_ROWS = (
@@ -30,10 +62,10 @@ SCHEDULED_REPORT_ROWS = (
             "operator only through the issue scheduled_report.py keeps. The report job must "
             "run after a red run and speak only for master."
         ),
-        files=lambda: tracked(*REPORTED),
-        offence=judge(_problems),
-        must_find=frozenset(REPORTED),
-        green=tuple(Subject(path) for path in REPORTED),
+        files=lambda: tracked(*(f".github/workflows/{name}.yml" for name in REPORTS)),
+        offence=judge(_report_problems),
+        must_find=REPORTED,
+        green=tuple(Subject(path) for path in sorted(REPORTED)),
         red=(
             *mutants(
                 CANARY,
@@ -53,5 +85,21 @@ SCHEDULED_REPORT_ROWS = (
                 ),
             ),
         ),
+    ),
+    Census(
+        name="scheduled-workflows-are-reported",
+        reason=(
+            "A workflow with a `schedule:` trigger and no REPORTS entry fails with nobody "
+            "told but GitHub's notification. UNREPORTED names each exception and why."
+        ),
+        files=lambda: tracked(".github/workflows/*.yml"),
+        offence=_unreported,
+        must_find=REPORTED | {".github/workflows/promote.yml"},
+        green=(
+            *(Subject(path) for path in sorted(REPORTED)),
+            Subject(".github/workflows/promote.yml"),
+            Subject(".github/workflows/on-push.yml", "on: push\njobs: {}\n"),
+        ),
+        red=(Subject(".github/workflows/nightly.yml", _NIGHTLY),),
     ),
 )
