@@ -112,16 +112,13 @@ which only the operator can write. Step 6 tells you which case you are in.
 
 ## Onboarding a host that cannot decrypt yet
 
-A host with no age key of its own cannot decrypt `secrets/secrets.yml`. `hosts/bootstrap-host.sh`
-creates the host's key at its step 3 and prints the **public** key; `docs/recovery/host-bring-up.md` has the
-full flow.
+A new host never becomes a recipient of `secrets/secrets.yml`. Multi-recipient is **OR**:
+any listed key decrypts the whole file, so adding a host there would grant it every secret.
+`hosts/bootstrap-host.sh` creates the host's key at its step 3, and the host decrypts only its
+own `secrets/hosts/<host>.sops.yaml`. Steps 2 to 4 of *Adding a host* in
+`docs/deploy/host-packages.md` add its creation rule and write its file; adding a recipient is
+**operator-only**.
 
-1. On the new host, as the operator, run `hosts/bootstrap-host.sh <hostname> --until 3`. It
-   prints the **public** key.
-2. Add that public key to `secrets/.sops.yaml` — tracked, and public keys only.
-3. On a host that can already decrypt: `sops updatekeys secrets/secrets.yml`.
-4. Commit and push, then `git pull` on the new host.
-
-Multi-recipient is **OR**: any listed key decrypts the whole file, so adding one grants the
-new host everything. The private key never leaves `~/.config/sops/age/keys.txt` on the host
-that generated it. `docs/recovery/break-glass.md`'s *The age keys* says which hosts hold one.
+A rebuilt daniel-box is the exception, because the operator's `sops` runs there. *Re-keying a
+rebuilt daniel-box* in `docs/recovery/break-glass.md` lists every rule and file its fresh key
+joins. *The age keys* in the same doc says which hosts hold which key.
