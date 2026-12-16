@@ -49,10 +49,10 @@ def options_configmap(ctx: Context) -> Manifest:
 
 
 def track_fetch_configmap(ctx: Context) -> Manifest:
-    """The track-fetch sidecar's script and the module it imports, mounted at /app.
+    """The track-fetch sidecar's script and the modules it imports, mounted at /app.
 
     The pod names the ConfigMap, so the renderer's `checksum/restart` hashes it and an edit
-    to either file rolls the pod.
+    to any of these files rolls the pod.
     """
     return {
         "apiVersion": "v1",
@@ -60,7 +60,7 @@ def track_fetch_configmap(ctx: Context) -> Manifest:
         "metadata": {"name": "slskd-track-fetch", "namespace": ctx["k8s_namespace"]},
         "data": {
             name: role_file(ctx, f"files/{name}") + "\n"
-            for name in ("track_fetch.py", "track_titles.py")
+            for name in ("track_fetch.py", "track_titles.py", "downloads_dir.py")
         },
     }
 
@@ -243,6 +243,10 @@ def deployment(ctx: Context) -> Manifest:
             {
                 "name": "DRY_RUN",
                 "value": str(ctx["slskd_k8s_track_fetch_dry_run"]).lower(),
+            },
+            {
+                "name": "UNLINKED_DAYS",
+                "value": str(ctx["slskd_k8s_unlinked_download_days"]),
             },
             {"name": "PYTHONUNBUFFERED", "value": "1"},
             {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},

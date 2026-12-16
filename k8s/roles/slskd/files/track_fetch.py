@@ -16,15 +16,18 @@ doubling up to `MAX_RETRY_DAYS`, before it is searched again. A disconnected sls
 ends the cycle. The state file on the slskd-config claim keeps each album's first-seen time,
 each track's retry schedule and the downloads in flight across restarts.
 
-`DRY_RUN` (true unless set to 0, false or no) searches and logs each match but downloads and
-imports nothing. The loop never exits: a failed cycle is logged and the next one runs.
+Each cycle first deletes downloads that no library entry shares once they are `UNLINKED_DAYS`
+old (`downloads_dir.sweep`).
+
+`DRY_RUN` (true unless set to 0, false or no) searches and logs each match but downloads,
+imports and deletes nothing. The loop never exits: a failed cycle is logged and the next one runs.
 
 Usage:
 
     python /app/track_fetch.py [--once]
 
 Environment: LIDARR_URL, LIDARR_API_KEY, SLSKD_URL, DOWNLOADS_DIR, STATE_FILE, HEARTBEAT_FILE,
-INTERVAL, SEARCHES_PER_CYCLE, STUCK_DAYS, RETRY_HOURS, MAX_RETRY_DAYS, DRY_RUN.
+INTERVAL, SEARCHES_PER_CYCLE, STUCK_DAYS, RETRY_HOURS, MAX_RETRY_DAYS, DRY_RUN, UNLINKED_DAYS.
 
 Tests: uv run pytest k8s/roles/slskd/tests/test_track_fetch.py
 """
@@ -42,6 +45,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from downloads_dir import local_path, sweep
 from track_titles import (
     filename_titles,
     is_other_recording_folder,
@@ -374,14 +378,6 @@ class Env:
     sleep: Callable[[float], None] = time.sleep
 
 
-def local_path(downloads_dir: Path, remote: str) -> Path:
-    """Where slskd puts a finished download: <downloads>/<remote folder>/<file name>."""
-    parts = remote.replace("\\", "/").split("/")
-    if len(parts) > 1:
-        return downloads_dir / parts[-2] / parts[-1]
-    return downloads_dir / parts[-1]
-
-
 def missing_tracks(request_: Request, album: Album) -> list[Track]:
     """The file-less tracks of an album's monitored release."""
     if album.release_id is None:
@@ -657,6 +653,8 @@ def main(argv: list[str]) -> None:
     once = parse_args(argv).once
     log("track-fetch starting (interval=%ss, dry_run=%s)" % (INTERVAL, DRY_RUN))
     while True:
+        # Ahead of the cycle, so a Lidarr outage does not stop it.
+        sweep(DOWNLOADS_DIR, DRY_RUN, log)
         state = None
         try:
             saved = load_state(STATE_FILE)
