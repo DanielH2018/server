@@ -260,8 +260,8 @@ def test_scaled_to_zero_deployments_is_empty_when_the_read_fails():
 
 def test_plain_targets_names_a_verdict_and_json_names_none():
     """Plain `targets` judges; `--json` is the raw document the SessionStart hook parses."""
-    from diagnostics.probe_lib.cli_parser import _build_parser
+    from diagnostics.probe_lib.subcommands import build_parser
 
-    parse = _build_parser().parse_args
+    parse = build_parser().parse_args
     assert probe.verdict_path(parse(["targets"])) == "targets"
     assert probe.verdict_path(parse(["targets", "--json"])) is None

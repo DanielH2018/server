@@ -115,15 +115,16 @@ from collections.abc import Callable
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
-from diagnostics.probe_lib.cli_parser import ENTRY_POINT, _build_parser
+from diagnostics.probe_lib.cli_parser import ENTRY_POINT
 from diagnostics.probe_lib.curl_pipeline import output_redaction, plan, stream_pipeline
+from diagnostics.probe_lib.ha import VERDICT_HA_SUBCOMMANDS
 from diagnostics.probe_lib.health import (
     inspect_argv,
     k8s_deploy_args,
     k8s_pods_args,
 )
 
-from diagnostics.probe_lib.subcommands import REGISTRY, VERDICT_HA_SUBCOMMANDS
+from diagnostics.probe_lib.subcommands import REGISTRY, build_parser
 
 from lib.exit_codes import (
     PROBE_FAILED,
@@ -142,19 +143,19 @@ def verdict_path(ns: argparse.Namespace) -> str | None:
     """
     if getattr(ns, "dry_run", False) or getattr(ns, "json", False):
         return None
+    if ns.cmd == "ha":
+        return f"ha {ns.ha_cmd}" if ns.ha_cmd in VERDICT_HA_SUBCOMMANDS else None
     if "verdict" not in REGISTRY.get(ns.cmd).flags:
         return None
     if ns.cmd == "targets":
         return "targets --pi" if ns.pi else "targets"
-    if ns.cmd == "ha":
-        return f"ha {ns.ha_cmd}" if ns.ha_cmd in VERDICT_HA_SUBCOMMANDS else None
     return ns.cmd
 
 
 def main(
     argv: list[str] | None = None,
     *,
-    plan: Callable[[list[str]], list[list[str]]] = plan,
+    plan: Callable[[argparse.Namespace], list[list[str]]] = plan,
 ) -> int:
     """Parse argv, run the matching subcommand, and return its exit code.
 
@@ -168,7 +169,7 @@ def main(
     code becomes a verdict word.
     """
     argv = list(sys.argv[1:] if argv is None else argv)
-    parser = _build_parser()
+    parser = build_parser()
     ns = parser.parse_args(argv)
     if ns.list:
         print("\n".join(REGISTRY.render_list()))
@@ -177,7 +178,7 @@ def main(
         parser.error("the following arguments are required: cmd")
     path = verdict_path(ns)
     try:
-        rc = _dispatch(ns, argv, plan)
+        rc = _dispatch(ns, plan)
     except core.Unreadable:
         # The exception printed its message to stderr when it was built.
         rc = PROBE_UNREADABLE
@@ -200,6 +201,11 @@ def main(
     return rc
 
 
+# Routed by hand in `_dispatch`, because the callable answers only some invocations; the rest
+# stream through `plan()`.
+ROUTED_IN_MAIN = frozenset({"health", "targets", "metric", "loki-query"})
+
+
 def _routed(name: str, *args: object, **kwargs: object) -> int:
     """Run the callable registered for `name`, which must have one, and return its exit code."""
     func = REGISTRY.get(name).func
@@ -210,8 +216,7 @@ def _routed(name: str, *args: object, **kwargs: object) -> int:
 
 def _dispatch(
     ns: argparse.Namespace,
-    argv: list[str],
-    plan: Callable[[list[str]], list[list[str]]],
+    plan: Callable[[argparse.Namespace], list[list[str]]],
 ) -> int:
     """Run the subcommand `ns` names and return its exit code.
 
@@ -252,8 +257,7 @@ def _dispatch(
         return _routed("health", ns.container, docker=ns.docker, cluster=ns.cluster)
     if ns.cmd == "targets" and (ns.pi or not (ns.json or ns.dry_run)):
         return _routed("targets", ns)
-    handlers = {e.name for e in REGISTRY if "handler" in e.flags}
-    if ns.cmd in handlers:
+    if ns.cmd not in ROUTED_IN_MAIN and REGISTRY.get(ns.cmd).func is not None:
         try:
             return _routed(ns.cmd, ns)
         except WrongCluster as exc:
@@ -264,7 +268,7 @@ def _dispatch(
             return PROBE_UNREADABLE
     if ns.cmd in ("metric", "loki-query") and not ns.json and not ns.dry_run:
         return _routed(ns.cmd, ns)
-    stages = plan(argv)
+    stages = plan(ns)
     if ns.dry_run:
         for stage in stages:
             print(" ".join(stage))

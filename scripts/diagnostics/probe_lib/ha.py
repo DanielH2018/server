@@ -1,8 +1,8 @@
 """Home Assistant: live state, automations, and the read-only WebSocket trace client.
 
-Backs the `ha` and `ha-state` subcommands. The alias-slug-vs-id trap lives here
-(`match_automation`), as does the minimal stdlib WebSocket client used only for
-reading automation traces.
+Backs the `ha` and `ha-state` subcommands, and declares both. The alias-slug-vs-id trap lives
+here (`match_automation`), as does `ha_trace`, which reads automation traces through the
+minimal stdlib WebSocket client in `ha_ws.py`.
 """
 
 import argparse
@@ -12,10 +12,11 @@ import os
 import re
 import socket
 import ssl
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 
 
-from diagnostics.probe_lib import core
+from diagnostics.probe_lib.cli_parser import Subcommand, flag, verdict_help
+from diagnostics.probe_lib import core, ha_ws
 from diagnostics.probe_lib.core import (
     DEFAULT_TIMEOUT,
     config_get,
@@ -93,61 +94,6 @@ def ha_get_url(base: str, path: str) -> str:
 def ha_curl_config(token: str) -> str:
     """The `curl --config -` body carrying the auth header (consumed via stdin)."""
     return f'header = "Authorization: Bearer {token}"\n'
-
-
-# A client text frame MUST be masked (RFC 6455); assumes one JSON message per unfragmented frame.
-
-
-def _ws_encode(payload: str) -> bytes:
-    """A single masked client text frame (FIN=1, opcode=0x1)."""
-    import os
-    import struct
-
-    data = payload.encode()
-    n = len(data)
-    header = bytearray([0x81])
-    if n < 126:
-        header.append(0x80 | n)
-    elif n < 65536:
-        header.append(0x80 | 126)
-        header += struct.pack(">H", n)
-    else:
-        header.append(0x80 | 127)
-        header += struct.pack(">Q", n)
-    mask = os.urandom(4)
-    header += mask
-    return bytes(header) + bytes(b ^ mask[i % 4] for i, b in enumerate(data))
-
-
-def _ws_read_frame(recv_exact: Callable[[int], bytes]) -> str:
-    """Decode one unmasked server text frame, reading exact byte counts via recv_exact(n)->bytes."""
-    import struct
-
-    recv_exact(1)  # b0: FIN+opcode (text, unfragmented — not inspected)
-    length = recv_exact(1)[0] & 0x7F
-    if length == 126:
-        length = struct.unpack(">H", recv_exact(2))[0]
-    elif length == 127:
-        length = struct.unpack(">Q", recv_exact(8))[0]
-    return recv_exact(length).decode()
-
-
-def _recv_exact_from(sock: socket.socket) -> Callable[[int], bytes]:
-    """Return a recv_exact(n)->bytes reader over a socket, buffering across recv() boundaries."""
-    buf = bytearray()
-
-    def recv_exact(n: int) -> bytes:
-        """Read and return exactly `n` bytes from `sock`, buffering across recv() calls."""
-        while len(buf) < n:
-            chunk = sock.recv(4096)
-            if not chunk:
-                raise core.Unreadable("HA websocket closed unexpectedly")
-            buf.extend(chunk)
-        out = bytes(buf[:n])
-        del buf[:n]
-        return out
-
-    return recv_exact
 
 
 def format_trace(trace: JsonObject | None) -> str:
@@ -248,18 +194,6 @@ def automation_load_errors(
     return errs
 
 
-def _ws_send(sock: socket.socket, msg: JsonObject) -> None:
-    import json
-
-    sock.sendall(_ws_encode(json.dumps(msg)))
-
-
-def _ws_recv_json(recv_exact: Callable[[int], bytes]) -> JsonObject:
-    import json
-
-    return as_object(json.loads(_ws_read_frame(recv_exact)), "websocket message")
-
-
 def tls_context() -> ssl.SSLContext:
     """A client TLS context with the protocol floor stated rather than inherited.
 
@@ -304,16 +238,16 @@ def ha_trace(
                 f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
             ).encode()
         )
-        recv_exact = _recv_exact_from(sock)
+        recv_exact = ha_ws.recv_exact_from(sock)
         # consume the HTTP 101 upgrade response (headers end with a blank line)
         header = b""
         while b"\r\n\r\n" not in header:
             header += recv_exact(1)
-        _ws_recv_json(recv_exact)  # auth_required
-        _ws_send(sock, {"type": "auth", "access_token": token})
-        if _ws_recv_json(recv_exact).get("type") != "auth_ok":
+        ha_ws.recv_json(recv_exact)  # auth_required
+        ha_ws.send_json(sock, {"type": "auth", "access_token": token})
+        if ha_ws.recv_json(recv_exact).get("type") != "auth_ok":
             raise core.Unreadable("HA websocket auth failed (check claude_ha_token)")
-        _ws_send(
+        ha_ws.send_json(
             sock,
             {
                 "id": 1,
@@ -322,11 +256,11 @@ def ha_trace(
                 "item_id": automation_id,
             },
         )
-        listed = as_object_list(_ws_recv_json(recv_exact).get("result"), "trace/list")
+        listed = as_object_list(ha_ws.recv_json(recv_exact).get("result"), "trace/list")
         if not listed:
             return None
         run_id = listed[-1]["run_id"]
-        _ws_send(
+        ha_ws.send_json(
             sock,
             {
                 "id": 2,
@@ -336,7 +270,7 @@ def ha_trace(
                 "run_id": run_id,
             },
         )
-        result = _ws_recv_json(recv_exact).get("result")
+        result = ha_ws.recv_json(recv_exact).get("result")
         return None if result is None else as_object(result, "trace/get")
     finally:
         sock.close()
@@ -602,3 +536,67 @@ def run_ha_state(ns: argparse.Namespace) -> int:
         for s in sorted(states, key=lambda x: str(x["entity_id"])):
             print(f"  {s['entity_id']:<55} {s['state']}")
     return 0
+
+
+# The `ha` subcommands that end with a PROBE-VERDICT line; the rest only print state.
+VERDICT_HA_SUBCOMMANDS = frozenset({"verify-automations", "verify-entities"})
+
+
+def _ha_arguments(parser: argparse.ArgumentParser) -> None:
+    hasub = parser.add_subparsers(dest="ha_cmd", required=True)
+    hs = hasub.add_parser("state", help="GET /api/states/<entity_id>")
+    hs.add_argument("entity_id", help="e.g. fan.tower_fan")
+    flag(hs, "--json", "print raw JSON")
+    hauto = hasub.add_parser(
+        "automation", help="one automation by id, alias-slug, or entity_id"
+    )
+    hauto.add_argument(
+        "query", help="automation id, alias-slug, or full automation.<slug>"
+    )
+    flag(hauto, "--json", "print raw JSON")
+    hg = hasub.add_parser("get", help="raw GET /api/<path>, e.g. error_log")
+    hg.add_argument("path")
+    htr = hasub.add_parser(
+        "trace",
+        aliases=["why"],
+        help="why an automation last ran/no-op'd (per-condition WS trace)",
+    )
+    htr.add_argument(
+        "query", help="automation id, alias-slug, or full automation.<slug>"
+    )
+    hasub.add_parser(
+        "verify-automations",
+        **verdict_help(
+            "assert every automation in files/automations/ loaded",
+            "all loaded",
+            "an automation failed to load",
+        ),
+    )
+    hasub.add_parser(
+        "verify-entities",
+        **verdict_help(
+            "assert every entity in state/external_entities.yml still exists live",
+            "every entity exists",
+            "an entity has vanished",
+        ),
+    )
+
+
+def _ha_state_arguments(parser: argparse.ArgumentParser) -> None:
+    flag(parser, "--inventory", "also dump every live entity grouped by domain")
+
+
+HA = Subcommand(
+    name="ha",
+    summary="Home Assistant live state (read-only, GET)",
+    help="Home Assistant live state (read-only, GET)",
+    arguments=_ha_arguments,
+    run=run_ha,
+)
+HA_STATE = Subcommand(
+    name="ha-state",
+    summary="live view of the derived HA state model",
+    help="live view of the derived state model",
+    arguments=_ha_state_arguments,
+    run=run_ha_state,
+)

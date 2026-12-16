@@ -1,24 +1,22 @@
-"""probe.py's argparse surface: every subparser, plus the `cert` openssl stage builder.
+"""probe.py's top-level parser, the `Subcommand` each probe_lib module declares, and help helpers.
 
-Split out of probe.py, which had grown to 697 lines. `_build_parser` is the whole of that
-file's argparse; `cert_stages` sits beside it because the `cert` subparser is the only caller
-that shapes its arguments.
+A subcommand's parser lives in the probe_lib module that backs it, as a `Subcommand` holding its
+name, `--list` summary, argparse help, arguments, callable and exit clause.
+`subcommands.py:build_parser` takes `root_parser()` and adds one subparser per declaration, so
+this file names no subcommand. A census row of
+`tests/repo/census_rows/test_census_rows_python.py` refuses an `add_parser("<name>"` here.
 
-`curl_pipeline.py` imports this module to parse and route; nothing here imports `curl_pipeline.py` or
-probe.py, so the dependency runs one way.
+Every module that declares a subcommand imports this one, and the landing process imports
+`builder.py` and `landing_verdicts.py`, so this module imports nothing from `probe_lib`.
 """
 
 import argparse
-from datetime import UTC, date, datetime, timedelta
+import dataclasses
+from collections.abc import Callable
 
-from diagnostics.probe_lib.core import LOKI_STORE_HELP, LOKI_STORES
-from diagnostics.probe_lib import arr, builder, lander, monitors, host_unit, qbit
-from diagnostics.probe_lib.flux import FLUX_HELP, FLUX_TAGS_HELP
-from diagnostics.probe_lib.landing_verdicts import VERDICTS_HELP, add_verdicts_args
 from lib.cli_help import ArgumentParser, VerdictHelp
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE, contract
 from lib.kubectl import CLUSTER_NODES, DEFAULT_CLUSTER
-from diagnostics.probe_lib.b2_api import LONGHORN_PREFIX
 
 # The key of probe.py's row in `lib.exit_codes.CONTRACTS`.
 ENTRY_POINT = "scripts/diagnostics/probe.py"
@@ -37,24 +35,53 @@ def exits(ok: str, fail: str) -> str:
     )
 
 
-def _verdict_help(summary: str, ok: str, fail: str) -> VerdictHelp:
-    """`add_parser` keywords that end a verdict subcommand's `help` and `--help` with `exits`.
-
-    Spread into a literal `add_parser("<name>", ...)` call rather than wrapping it, because
-    `.claude/hooks/tests/hook_contract/test_setup_wiring.py` finds the subcommand names by that text.
-    """
+def verdict_help(summary: str, ok: str, fail: str) -> VerdictHelp:
+    """`add_parser` keywords that end a verdict subcommand's `help` and `--help` with `exits`."""
     text = f"{summary} ({exits(ok, fail)})"
     return {"help": text, "description": text}
 
 
-def _dry_run(parser: argparse.ArgumentParser, help_text: str) -> None:
-    """Give a subcommand that reads a live source its own `--dry-run`."""
-    parser.add_argument("--dry-run", action="store_true", help=help_text)
-
-
-def _flag(parser: argparse.ArgumentParser, name: str, help: str) -> None:
+def flag(parser: argparse.ArgumentParser, name: str, help: str) -> None:
     """Add a `store_true` option, the shape most of the subcommands' switches take."""
     parser.add_argument(name, action="store_true", help=help)
+
+
+@dataclasses.dataclass(frozen=True)
+class Subcommand:
+    """One probe.py subcommand, declared in the probe_lib module that backs it.
+
+    Attributes:
+        name: the word after `probe.py`.
+        summary: its `probe.py --list` line.
+        help: its line in `probe.py --help`. With `exits` set, its own `--help` prints it too.
+        arguments: adds its arguments to the subparser `_build_parser` makes for it.
+        run: what probe.py calls for it, or None for a subcommand that only streams through
+            `curl_pipeline.plan()`.
+        exits: what exit 0 and exit 1 mean, for a subcommand whose output ends with a
+            `PROBE-VERDICT:` line. `ha` judges only some of its nested subcommands, so it
+            leaves this unset and its module names them in `VERDICT_HA_SUBCOMMANDS`.
+    """
+
+    name: str
+    summary: str
+    help: str
+    arguments: Callable[[ArgumentParser], None] | None = None
+    run: Callable[..., int] | None = None
+    exits: tuple[str, str] | None = None
+
+    @property
+    def module(self) -> str | None:
+        """The probe_lib module that defines `run`, or None when there is no `run`."""
+        return self.run.__module__.rpartition(".")[2] if self.run else None
+
+    def add_to(self, sub: argparse._SubParsersAction[ArgumentParser]) -> None:
+        """Add this subcommand's parser to probe.py's subparsers."""
+        if self.exits:
+            parser = sub.add_parser(self.name, **verdict_help(self.help, *self.exits))
+        else:
+            parser = sub.add_parser(self.name, help=self.help)
+        if self.arguments:
+            self.arguments(parser)
 
 
 def _epilog() -> str:
@@ -69,48 +96,13 @@ def _epilog() -> str:
     )
 
 
-def cert_stages(host: str, port: int, sni: str) -> list[list[str]]:
-    """Open a TLS session with SNI and decode the served leaf cert.
-
-    Two stages: the session, then the cert's subject, issuer and validity. Read-only — no data
-    is sent.
-
-    NB: connects to whatever DNS resolves `host` to. For a Cloudflare-proxied public host that's the
-    CF edge (→ the Cloudflare edge cert), NOT Traefik's origin cert — pass the origin IP as the
-    target with `--sni <host>` to inspect the origin Let's Encrypt cert.
-    """
-    s_client = [
-        "openssl",
-        "s_client",
-        "-connect",
-        f"{host}:{port}",
-        "-servername",
-        sni,
-        "-verify_hostname",
-        sni,
-    ]
-    x509 = [
-        "openssl",
-        "x509",
-        "-noout",
-        "-subject",
-        "-issuer",
-        "-dates",
-        "-fingerprint",
-        "-sha256",
-    ]
-    return [s_client, x509]
-
-
-# routing (pure given the endpoint lookups)
-
-
-def _build_parser() -> ArgumentParser:
+def root_parser() -> ArgumentParser:
+    """probe.py's parser with its top-level options and no subcommand yet."""
     p = ArgumentParser(
         prog="probe.py", description="read-only homelab diagnostics", epilog=_epilog()
     )
-    _flag(p, "--dry-run", "print the command(s) instead of running")
-    _flag(
+    flag(p, "--dry-run", "print the command(s) instead of running")
+    flag(
         p,
         "--list",
         "list every subcommand with its description and exit; it needs no subcommand",
@@ -122,374 +114,5 @@ def _build_parser() -> ArgumentParser:
         help="which cluster every kubectl read is about (default: prod). A subcommand that "
         "reads the cluster refuses rather than answering when the local kubectl serves a "
         "different one (#1663). `health` also takes it after the subcommand.",
-    )
-    sub = p.add_subparsers(dest="cmd")
-
-    m = sub.add_parser("metric", help="Prometheus instant query")
-    m.add_argument("promql")
-    _flag(m, "--json", "print raw JSON instead of the formatted view")
-    tg = sub.add_parser(
-        "targets",
-        **_verdict_help(
-            "Prometheus scrape-target health: each down target, then the up count",
-            "every target is up, or down with its Deployment scaled to 0",
-            "a target is down",
-        ),
-    )
-    _flag(tg, "--json", "print the raw /api/v1/targets JSON instead, with no verdict")
-    tg.add_argument(
-        "--pi",
-        action="store_true",
-        help="scope to daniel-pi's own scrape jobs (derived from the k8s_pi_client_ip static "
-        "targets in observability's prometheus.yml.j2), formatted rather than raw JSON, and "
-        "judged: "
-        + exits(
-            "every declared job is up", "a declared job is down or has gone missing"
-        ),
-    )
-    ll = sub.add_parser("loki-labels", help="Loki label names")
-    ll.add_argument(
-        "--loki", choices=LOKI_STORES, default="homelab", help=LOKI_STORE_HELP
-    )
-    lq = sub.add_parser("loki-query", help="Loki range query")
-    lq.add_argument("logql")
-    lq.add_argument(
-        "--loki",
-        choices=LOKI_STORES,
-        default=None,
-        help=LOKI_STORE_HELP
-        + "; unset, `homelab` unless the query is the claude-code selector",
-    )
-    lq.add_argument(
-        "--limit",
-        type=int,
-        default=100,
-        help="how many lines to return (default 100). These are the NEWEST N, not the "
-        "first N: a selector matching a busy stream and a quiet one spends the whole budget "
-        "on the busy one, and the quiet stream's older lines never appear. Pin the pod in "
-        "the selector, or raise --limit.",
-    )
-    lq.add_argument(
-        "--since",
-        help="how far back to look, e.g. 30m/6h/2d/1w. Loki defaults to ONE HOUR, and "
-        "anything older simply returns nothing — an empty result reads as 'no logs' rather "
-        "than 'you did not ask far enough back'.",
-    )
-    lq.add_argument(
-        "--until",
-        help="where the window ends, parsed like --since: how far back from now, e.g. "
-        "3h/2d. `--since 8d --until 3d` reads from 8 days ago to 3 days ago. Unset, the "
-        "window ends now. A long metric range is slow, so read it in chunks of this.",
-    )
-    lq.add_argument(
-        "--timeout",
-        type=int,
-        help="curl --max-time in seconds for the formatted view (default 10). `--json` and "
-        "`--dry-run` run the stream path, which uses the 10s default.",
-    )
-    lq.add_argument(
-        "--step",
-        help="evaluation step of a metric query, e.g. 5m. Unset, Loki picks range/250, so "
-        "--since 7d samples once every 2419s and steps over anything shorter.",
-    )
-    _flag(lq, "--json", "print raw JSON instead of the log lines")
-    al = sub.add_parser(
-        "alerts",
-        **_verdict_help(
-            "firing-alert history from Prometheus' ALERTS, collapsed to episodes",
-            "the history was read, whatever it holds",
-            "never, because a firing episode is history rather than a failure",
-        ),
-    )
-    al.add_argument(
-        "--days",
-        type=float,
-        default=7,
-        help="lookback window in days (default 7). Prometheus' size cap holds less than its "
-        "configured 30d, and a window past what it holds warns with the oldest sample's age",
-    )
-    al.add_argument(
-        "--check", help="filter to alerts whose name or service contains this substring"
-    )
-    _flag(
-        al,
-        "--pi",
-        "scope to alerts attributable to daniel-pi: a `job` among the Pi's scrape jobs in "
-        "observability's prometheus.yml.j2 (the k8s_pi_client_ip targets and "
-        "blackbox-pi-ports), or `service=daniel-pi`",
-    )
-    al.add_argument(
-        "--gap-min",
-        type=float,
-        help="minutes without a firing sample that split one episode from the next "
-        "(default two query steps)",
-    )
-    _flag(
-        al, "--all", "list every episode with its start and end, not one row per alert"
-    )
-    _flag(al, "--json", "print episodes as JSON (epoch-second times)")
-    sub.add_parser("scrutiny", help="disk SMART summary")
-    b2l = sub.add_parser(
-        "b2-longhorn",
-        **_verdict_help(
-            "Longhorn backup objects in B2, per volume — proves DATA blocks landed, "
-            "not just metadata",
-            "every volume has data blocks",
-            "a volume has none",
-        ),
-    )
-    b2l.add_argument(
-        "--bucket", help="override the bucket inventory's k3s_longhorn_b2_bucket names"
-    )
-    b2l.add_argument(
-        "--prefix", default=LONGHORN_PREFIX, help="B2 prefix Longhorn writes under"
-    )
-    b2b = sub.add_parser(
-        "b2-budget",
-        **_verdict_help(
-            "per-shard Class C projection against B2's free-tier daily cap",
-            "every weekly shard is within budget",
-            "a weekly shard is over budget",
-        ),
-    )
-    b2b.add_argument(
-        "--bucket", help="override the bucket inventory's k3s_longhorn_b2_bucket names"
-    )
-    b2b.add_argument(
-        "--prefix", default=LONGHORN_PREFIX, help="B2 prefix Longhorn writes under"
-    )
-    b2s = sub.add_parser(
-        "b2-spend",
-        help="MEASURED Class B spend from Longhorn's own logs (b2-budget projects Class C; "
-        "this counts what backups actually cost). Reads Loki, spends nothing on B2.",
-    )
-    b2s.add_argument("--since", default="24h", help="window, e.g. 30m/6h/2d/1w")
-    b2s.add_argument("--limit", type=int, default=1000)
-    b2d = sub.add_parser(
-        "b2-deletions",
-        **_verdict_help(
-            "charge completed Longhorn backup deletions to today's ledger, priced from the "
-            "block-tree counts the last b2-budget listing wrote. Reads Loki and the Kubernetes "
-            "API; spends nothing on B2.",
-            "every deletion was priced",
-            "a deletion could not be priced",
-        ),
-    )
-    b2d.add_argument("--since", default="26h", help="window, e.g. 30m/6h/2d/1w")
-    b2d.add_argument("--limit", type=int, default=1000)
-    b2d.add_argument(
-        "--target-url",
-        dest="target_url",
-        default="",
-        help="B2 backupTargetURL to charge against, when the BackupTarget CR cannot be read "
-        "(it is disarmed, or kubectl is unavailable)",
-    )
-    b2d.add_argument(
-        "--no-record",
-        action="store_true",
-        dest="no_record",
-        help="report what would be charged without writing the ledger",
-    )
-    rb = sub.add_parser(
-        "readonly-rbac",
-        **_verdict_help(
-            "assert plain kubectl is still read-only. A refused control verb means nothing can "
-            "be concluded, which is the unreadable exit. Uses `auth can-i`, writes nothing.",
-            "still read-only",
-            "privilege creep",
-        ),
-    )
-    rb.add_argument(
-        "--namespace", help="namespace to ask about (default: the workload one)"
-    )
-    _dry_run(rb, "print the can-i calls without making them")
-    vp = sub.add_parser(
-        "vip-placement",
-        **_verdict_help(
-            "assert every ETP=Local MetalLB VIP has a Ready endpoint on the node that "
-            "announces it. A stranded VIP's announcer DROPs its traffic while the Service reads "
-            "healthy, and a read that came back empty is the unreadable exit. A VIP whose "
-            "workloads all declare zero replicas is reported scaled-to-zero, not stranded.",
-            "every VIP is backed",
-            "a VIP is stranded",
-        ),
-    )
-    _dry_run(vp, "print the kubectl calls without making them")
-    ur = sub.add_parser(
-        "uptime-robot",
-        **_verdict_help(
-            "assert every Uptime Robot monitor docs/monitoring/alerting/uptime-robot-monitors.md names exists and "
-            "is not paused. Lists monitors through the API with the SOPS key "
-            "uptimerobot_api_key, fed via stdin; changes nothing.",
-            "every documented monitor runs",
-            "a documented monitor is missing or paused",
-        ),
-    )
-    _dry_run(ur, "print the curl call without making it")
-    fx = sub.add_parser("flux", **_verdict_help(*FLUX_HELP))
-    fx.add_argument("tags", nargs="*", help=FLUX_TAGS_HELP)
-    _flag(fx, "--all", "list every Kustomization, not only the unsettled ones")
-    _dry_run(fx, "print the kubectl call without making it")
-    sub.add_parser(
-        "shed-set",
-        help="the untiered k8s workloads to scale down when one node is lost, derived from "
-        "the containers_list `tier` field (inventory only, no kubectl). Exit 2 when the set "
-        "comes back empty.",
-    )
-    tk = sub.add_parser(
-        "takeover",
-        help="the field paths Flux's first apply of a tag strips: renders the tag in "
-        "placeholder mode, reads each live object with --show-managed-fields, and lists the "
-        "fields a manager kustomize-controller cleans owns and the render omits. Paths only, "
-        "never values. Exit 75 when a read fails or no rendered object is live.",
-    )
-    tk.add_argument("tag", help="the deploy tag, as `land.sh --tags` takes it")
-    _dry_run(tk, "render the tag and print the kubectl reads without making them")
-    pi = sub.add_parser(
-        "pi",
-        **_verdict_help(
-            "daniel-pi container view over one ssh",
-            "every container is clean",
-            "a container is detached or unhealthy",
-        ),
-    )
-    pi.add_argument(
-        "subpath",
-        choices=["containers"],
-        help="`containers`: a one-ssh docker inspect view of every container on the host "
-        "(the glances API this took until 2026-09-18 retired with glances, #2004)",
-    )
-    ct = sub.add_parser(
-        "cert",
-        help="served TLS cert details (public hosts show the CF edge cert — "
-        "pass the origin IP + --sni for the origin cert)",
-    )
-    ct.add_argument("target", help="host or host:port")
-    ct.add_argument("--sni", help="SNI servername (defaults to host)")
-    hl = sub.add_parser(
-        "health",
-        **_verdict_help(
-            "k8s rollout + restart rollup; exit 3 when the tag names nothing to check",
-            "healthy",
-            "unhealthy or missing",
-        ),
-    )
-    hl.add_argument("container", help="service name, e.g. jellyfin")
-    _flag(
-        hl, "--docker", "inspect the Pi's Docker container instead of a k8s Deployment"
-    )
-    hl.add_argument(
-        "--cluster",
-        choices=sorted(CLUSTER_NODES),
-        # SUPPRESS, not DEFAULT_CLUSTER: a subparser default overwrites the root's value, so
-        # `--cluster stage` would read prod.
-        default=argparse.SUPPRESS,
-        help="which cluster the verdict is about (default: prod). The gate refuses rather "
-        "than answering when the local kubectl serves a different one (#1663). Ignored "
-        "with --docker, which reaches the Pi over ssh.",
-    )
-    arr.add_parser(sub)
-    qbit.add_parser(sub)
-    ha = sub.add_parser("ha", help="Home Assistant live state (read-only, GET)")
-    hasub = ha.add_subparsers(dest="ha_cmd", required=True)
-    hs = hasub.add_parser("state", help="GET /api/states/<entity_id>")
-    hs.add_argument("entity_id", help="e.g. fan.tower_fan")
-    _flag(hs, "--json", "print raw JSON")
-    hauto = hasub.add_parser(
-        "automation", help="one automation by id, alias-slug, or entity_id"
-    )
-    hauto.add_argument(
-        "query", help="automation id, alias-slug, or full automation.<slug>"
-    )
-    _flag(hauto, "--json", "print raw JSON")
-    hg = hasub.add_parser("get", help="raw GET /api/<path>, e.g. error_log")
-    hg.add_argument("path")
-    htr = hasub.add_parser(
-        "trace",
-        aliases=["why"],
-        help="why an automation last ran/no-op'd (per-condition WS trace)",
-    )
-    htr.add_argument(
-        "query", help="automation id, alias-slug, or full automation.<slug>"
-    )
-    hasub.add_parser(
-        "verify-automations",
-        **_verdict_help(
-            "assert every automation in files/automations/ loaded",
-            "all loaded",
-            "an automation failed to load",
-        ),
-    )
-    hasub.add_parser(
-        "verify-entities",
-        **_verdict_help(
-            "assert every entity in state/external_entities.yml still exists live",
-            "every entity exists",
-            "an entity has vanished",
-        ),
-    )
-    hst = sub.add_parser("ha-state", help="live view of the derived state model")
-    _flag(hst, "--inventory", "also dump every live entity grouped by domain")
-    landing = sub.add_parser(
-        "landing",
-        **_verdict_help(
-            "what would stop a landing now (hold, red master CI, owed manual planes), the "
-            "runs in flight and the worktrees with their claims",
-            "nothing blocks",
-            "something blocks",
-        ),
-    )
-    _flag(landing, "--json", "print one JSON document, every worktree included")
-    # The add_parser literal stays here because test_setup_wiring.py scans this file for it.
-    add_verdicts_args(sub.add_parser("landing-verdicts", help=VERDICTS_HELP))
-    push_rules = sub.add_parser(
-        "push-rules",
-        **_verdict_help(
-            "which GitHub ruleset rule a push of a revision to a branch meets, and whether "
-            "the gh login bypasses it",
-            "no rule refuses the push (bypassed rules are still listed)",
-            "at least one rule refuses it",
-        ),
-    )
-    push_rules.add_argument(
-        "branch", help="the branch the push targets, without refs/heads/"
-    )
-    push_rules.add_argument(
-        "--rev", default="HEAD", help="the revision pushed (default HEAD)"
-    )
-    push_rules.add_argument(
-        "--remote",
-        default="origin",
-        help="the GitHub remote pushed to (default origin)",
-    )
-    for module in (monitors, lander, builder, host_unit):
-        module.add_parser(sub, _verdict_help)
-    usage = sub.add_parser(
-        "usage",
-        help="requests per service over the retention window, memory and CPU request and limit "
-        "against the 7d p95 with CPU throttling and pressure, and PVC fill with days to full",
-    )
-    _flag(usage, "--all", "list every container and PVC, not only the flagged ones")
-    claude_spend = sub.add_parser(
-        "claude-spend",
-        help="Claude Code spend per session kind over --since, unlabelled desktop sessions "
-        "split into coordinator and interactive",
-    )
-    claude_spend.add_argument("--since", default="7d", help="window, e.g. 6h/2d/1w")
-    queue_wait = sub.add_parser(
-        "queue-wait",
-        **_verdict_help(
-            "one UTC day's landing queue wait from the Landings ledger, against #9667's "
-            "bar; exit 3 for a day with fewer than 100 landing attempts",
-            "the day meets the bar",
-            "it misses the bar",
-        ),
-    )
-    yesterday = (datetime.now(UTC) - timedelta(days=1)).date()
-    queue_wait.add_argument(
-        "--day",
-        type=date.fromisoformat,
-        default=yesterday,
-        help="the UTC day, YYYY-MM-DD (default yesterday)",
     )
     return p
