@@ -49,6 +49,15 @@ shared conventions.
   `netpol_from` on bazarr's `containers_list` entry, rendered through
   `scripts/renderer/builders/edge.py:networkpolicy`
   (`scripts/renderer/template_filters/homepage_tiles.py:netpol_callers`).
+- **Bazarr answers 400 to a Host header outside its allowed hosts list.** The list is
+  `general.allowed_hosts`, set in the UI under Settings → Application → General → Host and
+  stored on the `bazarr-config` PVC. Bazarr reads it from its config file alone, so no env var
+  can carry it and nothing in this role sets it. It must hold `bazarr.local.<domain>` (the
+  route), `bazarr.homelab.svc.cluster.local` (monitor-bridge and `bazarr-providers-check` dial
+  it) and `localhost`. The probes send `localhost` through
+  `scripts/renderer/builders/servarr.py:PROBE_HOST_HEADER`. Bazarr does not admit it on its own,
+  so without that entry the liveness probe restarts the pod in a loop. An empty list turns the
+  check off, and `BazarrHealthDegraded` then fires.
 - **The root filesystem stays writable.** On a read-only root the LSIO init skips the
   `usermod` that applies `PUID`, so bazarr runs as uid 911. The media folders on `media-data`
   are mode 2755 and owned by the estate uid, so uid 911 cannot write subtitles beside them.
@@ -77,7 +86,7 @@ cross-checked against `GET /api/providers`, authed with the SOPS `bazarr_api_key
 | Provider | Status |
 |---|---|
 | `opensubtitlescom` | Good (account `danielh2018`) |
-| `gestdown` | Good |
+| `gestdown` (renamed `subvault` by Bazarr 1.6.3) | Good |
 | `supersubtitles` | Good |
 
 One language profile, `English`, with no cutoff and no forced/HI variants.
@@ -92,7 +101,7 @@ To re-read it, query the pod directly rather than through Traefik — the route 
 Authelia and an API key does not satisfy that middleware:
 
 ```bash
-curl -sS -H "X-API-KEY: <bazarr_api_key>" http://<pod-ip>:6767/api/providers
+curl -sS -H "Host: localhost" -H "X-API-KEY: <bazarr_api_key>" http://<pod-ip>:6767/api/providers
 ```
 
 ### Whisper: not added, and the number that decides it
