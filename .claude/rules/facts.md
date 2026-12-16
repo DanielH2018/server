@@ -144,8 +144,8 @@ row to show it. Some lint rules therefore read the prose itself.
   full-line `#` or `//` comment that names an identifier the branch took out of code, when
   only comments still hold it. A comment has no backticks, so its identifier needs an
   underscore, a dot or two hyphens (`scripts/lib/facts/removed.py:comment_name`).
-  `scripts/lib/facts/lint.py:vanished_advice` builds the list. A class becomes an error
-  when fewer than one graded row in five is a false alarm;
+  `scripts/lib/facts/lint.py:vanished_advice` builds the list. Both stay advice, because
+  each graded over one false alarm in five;
   `docs/target-architecture/docs-guard/g7-removed-names.md` holds the measured shares.
 
 A paragraph or bullet that opens with `**HISTORY —` is history, and every prose rule skips it.
@@ -183,7 +183,7 @@ stale the number may be.
   (`scripts/lib/facts/replay.py:comment_replay`), which calls the function the advice calls,
   `scripts/lib/facts/removed.py:stale_comment_uses`. `--json` prints the
   same as one object. Its `comment_replay.rows` list holds each comment row as its commit, the
-  removed name and `path:line` at that commit, which is what G7 step 5's grading reads. The
+  removed name and `path:line` at that commit, so a session can grade the class again. The
   replay walks every commit in the window and takes minutes, where the rest takes about a
   second, so `--no-replay` leaves it out for a caller that reads only the log's lists, such as the
   freshness reviewer.

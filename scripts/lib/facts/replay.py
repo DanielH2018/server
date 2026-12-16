@@ -2,8 +2,8 @@
 
 ``comment_replay`` runs ``removed.stale_comment_uses``, the comment class of the removed-name
 rule, once per first-parent commit in the window with the parent as the base, and lists every
-row for a session to grade. G7 step 5 promotes the class to an error only if fewer than one
-graded row in five is a false alarm (``docs/target-architecture/docs-guard/g7-removed-names.md``).
+row for a session to grade. The class is advice, because 42 of the 54 rows in the 30 days to
+2026-12-14 were false alarms (``docs/target-architecture/docs-guard/g7-removed-names.md``).
 """
 
 from datetime import datetime

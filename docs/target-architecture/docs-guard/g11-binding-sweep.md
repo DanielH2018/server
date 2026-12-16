@@ -2,10 +2,10 @@
 
 Status: IN PROGRESS. The measure is corrected
 ([#8699](https://github.com/DanielH2018/server/pull/8699)), and the pilot batch, step 1,
-is done ([#8707](https://github.com/DanielH2018/server/pull/8707)). Its 30-day comparison
-is due on 2026-12-14. Step 2 is done: eighteen batches landed on 2026-11-14 and
-2026-11-15. Step 3 is done. The pilot's comparison is the one step left, and
-[the handoff](handoff.md) lists it with the rest of the open work.
+is done ([#8707](https://github.com/DanielH2018/server/pull/8707)). Step 2 is done: eighteen
+batches landed on 2026-11-14 and 2026-11-15. Step 3 is done. The pilot's 30-day comparison
+is done, and *The 30-day comparison* below has it. What it means for the sweep's citations is
+the operator's decision, which is open.
 
 Depends on: [G7](g7-removed-names.md) and [G10](g10-value-rows.md). The sweep reads the
 doc set the first defines and binds sentences to the rows the second builds.
@@ -159,6 +159,178 @@ cited nothing are bound, and its unit paragraph no longer says the tooling grade
 | Citations | 1,697 | 1,714 |
 | Citations that pin content | 669 | 677 |
 
+## The 30-day comparison
+
+Measured on 2026-12-16. Neither the pilot nor the sweep left a false sentence in a graded row.
+
+| Measure | G9, 30 days to 2026-11-13 | The pilot, 30 days from #8707 | Every instruction file, 2026-11-15 to 2026-12-14 |
+|---|---|---|---|
+| Content citations at the window's end | 161 | 8 | 1,231 |
+| Moved rows | 98 | 7 | 663 |
+| Moved rows whose section the commit left unedited | 48 | 3 | 442 |
+| Those rows as pairs of commit and section | 47 | 3 | 404 |
+| Pairs per content citation | 0.29 | 0.38 | 0.33 |
+| Unedited rows that left a false sentence | 3 of 48, or 6% | 0 of 3 | 0 of 50 graded |
+
+- **The pilot alone decides little.** Eight citations drew three unedited rows, so one row more
+  or less moves the rate by 0.125. The wide count is the one to read for the sweep.
+- **The rate held while the citations grew.** The instruction files hold 7.6 times the content
+  citations that G9 counted, and they drew 8.6 times the pairs.
+- **0 of 50 does not show that the share is zero.** A true share of 6%, which is G9's, would
+  give no false row in about one sample of 50 in 22.
+- **What moved was seldom what the sentence says.** In the 50 rows, 25 changed a function's
+  body, 13 a test's internals and 12 a registry entry that the sentence does not name.
+- **A gate is ruled out on volume too.** G9's second threshold was fewer than 116 acks in 30
+  days. 404 pairs is about 3.5 times that.
+- **90 of the 442 unedited rows cite a test node.** Without them the pairs fall from 404 to 328.
+  A test that stops holding fails its own run, so those rows repeat a detector that exists.
+
+**How it was measured.** The notice replay is not in `report`, so a scratch script ran its body
+from `d494d4084` over the current `scripts/lib/facts/notice.py:moved_sections`, with no change
+to the repo. [G9](g9-blocking-gate.md) has the steps that restore it. The script's citation
+count gives G9's 161 at `c7723b3e7`. The pilot's window is 2026-11-14T15:59:39Z to
+2026-12-14T15:59:39Z. Two of its citations changed path when their test files moved, so they
+were matched by test name. Citations the root file gained after #8707 are not counted as the
+pilot's.
+
+The script, `notice_replay.py`, ran at `c56326d3b`:
+
+```python
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from lib.facts.notice import Tree, moved_sections
+from lib.facts.citations import parse_citations
+from lib.facts.replay import first_parent_commits
+
+
+def content_citations(repo: Path, rev: str) -> dict[str, int]:
+    """Content citations per doc at ``rev``, each counted once per section."""
+    out: dict[str, int] = {}
+    with Tree(repo, rev) as tree:
+        for doc in tree.docs():
+            n = sum(
+                len({c.raw for c in parse_citations(s.body)[0] if c.form != "path"})
+                for s in tree.sections(doc) or []
+            )
+            if n:
+                out[doc] = n
+    return out
+
+
+repo = Path(sys.argv[1])
+since, until = (datetime.fromisoformat(a) for a in sys.argv[2:4])
+commits = first_parent_commits(repo, since, until)
+rows, crashed = [], []
+for sha, parent in commits:
+    if parent is None:
+        continue
+    try:
+        found = moved_sections(repo, parent, sha)
+    except Exception as e:
+        crashed.append({"commit": sha, "error": repr(e)})
+        continue
+    rows += [
+        {"commit": sha, "unit": r.unit, "atom": r.atom, "form": r.form,
+         "kind": r.kind, "prose_edited": r.prose_edited}
+        for r in found
+    ]
+first, last = commits[0][0], commits[-1][0]
+json.dump(
+    {
+        "commits": len(commits), "first": first, "last": last, "crashed": crashed,
+        "citations_at_first": content_citations(repo, first),
+        "citations_at_last": content_citations(repo, last),
+        "rows": rows,
+    },
+    sys.stdout,
+)
+```
+
+```sh
+uv run python notice_replay.py . 2026-11-14T15:59:40+00:00 2026-12-15T00:00:00+00:00 > notice.json
+```
+
+It read 1,743 commits with no crashes. The counts then come from its `rows`, leaving out `path` rows:
+
+- An unedited row has kind `moved` and `prose_edited` false.
+- The wide window keeps the commits dated 2026-11-15T00:00Z to 2026-12-15T00:00Z.
+- A pilot row's section is in the root `CLAUDE.md`, and its atom ends in one of `Verdict`,
+  `run_landing`, `branch_prefix`, `print_all_sessions`, `hook_files`, `ADVICE`,
+  `test_the_real_classifier_derives_nothing_from_a_docs_only_path` or
+  `test_an_untracked_file_is_refused`. All seven rows are dated
+  2026-11-19 to 2026-12-10.
+
+**The sample.** The session fixed the rule before it read a row: the 50 unedited rows with the
+lowest SHA-256 of `<commit> <unit> <atom>`, with the full commit hash and single
+spaces. It read each section at the commit against the atom's diff. One session graded every
+row, and no second grader checked it.
+
+The pilot's three unedited rows:
+
+| Commit | Section | Atom | What moved | Why it still holds |
+|---|---|---|---|---|
+| [`ee6dd2fa6`](https://github.com/DanielH2018/server/commit/ee6dd2fa6) | *When to wait* | `test_the_real_classifier_derives_nothing_from_a_docs_only_path` | a test's internals | a docs path in the fixture |
+| [`5dda825fc`](https://github.com/DanielH2018/server/commit/5dda825fc) | *When to wait* | `landing_blockers.py:run_landing` | a function's signature | type annotations |
+| [`cdc024d41`](https://github.com/DanielH2018/server/commit/cdc024d41) | *Parallel Claude Sessions* | `session-health.py:print_all_sessions` | a function's signature | type annotations |
+
+The 50 sampled rows. None left a false sentence, and row 23 is the one that could be argued:
+
+| # | Commit | Section | Atom | What moved | Why it still holds |
+|---|---|---|---|---|---|
+| 1 | [`fcaadd97b`](https://github.com/DanielH2018/server/commit/fcaadd97b) | `k8s/roles/karakeep/CLAUDE.md`, No screenshots; the pruner only logs until karakeep_k8s_pruner_apply is true | [`deployment`](https://github.com/DanielH2018/server/blob/fcaadd97b/k8s/roles/karakeep/builder.py) | a function's body | added a rate-limiter variable; the screenshot setting stayed |
+| 2 | [`4b01e3604`](https://github.com/DanielH2018/server/commit/4b01e3604) | `k8s/roles/blackbox-exporter/CLAUDE.md`, Notable | [`CONFIG_FILE_ROWS`](https://github.com/DanielH2018/server/blob/4b01e3604/tests/repo/_config_file_rows.py) | a registry entry | a test path inside another row moved |
+| 3 | [`180dbd748`](https://github.com/DanielH2018/server/commit/180dbd748) | `k8s/roles/monitor-bridge/CLAUDE.md`, Gates and hysteresis | [`CHECKS`](https://github.com/DanielH2018/server/blob/180dbd748/k8s/roles/monitor-bridge/files/check_table.py) | a registry entry | a check was added; no sentence counts them |
+| 4 | [`dc4b434d4`](https://github.com/DanielH2018/server/commit/dc4b434d4) | `.claude/agents/homelab-backup-observability-reviewer.md`, Tools (read-only) | [`SUBCOMMANDS`](https://github.com/DanielH2018/server/blob/dc4b434d4/scripts/diagnostics/probe_lib/subcommands.py) | a registry entry | a `unit` subcommand was added; the four named ones stayed |
+| 5 | [`cdc024d41`](https://github.com/DanielH2018/server/commit/cdc024d41) | `k8s/roles/bazarr/CLAUDE.md`, Notable | [`netpol_callers`](https://github.com/DanielH2018/server/blob/cdc024d41/scripts/renderer/template_filters/homepage_tiles.py) | a function's body | type annotations |
+| 6 | [`c312de71b`](https://github.com/DanielH2018/server/commit/c312de71b) | `k8s/roles/media-volume/CLAUDE.md`, Notable | [`test_a_wrong_link_count_fails_the_job`](https://github.com/DanielH2018/server/blob/c312de71b/k8s/roles/media-volume/tests/test_media_volume_verify.py) | a test's internals | the copy helper changed; the claim is the same |
+| 7 | [`fd6099b65`](https://github.com/DanielH2018/server/commit/fd6099b65) | `.claude/agents/homelab-network-diagnostician.md`, Method | [`containers_list`](https://github.com/DanielH2018/server/blob/fd6099b65/k8s/services.yml) | a registry entry | a caller was added to two entries |
+| 8 | [`a933ee36b`](https://github.com/DanielH2018/server/commit/a933ee36b) | `.claude/skills/new-k8s-service/SKILL.md`, Adding a k3s service | [`components`](https://github.com/DanielH2018/server/blob/a933ee36b/hosts/daniel-server/package.yml) | a registry entry | a component was added; still no Docker |
+| 9 | [`ae68bed26`](https://github.com/DanielH2018/server/commit/ae68bed26) | `.claude/agents/homelab-network-diagnostician.md`, Method | [`containers_list`](https://github.com/DanielH2018/server/blob/ae68bed26/k8s/services.yml) | a registry entry | a metrics port was added to one entry |
+| 10 | [`eb043f426`](https://github.com/DanielH2018/server/commit/eb043f426) | `k8s/roles/node-exporter/CLAUDE.md`, The textfile collector directory | [`test_both_not_reporting_rules_carry_the_scripts_deadline`](https://github.com/DanielH2018/server/blob/eb043f426/k8s/roles/node-exporter/tests/test_iscsi_sessions.py) | a test's internals | a typed YAML read |
+| 11 | [`8f8198b67`](https://github.com/DanielH2018/server/commit/8f8198b67) | `hosts/components/renovate-notify/CLAUDE.md`, Notification is fingerprint-gated, not state-gated | [`main`](https://github.com/DanielH2018/server/blob/8f8198b67/hosts/components/renovate-notify/files/renovate_notify.py) | a function's body | message composition; state is still written only after delivery |
+| 12 | [`170e98dea`](https://github.com/DanielH2018/server/commit/170e98dea) | `k8s/roles/longhorn-reconcile/CLAUDE.md`, At a glance | [`resolved_tier_lists`](https://github.com/DanielH2018/server/blob/170e98dea/scripts/lib/service_tiers.py) | a function's body | reads the namespace through `shared_vars` |
+| 13 | [`ee6dd2fa6`](https://github.com/DanielH2018/server/commit/ee6dd2fa6) | `CLAUDE.md`, When to wait | [`test_the_real_classifier_derives_nothing_from_a_docs_only_path`](https://github.com/DanielH2018/server/blob/ee6dd2fa6/scripts/deploy_tools/tests/land/test_land_pipeline.py) | a test's internals | a docs path in the fixture; also a pilot row |
+| 14 | [`d449b1e82`](https://github.com/DanielH2018/server/commit/d449b1e82) | `k8s/roles/image-builder/CLAUDE.md`, At a glance | [`render_images`](https://github.com/DanielH2018/server/blob/d449b1e82/scripts/renderer/renderer_lib/images.py) | a function's body | dropped the `host` parameter |
+| 15 | [`75b8ca5e1`](https://github.com/DanielH2018/server/commit/75b8ca5e1) | `hosts/components/deploy-ui/CLAUDE.md`, Changes | [`change_rows`](https://github.com/DanielH2018/server/blob/75b8ca5e1/hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py) | a function's body | one parameter became a timestamp; still the one mapping |
+| 16 | [`34cfa7845`](https://github.com/DanielH2018/server/commit/34cfa7845) | `k8s/roles/qbittorrent/CLAUDE.md`, qbittorrent — torrent client behind a WireGuard sidecar | [`sidecar`](https://github.com/DanielH2018/server/blob/34cfa7845/scripts/renderer/builders/wireguard.py) | a function's body | the reason string for the writable root |
+| 17 | [`d37f8e639`](https://github.com/DanielH2018/server/commit/d37f8e639) | `.claude/skills/ha-edit-automation/SKILL.md`, 3. Carry a NEW config file into the ConfigMap | [`shipped_dir_list_errors`](https://github.com/DanielH2018/server/blob/d37f8e639/scripts/home_assistant/validate_ha_config.py) | a function's body | typed reads; still fails on either mismatch |
+| 18 | [`31b8d2547`](https://github.com/DanielH2018/server/commit/31b8d2547) | `k8s/roles/loki-homelab/CLAUDE.md`, A departed pod's logs survive it — an empty result is usually the query | [`_build_parser`](https://github.com/DanielH2018/server/blob/31b8d2547/scripts/diagnostics/probe_lib/cli_parser.py) | a function's body | two other subcommands' parsers moved out |
+| 19 | [`4b01e3604`](https://github.com/DanielH2018/server/commit/4b01e3604) | `k8s/roles/jellyfin/CLAUDE.md`, At a glance | [`CONFIG_FILE_ROWS`](https://github.com/DanielH2018/server/blob/4b01e3604/tests/repo/_config_file_rows.py) | a registry entry | a test path inside another row moved |
+| 20 | [`c91ff6ecb`](https://github.com/DanielH2018/server/commit/c91ff6ecb) | `k8s/roles/longhorn-reconcile/CLAUDE.md`, longhorn-reconcile — the hourly job that holds each volume in its backup tier | [`test_the_role_grants_nothing_on_deployments`](https://github.com/DanielH2018/server/blob/c91ff6ecb/k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile_render.py) | a test's internals | reads the rendered file by its new name |
+| 21 | [`cb06e7784`](https://github.com/DanielH2018/server/commit/cb06e7784) | `k8s/roles/traefik/CLAUDE.md`, traefik — the cluster ingress edge | [`test_the_derived_traefik_edge_agrees_with_the_render`](https://github.com/DanielH2018/server/blob/cb06e7784/tests/deploy/test_k8s_toposort.py) | a test's internals | an exemption was dropped, so the claim is wider |
+| 22 | [`1cccd15f8`](https://github.com/DanielH2018/server/commit/1cccd15f8) | `hosts/components/deploy-ui/CLAUDE.md`, Landing queue | [`test_waiting_landings_rank_by_when_they_queued_then_the_stepped_out_is_clean`](https://github.com/DanielH2018/server/blob/1cccd15f8/hosts/components/deploy-ui/tests/test_deploy_ui_states.py) | a test's internals | rows became typed; same order asserted |
+| 23 | [`7a64823b9`](https://github.com/DanielH2018/server/commit/7a64823b9) | `.claude/skills/ha-edit-automation/SKILL.md`, 5. Deploy + confirm it loaded | [`resolution_errors`](https://github.com/DanielH2018/server/blob/7a64823b9/scripts/home_assistant/ha_state_checks.py) | a function's body, arguable | automations also resolve by alias now; the sentence about the snapshot is incomplete, not false |
+| 24 | [`170e98dea`](https://github.com/DanielH2018/server/commit/170e98dea) | `k8s/roles/node-exporter/CLAUDE.md`, The textfile collector directory | [`test_the_cgroup_pairs_follow_the_inventory`](https://github.com/DanielH2018/server/blob/170e98dea/tests/services/test_host_check_rule_literals.py) | a test's internals | reads host vars through a helper |
+| 25 | [`a933ee36b`](https://github.com/DanielH2018/server/commit/a933ee36b) | `.claude/skills/new-k8s-service/SKILL.md`, Adding a k3s service | [`components`](https://github.com/DanielH2018/server/blob/a933ee36b/hosts/daniel-box/package.yml) | a registry entry | a component was added; still no Docker |
+| 26 | [`cbd4d98c4`](https://github.com/DanielH2018/server/commit/cbd4d98c4) | `k8s/roles/qui/CLAUDE.md`, Notable | [`test_the_metrics_listener_container_port_and_service_share_the_scrape_port`](https://github.com/DanielH2018/server/blob/cbd4d98c4/k8s/roles/qui/tests/test_qui_render.py) | a test's internals | renders one role, not all |
+| 27 | [`ce5c3abfa`](https://github.com/DanielH2018/server/commit/ce5c3abfa) | `.claude/agents/homelab-network-diagnostician.md`, Method | [`containers_list`](https://github.com/DanielH2018/server/blob/ce5c3abfa/k8s/services.yml) | a registry entry | a caller was added to one entry |
+| 28 | [`2a6999e3d`](https://github.com/DanielH2018/server/commit/2a6999e3d) | `hosts/components/renovate-notify/CLAUDE.md`, Verifying a deploy took effect | [`main`](https://github.com/DanielH2018/server/blob/2a6999e3d/hosts/components/renovate-notify/files/renovate_notify.py) | a function's body | another request and one more guard; `last_run` is still written last |
+| 29 | [`51652cc3f`](https://github.com/DanielH2018/server/commit/51652cc3f) | `.claude/agents/homelab-network-diagnostician.md`, Method | [`containers_list`](https://github.com/DanielH2018/server/blob/51652cc3f/cluster/services.yml) | a registry entry | a bypass path was added to one entry |
+| 30 | [`97ccb8d68`](https://github.com/DanielH2018/server/commit/97ccb8d68) | `CLAUDE.md`, When to wait | [`_bar`](https://github.com/DanielH2018/server/blob/97ccb8d68/scripts/deploy_tools/land_lib/slots.py) | a function's body | a serial PR can yield the turn; what the section says about waiting still holds |
+| 31 | [`15656fead`](https://github.com/DanielH2018/server/commit/15656fead) | `k8s/roles/deploy-ui/CLAUDE.md`, The games identity | [`default_ingressroutes`](https://github.com/DanielH2018/server/blob/15656fead/scripts/renderer/builders/edge.py) | a function's body | a new optional parameter |
+| 32 | [`fa379c2fa`](https://github.com/DanielH2018/server/commit/fa379c2fa) | `k8s/roles/arr-notification/CLAUDE.md`, The Job form | [`open_url`](https://github.com/DanielH2018/server/blob/fa379c2fa/scripts/renderer/job_files/flux_job_connect.py) | a function's body | a return type and a typed opener |
+| 33 | [`eb043f426`](https://github.com/DanielH2018/server/commit/eb043f426) | `k8s/roles/pihole/CLAUDE.md`, The sibling guard and its break-glass | [`test_pihole_waits_on_the_guard_for_longer_than_its_deadline`](https://github.com/DanielH2018/server/blob/eb043f426/k8s/roles/pihole/tests/test_pihole_precheck.py) | a test's internals | a typed YAML read |
+| 34 | [`da293a25c`](https://github.com/DanielH2018/server/commit/da293a25c) | `k8s/roles/speedtest/CLAUDE.md`, Notable | [`deployment`](https://github.com/DanielH2018/server/blob/da293a25c/k8s/roles/speedtest/builder.py) | a function's body | the seed container's builder moved; the environment stayed |
+| 35 | [`a7a4aac86`](https://github.com/DanielH2018/server/commit/a7a4aac86) | `k8s/roles/deploy-ui/CLAUDE.md`, The games identity | [`default_ingressroutes`](https://github.com/DanielH2018/server/blob/a7a4aac86/scripts/renderer/builders/edge.py) | a function's body | a helper was renamed |
+| 36 | [`eb043f426`](https://github.com/DanielH2018/server/commit/eb043f426) | `hosts/components/claude-code/CLAUDE.md`, Autonomous-role contract (claude-triage@, a session started by a monitor episode) | [`test_the_triage_kubeconfig_names_the_api_by_the_hosts_lan_address`](https://github.com/DanielH2018/server/blob/eb043f426/hosts/lib/tests/components/test_t2_egress_component.py) | a test's internals | a typed YAML read |
+| 37 | [`d45cd9bf5`](https://github.com/DanielH2018/server/commit/d45cd9bf5) | `k8s/roles/prowlarr/CLAUDE.md`, prowlarr — indexer manager for the arr stack | [`flaresolverr`](https://github.com/DanielH2018/server/blob/d45cd9bf5/k8s/roles/prowlarr/builder.py) | a function's body | a read-only root and its volumes |
+| 38 | [`0b7f2098d`](https://github.com/DanielH2018/server/commit/0b7f2098d) | `k8s/roles/image-builder/CLAUDE.md`, Flux-owned roles (target slice D5.4) | [`BUILT_IMAGE_TAG_STUBS`](https://github.com/DanielH2018/server/blob/0b7f2098d/scripts/lib/render_guard.py) | a registry entry | a retired server's stub was dropped |
+| 39 | [`8fd42bdc9`](https://github.com/DanielH2018/server/commit/8fd42bdc9) | `CLAUDE.md`, When to wait | [`_bar`](https://github.com/DanielH2018/server/blob/8fd42bdc9/scripts/deploy_tools/land_lib/slots.py) | a function's body | returns a `Bar`, not a tuple |
+| 40 | [`c8e5d2493`](https://github.com/DanielH2018/server/commit/c8e5d2493) | `k8s/roles/scrutiny/CLAUDE.md`, scrutiny — SMART disk monitoring | [`web`](https://github.com/DanielH2018/server/blob/c8e5d2493/k8s/roles/scrutiny/builder.py) | a function's body | a read-only root and its volume |
+| 41 | [`700e12a39`](https://github.com/DanielH2018/server/commit/700e12a39) | `k8s/roles/loki-homelab/CLAUDE.md`, At a glance | [`with_ha_ban`](https://github.com/DanielH2018/server/blob/700e12a39/k8s/roles/monitor-bridge/files/checks/service.py) | a function's body | a return type |
+| 42 | [`c94888bf2`](https://github.com/DanielH2018/server/commit/c94888bf2) | `.claude/agents/homelab-cicd-reviewer.md`, The mental model | [`select`](https://github.com/DanielH2018/server/blob/c94888bf2/scripts/dev/affected_lib/table.py) | a function's body | pathspecs matched through a compiled object |
+| 43 | [`2e25606bf`](https://github.com/DanielH2018/server/commit/2e25606bf) | `k8s/roles/flux/CLAUDE.md`, Tokens | [`test_the_live_registry_marks_exactly_the_three_record_keys`](https://github.com/DanielH2018/server/blob/2e25606bf/scripts/secrets_mgmt/tests/test_secret_registry.py) | a test's internals | reads through `load_registry` |
+| 44 | [`e648e6110`](https://github.com/DanielH2018/server/commit/e648e6110) | `k8s/roles/valheim/CLAUDE.md`, At a glance | [`ghcr_refs`](https://github.com/DanielH2018/server/blob/e648e6110/scripts/renderer/renderer_lib/images.py) | a function's body | dropped the `owned` parameter; the ref is still rewritten |
+| 45 | [`6c27059ce`](https://github.com/DanielH2018/server/commit/6c27059ce) | `k8s/roles/monitor-bridge/CLAUDE.md`, Checks | [`render_secrets`](https://github.com/DanielH2018/server/blob/6c27059ce/k8s/roles/monitor-bridge/defaults/main.yml) | a registry entry | a credential was added; the Secret still holds only credentials |
+| 46 | [`8305cbf3e`](https://github.com/DanielH2018/server/commit/8305cbf3e) | `k8s/roles/arr-notification/CLAUDE.md`, k8s/arr-notification — the shared arr Discord Connect declaration | [`main`](https://github.com/DanielH2018/server/blob/8305cbf3e/k8s/roles/arr-notification/files/seed_arr_notification.py) | a function's body | a guard for a missing docstring |
+| 47 | [`bbfd03bf1`](https://github.com/DanielH2018/server/commit/bbfd03bf1) | `k8s/roles/media-volume/CLAUDE.md`, Notable | [`test_a_wrong_link_count_fails_the_job`](https://github.com/DanielH2018/server/blob/bbfd03bf1/k8s/roles/media-volume/tests/test_media_volume_verify.py) | a test's internals | a call helper; same assertion |
+| 48 | [`df1e78ad0`](https://github.com/DanielH2018/server/commit/df1e78ad0) | `hosts/components/deploy-ui/CLAUDE.md`, In flight | [`test_page_links_pr_numbers_to_github_is_clean`](https://github.com/DanielH2018/server/blob/df1e78ad0/hosts/components/deploy-ui/tests/test_deploy_ui_app.py) | a test's internals | the page's script variable was renamed |
+| 49 | [`bf43fee9b`](https://github.com/DanielH2018/server/commit/bf43fee9b) | `.claude/skills/ha-edit-automation/SKILL.md`, 6. Commit | [`decide`](https://github.com/DanielH2018/server/blob/bf43fee9b/scripts/deploy_tools/promote.py) | a function's body | compares with an enum member |
+| 50 | [`6f1ccc382`](https://github.com/DanielH2018/server/commit/6f1ccc382) | `hosts/components/renovate-notify/CLAUDE.md`, Verifying a deploy took effect | [`main`](https://github.com/DanielH2018/server/blob/6f1ccc382/hosts/components/renovate-notify/files/renovate_notify.py) | a function's body | parses its arguments; `last_run` is untouched |
+
 ## Verification
 
 Both shares move after each batch. A batch that adds citations and moves neither share is
@@ -167,8 +339,8 @@ inert.
 ## Risks and what is not verified
 
 - Prose that cites nothing and names nothing stays undetected. The sweep shrinks it.
-- The sweep raises the number of notice rows. G9 measured 0.29 unedited rows per content
-  citation in 30 days, and 6% of them left a false sentence.
+- The sweep raised the number of notice rows to 404 unedited pairs in 30 days, from G9's 47.
+  Nobody has measured how many of the printed rows a session re-reads.
 
 ## Complexity delta
 
