@@ -357,6 +357,21 @@ def test_a_serial_pr_the_drain_cannot_clear_is_refused_without_waiting(
     assert "sleep" not in _names(calls)
 
 
+def test_a_wait_in_the_turn_for_the_verdicts_ends_at_drain_s_with_budget_left(landing):
+    files = {"files": [{"path": p} for p in _SERIAL], "headRefOid": HEAD}
+    views = {START_VIEW: {"isDraft": False, **OPEN}, "files,headRefOid": files}
+    ln, calls = landing(
+        Fakes(gh_views=views, slot=[False]), merge_timeout=4 * queue_machine.DRAIN_S
+    )
+    ln.give_back_turn = lambda: None
+    with pytest.raises(Outcome) as stop:
+        slots.refuse_before_merge(ln, HEAD)
+    assert stop.value.rc == 75
+    waited = _names(calls).count("sleep") * ln.opts.merge_poll
+    assert queue_machine.DRAIN_S - ln.opts.merge_poll < waited <= queue_machine.DRAIN_S
+    assert ln.ledger.drain_wait == waited
+
+
 @pytest.mark.parametrize(
     ("paths", "draft", "fakes"),
     [
