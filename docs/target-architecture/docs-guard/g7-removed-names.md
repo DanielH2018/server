@@ -230,9 +230,9 @@ crashes. The session wrote its rules down before it read a row:
   such as Debian's `aide.conf`.
 - **Eight of the 12 stale rows are one commit.** `ee6dd2fa6` moved the docs pages into
   directories, and eight comments kept the old paths.
-- **Sessions fixed the stale comments without a block.** On 2026-12-16, master held one of the
-  12, the `prune-artifacts.sh` comment in
-  `hosts/components/claude-code/templates/sync-artifacts.sh.j2`.
+- **The stale comments went without a block.** On 2026-12-16, master held one of the 12, the `prune-artifacts.sh` comment in
+  `hosts/components/claude-code/templates/sync-artifacts.sh.j2`
+  ([#12256](https://github.com/DanielH2018/server/issues/12256)).
 
 The step 3 sample graded 16% to 26%. The tree rename fell in that window and left many paths
 that were truly gone, which probably explains the gap. This window held the docs move and no

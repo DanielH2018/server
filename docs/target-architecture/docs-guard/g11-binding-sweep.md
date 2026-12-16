@@ -180,6 +180,10 @@ Measured on 2026-12-16. Neither the pilot nor the sweep left a false sentence in
   give no false row in about one sample of 50 in 22.
 - **What moved was seldom what the sentence says.** In the 50 rows, 25 changed a function's
   body, 13 a test's internals and 12 a registry entry that the sentence does not name.
+- **A gate is ruled out on volume too.** G9's second threshold was fewer than 116 acks in 30
+  days. 404 pairs is about 3.5 times that.
+- **90 of the 442 unedited rows cite a test node.** Without them the pairs fall from 404 to 328.
+  A test that stops holding fails its own run, so those rows repeat a detector that exists.
 
 **How it was measured.** The notice replay is not in `report`, so a scratch script ran its body
 from `d494d4084` over the current `scripts/lib/facts/notice.py:moved_sections`, with no change
@@ -189,9 +193,80 @@ count gives G9's 161 at `c7723b3e7`. The pilot's window is 2026-11-14T15:59:39Z 
 were matched by test name. Citations the root file gained after #8707 are not counted as the
 pilot's.
 
+The script, `notice_replay.py`, ran at `c56326d3b`:
+
+```python
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from lib.facts.notice import Tree, moved_sections
+from lib.facts.citations import parse_citations
+from lib.facts.replay import first_parent_commits
+
+
+def content_citations(repo: Path, rev: str) -> dict[str, int]:
+    """Content citations per doc at ``rev``, each counted once per section."""
+    out: dict[str, int] = {}
+    with Tree(repo, rev) as tree:
+        for doc in tree.docs():
+            n = sum(
+                len({c.raw for c in parse_citations(s.body)[0] if c.form != "path"})
+                for s in tree.sections(doc) or []
+            )
+            if n:
+                out[doc] = n
+    return out
+
+
+repo = Path(sys.argv[1])
+since, until = (datetime.fromisoformat(a) for a in sys.argv[2:4])
+commits = first_parent_commits(repo, since, until)
+rows, crashed = [], []
+for sha, parent in commits:
+    if parent is None:
+        continue
+    try:
+        found = moved_sections(repo, parent, sha)
+    except Exception as e:
+        crashed.append({"commit": sha, "error": repr(e)})
+        continue
+    rows += [
+        {"commit": sha, "unit": r.unit, "atom": r.atom, "form": r.form,
+         "kind": r.kind, "prose_edited": r.prose_edited}
+        for r in found
+    ]
+first, last = commits[0][0], commits[-1][0]
+json.dump(
+    {
+        "commits": len(commits), "first": first, "last": last, "crashed": crashed,
+        "citations_at_first": content_citations(repo, first),
+        "citations_at_last": content_citations(repo, last),
+        "rows": rows,
+    },
+    sys.stdout,
+)
+```
+
+```sh
+uv run python notice_replay.py . 2026-11-14T15:59:40+00:00 2026-12-15T00:00:00+00:00 > notice.json
+```
+
+It read 1,743 commits with no crashes. The counts then come from its `rows`, leaving out `path` rows:
+
+- An unedited row has kind `moved` and `prose_edited` false.
+- The wide window keeps the commits dated 2026-11-15T00:00Z to 2026-12-15T00:00Z.
+- A pilot row's section is in the root `CLAUDE.md`, and its atom ends in one of `Verdict`,
+  `run_landing`, `branch_prefix`, `print_all_sessions`, `hook_files`, `ADVICE`,
+  `test_the_real_classifier_derives_nothing_from_a_docs_only_path` or
+  `test_an_untracked_file_is_refused`. All seven rows are dated
+  2026-11-19 to 2026-12-10.
+
 **The sample.** The session fixed the rule before it read a row: the 50 unedited rows with the
-lowest SHA-256 of `<commit> <unit> <atom>`. It read each section at the commit against the
-atom's diff. One session graded every row, and no second grader checked it.
+lowest SHA-256 of `<commit> <unit> <atom>`, with the full commit hash and single
+spaces. It read each section at the commit against the atom's diff. One session graded every
+row, and no second grader checked it.
 
 The pilot's three unedited rows:
 
