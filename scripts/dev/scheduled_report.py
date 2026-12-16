@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Report a scheduled workflow's result on master as one GitHub issue per workflow.
 
-No deploy gate reads the scheduled runs of `.github/workflows/pytest-sweep.yml` or
-`.github/workflows/prune-artifacts.yml`, so a red one reaches the operator through the issue
-this tool keeps: it opens the issue on the first red run, comments on it while the workflow
+No deploy gate reads the scheduled runs of the workflows `REPORTS` names (pytest-sweep,
+prune-artifacts, renovate-config-canary and host-test-image), so a red one reaches the
+operator through the issue this tool keeps: it opens the issue on the first red run, comments on it while the workflow
 stays red, and closes it on the next green run. At most one such issue per workflow is open
 at a time, found by its exact title in `REPORTS`.
 
@@ -53,6 +53,21 @@ REPORTS = {
         note=(
             "Old manifest artifact versions and their signatures stay in GHCR until a run "
             "is green. `docs/deploy/flux-deploy-plane.md` has what the prune deletes."
+        ),
+    ),
+    "renovate-config-canary": Report(
+        title="Daily renovate-config-canary run is red",
+        note=(
+            "Either the latest Renovate rejects `renovate.json`, or its extract of master "
+            "no longer matches `scripts/validate/renovate_expected_deps.tsv`. The step log "
+            "names which."
+        ),
+    ),
+    "host-test-image": Report(
+        title="host-test-image publish is red",
+        note=(
+            "Until a run publishes the image, ci.yml's host_packages and host_tools_arm64 "
+            "legs build it from the Dockerfile instead of pulling it."
         ),
     ),
 }

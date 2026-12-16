@@ -25,6 +25,7 @@ from _pytest_sweep_image_row import PYTEST_SWEEP_RUNS_THE_IMAGE_TESTS
 from _pytest_sweep_workflow_rows import PYTEST_SWEEP_ROWS
 from _prune_workflow_rows import PRUNE_ROWS
 from _row_table import Census, check, proof_problems
+from _scheduled_report_workflow_rows import SCHEDULED_REPORT_ROWS
 from _setup_action_rows import SETUP_ACTION_ROWS
 from _workflow_rows import WORKFLOW_ROWS
 
@@ -46,6 +47,7 @@ ROWS = (
     BUNDLE_SCAN_MATCHES_PROMOTE,
     DOCKER_HUB_LOGIN_IS_DROPPED,
     *SETUP_ACTION_ROWS,
+    *SCHEDULED_REPORT_ROWS,
 )
 _IDS = [row.name for row in ROWS]
 
