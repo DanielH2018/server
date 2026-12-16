@@ -211,6 +211,31 @@ the per-volume map and each exclusion's rationale:
    Longhorn's **Create PV/PVC** with the original namespace/PVC names
    (`homelab/<pvc-name>` — the names in `longhorn-backup-tiering.md`'s table).
 
+   **Type `longhorn` into the StorageClassName field of the dialog.** Every claim on a backup
+   tier renders `longhorn`, and
+   `tests/longhorn/test_every_longhorn_pvc_has_a_tier.py::test_every_backed_up_claim_is_on_longhorn_or_mid_cutover`
+   fails a render that breaks this. The one exception is a claim whose role was suspended
+   mid-cutover. For that claim, use the `storage_class` of its `k8s_claims` entry in the
+   role's `defaults/main.yml`. Longhorn fills a blank field with the class the backup
+   recorded from its source claim. When it cannot find that record, it falls back to its
+   `default-longhorn-static-storage-class` Setting, which is `longhorn-static`. A claim's
+   class is immutable, so a claim created as `longhorn-static` makes Flux's apply of the
+   rendered claim fail at step 5, and its Kustomization stays unready. Longhorn copies the
+   PV's class onto the claim, so the one field sets both.
+
+   Before step 5, read back both classes for each restored claim:
+
+   ```bash
+   kubectl -n homelab get pvc <pvc-name> \
+     -o jsonpath='{.spec.storageClassName} {.spec.volumeName}{"\n"}'
+   kubectl get pv <pv-name> -o jsonpath='{.spec.storageClassName}{"\n"}'
+   ```
+
+   Both must print the claim's rendered class. If either prints `longhorn-static`, delete
+   the claim and the PV, then create them again before you apply the root. A restore by
+   `Volume` CR can skip the dialog entirely: create the PV and the claim from the manifests
+   in *Replacing a claim's data* below, with the rendered class in both.
+
    If you restored etcd first (`k3s-etcd-restore.md`, for lost cluster objects), the snapshot
    already carries the PV and PVC objects with their volume bindings. It also carries
    Longhorn's own CRs, and that changes what two gates read:
