@@ -14,7 +14,7 @@ this role.
 
 ## At a glance
 
-- **Callers:** `ical-proxy`, `pi-peer-backup`, `n8n`, `code-server`,
+- **Callers:** `ical-proxy`, `pi-peer-backup`, `n8n`, `code-server`, `home-assistant`,
   `nut`, `homelab-mcp`, `valheim`, `karakeep`, `airflow`, `vault-mcp`
   (`scripts/renderer/renderer_lib/images.py:builder_roles`) — each lists its builds'
   `image_builder_*` vars in its own `image_builder_builds` default.

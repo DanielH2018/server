@@ -78,6 +78,7 @@ BUILT_IMAGES = frozenset(
         "n8n_k8s_runners_image",
         "ical_proxy_k8s_image",
         "code_server_k8s_image",
+        "home_assistant_k8s_image",
         "homelab_mcp_k8s_image",
         "karakeep_k8s_tagger_image",
         "nut_k8s_image",

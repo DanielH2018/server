@@ -64,6 +64,10 @@ it, and `build_each` hands each render to the first worker free to take it. On a
 reads both, one worker renders the k8s tree while another renders the fleet, so the workers
 wait about one render rather than two in turn (#7710).
 
+`spread` runs `build_each` and returns every value. `scripts/tests/conftest.py` hands it the
+census rows' slices of `_row_table.Sharing.prebuild`, so each worker judges a share of the
+census and reads the rest.
+
 ## Who pays for the render
 
 DECIDED: both renders leave `--durations`, on purpose. Charged to a test instead, a render
@@ -87,7 +91,7 @@ import shutil
 import sys
 import tempfile
 import uuid
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator, Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -187,7 +191,7 @@ def _publish(
 
 
 def build_each(
-    builds: list[tuple[object, Callable[[], object]]], *, root: Path | None = None
+    builds: Sequence[tuple[object, Callable[[], object]]], *, root: Path | None = None
 ) -> None:
     """Publish every `(key, compute)` value, starting with the ones no other worker is building.
 
@@ -214,6 +218,26 @@ def build_each(
     for key, compute in taken:
         with contextlib.suppress(Exception):
             _publish(root, key, compute, wait=True)
+
+
+def spread[T](
+    builds: Sequence[tuple[object, Callable[[], T]]], *, root: Path | None = None
+) -> list[T]:
+    """Every build's value, the builds spread over the run's workers by `build_each`.
+
+    A value whose compute raises in this worker too is left out of the list.
+
+    Args:
+        builds: As in `build_each`.
+        root: As in `shared_value`.
+    """
+    root = root or run_root()
+    build_each(builds, root=root)
+    values = []
+    for key, compute in builds:
+        with contextlib.suppress(Exception):
+            values.append(shared_value(key, compute, root=root))
+    return values
 
 
 def placeholder_renderer(real: Callable | None = None) -> Callable:
