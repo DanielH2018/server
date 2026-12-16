@@ -143,7 +143,7 @@ ReplicaSet generations. One of them, `speedtest-685455d6d9-fb847`, had been repo
 So an empty result for a pod that went away is a claim about the query, not about the pod,
 until you have ruled out the query's window and its line budget, and the pod lived longer
 than about 5 seconds. `probe.py loki-query --help`
-(`scripts/diagnostics/probe_lib/cli_parser.py:_build_parser`) gives each default under
+(`scripts/diagnostics/probe_lib/metrics.py:LOKI_QUERY`) gives each default under
 `--since` and `--limit`, and says how each one returns nothing for a
 pod that did log.
 

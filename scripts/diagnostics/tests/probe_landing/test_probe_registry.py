@@ -16,7 +16,6 @@ import pytest
 from diagnostics import probe
 import diagnostics.probe_lib as probe_lib
 from diagnostics.probe_lib import subcommands
-from diagnostics.probe_lib.cli_parser import _build_parser
 from lib.cli_registry import Registry, package_entry_points
 
 EXPECTED_MODULES = frozenset(
@@ -77,11 +76,11 @@ def test_list_flag_prints_every_subcommand_with_a_description(capsys):
     out = capsys.readouterr().out
     lines = out.strip().splitlines()
     assert len(lines) == len(subcommands.SUBCOMMANDS) == 33
-    for name, description, _module, _func in subcommands.SUBCOMMANDS:
-        assert any(line.startswith(name) and description in line for line in lines), (
-            name,
-            description,
-        )
+    for subcommand in subcommands.SUBCOMMANDS:
+        assert any(
+            line.startswith(subcommand.name) and subcommand.summary in line
+            for line in lines
+        ), subcommand
 
 
 def _subcommand_names(parser):
@@ -93,13 +92,13 @@ def _subcommand_names(parser):
 
 
 def test_parser_subcommands_equal_the_registry_names():
-    names = _subcommand_names(_build_parser())
+    names = _subcommand_names(subcommands.build_parser())
     assert "ha-state" in names  # a named member, so an empty parse cannot pass
     assert names == set(subcommands.REGISTRY.names())
 
 
 def test_parser_registry_comparison_catches_an_unregistered_subcommand():
-    parser = _build_parser()
+    parser = subcommands.build_parser()
     (action,) = [
         a for a in parser._actions if isinstance(a, argparse._SubParsersAction)
     ]
@@ -110,19 +109,13 @@ def test_parser_registry_comparison_catches_an_unregistered_subcommand():
 def test_main_dispatches_a_handler_subcommand_through_the_registry(monkeypatch):
     calls = []
     entry = subcommands.REGISTRY.get("shed-set")
-    assert "handler" in entry.flags
     monkeypatch.setattr(entry, "func", lambda ns: calls.append(ns.cmd) or 7)
     assert probe.main(["shed-set"]) == 7
     assert calls == ["shed-set"]
 
 
-def test_only_routed_subcommands_with_a_callable_lack_the_handler_flag():
-    unflagged = {
-        e.name
-        for e in subcommands.REGISTRY
-        if e.func is not None and "handler" not in e.flags
-    }
-    assert unflagged == subcommands.ROUTED_IN_MAIN
+def test_every_subcommand_routed_in_main_has_a_callable():
+    assert all(subcommands.REGISTRY.get(n).func for n in probe.ROUTED_IN_MAIN)
 
 
 _STREAMING_INVOCATIONS = [
@@ -147,10 +140,10 @@ def test_a_routed_subcommand_streams_when_its_callable_does_not_apply(
         monkeypatch.setattr(entry, "func", _refuse)
     planned = []
 
-    def fake_plan(args):
-        planned.append(args)
+    def fake_plan(ns):
+        planned.append(ns.cmd)
         return [["curl", "planned"]]
 
     assert probe.main(argv, plan=fake_plan) == 0
-    assert planned == [argv]
+    assert planned == [next(a for a in argv if not a.startswith("-"))]
     assert capsys.readouterr().out == "curl planned\n"

@@ -9,6 +9,8 @@ import re
 import socket
 
 
+from diagnostics.probe_lib.cli_parser import Subcommand
+
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
@@ -16,7 +18,6 @@ from diagnostics.probe_lib.core import config_get, ha_curl_argv
 from diagnostics.probe_lib.health_docker import resolve_service_ip, service_name_pin
 from diagnostics.probe_lib.vip_placement import ready_endpoint_nodes
 
-from lib.cli_help import ArgumentParser
 from lib.json_types import JsonObject, JsonValue, as_object_list
 from lib.kubectl import DEFAULT_CLUSTER, kubectl_json
 
@@ -215,26 +216,33 @@ def run_arr(ns: argparse.Namespace) -> int:
     return rc
 
 
-def add_parser(sub: argparse._SubParsersAction[ArgumentParser]) -> None:
-    """Add `arr` to probe.py's subparsers; it lives here while cli_parser.py sits at its cap."""
-    ar = sub.add_parser(
-        "arr", help="read-only *arr API GET (key from SOPS, fed via stdin)"
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("app", choices=sorted(ARR_PORTS))
+    parser.add_argument(
+        "path", help="api path, e.g. health, indexerstatus, notification"
     )
-    ar.add_argument("app", choices=sorted(ARR_PORTS))
-    ar.add_argument("path", help="api path, e.g. health, indexerstatus, notification")
-    ar.add_argument(
+    parser.add_argument(
         "--timeout",
         type=int,
         help="curl --max-time in seconds (default 120 for a `release` search, else 10)",
     )
-    ar.add_argument(
+    parser.add_argument(
         "--json",
         action="store_true",
         help="print one-line JSON instead of pretty-printed",
     )
-    ar.add_argument(
+    parser.add_argument(
         "--show-secrets",
         action="store_true",
         help="print credential-bearing field values instead of <redacted> "
         "(they land in the transcript — see issue #1388)",
     )
+
+
+ARR = Subcommand(
+    name="arr",
+    summary="read-only *arr API GET (key from SOPS, fed via stdin)",
+    help="read-only *arr API GET (key from SOPS, fed via stdin)",
+    arguments=_arguments,
+    run=run_arr,
+)

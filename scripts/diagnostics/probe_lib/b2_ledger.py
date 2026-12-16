@@ -25,6 +25,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timezone
 from typing import TypedDict
 
+from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib import longhorn, longhorn_cluster
 from diagnostics.probe_lib.b2_spend import (
@@ -504,3 +505,47 @@ def run_b2_deletions(ns: argparse.Namespace) -> int:
     )
     print(text)
     return code
+
+
+def _spend_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--since", default="24h", help="window, e.g. 30m/6h/2d/1w")
+    parser.add_argument("--limit", type=int, default=1000)
+
+
+def _deletions_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--since", default="26h", help="window, e.g. 30m/6h/2d/1w")
+    parser.add_argument("--limit", type=int, default=1000)
+    parser.add_argument(
+        "--target-url",
+        dest="target_url",
+        default="",
+        help="B2 backupTargetURL to charge against, when the BackupTarget CR cannot be read "
+        "(it is disarmed, or kubectl is unavailable)",
+    )
+    parser.add_argument(
+        "--no-record",
+        action="store_true",
+        dest="no_record",
+        help="report what would be charged without writing the ledger",
+    )
+
+
+B2_SPEND = Subcommand(
+    name="b2-spend",
+    summary="MEASURED Class B spend from Longhorn's own logs (Loki-only, spends nothing on B2)",
+    help="MEASURED Class B spend from Longhorn's own logs (b2-budget projects Class C; "
+    "this counts what backups actually cost). Reads Loki, spends nothing on B2.",
+    arguments=_spend_arguments,
+    run=run_b2_spend,
+)
+B2_DELETIONS = Subcommand(
+    name="b2-deletions",
+    summary="charge completed Longhorn backup deletions to the ledger, priced from the last "
+    "b2-budget listing (exit 1 when one cannot be priced)",
+    help="charge completed Longhorn backup deletions to today's ledger, priced from the "
+    "block-tree counts the last b2-budget listing wrote. Reads Loki and the Kubernetes "
+    "API; spends nothing on B2.",
+    arguments=_deletions_arguments,
+    run=run_b2_deletions,
+    exits=("every deletion was priced", "a deletion could not be priced"),
+)

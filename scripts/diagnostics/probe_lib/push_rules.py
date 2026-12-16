@@ -38,6 +38,7 @@ import urllib.parse
 from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from diagnostics.probe_lib.cli_parser import Subcommand
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 from lib.gh import gh
 from lib.git import git
@@ -311,3 +312,32 @@ def run_push_rules(ns: argparse.Namespace) -> int:
         format_report(facts, refusing, bypassed, login, remote_url, signatures_required)
     )
     return PROBE_FAILED if refusing else PROBE_OK
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "branch", help="the branch the push targets, without refs/heads/"
+    )
+    parser.add_argument(
+        "--rev", default="HEAD", help="the revision pushed (default HEAD)"
+    )
+    parser.add_argument(
+        "--remote",
+        default="origin",
+        help="the GitHub remote pushed to (default origin)",
+    )
+
+
+PUSH_RULES = Subcommand(
+    name="push-rules",
+    summary="which GitHub ruleset rule a push of HEAD to a branch meets, and whether this "
+    "login bypasses it (exit 1 when a rule refuses the push)",
+    help="which GitHub ruleset rule a push of a revision to a branch meets, and whether "
+    "the gh login bypasses it",
+    arguments=_arguments,
+    run=run_push_rules,
+    exits=(
+        "no rule refuses the push (bypassed rules are still listed)",
+        "at least one rule refuses it",
+    ),
+)

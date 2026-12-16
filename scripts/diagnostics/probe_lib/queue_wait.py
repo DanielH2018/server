@@ -20,6 +20,7 @@ import argparse
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
+from diagnostics.probe_lib.cli_parser import Subcommand
 from deploy_tools.land_lib.sim import figures, records
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.obs_api import loki_query_url
@@ -131,3 +132,25 @@ def run_queue_wait(ns: argparse.Namespace) -> int:
     lines, rc = report(ns.day, measure(_ledger_lines(ns.day)))
     print("\n".join(lines))
     return rc
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    yesterday = (datetime.now(UTC) - timedelta(days=1)).date()
+    parser.add_argument(
+        "--day",
+        type=date.fromisoformat,
+        default=yesterday,
+        help="the UTC day, YYYY-MM-DD (default yesterday)",
+    )
+
+
+QUEUE_WAIT = Subcommand(
+    name="queue-wait",
+    summary="one UTC day's landing queue wait from the Landings ledger, against #9667's bar "
+    "(exit 1 when the day misses it, 3 for a day with fewer than 100 landing attempts)",
+    help="one UTC day's landing queue wait from the Landings ledger, against #9667's "
+    "bar; exit 3 for a day with fewer than 100 landing attempts",
+    arguments=_arguments,
+    run=run_queue_wait,
+    exits=("the day meets the bar", "it misses the bar"),
+)

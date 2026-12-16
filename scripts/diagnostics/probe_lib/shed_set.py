@@ -26,6 +26,7 @@ need the k3s admin kubeconfig.
 import argparse
 from collections.abc import Collection, Mapping, Sequence
 
+from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.health import role_scalable_targets
 from lib.k8s_roles import k8s_entries
@@ -109,3 +110,13 @@ def run_shed_set(_ns: argparse.Namespace) -> int:
     text, code = format_shed_set(targets, service_tags(k8s_entries()))
     print(text)
     return code
+
+
+SHED_SET = Subcommand(
+    name="shed-set",
+    summary="the untiered k8s workloads to scale down when one node is lost, derived from tier",
+    help="the untiered k8s workloads to scale down when one node is lost, derived from "
+    "the containers_list `tier` field (inventory only, no kubectl). Exit 2 when the set "
+    "comes back empty.",
+    run=run_shed_set,
+)
