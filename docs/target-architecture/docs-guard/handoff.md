@@ -1,9 +1,9 @@
 # Docs guard — handoff of the open work
 
 This page hands the rest of the facts-and-memory plan to another session. It states what
-is done as of 2026-11-15, what is open, the order to take it in, and what the sweep
-and the sessions after it taught. Items 1 to 4 and item 7 landed by 2026-11-15. Item 5 and
-item 6 wait for 2026-12-15. Delete this page in the PR that closes the last open item.
+is done as of 2026-12-16, what is open, and what the sweep and the sessions after it
+taught. Every item of work is done. One decision waits on the operator: what the 30-day
+number means for the citations the sweep added. Delete this page in the PR that records it.
 
 [ADR-0031](../../adr/0031-each-kind-of-fact-has-one-stateless-detector.md) holds the
 decision, and each slice plan beside this page holds its own record. Read the ADR and
@@ -15,13 +15,10 @@ decision, and each slice plan beside this page holds its own record. Read the AD
   [G10](g10-value-rows.md) are done. The operator declined G10's step 3 on 2026-11-14.
 - [G9](g9-blocking-gate.md) stopped at its measurement on 2026-11-13. The diff notice
   stays advisory.
-- [G7](g7-removed-names.md) has steps 1 to 4 done. Step 5's replay is built; its
-  measurement and grading are open.
-- [G11](g11-binding-sweep.md) has steps 1 to 3 done. The pilot's comparison, item 5, is open.
+- [G7](g7-removed-names.md) is done. Step 5 closed on 2026-12-16 with both classes as advice.
+- [G11](g11-binding-sweep.md) has steps 1 to 3 and the pilot's comparison done.
 
-## Open work, in order
-
-Take the items in this order. Each names the effort it needs from an Opus session.
+## The work, by item
 
 1. **The value rows the sweep owed.** Done in
    [#8812](https://github.com/DanielH2018/server/pull/8812). The rows are in
@@ -36,21 +33,12 @@ Take the items in this order. Each names the effort it needs from an Opus sessio
    sentence is bound to and the three `docker.md` sentences it corrected.
 4. **G11 step 3.** Done. [G11's *Step 3 result*](g11-binding-sweep.md) has what changed.
    No eval case quotes `facts.md`, so none needed re-pasting.
-5. **The pilot's comparison, due 2026-12-14.** High effort. Count the notice rows that
-   the root `CLAUDE.md`'s eight content citations drew in the 30 days after
-   [#8707](https://github.com/DanielH2018/server/pull/8707), and grade each unedited
-   row as a false sentence or not. G9 measured 0.29 unedited rows per content citation,
-   and 6% of them left a false sentence. The sweep's citations can be measured the same
-   way from 2026-12-15.
-6. **G7 step 5.** High effort. The operator ruled on 2026-11-15, and
-   [G7's *Operator ruling*](g7-removed-names.md) holds the conditions. Only the comment
-   class is a candidate to block; the live-doc class stays advice. The replay is in
-   `fact_status.py report`, and [G7's *The replay in `report`*](g7-removed-names.md) has
-   the command that measures 2026-11-15 to 2026-12-14. The session that built the replay
-   may not grade it, so any later session qualifies: grade at least 50 comment rows.
-   Promote the class only if fewer than one row in five is a false alarm; otherwise close
-   the step with both classes as advice. Take it in the same session as item 5, from
-   2026-12-15.
+5. **The pilot's comparison.** Done. The pilot drew 0.38 unedited pairs per content citation,
+   and none of its three rows left a false sentence. [G11's *The 30-day
+   comparison*](g11-binding-sweep.md) has the rows, and the same count over every instruction
+   file.
+6. **G7 step 5.** Done. 42 of 54 comment rows were false alarms, so the comment class did not
+   become an error. [G7's *Step 5 result*](g7-removed-names.md) has every row.
 7. **The `ansible/` leftovers in comments.** Done. `11f09573f` repointed the 74 places
    the advice listed. A census held `k8s/` and the renderer's job files until 2026-11-19,
    when the operator pruned it with the other tests that only assert a removed name stays
@@ -67,9 +55,7 @@ in `.claude/rules/python-layout.md`, and "Never print a secret value" in
 
 ## Decisions that stay with the operator
 
-- What the second window's grade means, if it lands near the bar. The ruling on G7 step
-  5 sets the bar at 20% and names what happens on either side of it.
-- What the 2026-12-14 number means for the citations the sweep added.
+- What the 30-day number means for the citations the sweep added. Open, asked on 2026-12-16.
 - Whether `.claude/rules/docker.md` should allow named volumes again. #8817 removed the
   allowance, because `hosts/lib/tests/_compose_tree.py:bind_problems` refuses every
   volume that is not a bind. Restoring it means loosening that census as well.
