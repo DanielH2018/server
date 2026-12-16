@@ -3,7 +3,8 @@ id: "0046"
 title: Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages
 status: Accepted
 date: 2026-12-03
-governs: []
+governs:
+  - "scripts/renderer/builders/isolation.py#the rendered result is checked, not the builder's source"
 ---
 
 # ADR-0046: Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages
@@ -104,5 +105,7 @@ and placeholder mode.
 
 ## Governs
 
-No single line enforces this decision yet. #11187 adds the census row that refuses a manifest
-template under `k8s/roles/*/templates/`, and that row's site becomes the anchor.
+The marker in `scripts/renderer/builders/isolation.py` anchors the rule that a builder's
+result is checked. No single line enforces the rest of this decision yet. #11187 adds the census row that
+refuses a manifest template under `k8s/roles/*/templates/`, and that row's site becomes the
+anchor.
