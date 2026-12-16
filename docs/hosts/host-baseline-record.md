@@ -138,7 +138,7 @@ extras from `unattended_upgrades_origins_patterns`, which is `[]` for security-o
   per host until M6 batch B9's Cutover-2. An error exit reads DOWN (#4594). A difference
   reads DOWN only when it is in a paged tree and no package's digest explains it, because
   package upgrades change files every week (#4599). The script advances the baseline after
-  every UP run and keeps it on a DOWN until `aide-check --accept`. `docs/edge/security-tools.md`
+  every UP run and keeps it on a DOWN until `aide-check --accept`. `docs/hosts/security-tools.md`
   has the table and the review steps. The script runs from the cron rather than
   from a `kuma-check-*` timer, because a timer reruns a red check, and each rerun here is
   another full-filesystem scan.

@@ -311,7 +311,7 @@ grep -rlF 'stub-' k8s/roles k8s/templates inventory | wc -l  # 0
 A new directory, `scripts/renderer/`, holds the CLI and its library. The directory is not
 named `render` because `scripts/infra_map/render.py` sits on `pythonpath`, and a regular
 module shadows a namespace package of the same name
-([python code organization](../../deploy/ci/python-code-organization.md)). Like `scripts/validate/`,
+([python code organization](../../repo/python-code-organization.md)). Like `scripts/validate/`,
 the directory stays off `pythonpath`. Its modules import as `renderer.renderer_lib.<module>`
 after the usual `scripts/` bootstrap. pytest names test modules by basename, so every test
 module under `scripts/renderer/tests/` starts `test_renderer_`.

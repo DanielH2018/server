@@ -793,6 +793,70 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "The version dpkg holds of each installed homelab-* package beyond the host package (homelab_package_installed_info, written by homelab-updater). Compare a package's sha with the builder's published sha: a host whose homelab-tools lags the repository is held or failing, and the landing settles such a host through this series.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 33
+      },
+      "id": 9,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (origin, package, version, sha) (homelab_package_installed_info{job=~\"node|node-pi\"})",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Shared packages on each host",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            },
+            "indexByName": {
+              "origin": 0,
+              "package": 1,
+              "sha": 3,
+              "version": 2
+            },
+            "renameByName": {
+              "origin": "Host",
+              "package": "Package",
+              "sha": "Commit",
+              "version": "Version"
+            }
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "description": "homelab_host_reconcile_ok per host across the selected range, so a hold that cleared before you looked still shows.",
       "fieldConfig": {
         "defaults": {
@@ -836,7 +900,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 33
+        "y": 41
       },
       "id": 8,
       "options": {

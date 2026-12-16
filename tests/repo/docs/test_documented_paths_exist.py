@@ -31,10 +31,12 @@ rename leaves behind. `scripts/lib/facts/citations.py` owns all four
 grammars (`line_numbered_citations`, `guard_path_citations`, `node_citations`,
 `heading_pointers`), beside the
 `CLAUDE.md` citation forms, and their paired tests sit beside it. This module keeps what
-depends on the tree: resolution, the extension filter, and the corpus. One corpus walk and one
-tracked-file set serve all four.
+depends on the tree: resolution, the extension filter, and the corpus. One corpus walk serves
+all four. Each lookup asks `git ls-files` for only the paths it could match, so the
+affected-test table selects this module for a change to a cited path, not for every added file.
 """
 
+import functools
 import re
 from pathlib import Path
 
@@ -55,23 +57,36 @@ _MIN_DOCS = 100
 DOCS = discover_docs()
 
 
-# Every TRACKED file path in the repo, repo-relative, as forward-slash strings.
+# Extensions this repo contains. A citation in another extension is another repository's file.
 #
-# DECIDED: `git ls-files`, not an `rglob` plus a skip list. An rglob sees whatever happens
-# to be on disk, and this repo grows untracked trees during ordinary work: `.venv`,
-# `__pycache__`, and `styles/`, which
-# `vale sync` creates and which carries `.txt` and `.json` files the repo itself does not
-# have. That last one moves `_REPO_EXTENSIONS` below, so the same citation would be checked
-# on a synced checkout and skipped on a fresh one. A guard whose verdict depends on whether
-# someone has run `vale sync` has the defect this module rejected `.claude/worktrees/` for.
-REPO_FILES = tracked_files(REPO)
-
-# Extensions this repo contains, so a language adopted later is covered without an edit here.
-# A citation in another extension is another repository's file. DECIDED: minus `go` -- the only
+# DECIDED: a fixed list, not one derived from `git ls-files`. Deriving it reads the whole
+# index, so the affected-test table selected this module for every added file. A language
+# adopted later needs an entry here before its citations are checked.
+# DECIDED: no `go` -- the only
 # Go here is the traefik role's local plugin (files/cloudflare-realip/), while the docs cite
 # UPSTREAM Go by basename (`docs/adr/background/longhorn-backup-tiering.md`: Longhorn's `deltablock.go:117`,
 # `s3.go:88`), which counting the plugin would turn into missing-file failures.
-_REPO_EXTENSIONS = {Path(p).suffix.lstrip(".") for p in REPO_FILES} - {"go"}
+_REPO_EXTENSIONS = frozenset(
+    {
+        "2", "alloy", "asc", "conf", "crt", "css", "ds", "env", "gpg", "hcl", "html",
+        "ini", "j2", "jinja", "js", "json", "link", "lock", "logrotate", "md", "path",
+        "pins", "png", "prom", "pub", "py", "pyi", "root", "rules", "service", "sh",
+        "skip", "source", "sources", "stamp", "svg", "timer", "tmpl", "toml", "tsv",
+        "txt", "yaml", "yml", "zip",
+    }
+)  # fmt: skip
+
+
+@functools.cache
+def tracked_ending_in(cited: str) -> tuple[str, ...]:
+    """Every tracked path ending in `/<cited>`, the way a context-relative citation reads.
+
+    DECIDED: tracked paths from `git ls-files`, not an `rglob`. An rglob sees whatever is on
+    disk, and this repo grows untracked trees during ordinary work (`.venv`, `__pycache__`,
+    `vale sync`'s `styles/`), so the verdict would depend on the checkout.
+    """
+    tail = "/" + cited
+    return tuple(p for p in tracked_files(REPO, [f"*{tail}"]) if p.endswith(tail))
 
 
 def resolves(cited: str, doc: Path) -> bool:
@@ -87,8 +102,7 @@ def resolves(cited: str, doc: Path) -> bool:
     """
     if (doc.parent / cited).exists() or (REPO / cited).exists():
         return True
-    tail = "/" + cited
-    return any(known.endswith(tail) for known in REPO_FILES)
+    return bool(tracked_ending_in(cited))
 
 
 def cited_paths(line: str) -> list[str]:
@@ -189,16 +203,19 @@ def test_every_line_numbered_path_cited_in_the_docs_exists():
 
 
 def test_every_test_path_cited_in_the_live_docs_exists():
-    missing = []
-    for doc in DOCS:
-        rel = doc.relative_to(REPO)
-        if not doc.is_file() or str(rel).startswith(_ARCHIVE):
-            continue
-        for line_no, line in enumerate(doc.read_text().splitlines(), 1):
-            for cited in guard_path_citations(line):
-                if cited in REPO_FILES:
-                    continue
-                missing.append(f"{rel}:{line_no} cites {cited}")
+    citations = [
+        (doc.relative_to(REPO), line_no, cited)
+        for doc in DOCS
+        if doc.is_file() and not str(doc.relative_to(REPO)).startswith(_ARCHIVE)
+        for line_no, line in enumerate(doc.read_text().splitlines(), 1)
+        for cited in guard_path_citations(line)
+    ]
+    tracked = tracked_files(REPO, {cited for _, _, cited in citations})
+    missing = [
+        f"{rel}:{line_no} cites {cited}"
+        for rel, line_no, cited in citations
+        if cited not in tracked
+    ]
 
     assert not missing, (
         "the docs cite a test file that does not exist at that path; `pytest <path>` on any "
@@ -229,10 +246,8 @@ def _runtime_modules() -> list[Path]:
     """
     return [
         REPO / p
-        for p in REPO_FILES
-        if p.endswith(".py")
-        and not Path(p).name.startswith("test_")
-        and Path(p).name != "conftest.py"
+        for p in tracked_files(REPO, ["*.py"])
+        if not Path(p).name.startswith("test_") and Path(p).name != "conftest.py"
     ]
 
 
@@ -261,8 +276,7 @@ def candidates(cited: str, source: Path) -> list[Path]:
     Relative to the citing file, to the repo root, or as a path suffix of a tracked file.
     """
     found = [d for d in (source.parent / cited, REPO / cited) if d.is_file()]
-    tail = "/" + cited
-    found.extend(REPO / known for known in REPO_FILES if known.endswith(tail))
+    found.extend(REPO / known for known in tracked_ending_in(cited))
     return found
 
 
@@ -413,16 +427,21 @@ POINTER_CORPUS = [d for d in DOCS if d.is_file()]
 
 def dangling_pointers(corpus: list[Path]) -> list[str]:
     """Every heading pointer in ``corpus`` whose doc is untracked or holds no such part."""
+    pointers = [
+        (path, doc, part)
+        for path in corpus
+        for doc, part in heading_pointers(path.read_text())
+    ]
+    tracked = tracked_files(REPO, {doc for _, doc, _ in pointers})
     dangling = []
-    for path in corpus:
-        for doc, part in heading_pointers(path.read_text()):
-            if doc not in REPO_FILES:
-                dangling.append(f"{path.as_posix()}: {doc} is not a tracked file")
-            elif not names_a_part(part, (REPO / doc).read_text()):
-                dangling.append(
-                    f"{path.as_posix()}: {doc} has no heading or bold lead-in "
-                    f"holding '{' '.join(part.split())}'"
-                )
+    for path, doc, part in pointers:
+        if doc not in tracked:
+            dangling.append(f"{path.as_posix()}: {doc} is not a tracked file")
+        elif not names_a_part(part, (REPO / doc).read_text()):
+            dangling.append(
+                f"{path.as_posix()}: {doc} has no heading or bold lead-in "
+                f"holding '{' '.join(part.split())}'"
+            )
     return dangling
 
 

@@ -1,6 +1,8 @@
 ---
 # DECIDED: a hand-written page lives in the directory of its nav section, and a moved page
-# keeps its old URL through `redirect_maps` below. (ADR-0044)
+# keeps its old URL through `redirect_maps` below. A generated page stays in `docs/reference/`
+# whichever section lists it, because the docs-refresh cron and the hand-edit hook both key on
+# that directory. (ADR-0044)
 site_name: Homelab Docs
 site_description: Reference and runbooks for the daniel-box / daniel-server / daniel-pi homelab
 docs_dir: docs
@@ -54,7 +56,8 @@ plugins:
   - redirects:
       redirect_maps:
         reference/topology.md: reference/networking.md
-        what-the-migration-built.md: overview.md
+        what-the-migration-built.md: adr/background/what-the-migration-built.md
+        overview.md: adr/background/what-the-migration-built.md
         longhorn-backup-tiering.md: adr/background/longhorn-backup-tiering.md
         networkpolicy-default-deny.md: adr/background/networkpolicy-default-deny.md
         networkpolicy-slice-answers.md: adr/background/networkpolicy-slice-answers.md
@@ -67,10 +70,12 @@ plugins:
         landing.md: deploy/landing/landing.md
         landing-architecture.md: deploy/landing/landing-architecture.md
         landing-speed.md: archive/landing-speed.md
-        promote-failure-record.md: deploy/landing/promote-failure-record.md
+        promote-failure-record.md: archive/promote-failure-record.md
+        deploy/landing/promote-failure-record.md: archive/promote-failure-record.md
         ci-throughput.md: deploy/ci/ci-throughput.md
         github-quota.md: deploy/ci/github-quota.md
-        python-code-organization.md: deploy/ci/python-code-organization.md
+        python-code-organization.md: repo/python-code-organization.md
+        deploy/ci/python-code-organization.md: repo/python-code-organization.md
         alert-runbooks.md: monitoring/alerting/alert-runbooks.md
         healthchecks-io-deadman.md: monitoring/alerting/healthchecks-io-deadman.md
         uptime-robot-monitors.md: monitoring/alerting/uptime-robot-monitors.md
@@ -79,7 +84,8 @@ plugins:
         monitor-bridge-internals.md: monitoring/observability/monitor-bridge-internals.md
         monitor-bridge-checks.md: monitoring/observability/monitor-bridge-checks.md
         wireguard-private-homelab-access.md: edge/wireguard-private-homelab-access.md
-        security-tools.md: edge/security-tools.md
+        security-tools.md: hosts/security-tools.md
+        edge/security-tools.md: hosts/security-tools.md
         traefik-plugins-and-startup.md: edge/traefik-plugins-and-startup.md
         crowdsec-waf-record.md: edge/crowdsec-waf-record.md
         authelia-sessions-and-crowdsec-init.md: edge/authelia-sessions-and-crowdsec-init.md
@@ -101,8 +107,10 @@ plugins:
         qbittorrent-vpn-and-prefs.md: services/media/qbittorrent-vpn-and-prefs.md
         game-stats-internals.md: services/games/game-stats-internals.md
         valheim-modding.md: services/games/valheim-modding.md
-        renovate-notify-internals.md: services/renovate/renovate-notify-internals.md
-        renovate-agent-bounds-and-digest.md: services/renovate/renovate-agent-bounds-and-digest.md
+        renovate-notify-internals.md: repo/renovate/renovate-notify-internals.md
+        services/renovate/renovate-notify-internals.md: repo/renovate/renovate-notify-internals.md
+        renovate-agent-bounds-and-digest.md: repo/renovate/renovate-agent-bounds-and-digest.md
+        services/renovate/renovate-agent-bounds-and-digest.md: repo/renovate/renovate-agent-bounds-and-digest.md
         break-glass.md: recovery/break-glass.md
         host-bring-up.md: recovery/host-bring-up.md
         longhorn-disaster-recovery.md: recovery/longhorn-disaster-recovery.md
@@ -122,7 +130,8 @@ plugins:
         worktree-storage.md: archive/worktree-storage.md
         claude/sessions/worktree-storage.md: archive/worktree-storage.md
         failure-classes.md: claude/review/failure-classes.md
-        github-label-audit.md: claude/review/github-label-audit.md
+        github-label-audit.md: archive/github-label-audit.md
+        claude/review/github-label-audit.md: archive/github-label-audit.md
         production-backprop.md: claude/review/production-backprop.md
 
 # The generators cannot bake an FQDN in: they parse the tree statically and `domain` is
@@ -160,7 +169,7 @@ exclude_docs: |
 # noticed", which is the distinction the nav coverage test now enforces.
 #
 # `target-architecture/` holds only the docs-guard slices, which are still in progress.
-# overview.md links the docs-guard handoff.
+# adr/background/what-the-migration-built.md links the docs-guard handoff.
 #
 # DECIDED: docs/archive stays; size was never the concern, and a PR number is not greppable
 # offline the way the linked record is.
@@ -176,34 +185,57 @@ not_in_nav: |
 # A document absent from the nav is still built and served but nothing links to it.
 nav:
   - Home: index.md
-  - How the lab is built: overview.md
   # The host is a sentinel because `domain` is SOPS-sourced; fqdn-links.js rewrites the href.
   - Artifacts: https://artifacts.local.invalid/
+  - Hosts:
+      - All hosts: reference/hosts.md
+      - Host baseline record: hosts/host-baseline-record.md
+      - Pi host tuning record: hosts/pi-host-tuning-record.md
+      - k3s node-plane crons and incidents: hosts/k3s-node-plane-crons-and-incidents.md
+      - hypervisor internals: hosts/hypervisor-libvirt-internals.md
+      - Docker engine pins and runtime: hosts/docker-engine-pins-and-runtime.md
+      - Security tools: hosts/security-tools.md
+  - Services:
+      - All services: reference/services.md
+      - headlamp plugins and OIDC record: services/headlamp-oidc-and-plugins.md
+      - homepage widgets and layout: services/homepage-widgets-and-layout.md
+      - n8n community node packages: services/n8n-community-packages.md
+      - Email to RSS: services/email-to-rss.md
+      - artifacts star list: services/artifacts-star-list.md
+      - Airflow warehouse: services/airflow-warehouse.md
+      - karakeep image and prepull record: services/karakeep-image-and-prepull-record.md
+      - homelab-mcp deploy path: services/homelab-mcp-deploy-path.md
+      - code-server image and volume record: services/code-server-image-and-volumes.md
+      - Media:
+          - Jellyfin plugins: services/media/jellyfin-plugins.md
+          - Jellyfin font attachment latency: services/media/jellyfin-attachment-latency.md
+          - qbittorrent VPN and prefs: services/media/qbittorrent-vpn-and-prefs.md
+          - arr-notification before-state: services/media/arr-notification-before-state.md
+          - configarr Anime profile: services/media/configarr-anime-profile.md
+          - prowlarr deploy and sizing: services/media/prowlarr-deploy-and-sizing.md
+      - Games:
+          - game-stats internals: services/games/game-stats-internals.md
+          - Valheim modding: services/games/valheim-modding.md
+          - Restoring Terraria: services/games/terraria-restore.md
   - Reference:
-      - Services: reference/services.md
-      - Hosts: reference/hosts.md
       - Networking: reference/networking.md
       - Secrets: reference/secrets.md
       - Scheduled jobs: reference/crons.md
       - State of the lab: reference/state.md
-      - Scripts: reference/scripts.md
-      - Repo Health:
-          - Repo size: reference/size.md
-          - Doc freshness: reference/freshness.md
-          - Decision markers: reference/decisions.md
   # template.md is deliberately absent: it is a form, not a document.
   - Decisions:
       - Index: adr/index.md
+      - Decision markers: reference/decisions.md
       - Cluster and Edge:
           - "ADR-0002 k3s over Docker Compose": adr/0002-k3s-over-docker-compose-for-the-cluster-nodes.md
           - "ADR-0003 SOPS with age for secrets": adr/0003-sops-with-age-for-secrets-at-rest.md
-          - "ADR-0004 Authelia as the SSO layer": adr/0004-authelia-is-the-single-sign-on-layer.md
           - "ADR-0005 Traefik as the edge": adr/0005-traefik-is-the-edge-with-ingressroute-crds.md
           - "ADR-0009 NetworkPolicy default-deny": adr/0009-networkpolicy-default-deny-ingress.md
           - "ADR-0013 daniel-pi stays on Docker": adr/0013-daniel-pi-stays-on-docker.md
           - "ADR-0022 The cluster decrypts its own file with its own key": adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md
           - "ADR-0033 A game server's replica count is runtime state": adr/0033-game-server-replicas-are-runtime-state.md
           - "ADR-0043 The vault is exposed through an OAuth remote MCP server": adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md
+          - "ADR-0045 A routed service is gated unless it records why not": adr/0045-a-routed-service-is-gated-unless-it-records-why-not.md
           - "ADR-0047 The vault connector may add notes": adr/0047-the-vault-connector-may-add-notes-but-not-change-them.md
           - "ADR-0048 zot replaces the registry:3 mirrors and registry-gc": adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md
           - "ADR-0049 The vault connector may replace a section and move a note": adr/0049-the-vault-connector-may-replace-a-section-and-move-a-note.md
@@ -228,7 +260,9 @@ nav:
       - CI and the Repo:
           - "ADR-0024 Code scanning is off": adr/0024-code-scanning-is-off.md
           - "ADR-0032 CI's heavy jobs may run on runner pods": adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md
+          - "ADR-0034 GitHub quota is budgeted per session, in the wrappers": adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md
           - "ADR-0036 A selected run proves its tree, and a nightly sweep is the net": adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md
+          - "ADR-0038 Design is checked where code is written": adr/0038-design-is-checked-where-code-is-written.md
           - "ADR-0039 scripts/ is installed in place": adr/0039-scripts-is-installed-in-place.md
           - "ADR-0040 Dead names, copied tests and unused parameters are gated": adr/0040-dead-names-copied-tests-and-unused-parameters-are-gated.md
       - Docs and Facts:
@@ -238,27 +272,25 @@ nav:
           - "ADR-0023 Fact support is a diff notice": adr/0023-fact-support-is-a-diff-notice.md
           - "ADR-0031 One home and one stateless detector per kind of fact": adr/0031-each-kind-of-fact-has-one-stateless-detector.md
           - "ADR-0044 Docs pages live in directories that mirror the nav": adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md
-          - "ADR-0045 A routed service is gated unless it records why not": adr/0045-a-routed-service-is-gated-unless-it-records-why-not.md
       - Monitoring and Claude Tooling:
           - "ADR-0026 One alert plane on Prometheus and Alertmanager; Uptime Kuma retired": adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md
           - "ADR-0027 Fan-out batches stay on host cgroups": adr/0027-fanout-batches-stay-on-host-cgroups.md
-          - "ADR-0034 GitHub quota is budgeted per session, in the wrappers": adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md
           - "ADR-0035 The skeptic and implementer agents carry no turn cap": adr/0035-skeptic-and-implementer-carry-no-maxturns.md
-          - "ADR-0038 Design is checked where code is written": adr/0038-design-is-checked-where-code-is-written.md
       - Superseded:
+          - "ADR-0004 Authelia as the SSO layer (superseded)": adr/0004-authelia-is-the-single-sign-on-layer.md
           - "ADR-0010 Pull-based GitOps over Argo and Flux (superseded)": adr/0010-pull-based-gitops-over-argo-and-flux.md
           - "ADR-0016 Code scanning stays on default setup (superseded)": adr/0016-code-scanning-stays-on-default-setup.md
           - "ADR-0017 The tree lock guards the tree (superseded)": adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md
           - "ADR-0018 The repository stays public, CI stays hosted (superseded)": adr/0018-the-repository-stays-public-and-ci-stays-hosted.md
           - "ADR-0037 The renderer keeps Jinja after Ansible (superseded)": adr/0037-the-renderer-keeps-jinja-after-ansible.md
-      # Each is the working-out behind a single ADR, so a reader arrives from the record.
+      # Each is the working-out behind one or more ADRs, so a reader arrives from the record.
       - Background:
+          - What the target-architecture migration built: adr/background/what-the-migration-built.md
           - Longhorn backup tiering (ADR-0007): adr/background/longhorn-backup-tiering.md
           - NetworkPolicy default-deny (ADR-0009): adr/background/networkpolicy-default-deny.md
           - NetworkPolicy — what each slice settled: adr/background/networkpolicy-slice-answers.md
           - Variable layout migration (ADR-0042): adr/background/variable-layout-migration.md
           - Renderer options compared (ADR-0046): adr/background/renderer-options-comparison.md
-          - Argo and Flux evaluation (ADR-0010): archive/gitops-argo-flux-evaluation.md
   - Deploy, Land and CI:
       - Deploying a change: deploy/deploying.md
       - The Flux deploy plane: deploy/flux-deploy-plane.md
@@ -268,11 +300,9 @@ nav:
       - Landing:
           - Landing a merged PR: deploy/landing/landing.md
           - Landing architecture: deploy/landing/landing-architecture.md
-          - promote failure record: deploy/landing/promote-failure-record.md
-      - The Repo and CI:
+      - CI:
           - CI throughput: deploy/ci/ci-throughput.md
           - GitHub API quota: deploy/ci/github-quota.md
-          - Python code organization: deploy/ci/python-code-organization.md
   - Monitoring and Alerting:
       - Alerting:
           - Alert runbooks: monitoring/alerting/alert-runbooks.md
@@ -281,47 +311,16 @@ nav:
           - autofix-bridge actuators: monitoring/alerting/autofix-bridge-actuators.md
           - Alert plane rule catalogue: monitoring/alerting/alert-plane-rules.md
       - Observability:
-          - observability record: monitoring/observability/observability-dashboards.md
+          - Observability dashboards and telemetry: monitoring/observability/observability-dashboards.md
           - monitor-bridge internals: monitoring/observability/monitor-bridge-internals.md
-          - monitor-bridge check record: monitoring/observability/monitor-bridge-checks.md
+          - monitor-bridge checks: monitoring/observability/monitor-bridge-checks.md
           - loki-homelab pipeline catalogue: monitoring/observability/loki-homelab-pipelines.md
   - Edge and Access:
       - WireGuard private access: edge/wireguard-private-homelab-access.md
-      - Security tools: edge/security-tools.md
       - Traefik record: edge/traefik-plugins-and-startup.md
       - CrowdSec record: edge/crowdsec-waf-record.md
-      - Authelia sessions record: edge/authelia-sessions-and-crowdsec-init.md
+      - Authelia sessions and second factors: edge/authelia-sessions-and-crowdsec-init.md
       - Pi-hole DNS continuity record: edge/pihole-dns-continuity-record.md
-  - Hosts:
-      - Host baseline record: hosts/host-baseline-record.md
-      - Pi host tuning record: hosts/pi-host-tuning-record.md
-      - k3s node-plane crons and incidents: hosts/k3s-node-plane-crons-and-incidents.md
-      - hypervisor libvirt internals: hosts/hypervisor-libvirt-internals.md
-      - Docker engine pins and runtime: hosts/docker-engine-pins-and-runtime.md
-  - Services:
-      - headlamp plugins and OIDC record: services/headlamp-oidc-and-plugins.md
-      - homepage widgets and layout: services/homepage-widgets-and-layout.md
-      - n8n community node packages: services/n8n-community-packages.md
-      - Email to RSS: services/email-to-rss.md
-      - artifacts star list: services/artifacts-star-list.md
-      - Airflow warehouse: services/airflow-warehouse.md
-      - karakeep image and prepull record: services/karakeep-image-and-prepull-record.md
-      - homelab-mcp deploy path: services/homelab-mcp-deploy-path.md
-      - code-server image and volume record: services/code-server-image-and-volumes.md
-      - Media:
-          - Jellyfin plugins: services/media/jellyfin-plugins.md
-          - Jellyfin font attachment latency: services/media/jellyfin-attachment-latency.md
-          - qbittorrent VPN and prefs: services/media/qbittorrent-vpn-and-prefs.md
-          - arr-notification before-state: services/media/arr-notification-before-state.md
-          - configarr Anime profile: services/media/configarr-anime-profile.md
-          - prowlarr deploy and sizing: services/media/prowlarr-deploy-and-sizing.md
-      - Games:
-          - game-stats internals: services/games/game-stats-internals.md
-          - Valheim modding: services/games/valheim-modding.md
-          - Restoring Terraria: services/games/terraria-restore.md
-      - Renovate:
-          - renovate_notify internals: services/renovate/renovate-notify-internals.md
-          - renovate_agent bounds and digest: services/renovate/renovate-agent-bounds-and-digest.md
   - Recovery and Upgrades:
       - Break glass: recovery/break-glass.md
       - Host bring-up: recovery/host-bring-up.md
@@ -334,6 +333,14 @@ nav:
           - volume-snapshot drill record: recovery/drills/volume-snapshot-drills.md
           - volume-revert drill and sizing: recovery/drills/volume-revert-drill-and-sizing.md
           - longhorn-restore-drill record: recovery/drills/longhorn-restore-drill-record.md
+  - The Repo:
+      - Python code organization: repo/python-code-organization.md
+      - Scripts: reference/scripts.md
+      - Repo size: reference/size.md
+      - Doc freshness: reference/freshness.md
+      - Renovate:
+          - renovate-notify internals: repo/renovate/renovate-notify-internals.md
+          - renovate-agent bounds and digest: repo/renovate/renovate-agent-bounds-and-digest.md
   - Claude Tooling:
       - Claude tooling reference: claude/claude-tooling.md
       - Claude shell permissions: claude/claude-shell-permissions.md
@@ -344,6 +351,5 @@ nav:
           - Claude memory store copy: claude/sessions/claude-memory-sync.md
       - Review:
           - Failure classes: claude/review/failure-classes.md
-          - GitHub label audit: claude/review/github-label-audit.md
           - Harness articles (2026-12-09): claude/review/harness-articles-2026-12-09.md
           - Production backprop: claude/review/production-backprop.md
