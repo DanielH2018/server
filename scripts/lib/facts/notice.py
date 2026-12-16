@@ -26,7 +26,7 @@ A doc's sections are cached by path and blob id for the life of the process, so 
 many commits splits a doc that no commit changed only once.
 
 ``moved_sections`` opens a ``Tree`` at each end of one diff and lists a ``Notice`` for every
-cited atom that the diff moved. It compares the two ends of that diff, never a hash recorded
+cited atom that the diff moved, except a test whose body alone changed. It compares the two ends of that diff, never a hash recorded
 earlier, so a row means the diff itself moved the atom. The row rules are on
 ``moved_sections``.
 
@@ -259,6 +259,10 @@ def _kind(c: Citation, base: Tree, head: Tree) -> str | None:
         return None
     if after is None:
         return "gone"
+    # DECIDED: a test whose body changed gives no row (operator, 2026-12-16). Its own run
+    # fails when the claim stops holding, and these were 90 of 442 unedited rows in 30 days.
+    if c.form == "test":
+        return None
     return "moved" if before != after else None
 
 
@@ -274,8 +278,9 @@ def moved_sections(repo: Path, base: str, head: str | None = None) -> list[Notic
     - A citation whose path the diff did not touch gives no row. Neither does one that names
       a tracked file or directory at neither end. A file that the diff deletes is tracked at
       the base, so its citations still reach the rules below.
-    - A content atom reads ``moved`` when it resolves at both ends to different content. It
-      reads ``gone`` when it resolves at the base only.
+    - A content atom reads ``moved`` when it resolves at both ends to different content,
+      except a test node, whose own run checks the claim. Any content atom, a test node
+      included, reads ``gone`` when it resolves at the base only.
     - A path atom reads ``gone`` when it is tracked at the base and not at the head. In the
       working tree, a file deleted from disk without ``git rm`` counts as not there.
     - A marker prefix that matches twice at either end reads ``ambiguous``. A cited file that
