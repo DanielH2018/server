@@ -211,8 +211,8 @@ dependency the module gained, which no selected run is told to run.
 **The saving is on the pull-request run, and the push run keeps it.** On 2026-11-14 a run
 with no host change used a median 1,414 slot-seconds, about 1,020 of them in the six
 `pytest` legs. A pull request whose selection fits one leg saves most of those 1,020, and
-its push run skips as proven. The nightly sweep costs one runner for about ten minutes a
-day. `scripts/dev/ci_slot_cost.py --recent 20` prints the measured figure.
+its push run skips as proven. The nightly sweep costs one runner for 31 to 45 minutes a
+day, measured on 2026-12-11 to 2026-12-16, under a 90-minute `timeout-minutes`. `scripts/dev/ci_slot_cost.py --recent 20` prints the measured figure.
 
 **A pytest leg's setup is spread over many short steps, and the apt cache is not one of the
 costs.** On 2026-11-22, `ci_slot_cost.py --recent 10` read a median 26.0s per leg outside
