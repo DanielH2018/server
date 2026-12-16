@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-13 06:17 UTC
-generated_sha: c75879b01
+generated_at: 2026-12-16 14:39 UTC
+generated_sha: 51a0a3733
 ---
 
 !!! warning "Generated file — do not edit"
@@ -514,7 +514,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/validate/validate_lib/secrets_case.py` | validate | The container case for a package that carries `secrets-unit` (H4.1c). | imported by case_groups.py, disarm_case.py, engine_case.py, host_package_cases.py, node_package_case.py | `test_secrets_case.py` | — |
 | `scripts/backup/longhorn_reap_lib/selection.py` | backup | The two operator-selected Backup CR sets: a migrated volume's old chain, and retired seeds. | imported by backups.py | — | — |
 | `scripts/deploy_tools/land_lib/serial_lock.py` | deploy_tools | Which landing of a serial PR holds the serial lock, read without taking it. | imported by host_tests.py, land_status.py, landing_blockers.py, line.py, pr_lock.py, resume.py, slots.py, turn.py | — | — |
-| `scripts/renderer/builders/servarr.py` | renderer | The shapes the *arr apps share: their Deployment, exportarr sidecar and notification seed. | imported by lidarr's builder | — | — |
+| `scripts/renderer/builders/servarr.py` | renderer | The shapes the *arr apps share: their Deployment, exportarr sidecar and notification seed. | imported by bazarr's builder | — | — |
 | `scripts/renderer/template_filters/service_tier.py` | renderer | Filters deriving per-tier sets from the `tier` field on containers_list entries. | imported by guard_jinja_env.py, longhorn_groups.py, service_tiers.py | — | — |
 | `scripts/lib/service_tiers.py` | lib | The sets derived from each service entry's ``tier``, for readers outside Ansible. | imported by catalog_backup.py, fragments_storage.py, gen_doc_fragments.py, shed_set.py | — | — |
 | `scripts/dev/fanout_lib/session_banner.py` | dev | The SessionStart banner a launched brief carries, read from the host it will run on. | imported by place.py | — | — |
