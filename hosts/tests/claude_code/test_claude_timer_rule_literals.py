@@ -33,6 +33,7 @@ WINDOW = re.compile(r"absent_over_time\([^)]*\[(\d+)s\]\)")
 UNIT_DEADLINE = re.compile(r'write_check_textfile (\S+) 1 "\$\(date \+%%s\)" (\d+)')
 
 # Alert -> (the unit template that writes its check, the check label, the period variable).
+# A `_minute` variable is an OnCalendar `*/N`; every other is an `<N>min` timespan.
 PRODUCERS = {
     "ClaudeCloneSyncNotReporting": (
         "claude-clone-sync.service.j2",
@@ -69,7 +70,17 @@ PRODUCERS = {
         "claude-pipeline-timeline",
         "claude_code_pipeline_timeline_interval",
     ),
+    "ClaudeConfigRenderNotReporting": (
+        "../units/homelab-claude-config-render.service.j2",
+        "claude-config-render",
+        "claude_code_dotfiles_mirror_minute",
+    ),
 }
+
+
+def period_value(var: str, minutes: int) -> str:
+    """`minutes` in the shape the period variable `var` takes."""
+    return f"*/{minutes}" if var.endswith("_minute") else f"{minutes}min"
 
 
 def rendered_deadline(alert: str, period: str | None = None) -> int:
@@ -124,6 +135,7 @@ def test_the_deadlines_are_two_periods_plus_the_run_timeout_plus_300s():
         "ClaudeTriagePollNotReporting": 660,
         "ClaudeFanoutLanderNotReporting": 3300,
         "ClaudePipelineTimelineNotReporting": 174900,
+        "ClaudeConfigRenderNotReporting": 2700,
     }
 
 
@@ -138,6 +150,7 @@ ARMED_BY = {
     "ClaudeTriagePollNotReporting": ("claude_code_triage_enabled",),
     "ClaudeFanoutLanderNotReporting": ("claude_code_fanout_server_lander_enabled",),
     "ClaudePipelineTimelineNotReporting": ("claude_code_pipeline_timeline_enabled",),
+    "ClaudeConfigRenderNotReporting": ("claude_code_config_render_enabled",),
 }
 
 
@@ -197,7 +210,7 @@ def test_origin_problems_is_flagged_for_a_rule_on_a_disarmed_host():
 @pytest.mark.parametrize("alert", sorted(PRODUCERS))
 def test_literal_problems_is_flagged_when_the_period_moves_without_the_rule(alert):
     shipped = rendered_deadline(alert)
-    moved = rendered_deadline(alert, "30min")
+    moved = rendered_deadline(alert, period_value(PRODUCERS[alert][2], 30))
     assert moved == shipped + 2 * (1800 - _default_period_s(alert))
     [expr, *_] = rule_exprs(alert)
     assert literal_problems(expr, moved) == [
@@ -208,7 +221,8 @@ def test_literal_problems_is_flagged_when_the_period_moves_without_the_rule(aler
 
 def _default_period_s(alert: str) -> int:
     _, _, var = PRODUCERS[alert]
-    return 60 * int(load_defaults(CLAUDE_CODE)[var].removesuffix("min"))
+    value = load_defaults(CLAUDE_CODE)[var]
+    return 60 * int(value.removeprefix("*/").removesuffix("min"))
 
 
 def test_a_period_that_is_not_minutes_is_refused_not_rendered_with_a_guess():

@@ -166,10 +166,12 @@ directory.
   `[a-z0-9_]+`. ENFORCED: `hosts/tests/claude_code/test_claude_stop_alert.py`.
 - **A timer that stops firing pages through a textfile, because `OnFailure=` sees only a failed
   run**. The clone, dotfiles and memory syncs, the agent's worktree sweep, the triage
-  poller and the fan-out server lander write `<unit>.prom` from the `ExecStartPost=` in `templates/timer-textfile.j2`.
+  poller, the fan-out server lander and the config render write `<unit>.prom` from the `ExecStartPost=` in `templates/timer-textfile.j2`.
   Observability's `host-checks.yaml` pages a stale file as `Claude<Check>NotReporting` on each
   host that arms the timer. The deadline derives from the timer's period, which must stay
-  `<N>min`. ENFORCED: `hosts/tests/claude_code/test_claude_timer_rule_literals.py`. A timer's flag
+  `<N>min`. The config render's period is the dotfiles mirror's `*/N` minute, because its
+  timer fires four minutes after each mirror run.
+  ENFORCED: `hosts/tests/claude_code/test_claude_timer_rule_literals.py`. A timer's flag
   set false makes its rule fire, so the PR that disarms a timer deletes its rule.
   `claude-rc-restart` writes no file: a weekly try-restart whose miss only delays adopting an
   auto-update would page from the install until its first run. `claude-cgroup-metrics` writes
@@ -471,7 +473,9 @@ two steps of one unit.
   (`hosts/components/claude-code/tests/test_claude_config_render.py::test_a_session_holding_the_config_defers_the_publish_and_keeps_its_file`).
 - **Evidence:** a `status=` line for each step under `journalctl -t claude-config-render`.
   `/var/lib/homelab-claude-config/current/source.json` names the published commit. A failed
-  run pages through `homelab-alert@`.
+  run pages through `homelab-alert@`, and `claude-config-render.prom` pages a timer that
+  stopped (`ClaudeConfigRenderNotReporting`). A deferred publish exits 0 and still writes the
+  file, so the file says the timer runs, not that the newest tag is published.
 
 ## Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
 

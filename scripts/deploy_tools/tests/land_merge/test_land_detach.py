@@ -57,6 +57,11 @@ esac
 """
 
 
+def _slow_first_call_gh(tmp_path: Path) -> str:
+    once = f'mkdir "{tmp_path}/gh-slept" 2>/dev/null && sleep 3\ncase "$*" in'
+    return _GH_STUB.replace('case "$*" in', once, 1)
+
+
 def _env(tmp_path: Path, gh: str = _GH_STUB) -> dict[str, str]:
     bin_dir = fake_bin(
         tmp_path / "bin",
@@ -154,8 +159,7 @@ def test_no_flags_reaches_the_same_landing_as_before(tmp_path):
 
 def test_detach_refuses_a_second_landing_of_a_live_pr_before_it_forks(tmp_path):
     """The detached landing holds the lock its caller took, and the second caller reads why."""
-    slow_gh = _GH_STUB.replace('case "$*" in', 'sleep 3\ncase "$*" in', 1)
-    env = _env(tmp_path, gh=slow_gh)
+    env = _env(tmp_path, gh=_slow_first_call_gh(tmp_path))
     argv = ["bash", str(_LAND_SH), "--pr", "939", "--detach"]
     first = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=180)
     assert first.returncode == 0, first.stderr
@@ -234,11 +238,10 @@ def test_killing_the_callers_whole_tree_leaves_the_landing_running_to_its_verdic
     therefore stands in for the announcement line, which can never be read here.
     """
     # A slow first `gh` call holds the landing open long enough to kill the caller under it.
-    slow_gh = _GH_STUB.replace('case "$*" in', 'sleep 3\ncase "$*" in', 1)
     read_end, write_end = _full_pipe()
     caller = subprocess.Popen(
         ["bash", "-c", f'"{_LAND_SH}" --pr 939 --detach && sleep 30'],
-        env=_env(tmp_path, gh=slow_gh),
+        env=_env(tmp_path, gh=_slow_first_call_gh(tmp_path)),
         stdout=write_end,
         start_new_session=True,
     )
@@ -307,9 +310,8 @@ def test_stopping_the_callers_unit_leaves_the_landing_running_to_its_verdict(tmp
     batch, and the unit is stopped while the landing waits on a slow `gh`. A landing that
     stayed in the unit's cgroup dies with it and never records an exit code.
     """
-    slow_gh = _GH_STUB.replace('case "$*" in', 'sleep 3\ncase "$*" in', 1)
     env_file = tmp_path / "caller-env.json"
-    env = _env(tmp_path, gh=slow_gh)
+    env = _env(tmp_path, gh=_slow_first_call_gh(tmp_path))
     # The real busctl, which is the whole subject here.
     (tmp_path / "bin" / "busctl").unlink()
     env_file.write_text(json.dumps(env))
