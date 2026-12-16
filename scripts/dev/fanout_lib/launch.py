@@ -257,7 +257,7 @@ def create_worktree_command(
     steps = [
         exists_check_command(batch, target),
         _step(fresh_batch_log_dir_command(wt), "log directory"),
-        _step(f"git -C {target.checkout} fetch origin", "fetch"),
+        _step(f"git -C {target.checkout} fetch --no-auto-maintenance origin", "fetch"),
         ""
         if origin is OriginBranch.OPEN_PR
         else remote_branch_command(batch, target, origin is OriginBranch.MERGED),
@@ -323,7 +323,7 @@ def snapshot_command(
     """
     root = snapshot_root(worktree_path(batch, target))
     return _step(
-        f"git -C {server} fetch --quiet origin {SERVER_TARGET.base_branch} && "
+        f"git -C {server} fetch --no-auto-maintenance --quiet origin {SERVER_TARGET.base_branch} && "
         f"{archive_command(server, root, paths)}",
         _SNAPSHOT_STEP,
     )

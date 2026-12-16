@@ -67,7 +67,11 @@ def test_only_a_branch_whose_pr_merged_is_deleted_from_origin_at_launch():
     launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
     cmd = as_operator(run.calls[0][1])
     delete = "push --quiet origin --delete worktree-fanout-b"
-    assert cmd.index("fetch origin") < cmd.index(delete) < cmd.index("worktree add")
+    assert (
+        cmd.index("fetch --no-auto-maintenance origin")
+        < cmd.index(delete)
+        < cmd.index("worktree add")
+    )
 
     tools, run = fake_tools({"daniel-server": ok("")})
     launch(tools, "daniel-server", "b", "BRIEF", issues=[1])

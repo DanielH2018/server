@@ -269,7 +269,8 @@ def test_land_sh_runs_from_a_fresh_checkout_of_the_base_not_the_batch_worktree(
     pipeline.run_all()
     (argv, *_) = run.lands
     assert argv[0] == str(_checkout(tmp_path) / "scripts/deploy_tools/land.sh")
-    assert ["fetch", "--quiet", "origin", "master"] in run.git
+    fetch = ["fetch", "--no-auto-maintenance", "--quiet", "origin", "master"]
+    assert fetch in run.git
     added = ["worktree", "add", "--detach", str(_checkout(tmp_path)), "origin/master"]
     assert added in run.git
     # The landing ended, so nothing reads the checkout and it is removed.

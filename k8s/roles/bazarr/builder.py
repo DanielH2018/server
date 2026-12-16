@@ -1,6 +1,6 @@
 """bazarr's manifests: the Deployment, its caller fence, and the daily providers check."""
 
-from renderer.builders import edge, workload
+from renderer.builders import edge, servarr, workload
 from renderer.builders.payload import opaque_secret, role_file
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.homepage_tiles import netpol_callers
@@ -28,6 +28,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 def deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
+    ping = {"path": "/ping", "port": port, "httpHeaders": servarr.PROBE_HOST_HEADER}
     container = {
         "name": "bazarr",
         "image": ctx["bazarr_k8s_image"],
@@ -46,12 +47,12 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "media", "mountPath": "/data/media", "subPath": "media"},
         ],
         "readinessProbe": {
-            "httpGet": {"path": "/ping", "port": port},
+            "httpGet": ping,
             "initialDelaySeconds": 15,
             "periodSeconds": 10,
         },
         "livenessProbe": {
-            "httpGet": {"path": "/ping", "port": port},
+            "httpGet": ping,
             "initialDelaySeconds": 60,
             "periodSeconds": 30,
         },
