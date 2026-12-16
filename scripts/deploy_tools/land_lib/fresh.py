@@ -240,7 +240,7 @@ def land_fresh(
     lock_fd = _hold(path)
     try:
         for step in (
-            ["fetch", "-q", "origin", "master"],
+            ["fetch", "--no-auto-maintenance", "-q", "origin", "master"],
             ["worktree", "add", "-q", "--detach", str(path), BASE],
         ):
             why = _failed(git, primary, step)
