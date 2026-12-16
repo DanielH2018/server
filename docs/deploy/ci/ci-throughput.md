@@ -221,8 +221,9 @@ dependency the module gained, which no selected run is told to run.
   reads each reported workflow's newest scheduled run on master. A workflow whose run is
   older than its cron period plus a day gets an issue titled
   `Scheduled <workflow> runs have stopped`, which closes once a scheduled run is fresh again.
-  GitHub disables a schedule after 60 days without repository activity, and that disabled
-  workflow never reaches its own report job.
+  A workflow GitHub has disabled never reaches its own report job, so the other workflows'
+  report jobs watch it. GitHub's 60-day inactivity rule disables every schedule in the
+  repository at once, and then no report job runs to say so.
 - **It runs the tests marked `image` too.** `addopts` deselects them from every pytest
   run, and `image-leg.yml` runs them only on a pull request whose diff matches its
   `paths:` list, which misses modules the image tests import. A second step in the sweep

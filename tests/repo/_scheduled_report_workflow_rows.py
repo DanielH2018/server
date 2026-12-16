@@ -50,8 +50,11 @@ def _report_problems(wf: dict) -> list[str]:
     report = jobs(wf).get("report", {})
     if not any("scripts/dev/scheduled_report.py" in runs(s) for s in steps(report)):
         found.append("the report job does not run scheduled_report.py")
-    if (report.get("permissions") or {}).get("issues") != "write":
+    granted = report.get("permissions") or {}
+    if granted.get("issues") != "write":
         found.append("the report job cannot write issues")
+    if granted.get("actions") != "read":
+        found.append("the report job cannot read the runs its overdue watch checks")
     return found
 
 
@@ -89,6 +92,9 @@ SCHEDULED_REPORT_ROWS = (
                 HOST_IMAGE,
                 a_publisher_with_no_report=lambda wf: jobs(wf).pop("report"),
                 a_publisher_with_no_schedule=lambda wf: triggers(wf).pop("schedule"),
+                a_report_that_cannot_read_runs=lambda wf: jobs(wf)["report"][
+                    "permissions"
+                ].pop("actions"),
                 a_report_from_any_branch=lambda wf: jobs(wf)["report"].update(
                     {"if": "${{ always() }}"}
                 ),

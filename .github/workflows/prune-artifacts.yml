@@ -104,6 +104,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: read  # the scheduled-run reads of the stopped-schedule watch
     steps:
       - uses: actions/checkout@v7.0.1
         with:
