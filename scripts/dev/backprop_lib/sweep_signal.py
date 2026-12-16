@@ -30,7 +30,6 @@ WINDOW_DAYS = 7
 # Nights in WINDOW_DAYS one test file fails on before it is a gap.
 NIGHT_BUDGET = 2
 SCOPE = "pytest-sweep"
-TITLE_SUFFIX = " fails the nightly sweep past its weekly budget"
 UNATTRIBUTED = "unattributed-failure"
 WHAT = "file(s) failing the nightly sweep past their weekly budget, last 7d"
 
@@ -100,7 +99,7 @@ def find_gaps(runs: list[SweepRun], now: float) -> list[Gap]:
             Gap(
                 name=test_file,
                 scope=SCOPE,
-                suffix=TITLE_SUFFIX,
+                suffix=register.TITLE_SUFFIXES["sweep"],
                 starts=tuple(run.created_s for run, _ in hits),
                 budget=NIGHT_BUDGET,
                 severity="medium" if len(hits) == len(recent) else "low",
