@@ -1031,9 +1031,12 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       says whether the holder published a tip (`tip=true|false`). In a replay of a window
       written since then, a holder that stacks no draft publishes none where the record
       shows none. The count of `tip=false` lines gives the share of holders that published
-      none. From 2026-12-09 22:52 to 2026-12-10 13:50 UTC, 7 of the 40 lines into `testing`
-      on both hosts read `tip=false`. Five of those seven landings ended `merge-conflict`
-      within 20 s, because their branch update failed.
+      none. Over 2026-12-11, the first full day written since then, 2 of the 89 lines into
+      `testing` on both hosts read `tip=false` (2.2%). That is too few to move the figures
+      above, so the replay of 2026-11-28 stands. The same count was 11 of 63 on
+      2026-12-10 and 2 of 44 on 2026-12-12. From 2026-12-09 22:52 to 2026-12-10 13:50 UTC,
+      7 of the 40 lines read `tip=false`, and five of those seven landings ended
+      `merge-conflict` within 20 s, because their branch update failed.
 1. **Post-merge phases as states**
    ([#10572](https://github.com/DanielH2018/server/issues/10572)), built. Resolving, master
    CI, promotion, hosts and health are states of the machine. Slice 1 wrote their transition
