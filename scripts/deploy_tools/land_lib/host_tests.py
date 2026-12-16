@@ -182,7 +182,18 @@ def merge_and_test(
     """Make the merge of `head` onto origin/master at `checkout`, and run its selection."""
     began = clock()
     for verb, step, cwd in (
-        ("fetch", ["fetch", "-q", "origin", "master", f"refs/pull/{pr}/head"], primary),
+        (
+            "fetch",
+            [
+                "fetch",
+                "--no-auto-maintenance",
+                "-q",
+                "origin",
+                "master",
+                f"refs/pull/{pr}/head",
+            ],
+            primary,
+        ),
         (
             "worktree",
             ["worktree", "add", "-q", "--detach", str(checkout), fresh.BASE],
