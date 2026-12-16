@@ -30,6 +30,7 @@ BUILT_IMAGES = frozenset(
     {
         "airflow",
         "code-server",
+        "home-assistant",
         "homelab-mcp",
         "ical-proxy",
         "karakeep",
