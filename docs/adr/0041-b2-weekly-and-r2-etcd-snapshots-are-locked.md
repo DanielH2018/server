@@ -25,6 +25,10 @@ bucket, and [#9699](https://github.com/DanielH2018/server/issues/9699) tracks th
 2026-11-23 the operator chose a canary as the R2 rule's standing reader
 ([#9702](https://github.com/DanielH2018/server/issues/9702)), and the *Decision* records it.
 
+Amended on 2026-12-16. *Context* had said an on-demand etcd snapshot counts toward the
+scheduled retention. k3s's source shows that it does not, and that nothing prunes it
+([#12146](https://github.com/DanielH2018/server/issues/12146)). The decision is unchanged.
+
 ## Context
 
 Longhorn writes to both backup buckets, and k3s writes the etcd snapshots to R2. The
@@ -84,10 +88,11 @@ never meets a scheduled prune. k3s counts and prunes only the snapshots whose na
 with the saving process's snapshot name (`snapshotRetention` in k3s's `pkg/etcd/snapshot.go`).
 A scheduled save therefore prunes only the `offbox-*` set. A `k3s etcd-snapshot save
 --etcd-s3` takes the CLI's default name, `on-demand`, so it never counts toward the scheduled
-retention. Nothing prunes an on-demand snapshot until on-demand snapshots alone outnumber the
-retention, so each one stays on R2 and on daniel-box until the operator deletes it. Only that
-many on-demand saves inside 7 days would bring a prune inside the lock, where R2 would refuse
-the delete until the lock expires.
+retention. The `save` subcommand also sets its own retention to 0, which disables pruning
+for that run (`save` in k3s's `pkg/cli/etcdsnapshot/etcd_snapshot.go`, at `v1.37.2+k3s1`).
+Nothing prunes an on-demand snapshot automatically, so each one stays on R2 and on daniel-box
+until the operator runs `k3s etcd-snapshot delete` or `k3s etcd-snapshot prune`. Only that
+manual delete can meet the lock, and R2 refuses it for a snapshot younger than 7 days.
 
 ## Decision
 
