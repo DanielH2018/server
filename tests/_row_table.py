@@ -36,7 +36,7 @@ import ast
 import contextlib
 import hashlib
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cache, partial
 from pathlib import Path
@@ -108,6 +108,8 @@ class Subject:
 Files = Callable[[], Iterable[str | Subject]]
 
 Offence = Callable[[Subject], list[str]]
+
+Spread = Callable[[Sequence[tuple[object, Callable[[], dict]]]], Iterable[dict]]
 
 
 def lines_matching(pattern: re.Pattern[str]) -> Offence:
@@ -211,6 +213,10 @@ def proof_problems(row: Census) -> list[str]:
 # An LRU of trees never hits, because each row sweeps the census in the same order. The hits
 # are a few strings per module.
 
+# The slices `Sharing.prebuild` cuts the census into under xdist: several per worker, so a
+# worker that finishes early takes another slice rather than idling.
+PREBUILD_CHUNKS = 16
+
 
 def _digest(rel: str, text: str) -> tuple[str, bytes]:
     return rel, hashlib.blake2b(text.encode(), digest_size=16).digest()
@@ -272,15 +278,43 @@ class Sharing:
                 self.held.pop(text, None)
         return hits
 
-    def prebuild(self) -> None:
+    def prebuild(self, spread: Spread | None = None) -> None:
         """Find every shared row's hits on every census module now, before any test runs.
 
         Without it the first census file to run in a process pays the whole pass, about 8s,
         and its sibling about 0.05s, so neither file's `--durations` is its own. An
         offence that raises is kept as that row's hit, for its own test to report.
+
+        Args:
+            spread: Takes `PREBUILD_CHUNKS` slices of the census as `(key, compute)` builds and
+                returns their values, as `render_share.spread` does over a run's workers. A
+                slice it leaves out is found by the first test to ask. None finds every hit
+                in this process.
         """
-        for rel in self._census():
-            self._find_hits(Subject(rel))
+        census = sorted(self._census())
+        if spread is None:
+            self._hits_of(census)
+            return
+        rows = sorted(self.offences)
+        builds = [
+            (["census-hits", rows, part], partial(self._hits_of, part))
+            for part in (census[i::PREBUILD_CHUNKS] for i in range(PREBUILD_CHUNKS))
+        ]
+        for found in spread(builds):
+            self.hits.update(found)
+
+    def _hits_of(self, rels: list[str]) -> dict[tuple[str, bytes], dict]:
+        """Every shared row's hits on each module in `rels`, keyed as `hits` is."""
+        found = {}
+        try:
+            for rel in rels:
+                subject = Subject(rel)
+                found[_digest(rel, subject.text)] = self._find_hits(subject)
+        finally:
+            # A census module read ahead for an import may belong to another worker's slice,
+            # whose hits arrive pickled, so nothing here would ever release its tree.
+            self.held.clear()
+        return found
 
     def _census(self) -> frozenset[str]:
         if self.census is None:
@@ -320,12 +354,17 @@ parse = _SHARING.parse
 parse_ahead = _SHARING.parse_ahead
 
 
-def prebuild_shared_rows() -> None:
+def prebuild_shared_rows(spread: Spread) -> None:
     """Find the shared rows' hits over the census, when an imported census file shared rows.
 
     A failure leaves the hits unfound, so the first test to need them finds them again and
     reports the error itself, rather than ending a collection hook in an INTERNALERROR.
+
+    Args:
+        spread: As in `Sharing.prebuild`. The caller passes it because `render_share`
+            imports the renderer, and each module this one imports widens the `files` of
+            every prek hook that runs a census file.
     """
     if _SHARING.offences:
         with contextlib.suppress(Exception):
-            _SHARING.prebuild()
+            _SHARING.prebuild(spread)
