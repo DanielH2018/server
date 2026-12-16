@@ -33,7 +33,9 @@ declares such a volume in `r2_backup_claims`, and *Decision* names it.
 Amended on 2026-11-26. The operator moved the password vault, `vaultwarden-data`, from a
 weekly B2 shard to the daily R2 tier. A week of edits to stored credentials is too much to
 lose. The R2 tier carries no object lock (ADR 0041), so the operator keeps an offline encrypted
-export of the vault as the copy that survives a deletion of the bucket.
+export of the vault as the copy that survives a deletion of the bucket. *The offline vault
+export* in [the break-glass doc](../recovery/break-glass.md#the-offline-vault-export) has the
+steps.
 
 Amended on 2026-12-09. The operator ruled that n8n's workflow export goes to a new claim,
 `n8n-export`, on the daily R2 tier

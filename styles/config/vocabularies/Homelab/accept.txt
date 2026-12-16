@@ -24,6 +24,7 @@
 [Aa]nsible
 [Tt]estmon
 [Aa]uthelia
+[Bb]itwarden
 [Cc]loudflare
 CrowdSec
 Grafana
@@ -47,6 +48,7 @@ TLSStore
 [Tt]raefik
 upsd
 Vale
+[Vv]aultwarden
 WireGuard
 [Zz]igbee
 

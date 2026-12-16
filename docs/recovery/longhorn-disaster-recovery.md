@@ -140,9 +140,11 @@ the per-volume map and each exclusion's rationale:
 1. **Base OS + SOPS onboarding**: follow
    [Rebuilding a cluster node](../deploy/host-packages.md#rebuilding-a-cluster-node) in
    `docs/deploy/host-packages.md`, which installs the host package and lists what the packages do not
-   hold yet. Without the old node's age key, the script's step 3 creates a fresh one: add its
-   public key to `secrets/.sops.yaml`, run `sops updatekeys` from a host that can decrypt (or use
-   the off-box recovery key if no host survives), commit and pull.
+   hold yet. Without the old node's age key, the script's step 3 creates a fresh one. For
+   daniel-box, *Re-keying a rebuilt daniel-box* in
+   [the break-glass doc](break-glass.md#re-keying-a-rebuilt-daniel-box) names every rule and file
+   the fresh key joins, and uses the off-box recovery key. For daniel-server, the fresh key joins
+   only its own host file, as kit item 11 in the same doc says.
 2. **Cluster bring-up and Flux**: follow [Bootstrapping Flux on a rebuilt cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster) in
    `docs/deploy/flux-deploy-plane.md`. That section owns the bring-up and DR order: k3s bring-up,
    the Flux install, the plumbing tags, steps 3 and 4 below as its steps 7 and 8, and the root
