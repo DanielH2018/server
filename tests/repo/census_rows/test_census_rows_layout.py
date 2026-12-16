@@ -5,7 +5,7 @@ which siblings a module sits beside, so its subject is a group of files rather t
 its selector returns `Family` subjects rather than paths. The next row judges which import
 root a module reaches its siblings through. One row judges how the test modules are grouped. The last
 three judge which module owns a name or a parse: the review pipeline's `Runner` alias, promote's
-names, and what a DEPLOY_HOLD value means.
+names, and what a DEPLOY_HOLD value means. `_fetch_before_worktree_add_row.py` holds one more.
 
 Run: uv run pytest tests/repo/census_rows/test_census_rows_layout.py
 """
@@ -18,6 +18,7 @@ from functools import cache
 from pathlib import PurePosixPath
 
 import pytest
+from _fetch_before_worktree_add_row import FETCH_BEFORE_WORKTREE_ADD
 from _helpers import REPO
 from _promote_names_row import PROMOTE_STATE_ROWS
 from _row_table import (
@@ -300,6 +301,7 @@ def _fixture(key: str, **members: str) -> Family:
 
 
 ROWS = (
+    FETCH_BEFORE_WORKTREE_ADD,
     Census(
         name="module-families-live-in-a-package",
         reason=(

@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-14 06:17 UTC
-generated_sha: 9fb00fd14
+generated_at: 2026-12-16 14:39 UTC
+generated_sha: 51a0a3733
 ---
 
 !!! warning "Generated file — do not edit"
@@ -96,6 +96,11 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#12098](https://github.com/DanielH2018/server/issues/12098) | low | improvement | docs | catalog_backup keeps a claimName template reader until the manifest template path is retired | 2026-12-12 | 0 | - | ✓ |
 | [#12101](https://github.com/DanielH2018/server/issues/12101) | low | improvement | cicd | publish_pr.pr_view returns a raw dict that four readers re-check | 2026-12-12 | 0 | - | ✓ |
 | [#12104](https://github.com/DanielH2018/server/issues/12104) | low | gap | backup-observability | homelab_package_installed_info is on no Grafana board | 2026-12-12 | 0 | - | ✓ |
+| [#12118](https://github.com/DanielH2018/server/issues/12118) | low | gap | backup-observability | UcfDistNotReporting (daniel-pi) fires and clears past its weekly episode budget | 2026-12-14 | 1 | - | ✓ |
+| [#12119](https://github.com/DanielH2018/server/issues/12119) | low | gap | backup-observability | HostCheckOverdue (daniel-pi) fires and clears past its weekly episode budget | 2026-12-14 | 1 | - | ✓ |
+| [#12120](https://github.com/DanielH2018/server/issues/12120) | low | gap | backup-observability | PiRecoveryNotReporting (daniel-pi) fires and clears past its weekly episode budget | 2026-12-14 | 1 | - | ✓ |
+| [#12121](https://github.com/DanielH2018/server/issues/12121) | low | gap | container | metaDL, N%, running N.Nh, no data for N.Nh (autofix-bridge) drives autofix-bridge blocklisting past its weekly budget | 2026-12-14 | 0 | - | ✓ |
+| [#12122](https://github.com/DanielH2018/server/issues/12122) | low | gap | cicd | unattributed-failure (pytest-sweep) fails the nightly sweep past its weekly budget | 2026-12-14 | 0 | - | ✓ |
 
 ## Deferred, by date
 
@@ -107,9 +112,9 @@ Open findings carrying a Not Before date, soonest first. `findings.py next` with
 | 2026-12-14 | date passed | [#10869](https://github.com/DanielH2018/server/issues/10869) | Switch tft-assistant's Set 19 back to Community Dragon once it publishes TFTSet19 |
 | 2026-12-14 | date passed | [#11536](https://github.com/DanielH2018/server/issues/11536) | After a reboot, daniel-box's kubelet counts ~9 phantom CPU cores and refuses every new pod |
 | 2026-12-14 | date passed | [#11666](https://github.com/DanielH2018/server/issues/11666) | kube-scheduler is not scraped, so a phantom CPU reservation cannot be traced to its cache |
-| 2026-12-15 | withheld | [#8924](https://github.com/DanielH2018/server/issues/8924) | Grade the root CLAUDE.md pilot's notice rows from the 30 days after #8707 against G9's baseline |
-| 2026-12-15 | withheld | [#8925](https://github.com/DanielH2018/server/issues/8925) | G7 step 5: grade 50 comment-class replay rows from 2026-11-15 to 2026-12-14, and promote the class only under 20% false alarms |
-| 2026-12-16 | withheld | [#10226](https://github.com/DanielH2018/server/issues/10226) | affected_tests.json: measure 30 days of packed growth, and whether missing can be stored as import names |
+| 2026-12-15 | date passed | [#8924](https://github.com/DanielH2018/server/issues/8924) | Grade the root CLAUDE.md pilot's notice rows from the 30 days after #8707 against G9's baseline |
+| 2026-12-15 | date passed | [#8925](https://github.com/DanielH2018/server/issues/8925) | G7 step 5: grade 50 comment-class replay rows from 2026-11-15 to 2026-12-14, and promote the class only under 20% false alarms |
+| 2026-12-16 | date passed | [#10226](https://github.com/DanielH2018/server/issues/10226) | affected_tests.json: measure 30 days of packed growth, and whether missing can be stored as import names |
 | 2026-12-17 | withheld | [#11611](https://github.com/DanielH2018/server/issues/11611) | Measure on the live zot that an untagged manifest younger than retention.delay survives a burst past keepUntagged |
 | 2026-12-17 | withheld | [#11663](https://github.com/DanielH2018/server/issues/11663) | Decide whether the pyright LSP pilot on daniel-box stays, spreads or goes |
 | 2026-12-19 | withheld | [#9390](https://github.com/DanielH2018/server/issues/9390) | Re-measure the share of rework that removes wrong-shape code, 30 days after the 2026-11-19 gates |
