@@ -22,8 +22,9 @@ from lib.repo_paths import REPO
 
 K8S_RENDER_WALL_SECONDS = 11.0
 FLEET_RENDER_WALL_SECONDS = 6.0
-# The census rows' pass `scripts/tests/conftest.py` runs: 16.0s of CI wall time.
-CENSUS_PASS_WALL_SECONDS = 16.0
+# The census rows' pass `scripts/tests/conftest.py` runs, split over a leg's workers: its CI
+# wall time, from the `prebuilt` column `tests/phase_timing.py` prints.
+CENSUS_PASS_WALL_SECONDS = 21.0
 CENSUS_FILE_PREFIX = "scripts/tests/test_census_rows_test_"
 # The module whose import makes a leg build the shared k8s render.
 K8S_RENDER_MODULE = "_k8s_render"
