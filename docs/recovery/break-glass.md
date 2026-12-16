@@ -12,6 +12,29 @@ procedures here have never been executed end to end. A runbook that has not been
 can still be the right thing to run — it is usually still better than improvising — but
 know which one you are relying on before you start.
 
+## Reading the runbooks when the docs site is down
+
+Every alert's `runbook_url` points at `docs.daniel-hunter.com`. That site is a pod on
+daniel-box, behind Traefik and Authelia, so it is down in most of the outages this page covers.
+Two copies of every page do not depend on the cluster:
+
+- **GitHub.** The repository is public, and every page is under
+  [`docs/`](https://github.com/DanielH2018/server/tree/master/docs). This page is
+  [`docs/recovery/break-glass.md`](https://github.com/DanielH2018/server/blob/master/docs/recovery/break-glass.md).
+- **The hosts.** daniel-box and daniel-server each hold a checkout at `~/server`, so the pages
+  are under `~/server/docs/`.
+
+A runbook URL maps to a file by its path: drop the host, add `docs/` in front, and replace the
+trailing slash with `.md`. `https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/` is
+`docs/recovery/k3s-etcd-restore.md`. A URL that names a directory, such as `/adr/`, is that
+directory's `index.md`, and the part after `#` is a heading on the page.
+
+The generated pages under `docs/reference/` are committed too. A table that a page pulls in
+from a generated fragment shows on GitHub as its include line, such as
+`--8<-- "assets/generated/fragments/longhorn-tiers.md"` in
+`docs/recovery/longhorn-disaster-recovery.md`. The table is that file under
+`docs/assets/generated/fragments/`.
+
 ## The recovery kit — everything needed from outside the cluster
 
 Use these in this order. Each lives in the password manager unless the citation says
