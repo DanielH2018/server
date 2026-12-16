@@ -7,8 +7,9 @@ JSON, then exits. The parent reads that JSON, checks its shape and returns it. S
 process that serializes every role runs no builder code, and no patch one builder makes
 reaches another role, `role.texts` or the YAML writer.
 
-The child takes only exact dicts, lists, text, numbers, booleans and `SecretRef`s, so no
-object of a builder's own class decides how its documents are encoded. A builder can still
+The child writes the documents through `secret.plain`, which takes only exact dicts, lists,
+text, numbers, booleans and `SecretRef`s, so no object of a builder's own class decides how
+its documents are encoded. A builder can still
 change its own secrets before it returns them, which `secret_uses.refused_uses` refuses in
 its source before `role.build` calls this module.
 
@@ -23,20 +24,18 @@ import json
 import os
 import sys
 import warnings
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from importlib.machinery import ModuleSpec
 from pathlib import Path
 from types import CodeType, ModuleType
 from typing import Any, NoReturn, override
 
 from lib.repo_paths import BUILDER_FILE, BUILDER_LIB
-from renderer.builders.secret import SecretRef, wrap
+from renderer.builders.secret import plain, wrap
 from renderer.builders.source import PACKAGE, Sources
 
 type Manifest = dict[str, Any]
 type Built = dict[str, list[Manifest]]
-
-_SCALARS = frozenset({str, int, float, bool})
 
 
 class BuilderError(Exception):
@@ -118,10 +117,7 @@ def _built(
     entry: str,
 ) -> dict[str, list[object]]:
     wrapped = wrap(ctx, keys)
-    module = _loaded(role_dir, sources)
-    if entry not in module:
-        raise ValueError(f"it defines no `{entry}(ctx)`")
-    files = module[entry](wrapped)
+    files = _entry(role_dir, sources, entry)(wrapped)
     if type(files) is not dict:
         raise TypeError(
             f"`{entry}` returns a dict of files, not {type(files).__name__}"
@@ -132,35 +128,8 @@ def _built(
             raise TypeError(f"`{entry}` maps each file name to a list of documents")
         if not documents:
             raise ValueError(f"{name} holds no document")
-        built[name] = [_data(document) for document in documents]
+        built[name] = [plain(document) for document in documents]
     return built
-
-
-def _data(value: object) -> object:
-    """`value` as JSON holds it, each `SecretRef` as its string.
-
-    Raises:
-        TypeError: `value` holds a type other than a dict with text keys, a list, a tuple,
-            text, a number, a boolean, None or a `SecretRef`.
-    """
-    kind = type(value)
-    if kind is SecretRef:
-        return f"{value}"
-    if isinstance(value, dict) and kind is dict:
-        data = {}
-        for key, item in value.items():
-            if type(key) is not str:
-                raise TypeError(f"a manifest key is text, not {type(key).__name__}")
-            data[key] = _data(item)
-        return data
-    if isinstance(value, list | tuple) and kind in (list, tuple):
-        return [_data(item) for item in value]
-    if value is None or kind in _SCALARS:
-        return value
-    raise TypeError(
-        "a builder returns dicts, lists, text, numbers and booleans, not "
-        + kind.__name__
-    )
 
 
 def _reply(data: bytes, code: int) -> Built:
@@ -189,10 +158,14 @@ def _reply(data: bytes, code: int) -> Built:
 # DECIDED: a builder splits into a package of parts the render finds by path, not into
 # files a `builder.py` loads at run time, because `refusals` must parse every file before any
 # of it runs, and a file loaded at run time is never checked.
-def _loaded(role_dir: Path, sources: Sources) -> dict[str, Any]:
-    """The namespace of `builder.py` once it has run, with its parts importable.
+def _entry(role_dir: Path, sources: Sources, entry: str) -> Callable[[object], object]:
+    """The function `entry` of `builder.py` once it has run, with its parts importable.
 
     Only the child calls it, which exits once the builder returns, so nothing is unloaded.
+
+    Raises:
+        ValueError: `builder.py` defines no `entry`.
+        Exception: Whatever `builder.py` raises at its top level.
     """
     package = f"{PACKAGE}.{role_dir.name}"
     parts: dict[str, tuple[Path, ast.Module]] = {}
@@ -202,7 +175,9 @@ def _loaded(role_dir: Path, sources: Sources) -> dict[str, Any]:
     sys.meta_path.insert(0, _Parts(package, parts))
     module: dict[str, Any] = {"__name__": f"{package}.builder", "__package__": package}
     exec(compile(sources[BUILDER_FILE], str(role_dir / BUILDER_FILE), "exec"), module)
-    return module
+    if entry not in module:
+        raise ValueError(f"it defines no `{entry}(ctx)`")
+    return module[entry]
 
 
 class _Parts(importlib.abc.MetaPathFinder, importlib.abc.InspectLoader):

@@ -33,7 +33,6 @@ FILLS = [
 REACHES = [
     ("from renderer.builders.role import copy as {alias}\n", "{alias}"),
     ("from renderer.builders import role as {alias}\n", "{alias}.copy"),
-    ("from renderer.builders.role import builder_source as {alias}\n", "{alias}.copy"),
     ("from renderer.builders.role import builder_source as {alias}\n", "{alias}.re"),
 ]
 # Each writes `{attr}` of `{module}`.

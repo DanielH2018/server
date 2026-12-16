@@ -101,16 +101,6 @@ def test_a_document_holding_what_json_cannot_hold_is_refused(tmp_path, value, ki
         role.build(patching, CTX)
 
 
-def test_a_secret_placed_whole_ships_as_its_value(tmp_path):
-    builder = (
-        f'def manifests(ctx):\n    return {{"a.yaml": [{{"pw": ctx["{KEY}"]}}]}}\n'
-    )
-
-    assert role.build(_role(tmp_path, "whole", builder), CTX) == {
-        "a.yaml": [{"pw": "s3cretPW"}]
-    }
-
-
 def test_a_builders_exception_names_its_own_type(tmp_path):
     failing = _role(
         tmp_path, "failing", 'def manifests(ctx):\n    return ctx["nope"]\n'

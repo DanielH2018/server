@@ -79,11 +79,29 @@ def unwrap(ctx: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def plain(value: object) -> object:
-    """`value` with every `SecretRef` in it as its string, for a writer of the final text."""
-    if isinstance(value, SecretRef):
+    """`value` as JSON holds it, with every `SecretRef` in it as its string.
+
+    Each type is matched exactly, so a subclass a builder defines decides nothing about how
+    its documents are written.
+
+    Raises:
+        TypeError: `value` holds a type other than a dict with text keys, a list, a tuple,
+            text, a number, a boolean, None or a `SecretRef`.
+    """
+    kind = type(value)
+    if kind is SecretRef:
         return f"{value}"
-    if isinstance(value, Mapping):
-        return {key: plain(item) for key, item in value.items()}
-    if isinstance(value, list | tuple):
+    if isinstance(value, dict) and kind is dict:
+        data = {}
+        for key, item in value.items():
+            if type(key) is not str:
+                raise TypeError(f"a manifest key is text, not {type(key).__name__}")
+            data[key] = plain(item)
+        return data
+    if isinstance(value, list | tuple) and kind in (list, tuple):
         return [plain(item) for item in value]
-    return value
+    if value is None or kind in (str, int, float, bool):
+        return value
+    raise TypeError(
+        f"a builder returns dicts, lists, text, numbers and booleans, not {kind.__name__}"
+    )
