@@ -402,14 +402,15 @@ rules, the bundle and the round trip.
   represents text, stays in its own process and reaches no other role and no writer.
   `scripts/renderer/tests/builder/test_builder_isolation.py` renders a clean role before
   and after a patching one and compares the two. The builder's own documents still pass
-  through code in that child after a patch: its library calls, the f-string that writes a
-  `SecretRef`, and Jinja. So the check refuses each patch that could ship its own secret
-  changed (`scripts/renderer/builders/secret_state.py:shared_changes`). That covers an
-  import outside the modules `secret_state` lists, a store onto any attribute, a read of a
-  `__name__`-style attribute, a class that could rewrite copying or iterating, and `exec`,
-  `setattr`, `run_builder` and their kin. A change to an object the builder did not
-  build, such as a table of the YAML writer, passes the check: no code that writes the
-  documents reads one. The check
+  through code in that child after a patch: a library shape such as `role.texts`, the
+  f-string that writes a `SecretRef`, and Jinja. So the check refuses each patch that
+  could ship its own secret changed
+  (`scripts/renderer/builders/secret_state.py:shared_changes`). That covers an import
+  outside the modules `secret_state` lists, a store onto any attribute, and an item store,
+  a fill or a changing call on a value that may itself be an object an import reaches. A
+  display the builder builds and fills is its own, whatever it holds. The rule also covers
+  a read of a `__name__`-style attribute, a class that could rewrite copying or iterating,
+  and `exec`, `setattr`, `run_builder` and their kin. The check
   follows a secret through names, containers and the module's own functions. In a role's
   builder only `manifests` is called from outside, so a helper's parameter carries what
   its call sites hand it: a helper that is handed no secret may transform its text. In a

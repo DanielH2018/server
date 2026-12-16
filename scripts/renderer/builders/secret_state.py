@@ -1,19 +1,28 @@
-"""What a builder may do besides building values, for `secret_uses.refused_uses`.
+"""What a builder may change besides the values it builds, for `secret_uses.refused_uses`.
 
 `isolation.run_builder` runs each role's builder in a child process, so a change the builder
-makes to its process reaches no other role and not the process that writes the text. The
-builder's own documents still pass through code in that child after the change: its calls
-of the library, the f-string that writes a `SecretRef`, and Jinja when it renders a payload.
-`shared_changes` refuses each route to a change there that would ship one of its own
-secrets changed while its source reads clean:
+makes to what the renderer shares reaches no other role and not the process that writes the
+text. The builder's own documents still pass through the renderer's code in that child after
+the change: a library shape such as `role.texts`, the f-string that writes a `SecretRef`,
+and Jinja when it renders a payload. `cp.deepcopy = flip` at a builder's top level makes a
+`role.texts` call in the builder copy its own secret through `flip`. `shared_changes`
+refuses each route to such a change in a role's builder:
 
 - an import of anything but `STDLIB`, or a `from` import of anything but `LIBRARY` and
   the modules under `renderer.builders` and `renderer.template_filters`, other than
   `isolation`. So `sys`, `gc`, `importlib`, `builtins`, `copy`, and the module that forks
-  and loads builders are out of reach. `source.refusals` drops a builder's relative imports
-  of its own parts before the check reads it;
-- a store onto an attribute or a delete of one, wherever it roots. No builder stores one,
-  and `secret.SecretRef.__format__ = f` would rewrite every secret the builder writes;
+  and loads builders are out of reach. `source.refusals` drops a builder's
+  relative imports of its own parts before the check reads it;
+- a store onto an attribute or a delete of one, wherever it roots. No builder stores one;
+- an item store or delete, an augmented assignment, or a call of `MUTATORS`, a dunder or
+  a method named `add_...`, `register...` or `set_...`, on a value that may be shared
+  itself. `_Sharing` reads which are: a value an import reaches, an item or an attribute of
+  whatever may hold one, and what a name, a parameter or a function's return is bound to
+  from those. A display the builder fills holds what it is filled with, and a change to it
+  changes only it. So does a call that changes a name each of whose bindings is a new
+  display, whatever it is handed;
+- a method that changes its object, passed or bound as a value or named to `getattr`, so
+  each such change is a call on the object that `_Sharing` judges;
 - a read of a dunder attribute, and a dunder named by a string handed to `getattr` or one
   of its kin. They reach a function's globals, a class's subclasses and a builtin's module;
 - a class with a base, a keyword, a decorator or a dunder of its own, and a call of `type`
@@ -22,10 +31,6 @@ secrets changed while its source reads clean:
 - a call or a value of a name in `REFUSED`, and a string handed to `getattr` that names one.
   They run text as code, run a builder's source unchecked, or set an attribute or import
   a module by a name.
-
-A change to an object the builder did not build, such as a YAML representer table or a
-library constant, is not refused: the child encodes its documents without reading one,
-and the parent never sees the change.
 
 A library module is the renderer's own code, so `shared_changes` reads only a role's
 builder.
@@ -39,13 +44,24 @@ of `dict`, `list` or `set`.
 """
 
 import ast
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 
+from renderer.builders.secret_bindings import CONSTRUCTORS, NEW, Bindings, binds
+from renderer.builders.secret_imports import imported_path, imports
 from renderer.builders.secret_kinds import Kind, call_arguments, tracked
 from renderer.builders.secret_unreadable import BY_NAME, callee
 
 # Each call of one fills the object it is a method of.
 FILLERS = {"append", "extend", "insert", "add", "update", "setdefault"}
+MUTATORS = FILLERS | {
+    "pop",
+    "popitem",
+    "clear",
+    "remove",
+    "discard",
+    "sort",
+    "reverse",
+}
 STDLIB = {"__future__", "collections.abc", "hashlib", "json", "pathlib", "textwrap"}
 LIBRARY = {
     "lib.guard_jinja_env",
@@ -68,90 +84,268 @@ REFUSED = {
     "import_module",
     "run_builder",
 }
-SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 _PACKAGES = ("renderer.builders.", "renderer.template_filters.")
-_NEW = (ast.Dict, ast.List, ast.Set, ast.DictComp, ast.ListComp, ast.SetComp)
-_CONSTRUCTORS = {"dict", "list", "set"}
+_SETTERS = ("add_", "register", "set_")
+# Each builtin returns a new container, never what it was handed.
+_CONTAINERS = CONSTRUCTORS | {"tuple", "frozenset", "sorted"}
+# Each expression builds a new object, or a value no change reaches.
+_BUILT = (
+    *NEW,
+    ast.Tuple,
+    ast.GeneratorExp,
+    ast.Constant,
+    ast.JoinedStr,
+    ast.Lambda,
+    ast.Compare,
+)
 
 
-class Bindings:
-    """Where a module binds each name, and whether each binding builds a new object."""
+class _Sharing:
+    """Which values of a role's builder may be, or may hold, an object the renderer shares.
 
-    def __init__(self, tree: ast.Module) -> None:
-        """Read every binding in `tree`, a builder module's syntax tree.
+    Every value an import reaches is shared, and no builtin name is. Sharing then flows to a
+    name from each of its bindings and each store into it, to a function's call from its
+    returns, and to a parameter from what each call hands it. A parameter of an entry or of
+    a plain function only ever called by name carries what it is handed. Every other
+    parameter, the name an `except` binds, and the result of a call of anything
+    but a function the module defines, a library function and a builtin, is shared.
 
-        `parent` maps each node to the node that holds it, and `scope` to the function,
-        lambda or module whose names it binds.
+    `holds` answers whether a value may be or hold such an object, and `is_shared` whether
+    it may be one itself. A display the builder writes holds what it is built from, and a
+    store into a name makes the name hold the value, but neither makes it shared: an item
+    or an attribute read from it is. A function's name is matched in the scope that binds
+    it, so a local variable of the same name elsewhere leaves it alone.
+    """
+
+    def __init__(self, bindings: Bindings, entries: Collection[str]) -> None:
+        self.bindings = bindings
+        self.entries = entries
+        tree = bindings.tree
+        self.imports = imports(tree)
+        self.sources: dict[tuple[ast.AST, str], list[ast.AST | None]] = {}
+        # Each binding's source again, with whether the name takes the whole value rather
+        # than an item of it, as an iteration or an unpacking target does.
+        self.origins: dict[tuple[ast.AST, str], list[tuple[ast.AST | None, bool]]] = {}
+        self.calls: dict[tuple[ast.AST, str], list[ast.Call]] = {}
+        self.returns: dict[ast.AST, list[ast.expr]] = {}
+        nodes = list(ast.walk(tree))
+        callees = {id(n.func) for n in nodes if isinstance(n, ast.Call)}
+        self.valued = {
+            bindings.binder(n)
+            for n in nodes
+            if isinstance(n, ast.Name) and id(n) not in callees
+        }
+        for node in nodes:
+            for name, source, whole in _sources(node, bindings.parent):
+                key = (bindings.scope[node], name)
+                self.sources.setdefault(key, []).append(source)
+                self.origins.setdefault(key, []).append((source, whole))
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                called = bindings.binder(node.func)
+                if called is not None:
+                    self.calls.setdefault(called, []).append(node)
+            if isinstance(node, ast.Return) and node.value is not None:
+                self.returns.setdefault(bindings.scope[node], []).append(node.value)
+        for node in nodes:
+            for target, values in _fills(node, _changes):
+                root = _root(target)
+                key = isinstance(root, ast.Name) and bindings.binder(root)
+                if key:
+                    self.sources[key].extend(values)
+        # A name or a function shares once any source does, and none ever stops.
+        self.shared: set[object] = set()
+        while risen := self._risen():
+            self.shared |= risen
+        self.being: set[object] = set()
+        while risen := self._risen_being():
+            self.being |= risen
+
+    def _risen(self) -> set[object]:
+        names: set[object] = {
+            key
+            for key, sources in self.sources.items()
+            if key not in self.shared and any(map(self._source, sources))
+        }
+        functions = {
+            function
+            for function, values in self.returns.items()
+            if function not in self.shared and any(map(self.holds, values))
+        }
+        return names | functions
+
+    def _risen_being(self) -> set[object]:
+        names: set[object] = {
+            key
+            for key, origins in self.origins.items()
+            if key not in self.being and any(self._origin(*o) for o in origins)
+        }
+        functions = {
+            function
+            for function, values in self.returns.items()
+            if function not in self.being and any(map(self.is_shared, values))
+        }
+        return names | functions
+
+    def changes(self, node: ast.AST) -> bool:
+        """Whether `node` may change in place an object the builder did not build.
+
+        A call that changes a name each of whose bindings is a new display changes only
+        that object, so what it hands the call is not judged.
         """
-        self.tree = tree
-        self.parent: dict[ast.AST, ast.AST] = {}
-        self.scope: dict[ast.AST, ast.AST] = {}
-        self._index(tree, tree)
-        # Each name a scope binds, mapped to the value each binding of it there stores,
-        # or None for one that stores no value an assignment names.
-        self.values: dict[tuple[ast.AST, str], list[ast.expr | None]] = {}
-        self.declared: set[str] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Global | ast.Nonlocal):
-                self.declared.update(node.names)
-            for name, value in _binds(node, self.parent):
-                key = (self.scope[node], name)
-                self.values.setdefault(key, []).append(value)
-        self.bound = {name for _, name in self.values}
-
-    def _index(self, node: ast.AST, scope: ast.AST) -> None:
-        for child in ast.iter_child_nodes(node):
-            self.parent[child] = node
-            self.scope[child] = scope
-            if not isinstance(child, SCOPES):
-                self._index(child, scope)
-                continue
-            self._index(child, child)
-            # A default is evaluated where the function is defined.
-            arguments = child.args
-            for default in [*arguments.defaults, *filter(None, arguments.kw_defaults)]:
-                self.scope[default] = scope
-                self._index(default, scope)
-
-    def enclosing(self, scope: ast.AST) -> Iterator[ast.AST]:
-        """`scope`, then each scope around it, out to the module."""
-        while scope is not self.tree:
-            yield scope
-            scope = self.scope[scope]
-        yield scope
-
-    def binder(self, name: ast.Name) -> tuple[ast.AST, str] | None:
-        """The scope that binds what `name` reads, with the name, or None for a builtin."""
-        for scope in self.enclosing(self.scope[name]):
-            if (scope, name.id) in self.values:
-                return scope, name.id
-        return None
-
-    def is_new(self, node: ast.expr) -> bool:
-        """Whether `node` is a name that each of its bindings sets to a new object.
-
-        A new object is a display, a comprehension, or a call of `dict`, `list` or `set`
-        that the module never rebinds.
-        """
-        if not isinstance(node, ast.Name) or node.id in self.declared:
+        if isinstance(node, ast.Subscript) and isinstance(
+            node.ctx, ast.Store | ast.Del
+        ):
+            return self.is_shared(node.value)
+        if isinstance(node, ast.AugAssign):
+            return self.is_shared(node.target)
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
             return False
-        key = self.binder(node)
-        return key is not None and all(map(self._builds, self.values[key]))
+        if not _changes(node.func.attr):
+            return False
+        receiver = node.func.value
+        if self.is_shared(receiver):
+            return True
+        return not self.bindings.is_new(receiver) and any(
+            map(self.is_shared, node.args)
+        )
 
-    def _builds(self, value: ast.expr | None) -> bool:
-        if isinstance(value, ast.Call) and isinstance(value.func, ast.Name):
-            name = value.func.id
-            return name in _CONSTRUCTORS and name not in self.bound
-        return isinstance(value, _NEW)
+    def holds(self, node: ast.expr) -> bool:
+        """Whether `node` may be, or may hold, an object the renderer shares."""
+        if isinstance(node, ast.Constant | ast.JoinedStr | ast.Lambda):
+            return False
+        if isinstance(node, ast.Name):
+            return self._name(node, self.shared)
+        if isinstance(
+            node, ast.Attribute | ast.Subscript | ast.Starred | ast.NamedExpr
+        ):
+            return self.holds(node.value)
+        if isinstance(node, ast.Call):
+            return self._call(node)
+        return any(map(self.holds, _parts(node)))
+
+    def is_shared(self, node: ast.expr) -> bool:
+        """Whether `node` may itself be an object the renderer shares."""
+        if isinstance(node, ast.Name):
+            return self._name(node, self.being)
+        if isinstance(node, ast.Attribute | ast.Subscript | ast.Starred):
+            return self.holds(node.value)
+        if isinstance(node, ast.NamedExpr):
+            return self.is_shared(node.value)
+        if isinstance(node, ast.Call):
+            return self._call_is(node)
+        if isinstance(node, ast.BoolOp):
+            return any(map(self.is_shared, node.values))
+        if isinstance(node, ast.IfExp):
+            return self.is_shared(node.body) or self.is_shared(node.orelse)
+        if isinstance(node, _BUILT):
+            return False
+        return self.holds(node)
+
+    def _name(self, name: ast.Name, keys: set[object]) -> bool:
+        if name.id in self.bindings.declared:
+            return any(key[1] == name.id for key in keys if isinstance(key, tuple))
+        key = self.bindings.binder(name)
+        return key in keys
+
+    def _call(self, call: ast.Call) -> bool:
+        if any(map(self.holds, call_arguments(call))):
+            return True
+        function = call.func
+        if self._library_function(function):
+            return False
+        if isinstance(function, ast.Attribute):
+            return self.holds(function.value)
+        if not isinstance(function, ast.Name):
+            return True
+        key = self.bindings.binder(function)
+        if key is None:
+            return False
+        defined = self.sources[key]
+        if all(isinstance(d, ast.FunctionDef | ast.AsyncFunctionDef) for d in defined):
+            return any(d in self.shared for d in defined)
+        return True
+
+    def _call_is(self, call: ast.Call) -> bool:
+        """Whether what `call` returns may itself be an object the renderer shares.
+
+        A library function or a builtin may return what it was handed, other than a
+        constructor of a new container, and a method may return its object or a part of it.
+        """
+        handed = any(map(self.holds, call_arguments(call)))
+        function = call.func
+        if self._library_function(function):
+            return handed
+        if isinstance(function, ast.Attribute):
+            return handed or self.holds(function.value)
+        if not isinstance(function, ast.Name):
+            return True
+        key = self.bindings.binder(function)
+        if key is None:
+            return handed and function.id not in _CONTAINERS
+        defined = self.sources[key]
+        if all(isinstance(d, ast.FunctionDef | ast.AsyncFunctionDef) for d in defined):
+            return any(d in self.being for d in defined)
+        return True
+
+    def _library_function(self, function: ast.expr) -> bool:
+        """Whether `function` is a public function of a module a builder may import."""
+        path = imported_path(function, self.imports) or ""
+        module, _, name = path.rpartition(".")
+        public = name.isidentifier() and not name.startswith("_")
+        return public and owns_results(module)
+
+    def _source(self, source: ast.AST | None) -> bool:
+        if isinstance(source, ast.expr):
+            return self.holds(source)
+        if isinstance(source, ast.arg):
+            return self._parameter(source, self.holds)
+        named = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+        return not isinstance(source, named)
+
+    def _origin(self, source: ast.AST | None, whole: bool) -> bool:
+        if isinstance(source, ast.expr):
+            return self.is_shared(source) if whole else self.holds(source)
+        if isinstance(source, ast.arg):
+            return self._parameter(source, self.is_shared)
+        return self._source(source)
+
+    def _parameter(self, parameter: ast.arg, judge: Callable[[ast.expr], bool]) -> bool:
+        function = self.bindings.scope[parameter]
+        if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
+            return True
+        outer = self.bindings.parent[function]
+        if function.name in self.entries and outer is self.bindings.tree:
+            return False
+        closed = not function.decorator_list and not isinstance(outer, ast.ClassDef)
+        key = (self.bindings.scope[function], function.name)
+        if not closed or key in self.valued:
+            return True
+        arguments = function.args
+        defaults = [*arguments.defaults, *filter(None, arguments.kw_defaults)]
+        handed = [a for c in self.calls.get(key, []) for a in call_arguments(c)]
+        return any(map(judge, [*handed, *defaults]))
 
 
-def shared_changes(bindings: Bindings) -> Iterator[str]:
-    """Each change in a role's builder to what its own process runs, as `line N: what`.
+def owns_results(module: str) -> bool:
+    """Whether a builder owns what a public function of `module` returns, as a new object.
+
+    That holds while no such function returns, embeds or defaults to an object its module
+    keeps, which `test_builder_secret_state_library.py` holds each such module to.
+    """
+    within = [module.removeprefix(p) for p in _PACKAGES if module.startswith(p)]
+    flat = bool(within) and "." not in within[0] and _allowed(module)
+    return flat or module in STDLIB | LIBRARY
+
+
+def shared_changes(bindings: Bindings, entries: Collection[str]) -> Iterator[str]:
+    """Each change in a role's builder to what the renderer shares, as `line N: what`.
 
     Args:
         bindings: The builder's bindings.
+        entries: The functions the renderer calls, whose parameters it hands nothing shared.
     """
     parent = bindings.parent
+    sharing = _Sharing(bindings, entries)
     for node in ast.walk(bindings.tree):
         if not isinstance(node, ast.stmt | ast.expr | ast.alias):
             continue
@@ -165,6 +359,13 @@ def shared_changes(bindings: Bindings) -> Iterator[str]:
             node.ctx, ast.Store | ast.Del
         ):
             yield f"line {node.lineno}: a builder stores onto no attribute"
+        if sharing.changes(node):
+            yield f"line {node.lineno}: a builder changes no object it did not build"
+        if _names_a_changer(node, parent.get(node)):
+            yield (
+                f"line {node.lineno}: a builder calls a method that changes its object "
+                "only where it names the object"
+            )
         if _names_a_dunder(node, parent.get(node)):
             yield f"line {node.lineno}: a builder reads no dunder attribute"
         if isinstance(node, ast.ClassDef) and _customises(node):
@@ -186,7 +387,7 @@ def unfollowed_fills(
 ) -> Iterator[str]:
     """Each fill that hands a tracked value to what a name a display bound does not hold."""
     for node in ast.walk(bindings.tree):
-        for filled, values in _fills(node):
+        for filled, values in _fills(node, FILLERS.__contains__):
             if any(tracked(kind(v)) for v in values) and not bindings.is_new(filled):
                 yield (
                     f"line {filled.lineno}: a secret fills what the check cannot follow; "
@@ -194,35 +395,76 @@ def unfollowed_fills(
                 )
 
 
-def _binds(
+def _sources(
     node: ast.AST, parent: Mapping[ast.AST, ast.AST]
-) -> list[tuple[str, ast.expr | None]]:
-    """Each name `node` binds, with the value an assignment of the name alone stores."""
+) -> list[tuple[str, ast.AST | None, bool]]:
+    """Each name `node` binds, with what it binds it from, and whether it takes all of it.
+
+    The source is None for an unknown value. A name a target unpacks is bound from the whole
+    value, an iteration target from what it iterates, a `with` target from its context, and
+    a `match` capture from the subject. Only a plain assignment or a walrus takes the whole
+    value; each other name takes an item or a part of it.
+    """
     if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-        statement = parent[node]
-        if isinstance(statement, ast.AugAssign):
+        holder = parent[node]
+        unpacked = False
+        while isinstance(holder, ast.Tuple | ast.List | ast.Starred):
+            holder = parent[holder]
+            unpacked = True
+        if isinstance(holder, ast.AugAssign):
             return []
-        if isinstance(statement, ast.Assign) and node in statement.targets:
-            return [(node.id, statement.value)]
-        if isinstance(statement, ast.AnnAssign):
-            return [(node.id, statement.value)]
-        return [(node.id, None)]
-    if isinstance(node, ast.arg):
-        return [(node.arg, None)]
-    if isinstance(node, ast.alias):
-        return [(node.asname or node.name.partition(".")[0], None)]
-    named = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler)
-    if isinstance(node, (*named, ast.MatchAs, ast.MatchStar)) and node.name:
-        return [(node.name, None)]
-    if isinstance(node, ast.MatchMapping) and node.rest:
-        return [(node.rest, None)]
-    return []
+        if isinstance(holder, ast.Assign | ast.AnnAssign | ast.NamedExpr):
+            if holder.value is None:
+                return []
+            return [(node.id, holder.value, not unpacked)]
+        if isinstance(holder, ast.For | ast.AsyncFor | ast.comprehension):
+            return [(node.id, holder.iter, False)]
+        if isinstance(holder, ast.withitem):
+            return [(node.id, holder.context_expr, False)]
+        return [(node.id, None, True)]
+    named = (ast.arg, ast.alias, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+    if isinstance(node, named):
+        return [(name, node, True) for name, _ in binds(node, parent)]
+    match = node
+    while isinstance(match, ast.pattern | ast.match_case):
+        match = parent[match]
+    subject = match.subject if isinstance(match, ast.Match) else None
+    return [(name, subject, False) for name, _ in binds(node, parent)]
 
 
-def _fills(node: ast.AST) -> list[tuple[ast.expr, list[ast.expr]]]:
-    """What `node`, any node of a module, fills, each with the values it fills it with."""
+def _root(target: ast.expr) -> ast.expr:
+    while isinstance(target, ast.Attribute | ast.Subscript):
+        target = target.value
+    return target
+
+
+def _parts(node: ast.AST) -> list[ast.expr]:
+    """The values `node` is built from: its expressions, and what each `for` of it iterates."""
+    parts = []
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.comprehension):
+            parts += [child.iter, *child.ifs]
+        elif isinstance(child, ast.expr):
+            parts.append(child)
+    return parts
+
+
+def _changes(method: str) -> bool:
+    """Whether a call of `method` may change the object it is called on."""
+    return method in MUTATORS or method.startswith(_SETTERS) or _is_dunder(method)
+
+
+def _fills(
+    node: ast.AST, fills: Callable[[str], bool]
+) -> list[tuple[ast.expr, list[ast.expr]]]:
+    """What `node` fills, each with the values it fills it with.
+
+    Args:
+        node: Any node of a module.
+        fills: Whether a call of a method of that name fills the object it is called on.
+    """
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-        filled = node.func.attr in FILLERS
+        filled = fills(node.func.attr)
         return [(node.func.value, call_arguments(node))] if filled else []
     if isinstance(node, ast.AugAssign):
         return [(node.target, [node.value])]
@@ -241,6 +483,18 @@ def _fills(node: ast.AST) -> list[tuple[ast.expr, list[ast.expr]]]:
         stored = [s for s in items if isinstance(s.ctx, ast.Store)]
         return [(s.value, [value]) for s in stored if value is not None]
     return []
+
+
+def _names_a_changer(node: ast.AST, parent: ast.AST | None) -> bool:
+    """Whether `node` reaches a method that changes its object other than to call it there.
+
+    That is such a method passed or bound as a value, as `u = table.update` and
+    `map(dict.update, ...)` bind one, and one named to `getattr` or its kin.
+    """
+    if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load):
+        called = isinstance(parent, ast.Call) and parent.func is node
+        return not called and _changes(node.attr)
+    return _changes(_named(node, parent))
 
 
 def _importable(node: ast.Import | ast.ImportFrom) -> bool:

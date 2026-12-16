@@ -129,6 +129,7 @@ from renderer.builders.secret_kinds import (
 )
 from renderer.builders.secret_patterns import captures, tests
 from renderer.builders import secret_state as state
+from renderer.builders.secret_bindings import SCOPES, Bindings
 from renderer.builders.secret_unreadable import FORMATTERS, callee, unreadable
 
 # Its text holds each secret its template names.
@@ -185,7 +186,7 @@ class _Module:
         self.valued = {
             n.id for n in nodes if isinstance(n, ast.Name) and id(n) not in callees
         }
-        self.bindings = state.Bindings(tree)
+        self.bindings = Bindings(tree)
         self.parent = self.bindings.parent
         self.scope = self.bindings.scope
         self.names: dict[ast.AST, dict[str, Kind | None]] = {tree: {}}
@@ -199,7 +200,7 @@ class _Module:
             if isinstance(node, ast.Global | ast.Nonlocal):
                 outer = self.declared_outer.setdefault(self.scope[node], set())
                 outer.update(node.names)
-            if isinstance(node, state.SCOPES):
+            if isinstance(node, SCOPES):
                 self._index(node)
         # A name can be bound from one bound later in the text, and a parameter from a call
         # below its function, so bind until nothing rises.
@@ -281,7 +282,7 @@ class _Module:
                 for capture in captures(case.pattern, subject, self._holder, self._read)
             ]
             return any([self._raise_name(*capture) for capture in bound])
-        if isinstance(node, state.SCOPES):
+        if isinstance(node, SCOPES):
             return self._bind_defaults(node)
         function = self.scope.get(node)
         if (
@@ -499,7 +500,7 @@ class _Module:
     def refusals(self) -> Iterator[str]:
         yield from unreadable(self.tree, self.parent)
         if self.entry is not None:
-            yield from state.shared_changes(self.bindings)
+            yield from state.shared_changes(self.bindings, {self.entry})
         yield from state.unfollowed_fills(self.bindings, self.kind)
         for node in ast.walk(self.tree):
             if isinstance(node, ast.expr) and self._formats_with_percent(node):

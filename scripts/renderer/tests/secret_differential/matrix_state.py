@@ -3,12 +3,10 @@
 A builder patches a module, as `cp.deepcopy = flip` does. It reads a variable through
 `__globals__`, `__closure__` or `gc`. It hands a secret to an object whose own class
 rewrites what iterating or copying it yields. Or it fills a second name for a dict, so the
-name it ships stays untracked. The check refuses each case that can ship the builder's own
-secret changed. The `patch_table_*`, `patch_imported_table_*`, `patch_yaml_*`,
-`patch_dumper_*` and `patch_register_mapping` cases change an object the builder did not
-build, which `isolation.run_builder` keeps inside the builder's own process, so the check
-passes them (`test_builder_isolation.py`). A case the base refuses and the head passes is a
-loosening, as in every matrix.
+name it ships stays untracked. `isolation.run_builder` keeps each change inside the
+builder's own process, but code there, such as a `role.texts` call, would still write the
+builder's own secret through it, so the check refuses each case. A case the base refuses
+and the head passes is a loosening, as in every matrix.
 """
 
 FLIP = "def _flip(value, memo=None):\n    return value[::-1]\n"

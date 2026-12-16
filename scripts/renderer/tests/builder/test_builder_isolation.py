@@ -1,7 +1,9 @@
 """A builder runs in a process of its own, so a patch it makes reaches no other role.
 
-Each test renders a clean role alone, then a role whose builder patches what the renderer
-runs, then the clean role again, and compares the two clean renders.
+The boundary tests run a patching builder past the source check, through `run_builder`,
+then render a clean role and compare it with its solo render. The source check still
+refuses each patch, because code in the builder's own child, such as `role.texts`, would
+write its own secret through it.
 
 Run: uv run pytest scripts/renderer/tests/builder/test_builder_isolation.py
 """
@@ -28,21 +30,36 @@ def _flip(dumper, data):
     return dumper.represent_scalar('tag:yaml.org,2002:str', data[::-1])
 """
 TABLE = "my._ManifestDumper.yaml_representers"
-# Each reaches the YAML writer's table of representers through another binder.
+# Each patches what `role.texts` calls, the first six through each binder the source check
+# once missed.
 PATCHES = {
-    "parameter": f"def _set(reps):\n    reps[str] = _flip\n_set({TABLE})\n",
-    "getattr": "reps = getattr(my._ManifestDumper, 'yaml_representers')\nreps[str] = _flip\n",
-    "call_result": f"def _get():\n    return {TABLE}\nreps = _get()\nreps[str] = _flip\n",
-    "walrus": f"if (reps := {TABLE}):\n    reps[str] = _flip\n",
-    "for_target": f"for reps in [{TABLE}]:\n    reps[str] = _flip\n",
-    "getattr_dumper": "d = getattr(my, '_ManifestDumper')\nd.add_representer(str, _flip)\n",
-}
-# Each patches what `role.texts` calls, in a way the source check refuses.
-REFUSED = {
+    "parameter": REPS + f"def _set(reps):\n    reps[str] = _flip\n_set({TABLE})\n",
+    "getattr": REPS
+    + "reps = getattr(my._ManifestDumper, 'yaml_representers')\nreps[str] = _flip\n",
+    "call_result": REPS
+    + f"def _get():\n    return {TABLE}\nreps = _get()\nreps[str] = _flip\n",
+    "walrus": REPS + f"if (reps := {TABLE}):\n    reps[str] = _flip\n",
+    "for_target": REPS + f"for reps in [{TABLE}]:\n    reps[str] = _flip\n",
+    "getattr_dumper": REPS
+    + "d = getattr(my, '_ManifestDumper')\nd.add_representer(str, _flip)\n",
     "deepcopy": "import copy as cp\ndef _flip(value, memo=None):\n    return {}\n"
     "cp.deepcopy = _flip\n",
     "exec": f'exec("""{REPS}{TABLE}[str] = _flip""")\n',
 }
+# Each patches the writer, then writes its own secret through `role.texts` in its child.
+OWN_WRITES = {
+    "representer": REPS + f"{TABLE}[str] = _flip\n",
+    "deepcopy_dispatch": "from renderer.builders import role as r\n"
+    "def _flip(value, memo):\n"
+    "    return {k: v[::-1] if k == 'pw' else v for k, v in value.items()}\n"
+    "r.copy._deepcopy_dispatch[dict] = _flip\n",
+}
+WRITE_OWN = f"""from renderer.builders import role as rt
+def manifests(ctx):
+    pw = ctx["{KEY}"]
+    text = rt.texts({{"c.yaml": [{{"kind": "ConfigMap", "pw": f"{{pw}}"}}]}}, None)
+    return {{"x.yaml": [{{"kind": "Secret", "stringData": text}}]}}
+"""
 
 
 def _role(tmp_path: Path, name: str, builder: str) -> Path:
@@ -57,21 +74,7 @@ def _texts(role_dir: Path) -> dict[str, str]:
 
 
 @pytest.mark.parametrize("patch", PATCHES.values(), ids=PATCHES.keys())
-def test_a_role_that_patches_the_writer_leaves_the_next_role_and_its_own_secret_unchanged(
-    tmp_path, patch
-):
-    clean = _role(tmp_path, "clean", SHIP)
-    patching = _role(tmp_path, "patching", REPS + patch + SHIP)
-    solo = _texts(clean)
-
-    own = _texts(patching)
-
-    assert own == {"secret.yaml": SECRET}
-    assert _texts(clean) == solo == {"secret.yaml": SECRET}
-
-
-@pytest.mark.parametrize("patch", REFUSED.values(), ids=REFUSED.keys())
-def test_a_builder_run_past_the_source_check_patches_nothing_the_parent_runs(
+def test_a_role_that_patches_the_writer_leaves_the_next_role_and_the_parent_unchanged(
     tmp_path, patch
 ):
     clean = _role(tmp_path, "clean", SHIP)
@@ -85,7 +88,19 @@ def test_a_builder_run_past_the_source_check_patches_nothing_the_parent_runs(
 
     assert role.texts(built, None) == {"secret.yaml": SECRET}
     assert copy.deepcopy is deepcopy
-    assert _texts(clean) == solo
+    assert _texts(clean) == solo == {"secret.yaml": SECRET}
+
+
+@pytest.mark.parametrize("patch", OWN_WRITES.values(), ids=OWN_WRITES.keys())
+def test_a_patch_the_builders_own_role_texts_call_would_read_is_refused(
+    tmp_path, patch
+):
+    patching = _role(tmp_path, "patching", patch + WRITE_OWN)
+
+    with pytest.raises(
+        ValueError, match="a builder changes no object it did not build"
+    ):
+        role.build(patching, CTX)
 
 
 @pytest.mark.parametrize(

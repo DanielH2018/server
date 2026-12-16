@@ -1,5 +1,5 @@
-"""`refused_uses` refuses a builder that changes what its own process runs, or fills a name
-it cannot follow, and passes the shapes the fleet's builders use.
+"""`refused_uses` refuses a builder that changes what the renderer's code reads in its
+process, or fills a name it cannot follow, and passes the shapes the fleet's builders use.
 
 `secret_differential/matrix_state.py` holds the routes to such a change, and
 `test_builder_secret_state_properties.py` generates the fills and the module patches.
@@ -51,6 +51,42 @@ REFUSED = {
         "shapes.env = None\nvalue = 1",
         "a builder stores onto no attribute",
     ),
+    "an item store into what an import binds": (
+        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n",
+        'JOB_RESOURCES["cpu"] = "1"\nvalue = 1',
+        "a builder changes no object it did not build",
+    ),
+    "a fill of what an import binds": (
+        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n",
+        'JOB_RESOURCES.update({"cpu": "1"})\nvalue = 1',
+        "a builder changes no object it did not build",
+    ),
+    "an item store into a name bound to what an import binds": (
+        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n",
+        'table = JOB_RESOURCES\ntable["cpu"] = "1"\nvalue = 1',
+        "a builder changes no object it did not build",
+    ),
+    "an item store through a helper's parameter into what an import binds": (
+        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n"
+        "def _set(table):\n    table['cpu'] = '1'\n",
+        "_set(JOB_RESOURCES)\nvalue = 1",
+        "line 3: a builder changes no object it did not build",
+    ),
+    "a fill of what getattr reads from an import": (
+        "from renderer.renderer_lib import manifest_yaml\n",
+        'table = getattr(manifest_yaml, "SOME")\ntable.update({})\nvalue = 1',
+        "a builder changes no object it did not build",
+    ),
+    "a changing method called unbound on what an import binds": (
+        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n",
+        "dict.update(JOB_RESOURCES, {})\nvalue = 1",
+        "a builder changes no object it did not build",
+    ),
+    "a changing method bound as a value": (
+        "",
+        "update = dict.update\nvalue = 1",
+        "a builder calls a method that changes its object only where it names",
+    ),
     "a read of a dunder attribute": (
         "",
         "value = print.__self__",
@@ -82,6 +118,18 @@ REFUSED = {
         "from renderer.builders.role import run_builder\n",
         'run_builder(None, {}, {}, (), "manifests")\nvalue = 1',
         "a builder neither runs text",
+    ),
+    "an item store into the writer's table before role.texts runs in the builder": (
+        "from renderer.renderer_lib import manifest_yaml as my\n"
+        "from renderer.builders import role as r\n"
+        "my._ManifestDumper.yaml_representers[str] = len\n",
+        'value = r.texts({"c.yaml": [{"pw": f"{pw}"}]}, None)',
+        "line 3: a builder changes no object it did not build",
+    ),
+    "an item of an item of a display holding an import, changed": (
+        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n",
+        'box = {"t": [JOB_RESOURCES]}\nbox["t"][0]["cpu"] = "1"\nvalue = 1',
+        "a builder changes no object it did not build",
     ),
     "__globals__": (
         "def anchor():\n    pass\n",
@@ -140,6 +188,11 @@ ACCEPTED = {
     "a library constant held in a list the builder fills": (
         "from renderer.renderer_lib.digest_job import NOBODY, VERIFY_KIND\n",
         'value = [{"securityContext": NOBODY}]\nvalue.append({"labels": VERIFY_KIND})',
+    ),
+    "a library function's result that holds a library constant, filled": (
+        "from renderer.builders import shapes\n"
+        "from renderer.renderer_lib.digest_job import NOBODY\n",
+        'value = [shapes.env("A", NOBODY)]\nvalue.append({})',
     ),
     "a module function another function's local shares the name of": (
         "def port(number):\n    return {'port': number}\n"
