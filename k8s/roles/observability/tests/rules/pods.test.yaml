@@ -482,3 +482,116 @@ tests:
       - eval_time: 4330m
         alertname: N8nExportNotReporting
         exp_alerts: []
+  # KarakeepArchivePrunerFailed: the newest scheduled run has no success after it, so the rule
+  # fires once the hold passes.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="karakeep-archive-pruner"}
+        values: 5000x90
+      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="karakeep-archive-pruner"}
+        values: 1000x90
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: KarakeepArchivePrunerFailed
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: KarakeepArchivePrunerFailed
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              cronjob: karakeep-archive-pruner
+              severity: warning
+              service: karakeep
+            exp_annotations:
+              summary: 'karakeep: the newest archive pruner run did not succeed.'
+              description: The newest scheduled karakeep-archive-pruner run has not succeeded, so
+                old archived bookmarks go unpruned, or a run stopped partway through its deletes.
+                Read `kubectl -n homelab get jobs` for the newest karakeep-archive-pruner Job, then
+                its pod's log in loki-homelab.
+  # A CronJob that has run once and never succeeded fires too.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="karakeep-archive-pruner"}
+        values: 5000x90
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: KarakeepArchivePrunerFailed
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              cronjob: karakeep-archive-pruner
+              severity: warning
+              service: karakeep
+            exp_annotations:
+              summary: 'karakeep: the newest archive pruner run did not succeed.'
+              description: The newest scheduled karakeep-archive-pruner run has not succeeded, so
+                old archived bookmarks go unpruned, or a run stopped partway through its deletes.
+                Read `kubectl -n homelab get jobs` for the newest karakeep-archive-pruner Job, then
+                its pod's log in loki-homelab.
+  # The newest run succeeded.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="karakeep-archive-pruner"}
+        values: 5000x90
+      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="karakeep-archive-pruner"}
+        values: 5100x90
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: KarakeepArchivePrunerFailed
+        exp_alerts: []
+  # KarakeepArchivePrunerNotReporting: never succeeded fires after its 5m hold, a three-night gap
+  # fires, a nightly success stays silent.
+  - interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KarakeepArchivePrunerNotReporting
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: KarakeepArchivePrunerNotReporting
+        exp_alerts:
+          - exp_labels:
+              namespace: homelab
+              cronjob: karakeep-archive-pruner
+              severity: warning
+              service: karakeep
+            exp_annotations:
+              summary: 'karakeep: the archive pruner has not succeeded in three nights.'
+              description: The karakeep-archive-pruner CronJob has no successful run newer than 72
+                hours, so it is suspended, gone, not scheduling, or every recent run failed. Read
+                `kubectl -n homelab get cronjob karakeep-archive-pruner` and its newest Job's logs.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="karakeep-archive-pruner"}
+        values: '0x4400'
+    alert_rule_test:
+      - eval_time: 4324m
+        alertname: KarakeepArchivePrunerNotReporting
+        exp_alerts: []
+      - eval_time: 4330m
+        alertname: KarakeepArchivePrunerNotReporting
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              cronjob: karakeep-archive-pruner
+              severity: warning
+              service: karakeep
+            exp_annotations:
+              summary: 'karakeep: the archive pruner has not succeeded in three nights.'
+              description: The karakeep-archive-pruner CronJob has no successful run newer than 72
+                hours, so it is suspended, gone, not scheduling, or every recent run failed. Read
+                `kubectl -n homelab get cronjob karakeep-archive-pruner` and its newest Job's logs.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="karakeep-archive-pruner"}
+        values: 0+60x4400
+    alert_rule_test:
+      - eval_time: 4330m
+        alertname: KarakeepArchivePrunerNotReporting
+        exp_alerts: []
