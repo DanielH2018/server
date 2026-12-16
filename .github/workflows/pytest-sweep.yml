@@ -80,6 +80,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
+          docker logout  # promote.yml's `images` job has the reason
           uv run python -m pytest -n 0 -m image --github-report | tee -a "$RUNNER_TEMP/sweep.log"
 
       # The break-glass kit the operator holds (docs/recovery/break-glass.md, item 8) must still

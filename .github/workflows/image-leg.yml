@@ -120,6 +120,10 @@ jobs:
 
       - uses: $/.github/actions/setup
 
+      # promote.yml's `images` job has the reason.
+      - name: Drop the runner's Docker Hub login
+        run: docker logout
+
       # `-m image` replaces the `not ui and not image` in addopts. The paths are the narrowest ones
       # that collect the marked modules; `-n 0` keeps the pull on one process, and `-s` lets the
       # Compose network measurement print Compose's own output into this log.
