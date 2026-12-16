@@ -34,6 +34,7 @@ import tempfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
+from diagnostics.probe_lib.cli_parser import Subcommand, flag
 from diagnostics.probe_lib.core import Unreadable
 from lib import yaml_fast
 from lib.json_types import (
@@ -458,3 +459,25 @@ def run_takeover(
             "nothing. Check the tag name and that the service is deployed."
         )
     return 0
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("tag", help="the deploy tag, as `land.sh --tags` takes it")
+    flag(
+        parser,
+        "--dry-run",
+        "render the tag and print the kubectl reads without making them",
+    )
+
+
+TAKEOVER = Subcommand(
+    name="takeover",
+    summary="the field paths Flux's first apply of a tag strips: owned by a manager "
+    "kustomize-controller cleans, and absent from the render",
+    help="the field paths Flux's first apply of a tag strips: renders the tag in "
+    "placeholder mode, reads each live object with --show-managed-fields, and lists the "
+    "fields a manager kustomize-controller cleans owns and the render omits. Paths only, "
+    "never values. Exit 75 when a read fails or no rendered object is live.",
+    arguments=_arguments,
+    run=run_takeover,
+)

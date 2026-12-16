@@ -99,7 +99,15 @@ from lib import gh as gh_mod
 from lib import git as git_mod
 
 from lib import host_modules
-from ci_verdict import CI_GATE_NAME, CI_GATE_NEEDS_JOBS, RunState, parse_rollup
+from ci_verdict import (
+    CI_GATE_NAME,
+    CI_GATE_NEEDS_JOBS,
+    CheckRun,
+    RunState,
+    parse_rollup,
+)
+from deploy_tools.land_lib.pr_json import parse_view
+from lib.json_types import as_object
 
 FAILURE_TAIL = 400
 
@@ -332,11 +340,34 @@ def publish(
     )
 
 
-def pr_view(number: str, tools: PublishTools) -> dict:
-    """The PR's head, mergeability, review decision and check rollup, or ``{}`` on a failure.
+@dataclass(frozen=True)
+class PrView:
+    """A PR as ``gh pr view`` reported it; ``UNREAD`` stands for a read that failed.
 
-    An empty answer reads as "checks pending" to both readers below, which is the safe side:
-    no merge, and no red report on the strength of an answer GitHub never gave.
+    Attributes:
+      head: the head commit's SHA, ``""`` when unread.
+      mergeable: GitHub's ``mergeable`` answer, ``"unread"`` when the view holds none.
+      review_decision: GitHub's ``reviewDecision``, ``""`` when there is none.
+      checks: the status rollup, parsed.
+    """
+
+    head: str = ""
+    mergeable: str = "unread"
+    review_decision: str = ""
+    checks: tuple[CheckRun, ...] = ()
+
+
+# Reads as "checks pending" to every reader: no merge, and no red report on the strength of an
+# answer GitHub never gave.
+UNREAD = PrView()
+
+
+def pr_view(number: str, tools: PublishTools) -> PrView:
+    """The PR's head, mergeability, review decision and check rollup.
+
+    Returns:
+      The parsed view, or ``UNREAD`` when ``gh`` failed or answered something that does not
+      parse as a view.
     """
     proc = run_gh(
         tools,
@@ -347,20 +378,22 @@ def pr_view(number: str, tools: PublishTools) -> dict:
         "headRefOid,mergeable,reviewDecision,statusCheckRollup",
     )
     if proc.returncode != 0:
-        return {}
+        return UNREAD
     try:
-        view = json.loads(proc.stdout or "{}")
-    except json.JSONDecodeError:
-        return {}
-    return view if isinstance(view, dict) else {}
+        obj = as_object(json.loads(proc.stdout or "{}"), "gh pr view")
+        checks = parse_rollup(obj.pop("statusCheckRollup", None))
+        fields = parse_view(obj)
+    except ValueError:
+        return UNREAD
+    return PrView(
+        head=fields.get("headRefOid", ""),
+        mergeable=fields.get("mergeable") or "unread",
+        review_decision=fields.get("reviewDecision", ""),
+        checks=tuple(checks),
+    )
 
 
-def mergeable(view: dict) -> str:
-    """GitHub's ``mergeable`` answer in ``view``, or ``"unread"`` when the view holds none."""
-    return str(view.get("mergeable") or "unread")
-
-
-def settled_view(number: str, view: dict, tools: PublishTools) -> dict:
+def settled_view(number: str, view: PrView, tools: PublishTools) -> PrView:
     """``view``, re-read until GitHub has decided whether the PR conflicts with its base.
 
     Re-reads at most ``MERGEABLE_REREADS`` times, ``MERGEABLE_REREAD_S`` apart, while
@@ -370,14 +403,14 @@ def settled_view(number: str, view: dict, tools: PublishTools) -> dict:
       The last view read, which is still undecided when every re-read was.
     """
     for _ in range(MERGEABLE_REREADS):
-        if mergeable(view) in MERGEABLE_SETTLED:
+        if view.mergeable in MERGEABLE_SETTLED:
             break
         tools.sleep(MERGEABLE_REREAD_S)
         view = pr_view(number, tools)
     return view
 
 
-def failed_checks(view: dict) -> list[str]:
+def failed_checks(view: PrView) -> list[str]:
     """The names of the checks in ``view`` that concluded red, in rollup order.
 
     The gate job is ``if: always()``, so a cancelled run still runs it and it concludes
@@ -388,19 +421,18 @@ def failed_checks(view: dict) -> list[str]:
     toward "no verdict", the same side CANCELLED itself takes. A conclusion
     ``CheckRun.state`` grades FAIL, such as ``ACTION_REQUIRED``, counts as red.
     """
-    checks = parse_rollup(view.get("statusCheckRollup"))
-    needs = [c for c in checks if c.name in CI_GATE_NEEDS_JOBS]
+    needs = [c for c in view.checks if c.name in CI_GATE_NEEDS_JOBS]
     cancelled_run = any(c.conclusion == "cancelled" for c in needs) and not any(
         c.state is RunState.FAIL for c in needs
     )
     return [
         c.name or "?"
-        for c in checks
+        for c in view.checks
         if c.state is RunState.FAIL and not (cancelled_run and c.name == CI_GATE_NAME)
     ]
 
 
-def merge_if_stalled(number: str, view: dict, tools: PublishTools) -> str:
+def merge_if_stalled(number: str, view: PrView, tools: PublishTools) -> str:
     """Merge an open PR whose checks are green, at the head those checks ran on.
 
     The backstop for a landing that died or never started. ``publish`` starts one per PR, so in
@@ -419,15 +451,13 @@ def merge_if_stalled(number: str, view: dict, tools: PublishTools) -> str:
       lookup that failed. Otherwise a clause for the caller's message saying the PR was merged
       or why the merge was refused.
     """
-    checks = parse_rollup(view.get("statusCheckRollup"))
     # Green needs the CI gate itself: a rollup holding only an app's check, such as GitGuardian's,
     # is a PR whose CI never ran.
-    green = any(c.name == CI_GATE_NAME for c in checks) and all(
-        c.passed for c in checks
+    green = any(c.name == CI_GATE_NAME for c in view.checks) and all(
+        c.passed for c in view.checks
     )
-    head = str(view.get("headRefOid") or "")
     # A requested change is a human asking for this PR not to merge as it stands.
-    if view.get("reviewDecision") == "CHANGES_REQUESTED" or not green or not head:
+    if view.review_decision == "CHANGES_REQUESTED" or not green or not view.head:
         return ""
     proc = run_gh(
         tools,
@@ -438,11 +468,11 @@ def merge_if_stalled(number: str, view: dict, tools: PublishTools) -> str:
         "-f",
         "merge_method=squash",
         "-f",
-        f"sha={head}",
+        f"sha={view.head}",
     )
     if proc.returncode != 0:
         return f"its checks are green but the merge was refused: {failure_tail(proc)}"
-    return f"its checks were green and no landing had merged it, so it was merged at {head[:8]}"
+    return f"its checks were green and no landing had merged it, so it was merged at {view.head[:8]}"
 
 
 def open_pr(prefix: str, tools: PublishTools, branch: str = "") -> str:
@@ -575,7 +605,7 @@ def unlanded(
                 f"run skips until it is fixed or closed",
                 branch,
             )
-        if mergeable(view) == "CONFLICTING":
+        if view.mergeable == "CONFLICTING":
             if regenerable:
                 return discard_conflicting(number, branch, tools)
             return PublishOutcome(
@@ -591,7 +621,7 @@ def unlanded(
         return PublishOutcome(
             UNLANDED_PR_OPEN,
             f"PR #{number} from a previous run is still open ({branch}, "
-            f"mergeable={mergeable(view)})" + (f"; {merged}" if merged else ""),
+            f"mergeable={view.mergeable})" + (f"; {merged}" if merged else ""),
             branch,
         )
     return PublishOutcome(

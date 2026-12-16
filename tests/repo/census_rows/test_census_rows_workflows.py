@@ -16,6 +16,7 @@ from _ci_script_cache_row import SCRIPT_DOWNLOADS_ARE_CACHED
 from _ci_k3s_download_rows import K3S_DOWNLOAD_ROWS
 from _ci_sweep_workflow_rows import SWEEP_ROWS
 from _ci_workflow_rows import CI_ROWS
+from _docker_hub_login_row import DOCKER_HUB_LOGIN_IS_DROPPED
 from _k3s_download_leg_row import K3S_DOWNLOAD_LEG_DOES_NOT_GATE
 from _promote_render_workflow_rows import PROMOTE_RENDER_ROWS
 from _promote_verify_workflow_rows import PROMOTE_VERIFY_ROWS
@@ -24,6 +25,7 @@ from _pytest_sweep_image_row import PYTEST_SWEEP_RUNS_THE_IMAGE_TESTS
 from _pytest_sweep_workflow_rows import PYTEST_SWEEP_ROWS
 from _prune_workflow_rows import PRUNE_ROWS
 from _row_table import Census, check, proof_problems
+from _scheduled_report_workflow_rows import SCHEDULED_REPORT_ROWS
 from _setup_action_rows import SETUP_ACTION_ROWS
 from _workflow_rows import WORKFLOW_ROWS
 
@@ -43,7 +45,9 @@ ROWS = (
     K3S_DOWNLOAD_LEG_DOES_NOT_GATE,
     SCRIPT_DOWNLOADS_ARE_CACHED,
     BUNDLE_SCAN_MATCHES_PROMOTE,
+    DOCKER_HUB_LOGIN_IS_DROPPED,
     *SETUP_ACTION_ROWS,
+    *SCHEDULED_REPORT_ROWS,
 )
 _IDS = [row.name for row in ROWS]
 

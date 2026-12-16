@@ -16,7 +16,7 @@ import sys
 import pytest
 
 from diagnostics.probe_lib import arr
-from diagnostics.probe_lib.cli_parser import _build_parser
+from diagnostics.probe_lib.subcommands import build_parser
 from lib.proc_testing import fake_bin, path_with
 
 LIDARR_IP = "10.43.0.86"
@@ -151,7 +151,7 @@ def fake_lidarr(tmp_path, monkeypatch):
 
 def _parse(argv):
     try:
-        return _build_parser().parse_args(argv)
+        return build_parser().parse_args(argv)
     except SystemExit as exc:
         pytest.fail(f"probe.py refused {argv}: exit {exc.code}")
 

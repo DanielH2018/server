@@ -156,3 +156,64 @@ noop
 {%- macro arrive_relight_allowed(presence, manual_off, light_on) -%}
 {{ (presence | bool) and not (manual_off | bool) and not (light_on | bool) }}
 {%- endmacro -%}
+
+{# Whether two bulbs (HA state objects) show the same light. Both off is in step. Both on needs the
+   same color mode, and brightness and color within a tolerance that absorbs Zigbee's mired and
+   8-bit rounding. A bulb that is on without a brightness or a color to compare is never in step,
+   not even with itself, so a caller cannot copy from it. #}
+{%- macro bulbs_in_step(a, b) -%}
+{%- if a.state == 'off' and b.state == 'off' -%}
+True
+{%- elif a.state == 'on' and b.state == 'on' -%}
+{%- set x = a.attributes -%}
+{%- set y = b.attributes -%}
+{%- set same_brightness = (x.brightness | float(-999) - y.brightness | float(999)) | abs <= 5 -%}
+{%- if x.color_mode != y.color_mode -%}
+False
+{%- elif x.color_mode == 'color_temp' -%}
+{{ same_brightness and (x.color_temp_kelvin | float(-9999) - y.color_temp_kelvin | float(9999)) | abs <= 100 }}
+{%- elif x.color_mode == 'xy' and x.xy_color and y.xy_color -%}
+{{ same_brightness and (x.xy_color[0] - y.xy_color[0]) | abs <= 0.02
+   and (x.xy_color[1] - y.xy_color[1]) | abs <= 0.02 }}
+{%- else -%}
+False
+{%- endif -%}
+{%- else -%}
+False
+{%- endif -%}
+{%- endmacro -%}
+
+{# The entity_id a rejoined bulb copies, or '' for "do nothing". `peers` is the other bulbs' HA
+   state objects; unreachable ones are skipped. Peers that disagree give '', because neither is
+   known to be right. #}
+{%- macro bulb_to_copy(peers) -%}
+{%- set live = peers | selectattr('state', 'in', ['on', 'off']) | list -%}
+{%- set ns = namespace(agree=live | count > 0) -%}
+{%- for p in live -%}
+{%- if bulbs_in_step(live[0], p) != 'True' -%}
+{%- set ns.agree = false -%}
+{%- endif -%}
+{%- endfor -%}
+{{ live[0].entity_id if ns.agree else '' }}
+{%- endmacro -%}
+
+{# Whether a peer had held its state for 30 s when the bulb rejoined (both epoch seconds). A
+   Zigbee2MQTT or HA restart returns all three bulbs within about 5 s of each other, so a younger
+   peer may itself be a stale rejoiner. #}
+{%- macro peer_was_settled(peer_changed_ts, rejoined_ts) -%}
+{{ rejoined_ts | float(0) - peer_changed_ts | float(0) >= 30 }}
+{%- endmacro -%}
+
+{# The adaptive_lighting.set_manual_control value that gives a bulb the same owner as the bulb it
+   copied: true = both attributes held by hand, false = Adaptive Lighting drives both. #}
+{%- macro manual_control_mode(brightness_manual, color_manual) -%}
+{%- if (brightness_manual | bool) and (color_manual | bool) -%}
+true
+{%- elif brightness_manual | bool -%}
+brightness
+{%- elif color_manual | bool -%}
+color
+{%- else -%}
+false
+{%- endif -%}
+{%- endmacro -%}

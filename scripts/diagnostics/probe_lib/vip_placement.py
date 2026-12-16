@@ -24,6 +24,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from typing import TypedDict
 
+from diagnostics.probe_lib.cli_parser import Subcommand, flag
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import (
     JsonObject,
@@ -267,3 +268,21 @@ def run_vip_placement(ns: argparse.Namespace) -> int:
     )
     print(text)
     return code
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    flag(parser, "--dry-run", "print the kubectl calls without making them")
+
+
+VIP_PLACEMENT = Subcommand(
+    name="vip-placement",
+    summary="assert every ETP=Local MetalLB VIP has a Ready endpoint on its announcing node "
+    "(exit 1 when one is stranded)",
+    help="assert every ETP=Local MetalLB VIP has a Ready endpoint on the node that "
+    "announces it. A stranded VIP's announcer DROPs its traffic while the Service reads "
+    "healthy, and a read that came back empty is the unreadable exit. A VIP whose "
+    "workloads all declare zero replicas is reported scaled-to-zero, not stranded.",
+    arguments=_arguments,
+    run=run_vip_placement,
+    exits=("every VIP is backed", "a VIP is stranded"),
+)
