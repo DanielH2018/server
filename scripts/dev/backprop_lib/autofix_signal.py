@@ -25,7 +25,6 @@ WINDOW_DAYS = 7
 # Actions for one reason in WINDOW_DAYS before it is a gap.
 ACTION_BUDGET = 10
 SCOPE = "autofix-bridge"
-TITLE_SUFFIX = " drives autofix-bridge blocklisting past its weekly budget"
 WHAT = "autofix reason(s) over their weekly action budget, last 7d"
 AUTOFIX = "k8s/roles/autofix-bridge/files/autofix.py"
 _SELECTOR = '{container="autofix-bridge"}'
@@ -71,7 +70,7 @@ def find_gaps(counts: dict[str, int], now: float, cite: str | None) -> list[Gap]
             Gap(
                 name=reason,
                 scope=SCOPE,
-                suffix=TITLE_SUFFIX,
+                suffix=register.TITLE_SUFFIXES["autofix"],
                 starts=(now,) * n,
                 budget=ACTION_BUDGET,
                 severity="low",
