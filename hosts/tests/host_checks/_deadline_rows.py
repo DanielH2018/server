@@ -152,7 +152,8 @@ class Row:
 
     `paired` names the alert each host carries beside the NotReporting one. `moved` is a period
     override and the deadline the producer must render under it, which proves the deadline
-    follows the period rather than a literal of its own.
+    follows the period rather than a literal of its own. `guarded` marks a producer whose file
+    exists only once a package installs its timer, so its absent arm carries a history guard.
     """
 
     rules: str
@@ -162,6 +163,7 @@ class Row:
     hosts: Hosts
     paired: str | None = None
     moved: tuple[dict, int] | None = None
+    guarded: bool = False
 
 
 BOX, SERVER, PI = "daniel-box", "daniel-server", "daniel-pi"
@@ -248,21 +250,21 @@ ROWS = (
     Row(HOST_CHECKS, "RkhunterScanNotReporting", "rkhunter-check", shell("integrity-scans", "rkhunter-check.sh.j2"),
         Shipping("homelab-rkhunter-check.timer")),
     Row(HOST_CHECKS, "AptAutoremoveNotReporting", "apt-autoremove", script(MAINTENANCE / "host-maintenance.sh"),
-        Shipping("homelab-apt-autoremove.service")),
+        Shipping("homelab-apt-autoremove.service"), guarded=True),
     Row(HOST_CHECKS, "DpkgPurgeNotReporting", "dpkg-purge", script(MAINTENANCE / "host-maintenance.sh"),
-        Shipping("homelab-dpkg-purge.service")),
+        Shipping("homelab-dpkg-purge.service"), guarded=True),
     Row(HOST_CHECKS, "FirmwareUpdateNotReporting", "firmware-update", script(MAINTENANCE / "host-maintenance.sh"),
-        Shipping("homelab-firmware-update.service")),
+        Shipping("homelab-firmware-update.service"), guarded=True),
     Row(HOST_CHECKS, "SystemdUnitsNotReporting", "systemd-units", script(MAINTENANCE / "systemd-units-check.sh"),
-        Shipping("homelab-systemd-units.timer"), paired="SystemdUnitsFailed"),
+        Shipping("homelab-systemd-units.timer"), paired="SystemdUnitsFailed", guarded=True),
     Row(HOST_CHECKS, "UcfDistNotReporting", "ucf-dist", script(MAINTENANCE / "ucf-dist-check.sh"),
-        Shipping("homelab-ucf-dist.timer"), paired="UcfDistPending"),
+        Shipping("homelab-ucf-dist.timer"), paired="UcfDistPending", guarded=True),
     Row(HOST_CHECKS, "KubeletShutdownLockNotReporting", "kubelet-shutdown-lock",
         script(K3S_SERVER / "files" / "kubelet-shutdown-lock-check.sh"),
-        Shipping("homelab-kubelet-shutdown-lock.timer"), paired="KubeletShutdownLockMissing"),
+        Shipping("homelab-kubelet-shutdown-lock.timer"), paired="KubeletShutdownLockMissing", guarded=True),
     Row(HOST_CHECKS, "WiredGatewayCheckNotReporting", "wired-gateway",
         script(K3S_SERVER / "files" / "wired-gateway-check.sh"),
-        Shipping("homelab-wired-gateway.timer"), paired="WiredGatewayUnreachable"),
+        Shipping("homelab-wired-gateway.timer"), paired="WiredGatewayUnreachable", guarded=True),
     Row(GITOPS, "GitHubRulesetDriftNotReporting", "github-ruleset-drift",
         shell("github-checks", "github-ruleset-drift.sh.j2"), ON_BOX),
     Row(GITOPS, "GitHubInteractionLimitNotReporting", "github-interaction-limit",

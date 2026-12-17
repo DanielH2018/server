@@ -43,11 +43,15 @@ UNROWED = frozenset(
 )
 
 
-def literal_problems(expr: str, check: str, deadline: int, retention: int) -> list[str]:
+def literal_problems(
+    expr: str, check: str, deadline: int, retention: int, guarded: bool
+) -> list[str]:
     """Why the rule's literals differ from its producer's deadline, or nothing.
 
-    A history guard on the absent arm must outlast the deadline, or the arm can never fire, and
-    fit inside Prometheus's retention, or the history it reads is already gone.
+    A `guarded` rule carries exactly one history guard on its absent arm, so it stays quiet
+    until the producer has written once. The guard must outlast the deadline, or the arm can
+    never fire, and fit inside Prometheus's retention, or the history it reads is already gone.
+    A rule that is not `guarded` carries no guard.
     """
     problems = []
     for name, found in (
@@ -64,11 +68,13 @@ def literal_problems(expr: str, check: str, deadline: int, retention: int) -> li
     if checks != {check}:
         problems.append(f"reads check {sorted(checks)}, not {check}")
     history = [int(s) for s in HISTORY.findall(expr)]
-    if history and not (len(history) == 1 and deadline < history[0] <= retention):
+    if guarded and not (len(history) == 1 and deadline < history[0] <= retention):
         problems.append(
             f"the history guard reads {history}, not one window between the "
             f"{deadline}s deadline and the {retention}s retention"
         )
+    elif not guarded and history:
+        problems.append(f"carries a history guard {history} its row does not declare")
     return problems
 
 
@@ -85,7 +91,9 @@ def row_problems(row: Row, rules: dict[str, tuple[tuple[str, str], ...]]) -> lis
     for origin, expr in rules.get(row.alert, ()):
         problems += [
             f"{row.alert} on {origin}: {problem}"
-            for problem in literal_problems(expr, row.check, deadline, retention)
+            for problem in literal_problems(
+                expr, row.check, deadline, retention, row.guarded
+            )
         ]
     return problems
 
@@ -136,8 +144,50 @@ SHIPPED = """(
 )"""
 
 
-def test_literal_problems_is_clean_on_a_rule_at_the_deadline():
-    assert literal_problems(SHIPPED, "c", 900, 2592000) == []
+UNGUARDED = SHIPPED.replace(
+    """
+      and on ()
+        present_over_time(homelab_check_last_run_timestamp_seconds{check="c",origin="h"}[2419200s])""",
+    "",
+)
+
+
+@pytest.mark.parametrize(("expr", "guarded"), [(SHIPPED, True), (UNGUARDED, False)])
+def test_literal_problems_is_clean_on_a_rule_at_the_deadline(expr, guarded):
+    assert literal_problems(expr, "c", 900, 2592000, guarded) == []
+
+
+@pytest.mark.parametrize(
+    ("expr", "guarded", "problem"),
+    [
+        (
+            UNGUARDED,
+            True,
+            "the history guard reads [], not one window between the 900s deadline "
+            "and the 2592000s retention",
+        ),
+        (SHIPPED, False, "carries a history guard [2419200] its row does not declare"),
+    ],
+)
+def test_literal_problems_is_flagged_on_a_guard_its_row_does_not_match(
+    expr, guarded, problem
+):
+    assert literal_problems(expr, "c", 900, 2592000, guarded) == [problem]
+
+
+def test_row_problems_is_flagged_on_a_guarded_rule_that_lost_its_guard():
+    [row] = [r for r in ROWS if r.alert == "AptAutoremoveNotReporting"]
+    rules = dict(rule_exprs(row.rules))
+    rules[row.alert] = tuple(
+        (origin, re.sub(r"and on \(\)\s+present_over_time\(.*\]\)", "", expr))
+        if origin == "daniel-pi"
+        else (origin, expr)
+        for origin, expr in rules[row.alert]
+    )
+    assert row_problems(row, rules) == [
+        "AptAutoremoveNotReporting on daniel-pi: the history guard reads [], not one "
+        "window between the 612000s deadline and the 2592000s retention"
+    ]
 
 
 @pytest.mark.parametrize(
@@ -175,7 +225,9 @@ def test_literal_problems_is_clean_on_a_rule_at_the_deadline():
     ],
 )
 def test_literal_problems_is_flagged(old, new, problem):
-    assert literal_problems(SHIPPED.replace(old, new), "c", 900, 2592000) == [problem]
+    assert literal_problems(SHIPPED.replace(old, new), "c", 900, 2592000, True) == [
+        problem
+    ]
 
 
 @pytest.mark.parametrize(
