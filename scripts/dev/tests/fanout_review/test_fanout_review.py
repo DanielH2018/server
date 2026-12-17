@@ -477,7 +477,7 @@ def test_another_repos_later_phases_keep_its_own_project_settings(tmp_path):
     argv = pipeline._resume()
     assert "--setting-sources" not in argv
     settings = json.loads(argv[argv.index("--settings") + 1])
-    assert list(settings["hooks"]) == ["Stop"]
+    assert f"{pipeline.hook_root}/" in json.dumps(settings["hooks"]["PreToolUse"])
     reviewer = pipeline._reviewer()
     assert "--setting-sources" not in reviewer
     pipeline.anti_patterns = ""

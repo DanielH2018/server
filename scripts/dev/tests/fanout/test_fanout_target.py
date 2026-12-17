@@ -8,6 +8,7 @@ Run: uv run pytest scripts/dev/tests/fanout/test_fanout_target.py
 
 import json
 import shlex
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -23,8 +24,15 @@ from dev.fanout_lib.launch import (
     systemd_run_command,
     unit_name,
 )
+from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.target import SERVER_TARGET, Target, resolve, server_checkout
-from lib.git_testing import commit, git, init_repo, scrub_process_git_env
+from lib.git_testing import (
+    commit,
+    git,
+    init_repo,
+    scrub_process_git_env,
+    scrubbed_env,
+)
 from lib.proc_testing import run as proc_run
 from lib.repo_paths import PRIMARY_CHECKOUT, REPO as REPO_ROOT
 from _fanout_fakes import fake_tools, ok
@@ -123,6 +131,48 @@ def test_a_dotfiles_unit_registers_the_fanout_stop_hook_through_settings():
     assert (REPO_ROOT / ".claude" / "hooks" / "fanout-stop.py").is_file()
 
 
+def _push_guard_verdict(tmp_path, command: str) -> str:
+    """What the dotfiles unit's registered PreToolUse hook prints for `command` in its tree.
+
+    The registration names the snapshot; this runs the same command against this checkout,
+    which is what the snapshot copies.
+    """
+    settings = _settings_arg(systemd_run_command("763", DOTFILES))
+    assert settings is not None
+    [group] = settings["hooks"]["PreToolUse"]
+    assert group["matcher"] == "Bash"
+    [hook] = group["hooks"]
+    registered = hook["command"].replace(SNAPSHOT, str(REPO_ROOT))
+    tree = init_repo(
+        tmp_path / "chezmoi/.claude/worktrees/fanout-763", branch="worktree-fanout-763"
+    )
+    payload = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+        "cwd": str(tree),
+    }
+    env = scrubbed_env(
+        RUN_HOOK_PROJECT_DIR=str(REPO_ROOT), RUN_HOOK_UV=shutil.which("uv") or ""
+    )
+    done = proc_run(
+        registered, shell=True, cwd=tree, env=env, input=json.dumps(payload), check=True
+    )
+    return done.stdout
+
+
+def test_a_dotfiles_unit_refuses_a_push_to_another_branch_through_settings(tmp_path):
+    """Its worktree registers no hooks, so the push guard must ride the argv too."""
+    verdict = json.loads(_push_guard_verdict(tmp_path, "git push origin HEAD:other"))
+    decision = verdict["hookSpecificOutput"]
+    assert decision["permissionDecision"] == "deny"
+    assert "`other`" in decision["permissionDecisionReason"]
+
+
+def test_a_dotfiles_unit_lets_its_own_branch_push(tmp_path):
+    assert _push_guard_verdict(tmp_path, "git push -u origin worktree-fanout-763") == ""
+
+
 def test_a_server_unit_takes_the_hook_from_its_project_settings_not_the_argv():
     """A second registration would fire the hook twice per stop and halve its block cap."""
     settings = _settings_arg(systemd_run_command("763", SERVER_TARGET))
@@ -130,6 +180,11 @@ def test_a_server_unit_takes_the_hook_from_its_project_settings_not_the_argv():
     project = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text())
     commands = [h["command"] for s in project["hooks"]["Stop"] for h in s["hooks"]]
     assert any(c.endswith("run-hook.sh fanout-stop") for c in commands)
+
+
+def test_a_server_batchs_held_hooks_add_no_second_push_guard():
+    """Its project settings run the arm inside `bash-pretool`, the only PreToolUse it needs."""
+    assert list(batch_hook_settings("/held", SERVER_TARGET)["hooks"]) == ["Stop"]
 
 
 def test_a_dotfiles_launch_claims_between_the_tree_and_the_agent():
