@@ -8,8 +8,13 @@ pod, so their ServiceAccount has no Role and their pods mount no token.
 from renderer.builders import edge, servarr, wireguard, workload
 from renderer.builders.payload import opaque_secret, role_file
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest8 import configmap_digest8, digest8, job_spec_digest8
-from renderer.renderer_lib.digest_job import JOB_RESOURCES, verify_sa
+from renderer.renderer_lib.digest8 import digest8
+from renderer.renderer_lib.digest_job import (
+    named_job,
+    script_configmap,
+    script_container,
+    verify_sa,
+)
 from renderer.template_filters.homepage_tiles import netpol_callers
 
 VERIFY_SA = "qbittorrent-verify"
@@ -474,11 +479,14 @@ def script_job(
     `digest_job` cannot write: it labels a pod with its ServiceAccount.
     """
     namespace = ctx["k8s_namespace"]
-    data = {
-        "flux_job_connect.py": ctx["flux_job_connect"],
-        JOB_SCRIPT: role_file(ctx, f"files/{JOB_SCRIPT}", rstrip=False),
-    }
-    configmap = f"{name}-{configmap_digest8({'data': data})}"
+    scripts = script_configmap(
+        namespace,
+        name,
+        {
+            "flux_job_connect.py": ctx["flux_job_connect"],
+            JOB_SCRIPT: role_file(ctx, f"files/{JOB_SCRIPT}", rstrip=False),
+        },
+    )
     spec = {
         **head,
         "template": {
@@ -497,45 +505,18 @@ def script_job(
                     "seccompProfile": {"type": "RuntimeDefault"},
                 },
                 "containers": [
-                    {
-                        "name": container,
-                        "image": ctx["flux_job_image"],
-                        "imagePullPolicy": "IfNotPresent",
-                        "command": ["python3", f"/job/{JOB_SCRIPT}"],
-                        "env": [
-                            *env,
-                            {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
-                        ],
-                        "resources": JOB_RESOURCES,
-                        "securityContext": workload.hardened_security_context(),
-                        "volumeMounts": [
-                            {"name": "script", "mountPath": "/job", "readOnly": True},
-                            *mounts,
-                        ],
-                    }
+                    script_container(
+                        ctx, container, "/job", JOB_SCRIPT, env, mounts=mounts
+                    )
                 ],
                 "volumes": [
-                    {"name": "script", "configMap": {"name": configmap}},
+                    {
+                        "name": "script",
+                        "configMap": {"name": scripts["metadata"]["name"]},
+                    },
                     *volumes,
                 ],
             },
         },
     }
-    return [
-        {
-            "apiVersion": "v1",
-            "kind": "ConfigMap",
-            "metadata": {"name": configmap, "namespace": namespace},
-            "data": data,
-        },
-        {
-            "apiVersion": "batch/v1",
-            "kind": "Job",
-            "metadata": {
-                "name": f"{name}-{job_spec_digest8({'spec': spec})}",
-                "namespace": namespace,
-                "annotations": annotations,
-            },
-            "spec": spec,
-        },
-    ]
+    return [scripts, named_job(namespace, name, spec, annotations)]
