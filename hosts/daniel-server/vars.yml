@@ -22,8 +22,6 @@ has_fwupd: false
 # there).
 claude_code_rc_enabled: false
 claude_agent_ssh_login_enabled: true
-# Must equal the `claude` entry in hosts/daniel-server/package.yml `users:`.
-claude_code_user_uid: 900
 
 # DECIDED: 24G fleet cap. It was meant to hold a floor of 8 GiB of MemAvailable, and it holds
 # that floor only while much of the fleet's memory is page cache. The worst-case floor is
