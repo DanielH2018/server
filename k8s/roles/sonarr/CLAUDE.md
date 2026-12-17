@@ -81,7 +81,7 @@ conventions.
   chowns and chmods them at start, which a read-only root refuses. `/run` is a Memory emptyDir
   and `/tmp` a disk emptyDir. `TMPDIR` names `/tmp`, because the image's `/run/<app>-temp`
   sits on the 64Mi `/run` and the scheduled backup copies the whole database there.
-  `tests/services/apps/test_servarr_apps_run_read_only.py` holds these properties. Changing
+  `tests/services/apps/test_arr_apps_run_read_only.py` holds these properties. Changing
   the estate's ids takes an image rebuild, which a content-tag change triggers.
 - **`builder.py:verify_job` is sonarr's verify Job, which proves the library loaded.**
   A running pod alone proves nothing about a broken import. The renderer emits the Job into
