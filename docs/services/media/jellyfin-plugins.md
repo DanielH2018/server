@@ -3,19 +3,19 @@
 Working-out moved off `k8s/roles/jellyfin/CLAUDE.md` (#2991), which a session reads on every
 touch of the media server. The role doc keeps the rules; this page keeps what each installed plugin
 is, what a move to the next Jellyfin line needs, the live census of what the pod loads,
-the two plugin decisions that outlived their issues, and the transcoding and Media Cleaner
-settings that live only on the config volume.
+the three plugin decisions that outlived their issues, and the transcoding settings that live
+only on the config volume.
 
 ## Moving to a new Jellyfin line
 
 Ask this before planning an image bump: does every installed plugin publish a build for the new
-line? The image moves only when all five do, in one PR with all five pins, because Jellyfin's
+line? The image moves only when all four do, in one PR with all four pins, because Jellyfin's
 loader rejects an ABI-mismatched plugin **without logging a failure**. The pod stays healthy and
 the rollout stays green (the #1648 silence).
 
 The move from 10.11.11 to 12.4 (2026-11-23) is the worked example. ani-sync 4.7.0.0 declares
 `targetAbi 12.4.0.0`, which set the image. Intro Skipper `12.0/v12.0.8.0` also declares 12.4.0.0.
-Webhook 22.0.0.0, Merge Versions `12.0.1` and Media Cleaner `3.8.0.120000` declare 12.0.
+Webhook 22.0.0.0 and Merge Versions `12.0.1` declare 12.0.
 
 Three facts from Jellyfin's 12.0 release notes govern any move across that line:
 
@@ -34,7 +34,7 @@ Three facts from Jellyfin's 12.0 release notes govern any move across that line:
 
 SSO-Auth publishes no 12 build; the section below has why it is gone.
 
-## The five installed plugins
+## The four installed plugins
 
 - **`jellyfin-ani-sync`** syncs watch status to AniList but never a score, so it is safe alongside a
   rating set by hand on AniList. Its zip is installed by a `python:3.15-alpine` init container —
@@ -65,28 +65,12 @@ SSO-Auth publishes no 12 build; the section below has why it is gone.
   release LINE by Jellyfin version — `10.11.0.1` and `12.0.1` are the two live lines, and the 12
   line's tags have three parts — so the pin follows the line the image runs. Its zip carries the DLL alone, so this install is Intro
   Skipper's shape, not Webhook's. Which libraries it merges is dashboard state on the PVC.
-- **Media Cleaner** is the one whose blast radius justifies the pin: it **deletes media files** on a
-  schedule, by rule. It ran as unmanaged dashboard state on the PVC until #1619, when the operator's
-  call was to keep it and pin it. It is Webhook's shape — the zip carries its own `meta.json`. What
-  is unique is that **the plugin version's fourth segment encodes the server ABI**: one upstream
-  release tag (`v3.2.0`) ships three per-ABI assets and the published manifest publishes each as its
-  own version (`3.2.0.101007`, `3.2.0.101100`, `3.2.0.101109` for `10.10.7`, `10.11.0`, `10.11.9`),
-  where the segment is `<major><minor:02d><patch:02d>`. All three are the same plugin release, so
-  picking the wrong asset is silent — it installs cleanly and never loads.
-  `test_mediacleaner_install.py::test_the_version_suffix_decodes_to_the_target_abi` re-derives the
-  encoding rather than trusting the three hand-copied values to agree. The pin moved to
-  `3.7.0.101109` on 2026-09-28 (#2905): `Update Plugins` had already fetched that build unpinned,
-  and pinning UP to it beat downgrading a media-deleting plugin onto the `configurations/` XML 3.7
-  last wrote.
 
-The dashboard's Troubleshooting tab renders a dry-run report of what a real Media Cleaner run would
-delete; read it before changing a rule.
-
-## Why the five installers are duplicated rather than looped
+## Why the four installers are duplicated rather than looped
 
 Each installer is pinned by literal string assertions in its own test file, and a textual guard stops
 seeing what it guards once the thing it reads moves behind an indirection. The duplication is what
-keeps five independent guards honest, so fold them into a loop only by replacing those assertions
+keeps four independent guards honest, so fold them into a loop only by replacing those assertions
 with something that still fails on a wrong pin.
 
 ## Every plugin the pod actually loads
@@ -99,16 +83,15 @@ kubectl -n homelab logs <pod> -c jellyfin | grep 'Loaded plugin:'
 ```
 
 The plugins this role installs, each guarded by its own test file, read from `defaults/main.yml`
-(the 2026-09-28 census, #2873, found these five):
+(the 2026-09-28 census, #2873, found five, and Media Cleaner has since been removed):
 
 --8<-- "assets/generated/fragments/jellyfin-plugin-pins.md"
 
 Read 2026-09-28 (#2873), grouped by who owns the version:
 
-- **Installed by this role**: the table above. Merge Versions arrived in #1616 and Media Cleaner
-  in #1619, which #2905 pinned at its table version. Two plugins were installed
-  and removed soon after — Trakt (#1617) and SSO-Auth (#1648, removed #1674); `sweep-unlisted-plugins`
-  keeps both off.
+- **Installed by this role**: the table above. Merge Versions arrived in #1616. Three plugins were
+  installed and later removed — Trakt (#1617), SSO-Auth (#1648, removed #1674) and Media Cleaner
+  (#1619, removed #12484); `sweep-unlisted-plugins` keeps all three off.
 - **Bundled with the image**, so they move with `jellyfin_k8s_image` and need no pin here: `AudioDB`,
   `MusicBrainz`, `OMDb`, `Studio Images`, `TMDb` — each at the server version.
 - **Unmanaged state on the `jellyfin-config` PVC** — **this group is empty**, and that is #1648's
@@ -117,8 +100,8 @@ Read 2026-09-28 (#2873), grouped by who owns the version:
   silently drop it. #1648 brought it under an init container and #1674 then removed the plugin
   outright. Every plugin the pod loads is therefore named in git, at the version git names.
 
-Plugin CONFIGURATION is not in git and cannot be: Media Cleaner's deletion rules and Webhook's
-destination live under `/config/data/plugins/configurations/` on this PVC. Same shape as bazarr's
+Plugin CONFIGURATION is not in git and cannot be: Webhook's destination and the libraries Merge
+Versions merges live under `/config/data/plugins/configurations/` on this PVC. Same shape as bazarr's
 provider list.
 
 ## Plugin analyses that outlive their decision
@@ -157,6 +140,18 @@ declined explicitly. Re-raising that is a decision, not a fix.
 Authelia's `jellyfin` OIDC client went in the same change. `authelia_client_password_hash` is left in
 SOPS, unreferenced by the k8s role, because the archived Docker authelia role still names it.
 
+### Media Cleaner: installed #1619, removed #12484 on 2026-12-17
+
+Media Cleaner deleted watched or aged media by rule, the same job Maintainerr does. The operator
+ruled on 2026-12-17 to remove it, so Maintainerr is the only thing that deletes library media
+(`k8s/roles/maintainerr/CLAUDE.md`). Media Cleaner had deleted nothing since 2026-11-19: every
+run logged that cleanup was paused because legacy settings were migrated to rules.
+
+`sweep-unlisted-plugins` removes its `Media Cleaner_<version>` directory on the first start
+after the removal. Its rules stay in `configurations/` on the PVC, because the sweep never
+touches that directory, and no loaded plugin reads them. A reinstall through the dashboard does
+not survive a restart.
+
 ## Why the snapshot cap is 16 GiB and deliberately loose
 
 The rules are in the role doc, *The snapshot-space cap on `jellyfin-config`*: Longhorn accepts
@@ -166,11 +161,10 @@ the 16 GiB cap, so the latch in #1560 is unreachable at that headroom. `actualSi
 to size the cap, because it counts allocated blocks including the snapshot chain, so it
 overshoots what the filesystem holds.
 
-## Transcoding and Media Cleaner settings
+## Transcoding settings
 
-The transcoding settings in /config/encoding.xml and Media Cleaner's
-deletion rules are dashboard state on `jellyfin-config`, which has no B2
-backup. A lost volume loses them. This section is the written copy.
+The transcoding settings in /config/encoding.xml are dashboard state on
+`jellyfin-config`, which has no B2 backup. A lost volume loses them. This section is the written copy.
 
 Jellyfin rewrites encoding.xml on every admin save, so the repo does not
 template it: a template would revert every dashboard change.
@@ -197,10 +191,7 @@ encoding.xml itself: transcode throttling, segment deletion, and the
 hardware-decode codec list. The operator holds them under Dashboard >
 Playback > Transcoding.
 
-Media Cleaner's rules also stay with the operator. Since at least 2026-11-19
-the plugin has paused every cleanup: it migrated its legacy settings to rules
-and deletes nothing until someone reviews and saves them. [#11689] tracks
-that review and the record of the rules and the three values above.
+[#11689] tracks the record of the three values above.
 
 [#11689]: https://github.com/DanielH2018/server/issues/11689
 
@@ -224,6 +215,6 @@ The cast photos under `/config/data/metadata/People` held 245 MB of the `jellyfi
 
 Each installer holds its own version on every start (#2905), through two steps that both sit outside the `already installed` branch, which is the branch a restart takes. The superseded sweep removes every `<Name>_*` directory the pin does not name. `autoUpdate: false` goes into the plugin's `meta.json`, which stops the fetch recurring, because it defaults to true. The sweep runs after the download, so a failed install leaves the working version in place.
 
-Media Cleaner and Webhook ship a zip with its own `meta.json`, which the installer unpacks as is. Intro Skipper and Merge Versions ship a DLL-only zip, so the init container writes `meta.json`, or Jellyfin invents one from the directory name.
+Webhook ships a zip with its own `meta.json`, which the installer unpacks as is. Intro Skipper and Merge Versions ship a DLL-only zip, so the init container writes `meta.json`, or Jellyfin invents one from the directory name.
 
-Intro Skipper tags `10.11/v...` and `12.0/v...` in parallel. Each Webhook major targets one Jellyfin line. Merge Versions tags the release line by Jellyfin version. Media Cleaner encodes the server ABI in the fourth segment of its version.
+Intro Skipper tags `10.11/v...` and `12.0/v...` in parallel. Each Webhook major targets one Jellyfin line. Merge Versions tags the release line by Jellyfin version.

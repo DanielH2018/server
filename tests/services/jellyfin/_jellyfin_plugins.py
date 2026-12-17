@@ -33,7 +33,6 @@ INSTALLERS = (
     "install-intro-skipper",
     "install-webhook",
     "install-merge-versions",
-    "install-media-cleaner",
 )
 
 SWEEP = "sweep-unlisted-plugins"

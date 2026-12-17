@@ -157,12 +157,11 @@ def test_the_valheim_defaults_split_into_live_and_disabled_mods():
     assert not live & disabled
 
 
-def test_the_jellyfin_defaults_yield_all_five_plugins():
+def test_the_jellyfin_defaults_yield_all_four_plugins():
     plugins = h.read_jellyfin_plugins(Estate().role_vars(h.JELLYFIN_ROLE))
     assert {p["name"] for p in plugins} >= {
         "Ani-Sync",
         "Intro Skipper",
         "Webhook",
         "Merge Versions",
-        "Media Cleaner",
     }

@@ -7,4 +7,3 @@ Jellyfin image (`jellyfin_k8s_image`): `lscr.io/linuxserver/jellyfin:12.4ubu2604
 | Intro Skipper | `12.0.8.0` | `12.4.0.0` |
 | Webhook | `22.0.0.0` | `12.0.0.0` |
 | Merge Versions | `12.0.1` | `12.0.0.0` |
-| Media Cleaner | `3.8.0.120000` | `12.0.0.0` |
