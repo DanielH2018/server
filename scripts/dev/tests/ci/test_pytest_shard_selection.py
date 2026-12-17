@@ -25,7 +25,7 @@ from lib.git_testing import commit, init_repo
 from lib.proc_testing import fake_bin, path_with
 from lib.repo_paths import REPO
 
-EMPTY = table.Row(frozenset(), frozenset(), frozenset(), frozenset())
+EMPTY = table.Row(frozenset(), frozenset(), table.Missing(), frozenset())
 
 
 def _outputs(path) -> dict[str, str]:
@@ -50,7 +50,7 @@ def test_the_diff_from_a_base_selects_its_readers(tmp_path):
     ):
         rows.put(
             module,
-            table.Row(frozenset({read}), frozenset(), frozenset(), frozenset()),
+            table.Row(frozenset({read}), frozenset(), table.Missing(), frozenset()),
             blobs[module],
         )
 

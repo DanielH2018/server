@@ -1,10 +1,9 @@
 """`remote_clean_command`'s gone-tree shell chain, EXECUTED against a scratch repo.
 
-Its siblings in test_fanout_clean_convergence.py assert the chain by shape, which a quoting
-regression in the `gh pr list … --json headRefOid` / `grep -c -x` pair would pass. These run
-it under `bash -c` with a fake `gh` on PATH instead, so the quoting is what decides the
-verdict. That is not theoretical: running the chain is what found the `branch -D`-before-
-deregister ordering bug the shape assertions had passed for months.
+An assertion on the chain's shape passes a quoting regression in the `gh pr list … --json
+headRefOid` / `grep -c -x` pair. These run it under `bash -c` with a fake `gh` on PATH instead,
+so the quoting is what decides the verdict. That is not theoretical: running the chain is what
+found the `branch -D`-before-deregister ordering bug that shape assertions had passed for months.
 
 Every test passes `remote_clean_command` its `repo` seam, pointing at a scratch checkout.
 Aimed at the default instead, this chain
@@ -236,6 +235,16 @@ def test_the_chain_resets_the_units_failed_state(tmp_path):
         f"--user is-active --quiet {UNIT}",
         f"--user reset-failed {UNIT}",
     ]
+
+
+def test_a_failed_fetch_stops_the_chain_and_touches_nothing(tmp_path):
+    """Without a fresh `origin`, the merged check could judge a stale tip, so nothing runs."""
+    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
+    git(repo, "remote", "set-url", "origin", str(tmp_path / "no-such-origin.git"))
+    proc = _run_chain(repo, worktree, _stub_bin(tmp_path, f"{tip}\n"))
+    assert proc.stdout.strip() == ""
+    assert BRANCH in _branches(repo)
+    assert str(worktree) in _registrations(repo)
 
 
 def test_an_active_unit_is_kept_and_nothing_is_touched(tmp_path):

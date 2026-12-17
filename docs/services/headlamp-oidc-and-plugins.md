@@ -108,11 +108,11 @@ lifespans. `test_headlamp_login_lasts_eighteen_hours` in
 
 ## The negative self-test and the deferred observability RBAC
 
-The `headlamp-verify` Job in `k8s/roles/headlamp/templates/verify/` must FAIL to reach headlamp from a non-traefik pod, which proves the role's `networkpolicy.yaml` fences it.
+The `headlamp-verify` Job that `k8s/roles/headlamp/builder.py:verify` builds must FAIL to reach headlamp from a non-traefik pod, which proves the role's `networkpolicy.yaml` fences it.
 
 The Job runs `files/headlamp_verify.py`. Traefik's port must answer, as the control, so a failure is attributable to the policy rather than to DNS or a dead pod. Headlamp's port must refuse. The pod carries `app: headlamp-verify`, which headlamp's fence must never admit.
 
-The Job spec embeds a digest of headlamp's rendered NetworkPolicy and Deployment, so an edit to either makes Flux run it again. `job.yaml.j2` carries the caller census, and `tests/test_headlamp_verify.py` renders the Job through the Job census and checks both fences against the pod.
+The Job spec embeds a digest of headlamp's rendered NetworkPolicy and Deployment, so an edit to either makes Flux run it again. `k8s/roles/headlamp/builder.py:verify` keeps `headlamp-verify` out of headlamp's `netpol_from`, and `k8s/roles/headlamp/tests/test_headlamp_verify.py` checks both fences against the pod, and `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row` runs the Job census over the Job.
 
 The observability RBAC is the `headlamp-deferred` document. The renderer emits `rbac-observability.yaml` into `headlamp-deferred`, whose Kustomization depends on `headlamp` and on `observability`, which is flux-owned and so exists as a Kustomization.
 

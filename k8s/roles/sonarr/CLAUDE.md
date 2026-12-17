@@ -74,7 +74,9 @@ conventions.
   runs as uid 911. The show folders on `media-data` are owned by the estate uid with mode
   2755, so uid 911 cannot import an episode into them. The init also skips every
   `DOCKER_MODS` entry on a read-only root, so striptracks would stop running.
-  bazarr's and qbittorrent's roles record the same constraint.
+  qbittorrent's role records the same constraint. bazarr runs read-only on an image that
+  bakes the estate uid (`k8s/roles/bazarr/templates/Dockerfile.j2`); the same fix here also
+  has to bake striptracks into the image.
 - **`builder.py:verify_job` is sonarr's verify Job, which proves the library loaded.**
   A running pod alone proves nothing about a broken import. The renderer emits the Job into
   `sonarr-verify`, which Flux applies once `sonarr` is Ready. It runs `files/sonarr_verify.py`,
@@ -89,7 +91,7 @@ conventions.
   `flux_job_connect` helper. It reads the key from the `sonarr-exportarr` Secret; the
   `DECIDED:` note in `builder.py` says why. Its pod carries `app: sonarr-verify`, which
   sonarr's `netpol_from` lists, so the fence admits it. `tests/test_sonarr_verify.py`
-  renders the directory, runs the Job census over it, and runs the rendered script against a
+  renders the directory and runs the rendered script against a
   fixture API. `notification.yaml` beside it is arr-notification's seed Job, which shares
   the directory, the ServiceAccount and the pod label; `k8s/roles/arr-notification/CLAUDE.md`
   has its design.

@@ -15,7 +15,7 @@ from _helpers import REPO
 TRACE_TEST = "scripts/dev/tests/ci/test_affected_trace.py"
 TABLE_TEST = "scripts/dev/tests/ci/test_affected_table.py"
 RECORD_TEST = "scripts/dev/tests/ci/test_affected_record.py"
-EMPTY = table.Row(frozenset(), frozenset(), frozenset(), frozenset())
+EMPTY = table.Row(frozenset(), frozenset(), table.Missing(), frozenset())
 
 
 def test_a_row_keeps_what_the_run_touched_in_the_tracked_tree(tmp_path):
@@ -54,7 +54,7 @@ def test_a_row_keeps_what_the_run_touched_in_the_tracked_tree(tmp_path):
         files=frozenset({"docs/a.md"}),
         # The child's own listing of `lib` stays; the launcher's import-system one does not.
         dirs=frozenset({"docs", "lib"}),
-        missing=frozenset({"docs/new.md", "lib/sub/deeper/y.py"}),
+        missing=table.Missing.of({"docs/new.md", "lib/sub/deeper/y.py"}),
         tree=frozenset(),
     )
 
@@ -79,7 +79,7 @@ def test_a_missing_path_is_kept_only_when_the_table_can_hold_it(
         frozenset({"docs/a.md"}),
     )
 
-    assert row.missing == kept
+    assert row.missing == table.Missing.of(kept)
     row_table = table.Table()
     row_table.put(TRACE_TEST, row, "0" * 40)
     out = tmp_path / "table.json"
@@ -101,13 +101,16 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
 
     row = record.reduce(touched, set(), tmp_path, tracked)
 
-    assert row.missing == {"scripts/b2_drain.py"}
+    assert row.missing == table.Missing.of({"scripts/b2_drain.py"})
     rows = table.Table()
     rows.put(TRACE_TEST, row, "0" * 40)
     rows.put(
         TABLE_TEST,
         table.Row(
-            frozenset({"scripts/b2_drain.py"}), frozenset(), frozenset(), frozenset()
+            frozenset({"scripts/b2_drain.py"}),
+            frozenset(),
+            table.Missing(),
+            frozenset(),
         ),
         "1" * 40,
     )

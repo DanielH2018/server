@@ -40,7 +40,7 @@ renders it. `PlaceholderRender.sops_manifests` keeps each dropped file's sentine
 import enum
 import json
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -137,25 +137,60 @@ def placeholder_vars(keys: Iterable[str]) -> dict[str, object]:
     return {key: sentinel(key) for key in keys}
 
 
-def references(text: str) -> Iterator[str]:
-    """The body of every `${...}` Flux reads as a reference in `text`.
+def _pieces(text: str) -> Iterator[tuple[str, str | None]]:
+    """`text` as Flux's parser reads it, piece by piece, as `(text, reference body)`.
 
-    Flux's parser treats `$$` as an escape and drops one `$`, and opens a reference only on
-    `${` (fluxcd/pkg `envsubst/parse`), so each `$$` pairs before a `${` is looked for.
+    A literal piece has the body None and its text with each `$$` read as one `$`. A
+    reference piece carries its `${...}` text and its body. Flux's parser opens a reference
+    only on `${` (fluxcd/pkg `envsubst/parse`), so each `$$` pairs before a `${` is looked for.
     """
-    i, end = 0, len(text)
+    i, start, end = 0, 0, len(text)
     while i < end:
         if text[i] != "$":
             i += 1
         elif text.startswith("$$", i):
-            i += 2
+            yield text[start:i] + "$", None
+            i = start = i + 2
         elif text.startswith("${", i):
             close = text.find("}", i + 2)
             close = end if close < 0 else close
-            yield text[i + 2 : close]
-            i = close + 1
+            yield text[start:i], None
+            yield text[i : close + 1], text[i + 2 : close]
+            i = start = close + 1
         else:
             i += 1
+    yield text[start:], None
+
+
+def references(text: str) -> Iterator[str]:
+    """The body of every `${...}` Flux reads as a reference in `text`."""
+    return (body for _, body in _pieces(text) if body is not None)
+
+
+def adjacent_references(text: str) -> Iterator[tuple[str, ...]]:
+    """The bodies of each run of two or more references in `text` with no text between them."""
+    run: list[str] = []
+    for piece, body in _pieces(text):
+        if body is not None:
+            run.append(body)
+        elif piece:
+            if len(run) > 1:
+                yield tuple(run)
+            run = []
+    if len(run) > 1:
+        yield tuple(run)
+
+
+def substitute(text: str, values: Mapping[str, str]) -> str:
+    """`text` as Flux's substitution leaves it: each reference to a key of `values` replaced.
+
+    Every `$$` becomes `$`, and a reference to any other name keeps its text. A value is
+    inserted as it is, and never read for references itself.
+    """
+    return "".join(
+        values.get(body, piece) if body is not None else piece
+        for piece, body in _pieces(text)
+    )
 
 
 # A line that separates two YAML documents, kept whole by `re.split`.

@@ -1,6 +1,9 @@
 """media-volume's StorageClass and the local PersistentVolume every media workload mounts."""
 
+from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
+from renderer.renderer_lib.digest8 import digest8
+from renderer.renderer_lib.digest_job import digest_job, verify_sa
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
@@ -8,6 +11,58 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "pv.yaml": [persistent_volume(ctx)],
         "storageclass.yaml": [storage_class(ctx)],
     }
+
+
+def verify(ctx: Context) -> dict[str, list[Manifest]]:
+    """The hardlink probe Job of `media-volume-verify`, which mounts the claim at `/data`.
+
+    DECIDED: the spec embeds a digest of the rendered PersistentVolume and StorageClass,
+    because the role renders no Deployment whose roll could rename the Job. Those two
+    documents are what the probe tests: the path, the node pin and the binding. The Job
+    re-runs only when that render changes, so a regression with no render change, such as a
+    claim rebound by hand, waits for the next one.
+
+    The pod dials nothing and execs into nothing, so it needs no fence peer.
+    """
+    docs = ctx["manifests_documents"]
+    script = "media_volume_verify.py"
+    job = digest_job(
+        ctx,
+        "media-volume-verify",
+        script,
+        role_file(ctx, f"files/{script}", rstrip=False),
+        # A second attempt of a deterministic filesystem test tells nothing the first did not.
+        # The claim binds only once this pod schedules, so a Pending pod hitting the deadline
+        # means the PV's node pin is wrong, not the hardlink.
+        {"backoffLimit": 0, "activeDeadlineSeconds": 300},
+        [
+            {"name": "VERIFY_DATA", "value": "/data"},
+            {
+                "name": "MEDIA_VOLUME_RENDER_DIGEST8",
+                "value": digest8(docs["pv.yaml"] + docs["storageclass.yaml"]),
+            },
+        ],
+        verify_legs=True,
+        # Deliberately no fsGroup: the kubelet would chown the whole library on every mount.
+        pod_security={
+            "runAsNonRoot": True,
+            "runAsUser": ctx["puid"],
+            "runAsGroup": ctx["pgid"],
+            "seccompProfile": {"type": "RuntimeDefault"},
+        },
+        # The whole claim at /data, as every mounter sees it: torrents/ and media/ inside.
+        volumes=[
+            (
+                {
+                    "name": "media",
+                    "persistentVolumeClaim": {"claimName": ctx["media_volume_claim"]},
+                },
+                {"name": "media", "mountPath": "/data"},
+            )
+        ],
+    )
+    # No Role: the Job reads no API and execs into no pod.
+    return {"job.yaml": job, "rbac.yaml": [verify_sa(ctx, "media-volume-verify")]}
 
 
 def persistent_volume(ctx: Context) -> Manifest:

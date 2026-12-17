@@ -1,6 +1,6 @@
 # The B5 Pi checks of M6 (docs/archive/monitoring/m6-retire-kuma.md, batch B5), the
 # SD-card health heartbeat and the container-recovery heartbeat, plus the watchdog daemon and
-# audit-log heartbeats. All four ship in the homelab-daniel-pi
+# audit-log heartbeats and the journal-warnings copier's heartbeat. All five ship in the homelab-daniel-pi
 # package (hosts/components/pi-heartbeats/) and write a `homelab_check_*` textfile to the
 # `node-pi` scrape job, so these rules read the metric contract of
 # docs/archive/monitoring/m3-textfile-timer.md. Plain YAML, never Jinja:
@@ -13,9 +13,9 @@
 # leaves a dead exporter to the `targets` check. The exporter guard names `job="node-pi"`, because
 # the Pi scrapes under that job rather than `node`.
 #
-# Each deadline is the DEADLINE_S its producer renders: 2 x the timers' 300s period + 300s, as M3
+# Each deadline is the DEADLINE_S its producer renders: 2 x the 300s write period + 300s, as M3
 # derives it. Both literals of a NotReporting rule are pinned to it by
-# hosts/tests/pi/test_pi_heartbeat_textfiles.py (M1 convention 1).
+# hosts/tests/host_checks/test_rule_deadline_literals.py (M1 convention 1).
 #
 # `PiRecoveryFailed` fires on every cycle that restarted a container, not only on a failed
 # restart, because the producer reports `down` for those on purpose (the `# DECIDED:` marker in
@@ -152,3 +152,22 @@ groups:
             textfile collector, so nothing confirms auditd is being watched. Read
             `systemctl status homelab-pi-audit-health.timer` on daniel-pi, then
             /var/lib/node-exporter-textfile/pi-audit-health.prom.
+      # The copier's heartbeat only ever writes 1, so it has no Failed rule: a failed copy fails
+      # homelab-pi-journal-warnings.service, which SystemdUnitsFailed pages.
+      - alert: PiJournalWarningsNotReporting
+        expr: |
+          (
+              time() - homelab_check_last_run_timestamp_seconds{check="pi-journal-warnings-health",origin="daniel-pi"} > 900
+            or
+              absent_over_time(homelab_check_last_run_timestamp_seconds{check="pi-journal-warnings-health",origin="daniel-pi"}[900s])
+          )
+          unless on (origin) (up{job="node-pi"} == 0)
+        labels:
+          severity: warning
+          service: daniel-pi
+        annotations:
+          summary: 'daniel-pi: the journal-warnings copier has stopped reporting.'
+          description: >-
+            No pi-journal-warnings-health heartbeat newer than 15 minutes reached Prometheus from
+            daniel-pi, so the journal's warnings may not reach Loki before a hard reboot erases
+            them. Read `systemctl status homelab-pi-journal-warnings.timer` on daniel-pi.

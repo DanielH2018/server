@@ -3,7 +3,9 @@ id: "0046"
 title: Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages
 status: Accepted
 date: 2026-12-03
-governs: []
+governs:
+  - "tests/repo/_manifest_template_row.py#a role's manifests come only from its builder"
+  - "scripts/renderer/builders/isolation.py#the rendered result is checked, not the builder's source"
 ---
 
 # ADR-0046: Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages
@@ -77,19 +79,42 @@ and placeholder mode.
   a matching cutover restarts no pod.
 - The render-diff gate's arm 5 refuses the cutover of a suspended role. That role moves in the
   PR that resumes it, or after.
-- Until the last wave lands, the renderer carries two manifest paths. Every shared shape lives
-  in `k8s/templates/` and in the builder library until its last Jinja reader goes.
+- The renderer carries one manifest path. Every shared shape lives in the builder library, and
+  `k8s/templates/` holds only the host cron macro.
 - Rendered manifests lose their `#` comments. A `DECIDED:` marker in a manifest template moves
   into the builder source beside the field it governs.
+- A builder is code the render runs, so each call runs it twice in forked child processes
+  that hand their documents back as JSON
+  (`scripts/renderer/builders/isolation.py:run_builder`). No patch a builder makes reaches
+  another role or the process that writes the text. The operator ruled for this boundary on
+  2026-12-12, in [#12100](https://github.com/DanielH2018/server/issues/12100), after each
+  static rule against such patches was met by another route.
+- A builder reads a token for each secret and never its value. The two builds give each
+  secret another token: build A gives it 24 lowercase letters, and build B gives it 70
+  characters that hold a double quote, a backslash, a single quote and a space. The parent
+  puts each value back in place of each whole token, and it refuses the role when the two
+  results differ. In what ships, each secret appears whole or not at all, and nothing else
+  depends on its value or length. A secret that passes through an escaping step, or a slice
+  of one shorter than 70 characters, is no whole token in build B. The operator ruled on
+  2026-12-16 that the rendered result is checked, not the builder's source, and on
+  2026-12-17 that the static check of the source goes. The ruling accepts four losses: a
+  secret replaced by a constant; code no render reaches; a builder that walks the stack or
+  the heap to its parent's memory, which holds a sentinel or a stub and never a real
+  secret; and a tiny answer derived from a token, such as one bit of its hash or which of
+  two secrets sorts first. The static check and its helper modules are deleted. A library
+  module under `scripts/renderer/builders/` has no check of its own, and the render covers
+  it through each role that calls it.
 - Type mistakes replace indentation mistakes. A builder writes `int` and `str` explicitly, and a
   reviewer reads the builder library to see a field's name.
 - Rule 5 stays for every payload template that names a secret. #8980 counted at least 13 that do
   by design. Rule 5 and its modules go only if #11188 removes every one.
-- ADR-0028's closed Jinja subset narrows to payload templates and host packages once #11187 lands.
+- ADR-0028's closed Jinja subset narrows to payload templates and host packages.
 - Reversing this means porting the builders back to templates behind the same normalised-render
   check.
 
 ## Governs
 
-No single line enforces this decision yet. #11187 adds the census row that refuses a manifest
-template under `k8s/roles/*/templates/`, and that row's site becomes the anchor.
+The marker in `scripts/renderer/builders/isolation.py` anchors the rule that a builder's result is checked.
+`tests/repo/_manifest_template_row.py:NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE` carries the marker for the rest.
+The census row refuses a YAML template under a role's `templates/` outside `templates/config/`,
+and `scripts/renderer/renderer_lib/cluster.py:render_tag` reads no template for a manifest.

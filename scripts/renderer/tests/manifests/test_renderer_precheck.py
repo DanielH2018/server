@@ -1,10 +1,10 @@
-"""The role-owned kind that applies before `<tag>`: `templates/precheck/` into `<tag>-precheck`.
+"""The role-owned kind that applies before `<tag>`: a builder's `precheck` into `<tag>-precheck`.
 
-A role ships a pre-apply check, such as pihole's sibling guard, as `templates/precheck/`. The
-renderer writes it to `cluster/<tag>-precheck/` and its own Kustomization, which `<tag>`
-depends on, so a failing check holds the tag. The Job census admits a `precheck` Job there,
-and `check-bundle` allows the Kustomization only for a role that ships the directory. The
-other kinds' ordering tests are in test_renderer_bundle_ordering.py.
+A role ships a pre-apply check, such as pihole's sibling guard, as its builder's `precheck`
+function. The renderer writes it to `cluster/<tag>-precheck/` and its own Kustomization, which
+`<tag>` depends on, so a failing check holds the tag. The Job census admits a `precheck` Job
+there, and `check-bundle` allows the Kustomization only for a role whose builder defines one.
+The other kinds' ordering tests are in test_renderer_bundle_ordering.py.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_precheck.py
 """
@@ -40,10 +40,16 @@ from renderer.renderer_lib.placeholders import render_placeholders
 DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 TAG = "littlelink"
 PRECHECK = f"{TAG}-precheck"
-CHECK_TEMPLATE = (
-    "kind: ConfigMap\nmetadata:\n  name: {{ manifests_service }}-precheck\n"
-    "  namespace: default\n"
-)
+CHECK_BUILDER = """
+
+def precheck(ctx):
+    name = f"{ctx['manifests_service']}-precheck"
+    return {
+        "precheck-check.yaml": [
+            {"kind": "ConfigMap", "metadata": {"name": name, "namespace": "default"}}
+        ]
+    }
+"""
 
 
 def _precheck_bundle(backoff: int) -> dict[str, list[dict]]:
@@ -112,9 +118,8 @@ def test_a_rendered_precheck_directory_applies_before_its_tag_and_passes_check_b
     """
     roles = tmp_path / "roles"
     shutil.copytree(K8S_ROLES / TAG, roles / TAG)
-    precheck = roles / TAG / "templates" / "precheck"
-    precheck.mkdir(parents=True)
-    (precheck / "precheck-check.yaml.j2").write_text(CHECK_TEMPLATE)
+    with (roles / TAG / "builder.py").open("a") as builder:
+        builder.write(CHECK_BUILDER)
     cluster_file = tmp_path / CLUSTER_VARS_FILE
     cluster_file.write_text(DOTENV)
     out = tmp_path / "out"

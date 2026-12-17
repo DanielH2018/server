@@ -5,16 +5,19 @@ Run: uv run python scripts/deploy_tools/land_replay.py [--since T] [--until T] [
 
 It reads the window's transition records and Landings ledger lines from Loki, both hosts'
 in one query, and the window's GitHub Actions runs, an hour at a time from `ACTIONS_LEAD_S`
-before it. It replays them under every policy in `land_lib/sim/simulator.py:POLICIES`. A
-policy that counts the jobs in flight counts every run but a batch's, which the replay starts
-itself; the `peak_jobs` column counts the landings' runs alone.
+before it. For each CI run that ran past `queue_machine.RUN_FANOUT_S` it reads the run's jobs,
+one call each: 188 calls for the window of 2026-12-10, against GitHub's 5000 an hour. It
+replays them under every policy in `land_lib/sim/simulator.py:POLICIES`. A policy that counts
+the jobs in flight counts every run by the jobs GitHub listed it holding open, and gives a
+run the replay starts in a turn the jobs of the run the record shows there; the `peak_jobs`
+column counts the landings' runs alone, by `jobs.RUN_JOBS`.
 The first line says whether the replay under `--ran`, the policy that served that window,
 reproduces the `turn_wait` the window's ledger lines recorded, within `figures.TOLERANCE`.
 A landing that hands off is paired with the ledger line of the fresh checkout's landing that
 continues it. A landing whose ledger line holds no `turn_wait`, such as a hand-off logged
 before that line carried its parent's wait (2026-12-02), counts on neither side. Then it prints one row for the record and one for each policy: the
 total turn wait and its percentiles over the landings, the percentiles of each landing's time
-from its first ask to its merge, the merges an hour, the peak of concurrent CI jobs and the poll gap a pushed grant would remove. The jobs are counted by `jobs.RUN_JOBS`. A policy that only
+from its first ask to its merge, the merges an hour, the peak of concurrent CI jobs and the poll gap a pushed grant would remove. A policy that only
 moves a take earlier cuts the turn wait without moving the merge.
 
 A landing belongs to the window it started in. The query reads `TAIL_S` past `--until`, so
@@ -24,8 +27,9 @@ the landings that started then are replayed as context, so a serial landing stil
 
 The policy that ran is the queue's code at the time: the race before tickets merged at
 2026-11-28 14:52 UTC (`race-6`), tickets with batches of six until the capped `next` grant
-merged at 2026-11-29 00:32 UTC (`tickets-6`), and `pipelined-capped-6` since. A window
-across either time reproduces no policy.
+merged at 2026-11-29 00:32 UTC (`tickets-6`), and `pipelined-capped-6` since. `--ran`
+defaults to the policy that served the queue at `--since` (`SERVED_FROM`). A window across
+either time reproduces no policy.
 
 Exits 0 when the replay reproduces the ledger, 1 when it does not or the window holds no
 landing, and 75 when Loki or GitHub cannot be read or returns as many lines as its query's
@@ -39,9 +43,10 @@ import sys
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
+from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.sim import figures, jobs, records, simulator
-from diagnostics.probe_lib.core import Unreadable, fetch_parsed, loki_endpoint
-from diagnostics.probe_lib.obs_api import loki_query_url
+from lib.observability import CLIENT, Unreadable, loki_endpoint
+from lib.obs_api import loki_query_url
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK, TEMP_FAIL
 from lib.gh import gh
@@ -66,11 +71,23 @@ TAIL_S = 6 * 3600
 ACTIONS_LIMIT = 1000
 # A run created this long before the replay's first landing may still be in flight as it runs.
 ACTIONS_LEAD_S = 3600
-# The branch a landing pushes its batch to (`batch_stack._stack`); the replay starts its runs.
-_BATCH_BRANCH = "queue/"
 _CI_WORKFLOW = "CI"
-_ACTIONS_JQ = ".workflow_runs[] | {name, head_branch, run_started_at, updated_at}"
+_ACTIONS_JQ = ".workflow_runs[] | {id, name, run_started_at, updated_at}"
+_JOBS_JQ = ".jobs[] | {created_at, completed_at}"
 _POLICIES = {policy.name: policy for policy in simulator.POLICIES}
+# When each policy began to serve the queue, oldest first.
+SERVED_FROM = (
+    (datetime(2026, 11, 28, 14, 52, tzinfo=UTC), "tickets-6"),
+    (datetime(2026, 11, 29, 0, 32, tzinfo=UTC), "pipelined-capped-6"),
+)
+_FIRST_SERVED = "race-6"
+
+
+def served(at: datetime) -> str:
+    """The name of the policy that served the queue at `at`."""
+    return next(
+        (name for start, name in reversed(SERVED_FROM) if at >= start), _FIRST_SERVED
+    )
 
 
 def _when(text: str) -> datetime:
@@ -84,7 +101,7 @@ def _loki(start_ns: int, end_ns: int) -> list[str]:
     url = loki_query_url(
         base, LOGQL, LIMIT, start=start_ns, end=end_ns, direction="forward"
     )
-    return loki_lines(fetch_parsed(url, resolve=pin))
+    return loki_lines(CLIENT.parsed(url, resolve=pin))
 
 
 def loki_lines(response: JsonValue) -> list[str]:
@@ -110,7 +127,7 @@ def read_lines(
     """The transition lines from `TAIL_S` before `since` to `TAIL_S` past `until`, read by `query`.
 
     Raises:
-        probe_lib.core.Unreadable: Loki did not answer.
+        Unreadable: Loki did not answer.
         SystemExit: `TEMP_FAIL`, when Loki returned `LIMIT` lines, which may not be all.
     """
     start = since - timedelta(seconds=TAIL_S)
@@ -129,7 +146,7 @@ def _actions(start: datetime, end: datetime) -> list[str]:
     """The Actions runs created from `start` to a second before `end`, one JSON object a line.
 
     Raises:
-        probe_lib.core.Unreadable: gh failed.
+        Unreadable: gh failed.
     """
     created = (
         f"{start:%Y-%m-%dT%H:%M:%SZ}..{end - timedelta(seconds=1):%Y-%m-%dT%H:%M:%SZ}"
@@ -142,29 +159,68 @@ def _actions(start: datetime, end: datetime) -> list[str]:
     return done.stdout.splitlines()
 
 
-def actions_run(line: str) -> jobs.ActionsRun | None:
-    """The run one line of `_actions` names, or None for a run of a batch's branch."""
-    run = as_object(json.loads(line), "Actions run")
-    if text_or(run.get("head_branch")).startswith(_BATCH_BRANCH):
-        return None
-    return jobs.ActionsRun(
-        _when(text_or(run.get("run_started_at"))).timestamp(),
-        _when(text_or(run.get("updated_at"))).timestamp(),
-        run.get("name") == _CI_WORKFLOW,
+def _jobs(run_id: int) -> list[str]:
+    """The jobs of the Actions run `run_id`'s latest attempt, one JSON object a line.
+
+    Raises:
+        Unreadable: gh failed.
+    """
+    path = f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}/jobs?per_page=100"
+    try:
+        done = gh("api", "--paginate", path, "--jq", _JOBS_JQ)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        raise Unreadable(f"gh api {path} failed: {exc}") from exc
+    return done.stdout.splitlines()
+
+
+def job_span(line: str, run_ended: float) -> tuple[float, float]:
+    """When the job one line of `_jobs` names was created and finished, or `run_ended` if it never did."""
+    job = as_object(json.loads(line), "Actions job")
+    completed = text_or(job.get("completed_at"))
+    return (
+        _when(text_or(job.get("created_at"))).timestamp(),
+        _when(completed).timestamp() if completed else run_ended,
     )
+
+
+def actions_run(
+    line: str, job_lines: Callable[[int], list[str]] = _jobs
+) -> jobs.ActionsRun:
+    """The run one line of `_actions` names.
+
+    A CI run that ran past `queue_machine.RUN_FANOUT_S` carries its jobs' spans, read by
+    `job_lines`. The landing counts a younger run as a peak whatever it lists, so its jobs
+    are not read.
+
+    Raises:
+        Unreadable: GitHub did not answer for the run's jobs.
+        ValueError: The line names such a run with no numeric id.
+    """
+    run = as_object(json.loads(line), "Actions run")
+    started = _when(text_or(run.get("run_started_at"))).timestamp()
+    ended = _when(text_or(run.get("updated_at"))).timestamp()
+    ci = run.get("name") == _CI_WORKFLOW
+    spans = ()
+    if ci and ended - started > queue_machine.RUN_FANOUT_S:
+        run_id = run.get("id")
+        if not isinstance(run_id, int):
+            raise ValueError(f"Actions run has no numeric id: {line}")
+        spans = tuple(job_span(job, ended) for job in job_lines(run_id))
+    return jobs.ActionsRun(started, ended, ci, spans)
 
 
 def read_actions(
     since: datetime,
     until: datetime,
     query: Callable[[datetime, datetime], list[str]] = _actions,
+    job_lines: Callable[[int], list[str]] = _jobs,
 ) -> list[jobs.ActionsRun]:
     """The Actions runs created from `ACTIONS_LEAD_S` before the context's start to `TAIL_S` past `until`.
 
     The context starts `TAIL_S` before `since`, as `read_lines` reads it.
 
     Raises:
-        probe_lib.core.Unreadable: GitHub did not answer.
+        Unreadable: GitHub did not answer.
         SystemExit: `TEMP_FAIL`, when an hour's query returned `ACTIONS_LIMIT` runs, which may
             not be all.
     """
@@ -181,7 +237,7 @@ def read_actions(
                 file=sys.stderr,
             )
             raise SystemExit(TEMP_FAIL)
-        runs += [run for line in lines if (run := actions_run(line))]
+        runs += [actions_run(line, job_lines) for line in lines]
         start = stop
     return runs
 
@@ -213,14 +269,15 @@ def main(
     parser.add_argument(
         "--ran",
         choices=sorted(_POLICIES),
-        default=simulator.POLICIES[0].name,
-        help="the policy that served the window, which the record is held to",
+        help="the policy that served the window, which the record is held to "
+        "(default: the one that served the queue at --since)",
     )
     parser.add_argument(
         "--json", action="store_true", help="print one compact JSON object"
     )
     args = parser.parse_args(argv)
     until = args.until or args.since + timedelta(days=1)
+    ran = args.ran or served(args.since)
     landings = records.landings(
         read_lines(args.since, until, query), args.since.timestamp(), until.timestamp()
     )
@@ -232,15 +289,15 @@ def main(
         return FAILED
     runs = read_actions(args.since, until, actions)
     days = [simulator.replay(landings, p, runs) for p in simulator.POLICIES]
-    held = figures.check(landings, next(d for d in days if d.name == args.ran))
-    rows = [figures.figures(d) for d in [simulator.recorded(landings), *days]]
+    held = figures.check(landings, next(d for d in days if d.name == ran))
+    rows = [figures.figures(d) for d in [figures.recorded(landings), *days]]
     ok = held.reproduces
     if args.json:
         print(
             json.dumps(
                 {
                     "reproduces": ok,
-                    "ran": args.ran,
+                    "ran": ran,
                     "check": dataclasses.asdict(held),
                     "rows": [dataclasses.asdict(r) for r in rows],
                 }
@@ -251,7 +308,7 @@ def main(
     verdict = "reproduces" if ok else "does not reproduce"
     print(
         f"{len(window)} landings, {asks} asks, {args.since:%Y-%m-%d %H:%M} to "
-        f"{until:%Y-%m-%d %H:%M} UTC: {args.ran} {verdict} the ledger's turn_wait within "
+        f"{until:%Y-%m-%d %H:%M} UTC: {ran} {verdict} the ledger's turn_wait within "
         f"{figures.TOLERANCE:.0%} ({held.replayed_s} s against {held.ledger_s} s over "
         f"{held.landings} landings)"
     )

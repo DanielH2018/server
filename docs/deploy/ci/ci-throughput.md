@@ -165,10 +165,21 @@ commit stores a new 21 MB blob. Both measurements below are from 2026-12-16
   back to the whole census, 542 of them because a changed file is in no row of today's
   table, and only 228 of the 774 answered commits added a file, the only change
   `missing` decides.
+- **The stored form.** The table stores `missing` factored, as
+  `scripts/dev/affected_lib/table.py:Missing` describes
+  ([#12212](https://github.com/DanielH2018/server/issues/12212)). It differs from the
+  measured form in two ways. A root is a directory where a stdlib module name was probed,
+  never an installed one, because the installed set moves with `uv.lock`. Only the `.py`
+  and `/__init__.py` probes are factored. A bare `<root>/<name>` probe stays a path,
+  because the cross product would otherwise hold every existing package directory, such
+  as `scripts` from the probe `scripts/__init__.py`, and an added file selects each
+  module that asked for a directory above it. Converted on 2026-12-17, the table took
+  4.05 MB, with `missing` at 1.95 MB. Replaying the 1,637 first-parent master commits
+  since 2026-11-16 against `select` as it was before the change, the stored form lost no
+  module and added none in the 247 commits it answered that added or deleted a path.
 - **What stays open.** How the factored form changes packed growth was not measured, and
-  a 15x smaller blob does not imply 15x smaller deltas. Whether the table leaves git is
-  the operator's decision. Storing `missing` as import names is
-  [#12212](https://github.com/DanielH2018/server/issues/12212).
+  a 5x smaller blob does not imply 5x smaller deltas. Whether the table leaves git is the
+  operator's decision.
 
 ## pytest-testmon selects local reruns only
 
@@ -210,10 +221,20 @@ dependency the module gained, which no selected run is told to run.
   `hosts/lib/ci_verdict.py:ci_verdict` never reads it and a red sweep holds no landing
   (the `pytest-sweep-result-cannot-grade-a-commit` row of
   `tests/repo/census_rows/test_census_rows_workflows.py`).
-- **It reports through one issue.** `scripts/dev/scheduled_report.py` opens an issue titled
+- **It reports through two issues.** `scripts/dev/scheduled_report.py` opens an issue titled
   `Nightly pytest sweep is red` that names the failed modules, comments on it while the
-  sweep stays red, and closes it on the next green sweep. The issue carries no `claude`
-  label, because the findings register drops an issue a bot opened.
+  sweep stays red, and closes it on the next green sweep. A sweep cancelled at its time
+  limit counts as red and names no module. The kit stamp and duplicated-block checks run in
+  their own `checks` job, and their result keeps a second issue, so a red check never holds
+  the test issue open. Neither issue carries a `claude` label, because the findings register
+  drops an issue a bot opened.
+- **Its report job watches the other schedules.** Every scheduled workflow's report job also
+  reads each reported workflow's newest scheduled run on master. A workflow whose run is
+  older than its cron period plus a day gets an issue titled
+  `Scheduled <workflow> runs have stopped`, which closes once a scheduled run is fresh again.
+  A workflow GitHub has disabled never reaches its own report job, so the other workflows'
+  report jobs watch it. GitHub's 60-day inactivity rule disables every schedule in the
+  repository at once, and then no report job runs to say so.
 - **It runs the tests marked `image` too.** `addopts` deselects them from every pytest
   run, and `image-leg.yml` runs them only on a pull request whose diff matches its
   `paths:` list, which misses modules the image tests import. A second step in the sweep
@@ -221,7 +242,7 @@ dependency the module gained, which no selected run is told to run.
   log the sweep issue reads its failed modules from. The step needs Docker, so the sweep
   stays on a hosted runner (the `pytest-sweep-runs-the-image-tests` row of
   `tests/repo/census_rows/test_census_rows_workflows.py`).
-- **It checks for duplicated blocks.** A step runs `scb-check` over the non-test Python
+- **It checks for duplicated blocks.** A step of the `checks` job runs `scb-check` over the non-test Python
   and fails on a duplicated block of 10 or more code lines that
   `scripts/dev/duplicate_blocks_baseline.txt` does not hold. The check runs here and on
   no pull request, so it spends no PR runner slot (operator ruling on #10374).

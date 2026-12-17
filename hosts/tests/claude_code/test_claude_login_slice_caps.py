@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Login-session caps must reach a session started outside claude-rc.service's cgroup.
+"""Every Claude Code cap renders from its role variable, and login sessions get the unit's caps.
 
 claude-rc.service's MemoryHigh, MemorySwapMax and PYTEST_XDIST_AUTO_NUM_WORKERS bound only
 that unit's own cgroup. A session started with `claude agents` (or a bare `claude`) from an
 interactive SSH shell lands in user.slice/user-<uid>.slice/session-<n>.scope instead, which
 none of those three touch.
 
-This module tests the two artifacts that close that gap:
+Three artifacts close that gap:
 
 1. `login-slice-caps.conf.j2` — a systemd drop-in on user-<uid>.slice, read by every login
    session's cgroup regardless of how the session started.
@@ -14,13 +14,11 @@ This module tests the two artifacts that close that gap:
    `systemd-run --user` unit inherits it. No ssh session reads it.
 3. `sshd-pytest-cap.conf.j2` — an sshd `SetEnv` drop-in, which reaches every ssh session.
 
-Both must render from the SAME variables the unit already uses
-(claude_code_rc_memory_high, claude_code_rc_memory_swap_max, claude_code_rc_pytest_workers)
-rather than a second hardcoded number — a value that renders once and is then copy-pasted
-would drift the moment either place is tuned without the other, which is exactly the
-"depends on how the session started" failure. Each check below is
-tested as a pair: one render it must accept, one override it must follow, per this repo's
-"a new check ships with a proof it can go RED" rule.
+Each renders from the SAME variables the unit uses rather than a second hardcoded number: a
+value copied once drifts the moment either place is tuned without the other. `CAPS` holds
+every cap line of the unit, these three, and the fleet's parent slice
+(`fleet-slice-caps.conf.j2`) to its variable. Each row renders at the default and at a
+sentinel, so a hardcoded number fails its row.
 
 Run: uv run pytest hosts/tests/claude_code/test_claude_login_slice_caps.py
 """
@@ -39,10 +37,47 @@ ROLE_DIR = CLAUDE_CODE
 TEMPLATES = ROLE_DIR / "templates"
 DEFAULTS = ROLE_DIR / "defaults" / "main.yml"
 
+RC_UNIT = "claude-rc.service.j2"
 SLICE_UNIT = "login-slice-caps.conf.j2"
 PYTEST_UNIT = "pytest-fanout-cap.conf.j2"
 SSHD_UNIT = "sshd-pytest-cap.conf.j2"
+FLEET_CONF = "fleet-slice-caps.conf.j2"
 SSHD_DROP_IN = "/etc/ssh/sshd_config.d/20-homelab-claude-pytest-cap.conf"
+
+# (template, rendered line up to its value, variable, sentinel no default holds)
+CAPS = (
+    (
+        RC_UNIT,
+        "Environment=PYTEST_XDIST_AUTO_NUM_WORKERS=",
+        "claude_code_rc_pytest_workers",
+        97,
+    ),
+    (RC_UNIT, "MemoryHigh=", "claude_code_rc_memory_high", "97G"),
+    (RC_UNIT, "MemorySwapMax=", "claude_code_rc_memory_swap_max", "96G"),
+    (RC_UNIT, "Slice=", "claude_code_fleet_slice", "claude-fleet.slice"),
+    (SLICE_UNIT, "MemoryHigh=", "claude_code_rc_memory_high", "97G"),
+    (SLICE_UNIT, "MemorySwapMax=", "claude_code_rc_memory_swap_max", "96G"),
+    (
+        PYTEST_UNIT,
+        "PYTEST_XDIST_AUTO_NUM_WORKERS=",
+        "claude_code_rc_pytest_workers",
+        97,
+    ),
+    (
+        SSHD_UNIT,
+        "SetEnv PYTEST_XDIST_AUTO_NUM_WORKERS=",
+        "claude_code_rc_pytest_workers",
+        97,
+    ),
+    (FLEET_CONF, "MemoryHigh=", "claude_code_fleet_memory_high", "97G"),
+    (FLEET_CONF, "MemorySwapMax=", "claude_code_fleet_swap_max", "96G"),
+    (FLEET_CONF, "CPUWeight=", "claude_code_fleet_cpu_weight", 7),
+)
+CAP_LINE = re.compile(
+    r"^(Environment=PYTEST_XDIST_AUTO_NUM_WORKERS=|SetEnv PYTEST_XDIST_AUTO_NUM_WORKERS="
+    r"|PYTEST_XDIST_AUTO_NUM_WORKERS=|MemoryHigh=|MemorySwapMax=|Slice=|CPUWeight=)",
+    re.M,
+)
 
 
 def render(template: str, **overrides: object) -> str:
@@ -55,23 +90,34 @@ def render(template: str, **overrides: object) -> str:
     return render_component_text(COMPONENT, template, overrides)
 
 
-@pytest.fixture(scope="module")
-def defaults() -> dict[str, object]:
-    """The role defaults the renders above start from, for the expected VALUES.
+def lines(text: str) -> list[str]:
+    return [line.strip() for line in text.splitlines()]
 
-    Read from defaults rather than written as a literal here: the literal is the drift.
-    """
-    parsed: dict = as_object(load_yaml(DEFAULTS), "defaults/main.yml")
-    missing = {
-        "claude_code_rc_memory_high",
-        "claude_code_rc_memory_swap_max",
-        "claude_code_rc_pytest_workers",
-    } - set(parsed)
-    assert not missing, (
-        f"defaults/main.yml no longer defines {sorted(missing)} — the login-session caps "
-        "have no owner, and every comparison below would pass over an empty set"
+
+@pytest.mark.parametrize(
+    ("template", "prefix", "variable", "sentinel"),
+    CAPS,
+    ids=[f"{t}:{v}:{p.split('=')[0]}" for t, p, v, _ in CAPS],
+)
+def test_each_cap_renders_from_its_variable(
+    template: str, prefix: str, variable: str, sentinel: object
+) -> None:
+    """A hardcoded cap passes a presence check while ignoring the default it should read."""
+    default = as_object(load_yaml(DEFAULTS), "defaults/main.yml")[variable]
+    assert f"{prefix}{default}" in lines(render(template)), (
+        f"{template} must render {prefix}{default} from {variable}"
     )
-    return parsed
+    moved = lines(render(template, **{variable: sentinel}))
+    assert f"{prefix}{sentinel}" in moved and f"{prefix}{default}" not in moved, (
+        f"{prefix} in {template} is hardcoded — changing {variable} would do nothing"
+    )
+
+
+def test_the_table_holds_every_cap_line_its_templates_render() -> None:
+    """A cap line added to one of these templates with no row here goes untested."""
+    for template in sorted({row[0] for row in CAPS}):
+        rendered = {m.group(1) for m in CAP_LINE.finditer(render(template))}
+        assert rendered == {p for t, p, _, _ in CAPS if t == template}, template
 
 
 def test_both_login_cap_templates_still_exist() -> None:
@@ -84,36 +130,6 @@ def test_both_login_cap_templates_still_exist() -> None:
     )
 
 
-def test_slice_memory_high_follows_the_same_variable_as_the_unit(
-    defaults: dict[str, object],
-) -> None:
-    """A hardcoded cap here would pass a presence check while ignoring claude_code_rc_memory_high."""
-    high = defaults["claude_code_rc_memory_high"]
-    rendered = render(SLICE_UNIT)
-    assert f"MemoryHigh={high}" in rendered
-
-    raised = render(SLICE_UNIT, claude_code_rc_memory_high="97G")
-    assert "MemoryHigh=97G" in raised and f"MemoryHigh={high}" not in raised, (
-        "MemoryHigh in login-slice-caps.conf.j2 must render from claude_code_rc_memory_high "
-        "— the same variable the RC unit uses — or raising one leaves the other stale"
-    )
-
-
-def test_slice_memory_swap_max_follows_the_same_variable_as_the_unit(
-    defaults: dict[str, object],
-) -> None:
-    swap = defaults["claude_code_rc_memory_swap_max"]
-    rendered = render(SLICE_UNIT)
-    assert f"MemorySwapMax={swap}" in rendered
-
-    raised = render(SLICE_UNIT, claude_code_rc_memory_swap_max="96G")
-    assert "MemorySwapMax=96G" in raised and f"MemorySwapMax={swap}" not in raised, (
-        "MemorySwapMax in login-slice-caps.conf.j2 must render from "
-        "claude_code_rc_memory_swap_max, or raising the unit's cap leaves the login "
-        "session's cap behind"
-    )
-
-
 def test_slice_has_no_memory_max() -> None:
     """MemoryMax on a login-session slice would kill every process in every session at once,
     including the SSH connection running the deploy — the same reasoning the RC unit's
@@ -122,39 +138,6 @@ def test_slice_has_no_memory_max() -> None:
     assert not re.search(r"^MemoryMax=", rendered, re.M), (
         "MemoryMax applies to the whole slice: it would OOM-kill every login session for "
         "this user at once, including the one running the deploy"
-    )
-
-
-def test_pytest_cap_follows_the_same_variable_as_the_unit(
-    defaults: dict[str, object],
-) -> None:
-    """A hardcoded worker count here is the failure the RC unit's own test guards against."""
-    workers = defaults["claude_code_rc_pytest_workers"]
-    rendered = render(PYTEST_UNIT)
-    assert f"PYTEST_XDIST_AUTO_NUM_WORKERS={workers}" in rendered
-
-    raised = render(PYTEST_UNIT, claude_code_rc_pytest_workers=97)
-    assert (
-        "PYTEST_XDIST_AUTO_NUM_WORKERS=97" in raised
-        and f"PYTEST_XDIST_AUTO_NUM_WORKERS={workers}" not in raised
-    ), (
-        "PYTEST_XDIST_AUTO_NUM_WORKERS in pytest-fanout-cap.conf.j2 must render from "
-        "claude_code_rc_pytest_workers — the same variable the RC unit's Environment= line "
-        "reads — or raising the unit's cap leaves a login session's cap at the old value"
-    )
-
-
-def test_ssh_sessions_get_the_pytest_cap_from_the_same_variable(
-    defaults: dict[str, object],
-) -> None:
-    """pam_env reads no environment.d file, so `ssh host cmd` reads only this SetEnv line."""
-    workers = defaults["claude_code_rc_pytest_workers"]
-    assert f"SetEnv PYTEST_XDIST_AUTO_NUM_WORKERS={workers}\n" in render(SSHD_UNIT)
-
-    raised = render(SSHD_UNIT, claude_code_rc_pytest_workers=97)
-    assert "SetEnv PYTEST_XDIST_AUTO_NUM_WORKERS=97\n" in raised, (
-        "the sshd drop-in must render from claude_code_rc_pytest_workers, or raising the "
-        "unit's cap leaves every ssh session at the old value"
     )
 
 

@@ -68,7 +68,7 @@ environment:
 
 ### Authelia
 
-- A routed k8s service gets the `authelia` middleware from `k8s/templates/ingressroute.yml.j2`. A
+- A routed k8s service gets the `authelia` middleware from `scripts/renderer/builders/edge.py:ingressroutes`. A
   route without it carries `auth_exempt` on its `containers_list` entry in `k8s/services.yml`, and
   that entry should say why
 - Access rules come from `auth_exempt` and `auth_tier` on the `containers_list` entries

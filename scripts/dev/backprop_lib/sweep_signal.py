@@ -6,8 +6,9 @@ and line are where its assertion raised, so a failed run's annotations name its 
 without reading a log. Failures group by the file where they raised, so several tests that fail
 in one shared helper are one gap. Only the runs after the newest green run count, so a fixed
 file drops out on its first green night. A file that failures raised in on at least
-NIGHT_BUDGET of those nights is a gap, cited at that file. A cancelled run has no verdict and
-is not read. A failed run whose annotations name no
+NIGHT_BUDGET of those nights is a gap, cited at that file. A night's verdict is the `sweep`
+job's, so a failed run whose `checks` job alone went red reads as green. A cancelled run or
+`sweep` job has no verdict and is not read. A failed `sweep` job whose annotations name no
 test still counts, against the workflow, so a sweep that breaks before pytest is not read as
 clean.
 
@@ -26,6 +27,8 @@ from lib.json_types import JsonValue, as_object, as_object_list
 
 REPO_SLUG = "DanielH2018/server"
 WORKFLOW = ".github/workflows/pytest-sweep.yml"
+# The `name:` of the workflow's `sweep` job, the one that runs the tests.
+SWEEP_JOB = "every test module (nightly sweep)"
 WINDOW_DAYS = 7
 # Nights in WINDOW_DAYS one test file fails on before it is a gap.
 NIGHT_BUDGET = 2
@@ -161,28 +164,39 @@ def _api(path: str) -> JsonValue:
         raise Unreadable(f"gh api {path}: {str(e)[-200:]}") from e
 
 
-def _failures(run_id: int, api: Callable[[str], JsonValue]) -> tuple[Failure, ...]:
+def _sweep_job(
+    run_id: int, api: Callable[[str], JsonValue]
+) -> tuple[str, tuple[Failure, ...]]:
+    """A failed run's `sweep` job conclusion, and the failing tests its annotations name.
+
+    A run whose jobs list holds no `sweep` job broke before it, so it reads as `failure`.
+    """
     jobs = api(f"repos/{REPO_SLUG}/actions/runs/{run_id}/jobs")
+    rows = as_object_list(as_object(jobs, "jobs").get("jobs", []), "jobs")
+    sweep = next((j for j in rows if j.get("name") == SWEEP_JOB), None)
+    if sweep is None:
+        return "failure", ()
+    conclusion = str(sweep.get("conclusion"))
+    return conclusion, _failures(sweep, api) if conclusion == "failure" else ()
+
+
+def _failures(
+    job: dict[str, JsonValue], api: Callable[[str], JsonValue]
+) -> tuple[Failure, ...]:
+    notes = api(f"repos/{REPO_SLUG}/check-runs/{job['id']}/annotations?per_page=100")
     out = []
-    for job in as_object_list(as_object(jobs, "jobs").get("jobs", []), "jobs"):
-        if job.get("conclusion") != "failure":
-            continue
-        notes = api(
-            f"repos/{REPO_SLUG}/check-runs/{job['id']}/annotations?per_page=100"
-        )
-        for a in as_object_list(notes or [], "annotations"):
-            title = str(a.get("title") or "")
-            if a.get("annotation_level") == "failure" and "::" in title:
-                out.append(
-                    Failure(
-                        title,
-                        str(a.get("path", "")),
-                        int(str(a.get("start_line") or 0)),
-                        str(a.get("message", "")).splitlines()[0]
-                        if a.get("message")
-                        else "",
-                    )
+    for a in as_object_list(notes or [], "annotations"):
+        title = str(a.get("title") or "")
+        if a.get("annotation_level") == "failure" and "::" in title:
+            message = str(a.get("message") or "")
+            out.append(
+                Failure(
+                    title,
+                    str(a.get("path", "")),
+                    int(str(a.get("start_line") or 0)),
+                    message.splitlines()[0] if message else "",
                 )
+            )
     return tuple(out)
 
 
@@ -201,11 +215,13 @@ def read_runs(now: float, api: Callable[[str], JsonValue] = _api) -> list[SweepR
             "failure",
         ):
             continue
-        failed = conclusion == "failure"
         run_id = int(str(r["id"]))
-        runs.append(
-            SweepRun(run_id, created, failed, _failures(run_id, api) if failed else ())
-        )
+        failures: tuple[Failure, ...] = ()
+        if conclusion == "failure":
+            conclusion, failures = _sweep_job(run_id, api)
+            if conclusion not in ("success", "failure"):
+                continue
+        runs.append(SweepRun(run_id, created, conclusion == "failure", failures))
     if not runs:
         raise Unreadable(f"no completed {WORKFLOW} run on master in {WINDOW_DAYS}d")
     return runs

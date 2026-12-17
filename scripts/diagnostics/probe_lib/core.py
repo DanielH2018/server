@@ -1,45 +1,36 @@
-"""Shared plumbing for probe's subcommands: endpoints, secrets, HTTP, durations.
+"""Shared plumbing for probe's subcommands: Home Assistant, secrets, redaction, durations.
+
+The Prometheus and Loki client is `lib/observability.py`, beside the URL builders in
+`lib/obs_api.py`. A handler that reads it takes a `client` argument defaulting to
+`observability.CLIENT`, and a test passes a `Client(fetch=...)` fake instead of patching.
+That injected object is the seam to give a new reader ("I/O behind one injectable object" in
+`docs/repo/python-code-organization.md`).
 
 Every domain module imports this one as ``core`` and calls through the module
-(``core.sops_extract(...)``) rather than binding the names locally. That is
-deliberate: several of these are monkeypatched in the tests, and a name bound
-into another module's globals by ``from core import sops_extract`` would
-not see the patch. One module attribute, one place to patch.
+(``core.sops_extract(...)``) rather than binding the names locally. Some tests still
+monkeypatch these helpers, and a name bound into another module's globals by
+``from core import sops_extract`` would not see the patch;
+`scripts/diagnostics/tests/probe_cli/test_probe_boundaries.py` refuses one.
 """
 
 import getpass
-import json
 import os
 import re
 import shlex
 import socket
 import subprocess
-from collections.abc import Callable
 from datetime import datetime
-from pathlib import Path
 from urllib.parse import unquote
 from zoneinfo import ZoneInfo
 
 import sys as _sys
 
-
-from lib.estate import shared_vars
+from lib import estate, observability
 from lib.inventory_lists import LANDING_HOST, PI_HOST
 from lib.prom_duration import UNIT_SECONDS
-from lib.render_guard import load_yaml
-from lib.exit_codes import PROBE_UNREADABLE, PROBE_USAGE_ERROR
-from lib.json_types import JsonObject, JsonValue
+from lib.exit_codes import PROBE_USAGE_ERROR
 from lib.repo_paths import REPO
 
-from diagnostics.probe_lib.obs_api import (  # noqa: F401  (probe_lib modules read these through core)
-    loki_labels_url,
-    loki_query_url,
-    prom_query_url,
-    prom_targets_url,
-    trailing_window_ns,
-)
-
-DEFAULT_TIMEOUT = 10
 
 # Local time: the operator reads these windows next to `journalctl`.
 _CHICAGO = ZoneInfo("America/Chicago")
@@ -53,7 +44,7 @@ def ha_host() -> str:
     host-shell DNS for it rides the Cloudflare grey-cloud wildcard — so callers pin it
     to the ingress VIP (ha_resolve) instead of trusting DNS.
     """
-    return f"home-assistant.local.{domain()}"
+    return f"home-assistant.local.{estate.domain()}"
 
 
 def ha_resolve() -> str:
@@ -61,27 +52,11 @@ def ha_resolve() -> str:
 
     Same reason as k8s_endpoint: the host shell's answer for the name is not the cluster edge.
     """
-    return f"{ha_host()}:443:{metallb_vip()}"
+    return f"{ha_host()}:443:{estate.metallb_vip()}"
 
 
 def ha_base() -> str:
     return f"https://{ha_host()}"
-
-
-def domain(group_vars_path: str | Path | None = None) -> str:
-    """The homelab's domain, read from inventory (plaintext, not a secret).
-
-    `domain` is not a secret, so this needs no age key.
-
-    Args:
-        group_vars_path: The vars file to read. None reads the repo's shared layer.
-    """
-    return group_var("domain", group_vars_path)
-
-
-def metallb_vip() -> str:
-    """The cluster's MetalLB ingress VIP, read from inventory (plaintext, not a secret)."""
-    return group_var("k3s_metallb_ingress_vip")
 
 
 def longhorn_b2_bucket() -> str:
@@ -89,23 +64,7 @@ def longhorn_b2_bucket() -> str:
 
     The bucket name grants nothing without the B2 key pair, so reading it needs no age key.
     """
-    return group_var("k3s_longhorn_b2_bucket")
-
-
-def group_var(key: str, group_vars_path: str | Path | None = None) -> str:
-    """The scalar value of top-level `key` in the inventory's group vars.
-
-    Args:
-        key: The variable name.
-        group_vars_path: The vars file to read. None reads the repo's shared layer.
-
-    Raises:
-        SystemExit: The vars define no `key`.
-    """
-    values = load_yaml(Path(group_vars_path)) if group_vars_path else shared_vars()
-    if key not in values:
-        raise SystemExit(f"{key} not found in {group_vars_path or 'the shared vars'}")
-    return str(values[key])
+    return estate.group_var("k3s_longhorn_b2_bucket")
 
 
 def pi_ssh_argv(remote: str, hostname: str | None = None) -> list[str]:
@@ -123,42 +82,6 @@ def pi_ssh_argv(remote: str, hostname: str | None = None) -> list[str]:
     if here == LANDING_HOST:
         return ["ssh", PI_HOST, remote]
     return ["ssh", LANDING_HOST, shlex.join(["ssh", PI_HOST, remote])]
-
-
-VIA_PROXY_ENV = "HOMELAB_PROBE_VIA_PROXY"
-
-
-def k8s_endpoint(hostname: str) -> tuple[str, str | None]:
-    """(base_url, curl --resolve pin) for a cluster route.
-
-    This host's resolver bypasses the LAN DNS, so a `.local` name does not resolve to the cluster
-    edge from a shell here; curl pins it to the MetalLB ingress VIP instead. Containers get the
-    right answer from Pi-hole and need no pin.
-
-    A T2 session sets HOMELAB_PROBE_VIA_PROXY=1 in its unit. The route is then plain HTTP with no
-    pin: curl sends it through the session's HTTP_PROXY, and squid opens the TLS connection to
-    Traefik itself, admitting only GETs on that route's paths.
-    """
-    host = f"{hostname}.local.{domain()}"
-    if os.environ.get(VIA_PROXY_ENV) == "1":
-        return f"http://{host}", None
-    return f"https://{host}", f"{host}:443:{metallb_vip()}"
-
-
-def observability_loki_ip() -> str:
-    """observability's Loki ClusterIP, read from the role default that pins it (plaintext).
-
-    That Loki has no IngressRoute: it publishes a `hostPort` on 127.0.0.1 of whichever node
-    it lands on, so the ClusterIP — routed on every node — is the address that works from
-    both hosts. `otelq` carries the same number as its fallback.
-    """
-    with open(OBSERVABILITY_DEFAULTS_PATH) as f:
-        for line in f:
-            if line.startswith("observability_loki_cluster_ip:"):
-                return line.split(":", 1)[1].strip()
-    raise SystemExit(
-        f"observability_loki_cluster_ip not found in {OBSERVABILITY_DEFAULTS_PATH}"
-    )
 
 
 # A `{service_name="claude-code"}` query against the wrong store returns an empty result that looks
@@ -203,43 +126,12 @@ def pick_loki_store(logql: str, requested: str | None) -> tuple[str, str | None]
     return requested, None
 
 
-def loki_endpoint(
-    store: str = "homelab",
-    k8s_endpoint: Callable[[str], tuple[str, str | None]] = k8s_endpoint,
-    cluster_ip: Callable[[], str] = observability_loki_ip,
-) -> tuple[str, str | None]:
-    """(base_url, curl --resolve pin) for one of the two Loki stores.
-
-    `homelab` is the cluster log store (Phase D.2 KL4), behind Traefik with the VIP pin.
-    `observability` is the OTEL stack's Loki, reached by ClusterIP over plain HTTP: no route,
-    so no pin. Both resolvers are injectable so `plan()` stays testable without SOPS.
-    """
-    if store == "observability":
-        return f"http://{cluster_ip()}:3100", None
-    return k8s_endpoint("loki-homelab")
-
-
 # claude_ha_token lives in the SOPS-encrypted secrets file (repo-root relative).
 SECRETS_PATH = os.path.join(
     REPO,
     "secrets",
     "secrets.yml",
 )
-
-# observability role defaults (plaintext) — source of that stack's pinned Loki ClusterIP.
-OBSERVABILITY_DEFAULTS_PATH = os.path.join(
-    REPO,
-    "k8s",
-    "roles",
-    "observability",
-    "defaults",
-    "main.yml",
-)
-
-
-def prom_endpoint() -> tuple[str, str | None]:
-    """The cluster prometheus's query-only IngressRoute endpoint."""
-    return k8s_endpoint("prometheus")
 
 
 def age_phrase(seconds: float) -> str:
@@ -297,56 +189,22 @@ def scrutiny_url(base: str) -> str:
     return f"{base}/api/summary"
 
 
-def curl_argv(
-    url: str, timeout: float = DEFAULT_TIMEOUT, resolve: str | None = None
-) -> list[str]:
-    argv = ["curl", "-sS", "--max-time", str(timeout)]
-    if resolve:
-        argv += ["--resolve", resolve]
-    argv.append(url)
-    return argv
-
-
 def print_dry_run(url: str, resolve: str | None = None) -> int:
     """Print the plain curl argv for --dry-run and return 0.
 
     The shape shared by every subcommand whose dry run is just "show the one GET this
     would make".
     """
-    print(" ".join(curl_argv(url, resolve=resolve)))
+    print(" ".join(observability.curl_argv(url, resolve=resolve)))
     return 0
-
-
-class Unreadable(SystemExit):
-    """The probe could not read its source, so it observed nothing.
-
-    A failed curl, ssh or kubectl read, or a read that came back empty. It exits
-    `PROBE_UNREADABLE` (75) rather than 1, because 1 is the verdict "the probe looked and saw
-    something bad", and a caller has to be able to tell "retry" from "broken".
-
-    The message goes to stderr when the exception is built, because an uncaught SystemExit
-    with an integer code prints nothing. `str()` still returns the message, so a caller that
-    catches it can quote it.
-
-    Attributes:
-        message: what could not be read, and the transport's own error.
-    """
-
-    def __init__(self, message: str) -> None:
-        self.message = message
-        print(message, file=_sys.stderr)
-        super().__init__(PROBE_UNREADABLE)
-
-    def __str__(self) -> str:
-        return self.message
 
 
 class UsageError(SystemExit):
     """An argument the probe cannot act on, such as `--since 3x`.
 
     It exits `PROBE_USAGE_ERROR` (64) rather than 75, because a retry of the same invocation can
-    never succeed, and rather than 1, because the probe observed nothing. Like `Unreadable`,
-    it prints its message to stderr when it is built.
+    never succeed, and rather than 1, because the probe observed nothing. Like
+    `observability.Unreadable`, it prints its message to stderr when it is built.
 
     Attributes:
         message: what was wrong with the argument, and the forms that are accepted.
@@ -361,26 +219,10 @@ class UsageError(SystemExit):
         return self.message
 
 
-def fetch(
-    url: str, resolve: str | None = None, timeout: float = DEFAULT_TIMEOUT
-) -> str:
-    """Run the read-only curl GET and return its body.
-
-    Raises:
-        Unreadable: curl exited non-zero.
-    """
-    out = subprocess.run(
-        curl_argv(url, timeout=timeout, resolve=resolve), capture_output=True, text=True
-    )
-    if out.returncode != 0:
-        raise Unreadable(f"curl {url} failed: {out.stderr.strip()}")
-    return out.stdout
-
-
 def get_status(
     url: str,
     config_body: str | None = None,
-    timeout: float = DEFAULT_TIMEOUT,
+    timeout: float = observability.DEFAULT_TIMEOUT,
     resolve: str | None = None,
 ) -> tuple[int, str]:
     """GET `url`, returning (http_status, body) instead of raising.
@@ -391,7 +233,7 @@ def get_status(
     a curl --resolve pin (k8s_endpoint's second element). Status 0 means curl itself failed:
     connection refused, DNS, or a timeout.
     """
-    argv = curl_argv(url, timeout=timeout, resolve=resolve)
+    argv = observability.curl_argv(url, timeout=timeout, resolve=resolve)
     argv[-1:-1] = ["-o", "-", "-w", "\n%{http_code}"]
     if config_body:
         argv[-1:-1] = ["--config", "-"]
@@ -417,63 +259,9 @@ def get_status(
     return int(code or 0), body
 
 
-class NonJsonResponse(Unreadable):
-    """fetch() returned a body `json.loads` cannot read — an HTTP error page, in practice.
-
-    `curl -sS` without `--fail` exits 0 on a 4xx/5xx and hands the error body back as the
-    response, so a rejected query would reach `json.loads` and die as a JSONDecodeError that
-    names the probe rather than the server. As an `Unreadable` it prints the server's own words
-    to stderr and exits `PROBE_UNREADABLE` (75): the server answered, but not with anything the
-    probe could read. A caller that can read the body (alerts' cap clamp) catches it
-    and does.
-    """
-
-    def __init__(self, url: str, body: str) -> None:
-        self.url = url
-        self.body = body
-        super().__init__(f"{url} returned a non-JSON body:\n{body.strip()}")
-
-
-def parse_json(url: str, body: str) -> JsonValue:
-    """`body`, fetched from `url`, parsed as JSON; raises NonJsonResponse when it is not JSON."""
-    try:
-        return json.loads(body)
-    except json.JSONDecodeError:
-        raise NonJsonResponse(url, body) from None
-
-
-def fetch_parsed(url: str, resolve: str | None = None) -> JsonValue:
-    """fetch(url) parsed as JSON, raising NonJsonResponse on a body that is not JSON."""
-    return parse_json(url, fetch(url, resolve=resolve))
-
-
-def fetch_json(
-    url: str, resolve: str | None = None, timeout: float | None = None
-) -> tuple[JsonObject, None] | tuple[None, int]:
-    """fetch(url) parsed as JSON.
-
-    Returns (data, None) on success, or (None, PROBE_UNREADABLE) after printing the raw body
-    to stderr. A body that is not a JSON object, such as `null`, is a source the probe could
-    not read, so a caller that sees no error can read `data` as a dict.
-    """
-    # `timeout` is forwarded only when set, so `fetch` keeps its own default.
-    if timeout:
-        body = fetch(url, resolve=resolve, timeout=timeout)
-    else:
-        body = fetch(url, resolve=resolve)
-    try:
-        data = json.loads(body)
-    except json.JSONDecodeError:
-        data = None
-    if not isinstance(data, dict):
-        print(body.strip(), file=_sys.stderr)
-        return None, PROBE_UNREADABLE
-    return data, None
-
-
 def k8s_namespace() -> str:
     """The workload namespace, read from inventory (plaintext, not a secret)."""
-    return group_var("k8s_namespace")
+    return estate.group_var("k8s_namespace")
 
 
 _AGE_KEY_ENV = (
@@ -504,13 +292,13 @@ def sops_extract(key_name: str) -> str:
     )
     if out.returncode != 0:
         if not holds_age_key():
-            raise Unreadable(
+            raise observability.Unreadable(
                 f"could not decrypt {key_name}: user {getpass.getuser()} holds no age key, "
                 f"so it cannot read {SECRETS_PATH}. Ask the operator to run this subcommand; "
                 "see docs/claude/sessions/claude-agent-user.md#what-the-claude-user-cannot-do. "
                 f"sops said: {out.stderr.strip()}"
             )
-        raise Unreadable(
+        raise observability.Unreadable(
             f"could not decrypt {key_name} from {SECRETS_PATH}: {out.stderr.strip()}"
         )
     return out.stdout.strip()
@@ -628,7 +416,7 @@ def _rows_from_loki(data: dict) -> list[tuple[int, str]]:
 
 
 def ha_curl_argv(
-    url: str, timeout: float = DEFAULT_TIMEOUT, resolve: str | None = None
+    url: str, timeout: float = observability.DEFAULT_TIMEOUT, resolve: str | None = None
 ) -> list[str]:
     """curl argv for an HA GET.
 
@@ -646,7 +434,7 @@ def config_get(
     config_body: str,
     resolve: str | None = None,
     host: str | None = None,
-    timeout: float = DEFAULT_TIMEOUT,
+    timeout: float = observability.DEFAULT_TIMEOUT,
 ) -> str:
     """Authenticated GET whose auth header is fed via curl `--config -` stdin (never argv).
 
@@ -656,7 +444,7 @@ def config_get(
     Returns the response body.
 
     Raises:
-        Unreadable: curl or ssh exited non-zero.
+        observability.Unreadable: curl or ssh exited non-zero.
     """
     argv = ha_curl_argv(url, timeout=timeout, resolve=resolve)
     if host:
@@ -676,5 +464,5 @@ def config_get(
         text=True,
     )
     if out.returncode != 0:
-        raise Unreadable(f"curl {url} failed: {out.stderr.strip()}")
+        raise observability.Unreadable(f"curl {url} failed: {out.stderr.strip()}")
     return out.stdout

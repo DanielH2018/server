@@ -48,6 +48,28 @@ binds `changed_set` for `flux_soak.py`. Outside `scripts/`,
 The subdirectories have **no `__init__.py`**: they are PEP 420 namespace packages, and adding
 one changes how pytest names the test modules under them.
 
+## Import only the areas below you
+
+An area of `scripts/` imports only the areas below it. The order, highest first:
+
+```text
+docs | infra_map
+dev
+backup | home_assistant | grafana | freshrss
+diagnostics
+validate
+deploy_tools
+secrets_mgmt
+renderer
+lib
+```
+
+Areas on one line import none of each other. What two areas share moves down into `lib/`.
+A layers contract in `[tool.importlinter]` holds the order, and test modules are exempt.
+Each production import that breaks it is an `ignore_imports` entry with its reason. An entry
+that matches no import fails, so a PR that removes the import deletes its entry.
+`scripts/tests/test_scripts_import_direction.py` runs the contract.
+
 Three or more flat siblings sharing a first or last `_`-word, one of them an entrypoint, go in a
 `<prefix>_lib/` package beside it, as `land_lib/` does. The `module-families-live-in-a-package`
 row of `tests/repo/census_rows/test_census_rows_layout.py` enforces it.

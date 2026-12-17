@@ -8,6 +8,8 @@ from diagnostics.probe_lib import alerts
 from diagnostics.probe_lib import subcommands
 from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import core
+from lib import observability
+from lib import obs_api
 from diagnostics.probe_lib import pi_plane
 from lib.exit_codes import PROBE_UNREADABLE
 from urllib.parse import parse_qs, urlparse
@@ -18,7 +20,7 @@ def _query_params(url):
 
 
 def test_loki_query_url_with_range_adds_start_end_direction():
-    url = core.loki_query_url(
+    url = obs_api.loki_query_url(
         "10.0.0.2", '{job="x"}', 5000, start=1000, end=2000, direction="forward"
     )
     assert "start=1000" in url and "end=2000" in url and "direction=forward" in url
@@ -47,48 +49,44 @@ def test_rows_from_loki_handles_empty_and_missing_keys():
 
 
 class _Seen(list):
-    """The fetched urls, with the extra keyword arguments of each call beside them."""
+    """The fetched urls, with the extra keyword arguments of each call beside them.
+
+    Attributes:
+        kwargs: each call's keyword arguments other than `resolve`.
+        client: a client that records each read here and answers it with an empty result.
+    """
 
     def __init__(self):
         super().__init__()
         self.kwargs = []
+        self.client = observability.Client(fetch=self._fetch)
+
+    def _fetch(self, url, resolve=None, **kwargs):
+        self.append(url)
+        self.kwargs.append(kwargs)
+        return '{"data":{"result":[]}}'
 
 
-def _capture_fetch(monkeypatch, body='{"data":{"result":[]}}'):
-    """Patch out the network and return the list that collects each fetched url."""
+def test_run_query_sends_the_since_window_to_loki():
     seen = _Seen()
-
-    def fake_fetch(url, resolve=None, **kwargs):
-        seen.append(url)
-        seen.kwargs.append(kwargs)
-        return body
-
-    monkeypatch.setattr(core, "fetch", fake_fetch)
-    monkeypatch.setattr(core, "domain", lambda: "example.test")
-    monkeypatch.setattr(core, "metallb_vip", lambda: "10.0.0.240")
-    return seen
-
-
-def test_run_query_sends_the_since_window_to_loki(monkeypatch):
-    seen = _capture_fetch(monkeypatch)
     ns = subcommands.build_parser().parse_args(
         ["loki-query", '{job="syslog"}', "--since", "3d", "--limit", "5000"]
     )
-    assert metrics.run_query(ns) == 0
+    assert metrics.run_query(ns, seen.client) == 0
     params = _query_params(seen[0])
     assert "start" in params and "end" in params
     span_s = (int(params["end"][0]) - int(params["start"][0])) / 1e9
     assert abs(span_s - 3 * 86400) < 2
 
 
-def test_run_query_sends_the_until_window_to_loki(monkeypatch):
+def test_run_query_sends_the_until_window_to_loki():
     # --until moves the END back from now; the span is --since minus --until, and the end sits
     # --until before the clock, not at it.
-    seen = _capture_fetch(monkeypatch)
+    seen = _Seen()
     ns = subcommands.build_parser().parse_args(
         ["loki-query", "up", "--since", "8d", "--until", "3d"]
     )
-    assert metrics.run_query(ns) == 0
+    assert metrics.run_query(ns, seen.client) == 0
     params = _query_params(seen[0])
     start, end = int(params["start"][0]), int(params["end"][0])
     assert abs((end - start) / 1e9 - 5 * 86400) < 2
@@ -102,17 +100,19 @@ def test_since_not_further_back_than_until_is_a_usage_error():
         core.since_window_ns("1d", "2d")
 
 
-def test_run_query_sends_timeout_only_when_asked(monkeypatch):
+def test_run_query_sends_timeout_only_when_asked():
     # The formatted path must hand --timeout down to fetch; unset leaves fetch its default.
-    seen = _capture_fetch(monkeypatch)
+    seen = _Seen()
     p = subcommands.build_parser()
-    metrics.run_query(p.parse_args(["loki-query", "up", "--timeout", "120"]))
-    metrics.run_query(p.parse_args(["loki-query", "up"]))
+    metrics.run_query(
+        p.parse_args(["loki-query", "up", "--timeout", "120"]), seen.client
+    )
+    metrics.run_query(p.parse_args(["loki-query", "up"]), seen.client)
     assert seen.kwargs == [{"timeout": 120}, {}]
 
 
-def test_run_query_sends_the_step_to_loki(monkeypatch):
-    seen = _capture_fetch(monkeypatch)
+def test_run_query_sends_the_step_to_loki():
+    seen = _Seen()
     ns = subcommands.build_parser().parse_args(
         [
             "loki-query",
@@ -123,7 +123,7 @@ def test_run_query_sends_the_step_to_loki(monkeypatch):
             "5m",
         ]
     )
-    assert metrics.run_query(ns) == 0
+    assert metrics.run_query(ns, seen.client) == 0
     assert _query_params(seen[0])["step"] == ["5m"]
 
 
@@ -138,25 +138,25 @@ def test_since_window_ns_span_matches_the_requested_duration():
     assert abs((end - start) / 1e9 - 2 * 86400) < 2
 
 
-def test_run_query_omits_direction_so_limit_keeps_the_newest_lines(monkeypatch):
+def test_run_query_omits_direction_so_limit_keeps_the_newest_lines():
     # Loki's default `backward` is what makes --limit return the newest N, which format_loki
     # then sorts. `run_alerts` asks for that same end by name, since `alert_episodes`' own sort
     # already covers oldest-first episode reconstruction.
-    seen = _capture_fetch(monkeypatch)
+    seen = _Seen()
     ns = subcommands.build_parser().parse_args(
         ["loki-query", '{job="syslog"}', "--since", "6h"]
     )
-    metrics.run_query(ns)
+    metrics.run_query(ns, seen.client)
     assert "direction=" not in seen[0]
 
 
-def test_run_query_serves_metric_which_has_no_since_flag(monkeypatch):
+def test_run_query_serves_metric_which_has_no_since_flag():
     # `metric`'s subparser has no --since and `run_query` serves both, so a bare `ns.since` would
     # kill every `probe.py metric`.
-    seen = _capture_fetch(monkeypatch)
+    seen = _Seen()
     ns = subcommands.build_parser().parse_args(["metric", "up"])
     assert not hasattr(ns, "since")
-    assert metrics.run_query(ns) == 0
+    assert metrics.run_query(ns, seen.client) == 0
     assert "/api/v1/query?" in seen[0]
 
 
@@ -262,8 +262,8 @@ def test_episodes_group_by_alert_with_the_still_firing_group_first():
     assert "->" not in text
 
 
-def _fetch_returns(monkeypatch, reply, held_s=None):
-    """Stub the ALERTS read with `reply`, and the retention-span read with `held_s` seconds."""
+def _fetch_returns(reply, held_s=None):
+    """A client that answers the ALERTS read with `reply`, and the retention-span read with `held_s` seconds."""
 
     def fetch(url, resolve=None):
         if "lowest_timestamp" in _query_params(url).get("query", [""])[0]:
@@ -272,7 +272,7 @@ def _fetch_returns(monkeypatch, reply, held_s=None):
             raise reply
         return json.dumps(reply)
 
-    monkeypatch.setattr(core, "fetch", fetch)
+    return observability.Client(fetch=fetch)
 
 
 def test_a_window_past_the_held_history_names_the_oldest_sample_age():
@@ -286,47 +286,45 @@ def test_a_window_the_history_covers_or_an_unread_span_warns_nothing():
     assert alerts.history_shortfall_warning(30, None) is None
 
 
-def test_alerts_prints_the_episodes_it_read(monkeypatch, capsys):
+def test_alerts_prints_the_episodes_it_read(capsys):
     body = {
         "status": "success",
         "data": {"result": [_series("PiHostDown", "daniel-pi", [NOW])]},
     }
-    _fetch_returns(monkeypatch, body)
+    client = _fetch_returns(body)
     ns = subcommands.build_parser().parse_args(["alerts", "--days", "1"])
-    assert alerts.run_alerts(ns, now=NOW) == 0
+    assert alerts.run_alerts(ns, now=NOW, client=client) == 0
     assert "daniel-pi/PiHostDown" in capsys.readouterr().out
 
 
-def test_alerts_all_lists_every_episode(monkeypatch, capsys):
+def test_alerts_all_lists_every_episode(capsys):
     body = {
         "status": "success",
         "data": {"result": [_series("PiHostDown", "daniel-pi", [NOW - 3600, NOW])]},
     }
-    _fetch_returns(monkeypatch, body)
+    client = _fetch_returns(body)
     ns = subcommands.build_parser().parse_args(["alerts", "--days", "1", "--all"])
-    assert alerts.run_alerts(ns, now=NOW) == 0
+    assert alerts.run_alerts(ns, now=NOW, client=client) == 0
     out = capsys.readouterr().out
     assert out.count("daniel-pi/PiHostDown") == 2
     assert "--all" not in out
 
 
 def test_alerts_that_cannot_read_prometheus_is_unreadable_not_an_all_clear(
-    monkeypatch, capsys
+    capsys,
 ):
-    _fetch_returns(monkeypatch, core.Unreadable("curl: (7) Failed to connect"))
+    client = _fetch_returns(observability.Unreadable("curl: (7) Failed to connect"))
     ns = subcommands.build_parser().parse_args(["alerts"])
-    assert alerts.run_alerts(ns, now=NOW) == PROBE_UNREADABLE
+    assert alerts.run_alerts(ns, now=NOW, client=client) == PROBE_UNREADABLE
     assert "no firing alerts" not in capsys.readouterr().out
 
 
 def test_alerts_over_a_window_past_retention_warns_on_stderr_not_stdout(
-    monkeypatch, capsys
+    capsys,
 ):
-    _fetch_returns(
-        monkeypatch, {"status": "success", "data": {"result": []}}, 22.6 * 86400
-    )
+    client = _fetch_returns({"status": "success", "data": {"result": []}}, 22.6 * 86400)
     ns = subcommands.build_parser().parse_args(["alerts", "--days", "30", "--json"])
-    assert alerts.run_alerts(ns, now=NOW) == 0
+    assert alerts.run_alerts(ns, now=NOW, client=client) == 0
     out = capsys.readouterr()
     assert out.out.strip() == "[]"
     assert "22.6d old" in out.err

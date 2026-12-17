@@ -8,11 +8,13 @@ container's env value, fails the API server's schema. On 2026-11-27 a role's `di
 `05094468`, its snapshot Job failed Flux's dry run, and the promotion set `DEPLOY_HOLD`. About
 1.6% of 8-hex digests have such a shape.
 
-`dump`, `dump_all` and `dump_manifests` quote every string go-yaml would not read as a string,
-and write every other scalar as `yaml.safe_dump` does. Every module of `renderer_lib` writes
-YAML through them, which the `renderer-lib-writes-yaml-through-manifest-yaml` census row
-checks. `dump_manifests` is the writer of a role builder's documents
-(`renderer.builders.role`).
+`dump`, `dump_all` and `dump_manifests` quote every string go-yaml would not read as a string.
+`dump` and `dump_all` write every other scalar as `yaml.safe_dump` does, and single-quote
+the strings they quote. `dump_manifests` lays a document out for a reader of the text: it
+double-quotes the strings it quotes, writes a multi-line string as a `|` block and folds no
+scalar. Every module of `renderer_lib` writes YAML through them, which the
+`renderer-lib-writes-yaml-through-manifest-yaml` census row checks. `dump_manifests` is the
+writer of a role builder's documents (`renderer.builders.role`).
 """
 
 import re
@@ -89,6 +91,22 @@ def represent_str(dumper: yaml.SafeDumper, data: str) -> yaml.ScalarNode:
 
 
 _ManifestDumper.add_representer(str, represent_str)
+
+
+def dump_as_flux(document: object) -> str:
+    """One resource as kustomize-controller writes it for Flux to substitute into.
+
+    The controller serialises each resource through JSON and go-yaml v2 before it substitutes
+    (`AsYAML`), so the template's scalar styles are gone. go-yaml v2 picks each string's style
+    as `represent_str` does, sorts the keys, writes non-ASCII as is, and folds a long scalar at
+    80 columns. Measured against the pinned flux CLI v2.9.6 on every placement in nine roles'
+    renders: the text this returns broke exactly the values `flux build` broke, fold positions
+    included. A bump of the flux pin can change the serialiser, and `flux_probe`'s placement
+    cases fail when it does.
+    """
+    return yaml.dump(
+        document, Dumper=_ManifestDumper, sort_keys=True, width=80, allow_unicode=True
+    )
 
 
 def dump_manifests(documents: Iterable[object]) -> str:

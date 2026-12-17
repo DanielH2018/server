@@ -1,6 +1,6 @@
 """pihole's gravity reconcile as a Flux mutation Job: the declared blocklists, applied through the API.
 
-`templates/verify/gravity.yaml.j2` runs this script. The renderer emits the Job into
+`k8s/roles/pihole/builder.py:verify` runs this script. The renderer emits the Job into
 `pihole-verify`, which starts only after `pihole-deferred` is Ready (target slice D5).
 
 It does what the Ansible tasks "Reconcile the declared adlists and regex denies into

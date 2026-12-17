@@ -1,9 +1,7 @@
 """Identifier-shaped tokens a range of commits removed, and whether the tree still holds them.
 
 The removed-name lint rules (``lint.vanished_identifiers``) read this to flag a doc section
-or a code comment that names a token the branch removed from the tree. The comment class
-(``stale_comment_uses``) is also what ``replay.comment_replay`` replays over history, so the
-rule a replay grades and the rule a commit meets are one function.
+or a code comment that names a token the branch removed from the tree.
 """
 
 import re

@@ -1,9 +1,8 @@
 """Properties of the asks the replay reads and serves, over generated records.
 
-A serial PR's asks that ended in a yield join the ask after them, because the replay asks
-`schedule` for the yield itself. Whatever the yields, the landing keeps an ask that starts
-where its first one did and ends as its last one did, and every policy replays it. Whatever
-landings run before it, a serial PR merges while no other landing is past its merge, and one
+`test_land_replay_yield_properties.py` holds the properties of the yields the replay decides,
+and `test_land_replay_next_properties.py` those of the `next` grant.
+Whatever landings run before it, a serial PR merges while no other landing is past its merge, and one
 that gives up its wait for their verdicts after `queue_machine.DRAIN_S` merges nothing.
 A landing that started before the window changes no other landing's replay, and none of its
 own takes or waits count.
@@ -11,70 +10,33 @@ A holder that merged its PR keeps the turn in Merged while it merges its batch's
 Its hold ends at its own merge, and the time in Merged is kept apart from it, whatever the
 members' merge times.
 A landing's turn wait runs to its first poll after the holder ahead of it gives the turn back,
-whether it took the turn or the `next` grant under a pipelined policy. Under the job cap, no
-landing takes the `next` grant while another workflow's run is young enough to count as a
-peak.
+whether it took the turn or the `next` grant under a pipelined policy.
+No wait for the turn replays past `merge_timeout`, in the line, as a stacked draft or under
+the `next` grant. A landing that went on without the turn reads as
+merged when it merged after, and no holder stacks it unless it stood with a draft.
+The policy `land_replay` holds a window to by default is one it replays, and never an older
+one for a later window.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_properties.py
 """
 
 import math
+from datetime import UTC
 from dataclasses import replace
 from itertools import pairwise
 
 from hypothesis import example, given
 from hypothesis import strategies as st
-from test_land_replay import _held, _ledger
+from test_land_replay import _held, _landing, _ledger
 
+from deploy_tools import land_replay
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
-from deploy_tools.land_lib.options import MERGE_POLL_S
-from deploy_tools.land_lib.sim import jobs, records, simulator
+from deploy_tools.land_lib.options import CI_TIMEOUT_S, MERGE_POLL_S
+from deploy_tools.land_lib.sim import records, simulator
 from deploy_tools.land_lib.sim.records import Ask, Landing
 from deploy_tools.land_lib.transitions import transition_line
-
-
-@st.composite
-def _serial_landing(draw: st.DrawFn) -> Landing:
-    asks, at = [], 0.0
-    for _ in range(draw(st.integers(1, 5))):
-        gap = float(draw(st.integers(0, 600))) if asks else 0.0
-        at += gap
-        held = float(draw(st.integers(1, 300)))
-        yielded = draw(st.booleans())
-        merged = not yielded and draw(st.booleans())
-        asks.append(Ask(at, 0.0, gap, held, merged=merged, yielded=yielded))
-        at += held
-    return Landing("daniel-box", "10021", tuple(asks), kind=Kind.SERIAL)
-
-
-TWO_YIELDS = Landing(
-    "daniel-box",
-    "10021",
-    (Ask(10, 0, 0, 5, yielded=True), Ask(400, 0, 295, 5, yielded=True)),
-    kind=Kind.SERIAL,
-)
-
-
-@given(_serial_landing())
-@example(TWO_YIELDS)
-def test_a_serial_landing_keeps_an_ask_from_its_first_to_its_last(landing):
-    asks = simulator._replayed_asks(landing, ())
-    assert asks, landing
-    assert asks[0].asked == landing.asks[0].asked
-    assert (asks[-1].held, asks[-1].merged) == (
-        landing.asks[-1].held,
-        landing.asks[-1].merged,
-    )
-
-
-@given(_serial_landing())
-@example(TWO_YIELDS)
-def test_every_policy_replays_a_serial_landing_whatever_its_yields(landing):
-    for policy in simulator.POLICIES:
-        day = simulator.replay([landing], policy)
-        assert len(day.waits) == 1, policy.name
 
 
 @st.composite
@@ -328,42 +290,96 @@ def test_a_holders_time_merging_its_members_is_kept_apart_from_its_hold(batch):
     assert sorted(got) == sorted((asked, at, None, True) for asked, at in members)
 
 
-_CAPPED = next(p for p in simulator.POLICIES if p.capped)
-# 10001 runs its draft from 5 and merges at 300; the draft 10002 asks behind it at 20.
-_PIPELINE = [
+@st.composite
+def _crowd(draw: st.DrawFn) -> list[Landing]:
+    """Landings that ask within minutes of each other and each hold the turn up to two hours."""
+    landings = []
+    for at in range(draw(st.integers(2, 6))):
+        asked = float(draw(st.integers(0, 600)))
+        held = float(draw(st.integers(20, 7000)))
+        draft = draw(st.booleans())
+        testing = held - 10 if draft else 0.0
+        ask = Ask(
+            asked,
+            0.0,
+            held=held,
+            draft=draft,
+            merged=draw(st.booleans()),
+            lead=5.0,
+            testing=testing,
+        )
+        kind = draw(st.sampled_from([Kind.K8S, Kind.QUIET, Kind.OTHER]))
+        landings.append(Landing("daniel-box", str(10090 + at), (ask,), kind=kind))
+    return landings
+
+
+# Each of the three holds the turn for 3000 s, so 10092 would wait about 6000 s.
+_QUEUE_PAST_THE_TIMEOUT = [
     Landing(
-        "daniel-box",
-        "10001",
-        (Ask(0.0, 0.0, held=300.0, draft=True, merged=True, lead=5.0, testing=285.0),),
-    ),
-    Landing(
-        "daniel-box",
-        "10002",
-        (Ask(20.0, 0.0, held=300.0, draft=True, merged=True, testing=290.0),),
-    ),
+        "daniel-box", str(10090 + at), (Ask(at * 10.0, 0.0, held=3000.0, merged=True),)
+    )
+    for at in range(3)
 ]
-_ACTIONS = st.lists(
-    st.builds(
-        lambda start, length, ci: jobs.ActionsRun(start, start + length, ci),
-        st.integers(0, 400).map(float),
-        st.integers(1, 600).map(float),
-        st.booleans(),
-    ),
-    max_size=4,
+
+
+@given(_crowd())
+@example(_QUEUE_PAST_THE_TIMEOUT)
+def test_no_wait_for_the_turn_replays_past_merge_timeout(landings):
+    for policy in simulator.POLICIES:
+        day = simulator.replay(landings, policy)
+        assert max(day.waits) <= CI_TIMEOUT_S, policy.name
+
+
+# 10001 runs its draft from 5 and merges at 600, with the line behind it.
+_HOLDER = Landing(
+    "daniel-box",
+    "10001",
+    (Ask(0.0, 0.0, held=600.0, draft=True, merged=True, lead=5.0, testing=590.0),),
 )
 
 
-@given(_ACTIONS)
-@example([jobs.ActionsRun(200.0, 400.0, ci=False)])
-def test_no_next_grant_falls_in_another_runs_first_fanout(actions):
-    holder, draft = simulator.replay(_PIPELINE, _CAPPED, actions).takes
-    if draft.taken >= holder.released:
-        return
-    young = [
-        run
-        for run in actions
-        if run.started
-        <= draft.taken
-        < min(run.ended, run.started + queue_machine.RUN_FANOUT_S)
-    ]
-    assert not young, draft.taken
+@given(
+    wait=st.integers(1, CI_TIMEOUT_S),
+    alone=st.integers(10, 900),
+    merged=st.booleans(),
+    draft=st.booleans(),
+)
+def test_a_landing_that_went_on_without_the_turn_reads_as_it_ended(
+    wait, alone, merged, draft
+):
+    went = 10.0 + wait
+    end = went + alone
+    ending = [("merged", end), ("resolving", end)] if merged else []
+    lines = _landing(
+        "10080",
+        ("armed", 9.0),
+        ("queued", 10.0),
+        ("no-turn", went),
+        ("merging", went + 5),
+        *ending,
+        ("verdict", end + 60),
+        draft=draft,
+    )
+    [landing] = records.landings(lines, -10, 100_000)
+    [ask] = landing.asks
+    assert (ask.queued, ask.held, ask.merged, ask.draft) == (wait, None, merged, draft)
+    assert ask.without_turn == (alone if merged else alone + 60)
+    for policy in simulator.POLICIES:
+        day = simulator.replay([_HOLDER, landing], policy)
+        stacked = {pr for take in day.takes for pr in take.stacked}
+        if not draft:
+            assert "10080" not in stacked, policy.name
+        assert len(day.merged) == 1 + merged, policy.name
+
+
+_SERVED_ORDER = ["race-6", *(name for _, name in land_replay.SERVED_FROM)]
+
+
+@given(st.datetimes(timezones=st.just(UTC)), st.datetimes(timezones=st.just(UTC)))
+def test_the_policy_served_is_a_replayed_one_and_never_an_older_one_later(a, b):
+    early, late = sorted((a, b))
+    names = {policy.name for policy in simulator.POLICIES}
+    assert {land_replay.served(early), land_replay.served(late)} <= names
+    assert _SERVED_ORDER.index(land_replay.served(early)) <= _SERVED_ORDER.index(
+        land_replay.served(late)
+    )

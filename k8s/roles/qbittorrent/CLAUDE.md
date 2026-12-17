@@ -90,7 +90,8 @@ the pod's default route.
 - **The qbittorrent container's root filesystem stays writable.** On a read-only root the
   LinuxServer init skips the `usermod` that applies `PUID`, so qBittorrent runs as uid 911.
   The torrents tree on `media-data` is owned by the estate uid with mode 2775 or 2755, so
-  uid 911 cannot write a download there. bazarr's role records the same constraint.
+  uid 911 cannot write a download there. bazarr's role bakes the estate uid into a built image
+  instead (`k8s/roles/bazarr/templates/Dockerfile.j2`).
 - **The wireguard sidecar's root filesystem stays writable too**
   (`scripts/renderer/builders/wireguard.py:sidecar`). The base image's `/docker-mods` stage
   finds `/` mounted read-only and skips every `DOCKER_MODS` entry, Mullvad's included, so
@@ -184,7 +185,7 @@ the docs page has why.
 ## The Flux Jobs of `builder.py:verify`
 
 The builder writes two Jobs into `qbittorrent-verify`
-(`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_the_flipped_jobs_pass_every_job_census_row`),
+(`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_qbittorrents_fence_admits_both_job_pods_on_the_webui_port`),
 beside the drift check's gate Job
 (`k8s/roles/qbittorrent/defaults/main.yml:flux_cronjob_gates`). Both run
 `k8s/roles/qbittorrent/files/qbittorrent_job.py` with no `pods/exec` grant
@@ -211,8 +212,8 @@ beside the drift check's gate Job
   `urllib.request`. Its `DESIRED` is a copy, and `tests/test_qbittorrent_job.py` holds the two
   equal
   (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_the_job_applies_the_preferences_apply_prefs_holds`),
-  renders the directory through the Job census, and runs each check against a
-  stand-in WebUI.
+  and runs each check against a stand-in WebUI. The Job census reads the directory in
+  `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`.
 - **The Job proves two assumptions, and each fails closed.** A PUID-1000 pod lists
   the sidecar's mod cache through a second read-only mount of the ReadWriteOnce claim, and
   qBittorrent reports a non-empty `last_external_address_v4` within 120 seconds

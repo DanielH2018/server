@@ -21,6 +21,8 @@ import sys
 
 
 from diagnostics.probe_lib import core
+from lib import observability
+from lib import obs_api
 from diagnostics.probe_lib import arr
 from diagnostics.probe_lib import health_docker
 from diagnostics.probe_lib import ha
@@ -106,7 +108,7 @@ def get_via_service(
     status, body = core.get_status(f"http://{host}:{port}{path}", header, resolve=pin)
     if status:
         return status, body
-    base, pin = core.k8s_endpoint(route_host(service))
+    base, pin = observability.k8s_endpoint(route_host(service))
     return core.get_status(f"{base}{path}", header, resolve=pin)
 
 
@@ -139,8 +141,8 @@ def _cluster_prom_query(promql: str) -> tuple[int, str]:
     VIP-pinned — this host's resolver bypasses the LAN DNS, so the name alone does not reach
     the cluster edge.
     """
-    base, pin = core.prom_endpoint()
-    return core.get_status(core.prom_query_url(base, promql), resolve=pin)
+    base, pin = observability.prom_endpoint()
+    return core.get_status(obs_api.prom_query_url(base, promql), resolve=pin)
 
 
 def _instant(promql: str) -> list[JsonValue] | str:

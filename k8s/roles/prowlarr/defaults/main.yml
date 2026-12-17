@@ -1,5 +1,5 @@
 ---
-prowlarr_k8s_image: lscr.io/linuxserver/prowlarr:3.1.0.5799-ls172@sha256:425932f2e287921add8ce5378730de5120e4375f697006d948f1cd6abc209f67
+prowlarr_k8s_image: lscr.io/linuxserver/prowlarr:3.1.0.5799-ls173@sha256:1aa1afd6c10534389d0659d61108d9a5a983dff0e7e03e39c93b53a64c2df0e0
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Migrating state — strategy is Recreate and the config volume (indexer definitions + API keys)
@@ -46,7 +46,7 @@ flux_verify_after:
   - radarr
   - sonarr
 
-# ── the app-keys seed (templates/app-keys-cronjob.yaml.j2) ──────────────────────────────────
+# ── the app-keys seed (builder.py:app_keys) ─────────────────────────────────────────────────
 # The same python:3.15-alpine digest flux_job_image pins; Renovate moves both in one PR.
 prowlarr_k8s_app_keys_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
 # Hourly: Prowlarr pages (ApplicationLongTermStatusCheck) only after 6h of failed syncs, so a stale
@@ -68,10 +68,10 @@ flux_cronjob_gates:
 # isolation, not an accident of layout.
 #
 # One flat namespace would silently WIDEN that to every workload in {{ k8s_namespace }}, so
-# networkpolicy-flaresolverr.yaml.j2 holds it narrow: ingress on 8191 from pods labelled
+# k8s/roles/prowlarr/builder.py:flaresolverr_fence holds it narrow: ingress on 8191 from pods labelled
 # app=prowlarr only. INGRESS is the enforced direction on this cluster — n8n-broker proves it,
 # and B3 proved egress policies here do nothing — so this is a control that actually holds, and
-# the prowlarr-verify Job (templates/verify/) says so rather than assuming.
+# the prowlarr-verify Job (k8s/roles/prowlarr/builder.py:verify) says so rather than assuming.
 #
 # A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
 # title. A `:latest@sha256:` pin turns a major release into a bare digest bump.

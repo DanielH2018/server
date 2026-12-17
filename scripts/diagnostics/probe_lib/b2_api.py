@@ -12,7 +12,7 @@ reads the live Volume/Backup/PV objects.
 
 from collections.abc import Iterable, Mapping
 
-from diagnostics.probe_lib.core import DEFAULT_TIMEOUT, Unreadable
+from lib.observability import DEFAULT_TIMEOUT, Unreadable
 
 from lib.b2 import B2Error, B2Session, Transport, http_json
 from lib.longhorn_lib import longhorn_backups

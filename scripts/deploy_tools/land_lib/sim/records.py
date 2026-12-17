@@ -42,6 +42,10 @@ matched to the landing of its host and PR whose Verdict transition it follows wi
 ask that merged the PR carries the ledger line's `drain_wait` instead, which sums the drain of
 every ask.
 
+An ask whose wait reached `merge_timeout` moves into NoTurn and goes on without the turn. It
+ends at its merge, or at its move out of the merge wait, and carries the seconds from NoTurn
+to that end (`Ask.without_turn`); it never held the turn.
+
 A landing's `Kind` is the one its last line into Queued names. A line written before the
 lines named one reads as `Kind.OTHER`, which every rule of the queue lets stack and merge.
 An ask carried a draft's head when its line into Queued says `draft=true`. A line
@@ -116,6 +120,9 @@ class Ask:
             their merge, as its line out of the turn names them, at most `held`.
         tip: Whether the holder published the commit its first CI run in the turn tested,
             for the `next` grant to stack on; True for an ask that ran none.
+        without_turn: The seconds from its move into NoTurn, when its wait reached
+            `merge_timeout`, to its merge or its move out of the merge wait; None when it
+            did not go on without the turn.
     """
 
     asked: float
@@ -130,6 +137,17 @@ class Ask:
     merging_members: float = 0.0
     drain_wait: float = 0.0
     tip: bool = True
+    without_turn: float | None = None
+
+    @property
+    def past_wait(self) -> float | None:
+        """The seconds it lasted past its wait: its hold, or its time without the turn."""
+        return self.held if self.held is not None else self.without_turn
+
+    @property
+    def tested(self) -> float:
+        """When it moved into Testing, in epoch seconds, for an ask that ran CI in the turn."""
+        return self.asked + self.queued + self.lead
 
 
 @dataclass(frozen=True)
@@ -282,6 +300,7 @@ class _Open:
 
     `draft` and `tip` are None while a line from before the lines named them leaves them
     unknown, and `ran` is whether the ask has started a CI run, ahead of the turn or in it.
+    `no_turn` is when the ask went on without the turn, or None.
     """
 
     asked: float
@@ -295,6 +314,7 @@ class _Open:
     testing: float = 0.0
     merged_at: float = 0.0
     tip: bool | None = None
+    no_turn: float | None = None
 
     def close(
         self, at: float | None, merged: bool, yielded: bool = False, drain: int = 0
@@ -337,6 +357,17 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
             continue
         if ask is None:
             continue
+        if ask.no_turn is not None:
+            if step.after in IN_TURN and step.after != State.MERGED:
+                continue
+            alone = ask.close(None, step.after == State.MERGED)
+            asks.append(
+                replace(
+                    alone, draft=bool(ask.draft), without_turn=step.at - ask.no_turn
+                )
+            )
+            ended, ask = step.at, None
+            continue
         if step.after == State.AHEAD:
             ask.draft = ask.ran = True
             continue
@@ -344,6 +375,9 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
             ask.queued = step.at - ask.asked
             if step.after == State.HOLDING:
                 ask.taken = step.at
+                continue
+            if step.after == State.NO_TURN:
+                ask.no_turn = step.at
                 continue
             asks.append(ask.close(None, step.after == State.MERGED))
         else:

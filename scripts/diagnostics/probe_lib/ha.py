@@ -17,8 +17,10 @@ from collections.abc import Iterable
 
 from diagnostics.probe_lib.cli_parser import Subcommand, flag, verdict_help
 from diagnostics.probe_lib import core, ha_ws
+from lib import estate
+from lib import observability
+from lib.observability import DEFAULT_TIMEOUT
 from diagnostics.probe_lib.core import (
-    DEFAULT_TIMEOUT,
     config_get,
     ha_base,
     ha_curl_argv,
@@ -246,7 +248,9 @@ def ha_trace(
         ha_ws.recv_json(recv_exact)  # auth_required
         ha_ws.send_json(sock, {"type": "auth", "access_token": token})
         if ha_ws.recv_json(recv_exact).get("type") != "auth_ok":
-            raise core.Unreadable("HA websocket auth failed (check claude_ha_token)")
+            raise observability.Unreadable(
+                "HA websocket auth failed (check claude_ha_token)"
+            )
         ha_ws.send_json(
             sock,
             {
@@ -378,7 +382,7 @@ def ha_get(url: str, token: str, resolve: str | None = None) -> str:
 
 def ha_get_json(url: str, token: str, resolve: str | None = None) -> JsonValue:
     """`ha_get` parsed as JSON. curl has no `--fail` here, so a 401 arrives as the body."""
-    return core.parse_json(url, ha_get(url, token, resolve=resolve))
+    return observability.parse_json(url, ha_get(url, token, resolve=resolve))
 
 
 def ha_states(token: str) -> list[JsonObject]:
@@ -429,7 +433,9 @@ def run_ha(ns: argparse.Namespace) -> int:
             return 1
         print(
             format_trace(
-                ha_trace(ha_host(), token, automation_id, connect_ip=core.metallb_vip())
+                ha_trace(
+                    ha_host(), token, automation_id, connect_ip=estate.metallb_vip()
+                )
             )
         )
         return 0
@@ -492,7 +498,9 @@ def run_ha(ns: argparse.Namespace) -> int:
             obj = json.loads(body)
         except json.JSONDecodeError:  # an error page: the entity was never read
             body = core.redact_log_secrets(body.strip())
-            raise core.Unreadable(f"HA answered {url} with non-JSON:\n{body}") from None
+            raise observability.Unreadable(
+                f"HA answered {url} with non-JSON:\n{body}"
+            ) from None
         if ns.json:
             print(body)
             return 0
@@ -504,7 +512,9 @@ def run_ha(ns: argparse.Namespace) -> int:
         print(format_ha_state(obj))
         return 0
     # automation
-    m = match_automation(as_object_list(core.parse_json(url, body), url), ns.query)
+    m = match_automation(
+        as_object_list(observability.parse_json(url, body), url), ns.query
+    )
     if m is None:
         print(f"automation '{ns.query}' not found (by entity_id, id, or alias-slug)")
         return 1

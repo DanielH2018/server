@@ -738,6 +738,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          fetch-depth: 2  # the image build step renders HEAD^1
           persist-credentials: false
 
       - uses: $/.github/actions/setup
@@ -822,6 +823,23 @@ jobs:
           echo "roundtrip with email dropped from the guard map exited $rc"
           [ "$rc" = 1 ]
           grep -qx 'traefik: Deployment/homelab/traefik differs' "$RUNNER_TEMP/rt-map.log"
+
+      # promote's `images` job builds each context of the bundle rendered above whose tag GHCR
+      # does not serve, and `publish` needs it, so a context that cannot build stops every
+      # promotion once merged. This builds, unpushed, each context whose tag the base commit
+      # (HEAD^1 of the merge ref) does not also render, so the pull request that moves a tag is
+      # the one that goes red. The base renders with its own tree's renderer, and only its
+      # shared kinds and image contexts.
+      - name: Build each image context this pull request moves, unpushed
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          (cd "$RUNNER_TEMP/base" && PYTHONPATH="$RUNNER_TEMP/base/scripts" \
+            "$GITHUB_WORKSPACE/.venv/bin/python" scripts/renderer/homelab_render.py cluster \
+            --out "$RUNNER_TEMP/base-out" --shared-only --all-images)
+          docker logout  # promote.yml's `images` job has the reason
+          uv run python scripts/deploy_tools/ci_images.py build out --base "$RUNNER_TEMP/base-out"
 
   # On a push to master its steps skip: the PR run already measured it.
   sops_manifest_type_proof:
@@ -1082,8 +1100,8 @@ jobs:
       # digest in one PR. The digest is the sha256 of nfpm_<version>_Linux_x86_64.tar.gz, which
       # Renovate reads from the release's checksums.txt.
       # renovate: datasource=github-release-attachments depName=goreleaser/nfpm
-      NFPM_VERSION: v2.49.0
-      NFPM_SHA256: 2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7
+      NFPM_VERSION: v2.49.1
+      NFPM_SHA256: 381db5efc5b65219f14b91aae0493577191ac399d1108abd5d1387a6ff900dd6
       # Skips pyproject.toml's `lint` group, which no step here runs (test_ci_lint_group.py).
       UV_NO_GROUP: lint
       # Its scripts import only [project] dependencies (test_promote_runtime_imports.py).

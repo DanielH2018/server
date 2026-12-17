@@ -51,8 +51,7 @@ The seed runs as a post-apply mutation Job in `sonarr-verify`, `radarr-verify`,
 hands the arguments `scripts/renderer/builders/servarr.py:notification_seed` returns to
 `scripts/renderer/renderer_lib/digest_job.py:digest_job`
 (`k8s/roles/arr-notification/tests/test_seed_job.py::test_the_apps_call_the_one_shared_seed_job`).
-The call to `digest_job` stays in each role, because the secret-use check trusts a
-library shape with any argument and `digest_job` hashes what it is handed.
+Each role's builder makes the call to `digest_job` itself.
 The caller passes in every file the body needs. The two reads of this role must stay
 in the caller, because `scripts/lib/k8s_role_callers.py:role_callers` reads only a role's own
 templates and builder, and those reads are each app's only edge to this role

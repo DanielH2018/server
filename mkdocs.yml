@@ -168,8 +168,8 @@ exclude_docs: |
 # links it. Declaring it here is what separates "decided to leave unlinked" from "nobody
 # noticed", which is the distinction the nav coverage test now enforces.
 #
-# `target-architecture/` holds only the docs-guard slices, which are still in progress.
-# adr/background/what-the-migration-built.md links the docs-guard handoff.
+# `target-architecture/` holds only the docs-guard slices, which are done.
+# adr/background/what-the-migration-built.md links the last of them.
 #
 # DECIDED: docs/archive stays; size was never the concern, and a PR number is not greppable
 # offline the way the linked record is.
@@ -316,6 +316,7 @@ nav:
           - monitor-bridge checks: monitoring/observability/monitor-bridge-checks.md
           - loki-homelab pipeline catalogue: monitoring/observability/loki-homelab-pipelines.md
   - Edge and Access:
+      - External dependencies: edge/external-dependencies.md
       - WireGuard private access: edge/wireguard-private-homelab-access.md
       - Traefik record: edge/traefik-plugins-and-startup.md
       - CrowdSec record: edge/crowdsec-waf-record.md

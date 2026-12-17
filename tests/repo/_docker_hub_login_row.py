@@ -13,7 +13,7 @@ _PULL = re.compile(
     r"docker (?:run|pull|create|build|buildx|compose)\b"
     r"|kind create cluster\b"
     r"|container/build-image\.sh\b"
-    r"|ci_images\.py push\b"
+    r"|ci_images\.py (?:push|build)\b"
     r"|pytest\b.*\s-m image\b"
 )
 

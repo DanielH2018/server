@@ -26,12 +26,11 @@ from diagnostics.probe_lib.cli_parser import Subcommand, exits, flag
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
-from diagnostics.probe_lib.core import (
-    PI_HOST,
-    pi_ssh_argv,
-    prom_endpoint,
-    prom_targets_url,
-)
+from lib import observability
+from lib.inventory_lists import PI_HOST
+from diagnostics.probe_lib.core import pi_ssh_argv
+from lib.observability import prom_endpoint
+from lib.obs_api import prom_targets_url
 
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, as_object_list, object_or_empty
@@ -172,18 +171,17 @@ def scaled_to_zero_deployments(
 
 def run_targets(
     ns: argparse.Namespace,
-    fetch_json: Callable[..., tuple[JsonObject | None, int | None]] | None = None,
+    client: observability.Client = observability.CLIENT,
     scaled_lookup: Callable[[str], set[str]] = scaled_to_zero_deployments,
 ) -> int:
     """`probe.py targets` (exit 0 = every target is up or scaled to 0); `--pi` scopes it to daniel-pi.
 
-    `fetch_json` replaces `core.fetch_json` and `scaled_lookup` the live Deployment read, for a
-    test. The Deployment read runs only when a target is down.
+    `client` reads Prometheus and `scaled_lookup` the live Deployment; a test passes fakes of both. The Deployment read runs only when a target is down.
     """
     if ns.pi:
-        return run_pi_targets(ns)
+        return run_pi_targets(ns, client)
     base, pin = prom_endpoint()
-    data, err = (fetch_json or core.fetch_json)(prom_targets_url(base), resolve=pin)
+    data, err = client.json_object(prom_targets_url(base), resolve=pin)
     if data is None:
         return err or PROBE_UNREADABLE
     active = as_object_list(
@@ -197,14 +195,16 @@ def run_targets(
     return code
 
 
-def run_pi_targets(ns: argparse.Namespace) -> int:
+def run_pi_targets(
+    ns: argparse.Namespace, client: observability.Client = observability.CLIENT
+) -> int:
     """`probe.py targets --pi` (exit 0 = every declared Pi job is up)."""
     base, pin = prom_endpoint()
     url = prom_targets_url(base)
     if ns.dry_run:
         return core.print_dry_run(url, resolve=pin)
     declared = declared_pi_job_names(PROMETHEUS_TEMPLATE_PATH.read_text())
-    data, err = core.fetch_json(url, resolve=pin)
+    data, err = client.json_object(url, resolve=pin)
     if data is None:
         return err or PROBE_UNREADABLE
     active = as_object_list(

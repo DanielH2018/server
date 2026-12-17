@@ -33,7 +33,9 @@ from diagnostics.probe_lib.cli_parser import Subcommand, flag
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core, metrics, pi_plane
-from diagnostics.probe_lib.core import PI_HOST, prom_endpoint
+from lib import observability
+from lib.inventory_lists import PI_HOST
+from lib.observability import prom_endpoint
 from diagnostics.probe_lib.health_alerts import series_labels, to_float
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, as_list, as_object, as_object_list
@@ -251,7 +253,11 @@ def format_alert_episodes(
     return "\n".join([head + "; --all to list every episode", "", *rows])
 
 
-def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
+def run_alerts(
+    ns: argparse.Namespace,
+    now: float | None = None,
+    client: observability.Client = observability.CLIENT,
+) -> int:
     """Read `ALERTS` over `--days` and print its firing episodes.
 
     Exit 0 whenever the history was read, whatever it holds; PROBE_UNREADABLE when it was not.
@@ -262,8 +268,8 @@ def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
     if ns.dry_run:
         return core.print_dry_run(url, resolve=pin)
     try:
-        data = as_object(core.fetch_parsed(url, resolve=pin), "ALERTS response")
-    except core.Unreadable:
+        data = as_object(client.parsed(url, resolve=pin), "ALERTS response")
+    except observability.Unreadable:
         return PROBE_UNREADABLE  # Unreadable printed its own message
     if data.get("status") != "success":
         detail = data.get("error") or f"status {data.get('status')!r}"
@@ -282,7 +288,7 @@ def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
     gap_s = None if ns.gap_min is None else ns.gap_min * 60
     episodes = alert_episodes(result, step_s, gap_s)
     warning = history_shortfall_warning(
-        ns.days, metrics.covered_span_seconds(base, pin)
+        ns.days, metrics.covered_span_seconds(base, pin, client)
     )
     if warning:
         print(warning, file=_sys.stderr)

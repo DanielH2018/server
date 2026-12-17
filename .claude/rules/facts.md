@@ -41,7 +41,9 @@ nothing is the one kind no detector reaches: a change under it draws no row anyw
   summary, and `scripts/dev/repo_guards.py` prints the rows whose prose the branch left
   unedited. Neither fails. `.github/workflows/ci.yml:DECIDED: the notice never blocks a merge`
   holds the ruling, and `docs/target-architecture/docs-guard/g9-blocking-gate.md` has the
-  measurement that kept it.
+  measurement that kept it. A cited test whose body changes gives no row, because its own run
+  checks the claim; a cited test that a PR deletes still does
+  (`scripts/lib/facts/notice.py:DECIDED: a test whose body changed gives no row`).
 - **Three shapes have no citation.** A path atom needs a slash, so a root-level file such as
   `renovate.json` cannot be cited. A YAML atom is a dotted key, so it cannot select one entry
   of a list. An absence, such as "neither Deployment pushes a heartbeat", has no atom. Hold
@@ -178,18 +180,10 @@ stale the number may be.
   section at 0 reads. The freshness reviewer
   (`.claude/agents/homelab-docs-freshness-reviewer.md`) reads this ranking. Next, the report
   ranks the docs delivered as a head by their `form=head` rows, which is the order a trim
-  should follow. Then it prints the instruction bytes each session loaded. Last, it replays
-  the comment class of the removed-name rule once per first-parent commit in the window
-  (`scripts/lib/facts/replay.py:comment_replay`), which calls the function the advice calls,
-  `scripts/lib/facts/removed.py:stale_comment_uses`. `--json` prints the
-  same as one object. Its `comment_replay.rows` list holds each comment row as its commit, the
-  removed name and `path:line` at that commit, so a session can grade the class again. The
-  replay walks every commit in the window and takes minutes, where the rest takes about a
-  second, so `--no-replay` leaves it out for a caller that reads only the log's lists, such as the
-  freshness reviewer.
-  `scripts/lib/facts/report.py` says where each count comes from.
+  should follow. Last, it prints the instruction bytes each session loaded. `--json` prints
+  the same as one object. `scripts/lib/facts/report.py` says where each count comes from.
 - `fact_status.py notice --since <ref> [--head <rev>]` lists every section that cites an
-  atom the diff moved. The diff runs from the merge base of `<ref>` and the head to the head,
+  atom the diff moved, except a test whose body alone changed. The diff runs from the merge base of `<ref>` and the head to the head,
   and the head is the working tree unless `--head` names a revision. It compares the atom
   at the two ends of the diff, never against a recorded hash, so a row means the diff itself
   moved the atom. A row's kind is `moved`, `gone`, `ambiguous` or `unparsable`, and each row

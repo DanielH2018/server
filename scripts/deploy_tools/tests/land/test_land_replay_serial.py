@@ -106,6 +106,41 @@ def test_a_k8s_pr_takes_the_turn_only_once_a_merged_serial_landing_reaches_its_v
     assert takes[0] >= 160
 
 
+def test_a_landing_rejoins_at_the_polls_its_record_shows_after_a_serial_verdict():
+    # 10031's verdict comes at 160. The k8s 10032 rejoined at 175 and the serial 10033 at
+    # 172, so 10033 took the serial lock first and 10032 waits out its verdict at 260.
+    lines = [
+        *_held("10031", 0, 0, 100, Kind.SERIAL),
+        *_landing(
+            "10032",
+            ("armed", 19),
+            ("queued", 20),
+            ("holding", 100),
+            ("yielded", 105),
+            ("queued", 175),
+            ("holding", 175),
+            ("verdict", 180),
+            kind=Kind.K8S,
+        ),
+        *_landing(
+            "10033",
+            ("armed", 140),
+            ("queued", 141),
+            ("holding", 141),
+            ("yielded", 142),
+            ("queued", 172),
+            ("holding", 172),
+            ("merging", 195),
+            ("merged", 200),
+            ("resolving", 200),
+            ("verdict", 260),
+            kind=Kind.SERIAL,
+        ),
+    ]
+    takes = [(pr, taken) for pr, taken, _ in _takes(lines, TICKETS) if pr != "10031"]
+    assert takes == [("10033", 172), ("10032", 265)]
+
+
 def test_the_serial_lock_lets_a_quiet_pr_merge_while_a_k8s_pr_waits_for_the_verdict():
     # The quiet 10033 asks behind the k8s 10032 and merges at 120, inside 10031's span.
     lines = [

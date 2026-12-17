@@ -118,7 +118,7 @@ name = "Validate Home Assistant config"
 entry = "uv run --frozen python scripts/home_assistant/validate_ha_config.py"
 language = "system"
 pass_filenames = false
-files = "^(k8s/roles/home-assistant/(templates/config|files)/.*|scripts/home_assistant/validate_ha_config\\.py|scripts/diagnostics/probe_lib/(cli_parser|core|ha|ha_ws|obs_api)\\.py|scripts/home_assistant/(ha_state_checks|ha_state_model)\\.py|scripts/lib/(container_entry|estate|git|inventory_lists|jinja_strings|json_types|cli_help|exit_codes|kubectl|prom_duration|render_guard|repo_paths|role_files|yaml_fast)\\.py)$"
+files = "^(k8s/roles/home-assistant/(templates/config|files)/.*|scripts/home_assistant/validate_ha_config\\.py|scripts/diagnostics/probe_lib/(cli_parser|core|ha|ha_ws)\\.py|scripts/home_assistant/(ha_state_checks|ha_state_model)\\.py|scripts/lib/(container_entry|estate|git|inventory_lists|jinja_strings|json_types|cli_help|exit_codes|kubectl|obs_api|observability|prom_duration|render_guard|repo_paths|role_files|yaml_fast)\\.py)$"
 
 [[repos.hooks]]
 id = "validate-grafana-dashboards"
@@ -358,7 +358,7 @@ files = '''(?x)^(
   | k8s/roles/loki-homelab/templates/config/loki\.yaml\.j2
   | k8s/roles/longhorn-backup/CLAUDE\.md
   | k8s/roles/media-volume/CLAUDE\.md
-  | k8s/roles/media-volume/templates/verify/job\.yaml\.j2
+  | k8s/roles/media-volume/builder\.py
   | k8s/roles/metallb/CLAUDE\.md
   | k8s/roles/metallb/builder\.py
   | k8s/roles/netpol-baseline/builder\.py
@@ -370,7 +370,7 @@ files = '''(?x)^(
   | k8s/roles/pi-peer-backup/CLAUDE\.md
   | k8s/roles/pihole-exporter/CLAUDE\.md
   | k8s/roles/pihole/CLAUDE\.md
-  | k8s/roles/pihole/templates/precheck/guard\.yaml\.j2
+  | k8s/roles/pihole/builder\.py
   | k8s/roles/qbittorrent/CLAUDE\.md
   | k8s/roles/qbittorrent/files/qbittorrent_job\.py
   | k8s/roles/slskd/CLAUDE\.md
@@ -524,7 +524,7 @@ name = "Lander deadlines cover the soak"
 entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider hosts/tests/repo_crons/test_lander_deadlines_cover_the_soak.py"
 language = "system"
 pass_filenames = false
-files = "^(k8s/services\\.yml|\\.github/workflows/promote\\.yml|estate/.*|k8s/vars\\.yml|hosts/([^/]+/)?vars\\.yml|k8s/roles/[^/]+/((tasks|templates|defaults|files|builder_lib)/.*|builder\\.py)|hosts/lib/.*\\.py|hosts/components/(claude-code|renovate-agent|gh-quota)/.*|scripts/renderer/template_filters/[^/]+\\.py|scripts/(deploy_tools|renderer|lib|secrets_mgmt|validate)/.*\\.py|scripts/diagnostics/probe_lib/(core|host_reader|obs_api|health_checkout)\\.py|tests/_[^/]+\\.py|hosts/tests/(repo_crons/)?[^/]+\\.py|pyproject\\.toml|uv\\.lock)$"
+files = "^(k8s/services\\.yml|\\.github/workflows/promote\\.yml|estate/.*|k8s/vars\\.yml|hosts/([^/]+/)?vars\\.yml|k8s/roles/[^/]+/((tasks|templates|defaults|files|builder_lib)/.*|builder\\.py)|hosts/lib/.*\\.py|hosts/components/(claude-code|renovate-agent|gh-quota)/.*|scripts/renderer/template_filters/[^/]+\\.py|scripts/(deploy_tools|renderer|lib|secrets_mgmt|validate)/.*\\.py|scripts/diagnostics/probe_lib/(core|host_reader|health_checkout)\\.py|tests/(_[^/]+|render_share)\\.py|hosts/tests/(repo_crons/)?[^/]+\\.py|pyproject\\.toml|uv\\.lock)$"
 
 [[repos.hooks]]
 id = "static-ratchet-tests-checksum"

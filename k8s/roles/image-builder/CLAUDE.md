@@ -15,7 +15,7 @@ this role.
 ## At a glance
 
 - **Callers:** `ical-proxy`, `pi-peer-backup`, `n8n`, `code-server`, `home-assistant`,
-  `nut`, `homelab-mcp`, `valheim`, `karakeep`, `airflow`, `vault-mcp`
+  `nut`, `homelab-mcp`, `valheim`, `karakeep`, `airflow`, `vault-mcp`, `bazarr`
   (`scripts/renderer/renderer_lib/images.py:builder_roles`) — each lists its builds'
   `image_builder_*` vars in its own `image_builder_builds` default.
 - **Renovate does not automerge here**
@@ -34,7 +34,8 @@ this role.
     images. **Every `*_k8s_image` pin of a built image reads it**
     (`tests/k8s/flux/test_built_images_name_the_content_tag.py` requires it).
   - `scripts/lib/render_guard.py:BUILT_IMAGE_TAG_STUBS` seeds one for every rendered-manifest
-    guard, which would otherwise check `:latest` while production renders the hash.
+    guard, which would otherwise check `:latest` while production renders the hash. It
+    computes a stub from whatever name a pin reads, so a new built image needs no entry there.
 
 ## Flux-owned roles
 
@@ -51,6 +52,12 @@ this role.
   `ghcr.io/danielh2018/<name>:<content tag>` only when GHCR does not serve that tag
   (`scripts/deploy_tools/ci_images.py`). A served tag is never rebuilt, so the tag stays
   immutable. Every consumer pulls its image from GHCR.
+- **A pull request builds each context whose tag it moves, unpushed.** The last step of CI's
+  `flux_roundtrip` job runs `ci_images.py build` over the same render and the base commit's.
+  It builds only a tag the base does not render. A context that cannot build, such as a
+  broken Dockerfile or an unpullable base digest, fails the pull request instead of the
+  `images` job, whose failure would stop every promotion. A tag master already renders is
+  never built here, so a broken context on master leaves other pull requests green.
 - **A package refresh that no pin moves is a hand PR.** The PR bumps a `rebuild_stamp` data
   key in the context, which moves the content tag. No context carries that key.
 

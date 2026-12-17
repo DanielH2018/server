@@ -4,8 +4,7 @@ import re
 
 import pytest
 
-
-from diagnostics.probe_lib import core
+from lib import observability
 from diagnostics.probe_lib import usage
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -230,5 +229,5 @@ def test_a_pvc_filling_inside_the_horizon_is_listed_with_its_days_to_full():
 
 
 def test_no_retention_span_is_unreadable_not_an_empty_report():
-    with pytest.raises(core.Unreadable):
+    with pytest.raises(observability.Unreadable):
         usage.report(query=lambda promql: [])

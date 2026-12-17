@@ -16,7 +16,8 @@ from typing import Any, ClassVar, Protocol
 
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.outcome import next_action
-from diagnostics.probe_lib import core, landing_verdicts
+from diagnostics.probe_lib import landing_verdicts
+from lib import observability
 
 
 class Record(Protocol):
@@ -93,7 +94,7 @@ def logged_verdicts(host: str) -> list[dict]:
     """The newest verdict-log line of each PR on `host`, read over ssh.
 
     Raises:
-        core.Unreadable: `host` did not answer within `VERDICTS_TIMEOUT_S`.
+        observability.Unreadable: `host` did not answer within `VERDICTS_TIMEOUT_S`.
     """
     return landing_verdicts.read_other(host, timeout=VERDICTS_TIMEOUT_S)
 
@@ -120,7 +121,7 @@ def ended[R: Record](
         if host not in logs:
             try:
                 logs[host] = {e["pr"]: Logged.parse(e) for e in verdicts(host)}
-            except core.Unreadable:
+            except observability.Unreadable:
                 logs[host] = {}
         entry = logs[host].get(r.pr)
         moved = ended_by_log(r, entry) if entry else None

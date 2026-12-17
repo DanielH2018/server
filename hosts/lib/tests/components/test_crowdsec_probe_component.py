@@ -13,7 +13,6 @@ import re
 
 import pytest
 
-from _component_contract import component_contract
 from lib.estate import REPO_INVENTORY
 from lib.render_context import render_context
 from renderer.renderer_lib import host as host_mode
@@ -31,14 +30,6 @@ LOGS_DIRECTORY_UNITS = frozenset(
         "pi-journal-warnings",
         "crowdsec-probe",
     )
-)
-CONTRACT_PARTS = (
-    "Scope / exclusions:",
-    "Mode (explicit and reversible):",
-    "Authoritative sources:",
-    "Abort valves:",
-    "Required evidence, every cycle:",
-    "Next-run review:",
 )
 
 
@@ -118,8 +109,3 @@ def test_a_probe_unit_running_as_another_user_is_flagged(package):
     units[key] = re.sub(r"^User=.*$", "User=root", units[key], flags=re.MULTILINE)
     (problem,) = logs_directory_problems(units)
     assert problem.startswith("the units name different users")
-
-
-def test_the_claude_md_carries_the_contract():
-    contract = component_contract("crowdsec-probe")
-    assert [part for part in CONTRACT_PARTS if part not in contract] == []

@@ -41,10 +41,9 @@ ANNOTATION_KEY_RE = re.compile(
 def _rendered_by_role() -> dict[str, dict[str, str]]:
     """Every rendered manifest text, keyed by role name then template name.
 
-    The names a role renders include the shared defaults the renderer renders on its behalf
-    (`service.yaml.j2` for 25 roles), which have no file in the role at all. That is extra
-    coverage, and it is also why the fallback below keys on the template NAME rather than on
-    the path.
+    The names a role renders include the files its builder writes, `service.yaml` among them,
+    which have no template in the role at all. That is extra coverage, and it is also why the
+    fallback below keys on the template NAME rather than on the path.
     """
     by_role: dict[str, dict[str, str]] = {}
     for role, template, text in rendered_texts():

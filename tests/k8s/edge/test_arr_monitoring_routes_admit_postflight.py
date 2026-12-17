@@ -20,22 +20,16 @@ Run: uv run pytest tests/k8s/edge/test_arr_monitoring_routes_admit_postflight.py
 import re
 
 import pytest
-from jinja2 import Undefined
-from jinja2.exceptions import UndefinedError
 
 from lib import yaml_fast
-from lib.guard_jinja_env import make_env, register_ansible_filters
 from lib.json_types import as_object
-from lib.repo_paths import SHARED_TPL, has_builder
 from _k8s_render import render_role_template
+from renderer.builders import edge
 from _manifest_guards import (
     ALL_VARS_VALUES,
     BOX_VARS,
     SERVER_VARS,
-    K8S,
     _k8s_entries,
-    _render,
-    _role_context,
     _route_files,
 )
 
@@ -51,17 +45,9 @@ def _monitoring_matches() -> dict[str, str]:
     for entry in _k8s_entries():
         if entry["name"] not in ARR_APPS:
             continue
-        if has_builder(K8S / entry["name"]):
-            rendered = render_role_template(
-                entry["name"], "ingressroute-monitoring.yaml", {"domain": "example.com"}
-            )
-        else:
-            rendered = _render(
-                K8S / entry["name"] / "templates" / "ingressroute-monitoring.yaml.j2",
-                **_role_context(
-                    entry["name"], container_item=entry, domain="example.com"
-                ),
-            )
+        rendered = render_role_template(
+            entry["name"], "ingressroute-monitoring.yaml", {"domain": "example.com"}
+        )
         docs: list[dict] = [
             as_object(d, f"{entry['name']} ingressroute-monitoring")
             for d in yaml_fast.safe_load_all(rendered)
@@ -194,36 +180,24 @@ def test_the_app_route_itself_is_not_widened(app):
     )
 
 
-# With the bridge grant dropped and no `extra_client_cidrs`, the match would render `&& ()`, which
-# Traefik rejects;
-# the macro fails at render instead.
+# With the bridge grant dropped and no `extra_client_cidrs`, the match would render `&& ()`,
+# which Traefik rejects, so the builder refuses it.
 
-_MACRO_IMPORT = (
-    "{% from 'ingressroute.yml.j2' import monitoring_route with context %}\n"
-)
-_MACRO_CTX = {
+_ROUTE_CTX = {
     "domain": "example.com",
     "k8s_namespace": "homelab",
     "k8s_bridge_client_ip": "10.0.0.161",
     "k8s_tls_cert_resolver": "",
+    "container_item": {"name": "freshrss", "hostname": "freshrss", "port": 8080},
 }
 
 
-def _render_monitoring_call(call: str) -> str:
-    return (
-        register_ansible_filters(make_env([SHARED_TPL], undefined_cls=Undefined))
-        .from_string(_MACRO_IMPORT + call)
-        .render(_MACRO_CTX)
-    )
-
-
 def test_dropping_the_bridge_grant_with_a_replacement_cidr_is_clean():
-    rendered = _render_monitoring_call(
-        "{{ monitoring_route('freshrss', 'freshrss', 8080, '/api',"
-        " extra_client_cidrs=['10.42.0.1/32'], include_bridge_ip=false) }}"
-    )
-    route: dict = as_object(
-        next(d for d in yaml_fast.safe_load_all(rendered) if d), "monitoring_route"
+    route = edge.monitoring_route(
+        _ROUTE_CTX,
+        "/api",
+        extra_client_cidrs=["10.42.0.1/32"],
+        include_bridge_ip=False,
     )
     match = route["spec"]["routes"][0]["match"]
     assert "ClientIP(`10.42.0.1/32`)" in match
@@ -231,8 +205,5 @@ def test_dropping_the_bridge_grant_with_a_replacement_cidr_is_clean():
 
 
 def test_dropping_the_bridge_grant_with_no_replacement_cidr_is_flagged():
-    with pytest.raises(UndefinedError):
-        _render_monitoring_call(
-            "{{ monitoring_route('freshrss', 'freshrss', 8080, '/api',"
-            " include_bridge_ip=false) }}"
-        )
+    with pytest.raises(ValueError, match="at least one client CIDR"):
+        edge.monitoring_route(_ROUTE_CTX, "/api", include_bridge_ip=False)

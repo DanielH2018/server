@@ -10,20 +10,11 @@ Run: uv run pytest hosts/lib/tests/components/test_infra_map_component.py
 import pytest
 from _checkout_package import render_daniel_box
 
-from _component_contract import component_contract
 from lib.estate import REPO_INVENTORY
 from lib.render_context import render_context
 from renderer.renderer_lib import host as host_mode
 
 UNITS = "/usr/lib/systemd/system"
-CONTRACT_PARTS = (
-    "Scope / exclusions:",
-    "Mode (explicit and reversible):",
-    "Authoritative sources:",
-    "Abort valves:",
-    "Required evidence:",
-    "Next-run review:",
-)
 
 
 @pytest.fixture(scope="module")
@@ -58,17 +49,5 @@ def test_the_service_reads_no_credential_and_does_not_sandbox_the_home(package):
     assert "ProtectHome" not in unit
 
 
-def test_the_timer_fires_every_15_minutes_and_is_linked(package):
-    assert "OnCalendar=*-*-* *:00,15,30,45:00\n" in _text(
-        package, "homelab-infra-map.timer"
-    )
+def test_the_timer_is_linked(package):
     assert "homelab-infra-map.timer" in package.enable_links()
-
-
-def test_the_claude_md_carries_the_contract():
-    contract = component_contract("infra-map")
-    assert [part for part in CONTRACT_PARTS if part not in contract] == []
-    reject = contract.replace("Next-run review:", "")
-    assert [part for part in CONTRACT_PARTS if part not in reject] == [
-        "Next-run review:"
-    ]

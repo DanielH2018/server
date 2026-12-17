@@ -5,7 +5,7 @@ Shipped as a sibling copy beside valheim_stats.py, the same
 mechanism `hosts/lib/host_lib.py` uses: a directly-invoked script gets only its own directory
 on `sys.path`, so a shared module has to be copied in rather than imported across the tree (see `.claude/rules/python-layout.md`). This one ships into a ConfigMap and
 runs inside a python:3.15-alpine pod rather than on a host, so the game's rendered ConfigMap
-(`k8s/roles/game-stats/templates/configmap-*.yaml.j2`) carries a copy beside the entry
+(`k8s/roles/game-stats/builder.py:configmap`) carries a copy beside the entry
 script, rather than a host package shipping one beside a host script.
 
 A stats exporter tails a game's console out of Loki, parses join/leave-shaped lines, folds
@@ -64,7 +64,7 @@ def http_get_json(url: str, timeout: float, user_agent: str) -> object:
 
 
 # DECIDED: this builder stays here rather than routing through
-# `scripts/diagnostics/probe_lib/obs_api.py`, the shared Prometheus/Loki client. Three reasons,
+# `scripts/lib/obs_api.py`, the shared Prometheus/Loki client. Three reasons,
 # in order of weight.
 #
 # The window semantics differ, and that is the part a shared builder would have to express. This

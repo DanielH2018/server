@@ -36,8 +36,10 @@ files or deploy. You are read-only.
   (`51820/udp`; the router forwards it here). Private access reaches services
   by their internal `*.local` names on the ingress VIP, bypassing Cloudflare/CrowdSec. The
   same-bridge hairpin rule does not apply: no Docker bridge sits in this path. Runbook:
-  `docs/edge/wireguard-private-homelab-access.md`. The Pi runs a separate **LAN-only** wg-easy on
-  `51822/udp` that is not the remote endpoint. **Mullvad exit-IP re-pinning is not the
+  `docs/edge/wireguard-private-homelab-access.md`. The Pi runs a separate wg-easy on `51822/udp`.
+  The router forwards that port to the Pi, so it is the backup way in when the cluster's
+  endpoint is down, not the endpoint a client gets by default
+  (`docs/edge/external-dependencies.md`). **Mullvad exit-IP re-pinning is not the
   remote-access path** — don't propose it.
 - **Split-horizon DNS:** the same hostname resolves to the ingress VIP `10.0.0.240` on the
   inside vs Cloudflare's proxy IPs on the outside. Pi-hole serves the whole

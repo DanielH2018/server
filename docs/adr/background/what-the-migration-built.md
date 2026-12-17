@@ -68,7 +68,7 @@ the `CLAUDE.md` sections that cite code a PR changed.
 against. Each slice plan's `Status:` line records the PRs that carried it. The plans sit in
 the archive under `deploy/`, `host/`, `render/` and `monitoring/`.
 
-The docs-guard slices G6 to G11 continue past the migration's end.
+The docs-guard slices G6 to G11 ran past the migration's end.
 [ADR-0031](../0031-each-kind-of-fact-has-one-stateless-detector.md) opened them on
-2026-11-13. G11 is in progress, and
-[the docs-guard handoff](../../target-architecture/docs-guard/handoff.md) lists the open items.
+2026-11-13, and [G11](../../target-architecture/docs-guard/g11-binding-sweep.md), the last,
+closed on 2026-12-16.

@@ -246,9 +246,9 @@ def page_title(report: str) -> str | None:
 
 @pytest.fixture(scope="module")
 def domain() -> str:
-    from diagnostics.probe_lib import core
+    from lib import estate
 
-    return core.domain()
+    return estate.domain()
 
 
 @pytest.fixture(scope="module")

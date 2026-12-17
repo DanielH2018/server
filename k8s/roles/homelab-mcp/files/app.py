@@ -50,7 +50,7 @@ from starlette.responses import JSONResponse, PlainTextResponse
 
 import k8s_reads
 
-# The image copies scripts/diagnostics/probe_lib/obs_api.py flat beside this file.
+# The image copies scripts/lib/obs_api.py flat beside this file.
 import obs_api  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
 import safe_reads
 
@@ -83,7 +83,7 @@ FILE_MAX_BYTES = 256 * 1024
 PUBLIC_HOST = os.environ.get("MCP_PUBLIC_HOST", "")
 # The zones cert_expiry may dial (comma-separated suffixes) and the ports it may use. Unset
 # admits nothing: the tool then refuses every target rather than becoming a TCP-connect
-# oracle sourced from the pod. deployment.yaml.j2 renders both from `domain`.
+# oracle sourced from the pod. builder.py:deployment sets both from `domain`.
 CERT_EXPIRY_DOMAINS = os.environ.get("CERT_EXPIRY_DOMAINS", "")
 CERT_EXPIRY_PORTS = os.environ.get("CERT_EXPIRY_PORTS", "443")
 
@@ -148,7 +148,7 @@ def _prom_rows(promql: str) -> list[dict]:
     """A Prometheus instant query as {metric labels, value} rows.
 
     Every Prometheus and Loki read here goes through obs_api, the client probe.py shares
-    (`scripts/diagnostics/probe_lib/obs_api.py`, shipped into this image by defaults/main.yml).
+    (`scripts/lib/obs_api.py`, shipped into this image by defaults/main.yml).
     """
     return safe_reads.parse_metric(
         obs_api.get_json(obs_api.prom_query_url(PROMETHEUS, promql))

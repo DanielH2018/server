@@ -1,8 +1,8 @@
 """`register.decide` over generated finding titles.
 
-The example tests hold the titles that misled the first version: a fixed finding that names
-the alert in passing (#8252) and a ruling whose title names only the host (#8234). These draw
-titles with the alert name and the service at any position. The oracle reads the drawn title's
+The titles that misled the first version were a fixed finding that names the alert in passing
+(#8252) and a ruling whose title names only the host (#8234). These draw titles with the alert
+name and the service at any position. The oracle reads the drawn title's
 structure, never the matcher under test.
 
 Run: uv run pytest scripts/dev/tests/repo_tools/test_backprop_register_properties.py

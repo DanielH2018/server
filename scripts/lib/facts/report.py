@@ -1,6 +1,6 @@
 """``fact_status.py report``: the docs' load, read from git and the log.
 
-Four measurements, none kept in a store of its own.
+Three measurements, none kept in a store of its own.
 
 - **The sections citing nothing, ranked by reads.** Every section with no in-tree citation,
   a CONVENTION section, ranked by how often its doc loaded into a session according to
@@ -13,8 +13,6 @@ Four measurements, none kept in a store of its own.
   ``bash_path_match`` row with the size of the block it injected (#4653). The report sums them
   per session id, user-level files outside the repo included (#4610). That is the always-loaded context's trend, which
   otherwise shows only when someone runs ``wc -c`` by hand.
-- **The comment-class replay.** ``removed.stale_comment_uses`` runs once per first-parent
-  commit in the ``--days`` window, with the parent as the base (``replay.comment_replay``), and the JSON form lists every row for a session to grade.
 
 The window ends at ``now``, which ``--until`` sets, and starts ``--days`` before it.
 """
@@ -30,7 +28,6 @@ from pathlib import Path
 from lib.repo_paths import primary_checkout_of
 
 from .citations import Citations
-from .replay import comment_replay, render_comment_replay
 
 LOG_REL = ".claude/logs/instructions.log"
 _ROW = re.compile(r"^(\S+) \[[^\]]*\]\s+\S+\s+\S+\s+(\S+)")
@@ -184,13 +181,8 @@ def build(
     days: int,
     log: Path,
     now: datetime | None = None,
-    replays: bool = True,
 ) -> dict:
-    """Every measurement as one JSON-ready mapping; ``render`` prints the same thing as text.
-
-    Without ``replays`` the mapping leaves out the replay, which walks every commit in the
-    window and takes minutes, where the rest reads the log in seconds.
-    """
+    """Every measurement as one JSON-ready mapping; ``render`` prints the same thing as text."""
     now = now or datetime.now(timezone.utc)
     since = now - timedelta(days=days)
     docs = {u.partition("#")[0] for u in by_unit}
@@ -199,7 +191,7 @@ def build(
     )
     reads = doc_reads(log, docs, since, roots)
     sessions = session_bytes(log, since)
-    report = {
+    return {
         "window_days": days,
         "since": since.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "log": {
@@ -223,17 +215,13 @@ def build(
             for r in sessions
         ],
     }
-    if replays:
-        report["comment_replay"] = comment_replay(repo, since, now)
-    return report
 
 
 def render(report: dict, top: int) -> str:
     """The text form of ``build``'s mapping, cut to ``top`` rows per list.
 
     The ``top`` most-read sections citing nothing come first, then the ``top`` most-read docs
-    delivered as a head, then the instruction bytes of the ``top`` most recent sessions, then
-    the replay when the mapping holds it, which names every crash whatever ``top`` says.
+    delivered as a head, then the instruction bytes of the ``top`` most recent sessions.
     """
     log = report["log"]
     span = f"{log['first']} to {log['last']}" if log["rows"] else "no rows"
@@ -266,6 +254,4 @@ def render(report: dict, top: int) -> str:
     rest = len(sessions) - top
     if rest > 0:
         lines.append(f"  ... {rest} older; --top or --json lists them")
-    if "comment_replay" in report:
-        lines += render_comment_replay(report["comment_replay"])
     return "\n".join(lines)

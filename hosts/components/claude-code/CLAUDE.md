@@ -171,7 +171,7 @@ directory.
   host that arms the timer. The deadline derives from the timer's period, which must stay
   `<N>min`. The config render's period is the dotfiles mirror's `*/N` minute, because its
   timer fires four minutes after each mirror run.
-  ENFORCED: `hosts/tests/claude_code/test_claude_timer_rule_literals.py`. A timer's flag
+  ENFORCED: `hosts/tests/host_checks/test_rule_deadline_literals.py`. A timer's flag
   set false makes its rule fire, so the PR that disarms a timer deletes its rule.
   `claude-rc-restart` writes no file: a weekly try-restart whose miss only delays adopting an
   auto-update would page from the install until its first run. `claude-cgroup-metrics` writes
@@ -336,7 +336,7 @@ template carries why it is a host timer at all.
   through `write_check_textfile` in `homelab-check-lib.sh`. The `ArtifactsSync*` and `OtlpDoor*`
   rules in observability's `host-checks.yaml` page from those files. Each script renders its
   deadline from its own minute default, so that default must stay `*/N`, and
-  `tests/services/alert_rules/test_b6a_rule_literals.py` pins the rules to it.
+  `hosts/tests/host_checks/test_rule_deadline_literals.py` pins the rules to it.
 
 ## Autonomous-role contract (`claude-guardrail-audit`, the audit watches on the guardrail paths)
 
@@ -407,8 +407,8 @@ after each audit run (`hosts/components/claude-code/units/homelab-claude-guardra
   `claude-guardrail-ack.prom`, which `ClaudeGuardrailAckFailed` and
   `ClaudeGuardrailAckNotReporting` read. The auditd record of the same change names the
   writing process.
-- **Tuning:** a post with an obvious source, such as a tool that rewrites settings.json, is a
-  candidate for a new explanation rather than a mute.
+- **Next-run review:** a post with an obvious source, such as a tool that rewrites
+  settings.json, is a candidate for a new explanation rather than a mute.
 
 ## Autonomous-role contract (`claude-dotfiles-mirror`, the verified dotfiles tag for T2)
 
@@ -436,6 +436,9 @@ after each audit run (`hosts/components/claude-code/units/homelab-claude-guardra
 - **Evidence:** a `status=` line under `journalctl -t claude-dotfiles-mirror`, and
   `claude-dotfiles-mirror.prom`, which `ClaudeDotfilesMirrorFailed` and
   `ClaudeDotfilesMirrorNotReporting` read.
+- **Next-run review:** after a refused tag, read the journal's `status=` line for the reason
+  before pushing another tag. A tag the operator did not sign is a finding to report, never a
+  signer to add.
 
 ## Autonomous-role contract (`claude-config-render`, T2's Claude Code config from the verified tag)
 
@@ -476,6 +479,9 @@ two steps of one unit.
   run pages through `homelab-alert@`, and `claude-config-render.prom` pages a timer that
   stopped (`ClaudeConfigRenderNotReporting`). A deferred publish exits 0 and still writes the
   file, so the file says the timer runs, not that the newest tag is published.
+- **Next-run review:** after a refused or long-deferred publish, compare `source.json` with
+  the mirror's `verified.json`. A gap that outlasts a few runs means a session holds the lock
+  or the stage fails a check, and the journal's `status=` lines say which.
 
 ## Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
 
@@ -522,8 +528,11 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_an_unparseable_record_is_counted_and_the_run_stays_up`).
 - **Evidence:** the post itself, a `status=` line under `journalctl -t claude-weekly-summary`,
   and `claude-weekly-summary.prom`, which `ClaudeWeeklySummaryFailed` and
-  `ClaudeWeeklySummaryNotReporting` read. The deadline is a week plus an hour, 608400 seconds
-  (`tests/services/alert_rules/test_b6a_rule_literals.py::test_the_weekly_summary_rules_carry_the_deadline_its_config_renders_is_clean`).
+  `ClaudeWeeklySummaryNotReporting` read. The deadline is a week plus an hour, 608400 seconds,
+  and the rule's `ClaudeWeeklySummaryNotReporting` row holds it to the config's render
+  (`hosts/tests/host_checks/test_rule_deadline_literals.py::test_row_problems_is_clean_on_the_shipped_rules`).
+- **Next-run review:** read each week's post for an unreadable count or a harness problem.
+  Either one names a source or a session to fix before the next week's post repeats it.
 
 Applying it: a new version of daniel-box's host package, which its updater installs.
 
@@ -546,6 +555,8 @@ Applying it: a new version of daniel-box's host package, which its updater insta
   (`hosts/tests/repo_crons/test_artifacts_sync_alerts_once_per_outage.py::test_the_verdict_goes_down_at_the_threshold_and_stays_down_past_it`), and
   `sync-artifacts.prom`, which carries the same verdict for the `ArtifactsSyncFailed` and
   `ArtifactsSyncNotReporting` rules.
+- **Next-run review:** before adding a peer source, check that its `path` holds only
+  artifacts, because `--delete` makes daniel-box's copy match whatever the peer holds.
 
 ## Autonomous-role contract (`claude-memory-sync` overwrites a store on another host)
 
@@ -560,6 +571,8 @@ Applying it: a new version of daniel-box's host package, which its updater insta
 - **Evidence:** `journalctl -u homelab-claude-memory-sync` lists each file a run changed or
   deleted; a failure pages Discord, and `claude-memory-sync.prom` pages a timer that stopped. A run the
   empty-index condition skips writes no file either, so an empty store pages too.
+- **Next-run review:** after a run that deleted files, read its journal list before the next
+  run. A deletion the source store did not intend is restored only from the source host.
 
 ## Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
 
@@ -730,6 +743,8 @@ Applying it: a new version of daniel-box's host package, which its updater insta
   A clone left dirty or off
   `master` skips with exit 0 and still writes its file, so the file says the timer runs, not
   that the clone is current.
+- **Next-run review:** a clone that skips run after run has work in progress on it. Read
+  `git status` in the clone and finish or retire that work, rather than resetting the clone.
 
 ## Autonomous-role contract (`claude-worktree-sweep`, the agent's merged worktrees)
 
@@ -751,6 +766,8 @@ worktree-sweep component's script, as the agent user in its clone an hour after 
 - **Evidence:** `journalctl -u homelab-claude-worktree-sweep` holds the `--brief` lines. The
   unit imports no Healthchecks.io key, so the agent never holds it: a failed run pages through
   `homelab-alert@`, and `claude-worktree-sweep.prom` pages a timer that stopped.
+- **Next-run review:** after a `homelab-alert@` page, read the unit's `--brief` lines and
+  check that no removed worktree held unlanded work before the next run.
 
 ## Autonomous-role contract (`claude-fanout-server-lander`, a landing with no session behind it)
 
@@ -862,6 +879,9 @@ nobody ran the joiner was lost. This timer runs it daily as `ubuntu`.
 - **Evidence:** `journalctl -u homelab-claude-pipeline-timeline` holds the summary; a failure
   pages Discord through `homelab-alert@`, and `claude-pipeline-timeline.prom` pages a
   timer that stopped (`ClaudePipelineTimelineNotReporting`, a 174900-second deadline).
+- **Next-run review:** after a failed run, read the journal summary before the window runs
+  out. A run must succeed within `claude_code_pipeline_timeline_days` minus one days, or the
+  rows of the days between are lost.
 
 Applying it: a new version of daniel-box's host package, which its updater installs.
 

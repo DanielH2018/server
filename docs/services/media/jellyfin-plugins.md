@@ -212,7 +212,7 @@ The Job's pod is built like jellyfin's, with the same device request, render gro
 
 The VAAPI encode and the HDR tone-mapping check have no Job form. The Job image has no `ffmpeg`, and the Job census forbids spawning a process and opening a socket. The operator ruled on #5451 that the flip drops both.
 
-`k8s/roles/jellyfin/builder.py:snapshot_cap_job` is the snapshot cap, as a mutation Job. Both Jobs' specs embed a digest of jellyfin's rendered Deployment, so every change that rolls jellyfin renames them and Flux runs them again. `tests/test_jellyfin_verify.py` renders the Jobs through the Job census.
+`k8s/roles/jellyfin/builder.py:snapshot_cap_job` is the snapshot cap, as a mutation Job. Both Jobs' specs embed a digest of jellyfin's rendered Deployment, so every change that rolls jellyfin renames them and Flux runs them again. `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row` runs the Job census over both Jobs.
 
 ## Why the cast photos left the backup
 

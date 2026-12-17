@@ -8,14 +8,14 @@ Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=homelab-mcp` gates the rollout
 - **Image:** `ghcr.io/danielh2018/homelab-mcp` (`homelab_mcp_k8s_image`)
-- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
 ## Edit the app in `files/`, the image in `Dockerfile.j2` and the manifests in `builder.py`
 
 - App: `files/app.py`, `files/safe_reads.py` (tests in `tests/`), the shared
-  `scripts/diagnostics/probe_lib/obs_api.py` · Image:
+  `scripts/lib/obs_api.py` · Image:
   `templates/Dockerfile.j2` · Manifests: `builder.py`, whose `rbac` holds the RBAC.
 
 ## A tool is a plain `def`, because an `async def` tool runs on the event loop and must not block
@@ -36,9 +36,9 @@ Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
   (`k8s/roles/vault-mcp/defaults/main.yml:image_builder_builds`).
   An edit to it moves both content tags, so the next promotion rebuilds both images.
 - **Every Prometheus and Loki read goes through `obs_api`**, the client probe.py and
-  postflight share (`scripts/diagnostics/probe_lib/obs_api.py`). The image carries it
+  postflight share (`scripts/lib/obs_api.py`). The image carries it
   flat at `/app/obs_api.py`, so it stays stdlib-only with no first-party import;
-  `scripts/diagnostics/tests/probe_alerts/test_obs_api.py` imports it with `scripts/` off the path. The file
+  `scripts/lib/tests/utils/test_obs_api.py` imports it with `scripts/` off the path. The file
   is part of the build context, so a merged edit to it alone moves homelab-mcp's content tag,
   and the next promotion builds the image and rolls the pod.
 - The build paths in `defaults/main.yml` come from `role_file()`. The render context resolves

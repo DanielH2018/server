@@ -119,7 +119,7 @@ ROUTED = [
             "UpsSecondaryNotReporting",
         },
     ),
-    ("pi-checks.yaml", 8, {"PiSdHealthFailed", "PiSdHealthNotReporting"}),
+    ("pi-checks.yaml", 9, {"PiSdHealthFailed", "PiSdHealthNotReporting"}),
     (
         "pod-producers.yaml",
         8,

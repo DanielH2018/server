@@ -6,7 +6,7 @@ red fixtures are D5's (*crowdsec's verify from outside the cluster*): an edge th
 while banned fails naming the edge, and a blocked evidence channel fails naming the channel.
 Every path after the ban must lift it.
 
-The render tests render the role's `templates/verify/`, from the tree and from a copy the red
+The render tests render the role's `builder.py:verify`, from the tree and from a copy the red
 fixtures edit. The machine the flipped Job logs in as must be one the LAPI pod's
 `lapi-register` initContainer registers.
 
@@ -27,12 +27,11 @@ from lib import yaml_fast
 from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import K8S_ROLES
 from lib.role_files import cluster_vars_source_path
-from lib.repo_paths import HOST_LIB_FILES, SCRIPTS, SECRETS
+from lib.repo_paths import BUILDER_FILE, HOST_LIB_FILES, SCRIPTS, SECRETS
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.restart import pod_references
-from renderer.tests._job_census import problems
 from lib.tag_kinds import DEFERRED, VERIFY
 
 TAG = "crowdsec"
@@ -311,21 +310,6 @@ def _env_of(job: dict) -> dict[str, str]:
     return {e["name"]: e.get("value") for e in container["env"]}
 
 
-def test_the_tree_renders_crowdsec_verify(stubs):
-    verify = cluster.render_tag(TAG, stubs).kinds[VERIFY]
-    assert _job(_docs(verify))["metadata"]["name"].startswith("crowdsec-verify-")
-
-
-def test_the_flipped_job_passes_every_job_census_row(flipped):
-    assert sorted(doc["kind"] for doc in flipped) == [
-        "ConfigMap",
-        "Job",
-        "Secret",
-        "ServiceAccount",
-    ]
-    assert problems({f"{TAG}-verify": flipped}) == []
-
-
 def test_the_flipped_job_bans_the_pi_and_reads_the_alloy_pi_counter(flipped):
     (job,) = [doc for doc in flipped if doc["kind"] == "Job"]
     (container,) = job["spec"]["template"]["spec"]["containers"]
@@ -487,5 +471,5 @@ def test_every_input_the_pod_names_is_one_the_roll_digest_reads(flipped_tag):
         "config-secret.yaml",
         "jobs-configmap.yaml",
     }
-    text = (K8S_ROLES / TAG / "templates" / "verify" / "job.yaml.j2").read_text()
-    assert {name for name in named if f"{name}'" not in text} == set()
+    text = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
+    assert {name for name in named if f'docs["{name}"]' not in text} == set()

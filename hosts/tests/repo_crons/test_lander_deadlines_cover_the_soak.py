@@ -39,6 +39,7 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
+from _published_render import published_files
 from _setup_render import render_component_text
 from deploy_tools.bundle_census import published_tags
 from deploy_tools.land_lib import handoff, options, promotion
@@ -46,10 +47,8 @@ from deploy_tools.promotion_window import VERIFY_CAP_S
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.promote_lib import reboot_window, wait
 from lib import yaml_fast
-from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object
 from lib.repo_paths import REPO
-from renderer import homelab_render
 from renderer.renderer_lib import images
 
 LANDERS = {
@@ -78,14 +77,11 @@ CASCADE = (
 
 
 @pytest.fixture(scope="module")
-def soak(tmp_path_factory) -> dict:
+def soak() -> dict:
     """The `soak` Kustomization a placeholder render of the published tags writes."""
-    tags = published_tags()
-    assert "bento-pdf" in tags, tags
-    out = tmp_path_factory.mktemp("published") / "out"
-    assert homelab_render.cluster(out, tags, None) == RENDER_OK
+    assert "bento-pdf" in published_tags(), published_tags()
     doc: dict = as_object(
-        yaml_fast.safe_load((out / "flux" / "soak.yaml").read_text()), "soak.yaml"
+        yaml_fast.safe_load(published_files()["flux/soak.yaml"]), "soak.yaml"
     )
     assert doc["metadata"]["name"] == wait.SOAK
     return doc

@@ -35,7 +35,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 from diagnostics.probe_lib.cli_parser import Subcommand, flag
-from diagnostics.probe_lib.core import Unreadable
+from lib.observability import Unreadable
 from lib import yaml_fast
 from lib.json_types import (
     JsonObject,
