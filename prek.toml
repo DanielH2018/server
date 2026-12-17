@@ -358,7 +358,7 @@ files = '''(?x)^(
   | k8s/roles/loki-homelab/templates/config/loki\.yaml\.j2
   | k8s/roles/longhorn-backup/CLAUDE\.md
   | k8s/roles/media-volume/CLAUDE\.md
-  | k8s/roles/media-volume/templates/verify/job\.yaml\.j2
+  | k8s/roles/media-volume/builder\.py
   | k8s/roles/metallb/CLAUDE\.md
   | k8s/roles/metallb/builder\.py
   | k8s/roles/netpol-baseline/builder\.py
@@ -370,7 +370,7 @@ files = '''(?x)^(
   | k8s/roles/pi-peer-backup/CLAUDE\.md
   | k8s/roles/pihole-exporter/CLAUDE\.md
   | k8s/roles/pihole/CLAUDE\.md
-  | k8s/roles/pihole/templates/precheck/guard\.yaml\.j2
+  | k8s/roles/pihole/builder\.py
   | k8s/roles/qbittorrent/CLAUDE\.md
   | k8s/roles/qbittorrent/files/qbittorrent_job\.py
   | k8s/roles/slskd/CLAUDE\.md

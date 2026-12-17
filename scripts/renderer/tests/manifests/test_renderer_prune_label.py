@@ -1,7 +1,7 @@
 """D5.1a2's prune exemption: every claim and Namespace a flux-owned tag renders carries the label.
 
 The fixtures are rendered texts in the three shapes the tree produces: a claim with no
-`labels`, a claim a prune-armed role's `homelab_role_label` re-serialised with a `labels` map,
+`labels`, a claim `label_documents` stamped with a `labels` map for a prune-armed role,
 and observability's Namespace with its Pod Security labels. The live test renders two real
 roles as if flux-owned, through the CLI, with a fixture cluster file.
 

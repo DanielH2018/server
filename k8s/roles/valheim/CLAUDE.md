@@ -5,7 +5,7 @@
 - **Applied by:** Flux, through `promote`; `land.sh --tags=valheim` gates the rollout
 - **Images:** `ghcr.io/community-valheim-tools/valheim-server` (`valheim_k8s_image`),
   `ghcr.io/danielh2018/valheim` (`valheim_k8s_mods_image`)
-- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** `valheim-config` (weekly -> B2 (default target)), `valheim-server` (no backup
   (StorageClass longhorn-nobackup))
 <!-- /generated_from -->

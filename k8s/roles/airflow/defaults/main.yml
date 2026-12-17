@@ -109,7 +109,7 @@ manifests_extra_rollouts:
     image: airflow
   - name: airflow-postgres
 
-# Each entry renders k8s/templates/secret-default.yaml.j2 as secret-<name>.yaml.
+# Each entry becomes a Secret through scripts/renderer/builders/role.py:declared_secret.
 render_secrets:
   - name: airflow
     string_data:

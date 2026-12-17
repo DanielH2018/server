@@ -10,7 +10,7 @@ nothing else upgrades k3s. The decision is
 - **Applied by:** Flux, through `promote`; `land.sh --tags=system-upgrade` gates the rollout
 - **Images:** `rancher/system-upgrade-controller` (`system_upgrade_controller_image`), `python`
   (`system_upgrade_gate_image`)
-- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
@@ -75,7 +75,7 @@ nothing else upgrades k3s. The decision is
   comes from the `k3s-gates` component (`hosts/components/k3s-gates/component.yml`). A Plan
   that selects a node without it fails `prepare`, the closed direction.
 - **`system-upgrade-verify` compares each node's binary with the pin.** The renderer
-  emits one Job per node in `system_upgrade_nodes` from `templates/verify/job.yaml.j2`, and
+  writes one Job per node in `system_upgrade_nodes` from `k8s/roles/system-upgrade/builder.py:verify`, and
   Flux runs them once `flux/system-upgrade` reads Ready. Each Job reads its Node as `k3s-plan`
   and hashes `/usr/local/bin/k3s`, mounted read-only by hostPath, against
   `k3s_binary_sha256_amd64`. A node at the pin whose sum differs fails the Job, which turns

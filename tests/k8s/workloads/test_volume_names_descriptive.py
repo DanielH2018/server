@@ -95,8 +95,8 @@ def source_fallback() -> dict[str, str]:
 def manifest_texts() -> dict[str, str]:
     """The census: each template's render where `_k8s_render` reaches its role, else its source.
 
-    Rendered entries include the shared defaults from `k8s/templates/` that a role picks up
-    for a manifest it ships no template for, since the pod reads those too.
+    Rendered entries include each manifest a builder writes, claims and declared Secrets
+    among them, since the pod reads those too.
     """
     texts = {f"{role}/{name}": text for role, name, text in rendered_texts()}
     return texts | source_fallback()

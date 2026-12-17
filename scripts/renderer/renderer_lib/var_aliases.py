@@ -1,4 +1,4 @@
-"""Rule 5's vars-file clause, and the named sites rule 5's template clause reads.
+"""Rule 5's vars-file clause.
 
 A key could reach a template through a variable whose value names it, and every template that
 transformed the variable would then transform the key. `vars_file_refusals` closes that path:
@@ -6,18 +6,14 @@ no Jinja string in the k8s roles' `defaults/main.yml` or the vars files may name
 secret key, bare or through a `vars` lookup. A template reads a key by its own name, where the
 template clause judges it.
 
-`NON_SECRET_VARS_LOOKUPS` lives here too: the non-literal `vars` lookups in templates that
-read no key, which rule 5 does not count as a secret reference.
-
 `jinja_aliases.py` holds the template clause.
 
 `docs/deploy/homelab-render.md` is the operator's page, and
 `docs/archive/render/r2-secret-placeholders.md` the plan.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from pathlib import Path
-from typing import NamedTuple
 
 import jinja2
 from jinja2 import nodes
@@ -27,53 +23,6 @@ from lib.estate import REPO_INVENTORY
 from lib.jinja_strings import jinja_strings
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.jinja_uses import lookup_argument, vars_lookup
-
-
-class VarsLookupSite(NamedTuple):
-    """A non-literal `lookup('vars', X)` that reads no secret key.
-
-    Attributes:
-        template: The template's path from the repository root.
-        argument: `X` as `lookup_argument` writes it.
-        names: Returns every variable name `X` can take.
-    """
-
-    template: str
-    argument: str
-    names: Callable[[], set[str]]
-
-
-# Each entry fails the check when its site has gone or a name its argument can take is a secret key;
-# the tree holds no such lookup.
-NON_SECRET_VARS_LOOKUPS: frozenset[VarsLookupSite] = frozenset()
-
-# A `{% set %}` block that holds no key and that its template hashes with `hash('sha1')`, which
-# must not make it an alias. The tree holds no such block.
-NOT_ALIASES: tuple[tuple[str, str], ...] = ()
-
-
-def not_alias_problems(
-    bindings: set[tuple[str, str, bool]],
-    members: tuple[tuple[str, str], ...] = NOT_ALIASES,
-) -> list[str]:
-    """Each `NOT_ALIASES` member that went unbound or became an alias, one line apiece.
-
-    Args:
-        bindings: `(template, name, is an alias)` for each binding rule 5 read.
-        members: The `(template, name)` pairs to hold.
-    """
-    problems = []
-    for template, name in members:
-        if (template, name, True) in bindings:
-            problems.append(
-                f"no-secret-expression: {name} in {template} carries a secret key"
-            )
-        elif (template, name, False) not in bindings:
-            problems.append(
-                f"no-secret-expression: named member gone: no binding of {name} in "
-                f"{template}"
-            )
-    return problems
 
 
 def rule5_var_files() -> list[Path]:

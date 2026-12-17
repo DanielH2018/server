@@ -27,7 +27,7 @@ def tree(tmp_path):
 
 
 def _render(role, source: str, **ctx) -> str:
-    env = renderer_env(role / "templates", ctx)
+    env = renderer_env(role / "templates")
     return env.from_string(source).render(ctx)
 
 

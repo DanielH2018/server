@@ -111,37 +111,19 @@ NO_EDGES = Edges()
 NO_ORDERING = Ordering()
 
 
-def verify_files(
-    tags: Iterable[str], roles: Path = K8S_ROLES, kind: TagKind = VERIFY
-) -> dict[str, list[str]]:
-    """The manifests of `kind` each tag's role ships as `templates/verify/<name>.j2`, by basename.
-
-    `PRECHECK` reads `templates/precheck/`. A builder role may ship them too (`ships_jobs`).
-
-    Raises:
-        ValueError: `kind` renders from no `templates/` directory.
-    """
-    return {
-        tag: sorted(
-            p.name.removesuffix(".j2")
-            for p in kind.templates(roles / tag / "templates").glob("*.yaml.j2")
-        )
-        for tag in sorted(set(tags))
-    }
-
-
 def ships_jobs(tag: str, kind: TagKind, roles: Path = K8S_ROLES) -> bool:
     """Whether `tag`'s role ships Jobs of `kind`, which calls for `<tag>-verify` or `<tag>-precheck`.
 
-    A role ships them as templates (`verify_files`) or from its builder's `verify(ctx)` or
-    `precheck(ctx)`. The renderer and the publish census read this one function, so the
-    directory one writes and the Kustomization the other allows agree.
+    A role ships them from its builder's `verify(ctx)` or `precheck(ctx)`. The renderer and
+    the publish census read this one function, so the directory one writes and the
+    Kustomization the other allows agree.
+
+    Raises:
+        ValueError: `kind` is no kind a builder writes.
     """
-    role_dir = roles / tag
-    entry = kind.templates(role_dir / "templates").name
-    return builder_defines(role_dir, entry) or bool(
-        verify_files([tag], roles, kind)[tag]
-    )
+    if kind.builder_entry is None:
+        raise ValueError(f"{kind.suffix} is written by no builder function")
+    return builder_defines(roles / tag, kind.builder_entry)
 
 
 def verify_timeout(files: Mapping[str, str], default: str) -> str:

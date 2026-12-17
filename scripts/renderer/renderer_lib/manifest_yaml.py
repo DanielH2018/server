@@ -8,11 +8,13 @@ container's env value, fails the API server's schema. On 2026-11-27 a role's `di
 `05094468`, its snapshot Job failed Flux's dry run, and the promotion set `DEPLOY_HOLD`. About
 1.6% of 8-hex digests have such a shape.
 
-`dump`, `dump_all` and `dump_manifests` quote every string go-yaml would not read as a string,
-and write every other scalar as `yaml.safe_dump` does. Every module of `renderer_lib` writes
-YAML through them, which the `renderer-lib-writes-yaml-through-manifest-yaml` census row
-checks. `dump_manifests` is the writer of a role builder's documents
-(`renderer.builders.role`).
+`dump`, `dump_all` and `dump_manifests` quote every string go-yaml would not read as a string.
+`dump` and `dump_all` write every other scalar as `yaml.safe_dump` does, and single-quote
+the strings they quote. `dump_manifests` lays a document out for a reader of the text: it
+double-quotes the strings it quotes, writes a multi-line string as a `|` block and folds no
+scalar. Every module of `renderer_lib` writes YAML through them, which the
+`renderer-lib-writes-yaml-through-manifest-yaml` census row checks. `dump_manifests` is the
+writer of a role builder's documents (`renderer.builders.role`).
 """
 
 import re

@@ -76,7 +76,7 @@ def test_one_violation_alone_fails_the_check_is_flagged(keys, rule5_result):
 
 
 def test_rule5_finds_its_floor_and_named_members_is_clean(keys, rule5_result):
-    assert rule5_members(rule5_result, keys) == []
+    assert rule5_members(rule5_result) == []
 
 
 def _without(render, directory: str, file_part: str, old: str):

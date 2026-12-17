@@ -61,14 +61,6 @@ def toposort_containers[E: Mapping[str, Any]](
     return result
 
 
-# A role writes `apiVersion: traefik.io/...` directly or via the shared `ingressroute.yml.j2`
-# macro. The slash keeps out an RBAC rule's bare `traefik.io` API group, which needs no CRD
-# to apply: crowdsec's jobs Role names it, and crowdsec must precede traefik. This scan alone
-# is not enough: routes rendered from `k8s/templates/` leave no string in the role, so the
-# entry's `hostname` is the first test.
-_TRAEFIK_CRD_MARKERS = ("traefik.io/", "ingressroute.yml.j2")
-
-
 # An edge onto every other entry, not list position; a role depending on one of these makes a cycle
 # and `toposort_containers` raises.
 K8S_APPLIES_LAST = {
@@ -83,27 +75,17 @@ K8S_APPLIES_LAST = {
 def _entry_is_routed(container: Mapping[str, Any]) -> bool:
     """Whether a containers_list entry declares a Traefik route.
 
-    The `hostname` key is the declaration: `ingressroute()` takes it as the host label, and an
+    The `hostname` key is the declaration: `default_ingressroutes` takes it as the host label, and an
     entry carrying one is a service someone reaches through the edge. It is the only routed
-    test that survives a route rendered from `k8s/templates/ingressroute-default.yaml.j2`,
-    which leaves nothing in the role for `_role_renders_traefik_crd` to find.
+    test that survives a route rendered from `scripts/renderer/builders/edge.py:default_ingressroutes`,
+    which leaves nothing in the role for `builder_writes_traefik_crd` to find.
 
-    It also claims an edge the templates never did, for a role whose route lives in traefik's
+    It also claims an edge no builder writes, for a role whose route lives in traefik's
     own file provider rather than in an IngressRoute of its own -- livesync is the one, and its
     CLAUDE.md already states the dependency. An edge too many costs an ordering constraint that
     was already true; one too few applies a Traefik CRD before traefik owns the CRDs.
     """
     return bool(container.get("hostname"))
-
-
-def _role_renders_traefik_crd(role_dir: Path) -> bool:
-    """Whether a k8s role's builder, or else its templates, render a traefik.io object."""
-    if builders := builder_files(role_dir):
-        return builder_writes_traefik_crd(builders)
-    return any(
-        any(marker in tpl.read_text() for marker in _TRAEFIK_CRD_MARKERS)
-        for tpl in (role_dir / "templates").glob("*.j2")
-    )
 
 
 def build_k8s_dep_map(
@@ -148,7 +130,9 @@ def build_k8s_dep_map(
         if gated(c) and name != "authelia":
             deps.add("authelia")
         if name != "traefik":
-            if _entry_is_routed(c) or _role_renders_traefik_crd(Path(k8s_roles, name)):
+            if _entry_is_routed(c) or builder_writes_traefik_crd(
+                builder_files(Path(k8s_roles, name))
+            ):
                 deps.add("traefik")
         dep_map[name] = sorted(deps)
     return dep_map

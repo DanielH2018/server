@@ -79,6 +79,6 @@ repo-root `CLAUDE.md` for shared conventions.
 
 ## Editing
 
-- Manifests: `templates/`. The Service and the IngressRoute render from `k8s/templates/service-default.yaml.j2` and `k8s/templates/ingressroute-default.yaml.j2`, off the containers_list entry.
+- Manifests: `builder.py`. The Service and the IngressRoute come from `scripts/renderer/builders/edge.py:default_service` and `scripts/renderer/builders/edge.py:default_ingressroutes`, off the containers_list entry.
 - Image pin, Renovate stance, resources, uid and the claim: `defaults/main.yml`.
 - Read the health row: `uv run python scripts/diagnostics/probe.py monitors --checks maintainerr`.

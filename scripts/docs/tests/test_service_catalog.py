@@ -9,7 +9,7 @@ Run: uv run pytest scripts/docs/tests/test_service_catalog.py
 """
 
 from docs import service_catalog
-from _catalog_fixtures import catalog_args, make_repo, write
+from _catalog_fixtures import catalog_args, make_repo, write, write_builder
 from docs.catalog_lib.catalog_facts import k8s_route
 from docs.catalog_lib.catalog_model import ServiceRow
 from docs.catalog_lib.catalog_render import render_html, render_markdown
@@ -44,37 +44,21 @@ def test_auth_tier_gated_exempt_and_unrouted(tmp_path):
 
 def test_k8s_route_uses_hostname_default_name_when_ingressroute_exists(tmp_path):
     paths = make_repo(tmp_path)
-    role = paths["k8s_roles"] / "jellyfin" / "templates"
-    write(role / "ingressroute.yaml.j2", "{{ ingressroute(...) }}\n")
+    write_builder(paths["k8s_roles"] / "jellyfin")
     row = next(
         r
         for r in service_catalog.build_rows(**catalog_args(paths))
         if r.name == "jellyfin"
     )
-    assert row.route.startswith("jellyfin.local.<domain>")
+    assert "jellyfin.local.<domain>" in row.route
     entry = {"name": "jellyfin", "hostname": "jellyfin"}
-    direct = k8s_route(entry, paths["k8s_roles"], catalog_args(paths)["inventory"])
+    direct = k8s_route(entry, paths["k8s_roles"])
     assert direct == row.route
-
-
-def test_k8s_route_is_lan_only_when_public_route_is_off(tmp_path):
-    """The fixture's group_vars sets no k8s_public_route, so nothing is public."""
-    paths = make_repo(tmp_path)
-    role = paths["k8s_roles"] / "jellyfin" / "templates"
-    write(role / "ingressroute.yaml.j2", "{{ ingressroute(...) }}\n")
-    row = next(
-        r
-        for r in service_catalog.build_rows(**catalog_args(paths))
-        if r.name == "jellyfin"
-    )
-    assert row.route == "jellyfin.local.<domain> (LAN only)"
 
 
 def test_k8s_route_names_both_tiers_when_public_route_is_on(tmp_path):
     paths = make_repo(tmp_path)
-    write(paths["estate_vars"], "k8s_namespace: homelab\nk8s_public_route: true\n")
-    role = paths["k8s_roles"] / "jellyfin" / "templates"
-    write(role / "ingressroute.yaml.j2", "{{ ingressroute(...) }}\n")
+    write_builder(paths["k8s_roles"] / "jellyfin")
     row = next(
         r
         for r in service_catalog.build_rows(**catalog_args(paths))
@@ -83,12 +67,20 @@ def test_k8s_route_names_both_tiers_when_public_route_is_on(tmp_path):
     assert row.route == "jellyfin.<domain> · jellyfin.local.<domain>"
 
 
-def test_k8s_route_stays_lan_only_when_the_role_opts_out(tmp_path):
-    """`public=false` in the role's own macro call beats the cluster-wide flag."""
+def test_k8s_route_stays_lan_only_when_the_entry_opts_out(tmp_path):
+    """`public_route: false` on the entry beats the routes the builder writes."""
     paths = make_repo(tmp_path)
-    write(paths["estate_vars"], "k8s_namespace: homelab\nk8s_public_route: true\n")
-    role = paths["k8s_roles"] / "jellyfin" / "templates"
-    write(role / "ingressroute.yaml.j2", "{{ ingressroute(..., public=false) }}\n")
+    write(
+        paths["services"],
+        """\
+        containers_list:
+          - name: jellyfin
+            hostname: jellyfin
+            auth_exempt: apps cannot pass SSO
+            public_route: false
+        """,
+    )
+    write_builder(paths["k8s_roles"] / "jellyfin")
     row = next(
         r
         for r in service_catalog.build_rows(**catalog_args(paths))
@@ -100,8 +92,7 @@ def test_k8s_route_stays_lan_only_when_the_role_opts_out(tmp_path):
 def test_markdown_route_cells_are_linkable_but_the_row_value_is_not(tmp_path):
     """render_html escapes the route, so markup must not live in the stored value."""
     paths = make_repo(tmp_path)
-    role = paths["k8s_roles"] / "jellyfin" / "templates"
-    write(role / "ingressroute.yaml.j2", "{{ ingressroute(...) }}\n")
+    write_builder(paths["k8s_roles"] / "jellyfin")
     rows = service_catalog.build_rows(**catalog_args(paths))
     assert all("<span" not in r.route for r in rows)
     assert 'class="fqdn" data-host="jellyfin.local"' in render_markdown(rows)
@@ -110,17 +101,18 @@ def test_markdown_route_cells_are_linkable_but_the_row_value_is_not(tmp_path):
 def test_a_routed_service_without_a_page_gets_no_link(tmp_path):
     """A link to a ClientIP-confined monitoring door opens a 404 in the reader's browser."""
     paths = make_repo(tmp_path)
-    role = paths["k8s_roles"] / "jellyfin" / "templates"
-    write(role / "ingressroute.yaml.j2", "{{ monitoring_route(a, b, c, '/api/') }}\n")
+    write_builder(
+        paths["k8s_roles"] / "jellyfin", '[edge.monitoring_route(ctx, "/api/")]'
+    )
     rows = service_catalog.build_rows(**catalog_args(paths))
     row = next(r for r in rows if r.name == "jellyfin")
     assert row.route == "no browser page (LAN only)"
     assert 'class="fqdn"' not in render_markdown(rows)
 
 
-def test_k8s_route_is_no_route_when_role_has_no_ingressroute_template(tmp_path):
+def test_k8s_route_is_no_route_when_role_has_no_ingressroute(tmp_path):
     paths = make_repo(tmp_path)
-    # authelia gets no ingressroute.yaml.j2 in this fixture (e.g. an infra-only role).
+    # authelia has no hostname in this fixture (e.g. an infra-only role).
     row = next(
         r
         for r in service_catalog.build_rows(**catalog_args(paths))

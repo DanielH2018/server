@@ -70,7 +70,7 @@ traefik_k8s_manage_acme: true
 traefik_k8s_manage_crowdsec: true
 
 # The `traefik-precheck` Job, which refuses a bouncer key the LAPI rejects before Traefik rolls
-# (`templates/precheck/bouncer-key.yaml.j2`). Off renders no Job, ConfigMap or Secret, and
+# (`k8s/roles/traefik/builder.py:precheck`). Off renders no Job, ConfigMap or Secret, and
 # `traefik-precheck` keeps only the ServiceAccount. It renders nothing either while
 # `traefik_k8s_manage_crowdsec` is false.
 #
@@ -79,8 +79,8 @@ traefik_k8s_manage_crowdsec: true
 # false, and the flag went true once the live `crowdsec` NetworkPolicy listed the peer. Both in
 # one revision deadlock: the fence refuses the Job, the failed Job holds `traefik`, and
 # netpol-baseline, which applies after `traefik`, never applies the peer. So a change that
-# removes the peer sets this false first, and re-enabling takes the same two steps. The
-# template's header has the full chain.
+# removes the peer sets this false first, and re-enabling takes the same two steps.
+# The docstring of `k8s/roles/traefik/builder.py:precheck` has the full chain.
 traefik_k8s_bouncer_key_precheck: true
 
 # The file-provider token gate (`config/livesync-gate.yml.j2`) and the file provider that

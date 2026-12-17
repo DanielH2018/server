@@ -2,7 +2,7 @@
 
 Serves the built MkDocs Material site over `docs/`
 (`k8s/roles/docs/defaults/main.yml:docs_host_site_dir`), behind Traefik and Authelia
-(`k8s/templates/ingressroute-default.yaml.j2`), so the repo's runbooks, design documents
+(`scripts/renderer/builders/edge.py:default_ingressroutes`), so the repo's runbooks, design documents
 and generated reference pages are readable in a browser.
 
 ## At a glance

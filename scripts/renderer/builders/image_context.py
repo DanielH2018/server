@@ -27,7 +27,7 @@ def context_data(variables: dict) -> dict[str, str]:
         ValueError: Two sources write the same file.
         jinja2.TemplateError: A template will not render.
     """
-    env = renderer_env(Path(variables["role_path"]) / "templates", variables)
+    env = renderer_env(Path(variables["role_path"]) / "templates")
     sources = [
         (variables["image_builder_dockerfile"], "Dockerfile", True),
         *((s, d, True) for s, d in sorted(variables["image_builder_context"].items())),

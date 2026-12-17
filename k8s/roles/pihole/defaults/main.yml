@@ -57,7 +57,7 @@ pihole_k8s_unbound_mem_request: 32Mi
 # Restore true in a second PR; CLAUDE.md has the procedure.
 pihole_k8s_sibling_guard: true
 
-# Desired blocklist state, reconciled into gravity.db by templates/verify/gravity.yaml.j2 (idempotent
+# Desired blocklist state, reconciled into gravity.db by k8s/roles/pihole/builder.py:verify (idempotent
 # INSERT/UPDATE, then a gravity rebuild only when something changed). DECLARED rather than
 # volume-seeded: pihole-FTL.db moves on every DNS query, so a seed could not be verified against
 # a quiescent source.

@@ -1,13 +1,4 @@
-"""The Services, IngressRoutes and caller fences of a role.
-
-`k8s/templates/service-default.yaml.j2`, `ingressroute-default.yaml.j2`, `service.yml.j2`
-and `ingressroute.yml.j2` hold the same shapes for the roles that still render templates.
-`networkpolicy` has no template: every role that writes a caller fence renders through a
-builder. `host_service` and a route's `rate_limit` and `native_lb` have no
-template: every role that takes one renders through a builder.
-`scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds each function
-to its template, and each default for every role that takes it.
-"""
+"""The Services, IngressRoutes and caller fences of a role."""
 
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -268,6 +259,8 @@ def ingressroutes(
                 [{"name": m} for m in public_middlewares],
             )
         )
+    # DECIDED: no retry middleware in the default chain; a route has no per-route opt-out, and a
+    # retry replays a POST body a terminating backend already consumed.
     middlewares = [
         *([] if "auth_exempt" in ctx["container_item"] else [{"name": "authelia"}]),
         *({"name": middleware} for middleware in extra_middlewares),

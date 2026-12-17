@@ -123,7 +123,7 @@ def _template(env: jinja2.Environment, value: object, variables: dict) -> object
 
 def _env(variables: dict) -> jinja2.Environment:
     """The environment a build's values and templates render in: the calling role's."""
-    return renderer_env(Path(variables["role_path"]) / "templates", variables)
+    return renderer_env(Path(variables["role_path"]) / "templates")
 
 
 def site_variables(site: BuildSite, ctx: dict) -> dict:

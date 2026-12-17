@@ -13,7 +13,7 @@ which is the operator's view.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=flux` gates the rollout
 - **Images:** `gcr.io/go-containerregistry/crane` (`flux_drill_crane_image`), `python`
   (`flux_job_image`)
-- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
