@@ -18,14 +18,14 @@ import sys as _sys
 
 
 # `core.<name>` for anything the tests monkeypatch.
-from diagnostics.probe_lib import core
+from lib import observability
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonValue, as_list, as_object
 
 
 def endpoint() -> tuple[str, str | None]:
     """(base_url, curl --resolve pin) for the read door."""
-    return core.k8s_endpoint("alertmanager")
+    return observability.k8s_endpoint("alertmanager")
 
 
 def alerts_url(base: str, tag: str) -> str:
@@ -48,12 +48,14 @@ def read(
     """The JSON list Alertmanager answers at `url`.
 
     Raises:
-        core.Unreadable: curl failed, or the body is not a JSON list (a Traefik 404 page when
+        observability.Unreadable: curl failed, or the body is not a JSON list (a Traefik 404 page when
             the door is not deployed).
     """
-    data = (fetch or core.fetch_parsed)(url, resolve=pin)
+    data = (fetch or observability.CLIENT.parsed)(url, resolve=pin)
     if not isinstance(data, list):
-        raise core.Unreadable(f"Alertmanager answered {url} with {str(data)[:300]}")
+        raise observability.Unreadable(
+            f"Alertmanager answered {url} with {str(data)[:300]}"
+        )
     return data
 
 
@@ -106,7 +108,7 @@ def gate_notes(
     """
     try:
         return suppression_lines(alerts(tag))
-    except core.Unreadable as exc:
+    except observability.Unreadable as exc:
         return [
             f"  note: Alertmanager unread, so silences and inhibitions are unknown: {exc}"
         ]
@@ -167,7 +169,7 @@ def report(
     """
     try:
         data = silences()
-    except core.Unreadable as exc:
+    except observability.Unreadable as exc:
         data = exc.message
     lines, am_code = format_silences(data)
     if lines:

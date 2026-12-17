@@ -61,9 +61,9 @@ def ui_login(*args) -> subprocess.CompletedProcess:
 
 @pytest.fixture
 def domain() -> str:
-    from diagnostics.probe_lib import core
+    from lib import estate
 
-    return core.domain()
+    return estate.domain()
 
 
 @pytest.fixture

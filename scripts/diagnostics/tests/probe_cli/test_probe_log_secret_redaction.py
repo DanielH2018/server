@@ -25,6 +25,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from diagnostics.probe_lib import core
+from lib import estate
 from diagnostics.probe_lib import ha
 from diagnostics.probe_lib import metrics
 from lib.json_types import JsonObject
@@ -73,7 +74,7 @@ def test_an_ordinary_log_line_is_printed():
 
 def test_ha_get_routes_its_body_through_the_redaction(monkeypatch, capsys):
     """The wiring, not the regex: `ha get error_log` must not print the raw body."""
-    monkeypatch.setattr(core, "domain", lambda: "example.test")
+    monkeypatch.setattr(estate, "domain", lambda: "example.test")
     monkeypatch.setattr(ha, "ha_token", lambda: "t")
     monkeypatch.setattr(ha, "ha_get", lambda url, token, resolve=None: RECORD)
     ns = argparse.Namespace(ha_cmd="get", path="error_log", dry_run=False)

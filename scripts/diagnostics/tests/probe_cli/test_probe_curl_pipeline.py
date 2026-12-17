@@ -14,6 +14,9 @@ from typing import Any, Callable, cast
 import pytest
 
 from diagnostics.probe_lib import core, curl_pipeline, subcommands
+from lib import estate
+from lib import observability
+from lib import obs_api
 from lib.exit_codes import USAGE_ERROR
 
 
@@ -24,7 +27,7 @@ def _parse(argv):
 def test_plan_metric_uses_cluster_prometheus_route(fake_k8s_endpoint):
     stages = curl_pipeline.plan(_parse(["metric", "up == 0"]), fake_k8s_endpoint)
     assert stages == [
-        core.curl_argv(
+        observability.curl_argv(
             "https://prometheus.example/api/v1/query?query=up+%3D%3D+0",
             resolve="prometheus.example:443:10.0.0.240",
         )
@@ -34,7 +37,7 @@ def test_plan_metric_uses_cluster_prometheus_route(fake_k8s_endpoint):
 def test_plan_targets_uses_cluster_prometheus_route(fake_k8s_endpoint):
     stages = curl_pipeline.plan(_parse(["targets"]), fake_k8s_endpoint)
     assert stages == [
-        core.curl_argv(
+        observability.curl_argv(
             "https://prometheus.example/api/v1/targets",
             resolve="prometheus.example:443:10.0.0.240",
         )
@@ -44,7 +47,7 @@ def test_plan_targets_uses_cluster_prometheus_route(fake_k8s_endpoint):
 def test_plan_loki_labels_uses_cluster_endpoint_with_vip_pin(fake_k8s_endpoint):
     stages = curl_pipeline.plan(_parse(["loki-labels"]), fake_k8s_endpoint)
     assert stages == [
-        core.curl_argv(
+        observability.curl_argv(
             "https://loki-homelab.example/loki/api/v1/labels",
             resolve="loki-homelab.example:443:10.0.0.240",
         )
@@ -56,8 +59,8 @@ def test_plan_loki_query_with_limit(fake_k8s_endpoint):
         _parse(["loki-query", '{job="x"}', "--limit", "50"]), fake_k8s_endpoint
     )
     assert stages == [
-        core.curl_argv(
-            core.loki_query_url("https://loki-homelab.example", '{job="x"}', 50),
+        observability.curl_argv(
+            obs_api.loki_query_url("https://loki-homelab.example", '{job="x"}', 50),
             resolve="loki-homelab.example:443:10.0.0.240",
         )
     ]
@@ -92,7 +95,7 @@ def test_plan_loki_query_without_step_leaves_it_to_loki(fake_k8s_endpoint):
 def test_plan_scrutiny_uses_cluster_endpoint_with_vip_pin(fake_k8s_endpoint):
     stages = curl_pipeline.plan(_parse(["scrutiny"]), fake_k8s_endpoint)
     assert stages == [
-        core.curl_argv(
+        observability.curl_argv(
             "https://scrutiny.example/api/summary",
             resolve="scrutiny.example:443:10.0.0.240",
         )
@@ -170,8 +173,8 @@ def test_plan_loki_query_observability_store_uses_cluster_ip_without_pin(
         _fake_cluster_ip,
     )
     assert stages == [
-        core.curl_argv(
-            core.loki_query_url(
+        observability.curl_argv(
+            obs_api.loki_query_url(
                 "http://10.43.0.99:3100", '{service_name="claude-code"}', 100
             )
         )
@@ -186,7 +189,9 @@ def test_plan_loki_labels_observability_store_uses_cluster_ip_without_pin(
         fake_k8s_endpoint,
         _fake_cluster_ip,
     )
-    assert stages == [core.curl_argv("http://10.43.0.99:3100/loki/api/v1/labels")]
+    assert stages == [
+        observability.curl_argv("http://10.43.0.99:3100/loki/api/v1/labels")
+    ]
 
 
 def test_plan_routes_bare_claude_code_selector_to_observability(
@@ -245,7 +250,7 @@ def test_pick_loki_store_is_clean(logql):
 
 
 def test_observability_loki_ip_reads_the_role_default():
-    ip = core.observability_loki_ip()
+    ip = observability.observability_loki_ip()
     assert ip.startswith("10.43."), ip
 
 
@@ -270,7 +275,7 @@ def test_plan_routes_when_given_only_its_endpoint_lookups(fake_k8s_endpoint):
     except TypeError as exc:
         pytest.fail(f"plan() still requires an argument beyond its lookups: {exc}")
     assert stages == [
-        core.curl_argv(
+        observability.curl_argv(
             "https://scrutiny.example/api/summary",
             resolve="scrutiny.example:443:10.0.0.240",
         )
@@ -302,11 +307,11 @@ def test_only_loki_query_output_is_redacted():
 
 def test_a_t2_session_reads_a_route_as_plain_http_through_its_proxy(monkeypatch):
     """A T2 session's squid admits the in-cluster reads only as plain HTTP, with no VIP pin."""
-    host = f"prometheus.local.{core.domain()}"
-    monkeypatch.delenv(core.VIA_PROXY_ENV, raising=False)
-    assert core.k8s_endpoint("prometheus") == (
+    host = f"prometheus.local.{estate.domain()}"
+    monkeypatch.delenv(observability.VIA_PROXY_ENV, raising=False)
+    assert observability.k8s_endpoint("prometheus") == (
         f"https://{host}",
-        f"{host}:443:{core.metallb_vip()}",
+        f"{host}:443:{estate.metallb_vip()}",
     )
-    monkeypatch.setenv(core.VIA_PROXY_ENV, "1")
-    assert core.k8s_endpoint("prometheus") == (f"http://{host}", None)
+    monkeypatch.setenv(observability.VIA_PROXY_ENV, "1")
+    assert observability.k8s_endpoint("prometheus") == (f"http://{host}", None)

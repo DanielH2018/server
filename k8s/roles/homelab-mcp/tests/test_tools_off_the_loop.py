@@ -12,7 +12,7 @@ import threading
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from diagnostics.probe_lib import obs_api
+from lib import obs_api
 
 TOOL_CALLS = {
     "query_metric": {"promql": "up"},

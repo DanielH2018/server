@@ -16,30 +16,32 @@ from diagnostics.probe_lib import health_docker
 from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import subcommands
 from diagnostics.probe_lib import core
+from lib import observability
+from lib import obs_api
 from lib.json_types import JsonObject
 
 
 def test_prom_query_url_encodes_promql():
-    url = core.prom_query_url("https://prom.example", "up == 0")
+    url = obs_api.prom_query_url("https://prom.example", "up == 0")
     assert url == "https://prom.example/api/v1/query?query=up+%3D%3D+0"
 
 
 def test_prom_targets_url():
     assert (
-        core.prom_targets_url("https://prom.example")
+        obs_api.prom_targets_url("https://prom.example")
         == "https://prom.example/api/v1/targets"
     )
 
 
 def test_loki_labels_url():
     assert (
-        core.loki_labels_url("https://loki.example")
+        obs_api.loki_labels_url("https://loki.example")
         == "https://loki.example/loki/api/v1/labels"
     )
 
 
 def test_loki_query_url_encodes_logql_and_limit():
-    url = core.loki_query_url("https://loki.example", '{job="x"}', 50)
+    url = obs_api.loki_query_url("https://loki.example", '{job="x"}', 50)
     assert (
         url
         == "https://loki.example/loki/api/v1/query_range?query=%7Bjob%3D%22x%22%7D&limit=50"
@@ -54,7 +56,7 @@ def test_scrutiny_url():
 
 
 def test_curl_argv():
-    assert core.curl_argv("http://x") == [
+    assert observability.curl_argv("http://x") == [
         "curl",
         "-sS",
         "--max-time",

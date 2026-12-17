@@ -26,7 +26,9 @@ from diagnostics.probe_lib.cli_parser import Subcommand
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import alertmanager_api, core, monitor_checks
-from diagnostics.probe_lib.core import prom_endpoint, prom_query_url
+from lib import observability
+from lib.observability import prom_endpoint
+from lib.obs_api import prom_query_url
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import (
     JsonObject,
@@ -157,9 +159,9 @@ def format_alerts(
 def _read(url: str, pin: str | None) -> JsonObject | str:
     """The parsed response at `url`, or a string saying why it went unread."""
     try:
-        parsed = core.fetch_parsed(url, resolve=pin)
+        parsed = observability.CLIENT.parsed(url, resolve=pin)
         return parsed if isinstance(parsed, str) else as_object(parsed, url)
-    except core.Unreadable as exc:
+    except observability.Unreadable as exc:
         return exc.message
 
 
@@ -167,7 +169,7 @@ def _read_held(url: str, pin: str | None) -> list[JsonObject] | str:
     """Alertmanager's active-alert list at `url`, or a string saying why it went unread."""
     try:
         return as_object_list(alertmanager_api.read(url, pin), url)
-    except core.Unreadable as exc:
+    except observability.Unreadable as exc:
         return exc.message
 
 

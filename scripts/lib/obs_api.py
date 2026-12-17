@@ -1,8 +1,7 @@
 """The Prometheus and Loki query client every caller shares: URL builders, window, transport.
 
 Two callers that cannot share anything else share this. probe.py and postflight.py run on a
-host and reach both stores through the VIP-pinned edge with curl (`core.fetch`,
-`core.get_status`). homelab-mcp runs in a pod built from `python:3.15-slim`, which ships no
+host and reach both stores through the VIP-pinned edge with curl (`lib/observability.py`). homelab-mcp runs in a pod built from `python:3.15-slim`, which ships no
 curl, and reaches both stores by their in-cluster Service names. Before this module each
 built its own query strings and its own Loki window.
 
@@ -90,7 +89,7 @@ def get_json(url: str, timeout: float = 15.0) -> JsonValue:
     """GET `url` and parse the body as JSON, for a caller that needs no `--resolve` pin.
 
     The in-cluster transport: a pod resolves Service names itself, so stdlib `urllib` is
-    enough. A host caller goes through curl instead (`core.fetch_parsed`), because the edge
+    enough. A host caller goes through curl instead (`observability.Client`), because the edge
     route needs the VIP pin that `urllib` cannot express.
 
     Raises:
