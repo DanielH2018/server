@@ -223,20 +223,11 @@ def test_no_base_stub_shadows_a_group_vars_value():
     assert BASE_CONTEXT.keys() & shared_vars().keys() == set()
 
 
-def test_a_role_declaring_a_new_built_image_gets_a_content_tag_stub(tmp_path):
-    defaults = tmp_path / "newrole" / "defaults" / "main.yml"
-    defaults.parent.mkdir(parents=True)
-    defaults.write_text(
-        "image_builder_builds:\n"
-        "  - image_builder_name: newimage\n"
-        "  - image_builder_name: newimage-worker\n"
-        "    when: newrole_worker_enabled\n"
-    )
-    (tmp_path / "plainrole" / "defaults").mkdir(parents=True)
-    (tmp_path / "plainrole" / "defaults" / "main.yml").write_text("port: 80\n")
+def test_an_image_no_role_declares_yet_gets_a_content_tag_stub():
+    stubs = render_guard.BUILT_IMAGE_TAG_STUBS
 
-    stubs = render_guard.built_image_tag_stubs(tmp_path)
+    tag = stubs.get("an-image-added-tomorrow", "latest")
 
-    assert set(stubs) == {"newimage", "newimage-worker"}
-    assert all(re.fullmatch(r"sha-[0-9a-f]{12}", tag) for tag in stubs.values())
-    assert stubs["newimage"] != stubs["newimage-worker"]
+    assert re.fullmatch(r"sha-[0-9a-f]{12}", tag)
+    assert stubs["an-image-added-tomorrow"] == tag
+    assert stubs.get("an-image-added-tomorrow-worker", "latest") != tag

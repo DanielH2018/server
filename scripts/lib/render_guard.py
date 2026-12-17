@@ -47,7 +47,6 @@ from lib.container_entry import ContainerEntry, parse_containers_list
 from lib.inventory_lists import K8S_HOST, host_names, host_vars_file
 from lib.repo_paths import (
     HOST_VARS,
-    K8S_ROLES,
     K8S_SERVICES,
     REPO,
     SHARED_TPL,
@@ -56,16 +55,15 @@ from lib.repo_paths import (
 __all__ = [
     "BASE_CONTEXT",
     "BUILT_IMAGE_TAG_STUBS",
+    "BuiltImageTagStubs",
     "HOST_VARS",
     "HOST_VARS_IN_TREE",
-    "IMAGE_BUILDS",
     "K8S_HOST",
     "REPO",
     "SERVICES_IN_TREE",
     "SHARED_TPL",
     "StrictChainableUndefined",
     "StubUndefined",
-    "built_image_tag_stubs",
     "dump_numbered",
     "entry_tags",
     "entry_tags_at",
@@ -141,30 +139,23 @@ def _parsed_mapping(text: str) -> dict:
     return loaded if isinstance(loaded, dict) else {}
 
 
-# The role default listing the images a role builds, one mapping of `image_builder_*` vars per
-# build, with an optional `when`.
-IMAGE_BUILDS = "image_builder_builds"
-
-
-def built_image_tag_stubs(roles_dir: Path = K8S_ROLES) -> dict[str, str]:
-    """A stub content tag for each image a role under `roles_dir` builds.
+class BuiltImageTagStubs:
+    """`k8s_built_image_tags` for a guard render: a stub content tag for any image name.
 
     A render has no play, so without a seed a built-image pin falls back to `:latest` while
-    production renders the hash. Each stub is `sha-` plus 12 hex of the image name's SHA-256,
-    the shape image-builder produces.
+    production renders the hash. A pin reads one name (`.get('<name>', 'latest')`), so each
+    stub is computed from that name alone, `sha-` plus 12 hex of its SHA-256, and no role's
+    files are read.
     """
-    names = {
-        str(build["image_builder_name"])
-        for defaults in roles_dir.glob("*/defaults/main.yml")
-        for build in load_yaml(defaults).get(IMAGE_BUILDS) or []
-    }
-    return {
-        name: "sha-" + hashlib.sha256(name.encode()).hexdigest()[:12]
-        for name in sorted(names)
-    }
+
+    def __getitem__(self, name: str) -> str:
+        return "sha-" + hashlib.sha256(name.encode()).hexdigest()[:12]
+
+    def get(self, name: str, _default: object = None) -> str:
+        return self[name]
 
 
-BUILT_IMAGE_TAG_STUBS = built_image_tag_stubs()
+BUILT_IMAGE_TAG_STUBS = BuiltImageTagStubs()
 
 # Anything still missing renders via StubUndefined, which suffices for a structural check.
 BASE_CONTEXT = {

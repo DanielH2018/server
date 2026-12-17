@@ -21,7 +21,6 @@ import jinja2
 
 from lib import yaml_fast
 from lib.k8s_roles import RENDER_KEYS
-from lib.render_guard import IMAGE_BUILDS
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.derived import content_tag
 from renderer.builders.image_context import context_data
@@ -30,6 +29,9 @@ from renderer.renderer_lib.environment import evaluate, renderer_env
 
 IMAGE_BUILDER = K8S_ROLES / "image-builder"
 BUILT_IMAGE_TAGS = "k8s_built_image_tags"
+# The role default listing the images a role builds, one mapping of `image_builder_*` vars per
+# build, with an optional `when`.
+IMAGE_BUILDS = "image_builder_builds"
 
 
 def _parsed(path: Path) -> object:
