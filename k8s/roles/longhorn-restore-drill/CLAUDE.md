@@ -14,7 +14,7 @@ and the *Mode* bullet below says why.
   rollout
 - **Images:** `alpine/k8s` (`longhorn_restore_drill_runner_image`), `python`
   (`k3s_longhorn_restore_drill_image`)
-- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `${DRILL}` (no declared tier (runtime claim named by a shell variable))
 <!-- /generated_from -->
 

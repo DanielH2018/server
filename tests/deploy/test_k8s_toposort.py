@@ -7,13 +7,13 @@ holds right up until someone appends a service in the obvious place. Two rules a
 
   traefik <- every ROUTED role.
       Derived from the containers_list entry's `hostname` (_entry_is_routed), with the
-      role's own templates or builder (_role_renders_traefik_crd) as a second test for a
+      role's builder (builder_writes_traefik_crd) as a second test for a
       role that renders a Traefik CRD without declaring a host of its own. Neither is hand-listed.
       Fails LOUDLY without the edge, on a fresh cluster: the CRD does not exist, `kubectl
       apply` exits non-zero, the task fails.
 
       The entry is the primary test because the shared default,
-      `k8s/templates/ingressroute-default.yaml.j2`, renders a route that leaves no string
+      `scripts/renderer/builders/edge.py:default_ingressroutes`, renders a route that leaves no string
       in the role, so a templates-only derivation would drop the edge for every role using it.
 
   authelia <- every gated entry (lib.container_entry.gated).
@@ -71,7 +71,7 @@ def traefik_crd_roles() -> frozenset[str]:
     Derived from the rendered output, not a filename or text scan: an IngressRoute that
     only appears under a Jinja conditional still counts, and a role that stops rendering
     one drops out without anyone editing this file. It covers the shared default too, so a
-    role whose IngressRoute is `k8s/templates/ingressroute-default.yaml.j2` is in here
+    role whose IngressRoute is `scripts/renderer/builders/edge.py:default_ingressroutes` is in here
     under its own name. Compared below against the edge set build_k8s_dep_map derives at
     deploy time, which has to agree with this on every role or the derived edges are wrong.
     """
@@ -106,7 +106,7 @@ def _derived_traefik_edge(entries: list[dict]) -> set[str]:
     """The roles build_k8s_dep_map actually gives a traefik edge, for this host's entries.
 
     Read off the map the deploy builds rather than by re-asking its predicates: a test that
-    reimplemented `_entry_is_routed or _role_renders_traefik_crd` would keep agreeing with
+    reimplemented `_entry_is_routed or builder_writes_traefik_crd` would keep agreeing with
     itself after the derivation changed. A K8S_APPLIES_LAST role depends on every entry,
     traefik included, for a reason that is not a route, so it is left out.
     """
@@ -187,7 +187,7 @@ def test_every_over_derived_role_is_a_real_role_that_still_gets_the_edge(host):
 def test_a_routed_entry_that_ships_no_route_template_still_gets_the_edge():
     """The red-proof for the shared-default route: the roles whose IngressRoute is the shared default.
 
-    `_role_renders_traefik_crd` returns False for a role with no templates directory at all,
+    `builder_writes_traefik_crd` returns False for a role with no builder at all,
     so an entry-blind derivation would return an empty dep list here.
     """
     entry = {"name": "widget", "hostname": "widget", "port": 80}

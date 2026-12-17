@@ -17,7 +17,7 @@ from _k8s_render import render_role_template
 from _script_rbac import grants, missing, rest_needs
 from lib import yaml_fast
 from lib.json_types import as_object, as_object_list
-from lib.tag_kinds import VERIFY
+from lib.tag_kinds import PRECHECK, VERIFY
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -122,14 +122,10 @@ def _pihole_guard_calls(monkeypatch) -> list[tuple[str, str]]:
 
 
 def _pihole_guard_rbac() -> list[dict]:
-    return as_object_list(
-        list(
-            yaml_fast.safe_load_all(
-                render_role_template("pihole", "precheck/rbac.yaml.j2")
-            )
-        ),
-        "pihole precheck/rbac.yaml",
-    )
+    text = cluster.render_tag("pihole", shadow_diff.stub_vars()).kinds[PRECHECK][
+        "rbac.yaml"
+    ]
+    return as_object_list(list(yaml_fast.safe_load_all(text)), "pihole rbac.yaml")
 
 
 def test_the_pihole_guard_role_grants_every_call_its_script_makes(monkeypatch) -> None:

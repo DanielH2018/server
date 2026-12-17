@@ -1,5 +1,6 @@
 ---
-# `import` must start with the moduleName in static-config.yaml.j2, or Traefik rejects the plugin; a
+# `import` must start with the moduleName in k8s/roles/traefik/templates/config/traefik.yml.j2,
+# or Traefik rejects the plugin; a
 # rejected plugin disables EVERY plugin, the crowdsec bouncer included.
 displayName: Cloudflare real IP
 type: middleware

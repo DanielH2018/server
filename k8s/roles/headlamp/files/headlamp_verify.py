@@ -1,6 +1,6 @@
 """headlamp's verify Job: prove the `headlamp` NetworkPolicy refuses a pod that is not traefik.
 
-`templates/verify/` holds the Job, and the renderer emits it into `headlamp-verify` (target
+`k8s/roles/headlamp/builder.py:verify` builds the Job, and the renderer emits it into `headlamp-verify` (target
 slice D5, *A verify conversion lands as inert code*). It replaced the `headlamp-netpol-probe`
 Job that `tasks/main.yml` applied, and keeps that probe's two legs:
 

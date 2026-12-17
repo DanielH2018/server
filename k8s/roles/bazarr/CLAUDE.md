@@ -52,8 +52,10 @@ shared conventions.
 - **Bazarr answers 400 to a Host header outside its allowed hosts list.** The list is
   `general.allowed_hosts`, set in the UI under Settings → Application → General → Host and
   stored on the `bazarr-config` PVC. Bazarr reads it from its config file alone, so no env var
-  can carry it and nothing in this role sets it. It must hold `bazarr.local.<domain>` (the
-  route), `bazarr.homelab.svc.cluster.local` (monitor-bridge and `bazarr-providers-check` dial
+  can carry it and nothing in this role sets it. It must hold the route's host: the entry's `hostname`
+  (`bazarr`), then `.local.`, then the `domain` of `estate/vars.yml`, so
+  `bazarr` followed by `.local.<domain>` with the domain filled in. It must also hold
+  `bazarr.homelab.svc.cluster.local` (monitor-bridge and `bazarr-providers-check` dial
   it) and `localhost`. The probes send `localhost` through
   `scripts/renderer/builders/servarr.py:PROBE_HOST_HEADER`. Bazarr does not admit it on its own,
   so without that entry the liveness probe restarts the pod in a loop. An empty list turns the

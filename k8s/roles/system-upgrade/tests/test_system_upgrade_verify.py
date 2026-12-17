@@ -28,8 +28,6 @@ from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "system-upgrade"
-# A path into a role's tree, as any lookup names it; group 1 is the role.
-ROLE_PATH = re.compile(r"\bk8s/roles/([^/'\"]+)/")
 DEFAULTS: dict = as_object(
     yaml_fast.safe_load((K8S_ROLES / TAG / "defaults/main.yml").read_text()),
     "defaults/main.yml",
@@ -237,15 +235,3 @@ def test_the_job_runs_the_flux_job_image(rendered):
         assert container["image"] == flux["flux_job_image"]
         assert "@sha256:" in container["image"]
         assert pod["securityContext"]["runAsNonRoot"] is True
-
-
-def test_the_verify_job_reads_no_other_roles_file():
-    """The helper and the image come from `render_tag`, never a lookup into another role."""
-    staged = sorted((K8S_ROLES / TAG / "templates" / "verify").glob("*.j2"))
-    assert [p.name for p in staged] == ["job.yaml.j2"]
-    assert [
-        (path.name, role)
-        for path in staged
-        for role in ROLE_PATH.findall(path.read_text())
-        if role != TAG
-    ] == []

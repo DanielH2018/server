@@ -1,6 +1,6 @@
 """What `probe.py health` reads off a role's render, built once per process.
 
-`health.py` renders a role's templates to find the workloads it declares, and the alert plane
+`health.py` renders a role to find the workloads it declares, and the alert plane
 reads the role's `containers_list` entry. This module reads the entries once and hands them to
 every caller.
 """
@@ -27,50 +27,27 @@ def entries() -> dict[str, dict]:
 
 
 def rendered_docs(role: str, roles_dir: Path = K8S_ROLES) -> list[dict] | None:
-    """The documents `role`'s templates or builder render to, or None for a role not rendered here.
+    """The documents the renderer writes for `role`, or None for a role not rendered here.
 
     None when `role` is not a k8s role this can resolve, so the caller falls back to probing
-    the tag name itself. Raises on a render failure rather than returning None, so a role whose
-    templates stopped rendering cannot degrade to the guess-the-name path, where a miss reads
-    as a skip. `health._role_kind_targets` and `health.role_suspended_cronjobs` read the same
+    the tag name itself. Raises on a render failure rather than returning None, so a role that
+    stopped rendering cannot degrade to the guess-the-name path, where a miss reads
+    as a skip. The documents are the renderer's own stub-mode render of the tag,
+    deferred files included; a role with no builder, such as a vendored one, renders none. `health._role_kind_targets` and `health.role_suspended_cronjobs` read the same
     render, so the gate and the suspend check cannot disagree about what the role declares.
     """
     role_dir = roles_dir / role
     if not role_dir.is_dir():
         return None
 
-    from lib.k8s_roles import SKIP_ROLES, is_manifest_template
-    from lib.render_context import render_context
-    from validate.render_lib.k8s import check_template
-
-    entry = entries().get(role)
-    if role in SKIP_ROLES or entry is None:
-        return None
-    if has_builder(role_dir):
-        return _built_docs(role, roles_dir)
-
-    templates = sorted(
-        p for p in (role_dir / "templates").glob("*.j2") if is_manifest_template(p)
-    )
-    ctx = render_context(role_dir, overrides={"container_item": entry}, strict=True)
-    docs = []
-    for tpl in templates:
-        err, rendered = check_template(role, tpl, ctx)
-        if err:
-            raise RuntimeError(f"{role}/{tpl.name} failed to render: {err}")
-        docs += [doc for doc in rendered if isinstance(doc, dict)]
-    return docs
-
-
-def _built_docs(role: str, roles_dir: Path) -> list[dict]:
-    """The documents the renderer writes for a role with a builder, deferred files included.
-
-    A builder role has no manifest template to render one at a time, so this reads the
-    renderer's own stub-mode render of the tag.
-    """
+    from lib.k8s_roles import SKIP_ROLES
     from renderer.renderer_lib.cluster import render_tag
     from renderer.renderer_lib.documents import parse_documents
     from renderer.shadow_diff import stub_vars
 
+    if role in SKIP_ROLES or entries().get(role) is None:
+        return None
+    if not has_builder(role_dir):
+        return []
     rendered = render_tag(role, stub_vars(), roles=roles_dir)
     return [doc for _, doc in parse_documents(rendered.manifest_texts())]

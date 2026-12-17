@@ -52,8 +52,8 @@ builder*, has the contract.
   builder's `verify(ctx)` returns (`k8s/roles/sonarr/builder.py`), comes from
   `scripts/renderer/renderer_lib/digest_job.py`, outside the library so the secret-use
   check refuses a secret handed to the hash. A shape the
-  library lacks is added there, beside the `k8s/templates/` macro it mirrors, with a case in
-  `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py`.
+  library lacks is added there, with a guard over the rendered objects among the fleet guards
+  of `tests/k8s/` (`tests/k8s/rendered_properties/` holds the property rows).
 - Return `service.yaml` and `ingressroute.yaml` from `manifests` when the entry carries a
   `port` or a `hostname`. The render refuses a builder that leaves one out.
 - Keep a config file or a script as a template under `templates/config/`, and embed it with
@@ -80,14 +80,12 @@ service. A PVC is a `k8s_claims` entry and a Secret a `render_secrets` entry in
 `defaults/main.yml`, and the renderer writes each file. A NetworkPolicy is another file that
 `manifests` returns, from `edge.networkpolicy`.
 
-**Two censuses a new role always joins**, which `prek` does not run and CI does — the
-scaffolder names both when it finishes:
+**One census a new role always joins**, which `prek` does not run and CI does — the
+scaffolder names it when it finishes:
 
 - `BORN_FENCED_ROLES` in `tests/k8s/edge/test_netpol_baseline_labels.py`, with the sentence
   saying why Traefik is the pod's only caller. A service that dials out drops the
   `netpol-baseline: enforced` pod label and gets its own NetworkPolicy instead.
-- `ROLES_WITH_A_DEFAULT_SERVICE` in `tests/k8s/workloads/test_shared_manifest_defaults.py`, and
-  `ROLES_WITH_A_DEFAULT_INGRESSROUTE` beside it for a routed role.
 
 The new role moves the Renovate stance docs fragment. The `regen-doc-fragments` prek hook
 rewrites it on your commit and fails once, so stage what it wrote and commit again.
@@ -178,7 +176,7 @@ Secret field to its SOPS key (`scripts/renderer/builders/role.py:declared_secret
 `add-secret` skill covers the rotation registry that has to be updated alongside.
 
 To avoid **stale Secret keys**, read `.claude/rules/k8s-templates.md`, *Removing a key from a
-Secret template*, before you remove a key from a `secret.yaml.j2`.
+Secret*, before you remove a key from a Secret a builder writes.
 
 ## 4. Deploy
 

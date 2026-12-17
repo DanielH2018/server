@@ -24,8 +24,8 @@ not an error, and also leaves the stored /64 alone. When ipify fails, the job pr
 sidecar can report a skip rather than a fault.
 
 The ConfigMap's `data` has one writer, this job. The role renders the object with no `data`
-keys (`templates/home-ips-configmap.yaml.j2`), so neither Ansible's apply nor a later Flux
-apply owns a field this job writes. Each run writes, as a JSON merge patch:
+keys (`k8s/roles/crowdsec/builder_lib/jobs.py:home_ips_configmap`), so no apply owns a
+field this job writes. Each run writes, as a JSON merge patch:
 
     ipv4, ipv6_prefix   the looked-up value, only on a good lookup
     ipv4_error, ipv6_error   empty on a good lookup, else why it failed

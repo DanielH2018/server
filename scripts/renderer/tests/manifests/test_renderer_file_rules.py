@@ -113,21 +113,6 @@ def test_a_declared_secret_renders_each_field_from_its_sops_key(stubs):
     assert not any(n.startswith("secret.") for n in rendered.files)
 
 
-def test_a_declared_secret_that_reuses_a_template_file_name_is_flagged(stubs, tmp_path):
-    """No template role in the tree ships a `secret-<name>.yaml.j2`, so a copy gains one."""
-    roles = tmp_path / "k8s" / "roles"
-    shutil.copytree(K8S_ROLES / "maintainerr", roles / "maintainerr")
-    (roles / "maintainerr" / "templates" / "secret-extra.yaml.j2").write_text(
-        "---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: extra\n"
-        "  namespace: {{ k8s_namespace }}\n"
-    )
-    entry = {"name": "extra", "string_data": {"key": "pihole_password"}}
-    with pytest.raises(cluster.RenderError, match="templates already render"):
-        cluster.render_tag(
-            "maintainerr", {**stubs, "render_secrets": [entry]}, roles=roles
-        )
-
-
 def test_a_declared_secret_that_reuses_a_built_file_name_is_flagged(stubs):
     entry = {"name": "soularr", "string_data": {"key": "slskd_wireguard_private_key"}}
     with pytest.raises(cluster.RenderError, match=r"builder\.py already writes"):
@@ -167,11 +152,6 @@ def test_a_render_key_that_does_not_resolve_is_flagged(stubs, tmp_path):
         defaults.write('\nmanifests_files: "{{ no_such_name }}"\n')
     with pytest.raises(cluster.RenderError, match=r"render keys \['manifests_files'"):
         cluster.render_tag("coredns", stubs, roles=roles)
-
-
-def test_a_listed_file_with_no_template_is_flagged(tmp_path):
-    with pytest.raises(cluster.RenderError, match="has no template"):
-        cluster._sources("littlelink", {"no-such-file.yaml"}, False)
 
 
 @pytest.mark.parametrize("tag", cluster.select_tags(None))

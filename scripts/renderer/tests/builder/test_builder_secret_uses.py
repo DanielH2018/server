@@ -403,7 +403,7 @@ def test_a_route_past_a_documented_bound_is_clean(entry, source):
 def test_the_tree_is_clean():
     # A role's builder, parts and all, is entered at `manifests` and at each Job kind's
     # function it defines, and a library module at any function.
-    entries = [ENTRY, *(kind.template_dir for kind in TAG_KINDS if kind.template_dir)]
+    entries = [ENTRY, *(kind.builder_entry for kind in TAG_KINDS if kind.builder_entry)]
     roles = [
         (builder.parent, entry)
         for builder in K8S_ROLES.glob(f"*/{BUILDER_FILE}")

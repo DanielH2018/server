@@ -1,6 +1,6 @@
 """netpol-baseline's verify Job: prove the policies are enforced, not merely applied.
 
-`templates/verify/job.yaml.j2` holds the Job, which the renderer emits as
+`k8s/roles/netpol-baseline/builder.py:verify` builds the Job, which the renderer emits as
 `netpol-baseline-verify`.
 The pod stands in for a compromised workload: its `app: netpol-baseline-verify` label is on no
 caller list, so every `refused` row must refuse it. The Job runs this script twice, once per

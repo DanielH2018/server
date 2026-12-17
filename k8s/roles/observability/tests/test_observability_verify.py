@@ -10,7 +10,6 @@ Run: uv run pytest k8s/roles/observability/tests/test_observability_verify.py
 
 import copy
 import functools
-import re
 import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,8 +29,6 @@ from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "observability"
-# A path into a role's tree, as any lookup names it; group 1 is the role.
-ROLE_PATH = re.compile(r"\bk8s/roles/([^/'\"]+)/")
 ENV = {
     "OTLP_NAMESPACE": "observability",
     "OTLP_DAEMONSET": "otel-collector",
@@ -274,19 +271,3 @@ def test_a_collector_only_change_renames_the_job(stubs, tmp_path):
         for n, edit in enumerate((False, True))
     ]
     assert names[0] != names[1]
-
-
-def test_the_verify_job_reads_no_other_roles_file():
-    """The helper and the image come from `render_tag`, never a lookup into another role.
-
-    A role's bundle re-renders, and Flux redeploys it, when a file it `lookup()`s in another role
-    changes, and `land.sh`'s cross-role scan reads `verify/` too.
-    """
-    staged = sorted((K8S_ROLES / TAG / "templates" / "verify").glob("*.j2"))
-    assert [p.name for p in staged] == ["job.yaml.j2", "rbac.yaml.j2"]
-    assert [
-        (path.name, role)
-        for path in staged
-        for role in ROLE_PATH.findall(path.read_text())
-        if role != TAG
-    ] == []

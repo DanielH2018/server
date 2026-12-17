@@ -16,7 +16,7 @@ Run: uv run pytest tests/services/monitor_bridge/test_strangler_bridge.py
 from lib.k8s_roles import resolved_manifest_files
 from lib import yaml_fast
 from lib.json_types import as_object
-from _helpers import K8S_ROLES, SHARED_TPL
+from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
 from lib.container_entry import ContainerEntry
 from lib.render_guard import k8s_services
@@ -130,8 +130,7 @@ def test_the_k8s_portal_owns_the_unsuffixed_auth_name():
 def test_dual_hostname_machinery_stays_retired():
     """Every k8s service answers on exactly ONE name.
 
-    The `unsuffixed_hostname` key, the `k8s_hostname_suffix` var and the macro's second route
-    are retired. Reintroducing any of them puts two routers on one service.
+    The `unsuffixed_hostname` key and the `k8s_hostname_suffix` var are retired. Reintroducing any of them puts two routers on one service.
     """
     for entry in _containers():
         assert "unsuffixed_hostname" not in entry, (
@@ -141,5 +140,3 @@ def test_dual_hostname_machinery_stays_retired():
             f"{entry['name']}: the -k8s hostname suffix is retired"
         )
     assert "k8s_hostname_suffix" not in shared_vars()
-    macro = (SHARED_TPL / "ingressroute.yml.j2").read_text()
-    assert "unsuffixed_hostname" not in macro

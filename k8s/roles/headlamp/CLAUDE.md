@@ -94,7 +94,7 @@ trust in Authelia (`hosts/components/k3s-server/`), the Authelia client, and the
 - Flux applies the role (its entry is in `k8s/services.yml`). Renovate may automerge its image
   bumps (`k8s_autodeploy: true`): it is a stateless RollingUpdate Deployment with a
   readinessProbe and a digest-pinned image.
-- The `headlamp-verify` Job in `templates/verify/` is a **negative** self-test: it must FAIL to
+- The `headlamp-verify` Job, `k8s/roles/headlamp/builder.py:verify`, is a **negative** self-test: it must FAIL to
   reach headlamp from a non-traefik pod, proving the builder's `networkpolicy.yaml` fences it.
 - The observability RBAC is the `headlamp-deferred` document, which depends on `headlamp` and
   `observability`.

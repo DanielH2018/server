@@ -131,7 +131,6 @@ def repo_filters() -> dict[str, FunctionType]:
         homepage_tiles,
         ingress_probes,
         longhorn_groups,
-        role_label,
         scrape_jobs,
         service_tier,
     )
@@ -154,7 +153,6 @@ def repo_filters() -> dict[str, FunctionType]:
         longhorn_groups.longhorn_weekly_claims,
         longhorn_groups.weekly_backup_group,
         longhorn_groups.weekly_backup_shard,
-        role_label.homelab_role_label,
         scrape_jobs.entry_port,
         scrape_jobs.metrics_port,
         scrape_jobs.scrape_jobs,
@@ -203,8 +201,6 @@ def register_ansible_filters(env: Environment) -> Environment:
     Registering the real ones makes
     those failures reach the guard.
 
-    ``homelab_role_label`` is the filter ``k8s/templates/role-labelled.yaml.j2`` stamps
-    ``homelab/role`` with, for every role that arms the manifests role's prune.
     ``from_json`` is what home-assistant's ``templates/config/secrets.yaml.j2`` parses a
     service-account key with. ``homelab-render`` renders both templates, and its template
     census holds every filter and test name the k8s templates use to this set.

@@ -41,13 +41,15 @@ ADR = REPO / "docs" / "adr" / "0028-the-renderer-supports-a-closed-jinja-subset.
 def _render(tmp_path: Path, template: str, variables: dict) -> str:
     (tmp_path / "case.j2").write_text(template)
     ctx = {**variables, "lookup_dir": str(FIXTURES)}
-    return render_file(renderer_env(tmp_path, ctx), "case.j2", ctx)
+    return render_file(renderer_env(tmp_path), "case.j2", ctx)
 
 
 def _tree_render(tmp_path: Path, stubs: dict | None = None, **kwargs) -> str:
     roles, inventory = write_tree(tmp_path, **kwargs)
     tag = render_tag("widget", stubs or {}, roles=roles, inventory=inventory)
-    return tag.files["configmap.yaml"]
+    (doc,) = yaml_fast.safe_load_all(tag.files["configmap.yaml"])
+    data = as_object(as_object(doc, "configmap.yaml")["data"], "configmap data")
+    return str(data["widget.conf"])
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: f"{c.kind}-{c.name}")
@@ -102,6 +104,7 @@ def test_an_off_the_list_test_fails_the_render_and_the_census(tmp_path):
         ("env", "'HOME'"),
         ("pipe", "'base64 -w0 ' ~ lookup_dir ~ '/text.txt'"),
         ("ansible.builtin.template", "lookup_dir ~ '/inner.j2'"),
+        ("template", "lookup_dir ~ '/inner.j2'"),
     ],
 )
 def test_an_off_the_list_lookup_fails_the_render_and_the_census(
@@ -175,10 +178,9 @@ def _variable_layers() -> dict[str, dict]:
 
 def test_every_template_stays_on_the_list():
     paths = _template_paths()
-    assert len(paths) >= 93
-    assert K8S_ROLES / "maintainerr" / "templates" / "deployment.yaml.j2" in paths
-    assert K8S_ROLES / "crowdsec" / "templates" / "verify" / "job.yaml.j2" in paths, (
-        "the census no longer reaches a verify template"
+    assert len(paths) >= 60
+    assert K8S_ROLES / "karma" / "templates" / "config" / "karma.yaml.j2" in paths, (
+        "the census no longer reaches a payload template"
     )
     offenders = {str(p): off for p in paths if (off := off_the_list(p.read_text()))}
     assert offenders == {}

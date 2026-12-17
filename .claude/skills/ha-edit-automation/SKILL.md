@@ -32,11 +32,11 @@ All under `k8s/roles/home-assistant/`:
 
 **The rule that bites:** HA `{{ }}` Jinja goes in `templates.yaml`, `rest.yaml`, the automations
 and the scripts, **never** inline in `configuration.yaml`, `customize.yaml` or `ui-lovelace.yaml`.
-Everything ships verbatim (`lookup('file')` in `configmap.yaml.j2`, never `lookup('template')`),
-and `validate_ha_config.py` **rejects any `{{`/`{% %}` in those three files**: an Ansible var
+Everything ships verbatim (`role_file` in `builder.py:configmaps`, which never renders it),
+and `validate_ha_config.py` **rejects any `{{`/`{% %}` in those three files**: a role variable
 there would reach HA unrendered. `template: !include templates.yaml` pulls template sensors in.
-`templates/config/secrets.yaml.j2` is the only Ansible-templated config file. The role's
-`templates/` root is k8s manifests only — never put HA config there.
+`templates/config/secrets.yaml.j2` is the only templated config file. `builder.py` writes the
+k8s manifests, and the role has no manifest template, so never put HA config in `templates/`.
 
 ## 2. If it's math, put it in a tested macro — don't inline
 
@@ -64,7 +64,7 @@ Files that already exist redeploy automatically — the ConfigMap embeds them, s
 the rendered manifest and the renderer's restart stamp rolls the pod
 (`k8s/roles/home-assistant/defaults/main.yml:manifests_rollout`). But a **new** `files/*.yaml` or
 `custom_templates/*.jinja` needs its name in its `home_assistant_*_files` list in
-`defaults/main.yml`: `templates/configmap.yaml.j2` loops over those lists, and the init container
+`defaults/main.yml`: `builder.py:configmaps` loops over those lists, and the init container
 installs whatever each ConfigMap holds. `validate_ha_config.py` fails while a list and its
 directory disagree (`scripts/home_assistant/validate_ha_config.py:shipped_dir_list_errors`). Add an
 `!include` too if HA must load it. Miss the `!include` and the deploy is green while HA never
