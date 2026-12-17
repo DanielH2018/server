@@ -14,15 +14,17 @@ and patches `declared_tags` away, while these read real git and the real remedia
 Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_tags_verdict_inputs.py
 """
 
+import functools
 import subprocess
 
 import pytest
 
 
 from deploy_tools.land_lib import land_tags
-from lib.git_testing import git_out, init_repo
+from lib.git_testing import commit, git_out, init_repo
 from lib.repo_paths import REPO
 from deploy_tools.land_lib import tools
+from secrets_mgmt.stale_copies import unapplied_keys
 
 # A retired role is DELETED and the same PR names its tag here, as a RENAME does for its old tag; an
 # entry lasts one PR.
@@ -161,3 +163,46 @@ def test_a_rotation_names_only_the_keys_left_stale():
 def test_a_range_git_cannot_read_keeps_the_blanket_note():
     note = land_tags.plane_note(["secrets/secrets.yml"], "0000000..1111111")
     assert note == land_tags.plane_note(["secrets/secrets.yml"])
+
+
+# ── plane_note over a real range: an added key nobody reads owes nothing ──
+
+# Stand-in ciphertexts: nothing here decrypts, so only whether a string changed matters.
+_OLD, _NEW = "ENC[AES256_GCM,data:old,type:str]", "ENC[AES256_GCM,data:new,type:str]"
+
+
+def _store(**values: str) -> str:
+    return "".join(f"{k}: {v}\n" for k, v in values.items()) + "sops:\n  version: 3\n"
+
+
+def _landed_note(tmp_path, before: dict, after: dict) -> str:
+    """`plane_note` for a PR moving the store from `before` to `after`, read by one role."""
+    repo = init_repo(tmp_path / "repo")
+    reader = {"k8s/roles/sonarr/templates/secret.yaml.j2": "a: {{ pod_token }}\n"}
+    old = commit(repo, "before", **reader, **{"secrets/secrets.yml": _store(**before)})
+    new = commit(repo, "after", **{"secrets/secrets.yml": _store(**after)})
+    return land_tags.plane_note(
+        ["secrets/secrets.yml"],
+        f"{old}..{new}",
+        read_stale=functools.partial(unapplied_keys, repo=str(repo)),
+        repo=str(repo),
+    )
+
+
+def test_a_pr_adding_only_unreferenced_keys_owes_nothing(tmp_path, capsys):
+    note = _landed_note(
+        tmp_path,
+        {"pod_token": _OLD},
+        {"pod_token": _OLD, "sports_db_reader_password": _NEW},
+    )
+    assert note == ""
+    assert "`sports_db_reader_password`" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "changed", ["pod_token", "ui_login_password"], ids=["referenced", "unreferenced"]
+)
+def test_a_pr_changing_an_existing_key_still_owes_a_hand(tmp_path, changed):
+    before = {"pod_token": _OLD, "ui_login_password": _OLD}
+    note = _landed_note(tmp_path, before, before | {changed: _NEW})
+    assert f"`{changed}`:" in note

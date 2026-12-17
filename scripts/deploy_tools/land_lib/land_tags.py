@@ -20,14 +20,17 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_tags.py
 
 import re
 import subprocess
+import tempfile
 from collections.abc import Callable, Collection, Iterable, Mapping
 from enum import StrEnum
+from pathlib import Path
 from typing import NamedTuple
 
 import yaml
 
 
-from lib.git import git, git_stdout
+from deploy_tools.land_lib.outcome import say
+from lib.git import extract, git, git_stdout
 from lib.render_guard import (  # noqa: F401  (`service_tags_at` is read through this module)
     entry_tags,
     k8s_services,
@@ -36,7 +39,10 @@ from lib.render_guard import (  # noqa: F401  (`service_tags_at` is read through
 from lib.repo_paths import REPO
 from lib.role_paths import SECRETS_FILE, tag_for
 from lib.yaml_fast import UnparsableYaml, parse_yaml
-from secrets_mgmt.stale_copies import unapplied_keys
+from secrets_mgmt.cluster_vars_check import ciphertexts
+from secrets_mgmt.consumers import tree_consumers
+from secrets_mgmt.host_secrets import tree_hosts, tree_keys
+from secrets_mgmt.stale_copies import OUTSIDE_THE_TREE, unapplied_keys
 
 # A rotated secret's value lives in no role's template, so changed-path matching has nothing to
 # match.
@@ -64,6 +70,47 @@ def declared_tags() -> set[str]:
     return {tag for entry in k8s_services() for tag in entry_tags(entry)}
 
 
+def rotation_note(stale: Mapping[str, str], unread_additions: Collection[str]) -> str:
+    """The note for the keys a landing leaves stale, or "" when none of them is owed.
+
+    A key in `unread_additions` was added by the PR and no file reads it, so no copy of it
+    exists to apply: it owes nothing, whatever `stale` says about it.
+    """
+    owed = {name: why for name, why in stale.items() if name not in unread_additions}
+    if not owed:
+        return ""
+    listed = "; ".join(f"`{name}`: {why}" for name, why in owed.items())
+    return f"{_ROTATION_NOTE} Left stale by this landing: {listed}."
+
+
+def unread_additions(
+    names: Iterable[str], old: str, deployed: str, repo: str | Path = REPO
+) -> set[str]:
+    """The keys in `names` that the store lacks at `old` and no file reads at `deployed`.
+
+    A reader counts as `stale_copies.unapplied_keys` counts one: a consumer in `deployed`'s
+    `k8s/` or `hosts/`, or a host package that names the key. A key in `OUTSIDE_THE_TREE`
+    has a holder outside the tree, so it is never returned.
+
+    Raises:
+        subprocess.CalledProcessError: git cannot read `old`'s store or `deployed`'s tree.
+    """
+    before = ciphertexts(git("show", f"{old}:{SECRETS_FILE}", cwd=repo).stdout)
+    added = [n for n in names if n not in before and n not in OUTSIDE_THE_TREE]
+    if not added:
+        return set()
+    with tempfile.TemporaryDirectory(prefix="land-tags-readers-") as tree:
+        root = Path(tree)
+        extract(deployed, root, ("k8s", "hosts"), repo=repo)
+        hosts = tree_hosts(root)
+        return {
+            name
+            for name in added
+            if not tree_consumers(name, tree)
+            and not any(name in tree_keys(root, host) for host in hosts)
+        }
+
+
 def plane_note(
     files: Collection[str],
     range_: str = "",
@@ -71,6 +118,7 @@ def plane_note(
     /,
     *,
     read_stale: Callable[..., Mapping[str, str]] = unapplied_keys,
+    repo: str | Path = REPO,
 ) -> str:
     """What this PR still needs a HUMAN to apply, or "" if nothing.
 
@@ -78,14 +126,18 @@ def plane_note(
     `secrets/secrets.yml` derives zero tags however many roles consume it. `range_` is the
     PR's own `<base>..<head>`: with it, the note names only the changed keys whose copies
     the landing leaves stale (`stale_copies.unapplied_keys`), and is "" when the PR
-    refreshed every copy it applies. `deployed` is the merge commit the landing applies, where
-    the copies and their readers are read; it defaults to the range's head. `read_stale` answers that question; a test replaces it.
+    refreshed every copy it applies. A key the PR added that no file reads owes nothing; it
+    is printed as added but unreferenced. `deployed` is the merge commit the landing
+    applies, where the copies and their readers are read; it defaults to the range's head.
+    `read_stale` answers the staleness question and `repo` is where git reads; a test
+    replaces both.
     """
     # DECIDED: name the changed keys by comparing ciphertext across the PR's range, never by
     # decrypting. This contradicts the marker that fired on ANY change because naming the keys
     # "means decrypting": SOPS leaves an untouched value's ciphertext alone, and
     # `git_dates.rotation_evidence` reads rotations that way. Anything the range cannot
-    # answer keeps the blanket note: a missing range, an unreadable side, a key no file reads.
+    # answer keeps the blanket note: a missing range, an unreadable side. A changed key no
+    # file reads keeps it too, because a UI login is such a key; an ADDED one has no copy.
     if SECRETS_FILE not in files:
         return ""
     old, sep, new = range_.partition("..")
@@ -95,10 +147,16 @@ def plane_note(
         stale = read_stale(old, new, deployed=deployed or None)
     except subprocess.CalledProcessError, OSError, ValueError, yaml.YAMLError:
         return f"{_ROTATION_NOTE} {_K8S_READERS_NOTE}"
-    if not stale:
-        return ""
-    listed = "; ".join(f"`{name}`: {why}" for name, why in stale.items())
-    return f"{_ROTATION_NOTE} Left stale by this landing: {listed}."
+    try:
+        unread = unread_additions(stale, old, deployed or new, repo) if stale else set()
+    except subprocess.CalledProcessError, OSError, ValueError, yaml.YAMLError:
+        unread = set()
+    if unread:
+        say(
+            "added to secrets.yml but read by no file, so owed nothing: "
+            + ", ".join(f"`{name}`" for name in sorted(unread))
+        )
+    return rotation_note(stale, unread)
 
 
 class DeriveSource(StrEnum):
