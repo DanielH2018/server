@@ -6,13 +6,12 @@ route". This answers "what does the edge do to a request before it arrives": whe
 route is reachable from the internet or only the LAN, and which Traefik middlewares sit in
 front of it.
 
-THE DOMAIN SUFFIX IS NOT BAKED IN. `ingressroute.yml.j2` builds the hostname as
-"{{ hostname }}.local.{{ domain }}", and every route answers on the LAN name and most on the
+THE DOMAIN SUFFIX IS NOT BAKED IN. A route's hostname is
+"<hostname>.local.<domain>", and every route answers on the LAN name and most on the
 public one too. A baked FQDN would pick one tier for every reader, so this prints the hostname
 LABEL and says so — the same choice scripts/docs/service_catalog.py records in its FIELD NOTES.
 
-`docs.catalog_lib.route_facts` reads each route: template text for a role that renders
-templates, and the render for a role with a builder.
+`docs.catalog_lib.route_facts` reads each route from the role's builder render.
 
 Usage::
 
@@ -25,13 +24,13 @@ from docs.catalog_lib.route_facts import (
     LAN,
     extra_middlewares,
     has_page,
-    ingressroute_templates,
     linkify_fqdns,
     reachability,
     route_cell,
 )
 from lib.cli_help import ArgumentParser
 from lib.container_entry import gated
+from lib.k8s_roles import resolved_manifest_files
 from lib.estate import REPO_INVENTORY, Estate, Inventory
 from lib.inventory_lists import K8S_HOST
 from lib.repo_paths import K8S_ROLES, K8S_SERVICES
@@ -48,16 +47,18 @@ def build_rows(
     rows = []
     for entry in estate.services:
         name = entry["name"]
-        if not ingressroute_templates(k8s_roles / str(name), entry):
+        if "ingressroute.yaml" not in resolved_manifest_files(
+            str(name), k8s_roles, entry
+        ):
             continue
 
         middlewares = [_ALWAYS]
         if gated(entry):
             middlewares.append("authelia")
-        middlewares.extend(extra_middlewares(k8s_roles / str(name), entry))
+        middlewares.extend(extra_middlewares(k8s_roles / str(name)))
 
         label = str(entry.get("hostname", name))
-        reach = reachability(k8s_roles / str(name), inventory, entry)
+        reach = reachability(k8s_roles / str(name), entry)
         rows.append(
             {
                 "name": str(name),
@@ -133,7 +134,7 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
 
     parts.append(
         "\n## Reading the middleware column\n\n"
-        "`rate-limit` is applied by the shared macro to every route. `authelia` is present "
+        "`rate-limit` is applied by the route builder in `edge.py` to every route. `authelia` is present "
         "unless the inventory entry sets `auth_exempt`, and it is what makes a request "
         "meet the SSO gate. **An Authelia redirect fires in the middleware, before Traefik "
         "proxies to the workload** — so a 302 from a route proves the edge is up, and "

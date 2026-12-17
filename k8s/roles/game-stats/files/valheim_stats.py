@@ -7,7 +7,7 @@ deps). The Valheim container is never touched.
 
 The Loki fetch, cursor handling, metric rendering/escaping, the HTTP handler, the run loop
 and the env reader live in `stats_lib` (see that module's docstring and
-`k8s/roles/game-stats/templates/configmap-*.yaml.j2` for how it gets here). What stays here is
+`k8s/roles/game-stats/builder.py:configmap` for how it gets here). What stays here is
 the part that is genuinely per-game:
 
 Valheim names the player only on spawn, identifies the disconnect by SteamID, and emits

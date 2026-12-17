@@ -34,16 +34,13 @@ def test_a_role_with_nothing_to_render_is_left_out(tmp_path):
 @pytest.mark.parametrize(
     ("entry", "rel"),
     [
-        ({}, "templates/deployment.yaml.j2"),
         ({}, "builder.py"),
         ({"port": 80}, "defaults/main.yml"),
         ({"hostname": "demo"}, "defaults/main.yml"),
         ({}, "files/upstream/crds.yml"),
     ],
 )
-def test_a_template_a_builder_a_shared_default_or_a_vendored_file_renders(
-    tmp_path, entry, rel
-):
+def test_a_builder_a_shared_default_or_a_vendored_file_renders(tmp_path, entry, rel):
     roles = tmp_path / "roles"
     _file(roles, f"demo/{rel}")
     assert renders({"name": "demo", **entry}, roles)
@@ -63,7 +60,7 @@ def test_a_set_without_traefik_fails_the_floor(tmp_path):
     entries = "".join(f"  - name: {name}\n" for name in sorted(MEMBER_FLOOR))
     services, roles = _tree(tmp_path, entries)
     for name in MEMBER_FLOOR - {"traefik"}:
-        _file(roles, f"{name}/templates/deployment.yaml.j2")
+        _file(roles, f"{name}/builder.py")
     assert MEMBER_FLOOR - set(render_targets(services, roles)) == {"traefik"}
 
 

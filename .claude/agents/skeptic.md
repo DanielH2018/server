@@ -43,7 +43,7 @@ re-reads (`.claude/skills/homelab-review/SKILL.md`). So:
 Work down this list until you can rule. Cite what you find.
 
 - The role's `CLAUDE.md` — accepted trade-offs live there.
-- The role's `templates/`, plus the shared macros in `k8s/templates/`.
+- The role's `builder.py` and `templates/config/`, plus the shared builders in `scripts/renderer/builders/`.
 - monitor-bridge's `check.py` and the role's crons — most "nothing is watching this" claims die here.
 - The don't-re-flag memories in the operator's auto-memory store, above all
   `review-standing-decisions`.

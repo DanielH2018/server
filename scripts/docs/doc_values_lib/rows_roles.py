@@ -173,16 +173,16 @@ VALUES = rows(
                 metrics_port("game-stats"),
             ),
         ],
-        _role("pihole", "templates/precheck/guard.yaml.j2"): [
+        _role("pihole", "builder.py"): [
             (
                 _role("pihole", "CLAUDE.md"),
                 r"endpoint for (\d+)s, so Flux",
-                match(r'GUARD_WAIT_SECONDS\n +value: "(\d+)"'),
+                match(r'"GUARD_WAIT_SECONDS", "value": "(\d+)"'),
             ),
             (
                 _role("pihole", "CLAUDE.md"),
                 r"inside the (\d+)s wait",
-                match(r'GUARD_WAIT_SECONDS\n +value: "(\d+)"'),
+                match(r'"GUARD_WAIT_SECONDS", "value": "(\d+)"'),
             ),
         ],
         _PIHOLE_NETPOL: [
@@ -280,11 +280,11 @@ VALUES = rows(
                 match(r"fs_group=(\d+)"),
             ),
         ],
-        _role("media-volume", "templates/verify/job.yaml.j2"): [
+        _role("media-volume", "builder.py"): [
             (
                 _role("media-volume", "CLAUDE.md"),
                 r"until its (\d+)s deadline",
-                match(r"activeDeadlineSeconds: (\d+)"),
+                match(r'"activeDeadlineSeconds": (\d+)'),
             ),
         ],
         "scripts/lib/longhorn_lib/longhorn_backups.py": [

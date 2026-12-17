@@ -19,7 +19,7 @@ import pihole_gravity
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import SECRETS
+from lib.repo_paths import BUILDER_FILE, SECRETS
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.bundle import bundle_files
@@ -401,12 +401,8 @@ def test_every_input_either_pod_names_is_one_the_roll_digest_reads(flipped_tag):
         for ref in pod_references(deployment["spec"]["template"])
     }
     assert named == {"configmap.yaml", "secret.yaml"}
-    text = (K8S_ROLES / TAG / "templates" / "verify" / "gravity.yaml.j2").read_text()
-    reads = {
-        "configmap.yaml": "manifests_documents['configmap.yaml']",
-        "secret.yaml": "manifests_documents['secret.yaml']",
-    }
-    assert {name for name in named if reads[name] not in text} == set()
+    text = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
+    assert {name for name in named if f'docs["{name}"]' not in text} == set()
 
 
 def test_the_pihole_fence_admits_the_gravity_job_on_the_web_port(flipped_tag, stubs):

@@ -83,7 +83,7 @@ FILE_MAX_BYTES = 256 * 1024
 PUBLIC_HOST = os.environ.get("MCP_PUBLIC_HOST", "")
 # The zones cert_expiry may dial (comma-separated suffixes) and the ports it may use. Unset
 # admits nothing: the tool then refuses every target rather than becoming a TCP-connect
-# oracle sourced from the pod. deployment.yaml.j2 renders both from `domain`.
+# oracle sourced from the pod. builder.py:deployment sets both from `domain`.
 CERT_EXPIRY_DOMAINS = os.environ.get("CERT_EXPIRY_DOMAINS", "")
 CERT_EXPIRY_PORTS = os.environ.get("CERT_EXPIRY_PORTS", "443")
 

@@ -63,7 +63,7 @@ k8s_claims:
     storage_class: "{{ sonarr_k8s_storage_class }}"
     size: "{{ sonarr_k8s_size }}"
 
-# ── the air-date Release Profile (templates/verify/release-profile.yaml.j2) ──────────────────
+# ── the air-date Release Profile (k8s/roles/sonarr/builder.py:verify) ──────────────────
 # The profile's name, which the seed Job finds it by.
 sonarr_k8s_air_date_profile_name: Reject early releases
 # Hours, negative: a release published up to 24 hours before its episode airs still passes.

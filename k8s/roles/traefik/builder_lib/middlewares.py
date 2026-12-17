@@ -18,7 +18,7 @@ RATE_LIMIT_PROFILES = [
     ("rate-limit-public-livesync", 6000, 600),
     # tft-assistant's page fetches every icon its views use in one cold load (630 for Set 19),
     # and each image release renames them all. The burst covers two such loads at once; the
-    # default's 150 answered 429. Attached by tft-assistant's ingressroute.yaml.j2.
+    # default's 150 answered 429. Attached by k8s/roles/tft-assistant/builder.py:manifests.
     ("rate-limit-tft-assistant", 3000, 1500),
 ]
 

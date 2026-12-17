@@ -77,10 +77,6 @@ SCANNED = {
 
 # Every entry is permanent: a render erases the thing it reads.
 TEMPLATE_SOURCE_READERS = {
-    "hosts/tests/host_config/test_host_python_invocations.py": (
-        "whether a manifest embeds a `.sh.j2` through `lookup('template', ...)` is the "
-        "subject, and the render replaces that call with the script's text"
-    ),
     "hosts/tests/repo_crons/test_docs_refresh_failure_path.py": (
         "the tmpfiles `d` line's owner and mode are the subject, and the file is a one-line "
         "package path, not a shell script with a render to run"
@@ -101,27 +97,14 @@ TEMPLATE_SOURCE_READERS = {
         "which ROLES name `nut_monitor_password` — every render of that secret is the same "
         "`STUB`, so the census has to key on the variable name"
     ),
-    "services/alert_rules/test_storage_rule_literals.py": (
-        "which ROLES write `snapshotMaxSize` in a verify Job — the census keys on the field "
-        "NAME, which a render does not change, across every role's verify templates"
-    ),
     "services/alertmanager/test_smtp_wiring.py": (
         "a `# DECIDED:` comment in authelia's config-secret template, which no render carries"
-    ),
-    "services/monitor_bridge/test_strangler_bridge.py": (
-        "the ABSENCE of a retired variable name (`bridge_hostname`) across every template, "
-        "which a render cannot show — an undefined name renders as nothing"
     ),
     "deploy/_autodeploy.py": (
         "the fallback for a role no render reaches: the synthetic `widget_role` trees under "
         "`tmp_path` the derivation's unit tests build, and the caller-rendered roles "
         "`_k8s_render` skips, all denylisted. Every role the render reaches reads its render, "
         "and `test_the_render_reaches_every_auto_deployable_role` holds the denylisted half"
-    ),
-    "k8s/workloads/test_shared_manifest_defaults.py": (
-        "whether two roles ship BYTE-IDENTICAL templates the shared default should replace; "
-        "each renders with its own `container_item`, so two identical sources render "
-        "differently and the duplication is visible only in the bytes"
     ),
     "longhorn/test_longhorn_reap_never_scheduled.py": (
         "the host components' unit templates, which no render covers, and the synthetic "
@@ -163,7 +146,6 @@ KNOWN_MEMBERS = frozenset(
         "services/authelia/test_authelia_access_tiers.py",
         "services/monitor_bridge/test_monitor_bridge_modules.py",
         "services/alertmanager/test_smtp_wiring.py",
-        "services/monitor_bridge/test_strangler_bridge.py",
         "longhorn/_restore_drill.py",
         "longhorn/test_daily_group_membership_is_the_r2_list.py",
         "longhorn/test_longhorn_reap_never_scheduled.py",
@@ -180,7 +162,6 @@ KNOWN_MEMBERS = frozenset(
         "k8s/workloads/test_checksum_annotations_documented.py",
         "k8s/workloads/test_root_needs_dac_capability.py",
         "k8s/workloads/test_volume_names_descriptive.py",
-        "k8s/workloads/test_shared_manifest_defaults.py",
         "k8s/edge/test_tls_cert_resolver_optional.py",
         "k8s/edge/test_vip_pins.py",
         "staging/_fence_probe.py",

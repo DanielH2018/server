@@ -1,10 +1,8 @@
 """`k8s_claims`: the PersistentVolumeClaims the renderer renders from a role's defaults.
 
 A role declares `k8s_claims: [{name, size, storage_class, access_modes?, namespace?}]`, and each
-entry renders from `k8s/templates/claim-default.yaml.j2` to `claim-<name>.yaml`. The offline
-harnesses (`_k8s_render`, `validate/render_lib/k8s.py`) reach the claims through
-`lib.k8s_roles.claim_contexts`. These tests name the claims they must find and refuse a claim
-with two creators.
+entry renders to `claim-<name>.yaml` (`scripts/renderer/builders/role.py:claim`). These tests
+name the claims they must find and refuse a claim with two creators.
 
 Run: uv run pytest tests/k8s/workloads/test_k8s_claims.py
 """
@@ -12,7 +10,11 @@ Run: uv run pytest tests/k8s/workloads/test_k8s_claims.py
 from collections import Counter
 
 from _k8s_render import rendered_docs
-from lib.k8s_roles import CLAIM_TEMPLATE
+
+
+def _from_k8s_claims(name: str, doc: dict) -> bool:
+    """Whether the file `name` holding `doc` is the one a `k8s_claims` entry renders."""
+    return name == f"claim-{doc['metadata']['name']}.yaml"
 
 
 # A claim's storage class is immutable and its size can only grow.
@@ -84,7 +86,7 @@ def test_known_claims_render_from_k8s_claims_with_their_live_spec():
             doc["spec"]["resources"]["requests"]["storage"],
         )
         for _role, name, doc in _pvcs(rendered_docs())
-        if name == CLAIM_TEMPLATE.name
+        if _from_k8s_claims(name, doc)
     }
     missing = {k: v for k, v in _KNOWN_CLAIMS.items() if found.get(k) != v}
     assert not missing, f"k8s_claims no longer renders {missing}; found {found}"
@@ -94,7 +96,7 @@ def test_known_claims_render_their_live_access_modes():
     found = {
         _key(doc): doc["spec"]["accessModes"]
         for _role, name, doc in _pvcs(rendered_docs())
-        if name == CLAIM_TEMPLATE.name and _key(doc) in _KNOWN_CLAIMS
+        if _from_k8s_claims(name, doc) and _key(doc) in _KNOWN_CLAIMS
     }
     wrong = {
         key: modes
@@ -110,16 +112,16 @@ def test_a_claim_rendered_twice_is_flagged():
         "kind": "PersistentVolumeClaim",
         "metadata": {"namespace": "homelab", "name": "x"},
     }
-    assert duplicate_claims(
-        [("a", "pvc.yaml.j2", doc), ("a", CLAIM_TEMPLATE.name, doc)]
-    ) == {("homelab", "x"): 2}
-    assert duplicate_claims([("a", "pvc.yaml.j2", doc)]) == {}
+    assert duplicate_claims([("a", "pvc.yaml", doc), ("a", "claim-x.yaml", doc)]) == {
+        ("homelab", "x"): 2
+    }
+    assert duplicate_claims([("a", "pvc.yaml", doc)]) == {}
 
 
 def test_no_claim_has_two_creators():
-    """A role's own PVC template and a `k8s_claims` entry naming one claim both apply it.
+    """A role's builder and a `k8s_claims` entry naming one claim both apply it.
 
-    `kubectl apply` reports the second over the first as success, so the two templates drift
+    `kubectl apply` reports the second over the first as success, so the two sources drift
     apart silently.
     """
     found = duplicate_claims(_pvcs(rendered_docs()))
@@ -127,22 +129,20 @@ def test_no_claim_has_two_creators():
 
 
 def claims_from_other_templates(pvcs) -> list[tuple[str, str]]:
-    """(role, template) for every claim rendered by a template other than the claim template."""
+    """(role, file) for every claim a file other than its `k8s_claims` entry's renders."""
     return sorted(
-        (role, name) for role, name, _doc in pvcs if name != CLAIM_TEMPLATE.name
+        (role, name) for role, name, doc in pvcs if not _from_k8s_claims(name, doc)
     )
 
 
 def test_a_claim_from_a_roles_own_template_is_flagged():
     doc = {"kind": "PersistentVolumeClaim", "metadata": {"name": "x"}}
-    assert claims_from_other_templates([("a", "pvc.yaml.j2", doc)]) == [
-        ("a", "pvc.yaml.j2")
-    ]
-    assert claims_from_other_templates([("a", CLAIM_TEMPLATE.name, doc)]) == []
+    assert claims_from_other_templates([("a", "pvc.yaml", doc)]) == [("a", "pvc.yaml")]
+    assert claims_from_other_templates([("a", "claim-x.yaml", doc)]) == []
 
 
 def test_every_claim_renders_from_k8s_claims():
-    """`k8s_claims` is the one path that creates a claim; a role template is not.
+    """`k8s_claims` is the one path that creates a claim; a role's builder is not.
 
     A claim outside it misses the snapshot-ordering apply and the Longhorn tier census
     that read `k8s_claims`.
@@ -152,6 +152,6 @@ def test_every_claim_renders_from_k8s_claims():
         (role, doc["metadata"]["name"]) for role, _name, doc in pvcs
     }
     assert not claims_from_other_templates(pvcs), (
-        "these templates render a PersistentVolumeClaim; declare it in the role's "
+        "these files render a PersistentVolumeClaim; declare it in the role's "
         f"k8s_claims instead: {claims_from_other_templates(pvcs)}"
     )

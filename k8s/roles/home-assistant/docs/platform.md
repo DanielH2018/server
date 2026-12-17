@@ -25,7 +25,7 @@ automations do.
     bans an INTERNAL ip. On 2026-08-23 five ad-hoc `curl` calls from daniel-box banned
     `10.42.0.1`, the node's pod-network gateway — which is also where kubelet probes come from —
     and HA then 403'd its own probes into a crash loop. The probes are immune now (they exec curl
-    to `127.0.0.1`; see `deployment.yaml.j2`), and monitor-bridge's HA monitor has an `ip_ban` arm
+    to `127.0.0.1`; see `k8s/roles/home-assistant/builder.py:deployment`), and monitor-bridge's HA monitor has an `ip_ban` arm
     so a ban is visible rather than silent. Note the counter has no decay: those five failures
     accumulated over 21 minutes.
   - **TOTP/MFA: enrolled (2026-06-18).** This route is internet-facing (Cloudflare-proxied
