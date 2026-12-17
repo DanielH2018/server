@@ -62,6 +62,7 @@ NEXT_STEP = {
     "head-moved": "read the commits pushed since the review, then land it with land.sh",
     "ci-gate": "read its PR's checks, then land it with land.sh once they pass",
     "review-incomplete": "review its diff, then land it with land.sh",
+    "agent-lands": "land it with land.sh as that agent user on daniel-box",
 }
 # The same, for a PR that outlasted `AWAIT_LANDER_S` under no ruling or one the lander clears.
 OVERDUE_STEP = "run probe.py lander, then land it with land.sh"

@@ -341,18 +341,33 @@ takes it out. Read your own diff for them before `gh pr create`:
 
 PROPERTY_HEADING = "A pure-logic fix gets a property test"
 
-PROPERTY_RULE = """When the change fixes a bug in a function that decides its result from its inputs
+_PROPERTY_SCOPE = """When the change fixes a bug in a function that decides its result from its inputs
 alone (a parser, a plan, a schedule or date window, a version or quota comparison, a verdict
-or a state transition), add a Hypothesis property test that generates the class of input the
-bug came from, not only the example that exposed it. Name the module
-`test_<subject>_properties.py`, put it beside the function's other tests, and take its
-settings from the repo's Hypothesis profile rather than an `@settings` of its own. A function
-that reads the clock, the network or the filesystem is out of scope; test its pure core.
+or a state transition), add a property test that covers the class of input the bug came
+from, not only the example that exposed it."""
+_PURE_CORE = """A function that reads the clock, the network or the filesystem is out of scope; test its pure
+core.
 """
+_SERVER_PROPERTY = """Write it with Hypothesis. Name the module
+`test_<subject>_properties.py`, put it beside the function's other tests, and take its
+settings from the repo's Hypothesis profile rather than an `@settings` of its own."""
+_OTHER_PROPERTY = """Write it in the framework the function's other tests use, such as `node:test` for
+the dotfiles repo's `bin/`, and put it beside them. Enumerate the whole class when it is small
+enough to list, and otherwise loop over inputs a fixed-seed generator draws. Add no
+property-testing library the repo does not already have."""
 
-PROPERTY_STEP = f"""## {PROPERTY_HEADING}
+
+def property_rule(target: Target) -> str:
+    """The pure-logic property-test rule a batch in `target` is briefed and reviewed against."""
+    how = _SERVER_PROPERTY if target.is_server else _OTHER_PROPERTY
+    return f"{_PROPERTY_SCOPE}\n{how}\n{_PURE_CORE}"
+
+
+def property_step(target: Target) -> str:
+    """The brief's section for `property_rule`."""
+    return f"""## {PROPERTY_HEADING}
 The reviewer reports a fix that lacks one as a `test` finding:
-{PROPERTY_RULE}"""
+{property_rule(target)}"""
 
 
 TESTS_FAIL_HEADING = "Tests fail without the change"
@@ -536,7 +551,7 @@ has posted the `Worked by` comment naming your branch on each of them.
 
 {facts}
 {DESIGN_STEP}
-{PROPERTY_STEP}
+{property_step(target)}
 {_test_proof_step(target.base)}
 {guards}
 {ISSUE_REFS}

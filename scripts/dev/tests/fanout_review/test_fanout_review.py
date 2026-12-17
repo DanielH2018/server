@@ -336,7 +336,7 @@ def test_the_reviewer_prompt_is_the_text_read_before_the_implementer_ran(tmp_pat
         "PROMPT AT START"
     )
     assert Pipeline(tmp_path, "1", "h", SERVER_TARGET, "").review_prompt == (
-        system_prompt()
+        system_prompt(SERVER_TARGET)
     )
 
 
