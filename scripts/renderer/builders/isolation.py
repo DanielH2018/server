@@ -140,11 +140,12 @@ def run_builder(
         raise _failed(got_a, got_b, mark_a, mark_b)
     # DECIDED: the rendered result is checked, not the builder's source. The operator ruled
     # on 2026-12-16 that two builds with different tokens must ship the same text once each
-    # whole token is its value, and on 2026-12-17 that no static check of the source
-    # remains. Four losses are accepted: a secret replaced by a constant, code no render
-    # reaches, a builder that walks the stack or the heap to its parent's memory, which
-    # holds a sentinel or a stub and never a real secret, and a tiny answer derived from a
-    # token, such as one bit of a hash or which of two secrets sorts first. (ADR-0046)
+    # whole token is its value, and on 2026-12-17 that no static check of the source or of
+    # a payload template remains (#11188). Four losses are accepted: a secret replaced by a
+    # constant, code no render reaches, a builder that walks the stack or the heap to its
+    # parent's memory, which holds a sentinel or a stub and never a real secret, and a tiny
+    # answer derived from a token, such as one bit of a hash or which of two secrets sorts
+    # first. (ADR-0046)
     place = first_difference(got_a, got_b, value_a, value_b, mark_a)
     if place is not None:
         raise BuilderError(

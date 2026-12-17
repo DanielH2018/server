@@ -1,15 +1,13 @@
-"""Rule 5's vars-file clause.
+"""Rule 5's check of the vars files: no Jinja string in them names a secret key.
 
-A key could reach a template through a variable whose value names it, and every template that
-transformed the variable would then transform the key. `vars_file_refusals` closes that path:
-no Jinja string in the k8s roles' `defaults/main.yml` or the vars files may name a
-secret key, bare or through a `vars` lookup. A template reads a key by its own name, where the
-template clause judges it.
+The runtime check of `builders/isolation.py` hands each builder a token for every secret,
+and it can only do so when no other variable carries a secret's value. A role default or an
+inventory value whose Jinja names a key would carry it: the parent evaluates the defaults
+with the real values, so the builder would read the value under a name that is no secret.
+`vars_file_refusals` refuses that. No Jinja string in the k8s roles' `defaults/main.yml` or
+the vars files may name a secret key, bare or through a `vars` lookup.
 
-`jinja_aliases.py` holds the template clause.
-
-`docs/deploy/homelab-render.md` is the operator's page, and
-`docs/archive/render/r2-secret-placeholders.md` the plan.
+`docs/deploy/homelab-render.md` is the operator's page.
 """
 
 from collections.abc import Iterable
@@ -22,10 +20,9 @@ from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
 from lib.jinja_strings import jinja_strings
 from lib.repo_paths import K8S_ROLES
-from renderer.renderer_lib.jinja_uses import lookup_argument, vars_lookup
 
 
-def rule5_var_files() -> list[Path]:
+def secret_var_files() -> list[Path]:
     """The k8s roles' `defaults/main.yml` and every vars file."""
     return sorted([*K8S_ROLES.glob("*/defaults/main.yml"), *REPO_INVENTORY.var_files()])
 
@@ -63,9 +60,36 @@ def _named_keys(
         if isinstance(node, nodes.Name) and node.ctx == "load" and node.name in keys:
             yield node.name, "named in a vars file"
             continue
-        argument = vars_lookup(node)
+        argument = _vars_lookup(node)
         if isinstance(argument, nodes.Const):
             if argument.value in keys:
                 yield argument.value, "vars lookup in a vars file"
         elif argument is not None:
-            yield lookup_argument(argument), "non-literal vars lookup in a vars file"
+            yield _lookup_argument(argument), "non-literal vars lookup in a vars file"
+
+
+def _vars_lookup(node: nodes.Node) -> nodes.Expr | None:
+    """The argument of `lookup('vars', X)` when `node` is that call."""
+    if (
+        isinstance(node, nodes.Call)
+        and isinstance(node.node, nodes.Name)
+        and node.node.name == "lookup"
+        and len(node.args) > 1
+        and isinstance(node.args[0], nodes.Const)
+        and node.args[0].value == "vars"
+    ):
+        return node.args[1]
+    return None
+
+
+def _lookup_argument(node: nodes.Node) -> str:
+    """The source text of a `vars` lookup's argument: a name, attribute or constant subscript."""
+    if isinstance(node, nodes.Name):
+        return node.name
+    if isinstance(node, nodes.Getattr):
+        return f"{_lookup_argument(node.node)}.{node.attr}"
+    if isinstance(node, nodes.Getitem) and isinstance(node.arg, nodes.Const):
+        return f"{_lookup_argument(node.node)}[{node.arg.value!r}]"
+    if isinstance(node, nodes.Const):
+        return repr(node.value)
+    return f"<{type(node).__name__}>"

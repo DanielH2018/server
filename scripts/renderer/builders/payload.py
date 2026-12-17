@@ -19,8 +19,8 @@ from renderer.renderer_lib.environment import render_file, renderer_env
 def payload(ctx: Context, template: str) -> str:
     """The role's own template `templates/<template>`, rendered with `ctx`.
 
-    The template reads each secret as plain text, as every template does, and rule 5 of
-    `secret_checks.py` holds it to interpolation.
+    The template reads each secret as plain text, as every template does. The builder's child
+    holds a token there, so a transform makes the two builds differ and fails the role.
 
     Args:
         ctx: The role's render context.

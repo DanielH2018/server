@@ -5,7 +5,9 @@ Each caller role lists its builds in an `image_builder_builds` default
 `scripts/renderer/builders/image_context.py:context_data` turns each build into its context:
 the rendered `Dockerfile` plus the files it COPYs. The renderer writes those contexts
 and their content tags, and promote's `images` job
-(`scripts/deploy_tools/ci_images.py`) builds each one and pushes it to GHCR. See
+(`scripts/deploy_tools/ci_images.py`) builds each one and pushes it to GHCR. A build's
+variables hold no secret key (`scripts/renderer/renderer_lib/task_inputs.py:site_variables`),
+so a Dockerfile, a context template or a build var that names one fails to render. See
 repo-root `CLAUDE.md` for shared conventions.
 
 **No standalone deploy tag.** `--tags image-builder` selects nothing: it is not a

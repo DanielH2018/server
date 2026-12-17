@@ -22,6 +22,7 @@ import jinja2
 from lib import yaml_fast
 from lib.k8s_roles import RENDER_KEYS
 from lib.repo_paths import K8S_ROLES
+from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.derived import content_tag
 from renderer.builders.image_context import context_data
 from renderer.renderer_lib.environment import evaluate, renderer_env
@@ -132,9 +133,20 @@ def site_variables(site: BuildSite, ctx: dict) -> dict:
     image-builder's own defaults sit under the calling role's variables, and the build's
     vars over both. `role_path` stays the calling role's, so a build's `role_file()` paths
     name that role's files.
+
+    The variables hold no secret key. The parent renders a build's vars, its `when:`
+    conditions, its Dockerfile and its context templates, and no isolation stands between
+    them and the secrets `ctx` holds. So a template or a value that names one fails with an
+    undefined name, as `payload.public_payload` does for a builder's own parse.
     """
+    # DECIDED: the secrets leave `ctx` here, at the one place the parent evaluates a build's
+    # values, because the runtime check of `builders/isolation.py` reads only what a builder
+    # ships and never a build's context. The operator ruled on 2026-12-17 (#11188) that rule
+    # 5's scan of the templates goes, and this guard replaces what it kept from them.
+    # (ADR-0046)
+    secrets = frozenset(secret_keys())
     defaults = cast(dict, _parsed(IMAGE_BUILDER / "defaults" / "main.yml"))
-    variables = {**defaults, **ctx}
+    variables = {**defaults, **{k: v for k, v in ctx.items() if k not in secrets}}
     return {
         **variables,
         **cast(dict, _template(_env(variables), site.vars, variables)),
