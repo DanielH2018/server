@@ -198,10 +198,12 @@ admin reset-admin-password` from the SOPS password before every start, and a pas
 restarts the pod, so a rotation reaches the live admin user on the next deploy with no UI step.
 
 External prerequisites, none of them IaC-managed: the Cloudflare DNS records (including the
-hand-created grey-cloud `*.local.<domain>` wildcard that all internal routing depends on — see
-`k8s/roles/cloudflare-ddns/CLAUDE.md`),
-router port-forwards for Traefik and WireGuard, a Backblaze B2 bucket for the Longhorn
-backup plane (kopia retired 2026-08-13), and the off-box UptimeRobot dead-man's-switch.
+hand-created grey-cloud `*.local.<domain>` wildcard that internal routing falls back on — the
+`DECIDED` block in `k8s/roles/pihole/templates/config/pihole-dnsmasq.conf.j2` says why),
+router port-forwards for Traefik, both WireGuard endpoints and Valheim, a Backblaze B2 bucket
+for the Longhorn backup plane (kopia retired 2026-08-13), and the off-box UptimeRobot
+dead-man's-switch. [External dependencies](../edge/external-dependencies.md) lists each
+setting and what breaks without it.
 Rebuilding rather than bringing up a new host? Follow
 [`docs/recovery/longhorn-disaster-recovery.md`](longhorn-disaster-recovery.md), the current
 runbook. `docs/archive/kopia-disaster-recovery.md` describes the RETIRED plane and survives only as
