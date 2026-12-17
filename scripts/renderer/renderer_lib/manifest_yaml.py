@@ -101,7 +101,8 @@ def dump_as_flux(document: object) -> str:
     as `represent_str` does, sorts the keys, writes non-ASCII as is, and folds a long scalar at
     80 columns. Measured against the pinned flux CLI v2.9.6 on every placement in nine roles'
     renders: the text this returns broke exactly the values `flux build` broke, fold positions
-    included. A bump of the flux pin can change the serialiser.
+    included. A bump of the flux pin can change the serialiser, and `flux_probe`'s placement
+    cases fail when it does.
     """
     return yaml.dump(
         document, Dumper=_ManifestDumper, sort_keys=True, width=80, allow_unicode=True
