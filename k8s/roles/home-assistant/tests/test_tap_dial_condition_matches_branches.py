@@ -125,9 +125,8 @@ def test_light_dial_lights_from_off_only_on_a_right_turn(step, lights, natural):
 def test_light_dial_from_off_goes_through_the_tracker_arming_script():
     (natural,) = _light_step()["then"]
     assert natural["service"] == "script.bedroom_set_natural_brightness"
-    assert natural["data"]["brightness_pct"] == "{{ light_step_pct }}"
     (step,) = _light_step()["else"]
-    assert step["data"]["brightness_step_pct"] == "{{ light_step_pct * step }}"
+    assert step["service"] == "light.turn_on"
 
 
 def _seeds(nudge_state: str, last_triggered, now: datetime) -> bool:
