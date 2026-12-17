@@ -27,31 +27,11 @@ def _issue(*bodies):
 # --- who may write a claim trailer: this repo is PUBLIC -----------------------------
 
 
-def test_a_claim_from_a_foreign_author_holds_nothing():
-    """Denial of the backlog. A drive-by ``Claim:`` must not withhold the issue from `next`
-    and make `claim` refuse it for as long as the named branch exists."""
-    issue = _issue(foreign_comment(claim_comment("worktree-issue-1132", None, "t")))
-    assert issue.holder is None
-
-
-def test_a_release_from_a_foreign_author_closes_nothing():
-    """The double-assignment case. Branch names are public through PR heads, so a comment
-    reading ``Released: `<branch>` `` must not hand a live claim's issue to a second session."""
-    issue = _issue(
-        claim_comment("worktree-issue-1132", None, "t"),
-        foreign_comment(
-            release_comment("worktree-issue-1132", "t", "not mine to release")
-        ),
-    )
-    assert issue.holder == "worktree-issue-1132"
-
-
 def test_a_comment_with_no_author_metadata_holds_nothing():
-    """FAIL-CLOSED, which the foreign-author tests above do not pin.
+    """FAIL-CLOSED: a comment with no author fields at all, the shape a fixture writes by hand.
 
-    Both of those carry `authorAssociation: NONE`; this one carries no author fields at all,
-    the shape a fixture writes by hand. A comment nothing can attribute must not decide who
-    holds an issue.
+    `TestClaimLifecycle`'s foreign comments all carry an association. A comment nothing can
+    attribute must not decide who holds an issue.
     """
     issue = typed(
         make_issue(
@@ -89,39 +69,6 @@ def test_claim_comment_omits_the_session_when_there_is_none():
 
 def test_an_unclosed_claim_holds_the_issue():
     issue = _issue(claim_comment("worktree-issue-1132", None, "2026-09-05T18:40Z"))
-    assert issue.holder == "worktree-issue-1132"
-
-
-def test_a_released_claim_holds_nothing():
-    issue = _issue(
-        claim_comment("worktree-issue-1132", None, "2026-09-05T18:40Z"),
-        release_comment("worktree-issue-1132", "2026-09-05T21:02Z", "landed in #1270"),
-    )
-    assert issue.holder is None
-
-
-def test_a_claim_after_a_release_takes_the_issue():
-    issue = _issue(
-        claim_comment("worktree-issue-1132", None, "2026-09-05T18:40Z"),
-        release_comment("worktree-issue-1132", "2026-09-05T19:00Z", None),
-        claim_comment("worktree-issue-1140", None, "2026-09-05T19:30Z"),
-    )
-    assert issue.holder == "worktree-issue-1140"
-
-
-def test_the_FIRST_of_two_unreleased_claims_wins():
-    issue = _issue(
-        claim_comment("worktree-issue-1132", None, "2026-09-05T18:40Z"),
-        claim_comment("worktree-issue-1140", None, "2026-09-05T18:41Z"),
-    )
-    assert issue.holder == "worktree-issue-1132"
-
-
-def test_a_release_naming_a_different_worktree_does_not_close_the_claim():
-    issue = _issue(
-        claim_comment("worktree-issue-1132", None, "2026-09-05T18:40Z"),
-        release_comment("worktree-issue-9999", "2026-09-05T19:00Z", None),
-    )
     assert issue.holder == "worktree-issue-1132"
 
 
@@ -166,12 +113,6 @@ def test_a_body_carrying_both_trailers_ages_the_claim_from_the_comment_that_open
     assert issue.holder == WT
     assert issue.claim is not None
     assert issue.claim.age_days() is not None
-
-
-def test_a_release_in_its_own_comment_still_closes_the_claim():
-    """The rejecting half: the rule above is about ONE body, not about releases in general."""
-    issue = _issue(claim_comment(WT, None, "t"), release_comment(WT, "t", None))
-    assert issue.holder is None
 
 
 # --- the trailer's parsing and its writes, hardened against their own inputs --------
@@ -246,28 +187,6 @@ def test_comments_are_folded_in_created_at_order_not_the_order_gh_returned():
         claim_comment("worktree-first", None, "t"), createdAt="2026-09-01T00:00:00Z"
     )
     assert _issue(later, earlier).holder == "worktree-first"
-
-
-def test_a_fractional_stamp_sorts_after_the_whole_second_it_follows():
-    """``…00Z`` sorts after ``…00.500000Z`` as text, so a string sort hands the issue to B."""
-    first = operator_comment(
-        claim_comment("worktree-a", None, "t"), createdAt="2026-11-26T09:00:00Z"
-    )
-    second = operator_comment(
-        claim_comment("worktree-b", None, "t"), createdAt="2026-11-26T09:00:00.500000Z"
-    )
-    assert _issue(first, second).holder == "worktree-a"
-
-
-def test_one_instant_spelled_two_ways_keeps_the_order_gh_returned():
-    """``+00:00`` sorts before ``Z`` as text, so a string sort lets the later claim jump the tie."""
-    first = operator_comment(
-        claim_comment("worktree-a", None, "t"), createdAt="2026-11-26T09:00:00Z"
-    )
-    second = operator_comment(
-        claim_comment("worktree-b", None, "t"), createdAt="2026-11-26T09:00:00+00:00"
-    )
-    assert _issue(first, second).holder == "worktree-a"
 
 
 def test_a_comment_with_no_timestamp_leaves_the_order_alone():

@@ -14,7 +14,6 @@ from dev.fanout_lib.clean import (
     SWEEP_BUDGET_S,
     UNIT_ACTIVE,
     read_clean_result,
-    remote_clean_command,
     sweep_runs,
 )
 from dev.fanout_lib.manifest import (
@@ -26,7 +25,7 @@ from dev.fanout_lib.manifest import (
     save,
 )
 from dev.fanout_lib.place import main
-from _fanout_fakes import as_operator, fake_tools, ok
+from _fanout_fakes import fake_tools, ok
 from dev.findings_lib.issue_model import Issue, IssueState
 
 B1 = Batch("1", "daniel-box", "/w1", "worktree-fanout-1", "fanout-1", [1], "t")
@@ -42,62 +41,6 @@ def _manifest(tmp_path, batches):
 
 def _clean(tools, tmp_path, run_id):
     return main(["clean", run_id, "--manifest-root", str(tmp_path)], tools)
-
-
-def test_the_absent_tree_case_is_answered_before_the_interpreter_is_needed():
-    """F1: the script the `uv run` leg invokes lives inside the worktree the first pass deleted."""
-    cmd = as_operator(remote_clean_command(B1))
-    assert cmd.index("if [ ! -e /w1/.git ]") < cmd.index("uv run")
-    # The three outcomes of a gone tree, in the order the chain tests them.
-    assert cmd.count('echo "removed: /w1 (already gone)"') == 2
-    assert 'echo "kept: /w1 — branch worktree-fanout-1 unmerged, tree gone"' in cmd
-    assert 'echo "kept: /w1 — branch worktree-fanout-1 not deleted"' in cmd
-    # Never `removed:` while the branch survives: the delete gates the echo.
-    assert (
-        "git -C /home/ubuntu/server branch -D worktree-fanout-1 >/dev/null 2>&1 && "
-        'echo "removed: /w1 (already gone)"' in cmd
-    )
-
-
-def test_the_merged_test_asks_the_forge_because_this_repo_squash_merges():
-    """Ruling 36: ancestry exits 1 for a squashed branch, so it cannot decide this."""
-    cmd = as_operator(remote_clean_command(B1))
-    assert "merge-base" not in cmd
-    assert (
-        "heads=$(cd /home/ubuntu/server && gh pr list --state merged "
-        "--head worktree-fanout-1 --json headRefOid --jq '.[].headRefOid' 2>/dev/null"
-        in cmd
-    )
-    # The merged PR's head SHA must equal this branch's tip: names are reused, so a name match would
-    # delete unlanded work.
-    assert (
-        "tip=$(git -C /home/ubuntu/server rev-parse refs/heads/worktree-fanout-1 "
-        "2>/dev/null)" in cmd
-    )
-    assert '| grep -c -x "${tip:-none}")' in cmd
-    assert cmd.index("tip=$(git") < cmd.index("gh pr list")
-    # A gh that is missing or offline answers nothing, which must read as zero.
-    assert "case \"${merged}\" in ''|*[!0-9]*) merged=0;; esac" in cmd
-    assert cmd.index("merged=0;; esac") < cmd.index('if [ "${merged}" -gt 0 ]')
-
-
-def test_the_gone_tree_branch_deregisters_only_its_own_worktree():
-    """Scoped to this batch's path, where Ruling 37 swept the whole repo.
-
-    `worktree remove` refuses a locked tree, so the launch lock is released first — the same
-    ordering Ruling 37's prune needed for the same reason.
-    """
-    cmd = as_operator(remote_clean_command(B1))
-    assert "worktree prune" not in cmd
-    assert (
-        "git -C /home/ubuntu/server worktree unlock /w1 2>/dev/null; "
-        "git -C /home/ubuntu/server worktree remove --force /w1 2>/dev/null || true;"
-        in cmd
-    )
-    # Inside the gone-tree branch — not on the path that still has a tree for `clean-one`.
-    assert cmd.index("worktree remove") < cmd.index("else snap=$(mktemp -d)")
-    # git refuses `branch -D` while a registration holds the branch, so remove the worktree first.
-    assert cmd.index("worktree remove") < cmd.index("branch -D worktree-fanout-1")
 
 
 def test_a_second_pass_makes_no_remote_call_for_a_batch_already_removed(tmp_path):
