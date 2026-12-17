@@ -14,7 +14,9 @@ The `watch` command checks every workflow in `WORKFLOWS` for a schedule that has
 whose newest scheduled run on master is older than its cron allows gets an issue titled
 `Scheduled <workflow> runs have stopped`, which the first run after a fresh one closes. A
 workflow GitHub disabled, or whose `schedule:` trigger is gone, never reaches its own report
-job, so every report job runs `watch` as a step of its own, after its reports.
+job, so every report job runs `watch` as a step of its own, after its reports. A workflow with no
+scheduled run yet counts from the commit that added its file, so a new workflow gets its cron's
+full allowance before the issue opens.
 
 The issue carries no `claude` label, so the findings register never lists it: the register
 drops an issue a bot account opened (`findings_lib/gh_calls.py`).
@@ -44,6 +46,7 @@ from pathlib import Path
 
 from lib.cli_help import ArgumentParser
 from lib.gh import gh, gh_json
+from lib.git import git
 from lib.json_types import as_object_list
 from lib.repo_paths import REPO
 
@@ -233,6 +236,33 @@ def newest_scheduled_run(
     return max(stamps) if stamps else None
 
 
+def added_at(workflow: str, root: Path = REPO) -> datetime | None:
+    """When the commit that added `workflow`'s file was made, or None when git has no such commit."""
+    stamp = git(
+        "log", "--diff-filter=A", "--format=%cI", "-1",
+        "--", f".github/workflows/{workflow}.yml", cwd=root,
+    ).stdout.strip()  # fmt: skip
+    return datetime.fromisoformat(stamp) if stamp else None
+
+
+def has_stopped(
+    limit: timedelta | None,
+    newest: datetime | None,
+    added: datetime | None,
+    now: datetime,
+) -> bool:
+    """Whether a schedule has gone longer than `limit` without a run.
+
+    A workflow with no scheduled run yet is measured from `added`, when its file reached
+    master, so its first cron firing gets the whole allowance. With no `limit` the
+    schedule is missing, which is stopped at once.
+    """
+    if limit is None:
+        return True
+    last = newest or added
+    return last is None or now - last > limit
+
+
 def watch_schedules(
     repo: str,
     now: datetime,
@@ -248,10 +278,11 @@ def watch_schedules(
             (root / ".github" / "workflows" / f"{workflow}.yml").read_text()
         )
         newest = newest_scheduled_run(repo, workflow, read)
+        added = added_at(workflow, root) if newest is None else None
         title = f"Scheduled {workflow} runs have stopped"
         number = open_issue(repo, title, read)
-        if limit is not None and newest is not None and now - newest <= limit:
-            if number is not None:
+        if not has_stopped(limit, newest, added, now):
+            if number is not None and newest is not None:
                 run(
                     "issue", "close", str(number), "--repo", repo,
                     "--comment", f"`{workflow}` ran on schedule at {newest.isoformat()}.",
@@ -261,6 +292,8 @@ def watch_schedules(
         if number is not None:
             continue
         since = newest.isoformat() if newest else "never"
+        if newest is None and added is not None:
+            since = f"{added.isoformat()} (when its workflow file was added)"
         allowed = (
             f"allows a gap of {limit}"
             if limit

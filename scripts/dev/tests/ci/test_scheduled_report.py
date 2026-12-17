@@ -1,7 +1,9 @@
+import os
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from lib import yaml_fast
+from lib.proc_testing import run
 from lib.json_types import as_object, as_object_list
 from lib.repo_paths import REPO as ROOT
 from dev.scheduled_report import (
@@ -181,3 +183,42 @@ def test_a_stopped_schedule_with_its_issue_open_adds_nothing(tmp_path):
         for n, w in enumerate(WORKFLOWS)
     ]
     assert _watch(tmp_path, NOW - timedelta(days=3), issues) == []
+
+
+def _repo_with_workflows(tmp_path, added: datetime):
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    for workflow in WORKFLOWS:
+        (workflows / f"{workflow}.yml").write_text(
+            "on:\n  schedule:\n    - cron: '0 9 * * *'\n"
+        )
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@t",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@t",
+        "GIT_COMMITTER_DATE": added.isoformat(),
+    }
+    for args in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "add"]):
+        run(["git", *args], cwd=tmp_path, env=env, check=True)
+
+
+def test_a_never_run_workflow_is_measured_from_the_commit_that_added_it(tmp_path):
+    _repo_with_workflows(tmp_path, NOW - timedelta(hours=30))
+    assert _watch_added(tmp_path) == []
+
+
+def test_a_never_run_workflow_added_long_ago_gets_an_issue(tmp_path):
+    _repo_with_workflows(tmp_path, NOW - timedelta(days=3))
+    calls = _watch_added(tmp_path)
+    assert len(calls) == len(WORKFLOWS)
+    assert "since 2026-12-13" in calls[0][calls[0].index("--body") + 1]
+
+
+def _watch_added(tmp_path):
+    calls = []
+    watch_schedules(
+        REPO, NOW, run=lambda *a: calls.append(a), read=lambda *a: [], root=tmp_path
+    )
+    return calls
