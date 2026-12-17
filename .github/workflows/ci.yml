@@ -738,6 +738,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          fetch-depth: 2  # the image build step renders HEAD^1
           persist-credentials: false
 
       - uses: $/.github/actions/setup
@@ -822,6 +823,23 @@ jobs:
           echo "roundtrip with email dropped from the guard map exited $rc"
           [ "$rc" = 1 ]
           grep -qx 'traefik: Deployment/homelab/traefik differs' "$RUNNER_TEMP/rt-map.log"
+
+      # promote's `images` job builds each context of the bundle rendered above whose tag GHCR
+      # does not serve, and `publish` needs it, so a context that cannot build stops every
+      # promotion once merged. This builds, unpushed, each context whose tag the base commit
+      # (HEAD^1 of the merge ref) does not also render, so the pull request that moves a tag is
+      # the one that goes red. The base renders with its own tree's renderer, and only its
+      # shared kinds and image contexts.
+      - name: Build each image context this pull request moves, unpushed
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          (cd "$RUNNER_TEMP/base" && PYTHONPATH="$RUNNER_TEMP/base/scripts" \
+            "$GITHUB_WORKSPACE/.venv/bin/python" scripts/renderer/homelab_render.py cluster \
+            --out "$RUNNER_TEMP/base-out" --shared-only --all-images)
+          docker logout  # promote.yml's `images` job has the reason
+          uv run python scripts/deploy_tools/ci_images.py build out --base "$RUNNER_TEMP/base-out"
 
   # On a push to master its steps skip: the PR run already measured it.
   sops_manifest_type_proof:
