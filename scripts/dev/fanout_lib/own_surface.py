@@ -16,11 +16,15 @@ from collections.abc import Callable
 from dev.fanout_lib import operator_hold
 from dev.fanout_lib.target import SERVER
 from lib.gh import gh
+from lib.worktree_owner import branch_prefix
 
 # The branch a server batch's PR lands onto, and the `gh` timeout.
 BASE = "master"
 GH_TIMEOUT_S = 60.0
 BRANCH_PREFIX = "worktree-fanout-"
+# A batch run as an agent user pushes `worktree-<prefix>+fanout-<batch>` under that agent's login,
+# which neither pin above admits; only daniel-box's land.sh hands such a PR to the agent's lander.
+AGENT_HOLD = "the batch ran as the '{}' agent user, whose PR lands only from daniel-box"
 # The login every server batch's PR carries. The server lander's LAND_REQUIRE_AUTHOR pins the same.
 AUTHOR = "DanielH2018"
 # gh returns at most this many changed files, so a PR at the cap may hide a path past it.
@@ -137,6 +141,9 @@ def pr_problems(
     """
     if pr.get("isCrossRepository") or pr.get("baseRefName") != BASE:
         return f"the PR does not target {BASE} from this repo"
+    agent = branch_prefix(str(pr.get("headRefName") or ""))
+    if agent:
+        return AGENT_HOLD.format(agent)
     if pr.get("headRefName") != f"{BRANCH_PREFIX}{batch}":
         return f"the head branch is '{pr.get('headRefName')}', not the batch's"
     if (pr.get("author") or {}).get("login") != AUTHOR:
