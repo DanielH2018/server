@@ -832,6 +832,144 @@ suspended before it is scaled and resumed rather than redeployed.
       Ready, then clear the hold with
       `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server`.
 
+### Scenario: a planned shutdown of the whole lab
+
+This scenario powers off both k3s nodes for work on the power, the hardware or the building.
+Every step that writes is **operator-only**, and an agent can run every read. No planned
+shutdown has run by these steps (*Documented vs drilled*). Each step names the code it comes
+from, and an unproved step says so.
+
+Two paths in the tree already stop the whole cluster, and both stop the two nodes together:
+
+- **The weekly reboot.** `hosts/components/host-maintenance/templates/homelab-reboot.j2` runs
+  on every host at the slot the `weekly_reboot_*` keys in `estate/vars.yml` set, and schedules
+  `shutdown -r` a few minutes later.
+- **The UPS chain.** When the battery runs down, the `nut` pod raises a forced shutdown, and
+  the `nut-secondary` component's `upsmon` on each node runs `systemctl poweroff` within
+  seconds of the other. `k8s/roles/nut/CLAUDE.md` holds the sequence, its drill, and the
+  reason the chain does not stagger the two nodes.
+
+This scenario follows the same order, and never stops one node before the other. kubelet's
+graceful node shutdown stops a node's pods before the node goes down, and their controllers
+start the replacements on the node that is still running. On 2026-12-15 daniel-server stopped
+first and its pods moved to daniel-box. daniel-box lost power seconds after it pulled their
+images, and four of those images came back damaged (*Images damaged by the power loss*, below).
+
+**Pick the slot.** Inside the weekly reboot's window, Alertmanager's `weekly-reboot` mute and
+`promote`'s deferral (`scripts/deploy_tools/promotion_window.py:window`) already cover the
+outage. Outside it, neither applies, and every alert the outage raises pages on Discord. In any
+slot, three pagers fire from outside the cluster:
+
+- Healthchecks.io pages once the `Watchdog` alert stops arriving, because no mute covers the
+  Watchdog route.
+- The Uptime Robot monitors page for every public name.
+- A shutdown that spans the weekly reboot's slot misses each node's `weekly-reboot-<host>`
+  ping, and Healthchecks.io pages for each.
+
+Pausing those checks is the operator's choice, and this page has not tested it.
+
+1. Check that nothing is mid-change. Each check is a read.
+    - `uv run python scripts/diagnostics/probe.py landing` exits 0, so no landing or
+      promotion is in flight.
+    - `kubectl -n longhorn-system get volumes.longhorn.io` shows every attached volume's
+      robustness as `healthy`, not `degraded`. The UPS drill states the same precondition. A
+      volume that goes down degraded has one replica fewer to salvage from.
+    - `ls /run/homelab/validate-failed` reports no such file on daniel-box, and
+      `ssh daniel-server ls /run/homelab/validate-failed` reports the same. `homelab-reboot`
+      refuses while that flag exists, because the host would boot into a config that failed
+      its validation. A power-off boots into the same config.
+    - `systemd-inhibit --list` names a `kubelet` lock on `shutdown` in `delay` mode, on each
+      node. Without that lock, a shutdown logs Longhorn's iSCSI sessions out under mounted
+      filesystems. The comment on `k3s_graceful_shutdown` in
+      `hosts/components/k3s-server/defaults/main.yml` explains it.
+2. Set the promotion hold:
+   `gh variable set DEPLOY_HOLD --body <reason> -R DanielH2018/server`. Note the reason you
+   set. `promote` reads the hold in `decide`, so no promotion moves `prod` while the nodes are
+   down or coming back. Inside the weekly reboot's window `promote` defers anyway, but the hold
+   still covers an outage that runs past the window's end.
+3. Power both nodes off at the same moment. Open a terminal on each, then run
+   `sudo systemctl poweroff` on daniel-box and on daniel-server within a few seconds of each
+   other. Each power-off waits on kubelet's delay lock, as the weekly reboot does, so a node
+   takes up to that lock's length to stop. **Unverified:** the weekly reboot proves a
+   simultaneous `shutdown -r` every week, never a power-off. The UPS chain's drill,
+   `sudo k3s kubectl -n homelab exec deploy/nut -- upsmon -c fsd`, reaches the same end
+   through `upsmon`, and no doc records a run of it either.
+4. daniel-pi is not a k3s node, and the UPS chain does not arm it. This scenario leaves it
+   running, and its wg-easy stays a way in from outside the LAN while the cluster is off.
+5. When the power comes back, follow the next scenario. Its last step clears the hold.
+
+### Scenario: power returns after both nodes went down
+
+This checklist follows a power cut, the UPS chain's power-off, or a planned shutdown. k3s and
+Longhorn recover a whole-cluster cold start on their own, so most steps are reads, and an
+agent can run every one of them. The two writes are **operator-only**: the damaged-image fix
+and the hold's clear.
+
+1. Power on both nodes together, as the weekly reboot brings them back. daniel-server's k3s
+   agent waits for the server on daniel-box. While one node stays down and the other runs, the
+   node controller marks the down node unreachable and moves its pods onto the survivor,
+   which may not have the memory for them (*one node is down and the survivor runs short of
+   memory*).
+2. Read the firing alerts before anything else:
+   `uv run python scripts/diagnostics/probe.py monitors`. Then ping daniel-server from
+   daniel-box. On 2026-11-20 `WiredLinkDown` named the cause, a cable in the wrong port, while
+   an hour went on Longhorn faults. Longhorn turns a slow link between the nodes into I/O
+   errors that look like disk failures, so check the network before the disks. After a full
+   power cycle a rule can fire about 20 minutes late, because Prometheus recovers its own
+   storage first. Read the alerts again after that.
+3. Wait for Longhorn to salvage its volumes. A cold start fails every replica of every
+   attached volume, and Longhorn auto-salvages them. Once it is done,
+   `kubectl -n longhorn-system get volumes.longhorn.io` shows each volume as `healthy`. Then
+   follow `docs/recovery/longhorn-disaster-recovery.md`'s *After a whole-cluster cold start
+   (both nodes down at once)*, which finds the weekly backups the outage skipped.
+4. Look for pods that crash-loop:
+   `kubectl get pods -A | grep -E 'CrashLoopBackOff|Error'`. A container that fails on a file
+   it should hold, such as a config section that is missing, `exec format error`, or exit 0
+   with no output, may run an image the power loss damaged. Work it by *Images damaged by the
+   power loss*, below.
+5. Verify the cluster: `uv run python scripts/diagnostics/probe.py flux`, then
+   `probe.py targets`, then `probe.py health <svc>` for each service that crashed.
+6. If a planned shutdown set `DEPLOY_HOLD`, read it before you clear it:
+   `gh variable get DEPLOY_HOLD -R DanielH2018/server`.
+    - **The hold still reads the reason you set.** Clear it with
+      `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server`.
+    - **The hold names a SHA.** A promotion failed while the nodes were down or booting, so
+      do not clear it here. Work it by step 4 of *one node is down and the survivor runs short
+      of memory*.
+
+#### Images damaged by the power loss
+
+A node that loses power seconds after it pulls an image can boot with that image damaged.
+On 2026-12-15 daniel-server stopped first, and its pods moved to daniel-box. daniel-box pulled
+their images at 15:39:40-44 UTC, and the last line of its journal for that boot is at
+15:39:37. After boot, four of those pods failed:
+
+- bento-pdf: `no "events" section`
+- karakeep-chrome: `exec format error`
+- homepage and airflow-dag-processor: exit 0, with no output
+
+The same Airflow digest ran on daniel-server without a fault. The likely cause is layers that
+containerd recorded as unpacked before their contents reached the disk. That cause is
+inferred from the timing, and nobody read the files on disk. A re-pull does not repair it,
+because containerd reuses the layers it recorded.
+
+To confirm the cause, compare when the node pulled the image with the end of the previous
+boot. `journalctl -b -1 -n 1` on that node prints the last journal line before the power loss.
+containerd's own log on the node,
+`/var/lib/rancher/k3s/agent/containerd/containerd.log`, records each pull, and only root can
+read it. A pull after the last journal line, or within seconds before it, points at this
+cause.
+
+The fix is **operator-only**, on the node that holds the damaged image:
+
+1. Delete each failing pod, so no container holds the image:
+   `sudo k3s kubectl -n <ns> delete pod <pod>`.
+2. On that node, remove the image: `sudo k3s crictl rmi <image>`. The next pod that runs
+   there pulls the image fresh.
+
+On 2026-12-15 the operator ran both steps, and every replacement pod recovered. Those
+replacements ran on daniel-server, so a fresh pull on daniel-box after the `rmi` is untested.
+
 ### Scenario: Longhorn backups must stop and the disarm PR cannot reach the cluster
 
 The normal lever is a PR that sets `k3s_longhorn_backup_armed: false` (or
@@ -1245,6 +1383,8 @@ what each source records — not what "should" have happened.
 | daniel-pi rebuild from a blank SD card (*daniel-pi must be rebuilt from a blank SD card*) | **No, and waived.** The operator ruled on 2026-11-08 not to run the rebuild at the Pi's console ([#7505](https://github.com/DanielH2018/server/issues/7505)). CI's bootstrap cases run the script in a container against stub or simulated installs, so they cover neither the console steps nor the WireGuard restore. | `scripts/validate/validate_lib/bootstrap_repo_case.py` |
 | Break-glass promotion (*GitHub, GHCR or Sigstore is unreachable*) | **Partly.** `flux-deletion-drill` verifies a bundle signed with a throwaway key through the flux role's break-glass source form on a kind cluster, and refuses one signed with another key. Its `fresh-cluster` case, added on 2026-11-08 (#7669), is written to run the fresh-cluster steps on a second kind cluster that resolves no name outside the cluster, on the node or in a pod: the controllers and zot run from image archives, and the zot role's render serves the bundle at `flux_break_glass_url`. Every case pushes to zot with a throwaway writer password and reads it anonymously, and the drill fails if zot takes a push with no credential. Read its `case=fresh-cluster` line in the latest run before you count it as drilled. Not drilled: the runbook on production, the `sops` decrypt of `zot_writer_password`, source-controller's fetch through zot's NetworkPolicy, k3s's image import directory, and the way back from the hostPath PV to Longhorn. | `.github/workflows/flux-deletion-drill.yml`, cases `break-glass`, `break-glass-red` and `fresh-cluster` |
 | Rebuilding a cluster node on the package path (`docs/deploy/host-packages.md`) | **No.** Its guest drill is **operator-only** and waits for the k3s upgrade. CI runs `bootstrap-host.sh` only as far as a simulated install. | `docs/archive/host/h7-delete-ansible.md`, *The proofs* |
+| Planned shutdown of the whole lab (*a planned shutdown of the whole lab*) | **No.** The weekly reboot restarts both nodes together every week, which proves a simultaneous `shutdown -r` and the cold return after it, never a power-off. No doc records a run of the UPS chain's `upsmon -c fsd` drill. | `hosts/components/host-maintenance/templates/homelab-reboot.j2`; `k8s/roles/nut/CLAUDE.md` |
+| The return after a power cut, and the damaged-image fix (*power returns after both nodes went down*) | **Partly, once, unplanned.** On 2026-12-15 both nodes lost power, and daniel-box was down from 15:39 to 20:12 UTC. The operator deleted the four failing pods and ran `crictl rmi` for their images on daniel-box, and every replacement recovered. The replacements ran on daniel-server, so a fresh pull on the node that held the damaged image is untested. | [#12157](https://github.com/DanielH2018/server/issues/12157) |
 | Recovery from a deleted or emptied backup store (*a backup store was deleted or emptied*) | **No.** The locks it depends on are not yet confirmed: ADR-0041 is Proposed until its scratch-bucket step passes. No run has un-hidden B2 versions or restored from them. | [ADR-0041](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md); [#9699](https://github.com/DanielH2018/server/issues/9699) |
 | Full total-loss sequence end to end (etcd + Longhorn + redeploy, in order, on hardware with nothing pre-existing) | **No.** Each piece above has partial or full drill coverage on its own; the sequence has not been run together. | inferred from the above — no doc claims otherwise |
 
