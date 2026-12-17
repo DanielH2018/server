@@ -14,7 +14,6 @@ PLUGIN_INIT = (
     "install-intro-skipper",
     "install-webhook",
     "install-merge-versions",
-    "install-media-cleaner",
 )
 VERIFY_SA = "jellyfin-verify"
 CAP_SA = "jellyfin-snapshot-cap"

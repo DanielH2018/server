@@ -143,27 +143,12 @@ jellyfin_k8s_mergeversions_sha256: "57c6ccb6a3926e47d2492b00fc2ee5c41b1871275dc8
 # The zip carries ONLY the DLL, so the init container writes the manifest from the guid, name and
 # targetAbi above.
 
-
-# It DELETES MEDIA FILES by rule: pinned (version, checksum, targetAbi, test); libraries and rules
-# are NOT in git.
-# The version's fourth segment encodes the ABI (10.11.9 -> 101109); test_mediacleaner_install.py
-# re-derives it.
-jellyfin_k8s_mediacleaner_version: "3.8.0.120000"
-# The newest ABI variant the 12.4 image satisfies. v3.8.0 ships no variant newer than 12.0.
-jellyfin_k8s_mediacleaner_target_abi: "12.0.0.0"
-jellyfin_k8s_mediacleaner_url: "https://github.com/shemanaev/jellyfin-plugin-media-cleaner/releases/download/v3.8.0/MediaCleaner-12.0.zip"
-# sha256 is the digest GitHub reports; the plugin's published manifest carries an MD5 for the same
-# bytes.
-jellyfin_k8s_mediacleaner_sha256: "5df3f76aec1c02568c91c9f78d0dbbe3615c3d7317d41ed918f3125c7361f654"
-# The zip carries its own meta.json (Webhook's shape); id 607fee77-97eb-41fe-bf22-26844d99ffb0 binds
-# the configuration directory.
-
 # No SSO-Auth plugin: upstream has no Jellyfin 12 build (newest 4.0.0.4 declares ABI 10.11.0.0);
 # the sweep removes it.
 # `auth_exempt` on a PUBLIC route means local accounts only (no OIDC, no 2FA); gating it breaks
 # native clients.
 
-# The image every plugin container runs on — the five installers and the allowlist sweep
+# The image every plugin container runs on — the four installers and the allowlist sweep
 # alike. Python, not the alpine:3.24 the sibling init
 # container uses. See the deployment template for why: the releases are .zips and /config is
 # owned by uid {{ puid }}, so an alpine container would need `apk add unzip` as root — and root

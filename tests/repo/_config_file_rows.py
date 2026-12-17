@@ -178,12 +178,10 @@ def _http_2xx_not_ipv4(subject: Subject) -> list[str]:
 JELLYFIN_DEFAULTS = "k8s/roles/jellyfin/defaults/main.yml"
 _ABI_VAR = re.compile(r"^jellyfin_k8s_(?P<plugin>[a-z0-9]+)_target_abi$")
 # ani-sync declares no `_target_abi` var: its ABI leads its release asset's filename.
-_ABI_PLUGINS = frozenset(
-    {"anisync", "introskipper", "webhook", "mergeversions", "mediacleaner"}
-)
+_ABI_PLUGINS = frozenset({"anisync", "introskipper", "webhook", "mergeversions"})
 _ABI_EDIT = (
-    'jellyfin_k8s_mediacleaner_target_abi: "12.0.0.0"',
-    'jellyfin_k8s_mediacleaner_target_abi: "12.5.0.0"',
+    'jellyfin_k8s_webhook_target_abi: "12.0.0.0"',
+    'jellyfin_k8s_webhook_target_abi: "12.5.0.0"',
 )
 
 
@@ -325,7 +323,7 @@ CONFIG_FILE_ROWS = (
         name="jellyfin-plugin-abi-census-finds-every-plugin",
         reason=(
             "The targetAbi census globs `jellyfin_k8s_<plugin>_target_abi`, so a renamed var "
-            "shrinks the set and every ABI row passes over fewer plugins. The five installed "
+            "shrinks the set and every ABI row passes over fewer plugins. The four installed "
             "plugins are named here. ani-sync has no var: its ABI leads the release asset's "
             "filename, which `tests/services/jellyfin/test_anisync_pin_matches_server.py` owns, and the "
             "census reads it from the URL so the `max` is over every plugin. SSO-Auth is gone "
@@ -336,8 +334,8 @@ CONFIG_FILE_ROWS = (
         red=(
             _Edited(
                 JELLYFIN_DEFAULTS,
-                "jellyfin_k8s_mediacleaner_target_abi:",
-                "jellyfin_k8s_mediacleaner_abi_target:",
+                "jellyfin_k8s_webhook_target_abi:",
+                "jellyfin_k8s_webhook_abi_target:",
             ),
         ),
         green=(Subject(JELLYFIN_DEFAULTS),),
