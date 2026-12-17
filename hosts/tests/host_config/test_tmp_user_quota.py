@@ -32,6 +32,7 @@ def test_the_drop_in_keeps_the_distribution_options(host: str):
     options = mount_options(host)
     for kept in (
         "mode=1777",
+        "strictatime",
         "nosuid",
         "nodev",
         "size=50%%",
