@@ -2,8 +2,7 @@
 
 A placeholder render leaves out each file a role lists in `render_sops_manifests`, and the
 check holds every entry to one Secret of `SOPS_MANIFEST_KEYS` keys. The fixtures build a
-`PlaceholderRender` directly, with sentinel renders standing in for the dropped files. The
-third clause's fixtures run rule 5 over a template under `tmp_path`.
+`PlaceholderRender` directly, with sentinel renders standing in for the dropped files.
 
 Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_sops_manifests.py
 """
@@ -24,10 +23,7 @@ from renderer.renderer_lib.placeholders import (
 )
 from renderer.renderer_lib.secret_checks import (
     SOPS_MANIFEST_KEYS,
-    check,
-    rule5,
     sops_manifest_entries,
-    sops_manifest_namers,
 )
 from renderer.renderer_lib.sops_entries import copy_sops_manifests
 from secrets_mgmt.cluster_vars_check import ManifestEntry
@@ -193,50 +189,6 @@ def test_a_placeholder_render_with_a_wrong_entry_exits_1(tmp_path, capsys):
         "sops-manifest-entries: home-assistant/secret.yaml" in capsys.readouterr().err
     )
     assert not out.exists()
-
-
-# -- the third clause: no template names a SOPS manifest key -----------------------------------
-
-MULLVAD = "mullvad_account"
-
-
-def _naming(template: str, key: str) -> str:
-    return (
-        f"sops-manifest-entries: {template} names {key}; a SOPS manifest key belongs only "
-        "in a render_sops_manifests file its role's builder writes"
-    )
-
-
-def test_the_real_tree_names_no_sops_manifest_key_in_a_template_is_clean():
-    result = rule5(homelab_render.secret_keys())
-    assert result.sops_namers == []
-    assert sops_manifest_namers(result) == []
-
-
-def _rule5_over(tmp_path, source: str):
-    template = tmp_path / "t.yaml.j2"
-    template.write_text(source)
-    return rule5([MULLVAD, "fixture_token"], [template], root=tmp_path)
-
-
-def test_a_template_naming_only_another_key_is_clean(tmp_path):
-    result = _rule5_over(tmp_path, "a: {{ fixture_token }}\n")
-    assert sops_manifest_namers(result) == []
-
-
-def test_a_template_naming_a_sops_manifest_key_is_flagged(tmp_path):
-    result = _rule5_over(tmp_path, "a: {{ mullvad_account }}\n")
-    assert result.violations == []
-    assert sops_manifest_namers(result) == [_naming("t.yaml.j2", MULLVAD)]
-
-
-def test_the_secret_check_runs_the_third_clause_whatever_the_render_is_flagged(
-    tmp_path,
-):
-    result = _rule5_over(tmp_path, "a: {{ mullvad_account }}\n")
-    render = PlaceholderRender([], {}, {}, {})
-    report = check(render, homelab_render.secret_keys(), rule5_result=result)
-    assert _naming("t.yaml.j2", MULLVAD) in report.missing
 
 
 def test_copying_a_sops_manifest_keeps_the_tags_verify_directory(tmp_path):

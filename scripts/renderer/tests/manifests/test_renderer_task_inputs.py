@@ -8,13 +8,16 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_task_inputs.py
 import re
 from pathlib import Path
 
+import jinja2
 import pytest
 
 from lib.repo_paths import K8S_ROLES
 from renderer import shadow_diff
 from renderer.builders import image_context
 from renderer.renderer_lib import cluster, derived, task_inputs
-from renderer.renderer_lib.context import load_stubs
+from renderer.renderer_lib.context import load_stubs, secret_keys
+from renderer.renderer_lib.images import render_images
+from renderer.renderer_lib.placeholders import SENTINEL_PREFIX, sentinel
 
 # `sha-` and 12 hex digits, the shape every built image's tag takes.
 TAG_RE = re.compile(r"^sha-[0-9a-f]{12}$")
@@ -116,3 +119,46 @@ def test_a_role_with_no_defaults_file_raises(tmp_path):
         task_inputs.render_defaults(role)
     with pytest.raises(ValueError, match=r"has no defaults/main\.yml"):
         task_inputs.image_builder_sites(role)
+
+
+def _build_role(tmp_path, dockerfile: str) -> Path:
+    """A role with one build whose Dockerfile template reads `dockerfile`."""
+    role = _role(
+        tmp_path,
+        "image_builder_builds:\n"
+        "  - image_builder_name: demo\n"
+        "    image_builder_dockerfile: \"{{ role_path ~ '/templates/Dockerfile.j2' }}\"\n",
+    )
+    (role / "templates").mkdir()
+    (role / "templates" / "Dockerfile.j2").write_text(dockerfile)
+    return role
+
+
+def test_a_build_context_with_a_secret_in_reach_renders_what_it_names_is_clean(
+    tmp_path,
+):
+    key = secret_keys()[0]
+    role = _build_role(tmp_path, "FROM alpine:3.24\nARG HOST={{ host }}\n")
+    ctx = {"role_path": str(role), "host": "demo.example", key: "s3cret-value"}
+    (built,) = task_inputs.image_contexts(role, ctx).values()
+    assert built.data["Dockerfile"] == "FROM alpine:3.24\nARG HOST=demo.example\n"
+
+
+def test_a_build_context_template_naming_a_secret_is_refused(tmp_path):
+    key = secret_keys()[0]
+    role = _build_role(tmp_path, f"FROM alpine:3.24\nARG TOKEN={{{{ {key} }}}}\n")
+    ctx = {"role_path": str(role), key: "s3cret-value"}
+    with pytest.raises(jinja2.UndefinedError, match=key):
+        task_inputs.image_contexts(role, ctx)
+
+
+def test_the_trees_build_contexts_render_with_no_secret_in_reach_is_clean(stubs):
+    secrets = {key: sentinel(key) for key in secret_keys()}
+    images = render_images({**stubs, **secrets})
+    assert images
+    assert not [
+        f"{name}/{file}"
+        for name, image in images.items()
+        for file, text in image.data.items()
+        if SENTINEL_PREFIX in text
+    ]

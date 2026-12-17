@@ -7,7 +7,7 @@
 # A slice that decides to keep a listed name drops it here in the same PR, with the reason in
 # its issue. A slice that retires a further name adds it here.
 milestone: Python builders for the cluster render
-landed: false
+landed: true
 landed_by: 11188
 retires:
   # The shared manifest defaults, deleted with the template branch of `render_tag`.
@@ -38,3 +38,17 @@ retires:
   - secret_unreadable
   - refused_uses
   - secret_differential
+  # Rule 5's scan of the templates, which the same check replaced for every payload template
+  # (ADR-0046). The vars-file clause stays under the rule's new name.
+  - no-secret-expression
+  - jinja_uses
+  - jinja_aliases
+  - _template_scan
+  - scan_templates
+  - rule5_templates
+  - rule5_var_files
+  - PASSTHROUGH_FILTERS
+  - RULE5_FLOOR
+  - RULE5_MEMBERS
+  - sops_manifest_namers
+  - namer_problems

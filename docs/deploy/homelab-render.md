@@ -44,9 +44,6 @@ steps, and this page describes each piece once its PR has merged.
 - `scripts/renderer/shadow_diff.py roundtrip` builds the placeholder render and the stub render
   with the pinned flux CLI and compares them, and `fluxprobe` checks that CLI on fixtures
   first. CI's `flux_roundtrip` job runs both (*The round trip*).
-- `scripts/renderer/renderer_lib/secret_checks.py` holds `PASSTHROUGH_FILTERS`, the filters
-  that only interpolate a secret key, which is empty (*Filters that only interpolate a
-  secret*).
 - The standalone-value guard: `placeholders.py`'s standalone key sets,
   `scripts/renderer/standalone_map.py` and the map it commits, the resolver in
   `scripts/lib/plain_scalar.py`, and the check in `scripts/secrets_mgmt/cluster_vars.py`
@@ -384,10 +381,11 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   observability builder for each config it checksums.
 - **Payloads.** A config file or a script stays a Jinja template under the role's
   `templates/config/`, because its comments and layout are part of the value.
-  `scripts/renderer/builders/payload.py:payload` renders one with the role's context. Rule 5
-  still reads every payload template. authelia's `configuration.yml` and
-  `users_database.yml` are payloads, and they name secrets. A file under a role's `files/`
-  that must not be
+  `scripts/renderer/builders/payload.py:payload` renders one with the role's context, inside
+  the builder's child, where each secret is a token. No check reads a payload template's
+  source: a template that transforms a secret makes the two builds differ, so the role is
+  refused. authelia's `configuration.yml` and `users_database.yml` are payloads, and they
+  name secrets. A file under a role's `files/` that must not be
   rendered, such as a script whose braces Jinja would eat, is read with
   `scripts/renderer/builders/payload.py:role_file`. It strips the trailing whitespace
   unless the caller passes `rstrip=False`, as a Job's script does. A read of another
@@ -406,9 +404,8 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   builder's call when its path and role are literals. authelia reads the three CrowdSec
   whitelists this way.
 - **A SOPS manifest.** A `render_sops_manifests` entry of a builder role names a file the
-  builder writes. The first two clauses of `sops-manifest-entries` and rule 4 read the
-  sentinel render, so they hold the entry. The third clause refuses any template that names
-  a `SOPS_MANIFEST_KEYS` key.
+  builder writes. `sops-manifest-entries` and rule 4 read the sentinel render, so they hold
+  the entry, and rule 4 refuses a payload template that names a `SOPS_MANIFEST_KEYS` key.
 - **The label and the text.** A role that arms `manifests_prune` gets `homelab/role` on each
   document from `scripts/renderer/template_filters/role_label.py:label_documents`.
   `scripts/renderer/renderer_lib/manifest_yaml.py:dump_manifests` writes the text: a
@@ -532,7 +529,11 @@ its content tag:
   `packages: write` imports no renderer code.
 - Each `image_builder_builds` entry's variables are image-builder's defaults under the calling
   role's context, with the entry's vars over both. `role_path` stays the calling role's, so a
-  build's `role_file()` paths name that role's files.
+  build's `role_file()` paths name that role's files. The variables hold no secret key
+  (`scripts/renderer/renderer_lib/task_inputs.py:site_variables`), because the parent renders
+  the entry's vars, its `when:` conditions, its Dockerfile and its context templates, and no
+  child process stands between them and a secret. A template or a value that names one fails
+  with an undefined name, as `payload.public_payload` does.
 - An entry whose `when:` is false adds no tag, as valheim's does without mods. Every role reads
   the map as `{}` when it builds nothing.
 
@@ -613,54 +614,36 @@ rule, the tag, the file, the document as `Kind/name` or the refused form, and th
 | `no-bare-dollar-brace` | the output, read as Flux reads it, each `$$` paired first | a `${` that is not a placeholder of pass 3, and a sentinel fragment in any directory |
 | `confined-to-secret` | the kind of each rendered document | a placeholder outside `kind: Secret`, except `email` (`PLACEHOLDER_ANYWHERE`) |
 | `no-sops-manifest-key` | the output | a placeholder of a key in `SOPS_MANIFEST_KEYS`, the multi-line or all-digit standalone keys Flux cannot substitute as written |
-| `no-secret-expression` | the syntax tree of every `.j2` under the k8s roles' `templates/`, but `*.sh.j2` | any form of a secret key that could change its value |
+| `no-secret-in-vars` | every Jinja string in a role's `defaults/main.yml` and in the vars files | a secret key, bare or through a `vars` lookup |
 
-Rule 5 allows a key only bare, under `default`, `to_json` or `indent` (not for a
-`SOPS_MANIFEST_KEYS` key), inside a `~` concatenation, as the subject of `is defined`, as an
-argument to a member of `PASSTHROUGH_FILTERS`, or bound to a name or placed in a list, tuple
-or dict. It refuses every other filter, every attribute, subscript or method call, every
-comparison and every truthiness test, `{% if K | default('') %}` included. It reads a key
-reached through `lookup('vars', 'K')` as `K`. A non-literal `lookup('vars', X)` counts as a
-possible secret reference, held to bare, `default` and `to_json`.
+Rule 5 refuses a role default or an inventory value whose Jinja names a secret key: bare, through a
+literal `lookup('vars', 'K')`, or through a `lookup('vars', X)` whose argument is not a
+literal, because nothing shows which variable it reads. It reads
+`k8s/roles/*/defaults/main.yml`, `estate/vars.yml`, `k8s/vars.yml`, `hosts/vars.yml` and
+`hosts/<host>/vars.yml`
+(`scripts/renderer/renderer_lib/var_aliases.py:vars_file_refusals`). The runtime check of
+`isolation.run_builder` needs it. The parent evaluates a role's defaults with the mode's
+secret values, so a default that named a key would hand a builder the value under a name
+that is no secret, and the builder's two builds would not differ.
 
-An output inside a `{% filter %}` block, or a `{% set %}` block with a filter, passes through
-that block's filters too, and rule 5 holds it to the same list.
+No rule reads a template's syntax tree. The operator ruled on 2026-12-17 (#11188) that the
+scan of the templates is deleted and the payload templates that name a secret stay as
+they are. A payload template renders through `payload()` in its builder's child, so one that
+transforms a secret, as `{{ K | upper }}` does, makes the two builds differ and the role is
+refused. A transform that leaves a token unchanged, such as `trim` or `indent` on a
+single-line key, ships the secret whole and without the transform. Two more things ship
+unchecked, as ADR-0046 accepts: a secret replaced by a constant, as `{% if K == 'x' %}`
+does, and a branch no render reaches.
 
-Rule 5 judges a key inside one template, and it follows a call to a macro the template defines.
-It refuses an `{% include %}`, `{% import %}`, `{% from %}`, `{% extends %}`, `{% call %}` or
-`lookup('template')` outright, because each would carry a key into or out of a body the walk
-does not read (`scripts/renderer/renderer_lib/jinja_aliases.py:UNFOLLOWED`). The dialect
-refuses `lookup('template')` at render time as well.
-
-Rule 5 also follows a key through a name bound to it, so a transform of the name fails as a
-transform of the key.
-
-- **Template-local bindings.** A `{% set %}`, a set block, a `{% with %}`, a loop target (unpacked
-  targets included) or a macro parameter that receives an expression naming a key is an
-  alias of that key. A `{% set x = 'a.' ~ K %}` followed by `{{ x | trim }}` fails like
-  `{{ K | trim }}`. A bare use of the alias passes. A binding that receives a list, tuple or
-  dict is a container alias, and a binding of a single value is a value alias. A container
-  alias also passes iteration, a part selected by a constant name and, when a `{% set %}`
-  bound it to a literal container, a length test in an `{% if %}`. A value alias passes none
-  of the three.
-- **Role defaults and inventory name no key.** A Jinja string in
-  `k8s/roles/*/defaults/main.yml`, `estate/vars.yml`, `k8s/vars.yml`, `hosts/vars.yml` or `hosts/<host>/vars.yml` that
-  names a secret key, bare or through a literal `vars` lookup, is a violation, and so is a
-  non-literal `vars` lookup there. A template reads a key by its own name, so no template
-  sees an alias it did not bind itself
-  (`scripts/renderer/renderer_lib/var_aliases.py:vars_file_refusals`).
-
-The residual: rule 5 has no types, so a part of a container alias is untyped. A loop over a
-part that holds a string would iterate the string character by character, and the check
-would accept it. No template iterates such a
-part, so a reviewer reads any new `{% for %}` over a part of a container alias as a
-transform.
+A build's Dockerfile and context templates render in the parent, so no token stands in for a
+secret there. `task_inputs.site_variables` leaves every secret key out of their variables,
+and a template that names one fails to render.
 
 Until R2's PR 9, the ratchet `KNOWN_VIOLATIONS` held every violation the first fleet render
 found and the tree still had. An entry that no longer matched failed the check, so the set
 shrank only through fixes, and PR 9 deleted it once it was empty. Admitting a violation now
-means changing the rule itself. R2's PRs 6 and 7 removed rule 4 on pi-peer-backup's and authelia's Secrets and rule 5's
-`indent`s on their keys, by moving each key into a Secret of its own. R2's PR 4 removed qbittorrent's two `trim`s and
+means changing the rule itself. R2's PRs 6 and 7 removed rule 4 on pi-peer-backup's and authelia's Secrets and the template
+scan's `indent`s on their keys, by moving each key into a Secret of its own. R2's PR 4 removed qbittorrent's two `trim`s and
 mosquitto's `string`, and `cluster_vars.py write` refuses a stored hash that holds a colon.
 R2's PR 5 removed Home Assistant's two entries, the `from_json` parse and
 the Secret that embedded its output through `indent`. R2's PR 3 removed the 24 truthiness
@@ -668,12 +651,11 @@ tests, each now `{% if K is defined %}`. Domain PR 2b removed the `hash('sha1')`
 Prometheus's config block, which output `domain`
 ([#4952](https://github.com/DanielH2018/server/issues/4952)), by publishing `domain`.
 
-Each rule must find its named members, so a rule that stops matching cannot pass: rule 3
+Rules 1 to 4 must find their named members, so a rule that stops matching cannot pass: rule 3
 `${email}` in traefik's `traefik-static` ConfigMap, rule 1 a placeholder in authelia's config
-Secret, rule 2 the escaped `$${` in qbittorrent's `qbittorrent-netns-reset` ConfigMap, rule 4 every
-`SOPS_MANIFEST_KEYS` key in `secrets/secrets.yml`, and rule 5 at least 40 templates that
-name a key and two accepted uses. A `--role` render asserts a member of rules 1 to 4 only
-for the tags it rendered. Rule 5 reads the whole tree on every run.
+Secret, rule 2 the escaped `$${` in qbittorrent's `qbittorrent-netns-reset` ConfigMap, and rule 4 every
+`SOPS_MANIFEST_KEYS` key in `secrets/secrets.yml`. A `--role` render asserts a member only
+for the tags it rendered. Rule 5 reads the whole tree of defaults and vars files on every run.
 
 `scripts/renderer/tests/secrets/test_renderer_secret_checks.py` holds each rule's `_is_clean` and
 `_is_flagged` pair, and `test_renderer_secret_checks_tree.py` the fleet render and the named
@@ -710,29 +692,12 @@ placeholder render. `cluster` exits 1 and writes nothing when an entry:
 The check reads the keys from the entry's sentinel render, so a key reached through an alias
 counts. A `--role` render checks only the tags it rendered.
 
-A third clause holds that no template names a `SOPS_MANIFEST_KEYS` key. Every role writes its
-`render_sops_manifests` entries through its builder, so a payload template that names one
-fails. Rule 5's walk supplies the names, so an alias counts. The clause reads every template,
-so it scans the whole tree on every run, `--role` renders included. `secret_checks.check`
-runs it beside the five rules, so a failure prints `secret check: sops-manifest-entries:
-<template> ...` and `cluster` exits 1.
-
-### Filters that only interpolate a secret
-
-`PASSTHROUGH_FILTERS` in `scripts/renderer/renderer_lib/secret_checks.py` names the repo
-filters that place an argument into their output unchanged. Its reader is rule 5, which
-accepts a secret key as an argument to a member and refuses it as an argument to any other
-filter. The set is closed and empty. Its two members, `homepage_href` and
-`authelia_service_rules`, were each passed `domain` alone, so they left the set when `domain`
-was published. As members they would accept a later secret passed to either filter.
-
-A member must pass a membership test in
-`scripts/renderer/tests/secrets/test_renderer_secret_checks.py`. The test calls the filter in every
-call shape the templates write, once with the sentinel `r2-sentinel` for the key and once with
-`a.b-c.example`. The first output, serialised as JSON, must hold the sentinel. Replacing the
-sentinel there with `a.b-c.example` must give the second output exactly. A fixture filter that
-upper-cases its argument fails the first check, and one that rewrites `.` as `-` fails the
-second. A filter that fails the test leaves the set.
+No check reads a template for a `SOPS_MANIFEST_KEYS` key. Every role writes its
+`render_sops_manifests` entries through its builder, and a payload template renders through
+that builder, so a template that names one ships the key's placeholder. Rule 4 refuses that
+placeholder in any render that reaches the template, and rule 3 refuses it outside a Secret.
+A branch no render reaches goes unchecked, one of the losses ADR-0046 accepts, and a `--role`
+render checks only the tags it rendered, which CI's full render covers.
 
 ## The round trip
 

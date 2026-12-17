@@ -1,7 +1,7 @@
 """The five secret rules against the real tree (target slice R2).
 
-A fleet render in placeholder mode must pass the rules with no violation at all, and each
-rule must find its named members, so a rule that stops matching cannot pass. A `--role`
+A fleet render in placeholder mode must pass the rules with no violation at all, and rules 1
+to 4 must find their named members, so a rule that stops matching cannot pass. A `--role`
 render asserts only the members of the tags it rendered. The fixture pairs for each rule are in
 `test_renderer_secret_checks.py`. The pair that shows any violation alone fails the check runs
 here, over the real tree's rule 5 result and keys, because only those meet every member and
@@ -23,8 +23,7 @@ from renderer.renderer_lib.secret_checks import (
     Violation,
     check,
     output_members,
-    rule5,
-    rule5_members,
+    var_violations,
 )
 from renderer.standalone_map import fleet_render
 
@@ -41,12 +40,12 @@ def keys():
 
 
 @pytest.fixture(scope="module")
-def rule5_result(keys):
-    return rule5(keys)
+def var_result(keys):
+    return var_violations(keys)
 
 
-def test_the_fleet_passes_with_no_violation_is_clean(render, keys, rule5_result):
-    report = check(render, keys, rule5_result=rule5_result)
+def test_the_fleet_passes_with_no_violation_is_clean(render, keys, var_result):
+    report = check(render, keys, var_result)
     assert report.lines() == []
     assert report.violations == []
 
@@ -61,22 +60,18 @@ def _one_document(kind: str):
     )
 
 
-def test_a_render_with_no_violation_passes_the_check_is_clean(keys, rule5_result):
+def test_a_render_with_no_violation_passes_the_check_is_clean(keys, var_result):
     render = _one_document("Secret")([], keys)
-    report = check(render, keys, rule5_result=rule5_result)
+    report = check(render, keys, var_result)
     assert (report.lines(), report.ok()) == ([], True)
 
 
-def test_one_violation_alone_fails_the_check_is_flagged(keys, rule5_result):
+def test_one_violation_alone_fails_the_check_is_flagged(keys, var_result):
     render = _one_document("ConfigMap")([], keys)
-    report = check(render, keys, rule5_result=rule5_result)
+    report = check(render, keys, var_result)
     violation = Violation(CONFINED_TO_SECRET, "bento-pdf", "f.yaml", "ConfigMap/c", KEY)
     assert report.lines() == [f"secret check: violation: {violation.line()}"]
     assert not report.ok()
-
-
-def test_rule5_finds_its_floor_and_named_members_is_clean(keys, rule5_result):
-    assert rule5_members(rule5_result) == []
 
 
 def _without(render, directory: str, file_part: str, old: str):
