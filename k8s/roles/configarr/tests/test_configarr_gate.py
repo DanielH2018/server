@@ -14,6 +14,7 @@ is quoted in the PR that added this module rather than frozen here.
 Run: uv run pytest k8s/roles/configarr/tests/test_configarr_gate.py
 """
 
+import json
 import re
 
 import pytest
@@ -199,7 +200,7 @@ def test_a_second_sync_reports_no_change(rendered):
 
 
 def test_every_synced_profile_rejects_the_fake_remux_groups(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs plus every Sonarr profile's sizes
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs, every Sonarr profile's sizes and the Anime profile's shape
     config = _config(rendered)
     scored = {
         (arr, target["name"], target["score"])
@@ -215,14 +216,62 @@ def test_every_synced_profile_rejects_the_fake_remux_groups(rendered):
     }
 
 
-def test_sonarr_sets_sizes_only_through_the_series_preset(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs plus every Sonarr profile's sizes
+def test_sonarr_sizes_come_from_the_series_preset_and_anime_from_the_anime_preset(
+    rendered,
+):
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs, every Sonarr profile's sizes and the Anime profile's shape
     series = _config(rendered)["sonarr"]["series"]
     assert series["quality_definition"] == {"type": "series"}
-    assert not any(
-        "quality_definition" in profile or "quality_sizes" in profile
-        for profile in series.get("quality_profiles") or []
-    )
+    profiles = series.get("quality_profiles") or []
+    assert {p["name"]: p.get("quality_definition") for p in profiles} == {
+        "Anime": {"type": "anime"}
+    }
+    assert not any("quality_sizes" in profile for profile in profiles)
+
+
+def _item_name(item: dict) -> str:
+    """A Sonarr profile item's name: a group's own, or its quality's."""
+    return item.get("name") or item["quality"]["name"]
+
+
+def _config_qualities(items: list[dict]) -> list[dict]:
+    """The `qualities` list that configarr maps onto Sonarr's API `items`.
+
+    configarr lists qualities highest priority first, the reverse of the API, and reverses each
+    group's members the same way.
+    """
+    out = []
+    for item in reversed(items):
+        entry: dict = {"name": _item_name(item)}
+        if item.get("items"):
+            entry["qualities"] = [_item_name(i) for i in reversed(item["items"])]
+        if not item["allowed"]:
+            entry["enabled"] = False
+        out.append(entry)
+    return out
+
+
+def test_the_anime_entry_restates_the_baseline_profile(rendered):
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs, every Sonarr profile's sizes and the Anime profile's shape
+    [anime] = [
+        p
+        for p in _config(rendered)["sonarr"]["series"]["quality_profiles"]
+        if p["name"] == "Anime"
+    ]
+    path = K8S_ROLES / TAG / "files" / "baseline" / "anime-profile.json"
+    baseline: dict = as_object(json.loads(path.read_text()), path.name)
+    items: list[dict] = baseline["items"]
+    assert anime["qualities"] == _config_qualities(items)
+    cutoff_names = {
+        item.get("id") or item["quality"]["id"]: _item_name(item) for item in items
+    }
+    assert anime["upgrade"] == {
+        "allowed": baseline["upgradeAllowed"],
+        "until_quality": cutoff_names[baseline["cutoff"]],
+        "until_score": baseline["cutoffFormatScore"],
+    }
+    # The bespoke scores the config does not name must survive every sync.
+    assert anime["reset_unmatched_scores"] == {"enabled": False}
 
 
 def test_a_custom_format_defined_twice_is_flagged(rendered):

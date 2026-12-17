@@ -6,7 +6,8 @@
 # that scheme here — a read-only snapshot lives in files/baseline/ for reference, and the
 # live definitions stay in Sonarr's DB (on the backed-up volume). Because `delete_unmanaged_custom_formats`
 # is left OFF (the default), Configarr only ADDS/updates the CFs defined below and never
-# touches the bespoke CFs or their scores. On Sonarr v5 it does set the Anime profile's sizes.
+# touches the bespoke CFs or their scores. It does own the Anime profile's qualities, cutoff and
+# sizes, through the `quality_profiles` entry below.
 #
 # Why this exists: NTRX advertised "BD Remux 1080p AVC" but shipped a long-GOP HEVC 10-bit
 # re-encode -> Jellyfin buffering + slow seeks. Sonarr trusts
@@ -100,13 +101,63 @@ sonarr:
       # DECIDED: no recycle bin; upgrades and Maintainerr deletes are permanent (operator, 2026-12-09).
       recycleBin: ""
 
-{# On Sonarr v5 these TRaSH sizes go onto EVERY quality profile's items, Anime included;
-   the global definitions carry no sizes. #}
+{# On Sonarr v5 these TRaSH sizes go onto every quality profile's items except Anime, whose
+   entry below names the anime preset; the global definitions carry no sizes. #}
     quality_definition:
       type: series
     include:
       - template: sonarr-v4-quality-profile-web-1080p
       - template: sonarr-v4-custom-formats-web-1080p
+
+    # DECIDED: Anime takes TRaSH's `anime` sizes, not `series` (operator, 2026-12-17).
+    # Configarr drops an entry without `qualities` and `upgrade`, so the entry restates the
+    # profile files/baseline/anime-profile.json snapshots; a UI edit to these fields reverts on
+    # the next sync. `qualities` runs highest priority first, the reverse of the API's `items`,
+    # and so does each group's list.
+    quality_profiles:
+      - name: Anime
+        quality_definition:
+          type: anime
+        # The 52 bespoke "Anime Profile N_N_N" scores are not in this config: never reset them.
+        reset_unmatched_scores:
+          enabled: false
+        upgrade:
+          allowed: true
+          until_quality: Bluray-1080p Remux
+          # docs/services/media/configarr-anime-profile.md has why the cutoff score is 400.
+          until_score: 400
+        qualities:
+          - name: Bluray-2160p Remux
+            enabled: false
+          - name: Bluray-2160p
+            enabled: false
+          - name: WEB 2160p
+            enabled: false
+            qualities: [WEBDL-2160p, WEBRip-2160p]
+          - name: HDTV-2160p
+            enabled: false
+          - name: Bluray-1080p Remux
+          - name: WEB 1080p
+            qualities: [Bluray-1080p, HDTV-1080p, WEBDL-1080p, WEBRip-1080p]
+          - name: Bluray-720p
+          - name: WEB 720p
+            qualities: [WEBDL-720p, WEBRip-720p]
+          - name: Raw-HD
+            enabled: false
+          - name: HDTV-720p
+          - name: Bluray-576p
+            enabled: false
+          - name: Bluray-480p
+            enabled: false
+          - name: DVD
+            enabled: false
+          - name: WEB 480p
+            enabled: false
+            qualities: [WEBDL-480p, WEBRip-480p]
+          - name: SDTV
+            enabled: false
+          - name: Unknown
+            enabled: false
 
     custom_formats:
       - trash_ids:
