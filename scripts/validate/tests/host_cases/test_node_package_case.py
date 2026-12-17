@@ -24,6 +24,7 @@ from validate.validate_lib.node_package_case import (
     _install,
     run as run_node_case,
     case_dropins,
+    mask_shared_units,
     unit_problems,
 )
 
@@ -120,7 +121,7 @@ def test_install_records_each_steps_seconds_for_the_done_line():
     _install(cases, c, "daniel-box", lambda *_: (package, "/srv/debs/a.deb"))
 
     assert list(cases.case_seconds) == [
-        "mask gettys",
+        "mask shared units",
         "seal and build",
         "download",
         "seed",
@@ -142,7 +143,24 @@ def test_run_times_the_boot_and_the_removal_the_install_does_not():
 
     run_node_case(cases, "daniel-box")
 
-    assert set(cases.case_seconds) == {"boot", "mask gettys", "remove"}
+    assert set(cases.case_seconds) == {"boot", "mask shared units", "remove"}
+
+
+def test_binfmt_is_masked_and_its_boot_failure_cleared_without_a_stop():
+    """Another container's registration fails this one's systemd-binfmt; a stop would unregister."""
+    commands = []
+
+    def ok(command):
+        commands.append(command)
+        return ""
+
+    mask_shared_units(partial_fake(Container, name="node-daniel-box", ok=ok))
+
+    mask, clear = commands
+    assert "systemd-binfmt.service" in mask.split()
+    stop, reset = clear.split(" && ")
+    assert "systemd-binfmt.service" in reset.split()
+    assert "binfmt" not in stop
 
 
 def _apt_installs() -> list[str]:

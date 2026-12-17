@@ -7,7 +7,7 @@ unit or script that leans on a release-specific path or tool fails here before a
 that release. For each node it boots a container with the node's hostname, which the package's
 preinst requires, and:
 
-  * masks the gettys the runner's shared consoles start (`mask_gettys`);
+  * masks the units whose state the runner's containers share (`mask_shared_units`);
   * seals the real package with a throwaway age key (`secrets_case.seal_host`), as the Pi's
     by-hand case does, so `homelab-secrets` decrypts and reconcile can run;
   * seeds the host state a container lacks (`seed_node_host`);
@@ -76,6 +76,9 @@ VIRSH_STUB = "/usr/local/sbin/virsh"
 # Every container shares the runner's virtual consoles through --privileged, so getty on one trips
 # another's start limits; a node container masks the rest.
 GETTY_TEMPLATES = ("getty@.service", "autovt@.service")
+# Every container shares the runner kernel's binfmt_misc table, so one container's registration
+# fails the next with "File exists". Never stopped: its ExecStop unregisters every format.
+BINFMT_UNIT = "systemd-binfmt.service"
 # Long enough for a forked service that dies, or a restart loop's RestartSec, to show.
 SETTLE_SECONDS = 30
 # Under `Container.sh`'s 900-second default, which kills the exec and drops its output.
@@ -186,11 +189,13 @@ def seed_node_host(c: Container, dropins: dict[str, str]) -> None:
     c.ok("systemctl daemon-reload")
 
 
-def mask_gettys(c: Container) -> None:
-    """Mask the GETTY_TEMPLATES in container `c`, and clear what their instances did before."""
+def mask_shared_units(c: Container) -> None:
+    """Mask the GETTY_TEMPLATES and BINFMT_UNIT in container `c`, and clear what they did at boot."""
     patterns = " ".join(f"'{t.replace('@.', '@*.')}'" for t in GETTY_TEMPLATES)
-    c.ok(f"systemctl mask {' '.join(GETTY_TEMPLATES)}")
-    c.ok(f"systemctl stop {patterns} && systemctl reset-failed {patterns}")
+    c.ok(f"systemctl mask {' '.join(GETTY_TEMPLATES)} {BINFMT_UNIT}")
+    c.ok(
+        f"systemctl stop {patterns} && systemctl reset-failed {patterns} {BINFMT_UNIT}"
+    )
 
 
 @contextmanager
@@ -229,8 +234,8 @@ def _install(
     Each step's seconds go to `cases.case_seconds`, which `case_groups` names on the `[DONE]`
     line. `seal_and_build` is the seam a test replaces.
     """
-    with _timed(cases, "mask gettys"):
-        mask_gettys(c)
+    with _timed(cases, "mask shared units"):
+        mask_shared_units(c)
     with _timed(cases, "seal and build"):
         package, debs = seal_and_build(cases, c, host)
     installs = f"{debs} {' '.join(BUS_PACKAGES)}"
