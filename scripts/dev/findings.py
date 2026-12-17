@@ -30,13 +30,15 @@ Usage (every subcommand also takes `--repo OWNER/NAME`; see below)::
         --severity high --kind gap [--domain network] [--file path/to/file.py:12] \\
         [--source review-2026-09-02] [--no-vetted-remediation] \\
         [--verify-by 'Run probe.py health <svc>; it should exit 0.'] \\
-        [--not-before 2026-09-12] [--manual] [--repo DanielH2018/dotfiles] [--dry-run]
+        [--not-before 2026-09-12] [--reserve] [--repo DanielH2018/dotfiles] [--dry-run]
     uv run python scripts/dev/findings.py touch 688 [--source review-2026-09-02] \\
         [--body-file detail.md]
     uv run python scripts/dev/findings.py comment 688 --body-file note.md
     uv run python scripts/dev/findings.py defer 688 --until 2026-09-12
     uv run python scripts/dev/findings.py defer 688 --clear
-    uv run python scripts/dev/findings.py manual 688 [--clear]
+    uv run python scripts/dev/findings.py assist 688 --ask 'Keep lynis? yes or no'
+    uv run python scripts/dev/findings.py assist 688 --done 'remove it'
+    uv run python scripts/dev/findings.py reserve 688 [--clear]
     uv run python scripts/dev/findings.py remedy 688 --body-file remedy.md
     uv run python scripts/dev/findings.py claim 688 701 --worktree worktree-foo \\
         [--session id] [--force]
@@ -92,7 +94,7 @@ CLAIMING AN ISSUE. `claim` posts a `Claim:` comment, which moves the issue's boa
 In Progress, so a worktree fanning out several issues at once knows which are its own;
 `release` reverses that. A claim only counts from the operator's own comment — this repo is public, so any
 account can post a `Claim:` or `Released:` trailer and none of them decide anything. `claim`
-refuses an issue another worktree LIVE-holds, refuses `manual` issues, closed issues and
+refuses an issue another worktree LIVE-holds, refuses issues an operator holds, closed issues and
 issues outside the `claude` register, RELEASES a claim it finds stale and takes the issue,
 and treats re-claiming its own claim as a no-op; `release` refuses any claim but its own.
 Before it writes
@@ -100,19 +102,19 @@ anything, `claim` checks that `--worktree` would not read STALE the moment the c
 and refuses with `--force` named unless it is passed. `claims` lists every claim, warning on
 stderr (but still rendering) if the worktree read failed; `reap` refuses outright on that
 same failure, and `claim` leaves a stale claim standing rather than reaping on a guess.
-`claim` takes every issue it can and refuses the rest, so one `manual` issue does not cost
+`claim` takes every issue it can and refuses the rest, so one held issue does not cost
 the good claims in the same batch.
 
 SESSION MILESTONES. `milestone start "<title>" --worktree <branch>` opens a GitHub milestone
 for one piece of focused work, and no other command makes a branch one. While it is open, `claim` files
-the branch's issues under it and `release`, `reap` and `manual` take them back out. `close`
+the branch's issues under it and `release`, `reap`, `assist` and `reserve` take them back out. `close`
 leaves a fixed issue in. The `session-milestone` workflow files the branch's PR and closes
 the milestone once nothing in it is open. A later claim or PR reopens it. `milestone status`
 shows it, and `milestone close` abandons it. `findings_lib/milestone.py` has the rest.
 
 PROJECT MILESTONES. `milestone start --project "<title>" --worktree <branch>` opens a session
 milestone that also holds a backlog. `milestone add <n...>` files unclaimed issues under it
-and `milestone remove <n...>` takes them out. `release`, `reap` and `manual` leave an issue
+and `milestone remove <n...>` takes them out. `release`, `reap`, `assist` and `reserve` leave an issue
 in a project. `next`, `list` and `new-issues` take `--milestone "<title>"` for the issues
 one milestone holds, and `--milestone none` for the issues no open milestone holds. An open
 project RESERVES its backlog for its branch: `next` offers a backlog issue only under
@@ -133,7 +135,7 @@ holds, and refuses one whose owner is live, naming the owner. `milestone disown 
 it. A milestone with a description of its own is never adopted.
 
 PICKING UP WORK. `next` prints EVERY issue a session may claim, best severity first,
-withholding `manual` issues, issues deferred to a later date, issues an open issue blocks, issues a LIVE claim already
+withholding issues an operator holds, issues deferred to a later date, issues an open issue blocks, issues a LIVE claim already
 holds, issues an open PR already says it closes, and issues in an open project other than the `--milestone` it reads. An issue whose claim is stale IS
 offered, marked with who holds it — `claim` reaps that claim on the way past, and `reap`
 clears every one of them at once. `--limit N` bounds the list; there is no default bound,
@@ -149,7 +151,7 @@ the same write: Gap, Improvement or Feature.
 
 DEFERRING AN ISSUE. `defer <n> --until <date>` (or `open --not-before <date>`) sets the issue's Not Before
 field. `next` and `claim` withhold it while today is before that date and offer it ON the date, with
-nothing to clear: the date expires by comparison, which `manual` cannot. `next` still names a deferred issue —
+nothing to clear: the date expires by comparison, which an operator hold cannot. `next` still names a deferred issue —
 under a `deferred:` line, and on stderr under `--json` so the array stays the free set — because a silently
 withheld issue reads as a closed one to whoever looks at the backlog. `defer <n> --clear` lifts it early.
 
@@ -163,12 +165,19 @@ issue and then on a retention period, and `next` offers the issue only once both
 `#<m>` or a slice code ("once R4 retires", "after H7.53"), `open` and `defer` print a stderr hint naming the issue
 and the `block` command; a slice resolves to the issue titled `<code>:`, and a closed one is called out instead.
 
-RESERVING AN ISSUE FOR THE OPERATOR. `manual <n>` (or `open --manual`) adds the `manual`
-label: `next` withholds the issue, `claim` refuses it, and `list` still marks it `[manual]`.
-Unlike a date, it never expires; `manual <n> --clear` removes it. Marking an issue manual also
-releases any claim on it, because `reap` skips `manual` issues and would never clear that
-claim. `open --manual` labels an issue the dedup matched as well as a new one, so the flag is
-never dropped silently.
+HOLDING AN ISSUE FOR THE OPERATOR. Two labels hold an issue: `next` withholds it, `claim`
+refuses it, and `list` marks it with the label. Unlike a date, a hold never expires.
+- `operator-assist`: Claude does the work once the operator takes one step: runs a command,
+  makes a check, or answers a yes/no or A/B question. `assist <n> --ask "<the step>"` sets it
+  and posts the step as an `Operator ask:` comment; `next` counts held issues and
+  `next --asks` lists each ask. Once the operator answers, `assist <n> --done "<answer,
+  verbatim>"` posts the answer and lifts the label, and a session may run it.
+- `operator-only`: the operator's own work or decision. `reserve <n>` (or `open --reserve`)
+  sets it and only the operator lifts it, with `reserve <n> --clear`. `assist` refuses an
+  `operator-only` issue in both directions.
+Holding an issue also releases any claim on it, because `reap` skips held issues and would
+never clear that claim. `open --reserve` labels an issue the dedup matched as well as a new
+one, so the flag is never dropped silently.
 
 RECORDING A RULED REMEDY. `open --no-vetted-remediation` labels a finding whose every proposed
 fix failed review. Once the operator rules on a remedy, `remedy <n> --body-file f.md` posts it
@@ -176,10 +185,10 @@ as a `Vetted remedy:` comment, which a fan-out brief carries, and removes the la
 
 Exit codes: 0 done; 1 gh failed, or `reap` refused a git read failure rather than call it
 "nothing is claimed"; 64 bad arguments, which includes a `--worktree` name the claim trailer
-could not carry and a `--milestone` title no milestone has; 3 nothing was written because the issue refuses it — closed, `manual`,
+could not carry and a `--milestone` title no milestone has; 3 nothing was written because the issue refuses it — closed, held for the operator,
 deferred to a later date, blocked by an open issue, outside the register, held by another worktree or milestone, reserved by another branch's open project, not claimed, or
 lost a race to another claim — or because `claim`'s own `--worktree` would read stale at
-birth, or because `manual` found the label already in the state it was asked for, or `remedy` found no
+birth, or because `assist` or `reserve` found the hold already in the state it was asked for or `operator-only`, or `remedy` found no
 `no-vetted-remediation` label.
 """
 

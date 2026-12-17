@@ -316,8 +316,15 @@ These pool issues are gated, so they go under `asks:` and are not launched:
 - an issue that cites `secrets/secrets.yml`;
 - an issue whose batch would need `--allow-shared-file` or `--no-review`.
 
-`next` already withholds a `manual`, deferred, blocked or claimed issue, one an open PR
+`next` already withholds a held, deferred, blocked or claimed issue, one an open PR
 names, and one a group holds.
+
+An `operator-assist` issue waits on one step from the operator, and `findings.py next --asks`
+prints each one as `ask: #<n> <the step>`. Copy those lines into `asks:` as they stand: each
+is a command to run or a one-word question. Once the operator answers, relay the answer
+verbatim to whoever runs `findings.py assist <n> --done "<answer>"`, which lifts the hold and
+returns the issue to `next`. An `operator-only` issue is the operator's own work; report its
+count from `next`, never push it as an ask, and never lift it.
 
 ## Recap
 

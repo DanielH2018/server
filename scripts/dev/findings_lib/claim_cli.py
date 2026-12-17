@@ -30,7 +30,7 @@ from dev.findings_lib.claim import (
     claim_states,
     stale_holder,
 )
-from dev.findings_lib.gh_calls import _load_issue, load_issues, open_pr_refs, run
+from dev.findings_lib.gh_calls import _load_issue, load_issues, open_pr_heads, run
 from dev.findings_lib.issue_model import now_iso, today_utc
 from dev.findings_lib.milestone import branch_of, open_numbers, reservations
 from dev.findings_lib.plans import (
@@ -49,7 +49,7 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
 
     Takes every issue it can and refuses the rest, rather than refusing the whole batch on
     one bad issue: a fan-out claims several issues at once, and losing four good claims
-    because the fifth is `manual` would mean re-running and re-reading everything.
+    because the fifth is held for the operator would mean re-running and re-reading everything.
 
     REAP-THEN-CLAIM. `next` offers an issue whose claim is stale — deliberately, since that
     is what `reap` exists to clear — but `plan_claim` refused ANY claim, live or not. So a
@@ -105,7 +105,7 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
     open_now = functools.cache(
         lambda: open_numbers(tools.owner_name, gh_json=tools.gh_json)
     )
-    closed_by_prs = functools.cache(lambda: open_pr_refs(tools))
+    closed_by_prs = functools.cache(lambda: open_pr_heads(tools))
     refused = False
     for number in args.numbers:
         issue = _load_issue(number, tools)
@@ -166,8 +166,12 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
                 reserved_by=reserved_by,
                 launched_by=args.launched_by,
                 # Only a claim this worktree does not already hold spends the read.
-                open_pr_closes=issue.holder != args.worktree
-                and number in closed_by_prs(),
+                closing_heads=(
+                    closed_by_prs().get(number, frozenset())
+                    if issue.holder != args.worktree
+                    else frozenset()
+                ),
+                continues=args.continues,
             )
         except ClaimRefused as exc:
             print(f"#{number} refused: {exc.reason}", file=sys.stderr)
@@ -372,6 +376,12 @@ def _claim_arguments(parser: argparse.ArgumentParser) -> None:
         type=worktree_name,
         help="the fan-out branch that launched --worktree; its own project milestone "
         "does not refuse the claim",
+    )
+    parser.add_argument(
+        "--continues",
+        type=worktree_name,
+        help="the branch of the open PR this claim finishes; that PR closing the issue "
+        "does not refuse the claim, and any other open PR that closes it still does",
     )
     parser.add_argument(
         "--session", help="the Claude session id, for the thread to read"

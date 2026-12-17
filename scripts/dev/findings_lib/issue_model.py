@@ -36,6 +36,11 @@ DOMAINS = (
 SETTLED_LABELS = ("refuted", "accepted")
 NO_REOPEN = frozenset(SETTLED_LABELS)
 
+# The operator's two holds. `next` withholds both and `claim` refuses both. An agent lifts
+# `operator-assist` once the operator answers its ask; only the operator lifts `operator-only`.
+OPERATOR_ASSIST, OPERATOR_ONLY = "operator-assist", "operator-only"
+HOLD_LABELS = (OPERATOR_ONLY, OPERATOR_ASSIST)
+
 LABELS: dict[str, tuple[str, str]] = {
     "claude": ("cba6f7", "Filed by Claude via scripts/dev/findings.py"),
     "refuted": (
@@ -47,10 +52,8 @@ LABELS: dict[str, tuple[str, str]] = {
         "Closed because the operator accepted the trade-off; true, but do not reopen",
     ),
     "no-vetted-remediation": ("585b70", "Every proposed fix failed the fix-skeptic"),
-    "manual": (
-        "6c7086",
-        "Reserved for the operator; no Claude session claims or fans this out",
-    ),
+    "operator-assist": ("f9e2af", "Waits on one operator step; Claude does the rest"),
+    "operator-only": ("6c7086", "The operator's own work; only the operator lifts it"),
     "review-leftover": ("fab387", "Left after a fan-out fix round; next ranks it last"),
 }
 SEVERITY_FIELD, NOT_BEFORE_FIELD = "Severity", "Not Before"
@@ -204,7 +207,7 @@ class Issue:
         is public, so a trailer needs the author check the claim fold does, while setting an
         issue field takes triage access or more, as applying a label does. A date also
         expires on its own — the callers compare it to today and nobody has to clear it,
-        which is what `manual` lacks.
+        which is what an operator hold lacks.
 
         A value whose date does not parse counts as no deferral: `issue_rows` feeds the docs
         cron, which must not fall over on one malformed value.
@@ -249,6 +252,14 @@ class Issue:
     def holder(self) -> str | None:
         """The worktree named by `claim`, or None when nothing holds this issue."""
         return self.claim.worktree if self.claim else None
+
+    @property
+    def hold(self) -> str | None:
+        """The operator hold on this issue, one of `HOLD_LABELS`, or None.
+
+        `operator-only` wins over `operator-assist` on an issue carrying both.
+        """
+        return next((label for label in HOLD_LABELS if label in self.labels), None)
 
 
 def ordered_comments(comments: tuple[Comment, ...]) -> tuple[Comment, ...]:
@@ -438,9 +449,20 @@ def with_detail(body: str, detail: str, source: str) -> str | None:
     filed = _TRAILER_SOURCE_RE.search(text)
     if filed is None or filed.group(1) != source:
         return None
-    verify = _VERIFY_HEADING_RE.search(text, 0, filed.start())
-    end = verify.start() if verify else filed.start()
-    return f"{detail.strip()}\n\n{text[end:]}"
+    return f"{detail.strip()}\n\n{text[_detail_end(text) :]}"
+
+
+def _detail_end(text: str) -> int:
+    filed = _TRAILER_SOURCE_RE.search(text)
+    limit = filed.start() if filed else len(text)
+    verify = _VERIFY_HEADING_RE.search(text, 0, limit)
+    return verify.start() if verify else limit
+
+
+def detail_of(body: str) -> str:
+    """The detail of an issue body: the text above its verify-by section and trailer, stripped."""
+    text = body.replace("\r\n", "\n")
+    return text[: _detail_end(text)].strip()
 
 
 def parse_verify_by(body: str) -> str | None:
@@ -783,7 +805,7 @@ def issue_rows(issues: list[Issue], tracked: Collection[str] = ()) -> list[dict]
                 "no_vetted_remediation": "no-vetted-remediation" in names,
                 "verify_by": parse_verify_by(issue.body) is not None,
                 "paths": cited_paths(issue.body, tracked),
-                "manual": "manual" in names,
+                "hold": issue.hold,
                 "review_leftover": "review-leftover" in names,
                 "not_before": day.isoformat() if day else None,
                 "blocked_by": issue.open_blockers,
@@ -820,7 +842,7 @@ def pickable(
     rows = [
         r
         for r in issue_rows(issues, tracked)
-        if not r["manual"]
+        if not r["hold"]
         and not is_waiting_row(r, today)
         and r["number"] not in live_claims
         and r["number"] not in pr_refs
@@ -834,12 +856,12 @@ def waiting(
     """The rows `pickable` withholds for a not-before date or an open blocker, best first.
 
     `next` prints these beside the free set: a silently withheld issue reads as a closed one
-    to the operator looking at the backlog, which is the failure `manual` has.
+    to the operator looking at the backlog.
     """
     rows = [
         r
         for r in issue_rows(issues, tracked)
-        if not r["manual"] and is_waiting_row(r, today)
+        if not r["hold"] and is_waiting_row(r, today)
     ]
     return sorted(rows, key=sort_key)
 

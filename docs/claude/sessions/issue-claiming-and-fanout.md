@@ -6,7 +6,7 @@ nothing marks an issue as yours alone. Two sessions can pick the same issue, and
 want to keep for yourself gets picked up by the next session that reads the register.
 
 This page describes three things in `scripts/dev/findings.py` and `.claude/skills/issue-fanout/`:
-a claim protocol, a `manual` reservation, and a fan-out skill that dispatches agents at a
+a claim protocol, two operator holds, and a fan-out skill that dispatches agents at a
 batch of issues after triage.
 
 ## What already exists
@@ -42,20 +42,37 @@ session-level identity itself.
 ## Vocabulary
 
 `LABELS` in `findings_lib/issue_model.py` holds every label that `sync-labels` creates. The table
-below is generated from it. This spec added `manual`, a grey state marker. A claim carries no
+below is generated from it. This spec added the operator holds. A claim carries no
 label: the Claim comment is the record, and the Project board's Status shows it (see *The
 Project board follows the issue*).
 
 --8<-- "assets/generated/fragments/findings-labels.md"
 
-`manual` is one word rather than a prefix. The Renovate convention already uses "manual — …"
-inside group names, so the bare word is mildly overloaded; the label namespace is separate
-enough that this has not been worth a longer name.
+Two labels hold an issue for the operator, and `next` withholds and `claim` refuses both.
+
+- `operator-assist`: Claude does the work once the operator takes one named step, such as a
+  privileged command, a physical or UI check, or a one-word ruling. `findings.py assist <n>
+  --ask "<the step>"` posts the step as an `Operator ask:` comment, and `next --asks` lists
+  each one, so a coordinator hands the operator ready-to-run commands and one-word
+  questions. The hold means the issue waits on that step. Once the operator answers, any session
+  may run `assist <n> --done "<the answer, verbatim>"`, which posts the answer and lifts the
+  label. A batch brief carries both comments, so the answer reaches the agent that works it.
+- `operator-only`: the operator's own work or decision. `reserve <n>` and `open --reserve`
+  set it, and only the operator lifts it, with `reserve <n> --clear`. The `findings.py` allow
+  entry in the dotfiles repo's `settings.base.json` admits `assist` and leaves `reserve`
+  out, so auto mode refuses an agent's `reserve --clear`.
+  `scripts/dev/findings_lib/plans.py:plan_lift` refuses `assist --done` on an
+  `operator-only` issue, and `scripts/dev/findings_lib/plans.py:plan_hold` refuses to turn
+  one into `operator-assist`, so admitting the `assist` verb admits nothing the operator
+  holds alone.
+
+**HISTORY —** a single `manual` label held both kinds until 2026-12-17, and auto mode
+refused every agent that cleared it, including the ones relaying a one-word answer.
 
 A date is not a label. It is the Not Before issue field, a date field the account owns, which
 `defer` and `open --not-before` set. It means "workable on that date, not earlier" and it
 expires by comparison: `next` and `claim` read it against today's UTC date, so nobody clears
-it. That is the property `manual` lacks. #1288 could be re-derived only once seven days of a
+it. That is the property an operator hold lacks. #1288 could be re-derived only once seven days of a
 metric existed, said so in its body, and was claimed, read and released unchanged six times in
 four days because the only withholding label was permanent and meant the wrong thing (#1739).
 Severity is the Severity issue field, `High`, `Medium` or `Low`, which `open --severity` sets.
@@ -155,7 +172,7 @@ name `Status` and an issue field cannot take it.
 `findings.main` records every issue a subcommand writes to through `gh issue
 edit|close|reopen|create|comment`. When the subcommand returns, `main` syncs those issues' board items
 and adds an issue the board lacks. So `claim` moves an issue to `In Progress`, and `release`,
-`reap`, `manual` and a stale-claim takeover move it back, with no per-command board code. A
+`reap`, an operator hold and a stale-claim takeover move it back, with no per-command board code. A
 dry run writes nothing, so it syncs nothing. Another repo's register (`--repo`) has no board,
 so it is skipped.
 
@@ -249,7 +266,7 @@ Four design rules hold across the subcommands, and no docstring states them:
   protection while `next` re-offers the issue and `reap` releases it. So `claim` checks the
   worktree it is given before it writes. A name that matches no branch fails that check, and
   so does a branch git never locks, such as `master`.
-- **No view hides a row.** `list` marks manual, deferred and claimed issues instead of dropping
+- **No view hides a row.** `list` marks held, deferred and claimed issues instead of dropping
   them, and `next` names each deferred issue after the free rows. A hidden row is how an issue
   like #1132 stops being visible to anyone, including the operator who reserved it. An issue
   that an open project reserves is counted by `next` and marked by `list` for the same reason.
@@ -269,7 +286,7 @@ reopens it. The milestone's description names its branch. The tools touch a mile
 description they can parse, and a group, which *A group is a backlog no branch owns*
 describes. `scripts/dev/findings_lib/milestone.py` owns the scheme.
 
-A session milestone holds only claimed issues: `release`, `reap` and `manual` take an issue
+A session milestone holds only claimed issues: `release`, `reap` and an operator hold take an issue
 back out. So it cannot hold work nobody has started.
 
 A project milestone is a session milestone that also holds a backlog.
@@ -283,7 +300,7 @@ over the project's backlog. A project differs from a session milestone in five w
   command that takes the issue out of that milestone. A closed milestone holds nothing, so
   `add` moves an issue that a closed project left behind, as `next --milestone none` offers
   it.
-- `release`, `reap` and `manual` leave the issue in the project. A batch that fails and
+- `release`, `reap` and an operator hold leave the issue in the project. A batch that fails and
   releases its issue returns that issue to the backlog.
 - An open project reserves its backlog for its branch. *An open project reserves its
   backlog* has the rule.
@@ -357,7 +374,7 @@ fan-out batch claims through `claim`.
 The way out is `milestone remove <n> --worktree <the project's branch>`, which the refusal
 names. It takes the issue out of the backlog, and any branch can then claim it. `claim` has
 no flag that overrides the reservation for another branch: the operator lifts it where it
-is recorded, as `manual <n> --clear` lifts a `manual` label. `--launched-by` admits only
+is recorded, as `reserve <n> --clear` lifts an `operator-only` label. `--launched-by` admits only
 the batches the project's own branch launched.
 
 gh's issue JSON carries a milestone's title and description but not its state. So
@@ -805,6 +822,14 @@ rather than open one (`scripts/dev/fanout_lib/brief.py:CONTINUING_HEADING`). The
 its review phase and its landing. The branch name comes from the batch id, so relaunch the
 abandoned batch's exact issues. A GitHub read that fails refuses the batch and releases its
 claims. `resume` names this relaunch when it refuses a cleaned batch or a gone worktree.
+
+The PR's `Closes #N` would make `findings.py claim` refuse the relaunch's issues, so `launch`
+claims with `--continues <batch branch>` (`scripts/dev/fanout_lib/claims.py:claim_batch`).
+`plan_claim` then lets through an open PR on that branch alone, and any other open PR that
+closes the issue still refuses the claim (`scripts/dev/findings_lib/plans.py:plan_claim`).
+That makes a relaunch the path for a scope change after the PR is open: post the change on
+the issue, `abandon` the batch, and relaunch it. The brief carries the issue's operator
+comments, and the batch's review phase reads what the relaunch pushes.
 
 ### A batch's landing log
 

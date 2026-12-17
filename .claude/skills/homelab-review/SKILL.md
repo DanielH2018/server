@@ -339,7 +339,8 @@ control is the "fires on nothing" case the repo warns about, and it reads exactl
   Once the operator rules on a remedy, `findings.py remedy <n> --body-file <f>` posts it on the
   issue and removes the label.
   The body file carries where, mechanism, fix, and the two verdicts. `open` dedupes by title and
-  file, so a re-filed finding touches the existing issue instead of duplicating it; an exit of 3
+  file, so a re-filed finding touches the existing issue instead of duplicating it. On an open
+  issue, a body with new detail lands as a `Re-filed by` comment and the issue body stays. An exit of 3
   means a skeptic refuted it in an earlier run, and the issue holds the evidence — read it before
   re-raising. When the skeptic REFUTES a finding that already has an issue, close it with
   `findings.py close <n> --refuted --reason "<what disproved it>"`. When the operator instead

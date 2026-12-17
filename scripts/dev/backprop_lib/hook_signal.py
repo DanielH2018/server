@@ -71,7 +71,7 @@ def find_gaps(runs: dict[str, int], errors: dict[str, int], now: float) -> list[
                 detail=detail,
                 verify=f"`backprop.py hooks` no longer lists {hook}",
                 domain="cicd",
-                manual=True,
+                reserve=True,
                 repo=DOTFILES,
             )
         )

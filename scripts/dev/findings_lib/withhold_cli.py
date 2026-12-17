@@ -1,13 +1,19 @@
-"""The subcommands that withhold an issue from `next` and `claim`: `defer`, `block` and `manual`.
+"""The subcommands that withhold an issue from `next` and `claim`: `defer`, `block`, `assist`, `reserve`.
 
-A date (`defer`), an open blocking issue (`block`) and the operator's reservation (`manual`)
-each keep an issue out of `next` and make `claim` refuse it. `open --blocked-by` and
-`open --manual` reach the same state at filing time, so `report_cli.py` imports the helpers
-that turn `--on` values into refs, print the hints a body's waits produce, and release the
-claim an issue marked manual still carries.
+A date (`defer`), an open blocking issue (`block`) and an operator hold (`assist` puts
+`operator-assist` on, `reserve` puts `operator-only` on) each keep an issue out of `next` and
+make `claim` refuse it. `open --blocked-by` and `open --reserve` reach the same state at filing
+time, so `report_cli.py` imports the helpers that turn `--on` values into refs, print the hints
+a body's waits produce, and release the claim a newly held issue still carries.
+
+`assist --done` and `reserve --clear` are separate verbs on purpose: an agent may lift
+`operator-assist` once the operator answers, and only the operator lifts `operator-only`.
+`plan_lift` refuses `assist --done` on an `operator-only` issue, so a rule that admits the
+`assist` verb admits nothing the operator holds alone.
 """
 
 import argparse
+from collections.abc import Callable
 import subprocess
 import sys
 from datetime import date
@@ -15,12 +21,19 @@ from datetime import date
 from dev.findings_lib.boundaries import FindingsTools
 from dev.findings_lib.cli import Subcommand, example_command
 from dev.findings_lib.gh_calls import _load_issue, blocker_hints, run, set_fields
-from dev.findings_lib.issue_model import NOT_BEFORE_FIELD, Issue, now_iso
+from dev.findings_lib.issue_model import (
+    NOT_BEFORE_FIELD,
+    OPERATOR_ASSIST,
+    OPERATOR_ONLY,
+    Issue,
+    now_iso,
+)
 from dev.findings_lib.plans import (
     ClaimRefused,
     plan_block,
     plan_defer,
-    plan_manual,
+    plan_hold,
+    plan_lift,
     plan_release_held,
 )
 from lib.exit_codes import FINDINGS_BAD_ARGS
@@ -44,9 +57,9 @@ def print_blocker_hints(
         sys.stderr.write(line + "\n")
 
 
-def release_for_manual(issue: Issue) -> list[list[str]]:
-    # Load-bearing: `reap` skips `manual` issues, so a claim left on one would never be cleared.
-    return plan_release_held(issue, when=now_iso(), reason="marked manual")
+def release_for_hold(issue: Issue) -> list[list[str]]:
+    # Load-bearing: `reap` skips held issues, so a claim left on one would never be cleared.
+    return plan_release_held(issue, when=now_iso(), reason="held for the operator")
 
 
 def cmd_defer(args: argparse.Namespace, tools: FindingsTools) -> int:
@@ -98,23 +111,66 @@ def cmd_block(args: argparse.Namespace, tools: FindingsTools) -> int:
     return 0
 
 
-def cmd_manual(args: argparse.Namespace, tools: FindingsTools) -> int:
-    """Handles the ``manual`` subcommand: reserves an issue for the operator, or clears that.
+def _run_hold(
+    args: argparse.Namespace,
+    tools: FindingsTools,
+    plan: Callable[[Issue], list[list[str]]],
+    done: str,
+) -> int:
+    """Loads issue ``args.number``, runs ``plan`` on it, and releases a claim on a newly held one.
 
     Returns:
-        3 if the issue is closed, already `manual`, or ``--clear`` finds no label; 0 otherwise.
+        3 if ``plan`` refuses the issue; 0 otherwise.
     """
     issue = _load_issue(args.number, tools)
     try:
-        plans = plan_manual(issue, clear=args.clear)
+        plans = plan(issue)
     except ClaimRefused as exc:
         print(f"#{args.number} refused: {exc.reason}", file=sys.stderr)
         return 3
-    if not args.clear:
-        plans += release_for_manual(issue)
+    if issue.hold is None:
+        plans += release_for_hold(issue)
     run(plans, args.dry_run, tools)
-    print(f"#{args.number} {'manual cleared' if args.clear else 'marked manual'}")
+    print(f"#{args.number} {done}")
     return 0
+
+
+def cmd_assist(args: argparse.Namespace, tools: FindingsTools) -> int:
+    """Handles the ``assist`` subcommand: holds an issue on one operator ask, or lifts that.
+
+    Returns:
+        3 if the issue is closed, carries `operator-only`, or ``--done`` finds no
+        `operator-assist` label; 0 otherwise.
+    """
+    if args.done is not None:
+        return _run_hold(
+            args,
+            tools,
+            lambda i: plan_lift(i, OPERATOR_ASSIST, answer=args.done),
+            "operator-assist lifted",
+        )
+    return _run_hold(
+        args,
+        tools,
+        lambda i: plan_hold(i, OPERATOR_ASSIST, ask=args.ask),
+        "held: operator-assist",
+    )
+
+
+def cmd_reserve(args: argparse.Namespace, tools: FindingsTools) -> int:
+    """Handles the ``reserve`` subcommand: holds an issue for the operator alone, or lifts that.
+
+    Returns:
+        3 if the issue is closed, already `operator-only`, or ``--clear`` finds no label;
+        0 otherwise.
+    """
+    if args.clear:
+        return _run_hold(
+            args, tools, lambda i: plan_lift(i, OPERATOR_ONLY), "operator-only lifted"
+        )
+    return _run_hold(
+        args, tools, lambda i: plan_hold(i, OPERATOR_ONLY), "held: operator-only"
+    )
 
 
 def _defer_arguments(parser: argparse.ArgumentParser) -> None:
@@ -165,17 +221,44 @@ BLOCK = Subcommand(
 )
 
 
-def _manual_arguments(parser: argparse.ArgumentParser) -> None:
+def _assist_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("number", type=int)
-    parser.add_argument(
-        "--clear", action="store_true", help="remove `manual`; `next` offers it again"
+    what = parser.add_mutually_exclusive_group(required=True)
+    what.add_argument(
+        "--ask",
+        metavar="TEXT",
+        help="the one step the operator owes: an exact command, a check, or a yes/no "
+        "question. `next --asks` lists it",
+    )
+    what.add_argument(
+        "--done",
+        metavar="ANSWER",
+        help="the operator's answer, verbatim; posts it and lifts `operator-assist`",
     )
 
 
-MANUAL = Subcommand(
-    name="manual",
-    help="reserve an issue for the operator, releasing any claim on it, or clear that",
-    example=example_command("manual 1234"),
-    run=cmd_manual,
-    arguments=_manual_arguments,
+ASSIST = Subcommand(
+    name="assist",
+    help="hold an issue on one operator step (`operator-assist`), or lift that once answered",
+    example=example_command(
+        'assist 1234 --ask "Run on daniel-box: sudo k3s etcd-snapshot delete <name>"'
+    ),
+    run=cmd_assist,
+    arguments=_assist_arguments,
+)
+
+
+def _reserve_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("number", type=int)
+    parser.add_argument(
+        "--clear", action="store_true", help="lift `operator-only`; the operator's step"
+    )
+
+
+RESERVE = Subcommand(
+    name="reserve",
+    help="hold an issue for the operator alone (`operator-only`), releasing any claim, or lift that",
+    example=example_command("reserve 1234"),
+    run=cmd_reserve,
+    arguments=_reserve_arguments,
 )

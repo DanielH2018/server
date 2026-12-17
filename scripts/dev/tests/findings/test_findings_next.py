@@ -56,10 +56,11 @@ def test_an_ordinary_open_issue_is_pickable():
     ] == [1]
 
 
-def test_a_manual_issue_is_not_pickable():
+@pytest.mark.parametrize("hold", ["operator-assist", "operator-only"])
+def test_a_held_issue_is_not_pickable(hold):
     assert (
         pickable(
-            [_issue(1, labels=["manual"])],
+            [_issue(1, labels=[hold])],
             live_claims=set(),
             pr_refs=set(),
             today=TODAY,
@@ -96,8 +97,8 @@ def test_a_not_before_value_that_does_not_parse_is_no_deferral():
     assert [r["number"] for r in rows] == [1]
 
 
-def test_a_manual_issue_is_not_listed_as_deferred_either():
-    issue = _issue(1, labels=["manual"], fields={"Not Before": "2026-09-20"})
+def test_a_held_issue_is_not_listed_as_deferred_either():
+    issue = _issue(1, labels=["operator-only"], fields={"Not Before": "2026-09-20"})
     assert waiting([issue], today=TODAY) == []
 
 
@@ -279,6 +280,44 @@ def test_an_issue_an_open_pr_closes_is_neither_listed_nor_claimable(capsys):
     assert calls.gh == []
 
 
+def test_a_claim_continuing_the_closing_prs_branch_is_clean(capsys):
+    """A fan-out relaunch claims an issue its own batch's open PR closes, and continues it."""
+    issue = make_issue(10820)
+    tools, calls = build_tools(
+        Fakes(
+            issues=[issue],
+            view=issue,
+            prs=[{"body": "Closes #10820", "headRefName": "worktree-fanout-10820"}],
+            worktree_facts=live_worktree(WT),
+        )
+    )
+    argv = ["claim", "10820", "--worktree", WT, "--continues", "worktree-fanout-10820"]
+    assert main(argv, tools) == 0
+    assert "#10820 claimed" in capsys.readouterr().out
+    assert any(c[:2] == ["issue", "comment"] for c in calls.gh)
+
+
+def test_a_claim_continuing_another_branch_is_flagged(capsys):
+    """`--continues` lifts the refusal for its own branch's PR alone."""
+    # fact: .claude/skills/issue-fanout/SKILL.md#3. Spawn
+    issue = make_issue(10820)
+    tools, calls = build_tools(
+        Fakes(
+            issues=[issue],
+            view=issue,
+            prs=[
+                {"body": "Closes #10820", "headRefName": "worktree-fanout-10820"},
+                {"body": "Fixes #10820", "headRefName": "claude/someone-else"},
+            ],
+            worktree_facts=live_worktree(WT),
+        )
+    )
+    argv = ["claim", "10820", "--worktree", WT, "--continues", "worktree-fanout-10820"]
+    assert main(argv, tools) == 3
+    assert "an open PR closes it" in capsys.readouterr().err
+    assert calls.gh == []
+
+
 def test_next_leaves_out_an_open_issue_without_the_claude_label(capsys):
     outside = {**make_issue(7), "labels": [{"name": "dependencies"}]}
     tools, _ = build_tools(
@@ -343,7 +382,9 @@ def test_next_text_render_marks_nothing_when_no_claim_is_stale(capsys):
 
 def test_next_says_so_when_nothing_is_pickable(capsys):
     tools, _ = build_tools(
-        Fakes(issues=[make_issue(1140, labels=["manual"])], worktree_facts=facts())
+        Fakes(
+            issues=[make_issue(1140, labels=["operator-only"])], worktree_facts=facts()
+        )
     )
     assert main(["next"], tools) == 0
     assert "nothing to pick up" in capsys.readouterr().out

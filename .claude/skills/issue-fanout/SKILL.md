@@ -25,7 +25,7 @@ after its PR landed, or a worktree somebody pruned. The weekly sweep timer on
 `ops_cron_host` also reaps once its prune has removed a tree. A failed reap only warns,
 because each claim still reaps a stale claim on the issue it takes.
 
-`next` withholds `manual` issues, issues deferred to a later date, issues an open issue
+`next` withholds issues an operator holds (`operator-assist`, `operator-only`), issues deferred to a later date, issues an open issue
 blocks, anything a LIVE claim holds, anything an open PR already closes, and anything an open
 project milestone reserves for another branch — every row it prints is free to take. An issue
 whose claim is stale is offered, marked `[stale claim by ...]`; `claim` reaps that claim itself
@@ -175,7 +175,7 @@ the claim as "cannot tell" (`scripts/dev/fanout_lib/batch_holds.py:running_batch
 `scripts/dev/tests/findings/test_findings_claim_batch_holds.py::test_reap_leaves_a_claim_a_running_batch_holds_is_held`).
 Once the batch's unit has finished, the claim reads stale again.
 
-A refused claim — the issue is closed, `manual`, deferred, held by another worktree, or lost a
+A refused claim — the issue is closed, held for the operator, deferred, held by another worktree, or lost a
 race — drops that issue from its batch, and `launch` prints `<batch>: dropped #<n>: claim
 refused …`. The batch is renamed from the issues it kept
 (`scripts/dev/tests/fanout/test_fanout_claim.py::test_a_refused_issue_is_dropped_and_the_batch_renamed_from_what_it_kept`), and a batch that
@@ -339,7 +339,7 @@ re-run it on exit 75. N is the highest issue number the orchestrator has seen. T
 (4) when gh has no login, which no wait fixes. The `new` detail is JSON
 naming each one's number, title, severity, cited paths, `no_vetted_remediation` and
 `solo_only`, so the orchestrator can group and claim without another read. A new issue that
-is claimed, deferred, blocked, `manual`, named by an open PR or reserved by another
+is claimed, deferred, blocked, held for the operator, named by an open PR or reserved by another
 branch's open project keeps the wait open, because
 the source shares `scripts/dev/findings_lib/claim.py:free_issues` with `next`. Pass
 `--after` every time. Without it the baseline is the highest open number when the wait
@@ -466,7 +466,12 @@ PR's head and tracks it, and the brief names the PR and the checks that failed o
 implementer then merges master, fixes the checks and pushes to the same PR. The batch keeps its
 review phase and its landing. Relaunch the abandoned batch's exact issues, so the batch id, and
 with it the branch name, is the same. A GitHub read that fails refuses the batch and releases
-its claims, because a fresh branch would orphan the PR.
+its claims, because a fresh branch would orphan the PR. `launch` claims with
+`--continues <batch branch>`, so the open PR's `Closes #N` does not refuse the claim; any other
+open PR that closes the issue still does
+(`scripts/dev/tests/findings/test_findings_next.py::test_a_claim_continuing_another_branch_is_flagged`).
+To widen a finished batch's scope, post the change on the issue, `abandon` the batch and
+relaunch it: the brief carries the operator's comments, and the review reads the new work.
 
 **A host whose signing key is not registered gets no batch.** The repo ruleset requires a
 verified commit signature, so `launch` drops a host whose `user.signingkey` is not among the
@@ -572,7 +577,7 @@ Each agent starts with none of this conversation's context, so its brief must ca
   `scripts/dev/fanout_lib/brief.py` renders this; keep the two in step.
 - The **operator's own comments** on each issue, oldest first, each in its own fence under
   the issue. Leave out the bookkeeping records `findings.py` and this skill post (claim,
-  release, `Worked by`, `Re-observed`, defer and manual). An operator decision posted as a
+  release, `Worked by`, `Re-observed`, defer and the `operator-only` hold). An operator decision posted as a
   comment otherwise never reaches the agent, which then ships the value the decision
   replaced. `scripts/dev/fanout_lib/brief.py:operator_comments` selects them for `fanout.py place launch`.
 - That the issues are **already claimed** for it, and it must not claim them again. Do not

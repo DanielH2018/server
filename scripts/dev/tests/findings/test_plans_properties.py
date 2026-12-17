@@ -14,7 +14,10 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from dev.findings_lib.issue_model import (
+    HOLD_LABELS,
     LABELS,
+    OPERATOR_ASSIST,
+    OPERATOR_ONLY,
     PR_REPO,
     Blocker,
     Comment,
@@ -30,7 +33,8 @@ from dev.findings_lib.plans import (
     plan_claim,
     plan_close,
     plan_defer,
-    plan_manual,
+    plan_hold,
+    plan_lift,
     plan_release,
     plan_remedy,
 )
@@ -234,6 +238,37 @@ def test_a_project_admits_only_a_batch_its_own_branch_launched(
     assert claimed.milestone == project
 
 
+_BRANCH = st.sampled_from(["worktree-fanout-500", OTHER, WT])
+
+
+@given(
+    closing_heads=st.frozensets(_BRANCH, max_size=3),
+    continues=st.none() | _BRANCH,
+    history=_HISTORY,
+)
+def test_only_an_open_pr_on_the_continued_branch_lets_a_claim_through(
+    closing_heads, continues, history
+):
+    """An open PR that closes the issue refuses the claim unless its branch is `continues`."""
+    before = _issue(frozenset({"claude"}), comments=history)
+    try:
+        claim = plan_claim(
+            before,
+            worktree=WT,
+            session=None,
+            when="t",
+            today=TODAY,
+            open_milestones=frozenset(),
+            closing_heads=closing_heads,
+            continues=continues,
+        )
+    except ClaimRefused:
+        assert closing_heads - {continues}
+        return
+    assert closing_heads <= {continues}
+    assert _apply(before, claim).holder == WT
+
+
 _PLANNERS = {
     "claim": (
         st.just({}),
@@ -285,11 +320,6 @@ def test_running_a_plan_twice_leaves_what_running_it_once_did(
 
 
 _LABEL_PLANS = {
-    "manual": (
-        "manual",
-        st.fixed_dictionaries({"clear": st.booleans()}),
-        plan_manual,
-    ),
     "no-vetted-remediation": (
         "no-vetted-remediation",
         st.fixed_dictionaries({"remedy": st.just("Pin the digest.")}),
@@ -308,6 +338,23 @@ def test_a_label_plan_flips_only_its_own_label_and_then_refuses(name, labels, da
     once = _apply(issue, first or [])
     assert once.labels ^ issue.labels == {label}
     assert _plan(once, plan, kwargs) is None
+
+
+@given(label=st.sampled_from(HOLD_LABELS), labels=_LABELS, history=_HISTORY)
+def test_a_hold_leaves_one_hold_and_only_its_own_lift_takes_it_off(
+    label, labels, history
+):
+    issue = _issue(labels | {"claude"}, comments=history)
+    first = _plan(issue, plan_hold, {"label": label, "ask": "Run it?"})
+    assume(first is not None)
+    held = _apply(issue, first or [])
+    assert held.labels & set(HOLD_LABELS) == {label}
+    assert held.labels - set(HOLD_LABELS) == issue.labels - set(HOLD_LABELS)
+    if label == OPERATOR_ONLY:
+        assert _plan(held, plan_lift, {"label": OPERATOR_ASSIST, "answer": "y"}) is None
+    lift = _plan(held, plan_lift, {"label": label, "answer": "y"})
+    assert lift is not None
+    assert _apply(held, lift).hold is None
 
 
 @given(
@@ -345,7 +392,11 @@ def _added_labels(plans: list[list[str]]) -> set[str]:
 
 def test_labels_names_no_retired_label():
     """`sync-labels` and `open` create every `LABELS` key, so one listed here comes back."""
-    assert _retired("escalated") and _retired("domain/cicd") and not _retired("manual")
+    assert (
+        _retired("escalated")
+        and _retired("domain/cicd")
+        and not _retired(OPERATOR_ONLY)
+    )
     assert sorted(n for n in LABELS if _retired(n)) == []
 
 
