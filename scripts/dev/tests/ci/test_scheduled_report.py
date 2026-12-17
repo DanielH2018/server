@@ -24,7 +24,7 @@ NOW = datetime(2026, 12, 16, 12, tzinfo=UTC)
 def _report(
     result: str,
     issues: list[dict],
-    modules=("tests/a/test_x.py",),
+    items=("tests/a/test_x.py",),
     name="pytest-sweep",
 ):
     calls = []
@@ -33,7 +33,7 @@ def _report(
         name,
         result,
         RUN,
-        list(modules),
+        list(items),
         run=lambda *args: calls.append(args),
         read=lambda *args: issues,
     )
