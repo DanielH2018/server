@@ -57,13 +57,15 @@
 #
 # `pi-ssh-name` gives every user `ssh daniel-pi`: the /etc/hosts line and the Pi's pinned host
 # key, as on daniel-box.
+#
+# `tmp-quota` caps each user's share of the /tmp tmpfs at 4 GiB, as on daniel-box.
 description: daniel-server's homelab host package
 # The agent's uid differs per host, so its users entry and login-slice cap sit here.
 component: claude-code
 users:
   # The homelab band 900-949 sits below the uids Ubuntu hands out from 999 down.
   - {name: claude, uid: 900, gid: 900, home: /var/lib/claude, shell: /bin/bash, comment: Claude agent}
-components: [reconcile, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, hypervisor, fail2ban, integrity-scans, aide-scan, postfix, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, loki-route-witness, pi-ssh-name]
+components: [reconcile, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, hypervisor, fail2ban, integrity-scans, aide-scan, postfix, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, loki-route-witness, pi-ssh-name, tmp-quota]
 units:
   k3s-agent.service: {policy: windowed}
 credentials:
