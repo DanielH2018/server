@@ -1,5 +1,11 @@
 ---
-sonarr_k8s_image: lscr.io/linuxserver/sonarr:develop-5.0.0.3041-ls212@sha256:c8c4a3dcb49e1bd3ee19cf33e128837fdd6615e7a6b69cf02326133e193e4c29
+# Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
+# content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
+sonarr_k8s_image: "{{ k8s_ghcr_pull_host }}/sonarr:{{ k8s_built_image_tags.get('sonarr', 'latest') }}"
+
+image_builder_builds:
+  - image_builder_name: sonarr
+    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # The Sonarr image itself takes no automerge: renovate.json has a rule for the v5 beta channel.
@@ -37,8 +43,6 @@ sonarr_k8s_size: 2Gi
 
 # Mounted at /data: sonarr stores absolute paths, so a mismatch fails only at import.
 sonarr_k8s_media_claim: media-data
-
-sonarr_k8s_docker_mods: linuxserver/mods:radarr-striptracks
 
 sonarr_k8s_cpu_limit: "1"
 sonarr_k8s_mem_limit: 1024Mi

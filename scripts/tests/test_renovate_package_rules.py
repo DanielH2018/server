@@ -29,6 +29,7 @@ from _renovate_rule_rows import (
     Row,
     appended,
     edited,
+    k8s_base_image,
     k8s_image,
     moved,
     resolve,
@@ -69,10 +70,9 @@ NO_TIMESTAMP_DIGESTS = [
     QBITTORRENT,
     k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns", tag="."),
 ]
-SONARR = k8s_image("lscr.io/linuxserver/sonarr", "sonarr", tag="develop-5.")
+SONARR = k8s_base_image("lscr.io/linuxserver/sonarr", "sonarr", tag="develop-5.")
 SONARR_RULE = "Sonarr runs the v5 beta"
 NO_TIMESTAMP_VERSIONS = [
-    SONARR,
     k8s_image("ghcr.io/raydak-labs/configarr", "configarr"),
     k8s_image("gcr.io/go-containerregistry/crane", "flux"),
 ]
@@ -101,7 +101,7 @@ INFLUXDB = k8s_image("influxdb", "scrutiny")
 # The branches that chased master, with the update type each carried.
 CHASED = [
     (NGINX_UNPRIVILEGED, "digest"),
-    (k8s_image("lscr.io/linuxserver/radarr", "radarr"), "patch"),
+    (k8s_image("lscr.io/linuxserver/prowlarr", "prowlarr"), "patch"),
     (k8s_image("ghcr.io/headlamp-k8s/headlamp", "headlamp"), "minor"),
 ]
 
@@ -265,11 +265,11 @@ IMAGE_ROWS = [
         )
     ),
     Row(
-        "sonarr-rule-dropped-automerges-a-patch",
+        "sonarr-rule-dropped-opens-a-patch-without-dashboard-approval",
         SONARR,
         "patch",
-        "automerge",
-        True,
+        "dependencyDashboardApproval",
+        None,
         rules=without(SONARR_RULE),
     ),
     Row(
@@ -365,15 +365,14 @@ def test_rows_sharing_a_group_split_by_a_moved_rule_is_flagged() -> None:
 )
 def test_each_image_pin_still_sits_where_the_rule_looks(dep: Dep) -> None:
     """A moved pin leaves its rule matching nothing, and its rows resolving a path no pin has."""
+    pin = f"FROM {dep.name}:" if dep.manager == "dockerfile" else f"_image: {dep.name}:"
     lines = [
-        line
-        for line in (_REPO / dep.file).read_text().splitlines()
-        if f"_image: {dep.name}:" in line
+        line for line in (_REPO / dep.file).read_text().splitlines() if pin in line
     ]
     assert lines, (
         f"{dep.file} no longer pins {dep.name}; move the rule and its rows with it"
     )
-    tag = lines[0].split(f"_image: {dep.name}:", 1)[1].split("@")[0]
+    tag = lines[0].split(pin, 1)[1].split("@")[0]
     assert (dep.tag or "") in tag, (
         f"{dep.file} pins {dep.name}:{tag}, not a {dep.tag} tag"
     )

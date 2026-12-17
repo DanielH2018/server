@@ -72,7 +72,6 @@ def deployment(ctx: Context) -> Manifest:
         rollout_timeout=ctx["lidarr_k8s_rollout_timeout"],
         log_level=ctx["lidarr_k8s_log_level"],
         log_rotate=ctx["lidarr_k8s_log_rotate"],
-        docker_mods=ctx["lidarr_k8s_docker_mods"],
         # The seeded database's root folder is `/data/media/music`, under this claim's mount.
         config_claim=ctx["lidarr_k8s_claim"],
         media_claim=ctx["lidarr_k8s_media_claim"],

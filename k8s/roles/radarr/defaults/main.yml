@@ -1,5 +1,11 @@
 ---
-radarr_k8s_image: lscr.io/linuxserver/radarr:7.0.3.10918-ls331@sha256:07d984c203ea7f124d7382cf8155b3a84737f2d7877447259c9d20b69702d994
+# Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
+# content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
+radarr_k8s_image: "{{ k8s_ghcr_pull_host }}/radarr:{{ k8s_built_image_tags.get('radarr', 'latest') }}"
+
+image_builder_builds:
+  - image_builder_name: radarr
+    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Migrating state — strategy is Recreate and the config volume comes from
@@ -35,9 +41,6 @@ radarr_k8s_size: 2Gi
 
 # The whole /data tree: hardlink import from torrents/ to media/ needs one mount spanning both.
 radarr_k8s_media_claim: media-data
-
-# TheCaptain989's striptracks mod.
-radarr_k8s_docker_mods: linuxserver/mods:radarr-striptracks
 
 radarr_k8s_cpu_limit: "1"
 radarr_k8s_mem_limit: 1024Mi

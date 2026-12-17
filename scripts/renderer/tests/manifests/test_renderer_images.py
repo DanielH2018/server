@@ -35,10 +35,13 @@ BUILT_IMAGES = frozenset(
         "homelab-mcp",
         "ical-proxy",
         "karakeep",
+        "lidarr",
         "n8n",
         "n8n-runners",
         "nut",
         "pi-peer-backup",
+        "radarr",
+        "sonarr",
         "valheim",
         "vault-mcp",
     }

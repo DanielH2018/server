@@ -1,7 +1,7 @@
 # sonarr — TV library management (\*arr)
 
-Sonarr with an exportarr metrics sidecar and a striptracks mod
-(`k8s/roles/sonarr/defaults/main.yml:sonarr_k8s_docker_mods`). Shares the `media-data`
+Sonarr with an exportarr metrics sidecar, on an image that carries the striptracks mod
+(`k8s/roles/sonarr/templates/Dockerfile.j2`). Shares the `media-data`
 RWX volume with the rest of the \*arr stack
 (`k8s/roles/sonarr/defaults/main.yml:sonarr_k8s_media_claim`). See repo-root `CLAUDE.md` for shared
 conventions.
@@ -9,7 +9,7 @@ conventions.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=sonarr` gates the rollout
-- **Images:** `lscr.io/linuxserver/sonarr` (`sonarr_k8s_image`), `ghcr.io/onedr0p/exportarr`
+- **Images:** `ghcr.io/danielh2018/sonarr` (`sonarr_k8s_image`), `ghcr.io/onedr0p/exportarr`
   (`sonarr_k8s_exportarr_image`)
 - **Route:** `sonarr.<domain>` · `sonarr.local.<domain>`, Authelia one_factor
 - **Claims:** `sonarr-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
@@ -69,14 +69,20 @@ conventions.
 - **The Deployment is one call to a shared shape.** The body the \*arr apps share is
   `scripts/renderer/builders/servarr.py:deployment`, which radarr and lidarr call too.
   `additional_metrics` and `allowed_hosts_extra` are sonarr's alone.
-- **The root filesystem stays writable, for all three apps on the shared shape.** On a
-  read-only root the LinuxServer init skips the `usermod` that applies `PUID`, so the app
-  runs as uid 911. The show folders on `media-data` are owned by the estate uid with mode
-  2755, so uid 911 cannot import an episode into them. The init also skips every
-  `DOCKER_MODS` entry on a read-only root, so striptracks would stop running.
-  qbittorrent's role records the same constraint. bazarr runs read-only on an image that
-  bakes the estate uid (`k8s/roles/bazarr/templates/Dockerfile.j2`); the same fix here also
-  has to bake striptracks into the image.
+- **The root filesystem is read-only, for all three apps on the shared shape, and each
+  role builds its image.** On a read-only root the LinuxServer init skips the `usermod` that
+  applies `PUID`, and every `DOCKER_MODS` entry. The show folders on `media-data` are owned by
+  the estate uid with mode 2755, so the app must run as that uid to import into them. Each
+  role's `templates/Dockerfile.j2` therefore sets abc's uid and gid from the estate's `puid`
+  and `pgid` at build time, as bazarr's does. sonarr's and radarr's also copy striptracks'
+  scripts to `/usr/local/bin` from the pinned `ghcr.io/linuxserver/mods:radarr-striptracks`
+  stage and install `mkvtoolnix` and `sqlite`, the packages the mod's init would add. The app's
+  Custom Script connection names that path. Only the scripts are copied: the mod's s6 oneshot
+  chowns and chmods them at start, which a read-only root refuses. `/run` is a Memory emptyDir
+  and `/tmp` a disk emptyDir. `TMPDIR` names `/tmp`, because the image's `/run/<app>-temp`
+  sits on the 64Mi `/run` and the scheduled backup copies the whole database there.
+  `tests/services/apps/test_servarr_apps_run_read_only.py` holds these properties. Changing
+  the estate's ids takes an image rebuild, which a content-tag change triggers.
 - **`builder.py:verify_job` is sonarr's verify Job, which proves the library loaded.**
   A running pod alone proves nothing about a broken import. The renderer emits the Job into
   `sonarr-verify`, which Flux applies once `sonarr` is Ready. It runs `files/sonarr_verify.py`,
@@ -122,8 +128,9 @@ conventions.
   - **To exempt a series**, create a tag in Sonarr, add it to
     `sonarr_k8s_air_date_excluded_tags`, tag the series and deploy. A rejected release shows on the episode's interactive search
     with the air-date reason.
-- **The rollout budget is 660s.** A first boot installing the striptracks DOCKER_MODS takes up
-  to 10 minutes. `k8s/roles/sonarr/defaults/main.yml:manifests_rollout_timeout` is the
+- **The rollout budget is 660s.** It was sized for a first boot that installed striptracks
+  as a DOCKER_MODS entry, which the built image no longer does at start.
+  `k8s/roles/sonarr/defaults/main.yml:manifests_rollout_timeout` is the
   one place that budget is written, as a literal role default because the renderer reads Flux's
   `timeout` only from one. The Deployment's `progressDeadlineSeconds` reads it through
   `sonarr_k8s_rollout_timeout`. The deadline has to move with the budget, or the rollout fails
