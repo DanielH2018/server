@@ -121,7 +121,8 @@ The change reaches the cluster when its PR merges and `promote` publishes it (Co
    ```
    There is no config-only mode: the config *is* the ConfigMap, so shipping it is the rollout.
 
-3. **Gate on health:** `kubectl -n homelab get pods -l app=home-assistant` shows 1/1 Running.
+3. **Gate on health:** `uv run python scripts/diagnostics/probe.py health home-assistant` exits 0.
+   Pods reading `1/1 Running` is not the gate, because a crashloop can read green between restarts.
    The "could not validate that the sqlite3 database was shutdown cleanly" line on boot is
    **benign** (WAL auto-recovers) — not a deploy failure.
 

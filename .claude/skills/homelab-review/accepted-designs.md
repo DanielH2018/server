@@ -33,6 +33,13 @@ that makes the trade-off. When an entry moves there, delete it here.
   keeps the expensive services off auto-deploy.
 - meili stays pinned until karakeep bumps its own pin.
 
+## network
+
+- The CrowdSec trusted-remote whitelist is intentional.
+- Game servers run without Authelia.
+- Jellyfin runs without Authelia because it has its own user auth.
+- The Longhorn volume tier with no backup is deliberate.
+
 ## backup-observability
 
 - The B2 free tier IS the offsite.

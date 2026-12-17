@@ -100,17 +100,10 @@ environment:
 - **Exposed host ports** — services should not bind to `0.0.0.0:<port>` unless there is a specific reason (e.g. game servers, WireGuard UDP). Prefer letting Traefik handle ingress
 - **Default credentials** — check if any service (Grafana, Portainer, etc.) is deployed without changing default admin passwords via vars
 
-### Expected public/no-auth services
+### Routes that skip Authelia
 
-These intentionally skip Authelia:
-
-| Service | Reason |
-|---------|--------|
-| Jellyfin | Has its own user auth |
-| WireGuard | UDP protocol, not HTTP |
-| Game servers (Valheim) | Game protocol, not HTTP |
-
-Flag anything not on this list that lacks Authelia middleware.
+Flag a route that has neither the `authelia` middleware nor an `auth_exempt` entry that gives a
+reason. Accept an `auth_exempt` entry that states its reason, as Jellyfin's own user auth does.
 
 ### Remediation pattern
 
