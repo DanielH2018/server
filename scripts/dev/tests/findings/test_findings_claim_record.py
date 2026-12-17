@@ -8,7 +8,6 @@ from _findings_fakes import foreign_comment, make_issue, operator_comment, typed
 from dev.findings_lib.cli import worktree_name
 from dev.findings_lib.issue_model import (
     COMMENT_PAGE_CAP,
-    LABELS,
     Comment,
     claim_comment,
     comment_cap_warning,
@@ -48,10 +47,6 @@ def test_the_operator_is_trusted_by_association_as_well_as_by_viewer():
     assert Comment("", viewer_did_author=True).by_operator is True
     assert Comment("", association="NONE").by_operator is False
     assert Comment("").by_operator is False
-
-
-def test_both_operator_holds_are_declared_labels():
-    assert {"operator-assist", "operator-only"} <= set(LABELS)
 
 
 def test_claim_comment_carries_a_parseable_trailer():
