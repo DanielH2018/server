@@ -17,7 +17,8 @@ template CALLS the shared *arr macro or copies its body, and whether two roles s
 byte-identical templates — both render differently from what they test — and a third: whether a tiered role passes `pod_shell` a literal class. `staging/` joined
 with none. `hosts/tests/` joined, as `tests/setup/`, with two, each keyed on
 something no render carries: a Jinja FILTER, and the behaviour of a variable no render leaves
-undefined. Every test directory is scanned. Entries are keyed `<label>/<module>.py`,
+undefined. A third, the check library's `source` guard, surfaced once its walk read git's
+index through `tracked_matching`. Every test directory is scanned. Entries are keyed `<label>/<module>.py`,
 where the label is the directory's key in `SCANNED` and the rest is the module's path below it,
 because a basename alone would let a
 module in one directory inherit another's exemption.
@@ -135,6 +136,11 @@ TEMPLATE_SOURCE_READERS = {
         "whether the two push-token expressions carry `| mandatory`, which decides whether an "
         "undefined token fails the play or renders empty. A render resolves every secret to "
         "`STUB`, so no render distinguishes `mandatory` from `default('')`"
+    ),
+    "hosts/tests/host_checks/test_homelab_check_lib.py": (
+        "whether each `source` of the check library carries a failing guard, a literal line no "
+        "role default supplies, across every role's `.j2` and `.sh` at once, which no single "
+        "render reaches"
     ),
 }
 
@@ -282,6 +288,18 @@ def test_a_new_module_reading_a_role_template_is_named_as_an_offender():
         }
     )
     assert list(found) == ["services/test_new_guard.py"], found
+
+
+def test_a_template_read_listed_through_git_s_index_is_named_as_an_offender():
+    found = offenders(
+        {
+            "services/test_index_guard.py": 'for t in tracked_matching(REPO, f"k8s/roles/{r}/**/*.j2"):\n'
+            '    assert "npm" in t.read_text()\n',
+            "services/test_index_census.py": 'for t in tracked_matching(REPO, "k8s/**/*.py"):\n'
+            '    assert "npm" in t.read_text()\n',
+        }
+    )
+    assert list(found) == ["services/test_index_guard.py"], found
 
 
 def test_a_new_host_guard_reading_a_role_template_is_named_as_an_offender():
