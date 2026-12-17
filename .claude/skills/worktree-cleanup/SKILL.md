@@ -42,7 +42,19 @@ uv run ~/.claude/hooks/prune-worktrees.py --gc       # the object-store repair a
 
 It applies the same content check `--check` does, so it collects exactly what `ExitWorktree`
 refused. This repo's policy lets a patch-id or content match remove a tree (`landed_by`). In a
-repo with no policy file, only ancestry and the forge remove one.
+repo with no policy file, only ancestry and the forge remove one. When no merged PR carries the
+branch's name, the forge layer looks its tip up among merged PRs' commits, so a branch pushed
+to another PR's head counts as landed.
+
+A detached tree under `.claude/worktrees/` is removed only by ancestry: it must be clean,
+unlocked, a week old and its commit an ancestor of `origin/master`. A detached tree whose
+commit sits inside a squash-merged PR is not an ancestor, so the sweep keeps it.
+
+The pruner also reports landed work it never removes, judged by ancestry alone: a clean,
+unlocked, week-old tree outside `.claude/worktrees/`, and a branch outside the policy's
+`branch_prefixes` whose tip is on `origin/master`. `--brief` prints a count of each, and
+`--check` lists each one with the `git worktree remove` or `git branch -d` command that
+retires it.
 
 **`--prune` also deletes the orphan session branches.** Removing a worktree leaves its
 branch. A session branch is `worktree-<name>` from `EnterWorktree` or `claude/<name>` from the
@@ -75,7 +87,7 @@ unreachable, and `git gc --auto` only runs once loose objects pass 6700 or packs
 churn accumulates below the threshold and `git fetch` warns about it. `--prune` and `--gc`
 both drop unreachable objects older than a day and remove git's stale gc log.
 A weekly timer on daniel-box and daniel-server, `homelab-worktree-sweep.timer`, runs
-`--require 2 --prune --brief`
+`--require 3 --prune --brief`
 (`hosts/components/worktree-sweep/templates/worktree-sweep.sh.j2`), because a worktree-isolated
 session's git commands are refused against the primary checkout: the sessions that see the
 warning are the ones that cannot clear it. That timer is the only automatic remover. The
