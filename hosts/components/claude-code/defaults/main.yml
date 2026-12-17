@@ -194,6 +194,8 @@ claude_code_memory_sync_interval: 15min
 # The account itself follows the host's `users:` entry in its package.yml.
 claude_code_agent_user_enabled: true
 claude_code_agent_user: claude
+# The uid each host's package.yml gives claude_code_agent_user in `users:`; a test holds them equal.
+claude_code_agent_user_uid: 900
 # Outside /home, as renovate-agent's is, so a unit's ProtectHome= hides every human home and
 # not this one.
 claude_code_agent_user_home: /var/lib/claude

@@ -317,6 +317,11 @@ The sandbox hides `/home`, `/root` and `/run/user`, then binds back `/run/user/<
 `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` at it, so `systemd-run --user` works from a
 phone session. The uid is `claude_code_user_uid`, which has no default: a host that
 sets `claude_code_user` to the agent sets it in `hosts/<host>/vars.yml` to the uid its `package.yml` declares.
+`homelab-claude-dotfiles-sync.service` always runs as the agent, so it reads
+`hosts/components/claude-code/defaults/main.yml:claude_code_agent_user_uid` instead, for the
+`XDG_RUNTIME_DIR` that the dotfiles' `systemctl --user` calls need. The `%U` specifier cannot
+stand in for it, because in a system unit `%U` is the service manager's uid, 0, whatever
+`User=` says.
 The operator's unit carries no sandbox but sets the same two variables, at `/run/user/<uid>` for
 `claude_code_login_uid`. It reads that var rather than `claude_code_user_uid`, which
 daniel-box keeps at the agent's uid through a rollback to `ubuntu`. Only the agent's unit orders
