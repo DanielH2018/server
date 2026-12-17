@@ -487,7 +487,9 @@ fetched. For a row that still has none, the view asks `App._pr_title` for one ti
 ### Needs attention
 
 The block under the page's title lists the changes that stand still until someone acts, from
-the rows `/api/changes` already carries, so it adds no poll.
+the rows `/api/changes` already carries, so it adds no poll. A row names its PR, or its batch
+when it has no PR yet, as a throttled batch usually does
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_batch_with_no_pr_that_needs_an_action_is_named_by_its_batch_is_flagged`).
 `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py:Place` carries the
 ruling as `needs_action`, and the page only filters on it
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagged`):
