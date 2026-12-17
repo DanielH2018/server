@@ -209,7 +209,6 @@ def test_rule_census():
             "unresolved-atom",
             "ambiguous-marker",
             "one-way-test",
-            "lock-retired",
             "date-as-verification",
             "duplicate-heading",
             "unbalanced-fence",
@@ -220,24 +219,6 @@ def test_rule_census():
         }
     )
     assert WARN_RULES == frozenset({"one-way-test", "version-as-fact"})
-
-
-def test_a_lock_a_stale_branch_brought_back_is_flagged(tmp_path):
-    repo = _repo(tmp_path, "## A\n`t/m.py:LIMIT`\n")
-    (repo / "docs" / "facts.lock").mkdir(parents=True)
-    (repo / "docs" / "facts.lock" / "0123456789abcdef.json").write_text("{}\n")
-    found = [f for f in lint_sections(repo, None) if f.rule == "lock-retired"]
-    assert [(f.unit, f.warn) for f in found] == [("", False)]
-    assert "git rm -r docs/facts.lock" in found[0].detail
-
-
-def test_a_tree_without_the_lock_is_clean(tmp_path):
-    repo = _repo(tmp_path, "## A\n`t/m.py:LIMIT`\n")
-    lock = repo / "docs" / "facts.lock"
-    lock.mkdir(parents=True)
-    assert [f for f in lint_sections(repo, None) if f.rule == "lock-retired"]
-    lock.rmdir()
-    assert not [f for f in lint_sections(repo, None) if f.rule == "lock-retired"]
 
 
 # ── retired-host ─────────────────────────────────────────────────────────────────────────

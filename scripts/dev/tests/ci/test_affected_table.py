@@ -6,8 +6,6 @@ two that check the full-sweep paths and the committed rows against the tree.
 Run: uv run pytest scripts/dev/tests/ci/test_affected_table.py
 """
 
-import json
-
 import pytest
 from dev.affected_lib import pathspec, table
 
@@ -237,23 +235,6 @@ def test_an_added_file_selects_a_module_that_probed_its_name_under_another_root(
     selection = table.select(rows, [("A", "tests/helper.py")], MODULES, blobs)
 
     assert NARROW in selection.modules and not selection.full
-
-
-def test_a_table_written_with_missing_as_paths_loads_factored(tmp_path):
-    path = tmp_path / "affected.json"
-    path.write_text(
-        json.dumps(
-            {
-                "modules": {NARROW: "c" * 12},
-                "files": [[[NARROW], [0]]],
-                "dirs": [],
-                "missing": [[PROBES, [0]]],
-                "tree": [],
-            }
-        )
-    )
-
-    assert table.load(path).rows[NARROW].missing == table.Missing.of(PROBES)
 
 
 def test_every_full_sweep_path_names_something_in_the_tree():

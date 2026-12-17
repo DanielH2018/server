@@ -341,6 +341,12 @@ On `lidarr-config` the purge alone took `actualSize` from 3.09 GB to 1.69 GB. Th
 freed 1.6 GiB and left 0.42 GB, against a 0.25 GB filesystem. Deleting the snapshots also
 deletes the role's local revert points, while its B2 backups stay as they are.
 
+**The 2026-12-03 moves and the 2026-12-05 releases cut the bill from 8.00 GB to 4.91 GB.** The
+monitor-bridge `b2_storage` check sums live and hidden bytes from `b2_list_file_versions`. It
+read 4.91 GB of 10 GB (49%) over 2056 versions in its 2026-12-16 listing, against 8.00 GB on
+2026-12-06. Reading the figure needs no B2 key: run
+`probe.py loki-query --since 24h '{container="monitor-bridge"} |= "B2 storage"'`.
+
 **A deletion's saving lands seven days later.** The bucket carries one lifecycle rule,
 `daysFromHidingToDeleting: 7`. A delete writes a hide marker over the current version, and B2
 bills the hidden version until the rule removes it. Deleting the eleven seeds took live bytes from
