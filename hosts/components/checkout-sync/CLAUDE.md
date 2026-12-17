@@ -27,7 +27,7 @@
 
 ENFORCED: hosts/lib/tests/host_lib/test_checkout_sync.py (the sync over a fixture repository) and
 hosts/lib/tests/components/test_checkout_sync_component.py (the units), and
-tests/services/alert_rules/test_b6a_rule_literals.py (the rules' deadline on every host).
+hosts/tests/host_checks/test_rule_deadline_literals.py (the rules' deadline on every host).
 
 The contract is per host. daniel-box and daniel-server list the component, and each host's
 copy of the two rules names that host

@@ -37,7 +37,7 @@ groups:
       # exporter to the bridge's `targets` check, so one dead exporter pages once.
       #
       # Both 1500s literals equal the DEADLINE_S that disk-health.sh.j2 renders from
-      # k3s_disk_health_cron_minute. tests/services/alert_rules/test_disk_health_rule_literals.py
+      # k3s_disk_health_cron_minute. hosts/tests/host_checks/test_rule_deadline_literals.py
       # pins them to it.
       - alert: DiskHealthNotReporting
         hosts: {component: k3s-host-checks}
@@ -63,7 +63,7 @@ groups:
       # Both producers are daniel-box crons that write a check file through
       # homelab-check-lib.sh. Each NotReporting pair mirrors DiskHealthNotReporting, and its two
       # literals equal the deadline the producer renders from its own cron minute:
-      # tests/services/alert_rules/test_b6a_rule_literals.py pins them. The rules are `warning`, so
+      # hosts/tests/host_checks/test_rule_deadline_literals.py pins them. The rules are `warning`, so
       # Discord alone. No inhibit: each NotReporting rule carries its own
       # `unless on (origin) (up{job="node"} == 0)`, and a dead exporter leaves each Failed rule
       # no series, so `ScrapeTargetDown` is the one page.
@@ -133,7 +133,7 @@ groups:
       # Claude Code's guardrail paths every 5 minutes, and its textfile says whether auditd runs
       # with every watch in place. One pair per host that runs Claude Code. The NotReporting
       # literals equal the DEADLINE_S the script renders, which
-      # tests/services/alert_rules/test_b6a_rule_literals.py pins.
+      # hosts/tests/host_checks/test_rule_deadline_literals.py pins.
       - alert: ClaudeGuardrailAuditFailed
         hosts: {component: claude-code}
         expr: homelab_check_success{check="claude-guardrail-audit",origin="${host}"} == 0
@@ -270,7 +270,7 @@ groups:
       # These rules are the pager for the two k3s crons. Each check has the DiskHealth pair:
       # `Failed` reads the verdict, and `NotReporting` reads the file's age. The deadline
       # literal in a NotReporting rule equals the DEADLINE_S its producer renders, and
-      # tests/services/alert_rules/test_b1_rule_literals.py pins the two together. A daily check
+      # hosts/tests/host_checks/test_rule_deadline_literals.py pins the two together. A daily check
       # gets a day plus an hour (k3s_daily_check_deadline_s).
       # The `unless` clause leaves a dead exporter to the bridge's `targets` check.
       #
@@ -356,7 +356,7 @@ groups:
       # AIDE scan (integrity_scans_aide_unscheduled_hosts in
       # hosts/components/integrity-scans/component.yml). A NotReporting rule's two literals
       # equal the DEADLINE_S its script renders:
-      # hosts/tests/host_checks/test_integrity_scan_rule_literals.py pins them. daniel-pi's rules read
+      # hosts/tests/host_checks/test_rule_deadline_literals.py pins them. daniel-pi's rules read
       # the `node-pi` job. The rules are `warning`, so Discord alone. Each NotReporting rule
       # fires from its deploy until the scan's first run writes the file, up to a week.
       # DECIDED: a failed scan holds until someone reviews it by hand, so each Failed rule carries
@@ -444,7 +444,7 @@ groups:
       # retention). A file that vanishes after a run pages from its deadline until 28 days after
       # its last sample; a cron that stops but leaves its file pages through the stale arm for as
       # long as it stays stopped. Both literals of each NotReporting rule
-      # equal the script's DEADLINE_S, and hosts/tests/host_checks/test_host_maintenance.py pins
+      # equal the script's DEADLINE_S, and hosts/tests/host_checks/test_rule_deadline_literals.py pins
       # them to it and the rule set to the hosts that run each cron.
       - alert: AptAutoremoveFailed
         hosts: {component: host-maintenance}
@@ -558,7 +558,7 @@ groups:
       # second arm covers a failed check that named no unit. The NotReporting absent arm carries
       # the same 28-day history guard as the weekly jobs above, because no file exists until a
       # host's package installs the timer, and the Pi updates once a day. Both 900s literals equal the script's
-      # DEADLINE_S, and hosts/tests/host_checks/test_systemd_units_check.py pins them to it.
+      # DEADLINE_S, and hosts/tests/host_checks/test_rule_deadline_literals.py pins them to it.
       - alert: SystemdUnitsFailed
         hosts: {component: host-maintenance}
         expr: |
@@ -610,7 +610,7 @@ groups:
       # *.ucf-dist and *.dpkg-dist copies under /etc every hour, and writes success 0 once one is
       # older than a day. The day's grace lives in the script, so the rule needs no `for`. The
       # NotReporting absent arm carries the same 28-day history guard as the weekly jobs above. Both 10800s
-      # literals equal the script's DEADLINE_S, and hosts/tests/host_checks/test_ucf_dist_check.py pins
+      # literals equal the script's DEADLINE_S, and hosts/tests/host_checks/test_rule_deadline_literals.py pins
       # them to it.
       - alert: UcfDistPending
         hosts: {component: host-maintenance}
@@ -650,7 +650,7 @@ groups:
             homelab-ucf-dist.timer` and `journalctl -t ucf-dist` on ${host}, then
             /var/lib/node-exporter-textfile/ucf-dist.prom.
       # The 15m `for` covers a k3s restart, which drops the lock until kubelet starts; the 900s
-      # literals equal the script's DEADLINE_S (test_kubelet_shutdown_lock_check.py).
+      # literals equal the script's DEADLINE_S (test_rule_deadline_literals.py).
       - alert: KubeletShutdownLockMissing
         hosts: {job: node}
         expr: |
@@ -803,7 +803,7 @@ groups:
       # twin:
       # OnFailure= pages a crash, NotReporting a stopped timer.
       # Selectors name the hosts whose inventory arms the timer
-      # (test_claude_timer_rule_literals.py);
+      # (test_rule_deadline_literals.py);
       # disabling a timer fires its rule, so narrow the selector in the same PR.
       - alert: ClaudeCloneSyncNotReporting
         hosts: {component: claude-code}
@@ -1003,7 +1003,7 @@ groups:
       # Catches the blackhole WiredLinkDown cannot see: carrier stays up while the gateway gets no
       # frame. The `unless` leaves a down link to WiredLinkDown.
       # The 3m hold is short because the verdict arrives only while scrapes work; the 180s literals
-      # equal DEADLINE_S (test_wired_gateway_check.py).
+      # equal DEADLINE_S (test_rule_deadline_literals.py).
       - alert: WiredGatewayUnreachable
         hosts: {host_var: k3s_node_static_link}
         expr: |
@@ -1053,7 +1053,7 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewaychecknotreporting
       # checkout-sync fast-forwards the primary checkout of each host whose package lists the
       # component. The deadline literals equal hosts/lib/checkout_sync.py:DEADLINE_S, which
-      # tests/services/alert_rules/test_b6a_rule_literals.py pins.
+      # hosts/tests/host_checks/test_rule_deadline_literals.py pins.
       - alert: CheckoutSyncFailed
         hosts: {component: checkout-sync}
         expr: homelab_check_success{check="checkout-sync",origin="${host}"} == 0

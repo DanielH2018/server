@@ -171,7 +171,7 @@ directory.
   host that arms the timer. The deadline derives from the timer's period, which must stay
   `<N>min`. The config render's period is the dotfiles mirror's `*/N` minute, because its
   timer fires four minutes after each mirror run.
-  ENFORCED: `hosts/tests/claude_code/test_claude_timer_rule_literals.py`. A timer's flag
+  ENFORCED: `hosts/tests/host_checks/test_rule_deadline_literals.py`. A timer's flag
   set false makes its rule fire, so the PR that disarms a timer deletes its rule.
   `claude-rc-restart` writes no file: a weekly try-restart whose miss only delays adopting an
   auto-update would page from the install until its first run. `claude-cgroup-metrics` writes
@@ -336,7 +336,7 @@ template carries why it is a host timer at all.
   through `write_check_textfile` in `homelab-check-lib.sh`. The `ArtifactsSync*` and `OtlpDoor*`
   rules in observability's `host-checks.yaml` page from those files. Each script renders its
   deadline from its own minute default, so that default must stay `*/N`, and
-  `tests/services/alert_rules/test_b6a_rule_literals.py` pins the rules to it.
+  `hosts/tests/host_checks/test_rule_deadline_literals.py` pins the rules to it.
 
 ## Autonomous-role contract (`claude-guardrail-audit`, the audit watches on the guardrail paths)
 
@@ -522,8 +522,9 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_an_unparseable_record_is_counted_and_the_run_stays_up`).
 - **Evidence:** the post itself, a `status=` line under `journalctl -t claude-weekly-summary`,
   and `claude-weekly-summary.prom`, which `ClaudeWeeklySummaryFailed` and
-  `ClaudeWeeklySummaryNotReporting` read. The deadline is a week plus an hour, 608400 seconds
-  (`tests/services/alert_rules/test_b6a_rule_literals.py::test_the_weekly_summary_rules_carry_the_deadline_its_config_renders_is_clean`).
+  `ClaudeWeeklySummaryNotReporting` read. The deadline is a week plus an hour, 608400 seconds,
+  and the rule's `ClaudeWeeklySummaryNotReporting` row holds it to the config's render
+  (`hosts/tests/host_checks/test_rule_deadline_literals.py::test_row_problems_is_clean_on_the_shipped_rules`).
 
 Applying it: a new version of daniel-box's host package, which its updater installs.
 
