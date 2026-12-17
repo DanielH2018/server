@@ -125,23 +125,38 @@ def test_a_render_with_no_images_is_refused(tmp_path):
 
 
 class Fakes:
-    """A registry that answers `before` until a build pushes, then `after`; and the build."""
+    """A registry that answers `before` until a build pushes, then `after`; and the build.
 
-    def __init__(self, before: Answer, after: Answer = SERVED, digest=DIGEST):
-        self.before, self.after, self.digest = before, after, digest
+    The nth build of an image returns `digests[n]`, the last entry once they run out. A build
+    that returns a digest pushes, and so does a failed one when `failed_build_pushes` is set.
+    """
+
+    def __init__(
+        self,
+        before: Answer,
+        after: Answer = SERVED,
+        digests: tuple[str, ...] = (DIGEST,),
+        failed_build_pushes: bool = False,
+    ):
+        self.before, self.after, self.digests = before, after, digests
+        self.failed_build_pushes = failed_build_pushes
         self.built: list[str] = []
+        self.pushed: set[str] = set()
 
     def lookup(self, name: str, tag: str) -> Answer:
-        return self.after if name in self.built else self.before
+        return self.after if name in self.pushed else self.before
 
     def build(self, name: str, tag: str, context) -> str:
         assert (context / "Dockerfile").is_file()
+        digest = self.digests[min(self.built.count(name), len(self.digests) - 1)]
         self.built.append(name)
-        return self.digest
+        if digest or self.failed_build_pushes:
+            self.pushed.add(name)
+        return digest
 
 
 def _push(out, fakes: Fakes) -> list[str]:
-    return ci_images.push(out, fakes.lookup, fakes.build)
+    return ci_images.push(out, fakes.lookup, fakes.build, sleep=lambda _: None)
 
 
 def test_a_served_tag_is_success_and_is_never_rebuilt(out):
@@ -163,14 +178,26 @@ def test_a_registry_refusal_builds_nothing_and_fails(out):
     assert problems and all("HTTP 403" in p for p in problems)
 
 
-def test_a_failed_build_fails_its_image_and_the_others_still_build(out):
-    fakes = Fakes(Answer(404), digest="")
+def test_a_build_that_fails_twice_fails_its_image_and_the_others_still_build(out):
+    fakes = Fakes(Answer(404), digests=("",))
     problems = _push(out, fakes)
     assert problems == [
         f"ghcr.io/danielh2018/{name}:{tag}: the build or its push failed"
         for name, tag in ci_images.plan(out)
     ]
-    assert len(fakes.built) == len(problems)
+    assert len(fakes.built) == 2 * len(problems)
+
+
+def test_a_build_that_fails_once_is_built_again_and_pushed(out):
+    fakes = Fakes(Answer(404), digests=("", DIGEST))
+    assert _push(out, fakes) == []
+    assert sorted(fakes.built) == sorted(2 * list(dict(ci_images.plan(out))))
+
+
+def test_a_failed_build_whose_tag_is_served_is_never_built_again(out):
+    fakes = Fakes(Answer(404), digests=("",), failed_build_pushes=True)
+    assert _push(out, fakes) == []
+    assert sorted(fakes.built) == sorted(dict(ci_images.plan(out)))
 
 
 def test_a_push_served_at_another_digest_than_the_build_metadata_names_is_success(out):
