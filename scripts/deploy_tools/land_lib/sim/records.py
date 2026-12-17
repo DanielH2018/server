@@ -144,6 +144,11 @@ class Ask:
         """The seconds it lasted past its wait: its hold, or its time without the turn."""
         return self.held if self.held is not None else self.without_turn
 
+    @property
+    def tested(self) -> float:
+        """When it moved into Testing, in epoch seconds, for an ask that ran CI in the turn."""
+        return self.asked + self.queued + self.lead
+
 
 @dataclass(frozen=True)
 class Landing:

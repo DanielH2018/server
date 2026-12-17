@@ -3,7 +3,8 @@
 Under the job cap, no landing takes the `next` grant while another workflow's run is young
 enough to count as a peak. A landing under the `next` grant whose holder outlasts its timeout
 runs its batch in Ahead until the timeout. No landing takes the `next` grant on the tip of a
-holder whose run waits out a red batch ahead of it before that run starts again.
+holder whose run waits out a red batch ahead of it before that run starts again, at the
+holder's first poll after the release ahead.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_next_properties.py
@@ -99,7 +100,8 @@ def test_a_grant_that_outlasts_merge_timeout_runs_in_ahead_until_it(
 def test_no_next_grant_stacks_on_a_tip_whose_run_waits_out_a_red_batch_ahead(
     red_hold, lead, grant_asked, third_asked
 ):
-    # 10093 runs under `next` on 10092's red batch, so it runs again from 10092's release.
+    # 10093 runs under `next` on 10092's red batch, so it runs again from its first poll
+    # after 10092's release.
     asks = [
         Ask(0.0, 0.0, held=float(red_hold), draft=True, lead=5.0, testing=50.0),
         Ask(
@@ -123,6 +125,9 @@ def test_no_next_grant_stacks_on_a_tip_whose_run_waits_out_a_red_batch_ahead(
     landings = [
         Landing("daniel-box", str(10092 + at), (ask,)) for at, ask in enumerate(asks)
     ]
-    takes = {t.pr: t for t in simulator.replay(landings, _PIPELINED).takes}
+    day = simulator.replay(landings, _PIPELINED)
+    takes = {t.pr: t for t in day.takes}
+    heard = simulator.first_poll(grant_asked, red_hold)
+    assert (heard + lead, heard + lead + 800) in day.runs
     assert takes["10094"].taken < takes["10093"].released
-    assert takes["10094"].taken >= red_hold + lead
+    assert takes["10094"].taken >= heard + lead
