@@ -892,9 +892,10 @@ the render places it (`cluster_vars.py:placement_problems`):
   new or changed value that holds `@`, `:`, `/`, `?`, `#` or `%` where the render places its
   key inside a URL, because the app would read the character as the URL's own syntax. A
   reference sits inside a URL when a `scheme://` precedes it in the same run of text, up to
-  whitespace or a quote. The operator ruled on 2026-12-17 to refuse these characters rather
-  than percent-encode them. A live value only warns, as above, and the same characters pass
-  for a key placed anywhere else.
+  whitespace or a quote. A key referenced after the URL's `?` sits in its query string, where
+  `&`, `=` and `+` are refused too; in a path or a host they pass. The operator ruled on
+  2026-12-17 to refuse these characters rather than percent-encode them. A live value only
+  warns, as above, and the same characters pass for a key placed anywhere else.
 
 When `cluster_vars.py write` refuses a key, it writes nothing, so the cluster file and the live
 objects keep their old values. R2's Open question 13 records the operator's ruling of
