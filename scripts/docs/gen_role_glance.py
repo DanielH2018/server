@@ -88,7 +88,7 @@ from docs.catalog_lib.route_facts import NO_PAGE
 from lib.cli_help import ArgumentParser
 from lib.estate import Estate, role_defaults
 from lib.render_guard import entry_tags
-from lib.repo_paths import REPO
+from lib.repo_paths import REPO, has_builder
 
 SELF = "scripts/docs/gen_role_glance.py"
 HEADING = "## At a glance"
@@ -206,7 +206,8 @@ def glance_lines(
 
     route = k8s_route(entry, k8s_roles)
     if route.startswith("no route"):
-        lines.append("- **Route:** none (its builder writes no `ingressroute.yaml`)")
+        writer = "its builder writes" if has_builder(role_dir) else "the role renders"
+        lines.append(f"- **Route:** none ({writer} no `ingressroute.yaml`)")
     else:
         route, lan_only = (
             route.removesuffix(" (LAN only)"),

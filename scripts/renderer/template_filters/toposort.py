@@ -75,7 +75,7 @@ K8S_APPLIES_LAST = {
 def _entry_is_routed(container: Mapping[str, Any]) -> bool:
     """Whether a containers_list entry declares a Traefik route.
 
-    The `hostname` key is the declaration: `ingressroute()` takes it as the host label, and an
+    The `hostname` key is the declaration: `default_ingressroutes` takes it as the host label, and an
     entry carrying one is a service someone reaches through the edge. It is the only routed
     test that survives a route rendered from `scripts/renderer/builders/edge.py:default_ingressroutes`,
     which leaves nothing in the role for `builder_writes_traefik_crd` to find.

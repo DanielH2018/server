@@ -11,16 +11,27 @@ import re
 from _row_table import Census, Subject, tracked
 
 _PAYLOADS = "/templates/config/"
-_YAML_TEMPLATE = (".yaml.j2", ".yml.j2")
+_SHARED = "k8s/templates/"
+# The one file under `k8s/templates/`: a macro the host cron scripts import.
+_HOST_MACRO = "k8s/templates/cron-worktree.j2"
+
+
+def _is_image_or_script(rel: str) -> bool:
+    name = rel.rsplit("/", 1)[-1]
+    return (name.startswith("Dockerfile") and name.endswith(".j2")) or name.endswith(
+        ".sh.j2"
+    )
 
 
 def _manifest_template(subject: Subject) -> list[str]:
-    if subject.rel.endswith(_YAML_TEMPLATE) and _PAYLOADS not in subject.rel:
-        return [
-            "a YAML template outside templates/config/ reads as a manifest template; write "
-            "the manifest in the role's builder, or move a payload under templates/config/"
-        ]
-    return []
+    rel = subject.rel
+    if rel == _HOST_MACRO or _PAYLOADS in rel or _is_image_or_script(rel):
+        return []
+    return [
+        "a file under templates/ that is no payload, Dockerfile or shell script reads as a "
+        "manifest template; write the manifest in the role's builder, or move a payload "
+        "under templates/config/"
+    ]
 
 
 # DECIDED: a role's manifests come only from its builder (ADR-0046); Jinja keeps payloads.
@@ -28,29 +39,37 @@ NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE = Census(
     name="no-role-ships-a-manifest-template",
     reason=(
         "A role's builder writes its manifests, its verify and precheck Jobs included, and "
-        "`render_tag` reads no template for them (ADR-0046). A YAML template under a role's "
-        "`templates/` outside `templates/config/` is one nothing renders, or the start of a "
-        "second manifest path. A payload a builder embeds lives under `templates/config/`, "
-        "where `renderer.builders.payload` reads it; a Dockerfile and a `.sh.j2` are no YAML."
+        "`render_tag` reads no template for them (ADR-0046). A file under a role's "
+        "`templates/` outside `templates/config/` that is no Dockerfile and no `.sh.j2` is "
+        "one nothing renders, or the start of a second manifest path, whatever its "
+        "extension. A payload a builder embeds lives under `templates/config/`, where "
+        "`renderer.builders.payload` reads it. `k8s/templates/` holds the host cron macro "
+        "and no other file."
     ),
-    files=lambda: tracked("k8s/roles/*/templates/*"),
+    files=lambda: tracked("k8s/roles/*/templates/*", "k8s/templates/*"),
     offence=_manifest_template,
     red=(
         Subject("k8s/roles/a/templates/deployment.yaml.j2"),
         Subject("k8s/roles/a/templates/verify/job.yaml.j2"),
         Subject("k8s/roles/a/templates/precheck/rbac.yml.j2"),
+        Subject("k8s/roles/a/templates/deployment.yaml"),
+        Subject("k8s/roles/a/templates/deployment.j2"),
+        Subject("k8s/roles/a/templates/job.json.j2"),
+        Subject("k8s/templates/service.yml.j2"),
     ),
     green=(
         Subject("k8s/roles/a/templates/config/settings.yaml.j2"),
         Subject("k8s/roles/a/templates/Dockerfile.j2"),
+        Subject("k8s/roles/a/templates/Dockerfile-runners.j2"),
         Subject("k8s/roles/a/templates/drill.sh.j2"),
+        Subject("k8s/templates/cron-worktree.j2"),
     ),
-    min_matches=60,
+    min_matches=61,
     must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
 )
 
 
-_TEMPLATE_NAME = re.compile(r"[\w./-]+\.ya?ml\.j2")
+_TEMPLATE_NAME = re.compile(r"[\w./*-]+\.ya?ml\.j2")
 
 
 @functools.cache
@@ -93,6 +112,7 @@ NO_ROLE_FILE_NAMES_A_MISSING_TEMPLATE = Census(
             "k8s/roles/a/files/job.py", "# The RBAC is templates/jobs-rbac.yaml.j2.\n"
         ),
         Subject("k8s/roles/a/defaults/main.yml", "# see networkpolicy-gone.yml.j2\n"),
+        Subject("k8s/roles/a/files/job.py", "# see templates/configmap-*.yaml.j2\n"),
     ),
     green=(
         Subject(

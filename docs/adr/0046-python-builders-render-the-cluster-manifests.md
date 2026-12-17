@@ -79,8 +79,8 @@ and placeholder mode.
   a matching cutover restarts no pod.
 - The render-diff gate's arm 5 refuses the cutover of a suspended role. That role moves in the
   PR that resumes it, or after.
-- Until the last wave lands, the renderer carries two manifest paths. Every shared shape lives
-  in `k8s/templates/` and in the builder library until its last Jinja reader goes.
+- The renderer carries one manifest path. Every shared shape lives in the builder library, and
+  `k8s/templates/` holds only the host cron macro.
 - Rendered manifests lose their `#` comments. A `DECIDED:` marker in a manifest template moves
   into the builder source beside the field it governs.
 - A builder is code the render runs, so each call runs it twice in forked child processes

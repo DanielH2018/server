@@ -14,8 +14,8 @@ doesn't) — those are the
 highest-signal findings.
 
 ## The mental model
-- **k3s is the primary surface.** Source of truth is `k8s/roles/<svc>/templates/*.yaml.j2`
-  (Deployment / Service / IngressRoute / PVC / Secret) + `defaults/main.yml`. House conventions to
+- **k3s is the primary surface.** Source of truth is `k8s/roles/<svc>/builder.py` and its
+  `builder_lib/` (Deployment / Service / IngressRoute / PVC / Secret) + `defaults/main.yml`. House conventions to
   audit there: `resources:` requests+limits, `readinessProbe` + `livenessProbe`, a
   `securityContext`, pinned image tags via a `<svc>_k8s_image` default, PVCs on Longhorn with a
   backup tier that matches `docs/adr/background/longhorn-backup-tiering.md`, and a `checksum/config` pod
@@ -57,7 +57,7 @@ highest-signal findings.
 - Read the role's CLAUDE.md before flagging — most deviations are documented decisions.
 
 ## Method
-1. VERIFY against the role's templates + CLAUDE.md before flagging. Hunt for INCONSISTENCIES
+1. VERIFY against the role's builder + CLAUDE.md before flagging. Hunt for INCONSISTENCIES
    across services as much as outright gaps.
 2. Localize: resource-cap coverage, healthcheck coverage + quality, image-pinning appropriateness,
    restart policy, volume/bind-mount hygiene, depends_on correctness, label/auth consistency,
