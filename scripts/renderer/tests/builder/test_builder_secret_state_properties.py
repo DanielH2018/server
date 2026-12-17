@@ -19,10 +19,11 @@ Run: uv run pytest scripts/renderer/tests/builder/test_builder_secret_state_prop
 import ast
 import keyword
 
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from renderer.builders.role import ENTRY
+from renderer.builders.secret_unreadable import BY_NAME, FORMATTERS, INTROSPECTION
 from renderer.builders.secret_uses import refused_uses
 
 KEYS = {"redis_password"}
@@ -46,7 +47,7 @@ REACHES = [
 WRITES = [
     "{module}.{attr} = len",
     'setattr({module}, "{attr}", len)',
-    "m = {module}\nm.{attr} = len",
+    "_m = {module}\n_m.{attr} = len",
 ]
 
 # Each reaches an object the renderer reads after a builder runs, after the import it names.
@@ -67,15 +68,15 @@ OBJECTS = [
 # Each carries `{obj}` to the change it makes to `{target}`, which the change's last line holds.
 BINDERS = [
     ("{change}", "{obj}"),
-    ("m = {obj}\n{change}", "m"),
-    ("def f(m):\n    {change}\nf({obj})", "m"),
-    ("def g():\n    return {obj}\nm = g()\n{change}", "m"),
-    ('m = getattr({obj}, "copy")()\n{change}', "m"),
-    ("if (m := {obj}):\n    {change}", "m"),
-    ("for m in [{obj}]:\n    {change}", "m"),
-    ("m, n = {obj}, 1\n{change}", "m"),
-    ('box = {{"t": {obj}}}\n{change}', 'box["t"]'),
-    ('box = {{}}\nbox["t"] = {obj}\n{change}', 'box["t"]'),
+    ("_m = {obj}\n{change}", "_m"),
+    ("def _f(_m):\n    {change}\n_f({obj})", "_m"),
+    ("def _g():\n    return {obj}\n_m = _g()\n{change}", "_m"),
+    ('_m = getattr({obj}, "copy")()\n{change}', "_m"),
+    ("if (_m := {obj}):\n    {change}", "_m"),
+    ("for _m in [{obj}]:\n    {change}", "_m"),
+    ("_m, _n = {obj}, 1\n{change}", "_m"),
+    ('_box = {{"t": {obj}}}\n{change}', '_box["t"]'),
+    ('_box = {{}}\n_box["t"] = {obj}\n{change}', '_box["t"]'),
 ]
 # Each changes `{target}` in place, by a call on it or through a method that changes it.
 CHANGES = [
@@ -86,14 +87,14 @@ CHANGES = [
     "{target}.add_representer(str, len)",
     "{target}.pop(str)",
     "dict.update({target}, {{str: len}})",
-    "u = dict.update; u({target}, {{str: len}})",
-    "u = {target}.update; u({{str: len}})",
+    "_u = dict.update; _u({target}, {{str: len}})",
+    "_u = {target}.update; _u({{str: len}})",
     "list(map(dict.update, [{target}], [{{str: len}}]))",
     'getattr({target}, "update")({{str: len}})',
 ]
 
 _identifiers = st.from_regex(r"[a-z][a-z0-9_]{0,6}", fullmatch=True).filter(
-    lambda name: not keyword.iskeyword(name) and name not in {"m", "re", "copy"}
+    lambda name: not keyword.iskeyword(name) and name not in {"re", "copy"}
 )
 
 
@@ -135,6 +136,7 @@ def test_a_fill_is_refused_exactly_when_its_name_is_not_the_one_a_display_bound(
     alias=_identifiers,
     attr=_identifiers,
 )
+@example(reach=REACHES[0], write=WRITES[2], site="entry", alias="m", attr="k")
 def test_a_patch_of_a_module_is_refused_wherever_it_sits(
     reach, write, site, alias, attr
 ):
@@ -169,6 +171,18 @@ def test_a_patch_of_a_module_is_refused_wherever_it_sits(
     change=st.sampled_from(CHANGES),
     site=st.sampled_from(["top", "entry", "helper"]),
     alias=_identifiers,
+)
+@example(
+    reach=OBJECTS[1], binder=BINDERS[7], change=CHANGES[0], site="entry", alias="n"
+)
+@example(
+    reach=OBJECTS[1], binder=BINDERS[2], change=CHANGES[0], site="entry", alias="f"
+)
+@example(
+    reach=OBJECTS[1], binder=BINDERS[8], change=CHANGES[0], site="entry", alias="box"
+)
+@example(
+    reach=OBJECTS[1], binder=BINDERS[0], change=CHANGES[8], site="entry", alias="u"
 )
 def test_a_change_to_a_shared_object_is_refused_whatever_binds_it(
     reach, binder, change, site, alias
@@ -217,7 +231,10 @@ OWN_CHANGES = [
 ]
 CHANGED = ("a builder changes no object", "a builder calls a method that changes")
 _names = _identifiers.filter(
-    lambda name: name not in {"rule", "other", "manifests", "ctx", "out", "xs", "n"}
+    lambda name: (
+        name not in {"rule", "other", "manifests", "ctx", "out", "xs", "n"}
+        and name not in FORMATTERS | INTROSPECTION | BY_NAME.keys()
+    )
 )
 
 

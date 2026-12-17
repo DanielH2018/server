@@ -25,7 +25,7 @@ FORMATTERS = {
     "formatMessage",
     "__format__",
 }
-_INTROSPECTION = {
+INTROSPECTION = {
     "locals",
     "globals",
     "vars",
@@ -108,7 +108,7 @@ def _reads_by_name(node: ast.expr, parent: ast.AST | None) -> str | None:
         named = node.value if isinstance(node.value, str) else None
     else:
         named = callee(node)
-    return named if named in _INTROSPECTION else None
+    return named if named in INTROSPECTION else None
 
 
 def _calls_a_formatter(call: ast.Call) -> bool:
@@ -124,7 +124,7 @@ def _calls_a_formatter(call: ast.Call) -> bool:
 def _renames_a_formatter(alias: ast.alias) -> bool:
     name = alias.name.rpartition(".")[2]
     renamed = alias.asname not in (None, name)
-    return renamed and name in FORMATTERS | _INTROSPECTION | BY_NAME.keys()
+    return renamed and name in FORMATTERS | INTROSPECTION | BY_NAME.keys()
 
 
 def _reads_a_computed_name(call: ast.Call) -> bool:
