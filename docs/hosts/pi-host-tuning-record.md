@@ -436,6 +436,23 @@ unattended-upgrades' own Python, swapping its working set back in from the card.
 - The caps make a heavy run longer, and the apt lock stays held for longer with it. The
   updater's `homelab-reconcile --wait-for-apt` waits behind that lock.
 
+**The unattended upgrade runs as one `dpkg` step on daniel-pi** (operator ruling of
+2026-12-17 on #12381). With `Unattended-Upgrade::MinimalSteps` at its default of true, unattended-upgrades
+re-solves the apt cache before each small step. On the 2026-12-17 run, 6 h 45 min of the
+7 h 18 min passed between steps with nothing installing, and on 2026-12-16 one gap lasted
+57 minutes.
+
+- `/etc/apt/apt.conf.d/53homelab-pi-minimal-steps`
+  (`hosts/components/pi-tuning/templates/apt-minimal-steps.conf`) sets `MinimalSteps "false"`.
+  It sorts after the shared `52unattended-upgrades-local`, which leaves the key unset, so
+  daniel-box and daniel-server keep the default.
+- An interrupted run can leave more packages half-configured than with `MinimalSteps` on, and
+  `sudo dpkg --configure -a` on daniel-pi repairs them. The one solve may also hold more memory
+  at once than each small solve did.
+- To check it on the Pi, run `apt-config dump | grep MinimalSteps`. To judge it, read the step
+  gaps in `/var/log/unattended-upgrades/unattended-upgrades-dpkg.log` after a Saturday run: no
+  gap should pass 10 minutes.
+
 ## apt timers pinned to the quiet hour
 
 A drop-in per timer (`hosts/components/pi-tuning/templates/apt-daily*-quiet-hour.conf`) pins
