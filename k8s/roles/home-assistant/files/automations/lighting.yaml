@@ -148,14 +148,24 @@
           sequence:
             - variables:
                 step: "{{ 1 if act.startswith('dial_rotate_right') else -1 }}"
+                light_step_pct: 12
             - if: "{{ is_state('timer.bedroom_light_dial', 'active') }}"
               then:
-                - service: light.turn_on
-                  target:
-                    entity_id: light.bedroom_lights
-                  data:
-                    brightness_step_pct: "{{ 12 * step }}"
-                    transition: 0.2
+                # From off, a bare brightness step lights an unchosen colour and leaves the colour
+                # tracker stale, so bedroom_color_track reads it as manual and parks.
+                - if: "{{ step > 0 and is_state('light.bedroom_lights', 'off') }}"
+                  then:
+                    - service: script.bedroom_set_natural_brightness
+                      data:
+                        brightness_pct: "{{ light_step_pct }}"
+                        transition: 0
+                  else:
+                    - service: light.turn_on
+                      target:
+                        entity_id: light.bedroom_lights
+                      data:
+                        brightness_step_pct: "{{ light_step_pct * step }}"
+                        transition: 0.2
                 # Sliding window: each turn restarts the 5-min revert timer.
                 - service: timer.start
                   target:
