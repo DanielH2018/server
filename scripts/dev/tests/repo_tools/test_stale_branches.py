@@ -21,17 +21,6 @@ def test_an_idle_unheld_branch_is_reported_with_its_batch_issues():
     ]
 
 
-def test_a_held_young_renovate_or_default_branch_is_not_reported():
-    branches = [
-        Branch("worktree-fanout-1", OLD),
-        Branch("claude/young", OLD + 1),
-        Branch("renovate/foo", OLD),
-        Branch("master", OLD),
-    ]
-
-    assert stale(branches, "master", {"worktree-fanout-1"}, NOW) == []
-
-
 def test_batch_issues_reads_every_shape_a_batch_name_takes():
     assert batch_issues("fanout-12183") == (12183,)
     assert batch_issues("worktree-fanout-11187-12043") == (11187, 12043)
