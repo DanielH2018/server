@@ -428,4 +428,5 @@ def test_the_census_hook_gate_matches_every_module_the_census_reads():
     )
     census = pytest_only_modules()
     assert "tests/k8s/_manifest_guards.py" in census
+    assert "hosts/lib/tests/host_lib/test_checkout_sync.py" in census
     assert [path for path in census if not re.search(gate, path)] == []

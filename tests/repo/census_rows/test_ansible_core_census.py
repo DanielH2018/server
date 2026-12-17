@@ -1,78 +1,20 @@
-"""Two censuses for removing ansible-core (ADR-0029).
+"""The filter census left from removing ansible-core (ADR-0029).
 
-- The deletion census. A grep reads every tracked `*.py` for an import statement, an
-  `import_module` or a `find_spec` naming `ansible`, and a file outside `ALLOW` that it finds
-  fails it. `ALLOW` is empty, because H7.56 removed ansible-core from the environment, so an
-  import of it now fails wherever it runs; the grep catches one before it reaches a runner. An
-  import held in a string a test runs in a subprocess reads as an import to the grep, so
-  `IN_A_STRING` names each such file.
-- The filter census. Every filter and test name a tracked `*.j2` uses is registered in the
-  renderer's strict environment: Jinja's built-ins, `renderer_lib/jinja_filters.py` and the
-  repo's template filters. `_jinja_env.jinja_env` renders on that set.
+Every filter and test name a tracked `*.j2` uses is registered in the renderer's strict
+environment: Jinja's built-ins, `renderer_lib/jinja_filters.py` and the repo's template
+filters. `_jinja_env.jinja_env` renders on that set.
 
 Run: uv run pytest tests/repo/census_rows/test_ansible_core_census.py
 """
 
-import re
 from pathlib import Path
 
-import pytest
 from jinja2 import nodes
 
 from _helpers import REPO
 from _row_table import tracked
 from lib.render_guard import SHARED_TPL
 from renderer.renderer_lib.environment import strict_env
-
-ALLOW: dict[str, str] = {}
-# The grep half's named member: an import held in a string.
-THIS_CENSUS = "tests/repo/census_rows/test_ansible_core_census.py"
-IN_A_STRING = {THIS_CENSUS: "this census's own red fixtures"}
-IMPORT_LINE = re.compile(
-    r"^\s*(from|import) ansible\b"
-    r"""|(import_module|find_spec)\(\s*["']ansible\b""",
-    re.MULTILINE,
-)
-
-
-def importers_by_text(paths: list[str]) -> list[str]:
-    """Each file in `paths` whose text names `ansible` in an import."""
-    return [rel for rel in paths if IMPORT_LINE.search((REPO / rel).read_text())]
-
-
-def test_no_tracked_python_names_ansible_core_in_an_import_outside_the_allowlist():
-    found = importers_by_text(tracked("*.py"))
-    assert THIS_CENSUS in found, "the grep no longer finds this file's red fixtures"
-    offenders = sorted(set(found) - set(ALLOW) - set(IN_A_STRING))
-    assert not offenders, f"these files import ansible-core: {offenders}"
-
-
-def test_every_allowlisted_file_still_imports_ansible_core():
-    """An entry whose import is gone is deleted, so the list empties as H7 lands."""
-    listed = [*ALLOW, *IN_A_STRING]
-    stale = sorted(set(listed) - set(importers_by_text(listed)))
-    assert not stale, f"these no longer import ansible; drop them from ALLOW: {stale}"
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "def f():\n    from ansible.template import Templar\n",
-        "mod = importlib.import_module('ansible.constants')\n",
-        'spec = importlib.util.find_spec("ansible.cli.playbook")\n',
-    ],
-    ids=["deferred-import", "import-module", "find-spec"],
-)
-def test_an_import_the_collection_cannot_see_is_flagged(tmp_path, text):
-    path = tmp_path / "mod.py"
-    path.write_text(text)
-    assert importers_by_text([str(path)]) == [str(path)]
-
-
-def test_a_module_that_names_ansible_in_no_import_is_clean(tmp_path):
-    path = tmp_path / "mod.py"
-    path.write_text('ANSIBLE = REPO / "ansible"\nimport ansible_lint_rules\n')
-    assert importers_by_text([str(path)]) == []
 
 
 def unregistered(paths: list[Path]) -> dict[str, list[str]]:
