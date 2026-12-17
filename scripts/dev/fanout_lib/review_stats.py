@@ -4,6 +4,12 @@
 - `base`: the PR's new tests that pass with its code changes taken out
   (`fanout_lib.review.base_check`).
 - `test_findings`: the reviewer's `test` findings at the confidence floor or more, by subkind.
+- `verdicts`: the token of the batch's last landing `VERDICT:` line; `none` for a landing that
+  printed none, `not-run` for a batch that ran no landing.
+- `spend` and `median_cost`: a batch's cost is its first record's plus its resumed units'.
+
+`--by-rung` prints the measures once per implementer rung (`<model>-<effort>`), taken from the
+batch's first record; a record that names no implementer counts under `unknown`.
 
 A record keeps the keys its pipeline wrote, and a key this module does not name is not read.
 
@@ -12,16 +18,18 @@ user whose batches should count.
 
 Usage::
 
-    fanout.py stats [--dir DIR ...] [--since YYYY-MM-DD] [--json]
+    fanout.py stats [--dir DIR ...] [--since YYYY-MM-DD] [--by-rung] [--json]
 """
 
 import json
 import re
-from collections import Counter
+import statistics
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from pathlib import Path
 
 
+from dev.fanout_lib.land_result import VERDICT_LINE
 from dev.fanout_lib.review.api import CONFIDENCE_FLOOR, STATE_DIR
 from lib.cli_help import ArgumentParser
 
@@ -49,7 +57,26 @@ def load(dirs: list[Path], since: str = "") -> list[dict]:
 
 def summarize(rows: list[dict]) -> dict:
     """The measures above over `rows`."""
-    spend = sum(sum((r.get("costs") or {}).values()) for r in rows)
+    return _measures(*_batches(rows))
+
+
+def by_rung(rows: list[dict]) -> dict[str, dict]:
+    """`summarize` over each implementer rung's batches, keyed by rung name."""
+    batches, orphans = _batches(rows)
+    rungs: dict[str, tuple[list[list[dict]], list[dict]]] = defaultdict(
+        lambda: ([], [])
+    )
+    for batch in batches:
+        rungs[_rung(batch[0])][0].append(batch)
+    for record in orphans:
+        rungs[_rung(record)][1].append(record)
+    return {name: _measures(*rungs[name]) for name in sorted(rungs)}
+
+
+def _measures(batches: list[list[dict]], orphans: list[dict]) -> dict:
+    rows = [r for batch in batches for r in batch] + orphans
+    costs = [sum(_cost(r) for r in batch) for batch in batches]
+    spend = sum(costs) + sum(_cost(r) for r in orphans)
     findings = Counter(
         f.get("subkind") or "unspecified"
         for r in rows
@@ -57,19 +84,64 @@ def summarize(rows: list[dict]) -> dict:
         if f.get("category") == "test"
         and float(f.get("confidence") or 0) >= CONFIDENCE_FLOOR
     )
-    # A `place resume` unit saves a record of its own for a batch already counted.
-    batches = [r for r in rows if not r.get("resumed")]
+    firsts = [batch[0] for batch in batches]
     return {
         "batches": len(batches),
-        "outcomes": dict(Counter(r.get("outcome") or "unknown" for r in batches)),
+        "outcomes": dict(Counter(r.get("outcome") or "unknown" for r in firsts)),
         "mean_cost": round(spend / len(batches), 2) if batches else 0.0,
+        "median_cost": round(statistics.median(costs), 2) if costs else 0.0,
+        "spend": round(spend, 2),
+        "fix_rounds": sum(r.get("fix_rounds") or 0 for r in firsts),
+        "remaining": sum(len(r.get("remaining") or []) for r in firsts),
         "base": {
             "batches": sum(1 for r in rows if r.get("base_tests")),
             "new": sum(r.get("base_tests") or 0 for r in rows),
             "passing": sum(len(r.get("base_passing") or []) for r in rows),
         },
+        "verdicts": dict(Counter(_verdict(batch) for batch in batches)),
         "test_findings": dict(findings),
     }
+
+
+def _batches(rows: list[dict]) -> tuple[list[list[dict]], list[dict]]:
+    """Each batch's records, first record first, and the resumed records whose first is absent.
+
+    A `place resume` unit saves a record of its own for a batch already counted, so it joins
+    the last first record of its batch before it; one cut off by `--since` joins none.
+    """
+    batches: list[list[dict]] = []
+    latest: dict[str, list[dict]] = {}
+    orphans = []
+    for record in rows:
+        batch = str(record.get("batch") or "")
+        if not record.get("resumed"):
+            latest[batch] = [record]
+            batches.append(latest[batch])
+        elif batch in latest:
+            latest[batch].append(record)
+        else:
+            orphans.append(record)
+    return batches, orphans
+
+
+def _cost(record: dict) -> float:
+    return sum((record.get("costs") or {}).values())
+
+
+def _rung(record: dict) -> str:
+    rung = record.get("implementer")
+    if isinstance(rung, dict) and rung.get("model") and rung.get("effort"):
+        return f"{rung['model']}-{rung['effort']}"
+    return "unknown"
+
+
+def _verdict(batch: list[dict]) -> str:
+    """The token of the batch's last landing verdict, from its latest record that ran one."""
+    line = next((r["verdict"] for r in reversed(batch) if r.get("verdict")), "")
+    if not line:
+        return "not-run"
+    found = VERDICT_LINE.match(line)
+    return found.group(1) if found else "none"
 
 
 def render(m: dict) -> str:
@@ -86,6 +158,27 @@ def render(m: dict) -> str:
             f"{_counts(m['test_findings'])}",
         ]
     )
+
+
+def render_rungs(rungs: dict[str, dict]) -> str:
+    """A count line, then one row per rung."""
+    if not rungs:
+        return "no review records"
+    total = sum(m["batches"] for m in rungs.values())
+    spend = sum(m["spend"] for m in rungs.values())
+    width = max(len(name) for name in rungs)
+    lines = [f"{total} batches in {len(rungs)} rungs, spend ${spend:.2f}"]
+    for name, m in rungs.items():
+        base = m["base"]
+        share = f" ({base['passing'] / base['new']:.0%})" if base["new"] else ""
+        lines.append(
+            f"  {name:<{width}}  {m['batches']} batches, ${m['spend']:.2f} "
+            f"(median ${m['median_cost']:.2f}), fix rounds {m['fix_rounds']}, "
+            f"remaining {m['remaining']}, passing on base {base['passing']}/{base['new']}"
+            f"{share}; outcomes: {_counts(m['outcomes'])}; "
+            f"verdicts: {_counts(m['verdicts'])}"
+        )
+    return "\n".join(lines)
 
 
 def _counts(counts: dict) -> str:
@@ -107,8 +200,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument(
         "--since", default="", help="only records saved on or after YYYY-MM-DD"
     )
+    p.add_argument(
+        "--by-rung",
+        action="store_true",
+        help="the measures per implementer rung (<model>-<effort>)",
+    )
     p.add_argument("--json", action="store_true", help="print the measures as JSON")
     args = p.parse_args(argv)
-    measures = summarize(load(args.dir or [STATE_DIR], args.since))
+    rows = load(args.dir or [STATE_DIR], args.since)
+    if args.by_rung:
+        rungs = by_rung(rows)
+        print(json.dumps(rungs) if args.json else render_rungs(rungs))
+        return 0
+    measures = summarize(rows)
     print(json.dumps(measures) if args.json else render(measures))
     return 0
