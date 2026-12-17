@@ -47,32 +47,69 @@ plan's shared context and what each slice has built. The operator approved the p
   (`k8s/roles/observability/files/dashboards/Sports/nfl-season.json`) plots a chosen
   player's weekly PPR points for a chosen season.
 
+## Slice 2: NFL play-by-play and the dedicated store
+
+Slice 2 lands as three PRs, in this order. It is done when a Grafana panel shows team EPA
+per play by week for 2026, read from the new store.
+
+1. **PR A, the store.** A `sports-db` role on daniel-server runs Postgres on a claim under
+   `no_backup_claims`, with the reason `re-derives from nflverse and Savant`. Its init script
+   creates one `sports` database with a writer role and a read-only role. The role's own
+   fence admits `airflow-task` and observability's Grafana to 5432, as
+   `k8s/roles/airflow/builder.py:postgres_networkpolicy` does for the warehouse. The
+   callers fence `edge.networkpolicy` writes admits same-namespace peers only, and Grafana
+   calls from the observability namespace. The role reads three new secrets, which only
+   the operator can add ([#12519](https://github.com/DanielH2018/server/issues/12519)).
+2. **PR B, the datasource.** The observability role gains a read-only "Sports" Grafana
+   datasource that logs in as the read-only role.
+3. **PR C, the load.** The `nfl_pbp` DAG loads play-by-play, schedules and rosters, one
+   season per transaction, from 1999 onward (D4). `nfl.player_week` moves into the store,
+   and `nfl_player_week` switches its connection, because dbt cannot join across Postgres
+   databases. The airflow role's task pod template gains the store's connection.
+
+B and C land after A, because each connects to the Service and the roles that A creates. A
+role that declares `depends_on: [sports-db]` must land after A in any case: the render-diff
+gate refuses a PR that both adds a `dependsOn` edge onto a tag and changes that tag's render.
+
+`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:check_day` reads a season back
+and records its pass through one connection. `warehouse_freshness` reads only the
+warehouse's `meta.check_log`, so PR C either records a sports DAG's pass in the warehouse or
+teaches `warehouse_freshness` to read the store too.
+
 ## Data sources and terms
 
 - nflverse-data releases ship `.csv.gz` and `.parquet`. Play-by-play is about 22 MB of
   Parquet per season. A weekly player-stats file is about 1 MB gzipped per season.
 - `nfl_data_py` was archived on 2025-09-25. Its successor, `nflreadpy`, is marked
   experimental, so pin its version.
-- FTN charting is CC-BY-SA 4.0 and must carry the credit line "FTN Data via nflverse." The
-  play-by-play licence is unverified.
+- FTN charting is CC-BY-SA 4.0 and must carry the credit line "FTN Data via nflverse."
+- Play-by-play carries no licence of its own, so the repositories' licence is the best
+  reading. nflverse-data, which hosts the `pbp` release, is CC BY 4.0 by its `LICENSE.md`
+  and its package `DESCRIPTION`. nflverse-pbp, which builds the data, is CC BY 4.0 by its
+  `LICENSE.md`. The `pbp` release's notes set no terms. A release can carry other terms
+  than its repository, as FTN charting does. CC BY requires credit to the licensor, so a
+  board or notebook that shows play-by-play credits nflverse. Checked on 2026-12-17.
 - MLB Advanced Media owns the Statcast and MLB Stats API data. Its terms allow individual,
   non-commercial, non-bulk use, and the exact text is unverified.
 - Lahman (SABR) is free to download, and its formal licence is unverified.
 - Retrosheet requires its attribution notice. The Chadwick register is ODC-By.
 
-## Open decisions
+## Decisions
 
-| # | Decision | Recommendation | Needed by |
+The operator ruled on 2026-12-17 to take every recommendation
+([#11733](https://github.com/DanielH2018/server/issues/11733) has the ruling).
+
+| # | Decision | Ruling | Needed by |
 |---|---|---|---|
-| D1 | Store for bulk data | A dedicated Postgres on a no-backup claim | Slice 2 |
-| D2 | How code that needs more than the stdlib runs | A `sports` image built FROM the Airflow image, with dbt in its own venv, chosen per task by `executor_config`; this needs no new RBAC, while a KubernetesPodOperator would need a pod-create grant | Slice 3 |
-| D3 | A BI tool beyond Grafana | None until slice 4 shows a gap; Metabase if one appears | After slice 4 |
-| D4 | How far back to backfill NFL play-by-play | 1999 onward | Slice 2 |
-| D5 | How far back to backfill Statcast | The last three seasons, pulled slowly | Slice 8 |
-| D6 | Where notebooks live | Git | Slice 5 |
-| D7 | A separate repo for the analytics code | Start in this repo | Slice 3 |
+| D1 | Store for bulk data | Decided: a dedicated Postgres on a no-backup claim | Slice 2 |
+| D2 | How code that needs more than the stdlib runs | Decided: a `sports` image built FROM the Airflow image, with dbt in its own venv, chosen per task by `executor_config`; this needs no new RBAC, while a KubernetesPodOperator would need a pod-create grant | Slice 3 |
+| D3 | A BI tool beyond Grafana | Decided: none until slice 4 shows a gap; Metabase if one appears | After slice 4 |
+| D4 | How far back to backfill NFL play-by-play | Decided: 1999 onward | Slice 2 |
+| D5 | How far back to backfill Statcast | Decided: the last three seasons, pulled slowly | Slice 8 |
+| D6 | Where notebooks live | Decided: Git | Slice 5 |
+| D7 | A separate repo for the analytics code | Decided: start in this repo | Slice 3 |
 
-D1 needs the size of `nfl.player_week` once the 1999-2026 backfill has run.
+The operator takes one more look at D3 if slice 4 shows a gap.
 
 ## See also
 
