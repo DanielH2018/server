@@ -807,7 +807,9 @@ daniel-server review batch lands its own draft when
 batches and the PRs that rule holds, which stay drafts with no CI gate and which it leaves for
 a person. `homelab-claude-land@` cannot do it: that unit
 admits only the `claude` user and pins the author and branch prefix of the agent's PRs, while a
-server batch runs as `ubuntu` on `worktree-fanout-<batch>`.
+server batch runs as `ubuntu` on `worktree-fanout-<batch>`. A batch run as `claude` is the
+other way round: `pr_problems` holds it with `scripts/dev/fanout_lib/own_surface.py:AGENT_HOLD`,
+and only a `land.sh` run as `claude` on daniel-box lands it.
 
 - **Scope:** every 10 minutes, `fanout.py land-server` reads the review records of the last 48
   hours from daniel-server in one ssh call, reads the repo's open PRs in one `gh` call, and
