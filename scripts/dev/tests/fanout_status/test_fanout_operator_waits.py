@@ -97,6 +97,7 @@ def test_every_waiting_reason_is_named_by_the_text_problems_returns():
         "head-moved": (_record(), _pr(headRefOid="b" * 40)),
         "ci-gate": (_record(ci_gate="failed: pytest"), _pr()),
         "review-incomplete": (_record(review_error="timed out"), _pr()),
+        "agent-lands": (_record(), _pr(headRefName="worktree-claude+fanout-5001")),
     }
     assert set(cases) == {*operator_waits.REASONS, *operator_waits.COORDINATOR_REASONS}
     for reason, (rec, pr) in cases.items():

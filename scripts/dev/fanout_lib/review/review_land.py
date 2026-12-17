@@ -7,8 +7,9 @@ a session holding its turn open through CI and the promotion keeps the batch's 2
 reservation, which bounds fan-out width.
 
 THE COMMANDS run under `bash -l`, because the model ran them from its Bash tool, which loads
-the login profile, and the unit does not. The `claude` agent user's profile sets
-`LAND_HANDOFF_UNIT`, without which its `land.sh` tries to merge as a user that cannot.
+the login profile, and the unit does not. On daniel-box the `claude` agent user's profile sets
+`LAND_HANDOFF_UNIT`, without which its `land.sh` tries to merge as a user that cannot. On
+daniel-server no profile sets it, and `own_surface.pr_problems` holds the agent's PR first.
 
 DECIDED: `land.sh` runs from a fresh detached worktree at the target's base (#7871), not the
 batch worktree. The batch worktree is branched at launch, and `land.sh` refuses to run once

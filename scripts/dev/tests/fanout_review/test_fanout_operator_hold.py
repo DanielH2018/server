@@ -97,6 +97,21 @@ def test_the_reviewers_operator_ruling_refuses_the_landing_and_reaches_the_lande
     assert held == operator_hold.REVIEW + ask
 
 
+def test_an_agent_users_batch_is_held_for_daniel_box_and_the_operators_is_not():
+    """Its branch and login match neither pin, so the reason names the host that can land it."""
+    # fact: docs/claude/sessions/claude-agent-user.md#The fan-out agent on daniel-server
+    agent = {
+        **LANDABLE,
+        "headRefName": "worktree-claude+fanout-1345",
+        "author": {"login": "claudemachineacct1"},
+        "body": CLEAN,
+    }
+    held = own_surface.pr_problems(agent, "1345")
+    assert held == own_surface.AGENT_HOLD.format("claude")
+    assert operator_waits.reason_of(held) == "agent-lands"
+    assert own_surface.pr_problems({**LANDABLE, "body": CLEAN}, "1345") == ""
+
+
 def test_every_hold_reason_reads_as_an_operator_step():
     reasons = [
         operator_hold.hold(BODY_11429),
