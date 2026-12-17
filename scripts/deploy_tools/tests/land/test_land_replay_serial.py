@@ -153,7 +153,7 @@ def test_a_landing_rejoins_at_the_polls_its_record_shows_after_a_serial_verdict(
 def test_a_poll_just_past_a_serial_verdict_finds_the_serial_lock_still_held(release):
     # 10031's verdict comes at 160, and it gives the serial lock up a moment later. The k8s
     # 10032's poll at 160.2 found the lock held, so it rejoined at 190.2, behind 10033's
-    # rejoin at 172.
+    # rejoin at 172, and took the turn at its first poll after 10033 merged at 300.
     lines = [
         *_held("10031", 0, 0, 100, Kind.SERIAL),
         *release,
@@ -187,7 +187,7 @@ def test_a_poll_just_past_a_serial_verdict_finds_the_serial_lock_still_held(rele
         ),
     ]
     takes = [(pr, taken) for pr, taken, _ in _takes(lines, TICKETS) if pr != "10031"]
-    assert takes[0] == ("10033", 172)
+    assert takes == [("10033", 172), ("10032", pytest.approx(310.2))]
 
 
 def test_the_serial_lock_lets_a_quiet_pr_merge_while_a_k8s_pr_waits_for_the_verdict():
