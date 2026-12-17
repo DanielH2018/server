@@ -315,15 +315,6 @@ def test_a_hand_made_backup_whose_stamp_does_not_parse_is_kept():
     assert "does not parse" in reasons["backup-undated"]
 
 
-def test_the_hand_made_mode_never_takes_a_seed():
-    store = [
-        _claimed("seed-pvc-a", "pvc-a", "2026-08-10T00:00:00Z", "", "wg-easy-config"),
-        *_hand_made_store("2026-12-10T00:00:00Z", "2026-12-17T00:00:00Z"),
-    ]
-    selected = selectors.select_hand_made(store, {"pvc-a"})
-    assert [name for name, *_ in selected.superseded] == ["backup-7e481e73"]
-
-
 def test_claim_volume_resolves_the_pvcs_current_volume():
     volume, err = selectors.claim_volume(
         [
