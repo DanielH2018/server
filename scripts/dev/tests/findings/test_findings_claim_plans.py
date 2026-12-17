@@ -115,17 +115,17 @@ def test_claiming_an_issue_on_its_not_before_date_is_allowed():
     assert plans[0][:3] == ["issue", "comment", "1132"]
 
 
-def test_claiming_a_manual_issue_is_refused():
+def test_claiming_a_held_issue_is_refused():
     with pytest.raises(ClaimRefused) as exc:
         plan_claim(
-            _issue(labels=["manual"]),
+            _issue(labels=["operator-only"]),
             worktree=WT,
             session=None,
             when="t",
             today=TODAY,
             open_milestones=frozenset(),
         )
-    assert "manual" in exc.value.reason
+    assert "operator-only" in exc.value.reason
 
 
 def test_claiming_an_issue_another_worktree_holds_is_refused():

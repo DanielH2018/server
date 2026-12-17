@@ -49,7 +49,7 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
 
     Takes every issue it can and refuses the rest, rather than refusing the whole batch on
     one bad issue: a fan-out claims several issues at once, and losing four good claims
-    because the fifth is `manual` would mean re-running and re-reading everything.
+    because the fifth is held for the operator would mean re-running and re-reading everything.
 
     REAP-THEN-CLAIM. `next` offers an issue whose claim is stale — deliberately, since that
     is what `reap` exists to clear — but `plan_claim` refused ANY claim, live or not. So a

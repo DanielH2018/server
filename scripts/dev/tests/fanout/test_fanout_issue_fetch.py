@@ -19,7 +19,7 @@ from dev.findings_lib.issue_model import (
     parse_issue,
     release_comment,
 )
-from dev.findings_lib.plans import plan_defer, plan_manual, plan_touch
+from dev.findings_lib.plans import plan_defer, plan_hold, plan_lift, plan_touch
 
 
 _VIEW = {
@@ -86,9 +86,12 @@ def test_the_issue_fetch_carries_operator_decisions_and_drops_bookkeeping():
                 replace(open_issue, fields={"Not Before": "2026-11-01"}), until=None
             )
         ),
-        *_bodies(plan_manual(open_issue, clear=False)),
+        *_bodies(plan_hold(open_issue, "operator-only")),
         *_bodies(
-            plan_manual(replace(open_issue, labels=frozenset({"manual"})), clear=True)
+            plan_lift(
+                replace(open_issue, labels=frozenset({"operator-only"})),
+                "operator-only",
+            )
         ),
     ]
     assert len(bookkeeping) == 8, bookkeeping  # every writer produced its record
@@ -126,3 +129,17 @@ def test_the_issue_fetch_carries_operator_decisions_and_drops_bookkeeping():
     # A fetch that stopped asking for comments must fail loudly, not drop every decision.
     with pytest.raises(KeyError):
         parse_issue({k: v for k, v in _VIEW.items() if k != "comments"})
+
+
+def test_the_operators_ask_and_answer_reach_the_brief():
+    """A lifted `operator-assist` hold's answer is the ruling the batch carries out."""
+    open_issue = Issue(7, "t", IssueState.OPEN)
+    asked = _bodies(plan_hold(open_issue, "operator-assist", ask="Keep lynis?"))
+    held = replace(open_issue, labels=frozenset({"operator-assist"}))
+    answered = _bodies(plan_lift(held, "operator-assist", answer="remove it"))
+    comments = [
+        _operator(body, f"2026-10-04T13:{i:02d}:00Z")
+        for i, body in enumerate(asked + answered)
+    ]
+    issue = parse_issue({**_VIEW, "comments": comments})
+    assert [c.body for c in operator_comments(issue)] == asked + answered

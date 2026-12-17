@@ -7,7 +7,7 @@ NOW = datetime(2026, 12, 3, tzinfo=UTC).timestamp()
 
 def test_a_matcher_erroring_on_five_runs_is_a_gap_reserved_in_the_dotfiles_register():
     gaps = hook_signal.find_gaps({"Stop": 900}, {"Stop": 5}, NOW)
-    assert [(g.name, g.count, g.repo, g.manual) for g in gaps] == [
+    assert [(g.name, g.count, g.repo, g.reserve) for g in gaps] == [
         ("Stop", 5, hook_signal.DOTFILES, True)
     ]
 

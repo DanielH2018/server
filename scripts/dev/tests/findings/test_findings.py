@@ -144,10 +144,10 @@ def test_sync_labels_with_everything_present_plans_nothing():
 
 
 def test_sync_labels_plans_exactly_the_missing_label():
-    existing = set(LABELS) - {"manual"}
+    existing = set(LABELS) - {"operator-only"}
     plans = plan_sync_labels(existing)
     assert len(plans) == 1
-    assert plans[0][:3] == ["label", "create", "manual"]
+    assert plans[0][:3] == ["label", "create", "operator-only"]
     assert "--force" not in plans[0]
 
 
@@ -178,21 +178,21 @@ def test_list_json_emits_rows(capsys, issue, make_tools):
     assert rows[0]["number"] == 5 and rows[0]["severity"] == "low"
 
 
-def test_list_renders_the_manual_and_claimed_markers(capsys, issue, make_tools):
+def test_list_renders_the_hold_and_claimed_markers(capsys, issue, make_tools):
     """The two markers the spec's `list` section requires, in the TEXT render.
 
     Every other `list` test passes `--json` or an empty issue set, so the render loop never
     ran and neither marker had a test that could go red. They are the only way an
     operator reading ordinary `list` output sees that an issue is reserved or being worked.
     """
-    reserved = issue(5, labels=("manual",), title="operator only")
+    reserved = issue(5, labels=("operator-only",), title="operator only")
     worked = issue(
         6, comments=[claim_comment("worktree-issue-1132", None, "t")], title="taken"
     )
     tools, _ = make_tools(Fakes(issues=[reserved, worked]))
     assert findings.main(["list"], tools) == 0
     out = capsys.readouterr().out
-    assert "[manual]" in out
+    assert "[operator-only]" in out
     assert "[claimed:worktree-issue-1132]" in out
 
 
@@ -202,7 +202,7 @@ def test_list_marks_neither_on_an_ordinary_issue(capsys, issue, make_tools):
     tools, _ = make_tools(Fakes(issues=[issue(5)]))
     assert findings.main(["list"], tools) == 0
     out = capsys.readouterr().out
-    assert "[manual]" not in out
+    assert "[operator-only]" not in out
     assert "[claimed:" not in out
 
 

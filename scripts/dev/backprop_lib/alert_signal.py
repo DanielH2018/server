@@ -237,7 +237,7 @@ def find_gaps(
                 cite=cite,
                 verify=f"`backprop.py alerts` no longer lists {service}/{alertname}",
                 domain="security" if security else "backup-observability",
-                manual=security,
+                reserve=security,
             )
         )
     gaps.sort(key=lambda g: (-g.count / g.budget, g.name, g.scope))

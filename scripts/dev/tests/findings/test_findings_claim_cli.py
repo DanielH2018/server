@@ -55,16 +55,16 @@ def _released(calls, number: str) -> bool:
     )
 
 
-def test_claim_refuses_a_manual_issue_and_exits_3(capsys):
-    issue = make_issue(1132, labels=["manual"])
+def test_claim_refuses_a_held_issue_and_exits_3(capsys):
+    issue = make_issue(1132, labels=["operator-assist"])
     tools, calls = build_tools(Fakes(issues=[issue], view=issue, worktree_facts=LIVE))
     assert main(["claim", "1132", "--worktree", WT], tools) == 3
     assert not any(c[:2] == ["issue", "comment"] for c in calls.gh)
-    assert "manual" in capsys.readouterr().err
+    assert "operator-assist" in capsys.readouterr().err
 
 
 def test_claim_takes_every_issue_it_can_and_still_exits_3_on_a_refusal():
-    good, bad = make_issue(1132), make_issue(1140, labels=["manual"])
+    good, bad = make_issue(1132), make_issue(1140, labels=["operator-only"])
     tools, calls = build_tools(
         Fakes(issues=[good, bad], view={1132: good, 1140: bad}, worktree_facts=LIVE)
     )

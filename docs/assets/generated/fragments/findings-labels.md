@@ -5,5 +5,6 @@
 | `refuted` | `#6c7086` | Closed because a skeptic disproved the finding; do not reopen |
 | `accepted` | `#9399b2` | Closed because the operator accepted the trade-off; true, but do not reopen |
 | `no-vetted-remediation` | `#585b70` | Every proposed fix failed the fix-skeptic |
-| `manual` | `#6c7086` | Reserved for the operator; no Claude session claims or fans this out |
+| `operator-assist` | `#f9e2af` | Waits on one operator step, named in its `Operator ask:` comment; Claude does the rest |
+| `operator-only` | `#6c7086` | The operator's own work or decision; no Claude session claims it or lifts this label |
 | `review-leftover` | `#fab387` | Left after a fan-out fix round; next ranks it last |

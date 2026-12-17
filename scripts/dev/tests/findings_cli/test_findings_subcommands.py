@@ -60,9 +60,9 @@ def _findings_modules() -> list[ModuleType]:
     ]
 
 
-def test_the_table_lists_the_22_subcommands_main_names():
+def test_the_table_lists_the_23_subcommands_main_names():
     names = {s.name for s in SUBCOMMANDS}
-    assert len(names) == 22
+    assert len(names) == 23
     assert findings._READS_WORKTREES <= names
 
 

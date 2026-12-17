@@ -56,10 +56,11 @@ def test_an_ordinary_open_issue_is_pickable():
     ] == [1]
 
 
-def test_a_manual_issue_is_not_pickable():
+@pytest.mark.parametrize("hold", ["operator-assist", "operator-only"])
+def test_a_held_issue_is_not_pickable(hold):
     assert (
         pickable(
-            [_issue(1, labels=["manual"])],
+            [_issue(1, labels=[hold])],
             live_claims=set(),
             pr_refs=set(),
             today=TODAY,
@@ -96,8 +97,8 @@ def test_a_not_before_value_that_does_not_parse_is_no_deferral():
     assert [r["number"] for r in rows] == [1]
 
 
-def test_a_manual_issue_is_not_listed_as_deferred_either():
-    issue = _issue(1, labels=["manual"], fields={"Not Before": "2026-09-20"})
+def test_a_held_issue_is_not_listed_as_deferred_either():
+    issue = _issue(1, labels=["operator-only"], fields={"Not Before": "2026-09-20"})
     assert waiting([issue], today=TODAY) == []
 
 
@@ -343,10 +344,36 @@ def test_next_text_render_marks_nothing_when_no_claim_is_stale(capsys):
 
 def test_next_says_so_when_nothing_is_pickable(capsys):
     tools, _ = build_tools(
-        Fakes(issues=[make_issue(1140, labels=["manual"])], worktree_facts=facts())
+        Fakes(
+            issues=[make_issue(1140, labels=["operator-only"])], worktree_facts=facts()
+        )
     )
     assert main(["next"], tools) == 0
     assert "nothing to pick up" in capsys.readouterr().out
+
+
+def _held_issues():
+    ask = "Operator ask: Keep lynis? yes or no"
+    return [
+        make_issue(1140, labels=["operator-assist"], comments=[ask], title="lynis"),
+        make_issue(1141, labels=["operator-only"], title="rules review"),
+    ]
+
+
+def test_next_counts_the_held_issues_and_names_the_flag(capsys):
+    tools, _ = build_tools(Fakes(issues=_held_issues(), worktree_facts=facts()))
+    assert main(["next"], tools) == 0
+    out = capsys.readouterr().out
+    assert "2 held for the operator" in out and "--asks to list" in out
+    assert "Keep lynis?" not in out
+
+
+def test_next_asks_lists_each_assist_ask_and_no_operator_only_issue(capsys):
+    tools, _ = build_tools(Fakes(issues=_held_issues(), worktree_facts=facts()))
+    assert main(["next", "--asks"], tools) == 0
+    out = capsys.readouterr().out
+    assert "ask: #1140 Keep lynis? yes or no  [lynis]" in out
+    assert "#1141" not in out
 
 
 def test_next_withholds_a_live_claim_when_the_git_read_fails(capsys):

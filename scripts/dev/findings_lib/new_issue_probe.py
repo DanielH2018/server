@@ -21,7 +21,7 @@ failure, so these two failures end the wait.
 
 "Free" is `claim.free_issues`, the definition `next` prints, so the wait ends exactly when
 `next` would list an issue past the baseline. A new issue that is claimed, deferred,
-blocked, `manual` or named by an open PR keeps the wait open.
+blocked, held for the operator or named by an open PR keeps the wait open.
 
 THE NUMBER BASELINE. With no `--milestone`, or `--milestone none`, the wait ends on a free
 issue numbered above the baseline. `--milestone none` counts only the issues no open

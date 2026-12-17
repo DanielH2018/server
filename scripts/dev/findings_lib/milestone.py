@@ -6,7 +6,7 @@ form `description_for` writes, and that is how every later step finds the milest
 session runs `start`, nothing makes a milestone for it.
 
 Once it exists, `findings.py claim` adds each issue the branch claims, and `release`, `reap`
-and `manual` take it back out. `close` leaves a fixed issue in, because it is finished work.
+`assist` and `reserve` take it back out. `close` leaves a fixed issue in, because it is finished work.
 The `session-milestone` workflow adds the branch's PR (`scripts/dev/session_milestone.py`).
 A PR that closes an issue in some session's milestone joins that milestone instead, which is
 how a fan-out batch's PR joins its orchestrator's milestone: the batch claimed the issue
@@ -21,7 +21,7 @@ A PROJECT is a session milestone that also holds a backlog. `milestone start --p
 writes the second description form, and `is_project` reads it. `milestone add` files
 unclaimed issues under a project and `milestone remove` takes them out. An issue left in a
 closed milestone counts as unfiled, so `add` moves it. `release`, `reap` and
-`manual` leave an issue in a project, so a batch that fails returns its issue to the
+`assist` and `reserve` leave an issue in a project, so a batch that fails returns its issue to the
 backlog. An open project reserves its backlog for its branch: `reservations` is the one
 answer to who may take an issue, which `next`, `list`, `new-issues` and `claim` read.
 Everything else above holds for both forms. `held_issues` is the `--milestone` filter of
