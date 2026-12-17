@@ -1,3 +1,4 @@
+import json
 import os
 from datetime import UTC, datetime, timedelta
 
@@ -253,3 +254,20 @@ def test_a_blobless_clone_still_gives_the_added_time(tmp_path):
         check=True,
     )
     assert added_at("pytest-sweep", partial) == added
+
+
+@pytest.mark.parametrize("workflow", sorted(WORKFLOWS))
+def test_the_job_that_watches_schedules_clones_history_without_blobs(workflow):
+    text = (ROOT / ".github" / "workflows" / f"{workflow}.yml").read_text()
+    doc = as_object(yaml_fast.safe_load(text), workflow)
+    jobs = as_object(doc["jobs"], "jobs")
+    watchers = [
+        as_object_list(as_object(job, name)["steps"], "steps")
+        for name, job in jobs.items()
+        if "scheduled_report.py watch" in json.dumps(job)
+    ]
+    assert watchers
+    for steps in watchers:
+        checkout = as_object(as_object(steps[0], "step")["with"], "with")
+        assert checkout["fetch-depth"] == 0
+        assert checkout["filter"] == "blob:none"
