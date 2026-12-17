@@ -823,6 +823,19 @@ jobs:
           [ "$rc" = 1 ]
           grep -qx 'traefik: Deployment/homelab/traefik differs' "$RUNNER_TEMP/rt-map.log"
 
+      # promote's `images` job builds every context of the bundle rendered above whose content
+      # tag GHCR does not serve, and `publish` needs it, so a context that cannot build stops
+      # every promotion once merged. This builds those contexts here, unpushed and with no
+      # token, so the pull request that moves a tag is the one that goes red. A push skips it:
+      # the `images` job builds the same tags. Every other PR finds each tag served and builds
+      # nothing.
+      - name: Build each image context whose content tag GHCR does not serve, unpushed
+        if: github.event_name != 'push'
+        run: |
+          set -euo pipefail
+          docker logout  # promote.yml's `images` job has the reason
+          uv run python scripts/deploy_tools/ci_images.py build out
+
   # On a push to master its steps skip: the PR run already measured it.
   sops_manifest_type_proof:
     needs: prove

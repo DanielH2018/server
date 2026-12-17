@@ -2,13 +2,15 @@
 
 The tag half compares `ci_images.content_tag` and `derived.content_tag`, the renderer's copy of
 the rule, with the tag ansible-core 2.22 computed for one fixture, and then with every context
-a real render writes. The push half drives `ci_images.push` with a fake registry and a fake build.
+a real render writes. The push half drives `ci_images.push` with a fake registry and a fake build,
+and the check-build half drives `ci_images.build`, which CI runs on a pull request, the same way.
 
 Run: uv run pytest scripts/deploy_tools/tests/release/test_ci_images.py
 """
 
 import json
 import shutil
+import subprocess
 
 import pytest
 
@@ -264,3 +266,95 @@ def test_the_read_back_after_a_build_asks_for_a_fresh_token(out):
     registry = ExpiringRegistry()
     assert ci_images.push(out, registry.lookup, registry.build) == []
     assert registry.issued == 2 * len(ci_images.plan(out))
+
+
+def _build(out, lookup, results: dict[str, list[str | None]]) -> tuple[list[str], list]:
+    """Run `ci_images.build`, where the nth build of an image returns `results[name][n]`.
+
+    An image `results` does not name builds successfully every time.
+    """
+    built = []
+
+    def build(name, tag, context):
+        assert (context / "Dockerfile").is_file()
+        built.append(name)
+        answers = results.get(name, [""])
+        return answers[min(built.count(name) - 1, len(answers) - 1)]
+
+    problems = ci_images.build(out, lookup, build, sleep=lambda _: None)
+    return problems, built
+
+
+def test_a_check_build_skips_every_served_tag(out):
+    problems, built = _build(out, lambda name, tag: SERVED, {})
+    assert (problems, built) == ([], [])
+
+
+def test_a_check_build_builds_every_tag_that_is_not_served(out):
+    def lookup(name, tag):
+        if name == "nut":
+            raise RuntimeError("ghcr.io issued no pull token for nut (HTTP 403)")
+        return Answer(404) if name == "homelab-mcp" else SERVED
+
+    problems, built = _build(out, lookup, {})
+    assert (problems, sorted(built)) == ([], sorted(NAMED))
+
+
+def test_a_check_build_that_fails_once_is_built_again(out):
+    problems, built = _build(out, lambda name, tag: Answer(404), {"nut": [None, ""]})
+    assert problems == []
+    assert built.count("nut") == 2
+
+
+def test_a_check_build_that_fails_twice_fails_its_image_and_the_others_still_build(out):
+    problems, built = _build(out, lambda name, tag: Answer(404), {"nut": [None]})
+    tag = dict(ci_images.plan(out))["nut"]
+    assert problems == [f"ghcr.io/danielh2018/nut:{tag}: the build failed twice"]
+    assert set(built) == set(dict(ci_images.plan(out)))
+
+
+@pytest.mark.parametrize("push", [True, False])
+def test_a_build_pushes_only_when_asked_and_succeeds_on_exit_0_without_metadata(
+    out, push
+):
+    commands = []
+
+    def run(argv, check):
+        commands.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    context = out / ci_images.IMAGES_DIR / "nut"
+    assert ci_images.docker_build("nut", "sha-0", context, push=push, run=run) == ""
+    build, prune = commands
+    assert build[:3] == ["docker", "buildx", "build"]
+    assert ("--push" in build) is push
+    assert prune[:3] == ["docker", "system", "prune"]
+
+
+def test_a_failed_build_returns_none(tmp_path):
+    def run(argv, check):
+        return subprocess.CompletedProcess(argv, 1)
+
+    assert ci_images.docker_build("nut", "sha-0", tmp_path, push=False, run=run) is None
+
+
+class AnonymousRegistry(ci_images.Registry):
+    """GHCR's token endpoint and manifests, recording each token request's scope and headers."""
+
+    def __init__(self):
+        super().__init__()
+        self.token_requests: list[tuple[str, dict]] = []
+
+    def _open(self, request):
+        if "/token?" in request.full_url:
+            self.token_requests.append((request.full_url, dict(request.headers)))
+            return 200, {}, json.dumps({"token": "t"}).encode()
+        return 404, {}, b""
+
+
+def test_a_registry_with_no_actor_asks_for_a_pull_only_token_with_no_credentials():
+    registry = AnonymousRegistry()
+    assert registry.lookup("nut", "sha-0") == Answer(404)
+    [(url, headers)] = registry.token_requests
+    assert "scope=repository:danielh2018/nut:pull&" in url
+    assert headers == {}
