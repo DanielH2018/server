@@ -49,46 +49,59 @@ def breakages(document: object, values: Mapping[str, str]) -> list[Breakage]:
     """The keys of `values` that Flux's substitution would not publish whole in `document`.
 
     Every value is substituted at once, so a run that two adjacent values form is caught. A
-    changed field that references several keys names the keys of each smallest set whose
-    values alone, the others left as placeholders, change it. A key in no such set is not
-    blamed for its neighbours, and a key in one is not cleared because a neighbour breaks
-    the field too. It names them all when no set does.
+    changed field, or a failed build, is blamed on the keys `_blamed` names among the keys it
+    involves: a changed field involves the keys it references, and a failed build every key.
 
     Args:
         document: One parsed resource of a placeholder render, its references as `${key}`.
         values: The value of each key to judge. A reference to any other name keeps its text.
     """
     text = dump_as_flux(document)
-    changed = _changed_fields(document, text, values)
-    if changed is None:
-        return _failing(text, values)
     runs: dict[frozenset[str], dict[str, set[str]] | None] = {}
 
-    def breaks(keys: frozenset[str], field: str) -> bool:
+    def changed(keys: frozenset[str]) -> dict[str, set[str]] | None:
         if keys not in runs:
             runs[keys] = _changed_fields(
                 document, text, {key: values[key] for key in keys}
             )
-        fields = runs[keys]
-        return fields is None or field in fields
+        return runs[keys]
 
+    fields = changed(frozenset(values))
+    if fields is None:
+        failed = _blamed(set(values), lambda keys: changed(keys) is None)
+        return [Breakage(key, None) for key in sorted(failed or values)]
     found = set()
-    for field, keys in changed.items():
-        blamed = keys if len(keys) == 1 else _smallest_breaking(keys, field, breaks)
+    for field, keys in fields.items():
+        blamed = _blamed(
+            keys,
+            lambda subset, field=field: (
+                (run := changed(subset)) is None or field in run
+            ),
+        )
         found.update(Breakage(key, field) for key in blamed or keys)
     return sorted(found, key=lambda b: (b.key, b.field or ""))
 
 
-def _smallest_breaking(
-    keys: set[str], field: str, breaks: Callable[[frozenset[str], str], bool]
-) -> set[str]:
-    """The keys of every subset of `keys` that `breaks` `field` and holds no smaller one that does."""
-    smallest: list[frozenset[str]] = []
-    for size in range(1, len(keys) + 1):
-        for subset in map(frozenset, combinations(sorted(keys), size)):
-            if not any(found <= subset for found in smallest) and breaks(subset, field):
-                smallest.append(subset)
-    return set().union(*smallest)
+def _blamed(keys: set[str], breaks: Callable[[frozenset[str]], bool]) -> set[str]:
+    """The keys of each set of one or two of `keys` that `breaks`, or all of `keys`.
+
+    All of `keys` when the keys in no such set still break together, which a run of three
+    values forms. Empty when no set breaks. A key that breaks alone is not tried in a pair,
+    so it neither hides a pair beside it nor is the pair blamed on it. The cost is one call
+    per key and one for the rest, plus one per pair of the rest only when the rest breaks.
+    """
+    singles = {key for key in keys if breaks(frozenset({key}))}
+    rest = keys - singles
+    if len(rest) < 2 or not breaks(frozenset(rest)):
+        return singles
+    paired: set[str] = set()
+    for pair in map(frozenset, combinations(sorted(rest), 2)):
+        if breaks(pair):
+            paired |= pair
+    unexplained = rest - paired
+    if not paired or (len(unexplained) > 1 and breaks(frozenset(unexplained))):
+        return set(keys)
+    return singles | paired
 
 
 def _changed_fields(
@@ -114,17 +127,6 @@ def _changed_fields(
             if key in values
         )
     return fields
-
-
-def _failing(text: str, values: Mapping[str, str]) -> list[Breakage]:
-    """The keys whose value alone fails the parse, or every key when none does alone."""
-    alone = []
-    for key in sorted(values):
-        try:
-            yaml_fast.safe_load(substitute(text, {key: values[key]}))
-        except _UNREADABLE:
-            alone.append(key)
-    return [Breakage(key, None) for key in alone or sorted(values)]
 
 
 def _substituted(node: object, values: Mapping[str, str]) -> object:

@@ -9,12 +9,13 @@ Run: uv run pytest scripts/secrets_mgmt/tests/test_cluster_vars_properties.py
 """
 
 import string
+from unittest import mock
 
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
-from lib import plain_scalar
+from lib import plain_scalar, yaml_fast
 from secrets_mgmt.cluster_vars import placement_problems
 from secrets_mgmt.cluster_vars_check import Expected, Placement
 
@@ -92,9 +93,9 @@ def test_any_one_line_value_inside_a_config_file_is_never_refused(value):
     assert placement_problems({KEY: value}, _expected(SHAPES["config-file"])) == []
 
 
-def _keys(field: str) -> Expected:
+def _keys(field: str, names: tuple[str, ...] = ("a", "b", "c", "d")) -> Expected:
     document = {"apiVersion": "v1", "kind": "ConfigMap", "data": {"v": field}}
-    keys = frozenset({"a", "b", "c"})
+    keys = frozenset(names)
     return Expected(
         keys, frozenset(), (), (Placement("probe ConfigMap/probe", document, keys),)
     )
@@ -128,9 +129,61 @@ def test_a_sound_value_beside_a_run_two_others_form_is_never_refused(sound, head
     [
         ("v ${a}${b}", {"a": "x ", "b": "#y"}, ["a", "b"]),
         ("${a} ${b}${c}", {"a": "p #q", "b": "x ", "c": "#y"}, ["a", "b", "c"]),
+        ("v ${b}${c} ${a}", {"a": "ok", "b": "x:", "c": " y"}, ["b", "c"]),
     ],
-    ids=["a-run-alone", "a-run-beside-a-broken-value"],
+    ids=[
+        "a-run-alone",
+        "a-run-beside-a-broken-value",
+        "a-failed-build-beside-a-sound-value",
+    ],
 )
 def test_a_run_two_values_form_names_both(field, values, named):
     problems = placement_problems(values, _keys(field))
     assert [key for key, _ in problems] == named
+
+
+@given(broken=SAFE, rest=SAFE, head=SAFE, tail=SAFE, sound=SAFE)
+def test_a_value_that_fails_the_build_alone_does_not_hide_a_pair_that_fails_it_together(
+    broken, rest, head, tail, sound
+):
+    values = {"a": broken + ": " + rest, "b": head + ":", "c": " " + tail, "d": sound}
+    problems = placement_problems(values, _keys("${a} ${b}${c} ${d}"))
+    assert problems == [
+        (key, f"{key}: Flux's build of probe ConfigMap/probe fails on it")
+        for key in ("a", "b", "c")
+    ]
+
+
+def _counted_parses(limit: int) -> mock.Mock:
+    """A `safe_load` that raises on its call past `limit`, so a search past the bound stops."""
+    real = yaml_fast.safe_load
+
+    def load(text):
+        if load_mock.call_count > limit:
+            raise AssertionError(f"more than {limit} parses")
+        return real(text)
+
+    load_mock = mock.Mock(side_effect=load)
+    return load_mock
+
+
+@given(
+    sound=st.lists(SAFE, min_size=20, max_size=20),
+    size=st.integers(min_value=2, max_value=20),
+    at=st.integers(min_value=0, max_value=19),
+    head=SAFE,
+    tail=SAFE,
+)
+@example(sound=["v"] * 20, size=20, at=7, head="p", tail="q")
+def test_one_breaking_value_in_a_field_is_judged_in_about_one_parse_per_key(
+    sound, size, at, head, tail
+):
+    names = tuple(f"k{i}" for i in range(size))
+    values = dict(zip(names, sound, strict=False))
+    breaker = names[at % size]
+    values[breaker] = head + " #" + tail
+    field = " ".join(f"${{{name}}}" for name in names)
+    parses = _counted_parses(limit=size + 2)
+    with mock.patch.object(yaml_fast, "safe_load", parses):
+        problems = placement_problems(values, _keys(field, names))
+    assert [key for key, _ in problems] == [breaker]
