@@ -20,17 +20,15 @@ _sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "tests"))
 from lib.git import git
 from lib.repo_paths import REPO
 
-K8S_RENDER_WALL_SECONDS = 11.0
 FLEET_RENDER_WALL_SECONDS = 6.0
-# The local render time of `_published_render.render`, scaled by the k8s render's CI/local ratio.
-# TODO: https://github.com/DanielH2018/server/issues/12262 - re-measure from the `prebuilt`
-# column `tests/phase_timing.py` prints.
-PUBLISHED_RENDER_WALL_SECONDS = 21.0
-# The census rows' pass `scripts/tests/conftest.py` runs, split over a leg's workers: its CI
-# wall time, estimated from a local measurement.
-# TODO: https://github.com/DanielH2018/server/issues/12262 - re-measure from the `prebuilt`
-# column `tests/phase_timing.py` prints.
-CENSUS_PASS_WALL_SECONDS = 21.0
+# Each value is the median `prebuilt` minus `collected` that `tests/phase_timing.py` prints, over
+# green CI legs: the k8s render's from legs holding only its readers, the published render's from
+# legs holding only k8s and published readers.
+K8S_RENDER_WALL_SECONDS = 13.0
+PUBLISHED_RENDER_WALL_SECONDS = 22.0
+# The census rows' pass `scripts/tests/conftest.py` runs, split over a leg's workers: the median
+# over legs holding a census file, less the `prebuild_wall` of their renders.
+CENSUS_PASS_WALL_SECONDS = 18.5
 CENSUS_FILE_PREFIX = "scripts/tests/test_census_rows_test_"
 # The module whose import makes a leg build each shared render, by prebuild kind.
 RENDER_MODULES = {"k8s": "_k8s_render", "published": "_published_render"}
