@@ -30,8 +30,8 @@ _IMAGE_RE = re.compile(
 # optionally trailing a YAML comment. A Jinja-templated value (registry-built images like
 # n8n_k8s_image: "{{ k8s_ghcr_pull_host }}/n8n:{{ ... }}") has a space inside the quotes, so the
 # bare-ref group can't reach the closing quote/comment and the whole line fails to match — those
-# are deliberately not a smoke target (no stable upstream ref to pull; see BUILT_IMAGES
-# in scripts/test_renovate_managers.py).
+# are deliberately not a smoke target (no stable upstream ref to pull; see IMAGE_LINE
+# in scripts/validate/renovate_extract.py).
 _K8S_DEFAULT_IMAGE_RE = re.compile(
     r"""^(?P<sign>\+(?!\+\+)|-(?!--))\s*\w+_image:\s*(?P<quote>["'])?(?P<ref>[^\s"']+)(?P=quote)?(?:\s+\#.*)?$"""
 )

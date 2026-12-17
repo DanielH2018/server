@@ -243,7 +243,7 @@ def test_a_jellyfin_plugin_capturing_only_its_release_tag_is_clean() -> None:
 ROLE = "k8s/roles/x/defaults/main.yml"
 ROLE_TEXT = (
     f"x_k8s_image: a/b:1.0@{DIGEST}\n"
-    "n8n_k8s_image: localhost:5000/n8n:1\n"
+    "new_k8s_image: \"{{ k8s_ghcr_pull_host }}/new:{{ k8s_built_image_tags.get('new') }}\"\n"
     "# renovate: datasource=github-releases depName=c/d\n"
     'x_version: "v1.2.3"\n'
 )
