@@ -373,7 +373,7 @@ traceback that says what broke. ENFORCED:
 The verdict's deadline is 28h, not the 25h the other daily checks use, because the verdict lands
 at the end of the run: a fast run followed by one that draws the full jitter and runs to the
 100-minute unit timeout spaces two verdicts 25h50m apart. `test_renovate_agent_unit.py` pins the
-deadline between that gap and two periods, and `test_b4_rule_literals.py` pins the rule's literal
+deadline between that gap and two periods, and `test_rule_deadline_literals.py` pins the rule's literal
 to it.
 
 ## The denylist marker's own history
