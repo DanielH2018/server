@@ -438,9 +438,20 @@ def with_detail(body: str, detail: str, source: str) -> str | None:
     filed = _TRAILER_SOURCE_RE.search(text)
     if filed is None or filed.group(1) != source:
         return None
-    verify = _VERIFY_HEADING_RE.search(text, 0, filed.start())
-    end = verify.start() if verify else filed.start()
-    return f"{detail.strip()}\n\n{text[end:]}"
+    return f"{detail.strip()}\n\n{text[_detail_end(text) :]}"
+
+
+def _detail_end(text: str) -> int:
+    filed = _TRAILER_SOURCE_RE.search(text)
+    limit = filed.start() if filed else len(text)
+    verify = _VERIFY_HEADING_RE.search(text, 0, limit)
+    return verify.start() if verify else limit
+
+
+def detail_of(body: str) -> str:
+    """The detail of an issue body: the text above its verify-by section and trailer, stripped."""
+    text = body.replace("\r\n", "\n")
+    return text[: _detail_end(text)].strip()
 
 
 def parse_verify_by(body: str) -> str | None:
