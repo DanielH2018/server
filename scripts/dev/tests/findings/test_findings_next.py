@@ -1,6 +1,7 @@
 """What `next` offers, and the four reasons it withholds an issue."""
 
 import json
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -17,6 +18,7 @@ from _findings_fakes import (
 )
 
 from dev.findings import main
+from lib.json_types import as_object_list
 from dev.findings_lib.milestone import description_for
 from dev.findings_lib.solo_only import solo_only_reasons, fanout_tooling_paths
 from dev.findings_lib.issue_model import (
@@ -232,6 +234,41 @@ def test_next_json_offers_a_fanout_tooling_issue_marked_solo_only(capsys):
     assert main(["next", "--json"], tools) == 0
     rows = json.loads(capsys.readouterr().out)
     assert {r["number"]: r["solo_only"] for r in rows} == {1150: True, 1151: False}
+
+
+def _behind_a_stale_index(fakes: Fakes, missing: int):
+    """Tools whose search-backed `issue list` omits issue ``missing``, as a stale index does."""
+    tools, _ = build_tools(fakes)
+    database = tools.gh_json
+
+    def gh_json(*argv, **kwargs):
+        answer = database(*argv, **kwargs)
+        if argv[:2] == ("issue", "list") and {"--label", "--search"} & set(argv):
+            rows = as_object_list(answer, "issue list")
+            return [i for i in rows if i["number"] != missing]
+        return answer
+
+    return replace(tools, gh_json=gh_json)
+
+
+def test_next_lists_an_issue_the_search_index_misses_and_claim_accepts(capsys):
+    issue = make_issue(10820)
+    tools = _behind_a_stale_index(
+        Fakes(issues=[issue], view=issue, worktree_facts=live_worktree(WT)), 10820
+    )
+    assert main(["next", "--json"], tools) == 0
+    assert [r["number"] for r in json.loads(capsys.readouterr().out)] == [10820]
+    assert main(["--dry-run", "claim", "10820", "--worktree", WT], tools) == 0
+    assert "#10820 would be claimed" in capsys.readouterr().out
+
+
+def test_next_leaves_out_an_open_issue_without_the_claude_label(capsys):
+    outside = {**make_issue(7), "labels": [{"name": "dependencies"}]}
+    tools, _ = build_tools(
+        Fakes(issues=[outside, make_issue(8)], worktree_facts=facts())
+    )
+    assert main(["next", "--json"], tools) == 0
+    assert [r["number"] for r in json.loads(capsys.readouterr().out)] == [8]
 
 
 def test_next_json_marks_an_issue_whose_title_names_the_fanout_review_solo_only(
