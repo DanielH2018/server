@@ -43,6 +43,8 @@ class BoardRow:
         phase: the pipeline phase `.fanout/phase` names, or "" without one.
         launched_at, phase_since, ended_at: epoch seconds, or None when unknown.
         pr_url: the first PR url its final text names, unreconciled.
+        throttled: `unit_state.throttled_note` for a running batch stalled over its
+            MemoryHigh, which names the memory and pressure it was judged on; "" otherwise.
     """
 
     batch: str
@@ -56,6 +58,7 @@ class BoardRow:
     phase_since: float | None
     ended_at: float | None
     pr_url: str
+    throttled: str
 
 
 def board_command(batches: Sequence[Batch]) -> str:
@@ -128,6 +131,7 @@ def _row(b: Batch, s: BatchStatus | None, facts: dict[str, str]) -> BoardRow:
         phase_since=float(since) if since.isdigit() else None,
         ended_at=s.ended_at if s else None,
         pr_url=s.pr_url if s else "",
+        throttled=s.note if s and s.throttled else "",
     )
 
 

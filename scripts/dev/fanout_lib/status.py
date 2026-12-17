@@ -34,6 +34,7 @@ from dev.fanout_lib.manifest import Batch, Manifest
 from dev.fanout_lib.transport import Tools
 from dev.fanout_lib.target import SERVER
 from dev.fanout_lib.unit_state import (
+    THROTTLED,
     throttled_note,
     unit_props_command,
 )
@@ -569,22 +570,26 @@ def with_lander_verdicts(
     return out
 
 
-def landing_holds(
+def held_batches(
     batches: Sequence[Batch], tools: Tools
 ) -> dict[tuple[str, str], tuple[str, str]]:
-    """`(host, batch id)` -> (state, final text) of each batch whose landing needs a hand.
+    """`(host, batch id)` -> (state, reason) of each batch that stands still until someone acts.
 
-    That is a `parked` batch, and a batch that stopped at its PR and reads `needs-input`
-    from the server lander's log or ruling. It asks the hosts and never the forge, so
-    `place runs` can call it over every run. For the same reason it leaves a batch that
-    awaited the lander past `AWAIT_LANDER_S` out: only `collect` knows whether its PR merged.
+    That is a `parked` batch and a batch that stopped at its PR and reads `needs-input` from
+    the server lander's log or ruling, each with its final text as the reason. A `running`
+    batch stalled over its MemoryHigh is held as `throttled`, with `unit_state.throttled_note`
+    as the reason. It asks the hosts and never the forge, so `place runs` can call it over
+    every run. For the same reason it leaves a batch that awaited the lander past
+    `AWAIT_LANDER_S` out: only `collect` knows whether its PR merged.
     """
     own = host_statuses(batches, tools)
     held = {}
     for (b, before), (_, s) in zip(own, with_lander_verdicts(own, tools), strict=True):
         if s is None or before is None:
             continue
-        if s.state == BatchState.PARKED or (
+        if s.throttled:
+            held[(b.host, b.batch)] = (THROTTLED, s.note)
+        elif s.state == BatchState.PARKED or (
             s.state == BatchState.NEEDS_INPUT and before.state == BatchState.DONE
         ):
             held[(b.host, b.batch)] = (s.state, s.final_text)

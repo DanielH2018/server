@@ -437,7 +437,7 @@ def cmd_runs(args: argparse.Namespace, tools: Tools) -> int:
         print(f"no fan-out runs{whose} under {args.manifest_root}")
         return 0
     standing = [b for r in runs for b in r.batches if not b.removed_at]
-    held = status_mod.landing_holds(standing, tools)
+    held = status_mod.held_batches(standing, tools)
     print("\n".join(runs_lines(runs, args.all, held, one_line)))
     return 0
 
