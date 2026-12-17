@@ -1,4 +1,4 @@
-"""headlamp's verify Job: its script fails on any answer from headlamp, and its render passes the census.
+"""headlamp's verify Job: its script fails on any answer from headlamp.
 
 The script tests run `headlamp_verify.main` against local ports: an HTTP server stands in for a
 port that answers, and a port nothing listens on stands in for one the fence refuses. The render
@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
+from _netpol_peers import may_admit_on
 
 import flux_job_verify
 import headlamp_verify
@@ -25,7 +26,6 @@ from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
-from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "headlamp"
@@ -181,30 +181,6 @@ def _policy(docs: list[dict], name: str) -> dict:
     return policy
 
 
-def test_the_tree_renders_headlamp_verify(stubs):
-    """The renderer emits the Job that replaced the Ansible isolation probe."""
-    assert cluster.render_tag(TAG, stubs).kinds[VERIFY] != {}
-
-
-def test_the_flipped_job_passes_every_job_census_row(flipped):
-    assert sorted(doc["kind"] for doc in flipped) == [
-        "ConfigMap",
-        "Job",
-        "ServiceAccount",
-    ]
-    assert problems({f"{TAG}-verify": flipped}) == []
-
-
-def test_the_census_fails_the_flipped_job_once_its_spec_moves(flipped):
-    """The red case for the name row: an edited spec under the rendered name is refused."""
-    docs = [dict(doc) for doc in flipped]
-    job = _job(docs)
-    job["spec"] = {**job["spec"], "backoffLimit": 1}
-    found = problems({f"{TAG}-verify": docs})
-    assert any(line.startswith("name: ") for line in found)
-    assert any(line.startswith("backoff: ") for line in found)
-
-
 def test_the_flipped_job_dials_the_port_headlamps_fence_covers(flipped, flipped_tag):
     """The isolation leg dials the port the fence has a rule for, or a refusal proves nothing."""
     policy = _policy(_docs(flipped_tag.files), "headlamp")
@@ -218,64 +194,11 @@ def test_the_flipped_job_dials_the_port_headlamps_fence_covers(flipped, flipped_
     assert {url.port} == fenced == {4466}
 
 
-def _may_admit(peer: dict, label: str) -> bool:
-    """Whether `peer` may admit a pod labelled `app: <label>`, failing closed.
-
-    The only peer that provably excludes the pod is a `podSelector` whose `matchLabels` name
-    another `app`, with no `matchExpressions`. An empty selector, an `ipBlock` (the pod CIDR
-    holds every pod) and a `matchExpressions` selector all count as admitting.
-    """
-    selector = peer.get("podSelector")
-    if selector is None or selector.get("matchExpressions"):
-        return True
-    app = (selector.get("matchLabels") or {}).get("app")
-    return app is None or app == label
-
-
-def _may_admit_on(policy: dict, label: str) -> list[int]:
-    """The ports on which `policy` may admit a pod labelled `app: <label>`, failing closed."""
-    return [
-        int(port["port"])
-        for rule in policy["spec"]["ingress"]
-        if "from" not in rule or any(_may_admit(peer, label) for peer in rule["from"])
-        for port in rule.get("ports") or []
-    ]
-
-
 def test_headlamps_fence_does_not_admit_the_verify_pod(flipped, flipped_tag):
     """The caller census: admitting `headlamp-verify` would open the hole the Job proves closed."""
     label = _job(flipped)["spec"]["template"]["metadata"]["labels"]["app"]
     assert label == "headlamp-verify"
-    assert _may_admit_on(_policy(_docs(flipped_tag.files), "headlamp"), label) == []
-
-
-@pytest.mark.parametrize(
-    "peer",
-    [
-        {"podSelector": {"matchLabels": {"app": "headlamp-verify"}}},
-        {"podSelector": {}},
-        {"ipBlock": {"cidr": "10.42.0.0/16"}},
-        {
-            "podSelector": {
-                "matchExpressions": [
-                    {"key": "app", "operator": "In", "values": ["headlamp-verify"]}
-                ]
-            }
-        },
-        {"namespaceSelector": {}},
-    ],
-    ids=[
-        "match-labels",
-        "empty-selector",
-        "ip-block",
-        "match-expressions",
-        "namespace",
-    ],
-)
-def test_a_headlamp_fence_that_admits_the_verify_pod_is_flagged(peer):
-    """The red cases: each peer shape that can admit `headlamp-verify` shows up as its port."""
-    policy = {"spec": {"ingress": [{"from": [peer], "ports": [{"port": 4466}]}]}}
-    assert _may_admit_on(policy, "headlamp-verify") == [4466]
+    assert may_admit_on(_policy(_docs(flipped_tag.files), "headlamp"), label) == []
 
 
 def test_traefiks_policy_opens_the_control_port_to_the_verify_pod(flipped, stubs):

@@ -78,7 +78,8 @@ tighter or looser allow-list than the baseline
   dials the probe's legs through `flux_job_connect`. Both read the same
   `netpol_baseline_probe_active` table. The function's docstring carries the caller census and the
   `DECIDED:` notes on the digest and the initContainer.
-  `tests/test_netpol_baseline_verify.py` runs the Job census over its render.
+  `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
+  runs the Job census over its render.
 - **The gate counts an endpoint only when its `ready` is explicitly true**, though the API
   reads an absent `ready` as true. Most legs are inverted and pass on a failed connection, so
   an endpoint of unknown readiness cannot open the gate
