@@ -167,6 +167,36 @@ The `pyright` prek hook and Pylance in VS Code read `[tool.pyright] extraPaths`,
 same list as ty.
 `tests/repo/ci_workflows/test_ty_config_covers_the_repo.py` keeps the three lists aligned.
 
+### Areas import downward, and share through `lib/`
+
+Each top-level directory of `scripts/` is an area, and an area imports only the areas below
+it. The `a scripts/ area imports only the areas below it` contract in `[tool.importlinter]`
+holds the order, highest first:
+
+```text
+docs | infra_map
+dev
+backup | home_assistant | grafana | freshrss
+diagnostics
+validate
+deploy_tools
+secrets_mgmt
+renderer
+lib
+```
+
+Areas that share a line import none of each other. Code that two areas both need moves down
+into `lib/`, not sideways into one of them. `z2m` holds only tests, so the order does not name
+it. Import-linter reads `scripts/` alone, so `hosts/` and `.claude/hooks/` stay outside the
+contract.
+
+A test module is exempt, because it drives the module it covers in whatever area that is.
+Each production import that breaks the order is an `ignore_imports` entry with its reason.
+An entry that matches no import fails the contract, so the list only shrinks: a PR that
+removes such an import deletes its entry. `scripts/tests/test_scripts_import_direction.py`
+plants an upward import to prove the contract can fail, and removes an ignored one to prove a
+stale entry fails too.
+
 ### Tests in a sibling `tests/`, never beside the code
 
 A role's `files/` is a ship list. A test inside it would be copied to the host. So tests sit
