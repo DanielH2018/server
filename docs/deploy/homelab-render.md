@@ -886,8 +886,15 @@ the render places it (`cluster_vars.py:placement_problems`):
   by a live value that breaks it, nor by a ` #` that two other values form together. Each
   line names the key, the field and the resource, never the value.
 - **It judges Flux's layer only.** A value Flux publishes whole can still break a config
-  file held in a string, such as a `'` inside authelia's single-quoted `hmac_secret`, or a
-  `/` inside a URL. The app parses that layer, and the check does not read it.
+  file held in a string, such as a `'` inside authelia's single-quoted `hmac_secret`. The
+  app parses that layer, and the check does not read it.
+- **A URL is the one app layer the write reads.** `cluster_vars.py:url_problems` refuses a
+  new or changed value that holds `@`, `:`, `/`, `?`, `#` or `%` where the render places its
+  key inside a URL, because the app would read the character as the URL's own syntax. A
+  reference sits inside a URL when a `scheme://` precedes it in the same run of text, up to
+  whitespace or a quote. The operator ruled on 2026-12-17 to refuse these characters rather
+  than percent-encode them. A live value only warns, as above, and the same characters pass
+  for a key placed anywhere else.
 
 When `cluster_vars.py write` refuses a key, it writes nothing, so the cluster file and the live
 objects keep their old values. R2's Open question 13 records the operator's ruling of

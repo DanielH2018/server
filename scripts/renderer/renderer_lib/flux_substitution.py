@@ -27,6 +27,7 @@ from renderer.renderer_lib.manifest_yaml import dump_as_flux
 from renderer.renderer_lib.placeholders import (
     adjacent_references,
     references,
+    strings,
     substitute,
 )
 
@@ -68,7 +69,7 @@ def breakages(document: object, values: Mapping[str, str]) -> list[Breakage]:
     text = dump_as_flux(document)
     runs = [
         frozenset(run)
-        for string in _strings(document)
+        for string in strings(document)
         for run in adjacent_references(string)
     ]
     parsed: dict[frozenset[str], dict[str, set[str]] | None] = {}
@@ -165,7 +166,7 @@ def _changed_fields(
         keys = fields.setdefault(field, set())
         keys.update(
             key
-            for string in _strings(node)
+            for string in strings(node)
             for key in references(string)
             if key in values
         )
@@ -210,16 +211,3 @@ def _differences(
             yield from _differences(p, w, g, f"{path}[{i}]")
         return
     yield path or ".", placed
-
-
-def _strings(node: object) -> Iterator[str]:
-    """Every string in `node`, mapping keys included."""
-    if isinstance(node, dict):
-        for key, value in node.items():
-            yield from _strings(key)
-            yield from _strings(value)
-    elif isinstance(node, list):
-        for value in node:
-            yield from _strings(value)
-    elif isinstance(node, str):
-        yield node

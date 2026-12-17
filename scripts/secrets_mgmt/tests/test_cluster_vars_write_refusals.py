@@ -23,6 +23,7 @@ from _cluster_vars_fixture import EXPECTED, VALUES, make_sops_tree
 from secrets_mgmt.cluster_vars import (
     fleet_expected,
     placement_problems,
+    url_problems,
     value_refusals,
     write,
 )
@@ -245,3 +246,47 @@ def test_a_sound_change_beside_a_live_value_flux_breaks_in_one_field_is_written(
     err = capfd.readouterr().err
     assert "  alpha_one: " in err, err
     assert "beta_two" not in err, err
+
+
+HC_PING = Placement(
+    "observability/alertmanager-secret.yaml Secret/alertmanager-config",
+    {
+        "apiVersion": "v1",
+        "kind": "Secret",
+        "metadata": {"name": "alertmanager-config", "namespace": "homelab"},
+        "stringData": {"url": "https://hc-ping.com/${alpha_one}/watchdog"},
+    },
+    frozenset({"alpha_one"}),
+)
+
+
+def test_a_url_reserved_value_inside_a_url_warns_when_live_and_is_refused_when_changed(
+    tmp_path, capfd
+):
+    sops_tree = make_sops_tree(tmp_path, {**VALUES, "alpha_one": "fixture/live@k3"})
+    assert write(sops_tree.tree, EXPECTED, run=sops_tree.run) == 0
+    with_url = replace(EXPECTED, placements=(HC_PING,))
+    capfd.readouterr()
+    assert write(sops_tree.tree, with_url, run=sops_tree.run) == 0
+    err = capfd.readouterr().err
+    assert "warning" in err and "  alpha_one: sits inside a URL" in err, err
+    assert "live@k3" not in err and "render_sops_manifests" not in err
+    sops_tree.set_secrets({**VALUES, "alpha_one": "fixture?rotated#k3"})
+    before = sops_tree.snapshot()
+    assert write(sops_tree.tree, with_url, run=sops_tree.run) == 1
+    err = capfd.readouterr().err
+    assert "refused" in err and "Secret/alertmanager-config" in err, err
+    assert "rotated#k3" not in err
+    assert sops_tree.snapshot() == before
+
+
+def test_the_real_render_refuses_a_slash_only_where_it_places_a_key_inside_a_url():
+    """longhorn-backup places `r2_bucket` in `s3://${r2_bucket}@auto/longhorn`, and its access
+    keys, whose real values can hold `/`, outside any URL."""
+    expected = fleet_expected(["longhorn-backup"])
+    keys = {key for placement in expected.placements for key in placement.keys}
+    assert {"r2_bucket", "r2_secret_access_key"} <= keys
+    values = {key: f"fixture/{key}" for key in keys}
+    problems = url_problems(values, expected)
+    assert {key for key, _ in problems} == {"r2_bucket", "r2_account_id"}
+    assert any("BackupTarget/r2" in line for _, line in problems)

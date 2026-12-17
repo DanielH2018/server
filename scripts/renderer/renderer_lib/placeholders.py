@@ -181,6 +181,15 @@ def adjacent_references(text: str) -> Iterator[tuple[str, ...]]:
         yield tuple(run)
 
 
+def strings(node: object) -> Iterator[str]:
+    """Every string in a parsed document `node`, mapping keys included."""
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, (dict, list, tuple)):
+        for item in node.items() if isinstance(node, dict) else node:
+            yield from strings(item)
+
+
 def substitute(text: str, values: Mapping[str, str]) -> str:
     """`text` as Flux's substitution leaves it: each reference to a key of `values` replaced.
 
