@@ -30,6 +30,8 @@ from pathlib import Path
 
 from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
+from lib import observability
+from lib import obs_api
 from diagnostics.probe_lib.host_reader import (
     BOX,
     Entry,
@@ -91,7 +93,7 @@ def plan(since: str) -> dict:
 def _prom_text(doc: dict, path: str) -> str:
     read = (doc.get("files") or {}).get(path) or {}
     if read.get("status") != "ok":
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"builder: {path} on {doc.get('host')} is {read.get('status', 'missing')}"
             f"{': ' + read['error'] if read.get('error') else ''}"
         )
@@ -165,7 +167,9 @@ def report(
     ]
     fetched = [v for n, _, v in gauges if n.endswith("_fetch_timestamp_seconds")]
     if not unbuilt or not fetched:
-        raise core.Unreadable(f"builder: {BUILDER_PROM} holds no reason or fetch gauge")
+        raise observability.Unreadable(
+            f"builder: {BUILDER_PROM} holds no reason or fetch gauge"
+        )
     labels, since = unbuilt[0]
     reason, sha = labels.get("reason", "?"), labels.get("sha", "?")
     fetch_age = int(now - fetched[0])
@@ -205,8 +209,10 @@ def report(
 def read_host_series(url: str, pin: str | None) -> list[dict] | str:
     """The result of `HOSTS_QUERY`, or a line saying why it went unread."""
     try:
-        data = as_object(core.fetch_parsed(url, resolve=pin), "Prometheus response")
-    except core.Unreadable as exc:
+        data = as_object(
+            observability.CLIENT.parsed(url, resolve=pin), "Prometheus response"
+        )
+    except observability.Unreadable as exc:
         return exc.message
     if data.get("status") != "success":
         return f"Prometheus answered {data.get('error') or data.get('status')!r}"
@@ -221,8 +227,8 @@ def run_builder(
 ) -> int:
     """Read daniel-box and Prometheus once each, print the report, return its exit code."""
     since = f"-{core.parse_duration_seconds(ns.since)}s"
-    base, pin = core.prom_endpoint()
-    url = core.prom_query_url(base, HOSTS_QUERY)
+    base, pin = observability.prom_endpoint()
+    url = obs_api.prom_query_url(base, HOSTS_QUERY)
     if ns.dry_run:
         print(dry_run_text(plan(since), BOX))
         return core.print_dry_run(url, resolve=pin)

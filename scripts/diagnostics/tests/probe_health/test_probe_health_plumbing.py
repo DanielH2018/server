@@ -13,7 +13,8 @@ import time
 import pytest
 
 from deploy_tools.land_lib import health_gate
-from diagnostics.probe_lib import core, health, health_alerts, health_plumbing
+from diagnostics.probe_lib import health, health_alerts, health_plumbing
+from lib import observability
 
 _QUIET = health_alerts.PromTools(query=lambda promql: [], sleep=lambda s: None)
 
@@ -239,7 +240,7 @@ def test_a_node_of_the_served_cluster_is_clean():
 def test_a_host_outside_the_served_cluster_is_flagged(host):
     """daniel-stage would dig another cluster's CoreDNS, and a laptop cannot route a ClusterIP."""
     resolve = _Answers(**_RESOLVING)
-    with pytest.raises(core.Unreadable, match=f"this host \\({host}\\)"):
+    with pytest.raises(observability.Unreadable, match=f"this host \\({host}\\)"):
         _coredns(_coredns_objects(), resolve, lambda: host)
     assert resolve.asked == []
 
@@ -309,9 +310,9 @@ def test_no_answer_and_no_reply_both_read_as_unresolved(returncode):
 
 
 def test_a_dig_that_cannot_run_is_unreadable():
-    with pytest.raises(core.Unreadable):
+    with pytest.raises(observability.Unreadable):
         health_plumbing.dig("10.43.0.10", "x", run=_dig_run(0), which=lambda n: None)
-    with pytest.raises(core.Unreadable):
+    with pytest.raises(observability.Unreadable):
         health_plumbing.dig("10.43.0.10", "x", run=_dig_run(10), which=_which)
 
 
@@ -394,6 +395,6 @@ def test_a_plumbing_tags_worst_case_waits_end_inside_the_probe_timeout():
     tools = health_alerts.PromTools(
         query=_stale_probe(clock), sleep=clock.sleep, clock=clock, deadline=deadline
     )
-    with pytest.raises(core.Unreadable, match="re-read"):
+    with pytest.raises(observability.Unreadable, match="re-read"):
         health_alerts.gate("coredns", _NOW, _NOW, True, tools)
     assert clock.now - _NOW < health_gate.PROBE_TIMEOUT_S

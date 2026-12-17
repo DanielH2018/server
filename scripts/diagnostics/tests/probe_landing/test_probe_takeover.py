@@ -16,7 +16,7 @@ from typing import Any
 
 
 from diagnostics.probe_lib import takeover as tk
-from diagnostics.probe_lib.core import Unreadable
+from lib.observability import Unreadable
 from lib.json_types import JsonObject, JsonValue, as_list, as_object
 
 RESTARTED_AT = "spec.template.metadata.annotations.kubectl.kubernetes.io/restartedAt"

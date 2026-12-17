@@ -48,7 +48,7 @@ from pathlib import Path
 
 import sys as _sys
 
-from diagnostics.probe_lib import core
+from lib import observability
 from lib.cli_help import ArgumentParser
 from lib.json_types import (
     JsonObject,
@@ -57,7 +57,8 @@ from lib.json_types import (
     object_or_empty,
     text_or,
 )
-from diagnostics.probe_lib.core import prom_endpoint, prom_query_url
+from lib.observability import prom_endpoint
+from lib.obs_api import prom_query_url
 
 # Datasource uids we provision (adopted from the pre-existing hand-made datasources).
 UID_BY_PLUGIN = {
@@ -113,22 +114,23 @@ def fetch(gnet_id: int, revision: int) -> JsonObject:
 def prom_series(
     promql: str,
     endpoint: Callable[[], tuple[str, str | None]] = prom_endpoint,
-    fetch_json: Callable[
-        ..., tuple[JsonObject, None] | tuple[None, int]
-    ] = core.fetch_json,
+    fetch_json: Callable[..., tuple[JsonObject, None] | tuple[None, int]] | None = None,
 ) -> list[JsonObject]:
     """Run `promql` against the cluster Prometheus and return its series list.
 
     Args:
         promql: the query to run.
         endpoint: the (base url, DNS pin) seam, `probe.py metric`'s own endpoint.
-        fetch_json: the HTTP seam, returning (data, err).
+        fetch_json: the HTTP seam, returning (data, err); None reads through
+            `observability.CLIENT`.
 
     Returns:
         The `data.result` list, or [] when the query could not be answered.
     """
     base, pin = endpoint()
-    data, err = fetch_json(prom_query_url(base, promql), resolve=pin)
+    data, err = (fetch_json or observability.CLIENT.json_object)(
+        prom_query_url(base, promql), resolve=pin
+    )
     if err or data is None:
         return []
     return as_object_list(

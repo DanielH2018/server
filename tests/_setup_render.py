@@ -132,6 +132,7 @@ def render_component_text(
 ) -> str:
     """One template of a host component's `templates/`, rendered as text.
 
+    `template` is relative to `templates/`, so `../units/<name>` reaches a unit template.
     The context is the component's `defaults/main.yml` beneath the inventory, with `overrides`
     on top. It leaves out the component.yml
     `defaults:`, so a sibling unit name renders as its defaults/main.yml value. The loader is

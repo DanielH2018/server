@@ -27,7 +27,7 @@ from collections.abc import Iterable, Sequence
 
 
 from diagnostics.probe_lib.cli_parser import Subcommand, flag
-from diagnostics.probe_lib import core
+from lib import observability
 from diagnostics.probe_lib.health_alerts import (
     Query,
     prom_query,
@@ -461,7 +461,7 @@ def ingressroutes(cluster: str = DEFAULT_CLUSTER) -> list[tuple[str, str]]:
     """The live IngressRoutes as `(namespace, name)` pairs.
 
     Raises:
-        core.Unreadable: kubectl failed or listed none.
+        observability.Unreadable: kubectl failed or listed none.
     """
     doc: dict = kubectl_json(cluster, *INGRESSROUTES_ARGS) or {}
     routes = [
@@ -469,7 +469,7 @@ def ingressroutes(cluster: str = DEFAULT_CLUSTER) -> list[tuple[str, str]]:
         for i in doc.get("items") or []
     ]
     if not routes:
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"kubectl {' '.join(INGRESSROUTES_ARGS)} listed no routes"
         )
     return routes
@@ -483,17 +483,19 @@ def report(
     """The four tables as lines.
 
     Args:
-        query: returns an instant query's result list; raises `core.Unreadable` on a failed
+        query: returns an instant query's result list; raises `observability.Unreadable` on a failed
             read.
         routes: the live IngressRoutes, as `ingressroutes` returns them.
         show_all: list every container and PVC, not just the flagged ones.
 
     Raises:
-        core.Unreadable: a query failed, or Prometheus reported no retention span.
+        observability.Unreadable: a query failed, or Prometheus reported no retention span.
     """
     span = query(SPAN_PROMQL)
     if not span:
-        raise core.Unreadable(f"Prometheus returned no series for {SPAN_PROMQL}")
+        raise observability.Unreadable(
+            f"Prometheus returned no series for {SPAN_PROMQL}"
+        )
     window_s = sample_value(span[0])
     lines = format_requests(query(requests_query(window_s)), routes, window_s)
     lines.append("")

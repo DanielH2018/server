@@ -9,6 +9,7 @@ import argparse
 
 import pytest
 from diagnostics.probe_lib import core, monitor_checks
+from lib import observability
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 
 NOW = 1794777200.0
@@ -147,7 +148,7 @@ def test_no_check_series_is_unreadable():
     def empty(*_a, **_k):
         return {"status": "success", "data": {"result": []}}
 
-    with pytest.raises(core.Unreadable) as exc:
+    with pytest.raises(observability.Unreadable) as exc:
         monitor_checks.print_checks(
             argparse.Namespace(dry_run=False, checks=""), fetch=empty
         )

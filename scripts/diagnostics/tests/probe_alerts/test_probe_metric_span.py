@@ -7,7 +7,7 @@ unchanged.
 """
 
 from diagnostics.probe_lib import subcommands
-from diagnostics.probe_lib import core
+from lib import estate, observability
 from diagnostics.probe_lib import metrics
 
 # 11.5 days, the measured retention on daniel-box.
@@ -29,9 +29,9 @@ def _fake_prometheus(monkeypatch, covered_s=COVERED_S, span_body=None):
             )
         return '{"data":{"resultType":"vector","result":[]}}'
 
-    monkeypatch.setattr(core, "fetch", fake_fetch)
-    monkeypatch.setattr(core, "domain", lambda: "example.test")
-    monkeypatch.setattr(core, "metallb_vip", lambda: "10.0.0.240")
+    monkeypatch.setattr(observability, "CLIENT", observability.Client(fetch=fake_fetch))
+    monkeypatch.setattr(estate, "domain", lambda: "example.test")
+    monkeypatch.setattr(estate, "metallb_vip", lambda: "10.0.0.240")
     return seen
 
 

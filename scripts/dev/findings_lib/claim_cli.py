@@ -1,9 +1,7 @@
 """The four claim subcommands: `claim`, `release`, `claims` and `reap`.
 
-Split out of `findings.py` to keep that file under its 600-line cap, the same reason
-`findings_lib/cli.py` exists. These four belong together for a better reason than size, though:
-they are the only handlers that read the WORKTREES, and each takes a different position on
-what a FAILED read means. `reap` refuses outright, because it writes on that read and must
+These four belong together because they are the only handlers that read the WORKTREES, and
+each takes a different position on what a FAILED read means. `reap` refuses outright, because it writes on that read and must
 not treat an error as "every worktree is gone". `claims` renders anyway and says on stderr
 that the verdict is a guess. `claim` warns and proceeds — its stale-at-birth guard is
 advisory, and a stale claim already sitting on an issue is left standing rather than reaped
@@ -41,6 +39,7 @@ from dev.findings_lib.plans import (
     plan_release,
 )
 from dev.findings_lib.boundaries import FindingsTools
+from dev.findings_lib.cli import Subcommand, example_command, worktree_name
 from dev.fanout_lib.target import SERVER
 
 
@@ -351,3 +350,87 @@ def cmd_reap(args: argparse.Namespace, tools: FindingsTools) -> int:
     verb = "would be closed" if args.dry_run else "closed"
     print(f"reap: {len(closed)} idle session milestone(s) {verb}")
     return 0
+
+
+def _claim_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("numbers", nargs="+", type=int)
+    parser.add_argument(
+        "--worktree",
+        required=True,
+        type=worktree_name,
+        help="the branch doing the work",
+    )
+    parser.add_argument(
+        "--session", help="the Claude session id, for the thread to read"
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="claim even when --worktree names no branch, or one whose state makes the "
+        "claim read stale the moment it lands",
+    )
+
+
+CLAIM = Subcommand(
+    name="claim",
+    help="claim issues for a worktree",
+    example=example_command("claim 1234 1235 --worktree worktree-my-branch"),
+    epilog="`claim` itself reaps a claim that `next` marks stale, so a refusal here means "
+    "the claim is LIVE: find the other session before you take the issue. `claims` shows "
+    "who holds what, and `reap` releases the claims whose worktree is gone. An issue "
+    "in another branch's open project milestone is refused too: that project's branch "
+    "claims it, or `milestone remove` takes it out of the backlog first.",
+    run=cmd_claim,
+    arguments=_claim_arguments,
+)
+
+
+def _release_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("numbers", nargs="*", type=int)
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="release every open claim --worktree holds, in place of issue numbers",
+    )
+    parser.add_argument("--worktree", required=True, type=worktree_name)
+    parser.add_argument("--reason", help="why, for the release comment")
+
+
+RELEASE = Subcommand(
+    name="release",
+    help="release this worktree's claim",
+    example=example_command("release 1234 --worktree worktree-my-branch"),
+    run=cmd_release,
+    arguments=_release_arguments,
+)
+
+
+def _claims_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--json", action="store_true", help="every claim, live or stale"
+    )
+    parser.add_argument(
+        "--all", action="store_true", help="list the live claims too, one row each"
+    )
+    parser.add_argument(
+        "--worktree",
+        type=worktree_name,
+        help="only the claims this branch holds, plus those held by the batch branches "
+        "its `fanout.py place launch` runs started in this register",
+    )
+
+
+CLAIMS = Subcommand(
+    name="claims",
+    help="the stale claims and a count of the live ones",
+    example=example_command("claims --worktree worktree-my-branch"),
+    run=cmd_claims,
+    arguments=_claims_arguments,
+)
+
+
+REAP = Subcommand(
+    name="reap",
+    help="release every stale claim",
+    run=cmd_reap,
+)

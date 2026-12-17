@@ -7,7 +7,8 @@ import json
 
 
 import pytest
-from diagnostics.probe_lib import core, landing_verdicts
+from diagnostics.probe_lib import landing_verdicts
+from lib import observability
 from diagnostics.probe_lib.subcommands import build_parser
 from diagnostics.probe_lib import landing_blockers as landing
 from diagnostics.probe_lib.promote_state import PromoteReads
@@ -281,7 +282,7 @@ def test_deploy_ui_port_is_the_components_default():
 
 
 def _down(host):
-    raise core.Unreadable(f"could not read {host}: ssh: connect timed out")
+    raise observability.Unreadable(f"could not read {host}: ssh: connect timed out")
 
 
 def _verdicts(monkeypatch, tmp_path, capsys, argv, records, server=lambda host: []):
@@ -422,7 +423,7 @@ def test_another_hosts_record_that_cannot_be_read_is_not_an_empty_one():
         unreadable = {"status": "unreadable", "error": "Permission denied"}
         return {"files": {path: unreadable for path in plan["files"]}}
 
-    with pytest.raises(core.Unreadable):
+    with pytest.raises(observability.Unreadable):
         landing_verdicts.read_other("daniel-server", read_host)
 
 

@@ -31,7 +31,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path as _Path
 
-from diagnostics.probe_lib import core
+from lib import observability
 from diagnostics.probe_lib.health_alerts import prom_query
 from diagnostics.probe_lib.usage import (
     CRITICAL_P95_QUERY,
@@ -62,7 +62,7 @@ def p95_table(series: list[JsonObject]) -> dict[str, int]:
     """`{"namespace/workload/container": p95 MiB}` from `CRITICAL_P95_QUERY`'s result. Pure.
 
     Raises:
-        core.Unreadable: a member of `MUST_RECORD` has no series.
+        observability.Unreadable: a member of `MUST_RECORD` has no series.
     """
     table = {
         "/".join(key): STEP_MIB * math.ceil(value / 2**20 / STEP_MIB)
@@ -70,7 +70,7 @@ def p95_table(series: list[JsonObject]) -> dict[str, int]:
     }
     missing = sorted(MUST_RECORD - set(table))
     if missing:
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"{CRITICAL_P95_QUERY} returned no series for {', '.join(missing)}"
         )
     return dict(sorted(table.items()))

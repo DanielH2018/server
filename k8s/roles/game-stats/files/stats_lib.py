@@ -64,7 +64,7 @@ def http_get_json(url: str, timeout: float, user_agent: str) -> object:
 
 
 # DECIDED: this builder stays here rather than routing through
-# `scripts/diagnostics/probe_lib/obs_api.py`, the shared Prometheus/Loki client. Three reasons,
+# `scripts/lib/obs_api.py`, the shared Prometheus/Loki client. Three reasons,
 # in order of weight.
 #
 # The window semantics differ, and that is the part a shared builder would have to express. This

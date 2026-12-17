@@ -27,6 +27,7 @@ from typing import TypedDict
 
 from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
+from lib import observability
 from diagnostics.probe_lib import longhorn, longhorn_cluster
 from diagnostics.probe_lib.b2_spend import (
     SPEND_LOGQL,
@@ -36,13 +37,9 @@ from diagnostics.probe_lib.b2_spend import (
 from lib.json_types import as_object
 from lib.kubectl import DEFAULT_CLUSTER
 
-from diagnostics.probe_lib.core import (
-    _CHICAGO,
-    _rows_from_loki,
-    loki_endpoint,
-    loki_query_url,
-    parse_duration_seconds,
-)
+from diagnostics.probe_lib.core import _CHICAGO, _rows_from_loki, parse_duration_seconds
+from lib.observability import loki_endpoint
+from lib.obs_api import loki_query_url
 
 B2_LEDGER_DIR = os.path.expanduser("~/.local/state/homelab/b2-ledger")
 
@@ -158,7 +155,7 @@ def run_b2_spend(ns: argparse.Namespace) -> int:
     if ns.dry_run:
         return core.print_dry_run(url, resolve=pin)
     rows = _rows_from_loki(
-        as_object(core.fetch_parsed(url, resolve=pin), "Loki response")
+        as_object(observability.CLIENT.parsed(url, resolve=pin), "Loki response")
     )
     cluster = getattr(ns, "cluster", DEFAULT_CLUSTER)
     # Reads Loki, not B2 — nothing to record for this command itself.
@@ -466,7 +463,7 @@ def run_b2_deletions(ns: argparse.Namespace) -> int:
         return 0
 
     rows = _rows_from_loki(
-        as_object(core.fetch_parsed(url, resolve=pin), "Loki response")
+        as_object(observability.CLIENT.parsed(url, resolve=pin), "Loki response")
     )
     deletions = parse_backup_deletions(rows, target)
     # A deletion is charged to its UTC day, so read every ledger day the window spans or

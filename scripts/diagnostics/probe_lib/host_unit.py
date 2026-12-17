@@ -30,6 +30,7 @@ from collections.abc import Callable, Sequence
 
 from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
+from lib import observability
 from diagnostics.probe_lib.host_reader import (
     BOX,
     Entry,
@@ -110,7 +111,7 @@ def journal_lines(doc: dict) -> tuple[list[Entry], list[str]]:
     for key in doc.get("journal") or {}:
         try:
             read = journal_entries(doc, key)
-        except core.Unreadable as exc:
+        except observability.Unreadable as exc:
             unread.append(exc.message)
             continue
         for e in read:

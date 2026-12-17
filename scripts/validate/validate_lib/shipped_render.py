@@ -24,11 +24,12 @@ __all__ = ["render_shipped", "render_shipped_text", "template_loader"]
 def template_loader(tpl: Path) -> tuple[Path, str]:
     """The directory `tpl`'s environment is rooted at, and the name it loads by.
 
-    A host component template loads from the component, as the host renderer loads it, so its
-    `templates/<name>` imports resolve. Any other template loads from its own directory.
+    A host component template, under `templates/` or `units/`, loads from the component, as the
+    host renderer loads it, so its `templates/<name>` imports resolve. Any other template loads
+    from its own directory.
     """
     if (tpl.parents[1] / "component.yml").is_file():
-        return tpl.parents[1], f"templates/{tpl.name}"
+        return tpl.parents[1], f"{tpl.parent.name}/{tpl.name}"
     return tpl.parent, tpl.name
 
 

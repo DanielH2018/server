@@ -9,7 +9,7 @@ import json
 from _findings_fakes import Fakes, build_tools, foreign_comment, make_issue
 
 from dev.findings import main
-from dev.findings_lib.cli import HISTORY_LIMIT
+from dev.findings_lib.history_cli import HISTORY_LIMIT
 
 
 def _closed(number, *, reason, labels=(), comments=(), title="t", **fields):

@@ -28,7 +28,7 @@ keys:
 ABSENT IS NOT UNREADABLE. A file or a log directory reports `absent`,
 `unreadable` or `ok`, never an empty value for a read that failed. A journal read by a user
 outside `adm` and `systemd-journal` exits 0 with no entries and a hint on stderr, which would
-read as "the unit never ran"; `journal_entries` raises `core.Unreadable` on that hint.
+read as "the unit never ran"; `journal_entries` raises `observability.Unreadable` on that hint.
 """
 
 import json
@@ -39,7 +39,7 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from diagnostics.probe_lib import core
+from lib import observability
 from lib.inventory_lists import LANDING_HOST, PI_HOST
 from lib.systemd_timer import span_s
 
@@ -207,7 +207,7 @@ def read_host(
     """Run `READER` with `plan` on `host` and return its document.
 
     Raises:
-        core.Unreadable: the process could not start, timed out, exited non-zero or printed
+        observability.Unreadable: the process could not start, timed out, exited non-zero or printed
             something other than one JSON object.
     """
     argv = reader_argv(host, hostname())
@@ -215,16 +215,22 @@ def read_host(
     try:
         done = run(argv, input=stdin, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise core.Unreadable(f"could not read {host}: {exc}") from exc
+        raise observability.Unreadable(f"could not read {host}: {exc}") from exc
     if done.returncode != 0:
         tail = " ".join((done.stderr or "").split())[-300:]
-        raise core.Unreadable(f"could not read {host}: exit {done.returncode}: {tail}")
+        raise observability.Unreadable(
+            f"could not read {host}: exit {done.returncode}: {tail}"
+        )
     try:
         doc = json.loads(done.stdout)
     except ValueError as exc:
-        raise core.Unreadable(f"{host} printed no JSON document: {exc}") from exc
+        raise observability.Unreadable(
+            f"{host} printed no JSON document: {exc}"
+        ) from exc
     if not isinstance(doc, dict):
-        raise core.Unreadable(f"{host} printed {type(doc).__name__}, not an object")
+        raise observability.Unreadable(
+            f"{host} printed {type(doc).__name__}, not an object"
+        )
     return doc
 
 
@@ -232,17 +238,17 @@ def journal_entries(doc: dict, key: str) -> list[Entry]:
     """The entries of the journal read `key`, oldest first.
 
     Raises:
-        core.Unreadable: journalctl failed, or it hid the system journal from this user.
+        observability.Unreadable: journalctl failed, or it hid the system journal from this user.
     """
     read = (doc.get("journal") or {}).get(key)
     if read is None:
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"the read of {doc.get('host')} returned no {key} journal"
         )
     stderr = read.get("stderr") or ""
     if read.get("rc") != 0 or any(hint in stderr for hint in _NO_JOURNAL_ACCESS):
         tail = " ".join(stderr.split())[-300:]
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"journalctl for {key} on {doc.get('host')} as {doc.get('user')} read nothing "
             f"(exit {read.get('rc')}): {tail}"
         )

@@ -25,7 +25,7 @@ The resolution check therefore waits until `COREFILE_SETTLE_S` after the last wr
 `Corefile` key before it digs, at most two minutes and only right after a change.
 
 A NotFound on any object read here is a FAILED check, not a skip: each object is plumbing the
-cluster cannot run without, so it exits 1 and never `PROBE_NOT_APPLICABLE`. Any other failed kubectl read raises `core.Unreadable` through `read`.
+cluster cannot run without, so it exits 1 and never `PROBE_NOT_APPLICABLE`. Any other failed kubectl read raises `observability.Unreadable` through `read`.
 
 Transport: each kubectl read takes 0.07-0.10s and each dig through `kube-dns` 0.01-0.02s.
 Outside the settle wait the checks add
@@ -42,8 +42,7 @@ from datetime import datetime
 
 import yaml
 
-
-from diagnostics.probe_lib import core
+from lib import observability
 from lib import yaml_fast
 from lib.kubectl import cluster_for_host, cluster_of, node_names
 
@@ -84,20 +83,22 @@ def dig(
     `which` are the process boundary, injectable so a test needs no dig and no cluster.
 
     Raises:
-        core.Unreadable: dig is missing, could not run, or failed for its own reasons.
+        observability.Unreadable: dig is missing, could not run, or failed for its own reasons.
     """
     binary = which("dig")
     if binary is None:
-        raise core.Unreadable("dig is not installed on this host (package dnsutils)")
+        raise observability.Unreadable(
+            "dig is not installed on this host (package dnsutils)"
+        )
     argv = [binary, *DIG_FLAGS, f"@{server}", name]
     try:
         proc = run(argv, capture_output=True, text=True, timeout=DIG_TIMEOUT_S)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise core.Unreadable(f"{' '.join(argv)} did not run: {exc}") from None
+        raise observability.Unreadable(f"{' '.join(argv)} did not run: {exc}") from None
     if proc.returncode == DIG_NO_REPLY:
         return []
     if proc.returncode != 0:
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"{' '.join(argv)} exited {proc.returncode}: {proc.stderr.strip()[:300]}"
         )
     return [
@@ -118,12 +119,12 @@ def require_a_node_of_the_served_cluster(
     and a red one about a host that cannot route a ClusterIP.
 
     Raises:
-        core.Unreadable: this host's cluster is unknown or differs from the served one.
+        observability.Unreadable: this host's cluster is unknown or differs from the served one.
     """
     served = cluster_of(node_names(read(["get", "nodes", "-o", "json"])))
     here = cluster_for_host(hostname())
     if here is None or here != served:
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"this host ({hostname()}) is a node of {here or 'no known cluster'}, and kubectl "
             f"serves {served or 'an unknown cluster'}; a dig through kube-dns from here would "
             "not read that cluster's CoreDNS. Run probe.py on a node of the gated cluster"
@@ -174,7 +175,7 @@ def coredns(
     injectable so a test waits for nothing.
 
     Raises:
-        core.Unreadable: a kubectl read failed, or `require_a_node_of_the_served_cluster`
+        observability.Unreadable: a kubectl read failed, or `require_a_node_of_the_served_cluster`
             refused the dig.
     """
     failures, notes = [], []
