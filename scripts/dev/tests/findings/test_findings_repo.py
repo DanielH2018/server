@@ -128,7 +128,10 @@ def testworktree_facts_for_a_checkout_merges_against_its_default_branch(
     assert ok is True
     tree = next(t for t in trees if t.branch == "worktree-landed")
     assert merged(tree) is True
-    assert is_merged(str(repo), tree.head, "", base="origin/master") is False
+    assert (
+        is_merged(str(repo), tree.head, "worktree-landed", base="origin/master")
+        is False
+    )
     assert f"commits/{tree.head}/pulls" in gh_calls.read_text()
 
 
