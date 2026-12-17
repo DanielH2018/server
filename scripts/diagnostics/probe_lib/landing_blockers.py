@@ -68,7 +68,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from diagnostics.probe_lib.cli_parser import Subcommand, flag
-from dev.fanout_lib.target import batch_issues
+from lib.fanout_branch import batch_issues
 from deploy_tools import forge_state
 from deploy_tools.land_lib.detach import (
     _VERDICT_LINE,

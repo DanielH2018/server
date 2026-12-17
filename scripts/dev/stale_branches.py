@@ -28,7 +28,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
-from dev.fanout_lib.target import batch_issues
+from lib.fanout_branch import batch_issues
 from dev.held_branches import Claim, claims, open_pr_heads
 from dev.renovate_branch_sweep import BRANCH_PREFIX as RENOVATE_PREFIX
 from lib.cli_help import ArgumentParser

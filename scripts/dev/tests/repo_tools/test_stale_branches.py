@@ -3,7 +3,6 @@
 Run: uv run pytest scripts/dev/tests/repo_tools/test_stale_branches.py
 """
 
-from dev.fanout_lib.target import batch_issues
 from dev.held_branches import Claim
 from dev.stale_branches import IDLE_DAYS, Branch, Stale, main, stale
 
@@ -20,13 +19,6 @@ def test_an_idle_unheld_branch_is_reported_with_its_batch_issues():
     assert found == [
         Stale("worktree-fanout-11187-12043", IDLE_DAYS + 1, (11187, 12043))
     ]
-
-
-def test_batch_issues_reads_every_shape_a_batch_name_takes():
-    assert batch_issues("fanout-12183") == (12183,)
-    assert batch_issues("worktree-fanout-11187-12043") == (11187, 12043)
-    assert batch_issues("worktree-agent+fanout-7") == (7,)
-    assert batch_issues("claude/landing-queue-model") == ()
 
 
 def test_the_report_names_the_stale_branch_and_its_issue(capsys):
