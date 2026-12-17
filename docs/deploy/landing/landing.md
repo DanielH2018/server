@@ -1414,6 +1414,12 @@ holds the state names and the record's fields. A landing that hangs or dies ther
 uv run python scripts/diagnostics/probe.py loki-query '{job="syslog"} |= "event=land_transition" | logfmt'
 ```
 
+A landing that held the serial lock gives it up after its verdict line and then writes one
+more line under the tag, `event=land_serial_released pr=<n> at=<epoch seconds>`. The replay
+simulator ends that landing's span past its merge there, because the lock bars other
+landings' merges until then. A record from before the line existed has none, so the replay
+takes the release as 0.5 s past the verdict (`land_lib/sim/records.py:UNLOGGED_RELEASE_S`).
+
 A usage error annotates nothing. argparse raises before a `Landing` or a `Ledger` exists, so the
 only line it could write is `pr=unknown verdict=aborted` — a row meaning "you typed the command
 wrong" in the stream the board counts. The bash original annotated it because its EXIT trap was

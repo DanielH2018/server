@@ -256,6 +256,19 @@ def drop_lost_serial(ln: Landing) -> bool:
     return True
 
 
+def give_up_serial(ln: Landing) -> None:
+    """Give up `ln`'s serial lock, when it holds one, and log when (`Transitions.serial_released`).
+
+    A release that fails is ignored: the lock still ends with the landing's process.
+    """
+    if ln.serial_lock is None:
+        return
+    release, ln.serial_lock = ln.serial_lock, None
+    with contextlib.suppress(OSError):
+        release()
+    ln.transitions.serial_released()
+
+
 def _take_serial(ln: Landing, lock: Locker) -> SerialLock:
     """Take the serial lock for the rest of the landing; who holds it after the try."""
     try:
@@ -392,7 +405,8 @@ def _decided(ln: Landing, lock: Locker, asked: QueueState) -> tuple[QueueState, 
 def _ask(ln: Landing, kind: Kind, lock: Locker, stacked: bool = False) -> Bar | None:
     """Why `ln`'s PR, of `kind`, may not merge now; None when nothing bars it.
 
-    It takes the serial lock when `schedule` says to, and keeps it until the process ends.
+    It takes the serial lock when `schedule` says to, and keeps it past the verdict
+    (`give_up_serial`).
 
     Args:
         stacked: Whether a holder would stack the PR, and so merge it before it holds a slot.
@@ -614,8 +628,8 @@ def refuse_before_merge(ln: Landing, head: str) -> None:
       landings stand in the line, before it takes the serial lock. It waits with the turn
       given back until the line empties or its merge budgets leave one `merge_timeout`,
       then takes the turn whoever stands there;
-    - a serial PR waits while another landing holds a slot, and keeps the serial lock until
-      its process ends, a fresh grading included, so every other PR waits for it. While it
+    - a serial PR waits while another landing holds a slot, and keeps the serial lock past
+      its verdict, a fresh grading's included, so every other PR waits for it. While it
       holds the landing turn (`ln.give_back_turn`), it waits up to `queue_machine.DRAIN_S`
       for those landings to reach their verdicts before it refuses, because no other landing
       merges meanwhile;

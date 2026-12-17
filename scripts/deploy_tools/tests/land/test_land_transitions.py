@@ -15,7 +15,7 @@ from deploy_tools import land
 from deploy_tools.land_lib import next_grant
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.core.landing_state import State
-from deploy_tools.land_lib.transitions import EVENT
+from deploy_tools.land_lib.transitions import EVENT, SERIAL_RELEASED
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
 
 from lib import host_modules
@@ -185,6 +185,31 @@ def test_only_the_line_into_queued_names_the_kind_of_the_prs_files(land_run):
     kinds = {m["to"]: m.get("kind") for m in _moves(calls)}
     assert kinds.pop("queued") == "quiet"
     assert set(kinds.values()) == {None}
+
+
+def test_a_serial_landing_gives_the_serial_lock_up_after_its_verdict_and_logs_when(
+    land_run,
+):
+    fakes = _settles()
+    fakes.gh_views["files,headRefOid"] = [
+        {
+            "files": [{"path": "k8s/roles/longhorn/defaults/main.yml"}],
+            "headRefOid": HEAD,
+        }
+    ]
+    rc, out, _, calls, _ = land_run(LAND, fakes)
+    assert rc == 0, out
+
+    def logged(text: str) -> list[int]:
+        return [i for i, c in enumerate(calls) if c[0] == "logger" and text in c[1][0]]
+
+    (verdict,) = logged("to=verdict")
+    (freed,) = [i for i, c in enumerate(calls) if c[0] == "release_serial"]
+    (released,) = logged(f"event={SERIAL_RELEASED} ")
+    assert verdict < freed < released
+    line = parse_logfmt(calls[released][1][0])
+    assert line["pr"] == "999"
+    assert float(line["at"]) >= float(_moves(calls)[-1]["at"])
 
 
 @pytest.mark.parametrize("is_draft", [True, False])

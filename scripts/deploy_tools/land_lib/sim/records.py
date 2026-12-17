@@ -14,8 +14,10 @@ What the replay takes as given, because no policy of the queue changes it:
   names it;
 - how long it stayed out of the turn between two asks (Yielded, Rejoining);
 - each own CI run outside the turn (OwnRun), at its recorded time;
-- how long it ran from its merge to its verdict, which a serial landing holds the serial
-  lock through.
+- how long it ran from its merge to its verdict, or for a serial landing to the line that
+  says it gave the serial lock up after the verdict (`transitions.SERIAL_RELEASED`). A serial
+  landing whose record holds no such line gives the lock up `UNLOGGED_RELEASE_S` past its
+  verdict.
 
 A holder that merged its PR keeps the turn through Merged, where it merges the members of the
 batch it stacked. That time depends on the batch, which a policy changes, so an ask carries
@@ -65,7 +67,7 @@ from datetime import datetime
 from deploy_tools.land_lib import ledger
 from deploy_tools.land_lib.core.landing_state import IN_TURN, State
 from deploy_tools.land_lib.core.queue_state import Kind
-from deploy_tools.land_lib.transitions import EVENT
+from deploy_tools.land_lib.transitions import EVENT, SERIAL_RELEASED
 
 from lib import host_modules
 from host_lib import parse_logfmt
@@ -79,6 +81,13 @@ _LINE = re.compile(
 LEDGER_S = 5.0
 # How long after a HandedOff transition its continuation may start; the record shows 1-3 s.
 HANDOFF_S = 60.0
+# How long after a serial landing's verdict its release line may be logged. A landing whose
+# grading moved to a fresh checkout gives the lock up once that checkout's landing has ended.
+RELEASE_S = 60.0
+# DECIDED: 0.5 s, when a serial landing whose record holds no release line gave the serial
+# lock up past its verdict. On 2026-12-10, PR 11746's lock was still held 0.208 s past its
+# verdict, and PR 11641's was free 0.642 s past its own.
+UNLOGGED_RELEASE_S = 0.5
 # The states of one wait for the turn: Ahead is that wait under the `next` grant.
 _WAITING = frozenset({State.QUEUED, State.AHEAD})
 
@@ -160,8 +169,8 @@ class Landing:
         own_runs: Each OwnRun's start and end, in epoch seconds.
         kind: What its PR changes, as its last line into Queued names it.
         past_merge: When its PR merged and when it reached its verdict, in epoch seconds, or
-            None when the record shows either not. A serial landing holds the serial lock
-            through it.
+            None when the record shows either not. For a serial landing it ends when the
+            landing gave the serial lock up, which it holds through the span.
         context: Whether it started before the window, so it only bars the window's landings.
     """
 
@@ -195,6 +204,15 @@ class Ledgered:
     drain_wait: int = 0
 
 
+@dataclass(frozen=True)
+class Released:
+    """One landing's release line (`transitions.serial_released_line`)."""
+
+    host: str
+    pr: str
+    at: float
+
+
 def _kind(value: str) -> Kind | None:
     try:
         return Kind(value)
@@ -222,9 +240,11 @@ def _seconds(fields: dict[str, str], name: str) -> int | None:
     return int(value) if value.isdigit() else None
 
 
-def read(lines: list[str]) -> tuple[list[Transition], list[Ledgered]]:
-    """The transitions among `lines` in the order of their `at`, and the ledger lines."""
-    moves, ledgered = [], []
+def read(
+    lines: list[str],
+) -> tuple[list[Transition], list[Ledgered], list[Released]]:
+    """The transitions among `lines` in the order of their `at`, the ledger lines, and the release lines."""
+    moves, ledgered, released = [], [], []
     for line in lines:
         m = _LINE.match(line.rstrip("\n"))
         if not m:
@@ -249,6 +269,11 @@ def read(lines: list[str]) -> tuple[list[Transition], list[Ledgered]]:
                     _flag(fields.get("tip", "")),
                 )
             )
+        elif event == SERIAL_RELEASED:
+            try:
+                released.append(Released(m["host"], pr, float(fields["at"])))
+            except KeyError, ValueError:
+                continue
         elif event == ledger.EVENT and (logged := _epoch(m["ts"])) is not None:
             ledgered.append(
                 Ledgered(
@@ -262,7 +287,7 @@ def read(lines: list[str]) -> tuple[list[Transition], list[Ledgered]]:
                 )
             )
     moves.sort(key=lambda t: t.at)
-    return moves, ledgered
+    return moves, ledgered, released
 
 
 def _ledger_line(steps: list[Transition], ledgered: list[Ledgered]) -> Ledgered | None:
@@ -445,12 +470,27 @@ def _chains(runs: list[list[Transition]]) -> list[list[Transition]]:
     return chains
 
 
-def _past_merge(steps: list[Transition]) -> tuple[float, float] | None:
-    """When the landing's PR merged and when it reached its verdict, or None for either unseen."""
+def _past_merge(
+    steps: list[Transition], kind: Kind, released: list[Released]
+) -> tuple[float, float] | None:
+    """When the landing's PR merged and when its span past the merge ended, or None for either unseen.
+
+    The span ends at the verdict, or for a serial landing where it gave the serial lock up: at
+    its release line within `RELEASE_S` of the verdict, or `UNLOGGED_RELEASE_S` past the
+    verdict when the record holds none.
+    """
     merged = next((step.at for step in steps if step.after == State.MERGED), None)
-    if merged is None or steps[-1].after != State.VERDICT:
+    verdict = steps[-1]
+    if merged is None or verdict.after != State.VERDICT:
         return None
-    return merged, steps[-1].at
+    if kind is not Kind.SERIAL:
+        return merged, verdict.at
+    for line in released:
+        if (line.host, line.pr) == (verdict.host, verdict.pr) and (
+            0 <= line.at - verdict.at <= RELEASE_S
+        ):
+            return merged, line.at
+    return merged, verdict.at + UNLOGGED_RELEASE_S
 
 
 def landings(lines: list[str], since: float, until: float) -> list[Landing]:
@@ -461,7 +501,7 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
     processes that continue it after a hand-off belong to it wherever they start. A landing
     that made no ask and ran no CI of its own is left out.
     """
-    moves, ledgered = read(lines)
+    moves, ledgered, released = read(lines)
     found = []
     for steps in _chains(_runs(moves)):
         if steps[0].at >= until:
@@ -490,7 +530,7 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
                     own,
                     line.turn_wait if line else None,
                     kind,
-                    _past_merge(steps),
+                    _past_merge(steps, kind, released),
                     context=steps[0].at < since,
                 )
             )
