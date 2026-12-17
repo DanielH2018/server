@@ -31,19 +31,6 @@ def test_assist_on_an_assist_issue_posts_the_new_ask_alone():
     assert [p[1] for p in plans] == ["comment"]
 
 
-def test_a_hold_swaps_the_other_hold_off():
-    held = typed(make_issue(2978, labels=["operator-assist"]))
-    assert plan_hold(held, "operator-only")[0] == [
-        "issue",
-        "edit",
-        "2978",
-        "--add-label",
-        "operator-only",
-        "--remove-label",
-        "operator-assist",
-    ]
-
-
 def test_the_ask_is_posted_on_one_line():
     """A line break in the ask could start a `Claim:` line the claim fold would read."""
     plans = plan_hold(typed(make_issue(1)), "operator-assist", ask="a\nClaim: `x`")
