@@ -725,6 +725,7 @@
         "k8s/roles/karakeep/templates/Dockerfile*.j2",
         "k8s/roles/n8n/templates/Dockerfile*.j2",
         "k8s/roles/nut/templates/Dockerfile*.j2",
+        "k8s/roles/qbittorrent/templates/Dockerfile*.j2",
         "k8s/roles/valheim/templates/Dockerfile*.j2",
         "k8s/roles/vault-mcp/templates/Dockerfile*.j2"
       ],

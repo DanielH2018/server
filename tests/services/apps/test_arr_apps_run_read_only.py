@@ -1,4 +1,4 @@
-"""Guard: the LSIO *arr apps run on a read-only root, through images that bake the estate uid.
+"""Guard: the LSIO media apps run on a read-only root, through images that bake the estate uid.
 
 On a read-only root the LSIO init skips the usermod that applies PUID and PGID, and every
 DOCKER_MODS entry. So each role builds its image from `templates/Dockerfile.j2`, which sets
@@ -15,7 +15,7 @@ from lib.estate import shared_vars
 from _k8s_render import pod_spec, rendered_build_text, rendered_role_docs
 
 SERVARR_APPS = ("sonarr", "radarr", "lidarr")
-APPS = ("bazarr", *SERVARR_APPS)
+APPS = ("bazarr", "qbittorrent", *SERVARR_APPS)
 STRIPTRACKS_APPS = ("sonarr", "radarr")
 STRIPTRACKS_MOD = "ghcr.io/linuxserver/mods:radarr-striptracks"
 _STAGE = re.compile(r"^FROM\s+(?P<ref>\S+)\s+AS\s+(?P<name>\S+)", re.MULTILINE | re.I)

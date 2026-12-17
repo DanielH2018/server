@@ -1,0 +1,17 @@
+# DIGEST-PINNED. The explicit -lsNN tag is what Renovate's built-in dockerfile manager tracks
+# (renovate.json's qBittorrent rule reads the `<qbittorrent>_v<libtorrent>-lsNN` form). The digest
+# beside it makes the build reproducible from a commit, because linuxserver rebuilds a tag in
+# place. Renovate bumps both together. See Dockerfile.j2 in k8s/roles/n8n for the full reasoning
+# behind pinning a built image's base.
+FROM lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls491@sha256:bed7ec2b4268d7a904c864440a78c18ecc53e6b7e054413e9d1c99afb8c7f163
+
+# abc's uid and gid, from the estate's puid and pgid. The pod runs on a read-only root, where the
+# init's init-adduser skips its usermod, so PUID and PGID no longer reach /etc/passwd at start;
+# without this, qBittorrent runs as 911 and cannot write into the torrents tree, which is owned by
+# the estate uid with mode 2775 or 2755. The home moves to /root around the change, as
+# init-adduser does, so usermod chowns nothing. This is bazarr's step
+# (k8s/roles/bazarr/templates/Dockerfile.j2).
+RUN usermod -d /root abc \
+    && groupmod -o -g {{ pgid }} abc \
+    && usermod -o -u {{ puid }} abc \
+    && usermod -d /config abc

@@ -20,6 +20,8 @@ from renderer.template_filters.homepage_tiles import netpol_callers
 VERIFY_SA = "qbittorrent-verify"
 JOB_SCRIPT = "qbittorrent_job.py"
 PREFS_CHECK = "qbittorrent-prefs-check"
+RUN = "qbittorrent-run"
+TMP = "qbittorrent-tmp"
 
 # The Secrets the pod mounts, each field's SOPS key under its name. Each is a file, not an
 # env var, so the value stays out of the container environment. Store each value without
@@ -116,13 +118,18 @@ def deployment(ctx: Context) -> Manifest:
             {"containerPort": port, "name": "webui"},
             {"containerPort": torrenting, "name": "torrent"},
         ],
-        # The torrents tree on media-data is owned by the estate uid, mode 2775 and 2755.
+        # Read-only root: the init skips its PUID/PGID usermod, so the image bakes abc's ids
+        # from the estate (templates/Dockerfile.j2). The torrents tree on media-data is owned
+        # by the estate uid, mode 2775 and 2755, so abc must be that uid to write a download.
+        # DECIDED: a baked uid over LSIO's non-root mode (runAsUser plus a /run chowned to it).
+        # LSIO does not support non-root on a read-only root; bazarr's builder has the rest.
         "securityContext": workload.hardened_security_context(
-            writable_root="read-only mode leaves abc at uid 911, which cannot write the torrents tree",
             add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
         ),
         "env": [
+            # Still read: the sidecar's egress gate fences PUID, and the init re-owns /config.
             *workload.lsio_env(ctx),
+            {"name": "S6_READ_ONLY_ROOT", "value": "1"},
             {"name": "UMASK_SET", "value": "022"},
             {"name": "WEBUI_PORT", "value": str(port)},
             {"name": "TORRENTING_PORT", "value": str(torrenting)},
@@ -135,6 +142,8 @@ def deployment(ctx: Context) -> Manifest:
                 "mountPath": "/data/torrents",
                 "subPath": ctx["qbittorrent_k8s_torrents_subpath"],
             },
+            {"name": RUN, "mountPath": "/run"},
+            {"name": TMP, "mountPath": "/tmp"},
         ],
         "readinessProbe": {
             "httpGet": {"path": "/", "port": port},
@@ -191,6 +200,14 @@ def deployment(ctx: Context) -> Manifest:
                         },
                         wireguard.mullvad_volume("qbittorrent"),
                         wireguard.netns_reset_volume("qbittorrent"),
+                        # Memory because s6 expects a tmpfs at /run; it counts against the
+                        # memory limit. kubelet makes it root-owned, which keeps the LSIO init
+                        # out of its non-root mode.
+                        {
+                            "name": RUN,
+                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
+                        },
+                        {"name": TMP, "emptyDir": {}},
                     ],
                 },
             },
