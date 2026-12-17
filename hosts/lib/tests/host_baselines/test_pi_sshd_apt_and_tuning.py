@@ -2,8 +2,9 @@
 
 `unattended-upgrades`, `sshd` and `host-tuning` replace initial_setup's apt, sshd and sysctl
 tasks on daniel-pi. These tests hold what the move added: the rendered files, the line-arm
-edits that adopt what Ansible wrote, the `activate:` actions, and sshd's own reading of the two
-drop-ins. Each component is host-neutral, so daniel-server and daniel-box reuse it.
+edits that adopt what Ansible wrote, and sshd's own reading of the two drop-ins. Each component
+is host-neutral, so daniel-server and daniel-box reuse it, and `test_shared_host_baseline.py`
+holds the `activate:` actions, the origin patterns and the Match user on every host.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_sshd_apt_and_tuning.py
 """
@@ -68,19 +69,10 @@ def _edits(package: host_mode.Package, path: str) -> list[dict]:
     return [edit for edit in package.lines if edit["path"] == path]
 
 
-def test_the_apt_files_carry_the_periodic_settings_and_every_origin_pattern(package):
+def test_the_apt_files_carry_the_periodic_settings_and_no_automatic_reboot(package):
     periodic = _text(package, "/etc/apt/apt.conf.d/20auto-upgrades")
     assert 'APT::Periodic::Unattended-Upgrade "1";' in periodic
     local = _text(package, "/etc/apt/apt.conf.d/52unattended-upgrades-local")
-    patterns = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)[
-        "unattended_upgrades_origins_patterns"
-    ]
-    assert patterns, "the Pi must keep its extra origins"
-    # The `::` form appends, so a `{ ... }` block or Allowed-Origins here would drop -security.
-    appended = re.findall(
-        r'^Unattended-Upgrade::Origins-Pattern:: "(.*)";$', local, re.M
-    )
-    assert appended == patterns
     assert "Allowed-Origins" not in local
     assert 'Automatic-Reboot "false";' in local
     assert "\n\n" not in local
@@ -102,14 +94,8 @@ def test_the_sshd_settings_sit_in_the_first_drop_in_and_the_match_block_in_the_l
     assert "sha1" not in settings["MACs"]
     assert settings["AuthorizedKeysFile"] == ".ssh/authorized_keys"
     assert len(settings) == 19
-    user = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)["sys_user"]
     match = _text(package, f"{SSHD_D}/90-homelab-match.conf")
-    assert f"Match User {user}\n" in match
     assert "    AllowTcpForwarding all\n" in match
-    assert package.activations[f"{SSHD_D}/10-homelab.conf"] == "reload:ssh.service"
-    assert (
-        package.activations[f"{SSHD_D}/90-homelab-match.conf"] == "reload:ssh.service"
-    )
 
 
 @pytest.mark.skipif(not shutil.which("sshd"), reason="needs OpenSSH's sshd")
@@ -196,10 +182,6 @@ def test_journald_and_limits_ship_as_drop_ins(package):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Usage count
     journald = _text(package, "/etc/systemd/journald.conf.d/50-homelab.conf")
     assert "SystemMaxUse=1G\nMaxLevelStore=notice\nMaxLevelSyslog=info\n" in journald
-    assert (
-        package.activations["/etc/systemd/journald.conf.d/50-homelab.conf"]
-        == "try-restart:systemd-journald.service"
-    )
     assert "* hard core 0\n" in _text(package, "/etc/security/limits.d/50-homelab.conf")
 
 
