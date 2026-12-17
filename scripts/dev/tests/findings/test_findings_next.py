@@ -390,30 +390,6 @@ def test_next_says_so_when_nothing_is_pickable(capsys):
     assert "nothing to pick up" in capsys.readouterr().out
 
 
-def _held_issues():
-    ask = "Operator ask: Keep lynis? yes or no"
-    return [
-        make_issue(1140, labels=["operator-assist"], comments=[ask], title="lynis"),
-        make_issue(1141, labels=["operator-only"], title="rules review"),
-    ]
-
-
-def test_next_counts_the_held_issues_and_names_the_flag(capsys):
-    tools, _ = build_tools(Fakes(issues=_held_issues(), worktree_facts=facts()))
-    assert main(["next"], tools) == 0
-    out = capsys.readouterr().out
-    assert "2 held for the operator" in out and "--asks to list" in out
-    assert "Keep lynis?" not in out
-
-
-def test_next_asks_lists_each_assist_ask_and_no_operator_only_issue(capsys):
-    tools, _ = build_tools(Fakes(issues=_held_issues(), worktree_facts=facts()))
-    assert main(["next", "--asks"], tools) == 0
-    out = capsys.readouterr().out
-    assert "ask: #1140 Keep lynis? yes or no  [lynis]" in out
-    assert "#1141" not in out
-
-
 def test_next_withholds_a_live_claim_when_the_git_read_fails(capsys):
     """The safety-critical branch: a git-read failure must not read as "no claims are live".
 

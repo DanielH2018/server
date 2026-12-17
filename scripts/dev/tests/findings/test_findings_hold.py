@@ -7,7 +7,7 @@ Run: uv run pytest scripts/dev/tests/findings/test_findings_hold.py
 """
 
 import pytest
-from _findings_fakes import Fakes, make_issue, typed
+from _findings_fakes import Fakes, build_tools, facts, make_issue, typed
 
 from dev import findings
 from dev.findings_lib.issue_model import claim_comment, fingerprint
@@ -155,3 +155,30 @@ def test_open_cli_with_reserve_holds_an_issue_the_dedup_matched(tmp_path, make_t
     tools, calls = make_tools(Fakes(issues=[match]))
     assert findings.main(_open_argv(tmp_path), tools) == 0
     assert ["issue", "edit", "3", "--add-label", "operator-only"] in calls.gh
+
+
+# --- what `next` prints for held issues -------------------------------------------------------
+
+
+def _held_issues():
+    ask = "Operator ask: Keep lynis? yes or no"
+    return [
+        make_issue(1140, labels=["operator-assist"], comments=[ask], title="lynis"),
+        make_issue(1141, labels=["operator-only"], title="rules review"),
+    ]
+
+
+def test_next_counts_the_held_issues_and_names_the_flag(capsys):
+    tools, _ = build_tools(Fakes(issues=_held_issues(), worktree_facts=facts()))
+    assert findings.main(["next"], tools) == 0
+    out = capsys.readouterr().out
+    assert "2 held for the operator" in out and "--asks to list" in out
+    assert "Keep lynis?" not in out
+
+
+def test_next_asks_lists_each_assist_ask_and_no_operator_only_issue(capsys):
+    tools, _ = build_tools(Fakes(issues=_held_issues(), worktree_facts=facts()))
+    assert findings.main(["next", "--asks"], tools) == 0
+    out = capsys.readouterr().out
+    assert "ask: #1140 Keep lynis? yes or no  [lynis]" in out
+    assert "#1141" not in out
