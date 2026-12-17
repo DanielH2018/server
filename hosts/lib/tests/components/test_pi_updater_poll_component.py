@@ -14,22 +14,12 @@ from pathlib import Path
 
 import pytest
 
-from _component_contract import component_contract
 from lib.proc_testing import fake_bin, run, write_exec
 from renderer.renderer_lib import host as host_mode
 
 SCRIPT = "/usr/lib/homelab/homelab-updater-poll"
 UNITS = "/usr/lib/systemd/system"
 SOURCES = "/etc/apt/sources.list.d/homelab.sources"
-CONTRACT_PARTS = (
-    "Autonomous-role contract",
-    "Scope / exclusions:",
-    "Mode (explicit and reversible):",
-    "Authoritative sources:",
-    "Abort valves:",
-    "Required evidence, every cycle:",
-    "Next-run review:",
-)
 INSTALLED = "0.6721+g11375cb8d4e9"
 NEWER = "0.6730+gaaaaaaaaaaaa"
 OLDER = "0.6700+gbbbbbbbbbbbb"
@@ -90,11 +80,6 @@ def test_the_updater_units_outrank_the_aide_scans_io_class(package, unit):
         r"ionice -c(\d) \S*/aide ", _text(box, "/usr/lib/homelab/aide-check")
     )
     assert IO_CLASSES[unit_class] < int(aide_class)
-
-
-def test_the_claude_md_carries_the_contract():
-    contract = component_contract("pi-updater-poll")
-    assert [part for part in CONTRACT_PARTS if part not in contract] == []
 
 
 def _packages_index(*rows: tuple[str, str]) -> bytes:

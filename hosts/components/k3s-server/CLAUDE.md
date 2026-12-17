@@ -12,6 +12,8 @@
   for the gateway.
 - **Abort valves:** none needed, since a run only reads.
 - **Required evidence, every run:** the `kubelet-shutdown-lock` and `wired-gateway` textfiles.
+- **Next-run review:** a run changes nothing, so a DOWN needs no undo. Read the textfile on the
+  node it names, and fix the lock or the link before the next run reports again.
 
 ENFORCED: hosts/tests/k3s/test_k3s_server_component.py, hosts/tests/host_checks/test_kubelet_shutdown_lock_check.py, hosts/tests/host_checks/test_wired_gateway_check.py.
 
@@ -28,5 +30,8 @@ ENFORCED: hosts/tests/k3s/test_k3s_server_component.py, hosts/tests/host_checks/
 - **Required evidence, every run:** `/sys/fs/cgroup/kubepods.slice/memory.low` reads
   `k3s_kubepods_memory_low`. `docs/claude/sessions/claude-code-rc-caps.md` has the derivation and the verify
   commands.
+- **Next-run review:** after each k3s restart, check that `memory.low` reads the default
+  again. A zero there means the path unit did not fire, so read
+  `journalctl -u homelab-kubepods-memory-low.path` on the node.
 
 ENFORCED: hosts/tests/k3s/test_k3s_server_component.py::test_kubelets_reset_of_kubepods_memory_low_is_overridden_and_reapplied.

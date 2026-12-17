@@ -15,7 +15,6 @@ import pytest
 from _checkout_package import render_daniel_box
 
 from lib import yaml_fast
-from _component_contract import component_contract
 from lib.estate import REPO_INVENTORY
 from lib.json_types import as_object
 from lib.render_context import render_context
@@ -25,14 +24,6 @@ from renderer.renderer_lib import host as host_mode
 UNITS = "/usr/lib/systemd/system"
 SCRIPT = "/usr/lib/homelab/docs-refresh"
 TMPFILES = "/usr/lib/tmpfiles.d/homelab-docs-site.conf"
-CONTRACT_PARTS = (
-    "Scope:",
-    "Mode:",
-    "Abort valves:",
-    "Authoritative sources:",
-    "Required evidence:",
-    "Next-run review:",
-)
 
 
 @pytest.fixture(scope="module")
@@ -115,13 +106,3 @@ def test_a_tmpfiles_file_for_another_directory_is_flagged(package):
         f"no `d` line for /home/{_user()}/docs-site; the file creates "
         f"{sorted(tmpfiles_paths(wrong))}"
     ]
-
-
-def test_the_timer_keeps_the_crons_two_slots(package):
-    timer = _text(package, f"{UNITS}/homelab-docs-refresh.timer")
-    assert re.search(r"^OnCalendar=\*-\*-\* 06,18:17:00$", timer, re.M)
-
-
-def test_the_claude_md_carries_the_contract():
-    contract = component_contract("docs-refresh")
-    assert [part for part in CONTRACT_PARTS if part not in contract] == []

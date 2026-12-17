@@ -11,3 +11,6 @@
 - **Required evidence:** a `weekly-restart`, `apt-autoremove`, `dpkg-purge` or `fwupd-auto` line in
   the journal, the Healthchecks.io check for the reboot, and the `apt-autoremove`, `dpkg-purge`,
   `firmware-update`, `systemd-units` and `ucf-dist` textfiles.
+- **Next-run review:** after an `AptAutoremoveFailed`, `DpkgPurgeFailed` or
+  `FirmwareUpdateFailed` alert, read that job's journal lines on the host before its next run,
+  and check what the run removed or staged before re-running it by hand.

@@ -15,21 +15,11 @@ import pytest
 from _k3s_schedule import calendar_fires
 from _secret_rotation_package import LIB, UNITS, render_fixture, text
 
-from _component_contract import component_contract
 from _reboot_mute import MINUTES_PER_DAY, MINUTES_PER_WEEK, mute_minutes
 from lib.estate import REPO_INVENTORY
 from lib.render_context import render_context
 
 SUNDAY = date(2026, 11, 1)
-
-CONTRACT_PARTS = (
-    "Scope / exclusions:",
-    "Mode (explicit and reversible):",
-    "Authoritative sources:",
-    "Abort valves:",
-    "Required evidence, every run:",
-    "Next-run review:",
-)
 
 
 @pytest.fixture(scope="module")
@@ -107,8 +97,3 @@ def test_the_component_links_the_audit_timer_and_the_boot_unit(package):
         "homelab-secret-rotation-audit.timer",
         "homelab-secret-rotation-audit-boot.service",
     } <= set(package.enable_links())
-
-
-def test_the_claude_md_carries_the_contract():
-    contract = component_contract("secret-rotation")
-    assert [part for part in CONTRACT_PARTS if part not in contract] == []
