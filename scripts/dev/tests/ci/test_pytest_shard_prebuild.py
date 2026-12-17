@@ -27,7 +27,10 @@ def _reads_no_render(rel: str) -> bool:
     return (
         not rel.startswith(shard_prebuild.CENSUS_FILE_PREFIX)
         and not render_share.is_consumer(REPO / rel)
-        and "_k8s_render" not in (REPO / rel).read_text()
+        and not any(
+            module in (REPO / rel).read_text()
+            for module in shard_prebuild.RENDER_MODULES.values()
+        )
     )
 
 
@@ -107,10 +110,39 @@ def test_the_tree_s_indirect_k8s_render_readers_are_charged_the_render():
         assert "k8s" in shard_prebuild.prebuild_kinds(indirect), indirect
 
 
+PUBLISHED_READERS = (
+    "scripts/deploy_tools/tests/promote/test_chained_timeout.py",
+    "hosts/tests/repo_crons/test_lander_deadlines_cover_the_soak.py",
+)
+
+
+def test_the_published_render_s_readers_are_charged_it_beside_the_k8s_render():
+    """Both readers build the published render on a worker of their own, so a leg holding
+    them waits the longer of it and the k8s render, not the sum."""
+    readers = PUBLISHED_READERS
+    for reader in readers:
+        assert "published" in shard_prebuild.prebuild_kinds(reader), reader
+    assert shard_prebuild.prebuild_seconds(list(readers)) == (
+        max(
+            shard_prebuild.K8S_RENDER_WALL_SECONDS,
+            shard_prebuild.PUBLISHED_RENDER_WALL_SECONDS,
+        )
+        * shard_prebuild.CI_WORKERS
+    )
+
+
 def test_the_census_files_share_one_leg_so_the_census_pass_runs_once():
     """Placed one at a time, the second census file costs less on an empty shard than beside
     the first, which ran the 16s pass on two legs."""
     placed = pytest_shard.assign(pytest_shard.census(), CI_SHARDS)
     assert len({placed[f] for f in CENSUS_FILES}) == 1, {
         f: placed[f] for f in CENSUS_FILES
+    }
+
+
+def test_the_published_render_s_readers_share_one_leg_so_it_renders_once():
+    """Placed one at a time, the readers went to legs 3 and 4, each building the render."""
+    placed = pytest_shard.assign(pytest_shard.census(), CI_SHARDS)
+    assert len({placed[f] for f in PUBLISHED_READERS}) == 1, {
+        f: placed[f] for f in PUBLISHED_READERS
     }

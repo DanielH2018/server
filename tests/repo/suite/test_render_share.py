@@ -244,6 +244,13 @@ def test_a_run_that_imported_the_k8s_render_builds_it_first(tmp_path):
     ]
 
 
+def test_a_run_that_imported_the_published_render_builds_it():
+    published = SimpleNamespace(SHARE_KEY=["published"], render=lambda: "published")
+    assert render_share.prebuilds(set(), {"_published_render": published}) == [
+        (["published"], published.render)
+    ]
+
+
 _WITH_XDIST = SimpleNamespace(hasplugin=lambda name: True)
 
 _MODULE = """
