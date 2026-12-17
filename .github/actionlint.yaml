@@ -11,11 +11,3 @@
 self-hosted-runner:
   labels:
     - ubuntu-26.04
-
-# TODO: https://github.com/DanielH2018/server/issues/12378 - fix the workflow sites of SC2337
-# (grep -q ending a pipe under pipefail), then drop this key. Host scripts and templates still
-# enforce it.
-paths:
-  .github/workflows/**/*.{yml,yaml}:
-    ignore:
-      - 'SC2337:'
