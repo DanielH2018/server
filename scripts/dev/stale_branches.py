@@ -7,8 +7,10 @@ therefore stays on GitHub until someone notices it. This report names each such 
 idle days, and the issues its fan-out batch name carries, so a person or a batch can choose
 between a PR and a delete. It deletes nothing.
 
-A branch is held, and never reported, when an open PR has it as its head or a claim in the
-findings register names it. `held_branches.py` owns both readers. A register that cannot be
+A branch is held, and never reported, when an open PR has it as its head, when a claim in the
+findings register names it, or when a claim covers an issue its batch name carries. A fan-out
+batch's issues are claimed under the orchestrator's branch, not the batch's own, so only the
+issue number joins a batch branch to its claim. `held_branches.py` owns both readers. A register that cannot be
 read fails the report, because an unread register would report every branch it holds.
 `renovate/*` branches are out of scope: `renovate_branch_sweep.py` reports those. The default
 branch is never reported.
@@ -23,11 +25,11 @@ Usage:
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from dev.fanout_lib.target import batch_issues
-from dev.held_branches import REGISTERS
+from dev.held_branches import Claim, claims, open_pr_heads
 from dev.renovate_branch_sweep import BRANCH_PREFIX as RENOVATE_PREFIX
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
@@ -57,14 +59,19 @@ class Stale:
 
 
 def stale(
-    branches: Iterable[Branch], default: str, held: set[str], now: float
+    branches: Iterable[Branch],
+    default: str,
+    held: set[str],
+    claimed_issues: set[int],
+    now: float,
 ) -> list[Stale]:
-    """The branches no register holds whose tip is at least `IDLE_DAYS` old, by name.
+    """The branches nothing holds whose tip is at least `IDLE_DAYS` old, by name.
 
     Args:
         branches: every branch on origin.
         default: origin's default branch, never reported.
-        held: the branches an open PR or a claim holds.
+        held: the branches an open PR or a claim names.
+        claimed_issues: the issues an open claim covers; a batch branch carrying one is held.
         now: the epoch time the ages are measured at.
     """
     return [
@@ -73,6 +80,7 @@ def stale(
         if b.name != default
         and not b.name.startswith(RENOVATE_PREFIX)
         and b.name not in held
+        and not claimed_issues.intersection(batch_issues(b.name))
         and now - b.tip_time >= IDLE_DAYS * _DAY_S
     ]
 
@@ -83,7 +91,15 @@ def remote_branches(repo: str) -> tuple[list[Branch], str]:
     Raises:
         subprocess.CalledProcessError: the fetch or the ref listing failed.
     """
-    git("fetch", "--quiet", "--prune", "origin", cwd=repo, timeout=300)
+    git(
+        "fetch",
+        "--quiet",
+        "--prune",
+        "origin",
+        "+refs/heads/*:refs/remotes/origin/*",
+        cwd=repo,
+        timeout=300,
+    )
     listed = git(
         "for-each-ref",
         "--format=%(refname:lstrip=3)%09%(committerdate:unix)%09%(symref:lstrip=3)",
@@ -107,7 +123,8 @@ def _line(branch: Stale) -> str:
 
 def main(
     argv: list[str] | None = None,
-    registers: Sequence[tuple[str, Callable[[str], set[str] | None]]] = REGISTERS,
+    read_prs: Callable[[str], set[str] | None] = open_pr_heads,
+    read_claims: Callable[[str], list[Claim] | None] = claims,
     read_branches: Callable[[str], tuple[list[Branch], str]] = remote_branches,
     now: Callable[[], float] = time.time,
 ) -> int:
@@ -115,21 +132,20 @@ def main(
 
     Args:
         argv: the command line, without the program name.
-        registers: each register's name and its reader; a test seam.
+        read_prs: reads the open PRs' head branches; a test seam.
+        read_claims: reads the findings register's open claims; a test seam.
         read_branches: reads origin's branches and default branch; a test seam.
         now: the clock; a test seam.
     """
     ArgumentParser(description=__doc__).parse_args(argv)
     repo = primary_checkout() or str(REPO)
-    held: set[str] = set()
-    unread = []
-    for register, read in registers:
-        branches = read(repo)
-        if branches is None:
-            unread.append(register)
-        else:
-            held |= branches
-    if unread:
+    heads, claimed = read_prs(repo), read_claims(repo)
+    unread = [
+        name
+        for name, value in (("the open PRs", heads), ("the claims", claimed))
+        if value is None
+    ]
+    if heads is None or claimed is None:
         print(f"{' and '.join(unread)} could not be read", file=sys.stderr)
         return FAILED
     try:
@@ -141,7 +157,8 @@ def main(
     ) as exc:
         print(f"origin's branches could not be read: {exc}", file=sys.stderr)
         return FAILED
-    found = stale(on_origin, default, held, now())
+    held = heads | {c.worktree for c in claimed}
+    found = stale(on_origin, default, held, {c.number for c in claimed}, now())
     if not found:
         print(
             f"no branch on origin idle {IDLE_DAYS}+ days without an open PR or a claim"
