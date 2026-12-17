@@ -283,8 +283,12 @@ def plan_claim(
     milestone: str | None = None,
     reserved_by: Mapping[str, object] | None = None,
     launched_by: str | None = None,
+    open_pr_closes: bool = False,
 ) -> list[list[str]]:
     """Plans the gh argv to claim ``issue`` for ``worktree``.
+
+    ``open_pr_closes`` says an open PR's body closes the issue, by `issue_model.pr_refs`,
+    the read `next` withholds such an issue on.
 
     ``milestone`` is the title of the worktree's session milestone, which an issue edit
     files the issue under. None, for a branch that never ran `milestone start`, files it
@@ -312,7 +316,8 @@ def plan_claim(
     Raises:
         ClaimRefused: the issue is closed, lacks the `claude` label, is labelled `manual`,
             carries a Not Before date after ``today``, has an open blocker, sits in
-            another branch's open project, or another worktree already holds it.
+            another branch's open project, another worktree already holds it, or an open
+            PR closes it.
     """
     if not issue.is_open:
         raise ClaimRefused("closed — nothing to work")
@@ -358,6 +363,11 @@ def plan_claim(
         )
     if held:
         raise ClaimRefused(f"already claimed by `{held}`")
+    if open_pr_closes:
+        raise ClaimRefused(
+            "an open PR closes it — the work is done and waits to land; "
+            "`next` withholds it too"
+        )
     return [
         ["issue", "comment", n, "--body", claim_comment(worktree, session, when)],
         *file_under,
