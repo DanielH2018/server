@@ -8,7 +8,9 @@ runs under the profile `tests/hypothesis_profiles.py` loads.
 
 An index reader is affected when one of its pathspecs matches a different set of paths in
 the two trees. The oracle asks `pathspec.matches` which paths those are, because
-`test_affected_pathspec_properties.py` already holds that matcher against git.
+`test_affected_pathspec_properties.py` already holds that matcher against git. A module that
+asked for a path is affected when the path appears, and the oracle reads the paths each row
+was factored from, never the factored `Missing`.
 
 Run: uv run pytest scripts/dev/tests/ci/test_affected_table_properties.py
 """
@@ -22,7 +24,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 # A few names make generated paths share directories, which is where the ancestor walk stops.
-_NAMES = ("a", "b", "c")
+# `io` is a standard-library module, so a row that asked for `a/io.py` has `a` as an import root.
+_NAMES = ("a", "b", "c", "io.py", "c.py")
 _ELSEWHERE = "z/test_elsewhere.py"
 _paths = st.lists(st.sampled_from(_NAMES), min_size=1, max_size=4).map("/".join)
 _SPECS = (
@@ -71,6 +74,7 @@ class _Diff:
     changes: list[tuple[str, str]]
     census: list[str]
     rows: table.Table
+    asked: dict[str, frozenset[str]]
 
 
 @st.composite
@@ -99,17 +103,19 @@ def _diffs(draw) -> _Diff:
     )
     recorded = set(census) | draw(named)
     rows = table.Table()
+    asked: dict[str, frozenset[str]] = {}
     files: dict[str, set[str]] = {module: draw(named) for module in recorded}
     # A modified or deleted path no row holds sends `select` to the whole census, which says
     # nothing about the walk, so a module outside the census reads the rest.
     files[_ELSEWHERE] = base - set().union(*files.values())
     for module in sorted(files):
+        asked[module] = frozenset(
+            draw(st.sets(st.sampled_from(paths + dirs[1:]), max_size=3))
+        )
         row = table.Row(
             files=frozenset(files[module]),
             dirs=frozenset(draw(st.sets(st.sampled_from(dirs), max_size=1))),
-            missing=frozenset(
-                draw(st.sets(st.sampled_from(paths + dirs[1:]), max_size=2))
-            ),
+            missing=table.Missing.of(asked[module]),
             tree=frozenset(
                 draw(st.sets(st.sampled_from(_SPECS), max_size=2))
                 if draw(st.integers(0, 2)) == 0
@@ -118,7 +124,7 @@ def _diffs(draw) -> _Diff:
         )
         current = draw(st.integers(0, 4)) > 0
         rows.put(module, row, blobs.get(module, "") if current else "0" * 40)
-    return _Diff(frozenset(base), frozenset(head), blobs, changes, census, rows)
+    return _Diff(frozenset(base), frozenset(head), blobs, changes, census, rows, asked)
 
 
 def _must_select(diff: _Diff) -> set[str]:
@@ -145,7 +151,7 @@ def _must_select(diff: _Diff) -> set[str]:
         or (row := diff.rows.rows[module]).files & changed
         or row.dirs & listed
         or index_listing_changed(row)
-        or row.missing & appeared
+        or diff.asked[module] & appeared
     }
 
 
@@ -154,3 +160,24 @@ def test_select_runs_every_module_the_diff_can_affect(diff):
     selection = table.select(diff.rows, diff.changes, diff.census, diff.blobs)
 
     assert selection.full or _must_select(diff) <= set(selection.modules)
+
+
+_segment = st.sampled_from(("a", "b", "json", "io", "_x", "1x", "a-b", "__init__"))
+_probes = st.builds(
+    lambda parts, suffix: "/".join(parts) + suffix,
+    st.lists(_segment, min_size=1, max_size=4),
+    st.sampled_from(("", ".py", "/__init__.py", ".md")),
+)
+
+
+@given(st.sets(_probes, max_size=12))
+def test_factored_missing_holds_every_path_it_was_recorded_from(paths):
+    missing = table.Missing.of(paths)
+
+    assert all(path in missing for path in paths)
+
+
+@given(st.sets(_probes, max_size=12), _probes.filter(lambda p: not p.endswith(".py")))
+def test_factored_missing_holds_a_path_no_probe_names_only_as_recorded(paths, path):
+    """Only `.py` probes expand, so an existing directory never matches through another root."""
+    assert (path in table.Missing.of(paths)) == (path in paths)

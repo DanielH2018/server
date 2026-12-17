@@ -160,6 +160,14 @@ joined `fact_status.py report` (`scripts/lib/facts/replay.py:comment_replay`).
 
 ## The replay in `report`
 
+`fact_status.py report` no longer runs this replay. Step 5 was its one reader, so the PR for
+[#12257](https://github.com/DanielH2018/server/issues/12257) deleted `comment_replay`, its
+render, its tests and the `--no-replay` flag. To measure again, restore
+`scripts/lib/facts/replay.py` and `scripts/lib/tests/facts/test_facts_comment_replay.py`
+from `fc390c22c`, then wire `comment_replay` back into `scripts/lib/facts/report.py` and
+`--no-replay` back into `scripts/dev/fact_status.py` as that commit has them. The rest of
+this section describes the replay as it ran.
+
 The replay calls `scripts/lib/facts/removed.py:stale_comment_uses`, the function the advice
 calls, so the class a grading measures is the class that would block. It reads the tree once
 at the window's first base and then moves it commit by commit.

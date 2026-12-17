@@ -3,7 +3,7 @@
 The script tests run `pihole_sibling_guard.main` against `Slices`, a fixture API server that
 answers each EndpointSlice list from a queue per Service, so a test can script pihole-2 coming
 back mid-wait. The render tests render a copy of the role, so an edit reaches the guard as the
-renderer emits it. The guard runs before `pihole`, from `templates/precheck/`, whose ordering
+renderer emits it. The guard runs before `pihole`, from `k8s/roles/pihole/builder.py:precheck`, whose ordering
 test_pihole_precheck.py checks (#5719). Its RBAC is tested against the script's calls in
 tests/k8s/rbac/test_rbac_against_rest_script.py.
 

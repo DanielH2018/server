@@ -129,7 +129,8 @@ sees only Authelia's 302. That proves the edge routes and nothing beyond it, whi
 
 The collapse gives up one case: if a single service's public route breaks while the edge stays
 healthy, nothing external notices. The case is narrow, because every route renders from the
-same `ingressroute.yml.j2` macro and breaks together far more often than singly. A restart now
+same `scripts/renderer/builders/edge.py:ingressroutes` function and breaks together far
+more often than singly. A restart now
 costs two alerts instead of four.
 
 **Do not aim a keyword monitor at Authelia's portal page.** The login UI is a JavaScript app

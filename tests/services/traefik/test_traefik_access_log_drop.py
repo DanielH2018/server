@@ -19,8 +19,8 @@ that matched everything would pass a drop-only suite while blinding the operator
 
 The config is read out of the RENDERED ConfigMap, not out of `templates/config/config.alloy.j2`.
 Reading the template proved the rule was written; it could not prove the rule ships.
-`configmap.yaml.j2` pulls the file in through one `lookup('template', …)` line, and deleting
-that line left every assertion here green while the Alloy pod ran with no drop stage at all.
+The builder pulls the file in through one `payload(ctx, …)` call, and deleting that call
+would leave every assertion here green while the Alloy pod ran with no drop stage at all.
 The file is not conditional-free either — the k8s audit-log stages sit behind
 `k3s_audit_log_enabled` — so a text scan reads stages the pod may never load.
 

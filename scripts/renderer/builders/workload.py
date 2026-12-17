@@ -1,13 +1,7 @@
 """The pod and container shapes every long-running workload shares.
 
 Each function returns the fields of one shape, and a builder spreads them into the object it
-writes. `k8s/templates/workload-shell.yml.j2`, `security-context.yml.j2`,
-`container-resources.yml.j2` and `pod-affinity.yml.j2` hold the same shapes for the roles
-that still render templates.
-`scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds each function
-to its template. `lsio_env`, `node_affinity_required`, `relocate_dir_init`,
-`seed_from_image_init` and an extended resource have no template: every role that takes one
-renders through a builder.
+writes.
 """
 
 import re

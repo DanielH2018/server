@@ -19,7 +19,6 @@ import pytest
 from _helpers import REPO as _REPO
 
 from lib import role_installs
-from lib.k8s_roles import is_manifest_template
 from lib.estate import shared_vars
 from lib.repo_paths import BUILDER_FILE, K8S_ROLES
 
@@ -309,26 +308,19 @@ _K8S = K8S_ROLES
 
 
 def _embedded_in_a_manifest(path) -> bool:
-    """Whether the role's builder, or a manifest template beside `path`, embeds it.
+    """Whether the role's builder embeds it.
 
     Such a script ships in a ConfigMap and runs in a pod, as the restore drill's does.
     """
     builder = path.parent.parent / BUILDER_FILE
-    if builder.is_file() and f'payload(ctx, "{path.name}")' in builder.read_text():
-        return True
-    needle = f"lookup('template', role_file('templates/{path.name}'))"
-    return any(
-        needle in other.read_text()
-        for other in path.parent.glob("*.j2")
-        if other != path and is_manifest_template(other)
-    )
+    return builder.is_file() and f'payload(ctx, "{path.name}")' in builder.read_text()
 
 
 def _runs_in_a_container(path) -> bool:
-    """A k8s manifest template, the app config it embeds, or a `.sh.j2` a manifest embeds.
+    """A k8s role's payload template, or a `.sh.j2` its builder embeds.
 
-    Its `python3` is the container image's interpreter, not the host's. A `.sh.j2` beside the
-    manifests that no manifest embeds is treated as a host script.
+    Its `python3` is the container image's interpreter, not the host's. A `.sh.j2` that no
+    builder embeds is treated as a host script.
     """
     try:
         parts = path.relative_to(_K8S).parts
@@ -336,11 +328,7 @@ def _runs_in_a_container(path) -> bool:
         return False
     if len(parts) < 3 or parts[1] != "templates":
         return False
-    return (
-        parts[2] == "config"
-        or is_manifest_template(path)
-        or _embedded_in_a_manifest(path)
-    )
+    return parts[2] == "config" or _embedded_in_a_manifest(path)
 
 
 def _bare_python3_lines(text: str) -> list[int]:
@@ -408,9 +396,9 @@ def test_python3_through_uv_or_as_a_name_is_clean(line):
     assert _bare_python3_lines(line) == []
 
 
-def test_a_k8s_manifest_runs_in_a_container_and_a_host_script_beside_it_does_not():
-    templates = _K8S / "configarr/templates"
-    assert _runs_in_a_container(templates / "cronjob.yaml.j2")
+def test_a_k8s_payload_runs_in_a_container_and_a_host_script_beside_it_does_not():
+    drill = _K8S / "longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2"
+    assert _runs_in_a_container(drill)
     assert _runs_in_a_container(_K8S / "configarr/templates/config/config.yml.j2")
     assert not _runs_in_a_container(_HOST_SCRIPT)
     assert not _runs_in_a_container(_REPO / "hosts/components/x/templates/y.yml.j2")

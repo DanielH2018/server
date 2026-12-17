@@ -9,7 +9,6 @@ Run: uv run pytest k8s/roles/media-volume/tests/test_media_volume_verify.py
 
 import functools
 import os
-import re
 import shutil
 
 import pytest
@@ -26,8 +25,6 @@ from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "media-volume"
-# A path into a role's tree, as any lookup names it; group 1 is the role.
-ROLE_PATH = re.compile(r"\bk8s/roles/([^/'\"]+)/")
 
 
 def _env(data) -> dict[str, str]:
@@ -130,7 +127,7 @@ def flipped(stubs, tmp_path_factory) -> dict[str, list[dict]]:
 
 
 def test_the_tree_renders_media_volume_verify(stubs, tmp_path):
-    """The flip moved the Job to `templates/verify/`, so the tree's own render emits it."""
+    """The tree's own render emits the Job `k8s/roles/media-volume/builder.py:verify` builds."""
     own = cluster.render_tag(TAG, stubs).kinds[VERIFY]
     assert own == _flipped_render(stubs, tmp_path).kinds[VERIFY] != {}
 
@@ -168,19 +165,6 @@ def test_the_flipped_job_mounts_the_claim_as_the_media_stack(flipped):
         "flux/defaults/main.yml",
     )
     assert container["image"] == flux["flux_job_image"]
-
-
-def test_the_staged_job_reads_no_other_roles_file():
-    """A role's bundle re-renders, and Flux redeploys it, when a file it `lookup()`s in another
-    role changes."""
-    staged = sorted((K8S_ROLES / TAG / "templates" / "verify").glob("*.j2"))
-    assert [p.name for p in staged] == ["job.yaml.j2", "rbac.yaml.j2"]
-    assert [
-        (path.name, role)
-        for path in staged
-        for role in ROLE_PATH.findall(path.read_text())
-        if role != TAG
-    ] == []
 
 
 def test_a_pv_change_renames_the_job(stubs, tmp_path):

@@ -50,7 +50,7 @@ def public_payload(ctx: Context, template: str) -> str:
 
 def _render(variables: Context, template: str) -> str:
     values = dict(variables)
-    env = renderer_env(Path(values["role_path"]) / "templates", values)
+    env = renderer_env(Path(values["role_path"]) / "templates")
     return render_file(env, template, values)
 
 

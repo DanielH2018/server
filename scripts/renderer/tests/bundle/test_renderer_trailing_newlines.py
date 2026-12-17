@@ -9,28 +9,9 @@ Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_trailing_newlines
 
 import pytest
 
-from lib.render_guard import SHARED_TPL
 from renderer.renderer_lib import environment
 
-LABEL_WRAPPER = "role-labelled.yaml.j2"
 SERVICE = "apiVersion: v1\nkind: Service\nmetadata:\n  name: {{ name }}\n"
-
-
-def test_the_label_wrapper_ends_as_the_template_module_writes_it(tmp_path):
-    # Every file of a role that arms `manifests_prune` renders through this wrapper, and
-    # a stray second trailing newline would change every one.
-    inner = tmp_path / "service.yaml.j2"
-    inner.write_text(SERVICE)
-    variables = {
-        "manifests_label_src": str(inner),
-        "manifests_service": "littlelink",
-        "name": "littlelink",
-    }
-    env = environment.renderer_env(SHARED_TPL, variables)
-    assert environment.render_file(env, LABEL_WRAPPER, variables) == (
-        "apiVersion: v1\nkind: Service\nmetadata:\n  name: littlelink\n"
-        "  labels:\n    homelab/role: littlelink\n"
-    )
 
 
 @pytest.mark.parametrize(
@@ -56,5 +37,5 @@ def test_the_label_wrapper_ends_as_the_template_module_writes_it(tmp_path):
 def test_a_template_ends_as_the_template_module_writes_it(tmp_path, source, expected):
     (tmp_path / "file.yaml.j2").write_text(source)
     variables = {"name": "littlelink", "block": "a: 1\nb: 2\n"}
-    env = environment.renderer_env(tmp_path, variables)
+    env = environment.renderer_env(tmp_path)
     assert environment.render_file(env, "file.yaml.j2", variables) == expected

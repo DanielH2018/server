@@ -11,8 +11,7 @@ from typing import Any
 
 from docs.catalog_lib.catalog_model import K8S_ROLES
 from lib.container_entry import gated
-from lib.k8s_roles import manifest_template
-from lib.estate import REPO_INVENTORY, Inventory
+from lib.k8s_roles import resolved_manifest_files
 from docs.catalog_lib.route_facts import has_page, reachability, route_cell
 
 __all__ = [
@@ -27,29 +26,25 @@ __all__ = [
 def k8s_route(
     entry: dict[str, Any],
     k8s_roles: Path = K8S_ROLES,
-    inventory: Inventory = REPO_INVENTORY,
 ) -> str:
-    """Derive a k8s service's route cell from its role's IngressRoute template, if any.
+    """Derive a k8s service's route cell from the IngressRoute its role renders, if any.
 
     Args:
         entry: The service's `containers_list` entry.
         k8s_roles: Root directory of the k8s roles.
-        inventory: The inventory whose group variables hold the public-route default.
 
     Returns:
         A route cell string, or "no route (infra role)" when the role has no IngressRoute.
     """
     name = entry["name"]
     role_dir = k8s_roles / name
-    # Own template or the shared default: asking the role directory alone printed 'no route' for
-    # roles using `ingressroute-default.yaml.j2`.
-    if manifest_template(name, "ingressroute.yaml", k8s_roles, entry) is None:
+    if "ingressroute.yaml" not in resolved_manifest_files(name, k8s_roles, entry):
         return "no route (infra role)"
     label = entry.get("hostname") or name
     # Reachability comes from route_facts so this page and networking.md cannot disagree.
     return route_cell(
         label,
-        reachability(role_dir, inventory, entry),
+        reachability(role_dir, entry),
         page=has_page(role_dir, entry),
     )
 

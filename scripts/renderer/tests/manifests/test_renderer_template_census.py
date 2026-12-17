@@ -14,7 +14,6 @@ from jinja2 import nodes
 
 from lib.render_guard import SHARED_TPL
 from lib.repo_paths import K8S_ROLES
-from renderer.renderer_lib.cluster import LABEL_WRAPPER
 from renderer.renderer_lib.environment import renderer_env
 
 
@@ -56,11 +55,12 @@ def test_every_filter_and_test_in_the_corpus_resolves():
     assert unresolved(_corpus()) == {}
 
 
-def test_the_census_reads_the_labelling_wrapper():
-    """Non-vacuity: the one template that needs `homelab_role_label` is in the corpus."""
+def test_the_census_reads_the_payload_templates():
+    """Non-vacuity: a payload template that calls `to_json` is in the corpus."""
     corpus = _corpus()
-    assert len(corpus) >= 93
-    assert LABEL_WRAPPER in _users(corpus, "homelab_role_label")
+    assert len(corpus) >= 60
+    env = K8S_ROLES / "monitor-bridge" / "templates" / "config" / "env.yaml.j2"
+    assert env in _users(corpus, "to_json")
 
 
 def test_a_template_with_an_unregistered_filter_is_flagged(tmp_path):

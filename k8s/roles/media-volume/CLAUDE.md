@@ -11,7 +11,7 @@ and slskd mounts it read-only too. No route — infra role, no Deployment of its
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=media-volume` gates the rollout
-- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `media-data` (not Longhorn (media-local))
 <!-- /generated_from -->
 
@@ -37,8 +37,8 @@ and slskd mounts it read-only too. No route — infra role, no Deployment of its
 
 ## Notable
 
-- **The hardlink check is the Job in `media-volume-verify`.** The renderer emits
-  `k8s/roles/media-volume/templates/verify/` into that Kustomization, which Flux applies once
+- **The hardlink check is the Job in `media-volume-verify`.** The renderer writes the Jobs of
+  `k8s/roles/media-volume/builder.py:verify` into that Kustomization, which Flux applies once
   `media-volume` reads Ready. The Job runs `k8s/roles/media-volume/files/media_volume_verify.py`,
   which links a file in `torrents/` into `media/` with `os.link` and fails unless the link count
   reads 2
@@ -46,7 +46,7 @@ and slskd mounts it read-only too. No route — infra role, no Deployment of its
   It also proves the claim binds: with `WaitForFirstConsumer`, a pod that stays
   `Pending` until its 300s deadline means the PV's node pin is wrong, not the hardlinks. Its name
   embeds a digest of the rendered PV and StorageClass, so Flux re-runs it only when those change;
-  `k8s/roles/media-volume/templates/verify/job.yaml.j2:DECIDED: the spec embeds a digest` has why.
+  `k8s/roles/media-volume/builder.py:DECIDED: the spec embeds a digest` has why.
   `k8s/roles/media-volume/tests/test_media_volume_verify.py` renders the role and runs the Job
   census over it.
 - Directory `mode:` is deliberately unset on the host paths

@@ -420,11 +420,6 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def next_steps(args: argparse.Namespace, role: Path) -> str:
     """The follow-up instructions `main` prints once the role and entry are written."""
-    route_census = (
-        ", and ROLES_WITH_A_DEFAULT_INGRESSROUTE beside it for its route"
-        if args.route
-        else ""
-    )
     probe_step = (
         f"Once Flux has applied `observability`, which loads {args.name}'s ingress probe, "
         f"gate it with `probe.py health {args.name}`.\n"
@@ -442,13 +437,10 @@ def next_steps(args: argparse.Namespace, role: Path) -> str:
         f"`manifests` returns in {(role / 'builder.py').relative_to(REPO)}. A Secret is a "
         f"`render_secrets` entry and a PVC a `k8s_claims` entry, both in "
         f"{(role / 'defaults' / 'main.yml').relative_to(REPO)}.\n"
-        f"\nTwo censuses a new role always has to join, which `prek` does not run and CI does:\n"
+        f"\nOne census a new role always has to join, which `prek` does not run and CI does:\n"
         f"  BORN_FENCED_ROLES in tests/k8s/edge/test_netpol_baseline_labels.py — add "
         f"{args.name} with the sentence saying why Traefik is its only caller, or drop the "
         f"`netpol-baseline: enforced` pod label and write the role its own NetworkPolicy.\n"
-        f"  ROLES_WITH_A_DEFAULT_SERVICE in "
-        f"tests/k8s/workloads/test_shared_manifest_defaults.py — add {args.name}, since it "
-        f"takes the shared default Service{route_census}.\n"
         f"The regen-doc-fragments prek hook rewrites the Renovate stance fragment on "
         f"your commit and fails once: stage what it wrote and commit again."
     )

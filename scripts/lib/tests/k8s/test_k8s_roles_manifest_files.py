@@ -1,28 +1,22 @@
 """`resolved_manifest_files` reads every value shape a caller writes a file list in.
 
-The offline render harnesses ask this which manifests a role renders, so they can render
-the shared default the renderer would render for a basename the role ships no template for.
-A shape it fails to read returns fewer names, the harness renders one manifest fewer,
-and every guard built on the corpus passes with less coverage than yesterday.
+`render_tag` asks it which files a role's builder must write: `service.yaml` and
+`ingressroute.yaml` when the role's entry earns them. A shape it fails to read returns fewer
+names, and a builder that leaves one out renders green.
 
-Most roles pass no list, and `tests/k8s/flux/test_derived_manifest_files.py` covers the
-derivation they get. A list a role does pass comes in three shapes, and the third is the one a
-YAML load cannot reach: authelia, navidrome and traefik build theirs with a folded `>-` Jinja
-expression.
+Most roles pass no list and take the derivation from their entry. A list a role does pass
+comes in three shapes, and the third is the one a YAML load cannot reach: a folded `>-`
+Jinja expression.
 
 Run: uv run pytest scripts/lib/tests/k8s/test_k8s_roles_manifest_files.py
 """
 
 import pytest
 
-from lib.k8s_roles import (
-    manifest_template,
-    resolved_manifest_files,
-    shared_default_templates,
-)
+from lib.k8s_roles import resolved_manifest_files
 
-# A role that takes the shared default Service, so a fallback that stopped resolving fails by
-# name.
+# A role whose entry earns the default Service and route, so a derivation that stopped
+# resolving fails by name.
 TAKES_THE_DEFAULT = "bazarr"
 
 
@@ -120,67 +114,20 @@ def test_a_role_with_no_defaults_file_raises(tmp_path):
         resolved_manifest_files("widget", tmp_path)
 
 
-def test_the_shared_default_resolves_only_when_the_role_ships_no_template(tmp_path):
-    role = _role(
-        tmp_path,
-        "widget",
-        "---\nmanifests_files: [deployment.yaml, service.yaml]\n",
-    )
-    assert [p.name for p in shared_default_templates("widget", tmp_path)] == [
-        "service-default.yaml.j2"
-    ]
-
-    (role / "templates" / "service.yaml.j2").write_text("---\nkind: Service\n")
-    assert shared_default_templates("widget", tmp_path) == [], (
-        "a role's own template must win over the shared default — otherwise the fallback "
-        "would render a second Service manifest over the one the role wrote."
-    )
-
-
-def test_a_role_that_names_no_service_gets_no_default(tmp_path):
-    _role(
-        tmp_path,
-        "widget",
-        "---\nmanifests_files: [deployment.yaml]\n",
-    )
-    assert shared_default_templates("widget", tmp_path) == []
+def test_an_entrys_port_and_hostname_earn_the_default_files(tmp_path):
+    _role(tmp_path, "widget", "---\nmanifests_exclude_files: [ingressroute.yaml]\n")
+    entry = {"name": "widget", "port": 80, "hostname": "w"}
+    assert resolved_manifest_files("widget", tmp_path, entry) == {"service.yaml"}
+    assert resolved_manifest_files("widget", tmp_path, {"name": "widget"}) == set()
 
 
 def test_the_real_tree_answers_both_ways():
     """Non-vacuity against the repo itself, not just synthetic roles."""
-    assert "service.yaml" in resolved_manifest_files(TAKES_THE_DEFAULT)
-    # bazarr takes both shared defaults: its Service and its route.
-    assert [p.name for p in shared_default_templates(TAKES_THE_DEFAULT)] == [
-        "ingressroute-default.yaml.j2",
-        "service-default.yaml.j2",
-    ]
-
-
-def test_manifest_template_prefers_the_roles_own_over_the_shared_default(tmp_path):
-    role = _role(
-        tmp_path,
-        "widget",
-        "---\nmanifests_files: [deployment.yaml, ingressroute.yaml]\n",
+    # bazarr's entry earns both: its Service and its route.
+    assert {"service.yaml", "ingressroute.yaml"} <= resolved_manifest_files(
+        TAKES_THE_DEFAULT
     )
-    shared = manifest_template("widget", "ingressroute.yaml", tmp_path)
-    assert shared is not None and shared.name == "ingressroute-default.yaml.j2"
-
-    own = role / "templates" / "ingressroute.yaml.j2"
-    own.write_text("---\nkind: IngressRoute\n")
-    assert manifest_template("widget", "ingressroute.yaml", tmp_path) == own
-
-
-def test_manifest_template_resolves_nothing_for_a_basename_the_role_never_names(
-    tmp_path,
-):
-    """The reject half: a role with no route gets no route, shared default or not."""
-    _role(
-        tmp_path,
-        "widget",
-        "---\nmanifests_files: [deployment.yaml]\n",
-    )
-    assert manifest_template("widget", "ingressroute.yaml", tmp_path) is None
-    assert manifest_template("widget", "configmap.yaml", tmp_path) is None
+    assert resolved_manifest_files("media-volume") == set()
 
 
 def test_a_folded_list_in_defaults_is_read(tmp_path):

@@ -43,6 +43,7 @@ Pi-hole's `local.<domain>` wildcard answers the cluster ingress VIP for everythi
 - `daniel-pi` runs a second wg-easy on `51822/udp`, and the router forwards that port to the Pi.
   It is the backup way in when the cluster's endpoint above is down, not the endpoint to give
   a client by default. Its admin UI on `51821/tcp` stays LAN-only.
+  [External dependencies](external-dependencies.md#router) lists every router forward.
 
 ---
 
@@ -212,7 +213,7 @@ goes to the MetalLB VIPs and is routed by the cluster, so there is no bridge to 
 
 Practical upshot: **a service timing out over WG is now almost always `AllowedIPs` (A2)**,
 not a bridge-placement problem. Don't go looking for the old `monitoring`-network rule — the
-Pi's LAN-only wg-easy is the only Docker copy left, and it isn't on this path.
+Pi's wg-easy on `51822/udp` is the only Docker copy left, and it isn't on this path.
 
 ## Notes
 - You still authenticate everywhere: WireGuard keypair + Authelia one_factor on `.local`.
