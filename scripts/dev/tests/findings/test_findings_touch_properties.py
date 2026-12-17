@@ -1,5 +1,5 @@
 """A touch or a reopen replaces only the detail its own source filed, and keeps what the
-register reads.
+register reads. A re-file on an open issue never edits its body.
 
 The seed and the example count come from `tests/hypothesis_profiles.py`.
 """
@@ -16,7 +16,7 @@ from dev.findings_lib.issue_model import (
     verify_by_section,
     with_detail,
 )
-from dev.findings_lib.plans import plan_open, plan_touch
+from dev.findings_lib.plans import REFILED, plan_open, plan_touch
 from _findings_fakes import make_issue, typed
 
 FP = "0123456789ab"
@@ -101,3 +101,39 @@ def test_a_reopen_by_a_session_never_rewrites_a_session_filed_body(old, new):
         typed(raw), title="T", body=new, labels=["claude"], fp=FP, source="session"
     )
     assert plans[0][:3] == ["issue", "reopen", "1"]
+
+
+def _refiles(plans: list[list[str]]) -> list[str]:
+    bodies = [
+        argv[argv.index("--body") + 1]
+        for argv in plans
+        if argv[:2] == ["issue", "comment"]
+    ]
+    return [b for b in bodies if b.startswith(REFILED)]
+
+
+@given(
+    details,
+    details,
+    st.one_of(st.none(), st.just("Run backprop.py alerts.")),
+    st.sampled_from(["session", "backprop"]),
+)
+def test_a_refile_on_an_open_issue_comments_once_per_new_detail_and_never_edits(
+    old, new, verify_by, source
+):
+    raw = make_issue(1, fp=FP)
+    raw["body"] = _filed(old, verify_by)
+    _, _, plans = plan_open(
+        typed(raw), title="T", body=new, labels=["claude"], fp=FP, source=source
+    )
+    assert not [argv for argv in plans if argv[:2] == ["issue", "edit"]]
+    refiles = _refiles(plans)
+    assert len(refiles) == (new.strip() != old.strip())
+    raw["comments"] = [
+        *raw["comments"],
+        *({"body": b, "authorAssociation": "OWNER"} for b in refiles),
+    ]
+    _, _, again = plan_open(
+        typed(raw), title="T", body=new, labels=["claude"], fp=FP, source=source
+    )
+    assert _refiles(again) == []

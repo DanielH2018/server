@@ -10,13 +10,18 @@ pins the argv shape and that no whole-register read happens beside it. `find_by_
 is the safety net, so the other two pin that a hit gh returns for a fingerprint quoted
 somewhere other than the body trailer dedups nothing.
 
+A match on an open issue keeps its body. New detail lands as one `Re-filed by` comment, and a
+re-file that adds nothing posts none.
+
 Run: uv run pytest scripts/dev/tests/findings/test_findings_open_dedup_search.py
 """
 
+import pytest
 from _findings_fakes import Fakes
 from dev import findings
 from dev.findings_lib.gh_calls import FINGERPRINT_SEARCH_LIMIT, ISSUE_LIST_CAP
 from dev.findings_lib.issue_model import fingerprint
+from dev.findings_lib.plans import REFILED, refiled_comment
 
 _FP = fingerprint("T", "a.py")
 
@@ -94,8 +99,41 @@ def test_a_full_page_of_hits_owning_nothing_warns_before_filing(
 def test_a_body_trailer_hit_still_dedups(tmp_path, issue, make_tools):
     """Non-vacuity: the narrowed read still finds the issue it is supposed to find."""
     body = tmp_path / "b.md"
-    body.write_text("B")
+    body.write_text("details")
     owner = issue(3, fp=_FP)
     tools, calls = make_tools(Fakes(issues=[owner]))
     assert findings.main(_open_argv(body), tools) == 0
     assert [argv[:2] for argv in calls.gh] == [["issue", "comment"]]
+
+
+def _comment_bodies(calls) -> list[str]:
+    return [c[c.index("--body") + 1] for c in calls.gh if c[:2] == ["issue", "comment"]]
+
+
+def test_open_cli_refile_with_new_detail_comments_and_leaves_the_body(
+    tmp_path, issue, make_tools
+):
+    body = tmp_path / "b.md"
+    body.write_text("Seen again: 4 restarts since the fix.")
+    tools, calls = make_tools(Fakes(issues=[issue(3, fp=_FP)]))
+    assert findings.main(_open_argv(body), tools) == 0
+    assert not [c for c in calls.gh if c[:2] == ["issue", "edit"] and "--body" in c]
+    kept = [b for b in _comment_bodies(calls) if b.startswith(REFILED)]
+    assert kept == [refiled_comment("session", "Seen again: 4 restarts since the fix.")]
+
+
+@pytest.mark.parametrize(
+    "refiled, earlier",
+    [("details", ()), ("Seen again.", (refiled_comment("session", "Seen again."),))],
+    ids=["matches-the-body", "matches-the-last-refile"],
+)
+def test_open_cli_refile_with_no_new_detail_posts_no_refile_comment(
+    tmp_path, issue, make_tools, refiled, earlier
+):
+    body = tmp_path / "b.md"
+    body.write_text(refiled)
+    matched = issue(3, fp=_FP, comments=earlier)
+    tools, calls = make_tools(Fakes(issues=[matched]))
+    assert findings.main(_open_argv(body), tools) == 0
+    posted = _comment_bodies(calls)
+    assert len(posted) == 1 and not posted[0].startswith(REFILED)
