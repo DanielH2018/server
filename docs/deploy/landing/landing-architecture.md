@@ -1012,36 +1012,39 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       landing before the window.
 1. **Pipelining** ([#10578](https://github.com/DanielH2018/server/issues/10578)), built on
    the operator's go-ahead of 2026-11-28. *The `next` grant* above has the design. The
-   replay of 2026-11-28 from 14:52 to 21:00 UTC, with each run's jobs counted by
-   `jobs.RUN_JOBS`:
-    - With the job cap applied (`pipelined-capped-6`), 10 of 47 takes started their run
-      before the turn. The mean time from a first ask to a merge falls from 919 s to 877 s,
-      and the median from 541 s to 457 s. The turn wait falls from 15030 s to 13740 s. The
-      peak stays at the 28 jobs the window reaches without pipelining, when a PR's own run
-      overlaps a batch's. The replay counts the jobs with `queue_machine.run_jobs`, as the
-      landing does, so a grant waits about 220 s into a run with a host change.
-    - With no cap (`pipelined-6`), 15 takes start early, the mean falls to 824 s, the
-      turn wait falls to 12000 s and the peak rises to 41 jobs. The median rises to 569 s,
-      because a batch that starts early stacks fewer drafts. The median moves by one landing's place among 33 merges, so the
-      mean is the steadier figure.
-    - The replay of that day lets every holder with a run publish a tip. The code publishes
-      none for a holder whose branch update failed or did not show in time, or whose head
-      is behind master with no path moved, so the real gain is at most the replay's. Since
-      [#10839](https://github.com/DanielH2018/server/issues/10839) the line into `testing`
-      says whether the holder published a tip (`tip=true|false`). In a replay of a window
-      written since then, a holder that stacks no draft publishes none where the record
-      shows none. The count of `tip=false` lines gives the share of holders that published
-      none. On both hosts, the lines into `testing` that read `tip=false` were 11 of 63
-      on 2026-12-10 (17.5%, the first full day written since then), 2 of 89 on 2026-12-11
-      and 2 of 44 on 2026-12-12: 15 of 196 over the three days (7.7%). From 2026-12-09
-      22:52 to 2026-12-10 13:50 UTC, 7 of the 40 lines read `tip=false`, and five of those
-      seven landings ended `merge-conflict` within 20 s, because their branch update
-      failed. The share is not small on every day, so the gain above is an upper bound
-      that some days discount heavily.
-    - A replay of 2026-12-10 with `--ran pipelined-capped-6` does not reproduce that
-      day's ledger (246780 s of turn wait replayed against 182040 s). `pipelined-6`,
-      `pushed-6` and `tickets-6` each reproduce it within 10%. The figures of that replay
-      therefore do not replace the slice's.
+   figures come from the replay of 2026-12-10 UTC, the first full day with `tip=` on every
+   line into `testing`, with each run's jobs counted by `jobs.RUN_JOBS`. The capped `next`
+   grant ran that day, and `pipelined-capped-6` replays 164730 s of turn wait against the
+   ledger's 182040 s over 93 landings, within the tool's 10% tolerance.
+    - With the job cap applied (`pipelined-capped-6`), 3 of 84 takes started their run
+      before the turn. The mean time from a first ask to a merge falls from 2416 s under
+      `tickets-6` to 2353 s, and the median from 1151 s to 908 s. The turn wait falls from
+      184860 s to 175500 s. The peak stays at the 30 jobs the day reaches without
+      pipelining. The replay counts the jobs with `queue_machine.run_jobs`, as the landing
+      does, so a grant waits about 220 s into a run with a host change.
+    - The cap counts every workflow's Actions runs. Replayed without the runs of other
+      workflows, 7 of 84 takes start early.
+    - With no cap (`pipelined-6`), 11 of 89 takes start early. The mean falls to 2223 s,
+      the median to 756 s and the turn wait to 162510 s, and the peak rises to 32 jobs.
+    - The day was congested. 9 of the 93 ledger lines read a turn wait of 5520 s or more,
+      and six landings went on without the turn when their wait reached `merge_timeout`.
+      The replay ends a wait at `merge_timeout` as `turn._wait` does, and reads a landing
+      that went on without the turn as merged when it merged after
+      ([#12177](https://github.com/DanielH2018/server/issues/12177)). Before it did, it
+      replayed 246780 s for this day under `pipelined-capped-6`, because a wait ran on
+      past the timeout and each of the six landings read as a draft that never merged,
+      which turned every batch that stacked one red.
+    - Since [#10839](https://github.com/DanielH2018/server/issues/10839) the line into
+      `testing` says whether the holder published a tip (`tip=true|false`). In a replay of
+      a window written since then, a holder that stacks no draft publishes none where the
+      record shows none. The code publishes none for a holder whose branch update failed
+      or did not show in time, or whose head is behind master with no path moved. The
+      count of `tip=false` lines gives the share of holders that published none. On both
+      hosts, the lines into `testing` that read `tip=false` were 11 of 63 on 2026-12-10
+      (17.5%), 2 of 89 on 2026-12-11 and 2 of 44 on 2026-12-12: 15 of 196 over the three
+      days (7.7%). From 2026-12-09 22:52 to 2026-12-10 13:50 UTC, 7 of the 40 lines read
+      `tip=false`, and five of those seven landings ended `merge-conflict` within 20 s,
+      because their branch update failed.
 1. **Post-merge phases as states**
    ([#10572](https://github.com/DanielH2018/server/issues/10572)), built. Resolving, master
    CI, promotion, hosts and health are states of the machine. Slice 1 wrote their transition

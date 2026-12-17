@@ -233,7 +233,7 @@ def main(
     runs = read_actions(args.since, until, actions)
     days = [simulator.replay(landings, p, runs) for p in simulator.POLICIES]
     held = figures.check(landings, next(d for d in days if d.name == args.ran))
-    rows = [figures.figures(d) for d in [simulator.recorded(landings), *days]]
+    rows = [figures.figures(d) for d in [figures.recorded(landings), *days]]
     ok = held.reproduces
     if args.json:
         print(

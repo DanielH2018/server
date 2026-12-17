@@ -14,6 +14,9 @@ A landing's turn wait runs to its first poll after the holder ahead of it gives 
 whether it took the turn or the `next` grant under a pipelined policy. Under the job cap, no
 landing takes the `next` grant while another workflow's run is young enough to count as a
 peak.
+No wait for the turn replays past `merge_timeout`, in the line, as a stacked draft or under
+the `next` grant. A landing that went on without the turn reads as merged when it merged
+after, and no holder stacks it unless it stood with a draft.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_properties.py
@@ -25,11 +28,11 @@ from itertools import pairwise
 
 from hypothesis import example, given
 from hypothesis import strategies as st
-from test_land_replay import _held, _ledger
+from test_land_replay import _held, _landing, _ledger
 
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
-from deploy_tools.land_lib.options import MERGE_POLL_S
+from deploy_tools.land_lib.options import CI_TIMEOUT_S, MERGE_POLL_S
 from deploy_tools.land_lib.sim import jobs, records, simulator
 from deploy_tools.land_lib.sim.records import Ask, Landing
 from deploy_tools.land_lib.transitions import transition_line
@@ -367,3 +370,95 @@ def test_no_next_grant_falls_in_another_runs_first_fanout(actions):
         < min(run.ended, run.started + queue_machine.RUN_FANOUT_S)
     ]
     assert not young, draft.taken
+
+
+@st.composite
+def _crowd(draw: st.DrawFn) -> list[Landing]:
+    """Landings that ask within minutes of each other and each hold the turn up to two hours."""
+    landings = []
+    for at in range(draw(st.integers(2, 6))):
+        asked = float(draw(st.integers(0, 600)))
+        held = float(draw(st.integers(20, 7000)))
+        draft = draw(st.booleans())
+        testing = held - 10 if draft else 0.0
+        ask = Ask(
+            asked,
+            0.0,
+            held=held,
+            draft=draft,
+            merged=draw(st.booleans()),
+            lead=5.0,
+            testing=testing,
+        )
+        kind = draw(st.sampled_from([Kind.K8S, Kind.QUIET, Kind.OTHER]))
+        landings.append(Landing("daniel-box", str(10090 + at), (ask,), kind=kind))
+    return landings
+
+
+# Each of the three holds the turn for 3000 s, so 10092 would wait about 6000 s.
+_QUEUE_PAST_THE_TIMEOUT = [
+    Landing(
+        "daniel-box", str(10090 + at), (Ask(at * 10.0, 0.0, held=3000.0, merged=True),)
+    )
+    for at in range(3)
+]
+# 10090 runs its draft for 6000 s, so the draft 10091 under the `next` grant would wait as long.
+_AHEAD_PAST_THE_TIMEOUT = [
+    Landing(
+        "daniel-box",
+        str(10090 + at),
+        (Ask(at * 10.0, 0.0, held=held, draft=True, merged=True, testing=held - 10),),
+    )
+    for at, held in enumerate([6000.0, 100.0])
+]
+
+
+@given(_crowd())
+@example(_QUEUE_PAST_THE_TIMEOUT)
+@example(_AHEAD_PAST_THE_TIMEOUT)
+def test_no_wait_for_the_turn_replays_past_merge_timeout(landings):
+    for policy in simulator.POLICIES:
+        day = simulator.replay(landings, policy)
+        assert max(day.waits) <= CI_TIMEOUT_S, policy.name
+
+
+# 10001 runs its draft from 5 and merges at 600, with the line behind it.
+_HOLDER = Landing(
+    "daniel-box",
+    "10001",
+    (Ask(0.0, 0.0, held=600.0, draft=True, merged=True, lead=5.0, testing=590.0),),
+)
+
+
+@given(
+    wait=st.integers(1, CI_TIMEOUT_S),
+    alone=st.integers(10, 900),
+    merged=st.booleans(),
+    draft=st.booleans(),
+)
+def test_a_landing_that_went_on_without_the_turn_reads_as_it_ended(
+    wait, alone, merged, draft
+):
+    went = 10.0 + wait
+    end = went + alone
+    ending = [("merged", end), ("resolving", end)] if merged else []
+    lines = _landing(
+        "10080",
+        ("armed", 9.0),
+        ("queued", 10.0),
+        ("no-turn", went),
+        ("merging", went + 5),
+        *ending,
+        ("verdict", end + 60),
+        draft=draft,
+    )
+    [landing] = records.landings(lines, -10, 100_000)
+    [ask] = landing.asks
+    assert (ask.queued, ask.held, ask.merged, ask.draft) == (wait, None, merged, draft)
+    assert ask.without_turn == (alone if merged else alone + 60)
+    for policy in simulator.POLICIES:
+        day = simulator.replay([_HOLDER, landing], policy)
+        stacked = {pr for take in day.takes for pr in take.stacked}
+        if not draft:
+            assert "10080" not in stacked, policy.name
+        assert len(day.merged) == 1 + merged, policy.name
