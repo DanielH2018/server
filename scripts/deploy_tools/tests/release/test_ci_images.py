@@ -2,13 +2,16 @@
 
 The tag half compares `ci_images.content_tag` and `derived.content_tag`, the renderer's copy of
 the rule, with the tag ansible-core 2.22 computed for one fixture, and then with every context
-a real render writes. The push half drives `ci_images.push` with a fake registry and a fake build.
+a real render writes. The push half drives `ci_images.push` with a fake registry and a fake build,
+and the check-build half drives `ci_images.build`, which CI runs on a pull request, against
+a base render.
 
 Run: uv run pytest scripts/deploy_tools/tests/release/test_ci_images.py
 """
 
 import json
 import shutil
+import subprocess
 
 import pytest
 
@@ -264,3 +267,88 @@ def test_the_read_back_after_a_build_asks_for_a_fresh_token(out):
     registry = ExpiringRegistry()
     assert ci_images.push(out, registry.lookup, registry.build) == []
     assert registry.issued == 2 * len(ci_images.plan(out))
+
+
+def _render(out, root, moved=(), dropped=()):
+    """A copy of `out`'s render under `root`, each `moved` context changed and retagged."""
+    shutil.copytree(out / ci_images.IMAGES_DIR, root / ci_images.IMAGES_DIR)
+    images_dir = root / ci_images.IMAGES_DIR
+    tags_file = root / images.TAGS_FILE
+    tags = json.loads(tags_file.read_text())
+    for name in moved:
+        dockerfile = images_dir / name / "Dockerfile"
+        dockerfile.write_text(dockerfile.read_text() + "RUN true\n")
+        tags[name] = ci_images.content_tag(ci_images.read_context(images_dir / name))
+    for name in dropped:
+        shutil.rmtree(images_dir / name)
+        del tags[name]
+    tags_file.write_text(json.dumps(tags))
+    return root
+
+
+def _build(head, base, results: dict[str, list[str | None]]) -> tuple[list[str], list]:
+    """Run `ci_images.build`, where the nth build of an image returns `results[name][n]`.
+
+    An image `results` does not name builds successfully every time.
+    """
+    built = []
+
+    def build(name, tag, context):
+        assert (context / "Dockerfile").is_file()
+        built.append(name)
+        answers = results.get(name, [""])
+        return answers[min(built.count(name) - 1, len(answers) - 1)]
+
+    problems = ci_images.build(head, base, build, sleep=lambda _: None)
+    return problems, built
+
+
+def test_a_check_build_builds_nothing_the_base_also_renders(out):
+    assert _build(out, out, {}) == ([], [])
+
+
+def test_a_check_build_builds_each_moved_tag_and_each_new_image(out, tmp_path):
+    head = _render(out, tmp_path / "head", moved=["nut"])
+    base = _render(out, tmp_path / "base", dropped=["homelab-mcp"])
+    problems, built = _build(head, base, {})
+    assert (problems, sorted(built)) == ([], sorted(NAMED))
+
+
+def test_a_check_build_that_fails_once_is_built_again(out, tmp_path):
+    head = _render(out, tmp_path / "head", moved=["nut"])
+    assert _build(head, out, {"nut": [None, ""]}) == ([], ["nut", "nut"])
+
+
+def test_a_check_build_that_fails_twice_fails_its_image_and_the_others_still_build(
+    out, tmp_path
+):
+    head = _render(out, tmp_path / "head", moved=sorted(NAMED))
+    problems, built = _build(head, out, {"nut": [None]})
+    tag = dict(ci_images.plan(head))["nut"]
+    assert problems == [f"ghcr.io/danielh2018/nut:{tag}: the build failed twice"]
+    assert sorted(built) == ["homelab-mcp", "nut", "nut"]
+
+
+@pytest.mark.parametrize("push", [True, False])
+def test_a_build_pushes_only_when_asked_and_succeeds_on_exit_0_without_metadata(
+    out, push
+):
+    commands = []
+
+    def run(argv, check):
+        commands.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    context = out / ci_images.IMAGES_DIR / "nut"
+    assert ci_images.docker_build("nut", "sha-0", context, push=push, run=run) == ""
+    build, prune = commands
+    assert build[:3] == ["docker", "buildx", "build"]
+    assert ("--push" in build) is push
+    assert prune[:3] == ["docker", "system", "prune"]
+
+
+def test_a_failed_build_returns_none(tmp_path):
+    def run(argv, check):
+        return subprocess.CompletedProcess(argv, 1)
+
+    assert ci_images.docker_build("nut", "sha-0", tmp_path, push=False, run=run) is None
