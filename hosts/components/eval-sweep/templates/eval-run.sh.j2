@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Weekly hermetic homelab-agent eval sweep: run every case under evals/cases/, roll the
+# Weekly hermetic homelab-agent eval sweep: run the cases under evals/cases/, roll the
 # result into evals/history.json via evals/trend.py, and publish the change.
 #
 # Usage: eval-run.sh [-h|--help]
@@ -8,6 +8,12 @@
 # a PR for real. It does nothing (and reports UP) without a SOPS anthropic_api_key. Optional env:
 # CLAUDE_EVAL_EPOCH overrides the epoch label that evals/trend.py records, which defaults to the
 # installed Claude Code version.
+#
+# A SWEEP SKIPS THE CASES STABLE WITHIN THE CURRENT EPOCH. `evals/trend.py --skip-list` names
+# them, and the engine's --skip-file leaves them out. It names none, so the sweep runs every case,
+# when the epoch differs from the last recorded run's or no full run is recorded in four weeks.
+# A failed list falls back to a full run. An engine exit 2 is a refused argument, not a failing
+# case, and ends the run down.
 #
 # DISARMED UNTIL A SOPS anthropic_api_key SECRET EXISTS. Hermetic grading (evals/README.md
 # "Auth & fidelity") needs ANTHROPIC_API_KEY; without it the chezmoi engine falls back to a
@@ -91,6 +97,7 @@ REPORT_DIR=""
 LOG=""
 COMBINED=""
 TREND_OUT=""
+SKIP_FILE=""
 
 # Defaults to down, as docs-refresh.sh does: a crash or an unhandled path reports down, not silence.
 # The PUSH_ prefix is vestigial: nothing is pushed.
@@ -104,7 +111,7 @@ DEADLINE_S=626400
 
 on_exit() {
   rm -rf "${REPORT_DIR:-}"
-  rm -f "${LOG:-}" "${COMBINED:-}" "${TREND_OUT:-}"
+  rm -f "${LOG:-}" "${COMBINED:-}" "${TREND_OUT:-}" "${SKIP_FILE:-}"
   echo "status=${PUSH_STATUS} ${PUSH_MSG}" >&2
   # Every exit path reaches this trap, so every run writes the textfile.
   write_check_textfile eval-run "$([ "$PUSH_STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
@@ -253,18 +260,47 @@ if [ "$UNLANDED_RC" -ne 0 ]; then
   exit 0
 fi
 
-# Agents come from evals/cases/<agent>/ directories, so adding or removing one needs no second edit.
+# The coding-agent version is the half of the worker epoch this cron can read without an API call;
+# recording it beats trend.py's permanent "unknown", which would leave the epoch-shift annotation
+# dead. A failed read stays "unknown", which never matches a recorded epoch, so the sweep runs in full.
+CLAUDE_VERSION="$(claude --version 2>/dev/null | awk '{print $1}')"
+EPOCH="${CLAUDE_EVAL_EPOCH:-${CLAUDE_VERSION:+cc-$CLAUDE_VERSION}}"
+EPOCH="${EPOCH:-unknown}"
+
 REPORT_DIR="$(mktemp -d)"
 LOG="$(mktemp)"
+# Outside $REPORT_DIR, whose *.json glob the merge below reads.
+SKIP_FILE="$(mktemp)"
+SKIP_NOTE=""
+if ! "$UV" run --frozen python evals/trend.py --skip-list --epoch "$EPOCH" >"$SKIP_FILE" 2>>"$LOG"; then
+  : >"$SKIP_FILE"
+  SKIP_NOTE="; the skip list failed, so every case ran"
+fi
+SKIPPED_COUNT="$(grep -c . "$SKIP_FILE")"
+echo "skipping ${SKIPPED_COUNT} STABLE case(s) at epoch ${EPOCH}" >&2
+
+# Agents come from evals/cases/<agent>/ directories, so adding or removing one needs no second edit.
 FAILED_AGENTS=""
+REFUSED_AGENTS=""
 for agent_dir in "$TREE"/evals/cases/*/; do
   agent="$(basename "$agent_dir")"
-  if ! "$NODE_BIN/node" "$ENGINE" --agent "$agent" --json "$REPORT_DIR/$agent.json" >>"$LOG" 2>&1; then
-    # A non-zero exit is a case below its threshold, not an infra failure; keep grading the rest.
+  "$NODE_BIN/node" "$ENGINE" --agent "$agent" --skip-file "$SKIP_FILE" \
+    --json "$REPORT_DIR/$agent.json" >>"$LOG" 2>&1
+  ENGINE_RC=$?
+  # 1 is a case below its threshold, so grading goes on; 2 is an argument the engine refused
+  # before any API call, and that agent wrote no report.
+  if [ "$ENGINE_RC" -eq 2 ]; then
+    REFUSED_AGENTS="$REFUSED_AGENTS $agent"
+  elif [ "$ENGINE_RC" -ne 0 ]; then
     FAILED_AGENTS="$FAILED_AGENTS $agent"
   fi
 done
 keep_sweep_output
+
+if [ -n "$REFUSED_AGENTS" ]; then
+  say_failure "eval-run: the engine refused its arguments (exit 2) for:${REFUSED_AGENTS}; nothing recorded" "$LOG"
+  exit 1
+fi
 
 # `jq -s add` concatenates the per-agent JSON arrays into the flat array evals/trend.py expects.
 # Written OUTSIDE $REPORT_DIR (which the glob scans) so a rerun never folds its own output back in.
@@ -291,13 +327,9 @@ if [ "$UNLANDED_RC" -ne 0 ]; then
   exit 0
 fi
 
-# The coding-agent version is the half of the worker epoch this cron can read without an API call;
-# recording it beats trend.py's permanent "unknown", which would leave the epoch-shift annotation
-# dead.
-CLAUDE_EPOCH="cc-$(claude --version 2>/dev/null | awk '{print $1}')"
 TREND_OUT="$(mktemp)"
 "$UV" run --frozen python evals/trend.py "$COMBINED" \
-  --epoch "${CLAUDE_EVAL_EPOCH:-$CLAUDE_EPOCH}" >"$TREND_OUT" 2>&1
+  --epoch "$EPOCH" >"$TREND_OUT" 2>&1
 TREND_RC=$?
 
 # trend.py exits 2 on a sweep with no healthy trial and writes nothing; that run measured nothing,
@@ -385,3 +417,4 @@ fi
 if [ -n "$FAILED_AGENTS" ]; then
   PUSH_MSG="$PUSH_MSG (below-threshold case in:$FAILED_AGENTS)"
 fi
+PUSH_MSG="$PUSH_MSG; skipped ${SKIPPED_COUNT} STABLE case(s)${SKIP_NOTE}"

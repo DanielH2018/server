@@ -4,7 +4,11 @@ The chezmoi eval engine (`run-evals.mjs --json report.json`) writes an array of
 per-case aggregates. This rolls those aggregates into `evals/history.json` across
 runs, so a case that was reliably passing and suddenly drops is surfaced as a
 REGRESSION, a single miss after a mixed window or other oscillation shows up as
-FLAKY, and reliably-passing cases are reported as STABLE (a candidate skip-set).
+FLAKY, and reliably-passing cases are reported as STABLE.
+
+`--skip-list` prints the cases the next sweep may leave out: those STABLE within the current
+epoch, unless the epoch changed since the last run or no full run is recorded in the last four
+weeks.
 
 The engine stays the single source of truth — this only consumes its report.json.
 Only HERMETIC runs are trended: subscription runs are too noisy to trend
@@ -19,11 +23,16 @@ import time
 from pathlib import Path
 
 HISTORY = Path(__file__).parent / "history.json"
+CASES = Path(__file__).parent / "cases"
 # Run-level records live beside the per-case lists under this key. A case id is always
 # `<agent>/<case>`, so a key without a slash never collides with one.
 RUNS_KEY = "_runs"
 # main's exit code for a report with no healthy trial in any case; eval-run.sh.j2 branches on it.
 NO_SIGNAL_RC = 2
+SKIPPED = "SKIPPED"
+UNKNOWN_EPOCH = "unknown"
+# Four weekly sweeps, less a day: a run's ts is stamped when the sweep ends, and sweeps vary in length.
+FULL_RUN_EVERY_S = 27 * 86400
 
 
 def load_history(path: Path) -> dict:
@@ -42,11 +51,12 @@ def write_json(path: Path, obj: dict) -> None:
 
 
 def record_run(
-    history: dict, report: list[dict], ts: int, mode: str, epoch: str = "unknown"
+    history: dict, report: list[dict], ts: int, mode: str, epoch: str = UNKNOWN_EPOCH
 ) -> dict:
     """Append one entry per case, plus one run entry under RUNS_KEY; returns the updated history.
 
-    The run entry carries the sweep's total cost (`sweep_cost`).
+    The run entry carries the sweep's total cost (`sweep_cost`) and how many cases the engine
+    skipped (`skipped`); a run with none skipped is a full run.
 
     `epoch` tags the worker configuration that produced the run (model + coding-agent version).
     A regression across an epoch boundary is likely the *worker* changing, not the harness — the
@@ -69,7 +79,13 @@ def record_run(
             }
         )
     history.setdefault(RUNS_KEY, []).append(
-        {"ts": ts, "mode": mode, "epoch": epoch, "costUsd": sweep_cost(report)}
+        {
+            "ts": ts,
+            "mode": mode,
+            "epoch": epoch,
+            "costUsd": sweep_cost(report),
+            "skipped": sum(case.get("status") == SKIPPED for case in report),
+        }
     )
     return history
 
@@ -93,17 +109,21 @@ def sweep_cost(report: list[dict]) -> float | None:
 
 
 def no_signal_reasons(report: list[dict]) -> list[str] | None:
-    """The distinct infra reasons of a report in which no case has a healthy trial, else None.
+    """The distinct infra reasons of a report in which no case that ran has a healthy trial, else None.
 
     Such a run measured nothing: every trial failed before grading, such as on a rejected API
     key. Recording it would append a row per case that reads like any other run, so `main`
-    refuses it instead. An empty report also counts as no signal.
+    refuses it instead. An empty report also counts as no signal. A report whose every case
+    the engine skipped is not one: it records the skips, so the week stays visible in history.
     """
-    if any(case.get("healthy") for case in report):
+    ran = [case for case in report if case.get("status") != SKIPPED]
+    if report and not ran:
+        return None
+    if any(case.get("healthy") for case in ran):
         return None
     reasons = {
         run.get("reason") or run.get("status") or "unknown"
-        for case in report
+        for case in ran
         for run in case.get("_runs", [])
     }
     return sorted(reasons)
@@ -177,6 +197,45 @@ def classify(
     return out
 
 
+def skip_list(
+    history: dict,
+    *,
+    epoch: str,
+    now: int,
+    case_ids: set[str],
+    mode: str = "hermetic",
+    stable_n: int = 3,
+) -> list[str]:
+    """The case ids the next `mode` sweep may skip, sorted; empty when it must run every case.
+
+    The sweep runs every case when no run is recorded, when `epoch` is unknown or differs from
+    the last run's, or when no full run (one that skipped nothing) is recorded within
+    FULL_RUN_EVERY_S of `now`. Otherwise a case is skippable when its last `stable_n` signal
+    entries in `epoch` all met threshold, the latest run recorded it, and `case_ids` (the case
+    files on disk) still holds it. The engine refuses a skip list naming an unknown case.
+    """
+    runs = [r for r in history.get(RUNS_KEY, []) if r.get("mode") == mode]
+    if not runs or epoch == UNKNOWN_EPOCH or runs[-1].get("epoch") != epoch:
+        return []
+    last_full = max((r["ts"] for r in runs if not r.get("skipped")), default=None)
+    if last_full is None or now - last_full >= FULL_RUN_EVERY_S:
+        return []
+    latest_ts = runs[-1]["ts"]
+    in_epoch = {
+        cid: [e for e in entries if e.get("epoch") == epoch]
+        for cid, entries in history.items()
+        if cid != RUNS_KEY
+        and cid in case_ids
+        and any(e.get("ts") == latest_ts for e in entries)
+    }
+    return classify(in_epoch, mode=mode, stable_n=stable_n)["stable"]
+
+
+def case_ids_on_disk(cases: Path) -> set[str]:
+    """The `id` of every case file under `cases/<agent>/*.json`."""
+    return {json.loads(p.read_text())["id"] for p in cases.glob("*/*.json")}
+
+
 def _rate(history: dict, cid: str, mode: str) -> str:
     latest = next(
         (
@@ -212,7 +271,7 @@ def _print_summary(history: dict, buckets: dict, mode: str, recorded: bool) -> N
     print(f"\nhistory {'updated' if recorded else 'NOT written'} ({mode} run).")
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, now: int | None = None) -> int:
     """Roll a report.json into evals/history.json and print the cross-run trend summary.
 
     In `--mode subscription`, reports current FAILs without recording or comparing. In
@@ -220,11 +279,22 @@ def main(argv: list[str] | None = None) -> int:
     FLAKY / STABLE, prints the summary, and writes history back unless `--no-write` is
     passed. Returns 1 if any case regressed, else 0. A report with no healthy trial in any
     case is not recorded: it prints the infra reasons and returns NO_SIGNAL_RC.
+
+    `--skip-list` takes no report: it prints `skip_list`'s ids, one per line, the format the
+    engine's `--skip-file` reads, and returns 0.
     """
     p = argparse.ArgumentParser(
         description="Roll eval report.json into cross-run trends."
     )
-    p.add_argument("report", type=Path, help="report.json from run-evals.mjs --json")
+    p.add_argument(
+        "report", type=Path, nargs="?", help="report.json from run-evals.mjs --json"
+    )
+    p.add_argument(
+        "--skip-list",
+        action="store_true",
+        help="print the case ids the next sweep may skip, one per line, and exit",
+    )
+    p.add_argument("--cases", type=Path, default=CASES, help=argparse.SUPPRESS)
     p.add_argument("--history", type=Path, default=HISTORY)
     p.add_argument("--mode", choices=["hermetic", "subscription"], default="hermetic")
     p.add_argument("--window", type=int, default=5)
@@ -239,6 +309,20 @@ def main(argv: list[str] | None = None) -> int:
         "--no-write", action="store_true", help="report only; don't update history"
     )
     args = p.parse_args(argv)
+    if args.skip_list == (args.report is not None):
+        p.error("pass either a report or --skip-list")
+
+    if args.skip_list:
+        ids = skip_list(
+            load_history(args.history),
+            epoch=args.epoch,
+            now=int(time.time()) if now is None else now,
+            case_ids=case_ids_on_disk(args.cases),
+            mode=args.mode,
+            stable_n=args.stable_n,
+        )
+        print("\n".join(ids))
+        return 0
 
     report = json.loads(args.report.read_text())
     if args.mode != "hermetic":
