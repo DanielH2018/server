@@ -375,6 +375,22 @@ def test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagge
     assert "nothing needs you" in page_eval(f"attention({json.dumps(rows[:1])})")
 
 
+def test_a_batch_with_no_pr_that_needs_an_action_is_named_by_its_batch_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    throttled = {
+        "pr": "",
+        "title": "",
+        "label": "throttled",
+        "tone": "",
+        "in_state_s": 60,
+        "needs_action": True,
+        "waits_on": "throttled: 4.78 GiB over its MemoryHigh of 4.00 GiB",
+        "batch": {"id": "12378", "host": "daniel-server", "state": "running"},
+    }
+    html = page_eval(f"attention({json.dumps([throttled])})")
+    assert "batch 12378" in html and "/pull/" not in html
+
+
 def test_a_finished_change_shows_only_when_asked_for_is_flagged():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
     rows = [_change("5", "ended", 60) | {"finished": True}, _change("6", "ended", 9)]
