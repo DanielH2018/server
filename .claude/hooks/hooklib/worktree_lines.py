@@ -149,7 +149,7 @@ def remote_fanout_lines(
 # holds the same number for the importers, and
 # `.claude/hooks/tests/session_health/test_session_health.py::test_the_banner_requires_the_interface_the_library_does`
 # holds the two equal.
-PRUNER_INTERFACE = 2
+PRUNER_INTERFACE = 3
 
 
 def pruner_path() -> Path:

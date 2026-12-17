@@ -73,7 +73,7 @@ cd "$HOME/server" || exit 1
 # ~/.local/bin, and the pruner's `branch_holds` command and the reap below both run `uv`.
 export PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
 if [[ -f .claude/prune-worktrees.json ]]; then
-  out="$("$HOME/.claude/hooks/prune-worktrees.py" --require 2 --prune --brief)"
+  out="$("$HOME/.claude/hooks/prune-worktrees.py" --require 3 --prune --brief)"
   rc=$?
 else
   out=""
