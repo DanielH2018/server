@@ -42,8 +42,6 @@ _CONTAINER_NAME = re.compile(
     r"^\s*container_name:\s*([A-Za-z0-9_.-]+)\s*$", re.MULTILINE
 )
 
-_MANIFEST_KIND = re.compile(r"^kind:\s*([A-Za-z]+)\s*$", re.MULTILINE)
-
 # One declared entry expands to the whole observability namespace; nothing else in the inventory
 # owns a namespace.
 NAMESPACE_OWNERS = {"observability": "k8s_observability_namespace"}

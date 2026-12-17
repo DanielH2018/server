@@ -5,8 +5,7 @@ a reader that parses the tree statically, and a pure renderer from what it retur
 markdown. `gen_doc_fragments.FRAGMENTS` merges this table, prepends the provenance header and
 writes the file, so a builder returns only `(body, sources)`.
 
-The readers that take text (`parse_loadbalancers`, `parse_audit_watches`,
-`parse_disabled_mods`) are separate from the builders that read the file, so a test can hand
+The readers that take text (`parse_audit_watches`, `parse_disabled_mods`) are separate from the builders that read the file, so a test can hand
 them a crafted input and see them reject it.
 """
 
@@ -62,41 +61,6 @@ def _cluster_addresses() -> tuple[str, list[str]]:
 
 # --- loadbalancer-services -----------------------------------------------------------------
 
-_SERVICE_NAME = re.compile(r"^metadata:\s*\n(?:[ ]{2}.*\n)*?[ ]{2}name:\s*(\S+)", re.M)
-
-
-def parse_loadbalancers(text: str, role: str) -> list[dict[str, str]]:
-    """Every `type: LoadBalancer` Service a role template declares.
-
-    The text is split on `---` into manifest documents. A document counts when it has
-    `kind: Service` and an UNCOMMENTED two-space-indented `type: LoadBalancer` under `spec`,
-    so a comment that quotes the phrase does not.
-
-    Args:
-        text: one Jinja manifest template.
-        role: the k8s role the template belongs to.
-
-    Returns:
-        One `{role, service, etp}` per match; `etp` is `Cluster` when the spec omits it,
-        which is Kubernetes' default.
-    """
-    found = []
-    for doc in re.split(r"^---\s*$", text, flags=re.M):
-        if not re.search(r"^kind:\s*Service\s*$", doc, re.M):
-            continue
-        if not re.search(r"^[ ]{2}type:\s*LoadBalancer\s*$", doc, re.M):
-            continue
-        name = _SERVICE_NAME.search(doc)
-        etp = re.search(r"^[ ]{2}externalTrafficPolicy:\s*(\w+)\s*$", doc, re.M)
-        found.append(
-            {
-                "role": role,
-                "service": name.group(1) if name else "?",
-                "etp": etp.group(1) if etp else "Cluster",
-            }
-        )
-    return found
-
 
 def built_loadbalancers(role_dir: _Path) -> list[dict[str, str]]:
     """Every `type: LoadBalancer` Service a builder role's stub-mode render writes.
@@ -105,7 +69,8 @@ def built_loadbalancers(role_dir: _Path) -> list[dict[str, str]]:
         role_dir: the directory of a k8s role that renders through a builder.
 
     Returns:
-        One `{role, service, etp}` per Service, as `parse_loadbalancers` returns them.
+        One `{role, service, etp}` per Service; `etp` is `Cluster` when the spec omits it,
+        which is Kubernetes' default.
     """
     from renderer.renderer_lib.cluster import render_tag
     from renderer.renderer_lib.documents import parse_documents
@@ -126,12 +91,10 @@ def built_loadbalancers(role_dir: _Path) -> list[dict[str, str]]:
 def read_loadbalancers(roles_dir: _Path = K8S_ROLES) -> list[dict[str, str]]:
     """Every LoadBalancer Service of the roles under `roles_dir`, sorted by role then name.
 
-    A template role's come from its templates' text. A builder role's come from its render,
-    and only a builder whose source spells `LoadBalancer` is rendered.
+    Each comes from its builder's render, and only a builder whose source spells
+    `LoadBalancer` is rendered.
     """
     found = []
-    for tpl in sorted(roles_dir.glob("*/templates/*.j2")):
-        found += parse_loadbalancers(tpl.read_text(), tpl.parent.parent.name)
     for builder in sorted(roles_dir.glob(f"*/{BUILDER_FILE}")):
         if any("LoadBalancer" in p.read_text() for p in builder_files(builder.parent)):
             found += built_loadbalancers(builder.parent)
@@ -150,7 +113,6 @@ def render_loadbalancers(services: list[dict[str, str]]) -> str:
 
 def _loadbalancers() -> tuple[str, list[str]]:
     return render_loadbalancers(read_loadbalancers()), [
-        "k8s/roles/*/templates/*.j2",
         f"k8s/roles/*/{BUILDER_FILE}",
         f"k8s/roles/*/{BUILDER_LIB}/*.py",
     ]

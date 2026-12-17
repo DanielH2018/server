@@ -35,13 +35,6 @@ def test_load_roles_derives_ownership_from_the_role_trees():
     assert "freshrss" not in roles.manifest_namespaces
 
 
-def _k8s_role(repo_root, name, *manifests):
-    templates = repo_root / "k8s" / "roles" / name / "templates"
-    templates.mkdir(parents=True)
-    for index, kind in enumerate(manifests):
-        (templates / f"{index}.yaml.j2").write_text(f"kind: {kind}\n")
-
-
 def test_load_roles_reads_a_packaged_service_and_a_sub_container(tmp_path):
     """ACCEPT: a service tree owns every container_name its compose file declares, so a moved
     sub-container keeps its owner. REJECT: a role-tree-only scan has no owner for either.
@@ -60,33 +53,3 @@ def test_load_roles_reads_a_packaged_service_and_a_sub_container(tmp_path):
         "docker-proxy": "docker-proxy",
         "docker-proxy-lifecycle": "docker-proxy",
     }
-
-
-def test_load_roles_excuses_a_role_with_no_long_running_workload(tmp_path):
-    (tmp_path / "ansible" / "roles" / "containers").mkdir(parents=True)
-    _k8s_role(tmp_path, "policies", "NetworkPolicy", "Job")
-    _k8s_role(tmp_path, "route-only", "IngressRoute", "Middleware")
-    roles = g.load_roles(tmp_path)
-    assert roles.batch_roles == frozenset({"policies", "route-only"})
-
-
-def test_load_roles_does_not_excuse_a_daemonset_or_statefulset_role(tmp_path):
-    (tmp_path / "ansible" / "roles" / "containers").mkdir(parents=True)
-    _k8s_role(tmp_path, "agent", "DaemonSet", "NetworkPolicy")
-    _k8s_role(tmp_path, "db", "StatefulSet")
-    _k8s_role(tmp_path, "web", "Deployment", "CronJob")
-    assert g.load_roles(tmp_path).batch_roles == frozenset()
-
-
-def test_load_roles_records_only_literal_manifest_namespaces(tmp_path):
-    (tmp_path / "ansible" / "roles" / "containers").mkdir(parents=True)
-    templates = tmp_path / "k8s" / "roles" / "plugin" / "templates"
-    templates.mkdir(parents=True)
-    (templates / "a.yaml.j2").write_text(
-        "kind: DaemonSet\nmetadata:\n  namespace: kube-system\n"
-    )
-    (templates / "b.yaml.j2").write_text(
-        "kind: Secret\nmetadata:\n  namespace: {{ k8s_namespace }}\n"
-    )
-    roles = g.load_roles(tmp_path)
-    assert roles.manifest_namespaces == {"plugin": frozenset({"kube-system"})}

@@ -19,7 +19,6 @@ from lib.render_guard import host_layer, k8s_services
 from infra_map.constants import (
     _CONTAINER_NAME,
     _JINJA_VAR,
-    _MANIFEST_KIND,
     HOSTS,
     NAMESPACE_OWNERS,
     REPO_ROOT,
@@ -28,12 +27,6 @@ from infra_map.constants import (
 
 # Kept in step with `infra_map.live.WORKLOAD_KINDS` by a test.
 LONG_RUNNING_KINDS = frozenset({"Deployment", "DaemonSet", "StatefulSet"})
-
-# A Jinja value fails the character class on purpose: the inventory already resolves `{{
-# k8s_namespace }}`; this records the exceptions.
-_LITERAL_NAMESPACE = re.compile(
-    r"^\s+namespace:\s*([a-z0-9][a-z0-9-]*)\s*$", re.MULTILINE
-)
 
 
 @dataclass(frozen=True)
@@ -75,7 +68,7 @@ def load_roles(repo_root: Path = REPO_ROOT) -> RoleIndex:
     k8s_roles = repo_root / "k8s" / "roles"
     for role in sorted(p for p in k8s_roles.glob("*") if p.is_dir()):
         kinds, literal_namespaces = (
-            _built_facts(role) if has_builder(role) else _template_facts(role)
+            _built_facts(role) if has_builder(role) else (set(), set())
         )
         if not kinds & LONG_RUNNING_KINDS:
             batch.add(role.name)
@@ -87,17 +80,6 @@ def load_roles(repo_root: Path = REPO_ROOT) -> RoleIndex:
         batch_roles=frozenset(batch),
         manifest_namespaces=manifest_namespaces,
     )
-
-
-def _template_facts(role: Path) -> tuple[set[str], set[str]]:
-    """The kinds a role's manifest templates declare, and the namespaces they spell out."""
-    kinds: set[str] = set()
-    literal_namespaces: set[str] = set()
-    for tpl in (role / "templates").glob("*.yaml.j2"):
-        text = tpl.read_text()
-        kinds.update(_MANIFEST_KIND.findall(text))
-        literal_namespaces.update(_LITERAL_NAMESPACE.findall(text))
-    return kinds, literal_namespaces
 
 
 def _built_facts(role: Path) -> tuple[set[str], set[str]]:
