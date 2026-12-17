@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Pi journal-copier heartbeat — shipped by homelab-daniel-pi (hosts/components/pi-heartbeats);
+# edits overwritten.
+#
+# Usage: pi-journal-warnings-health [-h|--help]
+# Takes no arguments. homelab-pi-journal-warnings.service runs it as its ExecStartPost=, so it
+# runs only after a copy succeeded. On a run whose minute is a multiple of 5 it writes
+# pi-journal-warnings-health.prom to node_exporter's textfile directory and one line to
+# /var/log/pi-health/health.log; every other run exits without writing.
+#
+# The copier runs every minute, and the textfile directory sits on the SD card. Writing on every
+# fifth minute keeps the card's writes at the other heartbeats' rate, and keeps their deadline.
+#
+# Prometheus reads the textfile (pi-checks.yaml). PiJournalWarningsNotReporting fires when the
+# timer stops firing. A failed copy fails the unit, which SystemdUnitsFailed pages.
+set -uo pipefail
+
+for arg in "$@"; do
+  case "$arg" in
+    -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
+  esac
+done
+
+NOW=$(date +%s)
+[ $(( NOW / 60 % 5 )) -eq 0 ] || exit 0
+
+# shellcheck source=/dev/null
+source /usr/lib/homelab/homelab-check-lib.sh || {
+  echo "homelab-check-lib.sh missing — reinstall homelab-daniel-pi" >&2
+  exit 1
+}
+
+# DEADLINE_S is 2 x the 300s write period + 300s; a test pins the rule's literals to it.
+DEADLINE_S=900
+write_check_textfile pi-journal-warnings-health 1 "$NOW" "$DEADLINE_S" \
+  || echo "textfile write failed" >&2
+
+HEALTH_LOG="/var/log/pi-health/health.log"
+mkdir -p "${HEALTH_LOG%/*}" 2>/dev/null || true
+printf '%s %s %s: %s\n' "$(date -Is)" "$(hostname)" pi-journal-warnings-health \
+  "status=up homelab-pi-journal-warnings copied the journal's warnings" >>"$HEALTH_LOG"
