@@ -155,3 +155,49 @@ def test_runs_shows_a_parked_batch_with_its_reason_in_place_of_standing(
     assert out.splitlines()[0] == "1 parked, 1 standing"
     assert "1 on daniel-box: worktree-fanout-1 #1 parked: refused before merge" in out
     assert "2 on daniel-box: worktree-fanout-2 #2 standing" in out
+
+
+def _running(props: str) -> str:
+    return (
+        "ActiveState=active\nResult=success\nExecMainStatus=0\n"
+        f"{props}--- stderr\n--- report\n"
+    )
+
+
+def test_runs_shows_a_batch_stalled_over_its_memory_high_as_throttled_is_flagged(
+    tmp_path, capsys
+):
+    b1 = Batch("1", "daniel-box", "/w1", "worktree-fanout-1", "u1", [1], "t")
+    b2 = Batch("2", "daniel-box", "/w2", "worktree-fanout-2", "u2", [2], "t")
+    save(Manifest("20260101T000010Z", "worktree-a", [b1, b2]), root=tmp_path)
+    gib = 1024**3
+    stalled = _running(
+        f"MemoryCurrent={int(4.78 * gib)}\nMemoryHigh={4 * gib}\n"
+        f"MemoryMax={6 * gib}\nMemoryPressureFull=97.31\n"
+    )
+    tools, run = fake_tools()
+    run.answers = {"daniel-box": ok(f"=== 1\n{stalled}=== 2\n{_running('')}")}
+    assert main(["runs", "--manifest-root", str(tmp_path)], tools) == 0
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == "1 throttled, 1 standing"
+    assert (
+        "1 on daniel-box: worktree-fanout-1 #1 throttled: 4.78 GiB over its MemoryHigh "
+        "of 4.00 GiB, full memory pressure 97%" in out
+    )
+    assert "2 on daniel-box: worktree-fanout-2 #2 standing" in out
+
+
+def test_runs_shows_a_running_batch_with_low_pressure_as_standing_is_clean(
+    tmp_path, capsys
+):
+    b1 = Batch("1", "daniel-box", "/w1", "worktree-fanout-1", "u1", [1], "t")
+    save(Manifest("20260101T000010Z", "worktree-a", [b1]), root=tmp_path)
+    gib = 1024**3
+    reclaiming = _running(
+        f"MemoryCurrent={int(4.2 * gib)}\nMemoryHigh={4 * gib}\n"
+        "MemoryPressureFull=0.40\n"
+    )
+    tools, run = fake_tools()
+    run.answers = {"daniel-box": ok(f"=== 1\n{reclaiming}")}
+    assert main(["runs", "--manifest-root", str(tmp_path)], tools) == 0
+    assert capsys.readouterr().out.splitlines()[0] == "1 standing"

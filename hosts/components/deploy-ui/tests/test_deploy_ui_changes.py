@@ -77,7 +77,7 @@ def make_app(tmp_path):
         root=manifests,
     )
 
-    def make(board_fails: tuple[int, str] | None = None):
+    def make(board_fails: tuple[int, str] | None = None, reply: str = HOST_REPLY):
         def run(argv, **_kw):
             if argv[:3] == ["gh", "pr", "list"]:
                 return subprocess.CompletedProcess(argv, 0, json.dumps([PR_ROW]), "")
@@ -86,7 +86,7 @@ def make_app(tmp_path):
                     return subprocess.CompletedProcess(
                         argv, board_fails[0], "", board_fails[1]
                     )
-                return _board(manifests, HOST_REPLY)
+                return _board(manifests, reply)
             return land_status(argv)
 
         cfg = deploy_ui.Config(

@@ -1215,8 +1215,9 @@ turns, so an idle sub-coordinator reads live. `classify` still reads the lock th
 `lock_is_live`, so the weekly sweep keeps a dead project's worktree for its replacement.
 
 For a project with no live session, the read names the branch, the worktree and each
-batch `scripts/dev/fanout_lib/status.py:landing_holds` returns: a `parked` batch, or a PR
-the server lander refuses to land. Two callers use it:
+batch `scripts/dev/fanout_lib/status.py:held_batches` returns: a `parked` batch, a PR
+the server lander refuses to land, or a running batch `throttled` over its MemoryHigh.
+Two callers use it:
 
 - `uv run python .claude/hooks/session-health.py --sessions` prints one line per project
   with no live session, and leaves that worktree out of the live sessions it lists.

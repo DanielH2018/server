@@ -40,6 +40,8 @@ _STAGE_RANK = {s: n for n, s in enumerate(Stage)}
 
 # What `review/batch_run.py` writes to `.fanout/phase` while a reviewer session runs.
 REVIEW_PHASE = "review"
+# The state a running batch the board names throttled reads as.
+THROTTLED = "throttled"
 
 # A batch that stopped this long ago with no open PR and no landing is not shown.
 WINDOW_S = 24 * 3600
@@ -57,6 +59,8 @@ class BatchRow:
         phase: the pipeline phase `.fanout/phase` names, or "".
         phase_since: the epoch second that phase began, or None.
         ended_at: the epoch second its report was last written, or None.
+        throttled: why its running unit is stalled over its MemoryHigh, in the board's
+            words, or "". A board without the key reads as not throttled.
     """
 
     batch: str
@@ -69,6 +73,7 @@ class BatchRow:
     launched_at: float | None
     ended_at: float | None
     pr: str
+    throttled: str = ""
 
     @classmethod
     def parse(cls, raw: dict) -> "BatchRow":
@@ -89,6 +94,7 @@ class BatchRow:
             launched_at=_epoch(raw.get("launched_at")),
             ended_at=_epoch(raw.get("ended_at")),
             pr=url.rstrip("/").rsplit("/", 1)[-1] if "/pull/" in url else "",
+            throttled=str(raw.get("throttled") or ""),
         )
 
     def last_seen(self) -> float | None:
@@ -318,6 +324,10 @@ def _batch_place(b: BatchRow) -> Place:
         # A `--no-review` batch runs one session and writes no phase.
         state = b.phase or b.state
         since = b.phase_since or b.launched_at
+        if b.throttled:
+            return Place(
+                stage, THROTTLED, THROTTLED, since, b.throttled, needs_action=True
+            )
         return Place(stage, state, state, since, f"its {state} session")
     waits = "its orchestrator, which reads the batch's final message"
     return Place(Stage.ENDED, b.state, b.state, b.ended_at, waits)
