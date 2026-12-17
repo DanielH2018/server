@@ -35,6 +35,7 @@ from dev.findings_lib.issue_model import now_iso, today_utc
 from dev.findings_lib.milestone import branch_of, open_numbers, reservations
 from dev.findings_lib.plans import (
     ClaimRefused,
+    bars_claim,
     plan_claim,
     plan_release,
 )
@@ -110,8 +111,9 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
         reserved_by = reservations(
             [issue], tools.owner_name, branch=args.worktree, gh_json=tools.gh_json
         ).get(number)
+        barred = reserved_by is not None and bars_claim(reserved_by, args.launched_by)
         # A stale claim on a reserved issue stands: reaping it would free nothing here.
-        if another_claim_blocks(issue, args.worktree) and not reserved_by:
+        if another_claim_blocks(issue, args.worktree) and not barred:
             # Fail-safe like `cmd_reap`: a transient git error must not read as every worktree gone.
             stale = (
                 stale_holder(
@@ -161,6 +163,7 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
                 ),
                 milestone=milestone,
                 reserved_by=reserved_by,
+                launched_by=args.launched_by,
             )
         except ClaimRefused as exc:
             print(f"#{number} refused: {exc.reason}", file=sys.stderr)
@@ -361,6 +364,12 @@ def _claim_arguments(parser: argparse.ArgumentParser) -> None:
         help="the branch doing the work",
     )
     parser.add_argument(
+        "--launched-by",
+        type=worktree_name,
+        help="the fan-out branch that launched --worktree; its own project milestone "
+        "does not refuse the claim",
+    )
+    parser.add_argument(
         "--session", help="the Claude session id, for the thread to read"
     )
     parser.add_argument(
@@ -379,7 +388,8 @@ CLAIM = Subcommand(
     "the claim is LIVE: find the other session before you take the issue. `claims` shows "
     "who holds what, and `reap` releases the claims whose worktree is gone. An issue "
     "in another branch's open project milestone is refused too: that project's branch "
-    "claims it, or `milestone remove` takes it out of the backlog first.",
+    "claims it, a batch it launched claims it with --launched-by, or `milestone remove` "
+    "takes it out of the backlog first.",
     run=cmd_claim,
     arguments=_claim_arguments,
 )

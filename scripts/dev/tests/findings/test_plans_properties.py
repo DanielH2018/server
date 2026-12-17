@@ -190,6 +190,50 @@ def test_a_claim_then_its_release_restores_the_issue(
     assert _state(after) == _state(replace(before, milestone=None if lost else start))
 
 
+_OWNERS = st.sampled_from([OTHER, "worktree-c"])
+
+
+@given(
+    owner=_OWNERS,
+    launched_by=st.none() | _OWNERS | st.just(WT),
+    history=_HISTORY,
+    session_milestone=st.sampled_from([None, FOCUS]),
+)
+def test_a_project_admits_only_a_batch_its_own_branch_launched(
+    owner, launched_by, history, session_milestone
+):
+    """A claim on another branch's open project lands only when that branch launched it.
+
+    A claim that lands leaves the issue in the project, whatever session milestone the
+    claiming worktree has.
+    """
+    project = {
+        "title": "Project",
+        "number": 6,
+        "description": description_for(owner, project=True),
+    }
+    before = _issue(frozenset({"claude"}), comments=history, milestone=project)
+    try:
+        claim = plan_claim(
+            before,
+            worktree=WT,
+            session=None,
+            when="t",
+            today=TODAY,
+            milestone=session_milestone,
+            open_milestones=frozenset({6}),
+            reserved_by=project,
+            launched_by=launched_by,
+        )
+    except ClaimRefused:
+        assert launched_by != owner
+        return
+    assert launched_by == owner
+    claimed = _apply(before, claim)
+    assert claimed.holder == WT
+    assert claimed.milestone == project
+
+
 _PLANNERS = {
     "claim": (
         st.just({}),
