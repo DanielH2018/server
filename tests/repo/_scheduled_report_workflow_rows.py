@@ -34,6 +34,7 @@ REPORTED = frozenset(
         ".github/workflows/prune-artifacts.yml",
         CANARY,
         HOST_IMAGE,
+        ".github/workflows/stale-branches.yml",
     }
 )
 UNREPORTED = {

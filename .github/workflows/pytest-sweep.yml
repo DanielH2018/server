@@ -178,7 +178,7 @@ jobs:
         run: |
           python scripts/dev/scheduled_report.py report --report "$GITHUB_WORKFLOW" \
             --repo "$GITHUB_REPOSITORY" \
-            --result "$RESULT" --run-url "$RUN_URL" --modules "$MODULES"
+            --result "$RESULT" --run-url "$RUN_URL" --items "$MODULES"
       - name: Open, update or close the checks issue
         if: ${{ always() }}
         env:

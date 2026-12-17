@@ -1,10 +1,12 @@
-"""`stale_branches.py`: which branches on origin the report names, and its fail-closed exit.
+"""`stale_branches.py`: which branches on origin the report names, and its exit codes.
 
 Run: uv run pytest scripts/dev/tests/repo_tools/test_stale_branches.py
 """
 
 from dev.held_branches import Claim
-from dev.stale_branches import IDLE_DAYS, Branch, Stale, main, stale
+from dev.stale_branches import IDLE_DAYS, Branch, Stale, main, remote_branches, stale
+from lib.exit_codes import FAILED, OK, TEMP_FAIL
+from lib.git_testing import git, init_repo, scrub_process_git_env
 
 DAY = 86400
 NOW = 100 * DAY
@@ -34,12 +36,12 @@ def test_the_report_names_the_stale_branch_and_its_issue(capsys):
     )
 
     out = capsys.readouterr().out
-    assert code == 0
+    assert code == FAILED
     assert "worktree-fanout-1  idle 7d  #1" in out
     assert "worktree-fanout-2" not in out
 
 
-def test_an_unread_register_fails_the_report_and_names_no_branch(capsys):
+def test_an_unread_register_judges_nothing_and_names_no_branch(capsys):
     code = main(
         [],
         read_prs=lambda repo: set(),
@@ -49,7 +51,7 @@ def test_an_unread_register_fails_the_report_and_names_no_branch(capsys):
     )
 
     captured = capsys.readouterr()
-    assert code == 1
+    assert code == TEMP_FAIL
     assert "the claims could not be read" in captured.err
     assert "worktree-fanout-1" not in captured.out
 
@@ -63,5 +65,34 @@ def test_a_batch_branch_whose_issue_another_branch_claims_is_not_reported(capsys
         now=lambda: NOW,
     )
 
-    assert code == 0
+    assert code == OK
     assert "worktree-fanout-12183" not in capsys.readouterr().out
+
+
+def test_no_stale_branch_exits_zero(capsys):
+    code = main(
+        [],
+        read_prs=lambda repo: set(),
+        read_claims=lambda repo: [],
+        read_branches=lambda repo: ([Branch("worktree-fanout-1", NOW)], "master"),
+        now=lambda: NOW,
+    )
+
+    assert code == OK
+    assert "no branch on origin idle" in capsys.readouterr().out
+
+
+def test_a_clone_with_no_origin_head_still_learns_the_default_branch(
+    tmp_path, monkeypatch
+):
+    scrub_process_git_env(monkeypatch)
+    origin = init_repo(tmp_path / "origin", initial_commit="i")
+    git(origin, "branch", "worktree-fanout-5")
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "-q", str(origin), str(clone))
+    git(clone, "remote", "set-head", "origin", "--delete")
+
+    branches, default = remote_branches(str(clone))
+
+    assert default == "master"
+    assert {b.name for b in branches} == {"master", "worktree-fanout-5"}

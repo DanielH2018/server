@@ -2,11 +2,13 @@
 """Report a scheduled workflow's result on master as one GitHub issue per report.
 
 No deploy gate reads the scheduled runs of the workflows `REPORTS` names (pytest-sweep,
-prune-artifacts, renovate-config-canary and host-test-image), so a red one reaches the
+prune-artifacts, renovate-config-canary, host-test-image and stale-branches), so a red one reaches the
 operator through the issue this tool keeps: it opens the issue on the first red run, comments on it while the workflow
 stays red, and closes it on the next green run. At most one such issue per report is open
 at a time, found by its exact title in `REPORTS`. pytest-sweep files two reports, one for the
 test suite and one for its checks that are not tests, so either closes on its own green.
+A red run's comment lists the names its job reported in `--items`: pytest-sweep's failed test
+modules, or stale-branches' stale branches.
 
 The `watch` command checks every workflow in `WORKFLOWS` for a schedule that has stopped: a workflow
 whose newest scheduled run on master is older than its cron allows gets an issue titled
@@ -19,7 +21,7 @@ drops an issue a bot account opened (`findings_lib/gh_calls.py`).
 
 Usage:
     python scripts/dev/scheduled_report.py report --report pytest-sweep --repo OWNER/NAME \
-        --result failure --run-url URL --modules "tests/a/test_x.py tests/b/test_y.py"
+        --result failure --run-url URL --items "tests/a/test_x.py tests/b/test_y.py"
     python scripts/dev/scheduled_report.py watch --repo OWNER/NAME
 
 `--report` is a `REPORTS` key, which is the workflow's `name:` for a whole-workflow report.
@@ -109,6 +111,18 @@ REPORTS = {
         ),
         cancel_is_timeout=True,
     ),
+    "stale-branches": Report(
+        workflow="stale-branches",
+        title="Branches on origin are idle with no open PR and no claim",
+        note=(
+            "Each branch listed has had no commit for a week, and no open PR or findings "
+            "claim holds it. Open a PR for it, or delete it with "
+            "`git push origin --delete <branch>`. An empty list means the report could not "
+            "read the open PRs, the claims or origin's branches; the step log names which. "
+            "`scripts/dev/stale_branches.py` has the rules."
+        ),
+        cancel_is_timeout=True,
+    ),
 }
 
 WORKFLOWS = frozenset(r.workflow for r in REPORTS.values())
@@ -134,14 +148,14 @@ def open_issue(repo: str, title: str, read: Callable = gh_json) -> int | None:
     return min(numbers) if numbers else None
 
 
-def red_body(name: str, run_url: str, modules: list[str], *, cancelled: bool) -> str:
-    """What a red run writes: the run, each module pytest reported failed, and the note."""
+def red_body(name: str, run_url: str, items: list[str], *, cancelled: bool) -> str:
+    """What a red run writes: the run, each name its job reported, and the note."""
     if cancelled:
         head = f"`{name}` was cancelled on master before it finished, usually at its time limit"
     else:
         head = f"`{name}` failed on master"
-    named = "\n".join(f"- `{m}`" for m in modules) or (
-        "No test module is named, so read the run's log for the step that failed."
+    named = "\n".join(f"- `{m}`" for m in items) or (
+        "The run names nothing, so read its log for the step that failed."
     )
     return f"{head}: {run_url}\n\n{named}\n\n{REPORTS[name].note}"
 
@@ -151,7 +165,7 @@ def report(
     name: str,
     result: str,
     run_url: str,
-    modules: list[str],
+    items: list[str],
     *,
     run: Callable = gh,
     read: Callable = gh_json,
@@ -170,7 +184,7 @@ def report(
             "--comment", f"`{name}` is green again: {run_url}",
         )  # fmt: skip
         return f"{name} green, closed #{number}"
-    body = red_body(name, run_url, [] if cancelled else modules, cancelled=cancelled)
+    body = red_body(name, run_url, [] if cancelled else items, cancelled=cancelled)
     if number is None:
         run("issue", "create", "--repo", repo, "--title", spec.title, "--body", body)
         return f"{name} red, opened an issue"
@@ -273,7 +287,11 @@ def main(argv: list[str] | None = None) -> int:
     one.add_argument("--repo", required=True)
     one.add_argument("--result", required=True)
     one.add_argument("--run-url", required=True)
-    one.add_argument("--modules", default="", help="space-separated module paths")
+    one.add_argument(
+        "--items",
+        default="",
+        help="space-separated names the run reported, such as test modules",
+    )
     watch = sub.add_parser("watch", help="open or close each stopped-schedule issue")
     watch.add_argument("--repo", required=True)
     args = parser.parse_args(argv)
@@ -285,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
                     args.report,
                     args.result,
                     args.run_url,
-                    args.modules.split(),
+                    args.items.split(),
                 )
             ]
         else:
