@@ -130,7 +130,7 @@ copy_tree() {
   tree_is_plain "$1" || return 1
   rm -rf -- "$2"
   mkdir -- "$2"
-  cp -rP --no-preserve=all -- "$1/." "$2/" || return 1
+  cp -RP --no-preserve=all -- "$1/." "$2/" || return 1
   tree_is_plain "$2"
 }
 copy_file() {
