@@ -4,7 +4,8 @@ Under the job cap, no landing takes the `next` grant while another workflow's ru
 enough to count as a peak. A landing under the `next` grant whose holder outlasts its timeout
 runs its batch in Ahead until the timeout. No landing takes the `next` grant on the tip of a
 holder whose run waits out a red batch ahead of it before that run starts again, at the
-holder's first poll after the release ahead.
+holder's first poll after the release ahead. Once a holder's red batch splits, no younger
+draft takes the `next` grant while a member of that batch stands in the line before it.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_next_properties.py
@@ -14,7 +15,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from deploy_tools.land_lib.core import queue_machine
-from deploy_tools.land_lib.options import CI_TIMEOUT_S
+from deploy_tools.land_lib.options import CI_TIMEOUT_S, MERGE_POLL_S
 from deploy_tools.land_lib.sim import jobs, simulator
 from deploy_tools.land_lib.sim.records import Ask, Landing
 
@@ -127,7 +128,57 @@ def test_no_next_grant_stacks_on_a_tip_whose_run_waits_out_a_red_batch_ahead(
     ]
     day = simulator.replay(landings, _PIPELINED)
     takes = {t.pr: t for t in day.takes}
-    heard = simulator.first_poll(grant_asked, red_hold)
+    heard = simulator.first_poll(grant_asked, red_hold, MERGE_POLL_S)
     assert (heard + lead, heard + lead + 800) in day.runs
     assert takes["10094"].taken < takes["10093"].released
     assert takes["10094"].taken >= heard + lead
+
+
+@given(
+    split=st.integers(30, 500),
+    asked_after=st.integers(0, 400),
+    recorded=st.booleans(),
+    merged=st.booleans(),
+)
+@example(split=300, asked_after=60, recorded=True, merged=False)
+@example(split=300, asked_after=60, recorded=False, merged=True)
+def test_no_younger_draft_takes_next_while_a_member_of_a_split_batch_stands_before_it(
+    split, asked_after, recorded, merged
+):
+    # 10101 takes the turn at 125 and stacks 10102, which never merges. Its batch splits
+    # where its record shows, or at the end of its recorded hold when it merged and runs
+    # its draft again. 10103 asks after the split, while 10101 still holds the turn.
+    hold = float(split) + 500.0 if recorded else float(split)
+    holder = Ask(
+        5.0,
+        120.0,
+        held=hold,
+        draft=True,
+        merged=merged or not recorded,
+        lead=5.0,
+        testing=hold - 10.0,
+        split=float(split) if recorded else None,
+    )
+    split_at = 125.0 + (5.0 + split if recorded else hold)
+    landings = [
+        Landing("daniel-box", "10100", (Ask(0.0, 0.0, held=100.0),)),
+        Landing("daniel-box", "10101", (holder,)),
+        Landing("daniel-box", "10102", (Ask(10.0, 0.0, draft=True),)),
+        Landing(
+            "daniel-box",
+            "10103",
+            (
+                Ask(
+                    split_at + asked_after % (split - 20),
+                    0.0,
+                    held=300.0,
+                    draft=True,
+                    merged=True,
+                    testing=290.0,
+                ),
+            ),
+        ),
+    ]
+    takes = {t.pr: t for t in simulator.replay(landings, _PIPELINED).takes}
+    assert takes["10101"].stacked == ("10102",)
+    assert takes["10103"].taken >= takes["10102"].taken

@@ -575,7 +575,12 @@ every one after every step.
   window's first landings, and counts none of their figures. A holder that merged its
   PR keeps the turn in `merged` while it merges its batch's members. The replay keeps each
   replayed batch's holder in the turn for the window's mean time a member took, once per
-  member, because a policy changes which members a batch holds. The tool also reads the
+  member, because a policy changes which members a batch holds. A red batch splits where
+  its holder's record shows Split (`sim/records.py:Ask.split`). Its members then stand in
+  the line with their tickets, so a member withholds the `next` grant from a younger draft.
+  Each landing polls at the spacing its record shows (`sim/records.py:Landing.poll_s`),
+  because a poll that reads the jobs API runs longer than `MERGE_POLL_S`. Its wait reaches
+  `merge_timeout` at the poll `turn._wait` counts it at. The tool also reads the
   window's GitHub Actions runs, and a policy under the job cap counts every one of them but
   a batch's, as the landing counts every workflow's runs before a `next` grant
   (`scripts/deploy_tools/land_lib/sim/jobs.py:actions_jobs`). A landing that hands off

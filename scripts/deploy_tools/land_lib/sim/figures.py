@@ -106,7 +106,11 @@ def recorded(landings: list[Landing]) -> Day:
     return Day(
         "recorded",
         tuple(sorted(takes, key=lambda t: t.taken)),
-        tuple(sum(counted(a.queued) for a in la.asks) for la in landings if la.asks),
+        tuple(
+            sum(counted(a.queued, la.poll_s) for a in la.asks)
+            for la in landings
+            if la.asks
+        ),
         tuple(merged),
         tuple(runs),
     )
