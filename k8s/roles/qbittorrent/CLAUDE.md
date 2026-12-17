@@ -11,7 +11,7 @@ finding and why the prefs plane is shaped this way.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=qbittorrent` gates the rollout
-- **Images:** `lscr.io/linuxserver/qbittorrent` (`qbittorrent_k8s_image`),
+- **Images:** `ghcr.io/danielh2018/qbittorrent` (`qbittorrent_k8s_image`),
   `lscr.io/linuxserver/wireguard` (`qbittorrent_k8s_wireguard_image`), `python`
   (`qbittorrent_k8s_prefs_check_image`)
 - **Route:** `qbittorrent.<domain>` · `qbittorrent.local.<domain>`, Authelia one_factor
@@ -87,12 +87,18 @@ the pod's default route.
   digits, which no Flux placeholder can carry as a string, so `render_sops_manifests` ships
   `mullvad-account-secret.yaml` as a SOPS-encrypted copy, and the `qbittorrent`
   Kustomization renders `decryption`.
-- **The qbittorrent container's root filesystem stays writable.** On a read-only root the
-  LinuxServer init skips the `usermod` that applies `PUID`, so qBittorrent runs as uid 911.
-  The torrents tree on `media-data` is owned by the estate uid with mode 2775 or 2755, so
-  uid 911 cannot write a download there. bazarr's role bakes the estate uid into a built image
-  instead (`k8s/roles/bazarr/templates/Dockerfile.j2`).
-- **The wireguard sidecar's root filesystem stays writable too**
+- **The qbittorrent container's root filesystem is read-only, and the image sets abc's uid.**
+  On a read-only root the LinuxServer init skips the `usermod` that applies `PUID`. The
+  torrents tree on `media-data` is owned by the estate uid with mode 2775 or 2755, so
+  qBittorrent must run as that uid to write a download. `templates/Dockerfile.j2` therefore
+  sets abc's uid and gid from the estate's `puid` and `pgid` at build time, as bazarr's image
+  does. The sidecar's egress gate fences the `PUID` env, which names the same uid. Changing
+  either in the estate takes an image rebuild, which a content-tag change triggers. `/run` is
+  a Memory emptyDir and `/tmp` a disk emptyDir; upstream's init and qBittorrent write nothing
+  else outside `/config` and the torrents mount.
+  `tests/services/apps/test_arr_apps_run_read_only.py` holds both halves. The LSIO base pin
+  lives in the Dockerfile's `FROM`, so a base bump is a Renovate PR on that file.
+- **The wireguard sidecar's root filesystem stays writable**
   (`scripts/renderer/builders/wireguard.py:sidecar`). The base image's `/docker-mods` stage
   finds `/` mounted read-only and skips every `DOCKER_MODS` entry, Mullvad's included, so
   wg0 and the kill-switch never come up and the startup probe never passes. No emptyDir
