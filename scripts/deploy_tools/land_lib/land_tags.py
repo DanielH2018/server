@@ -29,7 +29,6 @@ from typing import NamedTuple
 import yaml
 
 
-from deploy_tools.land_lib.outcome import say
 from lib.git import extract, git, git_stdout
 from lib.render_guard import (  # noqa: F401  (`service_tags_at` is read through this module)
     entry_tags,
@@ -152,8 +151,8 @@ def plane_note(
     except subprocess.CalledProcessError, OSError, ValueError, yaml.YAMLError:
         unread = set()
     if unread:
-        say(
-            "added to secrets.yml but read by no file, so owed nothing: "
+        print(
+            "  added to secrets.yml but read by no file, so owed nothing: "
             + ", ".join(f"`{name}`" for name in sorted(unread))
         )
     return rotation_note(stale, unread)
