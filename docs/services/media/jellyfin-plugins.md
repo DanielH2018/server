@@ -147,8 +147,10 @@ ruled on 2026-12-17 to remove it, so Maintainerr is the only thing that deletes 
 (`k8s/roles/maintainerr/CLAUDE.md`). Media Cleaner had deleted nothing since 2026-11-19: every
 run logged that cleanup was paused because legacy settings were migrated to rules.
 
-`sweep-unlisted-plugins` removes its `Media Cleaner_<version>` directory on the first start
-after the removal. Its rules stay in `configurations/` on the PVC, because the sweep never
+**HISTORY —** `sweep-unlisted-plugins` removed its `Media Cleaner_<version>` directory on the
+first start after the removal.
+
+Its rules stay in `configurations/` on the PVC, because the sweep never
 touches that directory, and no loaded plugin reads them. A reinstall through the dashboard does
 not survive a restart.
 
