@@ -210,10 +210,20 @@ dependency the module gained, which no selected run is told to run.
   `hosts/lib/ci_verdict.py:ci_verdict` never reads it and a red sweep holds no landing
   (the `pytest-sweep-result-cannot-grade-a-commit` row of
   `tests/repo/census_rows/test_census_rows_workflows.py`).
-- **It reports through one issue.** `scripts/dev/scheduled_report.py` opens an issue titled
+- **It reports through two issues.** `scripts/dev/scheduled_report.py` opens an issue titled
   `Nightly pytest sweep is red` that names the failed modules, comments on it while the
-  sweep stays red, and closes it on the next green sweep. The issue carries no `claude`
-  label, because the findings register drops an issue a bot opened.
+  sweep stays red, and closes it on the next green sweep. A sweep cancelled at its time
+  limit counts as red and names no module. The kit stamp and duplicated-block checks run in
+  their own `checks` job, and their result keeps a second issue, so a red check never holds
+  the test issue open. Neither issue carries a `claude` label, because the findings register
+  drops an issue a bot opened.
+- **Its report job watches the other schedules.** Every scheduled workflow's report job also
+  reads each reported workflow's newest scheduled run on master. A workflow whose run is
+  older than its cron period plus a day gets an issue titled
+  `Scheduled <workflow> runs have stopped`, which closes once a scheduled run is fresh again.
+  A workflow GitHub has disabled never reaches its own report job, so the other workflows'
+  report jobs watch it. GitHub's 60-day inactivity rule disables every schedule in the
+  repository at once, and then no report job runs to say so.
 - **It runs the tests marked `image` too.** `addopts` deselects them from every pytest
   run, and `image-leg.yml` runs them only on a pull request whose diff matches its
   `paths:` list, which misses modules the image tests import. A second step in the sweep
@@ -221,7 +231,7 @@ dependency the module gained, which no selected run is told to run.
   log the sweep issue reads its failed modules from. The step needs Docker, so the sweep
   stays on a hosted runner (the `pytest-sweep-runs-the-image-tests` row of
   `tests/repo/census_rows/test_census_rows_workflows.py`).
-- **It checks for duplicated blocks.** A step runs `scb-check` over the non-test Python
+- **It checks for duplicated blocks.** A step of the `checks` job runs `scb-check` over the non-test Python
   and fails on a duplicated block of 10 or more code lines that
   `scripts/dev/duplicate_blocks_baseline.txt` does not hold. The check runs here and on
   no pull request, so it spends no PR runner slot (operator ruling on #10374).

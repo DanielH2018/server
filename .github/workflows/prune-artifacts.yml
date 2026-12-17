@@ -104,6 +104,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: read  # the scheduled-run reads of the stopped-schedule watch
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -118,5 +119,12 @@ jobs:
           RESULT: ${{ needs.prune.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          python scripts/dev/scheduled_report.py --workflow "$GITHUB_WORKFLOW" \
+          python scripts/dev/scheduled_report.py report --report "$GITHUB_WORKFLOW" \
             --repo "$GITHUB_REPOSITORY" --result "$RESULT" --run-url "$RUN_URL"
+      # always(), so a failed report above never skips the watch, and a failed watch fails no report.
+      - name: Open or close each stopped-schedule issue
+        if: ${{ always() }}
+        env:
+          PYTHONPATH: scripts
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/dev/scheduled_report.py watch --repo "$GITHUB_REPOSITORY"
