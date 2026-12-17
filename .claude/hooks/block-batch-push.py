@@ -26,6 +26,11 @@ A `--dry-run` push is allowed. Only top-level stages are read, so a push inside 
 `$(...)`, and a destination set through `remote.<name>.push`, are not judged; `place status`
 still reports a batch whose final PR is not on its branch.
 
+WHERE IT RUNS. In this repo's batch, as an arm of `bash-pretool.py`. Another repo's batch,
+such as a dotfiles one, has no `.claude/settings.json` registering that, so
+`hook_settings.batch_hook_settings` registers this arm alone through `--settings`, from the batch's
+snapshot of this repo.
+
 DECIDED: a PreToolUse arm, not a git pre-push hook or the Stop hook. A pre-push hook would live
 in the `.git/hooks` every worktree and the operator's checkout share, the review pipeline's
 hardened runs set `core.hooksPath=/dev/null`, `--no-verify` skips it, and it never sees a

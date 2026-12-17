@@ -39,7 +39,7 @@ payload's `cwd`. That is the marker `launch.py` writes and the dotfiles `worktre
 already keys on. Everywhere else the hook prints nothing. This repo's `.claude/settings.json`
 registers it for a batch here. Another repo's batch, such as a dotfiles one, has no such file
 in its worktree, so `launch.py` passes the hook to that `claude -p` through `--settings`
-(`stop_hook_settings`, #3363). That registration names the copy in the batch's own snapshot of
+(`hook_settings.batch_hook_settings`, #3363). That registration names the copy in the batch's own snapshot of
 this repo's `origin/master` (`launch.snapshot_command`), not the host's primary checkout.
 
 THE REVIEW PIPELINE. A `launch --review` batch runs several sessions in one worktree

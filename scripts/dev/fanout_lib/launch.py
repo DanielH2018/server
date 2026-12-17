@@ -16,6 +16,7 @@ from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.notify import stop_post
 from dev.fanout_lib.placement import RESERVATION_BYTES
 from dev.fanout_lib.prompt_tool import prompt_tool_flags, shim_guarded
+from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.telemetry import batch_attributes
 from dev.fanout_lib.sizing import DEFAULT, Rung
 from dev.fanout_lib.target import HEADLESS_PYTHON, SERVER_TARGET, Target, branch_name
@@ -41,22 +42,6 @@ def claude_prefix(rung: Rung, prompt: str) -> str:
         f" --max-budget-usd {rung.budget_usd} --append-system-prompt-file {prompt}"
         f" --effort {rung.effort}"
     )
-
-
-# The `fanout-stop` Stop hook, registered for another repo's batch through `--settings`.
-# Claude Code loads project settings from the session's cwd, so a batch in this repo's
-# worktree gets the hook from `.claude/settings.json`, and a batch in the dotfiles worktree,
-# which has no such file, got no hook at all. Passing it here for the server target
-# too would run it twice per stop and spend the hook's block cap at double speed. A probe
-# confirmed a `--settings` Stop hook fires under `claude -p`. The hook command
-# names this repo's primary checkout by absolute path, where `.claude/settings.json` uses
-# `$CLAUDE_PROJECT_DIR`: the hook's cwd follows the agent's `cd`, so the command names the
-# batch's own snapshot of this repo by absolute path instead; see `snapshot_root`.
-def stop_hook_settings(root: str) -> dict:
-    """The `--settings` value registering `fanout-stop` from the snapshot at `root`."""
-    command = f"{root}/.claude/hooks/run-hook.sh fanout-stop"
-    hook = {"type": "command", "command": command, "timeout": 10}
-    return {"hooks": {"Stop": [{"hooks": [hook]}]}}
 
 
 # DECIDED: `RuntimeMaxSec=` here, where `claude-rc-restart.service.j2` rejects it for
@@ -358,9 +343,10 @@ def claude_args(
 
     The system prompt file is relative to the worktree for this repo, whose worktree always
     carries it. Another repo's worktree does not, so there it is read from the batch's
-    snapshot of this repo (`snapshot_root`). Another repo's batch also gets the `fanout-stop`
-    hook through `--settings`, because its worktree carries no `.claude/settings.json` to
-    register it. Every batch carries `batch_attributes` in both its environment and its
+    snapshot of this repo (`snapshot_root`). Another repo's batch also gets the
+    `batch_hook_settings` hooks through `--settings`, because its worktree carries no
+    `.claude/settings.json` to register them. This repo's batch gets none there: a second
+    `fanout-stop` would fire twice per stop and spend its block cap at double speed. Every batch carries `batch_attributes` in both its environment and its
     `--settings` env, which `held_hooks.labelled` explains, and `fanout_lib.prompt_tool`'s
     flags for the user at `home`.
     """
@@ -370,7 +356,7 @@ def claude_args(
     if not target.is_server:
         root = snapshot_root(worktree_path(batch, target))
         prompt = f"{root}/{SYSTEM_PROMPT_FILE}"
-        settings |= stop_hook_settings(root)
+        settings |= batch_hook_settings(root, target)
     return (
         f"env {shlex.quote(f'OTEL_RESOURCE_ATTRIBUTES={attributes}')} "
         f"{claude_prefix(rung, prompt)} --settings {shlex.quote(json.dumps(settings))} "

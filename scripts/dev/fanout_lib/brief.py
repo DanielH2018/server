@@ -431,7 +431,7 @@ Checks that failed on its head at launch:
 """
 
 
-def _own_branch(branch: str, target: Target, continuing: bool) -> str:
+def _own_branch(branch: str, continuing: bool) -> str:
     """The section naming the batch's branch as its only push target and PR head."""
     if continuing:
         use = f"Your branch is `{branch}`, the open PR's head. Push only to it."
@@ -441,11 +441,9 @@ def _own_branch(branch: str, target: Target, continuing: bool) -> str:
             f"the first push is\n`git push -u origin {branch}`, and the PR command carries "
             f"`--head {branch}`."
         )
-    # Only this repo's settings register the `block-batch-push` arm.
-    stop = "is refused" if target.is_server else "reads as unfinished in `place status`"
     return (
-        f"{use}\nA push or a PR to any other branch {stop}: a PR on another branch skips this "
-        "batch's review and landing."
+        f"{use}\nA push or a PR to any other branch is refused: a PR on another branch skips "
+        "this batch's review and landing."
     )
 
 
@@ -521,7 +519,7 @@ The dispatcher has already claimed issues {numbers} for this batch. Do not claim
 has posted the `Worked by` comment naming your branch on each of them.
 
 {BRANCH_HEADING}
-{_own_branch(branch, target, continues is not None)}
+{_own_branch(branch, continues is not None)}
 
 ## Host state at launch (what the SessionStart banner would have shown)
 {health_block}
