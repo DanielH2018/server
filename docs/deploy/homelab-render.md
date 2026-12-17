@@ -920,8 +920,11 @@ template shape fixes it, so the guard checks the values where the cluster file i
   `1e3`, `08`, `0o17` and `y`, which PyYAML reads as strings. The flux probe holds both to
   the pinned CLI. The resolver also refuses a value holding a tab, a line break (NEL, U+2028
   and U+2029 included) or one of `,[]{}?`, and a value with a leading `:`. Each reads back as
-  the same string alone but breaks once Flux puts it in a field or a flow collection, so
-  quote such a value in the template.
+  the same string alone but breaks once Flux puts it in a field or a flow collection. Quoting
+  the placeholder in the template does not help, because Flux serialises the resource again
+  before it substitutes (the next section). To fix a refused value, rotate it to one that
+  holds none of those characters, or move the key into a SOPS manifest
+  (`render_sops_manifests`).
 - **The guard is enforced with no exemption list.** Every key with a standalone use is in
   the map. R2's PR 9 deleted `GUARD_DEFERRED`, the set of keys the guard skipped. Its last
   member was `mullvad_account`, whose real value is all digits, until R2's PR 7b moved that
