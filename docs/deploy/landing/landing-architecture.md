@@ -488,8 +488,9 @@ be added later as an adviser on order, and adding it changes who calls `schedule
 `schedule` decides. The replay simulator (slice 6) measures whether the poll gap and
 pipelining are worth a daemon before one is built. Over 2026-11-28 from 14:52 to 21:00 UTC,
 pushed grants cut the median time from a landing's first ask to its merge from 541 s to
-411 s, by removing a poll gap of 344 s. Slice 7 has the figures for pipelining. Neither
-moved the ninetieth percentile by more than 4%.
+411 s, by removing a poll gap of 344 s. Slice 7 has the figures for pipelining, from
+2026-12-10 UTC. Pushed grants on 2026-11-28 and pipelining on 2026-12-10 each moved the
+ninetieth percentile by less than 3%.
 
 ## Invariants
 
