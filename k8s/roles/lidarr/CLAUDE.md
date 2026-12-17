@@ -7,14 +7,14 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=lidarr` gates the rollout
-- **Images:** `lscr.io/linuxserver/lidarr` (`lidarr_k8s_image`), `ghcr.io/onedr0p/exportarr`
+- **Images:** `ghcr.io/danielh2018/lidarr` (`lidarr_k8s_image`), `ghcr.io/onedr0p/exportarr`
   (`lidarr_k8s_exportarr_image`)
 - **Route:** `lidarr.<domain>` · `lidarr.local.<domain>`, Authelia one_factor
 - **Claims:** `lidarr-config` (no backup (listed in k3s_longhorn_nobackup_volumes)),
   `media-data` (not Longhorn (media-local)), `lidarr-backups` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- **Stable branch only.** `lidarr_k8s_image` in `k8s/roles/lidarr/defaults/main.yml` tracks
+- **Stable branch only.** The `FROM` in `k8s/roles/lidarr/templates/Dockerfile.j2` tracks
   LSIO's stable stream. Lidarr cannot move
   from nightly or the plugins branch back to stable without restoring its database, so a
   Soulseek plugin that needs another branch is a decision, not an image bump.
@@ -62,10 +62,11 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 - Manifest: `k8s/roles/lidarr/builder.py`. Its Deployment is one call to
   `scripts/renderer/builders/servarr.py:deployment`, the shape radarr and sonarr
   render from too.
-- The root filesystem stays writable. On a read-only root the LinuxServer init leaves the
-  app at uid 911, and the `music/` tree on `media-data` is owned by the estate uid with mode
-  2755, so uid 911 cannot import an album. `k8s/roles/sonarr/CLAUDE.md` has the detail.
-- Image pin, Renovate stance, resources and log bounds: `defaults/main.yml`.
+- The root filesystem is read-only. The `music/` tree on `media-data` is owned by the
+  estate uid with mode 2755, so `templates/Dockerfile.j2` sets abc's uid to the estate's at
+  build time. `k8s/roles/sonarr/CLAUDE.md` has the detail.
+- The LSIO base pin is the Dockerfile's `FROM`. Renovate stance, resources and log bounds:
+  `defaults/main.yml`.
 
 ## The seed Job owns the quality and release profiles, and Lidarr has no Opus tier by the operator's ruling
 

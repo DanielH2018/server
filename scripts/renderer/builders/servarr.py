@@ -1,8 +1,7 @@
 """The shapes the *arr apps share: their Deployment, exportarr sidecar and notification seed.
 
 sonarr, radarr and lidarr call `deployment`. prowlarr writes its own Deployment, because it
-mounts no media, installs no mods and prefers a node, and takes the sidecar and the Allowed
-Hosts env from here.
+mounts no media and prefers a node, and takes the sidecar and the Allowed Hosts env from here.
 """
 
 import copy
@@ -33,7 +32,6 @@ def deployment(
     rollout_timeout: str,
     log_level: str,
     log_rotate: str,
-    docker_mods: str,
     config_claim: str,
     media_claim: str,
     cpu_limit: object,
@@ -52,18 +50,21 @@ def deployment(
     database stores absolute in-container paths, so a media tree mounted anywhere else still
     loads the library and fails every import.
 
+    The root filesystem is read-only, where the LSIO init skips its `PUID` usermod and every
+    `DOCKER_MODS` entry. So `image` must be the role's built image, which bakes the estate's
+    uid and gid into abc and carries any mod's payload.
+
     Args:
         ctx: The role's render context. The port is its entry's.
         app: `sonarr`, `radarr` or `lidarr`. The object's name, both labels, the container,
             the config volume, the `<APP>__*` env keys and the exportarr subcommand derive
             from it.
-        image: The app's pin, from the role's own defaults, where Renovate reads it.
+        image: The app's built image, from the role's `templates/Dockerfile.j2`.
         exportarr_image: The sidecar's pin, from the role's own defaults too.
         rollout_timeout: The role's rollout budget, such as `660s`. It becomes
             `progressDeadlineSeconds`, so the deadline moves with Flux's wait.
         log_level: The app's log level. Upstream's default is debug.
         log_rotate: How many log files the app keeps. Upstream's default is 50.
-        docker_mods: The LinuxServer mods the image installs at start.
         config_claim: The claim that holds the app's database.
         media_claim: The shared media claim.
         cpu_limit: The app container's CPU limit.
@@ -98,6 +99,8 @@ def deployment(
     mounts = [
         {"name": f"{app}-config", "mountPath": "/config"},
         {"name": "media", "mountPath": "/data"},
+        {"name": f"{app}-run", "mountPath": "/run"},
+        {"name": f"{app}-tmp", "mountPath": "/tmp"},
     ]
     volumes = [
         {
@@ -105,6 +108,10 @@ def deployment(
             "persistentVolumeClaim": {"claimName": config_claim},
         },
         {"name": "media", "persistentVolumeClaim": {"claimName": media_claim}},
+        # Memory because s6 expects a tmpfs at /run; it counts against the memory limit.
+        # kubelet makes it root-owned, which keeps the LSIO init out of its non-root mode.
+        {"name": f"{app}-run", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}},
+        {"name": f"{app}-tmp", "emptyDir": {}},
     ]
     init: Manifest = {}
     if mediacover_dest is not None:
@@ -141,11 +148,15 @@ def deployment(
         "ports": [{"containerPort": port}],
         # The s6 privilege-drop set.
         "securityContext": workload.hardened_security_context(
-            writable_root="read-only mode leaves abc at uid 911, which cannot import into the media tree",
             add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
         ),
         "env": [
+            # Still read: the init re-owns /config to abc on every start.
             *workload.lsio_env(ctx),
+            {"name": "S6_READ_ONLY_ROOT", "value": "1"},
+            # The image points TMPDIR at /run/<app>-temp, on the memory-backed /run. The
+            # scheduled backup copies the whole database there before zipping it.
+            {"name": "TMPDIR", "value": "/tmp"},
             {"name": f"{prefix}__LOG__LEVEL", "value": log_level},
             {"name": f"{prefix}__LOG__ROTATE", "value": log_rotate},
             # Usage analytics to servarr.com, which are on by default.
@@ -153,14 +164,12 @@ def deployment(
             # Pinned to the values the UI holds, so a reset config.xml cannot open the app.
             {"name": f"{prefix}__AUTH__METHOD", "value": "Forms"},
             {"name": f"{prefix}__AUTH__REQUIRED", "value": "DisabledForLocalAddresses"},
-            {"name": "DOCKER_MODS", "value": docker_mods},
             *hosts_env,
             *key_env,
         ],
         # The database stores absolute in-container paths, so a media tree mounted anywhere
         # but /data still loads the library and fails every import.
         "volumeMounts": mounts,
-        # The mods install before the app serves /ping, and their payload is set upstream.
         # Ten minutes for a first boot, and liveness starts only once this has passed.
         "startupProbe": {"httpGet": ping, "periodSeconds": 10, "failureThreshold": 60},
         "readinessProbe": {

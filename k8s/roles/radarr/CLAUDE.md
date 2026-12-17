@@ -8,7 +8,7 @@ when both paths share one mount.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=radarr` gates the rollout
-- **Images:** `lscr.io/linuxserver/radarr` (`radarr_k8s_image`), `ghcr.io/onedr0p/exportarr`
+- **Images:** `ghcr.io/danielh2018/radarr` (`radarr_k8s_image`), `ghcr.io/onedr0p/exportarr`
   (`radarr_k8s_exportarr_image`)
 - **Route:** `radarr.<domain>` · `radarr.local.<domain>`, Authelia one_factor
 - **Claims:** `radarr-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
@@ -22,10 +22,11 @@ when both paths share one mount.
 - **Port:** 7878
 - **Persists:** `radarr-config` PVC (`longhorn`, ~30Mi) — `radarr.db` holds the library and
   absolute root-folder paths. Also mounts `media-data` (`radarr_k8s_media_claim`), shared RWX.
-- **`radarr-striptracks`** Docker mod strips unwanted audio/subtitle tracks on import.
-- **The root filesystem stays writable.** On a read-only root the LinuxServer init leaves
-  the app at uid 911, which cannot import into the estate-owned movie folders, and skips
-  every `DOCKER_MODS` entry, striptracks included. `k8s/roles/sonarr/CLAUDE.md` has the
+- **striptracks** strips unwanted audio and subtitle tracks on import. The image built from
+  `templates/Dockerfile.j2` carries its scripts and packages, because a read-only root skips
+  `DOCKER_MODS`.
+- **The root filesystem is read-only, and the image sets abc's uid** to the estate's, so
+  radarr can import into the estate-owned movie folders. `k8s/roles/sonarr/CLAUDE.md` has the
   detail, since the Deployment shape is shared.
 - **Flux applies it.** Its
   `containers_list` entry is in `k8s/services.yml`, so nothing applies it by hand, and a merged change
@@ -53,8 +54,9 @@ when both paths share one mount.
 
 ## Notable
 
-- **The rollout waits 660s, above the shared default.** A first boot installing DOCKER_MODS takes up to 10
-  minutes. `k8s/roles/radarr/defaults/main.yml:manifests_rollout_timeout` is the one place
+- **The rollout waits 660s, above the shared default.** It was sized for a first boot that
+  installed DOCKER_MODS, which the built image no longer does at start.
+  `k8s/roles/radarr/defaults/main.yml:manifests_rollout_timeout` is the one place
   that budget is written, as a literal role default because the renderer reads Flux's
   `timeout` only from one. The Deployment's
   `progressDeadlineSeconds` reads it through `radarr_k8s_rollout_timeout` — see

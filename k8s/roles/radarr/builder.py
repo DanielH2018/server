@@ -79,7 +79,6 @@ def deployment(ctx: Context) -> Manifest:
         rollout_timeout=ctx["radarr_k8s_rollout_timeout"],
         log_level=ctx["radarr_k8s_log_level"],
         log_rotate=ctx["radarr_k8s_log_rotate"],
-        docker_mods=ctx["radarr_k8s_docker_mods"],
         config_claim=ctx["radarr_k8s_claim"],
         media_claim=ctx["radarr_k8s_media_claim"],
         cpu_limit=ctx["radarr_k8s_cpu_limit"],

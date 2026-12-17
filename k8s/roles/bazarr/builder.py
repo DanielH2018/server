@@ -44,7 +44,7 @@ def deployment(ctx: Context) -> Manifest:
         # DECIDED: a baked uid over LSIO's non-root mode (runAsUser plus a /run chowned to it).
         # Non-root mode would drop these five capabilities, but LSIO does not support it on a
         # read-only root. A read-only root also skips docker mods, so sonarr's and radarr's
-        # striptracks needs a built image whichever mode runs it.
+        # images carry striptracks themselves.
         "securityContext": workload.hardened_security_context(
             add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
         ),
