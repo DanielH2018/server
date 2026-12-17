@@ -4,8 +4,9 @@
 `optimize_pi` and `config_files` roles and `k8s_host_files`' two Pi tasks. These tests hold what
 the move added: each edit adopts the line Ansible wrote, the patched Log2Ram differs from upstream
 only by `--sparse`, and the textfile directory exists with M3's owner contract.
-`test_pi_log_tmpfs.py` holds what fills the 128 MB log2ram tmpfs. The unit tests of the node
-exporter and the forced command stay beside the code they read: `hosts/tests/` and
+`test_pi_log_tmpfs.py` holds what fills the 128 MB log2ram tmpfs, and
+`test_pi_unattended_upgrade.py` what bounds the weekly unattended upgrade run. The unit tests of
+the node exporter and the forced command stay beside the code they read: `hosts/tests/` and
 `tests/services/`.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_tuning_component.py
@@ -146,46 +147,6 @@ def test_the_log2ram_hold_is_reapplied_daily_before_the_unattended_upgrade(packa
     # apt-daily's RandomizedDelaySec=10min plus its four-minute run.
     assert update + 14 < hold < upgrade
     assert re.search(r"^RandomizedDelaySec=0$", timer, re.M)
-
-
-def test_every_unattended_upgrade_run_syncs_the_log_tmpfs_to_the_card_first(package):
-    """A reset during the run would otherwise restore /var/log from the 23:55 write."""
-    dropin = _text(
-        package, "/usr/lib/systemd/system/apt-daily-upgrade.service.d/50-homelab.conf"
-    )
-    assert re.search(
-        r"^ExecStartPre=-/usr/bin/systemctl reload log2ram\.service$", dropin, re.M
-    )
-
-
-def test_the_unattended_upgrade_run_carries_a_memory_ceiling(package):
-    """An unbounded run pushed sshd, alloy and dockerd into swap for over 8 hours."""
-    dropin = _text(
-        package, "/usr/lib/systemd/system/apt-daily-upgrade.service.d/50-homelab.conf"
-    )
-    service = dropin.split("[Service]", 1)[1]
-    assert re.search(r"^MemoryHigh=\d+M$", service, re.M)
-
-
-def test_the_unattended_upgrade_run_caps_its_card_reads_and_cpu_share(package):
-    """The run's swap-ins held the SD card at 100% busy, and the Pi's scrapes and ssh failed."""
-    dropin = _text(
-        package, "/usr/lib/systemd/system/apt-daily-upgrade.service.d/50-homelab.conf"
-    )
-    service = dropin.split("[Service]", 1)[1]
-    assert re.search(r"^IOReadIOPSMax=/dev/mmcblk0 \d+$", service, re.M)
-    assert re.search(r"^IOReadBandwidthMax=/dev/mmcblk0 \d+M$", service, re.M)
-    # mq-deadline ignores the weight and class controls; a write cap stalls ext4's journal.
-    assert not re.search(r"^IO(Weight|Scheduling\w+|Write\w+)=", service, re.M)
-    weight = re.search(r"^CPUWeight=(\d+)$", service, re.M)
-    assert weight and int(weight[1]) < 100
-
-
-def test_the_unattended_upgrade_runs_weekly_on_a_day_other_than_sunday(package):
-    """A daily run thrashed swap for hours; Sunday holds the kernel install and the reboot."""
-    timer = _text(package, APT_DROPINS["apt-daily-upgrade.timer"])
-    days = re.findall(r"^OnCalendar=(Mon|Tue|Wed|Thu|Fri|Sat) \*-\*-\* ", timer, re.M)
-    assert len(days) == 1, timer
 
 
 # The line arm: each edit adopts what Ansible wrote.
