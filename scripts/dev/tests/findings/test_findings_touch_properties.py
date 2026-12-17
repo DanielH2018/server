@@ -1,12 +1,12 @@
 """A touch or a reopen replaces only the detail its own source filed, and keeps what the
-register reads. A re-file on an open issue never edits its body.
+register reads. Any other re-file leaves the body and comments instead.
 
 The seed and the example count come from `tests/hypothesis_profiles.py`.
 """
 
 from dataclasses import replace
 
-from hypothesis import given
+from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from dev.findings_lib.issue_model import (
@@ -116,12 +116,14 @@ def _refiles(plans: list[list[str]]) -> list[str]:
     details,
     details,
     st.one_of(st.none(), st.just("Run backprop.py alerts.")),
-    st.sampled_from(["session", "backprop"]),
+    st.sampled_from(["session", "backprop", "review-2026-12-02"]),
+    st.sampled_from(["OPEN", "CLOSED"]),
 )
-def test_a_refile_on_an_open_issue_comments_once_per_new_detail_and_never_edits(
-    old, new, verify_by, source
+def test_a_refile_that_leaves_the_body_comments_once_per_new_detail(
+    old, new, verify_by, source, state
 ):
-    raw = make_issue(1, fp=FP)
+    assume(state == "OPEN" or source != "backprop")
+    raw = make_issue(1, state=state, fp=FP)
     raw["body"] = _filed(old, verify_by)
     _, _, plans = plan_open(
         typed(raw), title="T", body=new, labels=["claude"], fp=FP, source=source
