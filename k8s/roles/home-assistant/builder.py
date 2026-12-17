@@ -5,6 +5,9 @@ from renderer.builders.payload import payload, role_file
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.service_tier import tier_priority_class
 
+RUN = "home-assistant-run"
+TMP = "home-assistant-tmp"
+
 # Each config tree: its ConfigMap, its directory under `files/` and /config, the defaults
 # list that bounds it, and the pattern the install sweeps. The root is not swept. Keep the
 # ConfigMap names: an apply leaves a renamed one live.
@@ -115,7 +118,8 @@ def deployment(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "command": ["sh", "-ec", _install_script()],
         # Run as PUID, not root: every capability is dropped, so root without
-        # DAC_OVERRIDE cannot overwrite uid-1000 files.
+        # DAC_OVERRIDE cannot overwrite uid-1000 files. PUID is also the uid the image
+        # bakes into abc, which owns /config once the init re-owns it.
         "securityContext": workload.hardened_security_context(
             non_root=True, run_as_user=ctx["puid"], run_as_group=ctx["pgid"]
         ),
@@ -158,18 +162,23 @@ def deployment(ctx: Context) -> Manifest:
         "ports": [{"containerPort": port}],
         # The s6 privilege-drop set, and no NET_BIND_SERVICE because HA binds 8123. s6 goes
         # root -> PUID and never up, so no escalation is needed.
+        #
+        # Read-only root: the image does the init's Python-tree rename and abc's ids at build
+        # time, and the init skips every other write outside /config, /run and /tmp.
         "securityContext": workload.hardened_security_context(
-            writable_root=(
-                "the LSIO init moves the image's Python tree from"
-                " /usr/local/lib/python3.X.bak into place at start"
-            ),
             add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
         ),
-        "env": workload.lsio_env(ctx),
+        "env": [
+            # Still read: init-config-homeassistant re-owns /config to abc on every start.
+            *workload.lsio_env(ctx),
+            {"name": "S6_READ_ONLY_ROOT", "value": "1"},
+        ],
         "volumeMounts": [
             {"name": "home-assistant-config", "mountPath": "/config"},
             # HA re-derives .cache, and on block-level backups its churn is what costs.
             {"name": "home-assistant-cache", "mountPath": "/config/.cache"},
+            {"name": RUN, "mountPath": "/run"},
+            {"name": TMP, "mountPath": "/tmp"},
         ],
         # HA is a slow first-booter: the LSIO permissions pass, then core start, before
         # :8123 binds.
@@ -245,6 +254,14 @@ def deployment(ctx: Context) -> Manifest:
                             },
                         },
                         {"name": "home-assistant-cache", "emptyDir": {}},
+                        # Memory because s6 expects a tmpfs at /run; it counts against the
+                        # memory limit. kubelet makes it root-owned, which keeps the LSIO init
+                        # out of its non-root mode.
+                        {
+                            "name": RUN,
+                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
+                        },
+                        {"name": TMP, "emptyDir": {}},
                     ],
                 },
             },

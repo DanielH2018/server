@@ -14,6 +14,7 @@ from diagnostics.probe_lib.cli_parser import Subcommand
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
+from lib import observability
 from diagnostics.probe_lib.core import config_get, ha_curl_argv
 from diagnostics.probe_lib.health_docker import resolve_service_ip, service_name_pin
 from diagnostics.probe_lib.vip_placement import ready_endpoint_nodes
@@ -51,7 +52,7 @@ def default_timeout(path: str) -> int:
     """curl `--max-time` for an *arr path: long for an interactive release search."""
     if _RELEASE_PATH_RE.search(path):
         return RELEASE_SEARCH_TIMEOUT
-    return core.DEFAULT_TIMEOUT
+    return observability.DEFAULT_TIMEOUT
 
 
 def arr_curl_config(api_key: str) -> str:
@@ -82,7 +83,7 @@ def curl_host(app: str, cluster: str = DEFAULT_CLUSTER) -> str | None:
     reports the failure.
 
     Raises:
-        core.Unreadable: kubectl could not read the app's EndpointSlices.
+        observability.Unreadable: kubectl could not read the app's EndpointSlices.
     """
     doc = kubectl_json(
         cluster,
@@ -96,7 +97,7 @@ def curl_host(app: str, cluster: str = DEFAULT_CLUSTER) -> str | None:
         "json",
     )
     if doc is None:
-        raise core.Unreadable(f"kubectl could not read {app}'s EndpointSlices")
+        raise observability.Unreadable(f"kubectl could not read {app}'s EndpointSlices")
     nodes = ready_endpoint_nodes(
         as_object_list(doc.get("items"), "EndpointSlice items"), app
     )

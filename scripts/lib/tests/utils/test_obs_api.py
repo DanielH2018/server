@@ -1,6 +1,6 @@
 """obs_api: the Prometheus/Loki client probe.py, postflight and homelab-mcp share.
 
-The URL builders keep their tests in test_probe.py under their `core.` spelling. What lives here
+The URL builders keep their tests in test_probe.py. What lives here
 is what only homelab-mcp's copy exercises: the trailing window, the urllib transport, and the
 import that has to succeed with no `scripts/` on the path.
 """
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from diagnostics.probe_lib import obs_api
+from lib import obs_api
 from lib import proc_testing
 
 NOW = 1_700_000_000.0
@@ -91,9 +91,10 @@ def _import_flat(directory: Path):
     )
 
 
-def test_imports_with_only_its_own_directory_on_the_path():
+def test_imports_with_only_its_own_directory_on_the_path(tmp_path):
     """A first-party import here passes every host-side test and crashes the pod at start."""
-    out = _import_flat(Path(obs_api.__file__).resolve().parent)
+    (tmp_path / "obs_api.py").write_text(Path(obs_api.__file__).read_text())
+    out = _import_flat(tmp_path)
     assert out.returncode == 0, out.stderr
 
 

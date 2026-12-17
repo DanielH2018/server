@@ -404,7 +404,8 @@ def _bucket_b2_was_asked_for(monkeypatch, tmp_path, subcommand):
     import urllib.error
     import urllib.request
 
-    from diagnostics.probe_lib import core, subcommands
+    from diagnostics.probe_lib import subcommands
+    from lib import observability
     from lib import proc_testing
 
     stubs = proc_testing.fake_bin(
@@ -441,7 +442,7 @@ def _bucket_b2_was_asked_for(monkeypatch, tmp_path, subcommand):
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
     ns = subcommands.build_parser().parse_args([subcommand])
     run = {"b2-longhorn": longhorn.run_b2_longhorn, "b2-budget": longhorn.run_b2_budget}
-    with pytest.raises(core.Unreadable, match="lookup stopped by the test"):
+    with pytest.raises(observability.Unreadable, match="lookup stopped by the test"):
         run[subcommand](ns)
     assert len(asked) == 1
     return asked[0]

@@ -657,7 +657,7 @@ def read(
             remote one's.
         now: The epoch second the records' window ends at.
         verdicts: Reads the newest verdict-log line of each PR on the named host, raising
-            `core.Unreadable` when the host does not answer.
+            `observability.Unreadable` when the host does not answer.
 
     Raises:
         OSError: `/proc/locks` cannot be read.

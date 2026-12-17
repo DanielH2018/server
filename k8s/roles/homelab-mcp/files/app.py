@@ -50,7 +50,7 @@ from starlette.responses import JSONResponse, PlainTextResponse
 
 import k8s_reads
 
-# The image copies scripts/diagnostics/probe_lib/obs_api.py flat beside this file.
+# The image copies scripts/lib/obs_api.py flat beside this file.
 import obs_api  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
 import safe_reads
 
@@ -148,7 +148,7 @@ def _prom_rows(promql: str) -> list[dict]:
     """A Prometheus instant query as {metric labels, value} rows.
 
     Every Prometheus and Loki read here goes through obs_api, the client probe.py shares
-    (`scripts/diagnostics/probe_lib/obs_api.py`, shipped into this image by defaults/main.yml).
+    (`scripts/lib/obs_api.py`, shipped into this image by defaults/main.yml).
     """
     return safe_reads.parse_metric(
         obs_api.get_json(obs_api.prom_query_url(PROMETHEUS, promql))

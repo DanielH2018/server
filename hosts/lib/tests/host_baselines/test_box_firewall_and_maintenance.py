@@ -1,9 +1,8 @@
 """daniel-box ships the same last three `initial_setup` subjects as the Pi and daniel-server.
 
-The components are host-neutral and `test_pi_firewall_and_maintenance.py` holds their content. These
-tests hold what is specific to this host, the last one to move: the
-crons the role once wrote here are replaced by timers, the firmware update ships
-only where fwupd is, the scans read this host's own tokens, and
+The components are host-neutral and `test_pi_firewall_and_maintenance.py` holds their content;
+`test_shared_host_baseline.py` holds the timers, the scans and the reboot on every host. These
+tests hold what is specific to this host: the firmware update runs the maintenance wrapper, and
 reconcile adopts the two SSH rules and the k3s rules, and leaves the rules it already labels alone.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_box_firewall_and_maintenance.py
@@ -14,21 +13,13 @@ import json
 import pytest
 from _reconcile_arms import live_unit
 from test_pi_sshd_apt_and_tuning import seeded_pi
-from test_pi_firewall_and_maintenance import (
-    LAN,
-    TIMERS,
-    _reboot,
-    _text,
-)
+from test_pi_firewall_and_maintenance import LAN, _text
 
 from lib.estate import REPO_INVENTORY
 from lib.render_context import render_context
 from renderer.renderer_lib import host as host_mode
 
 HOST = "daniel-box"
-FIRMWARE = "homelab-firmware-update.timer"
-# daniel-box has fwupd, so its firmware cron becomes a timer here and nowhere else.
-BOX_TIMERS = TIMERS | {"Weekly firmware update": FIRMWARE}
 
 
 @pytest.fixture(scope="module")
@@ -46,42 +37,10 @@ def context() -> dict:
     return render_context(None, HOST, inventory=REPO_INVENTORY)
 
 
-def test_each_cron_the_role_once_wrote_here_has_a_timer(package, manifest):
-    for name, timer in BOX_TIMERS.items():
-        if name == "Clean unused Docker images":
-            continue
-        assert timer in manifest["enable_links"]
-        assert f"/usr/lib/systemd/system/{timer}" in package.files
-    assert "homelab-docker-prune.timer" not in manifest["enable_links"]
-
-
-def test_the_firmware_update_runs_the_wrapper_and_ships_only_on_a_fwupd_host(package):
+def test_the_firmware_update_runs_the_maintenance_wrapper(package):
     unit = _text(package, "/usr/lib/systemd/system/homelab-firmware-update.service")
     assert "ExecStart=/usr/lib/homelab/host-maintenance firmware-update\n" in unit
     assert "SyslogIdentifier=fwupd-auto\n" in unit
-    for other in ("daniel-pi", "daniel-server"):
-        files = host_mode.render_host(other).files
-        assert f"/usr/lib/systemd/system/{FIRMWARE}" not in files, other
-
-
-def test_the_scans_load_no_credential_and_the_package_lists_no_scan_token(package):
-    # M6 batch B9's Cutover-2 dropped the pushes and its token PR retired the keys.
-    for scan in ("rkhunter", "aide"):
-        unit = _text(package, f"/usr/lib/systemd/system/homelab-{scan}-check.service")
-        assert "LoadCredential" not in unit and "homelab-secrets" not in unit
-        assert f"{scan}_daniel_box_push_token" not in package.credentials
-    assert "healthchecks_ping_key" in package.credentials
-
-
-def test_the_weekly_reboot_pings_this_hosts_check(package, tmp_path, context):
-    result, calls = _reboot(package, tmp_path, validate_failed=False)
-
-    assert result.returncode == 0, result.stderr
-    delay = context["weekly_reboot_shutdown_delay_minutes"]
-    assert calls == [
-        f"curl -fs -m 10 --retry 3 https://hc-ping.com/fixture-key/weekly-reboot-{HOST}",
-        f"shutdown -r +{delay}",
-    ]
 
 
 def test_reconcile_adopts_the_ssh_rules_and_leaves_the_rules_it_already_holds(

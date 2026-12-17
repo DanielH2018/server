@@ -9,7 +9,8 @@ import subprocess
 
 
 import pytest
-from diagnostics.probe_lib import core, host_reader
+from diagnostics.probe_lib import host_reader
+from lib import observability
 
 HERE = "daniel-box"
 
@@ -66,7 +67,7 @@ def test_a_failed_transport_is_unreadable_not_empty():
     def refused(argv, **_):
         return subprocess.CompletedProcess(argv, 255, "", "ssh: connect refused")
 
-    with pytest.raises(core.Unreadable, match="exit 255"):
+    with pytest.raises(observability.Unreadable, match="exit 255"):
         host_reader.read_host({}, "daniel-box", run=refused, hostname=lambda: "x")
 
 
@@ -83,7 +84,7 @@ def test_a_journal_hidden_from_this_user_is_unreadable_not_no_runs():
     hint = (
         "Hint: You are currently not seeing messages from other users and the system."
     )
-    with pytest.raises(core.Unreadable, match="read nothing"):
+    with pytest.raises(observability.Unreadable, match="read nothing"):
         host_reader.journal_entries(_doc(stderr=hint), "j")
 
 

@@ -27,22 +27,26 @@ import sys as _sys
 
 
 from diagnostics.probe_lib.cli_parser import Subcommand
-from diagnostics.probe_lib.core import (
+from lib.observability import (
     DEFAULT_TIMEOUT,
-    LOKI_STORE_HELP,
-    LOKI_STORES,
     curl_argv,
     observability_loki_ip,
     k8s_endpoint,
     loki_endpoint,
-    loki_labels_url,
-    loki_query_url,
-    prom_query_url,
+)
+from diagnostics.probe_lib.core import (
+    LOKI_STORE_HELP,
+    LOKI_STORES,
     redact_log_secrets,
-    prom_targets_url,
     scrutiny_url,
     since_window_ns,
     pick_loki_store,
+)
+from lib.obs_api import (
+    loki_labels_url,
+    loki_query_url,
+    prom_query_url,
+    prom_targets_url,
 )
 
 

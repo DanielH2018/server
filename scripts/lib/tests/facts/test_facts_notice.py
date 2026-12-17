@@ -161,6 +161,18 @@ def test_a_content_atom_whose_value_changed_is_moved(tmp_path):
 
 
 @pytest.mark.parametrize(
+    ("after", "kinds"),
+    [("def test_port():\n    assert 2\n", []), ("", ["gone"])],
+    ids=["body-changed", "test-deleted"],
+)
+def test_a_cited_test_gives_a_row_only_when_it_goes(tmp_path, after, kinds):
+    before = "def test_port():\n    assert 1\n"
+    base = {_DOC: _doc("a/test_b.py::test_port"), "a/test_b.py": before}
+    rows = _notice(tmp_path, base, {"a/test_b.py": after})
+    assert [r.kind for r in rows] == kinds
+
+
+@pytest.mark.parametrize(
     ("cite", "before", "after"),
     [
         ("a/b.py:PORT", "PORT = 1\n", "PORT = 1\nHOST = 'h'\n"),

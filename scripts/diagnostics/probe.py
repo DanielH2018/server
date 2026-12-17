@@ -13,11 +13,11 @@ single allow-list entry valid for every subcommand:
 It reaches a service by one of four transports:
 
 - The cluster route `<name>.local.<domain>`, pinned to the MetalLB ingress VIP with
-  `curl --resolve` (`probe_lib/core.py:k8s_endpoint`). Prometheus, the homelab Loki, Scrutiny
+  `curl --resolve` (`lib/observability.py:k8s_endpoint`). Prometheus, the homelab Loki, Scrutiny
   and Home Assistant go this way, because this host's resolver bypasses the LAN
   DNS.
 - The observability Loki's ClusterIP, read from the role default that pins it
-  (`core.observability_loki_ip`). That Loki has no route.
+  (`lib/observability.py:observability_loki_ip`). That Loki has no route.
 - A k8s Service ClusterIP looked up through kubectl (`probe_lib/health_docker.py:
   resolve_service_ip`), for `arr`, whose API path has no Authelia bypass on the route.
 - `ssh daniel-pi docker inspect`, for `health --docker` and `pi containers`. daniel-pi is the
@@ -115,6 +115,7 @@ from collections.abc import Callable
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
+from lib import observability
 from diagnostics.probe_lib.cli_parser import ENTRY_POINT
 from diagnostics.probe_lib.curl_pipeline import output_redaction, plan, stream_pipeline
 from diagnostics.probe_lib.ha import VERDICT_HA_SUBCOMMANDS
@@ -162,7 +163,7 @@ def main(
     A verdict subcommand's output ends with one `PROBE-VERDICT: <ok|fail|skip|unreadable> (...)`
     line, rendered from the exit code by `lib.exit_messages.verdict_line` so every subcommand
     shares one vocabulary. A source the subcommand could not read raises
-    `core.Unreadable`, which exits `PROBE_UNREADABLE` (75) with the failure on stderr.
+    `observability.Unreadable`, which exits `PROBE_UNREADABLE` (75) with the failure on stderr.
     An argument it cannot act on raises `core.UsageError`, which exits 64 with no verdict
     line, and any other message-carrying exit is the `fail` verdict.
     The line is printed after the subcommand returns, so `verdict_line` is the only place a
@@ -179,7 +180,7 @@ def main(
     path = verdict_path(ns)
     try:
         rc = _dispatch(ns, plan)
-    except core.Unreadable:
+    except observability.Unreadable:
         # The exception printed its message to stderr when it was built.
         rc = PROBE_UNREADABLE
     except core.UsageError:

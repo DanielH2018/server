@@ -7,9 +7,13 @@ Run: uv run pytest tests/repo/census_rows/test_row_table.py
 """
 
 import ast
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from functools import partial
 
 import pytest
+import render_share
 from _row_table import (
     REPO,
     Census,
@@ -183,3 +187,29 @@ def test_prebuild_keeps_a_raising_offence_for_its_own_row_to_report():
     with pytest.raises(ValueError, match=r"pyproject\.toml"):
         row.offence(Subject("pyproject.toml"))
     assert calls == ["pyproject.toml"], "the row's own call ran its offence again"
+
+
+def test_workers_sharing_a_run_root_split_the_census_and_each_read_every_hit(tmp_path):
+    census = sorted(tracked("tests/*.py"))[:20]
+    spread = partial(render_share.spread, root=tmp_path)
+    calls: list[str] = []
+
+    def worker() -> tuple[Sharing, Census]:
+        sharing = Sharing()
+
+        def offence(subject: Subject) -> list[str]:
+            calls.append(subject.rel)
+            time.sleep(0.01)
+            return [subject.rel]
+
+        (row,) = sharing.share((_toy(files=lambda: census, offence=offence),))
+        return sharing, row
+
+    workers = [worker() for _ in range(3)]
+    with ThreadPoolExecutor(len(workers)) as pool:
+        list(pool.map(lambda w: w[0].prebuild(spread), workers))
+    assert sorted(calls) == census, "a census module was judged twice, or not at all"
+    for sharing, row in workers:
+        assert [row.offence(Subject(rel)) for rel in census] == [[r] for r in census]
+        assert sharing.held == {}
+    assert len(calls) == len(census), "a row's own call ran its offence again"

@@ -11,7 +11,8 @@ from urllib.parse import urlsplit
 import pytest
 import yaml
 
-from diagnostics.probe_lib import alertmanager_api, alerts, obs_api
+from diagnostics.probe_lib import alertmanager_api, alerts
+from lib import obs_api
 from lib import yaml_fast
 from lib.estate import Inventory
 from lib.inventory_lists import host_vars_file

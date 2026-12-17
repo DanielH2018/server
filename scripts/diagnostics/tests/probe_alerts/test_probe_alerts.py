@@ -8,6 +8,8 @@ from diagnostics.probe_lib import alerts
 from diagnostics.probe_lib import subcommands
 from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import core
+from lib import estate, observability
+from lib import obs_api
 from diagnostics.probe_lib import pi_plane
 from lib.exit_codes import PROBE_UNREADABLE
 from urllib.parse import parse_qs, urlparse
@@ -18,7 +20,7 @@ def _query_params(url):
 
 
 def test_loki_query_url_with_range_adds_start_end_direction():
-    url = core.loki_query_url(
+    url = obs_api.loki_query_url(
         "10.0.0.2", '{job="x"}', 5000, start=1000, end=2000, direction="forward"
     )
     assert "start=1000" in url and "end=2000" in url and "direction=forward" in url
@@ -63,9 +65,9 @@ def _capture_fetch(monkeypatch, body='{"data":{"result":[]}}'):
         seen.kwargs.append(kwargs)
         return body
 
-    monkeypatch.setattr(core, "fetch", fake_fetch)
-    monkeypatch.setattr(core, "domain", lambda: "example.test")
-    monkeypatch.setattr(core, "metallb_vip", lambda: "10.0.0.240")
+    monkeypatch.setattr(observability, "CLIENT", observability.Client(fetch=fake_fetch))
+    monkeypatch.setattr(estate, "domain", lambda: "example.test")
+    monkeypatch.setattr(estate, "metallb_vip", lambda: "10.0.0.240")
     return seen
 
 
@@ -272,7 +274,7 @@ def _fetch_returns(monkeypatch, reply, held_s=None):
             raise reply
         return json.dumps(reply)
 
-    monkeypatch.setattr(core, "fetch", fetch)
+    monkeypatch.setattr(observability, "CLIENT", observability.Client(fetch=fetch))
 
 
 def test_a_window_past_the_held_history_names_the_oldest_sample_age():
@@ -313,7 +315,7 @@ def test_alerts_all_lists_every_episode(monkeypatch, capsys):
 def test_alerts_that_cannot_read_prometheus_is_unreadable_not_an_all_clear(
     monkeypatch, capsys
 ):
-    _fetch_returns(monkeypatch, core.Unreadable("curl: (7) Failed to connect"))
+    _fetch_returns(monkeypatch, observability.Unreadable("curl: (7) Failed to connect"))
     ns = subcommands.build_parser().parse_args(["alerts"])
     assert alerts.run_alerts(ns, now=NOW) == PROBE_UNREADABLE
     assert "no firing alerts" not in capsys.readouterr().out

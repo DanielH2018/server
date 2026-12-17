@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from diagnostics.probe_lib import obs_api
+from lib import obs_api
 
 
 class _MCPServer:

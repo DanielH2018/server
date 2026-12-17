@@ -3,7 +3,7 @@
 #
 # Copy every other host's ~/.claude/artifacts onto daniel-box, one directory per host, so the
 # artifacts Deployment can serve them all from a single hostPath tree, and copy the GUI's star
-# list back to each of them, so their own prune-artifacts.sh keeps what was starred here. Both
+# list back to each of them, so their own retention-sweep keeps what was starred here. Both
 # run from daniel-box: `daniel-box` does not resolve from daniel-server, and a peer-side job
 # would put an ssh key somewhere this one does not have to go.
 #

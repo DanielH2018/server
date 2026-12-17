@@ -32,7 +32,8 @@ from collections.abc import Callable
 
 from diagnostics.probe_lib.cli_parser import Subcommand
 from deploy_tools.land_lib import verdict_log
-from diagnostics.probe_lib import core, host_reader
+from diagnostics.probe_lib import host_reader
+from lib import observability
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 from lib.inventory_lists import PI_HOST, host_names
 
@@ -54,14 +55,14 @@ def read_other(
         timeout: The seconds the read may take before it counts as no answer.
 
     Raises:
-        core.Unreadable: the host did not answer, or the file exists and could not be read.
+        observability.Unreadable: the host did not answer, or the file exists and could not be read.
     """
     doc = read_host({"files": [REMOTE_PATH]}, host, timeout=timeout)
     got = (doc.get("files") or {}).get(REMOTE_PATH) or {}
     if got.get("status") == "absent":
         return []
     if got.get("status") != "ok":
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"could not read {REMOTE_PATH} on {host}: {got.get('error') or 'no status'}"
         )
     return verdict_log.parse(got.get("text") or "")
@@ -87,7 +88,7 @@ def gather(
             continue
         try:
             rows += [{**e, "host": host} for e in others(host)]
-        except core.Unreadable:
+        except observability.Unreadable:
             unread.append(host)
     newest: dict[str, dict] = {}
     for row in sorted(rows, key=lambda e: e["at"]):

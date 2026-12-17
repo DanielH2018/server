@@ -1,11 +1,11 @@
 # G11 — The binding sweep
 
-Status: IN PROGRESS. The measure is corrected
+Status: DONE. The measure is corrected
 ([#8699](https://github.com/DanielH2018/server/pull/8699)), and the pilot batch, step 1,
 is done ([#8707](https://github.com/DanielH2018/server/pull/8707)). Step 2 is done: eighteen
 batches landed on 2026-11-14 and 2026-11-15. Step 3 is done. The pilot's 30-day comparison
-is done, and *The 30-day comparison* below has it. What it means for the sweep's citations is
-the operator's decision, which is open.
+is done, and *The 30-day comparison* below has it. *Operator ruling, 2026-12-16* has what it
+means for the sweep's citations.
 
 Depends on: [G7](g7-removed-names.md) and [G10](g10-value-rows.md). The sweep reads the
 doc set the first defines and binds sentences to the rows the second builds.
@@ -130,10 +130,10 @@ grouped by role family instead.
   directives, or describe something this tree does not hold: an upstream app, the Claude
   Code harness or GitHub.
 - **No batch added a `VALUES` row.** Eighteen batches appending to one list would have
-  conflicted at merge. Each PR body lists the rows it owes, and [the handoff](handoff.md)
-  collects them.
+  conflicted at merge. Each PR body lists the rows it owes, and
+  [#8812](https://github.com/DanielH2018/server/pull/8812) added them.
 - **The citation grammar cannot reach three shapes**: a list entry in YAML, a root-level
-  file, and an absence. The handoff describes each.
+  file, and an absence. `.claude/rules/facts.md` describes each.
 - **The measure is the plain count.** The instruction log rotated during the sweep, so
   the read counts before and after do not compare.
 
@@ -330,6 +330,26 @@ The 50 sampled rows. None left a false sentence, and row 23 is the one that coul
 | 48 | [`df1e78ad0`](https://github.com/DanielH2018/server/commit/df1e78ad0) | `hosts/components/deploy-ui/CLAUDE.md`, In flight | [`test_page_links_pr_numbers_to_github_is_clean`](https://github.com/DanielH2018/server/blob/df1e78ad0/hosts/components/deploy-ui/tests/test_deploy_ui_app.py) | a test's internals | the page's script variable was renamed |
 | 49 | [`bf43fee9b`](https://github.com/DanielH2018/server/commit/bf43fee9b) | `.claude/skills/ha-edit-automation/SKILL.md`, 6. Commit | [`decide`](https://github.com/DanielH2018/server/blob/bf43fee9b/scripts/deploy_tools/promote.py) | a function's body | compares with an enum member |
 | 50 | [`6f1ccc382`](https://github.com/DanielH2018/server/commit/6f1ccc382) | `hosts/components/renovate-notify/CLAUDE.md`, Verifying a deploy took effect | [`main`](https://github.com/DanielH2018/server/blob/6f1ccc382/hosts/components/renovate-notify/files/renovate_notify.py) | a function's body | parses its arguments; `last_run` is untouched |
+
+## Operator ruling, 2026-12-16
+
+The sweep's citations stay, and the notice stops printing a row for a cited test whose body
+changed. The test's own run already fails when the claim stops holding. Over the measured
+window this takes the unedited pairs from 404 to 328.
+
+- A cited test that a PR deletes still gives a `gone` row.
+  [ADR-0023](../../adr/0023-fact-support-is-a-diff-notice.md) keeps those.
+- The notice stays advice, as [G9](g9-blocking-gate.md) left it.
+- The counts in *The 30-day comparison* were taken before this change. To reproduce them, run
+  the script at `c56326d3b`.
+
+The plan's handoff page is deleted with this ruling. Two of its items outlive it:
+
+- Whether `.claude/rules/docker.md` should allow named volumes again is the operator's
+  decision. `hosts/lib/tests/_compose_tree.py:bind_problems` refuses every volume that is not
+  a bind, so restoring them means loosening that census as well.
+- The project-board row of [#8787](https://github.com/DanielH2018/server/issues/8787) needs
+  `findings.py sync-board 8787`, once the operator grants the `gh` token `read:project`.
 
 ## Verification
 

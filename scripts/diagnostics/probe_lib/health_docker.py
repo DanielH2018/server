@@ -15,6 +15,7 @@ from pathlib import Path
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
+from lib import observability
 
 from lib.exit_codes import PROBE_NOT_APPLICABLE
 from lib.inventory_lists import PI_HOST, PI_HOST_VARS, pi_entries_in
@@ -132,7 +133,7 @@ def resolve_service_ip(name: str, cluster: str = DEFAULT_CLUSTER) -> str:
     ns = core.k8s_namespace()
     out = kubectl(cluster, *k8s_service_ip_args(name, ns))
     if out.returncode != 0:
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"kubectl get service {name} failed: {out.stderr.strip()}"
         )
     ip = out.stdout.strip()

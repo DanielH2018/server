@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from diagnostics.probe_lib import core
+from lib import observability
 from docs import build_docs
 from diagnostics.probe_lib.usage import REQUEST_QUERY
 from docs.reference import critical_memory
@@ -47,7 +47,7 @@ def test_a_workload_records_its_highest_pod_rounded_up_to_the_step():
 def test_a_result_missing_a_must_record_member_is_unreadable():
     series = [s for s in _must_record_series() if s["metric"]["container"] != "traefik"]
 
-    with pytest.raises(core.Unreadable, match="homelab/traefik/traefik"):
+    with pytest.raises(observability.Unreadable, match="homelab/traefik/traefik"):
         critical_memory.p95_table(series)
 
 
