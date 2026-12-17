@@ -71,6 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          fetch-depth: 0 # the stopped-schedule watch reads when a workflow file was added
           persist-credentials: false
       - uses: $/.github/actions/setup
         with:

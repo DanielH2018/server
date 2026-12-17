@@ -62,6 +62,13 @@ def _report_problems(wf: dict) -> list[str]:
         found.append("the report job cannot write issues")
     if granted.get("actions") != "read":
         found.append("the report job cannot read the runs its overdue watch checks")
+    checkout = next(
+        (s for s in steps(report) if "actions/checkout" in str(s.get("uses"))), {}
+    )
+    if (checkout.get("with") or {}).get("fetch-depth") != 0:
+        found.append(
+            "the report job's checkout is shallow, so the watch cannot read when a workflow was added"
+        )
     watch = [s for s in steps(report) if "scheduled_report.py watch" in runs(s)]
     if not any("always()" in condition(s) for s in watch):
         found.append("no step runs the overdue watch after a failed report")
@@ -142,6 +149,9 @@ SCHEDULED_REPORT_ROWS = (
                 HOST_IMAGE,
                 a_publisher_with_no_report=lambda wf: jobs(wf).pop("report"),
                 a_publisher_with_no_schedule=lambda wf: triggers(wf).pop("schedule"),
+                a_report_with_a_shallow_checkout=lambda wf: jobs(wf)["report"]["steps"][
+                    0
+                ]["with"].update({"fetch-depth": 1}),
                 a_report_that_cannot_read_runs=lambda wf: jobs(wf)["report"][
                     "permissions"
                 ].pop("actions"),
