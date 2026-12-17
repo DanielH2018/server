@@ -91,6 +91,21 @@ def represent_str(dumper: yaml.SafeDumper, data: str) -> yaml.ScalarNode:
 _ManifestDumper.add_representer(str, represent_str)
 
 
+def dump_as_flux(document: object) -> str:
+    """One resource as kustomize-controller writes it for Flux to substitute into.
+
+    The controller serialises each resource through JSON and go-yaml v2 before it substitutes
+    (`AsYAML`), so the template's scalar styles are gone. go-yaml v2 picks each string's style
+    as `represent_str` does, sorts the keys, writes non-ASCII as is, and folds a long scalar at
+    80 columns. Measured against the pinned flux CLI v2.9.6 on every placement in nine roles'
+    renders: the text this returns broke exactly the values `flux build` broke, fold positions
+    included. A bump of the flux pin can change the serialiser.
+    """
+    return yaml.dump(
+        document, Dumper=_ManifestDumper, sort_keys=True, width=80, allow_unicode=True
+    )
+
+
 def dump_manifests(documents: Iterable[object]) -> str:
     """A role builder's documents as one YAML stream, laid out for a reader of the text.
 

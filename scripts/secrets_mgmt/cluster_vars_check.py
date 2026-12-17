@@ -114,6 +114,21 @@ class ManifestEntry:
 
 
 @dataclass(frozen=True)
+class Placement:
+    """One resource of the cluster render that Flux substitutes into, parsed.
+
+    Attributes:
+        where: The resource as `<directory>/<file> <Kind>/<name>`.
+        document: The resource, each reference as `${key}`.
+        keys: The keys of `Expected.keys` it references.
+    """
+
+    where: str
+    document: object
+    keys: frozenset[str]
+
+
+@dataclass(frozen=True)
 class Expected:
     """What the cluster render requires of the cluster files.
 
@@ -122,11 +137,13 @@ class Expected:
             render, less `SOPS_MANIFEST_KEYS`.
         standalone: The subset of `keys` with a standalone use somewhere.
         manifests: One entry per `render_sops_manifests` entry.
+        placements: Each resource Flux substitutes a key of `keys` into.
     """
 
     keys: frozenset[str]
     standalone: frozenset[str]
     manifests: tuple[ManifestEntry, ...]
+    placements: tuple[Placement, ...] = ()
 
 
 def dotenv_pairs(text: str) -> dict[str, str]:

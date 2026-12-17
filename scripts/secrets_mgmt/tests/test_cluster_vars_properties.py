@@ -1,0 +1,74 @@
+"""`cluster_vars.placement_problems` over generated values, in the shapes the render places keys in.
+
+The shapes are the ones measured with the pinned `flux build`: a placeholder that is a plain
+field's whole value, one inside a longer plain scalar, one inside a scalar the serialiser
+single-quotes, and one inside a multi-line config file, which Flux writes as a block scalar.
+The property tests run under the profile `tests/hypothesis_profiles.py` loads.
+
+Run: uv run pytest scripts/secrets_mgmt/tests/test_cluster_vars_properties.py
+"""
+
+import string
+
+from hypothesis import given
+from hypothesis import strategies as st
+
+from secrets_mgmt.cluster_vars import placement_problems
+from secrets_mgmt.cluster_vars_check import Expected, Placement
+
+KEY = "probe_key"
+PLAIN = {
+    "inside-text": "requirepass ${probe_key}",
+    "url": "redis://:${probe_key}@redis:6379/0",
+}
+SHAPES = {
+    **PLAIN,
+    "whole": "${probe_key}",
+    "single-quoted": '{"pw": "${probe_key}"}',
+    "config-file": "server:\n  hmac_secret: '${probe_key}'\n  network_key: ${probe_key}\n",
+}
+
+
+def _expected(field: str) -> Expected:
+    document = {"apiVersion": "v1", "kind": "ConfigMap", "data": {"v": field}}
+    return Expected(
+        frozenset({KEY}),
+        frozenset(),
+        (),
+        (Placement("probe ConfigMap/probe", document, frozenset({KEY})),),
+    )
+
+
+SAFE = st.text(string.ascii_letters + string.digits + "._~+=/@%#-", max_size=40).map(
+    lambda tail: "v" + tail
+)
+ASCII = st.text(
+    st.characters(min_codepoint=0x20, max_codepoint=0x7E, exclude_characters="\"\\'"),
+    max_size=20,
+)
+LINE = st.text(
+    st.characters(exclude_categories=("Cc", "Cs", "Cn", "Zl", "Zp")), max_size=40
+)
+
+
+@given(value=SAFE, shape=st.sampled_from(sorted(SHAPES)))
+def test_a_value_of_safe_characters_is_never_refused(value, shape):
+    assert placement_problems({KEY: value}, _expected(SHAPES[shape])) == []
+
+
+@given(
+    prefix=ASCII,
+    run=st.sampled_from([" #", ": "]),
+    suffix=ASCII,
+    shape=st.sampled_from(sorted(PLAIN)),
+)
+def test_a_space_hash_or_colon_space_inside_a_plain_scalar_is_always_refused(
+    prefix, run, suffix, shape
+):
+    problems = placement_problems({KEY: prefix + run + suffix}, _expected(PLAIN[shape]))
+    assert [key for key, _ in problems] == [KEY]
+
+
+@given(value=LINE)
+def test_any_one_line_value_inside_a_config_file_is_never_refused(value):
+    assert placement_problems({KEY: value}, _expected(SHAPES["config-file"])) == []

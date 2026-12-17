@@ -991,6 +991,29 @@ template shape fixes it, so the guard checks the values where the cluster file i
   mapped key absent from `secrets/secrets.yml`. Its named members are `email` and
   `wireguard_interface_private_key`, mapped under `traefik` and `qbittorrent`.
 
+A value inside longer text has no standalone use, and `cluster_vars.py write` judges it where
+the render places it (`cluster_vars.py:placement_problems`):
+
+- **Flux's `kustomize-controller` serialises each resource again before it substitutes.** The
+  resource goes through JSON and go-yaml v2, which picks each string's scalar style itself
+  and folds a long scalar at 80 columns. The template's quotes are gone by then: a template's
+  `'requirepass ${K}'` reaches substitution as the plain scalar `requirepass ${K}`. Quoting
+  the placeholder therefore protects nothing, and only a multi-line string, which go-yaml
+  writes as a `|` block, keeps a ` #` or `: ` in the value as text.
+- **The check substitutes the value into that serialisation, parses it, and compares.**
+  `scripts/renderer/renderer_lib/flux_substitution.py:breakages` substitutes every key of a
+  resource at once into `manifest_yaml.dump_as_flux`'s text. The result must parse to the
+  placeholder resource with each reference replaced in its strings. A ` #` that cuts the
+  value short, a `: ` that fails the build, a `'` in a single-quoted scalar and trailing
+  spaces where a scalar folds all differ, with no list of characters. On every placement in
+  nine roles' renders, it broke exactly the values the pinned `flux build` broke.
+- **Only a new or changed value is refused.** A value equal to the cluster file's live value
+  only warns, so one live value cannot block an unrelated rotation. Each line names the key,
+  the field and the resource, never the value.
+- **It judges Flux's layer only.** A value Flux publishes whole can still break a config
+  file held in a string, such as a `'` inside authelia's single-quoted `hmac_secret`, or a
+  `/` inside a URL. The app parses that layer, and the check does not read it.
+
 When `cluster_vars.py write` refuses a key, it writes nothing, so the cluster file and the live
 objects keep their old values. R2's Open question 13 records the operator's ruling of
 2026-10-13: rotate the value to one that stays a string (**operator-only**), or move the key
