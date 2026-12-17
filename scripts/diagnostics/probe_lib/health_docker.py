@@ -146,7 +146,7 @@ def service_name_pin(name: str, port: int, ip: str) -> tuple[str, str]:
     """A Service's cluster DNS name, and a curl `--resolve` pin that sends it to `ip`.
 
     A request to the bare ClusterIP carries the IP as its Host header, which an app with a
-    host allowlist (Sonarr and Prowlarr's Allowed Hosts) answers with a 400. The pin keeps the
+    host allowlist (the *arr apps' Allowed Hosts) answers with a 400. The pin keeps the
     direct ClusterIP hop while the Host names the Service, as an in-cluster caller's does.
 
     Returns:

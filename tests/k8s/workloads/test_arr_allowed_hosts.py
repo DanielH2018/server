@@ -1,4 +1,4 @@
-"""Sonarr and Prowlarr render an Allowed Hosts list that names every caller, and probes it admits.
+"""The *arr apps render an Allowed Hosts list that names every caller, and probes it admits.
 
 Bazarr keeps its list on its PVC, so only its probes render here.
 
@@ -18,6 +18,22 @@ FILTERED = {
         "sonarr.local.daniel-hunter.com",
         "sonarr.daniel-hunter.com",
         "10.43.114.186",
+    },
+    "radarr": {
+        "radarr",
+        "radarr.homelab",
+        "radarr.homelab.svc",
+        "radarr.homelab.svc.cluster.local",
+        "radarr.local.daniel-hunter.com",
+        "radarr.daniel-hunter.com",
+    },
+    "lidarr": {
+        "lidarr",
+        "lidarr.homelab",
+        "lidarr.homelab.svc",
+        "lidarr.homelab.svc.cluster.local",
+        "lidarr.local.daniel-hunter.com",
+        "lidarr.daniel-hunter.com",
     },
     "prowlarr": {
         "prowlarr",

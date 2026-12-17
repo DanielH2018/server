@@ -39,7 +39,7 @@ def deployment(
     cpu_request: object,
     mem_request: object,
     additional_metrics: bool = False,
-    allowed_hosts_extra: Sequence[str] | None = None,
+    allowed_hosts_extra: Sequence[str] = (),
     api_key_secret: str | None = None,
     mediacover_dest: str | None = None,
     backups_claim: str | None = None,
@@ -72,9 +72,8 @@ def deployment(
         cpu_request: The app container's CPU request.
         mem_request: The app container's memory request.
         additional_metrics: Turn on the sidecar's slow collectors (`exportarr`).
-        allowed_hosts_extra: Turn on the app's Allowed Hosts list, with these addresses
-            beyond the names `allowed_hosts_env` derives. The probes then send
-            `Host: localhost`. None leaves the app accepting any Host.
+        allowed_hosts_extra: Addresses the app's Allowed Hosts list admits beyond the names
+            `allowed_hosts_env` derives, for a caller that sends one as Host.
         api_key_secret: The Secret whose `api_key` the app adopts as its own API key through
             `<APP>__AUTH__APIKEY`. A fresh app would otherwise mint a key the SOPS copy does
             not match. None leaves the key config.xml holds.
@@ -86,11 +85,11 @@ def deployment(
     """
     port = ctx["container_item"]["port"]
     prefix = app.upper()
-    ping: Manifest = {"path": "/ping", "port": port}
-    hosts_env = []
-    if allowed_hosts_extra is not None:
-        hosts_env = [allowed_hosts_env(ctx, allowed_hosts_extra)]
-        ping["httpHeaders"] = copy.deepcopy(PROBE_HOST_HEADER)
+    ping: Manifest = {
+        "path": "/ping",
+        "port": port,
+        "httpHeaders": copy.deepcopy(PROBE_HOST_HEADER),
+    }
     key_env = []
     if api_key_secret is not None:
         key_env = [
@@ -164,7 +163,7 @@ def deployment(
             # Pinned to the values the UI holds, so a reset config.xml cannot open the app.
             {"name": f"{prefix}__AUTH__METHOD", "value": "Forms"},
             {"name": f"{prefix}__AUTH__REQUIRED", "value": "DisabledForLocalAddresses"},
-            *hosts_env,
+            allowed_hosts_env(ctx, allowed_hosts_extra),
             *key_env,
         ],
         # The database stores absolute in-container paths, so a media tree mounted anywhere
