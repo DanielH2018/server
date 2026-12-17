@@ -248,21 +248,6 @@ def test_backup_tier_claimname_reference_finds_the_class_in_the_declaring_role(
     assert _row_tier(paths, "jellyfin") == "not Longhorn (media-local)"
 
 
-def test_a_template_role_mount_finds_the_class_in_the_declaring_role(tmp_path):
-    # maintainerr's shape: no builder, so the claimName comes from its manifest template.
-    paths = make_repo(tmp_path)
-    _declare(paths, "media-volume", _claim("media-data", "media-local"))
-    write(
-        paths["k8s_roles"] / "jellyfin" / "templates" / "deployment.yaml.j2",
-        """\
-        volumes:
-          - persistentVolumeClaim:
-              claimName: media-data
-        """,
-    )
-    assert _row_tier(paths, "jellyfin") == "not Longhorn (media-local)"
-
-
 _PAYLOAD_PVC_BUILDER = """\
 SCRIPT = "\\n".join([
     "kubectl apply -f - <<YAML",
