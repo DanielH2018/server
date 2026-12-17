@@ -134,10 +134,10 @@ A missed run delays work and hides no damage:
 
 Two timers from the same survey are not exempt:
 
-- `homelab-pi-journal-warnings` (daniel-pi) has no deadline and no reason to need none.
-  Lost read access fails the unit, which `SystemdUnitsFailed` pages. A stopped timer shows
-  only after the hard reboot the copy exists for. The gap is
-  [#12243](https://github.com/DanielH2018/server/issues/12243).
+- `homelab-pi-journal-warnings` (daniel-pi) has a deadline of its own.
+  `PiJournalWarningsNotReporting` pages a stopped timer, because a stopped copy would
+  otherwise show only after the hard reboot the copy exists for. A failed copy fails the
+  unit, which `SystemdUnitsFailed` pages.
 - `homelab-claude-config-render` (daniel-box) has a deadline of its own.
   `ClaudeConfigRenderNotReporting` pages a stopped timer, because the triage and Renovate
   sessions would otherwise keep reading old settings with no signal.
