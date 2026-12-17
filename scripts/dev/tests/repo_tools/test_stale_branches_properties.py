@@ -6,7 +6,7 @@ runs under the profile `tests/hypothesis_profiles.py` loads.
 Run: uv run pytest scripts/dev/tests/repo_tools/test_stale_branches_properties.py
 """
 
-from dev.fanout_lib.target import batch_issues
+from lib.fanout_branch import batch_issues
 from dev.stale_branches import IDLE_DAYS, Branch, stale
 from hypothesis import given
 from hypothesis import strategies as st
