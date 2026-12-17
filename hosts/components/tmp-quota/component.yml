@@ -1,0 +1,17 @@
+# A 4 GiB per-user block quota on the /tmp tmpfs, so one user's files cannot hold more than that
+# of RAM. tmpfs pages are shared memory, which MemAvailable does not count and which leaves RAM
+# only through swap. Over the cap a write fails with EDQUOT. The quota is per UNIX user, so every
+# `ubuntu` session and the operator's shell share one 4 GiB. root is exempt.
+#
+# The drop-in replaces tmp.mount's Options=, so it restates the distribution's options. The cap
+# is a graceful option like `usrquota`: a kernel without tmpfs quotas drops it rather than
+# failing the /tmp mount. A tmpfs refuses to change its quota limits on remount, so the cap goes
+# live at the next boot.
+#
+# daniel-pi does not list this component; the operator's ruling covers daniel-box and
+# daniel-server. hosts/tests/host_config/test_tmp_user_quota.py holds the options.
+#
+# REVERSE: dropping this component makes dpkg remove the drop-in, and the next boot mounts /tmp
+# without the cap.
+files:
+  - {src: templates/50-homelab-tmp-quota.conf, dst: /usr/lib/systemd/system/tmp.mount.d/50-homelab-tmp-quota.conf, activate: reboot}
