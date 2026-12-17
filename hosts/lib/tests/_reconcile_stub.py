@@ -15,9 +15,9 @@ State keys:
     installed: package -> [three-letter dpkg status, version].
     units: unit -> {"load": loaded|masked|not-found, "active": active|inactive|failed,
         "enabled": enabled|disabled|static}. A unit missing here is not loaded.
-    fail: "<verb> <unit>" strings, each a systemctl call that exits 1, "udevadm <subcommand>"
-        strings, each a udevadm call that exits 1, and "dpkg -S", which makes every `dpkg -S`
-        exit 2. `systemctl show` refuses a whole call that names a template's own name, or a
+    fail: "<verb> <unit>" strings, each a systemctl call that exits 1, "daemon-reload", which
+        makes `systemctl daemon-reload` exit 1, "udevadm <subcommand>" strings, each a udevadm
+        call that exits 1, and "dpkg -S", which makes every `dpkg -S` exit 2. `systemctl show` refuses a whole call that names a template's own name, or a
         unit with a "show <unit>" string here.
     owned: paths `dpkg -S` reports a package owns.
     crontabs: user -> crontab text. A user missing here has no crontab.
@@ -134,6 +134,8 @@ def systemctl(state: dict, args: list[str]) -> int:
         return _list_units(units, rest)
     if verb == "reset-failed":
         return _reset_failed(units, rest)
+    if verb == "daemon-reload":
+        return 1 if "daemon-reload" in state["fail"] else 0
     (unit,) = rest
     if "@." in unit and verb in ("start", "stop", "restart"):
         print(f"Unit name {unit} is missing the instance name.", file=sys.stderr)

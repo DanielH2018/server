@@ -1093,9 +1093,10 @@ the manifest.
   or `homelab-updater` installs, or one the host package drops in on.
 - `legacy:` lists the Ansible-era entries reconcile retires: `{path: ...}` or `{cron: NAME,
   user: USER}`. Each value renders with the package's context, so
-  `user: "{{ sys_user }}"` becomes the user's name. The render refuses any other kind, and a
-  path under `/etc/systemd/system`: reconcile removes a path without the daemon-reload and the
-  restart a unit copy there would need. A shared package refuses a legacy entry, because
+  `user: "{{ sys_user }}"` becomes the user's name. The render refuses any other kind. Under
+  `/etc/systemd/system` it accepts only a drop-in, `<unit>.d/<name>.conf` or the `<unit>.d`
+  directory: reconcile removes one, runs `daemon-reload` and restarts the unit it shadowed, and
+  has no such hand-off for a unit file there. A shared package refuses a legacy entry, because
   reconcile reads only the host package's manifest.
 - `enable:` maps a unit to the target that wants it, such as
   `{homelab-updater.timer: timers.target}`. The render ships the link `systemctl enable`

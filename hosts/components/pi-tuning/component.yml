@@ -86,8 +86,6 @@ files:
   # Without it a restart of the watchdog daemon leaves the daemon stopped; the file has the reason.
   - {src: units/watchdog-dropin.conf, dst: /usr/lib/systemd/system/watchdog.service.d/50-homelab.conf}
   - {src: templates/60-homelab-pi.conf, dst: /etc/systemd/journald.conf.d/60-homelab-pi.conf, activate: "try-restart:systemd-journald.service"}
-  # Older /etc/systemd/system/<timer>.d/quiet-hour.conf copies sort after 50-homelab.conf and win
-  # until removed.
   - {src: templates/apt-daily-quiet-hour.conf, dst: /usr/lib/systemd/system/apt-daily.timer.d/50-homelab.conf}
   - {src: templates/apt-daily-upgrade-quiet-hour.conf, dst: /usr/lib/systemd/system/apt-daily-upgrade.timer.d/50-homelab.conf}
   - {src: units/apt-daily-upgrade-dropin.conf, dst: /usr/lib/systemd/system/apt-daily-upgrade.service.d/50-homelab.conf}
@@ -157,6 +155,12 @@ lines:
   - {path: /etc/apt/apt.conf.d/99update-notifier, line: "// DPkg::Post-Invoke hook removed by homelab-daniel-pi: it ran apt-check", regexp: '^\s*(//\s*)?DPkg::Post-Invoke\b'}
   - {path: /etc/apt/apt.conf.d/99update-notifier, line: "// APT::Update::Post-Invoke-Success hook removed by homelab-daniel-pi: it ran apt-check", regexp: '^\s*(//\s*)?APT::Update::Post-Invoke-Success\b'}
 legacy:
+  # The retired Ansible role's apt-timer drop-ins sort after 50-homelab.conf and override it.
+  # Each directory follows its file, because reconcile removes only an empty one.
+  - {path: /etc/systemd/system/apt-daily.timer.d/quiet-hour.conf}
+  - {path: /etc/systemd/system/apt-daily.timer.d}
+  - {path: /etc/systemd/system/apt-daily-upgrade.timer.d/quiet-hour.conf}
+  - {path: /etc/systemd/system/apt-daily-upgrade.timer.d}
   - {path: /etc/apt/sources.list.d/azlux.sources}
   - {path: /etc/apt/sources.list.d/azlux.sources.distUpgrade}
   - {path: /usr/share/keyrings/azlux-archive-keyring.gpg}

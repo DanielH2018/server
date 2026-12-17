@@ -30,7 +30,7 @@ The manifest, /usr/lib/homelab/manifest.json, which the host package ships:
 
     {"units": {"<unit>": {"policy": "manual" | "windowed"}, "<unit>": {}, ...},
      "enable_links": ["<unit>", ...],
-     "legacy": [{"path": "/abs/path, not under /etc/systemd/system"},
+     "legacy": [{"path": "/abs/path; under /etc/systemd/system, only a <unit>.d drop-in"},
                 {"cron": "<name>", "user": "<user>"}],
      "handoffs": [{"units": ["<unit>", ...], "legacy": [<legacy entry>, ...]}, ...],
      "reconcilers": [] | ["libvirt", "lines", "ufw", "users"],
@@ -43,7 +43,9 @@ The manifest, /usr/lib/homelab/manifest.json, which the host package ships:
 drop-in target included. `enable_links` names each unit whose enable link the manifest's
 packages ship. `handoffs` pairs each spec's legacy entries with the units that spec ships, and
 step 4 keeps an entry while one of those units failed to start in this run, or its step 3b
-activation call failed. `reconcilers` lists
+activation call failed. A drop-in under /etc/systemd/system retires earlier, in step 1d, with no
+such wait: reconcile removes it, runs `daemon-reload`, and adds the unit it shadowed to the
+restart set. `reconcilers` lists
 the arms the manifest carries state for. The four arms are in
 ARMS, and each section's schema is the docstring of its reconcile_lib module, so a manifest
 listing another kind fails the run here. The udev arm (H4.3b1) is not one of them: it hashes the
@@ -189,6 +191,20 @@ def load_json(path: Path) -> dict:
 class LegacyPath:
     path: str  # as written: `Path()` drops a trailing `/`, and legacy_key reads it
 
+    @property
+    def shadows(self) -> str | None:
+        """The unit whose /etc/systemd/system drop-in `path` is, or whose `.d` directory it is.
+
+        None for any other path, a unit file under /etc/systemd/system included.
+        """
+        path = Path(self.path)
+        directory = path if path.parent == ETC_UNIT_DIR else path.parent
+        if directory.parent != ETC_UNIT_DIR or directory.suffix != ".d":
+            return None
+        if directory != path and path.suffix != ".conf":
+            return None
+        return directory.stem if UNIT_NAME.fullmatch(directory.stem) else None
+
 
 @dataclass(frozen=True)
 class LegacyCron:
@@ -324,8 +340,11 @@ def parse_legacy(entry: object) -> Legacy | None:
     """The legacy entry as the record of its kind; None for an entry of no known kind."""
     match entry:
         case {"path": str(path)} if len(entry) == 1 and path.startswith("/"):
-            refused = ".." in path.split("/") or ETC_UNIT_DIR in Path(path).parents
-            return None if refused else LegacyPath(path)
+            parsed = LegacyPath(path)
+            refused = ".." in path.split("/") or (
+                ETC_UNIT_DIR in Path(path).parents and parsed.shadows is None
+            )
+            return None if refused else parsed
         case {"cron": str(cron), "user": str(user)} if len(entry) == 2:
             valid = all(value and "\n" not in value for value in (cron, user))
             return LegacyCron(cron, user) if valid else None
@@ -450,7 +469,7 @@ def stop(units: list[str]) -> set[str]:
 # Legacy entries (H3, *The host handoff rule*).
 
 
-# Each legacy path's owners: step 4 reads them all with one `dpkg -S` before it retires any entry.
+# Each legacy path's owners: step 1d reads them all with one `dpkg -S` before it retires any entry.
 OWNERS: dict[str, set[str] | None] = {}
 
 
@@ -799,14 +818,35 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
     # Step 1c: the lines arm, so step 3b activates the files it edited.
     ok = run_arms(["lines"]) and ok
 
+    # Step 1d: retire each legacy drop-in under /etc/systemd/system and reload systemd, so the
+    # restart set below takes the unit it shadowed. A failed reload retires none of them.
+    unretired = [e for e in manifest.legacy if legacy_key(e) not in prev.retired]
+    OWNERS.update(
+        lines.owners(
+            sorted({str(Path(e.path)) for e in unretired if isinstance(e, LegacyPath)})
+        )
+    )
+    early, shadowed = set(), set()
+    for entry in unretired:
+        if isinstance(entry, LegacyPath) and entry.shadows:
+            outcome = retire(entry)
+            if outcome:
+                early.add(legacy_key(entry))
+                shadowed.add(entry.shadows)
+            elif outcome is False:
+                ok = False
+    if early and systemctl("daemon-reload").returncode != 0:
+        log("daemon-reload failed; keeping the drop-ins it was to apply unretired", ERR)
+        early, shadowed, ok = set(), set(), False
+
     # The restart set, built before step 2: the units whose file or drop-in changed, and the
     # units in pending.json, each only when it is enabled or active. A foreign unit the manifest
     # dropped is walked once more, because its drop-in has gone.
     foreign_dropped = {u for u in prev.units if u not in units and not is_homelab(u)}
     queued = read_pending()
-    states = unit_states(set(units) | foreign_dropped | queued | links)
+    states = unit_states(set(units) | foreign_dropped | queued | links | shadowed)
     hashes = {}
-    changed = set()
+    changed = {u for u in shadowed if not left_alone(u, units, links, manual, states)}
     for unit in sorted((set(units) | foreign_dropped) - dropped):
         hashes[unit] = unit_hash(unit), prev.units.get(unit)
         if hashes[unit][0] != hashes[unit][1] and not left_alone(
@@ -859,16 +899,10 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
         if keep:
             units_state[unit] = new
 
-    # Step 4: retire the legacy entries not yet retired. A package that ships `secrets-unit`
+    # Step 4: retire the other legacy entries not yet retired. A package that ships `secrets-unit`
     # retires none until every credential and output exists and homelab-secrets is active. An
     # entry stays while a unit of its spec failed to start in this run, step 3b's activation
     # restart included.
-    paths = {
-        str(Path(e.path))
-        for e in manifest.legacy
-        if isinstance(e, LegacyPath) and legacy_key(e) not in prev.retired
-    }
-    OWNERS.update(lines.owners(sorted(paths)))
     kept_for = replacement_failed(
         manifest.handoffs, start_failed | failed | activation_failed
     )
@@ -876,8 +910,10 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
     waiting = None
     for entry in manifest.legacy:
         key = legacy_key(entry)
-        if key in prev.retired:
+        if key in prev.retired or key in early:
             retired.append(key)
+            continue
+        if isinstance(entry, LegacyPath) and entry.shadows:
             continue
         if digest and waiting is None:
             waiting = not (secrets and secrets_ready(credentials, outputs))
