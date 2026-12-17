@@ -280,6 +280,94 @@ groups:
         and `journalctl -t claude-dotfiles-mirror`.
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilesmirrornotreporting
+  - alert: ClaudeTranscriptScanFailed
+    expr: >-
+      homelab_check_success{check=~"claude-transcript-scan@.+",origin="daniel-box"} == 0
+    labels:
+      severity: critical
+      service: daniel-box
+    annotations:
+      summary: 'daniel-box: the Claude transcript scan found a credential or could not run.'
+      description: >-
+        {{ $labels.check }} on daniel-box wrote verdict 0: a credential reached a transcript or Loki (exit
+        1), or the scan could not run (exit 3). As the user after the `@`, run `journalctl --user -u claude-transcript-scan.service`.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscanfailed
+  - alert: ClaudeTranscriptScanFailed
+    expr: >-
+      homelab_check_success{check=~"claude-transcript-scan@.+",origin="daniel-server"} == 0
+    labels:
+      severity: critical
+      service: daniel-server
+    annotations:
+      summary: 'daniel-server: the Claude transcript scan found a credential or could not run.'
+      description: >-
+        {{ $labels.check }} on daniel-server wrote verdict 0: a credential reached a transcript or Loki
+        (exit 1), or the scan could not run (exit 3). As the user after the `@`, run `journalctl --user
+        -u claude-transcript-scan.service`.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscanfailed
+  - alert: RetentionSweepFailed
+    expr: homelab_check_success{check=~"retention-sweep@.+",origin="daniel-box"} == 0
+    labels:
+      severity: warning
+      service: daniel-box
+    annotations:
+      summary: 'daniel-box: the Claude retention sweep failed.'
+      description: >-
+        {{ $labels.check }} on daniel-box wrote verdict 0. As the user after the `@`, run `journalctl
+        --user -u retention-sweep.service -p err`.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#retentionsweepfailed
+  - alert: RetentionSweepFailed
+    expr: homelab_check_success{check=~"retention-sweep@.+",origin="daniel-server"} == 0
+    labels:
+      severity: warning
+      service: daniel-server
+    annotations:
+      summary: 'daniel-server: the Claude retention sweep failed.'
+      description: >-
+        {{ $labels.check }} on daniel-server wrote verdict 0. As the user after the `@`, run `journalctl
+        --user -u retention-sweep.service -p err`.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#retentionsweepfailed
+  - alert: ClaudeChangelogWatchFailed
+    expr: >-
+      homelab_check_success{check=~"claude-changelog-watch@.+",origin="daniel-box"} == 0
+    labels:
+      severity: warning
+      service: daniel-box
+    annotations:
+      summary: 'daniel-box: the unattended changelog-watch session failed.'
+      description: >-
+        {{ $labels.check }} on daniel-box wrote verdict 0: the /changelog-watch session failed or timed
+        out. As the user after the `@`, run `journalctl --user -u claude-changelog-watch.service`.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudechangelogwatchfailed
+  - alert: OtelSweepWatchFailed
+    expr: homelab_check_success{check=~"otel-sweep-watch@.+",origin="daniel-box"} == 0
+    labels:
+      severity: warning
+      service: daniel-box
+    annotations:
+      summary: 'daniel-box: a machine stopped exporting Claude telemetry.'
+      description: >-
+        {{ $labels.check }} on daniel-box wrote verdict 0: the sweep found a machine that stopped exporting
+        telemetry, or the run itself failed. As the user after the `@`, run `journalctl --user -u otel-sweep-watch.service`.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsweepwatchfailed
+  - alert: OtelSavingsRollupFailed
+    expr: homelab_check_success{check=~"otel-savings-rollup@.+",origin="daniel-box"} == 0
+    labels:
+      severity: warning
+      service: daniel-box
+    annotations:
+      summary: 'daniel-box: the day''s telemetry savings rollup was not appended.'
+      description: >-
+        {{ $labels.check }} on daniel-box wrote verdict 0, so the day's rollup row is missing. As the
+        user after the `@`, run `journalctl --user -u otel-savings-rollup.service`.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsavingsrollupfailed
   - alert: ClaudeWeeklySummaryFailed
     expr: homelab_check_success{check="claude-weekly-summary",origin="daniel-box"} == 0
     labels:

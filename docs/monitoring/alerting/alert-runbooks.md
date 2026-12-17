@@ -625,6 +625,59 @@ tag is being verified.
   claude-dotfiles-mirror` on the host.
 - Read the `claude-dotfiles-mirror` file in `/var/lib/node-exporter-textfile/`.
 
+### The dotfiles user timers
+
+The dotfiles repo installs five `systemctl --user` timers. Each unit's `ExecStopPost` writes
+its run's verdict to `/var/lib/node-exporter-textfile/<unit>@<user>.prom` as check
+`<unit>@<user>`. A failed run, a timeout or a reported finding writes 0. The five rules
+below fire on that 0, and the alert's `check` label names the user whose timer failed.
+
+- The unit runs as that user, so read its journal as that user:
+  `journalctl --user -u <unit>.service`.
+- No `NotReporting` rule watches these checks. `HostCheckOverdue` pages a verdict older
+  than the deadline the unit writes beside it.
+- A timer disabled on purpose clears its own file through `unit-verdict --clear <unit>`,
+  so a leftover file means the clear did not run.
+
+### `ClaudeTranscriptScanFailed`
+
+The transcript scan wrote verdict 0. It is critical, because exit 1 means a credential
+reached a Claude transcript or Loki.
+
+- Run `journalctl --user -u claude-transcript-scan.service` as the user in the `check`
+  label. Exit 1 names the finding. Exit 3 means the scan could not run.
+- Rotate an exposed credential before anything else. `docs/deploy/secret-rotation.md`
+  has the procedure.
+
+### `RetentionSweepFailed`
+
+The retention sweep failed, so the files it prunes stay on disk until a run succeeds.
+
+- Run `journalctl --user -u retention-sweep.service -p err` as the user in the `check`
+  label.
+
+### `ClaudeChangelogWatchFailed`
+
+The unattended `/changelog-watch` session failed or timed out on daniel-box.
+
+- Run `journalctl --user -u claude-changelog-watch.service` as the user in the `check`
+  label.
+
+### `OtelSweepWatchFailed`
+
+The telemetry sweep exited non-zero on daniel-box. Exit 1 means a machine stopped
+exporting Claude telemetry.
+
+- Run `journalctl --user -u otel-sweep-watch.service` as the user in the `check` label
+  for the machine it names.
+- The `otel-review` skill checks that machine's export pipeline.
+
+### `OtelSavingsRollupFailed`
+
+The day's telemetry savings rollup was not appended on daniel-box, so that day has no row.
+
+- Run `journalctl --user -u otel-savings-rollup.service` as the user in the `check` label.
+
 ### `KubeletShutdownLockNotReporting`
 
 No `kubelet-shutdown-lock` verdict newer than 900 seconds reached Prometheus, so nothing reads

@@ -233,6 +233,74 @@ groups:
             ${host}, so no new dotfiles tag is being verified. Read `systemctl status
             homelab-claude-dotfiles-mirror.timer` and `journalctl -t claude-dotfiles-mirror`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilesmirrornotreporting
+      # The dotfiles user timers: chezmoi installs them, and each unit's ExecStopPost writes the
+      # verdict as check `<unit>@<user>`, one file per user. The `@.+` regex covers a user that
+      # appears later, such as the agent user `claude`, and the firing series keeps its `check`
+      # label, so the alert names the user. No NotReporting pair: the deadline lives in the
+      # dotfiles unit, which no file here renders, so HostCheckOverdue alone pages a stale verdict.
+      - alert: ClaudeTranscriptScanFailed
+        hosts: [daniel-box, daniel-server]
+        expr: homelab_check_success{check=~"claude-transcript-scan@.+",origin="${host}"} == 0
+        labels:
+          severity: critical
+          service: ${host}
+        annotations:
+          summary: '${host}: the Claude transcript scan found a credential or could not run.'
+          description: >-
+            {{ $labels.check }} on ${host} wrote verdict 0: a credential reached a transcript
+            or Loki (exit 1), or the scan could not run (exit 3). As the user after the `@`, run
+            `journalctl --user -u claude-transcript-scan.service`.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscanfailed
+      - alert: RetentionSweepFailed
+        hosts: [daniel-box, daniel-server]
+        expr: homelab_check_success{check=~"retention-sweep@.+",origin="${host}"} == 0
+        labels:
+          severity: warning
+          service: ${host}
+        annotations:
+          summary: '${host}: the Claude retention sweep failed.'
+          description: >-
+            {{ $labels.check }} on ${host} wrote verdict 0. As the user after the `@`, run
+            `journalctl --user -u retention-sweep.service -p err`.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#retentionsweepfailed
+      - alert: ClaudeChangelogWatchFailed
+        hosts: [daniel-box]
+        expr: homelab_check_success{check=~"claude-changelog-watch@.+",origin="${host}"} == 0
+        labels:
+          severity: warning
+          service: ${host}
+        annotations:
+          summary: '${host}: the unattended changelog-watch session failed.'
+          description: >-
+            {{ $labels.check }} on ${host} wrote verdict 0: the /changelog-watch session failed
+            or timed out. As the user after the `@`, run `journalctl --user -u
+            claude-changelog-watch.service`.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudechangelogwatchfailed
+      - alert: OtelSweepWatchFailed
+        hosts: [daniel-box]
+        expr: homelab_check_success{check=~"otel-sweep-watch@.+",origin="${host}"} == 0
+        labels:
+          severity: warning
+          service: ${host}
+        annotations:
+          summary: '${host}: a machine stopped exporting Claude telemetry.'
+          description: >-
+            {{ $labels.check }} on ${host} wrote verdict 0: the sweep found a machine that
+            stopped exporting telemetry, or the run itself failed. As the user after the `@`, run
+            `journalctl --user -u otel-sweep-watch.service`.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsweepwatchfailed
+      - alert: OtelSavingsRollupFailed
+        hosts: [daniel-box]
+        expr: homelab_check_success{check=~"otel-savings-rollup@.+",origin="${host}"} == 0
+        labels:
+          severity: warning
+          service: ${host}
+        annotations:
+          summary: "${host}: the day's telemetry savings rollup was not appended."
+          description: >-
+            {{ $labels.check }} on ${host} wrote verdict 0, so the day's rollup row is missing.
+            As the user after the `@`, run `journalctl --user -u otel-savings-rollup.service`.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsavingsrollupfailed
       # 608400s is a week plus an hour: the timer runs every Monday and 10 minutes after each
       # activation.
       - alert: ClaudeWeeklySummaryFailed
