@@ -1,10 +1,12 @@
 """Create the worktree, write the brief, start the transient service — spec §3."""
 
 import json
+import os
 import re
 import shlex
 import subprocess
 from datetime import UTC, datetime
+from collections.abc import Mapping
 from enum import Enum
 
 from pathlib import Path as _Path
@@ -20,8 +22,15 @@ from dev.fanout_lib.prompt_tool import prompt_tool_flags, shim_guarded
 from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.telemetry import batch_attributes
 from dev.fanout_lib.sizing import DEFAULT, Rung
-from dev.fanout_lib.target import HEADLESS_PYTHON, SERVER_TARGET, Target, branch_name
+from dev.fanout_lib.target import (
+    HEADLESS_PYTHON,
+    PROJECT_DIR_ENV,
+    SERVER_TARGET,
+    Target,
+    branch_name,
+)
 from dev.fanout_lib.transport import REPO, Tools
+from lib.worktree_owner import WORKTREE_PREFIX_ENV
 
 LAUNCH_TIMEOUT_S = 120.0
 # The early-stop paragraph from Anthropic's Opus 5.5 guide (*Unattended agentic runs*),
@@ -94,6 +103,20 @@ RESUME_FLAG = "--resume-conflict"
 # Where `resume.resume_command` writes the PR and the landing's `VERDICT:` line, relative to the
 # worktree; not `conflict.json`.
 RESUME_REQUEST = ".fanout/resume.json"
+
+
+# The agent user's login profile exports these, and a `systemd-run --user` unit reads no profile.
+# LAND_HANDOFF_UNIT stays out: it is per host, and `review_land` runs land.sh under `bash -l`.
+PROFILE_ENV = (WORKTREE_PREFIX_ENV, PROJECT_DIR_ENV, "RUN_HOOK_UV")
+
+
+def profile_environment(env: Mapping[str, str] = os.environ) -> str:
+    """The unit's `-p Environment=` flags for each `PROFILE_ENV` name the launcher has set."""
+    return "".join(
+        f"-p {shlex.quote(f'Environment={name}={env[name]}')} "
+        for name in PROFILE_ENV
+        if env.get(name)
+    )
 
 
 def unit_path(home: str) -> str:
@@ -417,8 +440,9 @@ def systemd_run_command(
     review: bool = False,
     rung: Rung = DEFAULT,
     resume: bool = False,
+    env: Mapping[str, str] = os.environ,
 ) -> str:
-    """The shim check, then the `systemd-run` step; `home` defaults to the launcher's."""
+    """The shim check, then the `systemd-run` step; `home` and `env` default to the launcher's."""
     wt = worktree_path(batch, target)
     home = home or str(_Path.home())
     command = claude_args(target, batch, home, rung)
@@ -432,6 +456,7 @@ def systemd_run_command(
         f"-p StandardOutput=file:{wt}/.fanout/report.json "
         f"-p StandardError=file:{wt}/.fanout/stderr.log "
         f"-p Environment=PATH={unit_path(home)} -p Environment=HOME={home} "
+        f"{profile_environment(env)}"
         f"-p RuntimeMaxSec={runtime} -p {stop_post(batch, target)} "
         f"-p MemoryHigh={BATCH_MEMORY_HIGH} -p MemoryMax={BATCH_MEMORY_MAX} "
         f"-p MemorySwapMax={BATCH_SWAP_MAX} "
