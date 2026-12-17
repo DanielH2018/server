@@ -234,6 +234,37 @@ def test_a_project_admits_only_a_batch_its_own_branch_launched(
     assert claimed.milestone == project
 
 
+_BRANCH = st.sampled_from(["worktree-fanout-500", OTHER, WT])
+
+
+@given(
+    closing_heads=st.frozensets(_BRANCH, max_size=3),
+    continues=st.none() | _BRANCH,
+    history=_HISTORY,
+)
+def test_only_an_open_pr_on_the_continued_branch_lets_a_claim_through(
+    closing_heads, continues, history
+):
+    """An open PR that closes the issue refuses the claim unless its branch is `continues`."""
+    before = _issue(frozenset({"claude"}), comments=history)
+    try:
+        claim = plan_claim(
+            before,
+            worktree=WT,
+            session=None,
+            when="t",
+            today=TODAY,
+            open_milestones=frozenset(),
+            closing_heads=closing_heads,
+            continues=continues,
+        )
+    except ClaimRefused:
+        assert closing_heads - {continues}
+        return
+    assert closing_heads <= {continues}
+    assert _apply(before, claim).holder == WT
+
+
 _PLANNERS = {
     "claim": (
         st.just({}),

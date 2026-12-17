@@ -279,6 +279,44 @@ def test_an_issue_an_open_pr_closes_is_neither_listed_nor_claimable(capsys):
     assert calls.gh == []
 
 
+def test_a_claim_continuing_the_closing_prs_branch_is_clean(capsys):
+    """A fan-out relaunch claims an issue its own batch's open PR closes, and continues it."""
+    issue = make_issue(10820)
+    tools, calls = build_tools(
+        Fakes(
+            issues=[issue],
+            view=issue,
+            prs=[{"body": "Closes #10820", "headRefName": "worktree-fanout-10820"}],
+            worktree_facts=live_worktree(WT),
+        )
+    )
+    argv = ["claim", "10820", "--worktree", WT, "--continues", "worktree-fanout-10820"]
+    assert main(argv, tools) == 0
+    assert "#10820 claimed" in capsys.readouterr().out
+    assert any(c[:2] == ["issue", "comment"] for c in calls.gh)
+
+
+def test_a_claim_continuing_another_branch_is_flagged(capsys):
+    """`--continues` lifts the refusal for its own branch's PR alone."""
+    # fact: .claude/skills/issue-fanout/SKILL.md#3. Spawn
+    issue = make_issue(10820)
+    tools, calls = build_tools(
+        Fakes(
+            issues=[issue],
+            view=issue,
+            prs=[
+                {"body": "Closes #10820", "headRefName": "worktree-fanout-10820"},
+                {"body": "Fixes #10820", "headRefName": "claude/someone-else"},
+            ],
+            worktree_facts=live_worktree(WT),
+        )
+    )
+    argv = ["claim", "10820", "--worktree", WT, "--continues", "worktree-fanout-10820"]
+    assert main(argv, tools) == 3
+    assert "an open PR closes it" in capsys.readouterr().err
+    assert calls.gh == []
+
+
 def test_next_leaves_out_an_open_issue_without_the_claude_label(capsys):
     outside = {**make_issue(7), "labels": [{"name": "dependencies"}]}
     tools, _ = build_tools(

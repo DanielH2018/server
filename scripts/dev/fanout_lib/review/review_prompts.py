@@ -15,10 +15,11 @@ from dev.fanout_lib.brief import (
     DESIGN_HEADING,
     DESIGN_RULES,
     PROPERTY_HEADING,
-    PROPERTY_RULE,
     fence_for,
+    property_rule,
 )
 from dev.fanout_lib.review.review_land import LAND_SH, Landing
+from dev.fanout_lib.target import Target
 
 HYGIENE_SKILL = (
     Path.home() / ".claude" / "skills" / "test-scenario-hygiene" / "SKILL.md"
@@ -26,11 +27,11 @@ HYGIENE_SKILL = (
 PROMPT_FILE = Path(__file__).resolve().parent / "review_system_prompt.md"
 
 
-def system_prompt() -> str:
-    """The reviewer's system prompt: the prompt file, then the brief's design and property rules."""
+def system_prompt(target: Target) -> str:
+    """The reviewer's system prompt: the prompt file, then the brief's rules for `target`."""
     return (
         f"{PROMPT_FILE.read_text()}\n# {DESIGN_HEADING}\n\n{DESIGN_RULES}"
-        f"\n# {PROPERTY_HEADING}\n\n{PROPERTY_RULE}"
+        f"\n# {PROPERTY_HEADING}\n\n{property_rule(target)}"
     )
 
 

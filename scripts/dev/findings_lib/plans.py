@@ -26,7 +26,9 @@ from dev.findings_lib.issue_model import (
     Blocker,
     Issue,
     claim_comment,
+    detail_of,
     fold_marker,
+    ordered_comments,
     release_comment,
     reobservations,
     trailer,
@@ -283,12 +285,16 @@ def plan_claim(
     milestone: str | None = None,
     reserved_by: Mapping[str, object] | None = None,
     launched_by: str | None = None,
-    open_pr_closes: bool = False,
+    closing_heads: frozenset[str] = frozenset(),
+    continues: str | None = None,
 ) -> list[list[str]]:
     """Plans the gh argv to claim ``issue`` for ``worktree``.
 
-    ``open_pr_closes`` says an open PR's body closes the issue, by `issue_model.pr_refs`,
-    the read `next` withholds such an issue on.
+    ``closing_heads`` holds the head branch of each open PR whose body closes the issue, by
+    `issue_model.pr_refs`, the read `next` withholds such an issue on. ``continues`` names
+    the branch of the PR the claim goes on to finish: a fan-out relaunch continues its own
+    batch's PR (`fanout_lib.launch.pr_to_continue`). A PR on that branch does not refuse the
+    claim, and any other closing PR does.
 
     ``milestone`` is the title of the worktree's session milestone, which an issue edit
     files the issue under. None, for a branch that never ran `milestone start`, files it
@@ -363,7 +369,7 @@ def plan_claim(
         )
     if held:
         raise ClaimRefused(f"already claimed by `{held}`")
-    if open_pr_closes:
+    if closing_heads - {continues}:
         raise ClaimRefused(
             "an open PR closes it — the work is done and waits to land; "
             "`next` withholds it too"
@@ -493,8 +499,10 @@ def plan_open(
         title: issue title.
         body: issue body, before the verify-by section and the fingerprint/source trailer
             are appended. A reopen also writes it over the matched body's detail when
-            ``source`` filed that issue and is not the shared `SESSION_SOURCE`; a touch
-            leaves the body alone.
+            ``source`` filed that issue and is not the shared `SESSION_SOURCE`. A touch
+            leaves the body alone and posts this body as a `refiled_comment`, which the
+            fan-out brief carries, unless it matches the matched issue's detail or its last
+            re-filed comment, or carries a marker the register folds into state.
         labels: labels to apply on create. Of these, only `review-leftover` is also added
             to a matched issue that lacks it.
         fp: the finding's fingerprint.
@@ -538,7 +546,8 @@ def plan_open(
     if not existing.is_open:
         note = f"{_REOBSERVED} by {source} after it was closed as fixed: treat as a regression."
         # Every session shares SESSION_SOURCE, so it never proves one session wrote the body.
-        # TODO: #11848 - the operator rules whether a session re-file may rewrite it.
+        # DECIDED: a reopen rewrites only its own source's detail; the 2026-12-17 "comment"
+        # ruling covers the touch below, not this branch.
         refreshed = (
             None
             if source == SESSION_SOURCE
@@ -557,7 +566,40 @@ def plan_open(
                 *relabel,
             ],
         )
-    return "touched", 0, plan_touch(existing, source) + relabel
+    return (
+        "touched",
+        0,
+        plan_touch(existing, source) + _plan_refile(existing, body, source) + relabel,
+    )
+
+
+# Opens the comment `open` posts with a re-filed body. The fan-out brief keeps it, unlike `Re-observed`.
+REFILED = "Re-filed by "
+
+
+def refiled_comment(source: str, detail: str) -> str:
+    """The comment `open` posts when it re-files ``detail`` on an issue it leaves unedited."""
+    return f"{REFILED}{source}:\n\n{detail.strip()}"
+
+
+def last_refiled_detail(issue: Issue) -> str | None:
+    """The detail of the last operator `refiled_comment` on ``issue``, or None when it has none."""
+    for c in reversed(ordered_comments(issue.comments)):
+        text = c.body.replace("\r\n", "\n")
+        if c.by_operator and text.startswith(REFILED) and "\n\n" in text:
+            return text.split("\n\n", 1)[1].strip()
+    return None
+
+
+def _plan_refile(issue: Issue, body: str, source: str) -> list[list[str]]:
+    # DECIDED: a re-file never rewrites an open issue's body, since any session could then
+    # overwrite another's analysis; it posts the body as a comment (operator ruling 2026-12-17).
+    detail = body.replace("\r\n", "\n").strip()
+    seen = {detail_of(issue.body), last_refiled_detail(issue)}
+    comment = refiled_comment(source, detail)
+    if not detail or detail in seen or fold_marker(comment) is not None:
+        return []
+    return [["issue", "comment", str(issue.number), "--body", comment]]
 
 
 def plan_close(
