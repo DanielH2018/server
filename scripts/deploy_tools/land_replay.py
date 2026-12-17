@@ -24,8 +24,9 @@ the landings that started then are replayed as context, so a serial landing stil
 
 The policy that ran is the queue's code at the time: the race before tickets merged at
 2026-11-28 14:52 UTC (`race-6`), tickets with batches of six until the capped `next` grant
-merged at 2026-11-29 00:32 UTC (`tickets-6`), and `pipelined-capped-6` since. A window
-across either time reproduces no policy.
+merged at 2026-11-29 00:32 UTC (`tickets-6`), and `pipelined-capped-6` since. `--ran`
+defaults to the policy that served the queue at `--since` (`SERVED_FROM`). A window across
+either time reproduces no policy.
 
 Exits 0 when the replay reproduces the ledger, 1 when it does not or the window holds no
 landing, and 75 when Loki or GitHub cannot be read or returns as many lines as its query's
@@ -71,6 +72,19 @@ _BATCH_BRANCH = "queue/"
 _CI_WORKFLOW = "CI"
 _ACTIONS_JQ = ".workflow_runs[] | {name, head_branch, run_started_at, updated_at}"
 _POLICIES = {policy.name: policy for policy in simulator.POLICIES}
+# When each policy began to serve the queue, oldest first.
+SERVED_FROM = (
+    (datetime(2026, 11, 28, 14, 52, tzinfo=UTC), "tickets-6"),
+    (datetime(2026, 11, 29, 0, 32, tzinfo=UTC), "pipelined-capped-6"),
+)
+_FIRST_SERVED = "race-6"
+
+
+def served(at: datetime) -> str:
+    """The name of the policy that served the queue at `at`."""
+    return next(
+        (name for start, name in reversed(SERVED_FROM) if at >= start), _FIRST_SERVED
+    )
 
 
 def _when(text: str) -> datetime:
@@ -213,14 +227,15 @@ def main(
     parser.add_argument(
         "--ran",
         choices=sorted(_POLICIES),
-        default=simulator.POLICIES[0].name,
-        help="the policy that served the window, which the record is held to",
+        help="the policy that served the window, which the record is held to "
+        "(default: the one that served the queue at --since)",
     )
     parser.add_argument(
         "--json", action="store_true", help="print one compact JSON object"
     )
     args = parser.parse_args(argv)
     until = args.until or args.since + timedelta(days=1)
+    ran = args.ran or served(args.since)
     landings = records.landings(
         read_lines(args.since, until, query), args.since.timestamp(), until.timestamp()
     )
@@ -232,7 +247,7 @@ def main(
         return FAILED
     runs = read_actions(args.since, until, actions)
     days = [simulator.replay(landings, p, runs) for p in simulator.POLICIES]
-    held = figures.check(landings, next(d for d in days if d.name == args.ran))
+    held = figures.check(landings, next(d for d in days if d.name == ran))
     rows = [figures.figures(d) for d in [figures.recorded(landings), *days]]
     ok = held.reproduces
     if args.json:
@@ -240,7 +255,7 @@ def main(
             json.dumps(
                 {
                     "reproduces": ok,
-                    "ran": args.ran,
+                    "ran": ran,
                     "check": dataclasses.asdict(held),
                     "rows": [dataclasses.asdict(r) for r in rows],
                 }
@@ -251,7 +266,7 @@ def main(
     verdict = "reproduces" if ok else "does not reproduce"
     print(
         f"{len(window)} landings, {asks} asks, {args.since:%Y-%m-%d %H:%M} to "
-        f"{until:%Y-%m-%d %H:%M} UTC: {args.ran} {verdict} the ledger's turn_wait within "
+        f"{until:%Y-%m-%d %H:%M} UTC: {ran} {verdict} the ledger's turn_wait within "
         f"{figures.TOLERANCE:.0%} ({held.replayed_s} s against {held.ledger_s} s over "
         f"{held.landings} landings)"
     )

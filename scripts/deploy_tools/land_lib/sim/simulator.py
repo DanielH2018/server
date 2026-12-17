@@ -25,7 +25,7 @@ and the batch size `schedule` is given:
 What the replay takes from the record (`sim/records.py`) and what it decides:
 
 - Each landing asks first at its recorded time, and asks again its recorded gap after the
-  ask before it ended. Its polls fall every `MERGE_POLL_S` from its ask.
+  ask before it ended. Its polls in the line fall every `MERGE_POLL_S` from its ask.
 - A holder holds the turn as long as the record shows. An ask that the record shows stacked
   holds it for the median of the window's draft holds when the replay leaves it to hold the
   turn itself, and an ask that never held and never merged gives the turn back at once.
@@ -60,6 +60,8 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   recorded asks that ended in such a yield, and the next ask starts where the first of them
   did: each of a serial landing's yields, and each yield of a landing the serial lock bars
   that the record shows inside a serial landing's span from its merge to its verdict.
+  Out of the turn, a landing polls on the grid of the time its record shows it asked again,
+  since real polls drift, and their phase decides which landing rejoins first.
 - A landing whose wait for the turn reaches `merge_timeout` goes on without the turn, as
   `turn._wait` does. The poll at the timeout still tries for the turn first. A draft a
   holder stacked times out too, and leaves the batch. The landing asks no more. It merges
@@ -241,7 +243,7 @@ def _replayed_asks(
             first = first or ask
             continue
         if first:
-            ask, first = replace(ask, asked=first.asked, gap=first.gap), None
+            ask, first = replace(ask, gap=first.gap), None
         asks.append(ask)
     return tuple(asks)
 
@@ -407,7 +409,7 @@ class _Replay:
 
         A serial holder of the turn holds the serial lock, which it took with the turn.
         """
-        spent = now - waiter.asks[0].asked
+        spent = now - waiter.landing.asks[0].asked
         live = self._serial_live(now, waiter)
         mine = waiter in self.holders and waiter.landing.kind is Kind.SERIAL
         queue = QueueState(
@@ -440,14 +442,14 @@ class _Replay:
         """Take the turn, or leave the line when the merge is barred out of the turn."""
         if self._steps_out(now, waiter):
             self._leave(now, waiter)
-            self.at(now + MERGE_POLL_S, "rejoin", waiter)
+            self.at(first_poll(waiter.ask.asked, now + MERGE_POLL_S), "rejoin", waiter)
             return False
         self._take(now, waiter)
         return True
 
     def _on_rejoin(self, now: float, waiter: _Waiter) -> None:
         if self._steps_out(now, waiter):
-            self.at(now + MERGE_POLL_S, "rejoin", waiter)
+            self.at(first_poll(waiter.ask.asked, now + MERGE_POLL_S), "rejoin", waiter)
         else:
             self._on_ask(now, waiter)
 
@@ -652,7 +654,7 @@ class _Replay:
 
     def _count_merges(self, now: float, waiters: list[_Waiter]) -> None:
         self.merged.extend(
-            (w.asks[0].asked, now) for w in waiters if not w.landing.context
+            (w.landing.asks[0].asked, now) for w in waiters if not w.landing.context
         )
 
 
