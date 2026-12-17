@@ -30,6 +30,8 @@ default-groups = ["dev", "lint"]     # `uv run` installs both; UV_NO_DEV drops o
 # falls back to the pure-Python parser.
 # `rev` equals DOTFILES_SHA in .github/actions/pytest-tools/action.yml, the copy CI's tests import, so
 # the checkers read the signatures the tests run (tests/repo/ci_workflows/test_dotfiles_pins_agree.py).
+# DECIDED: the rev tracks the newest dotfiles commit, not the mirror's verified tag (operator ruling
+# 2026-12-17, #12395); the reasons are beside DOTFILES_SHA.
 [tool.uv.sources]
 claude-worktree = { git = "https://github.com/DanielH2018/dotfiles", rev = "b9b974f96557b32e44994f91fadb8d71d8a3c09c", subdirectory = "home/dot_local/share/claude-worktree" }
 
