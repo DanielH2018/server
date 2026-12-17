@@ -545,10 +545,11 @@ def plan_open(
         title: issue title.
         body: issue body, before the verify-by section and the fingerprint/source trailer
             are appended. A reopen also writes it over the matched body's detail when
-            ``source`` filed that issue and is not the shared `SESSION_SOURCE`. A touch
-            leaves the body alone and posts this body as a `refiled_comment`, which the
-            fan-out brief carries, unless it matches the matched issue's detail or its last
-            re-filed comment, or carries a marker the register folds into state.
+            ``source`` filed that issue and is not the shared `SESSION_SOURCE`. A touch, and
+            a reopen that does not rewrite, leave the body alone and post this body as a
+            `refiled_comment`, which the fan-out brief carries, unless it matches the
+            matched issue's detail or its last re-filed comment, or carries a marker the
+            register folds into state.
         labels: labels to apply on create. Of these, only `review-leftover` is also added
             to a matched issue that lacks it.
         fp: the finding's fingerprint.
@@ -592,8 +593,8 @@ def plan_open(
     if not existing.is_open:
         note = f"{_REOBSERVED} by {source} after it was closed as fixed: treat as a regression."
         # Every session shares SESSION_SOURCE, so it never proves one session wrote the body.
-        # DECIDED: a reopen rewrites only its own source's detail; the 2026-12-17 "comment"
-        # ruling covers the touch below, not this branch.
+        # DECIDED: a reopen rewrites only its own source's detail; any other re-file posts its
+        # body as a comment, as a touch does (operator ruling 2026-12-17).
         refreshed = (
             None
             if source == SESSION_SOURCE
@@ -602,6 +603,7 @@ def plan_open(
         edit = [] if refreshed is None else [["issue", "edit", n, "--body", refreshed]]
         if edit:
             note += " The body carries its detail."
+        refile = [] if edit else _plan_refile(existing, body, source)
         return (
             "reopened",
             0,
@@ -609,6 +611,7 @@ def plan_open(
                 *edit,
                 ["issue", "reopen", n],
                 ["issue", "comment", n, "--body", note],
+                *refile,
                 *relabel,
             ],
         )
