@@ -6,9 +6,9 @@ sops_extract` holds its own reference in its globals, taken at import time, and
 that reference never sees the patch — the test passes while patching nothing.
 
 The failure is silent in the direction that matters: a test believing it stubbed
-out SOPS would really shell out to `sops`, and one believing it replaced
-`observability.CLIENT` would really run curl. Splitting gen_infra_map hit exactly this,
-which is why it is a check rather than a comment.
+out SOPS would really shell out to `sops`. Splitting gen_infra_map hit exactly this,
+which is why it is a check rather than a comment. A handler that takes its Prometheus and
+Loki client as an argument needs no entry here: the test passes a fake instead of patching.
 
 Run: uv run pytest scripts/diagnostics/tests/probe_cli/test_probe_boundaries.py
 """
@@ -38,7 +38,6 @@ KNOWN_CONSUMERS = frozenset(
 PATCHED = {
     "diagnostics.probe_lib.core": frozenset({"k8s_namespace", "sops_extract"}),
     "lib.estate": frozenset({"domain", "metallb_vip"}),
-    "lib.observability": frozenset({"CLIENT"}),
 }
 
 
