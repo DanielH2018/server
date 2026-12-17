@@ -1,8 +1,10 @@
 """The `next` subcommand: the issues a session may pick up, and a count of what it withholds.
 
 `findings_lib/claim.py:free_issues` decides the free set. This file prints it, with one
-line for the issues a date or a blocker withholds and one for the issues an open project
-reserves, so no withheld issue leaves the view without a count.
+line for the issues a date or a blocker withholds, one for the issues an operator hold
+withholds, and one for the issues an open project reserves, so no withheld issue leaves the
+view without a count. `--asks` lists each `operator-assist` issue's ask, the lines a
+coordinator passes to the operator.
 """
 
 import argparse
@@ -14,7 +16,14 @@ from dev.findings_lib.boundaries import FindingsTools
 from dev.findings_lib.cli import Subcommand, add_milestone
 from dev.findings_lib.claim import free_issues
 from dev.findings_lib.gh_calls import open_pr_refs
-from dev.findings_lib.issue_model import today_utc, waiting, waiting_line
+from dev.findings_lib.holds import ask_lines
+from dev.findings_lib.issue_model import (
+    Issue,
+    issue_rows,
+    today_utc,
+    waiting,
+    waiting_line,
+)
 from dev.findings_lib.milestone_cli import open_issues
 from lib.progress import count_line
 
@@ -25,6 +34,21 @@ def waiting_summary(rows: list[dict]) -> list[str]:
         return []
     kinds = count_line("blocked" if r["blocked_by"] else "deferred" for r in rows)
     return [f"{len(rows)} waiting ({kinds}); --waiting to list"]
+
+
+def held_summary(issues: list[Issue], rows: list[dict], *, asks: bool) -> list[str]:
+    """The lines `next` prints for the issues an operator hold withholds, none for no such issue.
+
+    One count line, then, under ``asks``, one `holds.ask_lines` line per `operator-assist`
+    issue.
+    """
+    held = [r for r in rows if r["hold"]]
+    if not held:
+        return []
+    kinds = count_line(r["hold"] for r in held)
+    hint = "" if asks else "; --asks to list the asks"
+    lines = [f"{len(held)} held for the operator ({kinds}){hint}"]
+    return lines + (ask_lines(issues, held) if asks else [])
 
 
 def reserved_summary(rows: list[dict]) -> list[str]:
@@ -45,8 +69,8 @@ def cmd_next(args: argparse.Namespace, tools: FindingsTools) -> int:
     the more conservative read instead of refusing to answer at all.
 
     Args:
-        args: parsed CLI namespace carrying ``limit``, ``json``, ``milestone`` and
-            ``waiting``.
+        args: parsed CLI namespace carrying ``limit``, ``json``, ``milestone``,
+            ``waiting`` and ``asks``.
         tools: the process boundaries every gh call goes through.
     """
     issues = open_issues(args, tools)
@@ -60,12 +84,17 @@ def cmd_next(args: argparse.Namespace, tools: FindingsTools) -> int:
     )
     rows = rows[: args.limit]
     # Under `--json` the note goes to stderr: a waiting row inside the array would be claimed.
-    held_rows = waiting(issues, today=today, tracked=tools.tracked())
+    tracked = tools.tracked()
+    waiting_rows = waiting(issues, today=today, tracked=tracked)
     held_back = (
-        [waiting_line(r, today) for r in held_rows]
-        if args.waiting
-        else waiting_summary(held_rows)
-    ) + reserved_summary(reserved)
+        (
+            [waiting_line(r, today) for r in waiting_rows]
+            if args.waiting
+            else waiting_summary(waiting_rows)
+        )
+        + held_summary(issues, issue_rows(issues, tracked), asks=args.asks)
+        + reserved_summary(reserved)
+    )
     if args.json:
         print(json.dumps(rows))
         for line in held_back:
@@ -74,14 +103,14 @@ def cmd_next(args: argparse.Namespace, tools: FindingsTools) -> int:
     for line in held_back:
         print(line)
     for r in rows:
-        held = (
+        stale_note = (
             f"  [stale claim by `{stale[r['number']]}`]" if r["number"] in stale else ""
         )
         # Offered, not withheld: a solo session works it. Only a fan-out batch may not.
         solo = "  [solo-only: cites fan-out tooling]" if r["solo_only"] else ""
         print(
             f"#{r['number']:<5} {r['severity'] or '-':<6} {r['domain'] or '-':<21} "
-            f"{r['title']}{held}{solo}"
+            f"{r['title']}{stale_note}{solo}"
         )
     if any(r["number"] in stale for r in rows):
         print(
@@ -107,6 +136,11 @@ def _next_arguments(parser: argparse.ArgumentParser) -> None:
         "--waiting",
         action="store_true",
         help="list the deferred and blocked issues one line each, in place of their count",
+    )
+    parser.add_argument(
+        "--asks",
+        action="store_true",
+        help="list each `operator-assist` issue's ask, the step the operator owes, one line each",
     )
 
 

@@ -175,14 +175,14 @@ def test_the_written_file_is_world_readable(tmp_path):
     assert gauge.stat().st_mode & 0o777 == 0o644
 
 
-def test_each_issue_lands_in_one_state_and_manual_wins():
+def test_each_issue_lands_in_one_state_and_an_operator_hold_wins():
     issues = [
         _issue(1),
         _issue(2, claimed=True),
         _issue(3, not_before="2026-10-20"),
         _issue(4, not_before="2026-10-17"),
-        _issue(5, "manual", claimed=True),
-        _issue(6, "manual", not_before="2026-10-20"),
+        _issue(5, "operator-assist", claimed=True),
+        _issue(6, "operator-only", not_before="2026-10-20"),
         parse_issue(
             {
                 **_issue_json(7, claimed=True),
@@ -201,7 +201,8 @@ def test_each_issue_lands_in_one_state_and_manual_wins():
         "claimed": 1,
         "deferred": 1,
         "blocked": 1,
-        "manual": 2,
+        "operator-assist": 1,
+        "operator-only": 1,
     }
 
 

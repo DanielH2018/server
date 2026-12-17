@@ -30,8 +30,9 @@ counts only while its PR is open. Its age runs from the record's save time, whic
 the batch handed the PR over. On daniel-box, a batch lands its own PR whatever it touches,
 so a daniel-box record counts only as `needs-input` or `findings-remain`.
 
-DECIDED: `manual` issues are not counted. They are parked for the operator by design, so
-their oldest age would always be the largest and would hide every other reason.
+DECIDED: issues held for the operator (`operator-assist`, `operator-only`) are not counted.
+They are parked for the operator by design, so their oldest age would always be the largest and
+would hide every other reason.
 
 Each pass also stamps every counted PR wait into `operator-waits.json` beside the lander's
 logs: `{"pr", "reason", "since"}` when a pass first sees the PR held for that reason,
@@ -55,7 +56,7 @@ from pathlib import Path
 
 
 from dev.fanout_lib import operator_hold
-from dev.findings_lib.issue_model import Issue
+from dev.findings_lib.issue_model import OPERATOR_ASSIST, OPERATOR_ONLY, Issue
 
 TEXTFILE = Path("/var/lib/node-exporter-textfile/fanout_operator_waits.prom")
 REASONS = (
@@ -217,13 +218,20 @@ def render(starts: Mapping[str, list[float]], now: float) -> str:
     return "\n".join(lines) + "\n"
 
 
-ISSUE_STATES = ("free", "claimed", "deferred", "blocked", "manual")
+ISSUE_STATES = (
+    "free",
+    "claimed",
+    "deferred",
+    "blocked",
+    OPERATOR_ASSIST,
+    OPERATOR_ONLY,
+)
 
 
 def issue_states(issues: Iterable[Issue], today: str) -> dict[str, int]:
     """How many open `claude` issues sit in each state, read from labels, blockers and claims.
 
-    `manual` wins, then a Not Before date later than `today` (`deferred`), then an
+    An operator hold wins, then a Not Before date later than `today` (`deferred`), then an
     open "blocked by" issue (`blocked`), then a held `Claim:` comment (`claimed`); the rest
     are `free`. This is an
     approximation of `findings.py next`, which needs ssh to each batch's host to judge a
@@ -233,8 +241,8 @@ def issue_states(issues: Iterable[Issue], today: str) -> dict[str, int]:
     """
     out: dict[str, int] = dict.fromkeys(ISSUE_STATES, 0)
     for issue in issues:
-        if "manual" in issue.labels:
-            out["manual"] += 1
+        if issue.hold:
+            out[issue.hold] += 1
         elif issue.deferred_on(date.fromisoformat(today)):
             out["deferred"] += 1
         elif issue.open_blockers:

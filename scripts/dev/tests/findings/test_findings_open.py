@@ -21,7 +21,7 @@ from dev.findings_lib.issue_model import (
 )
 from dev.findings_lib.plans import plan_open
 
-_LABELS = ["claude", "manual"]
+_LABELS = ["claude", "operator-only"]
 _HOLDER = "worktree-issue-3"
 
 

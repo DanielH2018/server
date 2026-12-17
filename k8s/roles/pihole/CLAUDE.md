@@ -58,7 +58,9 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   fresh each night, so a rotation needs no restart there, but a rename needs that edit too.
 - **The pihole container keeps a writable root filesystem; unbound runs read-only.** Pi-hole's
   `start.sh` runs `setcap` on `/usr/bin/pihole-FTL` and exits when the write fails, unless
-  `DNSMASQ_USER=root` runs FTL as root, so its call site's `writable_root` names that.
+  `DNSMASQ_USER=root` runs FTL as root. The operator ruled on 2026-12-17 that FTL, the
+  network-facing DNS parser, does not run as root, so the root stays writable; its call
+  site's `writable_root` records that ruling.
 - **unbound's run directory is a seeded emptyDir.** unbound rewrites its RFC 5011 trust anchor
   in `/var/unbound` after each root-key probe and calls `fatal_exit` when it cannot. The
   emptyDir hides the image's root hints and anchor, and the `scratch` image has no `cp`, so the

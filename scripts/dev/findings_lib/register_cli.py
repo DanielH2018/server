@@ -69,7 +69,7 @@ def cmd_list(args: argparse.Namespace, tools: FindingsTools) -> int:
                 ("accepted", r["accepted"]),
                 ("no-vetted-remediation", r["no_vetted_remediation"]),
                 ("verify-by", r["verify_by"]),
-                ("manual", r["manual"]),
+                (r["hold"] or "", bool(r["hold"])),
                 # Shown only while it still withholds: past its date the label is inert.
                 (f"deferred until {r['not_before']}", is_deferred_row(r, today)),
                 (f"blocked by {', '.join(r['blocked_by'])}", bool(r["blocked_by"])),
@@ -164,7 +164,7 @@ def _list_arguments(parser: argparse.ArgumentParser) -> None:
 
 LIST = Subcommand(
     name="list",
-    help="the open findings, for the review skill; marks manual, deferred and claimed "
+    help="the open findings, for the review skill; marks held, deferred and claimed "
     "issues rather than hiding any. Past findings are `history`",
     example=example_command("list --severity high --limit 20"),
     run=cmd_list,

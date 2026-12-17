@@ -43,8 +43,8 @@ _BOOKKEEPING_PREFIXES = (
     _REOBSERVED,
     "Deferred until ",
     "Deferral cleared.",
-    "Marked manual:",
-    "Manual cleared:",
+    "Held for the operator (`operator-only`)",
+    "Operator-only hold lifted:",
 )
 
 ISSUE_PREAMBLE = (

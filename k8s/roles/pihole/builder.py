@@ -183,7 +183,10 @@ def pihole(ctx: Context) -> Manifest:
         # before dropping. No NET_RAW: that was for DHCP raw sockets and this pod is
         # DNS-only.
         "securityContext": workload.hardened_security_context(
-            writable_root="start.sh exits when setcap cannot write /usr/bin/pihole-FTL",
+            writable_root=(
+                "start.sh exits when setcap cannot write /usr/bin/pihole-FTL, and the operator"
+                " ruled on 2026-12-17 that FTL does not run as root to avoid it"
+            ),
             add=[
                 "CHOWN",
                 "DAC_OVERRIDE",

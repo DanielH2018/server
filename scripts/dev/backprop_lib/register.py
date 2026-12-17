@@ -54,7 +54,7 @@ class Gap:
         cite: the `path:line` the finding cites, or None.
         verify: the finding's verify-by prose.
         domain: the finding's domain.
-        manual: reserve the finding for the operator.
+        reserve: hold the finding for the operator alone (`operator-only`).
         repo: the register to file in, as OWNER/NAME, or None for this repo's.
     """
 
@@ -68,7 +68,7 @@ class Gap:
     cite: str | None = None
     verify: str = ""
     domain: str = "backup-observability"
-    manual: bool = False
+    reserve: bool = False
     repo: str | None = None
 
     @property
@@ -294,8 +294,8 @@ def write(
         ]
         if g.cite:
             args += ["--file", g.cite]
-        if g.manual:
-            args.append("--manual")
+        if g.reserve:
+            args.append("--reserve")
         proc = findings(*args, repo=g.repo)
     Path(body).unlink(missing_ok=True)
     if proc.returncode != 0:
