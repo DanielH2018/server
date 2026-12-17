@@ -64,8 +64,10 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   `turn._wait` does. The poll at the timeout still tries for the turn first. A draft a
   holder stacked times out too, and leaves the batch. The landing asks no more. It merges
   its PR when the record shows the ask merged, after the time the record shows it took
-  without the turn (`records.Ask.without_turn`) or held the turn. The `next` grant is
-  withheld from a landing that would still wait in Ahead at its timeout.
+  without the turn (`records.Ask.without_turn`) or held the turn. A landing under the
+  `next` grant whose holder gives the turn back only after its timeout runs its batch in
+  Ahead until then. At the timeout it gives the grant up, its run stops, and it goes on
+  without the turn.
 - An ask the record shows went on without the turn is a draft only when its line into
   Queued says so. When the replay gives it the turn, it holds the turn for the time it
   took without it.
@@ -189,7 +191,7 @@ def first_poll(asked: float, at: float) -> float:
 
 # A release at the same moment as a poll goes first, so the poll can find the turn free.
 # A poll at `merge_timeout` tries for the turn before the landing goes on without it.
-_ORDER = {"release": 0, "ask": 1, "rejoin": 1, "poll": 2, "timeout": 3}
+_ORDER = {"release": 0, "ask": 1, "rejoin": 1, "poll": 2, "timeout": 3, "lapse": 3}
 
 
 def _serial_lock_steps_out(kind: Kind) -> bool:
@@ -333,14 +335,13 @@ class _Replay:
                 "rejoin": self._on_rejoin,
                 "release": self._on_release,
                 "timeout": self._on_timeout,
+                "lapse": self._on_lapse,
             }
             handle[what](when, waiter)
 
     def _on_ask(self, now: float, waiter: _Waiter) -> None:
-        waiter.asked, waiter.draft = (
-            now,
-            waiter.ask.draft or waiter.ask.past_wait is None,
-        )
+        waiter.asked = now
+        waiter.draft = waiter.ask.draft or waiter.ask.past_wait is None
         self.line.append(waiter)
         if self.policy.pushed:
             self.at(now + CI_TIMEOUT_S, "timeout", waiter)
@@ -369,20 +370,24 @@ class _Replay:
     def _go_without_turn(self, now: float, waiter: _Waiter) -> None:
         """Leave the line without the turn, as `turn._wait` does at `merge_timeout`.
 
-        A draft a holder stacked leaves its batch too. The landing asks no more. It merges
-        its PR when the ask's record shows it merged, after the time the record shows it
-        took without the turn, or in the turn.
+        A draft a holder stacked leaves its batch too.
         """
         self._leave(now, waiter)
         if waiter.batch is not None:
             waiter.batch.members.remove(waiter)
             waiter.batch = None
-        ask = waiter.ask
-        if ask.merged and not waiter.landing.context:
-            alone = ask.past_wait
-            if alone is None:
-                alone = self.hold_for_stacked
-            self.merged.append((waiter.asks[0].asked, now + alone))
+        self._merge_without_turn(now, waiter)
+
+    def _merge_without_turn(self, now: float, waiter: _Waiter) -> None:
+        """Count the merge of a landing that went on without the turn at `now`, if it merges.
+
+        The landing asks no more. It merges its PR when the ask's record shows it merged,
+        after the time the record shows it took without the turn, or in the turn.
+        """
+        alone = waiter.ask.past_wait
+        if waiter.ask.merged:
+            after = self.hold_for_stacked if alone is None else alone
+            self._count_merges(now + after, [waiter])
 
     def _serial_live(self, now: float, waiter: _Waiter) -> bool:
         """Whether a serial landing other than `waiter` holds the replayed serial lock."""
@@ -471,18 +476,11 @@ class _Replay:
         return any(isinstance(g, Turn) for g in queue_machine.schedule(state))
 
     def _granted(self, now: float, waiter: _Waiter) -> bool:
-        """Whether `waiter` may take the turn, or the `next` grant while a holder has it.
-
-        A grant whose first poll after the holder's release would come past `merge_timeout`
-        is withheld: the landing would go on without the turn from Ahead, so it waits in
-        the line for its timeout instead.
-        """
+        """Whether `waiter` may take the turn, or the `next` grant while a holder has it."""
         if not self.holders:
             return self._first(waiter)
         ahead = self.holders[-1].batch
         if ahead is None or now < ahead.tip_at:
-            return False
-        if first_poll(waiter.asked, ahead.released) - waiter.asked > CI_TIMEOUT_S:
             return False
         prs = (self.holders[-1].landing.pr, *(m.landing.pr for m in ahead.members))
         jobs = jobs_at(self.runs, now, counted=True) + actions_jobs(self.actions, now)
@@ -523,6 +521,9 @@ class _Replay:
         ahead = self.holders[-1].batch if self.holders else None
         # Under the `next` grant the landing waits on in Ahead until its first poll after the release.
         left = max(now, first_poll(waiter.asked, ahead.released)) if ahead else now
+        if left - waiter.asked > CI_TIMEOUT_S:
+            self._run_ahead_until_timeout(now, waiter)
+            return
         self._leave(left, waiter)
         self.holders.append(waiter)
         ask = waiter.ask
@@ -580,6 +581,28 @@ class _Replay:
                 Take(waiter.landing.pr, waiter.asked, now, batch.released, stacked)
             )
         self.at(batch.released, "release", waiter)
+
+    def _run_ahead_until_timeout(self, now: float, waiter: _Waiter) -> None:
+        """Hold the `next` grant and run the batch until `merge_timeout`, which comes first.
+
+        The holder ahead gives the turn back after this landing's timeout, so `turn._wait`
+        gives the grant up in Ahead, the run stops, and the landing goes on without the turn.
+        """
+        timeout = waiter.asked + CI_TIMEOUT_S
+        self._leave(timeout, waiter)
+        self.holders.append(waiter)
+        ask = waiter.ask
+        lead, testing = ask.lead, ask.testing
+        if ask.past_wait is None:
+            lead, testing = 0.0, self.hold_for_stacked
+        start = now + lead
+        if testing and start < timeout:
+            self._start_run(waiter, start, min(testing, timeout - start))
+        self.at(timeout, "lapse", waiter)
+
+    def _on_lapse(self, now: float, waiter: _Waiter) -> None:
+        self.holders.remove(waiter)
+        self._merge_without_turn(now, waiter)
 
     def _start_run(self, waiter: _Waiter, start: float, length: float) -> None:
         self.runs.append((start, start + length))

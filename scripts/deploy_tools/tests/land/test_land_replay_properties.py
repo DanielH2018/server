@@ -15,7 +15,8 @@ whether it took the turn or the `next` grant under a pipelined policy. Under the
 landing takes the `next` grant while another workflow's run is young enough to count as a
 peak.
 No wait for the turn replays past `merge_timeout`, in the line, as a stacked draft or under
-the `next` grant. A landing that went on without the turn reads as merged when it merged
+the `next` grant. A landing under the `next` grant whose holder outlasts its timeout
+runs its batch in Ahead until the timeout. A landing that went on without the turn reads as merged when it merged
 after, and no holder stacks it unless it stood with a draft.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
@@ -402,24 +403,44 @@ _QUEUE_PAST_THE_TIMEOUT = [
     )
     for at in range(3)
 ]
-# 10090 runs its draft for 6000 s, so the draft 10091 under the `next` grant would wait as long.
-_AHEAD_PAST_THE_TIMEOUT = [
-    Landing(
-        "daniel-box",
-        str(10090 + at),
-        (Ask(at * 10.0, 0.0, held=held, draft=True, merged=True, testing=held - 10),),
-    )
-    for at, held in enumerate([6000.0, 100.0])
-]
 
 
 @given(_crowd())
 @example(_QUEUE_PAST_THE_TIMEOUT)
-@example(_AHEAD_PAST_THE_TIMEOUT)
 def test_no_wait_for_the_turn_replays_past_merge_timeout(landings):
     for policy in simulator.POLICIES:
         day = simulator.replay(landings, policy)
         assert max(day.waits) <= CI_TIMEOUT_S, policy.name
+
+
+_PIPELINED = next(p for p in simulator.POLICIES if p.depth > 1 and not p.capped)
+
+
+@given(
+    held=st.integers(CI_TIMEOUT_S + 700, 2 * CI_TIMEOUT_S),
+    asked=st.integers(1, 600),
+    testing=st.integers(10, 2 * CI_TIMEOUT_S),
+)
+def test_a_grant_that_outlasts_merge_timeout_runs_in_ahead_until_it(
+    held, asked, testing
+):
+    # 10090 holds the turn past 10091's timeout, so 10091 runs under `next` until then.
+    holder, draft = (
+        Landing(
+            "daniel-box",
+            pr,
+            (Ask(at, 0.0, held=hold, draft=True, merged=True, testing=run),),
+        )
+        for pr, at, hold, run in [
+            ("10090", 0.0, float(held), float(held - 10)),
+            ("10091", float(asked), 100.0, float(testing)),
+        ]
+    )
+    day = simulator.replay([holder, draft], _PIPELINED)
+    assert day.waits[1] == CI_TIMEOUT_S
+    assert (asked, asked + min(testing, CI_TIMEOUT_S)) in day.runs
+    assert [t.pr for t in day.takes] == ["10090"]
+    assert len(day.merged) == 2
 
 
 # 10001 runs its draft from 5 and merges at 600, with the line behind it.
