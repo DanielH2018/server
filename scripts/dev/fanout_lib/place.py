@@ -362,7 +362,16 @@ def _launch_locked(
                 issues, host, batch, health, target, args.review, tracked, pr
             )
             launched = launch_mod.launch(
-                tools, host, batch, brief, numbers, target, args.review, rung, pr
+                tools,
+                host,
+                batch,
+                brief,
+                numbers,
+                target,
+                args.review,
+                rung,
+                pr,
+                orchestrator=holder,
             )
             cited = batch_paths(issues, tracked)
             launched = dataclasses.replace(

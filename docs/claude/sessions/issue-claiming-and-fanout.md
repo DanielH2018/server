@@ -343,9 +343,11 @@ fan-out batch claims through `claim`.
 - `list` marks a reserved issue `[project:<title>]`.
 - `claim --worktree <branch>` refuses a reserved issue with exit 3, and names the project
   and its branch. The project's own branch claims it. So does each of that branch's fan-out
-  batches, because `fanout.py place launch` claims every batch under the orchestrator's
-  branch. A batch from any other orchestrator is dropped from its launch with
-  `dropped #<n>: claim refused (3): #<n> refused: reserved by project ...`.
+  batches. `fanout.py place launch` claims a server batch under the orchestrator's branch.
+  It claims another repo's batch under the batch's own branch, with
+  `--launched-by <orchestrator branch>`, and a project that branch owns admits the claim.
+  The issue stays in the project. A batch from any other orchestrator is refused at launch
+  with `claim refused (3): #<n> refused: reserved by project ...`.
 - `claim` does not reap a stale claim on a reserved issue, because the reap would free
   nothing for the claimer. A claim that a branch already holds stands, and re-running it
   writes nothing.
@@ -354,8 +356,9 @@ fan-out batch claims through `claim`.
 
 The way out is `milestone remove <n> --worktree <the project's branch>`, which the refusal
 names. It takes the issue out of the backlog, and any branch can then claim it. `claim` has
-no flag that overrides the reservation: the operator lifts it where it is recorded, as
-`manual <n> --clear` lifts a `manual` label.
+no flag that overrides the reservation for another branch: the operator lifts it where it
+is recorded, as `manual <n> --clear` lifts a `manual` label. `--launched-by` admits only
+the batches the project's own branch launched.
 
 gh's issue JSON carries a milestone's title and description but not its state. So
 `reservations` reads the open milestones, and only when an issue sits in another branch's
@@ -1047,6 +1050,11 @@ under *Decisions, with their dates*.
 - **2026-11-19: an open project reserves its backlog.** The first two-project run lost
   #9314 to an orchestrator outside the tree, 42 minutes after its project filed it. The
   way out is `milestone remove`, not a `claim` flag.
+- **2026-12-17: a project admits the batches its own branch launches in another repo.**
+  A dotfiles batch claims under its own branch, so the project refused its own
+  sub-coordinator's launches until each ran `milestone remove` first.
+  `claim --launched-by` names the launching branch. It lifts the reservation for that
+  branch's batches only, so the 2026-11-19 ruling stands for every other branch.
 - **2026-11-19: a batch holds its files while its unit is active or its PR is open.** An
   earlier draft held them until `clean`, which the 21 standing batches of that day would
   have turned into refusals on files nobody was editing.

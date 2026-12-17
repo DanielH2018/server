@@ -64,6 +64,40 @@ def test_claim_takes_an_issue_no_project_reserves_against_the_branch(held_in, ca
     assert f"#1132 would be claimed by `{WT}`" in captured.out
 
 
+def _dotfiles_launch_claim(launched_by, capsys):
+    """`place launch`'s claim of dotfiles #1513 for its batch, launched by ``launched_by``."""
+    issue = {**make_issue(1513), "milestone": _project()}
+    batch = "worktree-fanout-1513"
+    tools, _ = build_tools(
+        Fakes(
+            issues=[issue],
+            view=issue,
+            worktree_facts=live_worktree(batch),
+            milestone_titles={batch: "Batch milestone"},
+            api={"repos/DanielH2018/dotfiles/milestones": [[_project()]]},
+        )
+    )
+    argv = ["claim", "1513", "--worktree", batch, "--repo", "DanielH2018/dotfiles"]
+    code = main([*argv, "--launched-by", launched_by, "--dry-run"], tools)
+    return code, capsys.readouterr()
+
+
+def test_a_batch_its_project_branch_launched_claims_and_leaves_the_issue_in_the_project(
+    capsys,
+):
+    code, captured = _dotfiles_launch_claim(LEAD, capsys)
+    assert code == 0
+    assert "#1513 would be claimed by `worktree-fanout-1513`" in captured.out
+    assert "--milestone" not in captured.out
+
+
+def test_a_batch_another_branch_launched_is_refused_by_the_project(capsys):
+    code, captured = _dotfiles_launch_claim("claude/someone-else", capsys)
+    assert code == 3
+    assert captured.out == ""
+    assert f"#1513 refused: reserved by project `Backups` of `{LEAD}`" in captured.err
+
+
 @pytest.mark.parametrize(("state", "moved"), [("open", False), ("closed", True)])
 def test_claim_moves_an_issue_out_of_an_operator_milestone_only_once_it_closed(
     state, moved, capsys

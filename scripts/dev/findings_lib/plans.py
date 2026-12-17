@@ -264,6 +264,14 @@ class ClaimRefused(Exception):
         self.reason = reason
 
 
+def bars_claim(project: Mapping[str, object], launched_by: str | None) -> bool:
+    """Whether ``project`` refuses a claim by a batch the branch ``launched_by`` launched.
+
+    A project does not bar a batch its own branch launched. None launched nothing.
+    """
+    return launched_by is None or branch_of(project) != launched_by
+
+
 def plan_claim(
     issue: Issue,
     *,
@@ -274,6 +282,7 @@ def plan_claim(
     open_milestones: frozenset[int],
     milestone: str | None = None,
     reserved_by: Mapping[str, object] | None = None,
+    launched_by: str | None = None,
 ) -> list[list[str]]:
     """Plans the gh argv to claim ``issue`` for ``worktree``.
 
@@ -288,6 +297,10 @@ def plan_claim(
 
     ``reserved_by`` is the open project that `milestone.reservations` says reserves the
     issue against ``worktree``, or None. A claim ``worktree`` already holds stands.
+
+    ``launched_by`` is the branch of the fan-out that launched ``worktree``, which
+    `place launch` names for another repo's batch. A project that branch owns does not bar
+    the claim, and the issue stays in the project.
 
     The comment is the whole claim. `findings.main` then syncs the issue's board Status to
     In Progress.
@@ -336,12 +349,12 @@ def plan_claim(
     held = issue.holder
     if held == worktree:
         return file_under
-    if reserved_by:
+    if reserved_by and bars_claim(reserved_by, launched_by):
         owner = branch_of(reserved_by)
         raise ClaimRefused(
             f"reserved by project `{reserved_by['title']}` of `{owner}` — only that "
-            f"branch claims from its backlog; `milestone remove {n} --worktree {owner}` "
-            "takes it out"
+            "branch, or a batch it launches, claims from its backlog; "
+            f"`milestone remove {n} --worktree {owner}` takes it out"
         )
     if held:
         raise ClaimRefused(f"already claimed by `{held}`")

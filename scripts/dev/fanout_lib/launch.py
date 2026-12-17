@@ -12,6 +12,7 @@ from pathlib import Path as _Path
 
 from deploy_tools.land_lib.detach import fresh_batch_log_dir_command
 from dev.fanout_lib.branch_pr import OpenPr
+from dev.fanout_lib.claims import claim_batch_branch, release_batch_branch
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.notify import stop_post
 from dev.fanout_lib.placement import RESERVATION_BYTES
@@ -533,59 +534,6 @@ def _cleanup_worktree(
     return None
 
 
-def _claim(tools: Tools, batch: str, issues: list[int], target: Target) -> str | None:
-    """Claim `issues` under the batch's own branch in `target`'s register; None when taken.
-
-    Another repo's batch is claimed here rather than by the orchestrator, and only once its
-    tree exists. `findings.py` judges a claim in that register against the repo's own
-    checkout, where the orchestrator's branch does not exist, so a claim under it is stale
-    the moment it is written. A claim under the batch's branch is live only while that branch
-    has a locked tree, and `launch` is the one step that knows when the tree exists and the
-    agent has not yet started.
-
-    On a refusal, every issue of the batch is released again. `release` refuses any claim but
-    its own, so an issue another worktree holds keeps its claim.
-
-    Returns:
-        None when every issue was claimed, else the reason to report.
-    """
-    numbers = [str(n) for n in issues]
-    common = ["--worktree", branch_name(batch), "--repo", target.repo]
-    try:
-        claimed = tools.findings(["claim", *numbers, *common])
-    except subprocess.TimeoutExpired:
-        claimed = None
-    if claimed is not None and claimed.returncode == 0:
-        return None
-    if claimed is None:
-        reason = "claim timed out"
-    else:
-        detail = (claimed.stderr or claimed.stdout).strip()
-        reason = f"claim refused ({claimed.returncode}): {detail}"
-    return reason + _release(tools, batch, issues, target)
-
-
-def _release(tools: Tools, batch: str, issues: list[int], target: Target) -> str:
-    """Release the batch's claims; return a message suffix when the release itself failed."""
-    argv = [
-        "release",
-        *(str(n) for n in issues),
-        "--worktree",
-        branch_name(batch),
-        "--repo",
-        target.repo,
-        "--reason",
-        "fan-out launch refused",
-    ]
-    try:
-        released = tools.findings(argv)
-    except subprocess.TimeoutExpired:
-        return "; release timed out"
-    if released.returncode != 0:
-        return f"; release failed ({released.returncode})"
-    return ""
-
-
 def _origin_branch(
     tools: Tools, batch: str, target: Target, continues: OpenPr | None
 ) -> OriginBranch:
@@ -617,6 +565,7 @@ def _launch_elsewhere(
     issues: list[int],
     target: Target,
     origin: OriginBranch,
+    orchestrator: str | None,
     review: bool = False,
     rung: Rung = DEFAULT,
 ) -> None:
@@ -638,7 +587,7 @@ def _launch_elsewhere(
         raise LaunchError(message) from None
     if proc.returncode != 0:
         _raise_failure(host, batch, target, proc, tools)
-    refused = _claim(tools, batch, issues, target)
+    refused = claim_batch_branch(tools, batch, issues, target, orchestrator)
     if refused:
         cleanup = _cleanup_worktree(tools, host, batch, target) or ""
         raise LaunchError(f"claim: {refused}{cleanup}")
@@ -653,9 +602,10 @@ def _launch_elsewhere(
             "systemd-run",
         )
     except LaunchError as exc:
-        raise LaunchError(str(exc) + _release(tools, batch, issues, target)) from None
+        released = release_batch_branch(tools, batch, issues, target)
+        raise LaunchError(str(exc) + released) from None
     if proc.returncode != 0:
-        released = _release(tools, batch, issues, target)
+        released = release_batch_branch(tools, batch, issues, target)
         try:
             _raise_failure(host, batch, target, proc, tools)
         except LaunchError as exc:
@@ -702,6 +652,7 @@ def launch(
     review: bool = False,
     rung: Rung = DEFAULT,
     continues: OpenPr | None = None,
+    orchestrator: str | None = None,
 ) -> Batch:
     """Create the worktree, write the brief over stdin, then start the agent unit.
 
@@ -718,7 +669,7 @@ def launch(
         brief_text: the brief to write to `.fanout/brief.md` in the new worktree.
         issues: the issue numbers in this batch, carried into the returned `Batch`.
         target: the repo the batch works. Another repo's batch is claimed here, under its
-            own branch, between the tree and the agent; see `_claim`. A refused claim
+            own branch, between the tree and the agent; see `claims.claim_batch_branch`. A refused claim
             removes the tree and raises.
 
     Returns:
@@ -739,6 +690,9 @@ def launch(
         rung: the model and effort the implementer runs at (`fanout_lib.sizing`).
         continues: the open PR `pr_to_continue` found. The tree then checks out its head,
             the batch's branch on `origin`, instead of a new branch from the target's base.
+        orchestrator: the branch running the fan-out. Another repo's claim names it, so its
+            own project milestone lets the batch claim. None names no launcher, and any
+            project refuses the claim.
     """
     # DECIDED: no exit or timeout from this call can happen after the unit is live.
     # `systemd-run` (without --wait/--pty/--scope) starts the transient unit and returns
@@ -752,7 +706,16 @@ def launch(
     origin = _origin_branch(tools, batch, target, continues)
     if not target.is_server:
         _launch_elsewhere(
-            tools, host, batch, brief_text, issues, target, origin, review, rung
+            tools,
+            host,
+            batch,
+            brief_text,
+            issues,
+            target,
+            origin,
+            orchestrator,
+            review,
+            rung,
         )
     else:
         try:

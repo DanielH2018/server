@@ -3,7 +3,7 @@
 `fanout.py place launch` claims this repo's issues itself, batch by batch, immediately before
 each batch's agent starts; `fanout.py place claim` takes the same claims for an orchestrator
 that spawns its own subagents. Another repo's batches are claimed under their own
-branch instead, by `fanout_lib.launch`.
+branch instead, by `fanout_lib.launch` through `claim_batch_branch`.
 """
 
 import re
@@ -11,7 +11,7 @@ import subprocess
 
 
 from dev.fanout_lib.brief import WORKED_BY
-from dev.fanout_lib.target import Target
+from dev.fanout_lib.target import Target, branch_name
 from lib.cli_help import error, warn
 from dev.fanout_lib.transport import Tools, error_text
 
@@ -59,7 +59,7 @@ def orchestrator_branch(tools: Tools, target: Target) -> str | None:
     worktree that ends when the fan-out does, so `findings.py` would judge it against the
     wrong tree for as long as the claim stands.
 
-    Another repo's batch is claimed under its own branch (`launch._claim`), so for it this
+    Another repo's batch is claimed under its own branch (`claim_batch_branch`), so for it this
     name only records in the manifest who ran the fan-out, and nothing is refused.
     """
     try:
@@ -155,6 +155,71 @@ def release_for_orchestrator(tools: Tools, issues: list[int], holder: str) -> st
     if released.returncode != 0:
         return f"; release failed ({released.returncode})"
     return f"; released {', '.join(f'#{n}' for n in issues)}"
+
+
+def claim_batch_branch(
+    tools: Tools,
+    batch: str,
+    issues: list[int],
+    target: Target,
+    orchestrator: str | None,
+) -> str | None:
+    """Claim `issues` under the batch's own branch in `target`'s register; None when taken.
+
+    Another repo's batch is claimed by `launch`, not by the orchestrator, and only once its
+    tree exists. `findings.py` judges a claim in that register against the repo's own
+    checkout, where the orchestrator's branch does not exist, so a claim under it is stale
+    the moment it is written. A claim under the batch's branch is live only while that branch
+    has a locked tree, and `launch` is the one step that knows when the tree exists and the
+    agent has not yet started.
+
+    The claim names `orchestrator` as `--launched-by`, so the orchestrator's own project
+    milestone does not refuse the batch it launched.
+
+    On a refusal, every issue of the batch is released again. `release` refuses any claim but
+    its own, so an issue another worktree holds keeps its claim.
+
+    Returns:
+        None when every issue was claimed, else the reason to report.
+    """
+    numbers = [str(n) for n in issues]
+    common = ["--worktree", branch_name(batch), "--repo", target.repo]
+    launcher = ["--launched-by", orchestrator] if orchestrator else []
+    try:
+        claimed = tools.findings(["claim", *numbers, *common, *launcher])
+    except subprocess.TimeoutExpired:
+        claimed = None
+    if claimed is not None and claimed.returncode == 0:
+        return None
+    if claimed is None:
+        reason = "claim timed out"
+    else:
+        detail = (claimed.stderr or claimed.stdout).strip()
+        reason = f"claim refused ({claimed.returncode}): {detail}"
+    return reason + release_batch_branch(tools, batch, issues, target)
+
+
+def release_batch_branch(
+    tools: Tools, batch: str, issues: list[int], target: Target
+) -> str:
+    """Release the batch's own claims; a message suffix when the release itself failed."""
+    argv = [
+        "release",
+        *(str(n) for n in issues),
+        "--worktree",
+        branch_name(batch),
+        "--repo",
+        target.repo,
+        "--reason",
+        "fan-out launch refused",
+    ]
+    try:
+        released = tools.findings(argv)
+    except subprocess.TimeoutExpired:
+        return "; release timed out"
+    if released.returncode != 0:
+        return f"; release failed ({released.returncode})"
+    return ""
 
 
 def claim_all(tools: Tools, batches: dict[str, list[int]], target: Target) -> int:
