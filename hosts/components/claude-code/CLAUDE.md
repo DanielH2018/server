@@ -182,8 +182,10 @@ directory.
   the agent, for each dotfiles user unit in
   `hosts/components/claude-code/defaults/main.yml:claude_code_agent_check_units`, which both
   hosts inherit. `write_check_textfile` in `homelab-check-lib.sh` rewrites that file in place
-  when it cannot create a temporary file in the directory. A unit dropped from the list leaves
-  its file behind, and the agent cannot remove it.
+  when it cannot create a temporary file in the directory. The agent cannot remove its file:
+  dotfiles' `unit-verdict --clear` deletes it and fails, so a disabled timer's last verdict
+  stays and pages `HostCheckOverdue`. The fix is for `--clear` to truncate the file instead
+  (DanielH2018/dotfiles#1554). A unit dropped from the list also leaves its file behind.
   ENFORCED: `hosts/tests/claude_code/test_claude_agent_check_files.py`.
 
 ## Unit traps: pass `--spawn=`, name `/usr/local/bin` in `PATH`, set no `MemoryMax`, never swap max 0
