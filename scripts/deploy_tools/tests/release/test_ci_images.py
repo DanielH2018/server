@@ -200,6 +200,18 @@ def test_a_failed_build_whose_tag_is_served_is_never_built_again(out):
     assert sorted(fakes.built) == sorted(dict(ci_images.plan(out)))
 
 
+def test_a_failed_build_whose_tag_answers_neither_200_nor_404_is_not_built_again(out):
+    fakes = Fakes(
+        Answer(404), after=Answer(503), digests=("",), failed_build_pushes=True
+    )
+    problems = _push(out, fakes)
+    assert problems == [
+        f"ghcr.io/danielh2018/{name}:{tag}: the build or its push failed"
+        for name, tag in ci_images.plan(out)
+    ]
+    assert sorted(fakes.built) == sorted(dict(ci_images.plan(out)))
+
+
 def test_a_push_served_at_another_digest_than_the_build_metadata_names_is_success(out):
     # The default `docker` driver's metadata digest can be the config digest, not the manifest
     # digest GHCR serves.
