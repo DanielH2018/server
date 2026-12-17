@@ -1,6 +1,7 @@
 """Properties of the asks the replay reads and serves, over generated records.
 
-`test_land_replay_yield_properties.py` holds the properties of the yields the replay decides.
+`test_land_replay_yield_properties.py` holds the properties of the yields the replay decides,
+and `test_land_replay_next_properties.py` those of the `next` grant.
 Whatever landings run before it, a serial PR merges while no other landing is past its merge, and one
 that gives up its wait for their verdicts after `queue_machine.DRAIN_S` merges nothing.
 A landing that started before the window changes no other landing's replay, and none of its
@@ -9,12 +10,9 @@ A holder that merged its PR keeps the turn in Merged while it merges its batch's
 Its hold ends at its own merge, and the time in Merged is kept apart from it, whatever the
 members' merge times.
 A landing's turn wait runs to its first poll after the holder ahead of it gives the turn back,
-whether it took the turn or the `next` grant under a pipelined policy. Under the job cap, no
-landing takes the `next` grant while another workflow's run is young enough to count as a
-peak.
+whether it took the turn or the `next` grant under a pipelined policy.
 No wait for the turn replays past `merge_timeout`, in the line, as a stacked draft or under
-the `next` grant. A landing under the `next` grant whose holder outlasts its timeout runs
-its batch in Ahead until the timeout. A landing that went on without the turn reads as
+the `next` grant. A landing that went on without the turn reads as
 merged when it merged after, and no holder stacks it unless it stood with a draft.
 The policy `land_replay` holds a window to by default is one it replays, and never an older
 one for a later window.
@@ -36,7 +34,7 @@ from deploy_tools import land_replay
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.options import CI_TIMEOUT_S, MERGE_POLL_S
-from deploy_tools.land_lib.sim import jobs, records, simulator
+from deploy_tools.land_lib.sim import records, simulator
 from deploy_tools.land_lib.sim.records import Ask, Landing
 from deploy_tools.land_lib.transitions import transition_line
 
@@ -292,47 +290,6 @@ def test_a_holders_time_merging_its_members_is_kept_apart_from_its_hold(batch):
     assert sorted(got) == sorted((asked, at, None, True) for asked, at in members)
 
 
-_CAPPED = next(p for p in simulator.POLICIES if p.capped)
-# 10001 runs its draft from 5 and merges at 300; the draft 10002 asks behind it at 20.
-_PIPELINE = [
-    Landing(
-        "daniel-box",
-        "10001",
-        (Ask(0.0, 0.0, held=300.0, draft=True, merged=True, lead=5.0, testing=285.0),),
-    ),
-    Landing(
-        "daniel-box",
-        "10002",
-        (Ask(20.0, 0.0, held=300.0, draft=True, merged=True, testing=290.0),),
-    ),
-]
-_ACTIONS = st.lists(
-    st.builds(
-        lambda start, length, ci: jobs.ActionsRun(start, start + length, ci),
-        st.integers(0, 400).map(float),
-        st.integers(1, 600).map(float),
-        st.booleans(),
-    ),
-    max_size=4,
-)
-
-
-@given(_ACTIONS)
-@example([jobs.ActionsRun(200.0, 400.0, ci=False)])
-def test_no_next_grant_falls_in_another_runs_first_fanout(actions):
-    holder, draft = simulator.replay(_PIPELINE, _CAPPED, actions).takes
-    if draft.taken >= holder.released:
-        return
-    young = [
-        run
-        for run in actions
-        if run.started
-        <= draft.taken
-        < min(run.ended, run.started + queue_machine.RUN_FANOUT_S)
-    ]
-    assert not young, draft.taken
-
-
 @st.composite
 def _crowd(draw: st.DrawFn) -> list[Landing]:
     """Landings that ask within minutes of each other and each hold the turn up to two hours."""
@@ -371,36 +328,6 @@ def test_no_wait_for_the_turn_replays_past_merge_timeout(landings):
     for policy in simulator.POLICIES:
         day = simulator.replay(landings, policy)
         assert max(day.waits) <= CI_TIMEOUT_S, policy.name
-
-
-_PIPELINED = next(p for p in simulator.POLICIES if p.depth > 1 and not p.capped)
-
-
-@given(
-    held=st.integers(CI_TIMEOUT_S + 700, 2 * CI_TIMEOUT_S),
-    asked=st.integers(1, 600),
-    testing=st.integers(10, 2 * CI_TIMEOUT_S),
-)
-def test_a_grant_that_outlasts_merge_timeout_runs_in_ahead_until_it(
-    held, asked, testing
-):
-    # 10090 holds the turn past 10091's timeout, so 10091 runs under `next` until then.
-    holder, draft = (
-        Landing(
-            "daniel-box",
-            pr,
-            (Ask(at, 0.0, held=hold, draft=True, merged=True, testing=run),),
-        )
-        for pr, at, hold, run in [
-            ("10090", 0.0, float(held), float(held - 10)),
-            ("10091", float(asked), 100.0, float(testing)),
-        ]
-    )
-    day = simulator.replay([holder, draft], _PIPELINED)
-    assert day.waits[1] == CI_TIMEOUT_S
-    assert (asked, asked + min(testing, CI_TIMEOUT_S)) in day.runs
-    assert [t.pr for t in day.takes] == ["10090"]
-    assert len(day.merged) == 2
 
 
 # 10001 runs its draft from 5 and merges at 600, with the line behind it.
