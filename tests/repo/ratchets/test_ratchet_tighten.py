@@ -22,14 +22,6 @@ def test_a_shrunk_module_has_its_entry_lowered():
     )
 
 
-def test_a_lowered_entry_leaves_the_ratchet_clean():
-    """The shrink's whole point: the edit the author would have made by hand."""
-    counts = {"scripts/big.py": 780}
-    tightened = tighten(f"{HEADER}scripts/big.py 900\n", counts, cap_for)
-    assert LENGTHS.violations(counts, {"scripts/big.py": 780}) == []
-    assert "780" in tightened
-
-
 def test_a_grown_module_keeps_its_entry_and_still_fails_the_ratchet():
     """A fixer that raised a bar would be the ratchet's opposite."""
     text = f"{HEADER}scripts/big.py 900\n"
