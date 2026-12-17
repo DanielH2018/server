@@ -823,6 +823,14 @@ its review phase and its landing. The branch name comes from the batch id, so re
 abandoned batch's exact issues. A GitHub read that fails refuses the batch and releases its
 claims. `resume` names this relaunch when it refuses a cleaned batch or a gone worktree.
 
+The PR's `Closes #N` would make `findings.py claim` refuse the relaunch's issues, so `launch`
+claims with `--continues <batch branch>` (`scripts/dev/fanout_lib/claims.py:claim_batch`).
+`plan_claim` then lets through an open PR on that branch alone, and any other open PR that
+closes the issue still refuses the claim (`scripts/dev/findings_lib/plans.py:plan_claim`).
+That makes a relaunch the path for a scope change after the PR is open: post the change on
+the issue, `abandon` the batch, and relaunch it. The brief carries the issue's operator
+comments, and the batch's review phase reads what the relaunch pushes.
+
 ### A batch's landing log
 
 A batch's landing logs sit in `/tmp/homelab-landings-<user>/<checkout>-fanout-<batch>/`, outside

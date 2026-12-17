@@ -1,0 +1,9 @@
+# The agent user's own check files. The agent has no write on the textfile directory, so it
+# cannot create, replace or delete any check's file; homelab-check-lib.sh's write_check_textfile
+# rewrites in place each file this conf hands it. `f` never truncates an existing file, so a
+# tmpfiles run keeps the agent's last verdict, and it resets the mode and owner each run.
+# The directory itself comes from the components that declare it with a `d` line.
+#Type Path Mode User Group Age
+{% for unit in claude_code_agent_check_units %}
+f /var/lib/node-exporter-textfile/{{ unit }}@{{ claude_code_agent_user }}.prom 0644 {{ claude_code_agent_user }} {{ claude_code_agent_user }} -
+{% endfor %}

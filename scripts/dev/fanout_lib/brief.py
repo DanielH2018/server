@@ -446,8 +446,9 @@ def _continuing(pr: OpenPr, branch: str, target: Target) -> str:
 An earlier launch of this batch opened {pr.url} and did not finish it. Your branch is that
 PR's head, and it tracks `origin/{branch}`. Finish that PR: read its diff, its comments and its
 checks (`gh pr view {number} --comments`, `gh pr checks {number}`), bring the branch up to
-`{target.base}` with `git merge {target.base}`, and fix what fails. Push with a plain
-`git push` and never force-push, except where the review pipeline's conflict phase asks for
+`{target.base}` with `git merge {target.base}`, and fix what fails. Compare the PR with the
+operator comments under each issue below: one posted after the PR opened is scope it does not
+cover yet, so implement it on this branch. Push with a plain `git push` and never force-push, except where the review pipeline's conflict phase asks for
 `--force-with-lease` after its rebase. Do not open another PR: wherever this brief says
 `gh pr create`, push to this branch instead, and end with this PR's URL.
 {undraft}

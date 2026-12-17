@@ -466,7 +466,12 @@ PR's head and tracks it, and the brief names the PR and the checks that failed o
 implementer then merges master, fixes the checks and pushes to the same PR. The batch keeps its
 review phase and its landing. Relaunch the abandoned batch's exact issues, so the batch id, and
 with it the branch name, is the same. A GitHub read that fails refuses the batch and releases
-its claims, because a fresh branch would orphan the PR.
+its claims, because a fresh branch would orphan the PR. `launch` claims with
+`--continues <batch branch>`, so the open PR's `Closes #N` does not refuse the claim; any other
+open PR that closes the issue still does
+(`scripts/dev/tests/findings/test_findings_next.py::test_a_claim_continuing_another_branch_is_flagged`).
+To widen a finished batch's scope, post the change on the issue, `abandon` the batch and
+relaunch it: the brief carries the operator's comments, and the review reads the new work.
 
 **A host whose signing key is not registered gets no batch.** The repo ruleset requires a
 verified commit signature, so `launch` drops a host whose `user.signingkey` is not among the
