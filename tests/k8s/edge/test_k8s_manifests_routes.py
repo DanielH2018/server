@@ -163,7 +163,9 @@ def test_routes_reference_a_tlsoption_that_exists_and_is_not_named_default():
     )
     for entry in _k8s_entries():
         # Every document: a role may ship more than one IngressRoute.
-        for doc in _route_files(entry).get("ingressroute.yaml", []):
+        for doc in _route_files(entry, domain="example.com").get(
+            "ingressroute.yaml", []
+        ):
             named = doc["spec"]["tls"]["options"]["name"]
             assert named in defined, (
                 f"{doc['metadata']['name']} references TLS options '{named}', which the "
