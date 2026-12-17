@@ -1,26 +1,19 @@
-"""A role builder's source files: parsed, checked for secret uses as one module, and loaded.
+"""A role builder's source files: parsed, and checked for secret uses as one module.
 
 A builder is `builder.py`, plus any parts under `builder_lib/` that it and each other import
 relatively (`from .builder_lib.grafana import grafana`). `refusals` reads every file as one
 module, so a secret handed to a part's function is followed as one handed to the builder's
-own. `loaded` compiles each file from its parsed tree, so a render reads and writes no
-bytecode cache in the role.
+own. `isolation.run_builder` compiles each file from its parsed tree, so a render reads and
+writes no bytecode cache in the role.
 """
 
 import ast
 import copy
-import importlib.abc
 import re
-import sys
-from collections.abc import Collection, Generator, Mapping, Sequence
-from contextlib import contextmanager
-from importlib.machinery import ModuleSpec
+from collections.abc import Collection, Mapping
 from pathlib import Path
-from types import CodeType, ModuleType
-from typing import Any, override
 
-from lib.repo_paths import BUILDER_FILE, BUILDER_LIB, builder_files
-from renderer.builders.secret_state import Bindings, shared_changes
+from lib.repo_paths import BUILDER_FILE, builder_files
 from renderer.builders.secret_uses import refused_uses
 
 # The package each role's builder runs in, as `<PACKAGE>.<role>.builder`.
@@ -107,83 +100,3 @@ def _top_level_names(tree: ast.Module) -> list[str]:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             names += [t.id for t in targets if isinstance(t, ast.Name)]
     return names
-
-
-# DECIDED: a builder splits into a package of parts the render finds by path, not into
-# files a `builder.py` loads at run time, because `refusals` must parse every file before any
-# of it runs, and a file loaded at run time is never checked.
-@contextmanager
-def loaded(role_dir: Path, sources: Sources) -> Generator[dict[str, Any]]:
-    """The namespace of `builder.py` once it has run, with its parts importable.
-
-    The parts stay importable until the block exits, so a builder function may import one
-    when called. Each module the block loaded is then dropped from `sys.modules`.
-
-    Raises:
-        ValueError: A file changes what the renderer shares, which `shared_changes` reads,
-            so no caller runs such a builder without the check `refusals` runs.
-        Exception: Whatever `builder.py` raises at its top level.
-    """
-    joined, _ = _joined(sources)
-    changed = sorted(set(shared_changes(Bindings(joined), ENTRIES)))
-    if changed:
-        raise ValueError(
-            "a builder must not change what the renderer runs, at these lines of its "
-            "files joined in order: " + "; ".join(changed)
-        )
-    package = f"{PACKAGE}.{role_dir.name}"
-    parts: dict[str, tuple[Path, ast.Module]] = {}
-    for rel, tree in sources.items():
-        if rel.startswith(f"{BUILDER_LIB}/"):
-            parts[f"{package}.{BUILDER_LIB}.{Path(rel).stem}"] = (role_dir / rel, tree)
-    _LOADING[package] = parts
-    module: dict[str, Any] = {"__name__": f"{package}.builder", "__package__": package}
-    sys.meta_path.insert(0, _FINDER)
-    try:
-        builder = compile(sources[BUILDER_FILE], str(role_dir / BUILDER_FILE), "exec")
-        exec(builder, module)
-        yield module
-    finally:
-        sys.meta_path.remove(_FINDER)
-        del _LOADING[package]
-        for name in [
-            n
-            for n in sys.modules
-            if n in (PACKAGE, package) or n.startswith(f"{package}.")
-        ]:
-            del sys.modules[name]
-
-
-class _Parts(importlib.abc.MetaPathFinder, importlib.abc.InspectLoader):
-    """Imports the `builder_lib/` parts of each builder `loaded` holds open."""
-
-    @override
-    def find_spec(
-        self,
-        fullname: str,
-        path: Sequence[str] | None = None,
-        target: ModuleType | None = None,
-    ) -> ModuleSpec | None:
-        for package, parts in _LOADING.items():
-            if fullname in (PACKAGE, package, f"{package}.{BUILDER_LIB}"):
-                return ModuleSpec(fullname, self, is_package=True)
-            if fullname in parts:
-                return ModuleSpec(fullname, self, origin=str(parts[fullname][0]))
-        return None
-
-    @override
-    def get_code(self, fullname: str) -> CodeType:
-        for parts in _LOADING.values():
-            if fullname in parts:
-                path, tree = parts[fullname]
-                return compile(tree, str(path), "exec")
-        return compile("", fullname, "exec")
-
-    @override
-    def get_source(self, fullname: str) -> None:
-        return None
-
-
-# Each role package `loaded` holds open, mapped to its parts by module name.
-_LOADING: dict[str, dict[str, tuple[Path, ast.Module]]] = {}
-_FINDER = _Parts()
