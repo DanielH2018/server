@@ -19,7 +19,7 @@ and the decisions behind them.
 ## Raise a plugin and the Jellyfin image together; the newest plugin release is routinely the wrong one
 
 - **The image is pinned in lockstep with the `targetAbi` of every installed plugin** — ani-sync,
-  Intro Skipper, Webhook, Merge Versions and Media Cleaner. **Raise a plugin and the image together,
+  Intro Skipper, Webhook and Merge Versions. **Raise a plugin and the image together,
   never one alone**, and **each addition TIGHTENS the pin**: the constraint is `max` over the declared
   `targetAbi` values. The `jellyfin-*` rows of
   `tests/repo/_config_file_rows.py:CONFIG_FILE_ROWS` derive the floor from `defaults/main.yml`
@@ -40,18 +40,21 @@ and the decisions behind them.
 
 ## Dropping a plugin installer is not a removal, and plugin configuration is dashboard state on the PVC
 
-- **Plugin configuration is dashboard state on the PVC and stays there** — Media Cleaner's deletion
-  rules (it **deletes media files** by rule) and Webhook's destination live under
-  `/config/data/plugins/configurations/`. Pinning changes the version, not what it points at.
+- **No Jellyfin plugin deletes media.** Maintainerr is the only thing that deletes library media
+  (`k8s/roles/maintainerr/CLAUDE.md`); the operator removed Media Cleaner, which did the same
+  job, on 2026-12-17. Adding a deleting plugin back is a decision.
+- **Plugin configuration is dashboard state on the PVC and stays there** — Webhook's destination
+  lives under `/config/data/plugins/configurations/`, and the sweep leaves a removed plugin's
+  settings there. Pinning changes the version, not what it points at.
   Jellyfin's transcoding settings, its encoding.xml on the volume, are dashboard state too. The docs page,
-  *Transcoding and Media Cleaner settings*, is their only copy off the volume.
+  *Transcoding settings*, is their only copy off the volume.
 - **`sweep-unlisted-plugins` removes every plugin this role does not install**, because
   **dropping an installer is not a removal**: Jellyfin scans the PVC directory every start.
   `tests/services/jellyfin/test_jellyfin_plugin_allowlist.py` holds its `KEEP` tuple equal to
   the set the installers write.
 - **Each installer holds its own version on every start**, outside the `already
   installed` branch a restart takes, and `autoUpdate: false` goes into the plugin's `meta.json`.
-  `tests/services/jellyfin/test_jellyfin_plugin_pins_hold_across_a_restart.py` runs all five
+  `tests/services/jellyfin/test_jellyfin_plugin_pins_hold_across_a_restart.py` runs all four
   installers against a seeded directory.
 - **Read the live plugin census from the pod's log**; the docs page says how.
 

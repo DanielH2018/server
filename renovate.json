@@ -361,21 +361,6 @@
     },
     {
       "customType": "regex",
-      "description": "Media Cleaner plugin release pin in k8s/jellyfin/defaults/main.yml (#1619). The plugin deletes media files, which is why it is pinned at all. TWO matchStrings capture only the three-part release, because the fourth segment of `jellyfin_k8s_mediacleaner_version` encodes the server ABI, which no datasource can supply.",
-      "managerFilePatterns": [
-        "/(^|/)k8s/roles/jellyfin/defaults/main\\.yml$/"
-      ],
-      "matchStrings": [
-        "jellyfin-plugin-media-cleaner/releases/download/v(?<currentValue>\\d+\\.\\d+\\.\\d+)/",
-        "jellyfin_k8s_mediacleaner_version:\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\\.\\d+\""
-      ],
-      "depNameTemplate": "shemanaev/jellyfin-plugin-media-cleaner",
-      "datasourceTemplate": "github-releases",
-      "extractVersionTemplate": "^v(?<version>.+)$",
-      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:\\.(?<build>\\d+))?$"
-    },
-    {
-      "customType": "regex",
       "description": "pip pins inside the built Dockerfiles that install from PyPI (#2149, #2150): k8s/roles/code-server, k8s/roles/homelab-mcp and k8s/roles/vault-mcp. ical-proxy is not here, because tests/services/apps/test_ical_proxy_pins_match_uv_lock.py holds its pins to uv.lock. The packageRules below keep every bump manual.",
       "managerFilePatterns": [
         "/(^|/)k8s/roles/code-server/templates/Dockerfile\\.j2$/",
@@ -1440,22 +1425,6 @@
         "danieladov/jellyfin-plugin-mergeversions"
       ],
       "groupName": "jellyfin merge-versions (manual — finish the sha256 + targetAbi, check the Jellyfin line)",
-      "rebaseWhen": "conflicted",
-      "schedule": [
-        "before 6am on monday"
-      ],
-      "updateNotScheduled": false,
-      "automerge": false
-    },
-    {
-      "description": "Jellyfin Media Cleaner plugin (#1619). NO automerge, and this rule's position is load-bearing for the reason the rules above record: after the k8s-plane rules and before the pinDigests rule. The plugin deletes media files, so the operator picks the per-ABI asset the image satisfies and re-verifies the sha256.",
-      "matchDatasources": [
-        "github-releases"
-      ],
-      "matchPackageNames": [
-        "shemanaev/jellyfin-plugin-media-cleaner"
-      ],
-      "groupName": "jellyfin media-cleaner (manual — pick the per-ABI asset, finish the sha256 + targetAbi)",
       "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on monday"

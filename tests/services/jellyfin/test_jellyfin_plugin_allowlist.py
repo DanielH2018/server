@@ -8,7 +8,7 @@ that is safe:
 - **KEEP equals the set the installers write.** A name missing from KEEP makes the sweep remove
   a plugin the role installs; a name KEEP carries that no installer writes lets an unmanaged
   plugin survive. Both sides come out of the RENDERED Deployment (`_jellyfin_plugins`) — KEEP and
-  each installer's `PLUGIN_DIR` are read off the scripts the pod runs — so a sixth installer
+  each installer's `PLUGIN_DIR` are read off the scripts the pod runs — so a fifth installer
   fails here rather than on the PVC.
 - **`configurations/` is never swept.** It holds every plugin's settings, and git holds none of
   them.
@@ -70,7 +70,7 @@ def _assert_keep_matches_installers(sweep: str, installed: set[str]) -> None:
 def test_the_installer_census_finds_every_installer():
     """A pattern-found subject must find a named member, or it can pass over an empty set."""
     installed = _installed_names()
-    assert "Media Cleaner" in installed and len(installed) == len(INSTALLERS), installed
+    assert "Webhook" in installed and len(installed) == len(INSTALLERS), installed
 
 
 def test_keep_names_every_installer_and_nothing_else():
@@ -80,7 +80,7 @@ def test_keep_names_every_installer_and_nothing_else():
 @pytest.mark.parametrize(
     ("what", "drifted"),
     [
-        ("an installed plugin dropped from KEEP", {"Media Cleaner"}),
+        ("an installed plugin dropped from KEEP", {"Webhook"}),
         ("an uninstalled plugin added to KEEP", {"Trakt"}),
     ],
 )
@@ -133,10 +133,10 @@ def plugins(tmp_path):
     for name in (
         "configurations",
         "Ani-Sync_4.4.0.0",
-        "Media Cleaner_3.7.0.101109",
+        "Webhook_21.0.0.0",
         # Jellyfin's Update Plugins task writes a newer version between restarts; this sweep matches
         # the NAME and keeps both on purpose.
-        "Media Cleaner_99.0.0.0",
+        "Webhook_99.0.0.0",
         "Trakt_30.0.0.0",
         "SSO Authentication_4.0.0.4",
         "tmpk2j9x",
@@ -154,8 +154,8 @@ def _assert_report(out: str) -> None:
     lines = set(out.splitlines())
     for kept in (
         "Ani-Sync_4.4.0.0",
-        "Media Cleaner_3.7.0.101109",
-        "Media Cleaner_99.0.0.0",
+        "Webhook_21.0.0.0",
+        "Webhook_99.0.0.0",
     ):
         assert "keep " + kept in lines, out
     assert "keep configurations (plugin settings, never swept)" in lines, out
@@ -169,8 +169,8 @@ def test_the_sweep_removes_only_unlisted_plugin_directories(plugins):
     _assert_report(_run(script(SWEEP), plugins))
     assert sorted(p.name for p in plugins.iterdir()) == [
         "Ani-Sync_4.4.0.0",
-        "Media Cleaner_3.7.0.101109",
-        "Media Cleaner_99.0.0.0",
+        "Webhook_21.0.0.0",
+        "Webhook_99.0.0.0",
         "configurations",
         "stray.dll",
     ]

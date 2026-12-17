@@ -306,7 +306,6 @@ _PLUGIN_NAMES = {
     "introskipper": "Intro Skipper",
     "webhook": "Webhook",
     "mergeversions": "Merge Versions",
-    "mediacleaner": "Media Cleaner",
 }
 _PLUGIN_VERSION = re.compile(r"^jellyfin_k8s_(\w+?)_version$")
 
