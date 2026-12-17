@@ -57,7 +57,7 @@ write_check_textfile() {
   if tmp=$(mktemp "$dir/$check.prom.XXXXXX" 2>/dev/null); then
     out=$tmp
   else
-    [[ -f "$dir/$check.prom" && -w "$dir/$check.prom" ]] || return 1
+    [ -f "$dir/$check.prom" ] && [ -w "$dir/$check.prom" ] || return 1
     tmp=""
     out=$dir/$check.prom
   fi
@@ -76,10 +76,10 @@ write_check_textfile() {
     echo "homelab_check_duration_seconds{check=\"$check\"} $duration"
     [ "$#" -eq 0 ] || printf '%s\n' "$@"
   } >"$out" || {
-    [[ -z "$tmp" ]] || rm -f "$tmp"
+    [ -z "$tmp" ] || rm -f "$tmp"
     return 1
   }
-  [[ -n "$tmp" ]] || return 0
+  [ -n "$tmp" ] || return 0
   if ! { chmod 0644 "$tmp" && mv "$tmp" "$dir/$check.prom"; }; then
     rm -f "$tmp"
     return 1
