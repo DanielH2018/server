@@ -61,7 +61,7 @@ def deployment(
             from it.
         image: The app's built image, from the role's `templates/Dockerfile.j2`.
         exportarr_image: The sidecar's pin, from the role's own defaults too.
-        rollout_timeout: The role's rollout budget, such as `660s`. It becomes
+        rollout_timeout: The role's rollout budget, such as `360s`. It becomes
             `progressDeadlineSeconds`, so the deadline moves with Flux's wait.
         log_level: The app's log level. Upstream's default is debug.
         log_rotate: How many log files the app keeps. Upstream's default is 50.
@@ -169,8 +169,11 @@ def deployment(
         # The database stores absolute in-container paths, so a media tree mounted anywhere
         # but /data still loads the library and fails every import.
         "volumeMounts": mounts,
-        # Ten minutes for a first boot, and liveness starts only once this has passed.
-        "startupProbe": {"httpGet": ping, "periodSeconds": 10, "failureThreshold": 60},
+        # Three minutes, about six times the slowest boot measured without a migration (31 s).
+        # The margin is for a boot after an image bump, which runs a database migration first:
+        # a probe that runs out kills the container partway through a one-way migration.
+        # Liveness starts only once this has passed.
+        "startupProbe": {"httpGet": ping, "periodSeconds": 10, "failureThreshold": 18},
         "readinessProbe": {
             "httpGet": ping,
             "initialDelaySeconds": 15,
