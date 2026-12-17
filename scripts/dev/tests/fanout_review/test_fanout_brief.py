@@ -399,6 +399,7 @@ def test_a_brief_that_continues_an_open_pr_names_it_and_its_failing_checks():
     assert CONTINUED.url in brief and CONTINUED.failing[0] in brief
     assert "Do not open another PR" in brief and "git merge origin/master" in brief
     assert "gh pr ready 9736 --undo" in brief
+    assert "one posted after the PR opened is scope it does not" in brief
 
 
 def test_a_brief_for_a_new_branch_carries_no_continuation():
