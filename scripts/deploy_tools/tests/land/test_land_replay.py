@@ -496,7 +496,8 @@ def test_the_tool_leads_with_the_check_and_exits_1_when_the_ledger_disagrees(cap
     [
         (datetime(2026, 11, 28, 14, 51, tzinfo=UTC), "race-6"),
         (datetime(2026, 11, 28, 14, 52, tzinfo=UTC), "tickets-6"),
-        (datetime(2026, 12, 10, tzinfo=UTC), "pipelined-capped-6"),
+        (datetime(2026, 11, 29, 0, 31, tzinfo=UTC), "tickets-6"),
+        (datetime(2026, 11, 29, 0, 32, tzinfo=UTC), "pipelined-capped-6"),
     ],
 )
 def test_the_policy_served_at_a_time_is_the_one_that_merged_last_before_it(at, ran):
