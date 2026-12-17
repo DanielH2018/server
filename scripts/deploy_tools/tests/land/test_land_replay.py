@@ -383,7 +383,7 @@ def test_the_figures_of_a_replay_and_of_its_record():
         poll_gap_s=25,
     )
     assert figures.figures(simulator.replay(landings, TICKETS)) == want
-    assert figures.figures(simulator.recorded(landings)) == replace(
+    assert figures.figures(figures.recorded(landings)) == replace(
         want, policy="recorded"
     )
 

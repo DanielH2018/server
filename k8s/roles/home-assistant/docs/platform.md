@@ -412,8 +412,10 @@ Read them soon after the rollout. Prometheus' `7GiB` retention size ends the win
   `tests/services/apps/test_home_assistant_runs_read_only.py` holds the image and the init
   container to the estate.
 - **The rename doubles the pull.** An image layer cannot record a rename, so the rename
-  layer stores the whole Python tree a second time, and a full pull is at most about 1.48 GB.
+  layer stores the whole Python tree a second time, and a full pull measured 1379.7 MB.
   Seeding the tree into an emptyDir instead would copy it on every start.
+  Flattening the build into one layer was declined; the `DECIDED` note above the
+  Dockerfile's `RUN` gives the measured trade-off.
 - **The image's `setcap` on the Python binary fails**, as it did on the writable root: the
   container lacks `CAP_SETFCAP`, and HA binds 8123, so it needs no capability.
 
@@ -432,7 +434,7 @@ Read them soon after the rollout. Prometheus' `7GiB` retention size ends the win
   merged change reaches the cluster when `promote` publishes and verifies the next bundle. The
   Deployment is `Recreate`, so a
   change that rolls it takes HA down for the length of the pod restart, about 2 minutes. The
-  `home-assistant-prepull` Kustomization pulls the image, at most about 1.48 GB, onto the node before that
+  `home-assistant-prepull` Kustomization pulls the image, about 1.38 GB, onto the node before that
   restart, so the old pod serves through the pull (`flux_prepull_timeout` in
   `defaults/main.yml`, #5855). `docs/platform.md` has the outages a cold pull caused (#4188).
 - **The `home-assistant-snapshot` Job snapshots `home-assistant-config` before each revision

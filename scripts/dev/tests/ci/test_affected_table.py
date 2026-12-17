@@ -6,6 +6,8 @@ two that check the full-sweep paths and the committed rows against the tree.
 Run: uv run pytest scripts/dev/tests/ci/test_affected_table.py
 """
 
+import json
+
 import pytest
 from dev.affected_lib import pathspec, table
 
@@ -25,11 +27,20 @@ TREE = [
     "k8s/roles/x/defaults/main.yml",
     "lib/n.py",
 ]
+# `json` is a standard-library module, so it marks `lib` and `tests` as import roots.
+PROBES = [
+    "lib/json.py",
+    "lib/json/__init__.py",
+    "lib/helper.py",
+    "tests/json.py",
+    "lib/sub",
+    "docs/new.md",
+]
 
 
 def _row(files=(), dirs=(), missing=(), tree=()) -> table.Row:
     return table.Row(
-        frozenset(files), frozenset(dirs), frozenset(missing), frozenset(tree)
+        frozenset(files), frozenset(dirs), table.Missing.of(missing), frozenset(tree)
     )
 
 
@@ -196,11 +207,53 @@ def test_a_table_reads_back_as_it_was_written_and_stores_shared_paths_once(tmp_p
 
 def test_recording_the_same_rows_again_writes_the_same_bytes(tmp_path):
     first, second = tmp_path / "first.json", tmp_path / "second.json"
+    rows = _table()
+    rows.put(NARROW, _row(missing=PROBES), "c" * 40)
 
-    table.dump(_table(), first)
+    table.dump(rows, first)
     table.dump(table.load(first), second)
 
     assert first.read_bytes() == second.read_bytes()
+
+
+def test_import_probes_are_held_as_roots_and_names():
+    missing = table.Missing.of(PROBES)
+
+    assert missing == table.Missing(
+        roots=frozenset({"lib", "tests"}),
+        names=frozenset({"json", "helper"}),
+        paths=frozenset({"lib/sub", "docs/new.md"}),
+    )
+    assert "tests/helper/__init__.py" in missing
+    assert "tests/helper" not in missing
+    assert "docs/other.md" not in missing
+
+
+def test_an_added_file_selects_a_module_that_probed_its_name_under_another_root():
+    blobs = _blobs([*TREE, "tests/helper.py"])
+    rows = _table(blobs)
+    rows.put(NARROW, _row(files=[NARROW], missing=PROBES), blobs[NARROW])
+
+    selection = table.select(rows, [("A", "tests/helper.py")], MODULES, blobs)
+
+    assert NARROW in selection.modules and not selection.full
+
+
+def test_a_table_written_with_missing_as_paths_loads_factored(tmp_path):
+    path = tmp_path / "affected.json"
+    path.write_text(
+        json.dumps(
+            {
+                "modules": {NARROW: "c" * 12},
+                "files": [[[NARROW], [0]]],
+                "dirs": [],
+                "missing": [[PROBES, [0]]],
+                "tree": [],
+            }
+        )
+    )
+
+    assert table.load(path).rows[NARROW].missing == table.Missing.of(PROBES)
 
 
 def test_every_full_sweep_path_names_something_in_the_tree():
@@ -223,7 +276,9 @@ def _rows_with_a_missing_path_under_a_file(rows: table.Table, tracked) -> list[s
     return sorted(
         module
         for module, row in rows.rows.items()
-        if not set(tracked).isdisjoint(table.parent_dirs(row.missing))
+        if not set(tracked).isdisjoint(
+            table.parent_dirs(row.missing.paths | row.missing.roots) | row.missing.roots
+        )
     )
 
 
