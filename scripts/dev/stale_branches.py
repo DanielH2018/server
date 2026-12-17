@@ -16,10 +16,18 @@ read fails the report, because an unread register would report every branch it h
 branch is never reported.
 
 A branch's idle time is the age of its tip commit's committer date, read from the
-remote-tracking refs after one `git fetch --prune origin`.
+remote-tracking refs after one `git fetch --prune origin`. The default branch is origin's
+`HEAD`, which `git remote set-head origin --auto` reads first, because a CI checkout has none.
+
+`.github/workflows/stale-branches.yml` runs the report weekly. Its non-zero exit fails that
+run, and `scheduled_report.py` keeps one issue listing the branches open until a run finds none.
 
 Usage:
     uv run python scripts/dev/stale_branches.py
+    uv run python scripts/dev/stale_branches.py --names   # one branch name per line
+
+Exit codes: 0 no stale branch; 1 the report names at least one stale branch; 75 the open
+PRs, the claims or origin's branches could not be read, so nothing was judged.
 """
 
 import subprocess
@@ -32,7 +40,11 @@ from lib.fanout_branch import batch_issues
 from dev.held_branches import Claim, claims, open_pr_heads
 from dev.renovate_branch_sweep import BRANCH_PREFIX as RENOVATE_PREFIX
 from lib.cli_help import ArgumentParser
-from lib.exit_codes import FAILED, OK
+from lib.exit_codes import (
+    FAILED,
+    OK,
+    TEMP_FAIL,
+)
 from lib.git import git
 from lib.repo_paths import REPO
 from lib.worktrees import primary_checkout
@@ -100,6 +112,7 @@ def remote_branches(repo: str) -> tuple[list[Branch], str]:
         cwd=repo,
         timeout=300,
     )
+    git("remote", "set-head", "origin", "--auto", cwd=repo, timeout=60)
     listed = git(
         "for-each-ref",
         "--format=%(refname:lstrip=3)%09%(committerdate:unix)%09%(symref:lstrip=3)",
@@ -128,7 +141,7 @@ def main(
     read_branches: Callable[[str], tuple[list[Branch], str]] = remote_branches,
     now: Callable[[], float] = time.time,
 ) -> int:
-    """Print the stale branches; exit 1 when a register or origin's branches could not be read.
+    """Print the stale branches; exit 1 when there is one, 75 when a source could not be read.
 
     Args:
         argv: the command line, without the program name.
@@ -137,7 +150,13 @@ def main(
         read_branches: reads origin's branches and default branch; a test seam.
         now: the clock; a test seam.
     """
-    ArgumentParser(description=__doc__).parse_args(argv)
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--names",
+        action="store_true",
+        help="print only each stale branch's name, one per line, for a program to read",
+    )
+    args = parser.parse_args(argv)
     repo = primary_checkout() or str(REPO)
     heads, claimed = read_prs(repo), read_claims(repo)
     unread = [
@@ -147,7 +166,7 @@ def main(
     ]
     if heads is None or claimed is None:
         print(f"{' and '.join(unread)} could not be read", file=sys.stderr)
-        return FAILED
+        return TEMP_FAIL
     try:
         on_origin, default = read_branches(repo)
     except (
@@ -156,9 +175,13 @@ def main(
         ValueError,
     ) as exc:
         print(f"origin's branches could not be read: {exc}", file=sys.stderr)
-        return FAILED
+        return TEMP_FAIL
     held = heads | {c.worktree for c in claimed}
     found = stale(on_origin, default, held, {c.number for c in claimed}, now())
+    if args.names:
+        for branch in found:
+            print(branch.name)
+        return FAILED if found else OK
     if not found:
         print(
             f"no branch on origin idle {IDLE_DAYS}+ days without an open PR or a claim"
@@ -172,7 +195,7 @@ def main(
     print(
         "report only: open a PR for each, or delete it with `git push origin --delete <branch>`"
     )
-    return OK
+    return FAILED
 
 
 if __name__ == "__main__":

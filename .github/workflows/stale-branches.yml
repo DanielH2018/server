@@ -1,0 +1,96 @@
+name: stale-branches
+
+# Lists the branches on origin that no open PR and no findings claim holds and that have had no
+# commit for a week, once a week (`scripts/dev/stale_branches.py` owns the rules). The report
+# deletes nothing. Its job goes red while it names a branch, or when it cannot read the open PRs,
+# the claims or origin's branches, and green once it names none.
+#
+# The run reaches the operator through one GitHub issue, which `scripts/dev/scheduled_report.py`
+# opens on the first red run, comments on with each red run's branches, and closes on the next
+# green one.
+on:
+  schedule:
+    - cron: "23 7 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+# A run that queues behind another waits; cancelling it would leave the week unreported.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  stale:
+    name: list the stale branches on origin
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read  # the findings register's claims
+      pull-requests: read  # the open PRs' head branches
+    outputs:
+      branches: ${{ steps.listed.outputs.branches }}
+    env:
+      # Skips pyproject.toml's `lint` group, which no step here runs (test_ci_lint_group.py).
+      UV_NO_GROUP: lint
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false  # the repo is public, so the report's fetch needs no token
+      - uses: $/.github/actions/setup
+      # The dotfiles `claude_worktree` package, which the report and `findings.py` import.
+      - uses: $/.github/actions/pytest-tools
+
+      - name: Report the stale branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          uv run python scripts/dev/stale_branches.py --names | tee "$RUNNER_TEMP/stale.txt"
+
+      # The list is capped so a backlog cannot outgrow an issue comment.
+      - name: List the stale branches for the issue
+        id: listed
+        if: failure()
+        run: |
+          set -euo pipefail
+          branches=$({ head -n 40 "$RUNNER_TEMP/stale.txt" || true; } | tr '\n' ' ')
+          echo "branches=$branches" >> "$GITHUB_OUTPUT"
+
+  # `issues: write` sits on this job alone, which runs one script and reads no branch.
+  report:
+    name: report the stale branches
+    needs: stale
+    if: ${{ always() && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read  # the scheduled-run reads of the stopped-schedule watch
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+        with:
+          uv: "false"
+      - name: Open, update or close the stale-branch issue
+        env:
+          PYTHONPATH: scripts
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.stale.result }}
+          BRANCHES: ${{ needs.stale.outputs.branches }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python scripts/dev/scheduled_report.py report --report "$GITHUB_WORKFLOW" \
+            --repo "$GITHUB_REPOSITORY" \
+            --result "$RESULT" --run-url "$RUN_URL" --items "$BRANCHES"
+      # always(), so a failed report above never skips the watch, and a failed watch fails no report.
+      - name: Open or close each stopped-schedule issue
+        if: ${{ always() }}
+        env:
+          PYTHONPATH: scripts
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/dev/scheduled_report.py watch --repo "$GITHUB_REPOSITORY"
