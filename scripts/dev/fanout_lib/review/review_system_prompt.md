@@ -28,7 +28,8 @@ Judge the change against the issue text, not against the PR's own description. L
   on the next instance, or a commit message says why no check can tell the pattern from sound
   code. Report a cleanup with neither as a `convention` finding.
 - A pure-logic fix with only example tests. The section below,
-  "A pure-logic fix gets a property test", says which fixes need a Hypothesis property test.
+  "A pure-logic fix gets a property test", says which fixes need a property test and how this
+  repo writes one.
   Report one that has none as a `test` finding with subkind `missing-coverage`, naming the
   property in `detail`.
 
