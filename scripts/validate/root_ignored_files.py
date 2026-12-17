@@ -32,6 +32,10 @@ LOCAL_ONLY = frozenset(
     {
         ".venv",
         ".ruff_cache",
+        ".pytest_cache",
+        ".mypy_cache",
+        # SDD task specification directories.
+        ".superpowers",
         # `lint-imports`, run against `[tool.importlinter]`, writes its graph cache here.
         ".import_linter_cache",
         ".hypothesis",
@@ -44,6 +48,7 @@ LOCAL_ONLY = frozenset(
         ".fanout",
         # A worktree's own label, from `scripts/dev/label_worktree.py`.
         ".claim",
+        # A checkout from before the `ansible/` rename keeps untracked leftovers under it.
         "ansible",
     }
 )
