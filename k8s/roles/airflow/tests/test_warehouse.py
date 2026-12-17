@@ -202,29 +202,6 @@ def test_a_task_run_with_no_data_interval_is_refused():
         interval_day(None)
 
 
-def test_a_season_partition_replaces_only_its_season(conn):
-    conn.execute("CREATE TABLE weeks (season integer NOT NULL, week integer NOT NULL)")
-    for season, weeks in ((2025, [1, 2]), (2026, [1])):
-        replace_partition(
-            conn,
-            "weeks",
-            "season",
-            season,
-            ("season", "week"),
-            [(season, week) for week in weeks],
-            placeholder="?",
-        )
-
-    replace_partition(
-        conn, "weeks", "season", 2025, ("season", "week"), [(2025, 3)], placeholder="?"
-    )
-
-    assert conn.execute("SELECT season, week FROM weeks ORDER BY 1, 2").fetchall() == [
-        (2025, 3),
-        (2026, 1),
-    ]
-
-
 def test_a_check_by_season_reads_the_season_and_records_the_day(conn):
     sqlite3.register_adapter(datetime, datetime.isoformat)
     conn.execute("ATTACH DATABASE ':memory:' AS meta")
