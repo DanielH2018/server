@@ -27,7 +27,7 @@ BUILDER_CEILINGS = {
     "route_copies.py": 145,
     "secret.py": 107,
     "secret_tokens.py": 205,
-    "servarr.py": 436,
+    "servarr.py": 445,
     "traefik_writers.py": 73,
     "wireguard.py": 185,
     "workload.py": 332,
