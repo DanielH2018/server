@@ -269,10 +269,10 @@ def diagram_svg_fragment(model: dict) -> str:
     )
     parts.append(f'<text class="t-lane" x="812" y="717">{e(PI_HOST)} · Docker</text>')
     parts.append(
-        f'<text class="t-sub" x="812" y="740">{e(pi["ip"] if pi else "")} · LAN-only, no Traefik route</text>'
+        f'<text class="t-sub" x="812" y="740">{e(pi["ip"] if pi else "")} · no Traefik route</text>'
     )
     parts.append(
-        '<text class="t-sub" x="812" y="766">WireGuard peers → wg-easy :51820/udp</text>'
+        '<text class="t-sub" x="812" y="766">Router 51822/udp → backup wg-easy</text>'
     )
     lines = _wrap(pi_services, 34)
     if len(lines) > 4:

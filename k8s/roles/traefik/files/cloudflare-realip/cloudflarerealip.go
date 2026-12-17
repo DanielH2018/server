@@ -8,7 +8,8 @@
 // source. A consumer that reads the LEFTMOST entry (Authelia) therefore logged a value the
 // client chose. After this plugin the chain Traefik forwards is `client, edge`.
 //
-// Loaded from a ConfigMap through experimental.localPlugins (static-config.yaml.j2), so the
+// Loaded from a ConfigMap through experimental.localPlugins
+// (k8s/roles/traefik/templates/config/traefik.yml.j2), so the
 // edge takes no network dependency at startup for it. The traefik role's CLAUDE.md has the
 // rest.
 package cloudflarerealip

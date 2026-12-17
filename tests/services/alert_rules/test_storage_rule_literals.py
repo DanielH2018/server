@@ -117,7 +117,7 @@ def roles_that_cap_a_volume() -> dict[str, str]:
     # A role added here needs the reason in writing.
     readers = {"volume-snapshot", "volume-revert"}
     census = {}
-    writers = sorted(K8S_ROLES.glob("*/templates/verify/*.j2")) + [
+    writers = [
         path
         for role in role_dirs()
         if builder_defines(role, "verify")

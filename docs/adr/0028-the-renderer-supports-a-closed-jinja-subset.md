@@ -25,6 +25,8 @@ intended.
 ## Decision
 
 The cluster render accepts the constructs and the variable semantics below, and nothing else.
+Since ADR-0046's builders took the manifests ([#11187](https://github.com/DanielH2018/server/issues/11187)), the subset governs the text payloads a
+builder embeds and the role defaults' expressions; no cluster manifest is a Jinja template.
 `scripts/renderer/renderer_lib/dialect.py` holds the list. `renderer_env` refuses any other
 filter, test or lookup with an error that names it, and a census holds every template and variable
 value of the k8s roles to the list. Each construct has a fixture and an expected output as a
@@ -50,7 +52,6 @@ outlive H7.
 | `from_yaml_all` | `jinja_filters.py` | Every document as a list; an empty document reads as `null`. |
 | `grafana_deploy_annotated` | `scripts/renderer/template_filters/` | See the spec case. |
 | `hash` | `jinja_filters.py` | Takes the algorithm's name, such as `sha256`. |
-| `homelab_role_label` | `scripts/renderer/template_filters/` | Re-serialises the text with `homelab/role` on every document. |
 | `homepage_href` | `scripts/renderer/template_filters/` | See the spec case. |
 | `homepage_widget_url` | `scripts/renderer/template_filters/` | See the spec case. |
 | `in_service_tier` | `scripts/renderer/template_filters/` | See the spec case. |
@@ -107,8 +108,11 @@ as a filter named as an argument of `map` does.
 | Lookup | Note |
 |---|---|
 | `file` | Reads a path. Strips trailing whitespace unless `rstrip=False`. |
-| `template` | Renders a path with the caller's variables, keeping its trailing newlines. |
 | `vars` | Reads a variable named at render time. |
+
+A payload reads another template through its builder, never through a lookup: `template` left
+the list with the manifest templates that embedded payloads
+([#11187](https://github.com/DanielH2018/server/issues/11187)).
 
 ### Variable semantics
 

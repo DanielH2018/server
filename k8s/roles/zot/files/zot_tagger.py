@@ -66,7 +66,7 @@ TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 # The seconds each API call may take. `open_url` retries a refused connect on top.
 API_TIMEOUT = 30
 # The seconds a zot call may take: a GET of a manifest zot lacks returns once the whole image has
-# synced, which `syncTimeout` in templates/deployment.yaml.j2 bounds at the same figure.
+# synced, which `syncTimeout` in builder.py:zot_config bounds at the same figure.
 ZOT_TIMEOUT = 1800
 # How long a run keeps starting tries of zot's `GET /v2/`, each try's socket timeout, and the
 # pause after a failed try. One try is one `open_url` call, which retries a refused connect for

@@ -113,10 +113,11 @@ either reader**: it skips Cloudflare's append, so its leftmost entry is also its
 Secret it verifies against, from `files/cloudflare-origin-pull-ca.crt` — Cloudflare's
 published CA, public, provenance and expiry (2029-11-01) in the file header (#1990).
 
-The zone has Authenticated Origin Pulls on, so Cloudflare presents the certificate on every
+The zone has Authenticated Origin Pulls on, a console setting
+[External dependencies](external-dependencies.md#cloudflare) lists, so Cloudflare presents the certificate on every
 origin connection; a direct client with a public SNI fails the handshake even from inside
 `cloudflare_ips`' IPv4 ranges, which are all the #1974 netpol on :8443 checks. Traefik picks TLS options by
-SNI, so the `ingressroute()` macro renders the public and `.local.` hosts as two objects
+SNI, so `scripts/renderer/builders/edge.py:default_ingressroutes` renders the public and `.local.` hosts as two objects
 (`<name>-public` and `<name>`) and only the public one names the option; a LAN or WireGuard
 client holds no certificate.
 

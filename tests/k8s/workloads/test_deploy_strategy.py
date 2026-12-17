@@ -2,11 +2,11 @@
 
 `strategy: Recreate` stops the old pod before starting the new one, so each deploy of that
 workload has a hard downtime gap. That is the right call for most of this fleet — sqlite
-databases, single-writer TSDBs, a Zigbee radio that accepts one client — and each template
+databases, single-writer TSDBs, a Zigbee radio that accepts one client — and each builder
 says so in a comment. A comment is not a gate. The field comes from
-`spec_shell` in `k8s/templates/workload-shell.yml.j2`, whose `strategy` argument has no
-default, so every Deployment states its choice at the call, and
-the `workload-shell-comes-from-the-macros` census row refuses a hand-written `strategy:`. The allowlist below is where the REASON for a Recreate is
+`workload.spec_shell` in `scripts/renderer/builders/workload.py`, whose `strategy` argument has
+no default, so every Deployment states its choice at the call, and the
+`builder-workload-shell-comes-from-workload` census row refuses a hand-written `strategy`. The allowlist below is where the REASON for a Recreate is
 recorded, which the call cannot carry.
 
 Two guards:

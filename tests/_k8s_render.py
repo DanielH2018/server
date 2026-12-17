@@ -13,7 +13,6 @@ import contextlib
 import functools
 from collections.abc import Iterator
 from typing import Any
-from pathlib import Path
 
 import jinja2
 
@@ -46,11 +45,9 @@ def _render_texts(overrides: dict | None = None, *, only: frozenset[str] | None 
     """(role, template name, rendered TEXT) for every manifest `render_tag` writes for a role.
 
     `overrides` go on top of each role's context, for a guard that sets a value the inventory
-    does not hold, and `only` keeps the named roles. A shared default or a claim carries its
-    source template's name, and a file a builder writes carries its own, such as
-    `deployment.yaml`. A template out of the role's file lists is not here, and a guard
-    reads one with `render_role_template`. Raises `RenderError` on a render failure rather
-    than skipping it — a template that stopped rendering would otherwise quietly drop out of
+    does not hold, and `only` keeps the named roles. Each entry carries its file name, such as
+    `deployment.yaml` or `claim-bazarr-config.yaml`. Raises `RenderError` on a render failure
+    rather than skipping it — a role that stopped rendering would otherwise quietly drop out of
     every guard built on this.
     """
     for role in _roles(only):
@@ -69,11 +66,11 @@ def _roles(only: frozenset[str] | None = None):
 
 
 def _tag_texts(role: str, tag: RenderedTag):
-    """(role, template name, rendered TEXT) for each manifest in one role's `RenderedTag`."""
+    """(role, file name, rendered TEXT) for each manifest in one role's `RenderedTag`."""
     for files in (tag.files, tag.kinds.get(DEFERRED, {})):
         for name, text in sorted(files.items()):
             if name != KUSTOMIZATION:
-                yield role, tag.sources[name], text
+                yield role, name, text
 
 
 def _render_all(tags: dict[str, RenderedTag]):
@@ -239,7 +236,6 @@ def render_role_template(
     role: str,
     template: str,
     overrides: dict | None = None,
-    templates: Path | None = None,
 ) -> str:
     """One role's template rendered as text, with `overrides` laid over the role's context.
 
@@ -252,9 +248,6 @@ def render_role_template(
     resolves, so a default derived from an overridden flag (traefik's `k8s_claims` from
     `traefik_k8s_manage_acme`) follows the flag. A name no layer supplies fails the render, so
     a guard passes every variable a caller role hands over.
-
-    `templates` replaces the role's own `templates/` directory, so a guard can render a
-    template it wrote to a scratch directory with a real role's context.
 
     A `template` that does not end in `.j2` names a manifest file of a role with a builder,
     such as karma's `configmap.yaml`. It renders through the builder, unlabelled as a
@@ -275,7 +268,7 @@ def render_role_template(
             f"{role}'s builder writes {sorted(files)}, and no {template}"
         )
         return files[template]
-    env = renderer_env(templates or K8S_ROLES / role / "templates", ctx)
+    env = renderer_env(K8S_ROLES / role / "templates")
     try:
         return render_file(env, template, ctx)
     except jinja2.TemplateError as exc:
@@ -391,7 +384,7 @@ def _render_build_files(overrides: dict | None = None):
         if not templates:
             continue
         ctx = role_context(role, _stubs(overrides))[0]
-        env = renderer_env(role_dir / "templates", ctx)
+        env = renderer_env(role_dir / "templates")
         for tpl in templates:
             try:
                 yield role, tpl.name, render_file(env, tpl.name, ctx)

@@ -165,10 +165,21 @@ commit stores a new 21 MB blob. Both measurements below are from 2026-12-16
   back to the whole census, 542 of them because a changed file is in no row of today's
   table, and only 228 of the 774 answered commits added a file, the only change
   `missing` decides.
+- **The stored form.** The table stores `missing` factored, as
+  `scripts/dev/affected_lib/table.py:Missing` describes
+  ([#12212](https://github.com/DanielH2018/server/issues/12212)). It differs from the
+  measured form in two ways. A root is a directory where a stdlib module name was probed,
+  never an installed one, because the installed set moves with `uv.lock`. Only the `.py`
+  and `/__init__.py` probes are factored. A bare `<root>/<name>` probe stays a path,
+  because the cross product would otherwise hold every existing package directory, such
+  as `scripts` from the probe `scripts/__init__.py`, and an added file selects each
+  module that asked for a directory above it. Converted on 2026-12-17, the table took
+  4.05 MB, with `missing` at 1.95 MB. Replaying the 1,637 first-parent master commits
+  since 2026-11-16 against `select` as it was before the change, the stored form lost no
+  module and added none in the 247 commits it answered that added or deleted a path.
 - **What stays open.** How the factored form changes packed growth was not measured, and
-  a 15x smaller blob does not imply 15x smaller deltas. Whether the table leaves git is
-  the operator's decision. Storing `missing` as import names is
-  [#12212](https://github.com/DanielH2018/server/issues/12212).
+  a 5x smaller blob does not imply 5x smaller deltas. Whether the table leaves git is the
+  operator's decision.
 
 ## pytest-testmon selects local reruns only
 

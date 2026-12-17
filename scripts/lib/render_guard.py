@@ -82,6 +82,7 @@ __all__ = [
 # renders the hash.
 BUILT_IMAGE_TAG_STUBS: dict[str, str] = {
     "airflow": "sha-a1f10e0aaaaa",
+    "bazarr": "sha-ba2a77bbbbbb",
     "code-server": "sha-c0de5e2e7000",
     "home-assistant": "sha-0a55e7a1aaaa",
     "homelab-mcp": "sha-70c1ab0e1111",

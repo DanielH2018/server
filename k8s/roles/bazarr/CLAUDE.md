@@ -6,7 +6,7 @@ shared conventions.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=bazarr` gates the rollout
-- **Images:** `lscr.io/linuxserver/bazarr` (`bazarr_k8s_image`), `python`
+- **Images:** `ghcr.io/danielh2018/bazarr` (`bazarr_k8s_image`), `python`
   (`bazarr_k8s_providers_check_image`)
 - **Route:** `bazarr.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `bazarr-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
@@ -52,15 +52,24 @@ shared conventions.
 - **Bazarr answers 400 to a Host header outside its allowed hosts list.** The list is
   `general.allowed_hosts`, set in the UI under Settings → Application → General → Host and
   stored on the `bazarr-config` PVC. Bazarr reads it from its config file alone, so no env var
-  can carry it and nothing in this role sets it. It must hold `bazarr.local.<domain>` (the
-  route), `bazarr.homelab.svc.cluster.local` (monitor-bridge and `bazarr-providers-check` dial
+  can carry it and nothing in this role sets it. It must hold the route's host: the entry's `hostname`
+  (`bazarr`), then `.local.`, then the `domain` of `estate/vars.yml`, so
+  `bazarr` followed by `.local.<domain>` with the domain filled in. It must also hold
+  `bazarr.homelab.svc.cluster.local` (monitor-bridge and `bazarr-providers-check` dial
   it) and `localhost`. The probes send `localhost` through
   `scripts/renderer/builders/servarr.py:PROBE_HOST_HEADER`. Bazarr does not admit it on its own,
   so without that entry the liveness probe restarts the pod in a loop. An empty list turns the
   check off, and `BazarrHealthDegraded` then fires.
-- **The root filesystem stays writable.** On a read-only root the LSIO init skips the
-  `usermod` that applies `PUID`, so bazarr runs as uid 911. The media folders on `media-data`
-  are mode 2755 and owned by the estate uid, so uid 911 cannot write subtitles beside them.
+- **The root filesystem is read-only, and the image sets abc's uid.** On a read-only root the
+  LSIO init skips the `usermod` that applies `PUID`. The media folders on `media-data` are mode
+  2755 and owned by the estate uid, so bazarr must run as that uid to write subtitles beside
+  them. `k8s/roles/bazarr/templates/Dockerfile.j2` therefore sets abc's uid and gid from the
+  estate's `puid` and `pgid` at build time, as code-server's and home-assistant's images do.
+  Changing either in the estate takes an image rebuild, which a content-tag change triggers.
+  `/run` is a Memory emptyDir and `/tmp` a disk emptyDir; any other path bazarr writes outside
+  `/config` and the media mount needs its own emptyDir.
+  `tests/services/apps/test_bazarr_runs_read_only.py` holds both halves. The LSIO base pin
+  lives in the Dockerfile's `FROM`, so a base bump is a Renovate PR on that file.
 
 ## Subtitle providers — PVC state, checked daily against a list in the defaults
 

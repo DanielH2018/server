@@ -22,10 +22,10 @@ expressions that do not render outside a real deploy. Every value below is read 
 
 FIELD NOTES (what is genuinely undecidable from the repo alone, and why):
 
-  - Route domain suffix. `ingressroute.yml.j2` builds the hostname as
-    "{{ hostname }}.local.{{ domain }}" (and, when k8s_public_route is on and the role
-    does not pass public=false, also the bare domain). A baked suffix would pick one tier
-    for every reader, so the catalog writes the suffix as the literal "<domain>". On the
+  - Route domain suffix. `scripts/renderer/builders/edge.py:default_ingressroutes` builds
+    the hostname as "<hostname>.local.<domain>" (and, when k8s_public_route is on and the
+    entry does not set `public_route: false`, also the bare domain). A baked suffix would pick
+    one tier for every reader, so the catalog writes the suffix as the literal "<domain>". On the
     docs site those placeholders become links, resolved in the browser against the URL
     the reader is on — see scripts/docs/catalog_lib/route_facts.py. WHICH names a service answers on is
     derivable and is stated outright; only the suffix is not.
@@ -100,7 +100,7 @@ def build_rows(
             ServiceRow(
                 name=entry["name"],
                 host=K8S_HOST,
-                route=k8s_route(entry, k8s_roles, inventory),
+                route=k8s_route(entry, k8s_roles),
                 auth_tier=auth_tier(entry),
                 backup_tier=backup_tier(
                     entry,

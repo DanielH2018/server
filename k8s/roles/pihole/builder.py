@@ -1,8 +1,20 @@
 """pihole's manifests: two Pi-hole instances with an unbound sidecar, their config and their Services."""
 
+import json
+
+from lib.guard_jinja_env import ansible_bool
 from renderer.builders import edge, workload
 from renderer.builders.payload import opaque_secret, public_payload, role_file
 from renderer.builders.role import Context, Manifest
+from renderer.renderer_lib.digest_job import (
+    NOBODY,
+    SERVICE_ACCOUNT_CA,
+    named_job,
+    roll_digest8,
+    script_configmap,
+    script_container,
+    verify_sa,
+)
 from renderer.template_filters.service_tier import tier_priority_class
 
 NAME = "pihole"
@@ -341,3 +353,221 @@ def deployment(ctx: Context, name: str, claim: str) -> Manifest:
             },
         },
     }
+
+
+def verify(ctx: Context) -> dict[str, list[Manifest]]:
+    """`pihole-verify`: the gravity reconcile, a post-apply mutation Job.
+
+    `pihole-verify` depends on `pihole-deferred` with `wait: true`, so the Job starts once both
+    instances are Ready. It runs `files/pihole_gravity.py` against each FTL's REST API through
+    the `pihole` and `pihole-2-web` Services, each of which selects one instance, so it needs
+    neither `pods/exec` nor a Role.
+
+    DECIDED: the spec carries `roll_digest8` of the inputs that roll either instance: both
+    Deployments, the `pihole-dns-config` ConfigMap and the `pihole-env` Secret. So the
+    reconcile runs on every revision that rolls a Pi-hole, and the declaration itself renames
+    the ConfigMap and with it the Job. A run that finds everything declared writes nothing and
+    rebuilds nothing. The accepted gap: a lost `pihole-etc` volume with no roll gets no
+    reconcile until the next revision, because nothing in the render moves.
+
+    DECIDED: the pod carries `app: pihole-gravity`, which netpol-baseline's `pihole` fence
+    admits on port 80. The caller census is two dials, to pihole:80 and pihole-2-web:80, both
+    through that one fence.
+    """
+    namespace = ctx["k8s_namespace"]
+    port = ctx["container_item"]["port"]
+    docs = ctx["manifests_documents"]
+    script = "pihole_gravity.py"
+    declared = {
+        "adlists": ctx["pihole_k8s_adlists"],
+        "regex_deny": ctx["pihole_k8s_regex_deny"],
+    }
+    configmap = script_configmap(
+        namespace,
+        "pihole-gravity",
+        {
+            script: role_file(ctx, f"files/{script}", rstrip=False),
+            "flux_job_connect.py": ctx["flux_job_connect"],
+            "declared.json": json.dumps(declared, sort_keys=True),
+        },
+    )
+    targets = [
+        f"pihole=http://pihole.{namespace}.svc.cluster.local:{port}",
+        f"pihole-2=http://pihole-2-web.{namespace}.svc.cluster.local:{port}",
+    ]
+    env = [
+        {"name": "PIHOLE_TARGETS", "value": " ".join(targets)},
+        # secretKeyRef keeps the value out of the spec and its digest.
+        workload.secret_env(
+            "PIHOLE_PASSWORD", "pihole-env", "FTLCONF_webserver_api_password"
+        ),
+        {"name": "DECLARED_PATH", "value": "/job/declared.json"},
+        {
+            "name": "PIHOLE_ROLL_DIGEST8",
+            "value": roll_digest8(
+                ctx,
+                docs["deployment.yaml"]
+                + docs["deployment-2.yaml"]
+                + docs["configmap.yaml"],
+                docs["secret.yaml"],
+            ),
+        },
+    ]
+    spec = {
+        # No retry: a retry logs in again, and a mutation that failed partway is safer read by
+        # a person.
+        "backoffLimit": 0,
+        # Two logins, two reads and two 1-2 minute gravity rebuilds; the verify timeout is
+        # this plus 60s.
+        "activeDeadlineSeconds": 600,
+        "template": {
+            "metadata": {"labels": {"app": "pihole-gravity"}},
+            "spec": {
+                "serviceAccountName": "pihole-verify",
+                # The Job reads FTL's API, not the Kubernetes API, so its pod holds no token.
+                "automountServiceAccountToken": False,
+                "restartPolicy": "Never",
+                "enableServiceLinks": False,
+                "securityContext": NOBODY,
+                "containers": [script_container(ctx, "gravity", "/job", script, env)],
+                "volumes": [
+                    {
+                        "name": "script",
+                        "configMap": {"name": configmap["metadata"]["name"]},
+                    }
+                ],
+            },
+        },
+    }
+    annotations = {
+        "homelab/job-kind": "mutation",
+        "homelab/rerun-safe": "k8s/roles/pihole/tests/test_pihole_gravity.py"
+        "::test_a_second_run_writes_nothing_and_rebuilds_nothing",
+    }
+    return {
+        "gravity.yaml": [
+            configmap,
+            named_job(namespace, "pihole-gravity", spec, annotations),
+        ],
+        # No Role: the Job reads FTL's API and execs into no pod.
+        "rbac.yaml": [verify_sa(ctx, "pihole-verify")],
+    }
+
+
+def precheck(ctx: Context) -> dict[str, list[Manifest]]:
+    """`pihole-precheck`: the sibling guard, which `pihole` depends on.
+
+    While the guard fails, Flux holds `pihole`, and instance 1 keeps serving at its old
+    revision. `files/pihole_sibling_guard.py` reads the EndpointSlices of `pihole` and
+    `pihole-2-web`. It passes at once when `pihole` has none, a first apply, so it cannot
+    deadlock on an instance 2 that only `pihole-deferred` creates. Otherwise it waits up to
+    300s for one ready, non-terminating pihole-2 endpoint, then fails.
+
+    DECIDED: a failed guard holds `pihole`, and with it `pihole-deferred`, which depends on
+    `pihole`. The cost is a down pihole-2 that a later revision rolling instance 1 would fix:
+    that revision cannot reach pihole-2 while the guard fails, and deleting the failed Job does
+    not help, because Flux recreates it under the same name.
+
+    DECIDED: the break-glass is a role default, `pihole_k8s_sibling_guard`. Set to `false` in
+    a PR, it renders no ConfigMap and no Job, and Flux prunes the failed Job. The RBAC still
+    renders, so the restore revision changes nothing but the Job. A default rather than an
+    `-e`, because Flux takes no `-e`; the two PRs that bracket the bypass record when the guard
+    was off.
+
+    DECIDED: the spec carries `roll_digest8` of instance 1's roll inputs alone: its
+    Deployment, the shared ConfigMap and the `pihole-env` Secret. So the guard runs on every
+    revision that rolls instance 1, and a guard that kept its name would satisfy `dependsOn`
+    with the previous revision's pass. A revision that changes only instance 2's Deployment
+    keeps the name, so a fix to a down pihole-2 is not held by the pihole-2 it fixes.
+
+    It dials only the API server, which no egress fence guards on this cluster, so it needs no
+    fence peer.
+    """
+    name = "pihole-sibling-guard"
+    namespace = ctx["k8s_namespace"]
+    docs = ctx["manifests_documents"]
+    meta = {"name": name, "namespace": namespace}
+    rbac = [
+        {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": dict(meta)},
+        # The guard lists EndpointSlices by label, and RBAC cannot narrow a `list` by label,
+        # so the Role covers every EndpointSlice in pihole's namespace, read-only.
+        {
+            "apiVersion": "rbac.authorization.k8s.io/v1",
+            "kind": "Role",
+            "metadata": dict(meta),
+            "rules": [
+                {
+                    "apiGroups": ["discovery.k8s.io"],
+                    "resources": ["endpointslices"],
+                    "verbs": ["get", "list"],
+                }
+            ],
+        },
+        {
+            "apiVersion": "rbac.authorization.k8s.io/v1",
+            "kind": "RoleBinding",
+            "metadata": dict(meta),
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": name,
+            },
+            "subjects": [
+                {"kind": "ServiceAccount", "name": name, "namespace": namespace}
+            ],
+        },
+    ]
+    if not ansible_bool(ctx["pihole_k8s_sibling_guard"]):
+        return {"rbac.yaml": rbac}
+    script = "pihole_sibling_guard.py"
+    configmap = script_configmap(
+        namespace,
+        name,
+        {
+            script: role_file(ctx, f"files/{script}", rstrip=False),
+            "flux_job_connect.py": ctx["flux_job_connect"],
+            "flux_job_parse.py": ctx["flux_job_parse"],
+        },
+    )
+    env = [
+        {"name": "GUARD_NAMESPACE", "value": namespace},
+        # Each web Service selects one instance; `pihole-dns` selects both.
+        {"name": "GUARD_INSTANCE_SERVICE", "value": "pihole"},
+        {"name": "GUARD_SIBLING_SERVICE", "value": "pihole-2-web"},
+        {"name": "GUARD_WAIT_SECONDS", "value": "300"},
+        {
+            "name": "PIHOLE_INSTANCE_1_ROLL_DIGEST8",
+            "value": roll_digest8(
+                ctx,
+                docs["deployment.yaml"] + docs["configmap.yaml"],
+                docs["secret.yaml"],
+            ),
+        },
+        {"name": "SSL_CERT_FILE", "value": SERVICE_ACCOUNT_CA},
+    ]
+    spec = {
+        # No retry. A check that fails must not pass on its second try.
+        "backoffLimit": 0,
+        # The 300s wait, plus two API reads of 10s each and the helper's 60s of connect
+        # retries.
+        "activeDeadlineSeconds": 420,
+        "template": {
+            "metadata": {"labels": {"app": name}},
+            "spec": {
+                "serviceAccountName": name,
+                "restartPolicy": "Never",
+                "enableServiceLinks": False,
+                "securityContext": NOBODY,
+                "containers": [script_container(ctx, "guard", "/guard", script, env)],
+                "volumes": [
+                    {
+                        "name": "script",
+                        "configMap": {"name": configmap["metadata"]["name"]},
+                    }
+                ],
+            },
+        },
+    }
+    # A read-only check that runs before `pihole` applies, the kind `pihole-precheck` admits.
+    job = named_job(namespace, name, spec, {"homelab/job-kind": "precheck"})
+    return {"guard.yaml": [configmap, job], "rbac.yaml": rbac}

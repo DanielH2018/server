@@ -51,7 +51,7 @@ Each delete carries a `uid` precondition, so a pod recreated under the same name
 left alone. A 404 means another actor deleted it first, which is fine.
 
 It talks to the API server with the pod's ServiceAccount token, which may `list` and `delete`
-pods in each namespace it reaps (`templates/rbac.yaml.j2`), and the API server's CA
+pods in each namespace it reaps (`k8s/roles/failed-pod-reaper/builder.py:_grant`), and the API server's CA
 reaches `urlopen` through `SSL_CERT_FILE`, which the CronJob sets. Every connection goes
 through `flux_job_connect`.
 

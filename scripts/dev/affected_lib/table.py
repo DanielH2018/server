@@ -15,7 +15,9 @@ paths it asked for and did not find, and through which pathspecs it read git's i
 - An added file selects each module that asked for that path, or for a directory above it,
   and did not find it.
   A module that asked for a path under a tracked file holds that file instead, so turning
-  the file into a directory selects it.
+  the file into a directory selects it. A row holds its import probes factored, as `Missing`
+  says, so an added file also selects a module that probed the same module name under
+  another of its import roots.
 - A module with no row is always selected, and so is a module whose own file the diff
   changes.
 
@@ -47,13 +49,19 @@ runner reads files the row lacks, so `record.py` gives a module that skipped a t
 One JSON object. `modules` maps each module to the start of the git blob id its file had when its
 row was recorded. `files`, `dirs` and `missing` each hold `[paths, readers]` pairs, where `readers`
 indexes the sorted module names: paths read by the same modules share one pair, which is what
-keeps about 550,000 path references under a megabyte. `tree` holds the pathspecs through
-which modules read git's index, in the same pairs, each as a list of its positive pathspec
-followed by its command's excludes. Nothing in the file moves with the clock, so recording an
-unchanged row again writes the same bytes.
+keeps about 550,000 path references under a megabyte. `missing_roots` and `missing_names` hold
+the import roots and module names of each row's `Missing` in the same pairs, and `missing`
+holds only the paths they do not account for. Factored, `missing` takes about 2 MB where its
+paths took 19 MB (2026-12-17). `tree` holds the pathspecs through which modules read git's
+index, in the same pairs, each as a list of its positive pathspec followed by its command's
+excludes. Nothing in the file moves with the clock, so recording an unchanged row again writes
+the same bytes.
 """
 
+import functools
 import json
+import re
+import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -77,8 +85,97 @@ FULL_SWEEP_PATHS = (
     "scripts/dev/affected_lib/",
     "scripts/dev/pytest_shard.py",
 )
-_KINDS = ("files", "dirs", "missing", "tree")
+_KINDS = ("files", "dirs", "missing", "missing_roots", "missing_names", "tree")
 _STAMP_LENGTH = 12
+# Longest first: `a/__init__.py` is the package probe for `a`, not a module named `__init__`.
+_PROBE_SUFFIXES = ("/__init__.py", ".py")
+_MODULE_PATH = re.compile(r"[A-Za-z_]\w*(?:/[A-Za-z_]\w*)*", re.ASCII)
+
+
+def _probed_module(path: str) -> str | None:
+    """The module path whose import probe `path` is, or None for a path no probe names."""
+    for suffix in _PROBE_SUFFIXES:
+        if path.endswith(suffix):
+            return path.removesuffix(suffix)
+    return None
+
+
+def _deepest_root(module: str, roots: set[str]) -> str | None:
+    head = module
+    while "/" in head:
+        head = head.rsplit("/", 1)[0]
+        if head in roots:
+            return head
+    return "" if "" in roots else None
+
+
+@functools.cache
+def _probe_splits(path: str) -> tuple[tuple[str, str], ...]:
+    """Every `(root, name)` whose import probe could be `path`."""
+    splits = []
+    for suffix in _PROBE_SUFFIXES:
+        if not path.endswith(suffix):
+            continue
+        module = path.removesuffix(suffix)
+        splits.append(("", module))
+        splits += [
+            (module[:at], module[at + 1 :])
+            for at, char in enumerate(module)
+            if char == "/"
+        ]
+    return tuple(splits)
+
+
+@dataclass(frozen=True)
+class Missing:
+    """The paths a module asked for and did not find, with its import probes factored.
+
+    The import system probes `<root>/<name>.py` and `<root>/<name>/__init__.py` for every
+    module name in every directory on `sys.path`, so a row holds two paths per root and
+    name. This holds both for every combination of `roots` and `names`, plus `paths`: a
+    superset of what was recorded, which can only select more. A path without either suffix,
+    such as a directory, stays in `paths` as recorded. Expanded, the probe
+    `scripts/__init__.py` would hold the directory `scripts`, and `select` counts every
+    directory above an added file as created.
+
+    Attributes:
+        roots: Directories where a standard-library module was probed, the repository root
+            as `""`. The standard library fixes the set, so it moves only with the Python
+            version and re-recording an unchanged row writes the same roots.
+        names: Module paths probed under one of `roots`, such as `lib/git` for `lib.git`.
+        paths: Recorded paths that no root and name account for.
+    """
+
+    roots: frozenset[str] = frozenset()
+    names: frozenset[str] = frozenset()
+    paths: frozenset[str] = frozenset()
+
+    @classmethod
+    def of(cls, paths: Iterable[str]) -> "Missing":
+        """Factor recorded `paths`, holding each probe under its deepest root."""
+        modules = {path: _probed_module(path) for path in paths}
+        roots = {
+            module.rpartition("/")[0]
+            for module in modules.values()
+            if module is not None
+            and module.rpartition("/")[2] in sys.stdlib_module_names
+        }
+        names, left = set(), set()
+        for path, module in modules.items():
+            root = None if module is None else _deepest_root(module, roots)
+            if module is not None and root is not None:
+                name = module[len(root) + 1 :] if root else module
+                if _MODULE_PATH.fullmatch(name):
+                    names.add(name)
+                    continue
+            left.add(path)
+        return cls(frozenset(roots), frozenset(names), frozenset(left))
+
+    def __contains__(self, path: str) -> bool:
+        return path in self.paths or any(
+            root in self.roots and name in self.names
+            for root, name in _probe_splits(path)
+        )
 
 
 @dataclass(frozen=True)
@@ -97,7 +194,7 @@ class Row:
 
     files: frozenset[str]
     dirs: frozenset[str]
-    missing: frozenset[str]
+    missing: Missing
     tree: frozenset[pathspec.Spec]
 
 
@@ -173,18 +270,39 @@ def load(path: Path = TABLE_PATH) -> Table:
     if not path.exists():
         return Table()
     data = json.loads(path.read_text())
+    # TODO: https://github.com/DanielH2018/server/issues/12303 - a file written before
+    # `missing` was factored has neither `missing_roots` nor `missing_names`.
+    factored = "missing_roots" in data
     names = sorted(data["modules"])
     sets: dict[str, dict[str, set]] = {
         kind: {n: set() for n in names} for kind in _KINDS
     }
     for kind in _KINDS:
+        if not factored and kind in ("missing_roots", "missing_names"):
+            continue
         for paths, readers in data[kind]:
             if kind == "tree":
                 paths = [pathspec.Spec(spec[0], tuple(spec[1:])) for spec in paths]
             for reader in readers:
                 sets[kind][names[reader]].update(paths)
+
+    def missing(name: str) -> Missing:
+        if not factored:
+            return Missing.of(sets["missing"][name])
+        return Missing(
+            *(
+                frozenset(sets[k][name])
+                for k in ("missing_roots", "missing_names", "missing")
+            )
+        )
+
     rows = {
-        name: Row(**{kind: frozenset(sets[kind][name]) for kind in _KINDS})
+        name: Row(
+            files=frozenset(sets["files"][name]),
+            dirs=frozenset(sets["dirs"][name]),
+            missing=missing(name),
+            tree=frozenset(sets["tree"][name]),
+        )
         for name in names
     }
     return Table(rows=rows, stamps=dict(data["modules"]))
@@ -196,10 +314,21 @@ def _encoded(entry: str | pathspec.Spec) -> str | list[str]:
     return entry
 
 
+def _entries(row: Row, kind: str) -> frozenset[str] | frozenset[pathspec.Spec]:
+    return {
+        "files": row.files,
+        "dirs": row.dirs,
+        "missing": row.missing.paths,
+        "missing_roots": row.missing.roots,
+        "missing_names": row.missing.names,
+        "tree": row.tree,
+    }[kind]
+
+
 def _pairs(rows: dict[str, Row], names: list[str], kind: str) -> list[list]:
     readers: dict[str | pathspec.Spec, list[int]] = {}
     for index, name in enumerate(names):
-        for entry in getattr(rows[name], kind):
+        for entry in _entries(rows[name], kind):
             readers.setdefault(entry, []).append(index)
     shared: dict[tuple[int, ...], list[str | pathspec.Spec]] = {}
     for entry, who in readers.items():
@@ -296,7 +425,7 @@ def select(
             or not changed.isdisjoint(row.files)
             or not membership.isdisjoint(row.dirs)
             or any(spec.matches(path) for spec in row.tree for path in listed)
-            or not created.isdisjoint(row.missing)
+            or any(path in row.missing for path in created)
         ):
             selected.add(module)
     return Selection(

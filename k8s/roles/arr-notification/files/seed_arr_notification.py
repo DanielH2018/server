@@ -22,7 +22,7 @@ than building one from scratch, so those keep whatever they hold; the create pat
 from `GET /api/<version>/notification/schema`, which is where the app's own defaults live.
 
 WHERE THE SECRETS COME FROM. The process environment — `ARR_API_KEY` and
-`ARR_DISCORD_WEBHOOK_URL`, set by the seed Job in each app's `templates/verify/`
+`ARR_DISCORD_WEBHOOK_URL`, set by the seed Job in each app's `builder.py:verify`
 from two Secrets, or by the operator's shell for a hand run (the role's `CLAUDE.md`,
 *Verifying it by hand*). Never argv, and nothing here prints a field value: the output is
 one line naming the decision (created / updated / no change), which is all the Job log says.

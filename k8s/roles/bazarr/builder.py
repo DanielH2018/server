@@ -6,6 +6,8 @@ from renderer.builders.role import Context, Manifest
 from renderer.template_filters.homepage_tiles import netpol_callers
 
 CHECK = "bazarr-providers-check"
+RUN = "bazarr-run"
+TMP = "bazarr-tmp"
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
@@ -35,16 +37,28 @@ def deployment(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
         # The s6 privilege-drop set; no NET_BIND_SERVICE, since the port is above 1024.
-        # The media folders are mode 2755 and owned by the estate uid.
+        #
+        # Read-only root: the init skips its PUID/PGID usermod, so the image bakes abc's ids
+        # from the estate (templates/Dockerfile.j2). The media folders are mode 2755 and owned
+        # by the estate uid, so abc must be that uid to write subtitles beside them.
+        # DECIDED: a baked uid over LSIO's non-root mode (runAsUser plus a /run chowned to it).
+        # Non-root mode would drop these five capabilities, but LSIO does not support it on a
+        # read-only root. A read-only root also skips docker mods, so sonarr's and radarr's
+        # striptracks needs a built image whichever mode runs it.
         "securityContext": workload.hardened_security_context(
-            writable_root="read-only mode leaves abc at uid 911, which cannot write beside the media",
             add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
         ),
-        "env": workload.lsio_env(ctx),
+        "env": [
+            # Still read: init-bazarr-config re-owns /config to abc on every start.
+            *workload.lsio_env(ctx),
+            {"name": "S6_READ_ONLY_ROOT", "value": "1"},
+        ],
         "volumeMounts": [
             {"name": "bazarr-config", "mountPath": "/config"},
             # /data/media only: bazarr writes subtitles beside the media and never imports.
             {"name": "media", "mountPath": "/data/media", "subPath": "media"},
+            {"name": RUN, "mountPath": "/run"},
+            {"name": TMP, "mountPath": "/tmp"},
         ],
         "readinessProbe": {
             "httpGet": ping,
@@ -95,6 +109,14 @@ def deployment(ctx: Context) -> Manifest:
                                 "claimName": ctx["bazarr_k8s_media_claim"]
                             },
                         },
+                        # Memory because s6 expects a tmpfs at /run; it counts against the
+                        # memory limit. kubelet makes it root-owned, which keeps the LSIO init
+                        # out of its non-root mode.
+                        {
+                            "name": RUN,
+                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
+                        },
+                        {"name": TMP, "emptyDir": {}},
                     ],
                 },
             },

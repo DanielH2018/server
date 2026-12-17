@@ -1,7 +1,7 @@
 """The render-diff gates' `_is_clean` / `_is_flagged` pairs, one per arm.
 
 Most pairs judge two synthetic snapshots, with the dependency map built by the play's own
-`build_k8s_dep_map`. The `hostname`/`auth_tier` pair and the `workload-shell.yml.j2` test only
+`build_k8s_dep_map`. The `hostname`/`auth_tier` pair and the shared-builder test only
 prove something through a real render, because the question is which roles' output an edit
 moves; they render bento-pdf, authelia, texbrain and maintainerr from a copy of HEAD's tree.
 Arm 1's pairs went with the arm in D6.12.
@@ -70,12 +70,8 @@ def test_a_tag_the_pr_adds_with_its_edges_is_clean():
 # The real-render pairs. One HEAD copy per test, rendered for the roles the edits reach.
 ROLES = ("bento-pdf", "authelia", "texbrain", "maintainerr")
 SERVICES = "k8s/services.yml"
-SHELL = "k8s/templates/workload-shell.yml.j2"
-# The macro body's line, not the header comment's mention of the same field.
-SHELL_EDIT = (
-    "  revisionHistoryLimit: 3\n  strategy:",
-    "  revisionHistoryLimit: 5\n  strategy:",
-)
+SHELL = "scripts/renderer/builders/workload.py"
+SHELL_EDIT = ('"revisionHistoryLimit": 3,', '"revisionHistoryLimit": 5,')
 
 
 @pytest.fixture(scope="module")
@@ -126,12 +122,11 @@ def test_an_auth_tier_edit_counts_authelia_alone(tmp_path, head_tree, head_snaps
     assert gate.counted(head_snapshot, head) == {"authelia"}
 
 
-def test_a_shared_template_change_counts_every_importer(
+def test_a_shared_builder_change_counts_every_caller(
     tmp_path, head_tree, head_snapshot
 ):
     head = edited(tmp_path, head_tree, {SHELL: SHELL_EDIT})
-    # The other three render through their builders, which import no template.
-    assert gate.counted(head_snapshot, head) == {"maintainerr"}
+    assert gate.counted(head_snapshot, head) == set(ROLES)
 
 
 NETPOL = "NetworkPolicy/homelab/bento-pdf"

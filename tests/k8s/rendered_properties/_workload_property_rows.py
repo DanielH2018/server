@@ -230,8 +230,8 @@ WORKLOAD_PROPERTIES = (
         reason=(
             "A pod that names no ServiceAccount runs as `default`, whose token grants nothing "
             "this cluster's RBAC hands out. A token that grants nothing is still a bearer "
-            "credential on a tmpfs in every container. `pod_shell` in "
-            "k8s/templates/workload-shell.yml.j2 encodes the rule (no service_account -> "
+            "credential on a tmpfs in every container. "
+            "scripts/renderer/builders/workload.py:pod_shell encodes the rule (no service_account -> "
             "`false`; one named -> no line), so an offence on a Deployment or DaemonSet is a "
             "call that overrides it. A pod that names an SA is left alone: the SA object may set "
             "the field, and the pod's own value then means nothing. Read off the parsed pod "

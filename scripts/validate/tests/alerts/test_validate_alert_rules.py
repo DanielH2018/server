@@ -245,7 +245,7 @@ def test_a_template_with_its_raw_blocks_removed_does_not_render(tmp_path):
         overrides={"container_item": k8s_entries()[alert_rules.ROLE]},
     )
     env = template_env(tmp_path)
-    install_lookup(env, ctx)
+    install_lookup(env)
 
     rendered, err = render_or_error(env, stripped.name, ctx)
 

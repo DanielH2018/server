@@ -25,6 +25,13 @@ FROM lscr.io/linuxserver/homeassistant:2026.12.2-ls273@sha256:8a8008c0fc9a133f9c
 #    nothing. This is code-server's step 0 (k8s/roles/code-server/templates/Dockerfile.j2).
 # 3. abc joins `lsio` (gid 7310), the group that owns the Python tree. The init adds it only
 #    while `id -G abc` lacks 7310.
+{# DECIDED: keep the rename layer, not a `FROM scratch` + `COPY --from` flatten (2026-12-17).
+   Measured on sha-590832f06d88: the rename layer is 631.4 MB beside the base's 748.4 MB.
+   A flatten saves ~630 MB only on a base bump, re-pulls the whole ~748 MB on every
+   Dockerfile-only change that today pulls 631 MB, and restates the base's ENV and ENTRYPOINT,
+   which drift on each Renovate bump unless a test fetches the base's config from the registry.
+   The prepull keeps HA serving through the pull, so the extra size costs deploy time, not
+   downtime. This sits in a Jinja comment so editing it moves no content tag. -#}
 RUN set -- /usr/local/lib/python3.*.bak \
     && [ "$#" -eq 1 ] && [ -d "$1" ] \
     && mv "$1" "${1%.bak}" \

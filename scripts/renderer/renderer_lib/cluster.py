@@ -1,33 +1,27 @@
 """Render k8s roles into C1's cluster layout: `DIR/cluster/<tag>/` and its `kustomization.yaml`.
 
-Each tag renders with the context from `renderer_lib.context`, through the repo's Jinja environment and a strict undefined. A
-name no layer supplies stops the render, where the render guards' `StubUndefined` would print
-`STUB` into the output.
+Each tag renders with the context from `renderer_lib.context`, under a strict undefined. A
+name no layer supplies stops the render.
 
-The file rules:
+The file rules (ADR-0046):
 
-- The file list comes from `resolved_manifest_files`, or from the role's own
-  `manifests_files` where it sets one.
-- A role with a `builder.py` takes those files from its builder instead
-  (`renderer.builders.role`), which also writes its claims, declared Secrets and Jobs.
-- A basename the role ships no template for renders from the shared default in
-  `k8s/templates/`, `service.yaml` and `ingressroute.yaml`.
-- Each `k8s_claims` entry renders `claim-default.yaml.j2` to `claim-<name>.yaml`.
-- Each `render_secrets` entry renders `secret-default.yaml.j2` to `secret-<name>.yaml`.
-- A prune-armed role renders every one of those through `role-labelled.yaml.j2`, which stamps
-  `homelab/role` on each document.
-- `manifests_deferred_files` render from the role's own templates, or come from its builder,
-  unlabelled, into `DIR/cluster/<tag>-deferred/`.
+- A role's builder writes its manifests (`renderer.builders.role`), and its claims and
+  declared Secrets. The files it must write are `resolved_manifest_files`: `service.yaml`
+  and `ingressroute.yaml` when its entry earns them.
+- A prune-armed role stamps `homelab/role` on each of those documents.
+- The builder writes the role's `manifests_deferred_files` too, unlabelled, into
+  `DIR/cluster/<tag>-deferred/`.
+- A role with no builder renders no manifest, so its tag holds only its vendored files.
 
-One rule is the renderer's alone: a role's `templates/verify/*.yaml.j2` (`verify_files`) render
-unlabelled into `DIR/cluster/<tag>-verify/`, the verify and post-apply mutation Jobs Flux runs
-once the tag is applied (D5.1a1). Its `templates/precheck/*.yaml.j2` render
-the same way into `DIR/cluster/<tag>-precheck/`, the check Jobs the tag waits on.
-Ansible never reads either directory. Those templates also see `flux_job_image`, the image
-every such Job runs, `flux_job_connect`, the text of the helper a Job script that dials a
-Service carries beside it, and `flux_job_parse`, the text of the parser a Job script that reads
-an EndpointSlice or a Prometheus answer carries beside it, and `flux_job_verify`, the text of
-the control and isolation legs a NetworkPolicy verify script carries beside it.
+One rule is the renderer's alone: a builder's `verify(ctx)` writes unlabelled into
+`DIR/cluster/<tag>-verify/`, the verify and post-apply mutation Jobs Flux runs once the tag is
+applied (D5.1a1). Its `precheck(ctx)` writes the same way into `DIR/cluster/<tag>-precheck/`,
+the check Jobs the tag waits on. Those functions also see `flux_job_image`, the image every
+such Job runs, `flux_job_connect`, the text of the helper a Job script that dials a Service
+carries beside it, `flux_job_parse`, the text of the parser a Job script that reads an
+EndpointSlice or a Prometheus answer carries beside it, `flux_job_verify`, the text of the
+control and isolation legs a NetworkPolicy verify script carries beside it, and
+`manifests_documents`, the builder's documents with each secret as Flux's `${key}`.
 
 A role's vendored files are no template, and `attach_vendored` adds them to `DIR/cluster/<tag>/`
 byte for byte after every pass that edits rendered text (H1.1a). `rendered_docs()` holds none
@@ -50,17 +44,13 @@ from lib.json_types import as_object
 from lib.guard_jinja_env import ansible_bool
 from lib.estate import REPO_INVENTORY, Inventory, shared_vars
 from lib.k8s_roles import (
-    CLAIM_TEMPLATE,
     MANIFESTS_PRUNE_DEFAULT,
-    SECRET_TEMPLATE,
-    SHARED_MANIFEST_DEFAULTS,
-    declared_secret_file,
     k8s_tags,
     resolved_manifest_files,
     role_defaults,
 )
-from lib.render_guard import SHARED_TPL, k8s_services
-from lib.repo_paths import JOB_FILES, K8S_ROLES, K8S_SERVICES, has_builder
+from lib.render_guard import k8s_services
+from lib.repo_paths import BUILDER_FILE, JOB_FILES, K8S_ROLES, K8S_SERVICES, has_builder
 from lib.tag_kinds import DEFERRED, PRECHECK, TAG_KINDS, VERIFY, TagKind
 from renderer.renderer_lib.bundle import (
     KUSTOMIZATION,
@@ -70,21 +60,15 @@ from renderer.renderer_lib.bundle import (
 )
 from renderer.builders import role as builder
 from renderer.renderer_lib.context import template_context
-from renderer.renderer_lib.environment import (
-    RenderError,
-    loader_name,
-    render_file,
-    renderer_env,
-)
+from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.key_models import key_errors, keys_model
-from renderer.renderer_lib.ordering import Ordering, ships_jobs, verify_files
+from renderer.renderer_lib.ordering import Ordering, ships_jobs
 from renderer.renderer_lib.suspension import SYNC_SUSPEND_KEY, sync_suspend_refusal
 from renderer.renderer_lib.task_inputs import derived_facts, render_defaults
 
 
 from renderer.template_filters.toposort import K8S_APPLIES_LAST, build_k8s_dep_map
 
-LABEL_WRAPPER = SHARED_TPL / "role-labelled.yaml.j2"
 FLUX_DEFAULTS = K8S_ROLES / "flux" / "defaults" / "main.yml"
 FLUX_JOB_CONNECT = JOB_FILES / "flux_job_connect.py"
 FLUX_JOB_PARSE = JOB_FILES / "flux_job_parse.py"
@@ -92,7 +76,7 @@ FLUX_JOB_VERIFY = JOB_FILES / "flux_job_verify.py"
 # Each group variable naming a namespace that a role creates, mapped to that role. A deferred
 # document in that namespace gives `<tag>-deferred` an edge to the role (D4.2).
 NAMESPACE_ROLE_VARS = {"k8s_observability_namespace": "observability"}
-# The render keys that decide what the manifests role renders and where.
+# The render keys that decide what a role renders and where.
 INCLUDE_KEYS = frozenset(
     {
         "manifests_files",
@@ -116,21 +100,16 @@ class RenderedTag:
         files: Each file's name mapped to its rendered text, `kustomization.yaml` included.
         kinds: The same for each per-tag kind's `DIR/cluster/<tag><suffix>/`. A kind the tag
             renders nothing for maps to nothing or to an empty dict. `-deferred` holds the
-            role's `manifests_deferred_files`, `-verify` and `-precheck` its
-            `templates/verify/` and `templates/precheck/` Jobs (D5.1a1).
+            role's `manifests_deferred_files`, `-verify` and `-precheck` the Jobs its
+            builder's `verify(ctx)` and `precheck(ctx)` write (D5.1a1).
             `snapshot.attach_snapshots` adds `-snapshot` last, for a published tag with
             snapshot claims (D5.2a), and `prepull.attach_prepulls` adds `-prepull`, for a
             published tag whose role sets `flux_prepull_timeout`.
-        sources: Each rendered file of `files` and `-deferred` mapped to the basename of the
-            template it renders from, such as `service-default.yaml.j2` for `service.yaml`.
-            A file a builder writes maps to its own name, and a claim or a declared
-            Secret to its default template on either path.
     """
 
     tag: str
     files: dict[str, str]
     kinds: dict[TagKind, dict[str, str]] = field(default_factory=dict)
-    sources: dict[str, str] = field(default_factory=dict)
 
     def directories(self) -> dict[str, dict[str, str]]:
         """Each directory name under `DIR/cluster/` mapped to the files it holds."""
@@ -244,34 +223,6 @@ def bundle_ordering(
     )
 
 
-def _sources(
-    tag: str, names: set[str], own_only: bool, templates: Path | None = None
-) -> dict[str, Path]:
-    """The template each manifest basename renders from, as the manifests role resolves it.
-
-    The role's own `<templates>/<name>.j2` wins, `templates` defaulting to the tree role's
-    `templates/`. A basename in `SHARED_MANIFEST_DEFAULTS` the role ships no template for takes
-    the shared default, unless `own_only`, as for deferred files.
-
-    Raises:
-        RenderError: A basename has no template, which Ansible reports as "Could not find or
-            access" the template.
-    """
-    templates = templates or K8S_ROLES / tag / "templates"
-    sources = {}
-    for name in sorted(names):
-        own = templates / f"{name}.j2"
-        if own.is_file():
-            sources[name] = own
-        elif not own_only and name in SHARED_MANIFEST_DEFAULTS:
-            sources[name] = SHARED_TPL / SHARED_MANIFEST_DEFAULTS[name]
-        else:
-            raise RenderError(
-                f"{tag}: {name} is in its file list and has no template {own}"
-            )
-    return sources
-
-
 def tag_context(
     role_dir: Path,
     tag: str,
@@ -334,10 +285,11 @@ def render_tag(
     roles: Path = K8S_ROLES,
     inventory: Inventory = REPO_INVENTORY,
 ) -> RenderedTag:
-    """Render every file the manifests role writes for `tag`, with a `kustomization.yaml` each.
+    """Render every file `tag`'s builder writes, with a `kustomization.yaml` each.
 
-    The role's `templates/verify/` and `templates/precheck/` render too, into
-    the `-verify` and `-precheck` entries of `RenderedTag.kinds`.
+    The builder's `verify(ctx)` and `precheck(ctx)` render too, into the `-verify` and
+    `-precheck` entries of `RenderedTag.kinds`. A role with no builder renders no manifest:
+    its tag holds only the vendored files `attach_vendored` adds.
 
     Args:
         tag: The deploy tag.
@@ -348,8 +300,9 @@ def render_tag(
         inventory: Where the inventory files live; a test passes a fixture's.
 
     Raises:
-        RenderError: A template fails to render, a strict undefined among the causes, a
-            listed basename has no template, or `builder.tag_files` refuses the role.
+        RenderError: The role's context will not resolve, `builder.tag_files` or
+            `builder.job_files` refuses the role, or a role with no builder declares a
+            manifest, a claim or a Secret.
     """
     role_dir = roles / tag
     ctx, include = role_context(tag, stubs, built, roles, inventory)
@@ -363,59 +316,21 @@ def render_tag(
     deferred = set(include.get("manifests_deferred_files") or [])
     # Through `bool`, as the render tasks read it: an include's quoted "false" is False.
     prune = ansible_bool(include.get("manifests_prune", MANIFESTS_PRUNE_DEFAULT))
-
-    env = renderer_env(role_dir / "templates", ctx)
-
-    def render(path: Path, out_name: str, wrap: bool, **loop_vars) -> str:
-        vars_ = {**ctx, **loop_vars}
-        if wrap:
-            vars_["manifests_label_src"] = str(path)
-            path = LABEL_WRAPPER
-        try:
-            return render_file(env, loader_name(env, path), vars_)
-        except (jinja2.TemplateError, ValueError) as exc:
-            raise RenderError(f"{tag}/{out_name} from {path.name}: {exc}") from exc
-
-    rendered = {}
-    sources = {}
-    templates = role_dir / "templates"
-    from_builder = has_builder(role_dir)
     secrets = secret_entries(tag, ctx.get("render_secrets"), stubs)
-    documents = {}
-    if from_builder:
+    if has_builder(role_dir):
         listed = "manifests_files" in include
         rendered, documents = builder.tag_files(
             tag, role_dir, ctx, files, deferred, listed, prune, secrets
         )
-        sources = {name: name for name in rendered}
-        later = {name: rendered.pop(name) for name in sorted(deferred)}
+    elif files or deferred or ctx.get("k8s_claims") or secrets:
+        raise RenderError(
+            f"{tag}: declares manifests and has no {BUILDER_FILE}. A role renders its "
+            "manifests, claims and declared Secrets through its builder (ADR-0046)"
+        )
     else:
-        for name, src in _sources(tag, files, False, templates).items():
-            rendered[name] = render(src, name, prune, item=name)
-            sources[name] = src.name
-        later = {}
-        for name, src in _sources(tag, deferred, True, templates).items():
-            later[name] = render(src, name, False, item=name)
-            sources[name] = src.name
-        for claim in ctx.get("k8s_claims") or []:
-            name = f"claim-{claim['name']}.yaml"
-            rendered[name] = render(CLAIM_TEMPLATE, name, prune, manifests_claim=claim)
-        for entry in secrets:
-            name = declared_secret_file(entry["name"])
-            if name in rendered:
-                raise RenderError(
-                    f"{tag}: render_secrets entry `{entry['name']}` writes {name}, "
-                    "which the role's templates already render"
-                )
-            rendered[name] = render(
-                SECRET_TEMPLATE, name, prune, manifests_secret=entry
-            )
-    for claim in ctx.get("k8s_claims") or []:
-        sources[f"claim-{claim['name']}.yaml"] = CLAIM_TEMPLATE.name
-    for entry in secrets:
-        sources[declared_secret_file(entry["name"])] = SECRET_TEMPLATE.name
+        rendered, documents = {}, {}
+    later = {name: rendered.pop(name) for name in sorted(deferred)}
     rendered[KUSTOMIZATION] = kustomization_text(list(rendered))
-
     if later:
         later[KUSTOMIZATION] = kustomization_text(list(later))
 
@@ -423,10 +338,10 @@ def render_tag(
     # tag gets the Kustomization that applies it (D5's *How a role declares a verify Job*).
     # `-precheck` follows the same rule.
     # Every Job Flux applies runs `flux_job_image`, a flux role default no other role's
-    # context holds. Passing it here keeps a verify template from `lookup()`ing the flux
-    # defaults, which `land.sh`'s cross-role scan would read as the role depending on them.
-    # The helper's, the parser's and the verify legs' text come the same way, so a fix to
-    # any of them does not redeploy every verifying role.
+    # context holds. Passing it here keeps a builder from reading the flux defaults, which
+    # `land.sh`'s cross-role scan would read as the role depending on them. The helper's,
+    # the parser's and the verify legs' text come the same way, so a fix to any of them does
+    # not redeploy every verifying role.
     job_vars: dict[str, object] = {"manifests_documents": documents}
     if any(ships_jobs(tag, kind, roles) for kind in (VERIFY, PRECHECK)):
         job_vars |= {
@@ -438,18 +353,10 @@ def render_tag(
     kinds = {DEFERRED: later} if later else {}
     for kind in (VERIFY, PRECHECK):
         jobs = builder.job_files(tag, role_dir, {**ctx, **job_vars}, kind)
-        if not jobs:
-            names = set(verify_files([tag], roles, kind)[tag])
-            jobs = {
-                name: render(src, name, False, item=name, **job_vars)
-                for name, src in _sources(
-                    tag, names, True, kind.templates(templates)
-                ).items()
-            }
         if jobs:
             jobs[KUSTOMIZATION] = kustomization_text(list(jobs))
             kinds[kind] = jobs
-    return RenderedTag(tag, rendered, kinds, sources=sources)
+    return RenderedTag(tag, rendered, kinds)
 
 
 _SecretEntry = keys_model("SecretEntry", ("name", "namespace", "string_data"))

@@ -12,12 +12,14 @@ have a part selected by a constant name, and an `{% if %}` may test one that `{%
 bound to a literal container. A loop over a literal list binds each target to the element,
 or the tuple member, it takes.
 
-A macro call is a use too. A call of a macro whose body outputs a key, a macro of its own
-template or one imported with `{% from %}`, is a use of that key at the call. A `{% call %}`
-body that outputs a key makes each `caller()` in the macro a use of it. A key passed as a
-macro argument is judged where the call's output goes, and binds the parameter in the
-macro's body. These facts cross templates, so `scan_templates` repeats its walk until they
-stop growing.
+A macro call is a use too. A call of a macro of the template's own whose body outputs a
+key is a use of that key at the call. A key passed as a macro argument is judged where the
+call's output goes, and binds the parameter in the macro's body. A macro can be called before
+the template defines it, so `scan_templates` repeats its walk until these facts stop growing.
+
+The walk judges a key inside one template. An `{% include %}`, `{% import %}`, `{% from %}`,
+`{% extends %}`, `{% call %}` or `lookup('template')` would carry a key into or out of
+another body the walk does not follow, so each is refused as a use of its own.
 
 `var_aliases.py` holds the vars-file clause, which refuses a key named in role defaults or
 inventory, so no template sees an alias it did not bind itself.
@@ -39,17 +41,24 @@ from renderer.renderer_lib.jinja_uses import (
     MACRO_ARGUMENT,
     Alias,
     Ancestors,
-    Embed,
     Policy,
     TemplateScan,
     Use,
-    embed_of,
     judge,
     lookup_argument,
     macro_names,
-    resolve_embed,
     vars_lookup,
 )
+
+# The form a construct the walk does not follow is refused with; its key is the construct.
+UNFOLLOWED = "a construct rule 5 does not follow"
+_UNFOLLOWED_NODES: dict[type[nodes.Node], str] = {
+    nodes.Include: "{% include %}",
+    nodes.Import: "{% import %}",
+    nodes.FromImport: "{% from %}",
+    nodes.Extends: "{% extends %}",
+    nodes.CallBlock: "{% call %}",
+}
 
 _BINDING_TERMINALS: dict[type[nodes.Node], str] = {
     nodes.Assign: "set binding",
@@ -64,8 +73,8 @@ class Flow(NamedTuple):
     Attributes:
         key: The key, or `lookup('vars', X)` for a non-literal lookup.
         dynamic: The key is a non-literal lookup, held to the identity forms.
-        param: The name reached the key through a macro parameter or `caller()`, so the
-            macro's output carries it only at the calls that pass it.
+        param: The name reached the key through a macro parameter, so the macro's output
+            carries it only at the calls that pass it.
     """
 
     key: str
@@ -101,15 +110,13 @@ class Facts:
         carries: The keys each macro's own body outputs.
         params: The binding each `(macro, slot)` receives, a slot being a position or a
             keyword.
-        callers: The keys a `{% call %}` body hands to each macro's `caller()`.
     """
 
     carries: dict[MacroRef, frozenset[Flow]] = field(default_factory=dict)
     params: dict[tuple[MacroRef, int | str], Binding] = field(default_factory=dict)
-    callers: dict[MacroRef, frozenset[Flow]] = field(default_factory=dict)
 
     def snapshot(self) -> tuple:
-        return (dict(self.carries), dict(self.params), dict(self.callers))
+        return (dict(self.carries), dict(self.params))
 
 
 class _Record(NamedTuple):
@@ -168,24 +175,13 @@ class _Walk:
         tree: nodes.Template,
         keys: frozenset[str],
         policy: Policy,
-        non_secret: frozenset[str],
         facts: Facts,
-        resolve: Callable[[Path, str], Path | None],
     ) -> None:
-        self.path, self.keys, self.policy = path, keys, policy
-        self.non_secret, self.facts = non_secret, facts
+        self.path, self.keys, self.policy, self.facts = path, keys, policy, facts
         self.macros = macro_names(tree)
         self.local = {m.name for m in tree.find_all(nodes.Macro)}
-        self.imports: dict[str, MacroRef] = {}
-        for imp in tree.find_all(nodes.FromImport):
-            name = imp.template.value if isinstance(imp.template, nodes.Const) else None
-            target = resolve(path, name) if name else None
-            for entry in imp.names:
-                macro, local = entry if isinstance(entry, tuple) else (entry, entry)
-                if target is not None:
-                    self.imports[local] = (target, macro)
         self.scopes: list[dict[str, Binding | None]] = [{}]
-        self.contexts: list[tuple[str, MacroRef]] = []
+        self.macro_stack: list[MacroRef] = []
         self.records: list[_Record] = []
         self.found = TemplateScan()
         self.visit(tree, [])
@@ -203,8 +199,6 @@ class _Walk:
     def macro_ref(self, node: nodes.Node) -> MacroRef | None:
         if not isinstance(node, nodes.Name):
             return None
-        if node.name in self.imports:
-            return self.imports[node.name]
         return (self.path, node.name) if node.name in self.local else None
 
     def use(
@@ -223,9 +217,9 @@ class _Walk:
         )
         if used.refused or "output" not in used.forms or flow.param:
             return
-        for kind, ref in self.contexts:
-            table = self.facts.carries if kind == "macro" else self.facts.callers
-            table[ref] = table.get(ref, frozenset()) | {flow}
+        for ref in self.macro_stack:
+            carries = self.facts.carries
+            carries[ref] = carries.get(ref, frozenset()) | {flow}
 
     def use_alias(
         self, binding: Binding, node: nodes.Node, ancestors: Ancestors, form: str
@@ -247,9 +241,10 @@ class _Walk:
     # -- the walk --------------------------------------------------------------------------
 
     def visit(self, node: nodes.Node, ancestors: list) -> None:
-        embed = embed_of(node, ancestors, self.macros, self.policy)
-        if embed is not None:
-            self.found.embeds.append(embed)
+        construct = _unfollowed(node)
+        if construct is not None:
+            self.found.uses.append(Use(construct, (UNFOLLOWED,), True))
+            return
         if isinstance(node, nodes.Name):
             if node.ctx == "load":
                 self.name_use(node.name, node, ancestors)
@@ -265,7 +260,6 @@ class _Walk:
             nodes.AssignBlock: self.assign_block,
             nodes.With: self.with_block,
             nodes.Macro: self.macro,
-            nodes.CallBlock: self.call_block,
             nodes.Call: self.call,
         }
         handlers.get(type(node), self.children)(node, ancestors)
@@ -289,9 +283,7 @@ class _Walk:
             self.name_use(argument.value, node, ancestors)
             return
         text = lookup_argument(argument)
-        self.found.lookup_sites.append(text)
-        if text not in self.non_secret:
-            self.use(Flow(DYNAMIC_LOOKUP.format(text), True), node, ancestors)
+        self.use(Flow(DYNAMIC_LOOKUP.format(text), True), node, ancestors)
 
     def call(self, node: nodes.Call, ancestors: list) -> None:
         ref = self.macro_ref(node.node)
@@ -299,11 +291,6 @@ class _Walk:
             flows = self.facts.carries.get(ref, frozenset())
             name = f"output of macro {ref[1]}"
             self.use_alias(Binding(flows, False), node, ancestors, name)
-        elif isinstance(node.node, nodes.Name) and node.node.name == "caller":
-            macro = next((r for k, r in reversed(self.contexts) if k == "macro"), None)
-            flows = self.facts.callers.get(macro, frozenset()) if macro else ()
-            held = Binding(frozenset(f._replace(param=True) for f in flows), False)
-            self.use_alias(held, node, ancestors, "output of caller")
         start = len(self.records)
         self.children(node, ancestors)
         if ref is not None:
@@ -397,7 +384,6 @@ class _Walk:
         scope = self.scopes[-1] if scope is None else scope
         for name in names:
             scope[name] = bound.get(name)
-            self.found.bindings.append((name, name in bound))
 
     def unpack(
         self, target: nodes.Node, expr: nodes.Node, chain_rest: Sequence[nodes.Node]
@@ -513,24 +499,26 @@ class _Walk:
             params[arg.name] = by_slot.merge(by_name) if by_slot else by_name
         self.children(node, ancestors, ("defaults",))
         self.scopes.append(params)
-        self.contexts.append(("macro", ref))
+        self.macro_stack.append(ref)
         self.children(node, ancestors, ("body",))
-        self.contexts.pop()
-        self.scopes.pop()
-
-    def call_block(self, node: nodes.CallBlock, ancestors: list) -> None:
-        self.children(node, ancestors, ("call", "defaults"))
-        ref = self.macro_ref(node.call.node)
-        self.scopes.append({arg.name: None for arg in node.args})
-        self.contexts += [("caller", ref)] if ref else []
-        self.children(node, ancestors, ("body",))
-        self.contexts = self.contexts[:-1] if ref else self.contexts
+        self.macro_stack.pop()
         self.scopes.pop()
 
 
-def resolve_import(path: Path, name: str) -> Path | None:
-    """The template a `{% from name import ... %}` in `path` reads, as an include resolves."""
-    return resolve_embed(path, Embed("include", name, Use(name, (), False)))
+def _unfollowed(node: nodes.Node) -> str | None:
+    """The construct `node` is, when it is one the walk does not follow, or None."""
+    if type(node) in _UNFOLLOWED_NODES:
+        return _UNFOLLOWED_NODES[type(node)]
+    if (
+        isinstance(node, nodes.Call)
+        and isinstance(node.node, nodes.Name)
+        and node.node.name == "lookup"
+        and node.args
+        and isinstance(node.args[0], nodes.Const)
+        and node.args[0].value == "template"
+    ):
+        return "lookup('template')"
+    return None
 
 
 def scan_templates(
@@ -538,8 +526,6 @@ def scan_templates(
     keys: frozenset[str],
     policy: Policy,
     env: jinja2.Environment,
-    non_secret: dict[Path, frozenset[str]] | None = None,
-    resolve: Callable[[Path, str], Path | None] = resolve_import,
 ) -> dict[Path, TemplateScan]:
     """Judge every use of a key in `sources`, their aliases and macros included.
 
@@ -548,25 +534,14 @@ def scan_templates(
         keys: The secret key names.
         policy: The pass-through filters and the multi-line keys.
         env: The Jinja environment to parse with.
-        non_secret: Per template, the argument texts of its non-literal `vars` lookups that
-            read no secret key. They are recorded as sites and judged as nothing.
-        resolve: The template a `{% from %}` names, from the template that imports it.
     """
     trees = {path: env.parse(text) for path, text in sources.items()}
-    facts, non_secret = Facts(), non_secret or {}
+    facts = Facts()
     # Facts only grow, so the walk settles. The last pass ran with every fact it learned.
     for _ in range(20):
         before = facts.snapshot()
         scans = {
-            path: _Walk(
-                path,
-                tree,
-                keys,
-                policy,
-                non_secret.get(path, frozenset()),
-                facts,
-                resolve,
-            ).found
+            path: _Walk(path, tree, keys, policy, facts).found
             for path, tree in trees.items()
         }
         if facts.snapshot() == before:

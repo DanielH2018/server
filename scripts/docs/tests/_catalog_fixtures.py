@@ -67,3 +67,21 @@ def catalog_args(paths):
         "k8s_roles": paths["k8s_roles"],
         "k3s_defaults": paths["k3s_defaults"],
     }
+
+
+def write_builder(role_dir, routes="edge.default_ingressroutes(ctx)"):
+    """Give the role at `role_dir` a builder whose `ingressroute.yaml` is `routes`.
+
+    The role must be one the repo's own `k8s/services.yml` lists: a builder renders against the
+    repo's inventory, whatever inventory the test passes.
+    """
+    write(
+        role_dir / "builder.py",
+        f"""\
+        from renderer.builders import edge
+
+
+        def manifests(ctx):
+            return {{"ingressroute.yaml": {routes}}}
+        """,
+    )

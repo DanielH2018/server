@@ -16,7 +16,6 @@ from renderer.renderer_lib.secret_checks import (
     PASSTHROUGH_FILTERS,
     rule5,
 )
-from renderer.renderer_lib.var_aliases import not_alias_problems
 
 KEY = "fixture_key"
 KEYS = frozenset({KEY, "email"})
@@ -97,20 +96,6 @@ def test_a_refused_binding_is_one_violation_whose_uses_add_none():
     assert _refused(source) == [(KEY, "filter trim")]
 
 
-LOOKUP_BLOCK = "{% set c %}{{ lookup('vars', job.replicas_var) | int }}%s{% endset %}"
-ALLOWED = frozenset({"job.replicas_var"})
-
-
-def test_a_set_block_holding_only_an_allowlisted_lookup_is_clean():
-    source = LOOKUP_BLOCK.replace("%s", "") + "{{ c | hash('sha1') }}"
-    assert _refused(source, non_secret=ALLOWED) == []
-
-
-def test_a_set_block_holding_an_allowlisted_lookup_and_a_key_is_flagged():
-    source = LOOKUP_BLOCK.replace("%s", "{{ fixture_key }}") + "{{ c | hash('sha1') }}"
-    assert _refused(source, non_secret=ALLOWED) == [(KEY, "filter hash")]
-
-
 # -- role defaults and inventory -----------------------------------------------------------
 
 
@@ -124,7 +109,6 @@ def _rule5_with_defaults(tmp_path, defaults: str, template: str):
     result = rule5(
         KEYS,
         [role / "templates" / "t.yaml.j2"],
-        frozenset(),
         root=tmp_path,
         var_files=[role / "defaults" / "main.yml"],
     )
@@ -153,22 +137,3 @@ def test_a_role_default_naming_no_key_is_clean(tmp_path):
 )
 def test_a_role_default_naming_a_key_is_flagged(tmp_path, defaults, found):
     assert _rule5_with_defaults(tmp_path, defaults, "{{ x }}") == [("defaults", *found)]
-
-
-NOT_ALIAS = (("t.j2", "block"),)
-
-
-def test_a_named_binding_that_is_no_alias_is_clean():
-    assert not_alias_problems({("t.j2", "block", False)}, NOT_ALIAS) == []
-
-
-@pytest.mark.parametrize(
-    ("bindings", "message"),
-    [
-        ({("t.j2", "block", True)}, "block in t.j2 carries a secret key"),
-        (set(), "named member gone: no binding of block in t.j2"),
-    ],
-)
-def test_a_named_binding_that_is_an_alias_or_gone_is_flagged(bindings, message):
-    (problem,) = not_alias_problems(bindings, NOT_ALIAS)
-    assert message in problem
