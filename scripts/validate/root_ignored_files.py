@@ -32,6 +32,10 @@ LOCAL_ONLY = frozenset(
     {
         ".venv",
         ".ruff_cache",
+        ".pytest_cache",
+        ".mypy_cache",
+        # SDD task specification directories.
+        ".superpowers",
         # `lint-imports`, run against `[tool.importlinter]`, writes its graph cache here.
         ".import_linter_cache",
         ".hypothesis",
