@@ -4,8 +4,10 @@
 is a small document that breaks the one property the row holds.
 """
 
+import os
 import re
 import tomllib
+from pathlib import Path
 
 import yaml
 from _helpers import REPO
@@ -71,12 +73,15 @@ _SECRETS, _CLUSTER_FILE = "secrets.yml", "cluster-vars.sops.env"
 _CLUSTER_MANIFEST = "cluster-manifests/pi-peer-backup.sops.yaml"
 _OUTSIDE_SECRETS = (
     "estate/vars.yml",
-    "../estate/vars.yml",
-    f"{REPO}/estate/vars.yml",
-    f"{REPO}/hosts/daniel-pi/vars.yml",
-    f"{REPO}/hosts/daniel-pi.sops.yaml",
-    f"{REPO}/k8s/roles/traefik/defaults/main.yml",
+    "hosts/daniel-pi/vars.yml",
+    "hosts/daniel-pi.sops.yaml",
+    "k8s/roles/traefik/defaults/main.yml",
 )
+
+
+def _as_sops_sees(repo: Path | str, path: str) -> str:
+    """The path SOPS matches for a repo file: relative to the directory of `secrets/.sops.yaml`."""
+    return os.path.relpath(f"{repo}/{path}", f"{repo}/secrets")
 
 
 def _sops(*rules: dict) -> Subject:
@@ -126,11 +131,13 @@ def _path_form_drift(subject: Subject) -> list[str]:
     return found
 
 
-def _rules_matching_outside_secrets(subject: Subject) -> list[str]:
+def _rules_matching_outside_secrets(
+    subject: Subject, repo: Path | str = REPO
+) -> list[str]:
     return [
         f"a rule matches {path}"
         for path in _OUTSIDE_SECRETS
-        if _rule_for(subject, path)
+        if _rule_for(subject, _as_sops_sees(repo, path))
     ]
 
 
