@@ -5,7 +5,9 @@ Armed or from the state its parent handed off from. Wherever the hand-offs fall,
 read the landing as they read the same landing run in one process. Wherever its runs fall, an
 ask that held the turn without a run ahead of it is a draft exactly when its line into Queued
 says so. Whatever the ledger line sums, each ask that held the turn drains what its own line
-out of the turn names, at most its hold.
+out of the turn names, at most its hold. A serial landing's span past its merge ends at its
+release line, or a fixed margin past its verdict when it has none; any other landing's ends at
+its verdict.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_records_properties.py
@@ -13,6 +15,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land/test_land_records_properties.
 
 from dataclasses import replace
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -20,7 +23,7 @@ from deploy_tools.land_lib.core.landing_state import IN_TURN
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.ledger import Ledger, annotation_line
 from deploy_tools.land_lib.sim import records
-from deploy_tools.land_lib.transitions import transition_line
+from deploy_tools.land_lib.transitions import serial_released_line, transition_line
 
 # Landings' paths as the record shows them, each ending at its verdict.
 PATHS = (
@@ -36,7 +39,12 @@ PR = "10005"
 
 
 def _line(
-    before: str, after: str, at: float, draft: bool | None = None, drain: int = 0
+    before: str,
+    after: str,
+    at: float,
+    draft: bool | None = None,
+    drain: int = 0,
+    kind: Kind = Kind.K8S,
 ) -> str:
     queued = after == "queued"
     move = transition_line(
@@ -45,7 +53,7 @@ def _line(
         after,
         at,
         "",
-        Kind.K8S if queued else None,
+        kind if queued else None,
         draft if queued else None,
         drain,
     )
@@ -132,3 +140,31 @@ def test_each_ask_drains_what_its_own_line_out_of_the_turn_names_up_to_its_hold(
     assert [a.drain_wait for a in landing.asks] == [
         min(drain, held) for held, drain in zip(holds, own, strict=True)
     ]
+
+
+@given(
+    st.sampled_from(PATHS),
+    st.lists(st.integers(4, 600), min_size=14),
+    st.sampled_from(Kind),
+    st.none() | st.integers(0, 2 * int(records.RELEASE_S * 1000)),
+)
+def test_a_serial_landing_is_past_its_merge_until_it_gave_the_serial_lock_up(
+    path, gaps, kind, released_ms
+):
+    times = [sum(gaps[: index + 1]) for index in range(len(path))]
+    steps = zip(("", *path), path, times, strict=False)
+    lines = [_line(*step, kind=kind) for step in steps]
+    verdict = times[-1]
+    if released_ms is not None:
+        at = verdict + released_ms / 1000
+        line = serial_released_line(PR, at)
+        lines.append(f"{at:.6f} daniel-box landing-annotation[1]: {line}")
+    (landing,) = records.landings(lines, -10, 10**6)
+    assert landing.past_merge
+    if kind is not Kind.SERIAL:
+        end = verdict
+    elif released_ms is None or released_ms > records.RELEASE_S * 1000:
+        end = verdict + records.UNLOGGED_RELEASE_S
+    else:
+        end = verdict + released_ms / 1000
+    assert landing.past_merge[1] == pytest.approx(end, abs=1e-3)

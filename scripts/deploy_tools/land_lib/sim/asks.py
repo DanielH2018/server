@@ -42,7 +42,7 @@ def _replays_yield(
     """Whether `ask` ended in a yield the replay decides itself, rather than replays as a gap.
 
     Args:
-        serial_spans: Each recorded serial landing's span from its merge to its verdict.
+        serial_spans: Each recorded serial landing's span past its merge.
     """
     if not ask.yielded or ask.merged:
         return False
@@ -59,7 +59,7 @@ def replayed_asks(
     """The asks the replay serves: one that ended in a yield the replay decides joins the next.
 
     Args:
-        serial_spans: Each recorded serial landing's span from its merge to its verdict.
+        serial_spans: Each recorded serial landing's span past its merge.
     """
     asks, first = [], None
     last = len(landing.asks) - 1

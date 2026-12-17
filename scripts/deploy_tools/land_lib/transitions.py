@@ -39,6 +39,11 @@ Each state change writes two records:
   The event is not named `landing...`, because the Landings board selects its lines with
   `|= "event=landing"`, which would count each transition as a landing.
 
+A landing that holds the serial lock gives it up after its verdict (`slots.give_up_serial`),
+and `serial_released` then logs one more line through `Tools.logger`:
+`event=land_serial_released pr=<n> at=<epoch seconds>`. The lock bars other landings' merges
+until then, so the replay simulator ends the landing's span past its merge at that line.
+
 `progress` rewrites the state record alone, and only when the triple changes.
 
 Neither write ever fails a landing. The first state record that fails to write stops the
@@ -64,6 +69,7 @@ from lib import host_modules
 from host_lib import logfmt
 
 EVENT = "land_transition"
+SERIAL_RELEASED = "land_serial_released"
 # What a count of progress counts: a CI read's check-runs, `land_wait`'s Kustomizations.
 CHECKS = "checks finished"
 KUSTOMIZATIONS = "Kustomizations ready"
@@ -104,6 +110,11 @@ def transition_line(
     if tip is not None:
         fields["tip"] = "true" if tip else "false"
     return logfmt(fields)
+
+
+def serial_released_line(pr: str, at: float) -> str:
+    """The logfmt line for a landing of `pr` that gave the serial lock up at `at` epoch seconds."""
+    return logfmt({"event": SERIAL_RELEASED, "pr": pr or "unknown", "at": f"{at:.3f}"})
 
 
 @dataclass(frozen=True)
@@ -181,6 +192,17 @@ class Transitions:
     def end(self, verdict: str, ending: Ending = NO_ENDING) -> None:
         """Move into `State.VERDICT`, naming `verdict` and `ending`. Later calls change nothing."""
         self._move(State.VERDICT, verdict, "", ending)
+
+    def serial_released(self) -> None:
+        """Write the release line, naming now as when the landing gave the serial lock up.
+
+        It writes after the verdict too, since a landing gives the lock up last.
+        """
+        tools = self._tools
+        if tools is None:
+            return
+        with contextlib.suppress(Exception):
+            tools.logger(serial_released_line(self._pr, tools.now()))
 
     def progress(self, done: int, total: int, what: str) -> None:
         """Record how far the landing is through its state; a new state clears it."""

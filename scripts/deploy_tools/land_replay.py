@@ -3,9 +3,9 @@
 
 Run: uv run python scripts/deploy_tools/land_replay.py [--since T] [--until T] [--ran P] [--json]
 
-It reads the window's transition records and Landings ledger lines from Loki, both hosts'
-in one query, and the window's GitHub Actions runs, an hour at a time from `ACTIONS_LEAD_S`
-before it. For each CI run that ran past `queue_machine.RUN_FANOUT_S` it reads the run's jobs,
+It reads the window's transition records, serial lock release lines and Landings ledger lines
+from Loki, both hosts' in one query, and the window's GitHub Actions runs, an hour at a time
+from `ACTIONS_LEAD_S` before it. For each CI run that ran past `queue_machine.RUN_FANOUT_S` it reads the run's jobs,
 one call each: 188 calls for the window of 2026-12-10, against GitHub's 5000 an hour. It
 replays them under every policy in `land_lib/sim/simulator.py:POLICIES`. A policy that counts
 the jobs in flight counts every run by the jobs GitHub listed it holding open, and gives a
@@ -59,9 +59,10 @@ from lib.json_types import (
     text_or,
 )
 
-# The transition lines and the Landings ledger lines, which both writers log under one tag.
+# The transition, release and Landings ledger lines, which their writers log under one tag.
 LOGQL = (
-    '{job="syslog", program="landing-annotation"} |~ "event=(land_transition|landing) "'
+    '{job="syslog", program="landing-annotation"} '
+    '|~ "event=(land_transition|land_serial_released|landing) "'
 )
 # A day of both hosts' landings writes about 700 lines; Loki caps a query at 5000.
 LIMIT = 5000

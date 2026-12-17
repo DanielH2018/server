@@ -164,6 +164,7 @@ from deploy_tools.land_lib import (
     pipeline,
     pr_lock,
     land_status,
+    slots,
     turn,
     verdict_map,
 )
@@ -405,6 +406,8 @@ def _land(
     ended before its merge (`pr_lock.keep`). Each fresh checkout's landing starts its ledger
     from this one's (`fresh.inherit_ledger`), so its line counts this landing's time and waits
     too. Its merge budgets still count from its own start.
+
+    It gives up the serial lock last, once any fresh checkout's landing has ended.
     """
     _prepare_stdio()
     ln = Landing(opts, tools, classifier)
@@ -474,6 +477,7 @@ def _land(
     finally:
         if graded_here:
             _record(opts, tools, ln, rc, line)
+        slots.give_up_serial(ln)
     return rc
 
 

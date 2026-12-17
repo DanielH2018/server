@@ -42,10 +42,11 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
 - Each landing has the `Kind` its records name (`records.Landing.kind`). A landing that
   takes the turn asks `schedule` for its merge, with no hold and no no-promotion window.
   The serial lock is the replay's own: a serial landing takes it with the turn and holds it
-  past its replayed merge for as long as its record ran from its merge to its verdict
+  past its replayed merge for as long as its record held it from its merge, past its verdict
   (`records.Landing.past_merge`). It answers whether the serial lock is another's.
 - Every landing whose PR merges is past its merge from its replayed merge for as long as its
-  record ran from its merge to its verdict. `schedule` bars a serial PR's merge while any
+  record ran from its merge to its verdict, or for a serial landing to its release of the
+  serial lock. `schedule` bars a serial PR's merge while any
   such span lasts (`Clears.VERDICTS`), so a serial holder waits in the turn until the last
   of them ends, and merges then. As `slots._wait_out` does, it waits `queue_machine.DRAIN_S`
   at most: past that the landing is refused, gives the turn back with its PR unmerged, and
@@ -66,7 +67,7 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   once, and asks again once a poll finds the bar cleared. The replay therefore drops the
   recorded asks that ended in such a yield, and the next ask starts where the first of them
   did: each of a serial landing's yields, and each yield of a landing the serial lock bars
-  that the record shows inside a serial landing's span from its merge to its verdict.
+  that the record shows inside a serial landing's span past its merge.
   Out of the turn, a landing polls on the grid of the time its record shows it asked again,
   since real polls drift, and their phase decides which landing rejoins first.
 - A landing whose wait for the turn reaches `merge_timeout` goes on without the turn, as
