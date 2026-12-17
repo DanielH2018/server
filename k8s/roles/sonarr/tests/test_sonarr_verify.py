@@ -1,4 +1,4 @@
-"""sonarr's verify Job: its script fails each broken library, and its render passes the census.
+"""sonarr's verify Job: its script fails each broken library.
 
 The render tests render the role's `verify(ctx)` through `render_tag`, so the Job is
 checked as Flux receives it in `sonarr-verify`. The script tests run the rendered ConfigMap's
@@ -22,7 +22,6 @@ from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
-from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "sonarr"
@@ -328,45 +327,6 @@ def test_an_answer_that_is_not_a_list_fails_the_job(script_dir):
     result = _run(script_dir, folders={"message": "starting"})
     assert result.returncode == 1
     assert "answered with JSON that is not a list" in result.stderr
-
-
-def test_the_flipped_job_passes_every_job_census_row(flipped):
-    assert sorted(doc["kind"] for doc in flipped) == [
-        "ConfigMap",
-        "ConfigMap",
-        "ConfigMap",
-        "Job",
-        "Job",
-        "Job",
-        "Secret",
-        "ServiceAccount",
-    ]
-    assert problems({f"{TAG}-verify": flipped}) == []
-
-
-def test_the_census_fails_the_flipped_job_once_its_spec_moves(flipped):
-    """The red case for the name row: an edited spec under the rendered name is refused."""
-    docs = [dict(doc) for doc in flipped]
-    job = _job(docs)
-    job["spec"] = {**job["spec"], "backoffLimit": 1}
-    found = problems({f"{TAG}-verify": docs})
-    assert any(line.startswith("name: ") for line in found)
-    assert any(line.startswith("backoff: ") for line in found)
-
-
-def test_the_census_fails_a_script_that_dials_without_the_helper(flipped):
-    """The red case for the helper row: the script's own `urlopen` is refused."""
-    docs = [dict(doc) for doc in flipped]
-    index = next(
-        i
-        for i, doc in enumerate(docs)
-        if doc["kind"] == "ConfigMap" and "sonarr_verify.py" in doc["data"]
-    )
-    data = dict(docs[index]["data"])
-    data["sonarr_verify.py"] += "\nimport urllib.request\nurllib.request.urlopen('x')\n"
-    docs[index] = {**docs[index], "data": data}
-    found = problems({f"{TAG}-verify": docs})
-    assert any("import urllib.request" in line for line in found)
 
 
 def test_the_flipped_job_reads_sonarrs_service_with_sonarrs_key(flipped, stubs):

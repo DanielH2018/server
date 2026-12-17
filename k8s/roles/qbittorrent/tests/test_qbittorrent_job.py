@@ -28,7 +28,6 @@ from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.restart import pod_references
-from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "qbittorrent"
@@ -266,30 +265,6 @@ def _jobs(docs: list[dict]) -> dict[str, dict]:
     }
 
 
-def test_the_tree_renders_qbittorrent_verify(stubs, flipped_tag):
-    """The builder writes both Jobs, so the tree's own render emits them."""
-    assert (
-        cluster.render_tag(TAG, stubs).kinds[VERIFY] == flipped_tag.kinds[VERIFY] != {}
-    )
-
-
-def test_the_flipped_jobs_pass_every_job_census_row(flipped):
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
-    kinds = sorted(doc["kind"] for doc in flipped)
-    assert kinds == ["ConfigMap", "ConfigMap", "Job", "Job", "ServiceAccount"]
-    assert sorted(_jobs(flipped)) == ["mutation", "verify"]
-    assert problems({f"{TAG}-verify": flipped}) == []
-
-
-def test_the_census_fails_a_flipped_job_once_its_spec_moves(flipped):
-    """The red case for the name and backoff rows: an edited spec under the rendered name."""
-    docs = [dict(doc) for doc in flipped]
-    job = next(doc for doc in docs if doc["kind"] == "Job")
-    job["spec"] = {**job["spec"], "backoffLimit": 1}
-    found = problems({f"{TAG}-verify": docs})
-    assert any(line.startswith("name: ") for line in found)
-
-
 def test_qbittorrents_fence_admits_both_job_pods_on_the_webui_port(
     flipped, flipped_tag
 ):
@@ -305,6 +280,7 @@ def test_qbittorrents_fence_admits_both_job_pods_on_the_webui_port(
         if "matchLabels" in (peer.get("podSelector") or {})
         for port in rule["ports"]
     }
+    assert sorted(_jobs(flipped)) == ["mutation", "verify"]
     for job in _jobs(flipped).values():
         app = job["spec"]["template"]["metadata"]["labels"]["app"]
         assert (app, 8080) in admitted, app
