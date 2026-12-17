@@ -200,3 +200,26 @@ def test_a_run_loads_the_utc_day_its_interval_starts_on():
 def test_a_task_run_with_no_data_interval_is_refused():
     with pytest.raises(ValueError, match="no data interval"):
         interval_day(None)
+
+
+def test_a_check_by_season_reads_the_season_and_records_the_day(conn):
+    sqlite3.register_adapter(datetime, datetime.isoformat)
+    conn.execute("ATTACH DATABASE ':memory:' AS meta")
+    conn.execute("CREATE TABLE weeks (season integer NOT NULL, week integer NOT NULL)")
+    conn.executemany("INSERT INTO weeks VALUES (?, ?)", [(2025, 18), (2026, 1)])
+    judged = []
+
+    check_day(
+        Borrowed(conn),
+        "nfl_player_week",
+        NOV_18,
+        ["weeks"],
+        lambda day, weeks: judged.append((day, weeks)) or [],
+        placeholder="?",
+        partition=("season", 2026),
+    )
+
+    assert judged == [(NOV_18, [{"season": 2026, "week": 1}])]
+    assert conn.execute("SELECT dag_id, day FROM meta.check_log").fetchall() == [
+        ("nfl_player_week", NOV_18)
+    ]
