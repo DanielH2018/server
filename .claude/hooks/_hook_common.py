@@ -204,6 +204,100 @@ def strip_shell_keywords(stage: list[str]) -> list[str]:
     return stage[i:]
 
 
+# A redirection word: `2>&1`, `>out`, `&>>log`, `<in`, or a bare operator whose target follows.
+_REDIRECTION = re.compile(r"(?:\d+|&)?(?:>>|>\||>&|<&|<>|<|>)(?P<target>.*)")
+_DOUBLE_QUOTE_ESCAPES = frozenset('"\\$`\n')
+
+
+def _quoted_words(text: str) -> list[tuple[str, int | None]]:
+    """`text` split as `shlex.split` does, each word paired with where its first quoted char is.
+
+    The offset indexes the unquoted word, or is None for a word with no quote or backslash.
+    `shlex.split` drops that, and without it a quoted `'>'` reads as a redirection operator.
+
+    Raises:
+        Unsplittable: an unclosed quote or a trailing backslash.
+    """
+    words: list[tuple[str, int | None]] = []
+    chars: list[str] = []
+    quoted_at: int | None = None
+    in_word = False
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c in " \t\n":
+            if in_word:
+                words.append(("".join(chars), quoted_at))
+                chars, quoted_at, in_word = [], None, False
+            i += 1
+            continue
+        in_word = True
+        if c in "\\'\"" and quoted_at is None:
+            quoted_at = len(chars)
+        if c == "\\":
+            if i + 1 == n:
+                raise Unsplittable("unreadable:token", "No escaped character")
+            if text[i + 1] != "\n":
+                chars.append(text[i + 1])
+            i += 2
+        elif c == "'":
+            end = text.find("'", i + 1)
+            if end < 0:
+                raise Unsplittable("unreadable:token", "No closing quotation")
+            chars.extend(text[i + 1 : end])
+            i = end + 1
+        elif c == '"':
+            i += 1
+            while i < n and text[i] != '"':
+                if (
+                    text[i] == "\\"
+                    and i + 1 < n
+                    and text[i + 1] in _DOUBLE_QUOTE_ESCAPES
+                ):
+                    i += 1
+                chars.append(text[i])
+                i += 1
+            if i == n:
+                raise Unsplittable("unreadable:token", "No closing quotation")
+            i += 1
+        else:
+            chars.append(c)
+            i += 1
+    if in_word:
+        words.append(("".join(chars), quoted_at))
+    return words
+
+
+def stage_argvs(
+    command: str, parse: Callable[[str], ParsedCommand] | None = _deployed_parse
+) -> list[list[str]]:
+    """Every stage of `command`, as `split_stages` cuts them, as the argv its command receives.
+
+    A redirection and its target are dropped: `2>&1`, `> out` and `<in` never reach the
+    command. A quoted operator, such as `'>'`, is an argument and stays.
+
+    Raises:
+        Unsplittable: see `segments`; also for a segment with an unclosed quote.
+    """
+    stages: list[list[str]] = []
+    for segment in segments(command, parse):
+        argv = []
+        expect_target = False
+        for word, quoted_at in _quoted_words(segment.text):
+            redirection = _REDIRECTION.fullmatch(word)
+            if expect_target:
+                expect_target = False
+            elif redirection and (
+                quoted_at is None or quoted_at >= redirection.start("target")
+            ):
+                expect_target = not redirection["target"] and quoted_at is None
+            else:
+                argv.append(word)
+        if argv:
+            stages.append(argv)
+    return stages
+
+
 def invokes(stage: list[str], prefix: tuple[str, ...]) -> bool:
     """True when `stage` invokes `prefix`, allowing global flags before the subcommand.
 

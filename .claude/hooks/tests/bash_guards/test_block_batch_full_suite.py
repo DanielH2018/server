@@ -48,6 +48,8 @@ def _decide(command, cwd):
         "uv run python -m pytest -x",
         "PYTEST_ADDOPTS=-q uv run pytest",
         "uv run pytest -k census",
+        "uv run pytest > out.log",
+        "uv run pytest -q 2> err.txt",
         "git add -A && uv run pytest -q",
     ],
 )
