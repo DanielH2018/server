@@ -20,15 +20,18 @@ _sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "tests"))
 from lib.git import git
 from lib.repo_paths import REPO
 
-FLEET_RENDER_WALL_SECONDS = 6.0
-# Each value is the median `prebuilt` minus `collected` that `tests/phase_timing.py` prints, over
-# green CI legs: the k8s render's from legs holding only its readers, the published render's from
-# legs holding only k8s and published readers.
-K8S_RENDER_WALL_SECONDS = 13.0
-PUBLISHED_RENDER_WALL_SECONDS = 22.0
+# Each value is a render's wall alone, fitted with `SECOND_RENDER_SHARE` to the median
+# `prebuilt` minus `collected` that `tests/phase_timing.py` prints over green CI legs, grouped by
+# the kinds a leg holds. The fleet render's is read off the fleet, k8s and published legs.
+K8S_RENDER_WALL_SECONDS = 12.9
+FLEET_RENDER_WALL_SECONDS = 9.0
+PUBLISHED_RENDER_WALL_SECONDS = 20.3
+# The fraction of the second-longest render's wall a leg waits beyond the longest; a third
+# render on the leg's four cores adds its whole wall.
+SECOND_RENDER_SHARE = 0.15
 # The census rows' pass `scripts/tests/conftest.py` runs, split over a leg's workers: the median
 # over legs holding a census file, less the `prebuild_wall` of their renders.
-CENSUS_PASS_WALL_SECONDS = 18.5
+CENSUS_PASS_WALL_SECONDS = 18.3
 CENSUS_FILE_PREFIX = "scripts/tests/test_census_rows_test_"
 # The module whose import makes a leg build each shared render, by prebuild kind.
 RENDER_MODULES = {"k8s": "_k8s_render", "published": "_published_render"}
@@ -131,12 +134,26 @@ def prebuild_kinds(rel: str, repo: Path = REPO) -> frozenset[str]:
 
 
 def prebuild_wall(kinds: frozenset[str]) -> float:
-    wall = max(
-        K8S_RENDER_WALL_SECONDS if "k8s" in kinds else 0.0,
-        FLEET_RENDER_WALL_SECONDS if "fleet" in kinds else 0.0,
-        PUBLISHED_RENDER_WALL_SECONDS if "published" in kinds else 0.0,
+    """The seconds a leg holding readers of `kinds` waits before its first test.
+
+    The renders build on separate workers, but compete for the runner's cores: the longest
+    costs its wall, the second `SECOND_RENDER_SHARE` of its own, any third all of its own. A
+    census file adds the census pass after them.
+    """
+    walls = sorted(
+        (
+            wall
+            for kind, wall in (
+                ("k8s", K8S_RENDER_WALL_SECONDS),
+                ("fleet", FLEET_RENDER_WALL_SECONDS),
+                ("published", PUBLISHED_RENDER_WALL_SECONDS),
+            )
+            if kind in kinds
+        ),
+        reverse=True,
     )
-    return wall + (CENSUS_PASS_WALL_SECONDS if "census" in kinds else 0.0)
+    renders = sum(walls) - (1 - SECOND_RENDER_SHARE) * sum(walls[1:2])
+    return renders + (CENSUS_PASS_WALL_SECONDS if "census" in kinds else 0.0)
 
 
 def prebuild_seconds(members: list[str], repo: Path = REPO) -> float:
@@ -144,8 +161,8 @@ def prebuild_seconds(members: list[str], repo: Path = REPO) -> float:
 
     Every worker of a leg waits until the prebuilds finish, so they cost their wall time once
     per worker. A shard pays the k8s render when it holds a module that imports `_k8s_render`.
-    The published and fleet renders build on other workers meanwhile, so a shard holding
-    readers of several waits the longest of them. A census file adds the census pass.
+    The published and fleet renders build on other workers meanwhile, and `prebuild_wall`
+    says what a shard holding readers of several waits. A census file adds the census pass.
     """
     kinds = frozenset().union(*(prebuild_kinds(f, repo) for f in members))
     return prebuild_wall(kinds) * CI_WORKERS
