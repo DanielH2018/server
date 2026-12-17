@@ -13,7 +13,9 @@ Two modes:
            cluster files into memory, refuses a value Flux cannot carry or that a role's
            deploy-time assert would refuse (`successor_refusals`), and refuses a new or
            changed value that Flux would publish changed where the render places it
-           (`placement_problems`); an unchanged one only warns, since it is live. It then changes only
+           (`placement_problems`), or that holds a URL-reserved character where the render
+           places it inside a URL (`url_problems`); an unchanged one only warns, since it is
+           live. It then changes only
            what moved: `sops set` for a changed key, `sops unset` for a dropped one, a fresh
            encrypt for a manifest whose plaintext changed. A no-change run leaves every file
            byte-identical. It prints key names, never a value. A refusal adds and changes no
@@ -290,6 +292,50 @@ def placement_problems(values: dict, expected: Expected) -> list[tuple[str, str]
     return out
 
 
+# DECIDED: a reference sits inside a URL when a `scheme://` precedes it in the same run of
+# text, up to whitespace or a quote. A value there that holds a URL-reserved character is
+# refused, not percent-encoded and not left to a doc: the operator's ruling of 2026-12-17.
+_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'<>]*")
+URL_RESERVED = "@:/?#%"
+
+
+def url_placed(document: object) -> frozenset[str]:
+    """The keys whose reference sits inside a URL in one of `document`'s strings."""
+    from renderer.renderer_lib.placeholders import references, strings
+
+    return frozenset(
+        key
+        for string in strings(document)
+        for url in _URL.findall(string)
+        for key in references(url)
+    )
+
+
+def url_problems(values: dict, expected: Expected) -> list[tuple[str, str]]:
+    """Each key whose value holds a URL-reserved character where the render places it in a URL.
+
+    The app, not Flux, parses the URL, so Flux publishes such a value whole and the app reads
+    the character as the URL's own syntax. Returns (key, line) pairs as `placement_problems`
+    does, and leaves an absent or non-scalar value to `value_refusals`.
+    """
+    out = []
+    for placement in expected.placements:
+        for key in sorted(url_placed(placement.document) & placement.keys):
+            value = values.get(key)
+            if value is None or isinstance(value, (dict, list)):
+                continue
+            if any(char in str(value) for char in URL_RESERVED):
+                out.append(
+                    (
+                        key,
+                        f"{key}: sits inside a URL in {placement.where} and holds one of "
+                        f"`{' '.join(URL_RESERVED)}`, which the app reads as the URL's own "
+                        "syntax; rotate it to a value without them",
+                    )
+                )
+    return out
+
+
 def successor_refusals(values: dict, placed: frozenset[str]) -> list[str]:
     """The per-key refusals that succeed a deploy-time assert once D5 moves its role to Flux.
 
@@ -388,12 +434,13 @@ def write(
         return FAILED
     refusals = value_refusals(values, expected)
     live, warnings, misplaced = current or {}, [], []
-    for key, line in placement_problems(values, expected):
+    flux_problems = placement_problems(values, expected)
+    for key, line in flux_problems + url_problems(values, expected):
         (warnings if live.get(key) == str(values[key]) else misplaced).append(line)
     if warnings:
         print(
-            "cluster_vars write: warning: Flux already publishes these live values "
-            "changed, and this write leaves them as they are:",
+            "cluster_vars write: warning: these live values already break where the "
+            "render places them, and this write leaves them as they are:",
             file=sys.stderr,
         )
         print("\n".join(f"  {line}" for line in warnings), file=sys.stderr)
@@ -407,7 +454,7 @@ def write(
     if refusals:
         print("cluster_vars write: refused, and nothing was written:", file=sys.stderr)
         print("\n".join(f"  {line}" for line in refusals), file=sys.stderr)
-    if warnings or misplaced:
+    if flux_problems:
         print(PLACEMENT_EXITS, file=sys.stderr)
     if refusals:
         return FAILED
