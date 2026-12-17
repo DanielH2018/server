@@ -3,7 +3,7 @@
 Working-out moved off `k8s/roles/configarr/CLAUDE.md`, which a session reads on every touch of
 the role. The role doc keeps the rules. This page keeps the table of the four local custom
 formats (CFs) Configarr manages in Sonarr's `Anime` profile, and why `cutoffFormatScore` stays
-at 400.
+at 400. Since 2026-12-17 the profile takes TRaSH's `anime` size preset, not `series`.
 
 ## The four local custom formats
 
@@ -16,7 +16,8 @@ at 400.
 
 ## Why `cutoffFormatScore` is 400
 
-**`cutoffFormatScore` is 400, set in Sonarr's DB — NOT Configarr (2026-07-17).** A raw grab
+**`cutoffFormatScore` is 400 (2026-07-17), and configarr pins it as the Anime entry's
+`upgrade.until_score` in `k8s/roles/configarr/templates/config/config.yml.j2`.** A raw grab
 loses the +300/+100 English-sub bonus, so it scores in the low hundreds, stays under the
 cutoff and keeps upgrading until Sonarr finds a subbed release. **Only the +300
 `Anime English-Sub Groups` path is guaranteed to clear 400** — a listed-group sub lands ≥400,
@@ -27,4 +28,5 @@ on each upgrade — Sonarr's recycle bin is off, so an upgrade has no undo. The 
 definitions stay in Sonarr's DB (on its Longhorn PVC, backed up to B2).
 `k8s/roles/configarr/files/baseline/anime-profile.json` is a read-only snapshot of the Anime
 profile and its CF scores, and `anime-cf-scores.json` beside it lists the 52 non-zero scores
-— this repo's only git record of them, documentation rather than something applied.
+— this repo's only git record of them. A test holds the Anime entry's qualities and cutoff to
+the snapshot; the scores in it are documentation, not something applied.

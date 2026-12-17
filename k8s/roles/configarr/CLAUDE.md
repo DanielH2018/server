@@ -33,7 +33,7 @@ profiles the retired `recyclarr` role synced, plus Sonarr's "Anime" profile
 
 - Unit tests: `uv run pytest k8s/roles/configarr/tests`.
 
-## Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs plus every Sonarr profile's sizes
+## Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs, every Sonarr profile's sizes and the Anime profile's shape
 
 `delete_unmanaged_custom_formats` is **OFF** everywhere
 (`k8s/roles/configarr/templates/config/config.yml.j2`): Configarr never deletes a CF it did
@@ -48,23 +48,27 @@ not create.
 - **Both guide profiles also score `Fake/Mislabeled Remux Groups` at -10000.** Neither allows
   a Remux quality, so the CF rejects NTRX's other releases there. Their `minFormatScore` is 0.
 
-- **Sonarr's `quality_definition: type: series` sets the sizes of every Sonarr profile.**
-  Sonarr v5 keeps size limits in each quality profile's items, not in its quality
-  definitions. Configarr resolves the TRaSH `series` sizes and writes them onto each profile
-  on the server, `Anime` and the profiles it otherwise leaves alone included. It writes after
+- **Sonarr's `quality_definition: type: series` sets the sizes of every Sonarr profile but
+  `Anime`, which takes TRaSH's `anime` preset.** Sonarr v5 keeps size limits in each quality
+  profile's items, not in its quality definitions. Configarr resolves the TRaSH `series` sizes
+  and writes them onto each profile on the server, the profiles it otherwise leaves alone
+  included. The `Anime` entry under `quality_profiles` names `quality_definition: type:
+  anime`, and configarr writes those sizes onto `Anime` instead. A quality the anime preset
+  does not list, such as `Unknown` or `Raw-HD`, keeps its server size. Configarr writes after
   the profile sync, so a profile update that dropped the sizes is repaired in the same run.
   A size edited in the UI therefore reverts on the next sync. The log line
   `QualityDefinitions do not need update!` covers only the size-less global definitions. A
   size change appears in the Diff Report as `quality_sizes.<quality>.<field>`, and an
   unchanged run prints nothing about sizes. Radarr's quality definitions still carry sizes,
   so its block writes those.
-  `k8s/roles/configarr/tests/test_configarr_gate.py::test_sonarr_sets_sizes_only_through_the_series_preset`
-  fails if the render drops the preset or adds a per-profile size override.
+  `k8s/roles/configarr/tests/test_configarr_gate.py::test_sonarr_sizes_come_from_the_series_preset_and_anime_from_the_anime_preset`
+  fails if the render drops either preset, gives another profile a preset, or adds a
+  per-profile size override.
 
 - **Sonarr `Anime` profile** — the operator's own scheme: **52 scored bespoke
   `Anime Profile N_N_N` custom formats**, plus TRaSH-style CFs (WEB tiers, streaming tags,
-  `Bad Dual Groups`, …). Configarr manages its size limits, as above, and **only** four
-  local CFs and their scores:
+  `Bad Dual Groups`, …). Configarr manages its size limits, as above, its qualities and
+  upgrade settings, below, and **only** four local CFs and their scores:
   `Fake/Mislabeled Remux Groups` (-10000, rejected because the profile's `minFormatScore` is
   0), `Trusted Anime Groups` (+200), `Anime English-Sub Groups` (+300) and
   `Anime Multi-Sub / Dual-Audio (title)` (+100).
@@ -76,9 +80,27 @@ not create.
   Configarr reconciles the four local CFs above and nothing else — the 52 bespoke CFs and
   their scores are untouched.
 
-  **`cutoffFormatScore` is 400, set in Sonarr's DB — NOT Configarr.** Leave it at 400, so a
-  release that trips only the +100 title CF stays upgrade-eligible and keeps searching. The
-  same page has why, and the accepted cost of the hard delete on each upgrade.
+  **Configarr owns the profile's shape through its `quality_profiles` entry.** Configarr
+  drops a profile entry that lacks `qualities` or `upgrade`, so the entry restates the
+  allowed qualities, their order and groups, the `Bluray-1080p Remux` cutoff and the
+  `cutoffFormatScore` of 400. A UI edit to the order, the groups, the cutoff or the cutoff
+  score reverts on the next sync, so edit the template instead. The entry sets `reset_unmatched_scores: enabled: false` and omits
+  `min_format_score`, so configarr leaves the bespoke scores and the `minFormatScore` of 0 as
+  Sonarr holds them. `files/baseline/anime-profile.json` snapshots the live profile, and
+  `k8s/roles/configarr/tests/test_configarr_gate.py::test_the_anime_entry_restates_the_baseline_profile`
+  fails if the entry drifts from it.
+
+  **Configarr never writes an `allowed` flag on its own.** It rewrites the profile's items
+  only when the quality order, names or group ids differ from Sonarr's, and it does not
+  compare `allowed`. A quality ticked or unticked in the UI therefore stays as the UI left
+  it, and an `enabled` change in the template alone never reaches Sonarr. To change which
+  qualities are allowed, make the same change in the Sonarr UI and in the template, then
+  refresh the baseline snapshot. A drift in order has the opposite effect: configarr
+  rewrites the items on every sync.
+
+  **`cutoffFormatScore` is 400; keep it there**, so a release that trips only the +100 title CF stays
+  upgrade-eligible and keeps searching. The same page has why, and the accepted cost of the
+  hard delete on each upgrade.
 
 **Accepted trade-off:** `include:`'s `reset_unmatched_scores` makes
 Configarr authoritative for scores *inside the guide profiles it syncs*, so a score set in the
@@ -88,9 +110,9 @@ truth, and this reaches only `WEB-1080p` and `HD Bluray + WEB` — never the bes
 scheme.
 
 **To extend the Anime defense:** add release groups to the `^(NTRX)$` alternation, or a new
-local CF, in `templates/config/config.yml.j2`. A `quality_profiles` block for the Anime
-profile would make Configarr authoritative over the rest of it and revert UI edits, so weigh
-that against the bespoke scheme first. Its size limits already revert to the `series` preset.
+local CF, in `templates/config/config.yml.j2`. To change the profile's order or cutoff, edit
+its `quality_profiles` entry there and refresh the baseline snapshot in the same PR; an
+allowed-quality change also needs the edit in Sonarr, as above.
 
 ## Why the Anime local CFs exist
 
