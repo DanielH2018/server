@@ -21,14 +21,14 @@ from dev.fanout_lib.brief import (
     DESIGN_RULES,
     ISSUE_REFS_HEADING,
     PROPERTY_HEADING,
-    PROPERTY_RULE,
+    property_rule,
     _worktree_path,
     relevant_health,
     render_brief,
 )
 from dev.fanout_lib.review.review import issues_section
 from dev.fanout_lib.review.review_prompts import system_prompt
-from dev.fanout_lib.target import Target
+from dev.fanout_lib.target import SERVER_TARGET, Target
 from dev.findings_lib.issue_model import Comment, Issue, IssueState
 
 ISSUES = [
@@ -329,19 +329,27 @@ def test_the_reviewer_gets_the_briefs_list_and_a_schema_for_every_kind_it_is_tol
     assert DESIGN_RULES in reviewer[reviewer.index("--append-system-prompt") + 1]
     schema = json.loads(reviewer[reviewer.index("--json-schema") + 1])
     finding = schema["properties"]["findings"]["items"]["properties"]
-    told_of = set(re.findall(r"`(\w+)` finding", system_prompt()))
+    told_of = set(re.findall(r"`(\w+)` finding", system_prompt(SERVER_TARGET)))
     assert "design" in told_of
     assert told_of <= {*finding["category"]["enum"], *finding["subkind"]["enum"]}
 
 
-def test_the_brief_and_the_reviewer_read_one_property_test_rule():
-    for target in (None, DOTFILES):
-        args = (ISSUES, "daniel-box", "1345-1386", [])
-        brief = render_brief(*args) if target is None else render_brief(*args, target)
-        assert f"## {PROPERTY_HEADING}\n" in brief and PROPERTY_RULE in brief
-        assert brief.index(PROPERTY_RULE) < brief.index("## Landing")
-    assert PROPERTY_RULE in system_prompt()
-    assert f'"{PROPERTY_HEADING}' in system_prompt()
+def test_the_brief_and_the_reviewer_read_one_property_test_rule_per_repo():
+    for target in (SERVER_TARGET, DOTFILES):
+        brief = render_brief(ISSUES, "daniel-box", "1345-1386", [], target)
+        rule = property_rule(target)
+        assert f"## {PROPERTY_HEADING}\n" in brief and rule in brief
+        assert brief.index(rule) < brief.index("## Landing")
+        assert rule in system_prompt(target)
+        assert f'"{PROPERTY_HEADING}' in system_prompt(target)
+
+
+def test_only_this_repos_property_rule_asks_for_its_hypothesis_profile():
+    """The dotfiles repo has no Hypothesis, so its batches could not meet the profile rule."""
+    assert "Hypothesis profile" in property_rule(SERVER_TARGET)
+    dotfiles = property_rule(DOTFILES)
+    assert "Hypothesis" not in dotfiles and "_properties.py" not in dotfiles
+    assert "`node:test`" in dotfiles
 
 
 def test_every_brief_asks_for_proof_that_new_tests_fail_and_names_the_pr_body_section():

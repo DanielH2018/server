@@ -118,7 +118,7 @@ class BatchRun:
         # worktree, which that agent can write. The headless prompt and Stop hook are held the same
         # way; each phase runs the hook from `hook_root`, rewritten from these bytes before every
         # call.
-        self.review_prompt = system_prompt()
+        self.review_prompt = system_prompt(target)
         self.headless_prompt = HEADLESS_PROMPT_FILE.read_text()
         self.hooks = read_hooks(SOURCE_ROOT)
         # Another repo's snapshot has no `.claude/settings.json`; its worktree's are its own.
