@@ -49,9 +49,8 @@ SMART trend history (`k8s/roles/scrutiny/builder.py:web`,
   placeholders in the published render. Flux substitutes the values from the
   `homelab-cluster-vars` Secret, which it decrypts from `secrets/cluster-vars.sops.env`.
   The Kustomization depends on `cluster-vars`, so a rotated value is live before scrutiny
-  reconciles. A rotation reaches the cluster only through `cluster_vars.py write`. The
-  operator runs it after a hand rotation, and the rotation cron runs it after it rotates an
-  `auto`-tier key; either way the new value and the cluster file land in one commit. The
+  reconciles. A rotation reaches the cluster only through `cluster_vars.py write`. Only
+  the operator runs it, after a rotation; the new value and the cluster file land in one commit. The
   rotation rolls `scrutiny-web` through its checksum. It does not roll InfluxDB, which reads
   its credentials only at first-run setup.
 
