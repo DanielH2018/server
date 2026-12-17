@@ -253,11 +253,12 @@ def test_a_landing_waits_until_the_turn_ahead_of_it_is_given_back(landings):
 def test_a_landing_polls_at_its_recorded_spacing_and_counts_each_poll_as_turn_wait_does(
     polls, poll_s, asked
 ):
-    # 10070 gives the turn back just before 10071's poll number `polls`, whose ledger
-    # counts its polls at `poll_s` each.
-    released = asked + polls * poll_s - 1
+    # 10070 gives the turn back just before 10071's poll number `polls`. 10071's record
+    # spends `poll_s - MERGE_POLL_S` past each sleep on each of its `polls + 1` stands.
+    spacing = poll_s if polls >= records.FIT_POLLS else MERGE_POLL_S
+    released = asked + polls * spacing - 1
     holder = Landing("daniel-box", "10070", (Ask(0.0, 0.0, held=released),))
-    queued = polls * poll_s
+    queued = polls * MERGE_POLL_S + (polls + 1) * (poll_s - MERGE_POLL_S)
     waiter = Landing(
         "daniel-box",
         "10071",
@@ -265,7 +266,7 @@ def test_a_landing_polls_at_its_recorded_spacing_and_counts_each_poll_as_turn_wa
         ledger_wait=polls * MERGE_POLL_S,
     )
     day = simulator.replay([holder, waiter], simulator.POLICIES[0])
-    assert day.takes[1].taken == pytest.approx(asked + polls * poll_s)
+    assert day.takes[1].taken == pytest.approx(asked + polls * spacing)
     assert day.waits[1] == polls * MERGE_POLL_S
 
 

@@ -92,6 +92,11 @@ RELEASE_S = 60.0
 # lock up past its verdict. On 2026-12-10, PR 11746's lock was still held 0.208 s past its
 # verdict, and PR 11641's was free 0.642 s past its own.
 UNLOGGED_RELEASE_S = 0.5
+# DECIDED: 20, the fewest polls a landing's spacing is fitted from. The stand that ends a wait
+# takes the turn or starts a `next` run, so a short wait reads 2-9 s of work a stand where
+# waits of 20 polls or more read 1.6 s or less (2026-12-10), and a spacing fitted from it
+# would stretch the replay's `merge_timeout` by its 184 polls.
+FIT_POLLS = 20
 # The states of one wait for the turn: Ahead is that wait under the `next` grant.
 _WAITING = frozenset({State.QUEUED, State.AHEAD})
 
@@ -192,17 +197,19 @@ class Landing:
 
     @property
     def poll_s(self) -> float:
-        """The seconds one of its polls for the turn took: its time in the line over its polls.
+        """The seconds one of its polls for the turn took: `MERGE_POLL_S` and a stand's work.
 
-        `turn._wait` sleeps `MERGE_POLL_S` between two polls and counts each sleep into the
-        ledger's `turn_wait`, so a poll that reads the jobs API for the `next` grant runs
-        longer than the sleep by the reads. A landing whose ledger counts no poll takes
-        `MERGE_POLL_S`.
+        `turn._wait` sleeps `MERGE_POLL_S` between two stands and counts each sleep into the
+        ledger's `turn_wait`, so a stand that reads the jobs API for the `next` grant makes
+        the poll longer by the reads. Each ask stands once more than it sleeps, at the poll
+        that ends it, so the work is its time in the line past the sleeps over every stand.
+        A landing whose ledger counts fewer than `FIT_POLLS` polls takes `MERGE_POLL_S`.
         """
-        if not self.ledger_wait:
+        polls = (self.ledger_wait or 0) // MERGE_POLL_S
+        if polls < FIT_POLLS:
             return MERGE_POLL_S
-        polls = self.ledger_wait / MERGE_POLL_S
-        return max(MERGE_POLL_S, sum(a.queued for a in self.asks) / polls)
+        past_sleeps = sum(a.queued for a in self.asks) - polls * MERGE_POLL_S
+        return MERGE_POLL_S + max(0.0, past_sleeps / (polls + len(self.asks)))
 
 
 @dataclass(frozen=True)

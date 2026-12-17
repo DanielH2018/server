@@ -8,8 +8,9 @@ says so. Whatever the ledger line sums, each ask that held the turn drains what 
 out of the turn names, at most its hold. A serial landing's span past its merge ends at its
 release line, or a fixed margin past its verdict when it has none; any other landing's ends at
 its verdict. A holder whose batch split carries the seconds from its first run in the turn to
-its move out of Split. A landing's poll lasts its time in the line over the polls its ledger
-counts, and never less than the sleep between two polls.
+its move out of Split. A landing's poll lasts the sleep between two polls and the work of a
+stand, its time in the line past its sleeps spread over every stand, one more for each ask
+than its ledger counts. A landing whose ledger counts too few polls to fit polls at the sleep.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_records_properties.py
@@ -18,7 +19,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land/test_land_records_properties.
 from dataclasses import replace
 
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from deploy_tools.land_lib.core.landing_state import IN_TURN
@@ -189,15 +190,19 @@ def test_a_holder_whose_batch_split_reads_as_the_seconds_from_its_first_run_to_i
     assert ask.split == (times[5] - times[3] if split else None)
 
 
-@given(st.integers(1, 400), st.floats(1, 2 * MERGE_POLL_S), st.booleans())
-def test_a_landings_poll_takes_its_time_in_the_line_over_the_polls_its_ledger_counts(
-    polls, poll_s, ledgered
+@given(st.integers(0, 400), st.floats(-5, MERGE_POLL_S), st.integers(1, 3))
+@example(polls=1, work=17.0, asks=1)
+def test_a_landings_poll_is_the_sleep_and_its_time_past_its_sleeps_over_every_stand(
+    polls, work, asks
 ):
+    # Each ask stands once more than it sleeps: `polls` sleeps and `polls + asks` stands.
+    queued = (polls * MERGE_POLL_S + (polls + asks) * work) / asks
     landing = records.Landing(
         "daniel-box",
         PR,
-        (records.Ask(0.0, polls * poll_s),),
-        ledger_wait=polls * MERGE_POLL_S if ledgered else None,
+        (records.Ask(0.0, queued),) * asks,
+        ledger_wait=polls * MERGE_POLL_S,
     )
-    spacing = max(poll_s, MERGE_POLL_S) if ledgered else MERGE_POLL_S
+    fitted = polls >= records.FIT_POLLS
+    spacing = MERGE_POLL_S + max(work, 0.0) if fitted else MERGE_POLL_S
     assert landing.poll_s == pytest.approx(spacing)
