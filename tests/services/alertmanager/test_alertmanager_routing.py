@@ -81,8 +81,9 @@ ROUTED = [
     ("gitops-checks.yaml", 4, set()),
     (
         "host-checks.yaml",
-        104,
+        111,
         {
+            "ClaudeTranscriptScanFailed",
             "DiskHealthFailed",
             "DiskHealthNotReporting",
             "EtcdSnapshotOffboxFailed",

@@ -236,8 +236,12 @@ groups:
       # The dotfiles user timers: chezmoi installs them, and each unit's ExecStopPost writes the
       # verdict as check `<unit>@<user>`, one file per user. The `@.+` regex covers a user that
       # appears later, such as the agent user `claude`, and the firing series keeps its `check`
-      # label, so the alert names the user. No NotReporting pair: the deadline lives in the
-      # dotfiles unit, which no file here renders, so HostCheckOverdue alone pages a stale verdict.
+      # label, so the alert names the user.
+      # DECIDED: these checks get no NotReporting pair, and HostCheckOverdue alone pages a stale
+      # verdict. Their deadline lives in the dotfiles units, so no file here renders a literal
+      # that _deadline_rows.py could pin. An absent arm would page on every host before
+      # `chezmoi apply` installs a unit, and on every deliberate disable, because
+      # `unit-verdict --clear` deletes the file. A missing file therefore pages nobody.
       - alert: ClaudeTranscriptScanFailed
         hosts: [daniel-box, daniel-server]
         expr: homelab_check_success{check=~"claude-transcript-scan@.+",origin="${host}"} == 0
