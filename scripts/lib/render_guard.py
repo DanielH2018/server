@@ -24,6 +24,7 @@ bootstrap puts ``scripts/`` on the path (`.claude/rules/python-layout.md`).
 
 import copy
 import functools
+import hashlib
 import subprocess
 import sys
 from collections.abc import Iterable, Iterator
@@ -54,6 +55,7 @@ from lib.repo_paths import (
 __all__ = [
     "BASE_CONTEXT",
     "BUILT_IMAGE_TAG_STUBS",
+    "BuiltImageTagStubs",
     "HOST_VARS",
     "HOST_VARS_IN_TREE",
     "K8S_HOST",
@@ -77,31 +79,6 @@ __all__ = [
     "service_tags_at_or_none",
     "services_file",
 ]
-
-# A render has no play, so without a seed built-image pins fall back to `:latest` while production
-# renders the hash.
-BUILT_IMAGE_TAG_STUBS: dict[str, str] = {
-    "airflow": "sha-a1f10e0aaaaa",
-    "bazarr": "sha-ba2a77bbbbbb",
-    "code-server": "sha-c0de5e2e7000",
-    "home-assistant": "sha-0a55e7a1aaaa",
-    "homelab-mcp": "sha-70c1ab0e1111",
-    "ical-proxy": "sha-1ca17e2d2222",
-    "karakeep": "sha-ca4a6eef9999",
-    "n8n": "sha-8a8a8a8a3333",
-    "n8n-runners": "sha-8b8b8b8b4444",
-    "nut": "sha-4a7f6d0e5555",
-    "pi-peer-backup": "sha-b0cca17e6666",
-    "valheim": "sha-a1de17ab8888",
-    "vault-mcp": "sha-7a017ab09999",
-}
-
-# Anything still missing renders via StubUndefined, which suffices for a structural check.
-BASE_CONTEXT = {
-    "email": "stub@example.com",
-    "server_ip": "10.0.0.1",
-    "k8s_built_image_tags": BUILT_IMAGE_TAG_STUBS,
-}
 
 
 # DECIDED: secret values render as stubs, so a rendered-manifest guard must key on field names
@@ -160,6 +137,32 @@ def load_yaml(path: Path) -> dict:
 def _parsed_mapping(text: str) -> dict:
     loaded = yaml_fast.parse_yaml(text)
     return loaded if isinstance(loaded, dict) else {}
+
+
+class BuiltImageTagStubs:
+    """`k8s_built_image_tags` for a guard render: a stub content tag for any image name.
+
+    A render has no play, so without a seed a built-image pin falls back to `:latest` while
+    production renders the hash. A pin reads one name (`.get('<name>', 'latest')`), so each
+    stub is computed from that name alone, `sha-` plus 12 hex of its SHA-256, and no role's
+    files are read.
+    """
+
+    def __getitem__(self, name: str) -> str:
+        return "sha-" + hashlib.sha256(name.encode()).hexdigest()[:12]
+
+    def get(self, name: str, _default: object = None) -> str:
+        return self[name]
+
+
+BUILT_IMAGE_TAG_STUBS = BuiltImageTagStubs()
+
+# Anything still missing renders via StubUndefined, which suffices for a structural check.
+BASE_CONTEXT = {
+    "email": "stub@example.com",
+    "server_ip": "10.0.0.1",
+    "k8s_built_image_tags": BUILT_IMAGE_TAG_STUBS,
+}
 
 
 def dump_numbered(text: str) -> None:

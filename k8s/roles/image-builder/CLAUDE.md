@@ -34,7 +34,8 @@ this role.
     images. **Every `*_k8s_image` pin of a built image reads it**
     (`tests/k8s/flux/test_built_images_name_the_content_tag.py` requires it).
   - `scripts/lib/render_guard.py:BUILT_IMAGE_TAG_STUBS` seeds one for every rendered-manifest
-    guard, which would otherwise check `:latest` while production renders the hash.
+    guard, which would otherwise check `:latest` while production renders the hash. It
+    computes a stub from whatever name a pin reads, so a new built image needs no entry there.
 
 ## Flux-owned roles
 

@@ -11,10 +11,9 @@ WHY THE SEED IS PART OF THE GUARD. `tests/_k8s_render.py` builds its context fro
 defaults, group_vars and host_vars; a play fact reaches none of those. Left unseeded, every
 `.get()` falls back to `'latest'`, every rendered-manifest guard in this directory keeps
 passing, and not one of them reads the ref the cluster actually gets.
-`scripts/lib/render_guard.py:BUILT_IMAGE_TAG_STUBS` is the stub map `BASE_CONTEXT` carries for
-that reason, and the first test below holds its keys against the `image_builder_name` each
-caller role declares — so an image added to the fleet without a seed entry fails here rather
-than silently rendering `:latest` forever.
+`scripts/lib/render_guard.py:BUILT_IMAGE_TAG_STUBS` is the stub `BASE_CONTEXT` carries for
+that reason. It answers any image name, and the first test below holds it to a content tag for
+the `image_builder_name` each caller role declares.
 
 Run: uv run pytest tests/k8s/flux/test_built_images_name_the_content_tag.py
 """
@@ -95,21 +94,20 @@ def test_the_render_context_seeds_every_built_image():
         "BASE_CONTEXT no longer carries the stub map, so every render below falls back to "
         "`:latest` and this file's other guard checks a ref production never uses"
     )
-    seeded = set(BUILT_IMAGE_TAG_STUBS)
     declared = built_image_names()
     assert declared >= KNOWN_BUILT_IMAGES, (
         "a role stopped declaring image_builder_name, or its builds moved — the census this "
         f"guard runs on lost: {sorted(KNOWN_BUILT_IMAGES - declared)}"
     )
-    assert seeded == declared, (
-        "BUILT_IMAGE_TAG_STUBS must seed exactly the images k8s/image-builder builds. An "
-        "unseeded image renders `:latest` under every guard here while production renders the "
-        f"hash. Missing: {sorted(declared - seeded)}; stale: {sorted(seeded - declared)}"
-    )
     bad = sorted(
-        t for t in BUILT_IMAGE_TAG_STUBS.values() if not _CONTENT_TAG_RE.match(t)
+        f"{name}: {BUILT_IMAGE_TAG_STUBS.get(name, 'latest')}"
+        for name in declared
+        if not _CONTENT_TAG_RE.match(BUILT_IMAGE_TAG_STUBS.get(name, "latest"))
     )
-    assert not bad, f"seeded tags must have the shape image-builder produces: {bad}"
+    assert not bad, (
+        "a built image's seed is not a tag of the shape image-builder produces, so its pin "
+        f"renders something production never does under every guard here: {bad}"
+    )
 
 
 def test_every_built_image_pin_names_the_content_tag():
