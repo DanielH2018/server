@@ -298,7 +298,9 @@ stay with the implementer; only the slow model review moves out. The fallback `A
 path below has no review phase.
 
 To sum the review records into outcomes, mean cost and test findings, run `uv run python
-scripts/dev/fanout.py stats --dir <state dir> ...`, once per user whose records count.
+scripts/dev/fanout.py stats --dir <state dir> ...`, once per user whose records count. Add
+`--by-rung` for one row per implementer rung, with its outcomes, fix rounds, landing verdicts
+and spend.
 
 Each batch's branch is `worktree-fanout-<batch>`, the name used throughout this skill. Run as
 the `claude` agent user, the dispatcher names it `worktree-claude+fanout-<batch>` instead.
