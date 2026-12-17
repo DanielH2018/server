@@ -16,7 +16,12 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from lib import plain_scalar, yaml_fast
-from secrets_mgmt.cluster_vars import placement_problems
+from secrets_mgmt.cluster_vars import (
+    URL_RESERVED,
+    placement_problems,
+    url_placed,
+    url_problems,
+)
 from secrets_mgmt.cluster_vars_check import Expected, Placement
 
 KEY = "probe_key"
@@ -204,3 +209,61 @@ def test_one_breaking_value_in_a_field_is_judged_in_about_one_parse_per_key(
     with mock.patch.object(yaml_fast, "safe_load", parses):
         problems = placement_problems(values, _keys(field, names))
     assert [key for key, _ in problems] == [breaker]
+
+
+URL_SHAPES = {
+    "userinfo": "redis://:${probe_key}@redis:6379/0",
+    "host": "https://${probe_key}.r2.cloudflarestorage.com",
+    "path": "https://hc-ping.com/${probe_key}/pi-peer-backup",
+    "query": '{"url": "https://maps.example/v5/map?size=5&key=${probe_key}"}',
+}
+NOT_URL_SHAPES = {
+    **{name: field for name, field in SHAPES.items() if name != "url"},
+    "after-a-url": "remote https://example.com ${probe_key}",
+    "after-a-quoted-url": "'https://example.com' '${probe_key}'",
+    "no-slashes": "mailto:${probe_key}",
+}
+URL_SAFE = st.text(
+    st.characters(exclude_categories=("Cs",), exclude_characters=URL_RESERVED),
+    min_size=1,
+    max_size=30,
+)
+URL_RUN = st.text(
+    st.characters(min_codepoint=0x21, max_codepoint=0x7E, exclude_characters="\"'<>$"),
+    max_size=20,
+)
+
+
+@given(
+    scheme=st.from_regex(r"[A-Za-z][A-Za-z0-9+.-]{0,8}", fullmatch=True),
+    run=URL_RUN,
+    gap=st.sampled_from([" ", "\n", "\t", '"', "'", "<", ">"]),
+)
+def test_a_reference_is_inside_a_url_until_whitespace_or_a_quote_ends_the_url(
+    scheme, run, gap
+):
+    assert url_placed({"v": f"{scheme}://{run}${{{KEY}}}"}) == {KEY}
+    assert url_placed({"v": f"{scheme}://{run}{gap}${{{KEY}}}"}) == frozenset()
+
+
+@given(value=URL_SAFE, shape=st.sampled_from(sorted(URL_SHAPES)))
+def test_a_value_free_of_url_reserved_characters_passes_inside_a_url(value, shape):
+    assert url_problems({KEY: value}, _expected(URL_SHAPES[shape])) == []
+
+
+@given(
+    head=URL_SAFE,
+    char=st.sampled_from(URL_RESERVED),
+    tail=URL_SAFE,
+    shape=st.sampled_from(sorted(URL_SHAPES)),
+)
+def test_a_url_reserved_character_inside_a_url_is_always_refused(
+    head, char, tail, shape
+):
+    problems = url_problems({KEY: head + char + tail}, _expected(URL_SHAPES[shape]))
+    assert [key for key, _ in problems] == [KEY]
+
+
+@given(value=st.text(), shape=st.sampled_from(sorted(NOT_URL_SHAPES)))
+def test_any_value_placed_outside_a_url_passes_the_url_check(value, shape):
+    assert url_problems({KEY: value}, _expected(NOT_URL_SHAPES[shape])) == []
