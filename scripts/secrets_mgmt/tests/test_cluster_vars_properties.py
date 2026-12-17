@@ -124,17 +124,34 @@ def test_a_sound_value_beside_a_run_two_others_form_is_never_refused(sound, head
     assert [key for key, _ in problems] == ["b", "c"]
 
 
+@given(sound=SAFE, head=SAFE, tail=SAFE)
+def test_a_sound_value_beside_a_run_three_others_form_is_never_refused(
+    sound, head, tail
+):
+    problems = placement_problems(
+        {"a": head + " ", "b": "", "c": "#" + tail, "d": sound},
+        _keys("v ${a}${b}${c} ${d}"),
+    )
+    assert [key for key, _ in problems] == ["a", "b", "c"]
+
+
 @pytest.mark.parametrize(
     ("field", "values", "named"),
     [
         ("v ${a}${b}", {"a": "x ", "b": "#y"}, ["a", "b"]),
         ("${a} ${b}${c}", {"a": "p #q", "b": "x ", "c": "#y"}, ["a", "b", "c"]),
         ("v ${b}${c} ${a}", {"a": "ok", "b": "x:", "c": " y"}, ["b", "c"]),
+        (
+            "v ${a}${b} ${a}${c}${d}",
+            {"a": "x ", "b": "#y", "c": "", "d": "#z"},
+            ["a", "b", "c", "d"],
+        ),
     ],
     ids=[
         "a-run-alone",
         "a-run-beside-a-broken-value",
         "a-failed-build-beside-a-sound-value",
+        "a-run-of-three-sharing-a-key-with-a-run-of-two",
     ],
 )
 def test_a_run_two_values_form_names_both(field, values, named):

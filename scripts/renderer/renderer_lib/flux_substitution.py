@@ -24,7 +24,15 @@ import yaml
 
 from lib import yaml_fast
 from renderer.renderer_lib.manifest_yaml import dump_as_flux
-from renderer.renderer_lib.placeholders import references, substitute
+from renderer.renderer_lib.placeholders import (
+    adjacent_references,
+    references,
+    substitute,
+)
+
+# A run of adjacent references longer than this is left to `_shrunk`, so one run costs at
+# most 2**8 parses.
+_RUN_KEYS = 8
 
 # PyYAML's constructors raise ValueError or OverflowError on a plain scalar shaped like an
 # impossible date or time, such as `2001-13-40`. Either counts as a breakage, fail closed.
@@ -51,29 +59,36 @@ def breakages(document: object, values: Mapping[str, str]) -> list[Breakage]:
     Every value is substituted at once, so a run that two adjacent values form is caught. A
     changed field, or a failed build, is blamed on the keys `_blamed` names among the keys it
     involves: a changed field involves the keys it references, and a failed build every key.
+    It names them all when `_blamed` names none.
 
     Args:
         document: One parsed resource of a placeholder render, its references as `${key}`.
         values: The value of each key to judge. A reference to any other name keeps its text.
     """
     text = dump_as_flux(document)
-    runs: dict[frozenset[str], dict[str, set[str]] | None] = {}
+    runs = [
+        frozenset(run)
+        for string in _strings(document)
+        for run in adjacent_references(string)
+    ]
+    parsed: dict[frozenset[str], dict[str, set[str]] | None] = {}
 
     def changed(keys: frozenset[str]) -> dict[str, set[str]] | None:
-        if keys not in runs:
-            runs[keys] = _changed_fields(
+        if keys not in parsed:
+            parsed[keys] = _changed_fields(
                 document, text, {key: values[key] for key in keys}
             )
-        return runs[keys]
+        return parsed[keys]
 
     fields = changed(frozenset(values))
     if fields is None:
-        failed = _blamed(set(values), lambda keys: changed(keys) is None)
+        failed = _blamed(set(values), runs, lambda keys: changed(keys) is None)
         return [Breakage(key, None) for key in sorted(failed or values)]
     found = set()
     for field, keys in fields.items():
         blamed = _blamed(
             keys,
+            runs,
             lambda subset, field=field: (
                 (run := changed(subset)) is None or field in run
             ),
@@ -82,26 +97,54 @@ def breakages(document: object, values: Mapping[str, str]) -> list[Breakage]:
     return sorted(found, key=lambda b: (b.key, b.field or ""))
 
 
-def _blamed(keys: set[str], breaks: Callable[[frozenset[str]], bool]) -> set[str]:
-    """The keys of each set of one or two of `keys` that `breaks`, or all of `keys`.
+def _blamed(
+    keys: set[str],
+    runs: list[frozenset[str]],
+    breaks: Callable[[frozenset[str]], bool],
+) -> set[str]:
+    """The keys of `keys` that take part in a set of values that `breaks`.
 
-    All of `keys` when the keys in no such set still break together, which a run of three
-    values forms. Empty when no set breaks. A key that breaks alone is not tried in a pair,
-    so it neither hides a pair beside it nor is the pair blamed on it. The cost is one call
-    per key and one for the rest, plus one per pair of the rest only when the rest breaks.
+    A key that breaks alone is blamed, and is tried in no larger set. Within each of `runs`,
+    the keys of adjacent references where values join into one run of text, every smallest
+    breaking set is found, so a set that shares a key with another is not hidden by it. The
+    keys left over that still break together are shrunk to a smallest set, one call per key,
+    until they do not. A set that spans a run and a key outside it can go unnamed.
+
+    The cost is one call per key and one for the keys left over, plus the subsets of a run.
     """
     singles = {key for key in keys if breaks(frozenset({key}))}
-    rest = keys - singles
-    if len(rest) < 2 or not breaks(frozenset(rest)):
-        return singles
-    paired: set[str] = set()
-    for pair in map(frozenset, combinations(sorted(rest), 2)):
-        if breaks(pair):
-            paired |= pair
-    unexplained = rest - paired
-    if not paired or (len(unexplained) > 1 and breaks(frozenset(unexplained))):
-        return set(keys)
-    return singles | paired
+    blamed = set(singles)
+    for run in runs:
+        members = (run & keys) - singles
+        if 1 < len(members) <= _RUN_KEYS:
+            blamed |= _smallest_breaking(members, breaks)
+    rest = keys - blamed
+    while len(rest) > 1 and breaks(frozenset(rest)):
+        smallest = _shrunk(rest, breaks)
+        blamed |= smallest
+        rest -= smallest
+    return blamed
+
+
+def _smallest_breaking(
+    keys: frozenset[str], breaks: Callable[[frozenset[str]], bool]
+) -> set[str]:
+    """The keys of every subset of two or more `keys` that `breaks` and holds no smaller one that does."""
+    smallest: list[frozenset[str]] = []
+    for size in range(2, len(keys) + 1):
+        for subset in map(frozenset, combinations(sorted(keys), size)):
+            if not any(found <= subset for found in smallest) and breaks(subset):
+                smallest.append(subset)
+    return set().union(*smallest)
+
+
+def _shrunk(keys: set[str], breaks: Callable[[frozenset[str]], bool]) -> frozenset[str]:
+    """`keys`, which break, less each key whose removal leaves them breaking."""
+    kept = frozenset(keys)
+    for key in sorted(keys):
+        if breaks(kept - {key}):
+            kept -= {key}
+    return kept
 
 
 def _changed_fields(
