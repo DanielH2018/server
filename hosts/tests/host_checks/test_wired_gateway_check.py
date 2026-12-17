@@ -3,16 +3,16 @@
 The wired default route outranks the WiFi one while the link keeps carrier, so a NIC whose
 transmit queue hangs blackholes the node with no change WiredLinkDown can read.
 `wired-gateway-check.sh` in the k3s-server component pings the gateway bound to the link, and
-three properties hold:
+two properties hold:
 
 THE VERDICT IS A REPLY. A ping that gets a reply writes success 1; one that does not writes 0,
 and the unit still exits 0 because the verdict is the report.
 
-THE RULES' LITERALS EQUAL THE SCRIPT'S DEADLINE_S, on one Unreachable and NotReporting pair per
-host whose host_vars set k3s_node_static_link.
+EXACTLY THE HOSTS whose host_vars set k3s_node_static_link ARM THE TIMER, at a period that fits
+three runs inside the deadline, and its unit pings that host's own link.
 
-EVERY SUCH HOST ARMS THE TIMER, at a period that fits three runs inside the deadline, and its
-unit pings that host's own link.
+`test_rule_deadline_literals.py` holds the rules to one Unreachable and NotReporting pair per
+host that ships the timer, at the script's DEADLINE_S.
 
 Run: uv run pytest hosts/tests/host_checks/test_wired_gateway_check.py
 """
@@ -20,22 +20,16 @@ Run: uv run pytest hosts/tests/host_checks/test_wired_gateway_check.py
 import os
 import re
 
-from _helpers import K8S_ROLES, REPO
+from _helpers import REPO
 from _host_packages import HOSTS, package, shipped_text
-from lib import yaml_fast
 from lib.estate import Estate, host_vars
-from lib.json_types import as_object
 from lib.repo_paths import K3S_SERVER
 from lib.proc_testing import fake_bin, run, write_exec
 
 SCRIPT = K3S_SERVER / "files" / "wired-gateway-check.sh"
 CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
-RULES = K8S_ROLES / "observability" / "files" / "rules" / "host-checks.yaml"
 TIMER = "/usr/lib/systemd/system/homelab-wired-gateway.timer"
 SERVICE = "/usr/lib/systemd/system/homelab-wired-gateway.service"
-ALERTS = ("WiredGatewayUnreachable", "WiredGatewayCheckNotReporting")
-STALE_ARM = re.compile(r"(?<![<>=!])>(?!=)\s*(\d+)")
-WINDOW = re.compile(r"absent_over_time\([^)]*\[(\d+)s\]\)")
 
 
 def _run(tmp_path, ping_rc: int) -> tuple[int, dict[str, str], str]:
@@ -97,68 +91,8 @@ def static_links() -> dict[str, str]:
     return links
 
 
-def rules(text: str) -> dict[tuple[str, str], str]:
-    """(alert, origin) -> expr for every WiredGateway* rule."""
-    doc: dict = as_object(yaml_fast.safe_load(text), "rules")
-    [group] = doc["groups"]
-    found = {}
-    for rule in group["rules"]:
-        if rule.get("alert") in ALERTS:
-            [origin] = re.findall(r'origin="([^"]+)"', rule["expr"])[:1]
-            found[(rule["alert"], origin)] = rule["expr"]
-    return found
-
-
-def literal_problems(
-    found: dict[tuple[str, str], str], hosts: set[str], deadline_s: int
-) -> list[str]:
-    """Why the rule set or a NotReporting rule's literals differ from the script, or nothing."""
-    expected = {(alert, host) for alert in ALERTS for host in hosts}
-    problems = [f"no rule {key}" for key in sorted(expected - set(found))]
-    problems += [f"an unexpected rule {key}" for key in sorted(set(found) - expected)]
-    for (alert, origin), expr in sorted(found.items()):
-        if alert != "WiredGatewayCheckNotReporting":
-            continue
-        for name, values in (
-            ("threshold", STALE_ARM.findall(expr)),
-            ("window", WINDOW.findall(expr)),
-        ):
-            if values != [str(deadline_s)]:
-                problems.append(
-                    f"{origin}: {name} reads {values}, DEADLINE_S is {deadline_s}"
-                )
-    return problems
-
-
 def test_static_links_names_both_k3s_nodes():
     assert set(static_links()) == {"daniel-box", "daniel-server"}
-
-
-def test_literal_problems_is_clean_on_the_shipped_rules():
-    assert (
-        literal_problems(rules(RULES.read_text()), set(static_links()), deadline())
-        == []
-    )
-
-
-def test_literal_problems_is_flagged_on_a_threshold_that_drifted():
-    text = RULES.read_text().replace(
-        'check="wired-gateway",origin="daniel-box"} > 180',
-        'check="wired-gateway",origin="daniel-box"} > 300',
-    )
-    assert literal_problems(rules(text), set(static_links()), deadline()) == [
-        "daniel-box: threshold reads ['300'], DEADLINE_S is 180"
-    ]
-
-
-def test_literal_problems_is_flagged_on_a_static_link_host_with_no_rules():
-    problems = literal_problems(
-        rules(RULES.read_text()), set(static_links()) | {"daniel-pi"}, deadline()
-    )
-    assert problems == [
-        "no rule ('WiredGatewayCheckNotReporting', 'daniel-pi')",
-        "no rule ('WiredGatewayUnreachable', 'daniel-pi')",
-    ]
 
 
 def test_only_static_link_hosts_arm_the_timer():
