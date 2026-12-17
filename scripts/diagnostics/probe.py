@@ -46,6 +46,8 @@ Subcommands:
     cert <host[:port]>       Served TLS cert subj/dates [--sni NAME]
     shed-set                 untiered k8s workloads to scale down when one node is lost,
                              derived from the containers_list `tier` field (no kubectl)
+    stray-claims             live PersistentVolumeClaims that no role renders, such as
+                             one a retired role left behind (exit 1 names each)
     flux [tag...]            Flux Kustomizations: Ready + reason, applied commit vs the
                              source's, suspended; a tag adds its -verify etc. and soak
     takeover <tag>           field paths Flux's first apply of the tag strips (paths only;
