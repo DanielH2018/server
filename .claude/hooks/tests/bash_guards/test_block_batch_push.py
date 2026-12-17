@@ -58,6 +58,8 @@ def _decide(command, cwd):
         f"git push origin +HEAD:refs/heads/{OWN}",
         "git push --force-with-lease",
         f"git push --recurse-submodules check origin {OWN}",
+        f"git push -u origin {OWN} 2>&1 | tail -3",
+        f"git push -u origin {OWN} > push.log 2>/dev/null",
         f"git push -n origin HEAD:{ORCHESTRATOR}",
         f"gh pr create --draft --head {OWN} --title t --body-file b.md",
         f"gh pr create -H DanielH2018:{OWN} --title -Hx",
@@ -74,6 +76,8 @@ def test_a_push_or_pr_on_the_batchs_own_branch_is_clean(batch, command):
     [
         (f"git push origin HEAD:{ORCHESTRATOR}", ORCHESTRATOR),
         (f"git push -u origin {ORCHESTRATOR}", ORCHESTRATOR),
+        (f"git push origin > push.log {ORCHESTRATOR}", ORCHESTRATOR),
+        (f"git push -o '>' origin HEAD:{ORCHESTRATOR}", ORCHESTRATOR),
         (
             f"git add -A && git commit -m x && git push --set-upstream origin HEAD:{ORCHESTRATOR}",
             ORCHESTRATOR,
