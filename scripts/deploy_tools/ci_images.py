@@ -15,10 +15,10 @@
   token fetched after the build, and must be served. A build that fails is tried once more,
   and only while GHCR still answers 404 for its tag. Any other registry answer fails that image, so a refusal never
   reads as "absent". A failed image does not stop the others.
-- `build OUT`, in CI's `flux_roundtrip` job on a pull request, with no token. It builds each
-  image whose content tag GHCR does not serve, without pushing, so a context that cannot build
-  is red on the pull request that changes it rather than in `images` after the merge. Any
-  answer but 200, a refused anonymous token included, counts as unserved and builds.
+- `build OUT --base BASE`, in CI's `flux_roundtrip` job on a pull request, with no token.
+  BASE is the base commit's render. It builds, without pushing, each image whose name and
+  content tag BASE does not also hold, so a context that cannot build is red on the pull
+  request that moves its tag rather than in `images` after the merge.
 
 It imports the stdlib and `lib.cli_help`, which is stdlib only itself, so the job that holds
 `packages: write` installs nothing and imports no renderer code. The plan is
@@ -26,7 +26,7 @@ docs/archive/deploy/d5-bulk-move.md, *Images built by CI (D5.4)*.
 
 Run: python3 scripts/deploy_tools/ci_images.py plan out
      python3 scripts/deploy_tools/ci_images.py push out
-     python3 scripts/deploy_tools/ci_images.py build out
+     python3 scripts/deploy_tools/ci_images.py build out --base base-out
 """
 
 import base64
@@ -154,20 +154,10 @@ class Answer:
 
 
 class Registry:
-    """Reads GHCR's manifests for this owner's packages, with the workflow's token or anonymously.
+    """Reads GHCR's manifests for this owner's packages with the workflow's own token."""
 
-    Args:
-        actor: The token's account, or "" to read anonymously with a pull-only token.
-        password: The workflow's token.
-    """
-
-    def __init__(self, actor: str = "", password: str = "") -> None:
-        self._headers = {}
-        self._actions = "pull"
-        if actor:
-            basic = base64.b64encode(f"{actor}:{password}".encode()).decode()
-            self._headers = {"Authorization": f"Basic {basic}"}
-            self._actions = "pull,push"
+    def __init__(self, actor: str, password: str) -> None:
+        self._basic = base64.b64encode(f"{actor}:{password}".encode()).decode()
 
     def _open(
         self, request: urllib.request.Request
@@ -189,20 +179,19 @@ class Registry:
     def _token(self, name: str) -> str:
         """A bearer token for `name`, scoped to push so a package not yet created answers 404.
 
-        An anonymous token is pull-only, and GHCR refuses one for a package not yet created.
         Never cached: the read-back follows a build that can outlast a token issued before it.
         """
-        scope = f"repository:{OWNER}/{name}:{self._actions}"
+        scope = f"repository:{OWNER}/{name}:pull,push"
         status, _, body = self._open(
             urllib.request.Request(
                 f"https://{REGISTRY}/token?scope={scope}&service={REGISTRY}",
-                headers=self._headers,
+                headers={"Authorization": f"Basic {self._basic}"},
             )
         )
         token = json.loads(body).get("token", "") if status == 200 else ""
         if not token:
             raise RuntimeError(
-                f"{REGISTRY} issued no {self._actions} token for {name} (HTTP {status})"
+                f"{REGISTRY} issued no push token for {name} (HTTP {status})"
             )
         return token
 
@@ -392,38 +381,34 @@ def _built(digest: str | None) -> bool | None:
 
 def build(
     out: Path,
-    lookup: Callable[[str, str], Answer],
+    base: Path,
     build_unpushed: Callable[[str, str, Path], str | None],
     sleep: Callable[[float], None] = time.sleep,
 ) -> list[str]:
-    """Build, without pushing, each image of `out`'s render whose content tag GHCR does not serve.
+    """Build, without pushing, each image of `out`'s render whose tag `base`'s render lacks.
+
+    Args:
+        base: The render of the commit `out`'s change is diffed against.
 
     Returns:
         One problem per image whose build failed twice, empty when every build succeeded.
 
     Raises:
-        Refused: `plan` refuses the render, so nothing is looked up or built.
+        Refused: `plan` refuses either render, so nothing is built.
     """
-    planned = plan(out)
-    problems = []
-    built = 0
-    for name, tag in planned:
-        # DECIDED: any answer but 200 builds, where `push` refuses any answer but 404. A build
-        # that pushes nothing is safe to repeat, and GHCR refuses an anonymous token for a
-        # package not yet created.
-        try:
-            served = lookup(name, tag).status == 200
-        except OSError, RuntimeError, ValueError:
-            served = False
-        if served:
-            continue
-        built += 1
-        context = out / IMAGES_DIR / name
-        if not _build(name, tag, context, build_unpushed, _built, sleep):
-            problems.append(f"{ref(name, tag)}: the build failed twice")
+    # DECIDED: a tag the base also names is never built here, even when GHCR does not serve it
+    # yet. That tag is the base's to build, so a broken context on master cannot turn every
+    # other pull request red.
+    unchanged = set(plan(base))
+    moved = [image for image in plan(out) if image not in unchanged]
+    problems = [
+        f"{ref(name, tag)}: the build failed twice"
+        for name, tag in moved
+        if not _build(name, tag, out / IMAGES_DIR / name, build_unpushed, _built, sleep)
+    ]
     print(
-        f"{len(planned)} image contexts: {len(planned) - built} served by GHCR, "
-        f"{built - len(problems)} built, {len(problems)} failed"
+        f"{len(moved)} image contexts moved: {len(moved) - len(problems)} built, "
+        f"{len(problems)} failed"
     )
     return problems
 
@@ -432,7 +417,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("command", choices=("plan", "push", "build"))
     parser.add_argument("out", type=Path, help="the render's output directory")
+    parser.add_argument(
+        "--base",
+        type=Path,
+        help="build only: the base commit's render output directory",
+    )
     args = parser.parse_args(argv)
+    if (args.command == "build") != (args.base is not None):
+        parser.error("--base goes with build, and only with build")
     try:
         if args.command == "plan":
             for name, tag in plan(args.out):
@@ -441,7 +433,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "build":
             problems = build(
                 args.out,
-                Registry().lookup,
+                args.base,
                 lambda name, tag, context: docker_build(name, tag, context, push=False),
             )
         else:
