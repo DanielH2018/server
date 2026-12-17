@@ -55,7 +55,7 @@ NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE = Census(
         Subject("k8s/roles/a/templates/deployment.yaml"),
         Subject("k8s/roles/a/templates/deployment.j2"),
         Subject("k8s/roles/a/templates/job.json.j2"),
-        Subject("k8s/templates/service.yml.j2"),
+        Subject("k8s/templates/widget.yml.j2"),
     ),
     green=(
         Subject("k8s/roles/a/templates/config/settings.yaml.j2"),
