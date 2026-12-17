@@ -424,15 +424,25 @@ def search_register(query: str, tools: FindingsTools, *, limit: int) -> list[Iss
     return attach_fields([parse_issue(h) for h in hits], tools)
 
 
-def open_pr_refs(tools: FindingsTools) -> set[int]:
-    """Issue numbers the open PRs say they close, for `next` to withhold."""
+def open_pr_heads(tools: FindingsTools) -> dict[int, frozenset[str]]:
+    """Each issue the open PRs say they close, with the head branches of those PRs."""
     prs = as_object_list(
         tools.gh_json(
-            "pr", "list", "--state", "open", "--limit", "200", "--json", "body"
+            "pr", "list", "--state", "open", "--limit", "200",
+            "--json", "body,headRefName",
         ),
         "gh pr list",
-    )
-    return pr_refs([str(pr.get("body") or "") for pr in prs])
+    )  # fmt: skip
+    heads: dict[int, set[str]] = {}
+    for pr in prs:
+        for number in pr_refs([str(pr.get("body") or "")]):
+            heads.setdefault(number, set()).add(str(pr.get("headRefName") or ""))
+    return {number: frozenset(branches) for number, branches in heads.items()}
+
+
+def open_pr_refs(tools: FindingsTools) -> set[int]:
+    """Issue numbers the open PRs say they close, for `next` to withhold."""
+    return set(open_pr_heads(tools))
 
 
 # The REST reads below serve the `findings` cc-wait source, which polls for hours. `gh issue
