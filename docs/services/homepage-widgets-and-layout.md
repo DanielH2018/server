@@ -343,7 +343,6 @@ This section and the three after it hold the full reasons behind the role doc's 
   `secrets/cluster-vars.sops.env`. The Kustomization depends on `cluster-vars`, so a
   rotated value is live before homepage reconciles. The renderer stamps a restart checksum on
   the Deployment, so a changed value or a config edit rolls the pod. A rotation of one of
-  those keys reaches homepage only through `cluster_vars.py write`. The operator runs it after
-  a hand rotation, and the rotation cron runs it after it rotates an `auto`-tier key; either
-  way the new value and the cluster file land in one commit. `secret_rotation.py consumers
+  those keys reaches homepage only through `cluster_vars.py write`. Only the operator
+  runs it, after a rotation; the new value and the cluster file land in one commit. `secret_rotation.py consumers
   <key>` names every role that reads it.
