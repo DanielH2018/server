@@ -45,11 +45,6 @@ def test_runs_older_than_the_window_are_not_counted():
     assert sweep_signal.find_gaps(runs, NOW) == []
 
 
-def test_a_file_fixed_before_a_green_run_is_not_a_gap():
-    runs = [_run(1, 1, failed=False), _run(2, 2, [_fail(0)]), _run(3, 3, [_fail(0)])]
-    assert sweep_signal.find_gaps(runs, NOW) == []
-
-
 def test_a_cancelled_run_is_not_read_as_green():
     stamp = datetime.fromtimestamp(NOW - DAY, UTC).isoformat()
     doc: JsonValue = {

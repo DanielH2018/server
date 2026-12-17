@@ -92,19 +92,6 @@ def test_pinning_daniel_server_sends_every_call_there_and_none_to_daniel_box(tmp
     assert len(run.host_calls) == 3
 
 
-def test_two_batches_pinned_to_one_host_cost_exactly_four_calls_there(tmp_path):
-    """Ruling 15's budget: read + health per host, plus one launch call per batch."""
-    tools, run = fake_tools(
-        answers={"daniel-server": ok(HEADROOM)},
-        issues=CLAIMED,
-    )
-    code = _launch(
-        tools, tmp_path, "--batch", "1", "--batch", "2", "--host", "daniel-server"
-    )
-    assert code == 0
-    assert [c[0] for c in run.host_calls] == ["daniel-server"] * 4
-
-
 def test_an_unpinned_launch_reads_both_hosts_and_places_on_the_emptier_one(tmp_path):
     tools, run = fake_tools(
         answers={
@@ -122,6 +109,7 @@ def test_an_unpinned_launch_reads_both_hosts_and_places_on_the_emptier_one(tmp_p
 
 
 def test_three_batches_pinned_to_one_host_cost_exactly_five_calls_there(tmp_path):
+    """Ruling 15's budget: read + health per host, plus one launch call per batch."""
     issues = CLAIMED + [labelled_issue(3, "three")]
     tools, run = fake_tools(answers={"daniel-server": ok(HEADROOM)}, issues=issues)
     code = _launch(

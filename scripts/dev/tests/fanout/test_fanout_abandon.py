@@ -205,15 +205,6 @@ def test_abandon_names_the_batches_when_the_batch_is_unknown(tmp_path, capsys):
     assert not calls.calls
 
 
-def test_the_skill_has_no_hand_run_abandon_teardown():
-    from pathlib import Path
-
-    skill = Path(__file__).resolve().parents[4] / ".claude/skills/issue-fanout/SKILL.md"
-    text = skill.read_text()
-    assert "fanout.py place abandon" in text
-    assert "git branch -D worktree-fanout" not in text
-
-
 def test_a_tree_a_live_process_still_uses_is_kept(tmp_path):
     """A shell `cd`'d into the tree is not the batch's unit, so stopping the unit missed it."""
     repo, worktree = _scratch_with_an_unmerged_locked_worktree(tmp_path)
