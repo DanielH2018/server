@@ -147,4 +147,16 @@ uv run python evals/ablate.py fleet --agent homelab-network-diagnostician --agen
 
 The priming adds about 120 KB to every run. The plan is priced from past reports of runs that carried no priming, so the estimate is low. The runner stops at the cap whatever the estimate says, and each run's reports price the next plan. The engine caps each agent call at $0.75. A primed call that costs more comes back unhealthy, and the summary marks its case inconclusive. To see the per-run cost before spending the rest, run one case at `--k 1` first.
 
-The result of the run has not been recorded; [#11928](https://github.com/DanielH2018/server/issues/11928) holds the operator run. Step 3 of [#11651](https://github.com/DanielH2018/server/issues/11651), collapsing the reviewers, waits on it.
+#### Result (2026-12-17)
+
+The operator ran both halves on 2026-12-17 ([#11928](https://github.com/DanielH2018/server/issues/11928)), at k=3. The reports are `report.json` under `~/.cache/homelab-evals/ablation/20261217T211331Z/` and `20261217T214146Z/` on daniel-box. Passes are out of healthy runs.
+
+| Run | Reviewers | Fleet (`baseline`) | Single primed agent (`single`) | Case that changed |
+|---|---|---|---|---|
+| 1 | backup-observability, cicd, container | 20/21 for $2.36 | 19/21 for $2.51 | `backup-observability/002-wan-gate-no-for`: fleet 2/3, single 1/3 |
+| 2 | network-diagnostician, security-review | 12/12 for $1.12 | 9/12 for $1.73 | `network-diagnostician/002-crowdsec-mullvad-whitelist`: fleet 3/3, single 0/3 |
+| Total | all five | 32/33 for $3.48 | 28/33 for $4.24 | |
+
+The two runs spent $7.73 in all. No other case differed between the arms.
+
+The fleet is both more accurate and cheaper. The result does not support the proposal in #11651 to collapse the reviewers into one primed agent. The limits above still bound it: the cases are hermetic snippets, `homelab-docs-freshness-reviewer` is unmeasured, and the single arm runs on opus. Two cases carry the whole accuracy gap, so the result is evidence against collapsing, not a measure of how much better the fleet is.
