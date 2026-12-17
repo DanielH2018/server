@@ -25,6 +25,10 @@ from lib import yaml_fast
 from renderer.renderer_lib.manifest_yaml import dump_as_flux
 from renderer.renderer_lib.placeholders import references, substitute
 
+# PyYAML's constructors raise ValueError or OverflowError on a plain scalar shaped like an
+# impossible date or time, such as `2001-13-40`. Either counts as a breakage, fail closed.
+_UNREADABLE = (yaml.YAMLError, ValueError, OverflowError)
+
 
 @dataclass(frozen=True, order=True)
 class Breakage:
@@ -52,7 +56,7 @@ def breakages(document: object, values: Mapping[str, str]) -> list[Breakage]:
     text = dump_as_flux(document)
     try:
         published = yaml_fast.safe_load(substitute(text, values))
-    except yaml.YAMLError:
+    except _UNREADABLE:
         return _failing(text, values)
     found = {
         Breakage(key, field)
@@ -72,7 +76,7 @@ def _failing(text: str, values: Mapping[str, str]) -> list[Breakage]:
     for key in sorted(values):
         try:
             yaml_fast.safe_load(substitute(text, {key: values[key]}))
-        except yaml.YAMLError:
+        except _UNREADABLE:
             alone.append(key)
     return [Breakage(key, None) for key in alone or sorted(values)]
 

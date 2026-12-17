@@ -20,7 +20,12 @@ from dataclasses import replace
 import pytest
 
 from _cluster_vars_fixture import EXPECTED, VALUES, make_sops_tree
-from secrets_mgmt.cluster_vars import fleet_expected, placement_problems, write
+from secrets_mgmt.cluster_vars import (
+    fleet_expected,
+    placement_problems,
+    value_refusals,
+    write,
+)
 from secrets_mgmt.cluster_vars_check import Placement, dotenv_pairs
 
 _PREFIX = "$argon2id$v=19$m=65536,t=3,p=4$"
@@ -180,18 +185,28 @@ def real_render():
     return expected, {key: f"fixture-{key}" for key in keys}
 
 
+def _refusals(key: str, value: str, real_render) -> list[str]:
+    """Every refusal `write` would print for `key` holding `value` in the real render."""
+    expected, values = real_render
+    assert any(key in placement.keys for placement in expected.placements), (
+        f"the render no longer places {key}, so this test judges nothing"
+    )
+    values = {**values, key: value}
+    lines = value_refusals(values, expected)
+    lines += [line for _, line in placement_problems(values, expected)]
+    return [line for line in lines if line.startswith(f"{key}: ")]
+
+
 def test_a_list_valued_key_placed_bare_in_a_config_file_stays_writable(real_render):
     """zigbee2mqtt's config reads `network_key` as a list, so a leading `[` is right."""
-    expected, values = real_render
-    values = {**values, "zigbee_network_key": "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]"}
-    assert placement_problems(values, expected) == []
+    value = "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]"
+    assert _refusals("zigbee_network_key", value, real_render) == []
 
 
 def test_a_single_quoted_key_holding_a_colon_and_space_stays_writable(real_render):
     """authelia's config places `hmac_secret: '${...}'`, where `: ` and ` #` are text."""
-    expected, values = real_render
-    values = {**values, "authelia_oidc_hmac_secret": "fixture: hmac #q7"}
-    assert placement_problems(values, expected) == []
+    value = "fixture: hmac #q7"
+    assert _refusals("authelia_oidc_hmac_secret", value, real_render) == []
 
 
 def test_the_real_render_refuses_a_space_hash_where_a_key_stands_in_a_plain_scalar(

@@ -13,6 +13,7 @@ import string
 from hypothesis import given
 from hypothesis import strategies as st
 
+from lib import plain_scalar
 from secrets_mgmt.cluster_vars import placement_problems
 from secrets_mgmt.cluster_vars_check import Expected, Placement
 
@@ -67,6 +68,22 @@ def test_a_space_hash_or_colon_space_inside_a_plain_scalar_is_always_refused(
 ):
     problems = placement_problems({KEY: prefix + run + suffix}, _expected(PLAIN[shape]))
     assert [key for key, _ in problems] == [KEY]
+
+
+@given(
+    value=st.from_regex(
+        r"[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}( [0-9]{1,2}:[0-9]{1,2}:[0-9]{1,2})?",
+        fullmatch=True,
+    )
+)
+def test_a_date_shaped_whole_field_value_never_raises_and_is_refused_if_retyped(value):
+    """`2001-13-40` raised from PyYAML's constructor; it is refused like any retyped value.
+
+    A shape PyYAML keeps as a string, such as `0000-0-0`, is left to `plain_scalar.refused`.
+    """
+    problems = placement_problems({KEY: value}, _expected(SHAPES["whole"]))
+    refused = [] if plain_scalar.yaml_1_1_keeps(value) else [KEY]
+    assert [key for key, _ in problems] == refused
 
 
 @given(value=LINE)
