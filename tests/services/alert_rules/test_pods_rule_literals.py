@@ -50,7 +50,7 @@ def expr(rules: dict[str, dict], alert: str) -> str:
     return " ".join(str(rules[alert]["expr"]).split())
 
 
-def literal_problems(rules: dict[str, dict]) -> list[str]:
+def object_problems(rules: dict[str, dict]) -> list[str]:
     """Each rule fragment that disagrees with the role, manifest or script it mirrors."""
     problems = []
 
@@ -162,7 +162,7 @@ def hold_seconds(hold: str) -> int:
 
 def test_the_rules_name_what_the_roles_and_the_script_render():
     # fact: k8s/roles/karakeep/CLAUDE.md#A failed or missing nightly pruner run pages
-    assert literal_problems(rules_by_name(RULES.read_text())) == []
+    assert object_problems(rules_by_name(RULES.read_text())) == []
 
 
 LOKI_RULES = K8S_ROLES / "loki-homelab" / "files" / "rules" / "homelab-logs.yaml"
@@ -269,5 +269,5 @@ def test_a_renamed_object_or_retuned_limit_is_flagged(old, new, alert):
     body, sep, rest = tail.partition("      - alert:")
     assert old in body, (alert, old)
     mutated = head + f"- alert: {alert}\n" + body.replace(old, new) + sep + rest
-    problems = literal_problems(rules_by_name(mutated))
+    problems = object_problems(rules_by_name(mutated))
     assert any(p.startswith(alert) for p in problems), problems

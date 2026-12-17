@@ -51,7 +51,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-# Two timer periods plus 300s; it renders from the timer's variable (test_b4_rule_literals.py pins
+# Two timer periods plus 300s; it renders from the timer's variable (test_rule_deadline_literals.py pins
 # the rules).
 DEADLINE_S={{ 2 * 60 * (nut_host_watchdog_interval_minutes | int) + 300 }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
