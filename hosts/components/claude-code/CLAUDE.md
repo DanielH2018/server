@@ -353,6 +353,8 @@ template carries why it is a host timer at all.
 - **Mode:** `claude_code_guardrail_audit_enabled`. The timer ships either way, so false
   reaches a run that removes every watch under both keys and reports up
   (`hosts/tests/repo_crons/test_claude_guardrail_audit.py::test_disarming_removes_every_watch_under_both_keys`).
+- **Authoritative sources:** the kernel's own audit state, as `auditctl -s` and `auditctl -l`
+  print it, and the two path lists the package renders into the script.
 - **Abort valves:** a run stops at its first failed `auditctl` read and reports down, loading
   nothing. It removes a watch only under its own two keys, and only one the lists do not
   name.
@@ -398,6 +400,10 @@ after each audit run (`hosts/components/claude-code/units/homelab-claude-guardra
 - **Mode:** `claude_code_guardrail_ack_enabled`. False drops the timer, its units and the
   config from the next package version, and keeps the state under
   `/var/lib/homelab-claude-guardrail-ack`.
+- **Authoritative sources:** the files themselves against the copies the last run kept in its
+  state directory. `dpkg-query` names a file's owning package, and the md5sums inside the
+  `.deb` that `apt-get download` fetches against the signed index decide a package change.
+  chezmoi's render from the dotfiles repo's `origin/main` decides a dotfiles change.
 - **Abort valves:** a failed post leaves the kept copies where they were, so the next run
   posts the same changes again rather than losing them
   (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_failed_post_is_retried_on_the_next_run`).
@@ -428,6 +434,9 @@ after each audit run (`hosts/components/claude-code/units/homelab-claude-guardra
   (`hosts/tests/claude_code/test_claude_lander.py::test_the_approval_list_land_sh_reads_is_the_floor`).
 - **Mode:** `claude_code_dotfiles_mirror_enabled`. False drops the timer, its units, the config
   and the signers file from the next package version, and keeps the mirror and the record.
+- **Authoritative sources:** the dotfiles repo's tags as this run fetched them,
+  `git verify-tag` against `/etc/claude-dotfiles/allowed_signers`, and the commit the last
+  `verified.json` records.
 - **Abort valves:** a refused tag leaves the last record in place, so a bad or rolled-back tag
   never replaces a good one
   (`hosts/components/claude-code/tests/test_claude_dotfiles_mirror.py::test_a_newer_tag_on_an_older_commit_is_refused_and_the_last_is_kept`).
@@ -466,6 +475,9 @@ two steps of one unit.
 - **Mode:** `claude_code_config_render_enabled`, true only in `hosts/daniel-box/vars.yml`. False
   drops the timer, the unit, the code and the chezmoi answers from the next package version,
   and keeps the last published version, which the sessions go on reading.
+- **Authoritative sources:** the mirror's `verified.json` for the commit, the root-owned mirror
+  for its tree, and the overlays the host packages ship. Nothing the stage holds is trusted
+  until `publish` has checked it against that record.
 - **Abort valves:** `publish` refuses a stage that holds anything but its two files, a link,
   a commit other than the verified one, or a render without the keys above
   (`hosts/components/claude-code/tests/test_claude_config_render.py::test_a_tampered_or_incomplete_stage_publishes_nothing`).
@@ -518,6 +530,8 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   drops the timer, its units and the config from the next package version, and the toggle-gated
   `legacy:` entry removes the check file. `ClaudeWeeklySummaryNotReporting` then fires on the
   absent series until its rule is deleted.
+- **Authoritative sources:** the run records themselves, triage's `runs/<episode>.json` and the
+  Renovate agent's `runs.jsonl`, and the run's own `posted.json` for the weeks already posted.
 - **Abort valves:** a week already posted posts nothing, so the activation run and a hand
   start repeat no post
   (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_rerun_of_a_posted_week_posts_nothing`).
@@ -547,6 +561,8 @@ Applying it: a new version of daniel-box's host package, which its updater insta
   (`hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py::test_only_the_artifacts_node_ships_them`);
   removing the entry from `claude_code_artifacts_peer_sources` (and its twin) stops that peer's
   sync.
+- **Authoritative sources:** the peer's tree at each entry's `path`, as rsync reads it over
+  ssh, and daniel-box's `claude_code_artifacts_stars_file` for the star list it pushes.
 - **Abort valve:** a `flock` holds runs to one at a time, and ssh runs in `BatchMode` with a
   10-second connect timeout, so an unreachable peer fails the run rather than hanging it
   (`hosts/components/claude-code/templates/sync-artifacts.sh.j2`).
@@ -567,6 +583,8 @@ Applying it: a new version of daniel-box's host package, which its updater insta
   tries to write fails at once; `docs/claude/sessions/claude-memory-sync.md` has why.
 - **Mode:** `claude_code_memory_sync_enabled`, true only in `hosts/daniel-box/vars.yml`; false
   drops the timer and its units from the next package version.
+- **Authoritative sources:** the source store on this host. The target's own contents never
+  decide anything, because `--delete` makes them match the source.
 - **Abort valve:** the unit skips unless the source `MEMORY.md` is non-empty.
 - **Evidence:** `journalctl -u homelab-claude-memory-sync` lists each file a run changed or
   deleted; a failure pages Discord, and `claude-memory-sync.prom` pages a timer that stopped. A run the
@@ -621,6 +639,10 @@ Applying it: a new version of daniel-box's host package, which its updater insta
   `hosts/components/claude-code/templates/claude-triage-pins.j2`, so arming the trigger needs
   the operator's approval
   (`hosts/tests/claude_code/test_claude_triage.py::test_the_template_pins_equal_the_defaults`).
+- **Authoritative sources:** the poller reads Prometheus's firing `ALERTS` and its
+  `process_start_time_seconds`, never Alertmanager. The runner reads the episode file the
+  poller queued and the broker's verdict file, and treats the session's result as untrusted
+  data.
 - **Abort valves:** `$10`, 60 turns and a 30-minute wall clock per run, and six runs a UTC day,
   all pinned in `hosts/components/claude-code/templates/claude-triage-pins.j2`, plus a lock that holds runs to one at a time. The runner
   enforces the daily cap, because polkit lets the controller start a run without the poller
@@ -698,6 +720,10 @@ Applying it: a new version of daniel-box's host package, which its updater insta
   (`hosts/tests/claude_code/test_claude_triage.py::test_a_switched_off_broker_leaves_a_run_no_name_to_ask_for`). To stop the broker without a landing,
   run `sudo touch /etc/claude-restart/hold` (**operator-only**); removing the file releases it
   (`hosts/components/claude-code/tests/test_claude_restart.py::test_the_hold_file_refuses_a_listed_workload`).
+- **Authoritative sources:** the pinned allowlist for the names, the live Deployment and its
+  Flux Kustomization through the k3s admin kubeconfig, and `/var/lib/claude-restart/log.jsonl`
+  for the cooldown and the daily cap. The hold file, and the clock against the weekly reboot's
+  mute window, can refuse a restart too.
 - **Abort valves:** one restart per workload per 24 hours
   (`hosts/components/claude-code/tests/test_claude_restart.py::test_a_second_restart_of_one_workload_waits_out_its_cooldown`)
   and three per UTC day
@@ -733,6 +759,8 @@ Applying it: a new version of daniel-box's host package, which its updater insta
 - **Mode:** `claude_code_agent_user_enabled` gates both, and `claude_code_agent_dotfiles` gates
   the dotfiles sync as well; false drops the `homelab-claude-{clone,dotfiles}-sync` units from
   the next package version.
+- **Authoritative sources:** the clone's `git status` and `origin/master` as the pull fetches
+  it, and the dotfiles repo's upstream as its `--ff-only` pull fetches it.
 - **Abort valve:** the clone sync skips unless the clone is a clean `master`
   (`hosts/tests/claude_code/test_agent_clone_fast_forward.py::test_the_agents_work_in_progress_is_left_alone`);
   the dotfiles sync refuses a source without the agent variant
@@ -762,6 +790,8 @@ worktree-sweep component's script, as the agent user in its clone an hour after 
   (`hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py::test_a_sweep_as_the_agent_prunes_its_own_clone_and_does_not_reap`).
 - **Mode:** `claude_code_agent_user_enabled`; false drops the unit and the timer from the next
   package version, and `ClaudeWorktreeSweepNotReporting` then needs deleting.
+- **Authoritative sources:** `git worktree list` in the agent's clone and origin/master as the
+  pruner reads them, and the holders socket for the processes inside a tree.
 - **Abort valves:** the pruner's own, as for the operator's sweep.
 - **Evidence:** `journalctl -u homelab-claude-worktree-sweep` holds the `--brief` lines. The
   unit imports no Healthchecks.io key, so the agent never holds it: a failed run pages through
@@ -823,6 +853,9 @@ server batch runs as `ubuntu` on `worktree-fanout-<batch>`.
   Setting it to false drops the timer and its units from the next package version, and every
   server batch stops at its PR. `fanout.py land-server --dry-run` judges and logs
   without starting anything.
+- **Authoritative sources:** daniel-server's review records under
+  `~/.local/state/fanout-review/`, and the open PRs as `gh pr list` reads them at this pass.
+  The lander's own logs and the live `land.py` processes say which PRs it already started.
 - **Abort valves:** a run starts every eligible PR, and the landing turn and the landing slots
   order and bound the landings. A PR is started once: a log in `~/.local/state/fanout-server-lander/logs/`, or
   a live `land.py --pr <n>` process on daniel-box, skips it. `land.sh` refuses a second
@@ -873,6 +906,9 @@ nobody ran the joiner was lost. This timer runs it daily as `ubuntu`.
   `ClaudePipelineTimelineNotReporting` fires on the absent series until it is deleted.
   `--days` is `claude_code_pipeline_timeline_days`; a window of N days survives N-1 missed runs,
   because a later snapshot's rows supersede an earlier one's for the same PR.
+- **Authoritative sources:** GitHub through `gh` for the issues, PRs and CI runs, the fan-out
+  review records, the landing ledger's `landing-annotation` journal lines, and the lander's
+  journal.
 - **Abort valves:** the unit's `TimeoutStartSec=30min`. A pull that fails warns and joins the
   copy the last pull left, so a server down for maintenance costs no snapshot. A failed `gh`
   read fails the unit and pages.

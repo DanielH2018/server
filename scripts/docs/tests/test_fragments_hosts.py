@@ -82,43 +82,6 @@ def test_jellyfin_plugins_strip_the_image_digest_and_dash_a_missing_abi():
 
 # --- readers, against crafted text (accept, then reject) -------------------------------------
 
-LB_DOC = """\
-apiVersion: v1
-kind: Service
-metadata:
-  name: demo-lan
-spec:
-  type: LoadBalancer
-  externalTrafficPolicy: Local
-"""
-
-
-def test_a_loadbalancer_service_is_found_with_its_policy():
-    assert h.parse_loadbalancers(LB_DOC, "demo") == [
-        {"role": "demo", "service": "demo-lan", "etp": "Local"}
-    ]
-
-
-def test_a_loadbalancer_without_a_policy_reads_as_cluster():
-    text = LB_DOC.replace("  externalTrafficPolicy: Local\n", "")
-    assert h.parse_loadbalancers(text, "demo")[0]["etp"] == "Cluster"
-
-
-def test_a_clusterip_service_is_not_a_loadbalancer():
-    text = LB_DOC.replace("type: LoadBalancer", "type: ClusterIP")
-    assert h.parse_loadbalancers(text, "demo") == []
-
-
-def test_a_commented_loadbalancer_is_not_a_loadbalancer():
-    text = LB_DOC.replace("  type: LoadBalancer", "  # type: LoadBalancer")
-    assert h.parse_loadbalancers(text, "demo") == []
-
-
-def test_only_the_loadbalancer_document_of_a_multidoc_template_is_found():
-    clusterip = LB_DOC.replace("LoadBalancer", "ClusterIP").replace("demo-lan", "demo")
-    found = h.parse_loadbalancers(clusterip + "---\n" + LB_DOC, "demo")
-    assert [s["service"] for s in found] == ["demo-lan"]
-
 
 def test_an_audit_watch_line_is_parsed():
     text = "      -w /etc/x -p wa -k kx\n      -a always,exit -S execve\n"

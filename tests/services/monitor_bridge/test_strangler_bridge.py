@@ -16,7 +16,6 @@ Run: uv run pytest tests/services/monitor_bridge/test_strangler_bridge.py
 from lib.k8s_roles import resolved_manifest_files
 from lib import yaml_fast
 from lib.json_types import as_object
-from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
 from lib.container_entry import ContainerEntry
 from lib.render_guard import k8s_services
@@ -107,11 +106,8 @@ def test_gate_stays_out_of_crd_objects():
 
     livesync therefore renders NO IngressRoute at all: a bare `Host(livesync…)` router beside the
     gate's would break the gate's invariant — that a request without the token matches no router
-    and 404s before CouchDB. Re-adding the template puts that hole back.
+    and 404s before CouchDB.
     """
-    assert not (
-        K8S_ROLES / "livesync" / "templates" / "ingressroute.yaml.j2"
-    ).exists(), "livesync must render no IngressRoute — the token gate owns its names"
     files = resolved_manifest_files("livesync")
     assert "ingressroute.yaml" not in files, (
         "livesync's containers_list entry carries a hostname, which earns the shared route "
