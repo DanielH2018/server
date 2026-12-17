@@ -402,11 +402,9 @@ tests:
             exp_annotations:
               summary: 'daniel-pi: the journal-warnings copier has stopped reporting.'
               description: >-
-                No pi-journal-warnings-health heartbeat newer than 15 minutes reached Prometheus from
-                daniel-pi's textfile collector, so the journal's warnings may not be reaching Loki
-                before a hard reboot erases them. Read
-                `systemctl status homelab-pi-journal-warnings.timer` on daniel-pi, then
-                /var/lib/node-exporter-textfile/pi-journal-warnings-health.prom.
+                No pi-journal-warnings-health heartbeat newer than 15 minutes reached Prometheus
+                from daniel-pi, so the journal's warnings may not reach Loki before a hard reboot
+                erases them. Read `systemctl status homelab-pi-journal-warnings.timer` on daniel-pi.
   - interval: 1m
     input_series:
       - series: 'homelab_check_last_run_timestamp_seconds{check="pi-journal-warnings-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
@@ -444,8 +442,6 @@ tests:
             exp_annotations:
               summary: 'daniel-pi: the journal-warnings copier has stopped reporting.'
               description: >-
-                No pi-journal-warnings-health heartbeat newer than 15 minutes reached Prometheus from
-                daniel-pi's textfile collector, so the journal's warnings may not be reaching Loki
-                before a hard reboot erases them. Read
-                `systemctl status homelab-pi-journal-warnings.timer` on daniel-pi, then
-                /var/lib/node-exporter-textfile/pi-journal-warnings-health.prom.
+                No pi-journal-warnings-health heartbeat newer than 15 minutes reached Prometheus
+                from daniel-pi, so the journal's warnings may not reach Loki before a hard reboot
+                erases them. Read `systemctl status homelab-pi-journal-warnings.timer` on daniel-pi.

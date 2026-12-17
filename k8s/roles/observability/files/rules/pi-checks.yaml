@@ -169,7 +169,5 @@ groups:
           summary: 'daniel-pi: the journal-warnings copier has stopped reporting.'
           description: >-
             No pi-journal-warnings-health heartbeat newer than 15 minutes reached Prometheus from
-            daniel-pi's textfile collector, so the journal's warnings may not be reaching Loki
-            before a hard reboot erases them. Read
-            `systemctl status homelab-pi-journal-warnings.timer` on daniel-pi, then
-            /var/lib/node-exporter-textfile/pi-journal-warnings-health.prom.
+            daniel-pi, so the journal's warnings may not reach Loki before a hard reboot erases
+            them. Read `systemctl status homelab-pi-journal-warnings.timer` on daniel-pi.
