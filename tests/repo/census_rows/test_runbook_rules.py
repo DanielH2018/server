@@ -37,6 +37,9 @@ BOOTSTRAP = "## Bootstrapping Flux on a rebuilt cluster"
 REVERT_RUNBOOK = "## The revert runbook"
 BRANCH_1 = "### Branch 1: a snapshot role failed"
 SHED = "### Scenario: one node is down and the survivor runs short of memory"
+PLANNED_SHUTDOWN = "### Scenario: a planned shutdown of the whole lab"
+POWER_RETURN = "### Scenario: power returns after both nodes went down"
+DAMAGED_IMAGES = "#### Images damaged by the power loss"
 
 OPERATOR_MANAGER = "--field-manager=homelab-operator"
 KUSTOMIZE_MANAGER = "--field-manager=kustomize-controller"
@@ -182,18 +185,49 @@ ROWS = (
         )
         for doc, heading in ((SNAPSHOT_DRILLS, REVERT_RUNBOOK), (BREAK_GLASS, SHED))
     ),
+    *(
+        RunbookRule(
+            name=f"{scenario}-clear-follows-a-read-of-the-hold",
+            reason=(
+                "A scenario clears DEPLOY_HOLD only after reading it, because a clear that "
+                "does not first read the hold can erase a failure hold set meanwhile."
+            ),
+            doc=BREAK_GLASS,
+            heading=(heading,),
+            unit=COMMANDS,
+            select=re.compile(r"gh variable set DEPLOY_HOLD --body none"),
+            precede=re.compile(r"gh variable get DEPLOY_HOLD"),
+            red=(
+                edit("`gh variable get DEPLOY_HOLD -R DanielH2018/server`", "nothing"),
+            ),
+        )
+        for scenario, heading in (("shed", SHED), ("power-return", POWER_RETURN))
+    ),
     RunbookRule(
-        name="shed-clear-follows-a-read-of-the-hold",
+        name="planned-shutdown-sets-the-hold-before-the-poweroff",
         reason=(
-            "The shed scenario clears DEPLOY_HOLD only after reading it, because a clear that "
-            "does not first read the hold can erase a failure hold set meanwhile."
+            "A planned shutdown sets DEPLOY_HOLD before either node powers off, so no "
+            "promotion moves `prod` while the nodes are down or booting."
         ),
         doc=BREAK_GLASS,
-        heading=(SHED,),
-        unit=COMMANDS,
-        select=re.compile(r"gh variable set DEPLOY_HOLD --body none"),
-        precede=re.compile(r"gh variable get DEPLOY_HOLD"),
-        red=(edit("`gh variable get DEPLOY_HOLD -R DanielH2018/server`", "nothing"),),
+        heading=(PLANNED_SHUTDOWN,),
+        unit=STEPS,
+        select=re.compile(r"systemctl poweroff"),
+        precede=_HOLD_SET,
+        red=(move_step(3, before=2),),
+    ),
+    RunbookRule(
+        name="damaged-image-pods-are-deleted-before-the-rmi",
+        reason=(
+            "The damaged-image fix deletes the failing pods before `crictl rmi`, because a "
+            "container that still runs the image holds its damaged layers."
+        ),
+        doc=BREAK_GLASS,
+        heading=(POWER_RETURN, DAMAGED_IMAGES),
+        unit=STEPS,
+        select=re.compile(r"crictl rmi"),
+        precede=re.compile(r"\bdelete pod\b"),
+        red=(move_step(2, before=1),),
     ),
     RunbookRule(
         name="shed-offline-branch-sets-the-hold-before-any-resume",
