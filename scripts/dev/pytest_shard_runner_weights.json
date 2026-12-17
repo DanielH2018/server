@@ -1342,7 +1342,7 @@
  "tests/k8s/edge/test_forwardauth_rebuilds_request_target.py": 0.01,
  "tests/k8s/edge/test_k8s_headlamp_oidc.py": 1.71,
  "tests/k8s/edge/test_k8s_manifests_metallb.py": 0.01,
- "tests/k8s/edge/test_k8s_manifests_routes.py": 54.83,
+ "tests/k8s/edge/test_k8s_manifests_routes.py": 30.0,
  "tests/k8s/edge/test_loki_read_route_admits_probe_py.py": 0.09,
  "tests/k8s/edge/test_metallb_vendored_manifest.py": 0.02,
  "tests/k8s/edge/test_netpol_from.py": 7.92,
