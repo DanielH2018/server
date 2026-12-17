@@ -722,7 +722,8 @@ Applying it: a new version of daniel-box's host package, which its updater insta
   (`hosts/components/claude-code/tests/test_claude_restart.py::test_the_hold_file_refuses_a_listed_workload`).
 - **Authoritative sources:** the pinned allowlist for the names, the live Deployment and its
   Flux Kustomization through the k3s admin kubeconfig, and `/var/lib/claude-restart/log.jsonl`
-  for the cooldown and the daily cap.
+  for the cooldown and the daily cap. The hold file, and the clock against the weekly reboot's
+  mute window, can refuse a restart too.
 - **Abort valves:** one restart per workload per 24 hours
   (`hosts/components/claude-code/tests/test_claude_restart.py::test_a_second_restart_of_one_workload_waits_out_its_cooldown`)
   and three per UTC day

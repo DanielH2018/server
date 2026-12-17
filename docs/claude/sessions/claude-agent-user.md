@@ -593,8 +593,8 @@ restarting, and leaves a report to read later. The four rulings:
   storm of monitors going down together gets one run.
 
 `hosts/components/claude-code/CLAUDE.md` holds the operating contracts for `claude-triage@` and
-`homelab-claude-restart@`: scope, identity, mode, abort valves, evidence and the next-run
-review, each tied to its test. This section holds the design, the operator's rulings and the
+`homelab-claude-restart@`: scope, identity, mode, authoritative sources, abort valves, evidence
+and the next-run review, each tied to its test. This section holds the design, the operator's rulings and the
 operator's drills. Where the two overlap, the contract is the one to change.
 
 A timer running as the triage controller is the trigger. It polls Prometheus for alerts that started firing. A webhook into the host was rejected. Host services bind to loopback, so a webhook
