@@ -460,7 +460,12 @@ The daemon cannot import fanout_lib, so the review phase is a copy: the literal 
 pipeline writes, which the fan-out's own tests assert
 (`scripts/dev/tests/fanout_review/test_fanout_review_second_round.py::test_a_medium_leftover_gets_a_second_fix_and_delta_review_that_can_clear_it`).
 The batch states are shown as `fanout.py board` names them, and the daemon branches only on its
-`running` flag. The page renders the names the daemon sends and holds no list of its own.
+`running` and `throttled` fields. The page renders the names the daemon sends and holds no list of its own.
+A running batch the board names `throttled`, stalled over its MemoryHigh, keeps its stage, reads
+`throttled`, waits on the board's note, which names the memory and pressure it was judged on, and
+needs an action
+(`hosts/components/deploy-ui/tests/test_deploy_ui_changes_throttled.py::test_a_batch_stalled_over_its_memory_high_needs_an_action_is_flagged`).
+A board from a checkout without the field reads as not throttled.
 
 `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_change_view.py:ChangeView` does the
 reads, and takes a row's `dismiss` and `restore` (*Needs attention*). It runs `fanout.py board` in the primary checkout here, and over ssh on each host in
@@ -496,6 +501,7 @@ ruling as `needs_action`, and the page only filters on it
   An empty `cause` alone does not mark an old record: `settled`, `unhealthy` and `ci-red`
   carry none;
 - a landing that died, or whose liveness is unknown;
+- a running batch throttled over its MemoryHigh;
 - an open PR whose CI failed.
 
 An ended landing stops needing an action once its PR is out of reach of a fix or a re-run,

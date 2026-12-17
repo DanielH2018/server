@@ -21,6 +21,8 @@ PRESSURE_PROP = "MemoryPressureFull"
 # A unit over its MemoryHigh with nothing left to reclaim stalls every task in the kernel's
 # throttle, and nothing OOM-kills it. A healthy batch's full memory pressure is near zero.
 THROTTLED_PRESSURE = 50.0
+# What a reader names a running batch `throttled_note` judges stalled; it is not a `BatchState`.
+THROTTLED = "throttled"
 GIB = 1024**3
 CGROUP_ROOT = "/sys/fs/cgroup"
 

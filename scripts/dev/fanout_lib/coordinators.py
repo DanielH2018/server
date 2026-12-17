@@ -21,7 +21,7 @@ from pathlib import Path
 
 from dev.fanout_lib.manifest import Batch, Manifest, all_runs
 from dev.fanout_lib.notify import NO_COORDINATOR, START_TIMEOUT_S, page_command
-from dev.fanout_lib.status import landing_holds
+from dev.fanout_lib.status import held_batches
 from dev.fanout_lib.transport import Tools
 from lib.git import git
 from lib.repo_paths import REPO
@@ -63,7 +63,7 @@ def _worktrees() -> list[Worktree]:
 
 
 def _holds(batches: Sequence[Batch]) -> dict[tuple[str, str], tuple[str, str]]:
-    return landing_holds(batches, Tools())
+    return held_batches(batches, Tools())
 
 
 def projects(
@@ -76,14 +76,15 @@ def projects(
 
     A project is a worktree whose lock names one. A project the operator ended is unlocked
     (`.claude/skills/coordinate/SKILL.md`, *Ending a project*), so it is not listed. A
-    waiting batch is one `status.landing_holds` returns: `parked`, or a PR the server
-    lander will not land. That read asks each batch's host and never GitHub.
+    waiting batch is one `status.held_batches` returns: `parked`, a PR the server lander
+    will not land, or a running batch `throttled` over its MemoryHigh. That read asks each
+    batch's host and never GitHub.
 
     Args:
         trees: the repo's worktrees; read from git when None.
         live: whether a session holds a locked worktree.
         runs: every run manifest of this user.
-        holds: `status.landing_holds` over a list of standing batches.
+        holds: `status.held_batches` over a list of standing batches.
 
     Raises:
         subprocess.CalledProcessError: git could not list the worktrees.

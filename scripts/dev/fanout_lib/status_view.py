@@ -80,14 +80,14 @@ def runs_lines(
     Args:
         runs: the `Manifest`s to show.
         show_all: print every run and every batch, cleaned ones included.
-        held: `status.landing_holds`' answer for the standing batches.
-        one_line: collapses a held batch's final text to one line.
+        held: `status.held_batches`' answer for the standing batches.
+        one_line: collapses a held batch's reason to one line.
 
     Returns:
         The lines to print. A run appears with its standing batches only, and a run whose
         batches are all cleaned is counted in the last line instead. A held batch is counted
-        under its state, `parked` or `needs-input`, and reads its reason in place of
-        `standing`. A batch the worktree sweep stopped on is counted as `sweep-stopped` and
+        under its state, `parked`, `needs-input` or `throttled`, and reads its reason in place
+        of `standing`. A batch the worktree sweep stopped on is counted as `sweep-stopped` and
         reads the `kept:` line that stopped it.
     """
     held = held or {}

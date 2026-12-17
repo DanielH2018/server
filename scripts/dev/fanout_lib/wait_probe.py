@@ -49,6 +49,7 @@ from dev.fanout_lib import manifest as manifest_mod
 from dev.fanout_lib import place
 from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.status import exit_tier
+from dev.fanout_lib.unit_state import THROTTLED
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
 from lib.exit_codes import FANOUT_PLACE_BATCH_FAILED, FANOUT_PLACE_OK
 from lib.wait_reading import Reading
@@ -70,8 +71,6 @@ TERMINAL: dict[State, int] = {
 _SUCCESS = frozenset({BatchState.DONE, BatchState.LANDED, BatchState.CLEANED})
 # A batch still working, or one whose host read timed out: neither has finished.
 _OPEN = frozenset({BatchState.RUNNING, BatchState.UNREAD})
-# A running batch stalled over its MemoryHigh is named as needing a hand, never counted as running.
-THROTTLED = "throttled"
 
 # (exit tier, the rows `status --json` printed) for one run id.
 StatusReader = Callable[[str], tuple[int, list[dict]]]
