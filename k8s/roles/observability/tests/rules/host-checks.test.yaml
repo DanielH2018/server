@@ -2779,3 +2779,139 @@ tests:
                 that keeps failing writes no verdict. Read `journalctl -t homelab-checkout-sync`
                 on daniel-server.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkoutsyncnotreporting
+
+  # The dotfiles user timers. The check label is `<unit>@<user>`, so the `@.+` regex matches the
+  # operator's `@ubuntu` and the agent's `@claude` alike, and the alert keeps the user's check
+  # label. daniel-server's scan and daniel-box's agent scan read 0 and fire; daniel-box's
+  # operator scan reads 1 and stays quiet. Each other unit reads 0 on every host that runs it.
+  - interval: 1m
+    input_series:
+      - series: 'homelab_check_success{check="retention-sweep@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x5'
+      - series: 'homelab_check_success{check="retention-sweep@ubuntu", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '0x5'
+      - series: 'homelab_check_success{check="otel-sweep-watch@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x5'
+      - series: 'homelab_check_success{check="claude-transcript-scan@ubuntu", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '0x5'
+      - series: 'homelab_check_success{check="claude-transcript-scan@claude", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x5'
+      - series: 'homelab_check_success{check="claude-transcript-scan@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x5'
+      - series: 'homelab_check_success{check="claude-changelog-watch@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x5'
+      - series: 'homelab_check_success{check="otel-savings-rollup@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x5'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ClaudeTranscriptScanFailed
+        exp_alerts:
+          - exp_labels:
+              check: claude-transcript-scan@claude
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: critical
+              service: daniel-box
+            exp_annotations:
+              summary: 'daniel-box: the Claude transcript scan found a credential or could not run.'
+              description: >-
+                claude-transcript-scan@claude on daniel-box wrote verdict 0: a credential reached
+                a transcript or Loki (exit 1), or the scan could not run (exit 3). As the user
+                after the `@`, run `journalctl --user -u claude-transcript-scan.service`.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscanfailed
+          - exp_labels:
+              check: claude-transcript-scan@ubuntu
+              instance: daniel-server
+              job: node
+              origin: daniel-server
+              severity: critical
+              service: daniel-server
+            exp_annotations:
+              summary: 'daniel-server: the Claude transcript scan found a credential or could not run.'
+              description: >-
+                claude-transcript-scan@ubuntu on daniel-server wrote verdict 0: a credential
+                reached a transcript or Loki (exit 1), or the scan could not run (exit 3). As
+                the user after the `@`, run `journalctl --user -u
+                claude-transcript-scan.service`.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscanfailed
+      - eval_time: 2m
+        alertname: ClaudeChangelogWatchFailed
+        exp_alerts:
+          - exp_labels:
+              check: claude-changelog-watch@ubuntu
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: warning
+              service: daniel-box
+            exp_annotations:
+              summary: 'daniel-box: the unattended changelog-watch session failed.'
+              description: >-
+                claude-changelog-watch@ubuntu on daniel-box wrote verdict 0: the
+                /changelog-watch session failed or timed out. As the user after the `@`, run
+                `journalctl --user -u claude-changelog-watch.service`.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudechangelogwatchfailed
+      - eval_time: 2m
+        alertname: RetentionSweepFailed
+        exp_alerts:
+          - exp_labels:
+              check: retention-sweep@ubuntu
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: warning
+              service: daniel-box
+            exp_annotations:
+              summary: 'daniel-box: the Claude retention sweep failed.'
+              description: >-
+                retention-sweep@ubuntu on daniel-box wrote verdict 0. As the user after the `@`,
+                run `journalctl --user -u retention-sweep.service -p err`.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#retentionsweepfailed
+          - exp_labels:
+              check: retention-sweep@ubuntu
+              instance: daniel-server
+              job: node
+              origin: daniel-server
+              severity: warning
+              service: daniel-server
+            exp_annotations:
+              summary: 'daniel-server: the Claude retention sweep failed.'
+              description: >-
+                retention-sweep@ubuntu on daniel-server wrote verdict 0. As the user after the
+                `@`, run `journalctl --user -u retention-sweep.service -p err`.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#retentionsweepfailed
+      - eval_time: 2m
+        alertname: OtelSweepWatchFailed
+        exp_alerts:
+          - exp_labels:
+              check: otel-sweep-watch@ubuntu
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: warning
+              service: daniel-box
+            exp_annotations:
+              summary: 'daniel-box: a machine stopped exporting Claude telemetry.'
+              description: >-
+                otel-sweep-watch@ubuntu on daniel-box wrote verdict 0: the sweep found a machine
+                that stopped exporting telemetry, or the run itself failed. As the user after
+                the `@`, run `journalctl --user -u otel-sweep-watch.service`.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsweepwatchfailed
+      - eval_time: 2m
+        alertname: OtelSavingsRollupFailed
+        exp_alerts:
+          - exp_labels:
+              check: otel-savings-rollup@ubuntu
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: warning
+              service: daniel-box
+            exp_annotations:
+              summary: "daniel-box: the day's telemetry savings rollup was not appended."
+              description: >-
+                otel-savings-rollup@ubuntu on daniel-box wrote verdict 0, so the day's rollup
+                row is missing. As the user after the `@`, run `journalctl --user -u
+                otel-savings-rollup.service`.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsavingsrollupfailed
