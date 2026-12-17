@@ -94,9 +94,16 @@ syncs it first. The migration runs as four slices, one landing each:
   source, not measured. The run's `retained by mostRecentlyPushedCount:2 policy` decisions
   and the absence of that warning show that the default metaDB was present. After a zot bump
   or a storage-config edit, check the log for the warning. The run pushed its manifests rather than syncing
-  them, so it did not exercise the pull-through path.
-  [#11611](https://github.com/DanielH2018/server/issues/11611) tracks a burst on the live
-  zot.
+  them, so it did not exercise the pull-through path. A burst on the live zot exercised it on
+  2026-12-17. Thirteen anonymous GETs by digest synced 13 amd64 manifests of
+  `dockerhub/library/busybox`, a repository no workload names, between 14:20:09 and
+  14:20:50 UTC. Each manifest's `pushTimestamp` in the retention log is its sync time. The
+  GC passes at 14:48 and 16:12 UTC each logged `decision: delete` for the three oldest and
+  `retained by mostRecentlyPushedCount:10 policy` for the other ten. Neither pass logged
+  `removed untagged manifest`, and both listed all 13 digests. To check a removal, read the
+  log, never GET the digest: a GET of a digest zot lacks syncs it back.
+  [#12406](https://github.com/DanielH2018/server/issues/12406) tracks the first pass after
+  the delay.
 - **A rollback to a long-untagged digest is exposed until the next tagger run.** A digest
   the repository stored more than `retention.delay` ago and that no `keep-` tag holds any
   more is removable as soon as it falls outside the newest `zot_k8s_keep_untagged`. When a
