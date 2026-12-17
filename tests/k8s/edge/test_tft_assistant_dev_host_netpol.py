@@ -12,6 +12,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from _k8s_render import render_role_template
 from _manifest_guards import ALL_VARS_VALUES
+from renderer.builders.isolation import BuilderError
 
 # The order k8s/vars.yml lists the nodes' flannel.1 addresses in; the registry guard pins it.
 DANIEL_BOX_FLANNEL = ALL_VARS_VALUES["k3s_flannel_node_ips"][0]
@@ -40,7 +41,9 @@ def test_the_policy_admits_daniel_box_alone_on_the_serve_port():
 
 def test_an_empty_flannel_list_fails_the_render_naming_the_variable():
     """An empty `from` admits every source, so the fence refuses to render rather than open."""
-    with pytest.raises(ValueError, match="k3s_flannel_node_ips is empty"):
+    with pytest.raises(
+        BuilderError, match=r"^ValueError: k3s_flannel_node_ips is empty"
+    ):
         render_role_template(
             "netpol-baseline",
             "networkpolicy-tft-assistant.yaml",
