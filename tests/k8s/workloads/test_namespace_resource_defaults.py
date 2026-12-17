@@ -28,6 +28,7 @@ k8s_default_limitrange in k8s/vars.yml for why the ceiling is set where it is.
 import re
 
 from lib.estate import shared_vars
+from lib.git import tracked_matching
 from lib.proc_testing import run
 
 from lib import yaml_fast
@@ -413,7 +414,7 @@ def test_the_limitrange_values_live_in_group_vars_only() -> None:
     # would be invisible to one of them and silently win for the other.
     duplicated = [
         str(path.relative_to(_REPO))
-        for path in _REPO.glob("k8s/roles/**/defaults/main.yml")
+        for path in tracked_matching(_REPO, "k8s/roles/**/defaults/main.yml")
         if "k8s_default_limitrange" in path.read_text()
     ]
     assert duplicated == [], f"k8s_default_limitrange redefined in {duplicated}"

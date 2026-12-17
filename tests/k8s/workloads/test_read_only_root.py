@@ -7,6 +7,7 @@ phrase of two or more words.
 
 import pytest
 
+from lib.git import tracked_matching
 from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, SCRIPTS, builder_files
 from renderer.builders.workload import root_filesystem
 
@@ -34,7 +35,8 @@ def test_a_writable_root_without_a_reason_is_flagged(reason):
 
 def test_untried_writable_roots_only_shrink():
     count = sum(
-        path.read_text().count(UNTRIED) for path in (REPO / "k8s").rglob("*.j2")
+        path.read_text().count(UNTRIED)
+        for path in tracked_matching(REPO, "k8s/**/*.j2")
     )
     count += sum(
         path.read_text().count(UNTRIED)

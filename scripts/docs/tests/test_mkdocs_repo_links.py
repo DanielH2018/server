@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 from docs import _mkdocs_repo_links as hook
+from lib.git import git
 from lib.repo_paths import REPO
 
 DOCS = REPO / "docs"
@@ -158,12 +159,18 @@ def test_the_basename_scan_ignores_the_virtualenv() -> None:
     assert hook.ambiguous_basenames(REPO, {"scripts/diagnostics/probe.py"}) == set()
 
 
-def test_the_basename_scan_ignores_a_fanout_checkout(tmp_path: Path) -> None:
+def test_the_basename_scan_counts_only_tracked_files(tmp_path: Path) -> None:
     """`.fanout/server/` is a second checkout, so counting it would double every basename."""
+    git("init", "-q", cwd=tmp_path)
     for directory in ("scripts/diagnostics", ".fanout/server/scripts/diagnostics"):
         (tmp_path / directory).mkdir(parents=True)
         (tmp_path / directory / "probe.py").touch()
+    git("add", "scripts/diagnostics/probe.py", cwd=tmp_path)
     assert hook.ambiguous_basenames(tmp_path, {"scripts/diagnostics/probe.py"}) == set()
+    git("add", ".fanout", cwd=tmp_path)
+    assert hook.ambiguous_basenames(tmp_path, {"scripts/diagnostics/probe.py"}) == {
+        "probe.py"
+    }
 
 
 def test_every_target_is_a_page_that_exists(index: dict[str, tuple[str, str]]) -> None:

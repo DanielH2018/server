@@ -117,22 +117,39 @@ def git_stdout(*args: str, cwd: str | Path | None = None, **kwargs) -> str:
     return git(*args, cwd=cwd, **kwargs).stdout.strip()
 
 
-def _ls_files_args(globs: Iterable[str]) -> tuple[str, ...]:
-    """The `git ls-files` arguments that list a superset of what `globs` match."""
+def _ls_files_args(
+    globs: Iterable[str], skip_dirs: Iterable[str] = ()
+) -> tuple[str, ...]:
+    """The `git ls-files` arguments that list a superset of what `globs` match.
+
+    Each of `skip_dirs` becomes an exclude that drops exactly the paths below a directory of
+    that name.
+    """
     # git's own `*` crosses `/` and matches empty, so `*` for `**/` lists a superset.
-    return ("ls-files", "-z", "--", *(glob.replace("**/", "*") for glob in globs))
+    includes = (glob.replace("**/", "*") for glob in globs)
+    excludes = (
+        f":(exclude){spec}"
+        for name in skip_dirs
+        for spec in (f"{name}/*", f"*/{name}/*")
+    )
+    return ("ls-files", "-z", "--", *includes, *excludes)
 
 
-def tracked_matching(repo: Path, *globs: str) -> list[Path]:
+def tracked_matching(
+    repo: Path, *globs: str, skip_dirs: Iterable[str] = ()
+) -> list[Path]:
     """The tracked files of the checkout at `repo` that match one of `globs`, absolute and sorted.
 
     Each glob is repo-relative with `PurePath.full_match` semantics: `*` stays inside one path
-    segment and `**` spans any number. git's index supplies the candidates instead of a
-    directory walk, so the affected-test table records the read as a pathspec, and an added
-    file outside the globs does not select the test that called this
+    segment and `**` spans any number. A file below a directory named in `skip_dirs` is left
+    out. git's index supplies the candidates instead of a directory walk, so the affected-test
+    table records the read as a pathspec, and an added file outside the globs or below a
+    skipped directory does not select the test that called this
     (`scripts/dev/affected_lib/pathspec.py`).
     """
-    listed = git(*_ls_files_args(globs), cwd=repo).stdout
+    if not globs:
+        return []
+    listed = git(*_ls_files_args(globs, skip_dirs), cwd=repo).stdout
     return sorted(
         repo / path
         for path in listed.split("\0")

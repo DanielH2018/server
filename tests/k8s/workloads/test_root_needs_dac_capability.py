@@ -52,7 +52,8 @@ the block's own `drop:`/`add:`.
 import re
 from pathlib import Path
 
-from _helpers import K8S_ROLES
+from _helpers import K8S_ROLES, REPO
+from lib.git import tracked_matching
 from lib.repo_paths import has_builder
 
 from _k8s_render import rendered_build_texts as _rendered_build_texts
@@ -74,9 +75,7 @@ FALLBACK_TEMPLATES: frozenset[str] = frozenset()
 
 
 def _manifest_files() -> list[Path]:
-    return sorted(
-        p for p in K8S_ROLES.rglob("templates/*.j2") if "archive" not in p.parts
-    )
+    return tracked_matching(REPO, "k8s/roles/**/templates/*.j2", skip_dirs=("archive",))
 
 
 def _rendered_index() -> dict[tuple[str, str, str], str]:

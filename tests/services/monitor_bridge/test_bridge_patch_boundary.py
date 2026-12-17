@@ -23,12 +23,14 @@ import ast
 
 from _helpers import (
     K8S_ROLES,
+    REPO,
     import_bindings,
     imported_module_ids,
     module_of,
     python_modules,
 )
 from _role_census import role_dirs
+from lib.git import tracked_matching
 
 
 @cache
@@ -74,12 +76,10 @@ def _suite_files():
     and under the narrower glob those patches would be invisible to this rule, so a from-import
     of one of those names would pass.
     """
-    files = []
-    for root in _consumer_roots():
-        tests_dir = root.parent / "tests"
-        if tests_dir.is_dir():
-            files += sorted(tests_dir.glob("*.py"))
-    return files
+    return tracked_matching(
+        REPO,
+        *(f"k8s/roles/{root.parent.name}/tests/*.py" for root in _consumer_roots()),
+    )
 
 
 def _runtime_modules():

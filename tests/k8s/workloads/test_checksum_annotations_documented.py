@@ -24,6 +24,7 @@ import pytest
 from _helpers import REPO
 from _k8s_render import rendered_texts
 from _role_census import role_dirs
+from lib.git import tracked_matching
 
 
 K8S_ROLES = REPO / "k8s" / "roles"
@@ -100,7 +101,7 @@ def _source_fallbacks() -> dict[str, str | None]:
     return {
         f"{role.name}/{path.relative_to(role)}": _fallback_category(role, path)
         for role in role_dirs()
-        for path in sorted(role.rglob("*.j2"))
+        for path in tracked_matching(REPO, f"k8s/roles/{role.name}/**/*.j2")
         if path.name not in _rendered_by_role().get(role.name, {})
     }
 
