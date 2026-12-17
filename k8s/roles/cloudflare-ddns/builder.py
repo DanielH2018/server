@@ -11,10 +11,14 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     domain = ctx["domain"]
     return {
         # minecraft is archived and its record stays out: an A record for a nonexistent
-        # server exposes the raw home IP.
+        # server exposes the raw home IP. Cloudflare's proxy carries no UDP, so the game
+        # and WireGuard endpoints are DNS-only.
         "deployment-direct.yaml": [
             deployment(
-                ctx, "cloudflare-ddns-direct", f"valheim.{domain}", proxied=False
+                ctx,
+                "cloudflare-ddns-direct",
+                f"valheim.{domain},wireguard.{domain}",
+                proxied=False,
             )
         ],
         "deployment-proxied.yaml": [

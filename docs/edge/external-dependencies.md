@@ -50,15 +50,21 @@ The zone holds these records and settings:
 
 - **The proxied apex record.** `cloudflare-ddns-proxied` keeps it on the home WAN address
   (`k8s/roles/cloudflare-ddns/builder.py:manifests`).
-- **The DNS-only `valheim.<domain>` record.** `cloudflare-ddns-direct` keeps it current. It is
-  DNS-only because Cloudflare's proxy carries no game UDP.
+- **The DNS-only `valheim.<domain>` and `wireguard.<domain>` A records.**
+  `cloudflare-ddns-direct` keeps both on the home WAN address, and creates either one that is
+  missing. Both are DNS-only because Cloudflare's proxy carries no UDP. Every client config of
+  both wg-easy instances names `wireguard.<domain>` as the endpoint. Cloudflare refuses an A
+  record beside a CNAME of the same name, so a hand-made CNAME at either name stops its
+  update. On 2026-12-17 `wireguard.<domain>` was a DNS-only CNAME to the apex. The operator
+  deletes that CNAME in the console once the updater that names `wireguard.<domain>` is
+  deployed, and the updater's next cycle creates the A record.
 - **The public service names, `<svc>.<domain>`.** They must be proxied, so that Traefik's
-  origin-pull check and CrowdSec see Cloudflare in front of every public request. The repo
-  does not record whether they are one proxied wildcard or separate records (unverified).
-- **`wireguard.<domain>`.** Every client config of both wg-easy instances names it as the
-  endpoint. It must be DNS-only and follow the WAN address, because the proxy carries no UDP.
-  `cloudflare-ddns` does not update it, and the repo does not record how it stays current
-  (unverified).
+  origin-pull check and CrowdSec see Cloudflare in front of every public request. A public
+  lookup of a name no service uses answers with Cloudflare's proxy addresses, so the zone
+  holds a proxied `*.<domain>` wildcard. Public DNS cannot show whether a service also has a
+  record of its own. It also cannot show whether the wildcard is a CNAME to the apex, which
+  follows the WAN address, or an A record that the operator updates by hand (unverified,
+  2026-12-17).
 - **The DNS-only `*.local.<domain>` wildcard.** It is made by hand and answers the cluster's
   private ingress VIP. CoreDNS and daniel-box's host resolver fall back to public resolvers
   during a Pi-hole outage, and this record is what keeps `.local.` names resolving then. The
@@ -79,9 +85,6 @@ The zone holds these records and settings:
 - **R2 and the email-to-RSS Worker.** The daily Longhorn backup tier and the off-box etcd
   snapshots are in R2, and the email-to-RSS Worker runs on Cloudflare Workers. Both are in the
   same account.
-
-Filed for later: [#12314](https://github.com/DanielH2018/server/issues/12314) asks the
-operator to record how the public service names and `wireguard.<domain>` are made.
 
 ## Accounts
 
