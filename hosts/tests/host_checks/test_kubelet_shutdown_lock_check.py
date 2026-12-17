@@ -2,15 +2,16 @@
 
 kubelet logs its failure to take logind's shutdown delay lock once per start and logs nothing on
 success, so an alert on that line cannot resolve after a fix. `kubelet-shutdown-lock-check.sh`
-in the k3s-server component reads the lock itself, and three properties hold:
+in the k3s-server component reads the lock itself, and two properties hold:
 
 THE VERDICT IS THE LOCK. A `kubelet` shutdown lock in `delay` mode writes success 1; any other
 lock list, or a systemd-inhibit that cannot list, writes 0. Only the second fails the unit.
 
-THE RULES' LITERALS EQUAL THE SCRIPT'S DEADLINE_S, on one Missing and NotReporting pair per host
-that ships kubelet's graceful-shutdown config.
+EVERY HOST THAT SHIPS kubelet's graceful-shutdown config ARMS THE TIMER, at a period that fits
+three runs inside the deadline.
 
-EVERY SUCH HOST ARMS THE TIMER, at a period that fits three runs inside the deadline.
+`test_rule_deadline_literals.py` holds the rules to one Missing and NotReporting pair per host
+that ships the timer, at the script's DEADLINE_S.
 
 Run: uv run pytest hosts/tests/host_checks/test_kubelet_shutdown_lock_check.py
 """
@@ -18,20 +19,15 @@ Run: uv run pytest hosts/tests/host_checks/test_kubelet_shutdown_lock_check.py
 import os
 import re
 
-from _helpers import K8S_ROLES, REPO
+from _helpers import REPO
 from _host_packages import HOSTS, package, shipped_text
-from lib import yaml_fast
-from lib.json_types import as_object
 from lib.repo_paths import K3S_SERVER
 from lib.proc_testing import fake_bin, run, write_exec
 
 SCRIPT = K3S_SERVER / "files" / "kubelet-shutdown-lock-check.sh"
 CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
-RULES = K8S_ROLES / "observability" / "files" / "rules" / "host-checks.yaml"
 TIMER = "/usr/lib/systemd/system/homelab-kubelet-shutdown-lock.timer"
 GRACEFUL_SHUTDOWN = re.compile(r"/kubelet\.conf\.d/[^/]*graceful-shutdown\.conf$")
-STALE_ARM = re.compile(r"(?<![<>=!])>(?!=)\s*(\d+)")
-WINDOW = re.compile(r"absent_over_time\([^)]*\[(\d+)s\]\)")
 
 # `systemd-inhibit --list --no-legend` on daniel-server with kubelet's lock held.
 UNATTENDED = (
@@ -110,71 +106,8 @@ def graceful_hosts() -> set[str]:
     }
 
 
-def rules(text: str) -> dict[tuple[str, str], str]:
-    """(alert, origin) -> expr for every KubeletShutdownLock* rule."""
-    doc: dict = as_object(yaml_fast.safe_load(text), "rules")
-    [group] = doc["groups"]
-    found = {}
-    for rule in group["rules"]:
-        if rule.get("alert", "").startswith("KubeletShutdownLock"):
-            [origin] = re.findall(r'origin="([^"]+)"', rule["expr"])[:1]
-            found[(rule["alert"], origin)] = rule["expr"]
-    return found
-
-
-def literal_problems(
-    found: dict[tuple[str, str], str], hosts: set[str], deadline_s: int
-) -> list[str]:
-    """Why the rule set or a NotReporting rule's literals differ from the script, or nothing."""
-    expected = {
-        (alert, host)
-        for alert in ("KubeletShutdownLockMissing", "KubeletShutdownLockNotReporting")
-        for host in hosts
-    }
-    problems = [f"no rule {key}" for key in sorted(expected - set(found))]
-    problems += [f"an unexpected rule {key}" for key in sorted(set(found) - expected)]
-    for (alert, origin), expr in sorted(found.items()):
-        if alert != "KubeletShutdownLockNotReporting":
-            continue
-        for name, values in (
-            ("threshold", STALE_ARM.findall(expr)),
-            ("window", WINDOW.findall(expr)),
-        ):
-            if values != [str(deadline_s)]:
-                problems.append(
-                    f"{origin}: {name} reads {values}, DEADLINE_S is {deadline_s}"
-                )
-    return problems
-
-
 def test_graceful_hosts_names_both_k3s_nodes():
     assert graceful_hosts() == {"daniel-box", "daniel-server"}
-
-
-def test_literal_problems_is_clean_on_the_shipped_rules():
-    assert (
-        literal_problems(rules(RULES.read_text()), graceful_hosts(), deadline()) == []
-    )
-
-
-def test_literal_problems_is_flagged_on_a_window_that_drifted():
-    text = RULES.read_text().replace(
-        'check="kubelet-shutdown-lock",origin="daniel-server"}[900s]',
-        'check="kubelet-shutdown-lock",origin="daniel-server"}[600s]',
-    )
-    assert literal_problems(rules(text), graceful_hosts(), deadline()) == [
-        "daniel-server: window reads ['600'], DEADLINE_S is 900"
-    ]
-
-
-def test_literal_problems_is_flagged_on_a_graceful_host_with_no_rules():
-    problems = literal_problems(
-        rules(RULES.read_text()), graceful_hosts() | {"daniel-pi"}, deadline()
-    )
-    assert problems == [
-        "no rule ('KubeletShutdownLockMissing', 'daniel-pi')",
-        "no rule ('KubeletShutdownLockNotReporting', 'daniel-pi')",
-    ]
 
 
 def test_every_graceful_host_arms_a_timer_that_runs_three_times_per_deadline():

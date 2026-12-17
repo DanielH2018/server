@@ -38,7 +38,7 @@ k3s_longhorn_weekly_backup_max_age_hours: 198
 
 # */10: this queries the k8s API, and nothing changes faster than the daily backup.
 # DEADLINE_S derives from it; the NotReporting rule's literal must follow
-# (test_b1_rule_literals.py).
+# (test_rule_deadline_literals.py).
 k3s_longhorn_backup_health_cron_minute: "*/10"
 
 # 07:10 charges the day's completed deletions, 07:20 re-lists the block tree. That ORDER is the
@@ -116,7 +116,7 @@ k3s_disk_health_cron_minute: "*/10"
 # Not for the daily etcd-token-drift cron: there a skipped slot is a skipped day.
 k3s_health_cron_boot_grace_s: 420
 
-# A day plus an hour; the textfile rule's literal is pinned to it (test_b1_rule_literals.py).
+# A day plus an hour; the textfile rule's literal is pinned to it (test_rule_deadline_literals.py).
 k3s_daily_check_deadline_s: 90000
 
 # This script compares the live cluster token with the operator's stamp; its etcd_s3 cron keys keep
