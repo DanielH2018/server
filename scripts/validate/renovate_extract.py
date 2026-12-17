@@ -74,6 +74,7 @@ TABLE_HEADER = (
 BUILT_IMAGES = frozenset(
     {
         "airflow_k8s_image",
+        "bazarr_k8s_image",
         "n8n_k8s_image",
         "n8n_k8s_runners_image",
         "ical_proxy_k8s_image",
