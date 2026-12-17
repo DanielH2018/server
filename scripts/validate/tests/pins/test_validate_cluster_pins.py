@@ -10,18 +10,18 @@ Run: uv run pytest scripts/validate/tests/pins/test_validate_cluster_pins.py
 from pathlib import Path
 
 import pytest
-from lib import proc_testing
+from lib import cluster_pin, proc_testing
 
 from validate import cluster_pins
 
 K3S = "k8s/roles/system-upgrade/defaults/main.yml"
 LONGHORN = "k8s/roles/longhorn/defaults/main.yml"
-METALLB = cluster_pins.Pin(K3S, "v0.16.0")
+METALLB = cluster_pin.Pin(K3S, "v0.16.0")
 
 
-def pins(longhorn: str, metallb: cluster_pins.Pin = METALLB, path: str = K3S) -> dict:
+def pins(longhorn: str, metallb: cluster_pin.Pin = METALLB, path: str = K3S) -> dict:
     return {
-        "k3s_longhorn_version": cluster_pins.Pin(path, longhorn),
+        "k3s_longhorn_version": cluster_pin.Pin(path, longhorn),
         "k3s_metallb_version": metallb,
     }
 
@@ -42,7 +42,7 @@ def test_a_longhorn_decrease_is_flagged():
 
 def test_a_metallb_decrease_is_flagged():
     old = pins("v1.12.1")
-    new = pins("v1.12.1", metallb=cluster_pins.Pin(K3S, "v0.15.3"))
+    new = pins("v1.12.1", metallb=cluster_pin.Pin(K3S, "v0.15.3"))
     flagged = cluster_pins.problems(old, new, [K3S])
     assert len(flagged) == 1
     assert "k3s_metallb_version decreases" in flagged[0]
@@ -65,7 +65,7 @@ def test_a_longhorn_major_bump_is_flagged():
 def test_a_metallb_bump_across_two_minors_is_clean():
     """Only Longhorn moves one minor at a time."""
     old = pins("v1.12.1")
-    new = pins("v1.12.1", metallb=cluster_pins.Pin(K3S, "v0.18.0"))
+    new = pins("v1.12.1", metallb=cluster_pin.Pin(K3S, "v0.18.0"))
     assert cluster_pins.problems(old, new, [K3S]) == []
 
 
@@ -87,7 +87,7 @@ def test_a_bump_that_also_edits_another_role_is_flagged():
 
 def test_two_pins_bumped_in_one_pr_is_flagged():
     old = pins("v1.12.1")
-    new = pins("v1.12.2", metallb=cluster_pins.Pin(K3S, "v0.16.1"))
+    new = pins("v1.12.2", metallb=cluster_pin.Pin(K3S, "v0.16.1"))
     flagged = cluster_pins.problems(old, new, [K3S])
     assert len(flagged) == 1
     assert "both move in one PR" in flagged[0]
@@ -107,16 +107,16 @@ def test_a_pin_removed_at_the_head_is_flagged():
 
 
 def test_a_value_that_is_not_a_version_is_unjudged():
-    with pytest.raises(cluster_pins.Unjudged):
+    with pytest.raises(cluster_pin.Unjudged):
         judge("v1.12.1", "latest")
 
 
 def test_the_real_tree_holds_both_pins_in_one_role_file_each():
-    found = cluster_pins.pins_at("HEAD")
+    found = cluster_pin.pins_at("HEAD")
     assert set(found) == {"k3s_longhorn_version", "k3s_metallb_version"}
     for key, pin in found.items():
         assert pin is not None, f"no role YAML under k8s/roles sets {key}"
-        cluster_pins.version(pin)
+        cluster_pin.version(pin)
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -301,7 +301,7 @@ def test_an_unchanged_k3s_pin_is_clean_whatever_the_key():
 
 
 def test_a_k3s_pin_that_is_not_a_version_is_unjudged():
-    with pytest.raises(cluster_pins.Unjudged):
+    with pytest.raises(cluster_pin.Unjudged):
         cluster_pins.k3s_problems(OLD_K3S, "latest", None)
 
 

@@ -63,6 +63,7 @@ FORBIDDEN = (
 ALLOWED_LIB = frozenset(
     {
         "lib.cli_help",
+        "lib.cluster_pin",
         "lib.exit_codes",
         "lib.git",
         "lib.host_modules",
