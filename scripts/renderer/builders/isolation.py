@@ -13,11 +13,12 @@ its documents are encoded.
 
 A builder is handed a token for each secret, never its value, so what it ships can depend
 on a secret only through a token. `run_builder` builds the role twice, in two children.
-Build A gives each secret a token of lowercase letters, and build B gives each a token of
-digits, uppercase letters, `-` and `_` (`secret_tokens.py`). The parent puts each secret's
-value back in place of each whole token in both results and refuses the role if the two
-differ. A builder that reversed, cased, padded, sliced, measured or hashed a secret wrote
-text that depends on the token, so its two results differ. The check reads what the builder
+Build A gives each secret a token of lowercase letters, and build B gives each a token of 70
+characters that holds a double quote, a backslash, a single quote and a space
+(`secret_tokens.py`). The parent puts each secret's value back in place of each whole token
+in both results and refuses the role if the two differ. A builder that reversed, cased,
+padded, sliced, measured, hashed or escaped a secret wrote text that depends on the token,
+so its two results differ. The check reads what the builder
 shipped, so it holds for a patch to Jinja, to the YAML writer or to `copy`, whichever
 route reaches it.
 

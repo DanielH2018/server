@@ -377,9 +377,12 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   returned, would leave the name it ships untracked. Each call of `role.build` runs the
   builder twice, each time in a forked child process
   (`scripts/renderer/builders/isolation.py:run_builder`), and neither child is handed a
-  secret's value. Build A hands each secret a token of lowercase letters, and build B
-  hands each a token of digits, uppercase letters, `-` and `_`
-  (`scripts/renderer/builders/secret_tokens.py`). Each child hands its documents back as
+  secret's value. Build A hands each secret a token of 24 lowercase letters, and build B
+  hands each a token of 70 characters: digits, uppercase letters, `-` and `_`, with a
+  double quote, a backslash, a single quote and a space at fixed inner positions
+  (`scripts/renderer/builders/secret_tokens.py`). A secret that passes through `to_json`,
+  `json.dumps`, a shell or YAML quoting step, or a slice shorter than 70 characters
+  is no whole token in build B, so the two builds differ. Each child hands its documents back as
   JSON. The parent checks their shape, puts each secret's value in place of each whole
   token, dict keys included, and refuses the role if the two results differ. The refusal
   names the file and the path of the first difference and prints no value. So in what

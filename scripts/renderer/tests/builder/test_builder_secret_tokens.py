@@ -78,7 +78,10 @@ REFUSED = {
     "an upper filter": (_payload_builder(), "{{ %s | upper }}" % KEY),
     "padding": (_builder('{"pw": pw.ljust(40, "x")}'), ""),
     "a slice": (_builder('{"pw": pw[:8]}'), ""),
+    "a slice past build A's token": (_builder('{"pw": pw[:32]}'), ""),
     "its length": (_builder('{"pw": str(len(pw))}'), ""),
+    "json.dumps": (_builder('{"pw": json.dumps(pw)}', "import json"), ""),
+    "to_json in a payload": (_payload_builder(), "{{ %s | to_json }}" % KEY),
 }
 # Each patches what `role.texts` calls, then writes its own secret through it in the child.
 OWN_WRITES = {
@@ -145,10 +148,20 @@ ACCEPTED = {
         "",
         {"pw": f"{VALUE}:{VALUE}"},
     ),
-    "to_json of a secret": (
+    "a URL": (
+        _builder('{"pw": f"redis://:{pw}@redis:6379/0"}'),
+        "",
+        {"pw": f"redis://:{VALUE}@redis:6379/0"},
+    ),
+    "a quoted JSON payload": (
         _payload_builder(),
-        "{{ %s | to_json }}" % KEY,
-        {"pw": f'"{VALUE}"'},
+        '{"password": "{{ %s }}"}' % KEY,
+        {"pw": f'{{"password": "{VALUE}"}}'},
+    ),
+    "a multi-line payload": (
+        _payload_builder(),
+        "user: app\npassword: {{ %s }}\nport: 6379\n" % KEY,
+        {"pw": f"user: app\npassword: {VALUE}\nport: 6379\n"},
     ),
 }
 
