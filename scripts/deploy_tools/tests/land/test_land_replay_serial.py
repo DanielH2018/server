@@ -3,13 +3,17 @@
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_serial.py
 """
 
+import re
+
 import pytest
 from test_land_replay import TICKETS, _draft, _held, _landing, _ledger, _takes
 
+from deploy_tools import land_replay
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
+from deploy_tools.land_lib.ledger import Ledger, annotation_line
 from deploy_tools.land_lib.sim import figures, records, simulator
-from deploy_tools.land_lib.transitions import serial_released_line
+from deploy_tools.land_lib.transitions import serial_released_line, transition_line
 
 SERIAL_LAST = next(p for p in simulator.POLICIES if p.serial_last)
 
@@ -188,6 +192,16 @@ def test_a_poll_just_past_a_serial_verdict_finds_the_serial_lock_still_held(rele
     ]
     takes = [(pr, taken) for pr, taken, _ in _takes(lines, TICKETS) if pr != "10031"]
     assert takes == [("10033", 172), ("10032", pytest.approx(310.2))]
+
+
+def test_the_loki_query_admits_the_release_line_beside_the_lines_the_records_read():
+    (pattern,) = re.findall(r'\|~ "([^"]*)"', land_replay.LOGQL)
+    lines = [
+        transition_line("10001", "", "armed", 0.0, ""),
+        serial_released_line("10001", 0.0),
+        annotation_line(Ledger(pr="10001", t_start=0.0), 0, 1.0),
+    ]
+    assert [line for line in lines if not re.search(pattern, line)] == []
 
 
 def test_the_serial_lock_lets_a_quiet_pr_merge_while_a_k8s_pr_waits_for_the_verdict():
