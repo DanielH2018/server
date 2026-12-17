@@ -90,21 +90,11 @@ def test_a_group_an_acl_or_a_setfacl_on_the_directory_is_flagged():
         assert len(directory_grants(planted)) == 1, planted
 
 
-def test_daniel_box_hands_the_agent_its_transcript_scan_file_and_no_other():
-    lines = tmpfiles_lines(rendered_files("daniel-box"))
+@pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
+def test_each_host_hands_the_agent_its_transcript_scan_and_retention_sweep_files(host):
+    lines = tmpfiles_lines(rendered_files(host))
     granted = [f for f in lines if AGENT in (f[3], f[4])]
-    assert granted == [
-        [
-            "f",
-            f"{TEXTFILE_DIR}/claude-transcript-scan@{AGENT}.prom",
-            "0644",
-            AGENT,
-            AGENT,
-            "-",
-        ]
+    assert sorted(granted) == [
+        ["f", f"{TEXTFILE_DIR}/{unit}@{AGENT}.prom", "0644", AGENT, AGENT, "-"]
+        for unit in ("claude-transcript-scan", "retention-sweep")
     ]
-
-
-def test_daniel_server_hands_the_agent_no_check_file():
-    lines = tmpfiles_lines(rendered_files("daniel-server"))
-    assert [f for f in lines if AGENT in (f[3], f[4])] == []
