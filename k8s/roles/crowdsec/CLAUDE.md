@@ -252,8 +252,9 @@ nothing re-proves the ban against that roll.
 - **The spec carries a digest of the pod's roll inputs**, so every change that rolls the
   crowdsec pod renames the Job. The function's docstring lists the inputs.
 - **The `lapi-register` initContainer registers the `crowdsec-verify` machine**, so the Job
-  can log in. `tests/test_crowdsec_verify.py` holds the red fixtures and runs the Job census
-  over the render.
+  can log in. `tests/test_crowdsec_verify.py` holds the red fixtures, and
+  `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
+  runs the Job census over the render.
 - **The `crowdsec-home-ips` CronJob's one-off run is a second gate Job** in `crowdsec-verify`, from
   `flux_cronjob_gates` in `defaults/main.yml`. The Job keeps no ownerReference to the CronJob, so a
   scheduled firing can overlap it, and both patch the same ConfigMap with one lookup's values.

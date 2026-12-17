@@ -130,6 +130,7 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   `jellyfin-verify`: `verify_job` runs `files/jellyfin_verify.py`, and `snapshot_cap_job` is the
   snapshot cap above, as a mutation Job. Both specs embed a digest of jellyfin's rendered
   Deployment, so every change that rolls jellyfin renames them and Flux runs them again.
-  `tests/test_jellyfin_verify.py` renders the Jobs through the Job census.
+  `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
+  runs the Job census over them.
   `docs/services/media/jellyfin-plugins.md`, *What the verify Jobs check*, has the checks and
   why the VAAPI encode and the HDR tone-mapping check have no Job form.

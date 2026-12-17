@@ -1,9 +1,9 @@
-"""netpol-baseline's verify Job: its script fails each way the probe did, and its render passes the census.
+"""netpol-baseline's verify Job: its script fails each way the probe did.
 
 The script tests run `netpol_baseline_verify` against local ports: an HTTP server stands in for
 a port that answers, a raw TCP server for a non-HTTP port that accepts, and a port nothing
-listens on for one the fence refuses. The render tests render the tag as Flux receives it and
-run the Job census over the result. ADR-0020 records the decision.
+listens on for one the fence refuses. The render tests render the tag as Flux receives it.
+ADR-0020 records the decision.
 
 Run: uv run pytest k8s/roles/netpol-baseline/tests/test_netpol_baseline_verify.py
 """
@@ -30,7 +30,6 @@ from lib import yaml_fast
 from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import K8S_ROLES
 from lib.render_guard import k8s_services
-from renderer.tests._job_census import problems
 
 
 def _serve(status=200, location=None):
@@ -340,33 +339,6 @@ def stubs(tmp_path_factory):
 def flipped(stubs) -> list[dict]:
     """The `netpol-baseline-verify` documents the tree renders."""
     return _docs(_verify_render(stubs))
-
-
-def test_the_tree_renders_netpol_baseline_verify(stubs):
-    """The tree's own render emits the Job from `k8s/roles/netpol-baseline/builder.py:verify`."""
-    assert any(doc["kind"] == "Job" for doc in _docs(_verify_render(stubs)))
-
-
-def test_the_flipped_job_passes_every_job_census_row(flipped):
-    kinds = sorted(doc["kind"] for doc in flipped)
-    assert kinds == [
-        "ConfigMap",
-        "Job",
-        *["Role"] * 3,
-        *["RoleBinding"] * 3,
-        "ServiceAccount",
-    ]
-    assert problems({f"{TAG}-verify": flipped}) == []
-
-
-def test_the_census_fails_the_flipped_job_once_its_spec_moves(flipped):
-    """The red case for the name row: an edited spec under the rendered name is refused."""
-    docs = [dict(doc) for doc in flipped]
-    job = _job(docs)
-    job["spec"] = {**job["spec"], "backoffLimit": 1}
-    found = problems({f"{TAG}-verify": docs})
-    assert any(line.startswith("name: ") for line in found)
-    assert any(line.startswith("backoff: ") for line in found)
 
 
 def test_the_flipped_job_carries_the_whole_target_table(flipped):
