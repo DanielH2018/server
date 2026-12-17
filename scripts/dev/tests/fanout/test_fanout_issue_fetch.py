@@ -19,7 +19,7 @@ from dev.findings_lib.issue_model import (
     parse_issue,
     release_comment,
 )
-from dev.findings_lib.plans import plan_defer, plan_manual, plan_touch
+from dev.findings_lib.plans import plan_defer, plan_manual, plan_open, plan_touch
 
 
 _VIEW = {
@@ -126,3 +126,23 @@ def test_the_issue_fetch_carries_operator_decisions_and_drops_bookkeeping():
     # A fetch that stopped asking for comments must fail loudly, not drop every decision.
     with pytest.raises(KeyError):
         parse_issue({k: v for k, v in _VIEW.items() if k != "comments"})
+
+
+def test_the_brief_keeps_a_refiled_body_and_drops_its_reobserved_note():
+    matched = parse_issue({**_VIEW, "labels": [{"name": "claude"}], "comments": []})
+    _, _, plans = plan_open(
+        matched,
+        title="t",
+        body="Seen again: 4 restarts.",
+        labels=["claude"],
+        fp="f" * 12,
+        source="session",
+    )
+    note, refiled = _bodies(plans)
+    assert note.startswith("Re-observed")
+    comments = [
+        _operator(note, "2026-12-17T10:00:00Z"),
+        _operator(refiled, "2026-12-17T10:00:01Z"),
+    ]
+    issue = parse_issue({**_VIEW, "comments": comments})
+    assert [c.body for c in operator_comments(issue)] == [refiled]
