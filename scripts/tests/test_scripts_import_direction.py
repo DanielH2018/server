@@ -357,12 +357,9 @@ def test_a_planted_import_breaks_the_contract(name, graph):
 
 def test_an_ignored_upward_import_that_is_gone_breaks_the_area_contract(graph):
     """An ``ignore_imports`` entry whose import is gone fails, so the list only shrinks."""
+    entry = next(e for e in CONTRACTS[AREA_LAYERS]["ignore_imports"] if "*" not in e)
+    importer, imported = entry.split(" -> ")
     removed = copy.deepcopy(graph)
-    removed.remove_import(
-        importer="lib.service_tiers", imported="renderer.template_filters.service_tier"
-    )
-    with pytest.raises(
-        MissingImport,
-        match=re.escape("lib.service_tiers -> renderer.template_filters.service_tier"),
-    ):
+    removed.remove_import(importer=importer, imported=imported)
+    with pytest.raises(MissingImport, match=re.escape(entry)):
         _kept(AREA_LAYERS, removed)
