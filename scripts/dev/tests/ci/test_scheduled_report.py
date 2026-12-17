@@ -9,6 +9,7 @@ from lib.repo_paths import REPO as ROOT
 from dev.scheduled_report import (
     REPORTS,
     WORKFLOWS,
+    added_at,
     allowance,
     cron_period,
     report,
@@ -222,3 +223,13 @@ def _watch_added(tmp_path):
         REPO, NOW, run=lambda *a: calls.append(a), read=lambda *a: [], root=tmp_path
     )
     return calls
+
+
+def test_a_shallow_clone_gives_no_added_time(tmp_path):
+    _repo_with_workflows(tmp_path, NOW - timedelta(hours=30))
+    shallow = tmp_path / "shallow"
+    run(
+        ["git", "clone", "-q", "--depth", "1", f"file://{tmp_path}", str(shallow)],
+        check=True,
+    )
+    assert added_at("pytest-sweep", shallow) is None

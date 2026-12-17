@@ -237,7 +237,12 @@ def newest_scheduled_run(
 
 
 def added_at(workflow: str, root: Path = REPO) -> datetime | None:
-    """When the commit that added `workflow`'s file was made, or None when git has no such commit."""
+    """When the commit that added `workflow`'s file was made, or None when git has no such commit.
+
+    A shallow clone holds no history to read, so it gives None and the schedule reads as stopped.
+    """
+    if git("rev-parse", "--is-shallow-repository", cwd=root).stdout.strip() == "true":
+        return None
     stamp = git(
         "log", "--diff-filter=A", "--format=%cI", "-1",
         "--", f".github/workflows/{workflow}.yml", cwd=root,
