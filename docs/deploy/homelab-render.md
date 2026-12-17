@@ -1001,7 +1001,7 @@ the render places it (`cluster_vars.py:placement_problems`):
   the placeholder therefore protects nothing, and only a multi-line string, which go-yaml
   writes as a `|` block, keeps a ` #` or `: ` in the value as text.
 - **The check substitutes the value into that serialisation, parses it, and compares.**
-  `scripts/renderer/renderer_lib/flux_substitution.py:breakages` substitutes every key of a
+  `scripts/secrets_mgmt/flux_substitution.py:breakages` substitutes every key of a
   resource at once into `manifest_yaml.dump_as_flux`'s text. The result must parse to the
   placeholder resource with each reference replaced in its strings. A ` #` that cuts the
   value short, a `: ` that fails the build, a `'` in a single-quoted scalar and trailing

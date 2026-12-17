@@ -267,7 +267,7 @@ def placement_problems(values: dict, expected: Expected) -> list[tuple[str, str]
     Returns (key, line) pairs. A line names the key and the resource and field, never the
     value. An absent or non-scalar value is left to `value_refusals`.
     """
-    from renderer.renderer_lib.flux_substitution import breakages
+    from secrets_mgmt.flux_substitution import breakages
 
     out = []
     for placement in expected.placements:
