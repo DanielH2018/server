@@ -233,3 +233,23 @@ def test_a_shallow_clone_gives_no_added_time(tmp_path):
         check=True,
     )
     assert added_at("pytest-sweep", shallow) is None
+
+
+def test_a_blobless_clone_still_gives_the_added_time(tmp_path):
+    added = NOW - timedelta(hours=30)
+    _repo_with_workflows(tmp_path, added)
+    run(["git", "config", "uploadpack.allowFilter", "true"], cwd=tmp_path, check=True)
+    partial = tmp_path / "partial"
+    run(
+        [
+            "git",
+            "clone",
+            "-q",
+            "--no-checkout",
+            "--filter=blob:none",
+            f"file://{tmp_path}",
+            str(partial),
+        ],
+        check=True,
+    )
+    assert added_at("pytest-sweep", partial) == added
