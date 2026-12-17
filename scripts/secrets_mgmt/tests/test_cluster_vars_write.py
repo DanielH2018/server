@@ -212,7 +212,8 @@ def test_a_manifest_encrypted_by_the_generic_rule_is_flagged(sops_tree):
 @pytest.mark.parametrize(
     "value",
     ["a\nb", 'a"b', "a\\b", "a\x07b", "a{{b", "a\rb", "a\x85b", "a\x9fb"]
-    + ["a\u2028b", "a\u2029b"],
+    + ["a\u2028b", "a\u2029b", "ab #cd", "ab: cd", "#ab", "ab:", " ab", "ab "]
+    + ["&ab", "!ab", "|ab", "%ab", "- ab"],
     ids=repr,
 )
 def test_a_forbidden_character_is_refused_by_key_name_alone(value):

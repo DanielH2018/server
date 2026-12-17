@@ -73,9 +73,16 @@ from secrets_mgmt.sops_io import sops_set
 
 Run = Callable[..., subprocess.CompletedProcess]
 
-# Refused in a substituted value: newline, double quote, backslash, control character, and `{{`
-# (opens a second Go template action in Authelia's config; one `{` passes). Empty is refused too:
-# SOPS writes it into a dotenv as a plain `key=` line, which `check` fails as plaintext.
+# Refused in a substituted value: newline, double quote, backslash, control character, `{{`
+# (opens a second Go template action in Authelia's config; one `{` passes), ` #`, `: `, and
+# their halves at either end, where the text around the placeholder can supply the space.
+# Flux substitutes after serialisation, so in a plain scalar ` #` starts a comment that cuts the
+# value short with no error, and `: ` fails the build; a plain scalar also drops a trailing
+# space, and a leading indicator makes a scalar the placeholder starts another kind of node.
+# Empty is refused too: SOPS writes it into a dotenv as a plain `key=` line, which `check`
+# fails as plaintext.
+# YAML's c-indicators that cannot start a plain scalar; `-?:` can when a non-space follows.
+_INDICATORS = frozenset(",[]{}#&*!|>'\"%@`")
 _FORBIDDEN = (
     ("nothing (SOPS leaves an empty dotenv value unencrypted)", lambda v: v == ""),
     ("a newline", lambda v: "\n" in v or "\r" in v),
@@ -88,6 +95,21 @@ _FORBIDDEN = (
     # A line break Unicode defines beyond \n and \r. U+0085 is a C1 control and caught above.
     ("a Unicode line break", lambda v: "\u2028" in v or "\u2029" in v),
     ("the run `{{`", lambda v: "{{" in v),
+    ("a `#` after a space, which starts a YAML comment", lambda v: " #" in v),
+    (
+        "a YAML indicator first, which changes the node a scalar it starts reads as",
+        lambda v: (
+            v[:1] in _INDICATORS or v in ("-", "?", ":") or v[:2] in ("- ", "? ", ": ")
+        ),
+    ),
+    (
+        "a `:` last or before a space, which can start a YAML mapping value",
+        lambda v: v.endswith(":") or ": " in v,
+    ),
+    (
+        "a space first or last, which can meet the text around it",
+        lambda v: v != v.strip(" "),
+    ),
 )
 
 
