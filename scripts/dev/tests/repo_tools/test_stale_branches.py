@@ -69,17 +69,20 @@ def test_a_batch_branch_whose_issue_another_branch_claims_is_not_reported(capsys
     assert "worktree-fanout-12183" not in capsys.readouterr().out
 
 
-def test_no_stale_branch_exits_zero(capsys):
+def test_names_prints_only_each_stale_branch_name(capsys):
     code = main(
-        [],
+        ["--names"],
         read_prs=lambda repo: set(),
         read_claims=lambda repo: [],
-        read_branches=lambda repo: ([Branch("worktree-fanout-1", NOW)], "master"),
+        read_branches=lambda repo: (
+            [Branch("worktree-fanout-1", OLD), Branch("worktree-fanout-2", NOW)],
+            "master",
+        ),
         now=lambda: NOW,
     )
 
-    assert code == OK
-    assert "no branch on origin idle" in capsys.readouterr().out
+    assert code == FAILED
+    assert capsys.readouterr().out == "worktree-fanout-1\n"
 
 
 def test_a_clone_with_no_origin_head_still_learns_the_default_branch(

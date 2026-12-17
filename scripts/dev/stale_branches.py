@@ -24,6 +24,7 @@ run, and `scheduled_report.py` keeps one issue listing the branches open until a
 
 Usage:
     uv run python scripts/dev/stale_branches.py
+    uv run python scripts/dev/stale_branches.py --names   # one branch name per line
 
 Exit codes: 0 no stale branch; 1 the report names at least one stale branch; 75 the open
 PRs, the claims or origin's branches could not be read, so nothing was judged.
@@ -149,7 +150,13 @@ def main(
         read_branches: reads origin's branches and default branch; a test seam.
         now: the clock; a test seam.
     """
-    ArgumentParser(description=__doc__).parse_args(argv)
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--names",
+        action="store_true",
+        help="print only each stale branch's name, one per line, for a program to read",
+    )
+    args = parser.parse_args(argv)
     repo = primary_checkout() or str(REPO)
     heads, claimed = read_prs(repo), read_claims(repo)
     unread = [
@@ -171,6 +178,10 @@ def main(
         return TEMP_FAIL
     held = heads | {c.worktree for c in claimed}
     found = stale(on_origin, default, held, {c.number for c in claimed}, now())
+    if args.names:
+        for branch in found:
+            print(branch.name)
+        return FAILED if found else OK
     if not found:
         print(
             f"no branch on origin idle {IDLE_DAYS}+ days without an open PR or a claim"

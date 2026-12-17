@@ -47,7 +47,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          uv run python scripts/dev/stale_branches.py | tee "$RUNNER_TEMP/stale.txt"
+          uv run python scripts/dev/stale_branches.py --names | tee "$RUNNER_TEMP/stale.txt"
 
       # The list is capped so a backlog cannot outgrow an issue comment.
       - name: List the stale branches for the issue
@@ -55,8 +55,7 @@ jobs:
         if: failure()
         run: |
           set -euo pipefail
-          branches=$({ awk '/^  [^ ]+  idle /{print $1}' "$RUNNER_TEMP/stale.txt" || true; } \
-            | head -n 40 | tr '\n' ' ')
+          branches=$({ head -n 40 "$RUNNER_TEMP/stale.txt" || true; } | tr '\n' ' ')
           echo "branches=$branches" >> "$GITHUB_OUTPUT"
 
   # `issues: write` sits on this job alone, which runs one script and reads no branch.
