@@ -19,7 +19,13 @@ from dev.findings_lib.issue_model import (
     parse_issue,
     release_comment,
 )
-from dev.findings_lib.plans import plan_defer, plan_hold, plan_lift, plan_touch
+from dev.findings_lib.plans import (
+    plan_defer,
+    plan_hold,
+    plan_lift,
+    plan_open,
+    plan_touch,
+)
 
 
 _VIEW = {
@@ -143,3 +149,23 @@ def test_the_operators_ask_and_answer_reach_the_brief():
     ]
     issue = parse_issue({**_VIEW, "comments": comments})
     assert [c.body for c in operator_comments(issue)] == asked + answered
+
+
+def test_the_brief_keeps_a_refiled_body_and_drops_its_reobserved_note():
+    matched = parse_issue({**_VIEW, "labels": [{"name": "claude"}], "comments": []})
+    _, _, plans = plan_open(
+        matched,
+        title="t",
+        body="Seen again: 4 restarts.",
+        labels=["claude"],
+        fp="f" * 12,
+        source="session",
+    )
+    note, refiled = _bodies(plans)
+    assert note.startswith("Re-observed")
+    comments = [
+        _operator(note, "2026-12-17T10:00:00Z"),
+        _operator(refiled, "2026-12-17T10:00:01Z"),
+    ]
+    issue = parse_issue({**_VIEW, "comments": comments})
+    assert [c.body for c in operator_comments(issue)] == [refiled]
