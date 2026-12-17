@@ -169,10 +169,7 @@ def deployment(
         # The database stores absolute in-container paths, so a media tree mounted anywhere
         # but /data still loads the library and fails every import.
         "volumeMounts": mounts,
-        # Three minutes, about six times the slowest boot measured without a migration (31 s).
-        # The margin is for a boot after an image bump, which runs a database migration first:
-        # a probe that runs out kills the container partway through a one-way migration.
-        # Liveness starts only once this has passed.
+        # 6x the slowest boot seen (31 s), so it cannot kill a migration; liveness waits for it.
         "startupProbe": {"httpGet": ping, "periodSeconds": 10, "failureThreshold": 18},
         "readinessProbe": {
             "httpGet": ping,
