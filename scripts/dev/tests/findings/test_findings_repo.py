@@ -17,6 +17,7 @@ from _findings_fakes import (
     make_issue,
 )
 from lib.git_testing import commit, git, init_repo, scrub_process_git_env
+from lib.proc_testing import fake_bin, path_with
 
 from dev.findings import main
 from dev.fanout_lib.target import REGISTER_CHECKOUTS
@@ -119,12 +120,16 @@ def testworktree_facts_for_a_checkout_merges_against_its_default_branch(
     """Judged against origin/master, a landed tree in the dotfiles checkout would never
     read merged, and no claim on its register could go stale."""
     scrub_process_git_env(monkeypatch)
+    gh_calls = tmp_path / "gh-calls"
+    gh = f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {gh_calls}\n"
+    monkeypatch.setenv("PATH", path_with(fake_bin(tmp_path / "bin", gh=gh)))
     repo = _repo_on_main(tmp_path, symref=True)
     trees, _dirty, merged, ok = worktree_facts(str(repo))
     assert ok is True
     tree = next(t for t in trees if t.branch == "worktree-landed")
     assert merged(tree) is True
     assert is_merged(str(repo), tree.head, "", base="origin/master") is False
+    assert f"commits/{tree.head}/pulls" in gh_calls.read_text()
 
 
 def testworktree_facts_for_a_checkout_with_no_default_branch_is_a_failed_read(
