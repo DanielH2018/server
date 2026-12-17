@@ -191,13 +191,23 @@ nothing tracks.
 """
 
 
+ISSUE_REFS_HEADING = "## Naming the issues in the PR body"
+# GitHub closes an issue on merge only through a closing keyword, so the merge does the close.
+ISSUE_REFS = f"""{ISSUE_REFS_HEADING}
+For each issue below that this PR fixes in full, put a `Closes #<n>` line of its own in the PR
+body. The merge then closes the issue, and nobody has to close it by hand. Name an issue this
+PR fixes only in part on a `Refs #<n>` line instead, and say in the body what is left. Write no
+other closing keyword (close, fixes, resolved and the rest) in front of an issue number.
+"""
+
+
 def _landing(host: str, batch: str, target: Target = SERVER_TARGET) -> str:
     if not target.is_server:
         return f"""## Landing
 This repo is {target.repo}, which lands through its own tooling, one PR at a time. Open the
 PR with `gh pr create` and STOP there: **do not merge**, and do not run the repo's landing
-script. Do not close the issues either: the orchestrator lands each PR in turn and closes its
-issues once it has landed. Print the PR URL as the last line of your final message.
+script. Run no command that closes an issue: the orchestrator lands each PR in turn and
+records its issues as fixed once it has landed. Print the PR URL as the last line of your final message.
 """
     if host == LANDS:
         # `--log-dir`, not $CLAUDE_JOB_DIR, which may be unset for a headless `claude -p` under
@@ -223,8 +233,8 @@ Close a fixed issue with exactly `findings.py close <n> --fixed --pr <n>`; `--re
 {APPLY_OWED}"""
     return f"""## Landing
 This host is {host}, not the deploy host. Open the PR with `gh pr create --draft` and STOP there:
-**do not merge**, do not deploy, do not run the land script. Print the PR URL as the last line
-of your final message. A {LANDS} session lands it and closes the issue.
+**do not merge**, do not deploy, do not run the land script, and run no command that closes an
+issue. Print the PR URL as the last line of your final message. A {LANDS} session lands it.
 """
 
 
@@ -253,7 +263,7 @@ def _review_landing(target: Target) -> str:
     )
     return f"""## Landing
 This batch has a review phase. Open the PR with {create} and STOP there: **do not
-merge**, do not run the land script, and do not close the issues. A separate reviewer reads
+merge**, do not run the land script, and run no command that closes an issue. A separate reviewer reads
 the PR next, and this session is resumed with its findings. The pipeline then lands the PR
 itself, and resumes this session again only for a verdict that needs a decision.
 Print the PR URL as the last line of your final message.
@@ -529,6 +539,7 @@ has posted the `Worked by` comment naming your branch on each of them.
 {PROPERTY_STEP}
 {_test_proof_step(target.base)}
 {guards}
+{ISSUE_REFS}
 {_review_landing(target) if review else _landing(host, batch, target)}
 {_finishing(host, target, review)}
 ## Anything you do not fix
