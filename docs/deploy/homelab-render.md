@@ -851,7 +851,7 @@ uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip-
 
 ### What the pinned flux CLI does
 
-`shadow_diff.py fluxprobe` builds four small fixture directories with the flux CLI and fails
+`shadow_diff.py fluxprobe` builds small fixture directories with the flux CLI and fails
 unless each expected output appears. CI runs it before the round trip, against the same
 pinned binary, so a pin bump that changes one of these behaviours fails there first. With
 `--red-proof` it also expects one output no fixture yields, and CI requires that run to exit
@@ -945,15 +945,21 @@ the render places it (`cluster_vars.py:placement_problems`):
   the placeholder therefore protects nothing, and only a multi-line string, which go-yaml
   writes as a `|` block, keeps a ` #` or `: ` in the value as text.
 - **The check substitutes the value into that serialisation, parses it, and compares.**
-  `scripts/secrets_mgmt/flux_substitution.py:breakages` substitutes every key of a
+  `scripts/renderer/renderer_lib/flux_substitution.py:breakages` substitutes every key of a
   resource at once into `manifest_yaml.dump_as_flux`'s text. The result must parse to the
   placeholder resource with each reference replaced in its strings. A ` #` that cuts the
   value short, a `: ` that fails the build, a `'` in a single-quoted scalar and trailing
   spaces where a scalar folds all differ, with no list of characters. On every placement in
   nine roles' renders, it broke exactly the values the pinned `flux build` broke.
+  `fluxprobe` holds it to the pin: it builds a plain, a single-quoted, a folded and a block
+  field with a breaking and a sound value each, and fails when `breakages` disagrees with
+  the CLI on any of them.
 - **Only a new or changed value is refused.** A value equal to the cluster file's live value
-  only warns, so one live value cannot block an unrelated rotation. Each line names the key,
-  the field and the resource, never the value.
+  only warns, so one live value cannot block an unrelated rotation. A changed field that
+  holds several keys names the keys of each smallest set whose values alone change it, the
+  other keys left as placeholders. A sound rotation in that field is therefore not blocked
+  by a live value that breaks it, nor by a ` #` that two other values form together. Each
+  line names the key, the field and the resource, never the value.
 - **It judges Flux's layer only.** A value Flux publishes whole can still break a config
   file held in a string, such as a `'` inside authelia's single-quoted `hmac_secret`, or a
   `/` inside a URL. The app parses that layer, and the check does not read it.
