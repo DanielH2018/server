@@ -22,6 +22,7 @@ Run: uv run pytest scripts/tests/test_scripts_import_direction.py
 
 import ast
 import copy
+import re
 import tomllib
 from pathlib import Path
 
@@ -31,6 +32,7 @@ import pytest
 from importlinter.contracts.forbidden import ForbiddenContract
 from importlinter.contracts.layers import LayersContract
 from importlinter.contracts.protected import ProtectedContract
+from importlinter.domain.helpers import MissingImport
 
 from lib.repo_paths import REPO
 
@@ -44,6 +46,7 @@ CONTRACT_TYPES = {
     "layers": LayersContract,
     "protected": ProtectedContract,
 }
+AREA_LAYERS = "a scripts/ area imports only the areas below it"
 
 # One edge per contract that breaks it, the shape a late import inside the importer would add.
 PLANTED = {
@@ -76,6 +79,7 @@ PLANTED = {
         "dev.fanout_lib.place",
         "dev.fanout_lib.review.base_check",
     ),
+    AREA_LAYERS: ("deploy_tools.land_lib.policy", "diagnostics.probe"),
 }
 
 # Each entry is one back-edge of a pair that reach each other by a DEFERRED import inside a
@@ -349,3 +353,13 @@ def test_a_planted_import_breaks_the_contract(name, graph):
     planted = copy.deepcopy(graph)
     planted.add_import(importer=importer, imported=imported)
     assert not _kept(name, planted)
+
+
+def test_an_ignored_upward_import_that_is_gone_breaks_the_area_contract(graph):
+    """An ``ignore_imports`` entry whose import is gone fails, so the list only shrinks."""
+    entry = next(e for e in CONTRACTS[AREA_LAYERS]["ignore_imports"] if "*" not in e)
+    importer, imported = entry.split(" -> ")
+    removed = copy.deepcopy(graph)
+    removed.remove_import(importer=importer, imported=imported)
+    with pytest.raises(MissingImport, match=re.escape(entry)):
+        _kept(AREA_LAYERS, removed)

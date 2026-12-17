@@ -32,6 +32,8 @@ LOCAL_ONLY = frozenset(
     {
         ".venv",
         ".ruff_cache",
+        # `lint-imports`, run against `[tool.importlinter]`, writes its graph cache here.
+        ".import_linter_cache",
         ".hypothesis",
         ".ansible",
         "ansible.log",
