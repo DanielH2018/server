@@ -1,13 +1,16 @@
 """Shared plumbing for probe's subcommands: Home Assistant, secrets, redaction, durations.
 
 The Prometheus and Loki client is `lib/observability.py`, beside the URL builders in
-`lib/obs_api.py`.
+`lib/obs_api.py`. A handler that reads it takes a `client` argument defaulting to
+`observability.CLIENT`, and a test passes a `Client(fetch=...)` fake instead of patching.
+That injected object is the seam to give a new reader ("I/O behind one injectable object" in
+`docs/repo/python-code-organization.md`).
 
 Every domain module imports this one as ``core`` and calls through the module
-(``core.sops_extract(...)``) rather than binding the names locally. That is
-deliberate: several of these are monkeypatched in the tests, and a name bound
-into another module's globals by ``from core import sops_extract`` would
-not see the patch. One module attribute, one place to patch.
+(``core.sops_extract(...)``) rather than binding the names locally. Some tests still
+monkeypatch these helpers, and a name bound into another module's globals by
+``from core import sops_extract`` would not see the patch;
+`scripts/diagnostics/tests/probe_cli/test_probe_boundaries.py` refuses one.
 """
 
 import getpass
