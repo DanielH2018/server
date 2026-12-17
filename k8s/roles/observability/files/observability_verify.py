@@ -1,6 +1,6 @@
 """observability's verify Job: prove the live OTLP receiver's hostPort is pinned to loopback.
 
-`templates/verify/` holds the Job, and the renderer emits it into `observability-verify`
+`k8s/roles/observability/builder.py:verify` builds the Job, and the renderer emits it into `observability-verify`
 (target slice D5). It replaces the role's former "Read back the OTLP listener's bind address"
 and "Fail if the OTLP receiver is not pinned to loopback" tasks.
 

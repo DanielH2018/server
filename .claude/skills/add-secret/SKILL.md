@@ -23,7 +23,7 @@ What reads the secret decides which stores it touches. Each store has its own wr
 
 - **`secrets/secrets.yml`** holds every secret. You write it in step 3.
 - **`secrets/cluster-vars.sops.env`** holds each value a cluster render substitutes.
-  It holds every key any k8s template references, not only the keys of Flux-owned
+  It holds every key any k8s builder or payload template references, not only the keys of Flux-owned
   services. Only the operator's `cluster_vars.py write` writes it (**operator-only**,
   because it decrypts).
 - **A SOPS manifest under `secrets/cluster-manifests/`** holds the values of a Secret
@@ -35,7 +35,7 @@ What reads the secret decides which stores it touches. Each store has its own wr
 
 So a secret that only a host reads (a Pi compose template, a host component) touches
 `secrets.yml` here, and its host's file under `secrets/hosts/` through the host-package
-writer. A secret that a k8s template references also touches a cluster file,
+writer. A secret that a k8s builder or payload template references also touches a cluster file,
 which only the operator can write. Step 6 tells you which case you are in.
 
 ## Steps
@@ -72,8 +72,10 @@ which only the operator can write. Step 6 tells you which case you are in.
    never a value. Do not run `git diff` on the file: its `diff=sops` driver decrypts before
    diffing. The first deploy that reads the value proves it decrypts.
 
-5. **Reference it in the template** (if a service uses it): edit the role's
-   `k8s/roles/<svc>/templates/*.j2` to use `{{ name }}`. A Pi Docker service reads a
+5. **Reference it in the role** (if a service uses it): a builder reads the key as `ctx["name"]`
+   and writes it only as a bare f-string field (`docs/deploy/homelab-render.md`, *A role's builder*,
+   *Secrets*). A payload template under the role's
+   `templates/config/` uses `{{ name }}`. A Pi Docker service reads a
    secret through its package instead: add the key to `keys:` on the `compose.env` output in
    `hosts/components/pi-compose/component.yml`, and the operator runs
    `host_secrets.py sync daniel-pi` (**operator-only**).
@@ -102,11 +104,11 @@ which only the operator can write. Step 6 tells you which case you are in.
    `uv run python scripts/secrets_mgmt/secret_rotation.py audit` to confirm it registered cleanly.
 
 8. **Commit** — stage the plaintext registry change, the (still-encrypted) secrets file, and
-   any template edit, then commit.
+   any builder or template edit, then commit.
 
 ## Done when
 - Step 4's `grep -c '^<name>: ENC\['` prints `1`, `secret_rotation.py audit`
-  shows it registered (`scripts/secrets_mgmt/secret_rotation.py:cmd_audit`), and the change is committed. Report which template now references it and
+  shows it registered (`scripts/secrets_mgmt/secret_rotation.py:cmd_audit`), and the change is committed. Report which builder or template now references it and
   which deploy tag would apply it.
 - For a cluster-referenced key, step 6's handoff is in the report, and no PR is open yet.
 

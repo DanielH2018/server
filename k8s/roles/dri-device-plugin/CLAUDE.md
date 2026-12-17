@@ -9,7 +9,7 @@ without running privileged
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=dri-device-plugin` gates the rollout
 - **Image:** `ghcr.io/squat/generic-device-plugin` (`dri_device_plugin_k8s_image`)
-- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 

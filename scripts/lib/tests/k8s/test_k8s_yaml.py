@@ -173,17 +173,8 @@ spec:
 
 def _guard_lookup(expression: str) -> str:
     env = register_ansible_filters(make_env())
-    install_lookup(env, {})
+    install_lookup(env)
     return env.from_string(expression).render()
-
-
-def test_a_template_lookup_keeps_trailing_newlines_as_ansible_does(tmp_path):
-    """A guard reading fewer newlines than a deploy flips a `|` block scalar to `|-`."""
-    tpl = tmp_path / "templates" / "tail.j2"
-    tpl.parent.mkdir()
-    tpl.write_text("x\n\n")
-    expression = f"{{{{ lookup('template', '{tpl}') }}}}"
-    assert _guard_lookup(expression) == "x\n\n"
 
 
 def test_a_file_lookup_strips_all_trailing_whitespace_as_ansible_does(tmp_path):

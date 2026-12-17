@@ -4,11 +4,11 @@ Run: uv run pytest scripts/lib/tests/utils/test_jinja_comments.py
 """
 
 from lib.jinja_comments import strip_jinja_comments
-from lib.repo_paths import K8S, SHARED_TPL
+from lib.repo_paths import K8S, K8S_ROLES
 
 # A template that must stay in the census, so a glob that stops matching fails loudly
 # rather than passing over nothing.
-SHARED_INGRESSROUTE = SHARED_TPL / "ingressroute.yml.j2"
+KARMA_CONFIG = K8S_ROLES / "karma" / "templates" / "config" / "karma.yaml.j2"
 
 
 def test_a_comment_is_blanked():
@@ -43,7 +43,7 @@ def test_an_unterminated_comment_is_left_as_written():
 def test_every_comment_free_template_in_the_tree_is_untouched():
     """The property that makes this safe to add in front of an existing text reader."""
     templates = sorted(K8S.rglob("*.j2"))
-    assert SHARED_INGRESSROUTE in templates
+    assert KARMA_CONFIG in templates
     checked = 0
     for tmpl in templates:
         text = tmpl.read_text()
@@ -56,7 +56,7 @@ def test_every_comment_free_template_in_the_tree_is_untouched():
 
 def test_every_template_in_the_tree_keeps_its_line_count():
     templates = sorted(K8S.rglob("*.j2"))
-    assert SHARED_INGRESSROUTE in templates
+    assert KARMA_CONFIG in templates
     for tmpl in templates:
         text = tmpl.read_text()
         assert strip_jinja_comments(text).count("\n") == text.count("\n"), tmpl

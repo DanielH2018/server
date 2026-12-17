@@ -162,7 +162,7 @@ ROWS = (
         offence=_missing_macro_offence,
         red=(Subject("a.md", "{% from 'gone-macro.yml.j2' import x %}\n"),),
         green=(
-            Subject("a.md", "{% from 'service.yml.j2' import x %}\n"),
+            Subject("a.md", "{% from 'docker-compose.yml.j2' import x %}\n"),
             Subject("b.md", "`templates/config/app.yml.j2`, then app.yml.j2 again\n"),
         ),
         must_find=frozenset({"docs/adr/index.md", "CLAUDE.md"}),
@@ -227,7 +227,7 @@ ROWS = (
             "rendered bytes with no change in meaning: the manifests role restarts the workload "
             "and image-builder rebuilds. Use `{% for k, v in d | dictsort %}`; keys differing "
             "only by case need `dictsort(true)`. Every `.j2` counts: a `templates/config/` file "
-            "is ConfigMap bytes through `lookup('template')`."
+            "is ConfigMap bytes through `payload(ctx, ...)`."
         ),
         files=lambda: tracked("*.j2"),
         offence=lines_matching(UNSORTED_ITEMS),
@@ -236,12 +236,8 @@ ROWS = (
             Subject("a.j2", "{% for key, value in k8s_psa_labels | dictsort %}"),
             Subject("b.j2", "{% for key, value in labels.items() | sort %}"),
         ),
-        min_matches=362,
-        must_find=frozenset(
-            {
-                "k8s/roles/system-upgrade/templates/verify/job.yaml.j2",
-            }
-        ),
+        min_matches=331,
+        must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
     ),
     Census(
         name="no-init-py-in-namespace-dirs",
@@ -348,11 +344,11 @@ ROWS = (
             Subject("t.yaml.j2", "spec:\n  path: ./cluster/x\n"),
             Subject("builder.py", 'doc["spec"]["path"] = "./cluster/x"\n'),
         ),
-        min_matches=178,
+        min_matches=149,
         must_find=frozenset(
             {
-                "k8s/templates/service.yml.j2",
-                "k8s/roles/maintainerr/templates/deployment.yaml.j2",
+                "k8s/templates/cron-worktree.j2",
+                "k8s/roles/karma/templates/config/karma.yaml.j2",
                 "k8s/roles/pihole/builder.py",
                 "k8s/roles/crowdsec/builder_lib/engine.py",
             }

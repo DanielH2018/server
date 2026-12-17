@@ -58,16 +58,16 @@ def test_a_defaults_key_is_an_edge_and_a_mention_in_a_comment_is_not(tmp_path):
 
 
 def test_the_lookup_form_resolves(callers):
-    """The *arr apps reach arr-notification only through their seed Jobs' `lookup()`s."""
+    """The *arr apps reach arr-notification only through their builders' `role_file` reads."""
     # fact: k8s/roles/arr-notification/CLAUDE.md#The Job form
     assert callers["arr-notification"] == {"lidarr", "prowlarr", "radarr", "sonarr"}
 
 
-def test_a_template_lookup_into_another_role_is_an_edge(tmp_path):
+def test_a_payload_lookup_into_another_role_is_an_edge(tmp_path):
     """The accept half on a throwaway tree; a lookup of the reader's own file is no edge."""
-    verify = tmp_path / "k8s" / "roles" / "reader" / "templates" / "verify"
-    verify.mkdir(parents=True)
-    (verify / "job.yaml.j2").write_text(
+    config = tmp_path / "k8s" / "roles" / "reader" / "templates" / "config"
+    config.mkdir(parents=True)
+    (config / "job.yaml.j2").write_text(
         "data: {{ lookup('file', role_file('files/x.py', role='helper')) }}\n"
         "own: {{ lookup('file', role_file('files/y.py')) }}\n"
     )
@@ -96,7 +96,7 @@ def test_a_lookup_with_keyword_arguments_is_an_edge(tmp_path):
     templates = tmp_path / "k8s" / "roles" / "reader" / "templates"
     templates.mkdir(parents=True)
     (templates / "x.yaml.j2").write_text(
-        "x: \"{{ lookup('template', role_file('templates/a.j2', role='helper'),"
+        "x: \"{{ lookup('file', role_file('files/a.txt', role='helper'),"
         ' rstrip=False) }}"\n'
     )
     assert role_callers(tmp_path) == {"helper": {"reader"}}

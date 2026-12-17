@@ -161,10 +161,10 @@ def test_a_service_manifest_pr_ends_on_land_waits_failed_verdict(land_run_main):
     assert _gated(calls) == []
 
 
-def test_a_templates_only_pr_reaches_land_wait_and_gates_the_changed_set(
+def test_a_shared_builder_pr_reaches_land_wait_and_gates_the_changed_set(
     land_run_main,
 ):
-    """A shared template moves bento-pdf and authelia, and no path names either."""
+    """A shared builder module moves bento-pdf and authelia, and no path names either."""
     sim = Sim(
         polls=[at(M, "authelia", "bento-pdf")],
         published={
@@ -172,7 +172,9 @@ def test_a_templates_only_pr_reaches_land_wait_and_gates_the_changed_set(
             P: digests(authelia="a1", bento_pdf="b1", texbrain="t"),
         },
     )
-    rc, out, calls = _land(land_run_main, ["k8s/templates/workload-shell.yml.j2"], sim)
+    rc, out, calls = _land(
+        land_run_main, ["scripts/renderer/builders/workload.py"], sim
+    )
     assert "VERDICT: settled" in out, out
     assert rc == 0
     assert [c[1] for c in calls if c[0] == "land_wait"] == [(MERGE_SHA, [])]
@@ -180,11 +182,11 @@ def test_a_templates_only_pr_reaches_land_wait_and_gates_the_changed_set(
     assert _gated(calls) == [["authelia", "bento-pdf"]]
 
 
-def test_a_range_over_the_file_page_with_a_template_settles_on_the_changed_set(
+def test_a_range_over_the_file_page_with_a_builder_module_settles_on_the_changed_set(
     land_run_main,
 ):
     """`gh` lists 100 of 137 files, and the diff since `--since` derives no tag for its
-    template, so the verdict rests on land-wait alone."""
+    builder module, so the verdict rests on land-wait alone."""
     sim = Sim(
         polls=[at(M, "bento-pdf")],
         published={
@@ -194,7 +196,7 @@ def test_a_range_over_the_file_page_with_a_template_settles_on_the_changed_set(
     )
     rc, out, calls = _land(
         land_run_main,
-        ["k8s/templates/claim-default.yaml.j2"],
+        ["scripts/renderer/builders/role.py"],
         sim,
         changed_files=137,
     )
@@ -256,7 +258,9 @@ def test_a_failed_digests_read_waits_on_every_flux_owned_tag_and_says_so(
             P: digests(authelia="a", bento_pdf="b", texbrain="t"),
         },
     )
-    rc, out, calls = _land(land_run_main, ["k8s/templates/workload-shell.yml.j2"], sim)
+    rc, out, calls = _land(
+        land_run_main, ["scripts/renderer/builders/workload.py"], sim
+    )
     assert "VERDICT: settled" in out, out
     assert rc == 0
     assert "land-wait waited on every Kustomization: M's digests.json" in out

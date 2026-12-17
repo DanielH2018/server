@@ -1,6 +1,6 @@
 """system-upgrade's verify Job: one node's installed k3s binary against the release's sha256.
 
-`templates/verify/` holds one Job per node in `system_upgrade_nodes`, and the renderer emits
+`k8s/roles/system-upgrade/builder.py:verify` builds one Job per node in `system_upgrade_nodes`, and the renderer emits
 them into `system-upgrade-verify`, which Flux applies once `flux/system-upgrade` reads Ready,
 so after the Plans finished at the pin (H6, *The installed binary matches the release*).
 

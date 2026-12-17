@@ -4,6 +4,7 @@ title: Python builders render the cluster manifests, and Jinja keeps the text pa
 status: Accepted
 date: 2026-12-03
 governs:
+  - "tests/repo/_manifest_template_row.py#a role's manifests come only from its builder"
   - "scripts/renderer/builders/isolation.py#the rendered result is checked, not the builder's source"
 ---
 
@@ -78,8 +79,8 @@ and placeholder mode.
   a matching cutover restarts no pod.
 - The render-diff gate's arm 5 refuses the cutover of a suspended role. That role moves in the
   PR that resumes it, or after.
-- Until the last wave lands, the renderer carries two manifest paths. Every shared shape lives
-  in `k8s/templates/` and in the builder library until its last Jinja reader goes.
+- The renderer carries one manifest path. Every shared shape lives in the builder library, and
+  `k8s/templates/` holds only the host cron macro.
 - Rendered manifests lose their `#` comments. A `DECIDED:` marker in a manifest template moves
   into the builder source beside the field it governs.
 - A builder is code the render runs, so each call runs it twice in forked child processes
@@ -99,13 +100,13 @@ and placeholder mode.
   reviewer reads the builder library to see a field's name.
 - Rule 5 stays for every payload template that names a secret. #8980 counted at least 13 that do
   by design. Rule 5 and its modules go only if #11188 removes every one.
-- ADR-0028's closed Jinja subset narrows to payload templates and host packages once #11187 lands.
+- ADR-0028's closed Jinja subset narrows to payload templates and host packages.
 - Reversing this means porting the builders back to templates behind the same normalised-render
   check.
 
 ## Governs
 
-The marker in `scripts/renderer/builders/isolation.py` anchors the rule that a builder's
-result is checked. No single line enforces the rest of this decision yet. #11187 adds the census row that
-refuses a manifest template under `k8s/roles/*/templates/`, and that row's site becomes the
-anchor.
+The marker in `scripts/renderer/builders/isolation.py` anchors the rule that a builder's result is checked.
+`tests/repo/_manifest_template_row.py:NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE` carries the marker for the rest.
+The census row refuses a YAML template under a role's `templates/` outside `templates/config/`,
+and `scripts/renderer/renderer_lib/cluster.py:render_tag` reads no template for a manifest.

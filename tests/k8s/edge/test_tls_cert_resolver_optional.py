@@ -17,15 +17,8 @@ which is the one where the mistake is reachable.
 """
 
 from lib.estate import shared_vars
-from lib import yaml_fast
-from jinja2 import Undefined
+from renderer.builders import edge
 
-from lib.guard_jinja_env import make_env, register_ansible_filters
-from lib.json_types import as_object
-from lib.repo_paths import SHARED_TPL
-
-# Imported through the loader so the call renders the macro as a role's template does.
-_IMPORT = "{% from 'ingressroute.yml.j2' import ingressroute, monitoring_route with context %}\n"
 RESOLVER_VAR = "k8s_tls_cert_resolver"
 
 _CONTEXT = {
@@ -33,34 +26,26 @@ _CONTEXT = {
     "k8s_namespace": "homelab",
     "k8s_public_route": True,
     "k8s_bridge_client_ip": "10.0.0.161",
-    "container_item": {"name": "freshrss", "hostname": "freshrss"},
+    "container_item": {"name": "freshrss", "hostname": "freshrss", "port": 8080},
 }
 
 _CALLS = {
-    "ingressroute": "{{ ingressroute('freshrss', 'freshrss', 8080) }}",
-    "monitoring_route": "{{ monitoring_route('freshrss', 'freshrss', 8080, '/api') }}",
+    "ingressroutes": lambda ctx: edge.ingressroutes(
+        ctx, "freshrss", "freshrss", 8080, "homelab", public=True
+    ),
+    "monitoring_route": lambda ctx: [edge.monitoring_route(ctx, "/api")],
 }
 
 
-def _routes(macro_call: str, resolver: str) -> list[dict]:
-    rendered = (
-        register_ansible_filters(make_env([SHARED_TPL], undefined_cls=Undefined))
-        .from_string(_IMPORT + macro_call)
-        .render({**_CONTEXT, RESOLVER_VAR: resolver})
-    )
-    docs: list[dict] = [
-        as_object(d, "monitoring_route") for d in yaml_fast.safe_load_all(rendered) if d
-    ]
-    assert docs, (
-        f"rendering {macro_call} with {RESOLVER_VAR}={resolver!r} produced no YAML documents. "
-        f"The macro is broken, which is a different failure from the one this file guards."
-    )
+def _routes(call: str, resolver: str) -> list[dict]:
+    docs = _CALLS[call]({**_CONTEXT, RESOLVER_VAR: resolver})
+    assert docs, f"{call} with {RESOLVER_VAR}={resolver!r} built no route"
     return docs
 
 
-def _tls_blocks(macro_call: str, resolver: str) -> list[dict]:
+def _tls_blocks(call: str, resolver: str) -> list[dict]:
     blocks = []
-    for doc in _routes(macro_call, resolver):
+    for doc in _routes(call, resolver):
         assert "tls" in doc["spec"], (
             f"{doc['metadata']['name']} rendered with {RESOLVER_VAR}={resolver!r} has no "
             f"spec.tls. On the https entrypoint that makes it a NON-TLS router, which an "
@@ -73,7 +58,7 @@ def _tls_blocks(macro_call: str, resolver: str) -> list[dict]:
 
 def test_the_tls_key_survives_an_empty_resolver():
     """The whole point: gate the CONTENTS, never the key."""
-    for call in _CALLS.values():
+    for call in _CALLS:
         for tls in _tls_blocks(call, ""):
             assert tls, (
                 f"a route rendered with {RESOLVER_VAR}='' has an empty spec.tls. Traefik "
@@ -83,7 +68,7 @@ def test_the_tls_key_survives_an_empty_resolver():
 
 
 def test_an_empty_resolver_names_no_resolver_and_requests_no_domains():
-    for call in _CALLS.values():
+    for call in _CALLS:
         for tls in _tls_blocks(call, ""):
             assert "certResolver" not in tls, (
                 f"a route rendered with {RESOLVER_VAR}='' still names "
@@ -99,7 +84,7 @@ def test_an_empty_resolver_names_no_resolver_and_requests_no_domains():
 
 def test_a_named_resolver_still_requests_the_wildcard_sans():
     """The regression that would silently stop prod renewing its wildcard certificate."""
-    for call in _CALLS.values():
+    for call in _CALLS:
         for tls in _tls_blocks(call, "cloudflare"):
             assert tls.get("certResolver") == "cloudflare", (
                 f"a route rendered with {RESOLVER_VAR}='cloudflare' has "
@@ -121,7 +106,7 @@ def test_the_tls_options_are_named_on_both_branches():
     asks that one is named whatever the resolver.
     """
     for resolver in ("cloudflare", ""):
-        for tls in _tls_blocks(_CALLS["ingressroute"], resolver):
+        for tls in _tls_blocks("ingressroutes", resolver):
             assert tls.get("options", {}).get("name") in {
                 "modern",
                 "cloudflare-origin-pull",

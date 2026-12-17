@@ -1,6 +1,6 @@
 """crowdsec's verify Job: ban daniel-pi at LAPI, read the edge's 403s off-cluster, lift the ban.
 
-Flux runs it from `templates/verify/` as `crowdsec-verify` (target slice D5, *crowdsec's verify
+Flux runs it from `k8s/roles/crowdsec/builder.py:verify` as `crowdsec-verify` (target slice D5, *crowdsec's verify
 from outside the cluster*, and its Open question 9, confirmed by the operator on 2026-10-18).
 It replaces the Ansible gate "Ban daniel-pi and prove the edge enforces it", without the
 `pods/exec` grant that gate's `cscli` calls would need as a Job. Each hop moves:

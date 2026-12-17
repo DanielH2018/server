@@ -44,8 +44,8 @@ def dashboard_route(ctx: Context) -> Manifest:
             # dashboard enumerates every router, service and middleware on this edge, which is a
             # map of the whole homelab, and Authelia in front of it does not make publishing that
             # map worthwhile. This route ignores k8s_public_route for the same reason
-            # prometheus-monitoring does: `public=false` is the convention for infrastructure APIs
-            # (see k8s/templates/ingressroute.yml.j2's macro header). WireGuard peers still
+            # prometheus-monitoring does: a LAN-only route is the convention for infrastructure
+            # APIs (`scripts/renderer/builders/edge.py:ingressroutes` takes `public`). WireGuard peers still
             # reach it — they resolve `.local.` names through Pi-hole — because the gate here is
             # the hostname, not a ClientIP matcher.
             #

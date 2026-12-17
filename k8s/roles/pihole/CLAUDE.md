@@ -27,7 +27,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 ## Notable
 
 - **Blocklist state is declared, not volume-seeded.** `pihole_k8s_adlists` and
-  `pihole_k8s_regex_deny` are the declaration, and `templates/verify/gravity.yaml.j2` reconciles
+  `pihole_k8s_regex_deny` are the declaration, and `k8s/roles/pihole/builder.py:verify` reconciles
   them into each FTL. `pihole-FTL.db` moves on every DNS query, so a seeded copy could never
   pass a quiescent-state verification.
 - **The two Deployments render in separate Kustomizations on purpose.** Instance 1 is
@@ -81,7 +81,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   merged change reaches the cluster when `promote` publishes and verifies the next bundle.
 - **Its restart.** `defaults/main.yml` sets `manifests_self_rollouts` because the renderer
   reads it to stamp the restart annotation on both instances.
-- **The gravity reconcile is `templates/verify/gravity.yaml.j2`, a mutation Job.** It runs
+- **The gravity reconcile is `k8s/roles/pihole/builder.py:verify`, a mutation Job.** It runs
   `files/pihole_gravity.py` against each FTL's v6 REST API, through the `pihole` and
   `pihole-2-web` Services, with the password from `pihole-env`. So it needs no `pods/exec` and
   no Role. It adds what is absent, sets `enabled` where it differs, reads the result back, and
@@ -107,9 +107,9 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 
 ## The sibling guard and its break-glass
 
-- **The sibling check is `k8s/roles/pihole/templates/precheck/guard.yaml.j2`.** Under Flux,
+- **The sibling check is `k8s/roles/pihole/builder.py:precheck`.** Under Flux,
   `pihole` rolls instance 1 whatever state instance 2 is in, and `pihole` cannot depend on
-  `pihole-deferred` without a cycle. The renderer writes `templates/precheck/` to
+  `pihole-deferred` without a cycle. The renderer writes its Jobs to
   `pihole-precheck`, which `pihole` depends on
   (`k8s/roles/pihole/tests/test_pihole_precheck.py::test_pihole_waits_on_the_guard_for_longer_than_its_deadline`).
   `k8s/roles/pihole/files/pihole_sibling_guard.py:run` reads the
@@ -128,9 +128,9 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   answer, a 429 or a 5xx is retried inside the 300s wait
   (`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_a_transient_read_is_retried_inside_the_wait`).
   Its Role grants `get` and `list` on
-  EndpointSlices in pihole's namespace (`k8s/roles/pihole/templates/precheck/rbac.yaml.j2`).
+  EndpointSlices in pihole's namespace (`k8s/roles/pihole/builder.py:precheck`).
 - **The guard re-runs only on a revision that rolls instance 1.** Its name embeds a digest of
-  instance 1's parsed Deployment, the shared ConfigMap and the `pihole-env` Secret's text. Both `templates/precheck/guard.yaml.j2` and `templates/verify/gravity.yaml.j2`
+  instance 1's parsed Deployment, the shared ConfigMap and the `pihole-env` Secret's text. Both `precheck` and `verify`
   hash `manifests_documents['secret.yaml']`, the builder's Secret with each secret written as `${key}`,
   so a change to instance 2's Deployment alone keeps the name and reaches pihole-2 past a passed guard
   (`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_the_guard_renames_exactly_when_instance_1_rolls`).

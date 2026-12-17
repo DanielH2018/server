@@ -12,7 +12,7 @@ dashboard and the dashboard findings.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=crowdsec` gates the rollout
 - **Images:** `python` (`crowdsec_k8s_jobs_image`), `alpine/k8s`
   (`crowdsec_k8s_jobs_kubectl_image`), `crowdsecurity/crowdsec` (`crowdsec_k8s_image`)
-- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `crowdsec-db` (no backup (listed in k3s_longhorn_nobackup_volumes))
 <!-- /generated_from -->
 
@@ -220,7 +220,7 @@ operator split the job in two:
 
 ## The `crowdsec-verify` Job proves the edge enforces a ban
 
-`templates/verify/` holds the Job. The renderer emits it into `crowdsec-verify`, which depends on
+`k8s/roles/crowdsec/builder.py:verify` writes the Job into `crowdsec-verify`, which depends on
 the `crowdsec` and `traefik` Kustomizations, so a new Job starts after both new pods are Ready.
 The `traefik` edge comes from `flux_verify_after` in `defaults/main.yml`. Without it the
 Job raced traefik's `Recreate` roll, because traefik also depends on `crowdsec`. It could then
@@ -250,7 +250,7 @@ nothing re-proves the ban against that roll.
   the LAPI port alone, and `prometheus-callers` admits it from `homelab`. The probe table's
   `crowdsec` and `prometheus` rows are their refused legs.
 - **The spec carries a digest of the pod's roll inputs**, so every change that rolls the
-  crowdsec pod renames the Job. The template's header lists the inputs.
+  crowdsec pod renames the Job. The function's docstring lists the inputs.
 - **The `lapi-register` initContainer registers the `crowdsec-verify` machine**, so the Job
   can log in. `tests/test_crowdsec_verify.py` holds the red fixtures and runs the Job census
   over the render.
@@ -260,7 +260,7 @@ nothing re-proves the ban against that roll.
 - **A Pi that Prometheus cannot scrape pauses the verdict, for a while.** While
   `up{job="alloy-pi"}` is not 1, the script waits rather than bans, and a poll in the window
   that finds the scrape down does not count against it. `OUTAGE_GRACE_SECONDS` in
-  `templates/verify/job.yaml.j2` bounds the waits. Past it the Job fails naming the channel,
+  `k8s/roles/crowdsec/builder.py:verify` bounds the waits. Past it the Job fails naming the channel,
   and the way out is `docs/recovery/drills/volume-snapshot-drills.md`, *A verify Job that failed for
   an environmental reason*: delete the Job, then clear the hold.
 - **A failed Job holds the revision.** Any non-zero exit, a home-ips run's included, fails
