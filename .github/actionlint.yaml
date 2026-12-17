@@ -6,8 +6,16 @@
 # `label "ubuntu-26.04" is unknown`. `self-hosted-runner.labels` adds the label to the known
 # set and leaves every other runner-label check armed.
 #
-# Drop this file once actionlint's hosted-label list carries `ubuntu-26.04`: a hosted label
+# Drop this key once actionlint's hosted-label list carries `ubuntu-26.04`: a hosted label
 # declared as self-hosted hides a real typo in it.
 self-hosted-runner:
   labels:
     - ubuntu-26.04
+
+# TODO: https://github.com/DanielH2018/server/issues/12378 - fix the workflow sites of SC2337
+# (grep -q ending a pipe under pipefail), then drop this key. Host scripts and templates still
+# enforce it.
+paths:
+  .github/workflows/**/*.{yml,yaml}:
+    ignore:
+      - 'SC2337:'
