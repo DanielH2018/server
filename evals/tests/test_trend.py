@@ -309,7 +309,7 @@ def test_record_run_stores_the_summed_sweep_cost_on_the_run_entry():
     # 0.1 + 0.2 is 0.30000000000000004 in floats; the stored total matches the engine's
     # 4-decimal `sweep cost:` line instead.
     assert hist[RUNS_KEY] == [
-        {"ts": 7, "mode": "hermetic", "epoch": "e1", "costUsd": 0.3}
+        {"ts": 7, "mode": "hermetic", "epoch": "e1", "costUsd": 0.3, "skipped": 0}
     ]
     assert "costUsd" not in hist["a/1"][0]
 

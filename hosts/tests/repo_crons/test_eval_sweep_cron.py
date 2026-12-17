@@ -236,3 +236,76 @@ def test_the_no_signal_scan_rejects_a_script_that_publishes_it(script):
 def test_the_no_signal_scan_accepts_a_minimal_closed_arm():
     """Non-vacuity for the rejects above: the same fixture shape with a correct arm passes."""
     assert _no_signal_arm_reports_down(_ARM.format(body="  exit 1") + _STAGE)
+
+
+def _refused_engine_fails_the_run(script: str) -> bool:
+    """Whether an engine exit 2 ends the run down before the reports merge.
+
+    Exit 2 is an argument the engine refused, such as a skip list naming no known case, and that
+    agent wrote no report. Folded in with exit 1, the merge would quietly measure fewer agents.
+    """
+    loop = re.search(r'--skip-file "\$SKIP_FILE".*?\ndone\n', script, re.S)
+    merge = script.find("jq -s 'add'")
+    if not loop or merge < 0:
+        return False
+    if not re.search(
+        r'if \[ "\$ENGINE_RC" -eq 2 \]; then\n\s+REFUSED_AGENTS=', loop.group(0)
+    ):
+        return False
+    arm_start = script.find('if [ -n "$REFUSED_AGENTS" ]; then', loop.end())
+    if arm_start < 0 or arm_start > merge:
+        return False
+    arm = script[arm_start : script.index("\nfi\n", arm_start)]
+    return "PUSH_STATUS=up" not in arm and "exit 1" in arm
+
+
+def test_a_refused_engine_call_ends_the_run_down():
+    assert _refused_engine_fails_the_run(SCRIPT), (
+        "an engine exit 2 must end the run down before the merge, not count as a below-threshold "
+        "agent"
+    )
+
+
+_LOOP = (
+    'node run-evals.mjs --skip-file "$SKIP_FILE" --json x\nENGINE_RC=$?\n{branch}done\n'
+)
+_REFUSED = 'if [ "$ENGINE_RC" -eq 2 ]; then\n  REFUSED_AGENTS="$REFUSED_AGENTS a"\nfi\n'
+_FAILED = 'if [ "$ENGINE_RC" -ne 0 ]; then\n  FAILED_AGENTS="$FAILED_AGENTS a"\nfi\n'
+_REFUSED_ARM = 'if [ -n "$REFUSED_AGENTS" ]; then\n  say_failure x y\n{body}\nfi\n'
+_MERGE = "jq -s 'add' x\n"
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        pytest.param(
+            _LOOP.format(branch=_FAILED) + _MERGE, id="exit-2-counts-as-a-failing-case"
+        ),
+        pytest.param(
+            _LOOP.format(branch=_REFUSED) + _MERGE, id="no-arm-after-the-loop"
+        ),
+        pytest.param(
+            _LOOP.format(branch=_REFUSED)
+            + _MERGE
+            + _REFUSED_ARM.format(body="  exit 1"),
+            id="arm-after-the-merge",
+        ),
+        pytest.param(
+            _LOOP.format(branch=_REFUSED)
+            + _REFUSED_ARM.format(body="  PUSH_STATUS=up\n  exit 1")
+            + _MERGE,
+            id="reports-up",
+        ),
+    ],
+)
+def test_the_refused_engine_scan_rejects_a_run_that_merges_past_it(script):
+    """The rejecting half: each script here records a sweep missing a refused agent's report."""
+    assert not _refused_engine_fails_the_run(script)
+
+
+def test_the_refused_engine_scan_accepts_a_minimal_closed_arm():
+    """Non-vacuity for the rejects above: the same fixture shape with a correct arm passes."""
+    script = (
+        _LOOP.format(branch=_REFUSED) + _REFUSED_ARM.format(body="  exit 1") + _MERGE
+    )
+    assert _refused_engine_fails_the_run(script)
