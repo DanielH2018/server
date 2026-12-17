@@ -22,13 +22,9 @@ repo escalates from a comment into a check.
 whole cgroup, so one runaway session would take the OOM kill for the host and every other
 session with it.
 
-3. `PYTEST_XDIST_AUTO_NUM_WORKERS` must be exported, and both it and `MemoryHigh` must render
-   from variables rather than hardcoded numbers. This is the same silent class: nine
-   concurrent `-n auto` pytest runs resolve to ~144 workers, fill the cgroup and take all 8 GB
-   of the system's swap, and the host stalls unreachable while the
-   unit read `active (running)`. A cap hardcoded in the template would pass a presence check
-   while ignoring the default it is supposed to read, so each is tested as a pair: one render
-   it must accept, one override it must follow.
+The unit's `PYTEST_XDIST_AUTO_NUM_WORKERS`, `MemoryHigh`, `MemorySwapMax` and `Slice=` lines
+render from role variables. `CAPS` in `test_claude_login_slice_caps.py` holds each one to its
+variable, beside the same caps on the login sessions.
 
 Run: uv run pytest hosts/tests/claude_code/test_claude_rc_unit.py
 """
@@ -38,10 +34,8 @@ import re
 
 import pytest
 from _agent_package import render_daniel_server_with
-from _helpers import load_yaml
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
 from dev.fanout_lib.telemetry import SessionKind
-from lib.json_types import as_object
 from renderer.renderer_lib.environment import RenderError
 
 COMPONENT = "claude-code"
@@ -155,90 +149,6 @@ def test_no_memory_max(unit: str) -> None:
         "MemoryMax applies to the whole cgroup, so one runaway session would OOM-kill the "
         "host and every other session. Bound the fan-out with claude_code_rc_pytest_workers "
         "instead — capacity bounds session count, not memory (see this role's CLAUDE.md)."
-    )
-
-
-def test_pytest_fanout_is_capped(unit: str) -> None:
-    """`-n auto` resolves per-core per RUN, so concurrent runs multiply it unchecked.
-
-    `addopts` in pyproject.toml carries `-n auto`. On daniel-box's 16 cores that is 16
-    workers for one run, and nothing caps how many runs the sessions on this host start at
-    once: nine concurrent runs put ~144 workers in the cgroup and take all 8 GB
-    of the system's swap. xdist reads PYTEST_XDIST_AUTO_NUM_WORKERS before any CPU detection,
-    so setting it on the unit bounds every run a session makes while leaving CI at full width.
-    """
-    assert re.search(
-        r"^claude_code_rc_pytest_workers: *\d+", DEFAULTS.read_text(), re.M
-    ), "claude_code_rc_pytest_workers is gone from defaults — the fan-out cap is unset"
-    workers = as_object(load_yaml(DEFAULTS), "defaults/main.yml")[
-        "claude_code_rc_pytest_workers"
-    ]
-    assert f"Environment=PYTEST_XDIST_AUTO_NUM_WORKERS={workers}" in unit, (
-        "the unit must export PYTEST_XDIST_AUTO_NUM_WORKERS; without it a session's "
-        "`-n auto` resolves to one worker per core and concurrent runs multiply it"
-    )
-
-
-def test_pytest_fanout_cap_follows_the_variable() -> None:
-    """The rejecting half: a hardcoded count would pass the test above and ignore the default."""
-    workers = as_object(load_yaml(DEFAULTS), "defaults/main.yml")[
-        "claude_code_rc_pytest_workers"
-    ]
-    rendered = render(UNIT, claude_code_rc_pytest_workers=97)
-    assert "Environment=PYTEST_XDIST_AUTO_NUM_WORKERS=97" in rendered, (
-        "PYTEST_XDIST_AUTO_NUM_WORKERS must render from claude_code_rc_pytest_workers"
-    )
-    assert f"PYTEST_XDIST_AUTO_NUM_WORKERS={workers}" not in rendered, (
-        "PYTEST_XDIST_AUTO_NUM_WORKERS is hardcoded — changing the default would silently "
-        "do nothing"
-    )
-
-
-def test_memory_high_follows_the_variable(unit: str) -> None:
-    """MemoryHigh throttles the whole cgroup, so its value is an operational decision.
-
-    Raising it is a trade against the ~13 GB k3s +
-    kubepods baseline on this 28 GB box — the throttle stalls whichever cgroup loses the
-    race, and the homelab plane is the one that must not. That belongs in defaults where the
-    reasoning sits beside the number, not inline in the template.
-    """
-    assert re.search(
-        r"^claude_code_rc_memory_high: *\S+", DEFAULTS.read_text(), re.M
-    ), "claude_code_rc_memory_high is gone from defaults — MemoryHigh has no owner"
-    high = as_object(load_yaml(DEFAULTS), "defaults/main.yml")[
-        "claude_code_rc_memory_high"
-    ]
-    assert f"MemoryHigh={high}" in unit, f"MemoryHigh must render defaults' {high}"
-    rendered = render(UNIT, claude_code_rc_memory_high="97G")
-    assert "MemoryHigh=97G" in rendered and f"MemoryHigh={high}" not in rendered, (
-        "MemoryHigh is hardcoded — changing claude_code_rc_memory_high would do nothing"
-    )
-
-
-def test_memory_swap_max_bounds_the_cgroups_swap(unit: str) -> None:
-    """MemoryHigh throttles rather than caps, and a throttled cgroup's anon pages go to swap.
-
-    With no MemorySwapMax the throttle above therefore has no ceiling: the cgroup can take all
-    8 GiB of the host's swap and starve k3s and kubepods.slice while the unit reads
-    `active (running)`. Like MemoryHigh, the value is an operational
-    trade against the rest of the box, so it renders from defaults rather than the template.
-    """
-    assert re.search(
-        r"^claude_code_rc_memory_swap_max: *\S+", DEFAULTS.read_text(), re.M
-    ), (
-        "claude_code_rc_memory_swap_max is gone from defaults — MemorySwapMax has no owner"
-    )
-    swap = as_object(load_yaml(DEFAULTS), "defaults/main.yml")[
-        "claude_code_rc_memory_swap_max"
-    ]
-    assert f"MemorySwapMax={swap}" in unit, (
-        f"MemorySwapMax must render defaults' {swap}"
-    )
-    rendered = render(UNIT, claude_code_rc_memory_swap_max="96G")
-    assert (
-        "MemorySwapMax=96G" in rendered and f"MemorySwapMax={swap}" not in rendered
-    ), (
-        "MemorySwapMax is hardcoded — changing claude_code_rc_memory_swap_max would do nothing"
     )
 
 

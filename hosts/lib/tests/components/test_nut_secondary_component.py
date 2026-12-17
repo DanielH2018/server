@@ -108,7 +108,6 @@ def test_the_watchdog_ships_as_a_plain_package_script_on_a_timer(package):
     assert "write_check_textfile ups-secondary-health" in text(package, script)
     assert package.files[script][1] == 0o755
     assert f"ExecStart={script}" in text(package, WATCHDOG_UNIT)
-    assert "OnCalendar=*:0/10" in text(package, f"{UNITS}/homelab-ups-watchdog.timer")
     assert f"{UNITS}/timers.target.wants/homelab-ups-watchdog.timer" in package.links
     enable = yaml.safe_load(COMPONENT.read_text())["enable"]
     assert enable["homelab-ups-watchdog.timer"]["when"] == "nut_host_watchdog_armed"

@@ -15,3 +15,7 @@ The scan reads the filesystem and reports. The refresh advances rkhunter's basel
 - **Required evidence, every run:** an `rkhunter-check` line in the journal and the textfile the
   `host-checks` rule group reads. Each refresh logs a `rkhunter baseline refreshed`
   line under the `rkhunter-propupd` tag, and each skipped one a `rkhunter baseline kept` line.
+- **Next-run review:** after a `RkhunterScanFailed` alert, read `/var/log/rkhunter.log` and
+  `journalctl -t rkhunter-check` on the host before the next scan. A warning that follows a
+  package upgrade with no `rkhunter baseline refreshed` line after it means the refresh did
+  not run, not that a file changed outside dpkg.
