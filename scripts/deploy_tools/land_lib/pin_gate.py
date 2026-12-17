@@ -37,7 +37,7 @@ import subprocess
 from collections.abc import Mapping
 
 
-from validate.cluster_pins import Pin, Unjudged
+from lib.cluster_pin import Pin, Unjudged
 
 from deploy_tools import forge_state
 from deploy_tools.artifact_retention import LAST_GOOD_TAG

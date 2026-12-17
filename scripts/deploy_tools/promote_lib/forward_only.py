@@ -18,7 +18,7 @@ lower bound's commit, so a T that deletes the role still counts it. `settle` rea
 from `decide`'s `no_reset` output and writes DEPLOY_HOLD as T's SHA alone.
 
 THE GATE. Every commit C in (`last-good`, T] that changes a forward-only pin
-(`cluster_pins.PINS`, read from whichever role file holds it at each SHA) must map, through
+(`cluster_pin.PINS`, read from whichever role file holds it at each SHA) must map, through
 GitHub's commit-to-pulls lookup, to the merged PR whose merge commit is C, and that PR's head
 must carry a successful `homelab/upgrade-gates` status, which `land.sh` posts (H1.1g). For a C
 in (`prod`, T], the commits this move newly applies, the status must be at most
@@ -43,7 +43,7 @@ import yaml
 
 from lib import yaml_fast
 from lib.git import git
-from validate.cluster_pins import PINS, Pin, Unjudged, version
+from lib.cluster_pin import PINS, Pin, Unjudged, version
 
 from deploy_tools import forge
 from deploy_tools.changed_set import footprints
