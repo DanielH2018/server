@@ -167,9 +167,7 @@ stale the number may be.
 ## Commands
 
 - `fact_status.py lint [--changed-since <ref>]` reports the citations that cannot be support
-  and the prose rules above, and exits 1 on an error rule. `lock-retired` is one of those
-  rules: it fires when a stale branch's merge or rebase brings `docs/facts.lock` back, and
-  the fix is to take the deletion.
+  and the prose rules above, and exits 1 on an error rule.
 - `fact_status.py report` reads git and the instructions log over `--days` (30 by default).
   The window ends now, or at 00:00 UTC on the date `--until` names. It ranks every section that cites nothing by how often its doc loaded, the most-read
   first. A section with no prose is not ranked: a title, a parent whose text sits under its
