@@ -69,6 +69,12 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   stacks drafts always publishes, as `batch_stack._test` does. A landing under the `next`
   grant whose holder's batch is red runs again from its first poll after that holder's
   release, and publishes its tip only once that run has started.
+- Neither the `next` grant nor a holder's stack asks the rules a draft must pass to join a
+  batch (`slots.bar_member`), because the record logs no bar that refused one. A landing
+  starts no run under the grant while such a bar holds, and a holder leaves the draft out.
+  On 2026-12-10 one barred every k8s PR from after 15:32:45 to before 16:00:31 UTC, and no
+  log names it: a `DEPLOY_HOLD`, or a failed read of it. The replay gives PR 11754 the
+  `next` grant under PR 11753 at 15:55:38 there, where the record shows none.
 - A landing that started before the window (`records.Landing.context`) takes part in the
   replay, so its turn, its serial lock and its span past its merge bar the window's
   landings. Its takes, waits and merges count in none of the `Day`'s figures.
