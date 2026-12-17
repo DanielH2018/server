@@ -58,16 +58,16 @@ def requested_range_seconds(promql: str) -> float | None:
     return max(spans) if spans else None
 
 
-def covered_span_seconds(base: str, pin: str | None) -> float | None:
+def covered_span_seconds(
+    base: str, pin: str | None, client: observability.Client
+) -> float | None:
     """Seconds of history this Prometheus holds, or None when that cannot be read.
 
     Every failure returns None, so a warning that cannot be computed stays silent rather than
     failing the `metric` command it annotates.
     """
     try:
-        data = json.loads(
-            observability.CLIENT.fetch(prom_query_url(base, SPAN_PROMQL), resolve=pin)
-        )
+        data = json.loads(client.fetch(prom_query_url(base, SPAN_PROMQL), resolve=pin))
         result = ((data.get("data") or {}).get("result")) or []
         span = float(result[0]["value"][1])
     except SystemExit, OSError, ValueError, KeyError, IndexError, TypeError:
@@ -85,12 +85,14 @@ def format_span(seconds: float) -> str:
     return f"{seconds:.0f}s"
 
 
-def truncation_warning(promql: str, base: str, pin: str | None) -> str | None:
+def truncation_warning(
+    promql: str, base: str, pin: str | None, client: observability.Client
+) -> str | None:
     """The one-line warning for a range query Prometheus cannot cover, else None."""
     requested = requested_range_seconds(promql)
     if requested is None:
         return None
-    covered = covered_span_seconds(base, pin)
+    covered = covered_span_seconds(base, pin, client)
     if covered is None or covered >= requested * _SHORTFALL_SLACK:
         return None
     return (
@@ -154,7 +156,9 @@ def format_loki(data: JsonObject) -> str:
     return core.redact_log_secrets("\n".join(line for _, line in rows))
 
 
-def run_query(ns: argparse.Namespace) -> int:
+def run_query(
+    ns: argparse.Namespace, client: observability.Client = observability.CLIENT
+) -> int:
     """Fetch a metric / loki-query and print the formatted view (the default).
 
     `--json` and `--dry-run` never reach here — they take the raw streaming path.
@@ -180,14 +184,14 @@ def run_query(ns: argparse.Namespace) -> int:
             base, ns.logql, ns.limit, start=start, end=end, step=ns.step
         )
         formatter = format_loki
-    data, err = observability.CLIENT.json_object(
+    data, err = client.json_object(
         url, resolve=pin, timeout=getattr(ns, "timeout", None)
     )
     if err or data is None:
         return err or PROBE_UNREADABLE
     if ns.cmd == "metric":
         # stderr, so a caller piping the value is unaffected while the reader still sees it.
-        warning = truncation_warning(ns.promql, base, pin)
+        warning = truncation_warning(ns.promql, base, pin, client)
         if warning:
             print(warning, file=_sys.stderr)
     print(formatter(data))

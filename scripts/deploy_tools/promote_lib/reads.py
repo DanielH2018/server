@@ -17,8 +17,8 @@ from pathlib import Path
 from lib import host_modules
 from lib import removes_object
 from lib.git import git
-from validate import cluster_pins
-from validate.cluster_pins import Pin
+from lib import cluster_pin
+from lib.cluster_pin import Pin
 
 from ci_verdict import WorkflowRun
 from deploy_tools import forge
@@ -60,7 +60,7 @@ class Reads:
             first one up to and including the second.
         last_good_commit: the commit `last-good` names, or None when the tag does not exist.
         forward_only: the tags whose role sets `flux_forward_only: true` at a commit.
-        pins: each forward-only pin at a commit (`cluster_pins.pins_at`).
+        pins: each forward-only pin at a commit (`cluster_pin.pins_at`).
         pulls: the PRs GitHub associates with a commit.
         gate_status: the newest `homelab/upgrade-gates` status on a commit as
             `(state, updated_at)`, or None.
@@ -204,7 +204,7 @@ def live_reads(
         ),
         last_good_commit=lambda: prod_commit(f.registry.manifest(LAST_GOOD_TAG)),
         forward_only=lambda sha: forward_only.forward_only_roles(repo, sha),
-        pins=lambda sha: cluster_pins.pins_at(sha, repo),
+        pins=lambda sha: cluster_pin.pins_at(sha, repo),
         pulls=f.github.commit_pulls,
         gate_status=lambda sha: f.github.status(sha, forward_only.GATE_STATUS_CONTEXT),
         statuses=f.github.statuses,

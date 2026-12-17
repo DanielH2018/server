@@ -11,20 +11,18 @@ import re
 
 import pytest
 from _k8s_render import render_role_template
+from _published_render import published_files
 from _promote_fakes import bundle_files
 from renderer.renderer_lib.bundle import bundle_files as render_bundle
 from test_verify_promotion import CHANGED, PROD, T, Clock, digests, ks, ok, reads
 
 from deploy_tools import chained_timeout as ct
-from deploy_tools.bundle_census import published_tags
 from deploy_tools.kustomizations import kustomization_graph
 from deploy_tools.promote_lib import verify_promotion as vp
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.exit_codes import RENDER_OK
 from lib.git import git_stdout
 from lib.repo_paths import REPO
-from renderer import homelab_render
 
 
 TEN_M = 10 * 60
@@ -268,18 +266,9 @@ def _cap_comment() -> list[str]:
 
 
 @pytest.fixture(scope="module")
-def published_bundle(tmp_path_factory) -> tuple[list[dict], set[str]]:
-    """The published tags' rendered Flux Kustomizations, and every name but `soak`'s.
-
-    A placeholder render, module-scoped because the render is the cost of both tests below: about 60s each on a
-    CI runner, and neither edits what it reads.
-    """
-    out = tmp_path_factory.mktemp("published") / "out"
-    assert homelab_render.cluster(out, published_tags(), None) == RENDER_OK
-    files = {
-        str(p.relative_to(out)): p.read_bytes() for p in out.rglob("*") if p.is_file()
-    }
-    bundle = vp.flux_kustomizations(files)
+def published_bundle() -> tuple[list[dict], set[str]]:
+    """The published tags' rendered Flux Kustomizations, and every name but `soak`'s."""
+    bundle = vp.flux_kustomizations(published_files())
     return bundle, {d["metadata"]["name"] for d in bundle} - {vp.SOAK}
 
 

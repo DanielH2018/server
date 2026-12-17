@@ -253,7 +253,11 @@ def format_alert_episodes(
     return "\n".join([head + "; --all to list every episode", "", *rows])
 
 
-def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
+def run_alerts(
+    ns: argparse.Namespace,
+    now: float | None = None,
+    client: observability.Client = observability.CLIENT,
+) -> int:
     """Read `ALERTS` over `--days` and print its firing episodes.
 
     Exit 0 whenever the history was read, whatever it holds; PROBE_UNREADABLE when it was not.
@@ -264,9 +268,7 @@ def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
     if ns.dry_run:
         return core.print_dry_run(url, resolve=pin)
     try:
-        data = as_object(
-            observability.CLIENT.parsed(url, resolve=pin), "ALERTS response"
-        )
+        data = as_object(client.parsed(url, resolve=pin), "ALERTS response")
     except observability.Unreadable:
         return PROBE_UNREADABLE  # Unreadable printed its own message
     if data.get("status") != "success":
@@ -286,7 +288,7 @@ def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
     gap_s = None if ns.gap_min is None else ns.gap_min * 60
     episodes = alert_episodes(result, step_s, gap_s)
     warning = history_shortfall_warning(
-        ns.days, metrics.covered_span_seconds(base, pin)
+        ns.days, metrics.covered_span_seconds(base, pin, client)
     )
     if warning:
         print(warning, file=_sys.stderr)

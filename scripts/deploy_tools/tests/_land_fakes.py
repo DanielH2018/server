@@ -27,7 +27,7 @@ from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.land_flux import FluxReads
 from deploy_tools.land_lib.pin_reads import PinReads
 from lib.json_types import JsonValue
-from validate.cluster_pins import Pin
+from lib.cluster_pin import Pin
 from deploy_tools.land_lib.tools import Classifier, CiVerdict, Tools
 from deploy_tools.land_lib.land_tags import Derivation, DeriveSource
 

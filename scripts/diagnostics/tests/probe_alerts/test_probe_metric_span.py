@@ -7,15 +7,15 @@ unchanged.
 """
 
 from diagnostics.probe_lib import subcommands
-from lib import estate, observability
+from lib import observability
 from diagnostics.probe_lib import metrics
 
 # 11.5 days, the measured retention on daniel-box.
 COVERED_S = 11.5 * 86400
 
 
-def _fake_prometheus(monkeypatch, covered_s=COVERED_S, span_body=None):
-    """Patch the network out and return the list of urls fetched, in order."""
+def _fake_prometheus(covered_s=COVERED_S, span_body=None):
+    """A client that answers as this Prometheus does, and the list of urls it fetched, in order."""
     seen = []
 
     def fake_fetch(url, resolve=None):
@@ -29,16 +29,13 @@ def _fake_prometheus(monkeypatch, covered_s=COVERED_S, span_body=None):
             )
         return '{"data":{"resultType":"vector","result":[]}}'
 
-    monkeypatch.setattr(observability, "CLIENT", observability.Client(fetch=fake_fetch))
-    monkeypatch.setattr(estate, "domain", lambda: "example.test")
-    monkeypatch.setattr(estate, "metallb_vip", lambda: "10.0.0.240")
-    return seen
+    return observability.Client(fetch=fake_fetch), seen
 
 
-def _run(monkeypatch, promql, **kwargs):
-    _fake_prometheus(monkeypatch, **kwargs)
+def _run(promql, **kwargs):
+    client, _ = _fake_prometheus(**kwargs)
     ns = subcommands.build_parser().parse_args(["metric", promql])
-    return metrics.run_query(ns)
+    return metrics.run_query(ns, client)
 
 
 def test_requested_range_reads_every_selector_form():
@@ -60,48 +57,48 @@ def test_requested_range_reads_every_selector_form():
     )
 
 
-def test_a_window_within_retention_is_clean(monkeypatch, capsys):
-    assert _run(monkeypatch, "count_over_time(up[1h])") == 0
+def test_a_window_within_retention_is_clean(capsys):
+    assert _run("count_over_time(up[1h])") == 0
     assert capsys.readouterr().err == ""
 
 
-def test_an_instant_query_makes_no_span_probe(monkeypatch, capsys):
-    seen = _fake_prometheus(monkeypatch)
+def test_an_instant_query_makes_no_span_probe(capsys):
+    client, seen = _fake_prometheus()
     ns = subcommands.build_parser().parse_args(["metric", "up"])
-    assert metrics.run_query(ns) == 0
+    assert metrics.run_query(ns, client) == 0
     assert len(seen) == 1
     assert capsys.readouterr().err == ""
 
 
-def test_a_window_past_retention_is_flagged(monkeypatch, capsys):
-    assert _run(monkeypatch, "count_over_time(up[30d])") == 0
+def test_a_window_past_retention_is_flagged(capsys):
+    assert _run("count_over_time(up[30d])") == 0
     err = capsys.readouterr().err
     assert "covered span 11.5d of 30d requested" in err
 
 
-def test_the_value_still_prints_and_stays_on_stdout(monkeypatch, capsys):
-    assert _run(monkeypatch, "count_over_time(up[30d])") == 0
+def test_the_value_still_prints_and_stays_on_stdout(capsys):
+    assert _run("count_over_time(up[30d])") == 0
     out = capsys.readouterr()
     assert out.out.strip() == "no data"
     assert "covered span" not in out.out
 
 
-def test_an_unreadable_span_stays_silent(monkeypatch, capsys):
+def test_an_unreadable_span_stays_silent(capsys):
     # The probe is an annotation. A Prometheus that cannot answer it must not fail the query.
-    assert _run(monkeypatch, "count_over_time(up[30d])", span_body="not json") == 0
+    assert _run("count_over_time(up[30d])", span_body="not json") == 0
     assert capsys.readouterr().err == ""
 
 
-def test_an_empty_tsdb_sentinel_is_not_read_as_a_span(monkeypatch, capsys):
+def test_an_empty_tsdb_sentinel_is_not_read_as_a_span(capsys):
     # An empty TSDB reports a max-int lowest timestamp, so the subtraction lands negative.
-    assert _run(monkeypatch, "count_over_time(up[30d])", covered_s=-9.2e15) == 0
+    assert _run("count_over_time(up[30d])", covered_s=-9.2e15) == 0
     assert capsys.readouterr().err == ""
 
 
-def test_the_span_probe_goes_through_the_query_path(monkeypatch):
-    seen = _fake_prometheus(monkeypatch)
+def test_the_span_probe_goes_through_the_query_path():
+    client, seen = _fake_prometheus()
     ns = subcommands.build_parser().parse_args(["metric", "count_over_time(up[30d])"])
-    metrics.run_query(ns)
+    metrics.run_query(ns, client)
     span_urls = [u for u in seen if "lowest_timestamp" in u]
     assert len(span_urls) == 1
     assert "/api/v1/query?" in span_urls[0]
