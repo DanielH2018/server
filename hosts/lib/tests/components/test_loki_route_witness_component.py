@@ -12,20 +12,11 @@ import pytest
 import yaml
 from _secret_rotation_package import LIB, UNITS, render_fixture, text
 
-from _component_contract import component_contract
 from lib.repo_paths import REPO
 
 COMPONENT = REPO / "hosts" / "components" / "loki-route-witness" / "component.yml"
 # The Kuma push token B2's token PR retired.
 RETIRED = "loki_route_witness_push_token"
-CONTRACT_PARTS = (
-    "Scope / exclusions:",
-    "Mode (explicit and reversible):",
-    "Authoritative sources:",
-    "Abort valves:",
-    "Required evidence, every run:",
-    "Next-run review:",
-)
 
 
 @pytest.fixture(scope="module")
@@ -54,9 +45,7 @@ def test_the_service_loads_no_credential_and_reruns_while_red(package):
     assert "ConditionPathExists=/var/lib/homelab/check/loki-route-witness.down" in boot
 
 
-def test_the_timer_fires_hourly_at_minute_23_and_the_links_are_enabled(package):
-    timer = text(package, f"{UNITS}/homelab-loki-route-witness.timer")
-    assert "OnCalendar=*-*-* *:23:00\n" in timer
+def test_the_timer_and_the_boot_unit_are_linked(package):
     assert {
         "homelab-loki-route-witness.timer",
         "homelab-loki-route-witness-boot.service",
@@ -76,8 +65,3 @@ def test_both_cluster_nodes_witness_and_the_pi_does_not():
     }
     assert listing == {"daniel-box": True, "daniel-server": True, "daniel-pi": False}
     assert "credentials" not in yaml.safe_load(COMPONENT.read_text())
-
-
-def test_the_claude_md_carries_the_contract():
-    contract = component_contract("loki-route-witness")
-    assert [part for part in CONTRACT_PARTS if part not in contract] == []

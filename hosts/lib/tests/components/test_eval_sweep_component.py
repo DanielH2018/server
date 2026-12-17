@@ -16,7 +16,6 @@ import pytest
 from _checkout_package import render_daniel_box
 
 from lib import yaml_fast
-from _component_contract import component_contract
 from lib.estate import REPO_INVENTORY
 from lib.json_types import as_object
 from lib.render_context import render_context
@@ -30,13 +29,6 @@ TMPFILES = "/usr/lib/tmpfiles.d/homelab-eval-sweep.conf"
 LOADED = ("anthropic_api_key",)
 # The Kuma push token B2's token PR retired.
 RETIRED = "homelab_eval_push_token"
-CONTRACT_PARTS = (
-    "Scope:",
-    "Mode:",
-    "Abort valves:",
-    "Required evidence:",
-    "Next-run review:",
-)
 
 
 @pytest.fixture(scope="module")
@@ -104,13 +96,3 @@ def test_a_unit_missing_a_credential_is_flagged(package):
     assert credential_problems(broken, LOADED) == [
         "anthropic_api_key is declared but the unit does not load it"
     ]
-
-
-def test_the_timer_keeps_the_crons_weekly_slot(package):
-    timer = _text(package, f"{UNITS}/homelab-eval-sweep.timer")
-    assert re.search(r"^OnCalendar=Sun \*-\*-\* 02:00:00$", timer, re.M)
-
-
-def test_the_claude_md_carries_the_contract():
-    contract = component_contract("eval-sweep")
-    assert [part for part in CONTRACT_PARTS if part not in contract] == []

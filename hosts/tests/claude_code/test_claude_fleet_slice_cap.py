@@ -13,12 +13,12 @@ the per-plane caps as sub-bounds. `user-<uid>.slice` itself cannot be reparented
 systemd.slice(5) derives a slice's parent from its NAME — so the unit we do control is the
 one that moves. This module pins the parts of that shape a future edit could quietly undo:
 
-1. The parent's caps render from the FLEET variables, not from a plane's.
-2. The RC unit is placed in that parent slice, and stops being placed there when the shared
-   parent is turned off (the rollback direction).
-3. Every per-plane cap is within the fleet bound — a sub-bound above its parent's can never
+1. The parent's caps render from no plane's variable. `CAPS` in
+   `test_claude_login_slice_caps.py` holds them, and the RC unit's `Slice=`, to the FLEET
+   variables.
+2. Every per-plane cap is within the fleet bound — a sub-bound above its parent's can never
    be reached, so it would silently mean the parent's number instead.
-4. The drop-in has a removal task, so the shared parent has a way out as well as a way in.
+3. The drop-in has a removal task, so the shared parent has a way out as well as a way in.
 
 Each check is a pair per this repo's "a new check ships with a proof it can go RED" rule: one
 input it must accept and one it must reject.
@@ -107,43 +107,7 @@ def test_the_shared_parent_drop_in_still_exists() -> None:
     )
 
 
-def test_parent_cap_renders_from_the_fleet_variables(
-    defaults: dict[str, object],
-) -> None:
-    """The accepting half plus its rejection: a hardcoded number would pass a presence check.
-
-    The expected values come from defaults/main.yml rather than from a literal here, because a
-    literal is the defect: this module asserted 12G for the three weeks defaults said 14G.
-    The derivation against the box's headroom sits beside the default, not in a drop-in.
-    """
-    high, swap = (
-        defaults["claude_code_fleet_memory_high"],
-        defaults["claude_code_fleet_swap_max"],
-    )
-    rendered = render(FLEET_CONF)
-    assert f"MemoryHigh={high}" in rendered, f"MemoryHigh must render defaults' {high}"
-    assert f"MemorySwapMax={swap}" in rendered, (
-        f"MemorySwapMax must render defaults' {swap}"
-    )
-
-    # Sentinels no default holds, so the inventory value already being there cannot satisfy
-    # "followed the variable".
-    raised = render(
-        FLEET_CONF,
-        claude_code_fleet_memory_high="97G",
-        claude_code_fleet_swap_max="96G",
-    )
-    assert "MemoryHigh=97G" in raised and f"MemoryHigh={high}" not in raised, (
-        "MemoryHigh in fleet-slice-caps.conf.j2 is hardcoded — changing "
-        "claude_code_fleet_memory_high would do nothing"
-    )
-    assert "MemorySwapMax=96G" in raised and f"MemorySwapMax={swap}" not in raised, (
-        "MemorySwapMax in fleet-slice-caps.conf.j2 is hardcoded — changing "
-        "claude_code_fleet_swap_max would do nothing"
-    )
-
-
-def test_parent_cpu_weight_follows_its_variable_and_ranks_below_system_slice(
+def test_parent_cpu_weight_ranks_below_system_slice(
     defaults: dict[str, object],
 ) -> None:
     """system.slice, where k3s runs, carries k3s_system_slice_cpu_weight from k3s-server."""
@@ -156,8 +120,6 @@ def test_parent_cpu_weight_follows_its_variable_and_ranks_below_system_slice(
         yaml_fast.safe_load(K3S_DEFAULTS.read_text()), "k3s defaults/main.yml"
     )
     system_slice = k3s_defaults["k3s_system_slice_cpu_weight"]
-    assert f"CPUWeight={weight}" in render(FLEET_CONF)
-    assert "CPUWeight=7" in render(FLEET_CONF, claude_code_fleet_cpu_weight=7)
     assert int(str(weight)) < int(system_slice), (
         f"a fleet weight of {weight} ranks the sessions level with or above k3s, so a test "
         "fan-out can starve etcd"
@@ -166,7 +128,7 @@ def test_parent_cpu_weight_follows_its_variable_and_ranks_below_system_slice(
 
 
 def test_parent_cap_does_not_render_a_plane_variable() -> None:
-    """The rejecting half of the pair above, aimed at the actual defect this closes.
+    """The parent renders no plane's cap, beside `CAPS`, which holds it to the fleet variables.
 
     Rendering claude_code_rc_memory_high here would repeat the shared-variable defect on an
     extra cgroup:
@@ -185,23 +147,6 @@ def test_parent_cap_sets_no_memory_max() -> None:
     assert "MemoryMax=" not in render(FLEET_CONF), (
         "MemoryMax on the shared parent kills the whole fleet on one runaway session; "
         "MemoryHigh throttles instead"
-    )
-
-
-def test_rc_unit_is_placed_in_the_fleet_slice(defaults: dict[str, object]) -> None:
-    """Without Slice=, the RC unit stays in system.slice and the parent cap covers one plane.
-
-    The parent slice is the only half of the fix that cannot be inferred from the drop-in:
-    user-<uid>.slice is already under user.slice by name, and claude-rc.service is not.
-    """
-    slice_name = defaults["claude_code_fleet_slice"]
-    assert f"Slice={slice_name}" in render(RC_UNIT), (
-        "claude-rc.service must be placed in the fleet slice, or it stays in system.slice "
-        "and shares no parent with the login-session plane"
-    )
-    moved = render(RC_UNIT, claude_code_fleet_slice="claude-fleet.slice")
-    assert "Slice=claude-fleet.slice" in moved and f"Slice={slice_name}" not in moved, (
-        "Slice= is hardcoded — changing claude_code_fleet_slice would do nothing"
     )
 
 
