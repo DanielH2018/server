@@ -294,7 +294,13 @@ ALLOWED = {
     "core/landing_actions": {"core/landing_state"},
     "core/landing_machine": {"core/landing_actions", "core/landing_state"},
     # The replay simulator: recorded transitions in, `schedule` deciding, no landing run.
-    "sim/records": {"core/landing_state", "core/queue_state", "ledger", "transitions"},
+    "sim/records": {
+        "core/landing_state",
+        "core/queue_state",
+        "ledger",
+        "options",
+        "transitions",
+    },
     "sim/jobs": {"sim/records", "core/queue_machine"},
     "sim/asks": {"sim/records", "core/queue_machine", "core/queue_state"},
     "sim/simulator": {
