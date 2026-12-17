@@ -285,6 +285,8 @@ ignore_imports = [
   "renderer.renderer_lib.soak -> deploy_tools.chained_timeout",
   # The schema refresh reads the role pins from the vendor manifest.
   "validate.refresh_vendored_schemas -> dev.vendor_manifest",
+  # The landing blockers report reads a fan-out branch's issue numbers with fanout's own parser.
+  "diagnostics.probe_lib.landing_blockers -> dev.fanout_lib.target",
   # `probe ha state` renders the HA state model; ALLOWED_CYCLES in the direction test pins it.
   "diagnostics.probe_lib.ha -> home_assistant.ha_state_model",
 ]
