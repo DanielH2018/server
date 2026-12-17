@@ -90,6 +90,40 @@ def test_write_check_textfile_failure_returns_non_zero_and_leaves_no_file(tmp_pa
     assert not missing.exists()
 
 
+def test_a_writer_that_cannot_create_a_temp_file_rewrites_its_own_file_in_place(
+    tmp_path,
+):
+    prom = tmp_path / "textfile" / "demo@claude.prom"
+    prom.parent.mkdir()
+    prom.write_text("stale\n")
+    inode = prom.stat().st_ino
+    result = _bash(
+        tmp_path, "mktemp() { return 1; }\nwrite_check_textfile demo@claude 0 1 900"
+    )
+    assert result.returncode == 0, result.stderr
+    assert prom.stat().st_ino == inode
+    assert 'homelab_check_success{check="demo@claude"} 0' in prom.read_text()
+    assert "stale" not in prom.read_text()
+
+
+def test_a_writer_that_cannot_create_a_temp_file_creates_no_file_of_its_own(tmp_path):
+    result = _bash(
+        tmp_path, "mktemp() { return 1; }\nwrite_check_textfile demo 1 1 900"
+    )
+    assert result.returncode != 0
+    assert list((tmp_path / "textfile").iterdir()) == []
+
+
+def test_a_writer_that_can_create_a_temp_file_still_replaces_the_file_whole(tmp_path):
+    prom = tmp_path / "textfile" / "demo.prom"
+    prom.parent.mkdir()
+    prom.write_text("stale\n")
+    inode = prom.stat().st_ino
+    result = _bash(tmp_path, "write_check_textfile demo 1 1 900")
+    assert result.returncode == 0, result.stderr
+    assert prom.stat().st_ino != inode
+
+
 def test_reachout_verdict_pages_when_the_wan_answers_and_skips_when_it_does_not(
     tmp_path,
 ):
