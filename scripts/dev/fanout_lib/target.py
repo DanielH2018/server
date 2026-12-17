@@ -7,6 +7,7 @@ list to keep in step.
 """
 
 import os
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -90,6 +91,18 @@ def branch_name(batch: str) -> str:
     """
     prefix = own_prefix()
     return f"worktree-{prefix}+fanout-{batch}" if prefix else f"worktree-fanout-{batch}"
+
+
+_BATCH_NAME = re.compile(r"^(?:worktree-(?:[^+]*\+)?)?fanout-(\d+(?:-\d+)*)$")
+
+
+def batch_issues(name: str) -> tuple[int, ...]:
+    """The issue numbers a batch's branch or worktree directory name carries, or none.
+
+    Reads both shapes `branch_name` writes and the bare `fanout-<batch>` directory name.
+    """
+    match = _BATCH_NAME.match(name)
+    return tuple(int(n) for n in match.group(1).split("-")) if match else ()
 
 
 def registered_repos() -> list[str]:

@@ -26,6 +26,7 @@ import json
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from lib.cli_help import ArgumentParser
@@ -61,14 +62,22 @@ def open_pr_heads(repo: str, limit: int = OPEN_PR_LIMIT) -> set[str] | None:
     return set(heads)
 
 
-def claimed_branches(repo: str) -> set[str] | None:
-    """The branch every open claim in the findings register names, or None when unread.
+@dataclass(frozen=True)
+class Claim:
+    """One open claim in the findings register: the issue and the branch that claims it."""
+
+    number: int
+    worktree: str
+
+
+def claims(repo: str) -> list[Claim] | None:
+    """Every open claim in the findings register, stale ones too, or None when unread.
 
     A checkout with no `scripts/dev/findings.py` has no register, so it reads as no claims.
     """
     findings = Path(repo) / "scripts" / "dev" / "findings.py"
     if not findings.is_file():
-        return set()
+        return []
     try:
         proc = subprocess.run(
             [sys.executable, str(findings), "claims", "--json"],
@@ -79,11 +88,17 @@ def claimed_branches(repo: str) -> set[str] | None:
             check=False,
         )
         rows = json.loads(proc.stdout) if proc.returncode == 0 else None
-    except OSError, subprocess.TimeoutExpired, ValueError:
+        if not isinstance(rows, list):
+            return None
+        return [Claim(int(row["number"]), row["worktree"]) for row in rows]
+    except OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError:
         return None
-    if not isinstance(rows, list):
-        return None
-    return {row["worktree"] for row in rows}
+
+
+def claimed_branches(repo: str) -> set[str] | None:
+    """The branch every open claim in the findings register names, or None when unread."""
+    rows = claims(repo)
+    return None if rows is None else {c.worktree for c in rows}
 
 
 REGISTERS: tuple[tuple[str, Callable[[str], set[str] | None]], ...] = (
