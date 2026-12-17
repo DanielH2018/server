@@ -23,7 +23,7 @@ from renderer.builders.payload import (
     repo_file,
     role_file_base64,
 )
-from renderer.builders.source import PACKAGE
+from renderer.builders.isolation import PACKAGE
 from renderer.builders.secret import wrap
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,
@@ -147,20 +147,8 @@ def test_a_builder_that_interpolates_a_secret_is_clean(tmp_path):
     assert doc["stringData"]["url"] == "redis://:stub-value@redis"
 
 
-def test_a_builder_that_transforms_a_secret_is_flagged(tmp_path):
+def test_a_builder_that_converts_a_secret_to_text_is_flagged(tmp_path):
     roles, inventory = _widget(tmp_path, _secret("str(secret).upper()"))
-    with pytest.raises(RenderError, match=r"line 5: a secret is passed to a call"):
-        render_tag("widget", {SECRET: "stub-value"}, roles=roles, inventory=inventory)
-
-
-def test_a_secret_the_source_check_cannot_follow_is_flagged_when_it_is_converted(
-    tmp_path,
-):
-    """The key is no literal, so only the type stands between the secret and `str()`."""
-    source = _secret("str(ctx[KEY]).upper()").replace(
-        "def manifests", f'KEY = "{SECRET}"\ndef manifests'
-    )
-    roles, inventory = _widget(tmp_path, source)
     with pytest.raises(RenderError, match=r"widget/builder\.py: TypeError"):
         render_tag("widget", {SECRET: "stub-value"}, roles=roles, inventory=inventory)
 
@@ -201,32 +189,14 @@ def test_a_builder_renders_through_parts_that_import_each_other(tmp_path):
     assert not [name for name in sys.modules if name.startswith(PACKAGE)]
 
 
-def test_a_part_that_transforms_a_secret_is_flagged(tmp_path):
+def test_a_part_that_converts_a_secret_to_text_is_flagged(tmp_path):
     shapes = (
         "def configmap(ctx):\n"
         f'    return {{"kind": "ConfigMap", "data": {{"k": str(ctx["{SECRET}"]).upper()}}}}\n'
     )
     roles, inventory = _split(tmp_path, {"shapes.py": shapes})
-    with pytest.raises(RenderError, match=r"builder_lib/shapes\.py line 2: a secret"):
+    with pytest.raises(RenderError, match=r"widget/builder\.py: TypeError"):
         render_tag("widget", {SECRET: "stub-value"}, roles=roles, inventory=inventory)
-
-
-def test_a_builder_that_rebinds_its_own_name_is_clean(tmp_path):
-    """A name defined twice in one file is ordinary Python, as a wrapped `manifests` is."""
-    roles, inventory = _widget(
-        tmp_path,
-        PLAIN + "\n_built = manifests\n\n\ndef manifests(ctx):\n"
-        "    return _built(ctx)\n",
-    )
-    rendered = render_tag("widget", {}, roles=roles, inventory=inventory)
-    assert "configmap.yaml" in rendered.files
-
-
-def test_two_builder_files_that_define_one_name_are_flagged(tmp_path):
-    shapes = "def configmap(ctx):\n    return {}\n"
-    roles, inventory = _split(tmp_path, {"shapes.py": shapes, "more.py": shapes})
-    with pytest.raises(RenderError, match="both define `configmap`"):
-        render_tag("widget", {}, roles=roles, inventory=inventory)
 
 
 def test_a_part_that_defines_an_entry_function_is_flagged(tmp_path):

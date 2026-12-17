@@ -6,9 +6,9 @@ shape, such as one whose `app` label is not its ServiceAccount, builds its spec 
 `script_container` and names it and its ConfigMap with `script_configmap` and `named_job`.
 `roll_digest8` is the digest a Job carries to run again whenever its role's pod rolls.
 
-These name a ConfigMap and a Job by a digest of what they are handed, so they live outside
-`renderer.builders`. A call to one is no library shape, so `renderer.builders.secret_uses`
-refuses a secret a role's builder hands it.
+These name a ConfigMap and a Job by a digest of what they are handed. A digest of text that
+holds a secret differs between the two builds of `renderer.builders.isolation.run_builder`,
+so the render refuses a role that hands one.
 
 The render context of `verify(ctx)` and `precheck(ctx)` carries `flux_job_image`, the image
 every such Job runs, and `flux_job_connect`, `flux_job_parse` and `flux_job_verify`, the text

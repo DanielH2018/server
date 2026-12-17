@@ -27,3 +27,14 @@ retires:
   - security-context.yml.j2
   - service.yml.j2
   - workload-shell.yml.j2
+  # The static secret-use check, which the runtime check of two builds
+  # replaced (ADR-0046).
+  - secret_uses
+  - secret_kinds
+  - secret_imports
+  - secret_patterns
+  - secret_state
+  - secret_bindings
+  - secret_unreadable
+  - refused_uses
+  - secret_differential

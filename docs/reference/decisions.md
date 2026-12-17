@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-17 06:17 UTC
-generated_sha: 983d69268
+generated_at: 2026-12-17 12:05 UTC
+generated_sha: 30532f22d
 ---
 
 !!! warning "Generated file — do not edit"
@@ -678,9 +678,9 @@ generated_sha: 983d69268
 | tolerate exit 23 only, never `\|\| true`. sidecar restart to a failed init container, and both host pods roll under Recreate — the old pod is already gone, so a non-23 rsync failure takes the edge or SSO down rather than costing one restart. Exit 23 alone is safe because the files it skips are the LAPI and online credentials, which the agent regenerates (`cscli lapi register`) on start regardless; any OTHER rsync status is a real seed failure and must fail the pod rather than start an agent with a half-populated config. | `scripts/renderer/builders/crowdsec.py` | 2026-12-12 |
 | `crowdsec-agent-tmp` in every host pod (#3741). `crowdsec-tmp`; the longer name says which container mounts it, in a pod where the app has a /tmp volume of its own, and it stays distinct from the node-agent DaemonSet's `crowdsec-tmp`. | `scripts/renderer/builders/crowdsec.py` | 2026-12-12 |
 | no retry middleware in the default chain; a route has no per-route opt-out, and a retry replays a POST body a terminating backend already consumed. | `scripts/renderer/builders/edge.py` | 2026-12-17 |
-| the rendered result is checked, not the builder's source. on 2026-12-16 that two builds with different tokens must ship the same text once each whole token is its value. A secret replaced by a constant, and code no render reaches, are accepted as unchecked. (ADR-0046) | `scripts/renderer/builders/isolation.py` | 2026-12-17 |
+| the rendered result is checked, not the builder's source. on 2026-12-16 that two builds with different tokens must ship the same text once each whole token is its value, and on 2026-12-17 that no static check of the source remains. Four losses are accepted: a secret replaced by a constant, code no render reaches, a builder that walks the stack or the heap to its parent's memory, which holds a sentinel or a stub and never a real secret, and a tiny answer derived from a token, such as one bit of a hash or which of two secrets sorts first. (ADR-0046) | `scripts/renderer/builders/isolation.py` | 2026-12-17 |
 | fork though a pytest-xdist worker runs threads. main thread, takes no lock those threads hold, writes only to its pipe and leaves through os._exit, so it neither flushes nor runs the parent's exit handlers. | `scripts/renderer/builders/isolation.py` | 2026-12-17 |
-| a builder splits into a package of parts the render finds by path, not into files a `builder.py` loads at run time, because `refusals` must parse every file before any of it runs, and a file loaded at run time is never checked. | `scripts/renderer/builders/isolation.py` | 2026-12-17 |
+| a builder splits into a package of parts the render finds by path, not into files a `builder.py` loads at run time, because each reader of a builder's source reads `lib.repo_paths.builder_files`, and a file loaded by a path the builder computes is in no such list. | `scripts/renderer/builders/isolation.py` | 2026-12-17 |
 | size this cap against the CFS quota per PERIOD, never against the average rate. The sidecar does all its work in one burst per scrape, so a 24h mean of ~0.5 millicores hides a burst that a per-period quota throttles. 100m is 10ms of CPU per 100ms period and sonarr's scrape costs 25-86ms, so it spills across 4-7 periods and is throttled. 500m is 50ms per period, so most sonarr scrapes fit in one. It is a limit, so an idle sidecar costs no more. | `scripts/renderer/builders/servarr.py` | 2026-12-11 |
 | the script and the declared values come from arr-notification's files, which | `scripts/renderer/builders/servarr.py` | 2026-12-11 |
 | the API key comes from `<app>-exportarr`, which the app's own render applies, | `scripts/renderer/builders/servarr.py` | 2026-12-11 |

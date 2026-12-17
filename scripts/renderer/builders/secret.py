@@ -4,8 +4,8 @@ A builder reads every key of `secrets/secrets.yml` as a `SecretRef` that holds a
 parent swaps in the mode's stub or sentinel after the build, and Flux the real value for
 a sentinel, so a transform of one ships a value the secret never had. A template is held to
 interpolation by rule 5 of `secret_checks.py`, which reads its syntax tree. A builder is
-held to it by this type, wherever the value travels, and by `secret_uses.refused_uses`,
-which reads the builder's syntax tree for what the text does after the interpolation.
+held to it by this type, which fails a direct misuse with a `TypeError` at its line, and by
+`isolation.run_builder`, which compares two builds for what the text does afterwards.
 
 Typical usage example:
 
@@ -28,7 +28,7 @@ class SecretRef:
     `"%s" % ref` and `map(str, refs)`, in a builder and in any function one is passed to.
 
     `format(ref)` and `"{}".format(ref)` reach the value the way an f-string does, and no
-    method here can tell them apart. `secret_uses.refused_uses` refuses both in the source.
+    method here can tell them apart. `isolation.run_builder` checks the text they return.
 
     The value sits in a name-mangled slot, so `ref._value` and `attrgetter("_value")` raise
     `AttributeError`. `__getstate__` raises, which refuses `pickle`, `copy` and `deepcopy`,
