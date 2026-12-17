@@ -285,12 +285,16 @@ def plan_claim(
     milestone: str | None = None,
     reserved_by: Mapping[str, object] | None = None,
     launched_by: str | None = None,
-    open_pr_closes: bool = False,
+    closing_heads: frozenset[str] = frozenset(),
+    continues: str | None = None,
 ) -> list[list[str]]:
     """Plans the gh argv to claim ``issue`` for ``worktree``.
 
-    ``open_pr_closes`` says an open PR's body closes the issue, by `issue_model.pr_refs`,
-    the read `next` withholds such an issue on.
+    ``closing_heads`` holds the head branch of each open PR whose body closes the issue, by
+    `issue_model.pr_refs`, the read `next` withholds such an issue on. ``continues`` names
+    the branch of the PR the claim goes on to finish: a fan-out relaunch continues its own
+    batch's PR (`fanout_lib.launch.pr_to_continue`). A PR on that branch does not refuse the
+    claim, and any other closing PR does.
 
     ``milestone`` is the title of the worktree's session milestone, which an issue edit
     files the issue under. None, for a branch that never ran `milestone start`, files it
@@ -365,7 +369,7 @@ def plan_claim(
         )
     if held:
         raise ClaimRefused(f"already claimed by `{held}`")
-    if open_pr_closes:
+    if closing_heads - {continues}:
         raise ClaimRefused(
             "an open PR closes it — the work is done and waits to land; "
             "`next` withholds it too"
