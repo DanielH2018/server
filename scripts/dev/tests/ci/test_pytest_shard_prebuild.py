@@ -27,7 +27,10 @@ def _reads_no_render(rel: str) -> bool:
     return (
         not rel.startswith(shard_prebuild.CENSUS_FILE_PREFIX)
         and not render_share.is_consumer(REPO / rel)
-        and "_k8s_render" not in (REPO / rel).read_text()
+        and not any(
+            module in (REPO / rel).read_text()
+            for module in shard_prebuild.RENDER_MODULES.values()
+        )
     )
 
 
@@ -105,6 +108,24 @@ def test_the_tree_s_indirect_k8s_render_readers_are_charged_the_render():
         "k8s/roles/monitor-bridge/tests/check_bodies/test_b2_storage.py",
     ):
         assert "k8s" in shard_prebuild.prebuild_kinds(indirect), indirect
+
+
+def test_the_published_render_s_readers_are_charged_it_beside_the_k8s_render():
+    """Both readers build the published render on a worker of their own, so a leg holding
+    them waits the longer of it and the k8s render, not the sum."""
+    readers = (
+        "scripts/deploy_tools/tests/promote/test_chained_timeout.py",
+        "hosts/tests/repo_crons/test_lander_deadlines_cover_the_soak.py",
+    )
+    for reader in readers:
+        assert "published" in shard_prebuild.prebuild_kinds(reader), reader
+    assert shard_prebuild.prebuild_seconds(list(readers)) == (
+        max(
+            shard_prebuild.K8S_RENDER_WALL_SECONDS,
+            shard_prebuild.PUBLISHED_RENDER_WALL_SECONDS,
+        )
+        * shard_prebuild.CI_WORKERS
+    )
 
 
 def test_the_census_files_share_one_leg_so_the_census_pass_runs_once():

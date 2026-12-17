@@ -54,10 +54,10 @@ as free. The check answers each as a RATIO: `shard_weight_gate.STALE_WEIGHT_RATI
 A CACHE SHARED ACROSS MODULES IS A PER-WORKER COST, NOT A MODULE'S. Under xdist every worker
 builds `_k8s_render`'s render once and charges it to whichever module asks first, so its weight
 would vary from run to run. `tests/render_share.py` builds it when collection
-finishes, outside every test's timed phases, with the fleet render beside it, and its
+finishes, outside every test's timed phases, with the published and fleet renders beside it, and its
 `# DECIDED:` has the numbers. `scripts/tests/conftest.py` runs the two census files' shared
-pass the same way. `shard_prebuild.py` says which modules trigger which of the three. A
-leg builds each of the three only when it holds a module that reads it,
+pass the same way. `shard_prebuild.py` says which modules trigger which prebuild. A
+leg builds each prebuild only when it holds a module that reads it,
 so its cost depends on the shard's membership: the legs holding the census files ran 14-17s
 longer than a split on test seconds alone projected. `assign` therefore packs each
 shard's `prebuild_seconds` beside its test seconds, and `--summary` prints both.
