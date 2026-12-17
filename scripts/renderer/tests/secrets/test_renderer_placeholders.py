@@ -10,6 +10,7 @@ from renderer.renderer_lib.placeholders import (
     apply_placeholders,
     render_placeholders,
     sentinel,
+    substitute,
 )
 
 KEY = "probe_key"
@@ -29,6 +30,13 @@ OPTED_OUT = (
     "kind: CustomResourceDefinition\nmetadata:\n  name: c\n  annotations:\n"
     "    kustomize.toolkit.fluxcd.io/substitute: disabled\ndescription: ${HOME}\n"
 )
+
+
+def test_substitute_reads_escapes_and_keeps_a_reference_it_has_no_value_for():
+    text = "a: $$${probe_key} $${probe_key} ${HOME} $x ${probe_key}"
+    assert substitute(text, {KEY: "v$${HOME}"}) == (
+        "a: $v$${HOME} ${probe_key} ${HOME} $x v$${HOME}"
+    )
 
 
 def test_a_document_that_opts_out_of_substitution_keeps_its_text():
