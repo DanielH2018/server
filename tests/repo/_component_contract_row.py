@@ -15,6 +15,7 @@ _FIELDS = {
     "Mode": r"mode\b",
     "Abort valves": r"abort valves?\b",
     "Evidence": r"(required )?evidence\b",
+    "Next-run review": r"next-run review\b",
 }
 # A contract heading written as a manifest comment, which a pointer sentence never opens with.
 _COMMENT_CONTRACT = re.compile(rf"^#\s*{HEADING}", re.MULTILINE)
@@ -78,8 +79,8 @@ COMPONENT_TIMERS_CARRY_A_CONTRACT = Census(
     reason=(
         "A host component's timer acts with no human in the loop, so every "
         "`## Autonomous-role contract` section of the component's `CLAUDE.md` states a "
-        "`- <field>` bullet each for the scope, mode, abort valves and evidence. Naming the "
-        "phrase alone does not count. A `# Autonomous-role contract` comment in "
+        "`- <field>` bullet each for the scope, mode, abort valves, evidence and next-run "
+        "review. Naming the phrase alone does not count. A `# Autonomous-role contract` comment in "
         "`component.yml` is flagged even beside a `CLAUDE.md` contract, because the two copies "
         "drift. A timer that changes no state goes in `allow` with that reason."
     ),

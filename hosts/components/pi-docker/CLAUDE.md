@@ -24,3 +24,5 @@
 - **Abort valves:** a failed prune pings the check's `/fail` endpoint and exits 1.
 - **Required evidence:** a `docker-prune` line in the journal and the `<host>-docker-prune`
   Healthchecks.io check.
+- **Next-run review:** after a failed ping, read `journalctl -u homelab-docker-prune` on
+  daniel-pi before the next run, and check that no service lost an image it still needs.
