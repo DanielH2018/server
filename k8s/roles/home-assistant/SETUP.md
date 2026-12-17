@@ -282,4 +282,15 @@ left, and it's a one-time UI step:
   entities — it's cloud-fulfillment). After adding Cast in the UI,
   `scripts/diagnostics/probe.py ha get states | grep media_player` shows the Hub.
 - Voice: "Hey Google, turn on the bedroom lights" toggles `light.bedroom_lights`.
+- A `Request for https://homegraph.googleapis.com/v1/devices:requestSync failed: 500` line about
+  one second after `Starting Home Assistant` is expected on about half of the starts in a fresh pod.
+  It comes from the integration's own sync at start. The likeliest cause is that HomeGraph calls
+  HA back at `/api/google_assistant` before the readiness probe has passed, and the probe has a
+  30 s initial delay. In-place HA restarts, where the pod stays Ready, have never logged it. The automation
+  `google_assistant_resync_after_start` (`files/automations/system.yaml`) repeats the sync 90 s
+  after start through `google_assistant.reload`, which is the only call that syncs every linked
+  account without a user context.
+- The same line about 90 s after `Starting Home Assistant` means the resync failed too, so the
+  cause is not start-up timing. Check the service account and the HomeGraph API in the Google
+  Cloud console; that step is the operator's.
 - Cast: `cast.show_lovelace_view` puts the Bedroom dashboard on the Hub Max screen.
