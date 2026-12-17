@@ -11,7 +11,7 @@ import socket
 import struct
 from collections.abc import Callable
 
-from diagnostics.probe_lib import core
+from lib import observability
 from lib.json_types import JsonObject, as_object
 
 
@@ -53,7 +53,7 @@ def recv_exact_from(sock: socket.socket) -> Callable[[int], bytes]:
         while len(buf) < n:
             chunk = sock.recv(4096)
             if not chunk:
-                raise core.Unreadable("HA websocket closed unexpectedly")
+                raise observability.Unreadable("HA websocket closed unexpectedly")
             buf.extend(chunk)
         out = bytes(buf[:n])
         del buf[:n]

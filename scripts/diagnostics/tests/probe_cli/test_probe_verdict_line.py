@@ -221,7 +221,7 @@ def test_a_message_exit_from_a_verdict_subcommand_is_a_failure_with_its_line(
     """`SystemExit("...")` skips the line unless main catches it, and is never 75.
 
     A config error cannot clear on a retry, so it is the `fail` verdict; a failed read raises
-    `core.Unreadable` at its own site instead.
+    `observability.Unreadable` at its own site instead.
     """
     from diagnostics.probe_lib import subcommands
 

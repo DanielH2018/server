@@ -23,7 +23,8 @@ from datetime import UTC, date, datetime, timedelta
 from diagnostics.probe_lib.cli_parser import Subcommand
 from deploy_tools.land_lib.sim import figures, records
 from diagnostics.probe_lib import core
-from diagnostics.probe_lib.obs_api import loki_query_url
+from lib import observability
+from lib.obs_api import loki_query_url
 from lib.exit_codes import PROBE_FAILED, PROBE_NOT_APPLICABLE, PROBE_OK
 
 LOGQL = '{job="syslog", program="landing-annotation"} |= "event=landing "'
@@ -104,11 +105,11 @@ def _ledger_lines(day: date) -> list[records.Ledgered]:
     """The ledger lines both hosts logged on `day`, read from Loki.
 
     Raises:
-        core.Unreadable: Loki did not answer, or returned `LIMIT` lines.
+        observability.Unreadable: Loki did not answer, or returned `LIMIT` lines.
     """
     start = datetime.combine(day, datetime.min.time(), UTC)
     end = start + timedelta(days=1)
-    base, pin = core.loki_endpoint()
+    base, pin = observability.loki_endpoint()
     url = loki_query_url(
         base,
         LOGQL,
@@ -117,12 +118,14 @@ def _ledger_lines(day: date) -> list[records.Ledgered]:
         end=int(end.timestamp() * 1e9),
         direction="forward",
     )
-    data = core.fetch_parsed(url, resolve=pin)
+    data = observability.CLIENT.parsed(url, resolve=pin)
     if not isinstance(data, dict):
-        raise core.Unreadable(f"Loki answered {str(data)[:300]}")
+        raise observability.Unreadable(f"Loki answered {str(data)[:300]}")
     rows = core._rows_from_loki(data)
     if len(rows) >= LIMIT:
-        raise core.Unreadable(f"Loki returned {len(rows)} lines, its limit, for {day}")
+        raise observability.Unreadable(
+            f"Loki returned {len(rows)} lines, its limit, for {day}"
+        )
     _, ledgered = records.read([text for _, text in rows])
     return ledgered
 

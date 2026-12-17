@@ -8,7 +8,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land/test_land_status_endings.py
 from deploy_tools.land_lib import line
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.outcome import Cause
-from diagnostics.probe_lib import core
+from lib import observability
 
 from _land_status_fakes import NOW, landing, printed
 
@@ -62,7 +62,7 @@ def test_a_verdict_log_that_cannot_be_read_leaves_the_landing_unknown_is_flagged
     )
 
     def unreadable(host: str) -> list[dict]:
-        raise core.Unreadable(f"could not read {host}")
+        raise observability.Unreadable(f"could not read {host}")
 
     found = printed(tmp_path, verdicts=unreadable)
     assert [(r["pr"], r["alive"]) for r in found["landings"]] == [("63", None)]
