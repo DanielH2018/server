@@ -254,7 +254,7 @@ def legacy_entry(
 
     Raises:
         RenderRefused: The entry is of no kind reconcile knows, names a path under
-            /etc/systemd/system other than a drop-in, or reconcile would refuse a rendered value.
+            /etc/systemd/system other than a drop-in, or is a value reconcile would refuse.
     """
     if not isinstance(entry, dict) or frozenset(entry) not in LEGACY_KINDS:
         raise RenderRefused(
@@ -262,12 +262,6 @@ def legacy_entry(
             f"{[sorted(kind) for kind in LEGACY_KINDS]}"
         )
     rendered = {key: render(str(value)) for key, value in entry.items()}
-    path = rendered.get("path", "")
-    if ETC_UNIT_DIR in PurePosixPath(path).parents and not ETC_DROPIN.fullmatch(path):
-        raise RenderRefused(
-            f"{directory}: legacy entry {rendered!r} is under {ETC_UNIT_DIR} and is no "
-            "<unit>.d drop-in: reconcile has no hand-off for a unit file there"
-        )
     if not _valid_legacy(rendered):
         raise RenderRefused(f"{directory}: legacy entry {rendered!r} is malformed")
     return rendered
@@ -277,5 +271,7 @@ def _valid_legacy(entry: dict[str, str]) -> bool:
     """The value checks `homelab-reconcile:parse_legacy` makes, so a render it refuses fails here."""
     if "path" in entry:
         path = entry["path"]
-        return path.startswith("/") and ".." not in path.split("/")
+        under = ETC_UNIT_DIR in PurePosixPath(path).parents
+        dropin = not under or ETC_DROPIN.fullmatch(path)
+        return path.startswith("/") and ".." not in path.split("/") and bool(dropin)
     return all(value and "\n" not in value for value in entry.values())
