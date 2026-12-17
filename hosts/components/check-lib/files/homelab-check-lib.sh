@@ -48,11 +48,19 @@ reachout_verdict() {
 
 # Duration is CHECK_DURATION_S when set, else $SECONDS (run time since the sourcing script began).
 # Writes via mktemp then one mv; chmod 0644 because the collector reads as uid 65534.
+# A writer that cannot create a file in the directory, such as the agent user, rewrites in place
+# a `$check.prom` it can write, which its host package pre-creates for it.
 write_check_textfile() {
-  local check="$1" success="$2" ts="$3" deadline="$4" duration="${CHECK_DURATION_S:-$SECONDS}" dir tmp
+  local check="$1" success="$2" ts="$3" deadline="$4" duration="${CHECK_DURATION_S:-$SECONDS}" dir tmp out
   shift 4
   dir=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
-  tmp=$(mktemp "$dir/$check.prom.XXXXXX" 2>/dev/null) || return 1
+  if tmp=$(mktemp "$dir/$check.prom.XXXXXX" 2>/dev/null); then
+    out=$tmp
+  else
+    [[ -f "$dir/$check.prom" && -w "$dir/$check.prom" ]] || return 1
+    tmp=""
+    out=$dir/$check.prom
+  fi
   {
     echo "# HELP homelab_check_success 1 when the check's last verdict was up, 0 when down."
     echo "# TYPE homelab_check_success gauge"
@@ -67,10 +75,11 @@ write_check_textfile() {
     echo "# TYPE homelab_check_duration_seconds gauge"
     echo "homelab_check_duration_seconds{check=\"$check\"} $duration"
     [ "$#" -eq 0 ] || printf '%s\n' "$@"
-  } >"$tmp" || {
-    rm -f "$tmp"
+  } >"$out" || {
+    [[ -z "$tmp" ]] || rm -f "$tmp"
     return 1
   }
+  [[ -n "$tmp" ]] || return 0
   if ! { chmod 0644 "$tmp" && mv "$tmp" "$dir/$check.prom"; }; then
     rm -f "$tmp"
     return 1

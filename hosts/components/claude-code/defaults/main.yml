@@ -206,6 +206,11 @@ claude_code_agent_clone_sync_interval: 15min
 # derives from it, and the weekly reboot restarts the count.
 claude_code_agent_worktree_sweep_interval: 10080min
 
+# The dotfiles user units whose verdict the agent writes, as `<unit>@<agent>.prom` in the
+# node-exporter textfile directory. The package pre-creates each file owned by the agent, its
+# only write there. A unit dropped from the list leaves its file behind.
+claude_code_agent_check_units: []
+
 # Without the systemd-journal group, `journalctl` shows the agent only its own units.
 claude_code_agent_journal_access: true
 # False closes the agent's ~/.claude to its own user again and removes the ACLs.

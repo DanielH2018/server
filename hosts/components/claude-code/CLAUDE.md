@@ -176,6 +176,14 @@ directory.
   `claude-rc-restart` writes no file: a weekly try-restart whose miss only delays adopting an
   auto-update would page from the install until its first run. `claude-cgroup-metrics` writes
   none either, because a stopped sampler shows as a flat line on the dashboards.
+- **The agent writes only the check files the package hands it.** The agent has no write on
+  `/var/lib/node-exporter-textfile/`, so it cannot replace or delete another check's verdict.
+  `tmpfiles.d/homelab-claude-agent-checks.conf.j2` pre-creates `<unit>@claude.prom`, owned by
+  the agent, for each dotfiles user unit in `claude_code_agent_check_units`, which only
+  daniel-box sets. `write_check_textfile` in `homelab-check-lib.sh` rewrites that file in place
+  when it cannot create a temporary file in the directory. A unit dropped from the list leaves
+  its file behind, and the agent cannot remove it.
+  ENFORCED: `hosts/tests/claude_code/test_claude_agent_check_files.py`.
 
 ## Unit traps: pass `--spawn=`, name `/usr/local/bin` in `PATH`, set no `MemoryMax`, never swap max 0
 
