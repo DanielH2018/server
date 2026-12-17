@@ -66,7 +66,7 @@ def log_rule_problems(expr: str, limit_s: int) -> list[str]:
     return problems
 
 
-def literal_problems(rules: dict[str, dict], log_rules: dict[str, dict]) -> list[str]:
+def configarr_problems(rules: dict[str, dict], log_rules: dict[str, dict]) -> list[str]:
     """Each rule literal that disagrees with the CronJob and age limit the role renders."""
     docs: list[dict] = [
         as_object(d, "cronjob.yaml")
@@ -103,7 +103,7 @@ def literal_problems(rules: dict[str, dict], log_rules: dict[str, dict]) -> list
 def test_the_configarr_rules_name_what_the_role_renders_is_clean():
     # fact: k8s/roles/configarr/CLAUDE.md#How the role runs: a nightly CronJob, a gate Job per revision, and the alert rules that judge the sync
     assert (
-        literal_problems(
+        configarr_problems(
             rules_by_name(RULES.read_text()), rules_by_name(LOG_RULES.read_text())
         )
         == []
@@ -136,4 +136,4 @@ def test_a_renamed_job_or_retuned_limit_is_flagged(old, new, alert):
         log_rules = mutated
     else:
         rules = mutated
-    assert literal_problems(rules, log_rules)
+    assert configarr_problems(rules, log_rules)
