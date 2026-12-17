@@ -373,9 +373,7 @@ def notification_seed(
     cannot carry it: it reads a placeholder in the placeholder render and a stub in the
     stub render, and neither moves when the key rotates.
 
-    The role hands them to `digest_job`, which hashes them into the Job's name. A library
-    function that hashed them would be a library shape, which the secret-use check trusts
-    with any argument.
+    The role hands them to `digest_job`, which hashes them into the Job's name.
 
     The caller reads arr-notification's two files, so that the role's own builder holds its
     edge to that role, where `lib.k8s_lookups` reads it.

@@ -34,8 +34,8 @@ def public_payload(ctx: Context, template: str) -> str:
     """The role's own template `templates/<template>`, rendered with no secret in reach.
 
     Its text holds no secret, so a builder may parse it, as monitor-bridge does to turn a
-    commented YAML file into its env list. `secret_uses.refused_uses` refuses that of what
-    `payload` returns.
+    commented YAML file into its env list. What `payload` returns holds a token for each
+    secret it names, so a builder that parses it would ship text that depends on the token.
 
     Args:
         ctx: The role's render context.

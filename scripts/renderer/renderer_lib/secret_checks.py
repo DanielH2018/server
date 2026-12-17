@@ -150,7 +150,7 @@ RULE5_MEMBERS = (
     NamedUse(
         _ROLE_TEMPLATES.format("home-assistant", "config/secrets.yaml.j2"),
         "google_assistant_project_id",
-        "filter to_json",
+        "output",
         1,
     ),
 )

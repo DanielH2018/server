@@ -10,7 +10,11 @@ The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 Run: uv run pytest scripts/renderer/tests/builder/test_builder_secret_tokens_properties.py
 """
 
+import html
+import json
+import shlex
 import string
+import urllib.parse
 
 import pytest
 from hypothesis import given
@@ -36,11 +40,17 @@ TRANSFORMS = {
     "upper-cased": lambda text: text.upper(),
     "sliced": lambda text: text[:5],
     "measured": lambda text: str(len(text)),
+    "cut at 32": lambda text: text[:32],
+    "json-escaped": json.dumps,
+    "shell-quoted": shlex.quote,
+    "html-escaped": html.escape,
+    "url-encoded": urllib.parse.quote,
 }
 
 
 def _alphabet(kind: TokenSet) -> str:
-    return kind.mark + kind.body + "-_ ${}"
+    fixed = "".join(char for _, char in kind.fixed)
+    return kind.mark + kind.body + fixed + "-_ ${}"
 
 
 @given(keys=KEYS)
@@ -49,17 +59,31 @@ def test_each_key_has_one_token_of_its_sets_shape_and_no_character_in_common(key
 
     for kind in KINDS:
         tokens = found[kind.name]
+        fixed = dict(kind.fixed)
         assert tokens == kind.tokens(keys)
         assert len(set(tokens.values())) == len(keys)
         for token in tokens.values():
             assert len(token) == kind.length
             assert token[0] == kind.mark and kind.mark not in token[1:]
-            assert set(token[1:]) <= set(kind.body)
+            assert all(token[place] == char for place, char in fixed.items())
+            rest = {
+                char for place, char in enumerate(token[1:], 1) if place not in fixed
+            }
+            assert rest <= set(kind.body)
+            assert kind.pattern.fullmatch(token)
     letters, mixed = found["a"].values(), found["b"].values()
     assert all(token.islower() for token in letters)
     assert all(token[0].isdigit() for token in mixed)
     assert not set("".join(letters)) & set("".join(mixed))
     assert TOKENS_A.length != TOKENS_B.length
+
+
+def test_build_b_tokens_are_70_characters_with_four_inner_special_characters():
+    (token,) = TOKENS_B.tokens(["any_key"]).values()
+
+    assert len(token) == 70
+    assert {'"', "\\", "'", " "} <= set(token)
+    assert not set(token[:1] + token[-1:]) & {'"', "\\", "'", " "}
 
 
 @pytest.mark.parametrize("kind", KINDS, ids=[kind.name for kind in KINDS])
@@ -79,23 +103,36 @@ def test_a_swap_replaces_each_whole_token_and_leaves_every_other_character(
     assert kind.swapper(tokens, fills)(text) == wanted
 
 
-@pytest.mark.parametrize("name", TRANSFORMS)
-@given(keys=KEYS, tail=st.text(alphabet=string.ascii_lowercase, max_size=8))
-def test_a_token_a_builder_transformed_makes_the_two_builds_differ(name, keys, tail):
+def _difference_after(transform, keys, tail) -> str | None:
+    """Where the two builds differ when each ships `transform` of its token and `tail`."""
     fills = {key: f"value-of-{key}" for key in keys}
     ships = []
     for kind in KINDS:
         tokens = kind.tokens(keys)
         ships.append(
             (
-                {"f.yaml": [{"v": TRANSFORMS[name](tokens[keys[0]] + tail)}]},
+                {"f.yaml": [{"v": transform(tokens[keys[0]] + tail)}]},
                 kind.swapper(tokens, fills),
                 kind.swapper(tokens, {key: "${" + key + "}" for key in keys}),
             )
         )
     (a, swap_a, show), (b, swap_b, _) = ships
+    return first_difference(a, b, swap_a, swap_b, show)
 
-    assert first_difference(a, b, swap_a, swap_b, show) == "f.yaml[0].v"
+
+@pytest.mark.parametrize("name", TRANSFORMS)
+@given(keys=KEYS, tail=st.text(alphabet=string.ascii_lowercase, max_size=8))
+def test_a_token_a_builder_transformed_makes_the_two_builds_differ(name, keys, tail):
+    assert _difference_after(TRANSFORMS[name], keys, tail) == "f.yaml[0].v"
+
+
+@given(
+    keys=KEYS,
+    tail=st.text(alphabet=string.ascii_lowercase, max_size=8),
+    cut=st.integers(min_value=1, max_value=TOKENS_B.length - 1),
+)
+def test_a_slice_of_any_length_under_70_makes_the_two_builds_differ(keys, tail, cut):
+    assert _difference_after(lambda text: text[:cut], keys, tail) == "f.yaml[0].v"
 
 
 @given(keys=KEYS, tail=st.text(alphabet=string.ascii_lowercase, max_size=8))

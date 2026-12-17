@@ -1,9 +1,9 @@
 """A builder runs in a process of its own, so a patch it makes reaches no other role.
 
-The boundary tests run a patching builder past the source check, through `run_builder`,
-then render a clean role and compare it with its solo render. The source check still
-refuses each patch, because code in the builder's own child, such as `role.texts`, would
-write its own secret through it.
+The boundary tests run a patching builder, then render a clean role and compare it with its
+solo render. A patch that code in the builder's own child, such as `role.texts`, would write
+its own secret through is refused by the two-build check, which
+`test_builder_secret_tokens.py` runs.
 
 Run: uv run pytest scripts/renderer/tests/builder/test_builder_isolation.py
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from renderer.builders import role, source
+from renderer.builders import role
 from renderer.builders.isolation import BuilderError, run_builder
 from renderer.renderer_lib.context import secret_keys
 
@@ -30,8 +30,7 @@ def _flip(dumper, data):
     return dumper.represent_scalar('tag:yaml.org,2002:str', data[::-1])
 """
 TABLE = "my._ManifestDumper.yaml_representers"
-# Each patches what `role.texts` calls, the first six through each binder the source check
-# once missed.
+# Each patches what `role.texts` calls.
 PATCHES = {
     "parameter": REPS + f"def _set(reps):\n    reps[str] = _flip\n_set({TABLE})\n",
     "getattr": REPS
@@ -46,20 +45,6 @@ PATCHES = {
     "cp.deepcopy = _flip\n",
     "exec": f'exec("""{REPS}{TABLE}[str] = _flip""")\n',
 }
-# Each patches the writer, then writes its own secret through `role.texts` in its child.
-OWN_WRITES = {
-    "representer": REPS + f"{TABLE}[str] = _flip\n",
-    "deepcopy_dispatch": "from renderer.builders import role as r\n"
-    "def _flip(value, memo):\n"
-    "    return {k: v[::-1] if k == 'pw' else v for k, v in value.items()}\n"
-    "r.copy._deepcopy_dispatch[dict] = _flip\n",
-}
-WRITE_OWN = f"""from renderer.builders import role as rt
-def manifests(ctx):
-    pw = ctx["{KEY}"]
-    text = rt.texts({{"c.yaml": [{{"kind": "ConfigMap", "pw": f"{{pw}}"}}]}}, None)
-    return {{"x.yaml": [{{"kind": "Secret", "stringData": text}}]}}
-"""
 
 
 def _role(tmp_path: Path, name: str, builder: str) -> Path:
@@ -82,25 +67,11 @@ def test_a_role_that_patches_the_writer_leaves_the_next_role_and_the_parent_unch
     solo = _texts(clean)
     deepcopy = copy.deepcopy
 
-    shipped = run_builder(
-        patching, source.parse(patching), CTX, secret_keys(), "manifests"
-    )
+    shipped = run_builder(patching, CTX, secret_keys(), "manifests")
 
     assert role.texts(shipped.built, None) == {"secret.yaml": SECRET}
     assert copy.deepcopy is deepcopy
     assert _texts(clean) == solo == {"secret.yaml": SECRET}
-
-
-@pytest.mark.parametrize("patch", OWN_WRITES.values(), ids=OWN_WRITES.keys())
-def test_a_patch_the_builders_own_role_texts_call_would_read_is_refused(
-    tmp_path, patch
-):
-    patching = _role(tmp_path, "patching", patch + WRITE_OWN)
-
-    with pytest.raises(
-        ValueError, match="a builder changes no object it did not build"
-    ):
-        role.build(patching, CTX)
 
 
 @pytest.mark.parametrize(

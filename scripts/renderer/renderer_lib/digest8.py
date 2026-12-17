@@ -1,7 +1,7 @@
 """8-hex-digit digests of JSON values, of a Job's spec and of a ConfigMap's content.
 
-None of these is a library shape: they live outside `renderer.builders`, so
-`renderer.builders.secret_uses` refuses a secret a role's builder hands one.
+A digest of text that holds a secret differs between the two builds of
+`renderer.builders.isolation.run_builder`, so the render refuses a role that hands one.
 """
 
 import hashlib

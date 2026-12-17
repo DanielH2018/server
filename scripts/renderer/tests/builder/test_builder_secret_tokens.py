@@ -1,10 +1,8 @@
 """A builder reads a token for each secret, and a role whose two builds ship different text is refused.
 
 `run_builder` builds the role twice with a different token for each secret, puts each secret's
-value back in place of each whole token and compares the two results. The refused rows run
-past the source check, through `run_builder`, because that check refuses most of these
-builders first and this test is about the check on the result. The accepted rows go through
-`role.build`, so the source check passes them too.
+value back in place of each whole token and compares the two results. No check reads the
+builder's source, so each row goes through `role.build`.
 
 Run: uv run pytest scripts/renderer/tests/builder/test_builder_secret_tokens.py
 """
@@ -13,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from renderer.builders import role, source
-from renderer.builders.isolation import BuilderError, run_builder
+from renderer.builders import role
+from renderer.builders.isolation import BuilderError
 from renderer.renderer_lib.context import secret_keys
 
 KEY, OTHER = secret_keys()[:2]
@@ -50,11 +48,8 @@ def _role(tmp_path: Path, builder: str, template: str = "") -> Path:
     return role_dir
 
 
-def _past_the_source_check(role_dir: Path):
-    ctx = {**CTX, "role_path": str(role_dir)}
-    return run_builder(
-        role_dir, source.parse(role_dir), ctx, secret_keys(), "manifests"
-    )
+def _build(role_dir: Path):
+    return role.build(role_dir, {**CTX, "role_path": str(role_dir)})
 
 
 FLIP_TRIM = (
@@ -72,13 +67,20 @@ FLIP_DICTS = (
     "def _flip(value, memo):\n"
     "    return {k: v[::-1] if k == 'pw' else v for k, v in value.items()}\n"
 )
-# Each ships the secret's text through code the check on the source would refuse.
+# Each ships a transform of the secret's text.
 REFUSED = {
     "a swapped filter": (_payload_builder(FLIP_TRIM), "{{ %s | trim }}" % KEY),
     "an upper filter": (_payload_builder(), "{{ %s | upper }}" % KEY),
     "padding": (_builder('{"pw": pw.ljust(40, "x")}'), ""),
     "a slice": (_builder('{"pw": pw[:8]}'), ""),
+    "a slice past build A's token": (_builder('{"pw": pw[:32]}'), ""),
     "its length": (_builder('{"pw": str(len(pw))}'), ""),
+    "json.dumps": (_builder('{"pw": json.dumps(pw)}', "import json"), ""),
+    "a hash": (
+        _builder('{"pw": hashlib.sha256(pw.encode()).hexdigest()}', "import hashlib"),
+        "",
+    ),
+    "to_json in a payload": (_payload_builder(), "{{ %s | to_json }}" % KEY),
 }
 # Each patches what `role.texts` calls, then writes its own secret through it in the child.
 OWN_WRITES = {
@@ -94,7 +96,7 @@ def test_a_secret_the_builder_transformed_is_refused(tmp_path, builder, template
     role_dir = _role(tmp_path, builder, template)
 
     with pytest.raises(BuilderError, match=WHOLE):
-        _past_the_source_check(role_dir)
+        _build(role_dir)
 
 
 @pytest.mark.parametrize("patch", OWN_WRITES.values(), ids=OWN_WRITES.keys())
@@ -102,14 +104,14 @@ def test_a_patch_the_builders_own_role_texts_call_reads_is_refused(tmp_path, pat
     builder = _builder("text", patch + IMPORT_ROLE, TEXTS_OWN)
 
     with pytest.raises(BuilderError, match=WHOLE):
-        _past_the_source_check(_role(tmp_path, builder))
+        _build(_role(tmp_path, builder))
 
 
 def test_a_refusal_names_the_file_and_path_and_no_value(tmp_path):
     builder = _builder('{f"k-{pw}": pw[::-1]}')
 
     with pytest.raises(BuilderError) as refused:
-        _past_the_source_check(_role(tmp_path, builder))
+        _build(_role(tmp_path, builder))
 
     assert str(refused.value).endswith("differ at a.yaml[0].stringData.k-${%s}" % KEY)
     assert VALUE not in str(refused.value)
@@ -121,14 +123,14 @@ def test_a_failure_that_depends_on_the_token_is_refused(tmp_path):
     )
 
     with pytest.raises(BuilderError, match=f"{WHOLE}: .*failed differently"):
-        _past_the_source_check(_role(tmp_path, builder))
+        _build(_role(tmp_path, builder))
 
 
 def test_a_builders_error_carries_the_key_and_never_the_value(tmp_path):
     builder = _builder('{"pw": pw}', before='raise ValueError("bad " + pw)')
 
     with pytest.raises(BuilderError) as failed:
-        _past_the_source_check(_role(tmp_path, builder))
+        _build(_role(tmp_path, builder))
 
     assert str(failed.value) == "ValueError: bad ${%s}" % KEY
 
@@ -145,10 +147,20 @@ ACCEPTED = {
         "",
         {"pw": f"{VALUE}:{VALUE}"},
     ),
-    "to_json of a secret": (
+    "a URL": (
+        _builder('{"pw": f"redis://:{pw}@redis:6379/0"}'),
+        "",
+        {"pw": f"redis://:{VALUE}@redis:6379/0"},
+    ),
+    "a quoted JSON payload": (
         _payload_builder(),
-        "{{ %s | to_json }}" % KEY,
-        {"pw": f'"{VALUE}"'},
+        '{"password": "{{ %s }}"}' % KEY,
+        {"pw": f'{{"password": "{VALUE}"}}'},
+    ),
+    "a multi-line payload": (
+        _payload_builder(),
+        "user: app\npassword: {{ %s }}\nport: 6379\n" % KEY,
+        {"pw": f"user: app\npassword: {VALUE}\nport: 6379\n"},
     ),
 }
 
@@ -159,6 +171,6 @@ ACCEPTED = {
 def test_a_secret_that_ships_whole_is_accepted(tmp_path, builder, template, wanted):
     role_dir = _role(tmp_path, builder, template)
 
-    built = role.build(role_dir, {**CTX, "role_path": str(role_dir)})
+    built = _build(role_dir)
 
     assert built["a.yaml"][0]["stringData"] == wanted

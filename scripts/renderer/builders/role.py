@@ -18,10 +18,10 @@ builder's documents as `ctx["manifests_documents"]`, each secret in them as `${k
 `declared_secret`).
 
 A builder may split into parts under `builder_lib/`, imported relatively, with its entry
-functions in `builder.py`. `source.py` beside this module parses and checks the files, and
-a render writes no bytecode into the role. Each call of `build` runs the builder twice in
-child processes (`isolation.py`), each time with other tokens in place of the secrets. The
-parent swaps in the values and refuses the role when the two builds ship different text.
+functions in `builder.py`. A render writes no bytecode into the role. Each call of `build`
+runs the builder twice in child processes (`isolation.py`), each time with other tokens in
+place of the secrets. The parent swaps in the values and refuses the role when the two
+builds ship different text.
 """
 
 import copy
@@ -32,7 +32,6 @@ from typing import Any
 from lib.k8s_roles import declared_secret_file
 from lib.repo_paths import BUILDER_FILE, builder_defines
 from lib.tag_kinds import TagKind
-from renderer.builders import source as builder_source
 from renderer.builders.isolation import BuilderError, Shipped, run_builder
 from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.environment import RenderError
@@ -63,8 +62,7 @@ def build(
 
     Raises:
         SyntaxError: A file of the builder does not parse.
-        ValueError: Two of its files define one top-level name, or `refused_uses` finds a
-            secret where it could ship changed.
+        ValueError: A part under `builder_lib/` defines an entry function.
         BuilderError: The builder raised in its process, a `KeyError` for a name `ctx`
             lacks among the causes, defines no `entry`, writes a file with no document, or
             ships text that depends on a secret's token (`isolation.run_builder`).
@@ -74,12 +72,7 @@ def build(
 
 def _shipped(role_dir: Path, ctx: Context, entry: str) -> Shipped:
     """`build`, with the documents in each form `isolation.run_builder` returns."""
-    sources = builder_source.parse(role_dir)
-    keys = secret_keys()
-    refused = builder_source.refusals(sources, keys, entry)
-    if refused:
-        raise ValueError("a secret must ship as it was read: " + "; ".join(refused))
-    return run_builder(role_dir, sources, ctx, keys, entry)
+    return run_builder(role_dir, ctx, secret_keys(), entry)
 
 
 def texts(built: Mapping[str, list[Manifest]], label: str | None) -> dict[str, str]:

@@ -50,8 +50,7 @@ builder*, has the contract.
   shell, the container security context and resources, `edge.py` for the Service,
   IngressRoutes, monitoring route and caller fence of the entry. A verify Job, which the
   builder's `verify(ctx)` returns (`k8s/roles/sonarr/builder.py`), comes from
-  `scripts/renderer/renderer_lib/digest_job.py`, outside the library so the secret-use
-  check refuses a secret handed to the hash. A shape the
+  `scripts/renderer/renderer_lib/digest_job.py`. A shape the
   library lacks is added there, with a guard over the rendered objects among the fleet guards
   of `tests/k8s/` (`tests/k8s/rendered_properties/` holds the property rows).
 - Return `service.yaml` and `ingressroute.yaml` from `manifests` when the entry carries a
@@ -60,8 +59,9 @@ builder*, has the contract.
   `scripts/renderer/builders/payload.py:payload`.
 - Read a secret from `ctx` and interpolate it in an f-string. It arrives as a
   `scripts/renderer/builders/secret.py:SecretRef`, and any other operation fails the render.
-  `scripts/renderer/builders/secret_uses.py:refused_uses` also fails it when the text holding
-  the secret is transformed, or passed to anything but a library shape.
+  `scripts/renderer/builders/isolation.py:run_builder` also fails it when the text holding
+  the secret is transformed: it builds the role twice with other tokens in place of the
+  secrets and refuses a role whose two builds ship different text.
 - A builder past the module cap splits into parts under `builder_lib/`, as
   `k8s/roles/observability/builder.py` does.
 - In a test, pass `tests/_k8s_render.py:render_role_template` the file's name, such as

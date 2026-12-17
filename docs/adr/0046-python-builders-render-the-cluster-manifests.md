@@ -90,12 +90,20 @@ and placeholder mode.
   2026-12-12, in [#12100](https://github.com/DanielH2018/server/issues/12100), after each
   static rule against such patches was met by another route.
 - A builder reads a token for each secret and never its value. The two builds give each
-  secret another token, the parent puts each value back in place of each whole token, and
-  it refuses the role when the two results differ. In what ships, each secret appears whole
-  or not at all, and nothing else depends on its value or length. The operator ruled on
-  2026-12-16 that the rendered result is checked, not the builder's source. A secret
-  replaced by a constant, and code no render reaches, are accepted as unchecked. A later PR
-  deletes the source check, which `secret_uses.py` still runs.
+  secret another token: build A gives it 24 lowercase letters, and build B gives it 70
+  characters that hold a double quote, a backslash, a single quote and a space. The parent
+  puts each value back in place of each whole token, and it refuses the role when the two
+  results differ. In what ships, each secret appears whole or not at all, and nothing else
+  depends on its value or length. A secret that passes through an escaping step, or a slice
+  of one shorter than 70 characters, is no whole token in build B. The operator ruled on
+  2026-12-16 that the rendered result is checked, not the builder's source, and on
+  2026-12-17 that the static check of the source goes. The ruling accepts four losses: a
+  secret replaced by a constant; code no render reaches; a builder that walks the stack or
+  the heap to its parent's memory, which holds a sentinel or a stub and never a real
+  secret; and a tiny answer derived from a token, such as one bit of its hash or which of
+  two secrets sorts first. The static check and its helper modules are deleted. A library
+  module under `scripts/renderer/builders/` has no check of its own, and the render covers
+  it through each role that calls it.
 - Type mistakes replace indentation mistakes. A builder writes `int` and `str` explicitly, and a
   reviewer reads the builder library to see a field's name.
 - Rule 5 stays for every payload template that names a secret. #8980 counted at least 13 that do
