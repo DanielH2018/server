@@ -34,9 +34,8 @@ repo-root `CLAUDE.md` for shared conventions.
   `${<key>}` placeholder in the published render. Flux substitutes the value from the
   `homelab-cluster-vars` Secret, which it decrypts from `secrets/cluster-vars.sops.env`.
   The Kustomization depends on `cluster-vars`, so a rotated value is live before speedtest
-  reconciles. A rotation reaches the cluster only through `cluster_vars.py write`, which the
-  operator runs after a hand rotation and the rotation cron runs after it rotates an
-  `auto`-tier key. The renderer stamps a restart checksum on the Deployment, so a changed
+  reconciles. A rotation reaches the cluster only through `cluster_vars.py write`, which only
+  the operator runs, after a rotation. The renderer stamps a restart checksum on the Deployment, so a changed
   value rolls the pod.
 - **`ADMIN_EMAIL` and `ADMIN_PASSWORD` seed the first admin only.** They come from the SOPS keys
   `speedtest_admin_email` and `speedtest_admin_password`, and the app reads them when it
