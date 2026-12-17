@@ -1030,8 +1030,8 @@ jobs:
               echo "Ready=False at $revision: $message"
               # A decryption failure names the Secret too, so the `stringData` field name is
               # required as well.
-              if printf '%s' "$message" | grep -q 'proof-red' \
-                  && printf '%s' "$message" | grep -q 'stringData'; then
+              if grep -q 'proof-red' <<<"$message" \
+                  && grep -q 'stringData' <<<"$message"; then
                 echo "RED: the int-encrypted Secret failed to apply"
               else
                 echo "::error::RED INCONCLUSIVE: the failure names neither the Secret nor its stringData"

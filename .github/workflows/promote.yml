@@ -190,13 +190,13 @@ env:
   DISPATCH_FUNCTIONS: |
     dispatch_newer_green() {
       local commit=$1 green newest
-      printf '%s' "$commit" | grep -Eqx '[0-9a-f]{40}' \
+      grep -Eqx '[0-9a-f]{40}' <<<"$commit" \
         || { annotate error "the settled commit '$commit' is not 40 lowercase hex"; return 1; }
       green="$(retry gh api \
         "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=master&event=push&status=success&per_page=100" \
         --jq '.workflow_runs[].head_sha')" || return 1
       newest="${green%%$'\n'*}"
-      if ! printf '%s' "$newest" | grep -Eqx '[0-9a-f]{40}'; then
+      if ! grep -Eqx '[0-9a-f]{40}' <<<"$newest"; then
         annotate error "CI's newest green push run on master names '$newest', not a 40-hex commit"
         return 1
       fi
@@ -256,7 +256,7 @@ jobs:
           WANTED: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
-          if ! printf '%s' "$WANTED" | grep -Eqx '[0-9a-f]{40}'; then
+          if ! grep -Eqx '[0-9a-f]{40}' <<<"$WANTED"; then
             echo "::error::'$WANTED' is not a 40-hex commit"
             exit 1
           fi
@@ -525,7 +525,7 @@ jobs:
         run: |
           set -euo pipefail
           eval "$RETRY_FUNCTIONS"
-          if ! printf '%s' "$SHA" | grep -Eqx '[0-9a-f]{40}'; then
+          if ! grep -Eqx '[0-9a-f]{40}' <<<"$SHA"; then
             echo "::error::render handed on sha '$SHA', not 40 lowercase hex"
             exit 1
           fi
@@ -537,7 +537,7 @@ jobs:
             --revision="master@sha1:$SHA" \
             --reproducible \
             --output=json | jq -r .digest)"
-          if ! printf '%s' "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}'; then
+          if ! grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$digest"; then
             echo "::error::flux push printed digest '$digest'"
             exit 1
           fi
@@ -564,7 +564,7 @@ jobs:
         run: |
           set -euo pipefail
           eval "$RETRY_FUNCTIONS"
-          if ! printf '%s' "$SHA" | grep -Eqx '[0-9a-f]{40}'; then
+          if ! grep -Eqx '[0-9a-f]{40}' <<<"$SHA"; then
             echo "::error::render handed on sha '$SHA', not 40 lowercase hex"
             exit 1
           fi
@@ -577,7 +577,7 @@ jobs:
             --annotations=io.homelab.verify-drill=true \
             --reproducible \
             --output=json | jq -r .digest)"
-          if ! printf '%s' "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}'; then
+          if ! grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$digest"; then
             echo "::error::flux push printed digest '$digest'"
             exit 1
           fi
@@ -598,7 +598,7 @@ jobs:
         run: |
           set -euo pipefail
           eval "$REGISTRY_FUNCTIONS"
-          if ! printf '%s' "$DIGEST" | grep -Eqx 'sha256:[0-9a-f]{64}'; then
+          if ! grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$DIGEST"; then
             echo "::error::the drill push handed on digest '$DIGEST'"
             exit 1
           fi
@@ -833,9 +833,9 @@ jobs:
           set -euo pipefail
           eval "$RETRY_FUNCTIONS"
           eval "$REGISTRY_FUNCTIONS"
-          printf '%s' "$TARGET" | grep -Eqx '[0-9a-f]{40}' \
+          grep -Eqx '[0-9a-f]{40}' <<<"$TARGET" \
             || { echo "::error::decide's target '$TARGET' is not 40 lowercase hex"; exit 1; }
-          printf '%s' "$DIGEST" | grep -Eqx 'sha256:[0-9a-f]{64}' \
+          grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$DIGEST" \
             || { echo "::error::decide's digest '$DIGEST' is not sha256:<64 hex>"; exit 1; }
 
           hold="$(retry gh variable get DEPLOY_HOLD -R "$GITHUB_REPOSITORY")" \
@@ -868,7 +868,7 @@ jobs:
           ghcr_login
           repo=ghcr.io/danielh2018/homelab-manifests
           if [ "$SEED" = true ]; then
-            printf '%s' "$PRIOR_DIGEST" | grep -Eqx 'sha256:[0-9a-f]{64}' \
+            grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$PRIOR_DIGEST" \
               || { echo "::error::decide read no prod digest to seed last-good from"; exit 1; }
             flux tag artifact "oci://$repo@$PRIOR_DIGEST" --tag last-good
             echo "seeded last-good at prod's digest $PRIOR_DIGEST"
@@ -994,9 +994,9 @@ jobs:
         run: |
           set -euo pipefail
           eval "$RETRY_FUNCTIONS"
-          printf '%s' "$TARGET" | grep -Eqx '[0-9a-f]{40}' \
+          grep -Eqx '[0-9a-f]{40}' <<<"$TARGET" \
             || { echo "::error::decide's target '$TARGET' is not 40 lowercase hex"; exit 1; }
-          printf '%s' "$DIGEST" | grep -Eqx 'sha256:[0-9a-f]{64}' \
+          grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$DIGEST" \
             || { echo "::error::decide's digest '$DIGEST' is not sha256:<64 hex>"; exit 1; }
           case "$HOLD_FORM" in
             stateful|no-reset|reset) ;;
@@ -1079,9 +1079,9 @@ jobs:
           set -uo pipefail
           eval "$RETRY_FUNCTIONS"
           eval "$REGISTRY_FUNCTIONS"
-          printf '%s' "$TARGET" | grep -Eqx '[0-9a-f]{40}' \
+          grep -Eqx '[0-9a-f]{40}' <<<"$TARGET" \
             || { echo "::error::decide's target '$TARGET' is not 40 lowercase hex"; exit 1; }
-          printf '%s' "$DIGEST" | grep -Eqx 'sha256:[0-9a-f]{64}' \
+          grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$DIGEST" \
             || { echo "::error::decide's digest '$DIGEST' is not sha256:<64 hex>"; exit 1; }
           repo=ghcr.io/danielh2018/homelab-manifests
 
@@ -1130,7 +1130,7 @@ jobs:
           esac
 
           if [ "$HOLD_FORM" = stateful ]; then
-            if [ "$VERDICT" = failed ] && printf '%s' "$FAILED_NAMES" | grep -Eqx '[a-z0-9-]+(,[a-z0-9-]+)*'; then
+            if [ "$VERDICT" = failed ] && grep -Eqx '[a-z0-9-]+(,[a-z0-9-]+)*' <<<"$FAILED_NAMES"; then
               hold="$TARGET stateful=$FAILED_NAMES"
             else
               hold="$TARGET stateful=unverified"
@@ -1162,7 +1162,7 @@ jobs:
             exit 0
           fi
 
-          if [ "$VERDICT" = failed ] && printf '%s' "$FAILED_NAMES" | grep -Eqx '[a-z0-9-]+(,[a-z0-9-]+)*'; then
+          if [ "$VERDICT" = failed ] && grep -Eqx '[a-z0-9-]+(,[a-z0-9-]+)*' <<<"$FAILED_NAMES"; then
             hold="$TARGET failed=$FAILED_NAMES"
           else
             hold="$TARGET unverified"
@@ -1178,8 +1178,8 @@ jobs:
           # The superseded run's `settle` can have moved `last-good` after T's `tag` checked it, so
           # the reset goes to the live `last-good`: RESET_DIGEST would roll back a verified
           # revision.
-          if [ -n "${SUPERSEDES:-}" ] && printf '%s' "$RESET_DIGEST" | grep -Eqx 'sha256:[0-9a-f]{64}'; then
-            if lg="$(live_tag last-good)" && printf '%s' "$lg" | grep -Eqx 'sha256:[0-9a-f]{64}'; then
+          if [ -n "${SUPERSEDES:-}" ] && grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$RESET_DIGEST"; then
+            if lg="$(live_tag last-good)" && grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$lg"; then
               if [ "$lg" != "$RESET_DIGEST" ]; then
                 echo "::warning::last-good moved from the $RESET_DIGEST decide read to $lg: the superseded run of $SUPERSEDES settled good after this run's move, so prod resets to $lg"
                 RESET_DIGEST="$lg"
@@ -1188,7 +1188,7 @@ jobs:
               echo "::warning::last-good could not be read, so prod resets to the $RESET_DIGEST decide read"
             fi
           fi
-          if ! printf '%s' "$RESET_DIGEST" | grep -Eqx 'sha256:[0-9a-f]{64}'; then
+          if ! grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$RESET_DIGEST"; then
             problems+=("decide read no last-good digest to reset to, so prod stays on sha-$TARGET")
           # Read again: the hold write takes seconds, and a reset after a later run's move would
           # undo that move.
@@ -1330,9 +1330,9 @@ jobs:
           set -uo pipefail
           eval "$RETRY_FUNCTIONS"
           eval "$REGISTRY_FUNCTIONS"
-          printf '%s' "$COMMIT" | grep -Eqx '[0-9a-f]{40}' \
+          grep -Eqx '[0-9a-f]{40}' <<<"$COMMIT" \
             || { echo "::error::decide's lost_settle '$COMMIT' is not 40 lowercase hex"; exit 1; }
-          printf '%s' "$DIGEST" | grep -Eqx 'sha256:[0-9a-f]{64}' \
+          grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$DIGEST" \
             || { echo "::error::decide's lost_settle_digest '$DIGEST' is not sha256:<64 hex>"; exit 1; }
           repo=ghcr.io/danielh2018/homelab-manifests
 
@@ -1534,7 +1534,7 @@ jobs:
           eval "$RETRY_FUNCTIONS"
           eval "$REGISTRY_FUNCTIONS"
           for digest in "$PROD" "$LAST_GOOD"; do
-            printf '%s' "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}' \
+            grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$digest" \
               || { echo "::error::reset-check handed on digest '$digest', not sha256:<64 hex>"; exit 1; }
           done
 
