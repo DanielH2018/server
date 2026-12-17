@@ -821,7 +821,8 @@ Each risk is checked against `docs/claude/review/failure-classes.md`.
 - **When does `lock-retired` retire?** Its subject is a branch older than PR 3. Resolution:
   PR 3 files a finding to delete the rule once
   `gh pr list --state open --search "created:<<flip date>"` returns nothing, or 60 days
-  after the flip, whichever is later.
+  after the flip, whichever is later. Resolved 2026-12-17: the operator waived the 60-day
+  floor, which ran to 2027-01-04. No open PR predated the flip, and #7220 deleted the rule.
 - **Who owns the one-time rewrite of the 87 `CLAUDE.md` files?** The area design moves facts
   into generated blocks, `docs/reference/`, `DECIDED` markers and `--help` text. No slice
   in the index owns that rewrite. Resolution: report it as a contract gap. `report`'s

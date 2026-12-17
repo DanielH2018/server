@@ -41,7 +41,6 @@ RULES = frozenset(
         "unresolved-atom",
         "ambiguous-marker",
         "one-way-test",
-        "lock-retired",
         "date-as-verification",
         "duplicate-heading",
         "unbalanced-fence",
@@ -58,7 +57,6 @@ _FENCE_MARK = re.compile(r"```")
 _DATE_CLAIM = re.compile(r"\bverified\b[^.\n]{0,40}\b\d{4}-\d{2}-\d{2}\b", re.I)
 
 INVENTORY_REL = "hosts"
-RETIRED_LOCK_REL = "docs/facts.lock"
 
 
 def host_pattern(hosts: frozenset[str]) -> re.Pattern | None:
@@ -124,14 +122,6 @@ def lint_sections(
             pins[rel] = pinned_keys(repo, rel)
         return pins[rel]
 
-    if (repo / RETIRED_LOCK_REL).exists():
-        out.append(
-            _f(
-                "",
-                "lock-retired",
-                f"{RETIRED_LOCK_REL} is retired (ADR-0023) and a merge or rebase brought it back; take the deletion with `git rm -r {RETIRED_LOCK_REL}`",
-            )
-        )
     for doc in repo_docs(repo):
         rel = doc.relative_to(repo).as_posix()
         secs = sections(rel, doc.read_text(encoding="utf-8"))
