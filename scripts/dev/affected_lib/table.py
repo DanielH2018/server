@@ -270,21 +270,24 @@ def load(path: Path = TABLE_PATH) -> Table:
     if not path.exists():
         return Table()
     data = json.loads(path.read_text())
+    # TODO: https://github.com/DanielH2018/server/issues/12303 - a file written before
+    # `missing` was factored has neither `missing_roots` nor `missing_names`.
+    factored = "missing_roots" in data
     names = sorted(data["modules"])
     sets: dict[str, dict[str, set]] = {
         kind: {n: set() for n in names} for kind in _KINDS
     }
     for kind in _KINDS:
-        # TODO: https://github.com/DanielH2018/server/issues/12303 - a file written before
-        # `missing` was factored has no `missing_roots` or `missing_names`.
-        for paths, readers in data.get(kind, []):
+        if not factored and kind in ("missing_roots", "missing_names"):
+            continue
+        for paths, readers in data[kind]:
             if kind == "tree":
                 paths = [pathspec.Spec(spec[0], tuple(spec[1:])) for spec in paths]
             for reader in readers:
                 sets[kind][names[reader]].update(paths)
 
     def missing(name: str) -> Missing:
-        if "missing_roots" not in data:
+        if not factored:
             return Missing.of(sets["missing"][name])
         return Missing(
             *(
