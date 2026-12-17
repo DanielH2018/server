@@ -14,8 +14,8 @@ from pathlib import Path
 import sys as _sys
 from pathlib import Path as _Path
 
-from validate import cluster_pins
-from validate.cluster_pins import Pin
+from lib import cluster_pin
+from lib.cluster_pin import Pin
 
 from deploy_tools import forge
 from deploy_tools import forge_state
@@ -73,7 +73,7 @@ class PinReads:
     """The gate's boundaries, one field each, so a test replaces one.
 
     Attributes:
-        pins_at: each forward-only pin at a SHA in the checkout, as `cluster_pins.pins_at`
+        pins_at: each forward-only pin at a SHA in the checkout, as `cluster_pin.pins_at`
             reads it. Raises `Unjudged` when a pin cannot be read.
         hold: DEPLOY_HOLD's value, or None when the variable does not exist. Raises
             `Unreadable` when the read fails.
@@ -83,7 +83,7 @@ class PinReads:
     """
 
     pins_at: Callable[[Path, str], Mapping[str, Pin | None]] = lambda checkout, sha: (
-        cluster_pins.pins_at(sha, checkout)
+        cluster_pin.pins_at(sha, checkout)
     )
     hold: Callable[[], str | None] = _live_hold
     last_good: Callable[[], str | None] = _live_last_good

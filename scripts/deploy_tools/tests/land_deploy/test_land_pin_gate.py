@@ -2,7 +2,7 @@
 
 Every boundary is a fake (`_land_fakes.Fakes`): the pins at each SHA, DEPLOY_HOLD, `last-good`,
 the gate run and every `gh` call. Nothing here posts a status or merges anything. The last two
-tests run the land rule's git walk and `cluster_pins.pins_at` against a real repository in
+tests run the land rule's git walk and `cluster_pin.pins_at` against a real repository in
 `tmp_path`, with only DEPLOY_HOLD and `last-good` fixed.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_pin_gate.py

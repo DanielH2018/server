@@ -191,6 +191,13 @@ def test_the_journal_warnings_unit_fails_when_the_system_journal_is_unreadable(p
     ]
 
 
+def test_the_journal_warnings_unit_runs_its_heartbeat_after_each_copy(package):
+    unit = _directives(_text(package, f"{UNITS}/homelab-pi-journal-warnings.service"))
+    script = unit["ExecStartPost"]
+    assert script == f"{LIB}/pi-journal-warnings-health"
+    assert package.files[script][1] == 0o755
+
+
 def test_the_journal_warnings_timer_runs_every_minute(package):
     timer = _directives(_text(package, f"{UNITS}/homelab-pi-journal-warnings.timer"))
     assert timer["OnCalendar"] == "*:*:00"

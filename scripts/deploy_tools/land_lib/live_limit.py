@@ -22,7 +22,7 @@ from deploy_tools.land_lib.core.queue_state import Kind
 from lib.json_types import JsonValue, as_object
 from lib.path_kinds import moves_the_bundle
 from lib.role_paths import CLUSTER_VARS_PREFIX, is_test_path, role_for
-from validate.cluster_pins import PINS
+from lib.cluster_pin import PINS
 
 QUOTA_FLOOR = 1500
 QUOTA_RESET_FAR_S = 15 * 60
