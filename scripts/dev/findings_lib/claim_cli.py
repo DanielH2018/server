@@ -30,7 +30,7 @@ from dev.findings_lib.claim import (
     claim_states,
     stale_holder,
 )
-from dev.findings_lib.gh_calls import _load_issue, load_issues, run
+from dev.findings_lib.gh_calls import _load_issue, load_issues, open_pr_refs, run
 from dev.findings_lib.issue_model import now_iso, today_utc
 from dev.findings_lib.milestone import branch_of, open_numbers, reservations
 from dev.findings_lib.plans import (
@@ -105,6 +105,7 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
     open_now = functools.cache(
         lambda: open_numbers(tools.owner_name, gh_json=tools.gh_json)
     )
+    closed_by_prs = functools.cache(lambda: open_pr_refs(tools))
     refused = False
     for number in args.numbers:
         issue = _load_issue(number, tools)
@@ -164,6 +165,9 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
                 milestone=milestone,
                 reserved_by=reserved_by,
                 launched_by=args.launched_by,
+                # Only a claim this worktree does not already hold spends the read.
+                open_pr_closes=issue.holder != args.worktree
+                and number in closed_by_prs(),
             )
         except ClaimRefused as exc:
             print(f"#{number} refused: {exc.reason}", file=sys.stderr)

@@ -262,6 +262,23 @@ def test_next_lists_an_issue_the_search_index_misses_and_claim_accepts(capsys):
     assert "#10820 would be claimed" in capsys.readouterr().out
 
 
+def test_an_issue_an_open_pr_closes_is_neither_listed_nor_claimable(capsys):
+    issue = make_issue(10820)
+    tools, calls = build_tools(
+        Fakes(
+            issues=[issue],
+            view=issue,
+            prs=[{"body": "Closes #10820"}],
+            worktree_facts=live_worktree(WT),
+        )
+    )
+    assert main(["next", "--json"], tools) == 0
+    assert json.loads(capsys.readouterr().out) == []
+    assert main(["claim", "10820", "--worktree", WT], tools) == 3
+    assert "an open PR closes it" in capsys.readouterr().err
+    assert calls.gh == []
+
+
 def test_next_leaves_out_an_open_issue_without_the_claude_label(capsys):
     outside = {**make_issue(7), "labels": [{"name": "dependencies"}]}
     tools, _ = build_tools(
