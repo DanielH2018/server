@@ -87,11 +87,12 @@ five: the fifth was the file's title, which holds no prose.
 | Pre-commit Hooks | the advice `repo_guards.py` prints | the `ADVICE` symbol |
 | Pre-commit Hooks | one untracked file parks the checkout sync | a test node |
 
-- **The one value already had a detector, and keeps it.** The section says the hooks run
-  "twenty-five" test files, and
-  `tests/repo/ci_workflows/test_static_ratchet_hook.py::test_claude_md_states_how_many_files_the_hook_runs`
-  holds that count against the hooks. The test fails and rewrites nothing. Moving it to a
-  `VALUES` row would add the fixer, and is not part of this batch.
+- **The one value has no detector.** The section says the hooks run "twenty-five" test
+  files. A test held that count against the hooks until the operator ruled on 2026-12-16
+  that a test pinning prose guards nothing, and
+  [#12200](https://github.com/DanielH2018/server/issues/12200) removed it. The sentence
+  stays bound to the `hook_files` symbol, so an edit there names the section in the advice
+  `repo_guards.py` prints.
 - **Three sentences stay unbound.** "CI's `pytest` job runs the whole suite on every PR"
   has no citable owner: the job's YAML holds action pins Renovate bumps, which the
   `renovate-pin` rule refuses. The Claude Code binary's refusal of a command it cannot
