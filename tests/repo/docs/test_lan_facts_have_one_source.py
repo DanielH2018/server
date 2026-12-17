@@ -24,6 +24,7 @@ from pathlib import Path
 from _helpers import REPO
 from lib import yaml_fast
 from lib.estate import host_vars
+from lib.git import tracked_matching
 from lib.json_types import as_object
 
 # Narrower than a prefix sweep: a LAN octet followed by `/` is a CIDR mention, not a duplicated
@@ -112,14 +113,14 @@ def _allowlisted(relpath: str) -> str | None:
 
 
 def _scan_files(repo: Path) -> dict[str, str]:
-    files: dict[str, str] = {}
-    for root_name in SCAN_ROOTS:
-        for path in (repo / root_name).rglob("*"):
-            if path.is_file() and path.suffix in SCAN_SUFFIXES:
-                files[path.relative_to(repo).as_posix()] = path.read_text(
-                    errors="replace"
-                )
-    return files
+    sources = tracked_matching(
+        repo,
+        *(f"{root}/**/*{suffix}" for root in SCAN_ROOTS for suffix in SCAN_SUFFIXES),
+    )
+    return {
+        path.relative_to(repo).as_posix(): path.read_text(errors="replace")
+        for path in sources
+    }
 
 
 def _code_lines(text: str) -> list[tuple[int, str]]:

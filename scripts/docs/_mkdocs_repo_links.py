@@ -17,11 +17,9 @@ auto-deploy status. It documents nothing about that file, and `tasks/main.yml` a
 `defaults/main.yml` would both land on the same row, telling the reader nothing about either.
 A link that answers a question the reader did not ask is worse than the plain code span.
 
-THE BARE FORM IS NOT A PURE FUNCTION OF THE TRACKED TREE. `ambiguous_basenames` reads what is
-on disk at build time, so an untracked file named after a script -- dropped anywhere the scan
-walks -- silently withdraws that script's bare-form link from every page that used it. The
-failure is benign in both directions: a link disappears, nothing breaks and nothing points
-anywhere wrong. Recorded because the link set reads deterministic and is not.
+THE BARE FORM IS A FUNCTION OF THE TRACKED TREE. `ambiguous_basenames` reads git's index, not
+the disk, so an untracked file, a virtualenv or a second checkout below the repo never withdraws
+a script's bare-form link. A file named after a script is counted once it is staged.
 
 WHY A BUILD HOOK AND NOT A SCRIPT IN THE PAGE. `assets/fqdn-links.js` runs in the browser
 because the name it resolves depends on whether the reader is on the LAN or the public name,
@@ -41,11 +39,12 @@ rendering, and `on_page_content` runs after that. `test_mkdocs_repo_links.py` is
 """
 
 import html
-import os
 import re
 from pathlib import Path
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
+
+from lib.git import tracked_matching
 
 if TYPE_CHECKING:
     from mkdocs.config.defaults import MkDocsConfig
@@ -53,10 +52,6 @@ if TYPE_CHECKING:
     from mkdocs.structure.pages import Page
 
 SCRIPTS_PAGE = "reference/scripts.md"
-
-# Prune, not filter: `.venv` alone is thousands of files this would otherwise walk and discard.
-_SKIP_NAMES = {".git", ".venv", ".fanout", "site", "node_modules", "__pycache__"}
-_SKIP_PATHS = {".claude/worktrees"}
 
 _TABLE_ROW_PATH = re.compile(r"^\|\s*`([^`]+)`\s*\|")
 
@@ -99,6 +94,7 @@ def ambiguous_basenames(repo: Path, paths: set[str]) -> set[str]:
     A bare `probe.py` in the prose is only unambiguous if exactly one file in the tree carries
     that name. Two scripts in different subdirectories are as ambiguous as a script and a role
     file. This is what decides whether the bare form gets a link or only the full path does.
+    Only tracked files count, so the checkout at `repo` must be a git checkout.
     """
     ambiguous: set[str] = set()
     seen: set[str] = set()
@@ -108,22 +104,11 @@ def ambiguous_basenames(repo: Path, paths: set[str]) -> set[str]:
             ambiguous.add(name)
         seen.add(name)
 
-    names = {path.rsplit("/", 1)[-1] for path in paths}
-    for directory, subdirectories, filenames in os.walk(repo):
-        current = Path(directory)
-        relative = current.relative_to(repo).as_posix()
-        subdirectories[:] = [
-            name
-            for name in subdirectories
-            if name not in _SKIP_NAMES
-            and (name if relative == "." else f"{relative}/{name}") not in _SKIP_PATHS
-        ]
-        prefix = "" if relative == "." else f"{relative}/"
-        ambiguous.update(
-            name
-            for name in filenames
-            if name in names and f"{prefix}{name}" not in paths
-        )
+    ambiguous.update(
+        found.name
+        for found in tracked_matching(repo, *(f"**/{name}" for name in seen))
+        if found.relative_to(repo).as_posix() not in paths
+    )
     return ambiguous
 
 

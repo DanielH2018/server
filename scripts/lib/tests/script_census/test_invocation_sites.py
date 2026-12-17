@@ -6,6 +6,7 @@ reading green forever.
 
 import textwrap
 
+from lib.git import git
 from lib.invocation_sites import (
     claude_hook_files,
     claude_settings_entries,
@@ -18,6 +19,12 @@ from lib.invocation_sites import (
 def _write(path, body):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(textwrap.dedent(body))
+
+
+def _stage(repo):
+    """`systemd_exec_lines` reads git's index, so the fixture tree becomes a checkout."""
+    git("init", "-q", cwd=repo)
+    git("add", ".", cwd=repo)
 
 
 # --- prek.toml ---------------------------------------------------------------------------
@@ -113,6 +120,7 @@ def test_systemd_exec_lines_finds_an_execstart_line(tmp_path):
         ExecStart=/opt/thing/run.py
         """,
     )
+    _stage(tmp_path)
     out = systemd_exec_lines(tmp_path)
     assert len(out) == 1
     assert out[0][1].strip() == "ExecStart=/opt/thing/run.py"
@@ -126,6 +134,7 @@ def test_systemd_exec_lines_skips_a_non_execstart_line(tmp_path):
         Description=scripts/dev/thing.py is not an ExecStart line
         """,
     )
+    _stage(tmp_path)
     assert systemd_exec_lines(tmp_path) == []
 
 

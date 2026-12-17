@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 from _helpers import K8S_ROLES, REPO
-from lib.repo_paths import K8S
+from lib.git import tracked_matching
 from _shell_render import rendered_shell_text, shell_template_path
 
 
@@ -101,16 +101,21 @@ def _ping_files() -> list[Path]:
     out of a Secret, so the host appears only in its comments — which `_read` drops — and a
     census keyed on the host alone misses the one ping that runs as a pod.
     """
-    found = [
-        path
-        for path in sorted([*K8S.rglob("*"), *_COMPONENTS.rglob("*")])
-        if path.is_file()
-        and path.suffix in SOURCE_SUFFIXES
-        and "collections" not in path.parts
+    sources = tracked_matching(
+        REPO,
+        *(
+            f"{root}/**/*{suffix}"
+            for root in ("k8s", "hosts/components")
+            for suffix in SOURCE_SUFFIXES
+        ),
         # A test's own fixtures are not ping wiring: one holding a `create=1` string would fail
         # `test_no_auto_provisioning`.
-        and "tests" not in path.parts
-        and (PING_HOST in _read(path) or "HC_PING_URL" in _read(path))
+        skip_dirs=("collections", "tests"),
+    )
+    found = [
+        path
+        for path in sources
+        if PING_HOST in _read(path) or "HC_PING_URL" in _read(path)
     ]
     assert found, f"no {PING_HOST} references found — did the ping wiring move?"
     return found

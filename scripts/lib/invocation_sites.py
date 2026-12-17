@@ -33,6 +33,7 @@ from pathlib import Path
 
 
 from lib import yaml_fast
+from lib.git import tracked_matching
 from lib.json_types import as_list, as_object
 from lib.repo_paths import REPO
 
@@ -97,11 +98,10 @@ def systemd_exec_lines(repo: Path = REPO) -> list[tuple[str, str]]:
     checkout (`homelab-etcd-restore-drill.service`).
     """
     out = []
-    units = [
-        *repo.glob("k8s/roles/**/*.service.j2"),
-        *repo.glob("hosts/components/**/*.service.j2"),
-    ]
-    for svc in sorted(units):
+    units = tracked_matching(
+        repo, "k8s/roles/**/*.service.j2", "hosts/components/**/*.service.j2"
+    )
+    for svc in units:
         for lineno, line in enumerate(svc.read_text().splitlines(), start=1):
             if line.strip().startswith("ExecStart"):
                 out.append((f"{svc.relative_to(repo)}:{lineno}", line))

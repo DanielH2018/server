@@ -24,6 +24,8 @@ site:
   returns `K8S_ROLES.rglob("templates/*.j2")` leaves no template path at either site.
   `_template_yielding_functions` finds the functions THIS module defines whose return is a
   template glob, and a call to one binds its loop target.
+* **Through git's index.** `tracked_matching(REPO, "k8s/**/*.j2")` lists the same files a
+  `rglob` would, so a call to it with a template pattern counts as a glob.
 * **Through a `+` of globs.** `list(role.rglob("*.j2")) + list(role.rglob("*.yaml"))` is a
   `BinOp`, so `_unwrap` reaches no `glob` call inside it. `_enumerates_templates` recurses over
   both operands.
@@ -45,6 +47,8 @@ from pathlib import Path
 
 _READ_METHODS = frozenset({"read_text", "read_bytes", "open"})
 _GLOB_METHODS = frozenset({"glob", "rglob"})
+# `lib.git.tracked_matching`, which takes the glob patterns after the checkout.
+_INDEX_GLOB = "tracked_matching"
 # A template glob inside one of these binds its loop target as the bare glob does.
 _WRAPPERS = frozenset(
     {"sorted", "list", "tuple", "set", "frozenset", "reversed", "iter"}
@@ -120,12 +124,16 @@ def _names_a_template_path(node: ast.expr) -> bool:
 
 
 def _glob_names_templates(node: ast.Call) -> bool:
-    """Whether a `glob`/`rglob` call enumerates templates, by its pattern."""
+    """Whether a `glob`/`rglob`/`tracked_matching` call enumerates templates, by its pattern.
+
+    A pattern may be an f-string: its literal parts are what name the templates.
+    """
     return any(
-        isinstance(a, ast.Constant)
-        and isinstance(a.value, str)
-        and (a.value.endswith(".j2") or "templates" in a.value)
-        for a in node.args
+        isinstance(part, ast.Constant)
+        and isinstance(part.value, str)
+        and (part.value.endswith(".j2") or "templates" in part.value)
+        for arg in node.args
+        for part in ast.walk(arg)
     )
 
 
@@ -191,6 +199,12 @@ def _enumerates_templates(
         and call.func.id in yielding
     ):
         return True
+    if (
+        isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Name)
+        and call.func.id == _INDEX_GLOB
+    ):
+        return _glob_names_templates(call)
     if not (
         isinstance(call, ast.Call)
         and isinstance(call.func, ast.Attribute)
