@@ -10,6 +10,7 @@ from itertools import pairwise
 import pytest
 
 from deploy_tools import land_replay
+from deploy_tools.land_lib.options import CI_TIMEOUT_S
 from deploy_tools.land_lib.sim import jobs, simulator
 from deploy_tools.land_lib.sim.records import Ask, Landing
 from lib.exit_codes import TEMP_FAIL
@@ -146,17 +147,20 @@ def test_an_outside_runs_recorded_jobs_replace_the_typical_shape():
 
 
 def test_a_holders_rerun_after_its_red_batch_counts_by_the_typical_shape():
-    # 10001 takes at 100 and stacks 10002, which never merges, so 10001 runs alone again
-    # from 400. Only its first run stands for the recorded one, whose six legs stay open.
+    # 10001 takes at T and stacks 10002, which never merges, so 10001 runs alone again
+    # from T + 300. 10002 reaches merge_timeout at T + 100 and leaves the line, which 10003
+    # joins at T + 320. Only 10001's first run stands for the recorded one, whose six legs
+    # stay open.
+    t = CI_TIMEOUT_S - 80.0
     landings = [
-        Landing("daniel-box", "10000", (Ask(0.0, 0.0, held=100.0),)),
+        Landing("daniel-box", "10000", (Ask(0.0, 0.0, held=t),)),
         Landing(
             "daniel-box",
             "10001",
             (
                 Ask(
                     10.0,
-                    90.0,
+                    t - 10.0,
                     held=300.0,
                     draft=True,
                     merged=True,
@@ -169,9 +173,11 @@ def test_a_holders_rerun_after_its_red_batch_counts_by_the_typical_shape():
         Landing(
             "daniel-box",
             "10003",
-            (Ask(420.0, 0.0, held=300.0, draft=True, merged=True, testing=290.0),),
+            (Ask(t + 320.0, 0.0, held=300.0, draft=True, merged=True, testing=290.0),),
         ),
     ]
-    recorded = jobs.ActionsRun(105.0, 390.0, ci=True, job_spans=((105.0, 390.0),) * 6)
+    recorded = jobs.ActionsRun(
+        t + 5.0, t + 290.0, ci=True, job_spans=((t + 5.0, t + 290.0),) * 6
+    )
     takes = simulator.replay(landings, CAPPED, (recorded,)).takes
-    assert {t.pr: t.taken for t in takes}["10003"] == 630.0
+    assert {t.pr: t.taken for t in takes}["10003"] == t + 530.0

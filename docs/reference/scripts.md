@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-17 13:34 UTC
-generated_sha: 535e2d376
+generated_at: 2026-12-17 18:17 UTC
+generated_sha: ba14d5850
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: 535e2d376
 
 # Scripts
 
-586 first-party script(s) in `scripts/`. Each summary is the script's own module docstring — change the docstring to change this page.
+588 first-party script(s) in `scripts/`. Each summary is the script's own module docstring — change the docstring to change this page.
 
 The sections below split them by **how each one is run**, which is derived from the tree rather than declared: a cron `job:`, a `prek.toml` entry, a workflow step, a Claude hook, an Ansible task, or an import edge. The *Reached by* column is the evidence, so a wrong answer is a wrong answer about a real file. The filter bar above the first table narrows all four at once: by section, by directory, or by any text in a row. A header click sorts by that column.
 
@@ -57,7 +57,7 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Run automatically, on a commit, CI run, deploy or session
 
-41 script(s) — every commit, CI run, deploy or Claude session runs it.
+44 script(s) — every commit, CI run, deploy or Claude session runs it.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
@@ -79,6 +79,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/gen_host_rules.py` | dev | Render observability's host-plane rule groups from their tables. | prek hook (every commit) | `test_gen_host_rules.py` | — |
 | `scripts/docs/gen_role_glance.py` | docs | Generate the mechanical half of every role's `## At a glance` block, in place. | prek hook (every commit) | `test_gen_role_glance.py` | — |
 | `scripts/validate/grafana_dashboard_uids.py` | validate | Validate that every provisioned Grafana dashboard's datasource uid resolves to a real one. | prek hook (every commit) | — | — |
+| `scripts/dev/held_branches.py` | dev | Print the session branches the worktree pruner must not delete in this repo, one per line. | stale_branches.py (every commit, CI run, deploy or Claude session runs it) | `test_held_branches.py` | — |
 | `scripts/renderer/homelab_render.py` | renderer | homelab-render: render the k8s manifests and the host packages from the git tree alone. | CI: bootstrap-drill.yml | — | [0, 1, 2, 64](#scriptsrendererhomelabrenderpy) |
 | `scripts/validate/host_package_cases.py` | validate | Run the host_packages job's container cases: the updater against real apt, dpkg and systemd. | CI: ci.yml | — | — |
 | `scripts/validate/host_packages.py` | validate | Render, diff and lint the host packages: the checks behind CI's `host_packages` job. | CI: ci.yml | — | — |
@@ -91,6 +92,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/reject_robot_emoji.py` | dev | Reject a commit message that holds the robot emoji (U+1F916). | prek hook (every commit) | `test_reject_robot_emoji.py` | — |
 | `scripts/validate/render_diff_gates.py` | validate | Refuse a PR whose render diff Flux would apply unsafely (D4.4, D5.1d, D5.1f, D6.12). | CI: ci.yml | — | — |
 | `scripts/validate/render_templates.py` | validate | Render the repo's Jinja templates family by family, and check what each family renders. | prek hook (every commit) | — | — |
+| `scripts/dev/renovate_branch_sweep.py` | dev | Census the `renovate/*` branches no open PR and no Dependency Dashboard entry speaks for. | stale_branches.py (every commit, CI run, deploy or Claude session runs it) | `test_renovate_branch_sweep.py` | [0, 2, 64](#scriptsdevrenovatebranchsweeppy) |
 | `scripts/validate/renovate_config.sh` | validate | Install a freshly-resolved Renovate, riding out npm's publish window, and run the checks named. | renovate_extract.py (every commit, CI run, deploy or Claude session runs it) | — | — |
 | `scripts/validate/renovate_extract.py` | validate | Check Renovate's own extract of this repo against the expected-dependency table. | CI: ci.yml | — | — |
 | `scripts/validate/root_ignored_files.py` | validate | Flag a root-level file that `.gitignore`'s `/*` rule hides from git. | prek hook (every commit) | — | — |
@@ -98,6 +100,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/session_milestone.py` | dev | Files a pull request under its session milestone, and closes a milestone once it is done. | CI: session-milestone.yml | `test_session_milestone.py` | — |
 | `scripts/renderer/shadow_diff.py` | renderer | Shadow-render tooling beside `homelab-render`: the stub file, a tree's digest, the round trip. | CI: ci.yml | — | [0, 1, 2, 64](#scriptsrenderershadowdiffpy) |
 | `scripts/dev/smoke_extract.py` | dev | Extract the container image references a unified git diff adds and does not also remove. | CI: image-smoke.yml | `test_smoke_extract.py` | — |
+| `scripts/dev/stale_branches.py` | dev | Report the branches on origin that no open PR and no claim holds, idle for a week or more. | CI: stale-branches.yml | `test_stale_branches.py` | — |
 | `scripts/dev/tested_tree.py` | dev | Say whether a CI run would test a tree that a green PR run already tested. | CI: ci.yml | `test_tested_tree.py` | — |
 | `scripts/dev/tighten_ratchets.py` | dev | Lower every ratchet allowlist entry to what its file is today. | prek hook (every commit) | — | — |
 | `scripts/validate/vale.sh` | validate | Provision the pinned Google style package, then run Vale over the files prek hands us. | prek hook (every commit) | — | — |
@@ -131,7 +134,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/fanout_lib/review/base_check.py` | dev | Which of a PR's new tests still pass with its code changes taken out. | imported by _review_fakes.py, batch_run.py, review.py | `test_fanout_base_check.py` | — |
 | `scripts/deploy_tools/land_lib/batch.py` | deploy_tools | A landing batch: the drafts in the line, tested with the holder's own in one CI run. | imported by _land_batch_fakes.py, _merge_wait_traces.py, pipeline.py | `test_land_batch.py` | — |
 | `scripts/deploy_tools/land_lib/batch_ahead.py` | deploy_tools | The `next` grant's run: a waiting draft starts its batch before the turn frees. | imported by _land_batch_fakes.py, batch.py | `test_land_batch_ahead.py` | — |
-| `scripts/dev/fanout_lib/batch_board.py` | dev | `fanout.py board`: each standing batch read from its host alone, for deploy-ui. | no `__main__` guard; imported by test_fanout_batch_board.py | `test_fanout_batch_board.py` | — |
+| `scripts/dev/fanout_lib/batch_board.py` | dev | `fanout.py board`: each standing batch read from its host alone, for deploy-ui. | no `__main__` guard; imported by test_fanout_batch_board.py, test_fanout_batch_board_properties.py | `test_fanout_batch_board.py` | — |
 | `scripts/deploy_tools/land_lib/batch_github.py` | deploy_tools | The calls a landing batch makes to GitHub: its branch, its run, its label. | imported by batch.py, batch_ahead.py, batch_stack.py | — | — |
 | `scripts/dev/fanout_lib/batch_holds.py` | dev | Which claimed issues a still-running fan-out batch is working, read from the run manifests. | imported by _findings_fakes.py, boundaries.py, claim.py | `test_fanout_batch_holds.py` | — |
 | `scripts/deploy_tools/land_lib/batch_members.py` | deploy_tools | Which drafts a landing batch holds: the checks that admit one, and the answers it is sent. | imported by _merge_wait_traces.py, batch.py, batch_ahead.py, batch_stack.py | — | — |
@@ -171,7 +174,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/lib/facts/citations.py` | lib | The closed citation grammar for the two fact stores. | imported by _mkdocs_freshness.py, atoms.py, doc_freshness.py, fact_status.py, lint.py, notice.py, pins.py, renames.py, report.py, retirements.py | — | — |
 | `scripts/dev/findings_lib/claim.py` | dev | Whether a claim on an issue is still live, decided from the worktree that holds it. | imported by claim_cli.py, milestone_cli.py, new_issue_probe.py, next_cli.py | — | — |
 | `scripts/dev/findings_lib/claim_cli.py` | dev | The four claim subcommands: `claim`, `release`, `claims` and `reap`. | imported by command_table.py | `test_findings_claim_cli.py` | — |
-| `scripts/dev/fanout_lib/claims.py` | dev | The claims a fan-out takes under the orchestrator's own branch, and the batch specs they cover. | imported by place.py | — | — |
+| `scripts/dev/fanout_lib/claims.py` | dev | The claims a fan-out takes under the orchestrator's own branch, and the batch specs they cover. | imported by launch.py, place.py | — | — |
 | `scripts/deploy_tools/land_lib/classify.py` | deploy_tools | Steps 1 and 1½: the merge commit, and what this PR reaches -- read BEFORE any wait. | imported by batch_ahead.py, batch_members.py, pipeline.py | `test_land_classify.py` | — |
 | `scripts/diagnostics/probe_lib/claude_spend.py` | diagnostics | `probe.py claude-spend` -- Claude Code spend per session kind, desktop coordinators split out. | imported by subcommands.py | `test_probe_claude_spend.py` | — |
 | `scripts/dev/fanout_lib/clean.py` | dev | Remove a finished batch's worktree, by lib.worktrees' content check — spec §4. | imported by abandon.py, autoland.py, place.py | `test_fanout_clean.py` | — |
@@ -223,6 +226,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/lib/exit_messages.py` | lib | What an entry point prints about its own exit code, read from `lib.exit_codes.CONTRACTS`. | imported by probe.py | — | — |
 | `scripts/dev/findings_lib/export_cli.py` | dev | The `export` subcommand: the whole `claude` register, every state, written as one JSON file. | imported by command_table.py | — | — |
 | `scripts/deploy_tools/land_lib/failing_checks.py` | deploy_tools | The required checks that have failed on a head GitHub refused to merge; no wait turns them green. | imported by merge.py | — | — |
+| `scripts/lib/fanout_branch.py` | lib | The issue numbers a fan-out batch's branch or worktree name carries. | imported by landing_blockers.py, stale_branches.py | `test_fanout_branch.py` | — |
 | `scripts/lib/fanout_lock.py` | lib | Which worktree locks are a fan-out batch's, and whether another user's batch still runs. | imported by worktrees.py | `test_fanout_lock.py` | — |
 | `scripts/deploy_tools/land_lib/sim/figures.py` | deploy_tools | The figures that compare replayed policies over one window, and the check of a replay. | imported by land_replay.py, queue_wait.py | — | — |
 | `scripts/dev/fanout_lib/review/fix_round.py` | dev | The fix phase and the delta review that judges it, run once or twice. | imported by review.py | — | — |
@@ -251,7 +255,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/findings_lib/gh_calls.py` | dev | The gh reads and writes `findings.py` makes, and the one place a plan is executed. | imported by autoland.py, backlog.py, claim_cli.py, export_cli.py, findings.py, history_cli.py, milestone_cli.py, new_issue_probe.py, next_cli.py, register_cli.py, report_cli.py, withhold_cli.py | — | — |
 | `scripts/lib/gh_rate_limit.py` | lib | How long a `gh` call that GitHub refused for rate limiting waits, and what its caller says. | imported by await_ci.py, ci_failures.py, forge.py, gh_read.py, landing.py, merge.py, processes.py | `test_gh_rate_limit.py` | — |
 | `scripts/deploy_tools/land_lib/gh_read.py` | deploy_tools | A read-only `gh` call retried through a transient failure before the landing refuses. | imported by batch.py, batch_ahead.py, closing_refs.py, failing_checks.py, landing.py, merge.py, policy.py, slots.py, stale_base.py, stall.py, stuck_checks.py | — | — |
-| `scripts/lib/git.py` | lib | One way to run git from a script, with the repository chosen by ``cwd`` alone. | imported by actionlint_dollar_refs.py, alert_signal.py, autoland.py, await_ci.py, bootstrap_kit.py, branch_adds.py, citations.py, clean.py, cluster_pin.py, cluster_pins.py, cluster_vars.py, coordinators.py, decisions.py, doc_freshness.py, docs_provenance.py, duplicate_tests.py, flux.py, forward_only.py, fresh.py, health_checkout.py, host_packages.py, host_tests.py, host_wait.py, jinja_bash_collisions.py, k3s_binary_sum.py, k8s_roles.py, label_worktree.py, land.py, land_tags.py, lint.py, notice.py, own_checkout.py, pathspec.py, publish_pr.py, push_rules.py, pytest_shard.py, reads.py, record.py, removed.py, renames.py, render_diff_gates.py, render_guard.py, renovate_branch_sweep.py, renovate_extract.py, root_ignored_files.py, rotation_tools.py, scratch_clones.py, shard_prebuild.py, shell.py, size.py, soak.py, stale_branches.py, stale_copies.py, table.py, tested_tree.py, tools.py, tracked_paths.py, transport.py, tree_stack.py, units.py, wait_reads.py, worktrees.py | `test_git.py` | — |
+| `scripts/lib/git.py` | lib | One way to run git from a script, with the repository chosen by ``cwd`` alone. | imported by _mkdocs_repo_links.py, actionlint_dollar_refs.py, alert_signal.py, autoland.py, await_ci.py, bootstrap_kit.py, branch_adds.py, citations.py, clean.py, cluster_pin.py, cluster_pins.py, cluster_vars.py, coordinators.py, decisions.py, doc_freshness.py, docs_provenance.py, duplicate_tests.py, flux.py, forward_only.py, fresh.py, health_checkout.py, host_packages.py, host_tests.py, host_wait.py, invocation_sites.py, jinja_bash_collisions.py, k3s_binary_sum.py, k8s_roles.py, label_worktree.py, land.py, land_tags.py, lint.py, notice.py, own_checkout.py, pathspec.py, publish_pr.py, push_rules.py, pytest_shard.py, reads.py, record.py, removed.py, renames.py, render_diff_gates.py, render_guard.py, renovate_branch_sweep.py, renovate_extract.py, role_installs.py, root_ignored_files.py, rotation_tools.py, scheduled_report.py, scratch_clones.py, shard_prebuild.py, shell.py, size.py, soak.py, stale_branches.py, stale_copies.py, table.py, tested_tree.py, tools.py, tracked_paths.py, transport.py, tree_stack.py, units.py, wait_reads.py, worktrees.py | `test_git.py` | — |
 | `scripts/secrets_mgmt/git_dates.py` | secrets_mgmt | When each secret's ciphertext last changed, read out of git. | imported by host_secrets.py, secret_registry.py, secret_rotation.py | — | — |
 | `scripts/lib/git_testing.py` | lib | Build a throwaway git repository for a test, with the inherited `GIT_*` environment gone. | imported by _scratch_pytest.py | `test_git_testing.py` | — |
 | `scripts/dev/fanout_lib/gone_trees.py` | dev | Retire a sweep-stopped batch whose tree is gone and whose issues are all closed. | imported by clean.py | — | — |
@@ -279,10 +283,10 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/diagnostics/probe_lib/health_rollout.py` | diagnostics | The rollout half of `probe.py health` — a Deployment or DaemonSet's verdict. | imported by health.py, health_alerts.py, health_cronjob.py | — | — |
 | `scripts/diagnostics/probe_lib/health_vendored.py` | diagnostics | The workloads a role's vendored files declare, for `probe.py health` and `probe.py shed-set`. | imported by health.py | `test_probe_health_vendored.py` | — |
 | `scripts/deploy_tools/land_lib/health_verdict.py` | deploy_tools | Step 6: the health verdict, and the plane a healthy deploy can still leave open. | imported by pipeline.py | `test_land_health_verdict.py` | — |
-| `scripts/dev/held_branches.py` | dev | Print the session branches the worktree pruner must not delete in this repo, one per line. | imported by stale_branches.py | `test_held_branches.py` | — |
 | `scripts/dev/fanout_lib/review/held_hooks.py` | dev | The project hooks and settings a review pipeline holds from start, outside the worktree. | imported by batch_run.py | — | — |
 | `scripts/dev/findings_lib/history_cli.py` | dev | The two history subcommands: `history` searches past findings, `show` prints one. | imported by command_table.py | — | — |
 | `scripts/renderer/template_filters/homepage_tiles.py` | renderer | Filters deriving homepage's tile links and widget edges from containers_list. | imported by guard_jinja_env.py | — | — |
+| `scripts/dev/fanout_lib/hook_settings.py` | dev | The hooks a fan-out batch's `claude` runs with through `--settings`. | imported by batch_run.py, launch.py | — | — |
 | `scripts/dev/backprop_lib/hook_signal.py` | dev | The hook signal: Claude Code hooks that report errors, per hook matcher. | imported by backprop.py | `test_backprop_hook_signal.py` | — |
 | `scripts/renderer/renderer_lib/host.py` | renderer | Host and package modes: one host's package, or one shared package, rendered from the git tree. | imported by bootstrap_case.py, engine_case.py, homelab_render.py, host_fixtures.py, node_package_case.py, package_timers.py, secrets_case.py, units.py | — | — |
 | `scripts/renderer/renderer_lib/host_arms.py` | renderer | The `activate:` field of a file entry and the `ufw:` key, which feed the reconcile manifest. | imported by host.py, host_manifest.py, host_spec.py | `test_renderer_host_arms.py` | — |
@@ -317,7 +321,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/lib/invocation_sites.py` | lib | Where a `scripts/...` path can be executed from, read once for two different questions. | imported by script_classify.py | `test_invocation_sites.py` | — |
 | `scripts/renderer/builders/isolation.py` | renderer | A role's builder, run in processes of its own that read no secret value (ADR-0046). | imported by role.py | — | — |
 | `scripts/dev/findings_lib/issue_model.py` | dev | The finding vocabulary and the pure reads over a gh issue: no gh, no shell, no argv. | imported by _fanout_fakes.py, _findings_fakes.py, _review_fakes.py, autoland.py, backlog.py, board.py, boundaries.py, brief.py, claim.py, claim_cli.py, export_cli.py, findings.py, gh_calls.py, gone_trees.py, history_cli.py, launch_gates.py, milestone.py, milestone_cli.py, new_issue_probe.py, next_cli.py, operator_waits.py, plans.py, register_cli.py, report_cli.py, session_milestone.py, solo_only.py, transport.py, verify.py, withhold_cli.py | — | — |
-| `scripts/lib/jinja_comments.py` | lib | Blank a template's `{# … #}` comments so a text reader cannot match inside one. | imported by catalog_backup.py | `test_jinja_comments.py` | — |
+| `scripts/lib/jinja_comments.py` | lib | Blank a template's `{# … #}` comments so a text reader cannot match inside one. | no `__main__` guard; imported by test_jinja_comments.py | `test_jinja_comments.py` | — |
 | `scripts/renderer/renderer_lib/jinja_filters.py` | renderer | The Ansible-dialect filters and the `search` test, with no ansible-core behind them. | imported by environment.py, guard_jinja_env.py | — | — |
 | `scripts/lib/jinja_strings.py` | lib | Find the Jinja templates inside a loaded YAML value. | imported by validate_ha_config.py, var_aliases.py | `test_jinja_strings.py` | — |
 | `scripts/deploy_tools/land_lib/sim/jobs.py` | deploy_tools | The CI jobs the landing replay counts in flight, from its own runs and the window's Actions runs. | imported by figures.py, land_replay.py, simulator.py | — | — |
@@ -337,7 +341,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/lib/kubectl.py` | lib | One way to run kubectl from a script, and every call names the cluster it must reach. | imported by _gates_fakes.py, arr.py, b2_ledger.py, cli_parser.py, cluster_dry_run.py, etcd_restore.py, export_grafana_dashboards.py, flux.py, flux_host.py, flux_wait.py, gate_runner.py, gen_infra_map.py, health.py, health_docker.py, health_plumbing.py, k3s_upgrade.py, live.py, longhorn.py, longhorn_cluster.py, longhorn_dr.py, longhorn_upgrade.py, metallb_upgrade.py, operator_kubectl.py, pi_plane.py, pinned_rotation.py, postflight.py, probe.py, promote_state.py, prune_backups.py, qbit.py, readonly_rbac.py, seed_volume_backup.py, state.py, storage_smoke.py, stray_claims.py, takeover.py, usage.py, vip_placement.py, volume_revert.py | `test_kubectl.py` | — |
 | `scripts/deploy_tools/kustomizations.py` | deploy_tools | Fields of a Kustomization as `kubectl get -o json` lists it: its origin commit, Ready, edges. | imported by chained_timeout.py, flux.py, verify_promotion.py, wait.py | — | — |
 | `scripts/deploy_tools/land_lib/land_flux.py` | deploy_tools | The process boundaries a landing crosses for a tag Flux applies. | imported by _land_fakes.py, tools.py | — | — |
-| `scripts/dev/fanout_lib/land_result.py` | dev | How the fan-out reads the result of a landing `land.sh` ran: finished, or parked. | imported by autoland.py, ci_resume.py, conflict_resume.py, resume.py, review.py, review_ci.py, review_land.py, status.py | `test_fanout_land_result.py` | — |
+| `scripts/dev/fanout_lib/land_result.py` | dev | How the fan-out reads the result of a landing `land.sh` ran: finished, or parked. | imported by autoland.py, ci_resume.py, conflict_resume.py, resume.py, review.py, review_ci.py, review_land.py, review_stats.py, status.py | `test_fanout_land_result.py` | — |
 | `scripts/deploy_tools/land_lib/land_status.py` | deploy_tools | `land.sh --status`: every landing's state, its place in the queue, and the turn's locks. | imported by _land_status_fakes.py, land.py | `test_land_status.py` | — |
 | `scripts/deploy_tools/land_lib/land_tags.py` | deploy_tools | Derive deploy tags from a merged PR's own file list. | imported by _land_fakes.py, classify.py, precomputed.py, tools.py | `test_land_tags.py` | — |
 | `scripts/deploy_tools/land_lib/land_tested_base.py` | deploy_tools | The master commit a head's green `ci.yml` PR run tested it against. | imported by tools.py | — | — |
@@ -463,7 +467,6 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/lib/render_context.py` | lib | The variable context a role template renders with, in Ansible's precedence. | imported by alert_rules.py, compose.py, context.py, host.py, setup_plane.py, shell.py, units.py | `test_render_context.py` | — |
 | `scripts/lib/render_guard.py` | lib | Shared helpers for the render-guard scripts and other Ansible-inventory readers. | imported by catalog_backup.py, cluster.py, compose.py, context.py, environment.py, estate.py, gen_role_glance.py, guard_jinja_env.py, health_gate.py, host.py, host_fixtures.py, inventory.py, k8s.py, k8s_context.py, k8s_roles.py, land_tags.py, readers.py, render_context.py, render_diff_gates.py, restart.py, setup_plane.py, shed_set.py, shell.py, shipped_render.py, targets.py, units.py | `test_render_guard.py` | — |
 | `scripts/lib/renovate_annotations.py` | lib | The `# renovate:` annotations in the roles' defaults, read the way Renovate reads them. | imported by asset_pins.py, renovate_extract.py | `test_renovate_annotations.py` | — |
-| `scripts/dev/renovate_branch_sweep.py` | dev | Census the `renovate/*` branches no open PR and no Dependency Dashboard entry speaks for. | imported by stale_branches.py | `test_renovate_branch_sweep.py` | [0, 2, 64](#scriptsdevrenovatebranchsweeppy) |
 | `scripts/lib/repo_paths.py` | lib | The repo path anchors a script under ``scripts/`` reads the tree through. | imported by _bootstrap_eval.py, _inventory_path_rules.py, _job_census.py, _land_wait_fakes.py, _render_audit.py, _render_helper_rules.py, _renovate.py, actionlint_dollar_refs.py, affected_tests.py, alert_conventions.py, alert_rules.py, asset_pins.py, bootstrap_case.py, bootstrap_kit.py, bootstrap_plan.py, boundaries.py, build_docs.py, builder.py, bundle.py, bundle_census.py, bundle_gates.py, catalog_backup.py, catalog_model.py, ci_failures.py, cluster.py, cluster_pin.py, cluster_pins.py, cluster_vars.py, compose.py, constants.py, context.py, coordinators.py, core.py, critical_memory.py, cronjob_gate.py, crons.py, decisions.py, deletion_drill.py, doc_values.py, docs_provenance.py, duplicate_tests.py, estate.py, fact_status.py, fragment_readers.py, fragments_bridge.py, fragments_deploy.py, fragments_hosts.py, fragments_storage.py, fresh_cluster_drill.py, freshness.py, function_imports.py, gen_doc_fragments.py, gen_hook_settings.py, gen_host_rules.py, gen_role_glance.py, grafana_dashboard_uids.py, ha.py, health.py, health_checkout.py, health_gate.py, health_render.py, held_branches.py, homelab_render.py, host.py, host_fixtures.py, host_modules.py, host_prometheus.py, host_secrets.py, host_wait.py, hosts.py, images.py, inventory.py, inventory_lists.py, invocation_sites.py, isolation.py, jinja_bash_collisions.py, k3s_binary_sum.py, k8s.py, k8s_autodeploy_counts.py, k8s_lookups.py, k8s_role_callers.py, k8s_roles.py, k8s_schema.py, land_tags.py, lander.py, landing_blockers.py, longhorn_upgrade.py, monitor_checks.py, networking.py, new_k8s_service.py, node_units_case.py, notification_renders.py, observability.py, options.py, ordering.py, pi_plane.py, pinned_rotation.py, placeholders.py, precomputed.py, prepull.py, promote.py, pytest_shard.py, reboot_window.py, recovery_kit.py, refresh_vendored_schemas.py, render_context.py, render_diff_gates.py, render_guard.py, renovate_branch_sweep.py, renovate_extract.py, repo_guards.py, report.py, restart.py, retirements.py, role.py, role_files.py, role_installs.py, root_ignored_files.py, roundtrip.py, route_facts.py, scheduled_report.py, scratch_clones.py, script_classify.py, scripts.py, secret_checks.py, secrets.py, service_catalog.py, setup_plane.py, shadow_diff.py, shard_prebuild.py, shard_weight_gate.py, shell.py, size.py, snapshot.py, soak.py, sops_io.py, stale_branches.py, state.py, stateful.py, stdlib_only.py, tag_rule.py, takeover.py, target.py, targets.py, task_inputs.py, tighten_ratchets.py, tools.py, toposort.py, units.py, uptime_robot.py, validate_ha_config.py, var_aliases.py, vendor_manifest.py, wait_reads.py, worktrees.py | — | — |
 | `scripts/lib/facts/report.py` | lib | ``fact_status.py report``: the docs' load, read from git and the log. | imported by fact_status.py | — | — |
 | `scripts/dev/findings_lib/report_cli.py` | dev | The subcommands that file and record on a finding: `open`, `touch`, `comment`, `remedy`, `close`. | imported by command_table.py | — | — |
@@ -477,7 +480,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/fanout_lib/review/review_land.py` | dev | The review pipeline's landing: `land.sh` run by the pipeline, the model resumed only on need. | imported by api.py, ci_resume.py, conflict_resume.py, review.py, review_ci.py, review_prompts.py | `test_fanout_review_land.py` | — |
 | `scripts/dev/fanout_lib/review/review_prompts.py` | dev | What the review pipeline asks each phase it resumes or starts, and the reviewer's schema. | imported by batch_run.py, body_refs.py, ci_resume.py, conflict_resume.py, fix_round.py, review.py, review_ci.py | — | — |
 | `scripts/dev/fanout_lib/review/review_record.py` | dev | What one `--review` batch records: its phases, the findings, and the PR comment built from them. | imported by api.py, batch_run.py, ci_resume.py, conflict_resume.py, fix_round.py, leftovers.py, review.py, review_ci.py | — | — |
-| `scripts/dev/fanout_lib/review_stats.py` | dev | Sum the fan-out review records into what the review costs and what it finds. | no `__main__` guard; imported by test_fanout_review_stats.py | `test_fanout_review_stats.py` | — |
+| `scripts/dev/fanout_lib/review_stats.py` | dev | Sum the fan-out review records into what the review costs and what it finds. | no `__main__` guard; imported by test_fanout_review_stats.py, test_review_stats_properties.py | `test_fanout_review_stats.py` | — |
 | `scripts/dev/fanout_lib/review_unit.py` | dev | Run a `launch --review` fan-out batch: implement, review, fix, then land. | no `__main__` guard; imported by test_fanout_effort.py, test_fanout_review.py, test_fanout_review_ci_resume.py, test_fanout_review_conflict.py, test_stdlib_only.py | — | — |
 | `scripts/renderer/builders/role.py` | renderer | A role's builder: the Python file that returns the role's manifests (ADR-0046). | imported by cluster.py, crowdsec.py, digest_job.py, edge.py, flux_components.py, payload.py, route_copies.py, route_facts.py, servarr.py, wireguard.py, workload.py | — | — |
 | `scripts/lib/role_files.py` | lib | The paths a template passes to `lookup`, named from its role rather than from the tree's root. | imported by digest_job.py, payload.py, render_guard.py, route_copies.py, servarr.py | `test_role_files.py` | — |
@@ -519,7 +522,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/fanout_lib/signing.py` | dev | The signing-key gate: refuse a placement host whose commit signatures GitHub rejects. | imported by place.py, transport.py | `test_fanout_signing.py` | — |
 | `scripts/deploy_tools/land_lib/sim/simulator.py` | deploy_tools | Replay a window's landings through `queue_machine.schedule` under a policy, to compare policies. | imported by figures.py, land_replay.py | — | — |
 | `scripts/dev/fanout_lib/sizing.py` | dev | The model and effort a fan-out batch's implementer runs at, one rung of a fixed ladder. | imported by batch_run.py, launch.py, manifest.py, place.py, resume.py, review_record.py, review_unit.py | — | — |
-| `scripts/deploy_tools/land_lib/slots.py` | deploy_tools | The landing slots: how many landings may poll GitHub between their merge and their verdict. | imported by _land_fakes.py, batch.py, batch_ahead.py, batch_members.py, land_status.py, merge.py, pipeline.py | `test_land_slots.py` | — |
+| `scripts/deploy_tools/land_lib/slots.py` | deploy_tools | The landing slots: how many landings may poll GitHub between their merge and their verdict. | imported by _land_fakes.py, batch.py, batch_ahead.py, batch_members.py, land.py, land_status.py, merge.py, pipeline.py | `test_land_slots.py` | — |
 | `scripts/renderer/renderer_lib/snapshot.py` | renderer | The `<tag>-snapshot` directory: one Job that snapshots a role's claims before `<tag>` applies. | imported by cronjob_gate.py, homelab_render.py, volume_revert.py | `test_renderer_snapshot.py` | — |
 | `scripts/lib/snapshot_uv.py` | lib | The argv that runs a command from a snapshot checkout that shares its caller's venv. | imported by health_gate.py, host_wait.py | `test_snapshot_uv.py` | — |
 | `scripts/backup/longhorn_reap_lib/snapshots.py` | backup | Reap Longhorn Snapshots left stranded by a tier move. | imported by longhorn_reap.py | — | — |
@@ -552,7 +555,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/lib/tag_kinds.py` | lib | The five per-tag Kustomization kinds a deploy tag may render beside `<tag>` (C3, D4.2, D5.1a1). | imported by _job_census.py, bundle.py, bundle_census.py, cluster.py, cronjob_gate.py, deletion_drill.py, flux.py, health_cronjob.py, ordering.py, prepull.py, render_diff_gates.py, role.py, roundtrip.py, snapshot.py, soak.py, standalone_map.py, stateful.py, tag_rule.py, verify_promotion.py, wait.py | — | — |
 | `scripts/deploy_tools/tag_rule.py` | deploy_tools | The tag rule: a deploy tag leaves the bundle only with its role, and `flux` never leaves. | imported by promote.py, render_diff_gates.py | `test_tag_rule.py` | — |
 | `scripts/diagnostics/probe_lib/takeover.py` | diagnostics | `probe.py takeover <tag>` — the fields Flux's first apply of a tag strips (D5.1g). | imported by subcommands.py, takeover_census.py | `test_probe_takeover.py` | — |
-| `scripts/dev/fanout_lib/target.py` | dev | Which repo a batch works: its register, its primary checkout and the branch it merges to. | imported by _fanout_fakes.py, _review_fakes.py, abandon.py, autoland.py, batch_board.py, batch_holds.py, batch_run.py, boundaries.py, brief.py, claim_cli.py, claims.py, clean.py, findings.py, landing_blockers.py, launch.py, launch_gates.py, manifest.py, notify.py, own_surface.py, place.py, resume.py, review_ci.py, review_unit.py, stale_branches.py, status.py, transport.py | `test_fanout_target.py` | — |
+| `scripts/dev/fanout_lib/target.py` | dev | Which repo a batch works: its register, its primary checkout and the branch it merges to. | imported by _fanout_fakes.py, _review_fakes.py, abandon.py, autoland.py, batch_board.py, batch_holds.py, batch_run.py, boundaries.py, brief.py, claim_cli.py, claims.py, clean.py, findings.py, hook_settings.py, launch.py, launch_gates.py, manifest.py, notify.py, own_surface.py, place.py, resume.py, review_ci.py, review_unit.py, status.py, transport.py | `test_fanout_target.py` | — |
 | `scripts/renderer/renderer_lib/targets.py` | renderer | The k8s services the cluster renders, derived from `k8s/services.yml` and the role files. | imported by _render_audit.py, cluster.py, render_diff_gates.py | `test_renderer_targets.py` | — |
 | `scripts/renderer/renderer_lib/task_inputs.py` | renderer | The render metadata and image builds a role's `defaults/main.yml` gives the renderer. | imported by bundle_census.py, cluster.py, images.py, restart.py | `test_renderer_task_inputs.py` | — |
 | `scripts/dev/fanout_lib/telemetry.py` | dev | The OTEL resource attributes a fan-out batch's `claude -p` runs under. | imported by batch_run.py, launch.py | — | — |
@@ -570,7 +573,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/lib/tree_stack.py` | lib | Stack pull-request heads on a base, one merge each, as a landing batch lands them. | imported by tested_tree.py | `test_tree_stack.py` | — |
 | `scripts/dev/backprop_lib/triage_signal.py` | dev | The triage signal: alerts whose falls the triage poller keeps finding no route for. | imported by backprop.py | `test_backprop_triage_signal.py` | — |
 | `scripts/deploy_tools/land_lib/turn.py` | deploy_tools | The landing turn: one landing at a time from a PR's CI run to its merge. | imported by _land_batch_fakes.py, _land_fakes.py, _land_turn_fakes.py, _merge_wait_traces.py, batch.py, batch_ahead.py, batch_members.py, batch_stack.py, host_tests.py, land.py, land_status.py, pipeline.py, pr_lock.py, slots.py | `test_land_turn.py` | — |
-| `scripts/dev/fanout_lib/unit_state.py` | dev | The read of a batch's systemd unit state, which rides a connection another read opened. | imported by resume.py, status.py, transport.py | — | — |
+| `scripts/dev/fanout_lib/unit_state.py` | dev | The read of a batch's systemd unit state, which rides a connection another read opened. | imported by resume.py, status.py, transport.py, wait_probe.py | — | — |
 | `scripts/validate/render_lib/units.py` | validate | The units family of `render_templates.py`: every systemd unit, rendered and verified. | imported by render_templates.py | `test_render_units.py` | — |
 | `scripts/diagnostics/probe_lib/uptime_robot.py` | diagnostics | `probe.py uptime-robot` — do the Uptime Robot monitors the docs name still exist and run? | imported by subcommands.py | `test_probe_uptime_robot.py` | — |
 | `scripts/diagnostics/probe_lib/usage.py` | diagnostics | `probe.py usage` -- how the services are used, read from Prometheus and the IngressRoutes. | imported by critical_memory.py, subcommands.py | `test_probe_usage.py` | — |
@@ -597,7 +600,7 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Run by hand
 
-35 script(s) — a person runs it.
+34 script(s) — a person runs it.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
@@ -629,7 +632,6 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/freshrss/scrape_feed.py` | freshrss | Find a feed source for a site without RSS, and check FreshRSS XPath scraping rules. | no automated caller in the tree | `test_scrape_feed.py` | — |
 | `scripts/backup/seed_volume_backup.py` | backup | Give one Longhorn volume its first backup now, instead of waiting for its recurring job. | no automated caller in the tree | — | — |
 | `scripts/z2m/set_device_option.sh` | z2m | set one Zigbee2MQTT device option over MQTT and confirm it applied. | no automated caller in the tree | `test_set_device_option.py` | — |
-| `scripts/dev/stale_branches.py` | dev | Report the branches on origin that no open PR and no claim holds, idle for a week or more. | no automated caller in the tree | `test_stale_branches.py` | — |
 | `scripts/renderer/standalone_map.py` | renderer | Write the standalone-value guard's key map from a placeholder render (target slice R2). | no automated caller in the tree | — | — |
 | `scripts/diagnostics/storage_smoke.py` | diagnostics | Prove Longhorn can bind a volume on a new cluster, by binding one and removing it. | no automated caller in the tree | `test_storage_smoke.py` | — |
 | `scripts/dev/takeover_census.py` | dev | List the managed fields a Flux takeover strips or leaves behind, from two JSON inputs (H1.1j). | no automated caller in the tree | `test_takeover_census.py` | — |
@@ -952,7 +954,7 @@ fanout.py place clean <run-id>
 ### `scripts/dev/fanout_lib/review_stats.py`
 
 ```
-fanout.py stats [--dir DIR ...] [--since YYYY-MM-DD] [--json]
+fanout.py stats [--dir DIR ...] [--since YYYY-MM-DD] [--by-rung] [--json]
 ```
 
 ### `scripts/dev/fanout_lib/review_unit.py`
