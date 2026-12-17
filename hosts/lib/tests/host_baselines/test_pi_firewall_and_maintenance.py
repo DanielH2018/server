@@ -2,14 +2,14 @@
 
 `fail2ban`, `integrity-scans`, `postfix`, `accounting`, `host-maintenance` and `ssh-firewall`, with
 the Pi package's own ufw rules, replace initial_setup's fail2ban group, maintenance crons and ufw
-tasks on daniel-pi. These tests hold what the move must keep: a timer replaces each cron the
-role once wrote, the scans read the Pi's own tokens, the weekly reboot refuses
-after a failed validation, and reconcile adopts the Pi's Ansible-era firewall rules in place.
+tasks on daniel-pi. These tests hold what the move must keep: rkhunter runs without AIDE and
+downloads nothing, the weekly reboot refuses after a failed validation, and reconcile adopts the
+Pi's Ansible-era firewall rules in place. `test_shared_host_baseline.py` holds the timers, the
+scans' credentials and the reboot's ping on every host.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_firewall_and_maintenance.py
 """
 
-import json
 import os
 from pathlib import Path
 
@@ -21,26 +21,12 @@ from lib.proc_testing import fake_bin, run, write_exec
 from lib.render_context import render_context
 from renderer.renderer_lib import host as host_mode
 
-TIMERS = {
-    "Weekly apt autoremove": "homelab-apt-autoremove.timer",
-    "Weekly dpkg purge orphaned configs": "homelab-dpkg-purge.timer",
-    "Weekly system restart": "homelab-reboot.timer",
-    "Clean unused Docker images": "homelab-docker-prune.timer",
-    "Weekly rkhunter malware scan": "homelab-rkhunter-check.timer",
-}
-# Retired with no replacement: the Pi's AIDE scan outgrew its memory and reset the board.
-UNSCHEDULED = {"Weekly AIDE file integrity check": "homelab-aide-check.timer"}
 LAN = "allow from {lan} to any port 22 proto tcp"
 
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
     return host_mode.render_host("daniel-pi")
-
-
-@pytest.fixture(scope="module")
-def manifest(package) -> dict:
-    return json.loads(package.files["/usr/lib/homelab/manifest.json"][0])
 
 
 @pytest.fixture(scope="module")
@@ -52,33 +38,10 @@ def _text(package: host_mode.Package, dst: str) -> str:
     return package.files[dst][0].decode()
 
 
-def test_a_timer_replaces_each_cron_the_role_once_wrote(package, manifest):
-    for timer in TIMERS.values():
-        assert timer in manifest["enable_links"]
-        assert f"/usr/lib/systemd/system/{timer}" in package.files
-    for timer in UNSCHEDULED.values():
-        assert timer not in manifest["enable_links"]
-        assert f"/usr/lib/systemd/system/{timer}" not in package.files
-
-
 def test_the_package_ships_rkhunter_and_no_aide(package):
     """The package lists no aide-scan, so apt autoremove removes aide and aide-common."""
     assert "rkhunter" in package.depends
     assert {"aide", "aide-common"}.isdisjoint(package.depends)
-
-
-def test_the_scan_sources_the_check_library_and_loads_no_credential(package):
-    # M6 batch B9's Cutover-2 dropped the pushes and its token PR retired the keys.
-    for scan in ("rkhunter",):
-        script = _text(package, f"/usr/lib/homelab/{scan}-check")
-        assert "source /usr/lib/homelab/homelab-check-lib.sh ||" in script
-        assert "CREDENTIALS_DIRECTORY" not in script
-        unit = _text(package, f"/usr/lib/systemd/system/homelab-{scan}-check.service")
-        assert "LoadCredential" not in unit and "homelab-secrets" not in unit
-        assert f"{scan}_daniel_pi_push_token" not in package.credentials
-    assert "healthchecks_ping_key" in package.credentials
-    # The Pi's main sshd_config sets no PermitRootLogin, so rkhunter must accept an absent line.
-    assert "\nALLOW_SSH_ROOT_USER=unset\n" in _text(package, "/etc/rkhunter.conf.local")
 
 
 def test_the_rkhunter_scan_downloads_no_data_files(package):
@@ -134,19 +97,6 @@ def test_the_weekly_reboot_refuses_while_reconcile_validation_failed(package, tm
 
     assert result.returncode == 1
     assert calls == []
-
-
-def test_the_weekly_reboot_pings_its_check_then_schedules_the_reboot(
-    package, tmp_path, context
-):
-    result, calls = _reboot(package, tmp_path, validate_failed=False)
-
-    assert result.returncode == 0, result.stderr
-    delay = context["weekly_reboot_shutdown_delay_minutes"]
-    assert calls == [
-        "curl -fs -m 10 --retry 3 https://hc-ping.com/fixture-key/weekly-reboot-daniel-pi",
-        f"shutdown -r +{delay}",
-    ]
 
 
 def test_reconcile_adopts_the_pis_ansible_era_rules_and_deletes_only_the_stale_allow(

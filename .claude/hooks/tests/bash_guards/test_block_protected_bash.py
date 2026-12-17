@@ -55,7 +55,7 @@ CLEAN_WRITES = [
     "sed -i s/a/b/ README.md",
     "cat secrets/secrets.yml",
     "echo x >> hosts/daniel-box/vars.yml",
-    "echo x >> docs/overview.md",
+    "echo x >> docs/index.md",
     "grep -n 'sed -i secrets/secrets.yml' notes.md",
 ]
 

@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from dev.backprop_lib import register
 from dev.backprop_lib.register import Budget, Gap, Issue, Outcome
 from diagnostics.probe_lib import alerts as alert_history
-from diagnostics.probe_lib import core
+from lib import observability
 from diagnostics.probe_lib.alerts import Episode
 from lib.git import git
 from lib.json_types import as_object, as_object_list, object_or_empty
@@ -35,9 +35,10 @@ BUDGET_OVERRIDES: dict[tuple[str, str], tuple[int, str]] = {
 FINDING_SEVERITY = {"critical": "medium", "warning": "low"}
 # Alerts from these services are filed to the security domain and reserved for the operator.
 SECURITY_SERVICES = frozenset({"authelia", "crowdsec"})
-TITLE_SUFFIX = " fires and clears past its weekly episode budget"
 WHAT = "alert(s) over their weekly episode budget, last 7d"
-_OWN_TITLE = re.compile(rf"^(\S+) \(([^)]+)\){re.escape(TITLE_SUFFIX)}$")
+_OWN_TITLE = re.compile(
+    rf"^(\S+) \(([^)]+)\){re.escape(register.TITLE_SUFFIXES['alerts'])}$"
+)
 _RULE_SUFFIXES = (".yaml", ".yml", ".j2")
 _RULE_START = re.compile(
     r"^[ \t]*-?[ \t]*(alert|record):[ \t]*(\S+)[ \t]*$", re.MULTILINE
@@ -226,7 +227,7 @@ def find_gaps(
             Gap(
                 name=alertname,
                 scope=service,
-                suffix=TITLE_SUFFIX,
+                suffix=register.TITLE_SUFFIXES["alerts"],
                 starts=tuple(sorted((e["first_s"] for e in cleared), reverse=True)),
                 budget=budget,
                 severity=FINDING_SEVERITY.get(severity, "low"),
@@ -286,15 +287,15 @@ def held_comment(h: Held, now: float) -> str:
 
 def read_episodes(now: float) -> tuple[list[Episode], int]:
     """The window's alert episodes from Prometheus, and the query step they were read at."""
-    base, pin = core.prom_endpoint()
+    base, pin = observability.prom_endpoint()
     try:
         data = as_object(
-            core.fetch_parsed(
+            observability.CLIENT.parsed(
                 alert_history.range_url(base, WINDOW_DAYS, now), resolve=pin
             ),
             "ALERTS response",
         )
-    except core.Unreadable as e:
+    except observability.Unreadable as e:
         raise Unreadable("ALERTS history unread") from e
     if data.get("status") != "success":
         raise Unreadable(f"ALERTS history unread: status {data.get('status')!r}")

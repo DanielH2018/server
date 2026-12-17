@@ -8,7 +8,8 @@ import argparse
 
 
 import pytest
-from diagnostics.probe_lib import builder, core
+from diagnostics.probe_lib import builder
+from lib import observability
 from lib.exit_codes import PROBE_FAILED, PROBE_OK
 
 NOW = 1792959100.0
@@ -99,7 +100,7 @@ def test_a_builder_error_line_counts_as_a_failure():
 
 
 def test_a_missing_textfile_is_unreadable_not_a_verdict():
-    with pytest.raises(core.Unreadable, match=r"homelab_builder\.prom"):
+    with pytest.raises(observability.Unreadable, match=r"homelab_builder\.prom"):
         _report(_doc(builder_prom={"status": "absent"}))
 
 

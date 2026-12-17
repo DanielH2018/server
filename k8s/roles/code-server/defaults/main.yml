@@ -170,4 +170,3 @@ render_secrets:
   - name: code-server-env
     string_data:
       PASSWORD: code_server_password
-      SUDO_PASSWORD: code_server_sudo_password

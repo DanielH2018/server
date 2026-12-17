@@ -1640,7 +1640,8 @@ tests:
 
   # The claude_code timers. Every check file stopped being refreshed at 0 while both
   # exporters stay up. Each NotReporting rule stays quiet at its deadline and fires in the next
-  # minute: the three syncs at 2100s, the lander at 3300s. claude-triage-poll crosses 660s at
+  # minute: the three syncs at 2100s, the config render at 2700s, the lander at 3300s.
+  # claude-triage-poll crosses 660s at
   # 12m and fires at 19m, after its 7m `for`. The two
   # syncs that run on both hosts fire once per host. The absent_over_time arm is the
   # zero-series case's.
@@ -1655,6 +1656,8 @@ tests:
       - series: 'homelab_check_last_run_timestamp_seconds{check="claude-dotfiles-sync", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x60'
       - series: 'homelab_check_last_run_timestamp_seconds{check="claude-memory-sync", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x60'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-config-render", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x60'
       - series: 'homelab_check_last_run_timestamp_seconds{check="claude-triage-poll", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x60'
@@ -1831,6 +1834,27 @@ tests:
                 status homelab-claude-memory-sync.timer` and `journalctl -u
                 homelab-claude-memory-sync`. An empty MEMORY.md also skips the run.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudememorysyncnotreporting
+      - eval_time: 45m
+        alertname: ClaudeConfigRenderNotReporting
+        exp_alerts: []
+      - eval_time: 46m
+        alertname: ClaudeConfigRenderNotReporting
+        exp_alerts:
+          - exp_labels:
+              check: claude-config-render
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: warning
+              service: daniel-box
+            exp_annotations:
+              summary: 'daniel-box: the unattended sessions'' config render has stopped reporting.'
+              description: >-
+                No claude-config-render verdict newer than 2700s from daniel-box, so the triage
+                and Renovate sessions keep reading the last published settings. Read `systemctl
+                status homelab-claude-config-render.timer` and `journalctl -t
+                claude-config-render`.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeconfigrendernotreporting
       - eval_time: 55m
         alertname: ClaudeFanoutLanderNotReporting
         exp_alerts: []

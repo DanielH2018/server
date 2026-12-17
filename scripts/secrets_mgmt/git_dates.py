@@ -62,6 +62,8 @@ RETIRED: frozenset[str] = frozenset(
     {
         # Ansible's privilege escalation read it; nothing did once the Ansible tree was deleted.
         "become_password",
+        # code-server's sudo password: no_new_privs and the read-only root left it inert.
+        "code_server_sudo_password",
         # The GitHub App that was to record a tested tree, withdrawn before anything read it.
         "tested_tree_app_private_key",
         # beszel, foundry and wallabag left with Duplicati.

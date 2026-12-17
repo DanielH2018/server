@@ -28,6 +28,7 @@ HOST_JOB_SERIES = frozenset(
         "homelab_repo_published_info",
         "homelab_host_reconcile_ok",
         "homelab_host_applied_info",
+        "homelab_package_installed_info",
         "homelab_host_update_success_timestamp_seconds",
     }
 )

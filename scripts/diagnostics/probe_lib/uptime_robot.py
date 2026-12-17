@@ -19,9 +19,12 @@ import argparse
 import re
 from collections.abc import Callable
 
+from diagnostics.probe_lib.cli_parser import Subcommand, flag
+
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
+from lib import observability
 
 from lib.json_types import as_object
 from lib.repo_paths import REPO
@@ -81,13 +84,13 @@ def format_uptime_robot(
           list proves nothing.
     """
     if payload.get("stat") != "ok":
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"Uptime Robot refused the monitor list: {payload.get('error')}"
         )
     monitors = payload.get("monitors") or []
     total = (payload.get("pagination") or {}).get("total", len(monitors))
     if total > len(monitors):
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"Uptime Robot returned {len(monitors)} of {total} monitors; a partial page "
             "cannot show that a monitor is missing"
         )
@@ -134,7 +137,29 @@ def run_uptime_robot(
         return 0
     api_key = (read_key or core.sops_extract)(API_KEY_NAME)
     body = (post or core.config_get)(API_URL, api_config(api_key))
-    payload = as_object(core.parse_json(API_URL, body), "Uptime Robot response")
+    payload = as_object(
+        observability.parse_json(API_URL, body), "Uptime Robot response"
+    )
     text, code = format_uptime_robot(documented, payload)
     print(text)
     return code
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    flag(parser, "--dry-run", "print the curl call without making it")
+
+
+UPTIME_ROBOT = Subcommand(
+    name="uptime-robot",
+    summary="assert every Uptime Robot monitor docs/monitoring/alerting/uptime-robot-monitors.md "
+    "names exists and is not paused (exit 1 when one is missing or paused)",
+    help="assert every Uptime Robot monitor docs/monitoring/alerting/uptime-robot-monitors.md "
+    "names exists and is not paused. Lists monitors through the API with the SOPS key "
+    "uptimerobot_api_key, fed via stdin; changes nothing.",
+    arguments=_arguments,
+    run=run_uptime_robot,
+    exits=(
+        "every documented monitor runs",
+        "a documented monitor is missing or paused",
+    ),
+)

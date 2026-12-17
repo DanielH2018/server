@@ -30,36 +30,18 @@ import socket
 import time
 from collections.abc import Callable
 
+from diagnostics.probe_lib.cli_parser import Subcommand
 from deploy_tools.land_lib import verdict_log
-from diagnostics.probe_lib import core, host_reader
-from lib.cli_help import ArgumentParser
+from diagnostics.probe_lib import host_reader
+from lib import observability
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 from lib.inventory_lists import PI_HOST, host_names
 
-VERDICTS_HELP = (
-    "the newest recorded VERDICT line of each PR landed on either k3s host, with the host "
-    "that recorded it; exit 1 when PR has no record, 75 when a host that might hold it did "
-    "not answer"
-)
 # The hosts a landing runs on. The Pi runs none.
 LANDING_HOSTS = tuple(h for h in host_names() if h != PI_HOST)
 # Where `verdict_log.default_path` puts the record for a user with no override set.
 REMOTE_PATH = "~/.local/state/homelab/landing-verdicts.jsonl"
 READ_TIMEOUT_S = 20
-
-
-def add_verdicts_args(verdicts: ArgumentParser) -> None:
-    """Add `landing-verdicts`' arguments to `verdicts`, the subparser cli_parser.py made."""
-    verdicts.add_argument("pr", nargs="?", help="only this PR's newest verdict")
-    verdicts.add_argument(
-        "--limit", type=int, default=20, help="PRs to count without PR (default 20)"
-    )
-    verdicts.add_argument(
-        "--all",
-        action="store_true",
-        help="list every counted PR, not only the landings that exited non-zero",
-    )
-    verdicts.add_argument("--json", action="store_true", help="the records as JSON")
 
 
 def read_other(
@@ -73,14 +55,14 @@ def read_other(
         timeout: The seconds the read may take before it counts as no answer.
 
     Raises:
-        core.Unreadable: the host did not answer, or the file exists and could not be read.
+        observability.Unreadable: the host did not answer, or the file exists and could not be read.
     """
     doc = read_host({"files": [REMOTE_PATH]}, host, timeout=timeout)
     got = (doc.get("files") or {}).get(REMOTE_PATH) or {}
     if got.get("status") == "absent":
         return []
     if got.get("status") != "ok":
-        raise core.Unreadable(
+        raise observability.Unreadable(
             f"could not read {REMOTE_PATH} on {host}: {got.get('error') or 'no status'}"
         )
     return verdict_log.parse(got.get("text") or "")
@@ -106,7 +88,7 @@ def gather(
             continue
         try:
             rows += [{**e, "host": host} for e in others(host)]
-        except core.Unreadable:
+        except observability.Unreadable:
             unread.append(host)
     newest: dict[str, dict] = {}
     for row in sorted(rows, key=lambda e: e["at"]):
@@ -173,3 +155,28 @@ def run_landing_verdicts(
     ]
     print("\n".join(lines))
     return rc
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("pr", nargs="?", help="only this PR's newest verdict")
+    parser.add_argument(
+        "--limit", type=int, default=20, help="PRs to count without PR (default 20)"
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="list every counted PR, not only the landings that exited non-zero",
+    )
+    parser.add_argument("--json", action="store_true", help="the records as JSON")
+
+
+LANDING_VERDICTS = Subcommand(
+    name="landing-verdicts",
+    summary="the newest recorded VERDICT line of each landed PR, without grepping task "
+    "output (exit 1 when the named PR has none)",
+    help="the newest recorded VERDICT line of each PR landed on either k3s host, with the "
+    "host that recorded it; exit 1 when PR has no record, 75 when a host that might hold it "
+    "did not answer",
+    arguments=_arguments,
+    run=run_landing_verdicts,
+)

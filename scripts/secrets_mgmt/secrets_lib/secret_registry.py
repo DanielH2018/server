@@ -15,6 +15,7 @@ import hashlib
 from collections.abc import Mapping
 
 
+from secrets_mgmt.git_dates import RETIRED
 from secrets_mgmt.secrets_lib.secret_classify import classify
 from secrets_mgmt.rotation_tools import DEFAULT_TIER_DAYS
 from secrets_mgmt.secrets_lib.registry_model import Entry, Registry
@@ -54,8 +55,19 @@ def sync(
     names: list[str],
     today: dt.date,
     tier_days: Mapping = DEFAULT_TIER_DAYS,
-) -> tuple[list[str], list[str]]:
-    """Add missing secrets (classified + staggered seed); report stale registry entries."""
+    *,
+    retired: frozenset[str] = RETIRED,
+) -> tuple[list[str], list[str], list[str]]:
+    """Reconcile the registry with the live secret names, in place.
+
+    Adds each missing secret with its classified tier and a staggered seed date, and deletes
+    the row of each name that left secrets.yml and is listed in `retired`. A departed name
+    that is not retired keeps its row and is reported stale: a `RENAMED_FROM` source must
+    survive until `record` moves it to its new name, and an unlisted departure is a mistake.
+
+    Returns:
+      (added, dropped, stale): `added` in the order of `names`, the other two sorted.
+    """
     entries = reg.entries
     added = []
     for name in names:
@@ -64,8 +76,12 @@ def sync(
             entries[name] = Entry(tier, seed_last_rotated(name, tier, today, tier_days))
             added.append(name)
     live = set(names)
-    stale = sorted(n for n in entries if n not in live)
-    return added, stale
+    gone = sorted(n for n in entries if n not in live)
+    dropped = [n for n in gone if n in retired]
+    for name in dropped:
+        del entries[name]
+    stale = [n for n in gone if n not in retired]
+    return added, dropped, stale
 
 
 def due_date(

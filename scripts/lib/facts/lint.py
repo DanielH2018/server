@@ -114,11 +114,10 @@ def lint_sections(
     removes an identifier is usually a code-only commit that edits no section at all.
     """
     out: list[LintFinding] = []
-    tracked = tracked_files(repo)
     pins: dict[str, frozenset[str]] = {}
     hosts = frozenset(host_names(repo / INVENTORY_REL))
     host_rx = host_pattern(hosts)
-    images = image_pins(repo, tracked)
+    images = image_pins(repo)
 
     def _pins(rel: str) -> frozenset[str]:
         if rel not in pins:
@@ -147,9 +146,13 @@ def lint_sections(
                         f"{n} sections in {rel} carry this heading and collapse onto one section key; rename one",
                     )
                 )
-        for sec in secs:
-            if unit_keys is not None and sec.key not in unit_keys:
-                continue
+        linted = [
+            (sec, *parse_citations(sec.body))
+            for sec in secs
+            if unit_keys is None or sec.key in unit_keys
+        ]
+        tracked = tracked_files(repo, (c.path for _, cites, _ in linted for c in cites))
+        for sec, cites, rejects in linted:
             # An unclosed fence leaves its stray marker unmasked; the section with an odd marker
             # count holds it.
             if len(_FENCE_MARK.findall(sec.body)) % 2:
@@ -160,7 +163,6 @@ def lint_sections(
                         "an unclosed ``` fence; the text after it is read as prose, not as an example",
                     )
                 )
-            cites, rejects = parse_citations(sec.body)
             # Out-of-tree spans (origin/master, untracked files) are prose; a REJECTED form is not
             # filtered.
             cites = [c for c in cites if in_tree(c, tracked)]
@@ -238,7 +240,7 @@ def lint_sections(
             )
             out.extend(_version_facts(sec.key, rel, prose, images))
     if since is not None:
-        out.extend(vanished_identifiers(repo, since, tracked))
+        out.extend(vanished_identifiers(repo, since, tracked_files(repo)))
     return out
 
 
@@ -323,8 +325,8 @@ def _vanished_uses(
 
     A place is a section key, or ``path:line`` for a comment. Uses come sorted. Without
     ``advised`` the uses are those that block a commit: sections of instruction files. With
-    it they also hold the two classes that are advice until their false alarms are graded
-    under one in five (``docs/target-architecture/docs-guard/g7-removed-names.md``):
+    it they also hold the two classes that stay advice, because each graded over one false
+    alarm in five (``docs/target-architecture/docs-guard/g7-removed-names.md``):
 
     - a section of a live doc (``citations.is_live_doc``) that names the token in backticks;
     - a full-line comment that names a token the branch took out of code, when only

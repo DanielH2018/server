@@ -11,7 +11,7 @@ work, this one does it.
 The four bounds on a run and where the session works, what the Discord digest measures, the alive
 tile's exit-code and token plumbing, how to exercise the wrapper without arming anything, the
 modules `files/` ships, the lander, and the denylist marker's own history are in
-`docs/services/renovate/renovate-agent-bounds-and-digest.md`.
+`docs/repo/renovate/renovate-agent-bounds-and-digest.md`.
 
 ## Arming it
 
@@ -30,7 +30,7 @@ The component default is `false`, and `hosts/daniel-box/vars.yml` sets it `true`
 agent runs daily on daniel-box. Arming it on another host is a decision with a spend attached and a blast radius — the
 lander deploys what the session picks — not a sign the component is unfinished. The session's
 own GitHub token and Claude credential are declared outputs, so `host_secrets.py check` fails a
-host file that lacks them; `docs/services/renovate/renovate-agent-bounds-and-digest.md` has the checklist.
+host file that lacks them; `docs/repo/renovate/renovate-agent-bounds-and-digest.md` has the checklist.
 
 **The session can neither push nor merge.** It runs as `renovate-agent`, with a read-only
 token, in its own clone, inside `homelab-renovate-agent-session.service`. The runner runs as
@@ -135,12 +135,12 @@ the caps or the schedule cannot quietly widen it.
   edit moves none of them. The same file pins both users, the controller's home and the
   exchange directory. The defaults hold the same values for the docs fragments
   (`hosts/tests/repo_crons/test_renovate_agent_unit.py::test_an_inventory_value_moves_no_cap`).
-  `docs/services/renovate/renovate-agent-bounds-and-digest.md` has why each is the var it is and why the budget
+  `docs/repo/renovate/renovate-agent-bounds-and-digest.md` has why each is the var it is and why the budget
   must never be the one that binds.
 - **Required evidence:** a Discord digest whose headline is the before/after PR delta, plus the
   `renovate-agent.prom` verdict, written only on exit 0 to node_exporter's textfile directory
   from a root-run `ExecStartPost`: the agent's own user has no write there and must
-  not gain it. `RenovateAgentNotReporting` reads it. `docs/services/renovate/renovate-agent-bounds-and-digest.md`
+  not gain it. `RenovateAgentNotReporting` reads it. `docs/repo/renovate/renovate-agent-bounds-and-digest.md`
   has the full delta vocabulary, the crash path, and why a `permission denials:` line is the one
   to act on.
   A digest the host could not deliver waits in `<STATE_DIR>/discord-spool/` and goes out,

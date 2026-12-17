@@ -22,7 +22,7 @@ SHIPPED_FILES_CITE_NO_TARGET_ARCHITECTURE_STUB = Census(
     ),
     green=(
         Subject("a.yaml", "# (docs/archive/monitoring/m5-loki-ruler.md) says so\n"),
-        Subject("a.sh", "# docs/target-architecture/docs-guard/handoff.md\n"),
+        Subject("a.sh", "# docs/target-architecture/docs-guard/g11-binding-sweep.md\n"),
     ),
     min_matches=1000,
     must_find=frozenset({"k8s/roles/loki-homelab/files/rules/homelab-logs.yaml"}),

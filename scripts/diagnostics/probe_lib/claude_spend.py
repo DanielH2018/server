@@ -20,9 +20,11 @@ import argparse
 import time
 from dataclasses import dataclass
 
+from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
+from lib import observability
 from diagnostics.probe_lib.health_alerts import prom_query
-from diagnostics.probe_lib.obs_api import loki_query_url
+from lib.obs_api import loki_query_url
 
 DESKTOP = "claude-desktop"
 COORDINATOR = "desktop-coordinator"
@@ -131,17 +133,34 @@ def run_claude_spend(ns: argparse.Namespace) -> int:
     """Print the spend report over `--since`; 0 once both stores answered.
 
     Raises:
-        core.Unreadable: Prometheus or Loki did not answer.
+        observability.Unreadable: Prometheus or Loki did not answer.
     """
     window_s = core.parse_duration_seconds(ns.since)
     costs = parse_costs(prom_query(cost_query(window_s)))
-    base, pin = core.loki_endpoint("observability")
+    base, pin = observability.loki_endpoint("observability")
     now_ns = int(time.time() * 1e9)
     url = loki_query_url(
         base, coordinator_logql(window_s), 5000, start=now_ns, end=now_ns, step=60
     )
-    data = core.fetch_parsed(url, resolve=pin)
+    data = observability.CLIENT.parsed(url, resolve=pin)
     if not isinstance(data, dict) or data.get("status") != "success":
-        raise core.Unreadable(f"Loki refused the coordinator query: {str(data)[:300]}")
+        raise observability.Unreadable(
+            f"Loki refused the coordinator query: {str(data)[:300]}"
+        )
     print("\n".join(format_spend(costs, parse_session_ids(data), ns.since)))
     return 0
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--since", default="7d", help="window, e.g. 6h/2d/1w")
+
+
+CLAUDE_SPEND = Subcommand(
+    name="claude-spend",
+    summary="Claude Code spend per session kind over --since, unlabelled desktop sessions "
+    "split into coordinator and interactive",
+    help="Claude Code spend per session kind over --since, unlabelled desktop sessions "
+    "split into coordinator and interactive",
+    arguments=_arguments,
+    run=run_claude_spend,
+)

@@ -1,7 +1,7 @@
 """probe.py's command surface: argv parsing, URL building, output formatting.
 
 These cover the pieces a subcommand is assembled from — the URL builders in `core`, the
-argparse surface in `cli_parser`, and the formatters each `run_*` prints through.
+argparse surface each probe_lib module declares, and the formatters each `run_*` prints through.
 
 `test_probe_curl_pipeline.py` covers the routing itself: which host `plan()` asks and which URL it
 builds for each streaming subcommand.
@@ -14,32 +14,34 @@ import pytest
 from diagnostics.probe_lib import arr
 from diagnostics.probe_lib import health_docker
 from diagnostics.probe_lib import metrics
-from diagnostics.probe_lib import cli_parser
+from diagnostics.probe_lib import subcommands
 from diagnostics.probe_lib import core
+from lib import observability
+from lib import obs_api
 from lib.json_types import JsonObject
 
 
 def test_prom_query_url_encodes_promql():
-    url = core.prom_query_url("https://prom.example", "up == 0")
+    url = obs_api.prom_query_url("https://prom.example", "up == 0")
     assert url == "https://prom.example/api/v1/query?query=up+%3D%3D+0"
 
 
 def test_prom_targets_url():
     assert (
-        core.prom_targets_url("https://prom.example")
+        obs_api.prom_targets_url("https://prom.example")
         == "https://prom.example/api/v1/targets"
     )
 
 
 def test_loki_labels_url():
     assert (
-        core.loki_labels_url("https://loki.example")
+        obs_api.loki_labels_url("https://loki.example")
         == "https://loki.example/loki/api/v1/labels"
     )
 
 
 def test_loki_query_url_encodes_logql_and_limit():
-    url = core.loki_query_url("https://loki.example", '{job="x"}', 50)
+    url = obs_api.loki_query_url("https://loki.example", '{job="x"}', 50)
     assert (
         url
         == "https://loki.example/loki/api/v1/query_range?query=%7Bjob%3D%22x%22%7D&limit=50"
@@ -54,7 +56,7 @@ def test_scrutiny_url():
 
 
 def test_curl_argv():
-    assert core.curl_argv("http://x") == [
+    assert observability.curl_argv("http://x") == [
         "curl",
         "-sS",
         "--max-time",
@@ -132,7 +134,7 @@ def test_format_metric_empty_is_no_data():
 
 
 def test_pi_subcommand_accepts_only_containers():
-    p = cli_parser._build_parser()
+    p = subcommands.build_parser()
     assert p.parse_args(["pi", "containers"]).subpath == "containers"
     with pytest.raises(SystemExit):
         p.parse_args(["pi", "fs"])
@@ -266,7 +268,7 @@ def test_resolve_arr_ip_raises_on_empty_cluster_ip(monkeypatch):
 
 
 def test_arr_subcommand_parses_app_path_and_json_flag():
-    p = cli_parser._build_parser()
+    p = subcommands.build_parser()
     ns = p.parse_args(["arr", "sonarr", "health"])
     assert (
         ns.cmd == "arr"
@@ -280,7 +282,7 @@ def test_arr_subcommand_parses_app_path_and_json_flag():
 def test_arr_subcommand_rejects_unknown_app():
 
     with pytest.raises(SystemExit):
-        cli_parser._build_parser().parse_args(["arr", "readarr", "health"])
+        subcommands.build_parser().parse_args(["arr", "readarr", "health"])
 
 
 # ── core.get_status: the (status, body) curl GET postflight judges its checks by ─────────

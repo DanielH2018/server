@@ -64,6 +64,7 @@ MODULES = frozenset(
         "handoff",
         "host_wait",
         "host_published",
+        "host_prometheus",
         "host_schedule",
         "host_shared",
         "compose_wait",
@@ -317,6 +318,7 @@ ALLOWED = {
         "outcome",
         "tools",
         "compose_wait",
+        "host_prometheus",
         "host_published",
         "host_schedule",
         "host_shared",
@@ -329,6 +331,8 @@ ALLOWED = {
     "land_probe": {"detach", "outcome"},
     "compose_wait": {"outcome"},
     "host_published": {"outcome"},
+    # The Prometheus query the host wait and its readers share; it knows no landing.
+    "host_prometheus": set(),
     "host_schedule": set(),
     "host_shared": set(),
     "pipeline": {

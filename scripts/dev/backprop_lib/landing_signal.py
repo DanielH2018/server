@@ -53,7 +53,6 @@ NOT_FAILURE_CAUSES = outcome.PROMOTION_CAUSES | {
     outcome.Cause.NEEDS_APPROVAL,
     outcome.Cause.PR_CLOSED,
 }
-TITLE_SUFFIX = " ends landings across PRs past its weekly budget"
 WHAT = "landing verdict(s) over their weekly PR budget, last 7d"
 SCOPE = "land.sh"
 # rc 75 is a refusal to start a second landing for a PR whose landing is live.
@@ -179,7 +178,7 @@ def find_gaps(rows: list[Landing], now: float, outcome_text: str = "") -> list[G
             Gap(
                 name=f"landing-{verdict}",
                 scope=SCOPE,
-                suffix=TITLE_SUFFIX,
+                suffix=register.TITLE_SUFFIXES["landings"],
                 starts=tuple(r.at for r in hits),
                 budget=PR_BUDGET,
                 severity="medium",

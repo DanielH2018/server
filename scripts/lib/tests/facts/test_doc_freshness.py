@@ -3,6 +3,7 @@
 import textwrap
 
 from lib import doc_freshness as f
+from lib.git_testing import commit, init_repo
 
 TRACKED = {
     "docs/deploy/deploying.md",
@@ -165,6 +166,35 @@ def test_the_archive_the_assets_and_the_template_are_skipped():
 def test_a_non_doc_is_never_hand_written():
     assert not f.is_hand_written("CLAUDE.md", "# x")
     assert not f.is_hand_written("docs/assets/extra.css", "body {}")
+
+
+# --- survey, against a scratch repository ----------------------------------------------------
+
+
+def test_the_survey_resolves_a_doc_relative_a_repo_relative_and_a_suffix_name(tmp_path):
+    init_repo(tmp_path)
+    commit(
+        tmp_path,
+        "tree",
+        **{
+            "docs/a/page.md": "`local.py`, `scripts/top.py`, `land.py` and `gone.py`\n",
+            "docs/a/local.py": "",
+            "scripts/top.py": "",
+            "scripts/deep/land.py": "",
+            "scripts/other.txt": "",
+        },
+    )
+    (page,) = f.survey(tmp_path)
+    assert [p for p, _ in page.sources] == [
+        "docs/a/local.py",
+        "scripts/top.py",
+        "scripts/deep/land.py",
+    ]
+    assert all(date for _, date in page.sources)
+
+
+def test_change_dates_for_no_path_run_no_log(tmp_path):
+    assert f.last_change_dates(tmp_path / "not-a-repo", []) == {}
 
 
 # --- against the real tree -----------------------------------------------------------------

@@ -20,7 +20,7 @@ from lib.k8s_yaml import find_claim_name_refs
 from lib.k8s_roles import role_dirs
 from lib.estate import Estate, inventory_layers, role_defaults
 from lib.render_guard import load_yaml as _load_yaml
-from lib.repo_paths import builder_files, has_builder
+from lib.repo_paths import has_builder
 from lib.service_tiers import resolved_tier_lists
 
 __all__ = [
@@ -34,19 +34,18 @@ __all__ = [
 ]
 
 
-# A k8s role declares a PVC inline or as a `k8s_claims` entry; a `claimName:` reference declares
-# nothing, so `claim_index` is built across every role first.
+# A k8s role declares a PVC in its builder's render or as a `k8s_claims` entry; a `claimName:`
+# reference declares nothing, so `claim_index` is built across every role first.
 
-# Shape 1: the body runs to the next document or object, so `storageClassName:` is read from THIS
-# claim.
+# A PVC a ConfigMap payload writes at run time. The body runs to the next document or object, so
+# `storageClassName:` is read from THIS claim.
 _PVC_BLOCK_RE = re.compile(
-    r"kind:\s*PersistentVolumeClaim.*?metadata:\s*\n\s*name:\s*(?P<name>\{\{.*?\}\}|\S+)"
+    r"kind:\s*PersistentVolumeClaim.*?metadata:\s*\n\s*name:\s*(?P<name>\S+)"
     r"(?P<body>.*?)(?=\n---|\nkind:|\Z)",
     re.DOTALL,
 )
-_STORAGE_CLASS_RE = re.compile(r"storageClassName:\s*(\{\{.*?\}\}|\S+)")
-# The third pattern — a reference, not a declaration.
-_CLAIM_NAME_RE = re.compile(r"claimName:\s*(\{\{.*?\}\}|\S+)")
+_STORAGE_CLASS_RE = re.compile(r"storageClassName:\s*(\S+)")
+_TEMPLATE_CLAIM_NAME_RE = re.compile(r"claimName:\s*(\{\{.*?\}\}|\S+)")
 _SIMPLE_VAR_RE = re.compile(r"^\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$")
 _RUNTIME_CLAIM_TIER = "no declared tier (runtime claim named by a shell variable)"
 
@@ -114,51 +113,52 @@ def _decl(name_expr: str, class_expr: str | None, role_dir: Path) -> ClaimDecl:
     )
 
 
-def _template_declarations(role_dir: Path) -> list[ClaimDecl]:
-    """Shape 1: every PVC a role's templates/*.j2 declare, with its StorageClass."""
-    templates = role_dir / "templates"
-    if not templates.is_dir():
-        return []
+def _payload_declarations(payload: str) -> list[ClaimDecl]:
+    """Every PVC block one ConfigMap value spells, as the restore drill's script does."""
     decls = []
-    for tmpl in sorted(templates.glob("*.j2")):
-        text = strip_jinja_comments(tmpl.read_text())
-        for block in _PVC_BLOCK_RE.finditer(text):
-            sc = _STORAGE_CLASS_RE.search(block.group("body"))
-            decls.append(
-                _decl(block.group("name"), sc.group(1) if sc else None, role_dir)
+    for block in _PVC_BLOCK_RE.finditer(payload):
+        sc = _STORAGE_CLASS_RE.search(block.group("body"))
+        decls.append(
+            ClaimDecl(
+                name=block.group("name"),
+                storage_class=sc.group(1) if sc else None,
+                resolved=True,
             )
+        )
     return decls
 
 
 def _built_declarations(role_dir: Path) -> list[ClaimDecl]:
-    """Every PVC document a builder role's `manifests` writes, with its StorageClass.
+    """Every PVC a builder role's stub-mode render declares, with its StorageClass.
 
-    Only a builder whose source spells `PersistentVolumeClaim` is rendered, as
-    `read_loadbalancers` does, so `claim_index` does not render every builder role.
+    A PersistentVolumeClaim document declares one, and so does a PVC block inside a
+    ConfigMap payload that a Job applies at run time.
     """
-    if not any(
-        "PersistentVolumeClaim" in p.read_text() for p in builder_files(role_dir)
-    ):
+    if not has_builder(role_dir):
         return []
-    claims = [
-        claim
-        for text in built_manifest_texts(role_dir)
-        for doc in yaml_fast.safe_load_all(text)
-        if isinstance(doc, dict)
-        and (claim := K8sObject.from_item(doc)).kind == "PersistentVolumeClaim"
-    ]
-    return [
-        ClaimDecl(
-            name=claim.name,
-            storage_class=claim.spec.get("storageClassName"),
-            resolved=True,
-        )
-        for claim in claims
-    ]
+    decls = []
+    for text in built_manifest_texts(role_dir):
+        for doc in yaml_fast.safe_load_all(text):
+            if not isinstance(doc, dict):
+                continue
+            obj = K8sObject.from_item(doc)
+            if obj.kind == "PersistentVolumeClaim":
+                decls.append(
+                    ClaimDecl(
+                        name=obj.name,
+                        storage_class=obj.spec.get("storageClassName"),
+                        resolved=True,
+                    )
+                )
+            elif obj.kind == "ConfigMap" and isinstance(data := doc.get("data"), dict):
+                for payload in data.values():
+                    if isinstance(payload, str):
+                        decls.extend(_payload_declarations(payload))
+    return decls
 
 
 def _k8s_claims_entries(role_dir: Path) -> list[ClaimDecl]:
-    """Shape 2: every `k8s_claims` entry in the role's defaults, name and class as written."""
+    """Every `k8s_claims` entry in the role's defaults, name and class as written."""
     claims = role_defaults(role_dir).get("k8s_claims") or []
     return [
         _decl(
@@ -174,39 +174,31 @@ def _k8s_claims_entries(role_dir: Path) -> list[ClaimDecl]:
 
 
 def _declared_claims(role_dir: Path) -> list[ClaimDecl]:
-    return (
-        _template_declarations(role_dir)
-        + _built_declarations(role_dir)
-        + _k8s_claims_entries(role_dir)
-    )
+    return _built_declarations(role_dir) + _k8s_claims_entries(role_dir)
 
 
-def _built_claim_names(role_dir: Path) -> list[str]:
-    """Every claim a builder role's pods mount, in mount order, from its stub-mode manifests."""
+def _mounted_claims(role_dir: Path) -> list[str]:
+    """Every claim a role's pods mount, in mount order.
+
+    A builder role's come from its stub-mode manifests, each a literal name. A role with no
+    builder still renders its `templates/*.j2`, so each `claimName:` expression there is read
+    as written, for `_decl` to resolve.
+    """
+    if not has_builder(role_dir):
+        # TODO: https://github.com/DanielH2018/server/issues/12098 - delete once #11187 retires manifest templates.
+        return [
+            expr
+            for tmpl in sorted((role_dir / "templates").glob("*.j2"))
+            for expr in _TEMPLATE_CLAIM_NAME_RE.findall(
+                strip_jinja_comments(tmpl.read_text())
+            )
+        ]
     return [
         name
         for text in built_manifest_texts(role_dir)
         for doc in yaml_fast.safe_load_all(text)
         for name in find_claim_name_refs(doc)
     ]
-
-
-def _referenced_claim_exprs(role_dir: Path) -> list[str]:
-    """Every claim a role's pods name.
-
-    For a template role, each `claimName:` expression its templates name. For a builder
-    role, each rendered claim name.
-    """
-    if has_builder(role_dir):
-        return _built_claim_names(role_dir)
-    templates = role_dir / "templates"
-    if not templates.is_dir():
-        return []
-    exprs = []
-    for tmpl in sorted(templates.glob("*.j2")):
-        text = strip_jinja_comments(tmpl.read_text())
-        exprs.extend(_CLAIM_NAME_RE.findall(text))
-    return exprs
 
 
 def _role_claims(role_dir: Path) -> list[ClaimDecl]:
@@ -220,9 +212,7 @@ def _role_claims(role_dir: Path) -> list[ClaimDecl]:
     """
     declared = _declared_claims(role_dir)
     by_name = {claim.name: claim for claim in declared if claim.resolved}
-    ordered = [
-        _decl(expr, None, role_dir) for expr in _referenced_claim_exprs(role_dir)
-    ]
+    ordered = [_decl(expr, None, role_dir) for expr in _mounted_claims(role_dir)]
     ordered.extend(declared)
     seen: list[ClaimDecl] = []
     for claim in ordered:

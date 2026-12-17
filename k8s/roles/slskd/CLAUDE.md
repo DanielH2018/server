@@ -81,8 +81,15 @@ into `media/music`.
 
 ## Autonomous-role contract for track-fetch
 
-The sidecar downloads files and imports them into the library with no human in the loop.
+The sidecar downloads files, imports them into the library and deletes old downloads with no
+human in the loop.
 
+- **Cleanup:** each cycle deletes a file under `torrents/slskd` that has one hardlink and has
+  not changed for `slskd_k8s_unlinked_download_days`, then the folders that empties
+  (`k8s/roles/slskd/files/downloads_dir.py:prune`). A library file is a second link, so the
+  cleanup never removes one (`k8s/roles/slskd/tests/test_downloads_dir.py::test_an_old_unlinked_file_is_deleted_and_an_imported_one_is_kept`).
+  It does delete a track the library has no copy of: the operator ruled 30 days is enough to
+  import one by hand. `slskd_k8s_track_fetch_dry_run` stops the deletions too.
 - **Scope / exclusions:** missing tracks of monitored Lidarr albums that have been missing
   for `STUCK_DAYS`, and nothing else. It **never** imports a file whose tags Lidarr matches
   to another song: when Lidarr's tag match names tracks and none is this track, shares its

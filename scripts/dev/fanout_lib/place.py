@@ -40,7 +40,8 @@ Exit codes (`lib.exit_codes`'s `FANOUT_PLACE_*`); `status` ranks its batches' ti
 - 1: `launch` refused before placing, or a batch failed to launch. `resume` refused, naming
   the reason and the command that fits, or its unit failed to start. `status`: a batch reads
   `parked` (its landing waits on a hold or rule that is not its own), `needs-input`,
-  `no-pr`, `no-verdict` (land.sh printed no VERDICT) or `no-report`.
+  `no-pr`, `no-verdict` (land.sh printed no VERDICT) or `no-report`, or a `running` batch
+  is throttled over its MemoryHigh.
 - 3: `launch` placed nothing: no host had headroom, a `fanout_lib.launch_gates` cap refused
   (the per-host ssh budget, the live-batch memory cap across runs, or the landing queue's
   depth), or every claim was.

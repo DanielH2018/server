@@ -36,8 +36,11 @@ __all__ = [
     "REPO_INVENTORY",
     "Estate",
     "Inventory",
+    "domain",
+    "group_var",
     "host_vars",
     "inventory_layers",
+    "metallb_vip",
     "role_defaults",
     "shared_vars",
 ]
@@ -97,6 +100,36 @@ def shared_vars() -> dict:
 def host_vars(host: str) -> dict:
     """What `host`'s own file in the repo declares, raw, or ``{}`` for a host without one."""
     return host_layer(REPO_INVENTORY.host_vars, host)
+
+
+def group_var(key: str, group_vars_path: str | Path | None = None) -> str:
+    """The scalar value of top-level `key` in the inventory's group vars.
+
+    Args:
+        key: The variable name.
+        group_vars_path: The vars file to read. None reads the repo's shared layer.
+
+    Raises:
+        SystemExit: The vars define no `key`.
+    """
+    values = load_yaml(Path(group_vars_path)) if group_vars_path else shared_vars()
+    if key not in values:
+        raise SystemExit(f"{key} not found in {group_vars_path or 'the shared vars'}")
+    return str(values[key])
+
+
+def domain(group_vars_path: str | Path | None = None) -> str:
+    """The homelab's domain, read from inventory (plaintext, not a secret).
+
+    Args:
+        group_vars_path: The vars file to read. None reads the repo's shared layer.
+    """
+    return group_var("domain", group_vars_path)
+
+
+def metallb_vip() -> str:
+    """The cluster's MetalLB ingress VIP, read from inventory (plaintext, not a secret)."""
+    return group_var("k3s_metallb_ingress_vip")
 
 
 def inventory_layers(defaults: dict, group: dict, host: dict) -> dict:

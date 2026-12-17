@@ -145,6 +145,33 @@ def test_extract_writes_attributes_and_resolves_scenes():
     assert "scene.bedroom_nightlight" not in writes
 
 
+def test_extract_writes_resolves_the_trigger_entity_and_its_light_group():
+    autos = [
+        {
+            "alias": "Rejoin",
+            "trigger": [{"platform": "state", "entity_id": ["light.a", "light.b"]}],
+            "action": [
+                {
+                    "service": "light.turn_off",
+                    "target": {"entity_id": "{{ trigger.entity_id }}"},
+                }
+            ],
+        }
+    ]
+    config = {
+        "light": [
+            {"platform": "group", "name": "Bedroom Lights", "entities": ["light.a"]}
+        ]
+    }
+    writes, dynamic = hsm.extract_writes(autos, {}, {}, hsm.light_group_members(config))
+    assert writes == {
+        "light.a": ["automation.rejoin"],
+        "light.b": ["automation.rejoin"],
+        "light.bedroom_lights": ["automation.rejoin"],
+    }
+    assert dynamic == {}
+
+
 CONFIG = {
     "input_boolean": {"bedroom_manual_off": {"name": "Bedroom manual off override"}},
     "input_number": {

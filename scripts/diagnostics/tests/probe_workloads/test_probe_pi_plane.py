@@ -10,7 +10,8 @@ import json
 
 
 from diagnostics import probe
-from diagnostics.probe_lib import core, pi_plane
+from diagnostics.probe_lib import pi_plane
+from lib import estate, observability
 from lib.json_types import JsonObject, JsonValue
 from lib.kubectl import WrongCluster
 
@@ -146,8 +147,8 @@ def test_format_pi_containers_empty_is_a_failure_not_a_pass():
 
 
 def test_run_pi_targets_dry_run_prints_the_curl(monkeypatch, capsys):
-    monkeypatch.setattr(core, "domain", lambda: "example.test")
-    monkeypatch.setattr(core, "metallb_vip", lambda: "10.0.0.240")
+    monkeypatch.setattr(estate, "domain", lambda: "example.test")
+    monkeypatch.setattr(estate, "metallb_vip", lambda: "10.0.0.240")
 
     assert pi_plane.run_pi_targets(argparse.Namespace(dry_run=True)) == 0
     out = capsys.readouterr().out
@@ -161,13 +162,13 @@ def test_run_pi_containers_dry_run_prints_the_ssh_argv(capsys):
 
 
 def test_run_pi_targets_end_to_end_reports_a_missing_job(monkeypatch, capsys):
-    monkeypatch.setattr(core, "domain", lambda: "example.test")
-    monkeypatch.setattr(core, "metallb_vip", lambda: "10.0.0.240")
+    monkeypatch.setattr(estate, "domain", lambda: "example.test")
+    monkeypatch.setattr(estate, "metallb_vip", lambda: "10.0.0.240")
 
     def fake_fetch(url, resolve=None):
         return json.dumps({"data": {"activeTargets": [_target("node-pi")]}})
 
-    monkeypatch.setattr(core, "fetch", fake_fetch)
+    monkeypatch.setattr(observability, "CLIENT", observability.Client(fetch=fake_fetch))
 
     assert pi_plane.run_pi_targets(argparse.Namespace(dry_run=False)) == 1
     out = capsys.readouterr().out
@@ -260,8 +261,8 @@ def test_scaled_to_zero_deployments_is_empty_when_the_read_fails():
 
 def test_plain_targets_names_a_verdict_and_json_names_none():
     """Plain `targets` judges; `--json` is the raw document the SessionStart hook parses."""
-    from diagnostics.probe_lib.cli_parser import _build_parser
+    from diagnostics.probe_lib.subcommands import build_parser
 
-    parse = _build_parser().parse_args
+    parse = build_parser().parse_args
     assert probe.verdict_path(parse(["targets"])) == "targets"
     assert probe.verdict_path(parse(["targets", "--json"])) is None

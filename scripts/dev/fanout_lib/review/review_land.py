@@ -137,7 +137,13 @@ def _fresh_checkout(
     """
     path = worktree / ".fanout" / f"land-checkout-{pr}"
     _release(run, worktree, path)
-    fetch = ("fetch", "--quiet", "origin", base.split("/", 1)[1])
+    fetch = (
+        "fetch",
+        "--no-auto-maintenance",
+        "--quiet",
+        "origin",
+        base.split("/", 1)[1],
+    )
     done = _git(run, worktree, *fetch)
     for _ in range(FETCH_ATTEMPTS - 1):
         if done.returncode == 0 or FETCH_RACE not in done.stdout + done.stderr:

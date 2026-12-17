@@ -47,4 +47,4 @@ shape — see the `TWO_FACTOR_SERVICES` comment in `scripts/diagnostics/tests/ui
   login, only the Authelia cookie (`authelia_session_k8s`, minted by
   `scripts/diagnostics/ui_login.py --two-factor`), and its response carries
   `communityNodesEnabled`. Curl it with `--resolve <host>:443:<MetalLB ingress VIP>`, the same
-  DNS pin `probe_lib/core.py` uses.
+  DNS pin `lib/observability.py:k8s_endpoint` uses.

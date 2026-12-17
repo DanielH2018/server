@@ -367,7 +367,21 @@ def test_a_held_builder_fetches_and_builds_nothing(lab):
     assert staged(state) == []
 
 
-@pytest.mark.parametrize("case", ["absent", "other-fingerprint"])
+def with_second_key(real_run):
+    """`gpg --show-keys` as it answers for a keyring that also carries a second signing key."""
+
+    def run(*args, **kwargs):
+        proc = real_run(*args, **kwargs)
+        if args[0][0] == "gpg":
+            proc.stdout += (
+                f"pub:-:255:22:{'B' * 16}:1::::::::::\nfpr:::::::::{'B' * 40}:\n"
+            )
+        return proc
+
+    return run
+
+
+@pytest.mark.parametrize("case", ["absent", "other-fingerprint", "extra-key"])
 def test_a_keyring_refusal_stages_nothing_and_pages_once(lab, case):
     # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
     origin, state, etc, github = lab
@@ -378,6 +392,8 @@ def test_a_keyring_refusal_stages_nothing_and_pages_once(lab, case):
         b = builder(lab)
         if case == "absent":
             b.keyring = None
+        if case == "extra-key":
+            b.run = with_second_key(b.run)
         return b.main()
 
     if case == "other-fingerprint":

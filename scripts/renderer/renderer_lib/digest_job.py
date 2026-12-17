@@ -15,6 +15,7 @@ every such Job runs, and `flux_job_connect`, `flux_job_parse` and `flux_job_veri
 of the helpers a script imports.
 """
 
+import copy
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
@@ -52,11 +53,11 @@ def digest_job(
     sa: str | None = None,
     configmap: str | None = None,
     container: str = "verify",
-    annotations: Mapping[str, str] = VERIFY_KIND,
+    annotations: Mapping[str, str] | None = None,
     verify_legs: bool = False,
     token: bool = False,
     pod_security: Manifest | None = None,
-    resources: Manifest = JOB_RESOURCES,
+    resources: Manifest | None = None,
     volumes: Sequence[tuple[Manifest, Manifest]] = (),
 ) -> list[Manifest]:
     """A script's ConfigMap and the Job that runs it, each named by a digest of its content.
@@ -101,7 +102,7 @@ def digest_job(
                 **({} if token else {"automountServiceAccountToken": False}),
                 "restartPolicy": "Never",
                 "enableServiceLinks": False,
-                "securityContext": pod_security or NOBODY,
+                "securityContext": copy.deepcopy(pod_security or NOBODY),
                 "containers": [
                     script_container(
                         ctx,
@@ -123,7 +124,7 @@ def digest_job(
             },
         },
     }
-    return [scripts, named_job(namespace, name, spec, annotations)]
+    return [scripts, named_job(namespace, name, spec, dict(annotations or VERIFY_KIND))]
 
 
 def script_container(
@@ -133,7 +134,7 @@ def script_container(
     script: str,
     env: Sequence[Manifest],
     *,
-    resources: Manifest = JOB_RESOURCES,
+    resources: Manifest | None = None,
     mounts: Sequence[Manifest] = (),
 ) -> Manifest:
     """The container that runs `python3 <script_dir>/<script>` from the `script` volume.
@@ -153,7 +154,7 @@ def script_container(
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", f"{script_dir}/{script}"],
         "env": [*env, {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"}],
-        "resources": resources,
+        "resources": copy.deepcopy(resources or JOB_RESOURCES),
         "securityContext": workload.hardened_security_context(),
         "volumeMounts": [
             {"name": "script", "mountPath": script_dir, "readOnly": True},

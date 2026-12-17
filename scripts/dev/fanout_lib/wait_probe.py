@@ -15,8 +15,8 @@ ONE DEFINITION OF A BATCH'S STATE. This runs `fanout_lib.place.main(["status", <
 that decides a batch's state and its exit tier (the issue-fanout skill documents both). A
 regex over the text lines would break silently when their wording changes.
 
-THE STATE. `running` while any batch runs, could not be read, or is `done` with its PR still
-the server lander's to land (the row's `awaiting_lander` field), with a count of the finished
+THE STATE. `running` while any batch runs unthrottled, could not be read, or is `done` with
+its PR still the server lander's to land (the row's `awaiting_lander` field), with a count of the finished
 batches as its detail, and the name of each one that needs a hand. `status` ends an awaiting
 batch as `landed` or as `needs-input` (`status.AWAIT_LANDER_S` bounds a wait the lander
 never ends), so this wait ends with it. A Monitor running `cc-wait
@@ -25,7 +25,7 @@ decides:
 
     finished         0   every batch landed, is done, or was cleaned
     needs-attention  1   a batch needs a hand: parked, needs-input, no-pr, no-verdict,
-                         no-report
+                         no-report, or a running batch throttled over its MemoryHigh
     failed           5   a batch failed (status's own tier 5)
 
 The detail then carries each batch line that is not plain success, so the last line is what
@@ -70,6 +70,8 @@ TERMINAL: dict[State, int] = {
 _SUCCESS = frozenset({BatchState.DONE, BatchState.LANDED, BatchState.CLEANED})
 # A batch still working, or one whose host read timed out: neither has finished.
 _OPEN = frozenset({BatchState.RUNNING, BatchState.UNREAD})
+# A running batch stalled over its MemoryHigh is named as needing a hand, never counted as running.
+THROTTLED = "throttled"
 
 # (exit tier, the rows `status --json` printed) for one run id.
 StatusReader = Callable[[str], tuple[int, list[dict]]]
@@ -114,18 +116,22 @@ def read(run_ids: list[str], status: StatusReader = read_status) -> Reading[Stat
     running: list[str] = []
     awaiting: list[str] = []
     finished: list[tuple[str, str, str]] = []
+    throttled: list[tuple[str, str]] = []
     for run_id in run_ids:
         rc, rows = status(run_id)
         tiers.append(rc)
         for row in rows:
-            if row["state"] in _OPEN:
+            if row.get("throttled"):
+                throttled.append((row["batch"], row["line"]))
+            elif row["state"] in _OPEN:
                 running.append(row["batch"])
             elif row.get("awaiting_lander"):
                 awaiting.append(row["batch"])
             else:
                 finished.append((row["batch"], row["state"], row["line"]))
     finished.sort()
-    if not running and not awaiting and not finished:
+    throttled.sort()
+    if not running and not awaiting and not finished and not throttled:
         # No row is an unreadable output, not a finished run: the worst tier of an empty
         # read is 0, which would end the wait as `finished`. Unreadable is a failed read,
         # which cc-wait retries and then gives up on with exit 2.
@@ -133,16 +139,20 @@ def read(run_ids: list[str], status: StatusReader = read_status) -> Reading[Stat
     if running or awaiting:
         # Counts, not names: cc-wait prints a line whenever the detail changes, so a finish still
         # prints once. A batch needing a hand keeps its name.
-        stuck = [
+        stuck = [f"{batch} {THROTTLED}" for batch, _ in throttled] + [
             f"{batch} {state}" for batch, state, _ in finished if state not in _SUCCESS
         ]
         detail = f"{len(running)} running; {len(finished)} finished"
         if awaiting:
             detail += f"; {len(awaiting)} awaiting the server lander"
+        if throttled:
+            detail += f"; {len(throttled)} {THROTTLED}"
         if stuck:
             detail += f" ({', '.join(stuck)})"
         return Reading(State.RUNNING, detail)
-    attention = [line for _batch, state, line in finished if state not in _SUCCESS]
+    attention = [line for _batch, line in throttled] + [
+        line for _batch, state, line in finished if state not in _SUCCESS
+    ]
     # By name, not `>=`: `status` exits 75 for a timed-out read, larger than 5.
     worst = exit_tier(tiers)
     state = (

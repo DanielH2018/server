@@ -263,8 +263,8 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
 - **The contract.** `builder.py` defines `manifests(ctx)`, which returns each manifest file's
   documents, keyed by file name. `ctx` is the render context
   (*The render context*). A name that no layer supplies is a `KeyError`, which fails the
-  render as a strict undefined does. `scripts/renderer/builders/role.py` loads the file and
-  writes each file's text.
+  render as a strict undefined does. `scripts/renderer/builders/role.py` runs the file through
+  `scripts/renderer/builders/isolation.py:run_builder` and writes each file's text.
 - **The parts.** A builder too long for one module splits into parts under
   `k8s/roles/<role>/builder_lib/`, which `builder.py` and each other import relatively, as
   `k8s/roles/observability/builder.py` does. `manifests`, `verify` and `precheck` stay in
@@ -272,9 +272,9 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   is no Python identifier, such as `netpol-baseline`, keeps one `builder.py`: ty resolves no
   relative import inside it.
   `scripts/renderer/builders/source.py:refusals` checks the secret uses of every
-  file as one module, and `scripts/renderer/builders/source.py:loaded` imports the
-  parts with no bytecode cache. A tool that reads a builder's source reads every file
-  `scripts/lib/repo_paths.py:builder_files` names.
+  file as one module, and `scripts/renderer/builders/isolation.py:run_builder` imports the
+  parts in a child process, with no bytecode cache. A tool that reads a builder's source
+  reads every file `scripts/lib/repo_paths.py:builder_files` names.
 - **The Jobs.** A builder that defines `verify(ctx)` writes the role's `<tag>-verify` files
   with it, in the shape `manifests` returns, and `precheck(ctx)` writes `<tag>-precheck`.
   The files are unlabelled. `ctx` also carries `flux_job_image`, `flux_job_connect`,
@@ -336,18 +336,18 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
 - **A verify Job reads the builder's documents.** `render_tag` passes `verify` and
   `precheck` the variable `manifests_documents`: each manifest file's documents as the
   builder wrote them, without the `homelab/role` label.
-  `scripts/renderer/builders/role.py:tag_files` builds them a second time with each secret
-  key as Flux's `${key}`, so a digest of a Secret is the same in the placeholder render, the
-  stub render and both round-trip passes. A Job that takes its name from the objects it
+  `scripts/renderer/builders/role.py:tag_files` takes them from the same two builds as the
+  files, with each secret key as Flux's `${key}`, so a digest of a Secret is the same in the
+  placeholder render, the stub render and both round-trip passes. A Job that takes its name from the objects it
   checks digests `ctx["manifests_documents"]["<file>"]`. observability's verify Job digests
   `collector.yaml` that way, headlamp's digests its fence and its Deployment, and
   media-volume's digests its PersistentVolume and StorageClass. The `crowdsec` verify Job and
   pihole's guard and gravity Jobs digest their pod's Secrets too, through
   `scripts/renderer/renderer_lib/digest_job.py:roll_digest8`, which adds the
   `cluster-vars.source` line of each key whose `${key}` the Secret holds.
-- **Secrets.** `scripts/renderer/builders/secret.py:SecretRef` carries each secret key's value
-  into a builder. A bare f-string field is the only thing that gives its value. `str()`,
-  `%`, a string method, `+`, a comparison, a truth test, a format spec and a slice each
+- **Secrets.** `scripts/renderer/builders/secret.py:SecretRef` carries each secret key's token
+  into a builder, and never its value. A bare f-string field is the only thing that gives
+  its text. `str()`, `%`, a string method, `+`, a comparison, a truth test, a format spec and a slice each
   raise, in the builder and in any function the secret is passed to, so the render fails.
   The text an f-string writes is a plain string, which the type no longer holds.
   `scripts/renderer/builders/secret_uses.py:refused_uses` reads the builder's syntax tree
@@ -370,7 +370,41 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   comprehension binds. So is a secret or text that is no holder, unpacked by a tuple, a
   list or a star or stored into a slice, because each iterates it and text yields its
   characters. The check judges by kind, so a holder whose items are characters, as
-  `[*text]` and the result of `plain(...)` are, is not covered. The check
+  `[*text]` and the result of `plain(...)` are, is not covered. A fill of a secret
+  (`d["k"] = secret`, `d.update(...)`, `d |= ...`) must name a name that a new display, a
+  comprehension or a call of `dict`, `list` or `set` bound. The check follows names and
+  not objects, so a fill through a second name for a dict, or into a dict a call
+  returned, would leave the name it ships untracked. Each call of `role.build` runs the
+  builder twice, each time in a forked child process
+  (`scripts/renderer/builders/isolation.py:run_builder`), and neither child is handed a
+  secret's value. Build A hands each secret a token of lowercase letters, and build B
+  hands each a token of digits, uppercase letters, `-` and `_`
+  (`scripts/renderer/builders/secret_tokens.py`). Each child hands its documents back as
+  JSON. The parent checks their shape, puts each secret's value in place of each whole
+  token, dict keys included, and refuses the role if the two results differ. The refusal
+  names the file and the path of the first difference and prints no value. So in what
+  ships, each secret appears whole or not at all, and nothing else in the output depends on
+  a secret's value or length. A patch a builder makes, such as `cp.deepcopy = flip` or a
+  change to how Jinja or the YAML writer treats text, stays in its own process and reaches
+  no other role and no writer. A patch that transforms the role's own secret makes the two
+  results differ, whichever route reached it. The operator ruled on 2026-12-16 that the
+  rendered result is checked, not the builder's source. Three things ship unchecked: a
+  secret replaced by a constant, code no render reaches, and a value a builder reads from
+  its parent's stack frames, which holds a sentinel or a stub in the cluster render and
+  never a real secret.
+  `scripts/renderer/tests/builder/test_builder_secret_tokens.py` runs each such route past
+  the source check, and `test_builder_isolation.py` renders a clean role before and after
+  a patching one and compares the two. The source check stays and reads the builder's
+  syntax tree first, so it refuses each route it names at its line
+  (`scripts/renderer/builders/secret_state.py:shared_changes`). That covers an import
+  outside the modules `secret_state` lists, a store onto any attribute, and an item store,
+  a fill or a changing call on a value that may itself be an object an import reaches. A
+  display the builder builds and fills is its own, whatever it holds. The rule also covers
+  a read of a `__name__`-style attribute, a class that could rewrite copying or iterating,
+  and `exec`, `setattr`, `run_builder` and their kin. It misses routes the result check
+  catches, such as a patch to the Jinja filter table (#12079) or a star import of
+  `payload` (#11976), and it passes a rewrite of the Jinja lexer that ships a constant
+  (#12210). The check
   follows a secret through names, containers and the module's own functions. In a role's
   builder only `manifests` is called from outside, so a helper's parameter carries what
   its call sites hand it: a helper that is handed no secret may transform its text. In a

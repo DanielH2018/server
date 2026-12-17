@@ -19,7 +19,13 @@ def status(**runs: tuple[int, list[dict]]):
     return lambda run_id: runs[run_id]
 
 
-def row(batch: str, state: str, line: str = "", awaiting: bool = False) -> dict:
+def row(
+    batch: str,
+    state: str,
+    line: str = "",
+    awaiting: bool = False,
+    throttled: bool = False,
+) -> dict:
     """One row as `status --json` prints it; `host`, `branch` and `pr_url` are not read."""
     return {
         "batch": batch,
@@ -29,6 +35,7 @@ def row(batch: str, state: str, line: str = "", awaiting: bool = False) -> dict:
         "pr_url": "",
         "line": line or f"{batch} on daniel-box: {state}",
         "awaiting_lander": awaiting,
+        "throttled": throttled,
     }
 
 
@@ -77,6 +84,22 @@ def test_output_with_no_batch_row_is_unreadable_not_finished():
 def test_a_batch_needing_a_hand_ends_needs_attention_with_its_line():
     line = "b on daniel-box: needs-input needs input: which host?"
     rows = [row("a", "landed"), row("b", "needs-input", line)]
+    reading = wait_probe.read(["r1"], status(r1=(1, rows)))
+    assert json.loads(reading.to_json()) == {"state": "needs-attention", "detail": line}
+
+
+def test_a_throttled_batch_is_named_while_others_run():
+    rows = [row("a", "running"), row("b", "running", throttled=True)]
+    reading = wait_probe.read(["r1"], status(r1=(1, rows)))
+    assert json.loads(reading.to_json()) == {
+        "state": "running",
+        "detail": "1 running; 0 finished; 1 throttled (b throttled)",
+    }
+
+
+def test_a_throttled_batch_ends_the_wait_needing_attention():
+    line = "b on daniel-box: running (throttled: ...)"
+    rows = [row("a", "landed"), row("b", "running", line, throttled=True)]
     reading = wait_probe.read(["r1"], status(r1=(1, rows)))
     assert json.loads(reading.to_json()) == {"state": "needs-attention", "detail": line}
 

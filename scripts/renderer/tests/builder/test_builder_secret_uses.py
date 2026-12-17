@@ -377,8 +377,8 @@ def test_a_bound_secret_ships_in_a_field_and_is_refused_a_transform(binding, bou
 
 @pytest.mark.parametrize("body, problem", REFUSED.values(), ids=REFUSED.keys())
 def test_a_secret_that_could_ship_changed_is_flagged(body, problem):
-    (found,) = refused_uses(_builder(body), KEYS, ENTRY)
-    assert problem in found
+    found = refused_uses(_builder(body), KEYS, ENTRY)
+    assert sum(problem in line for line in found) == 1, found
 
 
 @pytest.mark.parametrize("body", ACCEPTED.values(), ids=ACCEPTED.keys())
@@ -410,7 +410,10 @@ def test_the_tree_is_clean():
         for entry in entries
         if builder_defines(builder.parent, entry)
     ]
-    libraries = list(LIBRARY.glob("*.py"))
+    # The module that forks a builder writes its secrets as JSON, and the one that makes the
+    # tokens swaps them for values. Both run in the parent, so neither is builder library.
+    parent_only = {LIBRARY / "isolation.py", LIBRARY / "secret_tokens.py"}
+    libraries = sorted(set(LIBRARY.glob("*.py")) - parent_only)
     named = {
         (K8S_ROLES / "authelia", ENTRY),
         (K8S_ROLES / "observability", ENTRY),

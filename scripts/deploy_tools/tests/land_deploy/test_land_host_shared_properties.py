@@ -1,4 +1,4 @@
-"""Properties of `changed_arches` and `installs_changed` over generated per-architecture renders.
+"""Properties of `changed_arches` and `changed_installs` over generated per-architecture renders.
 
 A shared package with tools renders one deb directory per architecture. A change confined to
 some architectures' debs names exactly those architectures, and reaches only the hosts of one
@@ -14,7 +14,7 @@ from deploy_tools.land_lib.host_shared import (
     HOST_ARCHES,
     NFPM,
     changed_arches,
-    installs_changed,
+    changed_installs,
 )
 from renderer.renderer_lib.host_tools import ARCHES
 
@@ -62,5 +62,7 @@ def test_a_host_is_reached_through_its_own_architectures_deb_or_any_when_unliste
     tree = {NFPM: ("file", 0o644, b"depends:\n- homelab-tools\n")}
     changed = {"homelab-tools": changed_arches(new, old)}
     arch = HOST_ARCHES.get(host)
-    expected = bool(differ) if arch is None else arch in differ
-    assert installs_changed(host, tree, changed) == expected
+    reached = bool(differ) if arch is None else arch in differ
+    assert changed_installs(host, tree, changed) == (
+        {"homelab-tools"} if reached else set()
+    )

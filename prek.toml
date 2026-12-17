@@ -118,7 +118,7 @@ name = "Validate Home Assistant config"
 entry = "uv run --frozen python scripts/home_assistant/validate_ha_config.py"
 language = "system"
 pass_filenames = false
-files = "^(k8s/roles/home-assistant/(templates/config|files)/.*|scripts/home_assistant/validate_ha_config\\.py|scripts/diagnostics/probe_lib/(core|ha|obs_api)\\.py|scripts/home_assistant/(ha_state_checks|ha_state_model)\\.py|scripts/lib/(container_entry|estate|git|inventory_lists|jinja_strings|json_types|cli_help|exit_codes|prom_duration|render_guard|repo_paths|role_files|yaml_fast)\\.py)$"
+files = "^(k8s/roles/home-assistant/(templates/config|files)/.*|scripts/home_assistant/validate_ha_config\\.py|scripts/diagnostics/probe_lib/(cli_parser|core|ha|ha_ws)\\.py|scripts/home_assistant/(ha_state_checks|ha_state_model)\\.py|scripts/lib/(container_entry|estate|git|inventory_lists|jinja_strings|json_types|cli_help|exit_codes|kubectl|obs_api|observability|prom_duration|render_guard|repo_paths|role_files|yaml_fast)\\.py)$"
 
 [[repos.hooks]]
 id = "validate-grafana-dashboards"
@@ -172,7 +172,7 @@ entry = "uv run --frozen python scripts/validate/jinja_bash_collisions.py"
 language = "system"
 pass_filenames = false
 # This reads template text and renders nothing, so no inventory or defaults file is in scope.
-files = "^(k8s/.*\\.j2|scripts/validate/jinja_bash_collisions\\.py|scripts/lib/(cli_help|exit_codes|repo_paths)\\.py)$"
+files = "^(k8s/.*\\.j2|scripts/validate/jinja_bash_collisions\\.py|scripts/lib/(cli_help|exit_codes|git|repo_paths)\\.py)$"
 
 # A hidden file is never staged, so no `files` pattern can trigger this: it runs on every commit.
 [[repos.hooks]]
@@ -524,7 +524,7 @@ name = "Lander deadlines cover the soak"
 entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider hosts/tests/repo_crons/test_lander_deadlines_cover_the_soak.py"
 language = "system"
 pass_filenames = false
-files = "^(k8s/services\\.yml|\\.github/workflows/promote\\.yml|estate/.*|k8s/vars\\.yml|hosts/([^/]+/)?vars\\.yml|k8s/roles/[^/]+/((tasks|templates|defaults|files|builder_lib)/.*|builder\\.py)|hosts/lib/.*\\.py|hosts/components/(claude-code|renovate-agent|gh-quota)/.*|scripts/renderer/template_filters/[^/]+\\.py|scripts/(deploy_tools|renderer|lib|secrets_mgmt|validate)/.*\\.py|scripts/diagnostics/probe_lib/(core|host_reader|obs_api|health_checkout)\\.py|tests/_[^/]+\\.py|hosts/tests/(repo_crons/)?[^/]+\\.py|pyproject\\.toml|uv\\.lock)$"
+files = "^(k8s/services\\.yml|\\.github/workflows/promote\\.yml|estate/.*|k8s/vars\\.yml|hosts/([^/]+/)?vars\\.yml|k8s/roles/[^/]+/((tasks|templates|defaults|files|builder_lib)/.*|builder\\.py)|hosts/lib/.*\\.py|hosts/components/(claude-code|renovate-agent|gh-quota)/.*|scripts/renderer/template_filters/[^/]+\\.py|scripts/(deploy_tools|renderer|lib|secrets_mgmt|validate)/.*\\.py|scripts/diagnostics/probe_lib/(core|host_reader|health_checkout)\\.py|tests/_[^/]+\\.py|hosts/tests/(repo_crons/)?[^/]+\\.py|pyproject\\.toml|uv\\.lock)$"
 
 [[repos.hooks]]
 id = "static-ratchet-tests-checksum"

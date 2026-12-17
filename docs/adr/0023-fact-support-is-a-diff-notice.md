@@ -42,6 +42,10 @@ false sentence, against the 20% the gate needed. The notice never blocks a merge
 record decided. [G9](../target-architecture/docs-guard/g9-blocking-gate.md) holds the
 rows and the rule that reopens the question.
 
+Narrowed on 2026-12-16 by the operator: a cited test whose body changed gives no row, because
+its own run checks the claim. A cited test that is deleted still gives a `gone` row.
+[G11](../target-architecture/docs-guard/g11-binding-sweep.md) holds the measurement.
+
 ## Context
 
 **ADR-0019's criterion is not met.** ADR-0019 retires the lock when `fact_status.py report

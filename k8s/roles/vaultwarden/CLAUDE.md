@@ -82,7 +82,8 @@ See repo-root `CLAUDE.md` for shared conventions.
   it, so changing the route's exposure means registering every WebAuthn key again.
 - **Backup:** `vaultwarden-data` is on the daily R2 tier through `r2_backup_claims` (ADR 0007).
   R2 carries no object lock, so the operator keeps an offline encrypted export as the copy
-  that survives a bucket deletion. The backup holds `rsa_key*`, which signs API tokens. After a
+  that survives a bucket deletion. `docs/recovery/break-glass.md` has the export steps (*The
+  offline vault export*) and the kit values that must not live only in this vault. The backup holds `rsa_key*`, which signs API tokens. After a
   suspected backup leak, stop the pod, delete `rsa_key*` and start it again. Every client then
   logs in again. Re-adding the claim to the restore drill's empty-restore waiver is refused.
   ENFORCED:

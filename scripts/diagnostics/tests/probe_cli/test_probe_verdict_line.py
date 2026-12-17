@@ -19,7 +19,7 @@ import pytest
 
 from diagnostics import probe
 from lib import proc_testing
-from diagnostics.probe_lib.cli_parser import _build_parser
+from diagnostics.probe_lib.subcommands import build_parser
 from lib.exit_codes import FAILED, OK, PROBE_NOT_APPLICABLE, TEMP_FAIL, contract
 from lib.exit_messages import verdict_line
 
@@ -75,7 +75,7 @@ def _completed(argv, stdout, returncode=0):
 
 
 def _subparser(path):
-    parser = _build_parser()
+    parser = build_parser()
     help_text = ""
     for name in path:
         action = next(
@@ -221,7 +221,7 @@ def test_a_message_exit_from_a_verdict_subcommand_is_a_failure_with_its_line(
     """`SystemExit("...")` skips the line unless main catches it, and is never 75.
 
     A config error cannot clear on a retry, so it is the `fail` verdict; a failed read raises
-    `core.Unreadable` at its own site instead.
+    `observability.Unreadable` at its own site instead.
     """
     from diagnostics.probe_lib import subcommands
 

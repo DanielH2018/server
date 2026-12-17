@@ -84,14 +84,14 @@ tools:
   vale:
     amd64:
       # renovate: datasource=github-release-attachments depName=vale-cli/vale
-      version: v3.29.0
-      sha256: 00356ae1bacd1160aa415664f3ed0d34ce9ef5319c61d31123a97366ea1a2f64
+      version: v3.30.0
+      sha256: 7405d6da97dc2484650a96fefad003f844ff968def2d7a816e6953f001ab4819
       url: https://github.com/vale-cli/vale/releases/download/{version}/vale_{bare}_Linux_64-bit.tar.gz
       member: vale
     arm64:
       # renovate: datasource=github-release-attachments depName=vale-cli/vale
-      version: v3.29.0
-      sha256: ffff63b3aaf97ca3c7e0a0c5226a8ddf7c21f21f1695e40461b0037d2189ba74
+      version: v3.30.0
+      sha256: 0ca729cfa7bf51f92033c7524a1c8ec9dfe8f6636935de0dc87d8a77ff5b0584
       url: https://github.com/vale-cli/vale/releases/download/{version}/vale_{bare}_Linux_arm64.tar.gz
       member: vale
   # The host DNS forwarder on daniel-box (k3s-host-dns). Each digest is the release's coredns_<ver>_linux_<arch>.tgz
@@ -130,14 +130,14 @@ tools:
   nfpm:
     amd64:
       # renovate: datasource=github-release-attachments depName=goreleaser/nfpm
-      version: v2.49.0
-      sha256: 2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7
+      version: v2.49.1
+      sha256: 381db5efc5b65219f14b91aae0493577191ac399d1108abd5d1387a6ff900dd6
       url: https://github.com/goreleaser/nfpm/releases/download/{version}/nfpm_{bare}_Linux_x86_64.tar.gz
       member: nfpm
     arm64:
       # renovate: datasource=github-release-attachments depName=goreleaser/nfpm
-      version: v2.49.0
-      sha256: d4eee71839e92c68cbd3b101640bad32d2856fc551acae0635be9118e48c9d9c
+      version: v2.49.1
+      sha256: c28f963b7fca909f4cd26d2b3b0103bd091dcf528850e82bda9beb6ffd610a6d
       url: https://github.com/goreleaser/nfpm/releases/download/{version}/nfpm_{bare}_Linux_arm64.tar.gz
       member: nfpm
   # uv ships tarballs only, with the binary one directory down; digests come from the release's

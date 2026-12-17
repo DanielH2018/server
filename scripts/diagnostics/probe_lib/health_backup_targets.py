@@ -20,7 +20,7 @@ here names a RESOLVED object, so none carries a `detach_notify` skip marker (hea
 import sys as _sys
 from collections.abc import Callable
 
-from diagnostics.probe_lib import core
+from lib import observability
 from diagnostics.probe_lib.health_alerts import PromTools
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.k8s_objects import BackupTarget, K8sObject
@@ -87,7 +87,7 @@ def report(
     """
     try:
         doc = read(list(TARGET_ARGS))
-    except core.Unreadable as exc:
+    except observability.Unreadable as exc:
         print(f"{BACKUP_ROLE}: {exc}", file=_sys.stderr)
         return PROBE_UNREADABLE
     text, code = format_backup_target_health((doc or {}).get("items") or [])

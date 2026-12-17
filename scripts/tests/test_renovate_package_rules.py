@@ -74,7 +74,6 @@ SONARR_RULE = "Sonarr runs the v5 beta"
 NO_TIMESTAMP_VERSIONS = [
     k8s_image("lscr.io/linuxserver/bazarr", "bazarr"),
     SONARR,
-    k8s_image("lscr.io/linuxserver/homeassistant", "home-assistant"),
     k8s_image("ghcr.io/raydak-labs/configarr", "configarr"),
     k8s_image("gcr.io/go-containerregistry/crane", "flux"),
 ]

@@ -16,16 +16,19 @@ red checks that fire nothing, because a streak holds them, a gate skips them or 
 
 import argparse
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 
 import sys as _sys
 
 
+from diagnostics.probe_lib.cli_parser import Subcommand
+
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import alertmanager_api, core, monitor_checks
-from diagnostics.probe_lib.core import prom_endpoint, prom_query_url
-from lib.cli_help import ArgumentParser, VerdictHelp
+from lib import observability
+from lib.observability import prom_endpoint
+from lib.obs_api import prom_query_url
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import (
     JsonObject,
@@ -42,13 +45,6 @@ ALERTS_QUERY = 'ALERTS{alertstate="firing"}'
 WATCHDOG = "Watchdog"
 # The severities that make `monitors` exit 1. `info` alerts are listed as notes.
 PAGING_SEVERITIES = ("critical", "warning")
-
-MONITORS_HELP = (
-    "firing alerts (ALERTS, Alertmanager) by severity and service, and active silences; "
-    "--checks prints each monitor-bridge check's value, note and last-run age instead",
-    "no paging alert fires (--checks: no check is down or stale)",
-    "a critical or warning alert fires (--checks: a check is down or stale)",
-)
 
 
 def _result(data: JsonObject | str, source: str) -> list[JsonObject] | str:
@@ -163,9 +159,9 @@ def format_alerts(
 def _read(url: str, pin: str | None) -> JsonObject | str:
     """The parsed response at `url`, or a string saying why it went unread."""
     try:
-        parsed = core.fetch_parsed(url, resolve=pin)
+        parsed = observability.CLIENT.parsed(url, resolve=pin)
         return parsed if isinstance(parsed, str) else as_object(parsed, url)
-    except core.Unreadable as exc:
+    except observability.Unreadable as exc:
         return exc.message
 
 
@@ -173,7 +169,7 @@ def _read_held(url: str, pin: str | None) -> list[JsonObject] | str:
     """Alertmanager's active-alert list at `url`, or a string saying why it went unread."""
     try:
         return as_object_list(alertmanager_api.read(url, pin), url)
-    except core.Unreadable as exc:
+    except observability.Unreadable as exc:
         return exc.message
 
 
@@ -200,13 +196,8 @@ def run_monitors(ns: argparse.Namespace) -> int:
     return alertmanager_api.report(code)
 
 
-def add_parser(
-    sub: argparse._SubParsersAction[ArgumentParser],
-    verdict_help: Callable[[str, str, str], VerdictHelp],
-) -> None:
-    """Add `monitors` to probe.py's subparsers; it lives here while cli_parser.py sits at its cap."""
-    mp = sub.add_parser("monitors", **verdict_help(*MONITORS_HELP))
-    mp.add_argument(
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
         "--checks",
         nargs="?",
         const="",
@@ -214,3 +205,20 @@ def add_parser(
         help="each monitor-bridge check's verdict instead of the alerts; NAME narrows to the "
         "checks whose name contains it",
     )
+
+
+MONITORS = Subcommand(
+    name="monitors",
+    summary="firing alerts from ALERTS and Alertmanager by severity and service, and active "
+    "Alertmanager silences (exit 0 = no paging alert); --checks prints each "
+    "monitor-bridge check's value, note and last-run age",
+    help="firing alerts (ALERTS, Alertmanager) by severity and service, and active "
+    "silences; --checks prints each monitor-bridge check's value, note and last-run age "
+    "instead",
+    arguments=_arguments,
+    run=run_monitors,
+    exits=(
+        "no paging alert fires (--checks: no check is down or stale)",
+        "a critical or warning alert fires (--checks: a check is down or stale)",
+    ),
+)

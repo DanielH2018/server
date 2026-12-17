@@ -1,5 +1,6 @@
 # The B7 pod producers: autofix-bridge, the two cloudflare-ddns Deployments, the pi-peer-backup
-# CronJob, and the n8n-export CronJob's freshness. Plain YAML, never Jinja:
+# CronJob, the n8n-export CronJob's freshness, and the karakeep-archive-pruner CronJob's runs.
+# Plain YAML, never Jinja:
 # builder.py:prometheus_rules carries this file verbatim. The design is
 # docs/archive/monitoring/m6-retire-kuma.md, batch B7. A pod exports its verdict through a
 # metrics endpoint rather than a textfile or a Pushgateway.
@@ -173,3 +174,46 @@ groups:
             The n8n-export CronJob has not succeeded in 72 hours, so the daily backup holds an
             old copy of the workflows. Read the newest n8n-export Job's logs. The Job cannot
             schedule while the n8n pod is down.
+      # karakeep's nightly archive pruner deletes bookmarks. A failure is the last-schedule time
+      # passing the last-success time; the `or` arm stands in for a CronJob that never succeeded.
+      # The 1h hold outlasts karakeep_k8s_pruner_deadline_seconds, so a run in progress stays quiet.
+      - alert: KarakeepArchivePrunerFailed
+        expr: |
+          kube_cronjob_status_last_schedule_time{namespace="homelab", cronjob="karakeep-archive-pruner"}
+            >
+          (
+              kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="karakeep-archive-pruner"}
+            or
+              kube_cronjob_status_last_schedule_time{namespace="homelab", cronjob="karakeep-archive-pruner"} * 0
+          )
+        for: 1h
+        labels:
+          severity: warning
+          service: karakeep
+        annotations:
+          summary: 'karakeep: the newest archive pruner run did not succeed.'
+          description: >-
+            The newest scheduled karakeep-archive-pruner run has not succeeded, so old archived
+            bookmarks go unpruned, or a run stopped partway through its deletes. Read `kubectl -n
+            homelab get jobs` for the newest karakeep-archive-pruner Job, then its pod's log in
+            loki-homelab.
+      # 259200s is three periods of karakeep_k8s_pruner_schedule. It catches a CronJob that is
+      # suspended, gone or no longer scheduling, which leaves the Failed rule quiet.
+      - alert: KarakeepArchivePrunerNotReporting
+        expr: |
+          (
+              time() - kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="karakeep-archive-pruner"} > 259200
+            or
+              absent_over_time(kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="karakeep-archive-pruner"}[72h])
+          )
+          unless on () (up{job="kube-state-metrics"} == 0)
+        for: 5m
+        labels:
+          severity: warning
+          service: karakeep
+        annotations:
+          summary: 'karakeep: the archive pruner has not succeeded in three nights.'
+          description: >-
+            The karakeep-archive-pruner CronJob has no successful run newer than 72 hours, so it
+            is suspended, gone, not scheduling, or every recent run failed. Read `kubectl -n
+            homelab get cronjob karakeep-archive-pruner` and its newest Job's logs.

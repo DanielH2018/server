@@ -11,7 +11,9 @@ import subprocess
 import pytest
 
 from diagnostics.probe_lib import core
-from diagnostics.probe_lib import ha
+from lib import estate
+from lib import observability
+from diagnostics.probe_lib import ha, ha_ws
 from lib.json_types import JsonObject, as_object
 
 
@@ -25,30 +27,30 @@ def test_the_domain_is_read_from_inventory_without_a_decrypt(monkeypatch, tmp_pa
     group_vars = tmp_path / "all.yml"
     group_vars.write_text("k8s_namespace: homelab\ndomain: lan.example\n")
     monkeypatch.setattr(subprocess, "run", _no_subprocess)
-    assert core.domain(str(group_vars)) == "lan.example"
-    assert core.ha_host() == f"home-assistant.local.{core.domain()}"
+    assert estate.domain(str(group_vars)) == "lan.example"
+    assert core.ha_host() == f"home-assistant.local.{estate.domain()}"
     # `probe.py metric` and `probe.py monitors` reach the domain through this path.
-    base, _pin = core.prom_endpoint()
-    assert base == f"https://prometheus.local.{core.domain()}"
+    base, _pin = observability.prom_endpoint()
+    assert base == f"https://prometheus.local.{estate.domain()}"
 
 
 def test_a_group_vars_without_domain_is_refused(tmp_path):
     group_vars = tmp_path / "all.yml"
     group_vars.write_text("k8s_namespace: homelab\n")
     with pytest.raises(SystemExit, match="domain not found"):
-        core.domain(str(group_vars))
+        estate.domain(str(group_vars))
 
 
 def test_ha_base_builds_on_ha_host(monkeypatch):
     # ha_host() reads the domain from inventory; stub it so the test owns the value.
-    monkeypatch.setattr(core, "domain", lambda: "example.test")
+    monkeypatch.setattr(estate, "domain", lambda: "example.test")
     assert core.ha_host() == "home-assistant.local.example.test"
     assert core.ha_base() == "https://home-assistant.local.example.test"
 
 
 def test_ha_resolve_pins_vip(monkeypatch):
-    monkeypatch.setattr(core, "domain", lambda: "example.test")
-    monkeypatch.setattr(core, "metallb_vip", lambda: "10.0.0.240")
+    monkeypatch.setattr(estate, "domain", lambda: "example.test")
+    monkeypatch.setattr(estate, "metallb_vip", lambda: "10.0.0.240")
     assert core.ha_resolve() == "home-assistant.local.example.test:443:10.0.0.240"
 
 
@@ -181,7 +183,7 @@ def test_format_ha_automation_includes_id_and_last_triggered():
 
 
 def test_ws_encode_is_masked_client_text_frame():
-    frame = ha._ws_encode("hello")
+    frame = ha_ws.encode_frame("hello")
     assert frame[0] == 0x81  # FIN + text opcode
     assert frame[1] == 0x80 | 5  # mask bit + 5-byte length
     mask, body = frame[2:6], frame[6:]
@@ -190,7 +192,7 @@ def test_ws_encode_is_masked_client_text_frame():
 
 def test_ws_encode_extended_length_126():
     payload = "x" * 200
-    frame = ha._ws_encode(payload)
+    frame = ha_ws.encode_frame(payload)
     assert frame[1] == 0x80 | 126  # 126 sentinel -> 16-bit length follows
     assert frame[2:4] == (200).to_bytes(2, "big")
 
@@ -205,7 +207,7 @@ def test_ws_read_frame_decodes_unmasked_text():
         pos[0] += n
         return chunk
 
-    assert ha._ws_read_frame(recv_exact) == '{"type":"auth_ok"}'
+    assert ha_ws.read_frame(recv_exact) == '{"type":"auth_ok"}'
 
 
 def test_ws_read_frame_decodes_extended_length():
@@ -218,7 +220,7 @@ def test_ws_read_frame_decodes_extended_length():
         pos[0] += n
         return chunk
 
-    assert ha._ws_read_frame(recv_exact) == "y" * 300
+    assert ha_ws.read_frame(recv_exact) == "y" * 300
 
 
 _TRACE_BLOCKED: JsonObject = {
@@ -317,9 +319,9 @@ def test_automation_load_errors_tolerates_missing_attributes():
 
 
 def test_verify_automations_subcommand_parses():
-    from diagnostics.probe_lib.cli_parser import _build_parser
+    from diagnostics.probe_lib.subcommands import build_parser
 
-    ns = _build_parser().parse_args(["ha", "verify-automations"])
+    ns = build_parser().parse_args(["ha", "verify-automations"])
     assert ns.cmd == "ha" and ns.ha_cmd == "verify-automations"
 
 
@@ -425,18 +427,18 @@ def _sops_ok_curl_401(argv, **_kwargs):
     ],
 )
 def test_ha_reads_exit_with_the_server_s_words_on_a_401(monkeypatch, argv):
-    from diagnostics.probe_lib.cli_parser import _build_parser
+    from diagnostics.probe_lib.subcommands import build_parser
     from home_assistant import ha_state_model
 
     monkeypatch.setattr(subprocess, "run", _sops_ok_curl_401)
     if argv is None:
         call = ha_state_model.cmd_refresh
     else:
-        ns = _build_parser().parse_args(argv)
+        ns = build_parser().parse_args(argv)
         run = ha.run_ha_state if argv == ["ha-state"] else ha.run_ha
         call = lambda: run(ns)
     # NonJsonResponse is a SystemExit, so uncaught it prints its message, not a traceback.
-    with pytest.raises(core.NonJsonResponse) as exc:
+    with pytest.raises(observability.NonJsonResponse) as exc:
         call()
     assert "401: Unauthorized" in str(exc.value)
 
@@ -446,7 +448,7 @@ def test_ha_state_error_page_is_unreadable_with_or_without_json(
     monkeypatch, capsys, extra
 ):
     """`--json` must not print the error page as the document and exit 0."""
-    from diagnostics.probe_lib.cli_parser import _build_parser
+    from diagnostics.probe_lib.subcommands import build_parser
 
     page = "<html>502 Bad Gateway</html>"
 
@@ -455,8 +457,8 @@ def test_ha_state_error_page_is_unreadable_with_or_without_json(
         return subprocess.CompletedProcess(argv, 0, reply, "")
 
     monkeypatch.setattr(subprocess, "run", run)
-    ns = _build_parser().parse_args(["ha", "state", "fan.tower_fan", *extra])
-    with pytest.raises(core.Unreadable):
+    ns = build_parser().parse_args(["ha", "state", "fan.tower_fan", *extra])
+    with pytest.raises(observability.Unreadable):
         ha.run_ha(ns)
     out, err = capsys.readouterr()
     assert page in err and page not in out

@@ -404,7 +404,8 @@ def _bucket_b2_was_asked_for(monkeypatch, tmp_path, subcommand):
     import urllib.error
     import urllib.request
 
-    from diagnostics.probe_lib import cli_parser, core
+    from diagnostics.probe_lib import subcommands
+    from lib import observability
     from lib import proc_testing
 
     stubs = proc_testing.fake_bin(
@@ -439,9 +440,9 @@ def _bucket_b2_was_asked_for(monkeypatch, tmp_path, subcommand):
         raise urllib.error.URLError("lookup stopped by the test")
 
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
-    ns = cli_parser._build_parser().parse_args([subcommand])
+    ns = subcommands.build_parser().parse_args([subcommand])
     run = {"b2-longhorn": longhorn.run_b2_longhorn, "b2-budget": longhorn.run_b2_budget}
-    with pytest.raises(core.Unreadable, match="lookup stopped by the test"):
+    with pytest.raises(observability.Unreadable, match="lookup stopped by the test"):
         run[subcommand](ns)
     assert len(asked) == 1
     return asked[0]
@@ -460,14 +461,14 @@ def test_b2_longhorn_dry_run_names_the_real_bucket_without_an_age_key(
     monkeypatch, tmp_path, capsys
 ):
     """The claude user holds no age key, and its dry-run still names the bucket it would list."""
-    from diagnostics.probe_lib import cli_parser
+    from diagnostics.probe_lib import subcommands
     from lib import proc_testing
 
     stubs = proc_testing.fake_bin(
         tmp_path / "bin", sops="echo no age key >&2\nexit 1\n"
     )
     monkeypatch.setenv("PATH", proc_testing.path_with(stubs))
-    ns = cli_parser._build_parser().parse_args(["--dry-run", "b2-longhorn"])
+    ns = subcommands.build_parser().parse_args(["--dry-run", "b2-longhorn"])
     assert longhorn.run_b2_longhorn(ns) == 0
     out = capsys.readouterr().out
     assert "<longhorn_b2_bucket>" not in out

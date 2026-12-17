@@ -18,7 +18,7 @@ from itertools import pairwise
 from dev.backprop_lib import register
 from dev.backprop_lib.register import Budget, Gap, Outcome
 from diagnostics.probe_lib import alerts as alert_history
-from diagnostics.probe_lib import core
+from lib import observability
 from lib.json_types import as_object, as_object_list, object_or_empty
 
 WINDOW_DAYS = 7
@@ -27,7 +27,6 @@ FALL_BUDGET = 3
 METRIC = "homelab_triage_unrouted_falls_total"
 QUERY = f"sum by (alertname, service) ({METRIC})"
 PINS = "hosts/components/claude-code/templates/claude-triage-pins.j2"
-TITLE_SUFFIX = " keeps falling with no triage route"
 WHAT = "alert(s) falling with no triage route past their weekly budget, last 7d"
 
 
@@ -82,7 +81,7 @@ def find_gaps(
             Gap(
                 name=alertname,
                 scope=scope,
-                suffix=TITLE_SUFFIX,
+                suffix=register.TITLE_SUFFIXES["triage"],
                 starts=starts,
                 budget=FALL_BUDGET,
                 severity="low",
@@ -97,11 +96,13 @@ def find_gaps(
 
 def read_falls(now: float) -> dict[tuple[str, str], tuple[float, ...]]:
     """The window's unrouted falls from Prometheus, per (alertname, service)."""
-    base, pin = core.prom_endpoint()
+    base, pin = observability.prom_endpoint()
     url = alert_history.range_url(base, WINDOW_DAYS, now, QUERY)
     try:
-        data = as_object(core.fetch_parsed(url, resolve=pin), "unrouted falls response")
-    except core.Unreadable as e:
+        data = as_object(
+            observability.CLIENT.parsed(url, resolve=pin), "unrouted falls response"
+        )
+    except observability.Unreadable as e:
         raise Unreadable("unrouted falls unread") from e
     if data.get("status") != "success":
         raise Unreadable(f"unrouted falls unread: status {data.get('status')!r}")

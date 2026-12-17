@@ -357,18 +357,28 @@ def _test_proof_step(base: str) -> str:
     and the reviewer then use the same terms. `test/vacuous` and `test/missing-coverage`
     drove 71 of the actionable findings in the three days measured, so every batch gets this
     step.
+
+    DECIDED: the step runs through `redproof` and names no `$(…)` and no `rm`. A headless
+    batch's only approver is claude-guard, which allows `redproof` by its inner command and
+    refuses both of those forms.
     """
     return f"""## Prove each new test can fail
 A test that passes on the code as it stood before your change cannot be checking what the
 change did. The reviewer runs the same check on your PR: every file you changed outside the
 tests goes back to the merge base, a file you added is deleted, the tests stay, and each new
-test that still passes is reported. Run it yourself after your last commit and before
-`gh pr create`:
-1. Put each non-test file you changed back at the merge base with
-   `git checkout "$(git merge-base HEAD {base})" -- <file>`, and delete each non-test file you
-   added. Leave the tests as they are.
-2. Run the test modules you added or changed, and record which of the new tests fail.
-3. Restore the change with `git checkout HEAD -- .`, and confirm `git status` is clean.
+test that still passes is reported. Run it yourself with `redproof` after your last commit
+and before `gh pr create`. `redproof` builds a temporary copy of your worktree, puts each path
+you name back at the given commit, deletes each path the commit lacks, and runs the command
+there. Your checkout stays untouched. Run each step below as its own command, with literal
+values:
+1. Run `git merge-base HEAD {base}`, and keep the SHA it prints.
+2. Run `git diff --name-only <sha> HEAD`, and keep the paths outside the tests. Paths are
+   relative to the worktree root.
+3. From the worktree root, run
+   `redproof <sha> <path> <path>… -- uv run pytest <test module> <test module>…`, with every
+   path from step 2 and every test module you added or changed, in one call. The last line
+   reads `redproof: RED` when the command failed, and `redproof: NOT RED` when every test
+   passed without your change.
 4. Add a `## {TESTS_FAIL_HEADING}` section to the PR body. Quote the run's `FAILED` lines and
    its summary line. Name each new test that still passes, with the reason it cannot fail,
    such as a structural census or a regression guard for behaviour the change keeps. A test

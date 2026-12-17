@@ -24,10 +24,19 @@ from dev.fanout_lib.batch_state import BatchState, tier
 from dev.fanout_lib.branch_pr import PR_URL, BranchPrs, own_pr
 from dev.fanout_lib.brief import LANDS, lands
 from dev.fanout_lib.land_result import VERDICT_LINE, finished, park_line
+from dev.fanout_lib.lander_read import (
+    RULINGS,
+    lander_command,
+    lander_logs,
+    lander_rulings,
+)
 from dev.fanout_lib.manifest import Batch, Manifest
 from dev.fanout_lib.transport import Tools
 from dev.fanout_lib.target import SERVER
-from dev.fanout_lib.unit_state import unit_props_command
+from dev.fanout_lib.unit_state import (
+    throttled_note,
+    unit_props_command,
+)
 
 STATUS_TIMEOUT_S = 30.0
 # The brief's *Finishing* section names both prefixes. `.claude/hooks/fanout-stop.py` copies both
@@ -40,20 +49,10 @@ RESULT_TYPE = "result"
 
 
 PARKED_LINE = re.compile(r"(?im)^parked:")
-LANDER_LOGS = "$HOME/.local/state/fanout-server-lander/logs"
 AWAITING_LANDER = "awaiting the server lander"
 # Three lander passes (`claude_code_fanout_server_lander_interval`); past it the lander is not going
 # to take the PR, and the batch reads `needs-input`.
 AWAIT_LANDER_S = 30 * 60
-# The line `lander_command` prints for a PR whose newest lander log exists.
-LANDER_LOG = "LANDER-LOG:"
-# `probe_lib/lander.py:UNIT` names the same unit.
-LANDER_UNIT = "homelab-claude-fanout-server-lander.service"
-RULINGS = "lander-rulings"
-# Journal lines read back. A pass prints one per open candidate PR, and two passes are needed.
-RULING_LINES = 200
-_RULING = re.compile(r"^#(\d+) batch \S+: (.+)$")
-INELIGIBLE = "ineligible, "
 NEXT_STEP = {
     "lander-surface": "land it with land.sh after probe.py lander",
     "operator-step": "pass its operator step to the operator",
@@ -92,6 +91,9 @@ class BatchStatus:
         ended_at: the epoch second its report was last written, or None when unread.
         pr_unconfirmed: GitHub could not be asked for the branch's PR, so `pr_url` is the
             first url the final text names and `merged` is unknown.
+        throttled: a `running` unit holds more than its MemoryHigh while every task in it
+            stalled on memory, as `unit_state.throttled_note` judges it.
+            It stays stalled until someone raises its MemoryHigh or stops it.
     """
 
     batch: str
@@ -109,6 +111,7 @@ class BatchStatus:
     awaiting_lander: bool = False
     ended_at: float | None = None
     pr_unconfirmed: bool = False
+    throttled: bool = False
 
 
 def _one(b: Batch) -> str:
@@ -223,8 +226,10 @@ def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
         landed = bool(
             VERDICT.search(final) or VERDICT.search(_section(body, "verdict"))
         )
+        note = ""
         if props.get("ActiveState") in ("active", "activating"):
             state = BatchState.RUNNING
+            note = throttled_note(b, props)
         elif props.get("Result") == "success" and final and not is_error:
             # A non-empty final text is not a finish: a turn ending on "Next I will open the PR"
             # exits as cleanly as one that opened it.
@@ -271,6 +276,8 @@ def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
                 terminal_reason=str(result.get("terminal_reason") or ""),
                 unit_result=props.get("Result", ""),
                 ended_at=float(ended) if ended.isascii() and ended.isdigit() else None,
+                note=note,
+                throttled=bool(note),
             )
         )
     return out
@@ -372,8 +379,8 @@ def status_line(
     Returns:
         The line to print, and the exit tier: 0 for running/done/landed, 1 for an
         unreconciled `no-report`, for a clean finish with no PR (`needs-input`, `no-pr`), for
-        a PR with no `VERDICT:` line (`no-verdict`) and for a parked landing (`parked`), 5
-        for a genuine failure.
+        a PR with no `VERDICT:` line (`no-verdict`), for a parked landing (`parked`) and for
+        a `running` batch that is `throttled`, 5 for a genuine failure.
     """
     s = reconciled(s, branch, merged_pr, repo)
     state = s.state
@@ -406,6 +413,9 @@ def status_line(
         line += f" no merged PR for {branch}"
     elif state == BatchState.NO_VERDICT:
         line += " — land.sh printed no VERDICT"
+    if s.throttled:
+        # The unit still holds its reservation, so it stays `running`; it needs a hand all the same.
+        return line, FANOUT_PLACE_FAILED
     return line, tier(state)
 
 
@@ -442,75 +452,6 @@ def host_statuses(
 
 def _pr_number(url: str) -> str:
     return url.rstrip("/").rsplit("/", 1)[-1]
-
-
-def lander_command(prs: Sequence[str]) -> str:
-    """Print the `LAND-RESULT:` and `VERDICT:` lines of each PR's newest server-lander log.
-
-    One block per PR, opened by `=== <pr>`: empty with no log, a `LANDER-LOG:` line alone
-    while that landing has no result. A last
-    block, `=== lander-rulings`, holds the lander unit's state and invocation id, then the
-    journal lines the lander printed about these PRs, as JSON. No output at all means this
-    user has no lander log directory.
-    """
-    reads = "; ".join(
-        f"echo '=== {pr}'; f=$(ls {LANDER_LOGS}/land{pr}-*.log 2>/dev/null | tail -n 1); "
-        f'[ -z "$f" ] || {{ echo "{LANDER_LOG} $f"; grep -h \'^LAND-RESULT:\\|^VERDICT:\' "$f"; }}'
-        for pr in prs
-    )
-    rulings = (
-        f"echo '=== {RULINGS}'; "
-        f"systemctl show -p ActiveState -p InvocationID {LANDER_UNIT}; "
-        f"journalctl -u {LANDER_UNIT} -o json -n {RULING_LINES} --no-pager "
-        "--output-fields=MESSAGE,_SYSTEMD_INVOCATION_ID 2>/dev/null "
-        f'| grep -E \'"MESSAGE":"#({"|".join(prs)}) \''
-    )
-    return f"if [ -d {LANDER_LOGS} ]; then {reads}; {rulings}; fi"
-
-
-def lander_logs(stdout: str) -> dict[str, str]:
-    """`lander_command`'s reply as block name -> its lines: each PR number, and `RULINGS`."""
-    logs = {}
-    for chunk in re.split(r"(?m)^=== ", stdout)[1:]:
-        pr, _, lines = chunk.partition("\n")
-        logs[pr.strip()] = lines
-    return logs
-
-
-def lander_rulings(block: str) -> dict[str, str]:
-    """PR number -> why the lander's newest pass ruled that PR ineligible.
-
-    Args:
-        block: the `RULINGS` block of `lander_command`'s reply.
-
-    Returns:
-        The reason from the newest line about each PR, for a PR that line rules ineligible.
-        A PR the newest pass did not name has left the lander's candidates and has no entry,
-        unless that pass still runs and may not have reached it.
-    """
-    props, newest = {}, {}
-    for line in block.splitlines():
-        if not line.startswith("{"):
-            name, _, value = line.partition("=")
-            props[name] = value
-            continue
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        found = _RULING.match(str(entry.get("MESSAGE") or ""))
-        if found:
-            newest[found.group(1)] = (
-                entry.get("_SYSTEMD_INVOCATION_ID"),
-                found.group(2),
-            )
-    running = props.get("ActiveState") in ("active", "activating")
-    return {
-        pr: ruling.removeprefix(INELIGIBLE)
-        for pr, (invocation, ruling) in newest.items()
-        if ruling.startswith(INELIGIBLE)
-        and (running or invocation == props.get("InvocationID"))
-    }
 
 
 def _awaiting(s: BatchStatus, log: str, ruling: str, now: float | None) -> BatchStatus:
@@ -663,9 +604,10 @@ def collect(
 
     Each row carries `batch`, `host`, `branch`, `state`, `pr_url`, `line`, the text line
     `status` prints, `awaiting_lander`, true for a `done` batch whose PR the server lander
-    has yet to land, and `pr_unconfirmed`, true when GitHub could not be asked for the
-    batch's PR. `status --json` prints the rows themselves, so `fanout.py probe` reads
-    those fields instead of a regex over the line. Two states come from here rather
+    has yet to land, `pr_unconfirmed`, true when GitHub could not be asked for the
+    batch's PR, and `throttled`, true for a `running` batch stalled over its MemoryHigh.
+    `status --json` prints the rows themselves, so `fanout.py probe` reads those fields
+    instead of a regex over the line. Two states come from here rather
     than from a host: `cleaned` for a batch `clean` removed, and `unread` for a host whose
     read timed out, which still counts as running.
 
@@ -688,6 +630,7 @@ def collect(
             "line": line,
             "awaiting_lander": bool(st and st.awaiting_lander),
             "pr_unconfirmed": bool(st and st.pr_unconfirmed),
+            "throttled": bool(st and st.throttled),
         }
 
     for b in run.batches:

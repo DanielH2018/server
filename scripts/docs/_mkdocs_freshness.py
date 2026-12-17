@@ -23,8 +23,8 @@ from lib.doc_freshness import (
     is_hand_written,
     last_change_dates,
     page_freshness,
-    tracked_files,
 )
+from lib.facts.citations import tracked_files
 
 if TYPE_CHECKING:
     from mkdocs.config.defaults import MkDocsConfig

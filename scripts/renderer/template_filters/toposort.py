@@ -119,7 +119,7 @@ def build_k8s_dep_map(
     `applies_last` replaces K8S_APPLIES_LAST when given. The renderer never passes it; a test
     passes an empty dict to show the edge goes away with the dict.
     """
-    applies_last = K8S_APPLIES_LAST if applies_last is None else applies_last
+    applies_last = dict(K8S_APPLIES_LAST) if applies_last is None else applies_last
     dep_map = {}
     names = [c["name"] for c in containers_list]
     for c in containers_list:

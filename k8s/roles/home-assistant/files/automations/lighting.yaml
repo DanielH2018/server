@@ -148,14 +148,24 @@
           sequence:
             - variables:
                 step: "{{ 1 if act.startswith('dial_rotate_right') else -1 }}"
+                light_step_pct: 12
             - if: "{{ is_state('timer.bedroom_light_dial', 'active') }}"
               then:
-                - service: light.turn_on
-                  target:
-                    entity_id: light.bedroom_lights
-                  data:
-                    brightness_step_pct: "{{ 12 * step }}"
-                    transition: 0.2
+                # From off, a bare brightness step lights an unchosen colour and leaves the colour
+                # tracker stale, so bedroom_color_track reads it as manual and parks.
+                - if: "{{ step > 0 and is_state('light.bedroom_lights', 'off') }}"
+                  then:
+                    - service: script.bedroom_set_natural_brightness
+                      data:
+                        brightness_pct: "{{ light_step_pct }}"
+                        transition: 0
+                  else:
+                    - service: light.turn_on
+                      target:
+                        entity_id: light.bedroom_lights
+                      data:
+                        brightness_step_pct: "{{ light_step_pct * step }}"
+                        transition: 0.2
                 # Sliding window: each turn restarts the 5-min revert timer.
                 - service: timer.start
                   target:
@@ -346,6 +356,102 @@
         entity_id: input_number.bedroom_light_expected_color_temp
       data:
         value: "{{ al_ct }}"
+
+# The light group ignores an unavailable member, so a bulb that missed a command shows no mismatch.
+# It copies only peers that stayed reachable, so it lights nothing in a dark room.
+# `unknown` is in `from:` because a bulb that was away across an HA restart returns through it.
+# DECIDED: no reconcile on `homeassistant` start. A bulb that rejoins while HA is down comes back
+# with all the others, so nothing tells it apart from one that was set differently on purpose.
+- id: bedroom_bulb_rejoin_sync
+  alias: Bedroom bulb rejoin sync
+  description: When one bedroom bulb rejoins Zigbee, copy the state, brightness and color of the bulbs that stayed reachable to it.
+  mode: parallel
+  max: 10
+  trigger:
+    - platform: state
+      entity_id:
+        - light.0x001788010ff4ac53
+        - light.0x001788010ff46108
+        - light.0x001788010ff47ed0
+      from:
+        - unavailable
+        - unknown
+      to:
+        - "on"
+        - "off"
+  action:
+    # Fixed here, at the rejoin: a light command during the retries below resets a peer's last_changed.
+    - variables:
+        peers: >-
+          {% from 'lighting.jinja' import peer_was_settled %}
+          {% set ns = namespace(ids=[]) %}
+          {% for p in expand(state_attr('light.bedroom_lights', 'entity_id')) if p.entity_id != trigger.entity_id and p.state in ['on', 'off'] %}
+          {% if peer_was_settled(as_timestamp(p.last_changed), as_timestamp(trigger.to_state.last_changed)) | bool %}
+          {% set ns.ids = ns.ids + [p.entity_id] %}
+          {% endif %}
+          {% endfor %}
+          {{ ns.ids }}
+    - condition: template
+      value_template: "{{ peers | count > 0 }}"
+    # A delay, not `for:` on the trigger: the bulb returns with its old state, and a correction from
+    # Zigbee2MQTT would cancel the `for:`. It also drops a bulb that went away again.
+    - delay: "00:00:05"
+    # Always write once, because the bulb's reported state can be stale. Retry because a publish to a
+    # weak bulb fails, and because a group command may land between the read and the write.
+    - repeat:
+        sequence:
+          - variables:
+              copy_from: "{% from 'lighting.jinja' import bulb_to_copy %}{{ bulb_to_copy(expand(peers)) }}"
+          - if: "{{ copy_from != '' and states(trigger.entity_id) in ['on', 'off'] }}"
+            then:
+              - choose:
+                  - conditions: "{{ is_state(copy_from, 'off') }}"
+                    sequence:
+                      - service: light.turn_off
+                        target:
+                          entity_id: "{{ trigger.entity_id }}"
+                  - conditions: "{{ is_state_attr(copy_from, 'color_mode', 'color_temp') }}"
+                    sequence:
+                      - service: light.turn_on
+                        target:
+                          entity_id: "{{ trigger.entity_id }}"
+                        data:
+                          brightness: "{{ state_attr(copy_from, 'brightness') }}"
+                          color_temp_kelvin: "{{ state_attr(copy_from, 'color_temp_kelvin') }}"
+                          transition: 1
+                  - conditions: "{{ is_state_attr(copy_from, 'color_mode', 'xy') }}"
+                    sequence:
+                      - service: light.turn_on
+                        target:
+                          entity_id: "{{ trigger.entity_id }}"
+                        data:
+                          brightness: "{{ state_attr(copy_from, 'brightness') }}"
+                          xy_color: "{{ state_attr(copy_from, 'xy_color') }}"
+                          transition: 1
+          - delay: "00:00:05"
+        until: >-
+          {% from 'lighting.jinja' import bulb_to_copy, bulbs_in_step %}
+          {% set copy_from = bulb_to_copy(expand(peers)) %}
+          {{ repeat.index >= 6
+             or states(trigger.entity_id) not in ['on', 'off']
+             or (copy_from != '' and bulbs_in_step(states[copy_from], states[trigger.entity_id]) | bool) }}
+    # The turn_on above marks this bulb manually controlled in AL. Give it the same owner as its
+    # peers, or AL keeps moving them and leaves this one behind.
+    - variables:
+        copy_from: "{% from 'lighting.jinja' import bulb_to_copy %}{{ bulb_to_copy(expand(peers)) }}"
+    - if: >-
+        {{ copy_from != '' and is_state(copy_from, 'on') and is_state(trigger.entity_id, 'on')
+           and is_state('switch.bedroom_adaptive_lighting_bedroom', 'on') }}
+      then:
+        - service: adaptive_lighting.set_manual_control
+          data:
+            entity_id: switch.bedroom_adaptive_lighting_bedroom
+            lights: "{{ trigger.entity_id }}"
+            manual_control: >-
+              {% from 'lighting.jinja' import manual_control_mode %}
+              {{ manual_control_mode(
+                   copy_from in (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_brightness') or []),
+                   copy_from in (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_color') or [])) }}
 
 # Cancel AL's self-on only when the room is empty and outside the wake window; 20s must outlast AL's
 # startup apply.

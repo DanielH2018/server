@@ -49,8 +49,8 @@ systemd units, such as the secret-rotation crons and AIDE's local config. A repo
 differently named user, breaks those with no clear error.
 
 Secrets are committed **encrypted** (SOPS/age), so the clone already contains
-`secrets/secrets.yml` — there is no separate secrets-copy step. Letting this host
-*decrypt* them is **§5** below.
+`secrets/secrets.yml` — there is no separate secrets-copy step. A new host never decrypts
+that file; §5 below gives it a SOPS file of its own.
 
 ## 3. Install uv
 
@@ -76,28 +76,20 @@ touching SOPS:
    - `compose_services: []` on a Docker host only, which its host package deploys. A k3s
      node drops the key, because the k3s services live in `k8s/services.yml` (see the
      repo-root `CLAUDE.md` → "Project Overview").
-   - Any hardware capability flags a role you plan to deploy expects — for example `has_igpu: true`
-     only if the host has an Intel iGPU (gates `/dev/dri` passthrough for jellyfin;
-     defaults to `false` in `hosts/vars.yml`).
+   - Any hardware capability flags the host's package reads — for example `has_igpu: true`
+     only if the host has an Intel iGPU (§7; defaults to `false` in `hosts/vars.yml`).
 
 ## 5. Onboard the host to SOPS
 
-This step gates decryption: a host needs `sops` and an age key before it can read
-`secrets/secrets.yml`.
+A new host decrypts only its own file, `secrets/hosts/<host>.sops.yaml`, with the key
+`hosts/bootstrap-host.sh` creates at its step 3. It never becomes a recipient of
+`secrets/secrets.yml` or the cluster files, because any recipient of a file decrypts all of it.
+Follow steps 2 to 4 of *Adding a host* in
+[`docs/deploy/host-packages.md`](../deploy/host-packages.md#adding-a-host).
 
-- `sops` comes from the host package. `hosts/bootstrap-host.sh` installs it, and the package's
-  `sops` component puts `/usr/bin/sops` on `PATH` and depends on `age`.
-- `hosts/bootstrap-host.sh` creates the host's age key at its step 3 and prints the public
-  key. `docs/recovery/break-glass.md` (*The age keys*) records which hosts hold one.
-
-Then:
-
-1. Add the printed `age1…` public key to `secrets/.sops.yaml` (tracked) under `age:`.
-2. On a host that can already decrypt (daniel-box): `sops updatekeys secrets/secrets.yml`,
-   then commit + push the re-encrypted `secrets.yml` + `.sops.yaml`.
-3. Back on the new host: `git pull`.
-
-Multi-recipient is OR — any listed key decrypts the whole file.
+A rebuilt daniel-box is the one host that does join those files. *Re-keying a rebuilt
+daniel-box*, under *The age keys* in
+[`docs/recovery/break-glass.md`](break-glass.md#re-keying-a-rebuilt-daniel-box), has its steps.
 
 ## 6. Storage (server, as needed)
 
@@ -110,12 +102,16 @@ exit
 sudo resize2fs /dev/ubuntu-vg/ubuntu-lv
 ```
 
-## 7. Intel iGPU / QuickSync (Jellyfin hardware encoding)
+## 7. Intel iGPU GuC option (`has_igpu`)
 
-Only needed if this host runs Jellyfin with hardware video encoding. Set
-`has_igpu: true` in its `host_vars` (§4) — that flag passes `/dev/dri` through in the
-jellyfin compose template, and on an **Intel** GPU the host package also writes
-`/etc/modprobe.d/i915.conf` (`hosts/components/host-hardening/templates/i915.conf`).
+Only needed on a host with an Intel iGPU. Set `has_igpu: true` in its `hosts/<host>/vars.yml`
+(§4), and the host package writes `/etc/modprobe.d/i915.conf`
+(`hosts/components/host-hardening/templates/i915.conf`), which turns on GuC. daniel-server is
+the one such host.
+
+The flag does not reach Jellyfin. Jellyfin is a cluster workload on `k8s_primary_node` and
+transcodes on the GPU that the `dri-device-plugin` role advertises, with the node's
+`render_gid` from its `vars.yml`. `k8s/roles/jellyfin/CLAUDE.md` has the wiring.
 
 The package deliberately does **not** reboot for you — this is the machine running the whole homelab.
 GuC only takes effect after a reboot, so do that when convenient, then confirm with
@@ -125,9 +121,9 @@ GuC only takes effect after a reboot, so do that when convenient, then confirm w
 > line every time it's run — daniel-server's `i915.conf` still carries the line twice from
 > exactly that. The package ships the whole file, so it holds the line once.
 
-`enable_guc` is an i915 option, so the task additionally checks that `/sys/module/i915` exists
-and skips on a non-Intel GPU. `has_igpu` on its own would be the wrong gate — it means "pass
-`/dev/dri` through," which AMD also uses for VAAPI.
+`enable_guc` is an i915 option, and the package gates the file on `has_igpu` alone. Set the
+flag only on a host with an Intel GPU. i915 loads from the initramfs, so a change to the file
+goes live only after `sudo update-initramfs -u` and a reboot.
 
 If `/dev/dri/` is missing entirely the kernel has no i915 driver for this GPU, which needs
 an OEM kernel matching **this host's Ubuntu release** plus a reboot. Don't copy

@@ -157,7 +157,7 @@ that no package can do is verified by
   PR-driven, not automatic.
 - **Security** — Authelia SSO + TOTP + OIDC, CrowdSec (cluster engine + per-node agents),
   fail2ban, UFW (default-deny inbound), source-route rejection. See
-  [`docs/edge/security-tools.md`](docs/edge/security-tools.md).
+  [`docs/hosts/security-tools.md`](docs/hosts/security-tools.md).
 
 ## Quality gates (pre-commit)
 

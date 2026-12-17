@@ -10,6 +10,7 @@ holds each namespace with a public route to its `cloudflare-origin-pull` option.
 role's builder writes the originals through these same functions.
 """
 
+import copy
 from pathlib import Path
 
 from lib.role_files import role_file_path
@@ -52,14 +53,19 @@ def route_copies(ctx: Context, namespace: str, public: bool) -> list[Manifest]:
     proxied = traefik(
         "Middleware",
         "rate-limit-proxied",
-        {"rateLimit": {**_RATE_LIMIT, "sourceCriterion": {"ipStrategy": {"depth": 1}}}},
+        {
+            "rateLimit": {
+                **copy.deepcopy(_RATE_LIMIT),
+                "sourceCriterion": {"ipStrategy": {"depth": 1}},
+            }
+        },
     )
     origin_pull = traefik(
         "TLSOption",
         # Not `default`, which Traefik reserves.
         "cloudflare-origin-pull",
         {
-            **_TLS_FLOOR,
+            **copy.deepcopy(_TLS_FLOOR),
             "clientAuth": {
                 "secretNames": ["cloudflare-origin-pull-ca"],
                 # RequireAnyClientCert accepts a self-signed certificate, which is no gate.
@@ -68,7 +74,7 @@ def route_copies(ctx: Context, namespace: str, public: bool) -> list[Manifest]:
         },
     )
     return [
-        traefik("Middleware", "rate-limit", {"rateLimit": _RATE_LIMIT}),
+        traefik("Middleware", "rate-limit", {"rateLimit": copy.deepcopy(_RATE_LIMIT)}),
         *([proxied] if public else []),
         traefik(
             "Middleware",
@@ -115,7 +121,7 @@ def route_copies(ctx: Context, namespace: str, public: bool) -> list[Manifest]:
             },
         ),
         # Without `modern` in the route's namespace the router never builds and TLS resets.
-        traefik("TLSOption", "modern", _TLS_FLOOR),
+        traefik("TLSOption", "modern", copy.deepcopy(_TLS_FLOOR)),
         *([origin_pull] if public else []),
     ]
 

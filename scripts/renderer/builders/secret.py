@@ -1,8 +1,8 @@
 """`SecretRef`: a secret value a builder may interpolate and nothing else.
 
-A builder reads every key of `secrets/secrets.yml` as a `SecretRef`. Placeholder mode puts a
-sentinel in each one, and Flux substitutes the real value for it after the render, so any
-transform of the sentinel ships a value the secret never had. A template is held to
+A builder reads every key of `secrets/secrets.yml` as a `SecretRef` that holds a token. The
+parent swaps in the mode's stub or sentinel after the build, and Flux the real value for
+a sentinel, so a transform of one ships a value the secret never had. A template is held to
 interpolation by rule 5 of `secret_checks.py`, which reads its syntax tree. A builder is
 held to it by this type, wherever the value travels, and by `secret_uses.refused_uses`,
 which reads the builder's syntax tree for what the text does after the interpolation.
@@ -19,7 +19,7 @@ from typing import Any, ClassVar, final
 
 @final
 class SecretRef:
-    """One secret's render value: the mode's stub or its sentinel.
+    """One secret's render value as a builder reads it: a token for the stub or sentinel.
 
     A bare f-string field gives the value, and nothing else does. The type is no `str` and
     defines no other operation, so Python raises `TypeError` on a string method, `+`, an
@@ -79,11 +79,29 @@ def unwrap(ctx: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def plain(value: object) -> object:
-    """`value` with every `SecretRef` in it as its string, for a writer of the final text."""
-    if isinstance(value, SecretRef):
+    """`value` as JSON holds it, with every `SecretRef` in it as its string.
+
+    Each type is matched exactly, so a subclass a builder defines decides nothing about how
+    its documents are written.
+
+    Raises:
+        TypeError: `value` holds a type other than a dict with text keys, a list, a tuple,
+            text, a number, a boolean, None or a `SecretRef`.
+    """
+    kind = type(value)
+    if kind is SecretRef:
         return f"{value}"
-    if isinstance(value, Mapping):
-        return {key: plain(item) for key, item in value.items()}
-    if isinstance(value, list | tuple):
+    if isinstance(value, dict) and kind is dict:
+        data = {}
+        for key, item in value.items():
+            if type(key) is not str:
+                raise TypeError(f"a manifest key is text, not {type(key).__name__}")
+            data[key] = plain(item)
+        return data
+    if isinstance(value, list | tuple) and kind in (list, tuple):
         return [plain(item) for item in value]
-    return value
+    if value is None or kind in (str, int, float, bool):
+        return value
+    raise TypeError(
+        f"a builder returns dicts, lists, text, numbers and booleans, not {kind.__name__}"
+    )

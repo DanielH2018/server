@@ -1,5 +1,7 @@
 """Sonarr and Prowlarr render an Allowed Hosts list that names every caller, and probes it admits.
 
+Bazarr keeps its list on its PVC, so only its probes render here.
+
 The app answers 400 to a Host outside the list, so a name dropped from it fails that caller
 quietly, and an httpGet probe sent with the kubelet's default Host (the pod IP) fails the
 rollout.
@@ -25,18 +27,19 @@ FILTERED = {
         "prowlarr.local.daniel-hunter.com",
     },
 }
+APPS = {*FILTERED, "bazarr"}
 PROBES = ("startupProbe", "readinessProbe", "livenessProbe")
 
 
 def app_containers():
-    """{app: its main container} for the filtered apps' Deployments."""
+    """{app: its main container} for the Deployments of `APPS`."""
     found = {}
     for _role, _tpl, doc in rendered_docs():
         name = doc.get("metadata", {}).get("name")
-        if doc.get("kind") == "Deployment" and name in FILTERED:
+        if doc.get("kind") == "Deployment" and name in APPS:
             spec = doc["spec"]["template"]["spec"]
             found[name] = next(c for c in spec["containers"] if c["name"] == name)
-    assert set(found) == set(FILTERED), f"rendered: {sorted(found)}"
+    assert set(found) == APPS, f"rendered: {sorted(found)}"
     return found
 
 
@@ -64,7 +67,7 @@ def test_the_filtered_apps_admit_every_name_their_callers_use():
 
 def test_every_probe_of_a_filtered_app_sends_an_admitted_host():
     containers = app_containers()
-    for app in FILTERED:
+    for app in sorted(APPS):
         hosts = probe_hosts(containers[app])
         assert hosts, f"{app} has no httpGet probe"
         assert set(hosts.values()) == {"localhost"}, f"{app}: {hosts}"

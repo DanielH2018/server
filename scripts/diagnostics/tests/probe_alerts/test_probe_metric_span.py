@@ -6,8 +6,8 @@ three times the covered one. The warning is the thing under test; the value itse
 unchanged.
 """
 
-from diagnostics.probe_lib import cli_parser
-from diagnostics.probe_lib import core
+from diagnostics.probe_lib import subcommands
+from lib import estate, observability
 from diagnostics.probe_lib import metrics
 
 # 11.5 days, the measured retention on daniel-box.
@@ -29,15 +29,15 @@ def _fake_prometheus(monkeypatch, covered_s=COVERED_S, span_body=None):
             )
         return '{"data":{"resultType":"vector","result":[]}}'
 
-    monkeypatch.setattr(core, "fetch", fake_fetch)
-    monkeypatch.setattr(core, "domain", lambda: "example.test")
-    monkeypatch.setattr(core, "metallb_vip", lambda: "10.0.0.240")
+    monkeypatch.setattr(observability, "CLIENT", observability.Client(fetch=fake_fetch))
+    monkeypatch.setattr(estate, "domain", lambda: "example.test")
+    monkeypatch.setattr(estate, "metallb_vip", lambda: "10.0.0.240")
     return seen
 
 
 def _run(monkeypatch, promql, **kwargs):
     _fake_prometheus(monkeypatch, **kwargs)
-    ns = cli_parser._build_parser().parse_args(["metric", promql])
+    ns = subcommands.build_parser().parse_args(["metric", promql])
     return metrics.run_query(ns)
 
 
@@ -67,7 +67,7 @@ def test_a_window_within_retention_is_clean(monkeypatch, capsys):
 
 def test_an_instant_query_makes_no_span_probe(monkeypatch, capsys):
     seen = _fake_prometheus(monkeypatch)
-    ns = cli_parser._build_parser().parse_args(["metric", "up"])
+    ns = subcommands.build_parser().parse_args(["metric", "up"])
     assert metrics.run_query(ns) == 0
     assert len(seen) == 1
     assert capsys.readouterr().err == ""
@@ -100,7 +100,7 @@ def test_an_empty_tsdb_sentinel_is_not_read_as_a_span(monkeypatch, capsys):
 
 def test_the_span_probe_goes_through_the_query_path(monkeypatch):
     seen = _fake_prometheus(monkeypatch)
-    ns = cli_parser._build_parser().parse_args(["metric", "count_over_time(up[30d])"])
+    ns = subcommands.build_parser().parse_args(["metric", "count_over_time(up[30d])"])
     metrics.run_query(ns)
     span_urls = [u for u in seen if "lowest_timestamp" in u]
     assert len(span_urls) == 1

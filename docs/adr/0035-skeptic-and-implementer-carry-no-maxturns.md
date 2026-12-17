@@ -114,5 +114,10 @@ implementer ruling if the red rate of the top quartile reaches twice that of the
 ## Governs
 
 No code line enforces this: the decision is the absence of a `maxTurns:` key in
-`.claude/agents/skeptic.md` and `.claude/agents/implementer.md`. The two `DECIDED:` bullets in
-`.claude/skills/homelab-review/SKILL.md` step 6 point here.
+`.claude/agents/skeptic.md` in this repo, and in `implementer.md`, which the dotfiles repo owns
+and deploys to `~/.claude/agents/`. Three `DECIDED:` markers point here:
+
+- **Skeptic:** the frontmatter of `.claude/agents/skeptic.md`.
+- **Implementer, in this repo:** a bullet in step 6 of `.claude/skills/homelab-review/SKILL.md`.
+- **Implementer, in dotfiles:** the frontmatter of
+  [`home/private_dot_claude/agents/implementer.md`](https://github.com/DanielH2018/dotfiles/blob/main/home/private_dot_claude/agents/implementer.md).

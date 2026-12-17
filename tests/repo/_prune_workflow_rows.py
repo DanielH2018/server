@@ -14,7 +14,7 @@ from _workflow_rows import LOAD_RETRY
 
 PRUNE = ".github/workflows/prune-artifacts.yml"
 PRUNE_PERMISSIONS = {"contents": "read", "packages": "write"}
-REPORT_PERMISSIONS = {"contents": "read", "issues": "write"}
+REPORT_PERMISSIONS = {"contents": "read", "issues": "write", "actions": "read"}
 PRUNE_COMMAND = "promote.py prune"
 LOGIN_STEP = "Log in to GHCR"
 COSIGN_PIN = ("COSIGN_VERSION", "COSIGN_SHA256")

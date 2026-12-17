@@ -111,6 +111,25 @@ def test_a_fresh_landing_is_told_its_detached_parents_log(primary, tmp_path):
     assert inherit["env"][fresh.PR_LOCK_LOG_ENV] == str(log)
 
 
+def test_the_fetch_leaves_another_landings_half_made_worktree_entry(primary):
+    """Git 2.56 prunes such an entry by default, so the config pins that on an older git."""
+    for key, value in (
+        ("maintenance.strategy", "geometric"),
+        ("maintenance.autoDetach", "false"),
+    ):
+        git_testing.git(primary, "config", key, value)
+    half_made = primary / ".git" / "worktrees" / "half-made"
+    half_made.mkdir(parents=True)
+    seen: list = []
+
+    def popen(_argv, **_inherit):
+        seen.append(half_made.is_dir())
+        return _exits(0)
+
+    fresh.land_fresh(primary, ["--pr", "7"], popen=popen)
+    assert seen == [True]
+
+
 def test_a_fresh_landing_is_told_its_parents_ledger(primary):
     seen: list = []
 
