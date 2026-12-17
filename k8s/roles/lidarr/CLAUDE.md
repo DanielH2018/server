@@ -65,6 +65,10 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 - The root filesystem is read-only. The `music/` tree on `media-data` is owned by the
   estate uid with mode 2755, so `templates/Dockerfile.j2` sets abc's uid to the estate's at
   build time. `k8s/roles/sonarr/CLAUDE.md` has the detail.
+- **Lidarr answers 400 to a Host header outside its Allowed Hosts list.**
+  `scripts/renderer/builders/servarr.py:allowed_hosts_env` derives the list from the Service
+  names and the routes, so a caller sends one of those as Host, never an IP. The rejection is
+  logged only at debug level. The probes send `Host: localhost`, which Lidarr always admits.
 - The LSIO base pin is the Dockerfile's `FROM`. Renovate stance, resources and log bounds:
   `defaults/main.yml`.
 

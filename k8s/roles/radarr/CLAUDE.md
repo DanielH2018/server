@@ -65,6 +65,12 @@ when both paths share one mount.
   `radarr-verify`, which holds only that Job and its `radarr-verify` ServiceAccount. The Job's
   pod carries `app: radarr-verify`, which radarr's `netpol_from` lists.
   `k8s/roles/arr-notification/CLAUDE.md` has the Job's design.
+- **Radarr answers 400 to a Host header outside its Allowed Hosts list.**
+  `scripts/renderer/builders/servarr.py:allowed_hosts_env` derives the list from the Service
+  names and the routes, so a caller sends one of those as Host, never an IP. Radarr logs the
+  rejection only at debug level, so a caller with another name fails quietly. A caller that
+  cannot move adds its address through `allowed_hosts_extra` in `builder.py`, as sonarr's
+  does. The probes send `Host: localhost`, which Radarr always admits.
 - **Log churn, not log size, drives PVC growth** — `radarr_k8s_log_level`/`_log_rotate` cap
   upstream's noisier defaults; see `k8s/roles/sonarr/defaults/main.yml` for the shared
   rationale across all three *arr roles.
