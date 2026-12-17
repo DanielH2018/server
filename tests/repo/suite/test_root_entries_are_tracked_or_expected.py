@@ -13,30 +13,7 @@ Run: uv run pytest tests/repo/suite/test_root_entries_are_tracked_or_expected.py
 from _helpers import REPO
 from lib.proc_testing import run
 from lib.worktree_label import write_label
-
-# Root entries the ignore rule is expected to hide. Each is a tool's own working state.
-EXPECTED_IGNORED = frozenset(
-    {
-        ".git",
-        ".venv",  # uv's environment
-        ".fanout",  # the issue-fanout bus (scripts/dev/fanout_*.py)
-        ".remember",  # the remember plugin's session store
-        ".pytest_cache",
-        ".hypothesis",  # constants Hypothesis reads from the source, rebuilt on demand
-        ".ruff_cache",
-        ".import_linter_cache",  # `lint-imports` against [tool.importlinter]
-        ".ansible",  # ansible's own tmp/collections cache when it runs from the root
-        # A checkout that ran ansible with a `log_path` keeps its file until the `ansible-log` tasks
-        # delete it.
-        "ansible.log",
-        "site",  # a bare `mkdocs build` (the cron builds to a temp dir)
-        # the prek `mkdocs-strict` hook builds here and leaves it, on purpose (prek.toml)
-        ".mkdocs-strict-check",
-        ".mypy_cache",
-        ".superpowers",  # SDD task specification directories
-        ".claim",  # scripts/dev/label_worktree.py names a generated worktree here
-    }
-)
+from validate.root_ignored_files import LOCAL_ONLY
 
 
 def _tracked_root_entries() -> set[str]:
@@ -45,7 +22,7 @@ def _tracked_root_entries() -> set[str]:
 
 
 def unexpected(root_entries: set[str], tracked: set[str]) -> list[str]:
-    return sorted(root_entries - tracked - EXPECTED_IGNORED)
+    return sorted(root_entries - tracked - LOCAL_ONLY - {".git"})
 
 
 def test_every_root_entry_is_tracked_or_expected():
@@ -61,7 +38,7 @@ def test_every_root_entry_is_tracked_or_expected():
     on_disk = {p.name for p in REPO.iterdir()}
     assert unexpected(on_disk, tracked) == [], (
         "root entries git neither tracks nor this guard expects — add the file to "
-        "`.gitignore`'s allow-list and commit it, or name it in EXPECTED_IGNORED with a reason"
+        "`.gitignore`'s allow-list and commit it, or name it in LOCAL_ONLY (scripts/validate/root_ignored_files.py) with a reason"
     )
 
 
