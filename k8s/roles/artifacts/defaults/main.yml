@@ -37,10 +37,11 @@ artifacts_stars_name: stars.txt
 # Days without an update before retention-sweep deletes an artifact; equals the dotfiles'
 # CLAUDE_ARTIFACT_RETENTION_DAYS. The star button counts down to it.
 artifacts_retention_days: 30
-# The /a/<host>/ trees a retention-sweep prunes, so only their star buttons count down. daniel-server
-# and the agent user run no sweep, so their trees keep every artifact.
+# The /a/<host>/ trees a retention-sweep prunes, so only their star buttons count down. The agent
+# user runs no sweep, so its tree keeps every artifact.
 artifacts_swept_hosts:
   - "{{ artifacts_k8s_node }}"
+  - daniel-server
 
 # Its twin claude_code_artifacts_peer_sources must list the same entries.
 artifacts_peer_sources:
