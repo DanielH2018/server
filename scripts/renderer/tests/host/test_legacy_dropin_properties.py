@@ -40,10 +40,13 @@ def test_the_renderer_refuses_exactly_the_paths_reconcile_refuses(path):
     assert renders(path) == (RECONCILE.parse_legacy({"path": path}) is not None)
 
 
-@given(paths)
-def test_a_retired_path_under_the_unit_dir_names_the_unit_of_its_dropin_directory(path):
+@given(
+    unit_names.filter(RECONCILE.UNIT_NAME.fullmatch),
+    st.sampled_from(["", "/", "/quiet-hour.conf", "/50-x.conf/"]),
+)
+def test_a_dropin_under_the_unit_dir_renders_and_names_the_unit_it_shadows(unit, tail):
+    path = f"{RECONCILE.ETC_UNIT_DIR}/{unit}.d{tail}"
     parsed = RECONCILE.parse_legacy({"path": path})
-    if parsed is None or RECONCILE.ETC_UNIT_DIR not in Path(path).parents:
-        return
-    assert RECONCILE.UNIT_NAME.fullmatch(parsed.shadows)
-    assert path.startswith(f"{RECONCILE.ETC_UNIT_DIR}/{parsed.shadows}.d")
+    assert renders(path)
+    assert parsed is not None
+    assert parsed.shadows == unit
