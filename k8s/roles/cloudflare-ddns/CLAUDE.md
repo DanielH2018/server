@@ -48,6 +48,10 @@ conventions.
   loki-homelab's `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` fire when a pod logs none of "are already up to date",
   "Updated an outdated" or "Added a new" for 15 minutes. The pod name separates the two,
   because both containers are named `cloudflare-ddns`.
+- One name's success line keeps an update-silent rule quiet while another name on the same
+  pod fails, so `CloudflareDdnsUpdateFailing` in the same file reads favonia's failure lines
+  from both pods. It fires on a second failed cycle in 15 minutes
+  (`tests/services/alert_rules/test_pods_rule_literals.py::test_the_cloudflare_ddns_failure_rule_matches_favonia_failures_on_both_pods`).
 
 ## Editing
 

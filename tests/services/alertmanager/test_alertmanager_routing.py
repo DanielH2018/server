@@ -481,6 +481,7 @@ def test_loki_sets_name_every_m5_rule():
         "LokiRulerNotificationsFailing",
         "CloudflareDdnsDirectUpdateSilent",
         "CloudflareDdnsProxiedUpdateSilent",
+        "CloudflareDdnsUpdateFailing",
         "HomeAssistantCastHeartbeatStorm",
         "ConfigarrSyncLoggedError",
         "TftAssistantCrawlFailing",

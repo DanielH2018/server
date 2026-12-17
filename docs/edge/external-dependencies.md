@@ -57,7 +57,9 @@ The zone holds these records and settings:
   record beside a CNAME of the same name, so a hand-made CNAME at either name stops its
   update. On 2026-12-17 `wireguard.<domain>` was a DNS-only CNAME to the apex. The operator
   deletes that CNAME in the console once the updater that names `wireguard.<domain>` is
-  deployed, and the updater's next cycle creates the A record.
+  deployed, and the updater's next cycle creates the A record. Until then
+  `CloudflareDdnsUpdateFailing` fires on the refused create. Filed for later:
+  [#12486](https://github.com/DanielH2018/server/issues/12486) tracks the deletion.
 - **The public service names, `<svc>.<domain>`.** They must be proxied, so that Traefik's
   origin-pull check and CrowdSec see Cloudflare in front of every public request. A public
   lookup of a name no service uses answers with Cloudflare's proxy addresses, so the zone
