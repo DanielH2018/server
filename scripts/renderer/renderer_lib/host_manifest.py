@@ -63,6 +63,8 @@ POLICIES = frozenset({"manual", "windowed"})
 LEGACY_KINDS = (frozenset({"path"}), frozenset({"cron", "user"}))
 ETC_UNIT_DIR = PurePosixPath("/etc/systemd/system")
 UNIT_NAME = re.compile(r"[A-Za-z0-9@_.:-]+\.(service|timer|socket|path)")
+# The one shape under ETC_UNIT_DIR that reconcile retires: a unit's drop-in, or its `.d` directory.
+ETC_DROPIN = re.compile(rf"{ETC_UNIT_DIR}/{UNIT_NAME.pattern}\.d(/[^/]+\.conf)?/?")
 _TARGET_NAME = re.compile(r"[A-Za-z0-9@_.:-]+\.target")
 
 
@@ -252,7 +254,7 @@ def legacy_entry(
 
     Raises:
         RenderRefused: The entry is of no kind reconcile knows, names a path under
-            /etc/systemd/system, or reconcile would refuse a rendered value.
+            /etc/systemd/system other than a drop-in, or reconcile would refuse a rendered value.
     """
     if not isinstance(entry, dict) or frozenset(entry) not in LEGACY_KINDS:
         raise RenderRefused(
@@ -260,10 +262,11 @@ def legacy_entry(
             f"{[sorted(kind) for kind in LEGACY_KINDS]}"
         )
     rendered = {key: render(str(value)) for key, value in entry.items()}
-    if ETC_UNIT_DIR in PurePosixPath(rendered.get("path", "")).parents:
+    path = rendered.get("path", "")
+    if ETC_UNIT_DIR in PurePosixPath(path).parents and not ETC_DROPIN.fullmatch(path):
         raise RenderRefused(
-            f"{directory}: legacy entry {rendered!r} is under {ETC_UNIT_DIR}: reconcile has no "
-            "hand-off that reloads systemd and restarts the packaged unit a copy there shadows"
+            f"{directory}: legacy entry {rendered!r} is under {ETC_UNIT_DIR} and is no "
+            "<unit>.d drop-in: reconcile has no hand-off for a unit file there"
         )
     if not _valid_legacy(rendered):
         raise RenderRefused(f"{directory}: legacy entry {rendered!r} is malformed")

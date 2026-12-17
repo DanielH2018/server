@@ -127,10 +127,14 @@ design is [the H4 plan](../archive/host/h4-secrets-unit.md), *The restart contra
   removes the directory by hand if it matters. `hosts/tests/host_config/test_legacy_cache_directories.py`
   refuses a `legacy:` path that is `/var/cache` or any `.cache` directory, such as
   `/var/lib/claude/.cache` in the agent user's home, or a directory directly inside one.
-- **No legacy unit.** A legacy entry is a `path` or a `cron`. The render refuses a `path` under
-  `/etc/systemd/system`, because reconcile removes it without a daemon-reload or a restart of the
-  packaged unit it shadows. Renaming a unit that holds a port, or retiring an `/etc` copy of a
-  unit, needs that hand-off added to reconcile first. `dpkg` removes a package's own files.
+- **No legacy unit.** A legacy entry is a `path` or a `cron`. Under `/etc/systemd/system` the
+  render accepts only a drop-in: a `<unit>.d/<name>.conf` file or its `<unit>.d` directory,
+  listed after its files. Reconcile retires those in step 1d, before it builds the restart set.
+  It removes them, runs `daemon-reload`, and restarts the unit each one shadowed under the unit's
+  own policy. After a failed reload they stay on the list to retire, and the run fails. The
+  render refuses a unit file there, because reconcile has no hand-off that replaces a whole
+  unit. Renaming a unit that holds a port, or retiring an `/etc` copy of a unit, needs that
+  hand-off added to reconcile first. `dpkg` removes a package's own files.
 - **A legacy path a package owns.** Reconcile never removes a path that `dpkg -S` names an
   owner for. An owner that lists the path as an `obsolete` conffile does not count, because
   `dpkg` never writes that file again. A release upgrade leaves such a file when it moves a

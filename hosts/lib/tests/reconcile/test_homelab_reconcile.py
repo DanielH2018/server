@@ -405,6 +405,55 @@ def test_a_legacy_directory_that_still_holds_a_file_is_kept_and_fails_the_run(no
     assert node.applied()["retired"] == []
 
 
+APT_TIMER = "apt-daily-upgrade.timer"
+ETC_DROPIN = f"/etc/systemd/system/{APT_TIMER}.d/quiet-hour.conf"
+
+
+def planted_dropin(node) -> Path:
+    """An enabled timer, settled, then a drop-in under /etc that the package lists as legacy."""
+    node.unit(APT_TIMER, active="active", enabled="enabled")
+    settled(node)
+    dropin = node.root / ETC_DROPIN.lstrip("/")
+    dropin.parent.mkdir(parents=True)
+    dropin.write_text("[Timer]\nOnCalendar=\nOnCalendar=*-*-* 05:20\n")
+    node.manifest["legacy"].append({"path": ETC_DROPIN})
+    node.manifest["legacy"].append({"path": str(Path(ETC_DROPIN).parent)})
+    return dropin
+
+
+def test_a_legacy_dropin_under_etc_is_removed_then_systemd_reloads_and_its_unit_restarts(
+    node,
+):
+    dropin = planted_dropin(node)
+
+    result = node.run()
+
+    assert result.returncode == 0, result.stderr
+    assert not dropin.parent.exists()
+    verbs = [call["argv"][1] for call in node.calls("systemctl")]
+    assert verbs.index("daemon-reload") < verbs.index("restart")
+    assert node.actions() == [["restart", APT_TIMER]]
+    assert len(node.applied()["retired"]) == 2
+
+
+def test_a_failed_reload_keeps_the_dropin_entries_until_a_reload_succeeds(node):
+    planted_dropin(node)
+    node.state["fail"] = ["daemon-reload"]
+
+    failed = node.run()
+
+    assert failed.returncode == 1
+    assert node.actions() == []
+    assert node.applied()["retired"] == []
+
+    node.state["fail"] = []
+    retried = node.run()
+
+    assert retried.returncode == 0, retried.stderr
+    assert node.actions() == [["restart", APT_TIMER]]
+    assert len(node.applied()["retired"]) == 2
+
+
 def test_a_retired_path_with_a_trailing_slash_keeps_its_recorded_key(node):
     olddir = node.root / "usr/local/bin/olddir"
     olddir.mkdir(parents=True)
