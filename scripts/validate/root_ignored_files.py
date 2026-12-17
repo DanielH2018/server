@@ -48,7 +48,7 @@ LOCAL_ONLY = frozenset(
         ".fanout",
         # A worktree's own label, from `scripts/dev/label_worktree.py`.
         ".claim",
-        # The renamed pre-k8s tree: homelab-mcp's mount on daniel-server still points here.
+        # A checkout from before the `ansible/` rename keeps untracked leftovers under it.
         "ansible",
     }
 )
