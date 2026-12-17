@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/networking.py
-generated_at: 2026-12-12 16:32 UTC
-generated_sha: b0313f21a
+generated_at: 2026-12-17 06:17 UTC
+generated_sha: 983d69268
 ---
 
 !!! warning "Generated file — do not edit"
@@ -79,4 +79,4 @@ A box whose status colour reads unknown was not reachable when the diagram was g
 
 ## Reading the middleware column
 
-`rate-limit` is applied by the shared macro to every route. `authelia` is present unless the inventory entry sets `auth_exempt`, and it is what makes a request meet the SSO gate. **An Authelia redirect fires in the middleware, before Traefik proxies to the workload** — so a 302 from a route proves the edge is up, and nothing about whether the backend is healthy.
+`rate-limit` is applied by the route builder in `edge.py` to every route. `authelia` is present unless the inventory entry sets `auth_exempt`, and it is what makes a request meet the SSO gate. **An Authelia redirect fires in the middleware, before Traefik proxies to the workload** — so a 302 from a route proves the edge is up, and nothing about whether the backend is healthy.
