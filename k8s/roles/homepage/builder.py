@@ -1,7 +1,7 @@
 """homepage's manifests: its config Secret, its icons, its RBAC, its Deployment and its routes."""
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import payload, role_file_base64
+from renderer.builders.payload import opaque_secret, payload, role_file_base64
 from renderer.builders.role import Context, Manifest
 
 CONFIG_FILES = [
@@ -42,15 +42,11 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def config_secret(ctx: Context) -> Manifest:
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {"name": "homepage-config", "namespace": ctx["k8s_namespace"]},
-        "type": "Opaque",
-        "stringData": {
-            name: payload(ctx, f"config/{name}.j2") for name in CONFIG_FILES
-        },
-    }
+    return opaque_secret(
+        ctx,
+        "homepage-config",
+        {name: payload(ctx, f"config/{name}.j2") for name in CONFIG_FILES},
+    )
 
 
 def icons_configmap(ctx: Context) -> Manifest:
