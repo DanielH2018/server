@@ -158,8 +158,9 @@ the catalogue of what each DAG loads.
 
 - **A warehouse DAG that misses a day pages through Healthchecks.io.** Each DAG's `check`
   is `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:check_day`, which reads
-  the day back, then fails the task on a problem or records the passed day in
-  `meta.check_log`. At 06:00 UTC `warehouse_freshness` pings the `airflow-warehouse-fresh` check, or its `/fail` naming each
+  the day back, or the season for `nfl_player_week`, then fails the task on a problem or
+  records the passed day in `meta.check_log`. A DAG keyed by season records the day it ran,
+  so it needs a run every day, in season and out. At 06:00 UTC `warehouse_freshness` pings the `airflow-warehouse-fresh` check, or its `/fail` naming each
   DAG with no passed record for yesterday, and Healthchecks.io also alerts when no ping
   comes. A new warehouse DAG joins
   `k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py:WAREHOUSE_DAGS`;
