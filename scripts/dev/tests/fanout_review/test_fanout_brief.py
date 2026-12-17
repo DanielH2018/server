@@ -11,6 +11,7 @@ import json
 import re
 
 from _review_fakes import _pipeline
+from deploy_tools.land_lib.closing_keywords import stray_closing_refs
 from deploy_tools.land_lib import detach
 from dev.fanout_lib.branch_pr import OpenPr
 from dev.fanout_lib.brief import (
@@ -18,6 +19,7 @@ from dev.fanout_lib.brief import (
     CONTINUING_HEADING,
     DESIGN_HEADING,
     DESIGN_RULES,
+    ISSUE_REFS_HEADING,
     PROPERTY_HEADING,
     PROPERTY_RULE,
     _worktree_path,
@@ -394,3 +396,28 @@ def test_a_brief_that_continues_an_open_pr_names_it_and_its_failing_checks():
 def test_a_brief_for_a_new_branch_carries_no_continuation():
     brief = render_brief(ISSUES, "daniel-box", "9349", [], review=True)
     assert CONTINUING_HEADING not in brief and "fresh from origin/master" in brief
+
+
+def _every_brief_variant() -> list[str]:
+    args = (ISSUES, "daniel-box", "1345-1386", [])
+    return [
+        render_brief(*args),
+        render_brief(ISSUES, "daniel-server", "1345-1386", []),
+        render_brief(*args, review=True),
+        render_brief(*args, DOTFILES),
+    ]
+
+
+def test_every_brief_asks_for_a_closes_line_per_fully_fixed_issue_before_the_landing():
+    for brief in _every_brief_variant():
+        section = brief.split(f"{ISSUE_REFS_HEADING}\n", 1)[1].split("\n## ", 1)[0]
+        assert "fixes in full, put a `Closes #<n>` line of its own" in section
+        assert brief.index(ISSUE_REFS_HEADING) < brief.index("## Landing")
+        assert "do not close the issues" not in brief.lower()
+
+
+def test_a_partial_fix_keeps_refs_and_both_lines_pass_the_stray_refs_guard():
+    for brief in _every_brief_variant():
+        section = brief.split(f"{ISSUE_REFS_HEADING}\n", 1)[1].split("\n## ", 1)[0]
+        assert "fixes only in part on a `Refs #<n>` line" in section
+    assert stray_closing_refs("Summary.\n\nCloses #1345\nRefs #1386\n") == []
