@@ -111,6 +111,10 @@ The operator ruled on 2026-12-17 to take every recommendation
 
 The operator takes one more look at D3 if slice 4 shows a gap.
 
+D1 measured size: after the 1999-2025 backfill on 2026-12-17, `nfl.player_week` held 490,034 rows
+across 28 seasons (1999-2026), and `pg_total_relation_size` was 109 MB (114,262,016 bytes). The
+figure is a record, not an input, because D1 is decided.
+
 ## See also
 
 - `docs/services/airflow-warehouse.md`, the warehouse and the catalogue of its DAGs.
