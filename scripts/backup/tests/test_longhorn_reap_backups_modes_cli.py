@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The backups reaper's two operator modes, run as real subprocesses.
+"""The backups reaper's three operator modes, run as real subprocesses.
 
 Sibling of `test_longhorn_reap_backups_cli.py`, which covers the default strays mode. What these
-pin is the I/O shell around `select_migrated_chain` and `select_seeds`: the PVC read the
-migrated-chain mode makes, that a refused floor deletes nothing even in a dry run, and that the
-cap and the delete transport are the ones the strays mode already uses. The selections themselves
+pin is the I/O shell around `select_migrated_chain`, `select_seeds` and `select_hand_made`: the
+PVC read the migrated-chain mode makes, that a refused floor deletes nothing even in a dry run,
+and that the cap and the delete transport are the ones the strays mode already uses. The selections themselves
 are covered against fixtures in `test_longhorn_reap_selectors.py`.
 
 The stub `k3s` and the staging harness are shared in `_reap_entrypoint_harness.py`.
@@ -136,6 +136,51 @@ def test_migrated_chain_refuses_a_claim_with_no_pvc_and_reads_no_backups(tmp_pat
     assert _delete_names(calls) == []
 
 
+def _hand_made_fixtures():
+    """A hand-made backup older than its volume's rotation, beside a seed, and one below the floor."""
+    return {
+        "volumes": [
+            _volume("pvc-a", "weekly-backup-d4"),
+            _volume("pvc-b", "weekly-backup-d3"),
+        ],
+        "backups": [
+            _backup(
+                "backup-old",
+                "pvc-a",
+                "2026-08-23T00:00:00Z",
+                None,
+                pvc="wg-easy-config",
+            ),
+            _backup(
+                "seed-pvc-a",
+                "pvc-a",
+                "2026-08-24T00:00:00Z",
+                None,
+                pvc="wg-easy-config",
+            ),
+            _backup("rot-a1", "pvc-a", "2026-12-10T00:00:00Z", "weekly-backup-d4"),
+            _backup("rot-a2", "pvc-a", "2026-12-17T00:00:00Z", "weekly-backup-d4"),
+            _backup(
+                "backup-b", "pvc-b", "2026-08-23T00:00:00Z", None, pvc="sonarr-config"
+            ),
+            _backup("rot-b1", "pvc-b", "2026-12-10T00:00:00Z", "weekly-backup-d3"),
+        ],
+    }
+
+
+def test_hand_made_apply_deletes_only_the_backup_its_rotation_superseded(tmp_path):
+    # The seed is the seeds mode's, and pvc-b holds one rotation backup, below the floor of 2.
+    proc, calls = _run(
+        BACKUPS_ENTRY,
+        ["--mode", "hand-made", "--apply"],
+        _hand_made_fixtures(),
+        tmp_path,
+        admin_readable=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert _delete_names(calls) == ["backup-old"]
+
+
 def test_seeds_apply_deletes_only_the_seed_its_rotation_superseded(tmp_path):
     # pvc-b holds one rotation backup, below the default floor of 2, so its seed stays.
     proc, calls = _run(
@@ -225,8 +270,9 @@ def test_seeds_apply_refuses_over_the_deletion_cap(tmp_path):
         [],
         ["--mode", "migrated-chain", "--claim", "sonarr-config"],
         ["--mode", "seeds"],
+        ["--mode", "hand-made"],
     ],
-    ids=["strays", "migrated-chain", "seeds"],
+    ids=["strays", "migrated-chain", "seeds", "hand-made"],
 )
 def test_every_modes_dry_run_prints_the_per_block_cost(tmp_path, args):
     """The reaper's output is where the deletion cost now has to survive being read.
