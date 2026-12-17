@@ -209,6 +209,30 @@ def test_raising_the_seed_floor_never_adds_a_superseded_seed(fleet, floor):
     assert higher.refusal == lower.refusal
 
 
+@given(_fleets(), st.integers(0, 5))
+def test_select_hand_made_takes_only_an_unlabelled_backup_older_than_its_rotation(
+    fleet, floor
+):
+    by_name = {r.name: r for r in fleet.records}
+
+    for name, *_ in selection.select_hand_made(
+        fleet.items(), set(fleet.existing), floor=floor
+    ).superseded:
+        backup = by_name[name]
+        assert not name.startswith(selection.SEED_NAME_PREFIX)
+        assert backup.job == ""
+        assert backup.state == COMPLETED
+        assert backup.volume in fleet.existing
+        assert fleet.rotation_count(backup.volume) >= floor
+        rotation = [
+            r.epoch
+            for r in fleet.records
+            if r.labelled and r.volume == backup.volume and r.epoch is not None
+        ]
+        assert backup.epoch is not None and rotation
+        assert backup.epoch < min(rotation)
+
+
 @given(_fleets(min_live=0), st.integers(0, 5))
 def test_select_seeds_refuses_any_fleet_when_no_volume_is_live(fleet, floor):
     result = selection.select_seeds(fleet.items(), set(), floor=floor)

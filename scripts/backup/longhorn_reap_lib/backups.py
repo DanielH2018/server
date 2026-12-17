@@ -7,8 +7,8 @@ state this script can check but cannot guarantee will still hold a week from now
 logic.py beside it for FLOOR 1 (never delete a volume's last recovery point) and why it
 shipped inoperative the first time.
 
-THREE MODES, ONE SELECTION LAYER. Every Backup CR deletion in this repo selects in
-longhorn_reap_lib/logic.py (the strays mode) or longhorn_reap_lib/selection.py (the other two), where
+FOUR MODES, ONE SELECTION LAYER. Every Backup CR deletion in this repo selects in
+longhorn_reap_lib/logic.py (the strays mode) or longhorn_reap_lib/selection.py (the other three), where
 each selection is a plain function over parsed JSON and each floor is provable against a
 fixture.
 
@@ -22,6 +22,9 @@ fixture.
   --mode seeds           the seeds `scripts/backup/seed_volume_backup.py` makes, once the rotation
                          covers their volume: at least --seed-floor Completed backups carrying a
                          RecurringJob label. Narrow with --claim to pace the spend.
+  --mode hand-made       backups made by hand, with no job label and no `seed-` prefix, that are
+                         older than their volume's oldest labelled backup. Same floor and
+                         --claim as the seeds mode.
 
 WHY THE OPERATOR MODES ARE NOT THE STRAYS MODE. The strays mode is all-or-nothing: it reaps
 every stray it finds, and at the per-block cost below the full backlog from a 20-volume
@@ -57,7 +60,7 @@ the cap the run refuses before deleting anything rather than stopping partway, s
 re-decides against `probe.py b2-budget` instead of discovering the cap as a wall of 403s
 mid-loop. A large backlog is meant to be reaped across several days.
 
-ONE CAP FOR THREE MODES, CALIBRATED ON THE MOST EXPENSIVE. MAX_DELETIONS_DEFAULT comes from the
+ONE CAP FOR EVERY MODE, CALIBRATED ON THE MOST EXPENSIVE. MAX_DELETIONS_DEFAULT comes from the
 strays mode's ~520 Class C per deletion. A seed is cheaper -- about
 ~103 each -- so a seeds sweep that would fit inside a day's cap still refuses at four and asks
 for `--max-deletions 11` deliberately. A per-mode cap table would be the wrong trade: the cap
@@ -84,9 +87,10 @@ Run from the repo root on a k3s host. The dry run reads through the read-only ku
         uv run python scripts/backup/longhorn_reap.py backups
         [--mode migrated-chain --claim sonarr-config]
         [--mode seeds [--claim valheim-config] [--seed-floor 2]]
+        [--mode hand-made [--claim wg-easy-config] [--seed-floor 2]]
 Deleting needs the root-only admin kubeconfig, so run the same interpreter under sudo:
     sudo .venv/bin/python -B scripts/backup/longhorn_reap.py backups --apply
-        [--mode seeds] [--apply-deleted-volumes] [--max-deletions N]
+        [--mode seeds|hand-made] [--apply-deleted-volumes] [--max-deletions N]
 
 Read the dry run, then re-run the same command with --apply.
 """
@@ -113,7 +117,10 @@ CLASS_C_PER_DELETION = 520
 STRAYS_MODE = "strays"
 MIGRATED_CHAIN_MODE = "migrated-chain"
 SEEDS_MODE = "seeds"
-MODES = (STRAYS_MODE, MIGRATED_CHAIN_MODE, SEEDS_MODE)
+HAND_MADE_MODE = "hand-made"
+MODES = (STRAYS_MODE, MIGRATED_CHAIN_MODE, SEEDS_MODE, HAND_MADE_MODE)
+# The modes that take --seed-floor: both select unlabelled backups once the rotation covers them.
+FLOOR_MODES = (SEEDS_MODE, HAND_MADE_MODE)
 CLAIM_NAMESPACE = os.environ.get("LONGHORN_REAP_CLAIM_NAMESPACE", "homelab")
 
 # Env override so a test can point at a fixture.
@@ -172,9 +179,11 @@ class Args:
       apply: delete the mode's own bucket.
       apply_deleted: delete the strays mode's orphaned bucket as well.
       max_deletions: the cap across both buckets.
-      claim: the PVC a mode selects within. Required by migrated-chain, optional for seeds.
-      seed_floor: how many job-labelled Completed backups a volume must hold before its seed
-        is surplus. None until the seeds mode resolves it to SEED_FLOOR_DEFAULT, so an
+      claim: the PVC a mode selects within. Required by migrated-chain, optional for seeds and
+        hand-made.
+      seed_floor: how many job-labelled Completed backups a volume must hold before its seed or
+        hand-made backup is surplus. None until a FLOOR_MODES mode resolves it to
+        SEED_FLOOR_DEFAULT, so an
         explicitly-passed floor can be refused in a mode that has no floor.
     """
 
@@ -233,15 +242,15 @@ def _parse_args(argv: list[str]) -> Args:
         )
     if args.claim and args.mode == STRAYS_MODE:
         parser.error(
-            "--claim selects within the %s and %s modes; the %s mode reaps every stray it finds."
-            % (MIGRATED_CHAIN_MODE, SEEDS_MODE, STRAYS_MODE)
+            "--claim selects within the %s, %s and %s modes; the %s mode reaps every stray it "
+            "finds." % (MIGRATED_CHAIN_MODE, SEEDS_MODE, HAND_MADE_MODE, STRAYS_MODE)
         )
     if args.mode == MIGRATED_CHAIN_MODE and not args.claim:
         parser.error("--mode %s needs --claim <pvc>" % MIGRATED_CHAIN_MODE)
-    if args.seed_floor is not None and args.mode != SEEDS_MODE:
+    if args.seed_floor is not None and args.mode not in FLOOR_MODES:
         parser.error(
-            "--seed-floor is the %s mode's floor; this run is --mode %s"
-            % (SEEDS_MODE, args.mode)
+            "--seed-floor is the %s and %s modes' floor; this run is --mode %s"
+            % (SEEDS_MODE, HAND_MADE_MODE, args.mode)
         )
     return args
 
@@ -396,12 +405,16 @@ def main(argv: list[str]) -> int:
         floor = (
             selection.SEED_FLOOR_DEFAULT if args.seed_floor is None else args.seed_floor
         )
-        seeds = selection.select_seeds(backups, existing, claim=args.claim, floor=floor)
-        logic.print_bucket("kept by the rotation floor", seeds.kept)
+        if args.mode == SEEDS_MODE:
+            select, label = selection.select_seeds, "superseded seed(s)"
+        else:
+            select, label = selection.select_hand_made, "superseded hand-made backup(s)"
+        seeds = select(backups, existing, claim=args.claim, floor=floor)
+        logic.print_bucket("kept", seeds.kept)
         logic.print_bucket(
             "superseded by %d rotation backup(s)" % floor, seeds.superseded
         )
-        buckets = [("superseded seed(s)", seeds.superseded, args.apply)]
+        buckets = [(label, seeds.superseded, args.apply)]
         selection_refusal = seeds.refusal
 
     # A floor refuses in a dry run too, so the dry run says whether an apply would be allowed.

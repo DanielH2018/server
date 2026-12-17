@@ -188,6 +188,11 @@ Two consequences that are easy to get backwards:
   valheim-config carried 3.5 GB of deleted files into each weekly backup (issue #942). Since
   2026-09-03 the play labels both CRs `RecurringJob: <owning job>`, so the job's retain prunes
   the backup and the snapshot auto-cleanup removes the snapshot, on the normal cadence.
+- **A backup triggered by hand is unowned the same way.** It carries no `RecurringJob` label
+  and no `seed-` prefix, so neither a job's `retain` nor the seeds mode selects it.
+  `longhorn_reap.py backups --mode hand-made` is its owner. It takes the seeds floor and
+  `--claim`, and retires only a backup older than its volume's oldest labelled backup. A
+  hand-made backup taken after the rotation started is kept as a deliberate recovery point.
 
 `k3s_longhorn_weekly_backup_retain` was lowered 4 → 2 on 2026-08-17. Retention is what costs, so
 holding two rather than four pins fewer blocks and makes every future prune cheaper; the trade is
