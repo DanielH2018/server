@@ -26,13 +26,13 @@ operator_pubkey="$root/home/{{ sys_user }}/.ssh/id_ed25519.pub"
 virsh=(virsh --connect qemu:///system)
 
 # libvirt's own network, which nothing declared, stays stopped.
-if "${virsh[@]}" net-info default 2> /dev/null | grep -qE 'Active:\s+yes'; then
+if grep -qE 'Active:\s+yes' < <("${virsh[@]}" net-info default 2> /dev/null); then
     "${virsh[@]}" net-destroy default
 fi
 
 # Group membership reaches qemu:///system and /dev/kvm without sudo, at the user's next login.
 for group in {{ hypervisor_user_groups | join(' ') }}; do
-    if ! id -nG {{ sys_user }} | tr ' ' '\n' | grep -qx "$group"; then
+    if ! grep -qx "$group" < <(id -nG {{ sys_user }} | tr ' ' '\n'); then
         usermod -aG "$group" {{ sys_user }}
     fi
 done
