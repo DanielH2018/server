@@ -306,7 +306,7 @@ def prepare_checkout(primary: Path, state: Path, pr: int) -> Path:
     if path.exists():
         release_checkout(primary, path)
     for argv in (
-        ["fetch", "--quiet", "origin", own_surface.BASE],
+        ["fetch", "--no-auto-maintenance", "--quiet", "origin", own_surface.BASE],
         ["worktree", "add", "--detach", str(path), f"origin/{own_surface.BASE}"],
     ):
         done = git(*argv, cwd=primary, check=False, timeout=300)

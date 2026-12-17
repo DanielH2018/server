@@ -32,6 +32,7 @@ reaches production.
 | `uv run python scripts/renderer/homelab_render.py cluster --out <dir> --role <tag>` | nothing — it reads the git tree alone (`scripts/renderer/homelab_render.py:cluster`) | what Flux would receive for the tag, the secret rules and the renderer's refusals; read the files under `<dir>/cluster/<tag>/` |
 | `uv run python scripts/validate/render_diff_gates.py --base origin/master`, which CI's `pr_gates` job runs, and CI's flux round trip job, `flux_roundtrip` (both in `.github/workflows/ci.yml`) | nothing — the gates compare commits, so **commit first**: an uncommitted edit is invisible to them (`scripts/validate/render_diff_gates.py:render_side`) | a removed object with no `Removes-Object:` line (`scripts/validate/render_diff_gates.py:removal_problems`), and a render `flux build` cannot build |
 | CI's `flux_roundtrip` job, steps `Render the cluster bundle as promote does` and `Scan the cluster bundle for secrets` (the `ci-bundle-scan-matches-promote` row of `tests/repo/census_rows/test_census_rows_workflows.py` holds them to promote's render job) | nothing — it renders the bundle the way promote's render job does | a secret gitleaks finds in the rendered bundle, which promote's `Scan the bundle for secrets` step would refuse after the merge. A template's `# gitleaks:allow` does not exempt a line, because the renderer drops YAML comments |
+| CI's `flux_roundtrip` job, last step, `scripts/deploy_tools/ci_images.py:build` over that bundle, on a pull request only | nothing — it builds, without pushing, each image context whose content tag the base commit (`HEAD^1` of the merge ref) does not also render | a context that cannot build, such as a broken Dockerfile or an unpullable base digest, which promote's `images` job would fail on after the merge, stopping every promotion |
 | `takeover-check` on daniel-box (operator's account, `hosts/components/claude-code/defaults/main.yml:claude_code_takeover_check_users`) | the **live API server**, through a server-side dry run (`hosts/components/claude-code/files/homelab-takeover-check.sh`) | CRD schemas, admission rejections and field conflicts, for the tags it names |
 
 No check here covers scheduling, PVC binding, probe or rollout behaviour. Those show only after
@@ -62,7 +63,7 @@ Flux applies the tag.
      - If a ConfigMap/Secret change appears not to have taken effect, check whether the
        Deployment carries a `checksum/config` pod annotation; without it the pod isn't
        rolled. For **stale Secret keys**, see `.claude/rules/k8s-templates.md`, *Removing a
-       key from a Secret template*.
+       key from a Secret*.
    - **Docker (Pi only), after the package installs:** `uv run python
      scripts/diagnostics/probe.py health <service> --docker` — exit 0 = running + healthy;
      allow-listed. Run it from daniel-box as written: `--docker` reaches the Pi's Docker daemon

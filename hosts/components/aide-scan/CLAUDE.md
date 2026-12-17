@@ -38,3 +38,6 @@ It reads the filesystem, reports, and advances its own baseline.
 - **Abort valves:** a DOWN advances no baseline, and a missing `aide.db` stays missing.
 - **Required evidence, every run:** an `aide-check` line in the journal and the textfile the
   `host-checks` rule group reads.
+- **Next-run review:** after an `AideCheckFailed` alert, read `journalctl -t aide-check` on the
+  host and review every path it names before running `--accept`, because the accept advances
+  the baseline past whatever the run found.

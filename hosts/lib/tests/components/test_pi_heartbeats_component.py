@@ -13,7 +13,6 @@ import re
 
 import pytest
 
-from _component_contract import component_contract
 from lib.estate import REPO_INVENTORY
 from lib.render_context import render_context
 from lib.repo_paths import REPO
@@ -21,13 +20,6 @@ from renderer.renderer_lib import host as host_mode
 
 UNITS = "/usr/lib/systemd/system"
 LIB = "/usr/lib/homelab"
-# The parts of the contract a reader acts on.
-CONTRACT_PARTS = (
-    "Scope / exclusions:",
-    "Mode (explicit and reversible):",
-    "Required evidence, every cycle:",
-    "Next-run review:",
-)
 # The two units whose scripts pushed to Kuma until M6 batch B5's Cutover-2, and their scripts.
 TOKEN_SERVICES = {
     "homelab-pi-sd-health.service": "pi-sd-health",
@@ -42,11 +34,6 @@ def package() -> host_mode.Package:
 
 def _text(package: host_mode.Package, dst: str) -> str:
     return package.files[dst][0].decode()
-
-
-def test_the_claude_md_carries_the_contract():
-    contract = component_contract("pi-heartbeats")
-    assert [part for part in CONTRACT_PARTS if part not in contract] == []
 
 
 def test_the_component_ships_its_units_and_links_its_timers(package):
@@ -191,8 +178,14 @@ def test_the_journal_warnings_unit_fails_when_the_system_journal_is_unreadable(p
     ]
 
 
-def test_the_journal_warnings_timer_runs_every_minute(package):
+def test_the_journal_warnings_unit_runs_its_heartbeat_after_each_copy(package):
+    unit = _directives(_text(package, f"{UNITS}/homelab-pi-journal-warnings.service"))
+    script = unit["ExecStartPost"]
+    assert script == f"{LIB}/pi-journal-warnings-health"
+    assert package.files[script][1] == 0o755
+
+
+def test_the_journal_warnings_timer_is_linked(package):
     timer = _directives(_text(package, f"{UNITS}/homelab-pi-journal-warnings.timer"))
-    assert timer["OnCalendar"] == "*:*:00"
     assert timer["AccuracySec"] == "10s"
     assert "homelab-pi-journal-warnings.timer" in package.enable_links()

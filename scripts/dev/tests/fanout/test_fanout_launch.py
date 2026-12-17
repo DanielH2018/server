@@ -123,7 +123,7 @@ def test_the_existence_check_is_the_first_step_of_the_launch_command():
     """Before `fetch`, so a relaunch never reaches the `worktree add` whose cleanup deletes."""
     cmd = as_operator(launch_command("b"))
     assert cmd.index("fanout-step: exists") < cmd.index(
-        "git -C /home/ubuntu/server fetch origin"
+        "git -C /home/ubuntu/server fetch --no-auto-maintenance origin"
     )
     assert cmd.startswith(f"test ! -e {as_operator(worktree_path('b'))} && ")
     assert "! git -C /home/ubuntu/server show-ref --verify --quiet " in cmd
@@ -148,9 +148,9 @@ def test_an_existing_worktree_or_branch_is_refused_without_removing_anything():
 
 def test_the_worktree_command_fetches_before_adding_from_origin_master():
     cmd = as_operator(create_worktree_command("b"))
-    assert cmd.index("git -C /home/ubuntu/server fetch origin") < cmd.index(
-        "worktree add"
-    )
+    assert cmd.index(
+        "git -C /home/ubuntu/server fetch --no-auto-maintenance origin"
+    ) < cmd.index("worktree add")
     assert "-b worktree-fanout-b" in cmd and "origin/master" in cmd
     # The lock follows the add so a merged-worktree prune never sees the tree unlocked.
     assert cmd.index("worktree add") < cmd.index("worktree lock")

@@ -1,8 +1,0 @@
-{#
-  The verify Job's identity, rendered into `media-volume-verify` beside `job.yaml.j2`.
-
-  It is a ServiceAccount with no Role. The Job reads no API and execs into no pod, so it needs
-  no grant, and its pod mounts no token.
-#}
-{% from 'digest-job.yml.j2' import verify_sa with context %}
-{{ verify_sa('media-volume-verify') }}

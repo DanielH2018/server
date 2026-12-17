@@ -95,6 +95,40 @@ def test_fan_dial_starts_the_nudge_without_waiting():
     assert nudge["target"]["entity_id"] == "script.bedroom_fan_nudge"
 
 
+def _light_step() -> dict:
+    (light_step, restart_window) = _dial_choice()["then"]
+    assert restart_window["service"] == "timer.start"
+    return light_step
+
+
+def _lights_naturally(step: int, lights: str) -> bool:
+    return (
+        render_template(
+            _light_step()["if"],
+            step=step,
+            is_state=lambda entity, state: (
+                entity == "light.bedroom_lights" and state == lights
+            ),
+        )
+        == "True"
+    )
+
+
+@pytest.mark.parametrize(
+    ("step", "lights", "natural"),
+    [(1, "off", True), (1, "on", False), (-1, "off", False), (-1, "on", False)],
+)
+def test_light_dial_lights_from_off_only_on_a_right_turn(step, lights, natural):
+    assert _lights_naturally(step, lights) is natural
+
+
+def test_light_dial_from_off_goes_through_the_tracker_arming_script():
+    (natural,) = _light_step()["then"]
+    assert natural["service"] == "script.bedroom_set_natural_brightness"
+    (step,) = _light_step()["else"]
+    assert step["service"] == "light.turn_on"
+
+
 def _seeds(nudge_state: str, last_triggered, now: datetime) -> bool:
     template = _dial_choice()["else"][0]["if"]
     return (

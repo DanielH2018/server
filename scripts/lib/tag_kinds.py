@@ -13,7 +13,6 @@ side of `<tag>` a kind sits on. This module imports the stdlib alone, because
 
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path
 
 
 class Edge(Enum):
@@ -49,30 +48,20 @@ class TagKind:
         deleted_with_role: Whether its Kustomization takes Flux's default deletion policy, so
             its objects go when the role is removed. Every other kind keeps `Orphan`
             (C3 *Deletion policy*).
-        template_dir: The role's `templates/<dir>/` its Jobs render from, which Ansible never
-            renders; None for a kind the renderer builds itself.
+        builder_entry: The function of a role's builder that writes the kind's Jobs; None
+            for a kind the renderer builds itself.
         timeout: Where its `timeout` comes from.
     """
 
     suffix: str
     edge: Edge
     deleted_with_role: bool
-    template_dir: str | None
+    builder_entry: str | None
     timeout: Timeout
 
     def name(self, tag: str) -> str:
         """The kind's directory and Kustomization name for `tag`."""
         return tag + self.suffix
-
-    def templates(self, role_templates: Path) -> Path:
-        """The directory under a role's `templates/` that the kind's Jobs render from.
-
-        Raises:
-            ValueError: The kind renders from no `templates/` directory.
-        """
-        if self.template_dir is None:
-            raise ValueError(f"{self.suffix} renders from no templates/ directory")
-        return role_templates / self.template_dir
 
 
 DEFERRED = TagKind("-deferred", Edge.AFTER_TAG, False, None, Timeout.ROLE)

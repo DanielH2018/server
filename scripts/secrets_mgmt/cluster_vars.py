@@ -11,7 +11,9 @@ Two modes:
 
   write  — OPERATOR-ONLY, because it decrypts. It decrypts `secrets.yml` and the existing
            cluster files into memory, refuses a value Flux cannot carry or that a role's
-           deploy-time assert would refuse (`successor_refusals`), then changes only
+           deploy-time assert would refuse (`successor_refusals`), and refuses a new or
+           changed value that Flux would publish changed where the render places it
+           (`placement_problems`); an unchanged one only warns, since it is live. It then changes only
            what moved: `sops set` for a changed key, `sops unset` for a dropped one, a fresh
            encrypt for a manifest whose plaintext changed. A no-change run leaves every file
            byte-identical. It prints key names, never a value. A refusal adds and changes no
@@ -26,8 +28,8 @@ Two modes:
            each named SOPS file holds ciphertext, for the publish job's copies (D3.3a).
 
 Every `sops` call that resolves a creation rule passes `--config secrets/.sops.yaml`, because
-SOPS finds its config from the working directory and the rotation cron runs from the repo
-root.
+SOPS finds its config from the working directory, and the operator may run the command
+from any directory.
 
 `docs/archive/deploy/d3-secrets.md` is the plan.
 
@@ -60,6 +62,7 @@ from secrets_mgmt.cluster_vars_check import (
     SUBSTITUTE_OPT_OUT,
     Expected,
     ManifestEntry,
+    Placement,
     SourceLine,
     Tree,
     check_tree,
@@ -108,8 +111,8 @@ class SopsFailed(RuntimeError):
     """A sops call exited non-zero. Its message names the file, never what sops printed."""
 
 
-def fleet_expected() -> Expected:
-    """The expectations of a placeholder render of every k8s render target.
+def fleet_expected(tags: list[str] | None = None) -> Expected:
+    """The expectations of a placeholder render of `tags`, or of every k8s render target.
 
     The renderer is imported here rather than at the top, so `--no-render` and
     `--ciphertext-only` never pay for loading it.
@@ -119,11 +122,17 @@ def fleet_expected() -> Expected:
     """
     from renderer.renderer_lib.context import secret_keys
     from renderer.renderer_lib.cluster import select_tags
-    from renderer.renderer_lib.placeholders import Sentinels, render_placeholders
+    from renderer.renderer_lib.placeholders import (
+        Sentinels,
+        documents,
+        references,
+        render_placeholders,
+        substitution_disabled,
+    )
     from renderer.renderer_lib.sops_entries import SOPS_MANIFEST_KEYS
 
     keys = secret_keys()
-    render = render_placeholders(select_tags(None), keys)
+    render = render_placeholders(select_tags(tags), keys)
     referenced = frozenset().union(*render.key_sets.values()) - SOPS_MANIFEST_KEYS
     sentinels = Sentinels(keys)
     entries = tuple(
@@ -135,7 +144,17 @@ def fleet_expected() -> Expected:
         if text is not None
     )
     standalone = frozenset().union(*render.standalone.values()) & referenced
-    return Expected(referenced, standalone, entries)
+    placements = tuple(
+        Placement(f"{directory}/{name} {resource}", yaml_fast.safe_load(text), held)
+        for tag in render.tags
+        for directory, files in sorted(tag.directories().items())
+        if render.key_sets.get(directory)
+        for name, rendered in sorted(files.items())
+        for resource, text in documents(rendered)
+        if not substitution_disabled(text)
+        and (held := frozenset(references(text)) & referenced)
+    )
+    return Expected(referenced, standalone, entries, placements)
 
 
 def git_base(tree: Tree, ref: str | None) -> Callable[[Path], str | None]:
@@ -234,6 +253,43 @@ def value_refusals(values: dict, expected: Expected) -> list[str]:
     return out + successor_refusals(values, placed)
 
 
+PLACEMENT_EXITS = (
+    "Flux serialises each resource again before it substitutes, so quoting the placeholder "
+    "in the template does not protect the value. Such a key can move to a SOPS manifest "
+    "(`render_sops_manifests`), or the template can place it in a multi-line string, which "
+    "Flux writes as a block scalar."
+)
+
+
+def placement_problems(values: dict, expected: Expected) -> list[tuple[str, str]]:
+    """Each key whose value Flux would not publish whole where the render places it.
+
+    Returns (key, line) pairs. A line names the key and the resource and field, never the
+    value. An absent or non-scalar value is left to `value_refusals`.
+    """
+    from renderer.renderer_lib.flux_substitution import breakages
+
+    out = []
+    for placement in expected.placements:
+        held = {
+            key: str(values[key])
+            for key in placement.keys
+            if key in values and not isinstance(values[key], (dict, list, type(None)))
+        }
+        for broken in breakages(placement.document, held):
+            where = placement.where
+            out.append(
+                (
+                    broken.key,
+                    f"{broken.key}: Flux's build of {where} fails on it"
+                    if broken.field is None
+                    else f"{broken.key}: Flux would publish {broken.field} of {where} "
+                    "changed",
+                )
+            )
+    return out
+
+
 def successor_refusals(values: dict, placed: frozenset[str]) -> list[str]:
     """The per-key refusals that succeed a deploy-time assert once D5 moves its role to Flux.
 
@@ -322,10 +378,26 @@ def write(
     """
     try:
         values = decrypt(tree, tree.secrets, run)
+        current = (
+            decrypt(tree, tree.cluster_file, run)
+            if tree.cluster_file.is_file()
+            else None
+        )
     except SopsFailed as exc:
         print(f"cluster_vars write: {exc}. Nothing was written.", file=sys.stderr)
         return FAILED
     refusals = value_refusals(values, expected)
+    live, warnings, misplaced = current or {}, [], []
+    for key, line in placement_problems(values, expected):
+        (warnings if live.get(key) == str(values[key]) else misplaced).append(line)
+    if warnings:
+        print(
+            "cluster_vars write: warning: Flux already publishes these live values "
+            "changed, and this write leaves them as they are:",
+            file=sys.stderr,
+        )
+        print("\n".join(f"  {line}" for line in warnings), file=sys.stderr)
+    refusals += misplaced
     manifests: dict[Path, dict] = {}
     for entry in expected.manifests:
         try:
@@ -335,13 +407,11 @@ def write(
     if refusals:
         print("cluster_vars write: refused, and nothing was written:", file=sys.stderr)
         print("\n".join(f"  {line}" for line in refusals), file=sys.stderr)
+    if warnings or misplaced:
+        print(PLACEMENT_EXITS, file=sys.stderr)
+    if refusals:
         return FAILED
     try:
-        current = (
-            decrypt(tree, tree.cluster_file, run)
-            if tree.cluster_file.is_file()
-            else None
-        )
         desired = {key: str(values[key]) for key in sorted(expected.keys)}
         written = _encrypt_all(tree, desired, manifests, run)
         changed = _update_dotenv(tree, desired, current, run)

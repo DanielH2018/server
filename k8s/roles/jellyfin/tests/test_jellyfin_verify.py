@@ -1,4 +1,4 @@
-"""jellyfin's two Jobs: the verify script fails each broken check, and both pass the census.
+"""jellyfin's two Jobs: the verify script fails each broken check.
 
 The script tests run the Job's entry point against a temporary device and library. The render
 tests render a copy of the jellyfin role, so a test can edit the copy and leave the tree alone.
@@ -22,7 +22,6 @@ from lib.repo_paths import BUILDER_FILE
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
-from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "jellyfin"
@@ -133,61 +132,6 @@ def _job(flipped, prefix: str) -> dict:
         if doc["kind"] == "Job" and doc["metadata"]["name"].startswith(prefix)
     ]
     return job
-
-
-def test_the_tree_renders_jellyfin_verify(stubs, flipped):
-    """The builder's `verify(ctx)` writes both Jobs, so the tree's own render emits them."""
-    rendered = cluster.render_tag(TAG, stubs).kinds[VERIFY]
-    assert f"{TAG}-verify" in flipped
-    assert {"job.yaml", "cap.yaml"} <= {name.removesuffix(".j2") for name in rendered}
-
-
-def test_the_flipped_jobs_pass_every_job_census_row(flipped):
-    kinds = sorted(doc["kind"] for doc in flipped[f"{TAG}-verify"])
-    assert kinds == [
-        "ConfigMap",
-        "ConfigMap",
-        "Job",
-        "Job",
-        "Role",
-        "Role",
-        "RoleBinding",
-        "RoleBinding",
-        "ServiceAccount",
-        "ServiceAccount",
-    ]
-    assert problems(flipped) == []
-
-
-def test_the_census_fails_each_flipped_job_once_its_spec_moves(flipped):
-    """The red case for the name row: an edited spec under the rendered name is refused."""
-    for prefix in ("jellyfin-verify-", "jellyfin-snapshot-cap-"):
-        docs = [dict(doc) for doc in flipped[f"{TAG}-verify"]]
-        job = next(
-            doc
-            for doc in docs
-            if doc["kind"] == "Job" and doc["metadata"]["name"].startswith(prefix)
-        )
-        job["spec"] = {**job["spec"], "activeDeadlineSeconds": 299}
-        found = problems({f"{TAG}-verify": docs})
-        assert [line for line in found if line.startswith("name: ")], prefix
-
-
-def test_the_census_fails_the_cap_job_without_its_rerun_safe_test(flipped):
-    docs = [dict(doc) for doc in flipped[f"{TAG}-verify"]]
-    job = next(
-        d
-        for d in docs
-        if d["kind"] == "Job"
-        and d["metadata"]["name"].startswith("jellyfin-snapshot-cap-")
-    )
-    job["metadata"] = {
-        **job["metadata"],
-        "annotations": {"homelab/job-kind": "mutation"},
-    }
-    assert any(
-        line.startswith("rerun-safe: ") for line in problems({f"{TAG}-verify": docs})
-    )
 
 
 def test_the_verify_job_runs_as_jellyfin_with_its_device_and_the_library_mount(

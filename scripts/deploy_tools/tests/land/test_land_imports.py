@@ -24,72 +24,6 @@ CORE = frozenset(
 PURE_STDLIB = frozenset(
     {"collections.abc", "dataclasses", "enum", "functools", "itertools", "typing"}
 )
-MODULES = frozenset(
-    {
-        "outcome",
-        "options",
-        "tools",
-        "ledger",
-        "landing",
-        "merge",
-        "serial_lock",
-        "turn",
-        "pr_lock",
-        "slots",
-        "line",
-        "lane",
-        "batch",
-        "batch_ahead",
-        "batch_stack",
-        "batch_github",
-        "batch_members",
-        "next_grant",
-        "stale_base",
-        "stall",
-        "stuck_checks",
-        "failing_checks",
-        "policy",
-        "classify",
-        "closing_keywords",
-        "closing_refs",
-        "ci",
-        "deploy",
-        "promotion",
-        "health_verdict",
-        "own_checkout",
-        "fresh",
-        "pipeline",
-        "detach",
-        "live_limit",
-        "handoff",
-        "host_wait",
-        "host_published",
-        "host_prometheus",
-        "host_schedule",
-        "host_shared",
-        "compose_wait",
-        "pr_json",
-        "gh_read",
-        "land_flux",
-        "land_probe",
-        "land_tags",
-        "health_gate",
-        "land_tested_base",
-        "pin_gate",
-        "pin_reads",
-        "verdict_log",
-        "host_tests",
-        "transitions",
-        "land_status",
-        "record_endings",
-        "verdict_map",
-        "sim/records",
-        "sim/jobs",
-        "sim/simulator",
-        "sim/figures",
-        *CORE,
-    }
-)
 ALLOWED = {
     "outcome": set(),
     "options": set(),
@@ -362,8 +296,10 @@ ALLOWED = {
     # The replay simulator: recorded transitions in, `schedule` deciding, no landing run.
     "sim/records": {"core/landing_state", "core/queue_state", "ledger", "transitions"},
     "sim/jobs": {"sim/records", "core/queue_machine"},
+    "sim/asks": {"sim/records", "core/queue_machine", "core/queue_state"},
     "sim/simulator": {
         "options",
+        "sim/asks",
         "sim/jobs",
         "sim/records",
         "core/queue_machine",
@@ -413,21 +349,15 @@ def _impure_imports(path: Path) -> set[str]:
     }
 
 
-def test_the_module_set_is_exactly_what_is_on_disk():
-    """`==`, not `<=`: a module added without being checked must fail."""
-    assert MODULES == _present(), (
-        f"missing from MODULES: {sorted(_present() - MODULES)}; "
-        f"listed but absent: {sorted(MODULES - _present())}"
-    )
-
-
 def test_no_module_imports_outside_its_allowed_set():
-    """Iterates what is ON DISK, so a new module with no ALLOWED entry is a KeyError."""
+    """`==`, not `<=`: a module added without an entry, or an entry left for a deleted module, fails."""
     present = _present()
-    assert present, "the glob matched nothing -- LIB is wrong, not the tree"
+    assert set(ALLOWED) == present, (
+        f"no ALLOWED entry: {sorted(present - set(ALLOWED))}; "
+        f"ALLOWED names no module: {sorted(set(ALLOWED) - present)}"
+    )
     for name in sorted(present):
         got = _land_lib_imports(LIB / f"{name}.py")
-        assert name in ALLOWED, f"{name} has no ALLOWED entry"
         assert got <= ALLOWED[name], f"{name} imports {sorted(got - ALLOWED[name])}"
 
 

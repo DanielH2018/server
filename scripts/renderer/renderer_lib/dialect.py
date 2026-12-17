@@ -30,7 +30,6 @@ FILTERS = frozenset(
         "from_yaml_all",
         "grafana_deploy_annotated",
         "hash",
-        "homelab_role_label",
         "homepage_href",
         "homepage_widget_url",
         "in_service_tier",
@@ -71,7 +70,7 @@ FILTERS = frozenset(
     }
 )
 TESTS = frozenset({"defined", "equalto", "in", "none", "search"})
-LOOKUPS = frozenset({"file", "template", "vars"})
+LOOKUPS = frozenset({"file", "vars"})
 
 # Each filter that takes a test's name, and the position of that name among its arguments.
 _TEST_ARGUMENT = {"select": 0, "reject": 0, "selectattr": 1, "rejectattr": 1}

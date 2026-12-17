@@ -22,6 +22,7 @@ from lib.exit_codes import FINDINGS_BAD_ARGS
 from lib.json_types import as_object_list
 from dev.findings_lib import milestone
 from dev.findings_lib.boundaries import FindingsTools
+from dev.findings_lib.cli import Subcommand, example_command, worktree_name
 from dev.findings_lib.claim import branch_is_held
 from dev.findings_lib.gh_calls import _load_issue, load_issues, run
 from dev.findings_lib.issue_model import Issue
@@ -272,3 +273,57 @@ def _run(args: argparse.Namespace, tools: FindingsTools) -> int:
         )
     )
     return 0
+
+
+def _milestone_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "action",
+        choices=["start", "group", "status", "close", "disown", "add", "remove"],
+    )
+    parser.add_argument(
+        "subject",
+        nargs="*",
+        metavar="TITLE|ISSUE",
+        help="for `start`: what the work is; for `group`: a title, then issue numbers; "
+        "for `add` and `remove`: issue numbers",
+    )
+    parser.add_argument(
+        "--project",
+        action="store_true",
+        help="with `start`: a project milestone, which holds a backlog of unclaimed issues",
+    )
+    parser.add_argument(
+        "--worktree",
+        type=worktree_name,
+        help="the branch doing the work; `start` and `disown` need it",
+    )
+    parser.add_argument(
+        "--group",
+        metavar="TITLE",
+        help="with `status`, `close`, `add` and `remove`: the group of this title, in "
+        "place of --worktree",
+    )
+
+
+MILESTONE = Subcommand(
+    name="milestone",
+    help="open, show or close the branch's milestone for focused work, make a group "
+    "no branch owns, or change a backlog",
+    example=example_command(
+        'milestone start "Opt-in session milestones" --worktree worktree-my-branch'
+    ),
+    epilog="Only `start` and `group` make a milestone. Once a branch's is open, `claim` files the "
+    "branch's issues under it and the session-milestone workflow files its PR. The "
+    "workflow closes it once nothing in it is open, and a later claim or PR reopens it. "
+    "`start --project` makes one that also holds a backlog: `add` files unclaimed "
+    "issues under it, `remove` takes them out, a released issue stays in it, and "
+    '`next --milestone "<title>"` lists its free issues. While it is open, only its '
+    "branch claims from that backlog, and a plain `next` counts the backlog instead "
+    'of offering it. `group "<title>" <n...>` makes a group: no branch owns it, it '
+    "reserves nothing, and it takes no --worktree. `start --project` under a group's "
+    "title adopts it for the branch, backlog included. It also adopts a project whose "
+    "owner branch nothing holds any more, and refuses one whose owner is live. "
+    "`disown` returns the branch's project to a group.",
+    run=cmd_milestone,
+    arguments=_milestone_arguments,
+)

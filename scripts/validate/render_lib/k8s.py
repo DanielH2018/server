@@ -1,9 +1,5 @@
 """The k8s family of `render_templates.py`: every file the renderer writes for a k8s tag.
 
-A Jinja indentation bug is exactly the class ``check-yaml`` misses — it does not render
-``.j2`` — so it passes CI and first appears as ``error validating data`` partway through an
-apply, with some objects already applied and some not.
-
 The files are ``render_tag``'s in stub mode, so what this checks is what Flux applies, with a
 stub in place of each secret. Structural check only: no SOPS access is needed.
 
@@ -25,13 +21,10 @@ PVC binding is a scheduling concern, not a validating webhook — so this is oth
 live). Reported as ``[WARN]``, not folded into the failure count. Promote to a hard failure (fold
 `unresolved` into `failures` in run()) once it has run clean — no false positive — for a while.
 
-The rendering and parsing pieces live under ``scripts/lib/`` — ``k8s_roles`` (which roles are
-rendered and which are exempt), ``k8s_context`` (Ansible's variable semantics), ``k8s_yaml``
-(the strict loaders, the ``lookup()`` stub and the claim names). The two rule modules
-only this family imports sit in ``validate_lib/``: ``k8s_schema`` (the OpenAPI and
-vendored-CRD checks) and ``k8s_net_rules`` (the two semantic rules no schema can make). The
-filter registration every render guard shares is ``lib.guard_jinja_env``. This module keeps
-``check_template``, the per-template render other guards call, and ``run()``.
+The parsing pieces live under ``scripts/lib/`` — ``k8s_roles`` (which roles are rendered and
+which are exempt) and ``k8s_yaml`` (the strict loaders and the claim names). The two rule
+modules only this family imports sit in ``validate_lib/``: ``k8s_schema`` (the OpenAPI and
+vendored-CRD checks) and ``k8s_net_rules`` (the two semantic rules no schema can make).
 """
 
 import sys
@@ -39,24 +32,19 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from lib.guard_jinja_env import template_env
 from lib.k8s_roles import (
     SKIP_ROLES,
-    is_manifest_template,
     k8s_entries,
-    misplaced_template_lookups,
     non_manifest_documents,
     role_dirs,
-    shared_default_templates,
 )
 from lib.k8s_yaml import (
     find_claim_name_refs,
     find_pvc_names,
-    install_lookup,
     parse_docs,
     yaml_error,
 )
-from lib.render_guard import dump_numbered, render_or_error
+from lib.render_guard import dump_numbered
 from lib.repo_paths import K8S_ROLES, K8S_SERVICES, has_builder
 from validate.validate_lib.k8s_net_rules import (
     https_route_without_tls,
@@ -69,28 +57,6 @@ from validate.validate_lib.policy_cel_types import policy_type_errors
 
 if TYPE_CHECKING:
     from renderer.renderer_lib.cluster import RenderedTag
-
-
-def check_template(role: str, tpl: Path, ctx: dict) -> tuple[str | None, list]:
-    """Render one manifest template.
-
-    Returns (error, docs) — docs is [] whenever error is set, otherwise the manifest's parsed YAML
-    documents (for the PVC claimName cross-reference check in run(), which needs the actual objects
-    rather than just a pass/fail).
-    """
-    env = template_env(K8S_ROLES / role / "templates")
-    install_lookup(env, ctx)
-    rendered, err = render_or_error(env, tpl.name, ctx)
-    if rendered is None:
-        return err, []
-
-    err = yaml_error(rendered)
-    if err:
-        print(f"\n----- rendered {role}/{tpl.name} -----", file=sys.stderr)
-        dump_numbered(rendered)
-        return err, []
-
-    return None, parse_docs(rendered)
 
 
 def role_names(k8s_roles: Path) -> list[str]:
@@ -127,7 +93,6 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
         (files checked, failures). A failure is a file that did not render, parse or
         schema-check clean.
     """
-    # Function-level: the modules that import this one for `check_template` render no tag.
     from renderer.renderer_lib.cluster import RenderError, render_tag
     from renderer.shadow_diff import stub_vars
 
@@ -142,22 +107,12 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
     pvc_names: set[str] = set()
     parsed_templates: list[tuple[str, list]] = []
     for role in roles:
-        # Not every .j2 in templates/ is a manifest (helper scripts, Dockerfiles); the glob is
-        # non-recursive so app configs in templates/config/ are not parsed as manifests.
-        templates = sorted(
-            p
-            for p in (K8S_ROLES / role / "templates").glob("*.j2")
-            if is_manifest_template(p)
-        )
-        if not templates and not has_builder(K8S_ROLES / role):
+        if not has_builder(K8S_ROLES / role):
             # A role that only delegates to image-builder owns no manifests; it still needs an
             # inventory entry, so the check below is not skipped.
             if role in entries:
                 continue
-            print(
-                f"  [FAIL] {role}: no manifest template or builder found",
-                file=sys.stderr,
-            )
+            print(f"  [FAIL] {role}: no builder found", file=sys.stderr)
             failures += 1
             continue
         # A k8s role with no inventory entry would render every port and hostname as STUB and
@@ -170,17 +125,6 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
             failures += 1
             continue
 
-        # Placement, read off the source: an embedded app config at templates/ top level would be
-        # parsed as a manifest and checked as nothing, since the schema pass skips a document with
-        # no `kind`.
-        for tpl in [*templates, *shared_default_templates(role)]:
-            for target in misplaced_template_lookups(tpl.read_text()):
-                failures += 1
-                print(
-                    f"  [FAIL] {role}/{tpl.name}: lookup('template') embeds templates/{target}, "
-                    "which is app config at templates/ top level — move it to templates/config/",
-                    file=sys.stderr,
-                )
         try:
             rendered = render(role, stubs)
         except RenderError as exc:
@@ -200,12 +144,12 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
             docs = parse_docs(text)
             kindless = non_manifest_documents(docs)
             if kindless:
-                # A top-level template rendering to a document with no `kind` is not a manifest, and
-                # nothing downstream would look at it.
+                # A document with no `kind` is not a manifest, and nothing downstream would look at
+                # it.
                 failures += 1
                 print(
                     f"  [FAIL] {rel}: renders {len(kindless)} document(s) with no `kind` — "
-                    "not a Kubernetes manifest; app config belongs in templates/config/",
+                    "not a Kubernetes manifest; app config belongs in a payload template",
                     file=sys.stderr,
                 )
                 continue

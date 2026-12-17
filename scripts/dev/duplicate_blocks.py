@@ -8,7 +8,8 @@ Run from the repo root, as the nightly sweep (`.github/workflows/pytest-sweep.ym
         --min-duplicate-lines 10 . > scb.txt
     uv run python scripts/dev/duplicate_blocks.py scb.txt [--write]
 
-`SCB_CHECK_VERSION` is the pin in the sweep job's `env:`. REPORT is scb-check's human-readable
+`SCB_CHECK_VERSION` is the pin in the `env:` of pytest-sweep.yml's `checks` job. REPORT is
+scb-check's human-readable
 output. Only its `duplicate-structure:` entries are read:
 `--output-format json` carries scores, not clone locations, and scb-check exits 1 on any
 finding of any kind, so neither its JSON nor its exit code can grade this check.

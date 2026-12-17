@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from diagnostics.probe_lib import core, health, health_alerts
+from diagnostics.probe_lib import health, health_alerts
+from lib import observability
 from diagnostics.probe_lib.health_rollout import parse_pods
 from lib import kubectl
 from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
@@ -485,7 +486,7 @@ def test_a_prometheus_error_body_is_unreadable():
     def fetch(url, resolve) -> JsonObject:
         return {"status": "error", "error": "bad query"}
 
-    with pytest.raises(core.Unreadable):
+    with pytest.raises(observability.Unreadable):
         health_alerts.prom_query(
             "up",
             endpoint=lambda: ("https://prometheus.example", None),
@@ -511,7 +512,7 @@ def test_a_success_body_is_read():
 
 def test_a_failed_prometheus_read_under_health_exits_75(tmp_path):
     def unreadable(promql):
-        raise core.Unreadable("curl prometheus failed")
+        raise observability.Unreadable("curl prometheus failed")
 
     _flux_role(tmp_path)
     prom = health_alerts.PromTools(query=unreadable, sleep=lambda s: None)

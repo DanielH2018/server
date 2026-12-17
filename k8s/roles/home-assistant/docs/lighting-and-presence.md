@@ -46,7 +46,11 @@ and the bedtime/wake routines that drive them.
   operator turns the dial mostly for the fan. Each turn steps the fan ±1 level through
   `script.bedroom_fan_nudge`. A B4 HOLD opens `timer.bedroom_light_dial`, a 5-min sliding window.
   While the window is `active`, the dial steps the lights instead, and each turn restarts the
-  window. The dial goes back to the fan on expiry, on a second B4 hold, or on a B4 tap. The
+  window. A right turn while the lights are off lights them through
+  `script.bedroom_set_natural_brightness` at the step's brightness. That script sets Adaptive
+  Lighting's colour and arms the colour tracker. A bare brightness step would light an
+  unchosen colour, and `bedroom_color_track` would read it as manual and stop tracking.
+  The dial goes back to the fan on expiry, on a second B4 hold, or on a B4 tap. The
   timer's `active` state IS the window — there is no `input_boolean`, so the window is closed
   after any HA restart, deliberately sidestepping the stale-override-restore trap below.
 - **The fan step reads an accumulator, re-seeded after a quiet spell.** The nudge drives off the
@@ -166,8 +170,8 @@ and the bedtime/wake routines that drive them.
   `bedroom_fan_set` is `auto`→`apply_fan` / `boost`→max+override (arms `expected_level=9`) /
   `off`→`fan.turn_off`. **The manual Tap Dial is a DECLARED EXEMPTION** (writes directly, by design —
   intentional/ungated, and its brightness dial is a latency-sensitive relative step), as are
-  `apply_natural_gated`, `bedroom_blip`, `bedroom_alert_pulse`, `bedroom_color_tracking`, and
-  `bedroom_fan_startup_reconcile`. The allowed writer set is enforced **HARD** by the
+  `apply_natural_gated`, `bedroom_blip`, `bedroom_alert_pulse`, `bedroom_color_tracking`,
+  `bedroom_bulb_rejoin_sync`, and `bedroom_fan_startup_reconcile`. The allowed writer set is enforced **HARD** by the
   `validate-ha-config` hook via `state/sanctioned_writers.yml` (module ∪ exemptions): a new automation
   that writes an actuator directly fails CI. **Add a writer = route it through the mediator, or
   declare it in `sanctioned_writers.yml`.** `reason: "off"` MUST stay quoted (unquoted `off` is YAML
@@ -177,6 +181,26 @@ and the bedtime/wake routines that drive them.
   `reason` from the declared vocabulary (`MEDIATOR_REASONS`) — a missing/typo'd reason or the
   unquoted-`off`→YAML-`false` no-op fails CI. Add a new reason to `MEDIATOR_REASONS` when you add
   one to the mediator.
+- **A bulb that rejoins Zigbee copies the bulbs that stayed (`bedroom_bulb_rejoin_sync`).** A bulb
+  misses every command sent while it is off the mesh, and `light.bedroom_lights` shows no mismatch,
+  because the group ignores an unavailable member. When one bulb comes back, the automation waits
+  5 s, then writes the other bulbs' state, brightness and color to that bulb only. It retries for up
+  to about 35 s until the bulb matches.
+  - **When it does nothing.** No other bulb is reachable, the reachable ones disagree, or none of
+    them had held its state for 30 s. The 30 s rule covers a Zigbee2MQTT restart: on 2026-12-16 all
+    three bulbs returned within about 5 s. Its cost is that a bulb returning within 30 s of a light
+    change is not repaired.
+  - **During a fade or a scene.** Zigbee2MQTT reports a command's end state at once, so the bulb goes
+    straight to where its peers are heading. Each retry reads the peers again, so a later command
+    wins.
+  - **Home Assistant restart.** A bulb still away when HA starts is repaired on its return, through
+    `unknown`. A bulb that returns while HA is down is not repaired.
+  - **Other automations.** `bedroom_color_track` parks while one bulb is off-color, because the group
+    averages its members, and resumes once the bulb matches. `bedroom_presence_on` does nothing while
+    a stale bulb holds the group `on`, so an arrival in the seconds before the sync turns that bulb
+    off leaves the room dark. `bedroom_absence_off` writes the group, and the sync then copies `off`.
+  - **Adaptive Lighting.** The write marks the bulb manually controlled, so the last step gives it the
+    same `manual_control` setting as its peers. Otherwise AL would keep moving them and not it.
 - **`files/scripts/lighting.yaml` — the "natural lighting state" dispatcher (shipped verbatim, like
   automations/scenes; wired via `script: !include_dir_merge_named scripts/`; an edit rolls the pod).**
   `script.bedroom_apply_natural` sets the bedroom group to what it would be with no manual

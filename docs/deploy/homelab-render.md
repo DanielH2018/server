@@ -96,8 +96,8 @@ uv run python scripts/renderer/homelab_render.py cluster --out /tmp/r1-render \
 `--role TAG` renders only the tags it names, and it repeats. Without it, `cluster` renders
 every k8s render target of daniel-box, the list
 `scripts/renderer/renderer_lib/targets.py:render_targets` returns. A service renders when its
-role has a top-level manifest template, a builder, a shared default its entry's `port` or
-`hostname` earns, or a vendored manifest.
+role has a builder, an entry whose `port` or `hostname` earns a default Service or route,
+or a vendored manifest.
 
 Each tag becomes `DIR/cluster/<tag>/`. The directory holds the rendered manifests and a
 `kustomization.yaml` whose `resources` list them in lexical order, the order
@@ -223,86 +223,71 @@ file list would fall back to the derived one unseen.
 
 ### The file rules
 
-The renderer writes a tag's files by these rules. A role with a builder takes its own
-manifest files from the builder, in place of the first two rules (*A role's builder*). Its
-claims and declared Secrets follow their rules below, written by the builder library and not
-by the two default templates, and its builder writes its deferred files too.
+A role's builder writes its manifest files (*A role's builder*). The renderer adds the files
+below to what the builder returns, and checks the builder's list against the role's entry.
 
-- **The file list.** `scripts/lib/k8s_roles.py:resolved_manifest_files` derives it from
-  the role's templates and its `containers_list` entry: every top-level manifest template, with
-  a shared `service.yaml` for an entry with a `port` and a shared `ingressroute.yaml` for one
-  with a `hostname`, less any `-job.yaml`, the role's `manifests_deferred_files` and its
-  `manifests_exclude_files`. A Secret template is a file like any other, because
-  `restart.py` finds the Secrets a pod reads by kind. A role whose defaults set
-  `manifests_files` gets that list instead, resolved against the render context. navidrome's list, for one, names `ingressroute.yaml` only while it has
-  replicas.
-- **The shared defaults.** A listed `service.yaml` or `ingressroute.yaml` that the role ships
-  no template for renders from `service-default.yaml.j2` or `ingressroute-default.yaml.j2`
-  in `k8s/templates/`, so a role whose Service or route fits the shared shape writes no
-  template (#2872, #3043). Such a route leaves no string in the role, so
-  `scripts/renderer/template_filters/toposort.py` derives the traefik edge from the entry's `hostname`.
-  An entry's `public_route: false` makes the shared route LAN-only: it renders the `.local.`
-  name and no public one, whatever `k8s_public_route` says.
-  A listed name with no template stops the render.
-- **The claims.** Each `k8s_claims` entry renders `claim-default.yaml.j2` to
-  `claim-<name>.yaml`, with the entry as `manifests_claim`.
-- **The declared Secrets.** Each `render_secrets` entry renders `secret-default.yaml.j2` to
-  `secret-<name>.yaml`, with the entry as `manifests_secret`. An entry is `{name,
+- **The file list.** `scripts/lib/k8s_roles.py:resolved_manifest_files` names the files the
+  builder must write: `service.yaml` for an entry with a `port` and `ingressroute.yaml` for
+  one with a `hostname`, less the role's `manifests_deferred_files` and its
+  `manifests_exclude_files`. Such a route leaves no string in the role, so
+  `scripts/renderer/template_filters/toposort.py` derives the traefik edge from the entry's
+  `hostname`. An entry's `public_route: false` makes the default route LAN-only: it renders
+  the `.local.` name and no public one, whatever `k8s_public_route` says.
+- **The claims.** Each `k8s_claims` entry renders to `claim-<name>.yaml` through
+  `scripts/renderer/builders/role.py:claim`.
+- **The declared Secrets.** Each `render_secrets` entry renders to `secret-<name>.yaml`
+  through `scripts/renderer/builders/role.py:declared_secret`. An entry is `{name,
   string_data}` with an optional `namespace`, and `string_data` maps each Secret field to the
   SOPS key its value comes from. `scripts/renderer/renderer_lib/cluster.py:secret_entries`
-  refuses any other shape, a value that is no SOPS key, and a file name the role's templates
-  already render. A Secret with a literal field, a conditional field or a payload stays a
-  template of the role's own, as does one whose source text another template hashes.
-- **The labelling wrapper.** A role that arms `manifests_prune`, the default, renders its
-  files, its secret files, its claims and its declared Secrets through `role-labelled.yaml.j2`. The wrapper stamps
-  `homelab/role: <tag>` on every document. authelia and nut opt out in their defaults.
-- **The deferred files.** `manifests_deferred_files` render from the role's own templates,
-  or come from its builder, unlabelled, into `DIR/cluster/<tag>-deferred/`. pihole, headlamp and netpol-baseline defer
-  files.
+  refuses any other shape, a value that is no SOPS key, and a file name the role's builder
+  already writes. A Secret with a literal field, a conditional field or a payload is written
+  by the role's builder.
+- **The prune label.** A role that arms `manifests_prune`, the default, has every document
+  of its files, its claims and its declared Secrets stamped `homelab/role: <tag>` by
+  `scripts/renderer/builders/role.py:texts`. authelia and nut opt out in their defaults.
+- **The deferred files.** The builder writes each file `manifests_deferred_files` lists, and
+  the renderer moves it, unlabelled, into `DIR/cluster/<tag>-deferred/`. pihole, headlamp
+  and netpol-baseline defer files.
 
 ### A role's builder
 
 ADR-0046 rules that a Python builder renders each role's manifests, and that Jinja keeps the
-text payloads. A role moves one at a time, so the renderer holds both paths.
-`scripts/renderer/renderer_lib/cluster.py:render_tag` takes the builder path for a role that
-has `k8s/roles/<role>/builder.py` (`scripts/lib/repo_paths.py:has_builder`), and the template
-path for every other role. Everything after `render_tag` reads a builder's text as it reads
-a template's: the restart stamp, the prune label, placeholder passes 2 and 3, the five secret
-rules, the bundle and the round trip.
+text payloads. `scripts/renderer/renderer_lib/cluster.py:render_tag` renders a role through
+its `k8s/roles/<role>/builder.py` (`scripts/lib/repo_paths.py:has_builder`). A role with no
+builder renders nothing, and `render_tag` refuses one that declares manifests, claims or
+Secrets. Everything after `render_tag` reads the builder's text: the restart stamp,
+placeholder passes 2 and 3, the secret rules, the bundle and the round trip. The
+`no-role-ships-a-manifest-template` census row (`tests/repo/census_rows/test_census_rows_roles.py`)
+refuses a YAML template under a role's `templates/` outside `templates/config/`.
 
 - **The contract.** `builder.py` defines `manifests(ctx)`, which returns each manifest file's
-  documents, keyed by file name. `ctx` is the render context a template reads
+  documents, keyed by file name. `ctx` is the render context
   (*The render context*). A name that no layer supplies is a `KeyError`, which fails the
-  render as a strict undefined does. `scripts/renderer/builders/role.py` loads the file and
-  writes each file's text.
+  render as a strict undefined does. `scripts/renderer/builders/role.py` runs the file through
+  `scripts/renderer/builders/isolation.py:run_builder` and writes each file's text.
 - **The parts.** A builder too long for one module splits into parts under
   `k8s/roles/<role>/builder_lib/`, which `builder.py` and each other import relatively, as
   `k8s/roles/observability/builder.py` does. `manifests`, `verify` and `precheck` stay in
-  `builder.py`, and a top-level name is defined in one file only. A role whose directory name
-  is no Python identifier, such as `netpol-baseline`, keeps one `builder.py`: ty resolves no
-  relative import inside it.
-  `scripts/renderer/builders/source.py:refusals` checks the secret uses of every
-  file as one module, and `scripts/renderer/builders/source.py:loaded` imports the
-  parts with no bytecode cache. A tool that reads a builder's source reads every file
-  `scripts/lib/repo_paths.py:builder_files` names.
+  `builder.py`, because the readers of a role's Jobs look for them in that file alone, and
+  `scripts/renderer/builders/isolation.py:run_builder` refuses a part that defines one. A role
+  whose directory name is no Python identifier, such as `netpol-baseline`, keeps one
+  `builder.py`: ty resolves no relative import inside it. `run_builder` imports the parts in
+  a child process, with no bytecode cache. A tool that reads a builder's source reads every
+  file `scripts/lib/repo_paths.py:builder_files` names.
 - **The Jobs.** A builder that defines `verify(ctx)` writes the role's `<tag>-verify` files
   with it, in the shape `manifests` returns, and `precheck(ctx)` writes `<tag>-precheck`.
-  The files are unlabelled, as a verify template's are. `ctx` also carries
-  `flux_job_image`, `flux_job_connect`, `flux_job_parse` and `flux_job_verify`.
+  The files are unlabelled. `ctx` also carries `flux_job_image`, `flux_job_connect`,
+  `flux_job_parse` and `flux_job_verify`.
   `scripts/renderer/renderer_lib/ordering.py:ships_jobs` reads the builder's syntax for the
-  function, and counts the kind's templates too, so the publish census allows
-  `<tag>-verify` for either source without a render. A builder role without the function
-  may keep the kind's templates. `render_tag` refuses a builder role that defines the
-  function and keeps a template under its `templates/verify/` or `templates/precheck/`.
+  function, so the publish census allows `<tag>-verify` without a render.
 - **The claims and declared Secrets.** `k8s_claims` and `render_secrets` stay role defaults.
   `scripts/renderer/builders/role.py:tag_files` writes a builder role's
   `claim-<name>.yaml` and `secret-<name>.yaml`.
-- **The file list is what the builder returns.** A builder role lists no manifest template
-  and sets no `manifests_files`, and `render_tag` refuses either. It also refuses a builder
-  that leaves out a `service.yaml` or `ingressroute.yaml` its entry earns, because
-  `scripts/lib/k8s_roles.py:manifest_template`, the docs generators and the traefik edge all
-  read the entry. `manifests_exclude_files` still drops one. A lever that adds or drops a
-  file is a branch in `manifests`, as authelia's three are.
+- **The file list is what the builder returns.** A builder role sets no `manifests_files`,
+  and `render_tag` refuses one that does. It also refuses a builder that leaves out a
+  `service.yaml` or `ingressroute.yaml` its entry earns, because the docs generators and the
+  traefik edge read the entry. `manifests_exclude_files` still drops one. A lever that adds
+  or drops a file is a branch in `manifests`, as authelia's three are.
 - **The deferred files.** A builder writes each file its role's `manifests_deferred_files`
   lists, under the listed name. `render_tag` moves those files to `DIR/cluster/<tag>-deferred/`
   unlabelled, and refuses a builder that leaves one out. flux, headlamp, pihole and
@@ -335,99 +320,74 @@ rules, the bundle and the round trip.
   sidecar and volumes. `scripts/renderer/builders/wireguard.py` holds the Mullvad
   WireGuard sidecar that qbittorrent and slskd run, with its netns-reset ConfigMap, its two
   volumes and the sysctl it needs. `scripts/renderer/renderer_lib/digest_job.py` holds the
-  digest-named Job and its ServiceAccount. It sits outside the library because it hashes
-  what a role hands it, and the secret-use check gates only a call that is no library
-  shape. `scripts/renderer/renderer_lib/digest8.py:digest8` is the digest a Job's spec
-  carries, outside the library for the same reason.
+  digest-named Job and its ServiceAccount, and
+  `scripts/renderer/renderer_lib/digest8.py:digest8` is the digest a Job's spec carries.
   `scripts/renderer/builders/servarr.py` holds the \*arr Deployment, its exportarr
   sidecar, the Allowed Hosts env, and the Secret and arguments of arr-notification's seed
-  Job, which the role hands to `digest_job`. Every other shape also lives under
-  `k8s/templates/` until its last template reader moves. The `servarr.py` shapes, the
-  `host_backed` Service and those two route arguments have no template, because every role
-  that takes one renders through a builder.
-  `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two
-  equal, key order included. The library holds the shapes a moved role uses, and only the
-  arguments a moved role passes, so a role's move adds what it needs.
-  `tests/repo/_builder_shape_rows.py` holds four census rows that read each builder's
-  syntax tree, the builder halves of the template rows. A container `securityContext`,
+  Job, which the role hands to `digest_job`. The library holds only the arguments a role
+  passes. `tests/repo/_builder_shape_rows.py` holds four census rows that read each
+  builder's syntax tree. A container `securityContext`,
   container `resources` or LSIO `PUID`/`PGID` entry written as a literal dict fails its
   row, as does a Deployment or DaemonSet that writes a field `spec_shell` or `pod_shell`
   owns. A root container's `securityContext` stays literal.
-- **A verify Job reads the builder's documents.** `render_tag` passes every template under
-  the role's `templates/verify/` and `templates/precheck/` the variable
-  `manifests_documents`: each manifest file's documents as the builder wrote them, without
-  the `homelab/role` label. `scripts/renderer/builders/role.py:tag_files` builds them a
-  second time with each secret key as Flux's `${key}`, so a digest of a Secret is the same in
-  the placeholder render, the stub render and both round-trip passes. A Job that takes its
-  name from the objects it checks digests `manifests_documents['<file>']`, where a template
-  role digests `lookup('template', '<file>.j2') | from_yaml_all`. observability's verify Job
-  digests `collector.yaml` that way, headlamp's digests its fence and its Deployment, and
+- **A verify Job reads the builder's documents.** `render_tag` passes `verify` and
+  `precheck` the variable `manifests_documents`: each manifest file's documents as the
+  builder wrote them, without the `homelab/role` label.
+  `scripts/renderer/builders/role.py:tag_files` takes them from the same two builds as the
+  files, with each secret key as Flux's `${key}`, so a digest of a Secret is the same in the
+  placeholder render, the stub render and both round-trip passes. A Job that takes its name from the objects it
+  checks digests `ctx["manifests_documents"]["<file>"]`. observability's verify Job digests
+  `collector.yaml` that way, headlamp's digests its fence and its Deployment, and
   media-volume's digests its PersistentVolume and StorageClass. The `crowdsec` verify Job and
-  pihole's guard and gravity Jobs digest their pod's Secrets too, and add the
+  pihole's guard and gravity Jobs digest their pod's Secrets too, through
+  `scripts/renderer/renderer_lib/digest_job.py:roll_digest8`, which adds the
   `cluster-vars.source` line of each key whose `${key}` the Secret holds.
-- **Secrets.** `scripts/renderer/builders/secret.py:SecretRef` carries each secret key's value
-  into a builder. A bare f-string field is the only thing that gives its value. `str()`,
-  `%`, a string method, `+`, a comparison, a truth test, a format spec and a slice each
-  raise, in the builder and in any function the secret is passed to, so the render fails.
-  The text an f-string writes is a plain string, which the type no longer holds.
-  `scripts/renderer/builders/secret_uses.py:refused_uses` reads the builder's syntax tree
-  for that half, before the builder runs. It is an allow-list: a secret, or text or a
-  container that holds one, may be a dict value, an element, an f-string field, a
-  `return` or an argument to a library shape or to a function of the same module, or
-  the value of a store into a name, or of a single assignment into an item of a name
-  (`d["k"] = secret`). A str literal may join a list or tuple display with no star, as
-  `"\n".join([f"requirepass {pw}", "port 6379"])` does, and the result is still a secret.
-  No builder can rebind a method of a str literal, so no other rule reaches it. Any other
-  position is refused, and so is a `format()` or `.format()` call that takes a secret, a
-  holder or a parameter. So is a store onto an attribute or into an item under a chain no
-  name roots (`store()["k"] = secret`), an item of an item (`d["k"]["j"] = secret`), and an
-  assignment, an annotated or augmented assignment, a walrus, a `for` or comprehension
-  target or a `match` capture in a class body, or in a default or a decorator of a
-  function defined there. That refusal holds whatever the value carries: an untracked read such
-  as `class C: y = ctx[k]` with a computed `k`, and a copy such as `y = dict(ctx)`, are refused
-  too. So is an
-  item of a name that a tuple, a list or a star unpacks into, or that a `for` or
-  comprehension binds. So is a secret or text that is no holder, unpacked by a tuple, a
-  list or a star or stored into a slice, because each iterates it and text yields its
-  characters. The check judges by kind, so a holder whose items are characters, as
-  `[*text]` and the result of `plain(...)` are, is not covered. A fill of a secret
-  (`d["k"] = secret`, `d.update(...)`, `d |= ...`) must name a name that a new display, a
-  comprehension or a call of `dict`, `list` or `set` bound. The check follows names and
-  not objects, so a fill through a second name for a dict, or into a dict a call
-  returned, would leave the name it ships untracked. A role's builder runs in the same
-  process as the renderer, so the check refuses each change it could make to what the
-  renderer runs after it (`scripts/renderer/builders/secret_state.py:shared_changes`).
-  That covers an import outside the modules `secret_state` lists, a store onto any
-  attribute, and an item store or a fill of a value that may be, or hold, an object an
-  import reaches. Such a value is followed through names, parameters, returns and stores
-  into a container. The rule also covers a read of a `__name__`-style attribute, a class
-  that could rewrite copying or iterating, and `exec`, `setattr` and their kin. `cp.deepcopy = flip` is the case that rule answers: `role.texts` would copy
-  every manifest through `flip`. `source.loaded` runs the same rule before it runs a
-  builder, for a caller that skips `role.build`. The check
-  follows a secret through names, containers and the module's own functions. In a role's
-  builder only `manifests` is called from outside, so a helper's parameter carries what
-  its call sites hand it: a helper that is handed no secret may transform its text. In a
-  library module every parameter may be a secret. The check does not
-  follow text into a library function, where the secret is a parameter: the check's
-  docstring states that bound. The text `payload` returns is a secret, whatever its
-  template names. A builder that parses or hashes a rendered file renders it with
-  `scripts/renderer/builders/payload.py:public_payload`, which fails on a template that
-  names a secret key, as the monitor-bridge builder does for its env file and the
+- **Secrets.** `scripts/renderer/builders/secret.py:SecretRef` carries each secret key's token
+  into a builder, and never its value. A bare f-string field is the only thing that gives
+  its text. `str()`, `%`, a string method, `+`, a comparison, a truth test, a format spec
+  and a slice each raise, in the builder and in any function the secret is passed to, so a
+  direct misuse fails the render with a `TypeError` at the line that did it. The text an
+  f-string writes is a plain string, which the type no longer holds. The render checks that
+  text in the result, and no check reads the builder's source. Each call of `role.build`
+  runs the builder twice, each time in a forked child process
+  (`scripts/renderer/builders/isolation.py:run_builder`), and neither child is handed a
+  secret's value. Build A hands each secret a token of 24 lowercase letters, and build B
+  hands each a token of 70 characters: digits, uppercase letters, `-` and `_`, with a
+  double quote, a backslash, a single quote and a space at fixed inner positions
+  (`scripts/renderer/builders/secret_tokens.py`). A secret that passes through `to_json`,
+  `json.dumps`, a shell or YAML quoting step, or a slice shorter than 70 characters
+  is no whole token in build B, so the two builds differ. Each child hands its documents
+  back as JSON. The parent checks their shape, puts each secret's value in place of each
+  whole token, dict keys included, and refuses the role if the two results differ. The
+  refusal names the file and the path of the first difference and prints no value. So in
+  what ships, each secret appears whole or not at all, and nothing else in the output
+  depends on a secret's value or length. A patch a builder makes, such as
+  `cp.deepcopy = flip` or a change to how Jinja or the YAML writer treats text, stays in its
+  own process and reaches no other role and no writer. A patch that transforms the role's
+  own secret makes the two results differ, whichever route reached it.
+  A library module under `scripts/renderer/builders/` has no check of its own: the check
+  covers it through each role that calls it, because a shape that transforms a secret ships
+  different text in that role's two builds.
+  The operator ruled on 2026-12-16 that the rendered result is checked, not the builder's
+  source, and on 2026-12-17 that the static check of the source is deleted. Four things
+  ship unchecked, and each is accepted: a secret replaced by a constant; code no render
+  reaches, such as a library function no role calls; a builder that walks the stack or the
+  heap to its parent's memory, which holds a sentinel or a stub in the cluster render and
+  never a real secret; and a tiny answer derived from a token, such as one bit of a hash or
+  which of two secrets sorts first.
+  `scripts/renderer/tests/builder/test_builder_secret_tokens.py` runs each such route
+  through `role.build`, and `test_builder_isolation.py` renders a clean role before and
+  after a patching one and compares the two. The text `payload` returns holds a token for
+  each secret its template names. A builder that parses or hashes a rendered file renders
+  it with `scripts/renderer/builders/payload.py:public_payload`, which fails on a template
+  that names a secret key, as the monitor-bridge builder does for its env file and the
   observability builder for each config it checksums.
-  `scripts/renderer/tests/builder/test_builder_secret_uses.py` runs it over every builder
-  and the library, and `test_builder_secret_uses_properties.py` generates the routes a
-  secret takes. To see whether a change to the check loosens it, run
-  `scripts/renderer/tests/secret_differential/secret_differential.py <base> <head>`. It
-  runs the check of each revision over about 15,000 generated builders and counts, per
-  matrix, each case the base refuses and the head passes. The type and the check together
-  do for a builder what rule 5 does for a template.
 - **Payloads.** A config file or a script stays a Jinja template under the role's
   `templates/config/`, because its comments and layout are part of the value.
   `scripts/renderer/builders/payload.py:payload` renders one with the role's context. Rule 5
   still reads every payload template. authelia's `configuration.yml` and
-  `users_database.yml` are payloads, and they name secrets. A config file that a manifest template held inline
-  moves to `templates/config/` with its comments, as the `loki-homelab` role's `loki.yaml`
-  did. A file under a role's `files/` that must not be
+  `users_database.yml` are payloads, and they name secrets. A file under a role's `files/`
+  that must not be
   rendered, such as a script whose braces Jinja would eat, is read with
   `scripts/renderer/builders/payload.py:role_file`. It strips the trailing whitespace
   unless the caller passes `rstrip=False`, as a Job's script does. A read of another
@@ -441,26 +401,22 @@ rules, the bundle and the round trip.
   such as airflow's task pod template, is built as an object and written with
   `dump_manifests`.
 - **Another role's file.** `role_file` takes `role=` to read a file in a sibling role's
-  directory, as `lookup('file', role_file(...))` does in a template.
-  `scripts/lib/k8s_lookups.py:embedding_sources` lists a role's builder beside its
-  templates, so `k8s_lookup_map` and `scripts/lib/k8s_role_callers.py:role_callers` find a
+  directory. `scripts/lib/k8s_lookups.py:embedding_sources` lists a role's builder beside its
+  payload templates, so `k8s_lookup_map` and `scripts/lib/k8s_role_callers.py:role_callers` find a
   builder's call when its path and role are literals. authelia reads the three CrowdSec
   whitelists this way.
 - **A SOPS manifest.** A `render_sops_manifests` entry of a builder role names a file the
   builder writes. The first two clauses of `sops-manifest-entries` and rule 4 read the
-  sentinel render, so they hold the entry. The third clause compares template sources, and
-  `scripts/renderer/renderer_lib/secret_checks.py:sops_entry_templates` leaves a builder
-  role out of it.
+  sentinel render, so they hold the entry. The third clause refuses any template that names
+  a `SOPS_MANIFEST_KEYS` key.
 - **The label and the text.** A role that arms `manifests_prune` gets `homelab/role` on each
-  document from `scripts/renderer/template_filters/role_label.py:label_documents`, the
-  function the labelling wrapper's filter calls.
+  document from `scripts/renderer/template_filters/role_label.py:label_documents`.
   `scripts/renderer/renderer_lib/manifest_yaml.py:dump_manifests` writes the text: a
   multi-line string is a `|` block, and no scalar folds. A string such as `8080` or `false`
-  is double-quoted, the form the labelling filter writes
-  (`scripts/renderer/renderer_lib/manifest_yaml.py:represent_str`), so a quoted value in a
-  template and the same string in a builder render the same bytes. A builder's manifests carry no `#`
-  comment, so a reason goes in the builder source beside the field.
-- **The readers that find a role by its templates.** `scripts/validate/render_lib/k8s.py`,
+  is double-quoted (`scripts/renderer/renderer_lib/manifest_yaml.py:represent_str`). A
+  builder's manifests carry no `#` comment, so a reason goes in the builder source beside
+  the field.
+- **The readers of a role's render.** `scripts/validate/render_lib/k8s.py`,
   `scripts/diagnostics/probe_lib/health_render.py` and `scripts/infra_map/inventory.py` find
   a builder role by `has_builder`, and the last two read its objects through
   `scripts/renderer/renderer_lib/cluster.py:RenderedTag.manifest_texts`.
@@ -472,7 +428,7 @@ rules, the bundle and the round trip.
   embeds.
   `scripts/docs/catalog_lib/catalog_backup.py` reads the claims a builder role's pods
   mount, and the PVCs it writes, from its stub-mode manifests.
-  `scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd` reads a
+  `scripts/renderer/builders/traefik_writers.py:builder_writes_traefik_crd` reads a
   builder's syntax tree, because the renderer derives the order before it renders a tag. A
   builder writes a Traefik object when it spells a `traefik.io/` `apiVersion` or calls a
   library function that returns one
@@ -481,33 +437,7 @@ rules, the bundle and the round trip.
   holds that reading to the render. The route guards of `tests/k8s/edge/` read a builder
   role's IngressRoutes from its render through `tests/k8s/_manifest_guards.py:_route_files`.
   `scripts/docs/fragments_lib/fragments_hosts.py:read_loadbalancers` reads a builder role's
-  LoadBalancer Services from its render. Check each when a role moves: a routed one needs a
-  `hostname` on its entry, and `scripts/docs/gen_role_glance.py` must write the same block
-  after the move.
-  autofix-bridge names monitor-bridge's module in its `defaults/main.yml`, which
-  `k8s_lookup_map` never read, so its move took nothing from that map.
-
-A role moves only when its render matches its template render after YAML normalisation, in
-stub and placeholder mode. The renders of karma, bento-pdf, artifacts, autofix-bridge,
-cluster-base, code-server, deploy-ui, gpu-exporter, `loki-homelab`, longhorn,
-longhorn-backup, longhorn-reconcile, `longhorn-restore-drill`, `longhorn-ui`, monitor-bridge,
-node-exporter, mosquitto, texbrain, tft-assistant, tft-dev, docs, dri-device-plugin,
-failed-pod-reaper, homelab-mcp, system-upgrade and vault-mcp matched byte for byte. So did flux and headlamp, apart from the one deferred
-file of each, which was unlabelled template text and matched after normalisation.
-
-nut is the exception, because it sets `manifests_prune: false`. An unlabelled template
-render kept the template's own text, `#` comments included, and a builder writes none. Its
-four files matched as parsed documents, key order included, and its content digest moved
-once. authelia sets `manifests_prune: false` too. Its files matched as parsed documents, so
-its content digest moved once and its restart stamps did not.
-
-sonarr's render matched as objects, and its raw-byte digest moved once.
-
-bazarr, configarr, navidrome, qbittorrent and slskd matched byte for byte in both modes,
-apart from qbittorrent's two verify Jobs. Their roll digest hashed the source text of the
-Secret templates the pod mounts, which no builder has. The builder hashes the shape of
-each Secret and the `cluster-vars.source` lines of its keys instead
-(`k8s/roles/qbittorrent/builder.py:roll_digest8`), so the two Job names moved once.
+  LoadBalancer Services from its render.
 
 ### Where render metadata lives
 
@@ -520,8 +450,8 @@ The render reads no role's `tasks/`, and no role under `k8s/roles/` has one.
 
 The renderer resolves only the five keys it renders with: the
 two file lists, the deferred pair and `manifests_prune`. The others stay strings until a
-reader such as `restart.py` resolves them. Role defaults still enter the template context,
-so a template must not name one of these keys for any other purpose.
+reader such as `restart.py` resolves them. Role defaults still enter the render context,
+so a builder or a payload template must not name one of these keys for any other purpose.
 
 The renderer holds two defaults as constants:
 `scripts/lib/k8s_roles.py:MANIFESTS_PRUNE_DEFAULT` and `ROLLOUT_TIMEOUT_DEFAULT`.
@@ -529,14 +459,11 @@ The renderer holds two defaults as constants:
 **The test harness reads this render.** `tests/_k8s_render.py:rendered_docs` and
 `rendered_texts` read `render_tag`'s files and deferred files in stub mode, so a fleet guard
 reads the labelled bytes. They stop before the restart stamp and placeholder mode.
-`render_role_template` renders one template unlabelled with `role_context`'s variables, for a
-guard that sets a value the inventory does not hold. For a builder role it takes a manifest
-file's name, such as `configmap.yaml`, and returns that file from the builder. A builder
-file's entry in `rendered_texts` carries the file's own name, where a template's carries the
-template's. A top-level template out of the file
-lists, such as pihole's macro file, is in neither walk. A guard that reads one names it in its
-own fallback table. `scripts/validate/render_lib/k8s.py` validates the same stub-mode files, and
-the files each tag renders from its `templates/verify/` and `templates/precheck/` too.
+`render_role_template` renders one payload template, or one file a builder writes, unlabelled
+with `role_context`'s variables, for a guard that sets a value the inventory does not hold. A
+name such as `configmap.yaml` returns that file from the builder, and a name such as
+`config/config.alloy.j2` renders the payload. `scripts/validate/render_lib/k8s.py` validates
+the same stub-mode files, and the files each tag's `verify` and `precheck` write too.
 
 ### How the renderer writes a document it builds
 
@@ -550,8 +477,7 @@ PyYAML writes YAML 1.1, and Flux and kubectl resolve a plain scalar by go-yaml's
 takes `05094468` for a string and writes it without quotes, and go-yaml reads the integer
 5094468. On 2026-11-27 a role's `digest8` had that value, its snapshot Job failed Flux's dry
 run on the env value's type, and the promotion set `DEPLOY_HOLD`. About 1.6% of 8-hex digests
-have such a shape. `dump` quotes every string `manifest_yaml.py:GO_YAML_NON_STRING` matches,
-which is the pattern the role-label filter uses for the documents a template wrote.
+have such a shape. `dump` quotes every string `manifest_yaml.py:GO_YAML_NON_STRING` matches.
 
 The `renderer-lib-writes-yaml-through-manifest-yaml` row of
 `tests/repo/census_rows/test_census_rows_text.py` refuses a direct PyYAML write in
@@ -616,9 +542,8 @@ context with the map as an override, the precedence `set_fact` has over every fi
 `scripts/deploy_tools/tests/release/test_ci_images.py` holds one tag as the literal ansible-core
 2.22 computed from the same files.
 
-`lookup('template')` keeps the render's trailing newlines.
-`scripts/lib/k8s_yaml.py:make_lookup`, which the render guards under `scripts/validate/` read
-through, follows the same rules, so a guard checks the bytes the renderer writes.
+`scripts/lib/k8s_yaml.py:make_lookup` implements `lookup` for the renderer, and the render guards under
+`scripts/validate/` read through it too, so a guard checks the bytes the renderer writes.
 
 ## Placeholder mode
 
@@ -688,7 +613,7 @@ rule, the tag, the file, the document as `Kind/name` or the refused form, and th
 | `no-bare-dollar-brace` | the output, read as Flux reads it, each `$$` paired first | a `${` that is not a placeholder of pass 3, and a sentinel fragment in any directory |
 | `confined-to-secret` | the kind of each rendered document | a placeholder outside `kind: Secret`, except `email` (`PLACEHOLDER_ANYWHERE`) |
 | `no-sops-manifest-key` | the output | a placeholder of a key in `SOPS_MANIFEST_KEYS`, the multi-line or all-digit standalone keys Flux cannot substitute as written |
-| `no-secret-expression` | the syntax tree of every `.j2` under the k8s roles' `templates/` and `k8s/templates/`, but `*.sh.j2` | any form of a secret key that could change its value |
+| `no-secret-expression` | the syntax tree of every `.j2` under the k8s roles' `templates/`, but `*.sh.j2` | any form of a secret key that could change its value |
 
 Rule 5 allows a key only bare, under `default`, `to_json` or `indent` (not for a
 `SOPS_MANIFEST_KEYS` key), inside a `~` concatenation, as the subject of `is defined`, as an
@@ -696,16 +621,16 @@ argument to a member of `PASSTHROUGH_FILTERS`, or bound to a name or placed in a
 or dict. It refuses every other filter, every attribute, subscript or method call, every
 comparison and every truthiness test, `{% if K | default('') %}` included. It reads a key
 reached through `lookup('vars', 'K')` as `K`. A non-literal `lookup('vars', X)` counts as a
-possible secret reference, held to bare, `default` and `to_json`, unless
-`NON_SECRET_VARS_LOOKUPS` names its site. That set is empty: the tree holds no non-literal
-`vars` lookup. An entry fails when a name its argument can take is a secret key, or when its
-site has gone.
+possible secret reference, held to bare, `default` and `to_json`.
 
 An output inside a `{% filter %}` block, or a `{% set %}` block with a filter, passes through
-that block's filters too, and rule 5 holds it to the same list. An `{% include %}` or a
-`lookup('template', ...)` counts as a use of every key its target names, and through its
-target's own embeds. Rule 5 resolves the target as the renderer does, then refuses the
-embed on a refused form, or on `indent` when the target names a `SOPS_MANIFEST_KEYS` key.
+that block's filters too, and rule 5 holds it to the same list.
+
+Rule 5 judges a key inside one template, and it follows a call to a macro the template defines.
+It refuses an `{% include %}`, `{% import %}`, `{% from %}`, `{% extends %}`, `{% call %}` or
+`lookup('template')` outright, because each would carry a key into or out of a body the walk
+does not read (`scripts/renderer/renderer_lib/jinja_aliases.py:UNFOLLOWED`). The dialect
+refuses `lookup('template')` at render time as well.
 
 Rule 5 also follows a key through a name bound to it, so a transform of the name fails as a
 transform of the key.
@@ -785,14 +710,12 @@ placeholder render. `cluster` exits 1 and writes nothing when an entry:
 The check reads the keys from the entry's sentinel render, so a key reached through an alias
 counts. A `--role` render checks only the tags it rendered.
 
-A third clause is an equality: the templates of every role's `render_sops_manifests` entries
-are exactly the templates that name a `SOPS_MANIFEST_KEYS` key. A template that names one and
-is in no role's list fails, and so does an entry whose template names none. Rule 5's walk
-supplies the names, so an alias counts. The clause reads template sources and every role's
-list, so it scans the whole tree on every run, `--role` renders included.
-`secret_checks.check` runs it beside the five rules, so a failure prints `secret check:
-sops-manifest-entries: <template> ...` and `cluster` exits 1. The six entries in the table
-above are the six templates that name such a key.
+A third clause holds that no template names a `SOPS_MANIFEST_KEYS` key. Every role writes its
+`render_sops_manifests` entries through its builder, so a payload template that names one
+fails. Rule 5's walk supplies the names, so an alias counts. The clause reads every template,
+so it scans the whole tree on every run, `--role` renders included. `secret_checks.check`
+runs it beside the five rules, so a failure prints `secret check: sops-manifest-entries:
+<template> ...` and `cluster` exits 1.
 
 ### Filters that only interpolate a secret
 
@@ -888,7 +811,7 @@ uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip-
 
 ### What the pinned flux CLI does
 
-`shadow_diff.py fluxprobe` builds four small fixture directories with the flux CLI and fails
+`shadow_diff.py fluxprobe` builds small fixture directories with the flux CLI and fails
 unless each expected output appears. CI runs it before the round trip, against the same
 pinned binary, so a pin bump that changes one of these behaviours fails there first. With
 `--red-proof` it also expects one output no fixture yields, and CI requires that run to exit
@@ -957,8 +880,11 @@ template shape fixes it, so the guard checks the values where the cluster file i
   `1e3`, `08`, `0o17` and `y`, which PyYAML reads as strings. The flux probe holds both to
   the pinned CLI. The resolver also refuses a value holding a tab, a line break (NEL, U+2028
   and U+2029 included) or one of `,[]{}?`, and a value with a leading `:`. Each reads back as
-  the same string alone but breaks once Flux puts it in a field or a flow collection, so
-  quote such a value in the template.
+  the same string alone but breaks once Flux puts it in a field or a flow collection. Quoting
+  the placeholder in the template does not help, because Flux serialises the resource again
+  before it substitutes (the next section). To fix a refused value, rotate it to one that
+  holds none of those characters, or move the key into a SOPS manifest
+  (`render_sops_manifests`).
 - **The guard is enforced with no exemption list.** Every key with a standalone use is in
   the map. R2's PR 9 deleted `GUARD_DEFERRED`, the set of keys the guard skipped. Its last
   member was `mullvad_account`, whose real value is all digits, until R2's PR 7b moved that
@@ -968,6 +894,35 @@ template shape fixes it, so the guard checks the values where the cluster file i
   fleet in placeholder mode and holds the committed map equal to it. It also fails on a
   mapped key absent from `secrets/secrets.yml`. Its named members are `email` and
   `wireguard_interface_private_key`, mapped under `traefik` and `qbittorrent`.
+
+A value inside longer text has no standalone use, and `cluster_vars.py write` judges it where
+the render places it (`cluster_vars.py:placement_problems`):
+
+- **Flux's `kustomize-controller` serialises each resource again before it substitutes.** The
+  resource goes through JSON and go-yaml v2, which picks each string's scalar style itself
+  and folds a long scalar at 80 columns. The template's quotes are gone by then: a template's
+  `'requirepass ${K}'` reaches substitution as the plain scalar `requirepass ${K}`. Quoting
+  the placeholder therefore protects nothing, and only a multi-line string, which go-yaml
+  writes as a `|` block, keeps a ` #` or `: ` in the value as text.
+- **The check substitutes the value into that serialisation, parses it, and compares.**
+  `scripts/renderer/renderer_lib/flux_substitution.py:breakages` substitutes every key of a
+  resource at once into `manifest_yaml.dump_as_flux`'s text. The result must parse to the
+  placeholder resource with each reference replaced in its strings. A ` #` that cuts the
+  value short, a `: ` that fails the build, a `'` in a single-quoted scalar and trailing
+  spaces where a scalar folds all differ, with no list of characters. On every placement in
+  nine roles' renders, it broke exactly the values the pinned `flux build` broke.
+  `fluxprobe` holds it to the pin: it builds a plain, a single-quoted, a folded and a block
+  field with a breaking and a sound value each, and fails when `breakages` disagrees with
+  the CLI on any of them.
+- **Only a new or changed value is refused.** A value equal to the cluster file's live value
+  only warns, so one live value cannot block an unrelated rotation. A changed field that
+  holds several keys names the keys of each smallest set whose values alone change it, the
+  other keys left as placeholders. A sound rotation in that field is therefore not blocked
+  by a live value that breaks it, nor by a ` #` that two other values form together. Each
+  line names the key, the field and the resource, never the value.
+- **It judges Flux's layer only.** A value Flux publishes whole can still break a config
+  file held in a string, such as a `'` inside authelia's single-quoted `hmac_secret`, or a
+  `/` inside a URL. The app parses that layer, and the check does not read it.
 
 When `cluster_vars.py write` refuses a key, it writes nothing, so the cluster file and the live
 objects keep their old values. R2's Open question 13 records the operator's ruling of

@@ -9,20 +9,23 @@ import re
 import sys as _sys
 
 
+from diagnostics.probe_lib.cli_parser import Subcommand, flag
+
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
+from lib import observability
 from lib import prom_duration
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, as_list, as_object
 from diagnostics.probe_lib.core import (
-    loki_endpoint,
-    loki_query_url,
-    prom_endpoint,
-    prom_query_url,
+    LOKI_STORE_HELP,
+    LOKI_STORES,
     since_window_ns,
     pick_loki_store,
 )
+from lib.observability import loki_endpoint, prom_endpoint
+from lib.obs_api import loki_query_url, prom_query_url
 
 
 # Prometheus retains ~11.5 days, so a `[30d]` selector silently returns eleven days; `metric`
@@ -55,14 +58,16 @@ def requested_range_seconds(promql: str) -> float | None:
     return max(spans) if spans else None
 
 
-def covered_span_seconds(base: str, pin: str | None) -> float | None:
+def covered_span_seconds(
+    base: str, pin: str | None, client: observability.Client
+) -> float | None:
     """Seconds of history this Prometheus holds, or None when that cannot be read.
 
     Every failure returns None, so a warning that cannot be computed stays silent rather than
     failing the `metric` command it annotates.
     """
     try:
-        data = json.loads(core.fetch(prom_query_url(base, SPAN_PROMQL), resolve=pin))
+        data = json.loads(client.fetch(prom_query_url(base, SPAN_PROMQL), resolve=pin))
         result = ((data.get("data") or {}).get("result")) or []
         span = float(result[0]["value"][1])
     except SystemExit, OSError, ValueError, KeyError, IndexError, TypeError:
@@ -80,12 +85,14 @@ def format_span(seconds: float) -> str:
     return f"{seconds:.0f}s"
 
 
-def truncation_warning(promql: str, base: str, pin: str | None) -> str | None:
+def truncation_warning(
+    promql: str, base: str, pin: str | None, client: observability.Client
+) -> str | None:
     """The one-line warning for a range query Prometheus cannot cover, else None."""
     requested = requested_range_seconds(promql)
     if requested is None:
         return None
-    covered = covered_span_seconds(base, pin)
+    covered = covered_span_seconds(base, pin, client)
     if covered is None or covered >= requested * _SHORTFALL_SLACK:
         return None
     return (
@@ -149,7 +156,9 @@ def format_loki(data: JsonObject) -> str:
     return core.redact_log_secrets("\n".join(line for _, line in rows))
 
 
-def run_query(ns: argparse.Namespace) -> int:
+def run_query(
+    ns: argparse.Namespace, client: observability.Client = observability.CLIENT
+) -> int:
     """Fetch a metric / loki-query and print the formatted view (the default).
 
     `--json` and `--dry-run` never reach here — they take the raw streaming path.
@@ -175,13 +184,80 @@ def run_query(ns: argparse.Namespace) -> int:
             base, ns.logql, ns.limit, start=start, end=end, step=ns.step
         )
         formatter = format_loki
-    data, err = core.fetch_json(url, resolve=pin, timeout=getattr(ns, "timeout", None))
+    data, err = client.json_object(
+        url, resolve=pin, timeout=getattr(ns, "timeout", None)
+    )
     if err or data is None:
         return err or PROBE_UNREADABLE
     if ns.cmd == "metric":
         # stderr, so a caller piping the value is unaffected while the reader still sees it.
-        warning = truncation_warning(ns.promql, base, pin)
+        warning = truncation_warning(ns.promql, base, pin, client)
         if warning:
             print(warning, file=_sys.stderr)
     print(formatter(data))
     return 0
+
+
+def _metric_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("promql")
+    flag(parser, "--json", "print raw JSON instead of the formatted view")
+
+
+def _loki_query_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("logql")
+    parser.add_argument(
+        "--loki",
+        choices=LOKI_STORES,
+        default=None,
+        help=LOKI_STORE_HELP
+        + "; unset, `homelab` unless the query is the claude-code selector",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=100,
+        help="how many lines to return (default 100). These are the NEWEST N, not the "
+        "first N: a selector matching a busy stream and a quiet one spends the whole budget "
+        "on the busy one, and the quiet stream's older lines never appear. Pin the pod in "
+        "the selector, or raise --limit.",
+    )
+    parser.add_argument(
+        "--since",
+        help="how far back to look, e.g. 30m/6h/2d/1w. Loki defaults to ONE HOUR, and "
+        "anything older simply returns nothing — an empty result reads as 'no logs' rather "
+        "than 'you did not ask far enough back'.",
+    )
+    parser.add_argument(
+        "--until",
+        help="where the window ends, parsed like --since: how far back from now, e.g. "
+        "3h/2d. `--since 8d --until 3d` reads from 8 days ago to 3 days ago. Unset, the "
+        "window ends now. A long metric range is slow, so read it in chunks of this.",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        help="curl --max-time in seconds for the formatted view (default 10). `--json` and "
+        "`--dry-run` run the stream path, which uses the 10s default.",
+    )
+    parser.add_argument(
+        "--step",
+        help="evaluation step of a metric query, e.g. 5m. Unset, Loki picks range/250, so "
+        "--since 7d samples once every 2419s and steps over anything shorter.",
+    )
+    flag(parser, "--json", "print raw JSON instead of the log lines")
+
+
+METRIC = Subcommand(
+    name="metric",
+    summary="Prometheus instant query",
+    help="Prometheus instant query",
+    arguments=_metric_arguments,
+    run=run_query,
+)
+LOKI_QUERY = Subcommand(
+    name="loki-query",
+    summary="Loki range query",
+    help="Loki range query",
+    arguments=_loki_query_arguments,
+    run=run_query,
+)

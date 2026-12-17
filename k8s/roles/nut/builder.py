@@ -1,7 +1,7 @@
 """nut's manifests: its config Secret, the Deployment, the upsd Service and the mirror probe's tag."""
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import payload
+from renderer.builders.payload import opaque_secret, payload
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.service_tier import tier_priority_class
 
@@ -32,15 +32,11 @@ def config_secret(ctx: Context) -> Manifest:
     A Secret, not a ConfigMap, because `upsd.users` and `upsmon.conf` carry passwords. The
     files are not baked into the image, which is public on GHCR.
     """
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {"name": "nut-config", "namespace": ctx["k8s_namespace"]},
-        "type": "Opaque",
-        "stringData": {
-            name: payload(ctx, f"config/{name}.j2") for name in CONFIG_FILES
-        },
-    }
+    return opaque_secret(
+        ctx,
+        "nut-config",
+        {name: payload(ctx, f"config/{name}.j2") for name in CONFIG_FILES},
+    )
 
 
 def deployment(ctx: Context) -> Manifest:

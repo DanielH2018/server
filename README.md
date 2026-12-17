@@ -28,7 +28,7 @@ work already executed.
 |------|------|-------|
 | `daniel-box` | k3s server (control plane) | Runs almost every workload. Traefik edge, Authelia SSO + OIDC issuer, Pi-hole DNS, Longhorn storage, CrowdSec. Internet-exposed via Cloudflare, and the **public WireGuard endpoint** (wg-easy, 51820/udp — the router forward moved here). `homelab-checkout-sync` keeps its primary checkout at `origin/master`. |
 | `daniel-server` | k3s agent node | Intel XE iGPU, LVM storage, UPS hardware + the NUT shutdown chain. **Docker uninstalled 2026-08-14** — it hosts no Compose services. |
-| `daniel-pi` | Raspberry Pi — Docker | **LAN-only**, never internet-exposed or on the tunnel. A second, LAN-only wg-easy (51822/udp) + a small utility stack (Glances, autoheal, docker-proxy). The only remaining Docker host. |
+| `daniel-pi` | Raspberry Pi — Docker | **LAN-only** except one port: the router forwards 51822/udp to its backup wg-easy. Never on the tunnel. That wg-easy + a small utility stack (Glances, autoheal, docker-proxy). The only remaining Docker host. |
 
 ## Repository layout
 
@@ -157,7 +157,7 @@ that no package can do is verified by
   PR-driven, not automatic.
 - **Security** — Authelia SSO + TOTP + OIDC, CrowdSec (cluster engine + per-node agents),
   fail2ban, UFW (default-deny inbound), source-route rejection. See
-  [`docs/edge/security-tools.md`](docs/edge/security-tools.md).
+  [`docs/hosts/security-tools.md`](docs/hosts/security-tools.md).
 
 ## Quality gates (pre-commit)
 

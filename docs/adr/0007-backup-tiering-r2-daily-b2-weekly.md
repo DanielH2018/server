@@ -33,7 +33,9 @@ declares such a volume in `r2_backup_claims`, and *Decision* names it.
 Amended on 2026-11-26. The operator moved the password vault, `vaultwarden-data`, from a
 weekly B2 shard to the daily R2 tier. A week of edits to stored credentials is too much to
 lose. The R2 tier carries no object lock (ADR 0041), so the operator keeps an offline encrypted
-export of the vault as the copy that survives a deletion of the bucket.
+export of the vault as the copy that survives a deletion of the bucket. *The offline vault
+export* in [the break-glass doc](../recovery/break-glass.md#the-offline-vault-export) has the
+steps.
 
 Amended on 2026-12-09. The operator ruled that n8n's workflow export goes to a new claim,
 `n8n-export`, on the daily R2 tier
@@ -69,8 +71,9 @@ Four volumes go to Cloudflare R2 daily: the TLS material, the SSO store and the 
 home-automation stores. R2 exists so that these survive a B2 account-level failure — a cap,
 a billing problem or a lockout. Since 2026-11-20 the Airflow warehouse joins them, because a
 week-old restore of it loses history its sources no longer hold. Since 2026-11-26 the
-password vault joins them, because nothing re-derives a credential edited that week. The six
-are the whole daily tier.
+password vault joins them, because nothing re-derives a credential edited that week. Since
+2026-12-09 n8n's workflow export joins them. The `longhorn-reconcile` role's
+`k3s_longhorn_r2_volumes` list is the whole daily tier.
 
 Every other backed-up volume goes to B2 weekly, sharded across the seven weekdays by list
 index modulo the day of week, roughly three volumes a day, so no single cap-day carries a

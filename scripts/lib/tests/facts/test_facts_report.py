@@ -80,7 +80,7 @@ def test_the_docs_read_as_a_head_are_ranked_by_reads(tmp_path):
     repo = init_repo(tmp_path)
     _dated_commit(repo, "seed", 50, README="x\n")
 
-    report = build(repo, {}, 30, log, now=_NOW, replays=False)
+    report = build(repo, {}, 30, log, now=_NOW)
 
     assert report["heads"] == [
         {"doc": "b/CLAUDE.md", "reads": 2},
@@ -122,28 +122,3 @@ def test_session_bytes_split_start_from_total_and_skip_unsized_and_subagent_rows
     assert [(r.session, r.loads, r.start, r.total) for r in rows] == [
         ("aaaaaaaa", 3, 3000, 6700)
     ]
-
-
-def test_a_report_without_replays_leaves_out_the_comment_replay_and_still_ranks_the_backlog(
-    tmp_path,
-):
-    repo = init_repo(tmp_path)
-    _dated_commit(repo, "seed", 2, README="x\n")
-
-    report = build(
-        repo, {"CLAUDE.md#Gate": []}, 30, tmp_path / "no.log", now=_NOW, replays=False
-    )
-
-    assert "comment_replay" not in report
-    assert report["backlog"] == [{"section": "CLAUDE.md#Gate", "reads": 0}]
-    assert "Comment-class replay" not in render(report, top=5)
-
-
-def test_a_report_with_replays_carries_the_comment_replay(tmp_path):
-    repo = init_repo(tmp_path)
-    _dated_commit(repo, "seed", 2, README="x\n")
-
-    report = build(repo, {}, 30, tmp_path / "no.log", now=_NOW)
-
-    assert report["comment_replay"]["commits"] == 1
-    assert "Comment-class replay" in render(report, top=5)

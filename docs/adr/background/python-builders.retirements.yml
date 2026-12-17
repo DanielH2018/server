@@ -16,3 +16,25 @@ retires:
   - ingressroute-default
   - claim-default
   - secret-default
+  # The shared macro files, whose macros the builders' library functions replace. Each is named
+  # by its file, because a macro's own name (`service`, `resources`, `digest_job`) is also the
+  # name of the function that replaced it.
+  - container-resources.yml.j2
+  - digest-job.yml.j2
+  - ingressroute.yml.j2
+  - pod-affinity.yml.j2
+  - resources.yml.j2
+  - security-context.yml.j2
+  - service.yml.j2
+  - workload-shell.yml.j2
+  # The static secret-use check, which the runtime check of two builds
+  # replaced (ADR-0046).
+  - secret_uses
+  - secret_kinds
+  - secret_imports
+  - secret_patterns
+  - secret_state
+  - secret_bindings
+  - secret_unreadable
+  - refused_uses
+  - secret_differential

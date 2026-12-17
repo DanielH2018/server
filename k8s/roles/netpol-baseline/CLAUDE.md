@@ -10,12 +10,12 @@ tighter or looser allow-list than the baseline
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=netpol-baseline` gates the rollout
-- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
 - **Renders nothing runnable** — NetworkPolicy objects plus one verify Job
-  (`templates/verify/job.yaml.j2`, rendered as `netpol-baseline-verify`) that verifies the
+  (`k8s/roles/netpol-baseline/builder.py:verify`, rendered as `netpol-baseline-verify`) that verifies the
   policies actually fence what they claim to. Its legs and its readiness gate both read the
   target table `netpol_baseline_probe_targets` in `defaults/main.yml`. Add a target as a row
   there, never as a second Job.
@@ -44,7 +44,7 @@ tighter or looser allow-list than the baseline
 
 ## Notable
 
-- **Both boolean levers coerce oddly.** They go through `| bool` in the templates, so a typo
+- **Both boolean levers coerce oddly.** They go through `ansible_bool` in the builder, so a typo
   like `fasle` is silently `False`: the allow-all body renders and the deploy reports green
   while nothing is fenced. A scope typo falls through to the label selector. The role's tasks
   asserted the values before they applied anything. Flux runs no task, so `LEVER_ASSERTS` in
@@ -72,13 +72,14 @@ tighter or looser allow-list than the baseline
   is in `k8s/services.yml`, so nothing applies it by hand, and a
   merged change reaches the cluster when `promote` publishes and verifies the next bundle.
   `defaults/main.yml` holds the deferred file list.
-- **`templates/verify/` is the probe's Flux form.** The Job runs
+- **`k8s/roles/netpol-baseline/builder.py:verify` is the probe's Flux form.** The Job runs
   `files/netpol_baseline_verify.py` twice. Its `gate` initContainer reads the targets'
   EndpointSlices through the API server and runs the `exempt` check, and its main container
   dials the probe's legs through `flux_job_connect`. Both read the same
-  `netpol_baseline_probe_active` table. `job.yaml.j2` carries the caller census and the
+  `netpol_baseline_probe_active` table. The function's docstring carries the caller census and the
   `DECIDED:` notes on the digest and the initContainer.
-  `tests/test_netpol_baseline_verify.py` runs the Job census over its render.
+  `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
+  runs the Job census over its render.
 - **The gate counts an endpoint only when its `ready` is explicitly true**, though the API
   reads an absent `ready` as true. Most legs are inverted and pass on a failed connection, so
   an endpoint of unknown readiness cannot open the gate

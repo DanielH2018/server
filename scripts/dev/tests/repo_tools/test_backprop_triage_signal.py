@@ -31,6 +31,6 @@ def test_a_route_fixed_mid_window_holds_when_every_fall_came_before_the_fix():
     falls = {("RegistryGc", ""): triage_signal.fall_times(samples)}
     (gap,) = triage_signal.find_gaps(falls, NOW)
     closed = datetime.fromtimestamp(NOW - 4 * DAY, UTC).strftime("%Y-%m-%d")
-    title = f"RegistryGc (no service){triage_signal.TITLE_SUFFIX}"
+    title = f"RegistryGc (no service){register.TITLE_SUFFIXES['triage']}"
     action = register.decide(gap, [register.Issue(1, title, "fixed", closed)])
     assert action.kind == "held"

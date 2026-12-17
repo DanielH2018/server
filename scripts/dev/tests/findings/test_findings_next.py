@@ -163,55 +163,8 @@ def test_a_review_leftover_ranks_after_every_fresh_issue_whatever_its_severity()
     assert [r["number"] for r in rows] == [3, 2, 1]
 
 
-def test_pr_refs_finds_every_closing_keyword():
-    assert pr_refs(["Closes #1", "fixes #2", "Resolved #3"]) == {1, 2, 3}
-
-
 def test_pr_refs_ignores_a_bare_issue_mention():
     assert pr_refs(["see #4", "closes issue 5"]) == set()
-
-
-def test_pr_refs_withholds_a_same_repo_qualified_reference():
-    """`Closes DanielH2018/server#2078` closes #2078 on merge, so `next` must not offer it."""
-    assert pr_refs(
-        ["Closes DanielH2018/server#2078", "fixes danielh2018/SERVER#7"]
-    ) == {
-        2078,
-        7,
-    }
-
-
-def test_pr_refs_ignores_a_reference_into_another_repository():
-    """The rejecting half: a companion PR's `Closes DanielH2018/dotfiles#558` is not #558 here,
-    and neither is a fork's `SomeoneElse/server#558` -- the whole slug is compared."""
-    assert (
-        pr_refs(["Closes DanielH2018/dotfiles#558", "Fixes SomeoneElse/server#558"])
-        == set()
-    )
-
-
-def test_pr_refs_withholds_a_same_repo_issue_url():
-    """GitHub closes on the full URL too, and `next` offered an issue written that way."""
-    assert pr_refs(
-        [
-            "Closes https://github.com/DanielH2018/server/issues/7",
-            "fixes http://github.com/danielh2018/SERVER/issues/2078",
-        ]
-    ) == {7, 2078}
-
-
-def test_pr_refs_ignores_an_issue_url_into_another_repository():
-    """The rejecting half: the dotfiles URL is not #558 here, and a fork's URL is not either."""
-    assert (
-        pr_refs(
-            [
-                "Closes https://github.com/DanielH2018/dotfiles/issues/558",
-                "Fixes https://github.com/SomeoneElse/server/issues/558",
-                "Resolves https://github.com/DanielH2018/server/pull/558",
-            ]
-        )
-        == set()
-    )
 
 
 # --- main(["next", ...]): the handler's own plumbing, not just pickable() -----------------

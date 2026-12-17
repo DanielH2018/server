@@ -1435,7 +1435,7 @@ A wait shorter than a verification is safe and costs a promotion. `decide` gives
   and `docs/deploy/landing/landing.md` says how the units size it (#5427). While a verification of an earlier commit is in flight, M's `decide` waits on
   it, so `land-wait` counts its timeout again from each poll that reads one, for up to
   `IN_FLIGHT_WAIT_S`;
-- a revision that changes every importer of `workload-shell.yml.j2` queues in rounds of up
+- a revision that changes every caller of `workload.pod_shell` queues in rounds of up
   to each role's `timeout`, so it can reach the cap. The soak's own chain already does: on
   2026-10-23 the published bundle's 115 Kustomizations, all counted as changed, chain to
   33006s against the cap's 19800s. Longhorn v1.13.0 raised the `longhorn` timeout from 2m to
@@ -1509,8 +1509,8 @@ tag has one, `<tag>` otherwise. It also depends on the last Kustomization of eac
 names in `flux_verify_after`, so its Jobs probe that tag's rolled pod; `crowdsec` names `traefik`
 (`RoleDefaults.verify_after`, #5999). A `K8S_APPLIES_LAST` tag waits on no other tag's
 `-snapshot` or `-verify`. A published tag whose role declares `k8s_autodeploy_snapshot_pvcs`
-renders `<tag>-snapshot` (*The snapshot Job* below). A published tag whose role ships
-`templates/verify/*.yaml.j2` renders `<tag>-verify`; sonarr and radarr were the first, in D5.20.
+renders `<tag>-snapshot` (*The snapshot Job* below). A published tag whose builder defines
+`verify(ctx)` renders `<tag>-verify`; sonarr and radarr were the first, in D5.20.
 `<tag>-verify` keeps the bundle's default `timeout` unless a
 Job in it sets an `activeDeadlineSeconds` within 60 seconds of it, and then takes that deadline
 plus 60 seconds, so a hung Job fails on its own deadline (`ordering.verify_timeout`).
@@ -1767,7 +1767,7 @@ never from the render, so a renderer bug cannot widen it. Each per-tag kind has 
 
 - `-deferred` when the role's defaults set a non-empty `manifests_deferred_files`;
 - `-snapshot` when the role's defaults declare a non-empty `k8s_autodeploy_snapshot_pvcs`;
-- `-verify` when the role ships `templates/verify/*.yaml.j2`, or its builder defines
+- `-verify` when the role's builder defines
   `verify(ctx)` (`verifying_tags`, which reads the same `ships_jobs` the renderer reads), or opts a CronJob into a gate Job with
   `flux_cronjob_gates` (`RoleDefaults.cronjob_gates`). sonarr, radarr, n8n, prowlarr and media-volume do
   the first; karakeep and pi-peer-backup do the second (#5652). configarr and n8n do the
@@ -2163,6 +2163,8 @@ A flux-owned service retires through its own render, in this order:
    then moves its volume to the `default` group, and `daily-backup` backs up that volume even
    while it is detached. To keep the volume out of B2, delete the claim after the `<tag>`
    Kustomization reads `NotFound` and before the next `daily-backup` run.
+   `uv run python scripts/diagnostics/probe.py stray-claims` confirms the step: it exits 1
+   naming each live claim that no role renders.
 
 To rename a tag, retire the old tag and add the new one in one PR, which moves the role
 directory. The service is down between the deletion and the re-creation: the old

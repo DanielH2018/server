@@ -1,8 +1,7 @@
 """Every host package puts the packaged `sops` on PATH (H7.24b).
 
 ADR-0029 records the packaged `sops`. homelab-tools installs `sops` off
-PATH, and callers such as `deploy.sh`'s community.sops lookups and the rotation cron run a bare
-`sops`. Each host package therefore ships `/usr/bin/sops`, an exec of the packaged binary.
+PATH, and callers such as `deploy.sh`'s community.sops lookups run a bare `sops`. Each host package therefore ships `/usr/bin/sops`, an exec of the packaged binary.
 """
 
 from renderer.renderer_lib import host as host_mode

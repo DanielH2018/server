@@ -81,7 +81,7 @@ from datetime import UTC, datetime
 from deploy_tools.land_lib.detach import batch_log_dir
 from dev.fanout_lib.branch_pr import OwnPr, needs_input_report, worktree_own_pr
 from dev.fanout_lib.brief import lands
-from dev.fanout_lib.review.batch_run import BatchRun
+from dev.fanout_lib.review.batch_run import BatchRun, drops_hooks
 from dev.fanout_lib.review.review_prompts import (
     apply_prompt,
     review_prompt,
@@ -153,6 +153,7 @@ class Pipeline(BatchRun):
         path = self.state_dir / f"{self.batch}-{stamp}.json"
         path.write_text(json.dumps(asdict(self.record), indent=2))
 
+    @drops_hooks
     def run_all(self) -> dict:
         """Run every phase and return the report the unit writes to `report.json`.
 
@@ -251,6 +252,7 @@ class Pipeline(BatchRun):
         finally:
             release(self.run, self.worktree, landing)
 
+    @drops_hooks
     def run_resume(self, pr: str, line: str) -> dict:
         """Repair what a landing run after the batch ended stopped on, then land again.
 

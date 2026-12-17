@@ -3,7 +3,7 @@
 
 Generated from the real automations/scripts/config. The *why* (runtime traps, feedback loops) lives in this role's `CLAUDE.md`.
 
-> Writer lists are **entity_id-static-only**: they attribute writes by the literal `entity_id` of each service call. A write that targets a cell/actuator by `device_id`, `area_id`, `label_id`, or a templated `{{ }}` entity is NOT attributed here (the real config uses none today). The override-writer tripwire's guarantee holds for entity_id-targeted writes — which is every write in this config.
+> Writer lists are **entity_id-static-only**: they attribute writes by the literal `entity_id` of each service call. A write that targets a cell/actuator by `device_id`, `area_id`, `label_id`, or a templated `{{ }}` entity is NOT attributed here, with one exception: `{{ trigger.entity_id }}` resolves to the automation's trigger entities. A write to a member bulb also counts as a write to its light group. The override-writer tripwire's guarantee holds for entity_id-targeted writes — which is every write in this config.
 
 ## Cells (coordination state)
 
@@ -21,4 +21,7 @@ Generated from the real automations/scripts/config. The *why* (runtime traps, fe
 ## Actuators — writers
 
 - **`fan.tower_fan`** ← `automation.bedroom_fan_startup_reconcile`, `automation.bedroom_tap_dial_control`, `script.bedroom_apply_fan`, `script.bedroom_fan_nudge`, `script.bedroom_fan_set`
-- **`light.bedroom_lights`** ← `automation.bedroom_color_tracking`, `automation.bedroom_tap_dial_control`, `script.bedroom_alert_pulse`, `script.bedroom_apply_natural`, `script.bedroom_apply_natural_gated`, `script.bedroom_apply_wake`, `script.bedroom_bedtime`, `script.bedroom_blip`, `script.bedroom_lights_set`, `script.bedroom_preview_wake`, `script.bedroom_run_scenario`, `script.bedroom_set_natural_brightness`
+- **`light.0x001788010ff46108`** ← `automation.bedroom_bulb_rejoin_sync`
+- **`light.0x001788010ff47ed0`** ← `automation.bedroom_bulb_rejoin_sync`
+- **`light.0x001788010ff4ac53`** ← `automation.bedroom_bulb_rejoin_sync`
+- **`light.bedroom_lights`** ← `automation.bedroom_bulb_rejoin_sync`, `automation.bedroom_color_tracking`, `automation.bedroom_tap_dial_control`, `script.bedroom_alert_pulse`, `script.bedroom_apply_natural`, `script.bedroom_apply_natural_gated`, `script.bedroom_apply_wake`, `script.bedroom_bedtime`, `script.bedroom_blip`, `script.bedroom_lights_set`, `script.bedroom_preview_wake`, `script.bedroom_run_scenario`, `script.bedroom_set_natural_brightness`

@@ -1,4 +1,4 @@
-"""observability's verify Job: its script fails an unpinned OTLP hostPort, and its render passes the census.
+"""observability's verify Job: its script fails an unpinned OTLP hostPort.
 
 The script tests run the Job's entry point with a stand-in for the API read, and one test
 serves an HTTP error from a local port to reach `read_daemonset` itself. The render tests render
@@ -10,7 +10,6 @@ Run: uv run pytest k8s/roles/observability/tests/test_observability_verify.py
 
 import copy
 import functools
-import re
 import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,12 +25,9 @@ from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
-from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "observability"
-# A path into a role's tree, as any lookup names it; group 1 is the role.
-ROLE_PATH = re.compile(r"\bk8s/roles/([^/'\"]+)/")
 ENV = {
     "OTLP_NAMESPACE": "observability",
     "OTLP_DAEMONSET": "otel-collector",
@@ -180,32 +176,6 @@ def _collector(rendered: cluster.RenderedTag) -> dict:
     return ds
 
 
-def test_the_tree_renders_observability_verify(stubs):
-    """The renderer emits the Job that replaced the Ansible readback."""
-    assert cluster.render_tag(TAG, stubs).kinds[VERIFY] != {}
-
-
-def test_the_flipped_job_passes_every_job_census_row(flipped):
-    assert sorted(doc["kind"] for doc in flipped) == [
-        "ConfigMap",
-        "Job",
-        "Role",
-        "RoleBinding",
-        "ServiceAccount",
-    ]
-    assert problems({f"{TAG}-verify": flipped}) == []
-
-
-def test_the_census_fails_the_flipped_job_once_its_spec_moves(flipped):
-    """The red case for the name row: an edited spec under the rendered name is refused."""
-    docs = [dict(doc) for doc in flipped]
-    job = _job(docs)
-    job["spec"] = {**job["spec"], "backoffLimit": 1}
-    found = problems({f"{TAG}-verify": docs})
-    assert any(line.startswith("name: ") for line in found)
-    assert any(line.startswith("backoff: ") for line in found)
-
-
 def test_the_flipped_job_passes_on_the_collector_the_tree_renders(flipped, flipped_tag):
     """The Job's inputs name the rendered DaemonSet, and its check passes on that render."""
     env = _env_of(_job(flipped))
@@ -274,19 +244,3 @@ def test_a_collector_only_change_renames_the_job(stubs, tmp_path):
         for n, edit in enumerate((False, True))
     ]
     assert names[0] != names[1]
-
-
-def test_the_verify_job_reads_no_other_roles_file():
-    """The helper and the image come from `render_tag`, never a lookup into another role.
-
-    A role's bundle re-renders, and Flux redeploys it, when a file it `lookup()`s in another role
-    changes, and `land.sh`'s cross-role scan reads `verify/` too.
-    """
-    staged = sorted((K8S_ROLES / TAG / "templates" / "verify").glob("*.j2"))
-    assert [p.name for p in staged] == ["job.yaml.j2", "rbac.yaml.j2"]
-    assert [
-        (path.name, role)
-        for path in staged
-        for role in ROLE_PATH.findall(path.read_text())
-        if role != TAG
-    ] == []

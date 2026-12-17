@@ -141,7 +141,7 @@ CLEAN = [
     "uv run python scripts/diagnostics/probe.py health docs",
     "uv run python scripts/dev/fact_status.py lint",
     "uv run python scripts/dev/fact_status.py notice --since origin/master",
-    "uv run python scripts/dev/fact_status.py report --json --no-replay",
+    "uv run python scripts/dev/fact_status.py report --json",
     "uv run python scripts/secrets_mgmt/secret_rotation.py audit",
     "uv run python scripts/secrets_mgmt/secret_rotation.py consumers cloudflare_api_token",
     "rootq ufw",

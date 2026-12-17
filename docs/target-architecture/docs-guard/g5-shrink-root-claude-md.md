@@ -217,7 +217,7 @@ section says. The sweep command in *Verification* prints 125 such lines outside 
   character payload, so it already arrives as a head, and G5 adds nothing to it. Its `paths:`
   cover `scripts/**`, `tests/**`, `scripts/renderer/template_filters/**`, role `tests/**` and
   `.claude/hooks/**`, but not alert-rule templates.
-- `docs/deploy/ci/python-code-organization.md`, `docs/deploy/secret-rotation.md`, `docs/deploy/deploying.md`,
+- `docs/repo/python-code-organization.md`, `docs/deploy/secret-rotation.md`, `docs/deploy/deploying.md`,
   `docs/deploy/landing/landing.md`, `docs/claude/claude-tooling.md`, `docs/claude/claude-shell-permissions.md` and
   `docs/adr/index.md` all exist.
 - The `deploy` skill already holds the lock mechanics and the three-mode table for `prek`,
@@ -357,7 +357,7 @@ in the tree.
 - **Python & Tests**: 19 → 11.
     - Stays: the red-proof directive as one line, the `.claude/rules/python-layout.md`
       pointer, and the `.github/workflows/ci.yml` sentence.
-    - Moves: the uv virtual-project facts, to `docs/deploy/ci/python-code-organization.md`.
+    - Moves: the uv virtual-project facts, to `docs/repo/python-code-organization.md`.
     - Cut: the suite list. The `testpaths` comment in `pyproject.toml` owns it.
 
 **Restated tool output moves to the tool.** Where a paragraph restates what a command
@@ -408,7 +408,7 @@ into two destinations.
                                     + .sops.yaml scope, the grep -c key check
  docs/adr/index.md                  + the marker form and grep example
  docs/claude/claude-tooling.md             + SessionStart banner derivation, probe usage
- docs/deploy/ci/python-code-organization.md   + uv virtual-project facts, if not already there
+ docs/repo/python-code-organization.md   + uv virtual-project facts, if not already there
  scripts/dev/findings.py (help text, if missing)   + claim and close semantics
  scripts/dev/fanout_lib/review/held_hooks.py       + rules matching a held phase's range
  scripts/dev/fanout_lib/review/review.py           ~ appends them beside project_claude_md
@@ -443,7 +443,7 @@ with high and low counts.
     - A third test: the implement phase after a red phase carries every rule's text.
 1. **Secrets, Pre-commit Hooks, Python & Tests** (about 120 diff lines; the root loses about
    30 lines).
-    - Moves to `.claude/rules/secrets.md` and `docs/deploy/ci/python-code-organization.md`.
+    - Moves to `.claude/rules/secrets.md` and `docs/repo/python-code-organization.md`.
     - Rewrites the opening paragraph of `.claude/rules/secrets.md`. It names the root as the
       home of the safety rules and this file as the home of the `.sops.yaml` and key-check
       mechanics.

@@ -8,7 +8,8 @@ import json
 import pytest
 
 from deploy_tools.land_lib import health_gate
-from diagnostics.probe_lib import core, health_alerts
+from diagnostics.probe_lib import health_alerts
+from lib import observability
 from lib.exit_codes import PROBE_UNREADABLE
 
 TAG = "littlelink"
@@ -66,7 +67,7 @@ def test_a_429_twice_then_200_is_graded():
 
 def test_a_429_that_outlasts_the_retries_defers_with_the_edge_s_words(capsys):
     edge = ThrottlingEdge(throttled=10**6)
-    with pytest.raises(core.Unreadable) as exc:
+    with pytest.raises(observability.Unreadable) as exc:
         edge.gate()
     assert exc.value.code == PROBE_UNREADABLE
     assert capsys.readouterr().err.strip().splitlines()[-1] == "Too Many Requests"
@@ -74,7 +75,7 @@ def test_a_429_that_outlasts_the_retries_defers_with_the_edge_s_words(capsys):
 
 def test_a_429_past_the_retry_cutoff_is_not_retried():
     edge = ThrottlingEdge(throttled=10**6, elapsed_s=health_alerts.RETRY_CUTOFF_S - 1)
-    with pytest.raises(core.Unreadable):
+    with pytest.raises(observability.Unreadable):
         edge.query("up")
     assert (edge.requests, edge.slept) == (1, [])
 

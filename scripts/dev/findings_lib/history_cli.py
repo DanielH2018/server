@@ -1,7 +1,6 @@
 """The two history subcommands: `history` searches past findings, `show` prints one.
 
-Split out of `findings.py` to keep that file under its 600-line cap, the same reason
-`findings_lib/claim_cli.py` exists. These two are the only handlers that read CLOSED issues on
+These two belong together because they are the only handlers that read CLOSED issues on
 purpose, and they read them through gh's search index rather than the register list.
 
 WHY SEARCH AND NOT `list --state closed`. A label-filtered `gh issue list` goes through
@@ -25,6 +24,7 @@ import sys
 
 # DECIDED: imported as `dev.findings_lib.<leaf>`, never as bare siblings — see the marker in findings.py.
 from dev.findings_lib.boundaries import FindingsTools
+from dev.findings_lib.cli import Subcommand, example_command
 from dev.findings_lib.gh_calls import HISTORY_FIELDS, search_register
 from dev.findings_lib.issue_model import (
     _LINE_SUFFIX,
@@ -39,6 +39,10 @@ from dev.findings_lib.issue_model import (
 )
 from lib.json_types import as_object
 from lib.exit_codes import FINDINGS_BAD_ARGS
+
+# How many search hits `history` reads back unless `--limit` says otherwise. A topic search
+# that needs more than this is too broad to read, and `cmd_history` warns when it fills.
+HISTORY_LIMIT = 30
 
 # `close --fixed --pr N` leaves closedByPullRequestsReferences empty, so this comment records the
 # PR.
@@ -216,3 +220,53 @@ def cmd_show(args: argparse.Namespace, tools: FindingsTools) -> int:
         day = c.created_at[:10]
         print(f"\n--- {day} {who}\n{_comment_text(c, args.full)}")
     return 0
+
+
+def _history_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "terms", nargs="*", help="gh search terms, matched against the issue"
+    )
+    parser.add_argument(
+        "--file",
+        help="only findings whose body cites this path (a directory matches the files under "
+        "it); a `:line` suffix is dropped",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=HISTORY_LIMIT,
+        help=f"search hits to read (default {HISTORY_LIMIT}); a full page warns on stderr",
+    )
+    parser.add_argument("--json", action="store_true")
+
+
+HISTORY = Subcommand(
+    name="history",
+    help="search findings in any state by topic or cited file; prints how each closed",
+    run=cmd_history,
+    arguments=_history_arguments,
+)
+
+
+def _show_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("number", type=int)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="print every comment whole; the default cuts each to its first line",
+    )
+    parser.add_argument(
+        "--brief",
+        action="store_true",
+        help="print only the deploy plane and the tests the issue's cited paths imply",
+    )
+
+
+SHOW = Subcommand(
+    name="show",
+    help="one finding's body, outcome, closing PR and comment thread",
+    example=example_command("show 1234 --full"),
+    run=cmd_show,
+    arguments=_show_arguments,
+)

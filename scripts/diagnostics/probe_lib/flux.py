@@ -40,6 +40,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
+from diagnostics.probe_lib.cli_parser import Subcommand, flag
 from deploy_tools import forge_state
 from deploy_tools.kustomizations import kustomization_name, origin_commit
 from lib.exit_codes import PROBE_UNREADABLE
@@ -55,18 +56,6 @@ KUSTOMIZATION = "Kustomization"
 OCIREPOSITORY = "OCIRepository"
 FLUX_KINDS = "kustomizations.kustomize.toolkit.fluxcd.io,ocirepositories.source.toolkit.fluxcd.io"
 
-FLUX_HELP = (
-    "each Flux Kustomization in flux-system: Ready with its reason, the commit "
-    "lastAppliedOriginRevision names against the commit its OCIRepository serves, and "
-    "whether it is suspended. A tag brings its -deferred/-snapshot/-prepull/-precheck/"
-    "-verify Kustomizations and the shared soak; no tag lists the unsettled ones, and --all "
-    "lists every one. "
-    "`cc-wait flux <name>` waits on one",
-    "every row is Ready at its source's commit",
-    "one is not Ready and not reconciling, is suspended, lags its source while Ready or a "
-    "tag has none; a row reconciling or waiting on a dependency prints under PENDING",
-)
-FLUX_TAGS_HELP = "deploy tags, as `land.sh --tags` takes them"
 
 # The shared Kustomization every promotion that holds a tag also waits on.
 SOAK = "soak"
@@ -493,3 +482,31 @@ def run_flux(
     )
     print(text)
     return code
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "tags", nargs="*", help="deploy tags, as `land.sh --tags` takes them"
+    )
+    flag(parser, "--all", "list every Kustomization, not only the unsettled ones")
+    flag(parser, "--dry-run", "print the kubectl call without making it")
+
+
+FLUX = Subcommand(
+    name="flux",
+    summary="each Flux Kustomization's Ready, applied commit against its source, and "
+    "suspension (exit 1 when one is not settled)",
+    help="each Flux Kustomization in flux-system: Ready with its reason, the commit "
+    "lastAppliedOriginRevision names against the commit its OCIRepository serves, and "
+    "whether it is suspended. A tag brings its -deferred/-snapshot/-prepull/-precheck/"
+    "-verify Kustomizations and the shared soak; no tag lists the unsettled ones, and --all "
+    "lists every one. "
+    "`cc-wait flux <name>` waits on one",
+    arguments=_arguments,
+    run=run_flux,
+    exits=(
+        "every row is Ready at its source's commit",
+        "one is not Ready and not reconciling, is suspended, lags its source while Ready or "
+        "a tag has none; a row reconciling or waiting on a dependency prints under PENDING",
+    ),
+)

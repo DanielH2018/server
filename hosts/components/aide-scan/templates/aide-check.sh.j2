@@ -91,7 +91,7 @@ source {{ aide_scan_host_lib_dir }}/homelab-check-lib.sh || {
 # The longest legitimate gap between two textfile writes: the timer runs weekly (Monday 03:00,
 # hosts/components/aide-scan/units/homelab-aide-check.timer), 604800s, and the extra 6h
 # is the slack for a run that takes longer than the last. Move it with the timer.
-# hosts/tests/host_checks/test_integrity_scan_rule_literals.py pins the rules' literals to it.
+# hosts/tests/host_checks/test_rule_deadline_literals.py pins the rules' literals to it.
 DEADLINE_S=626400
 
 # The report goes to the journal one line per entry. A baseline that predates months of package

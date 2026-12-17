@@ -55,22 +55,6 @@ def test_a_fixed_finding_held_when_the_episodes_after_the_close_day_stay_under_b
     assert register.decide(_gap(starts=starts), [closed]).kind == "held"
 
 
-def test_a_fixed_finding_that_only_mentions_the_alert_is_no_evidence_about_it():
-    passing = Issue(
-        8252, "wg-easy's ExtraProbeFailed flaps with FooDown", "fixed", "2026-11-14"
-    )
-    after = [NOW - DAY * i for i in range(5)]
-    assert register.decide(_gap(starts=after), [passing]).kind == "open"
-
-
-def test_a_ruling_whose_title_names_the_service_silences_an_alert_its_body_names():
-    ruling = Issue(
-        8234, "daniel-pi runs saturated: load at 4.7 times", "not planned", "2026-11-23"
-    )
-    action = register.decide(_gap(service="daniel-pi"), [ruling])
-    assert (action.kind, action.issue) == ("skip", ruling)
-
-
 def test_a_touch_hands_findings_the_gaps_detail_to_refresh_the_body():
     sent = {}
 

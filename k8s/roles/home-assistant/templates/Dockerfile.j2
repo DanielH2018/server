@@ -1,0 +1,43 @@
+# DIGEST-PINNED. The explicit -lsNN tag is what Renovate's built-in dockerfile manager tracks
+# (the linuxserver packageRule in renovate.json orders that form). The digest beside it makes
+# the build reproducible from a commit, because linuxserver rebuilds a tag in place. Renovate
+# bumps both together. See Dockerfile.j2 in k8s/roles/n8n for the full reasoning behind pinning
+# a built image's base.
+FROM lscr.io/linuxserver/homeassistant:2026.12.2-ls273@sha256:8a8008c0fc9a133f9ccd8390c5ffc4270e32c7deae8c7f62508afd2f8b4b16d7
+
+# Every write the LSIO init makes outside /config, done at build time so the pod can run on a
+# read-only root. Each step leaves the init's own guard true, so the init skips it at start.
+#
+# 1. The Python tree. Upstream ships it as /usr/local/lib/python3.X.bak, and
+#    init-config-homeassistant renames it into place whenever the .bak directory exists. On a
+#    read-only root that rename fails and HA starts with no stdlib. The glob must match exactly
+#    one directory, so a base image that ships two Pythons, or none, fails the build.
+#    DECIDED: a build-time rename over seeding the tree into an emptyDir at start. A seed copies
+#    the tree on every start. The rename's cost is pull size: an image layer cannot record a
+#    rename, so this layer holds the whole tree a second time.
+#    The tree stays root:7310 and group-writable, as upstream builds it. The init's
+#    `chown -R abc:abc` is skipped, because on a read-only root nothing writes there, and a chown
+#    in a later step would store the tree a third time.
+# 2. abc's uid and gid, from the estate's puid and pgid. On a read-only root the init's
+#    init-adduser skips its usermod, so PUID and PGID no longer reach /etc/passwd at start;
+#    without this, HA runs as 911 against a /config that config-install writes as the estate
+#    uid. The home moves to /root around the change, as init-adduser does, so usermod chowns
+#    nothing. This is code-server's step 0 (k8s/roles/code-server/templates/Dockerfile.j2).
+# 3. abc joins `lsio` (gid 7310), the group that owns the Python tree. The init adds it only
+#    while `id -G abc` lacks 7310.
+{# DECIDED: keep the rename layer, not a `FROM scratch` + `COPY --from` flatten (2026-12-17).
+   Measured on sha-590832f06d88: the rename layer is 631.4 MB beside the base's 748.4 MB.
+   A flatten saves ~630 MB only on a base bump, re-pulls the whole ~748 MB on every
+   Dockerfile-only change that today pulls 631 MB, and restates the base's ENV and ENTRYPOINT,
+   which drift on each Renovate bump unless a test fetches the base's config from the registry.
+   The prepull keeps HA serving through the pull, so the extra size costs deploy time, not
+   downtime. This sits in a Jinja comment so editing it moves no content tag. -#}
+RUN set -- /usr/local/lib/python3.*.bak \
+    && [ "$#" -eq 1 ] && [ -d "$1" ] \
+    && mv "$1" "${1%.bak}" \
+    && usermod -d /root abc \
+    && groupmod -o -g {{ pgid }} abc \
+    && usermod -o -u {{ puid }} abc \
+    && usermod -d /config abc \
+    && usermod -a -G lsio abc \
+    && id -G abc | grep -qw 7310

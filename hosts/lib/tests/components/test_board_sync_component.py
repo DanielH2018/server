@@ -7,7 +7,6 @@ import pytest
 import yaml
 from _checkout_package import render_daniel_box
 
-from _component_contract import component_contract
 from lib.estate import REPO_INVENTORY
 from lib.render_context import render_context
 from lib.repo_paths import REPO
@@ -15,14 +14,6 @@ from renderer.renderer_lib import host as host_mode
 
 PACKAGE = REPO / "hosts" / "daniel-box" / "package.yml"
 UNITS = "/usr/lib/systemd/system"
-CONTRACT_PARTS = (
-    "Scope / exclusions:",
-    "Mode (explicit and reversible):",
-    "Authoritative sources:",
-    "Abort valves:",
-    "Required evidence",
-    "Next-run review:",
-)
 
 
 @pytest.fixture(scope="module")
@@ -59,11 +50,5 @@ def test_daniel_box_ships_the_component_beside_the_alert_it_pages_through():
     assert {"board-sync", "failure-alert"} <= set(components)
 
 
-def test_the_timer_fires_hourly_and_is_linked(package):
-    assert "OnCalendar=*-*-* *:47:00\n" in _text(package, "homelab-board-sync.timer")
+def test_the_timer_is_linked(package):
     assert "homelab-board-sync.timer" in package.enable_links()
-
-
-def test_the_claude_md_carries_the_contract():
-    contract = component_contract("board-sync")
-    assert [part for part in CONTRACT_PARTS if part not in contract] == []

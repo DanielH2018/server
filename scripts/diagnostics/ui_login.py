@@ -8,7 +8,7 @@ for two reasons this script exists to solve:
      (`k8s/roles/authelia/templates/config/configuration.yml.j2`), so an unauthenticated
      browser sees the login portal instead of the app.
   2. This host's resolver bypasses the LAN DNS, so `.local.<domain>` does not resolve
-     to the cluster edge from a shell here. Same trap `core.k8s_endpoint` documents;
+     to the cluster edge from a shell here. Same trap `observability.k8s_endpoint` documents;
      the browser needs Chromium's `--host-resolver-rules`, which `ui_mcp.sh` supplies.
 
 Rather than drive the login form in a browser, this posts straight to Authelia's
@@ -73,6 +73,8 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 from diagnostics.probe_lib import core
+from lib import estate
+
 from lib.cli_help import ArgumentParser
 from lib.json_types import JsonObject, JsonValue, as_list, as_object
 
@@ -123,7 +125,7 @@ def lookup_domain(
 ) -> str:
     """The LAN domain: from the agent's login file when it has one, else from inventory."""
     creds = agent_credentials(creds_path)
-    return creds["domain"] if creds else core.domain(group_vars_path)
+    return creds["domain"] if creds else estate.domain(group_vars_path)
 
 
 def one_factor_login(
@@ -295,7 +297,7 @@ def post_json(host: str, path: str, body: str, cookie: str | None = None) -> str
             "--max-time",
             str(TIMEOUT),
             "--resolve",
-            f"{host}:443:{core.metallb_vip()}",
+            f"{host}:443:{estate.metallb_vip()}",
             "-D",
             headers_path,
             "-o",
@@ -357,7 +359,7 @@ def app_login(
                 "--max-time",
                 str(TIMEOUT),
                 "--resolve",
-                f"{host}:443:{core.metallb_vip()}",
+                f"{host}:443:{estate.metallb_vip()}",
                 "-D",
                 headers_path,
                 "-o",
@@ -548,7 +550,7 @@ def check(two_factor: bool = False) -> int:
             "--max-time",
             str(TIMEOUT),
             "--resolve",
-            f"{host}:443:{core.metallb_vip()}",
+            f"{host}:443:{estate.metallb_vip()}",
             "--config",
             "-",
             f"https://{host}{STATE_ENDPOINT_PATH}",
@@ -603,7 +605,7 @@ def verify(service: str, two_factor: bool = False) -> int:
             "--max-time",
             str(TIMEOUT),
             "--resolve",
-            f"{host}:443:{core.metallb_vip()}",
+            f"{host}:443:{estate.metallb_vip()}",
             "-w",
             "%{http_code} %{redirect_url}",
             "--config",

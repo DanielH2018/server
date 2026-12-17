@@ -9,7 +9,7 @@ repo-root `CLAUDE.md` for shared conventions.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=zot` gates the rollout
 - **Images:** `ghcr.io/project-zot/zot` (`zot_k8s_image`), `httpd` (`zot_k8s_htpasswd_image`),
   `python` (`zot_k8s_tagger_image`)
-- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `zot-data` (no backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
 

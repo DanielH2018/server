@@ -416,7 +416,7 @@ Alertmanager repeats it daily and `WarningUnresolved` never pages it.
   --accept` records the new baseline.
 - A reason ending in `original unavailable` means the run could not fetch the package copy of a
   conffile the lines arm edits. `sudo journalctl -t aide-check --since -7d | grep 'not kept:'`
-  names why; `docs/edge/security-tools.md` has the rest.
+  names why; `docs/hosts/security-tools.md` has the rest.
 - `sudo systemctl start homelab-aide-check.service` re-runs the check. A pass clears this
   alert. A DOWN run exits 0, so the unit fails only when the run could not write its verdict.
 
@@ -508,6 +508,19 @@ deadline.
 - A run that the `ExecCondition` skips, because daniel-box's `MEMORY.md` is empty, writes
   nothing either. An empty store is not a healthy state, so restore the store.
 - If `claude_code_memory_sync_enabled` is false on purpose, delete this rule.
+
+### `ClaudeConfigRenderNotReporting`
+
+The render of the triage and Renovate sessions' Claude Code config on daniel-box has not
+reported within its deadline. The sessions keep reading the last published settings, so a
+newly verified dotfiles tag or a changed overlay does not reach them.
+
+- The timer stopped firing, or every run since failed and its `OnFailure` unit posted to
+  Discord.
+- The unit's `ConditionPathExists=` skips a run while the dotfiles mirror has no
+  `verified.json`, and a skipped run writes nothing. `ClaudeDotfilesMirrorNotReporting` or
+  `ClaudeDotfilesMirrorFailed` names that cause.
+- If `claude_code_config_render_enabled` is false on purpose, delete this rule.
 
 ### `ClaudePipelineTimelineNotReporting`
 

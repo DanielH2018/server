@@ -1,6 +1,12 @@
 ---
 
-bazarr_k8s_image: lscr.io/linuxserver/bazarr:v1.6.2-ls367@sha256:c1673816321156b904af9b7e6415ea547ae9622e4acc375358f1e1eb9ed1e904
+# Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
+# content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
+bazarr_k8s_image: "{{ k8s_ghcr_pull_host }}/bazarr:{{ k8s_built_image_tags.get('bazarr', 'latest') }}"
+
+image_builder_builds:
+  - image_builder_name: bazarr
+    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Migrating state — strategy is Recreate and the config volume comes from
@@ -35,8 +41,8 @@ bazarr_k8s_mem_request: 128Mi
 # The providers Bazarr should have enabled. Its database holds the live set, and
 # bazarr-providers-check logs a DRIFT line when the two differ.
 bazarr_k8s_subtitle_providers:
-  - gestdown
   - opensubtitlescom
+  - subvault
   - supersubtitles
 
 flux_cronjob_gates:

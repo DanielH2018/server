@@ -12,16 +12,27 @@ Service ClusterIP through `kubectl`, and a Pi container's address through `docke
 it over curling a hand-copied IP, which goes stale when a pod or container is recreated.
 
 To see every subcommand with a one-line description, run
-`uv run python scripts/diagnostics/probe.py --list`. The list comes from `SUBCOMMANDS`/`REGISTRY`
-in `probe_lib/subcommands.py`, built on the shared `scripts/lib/cli_registry.py` (the same
-named-entry shape monitor-bridge's check registry uses, in that role's `files/registry.py`).
+`uv run python scripts/diagnostics/probe.py --list`. The list comes from the `REGISTRY` in
+`scripts/diagnostics/probe_lib/subcommands.py`, built on the shared `scripts/lib/cli_registry.py`
+(the same named-entry shape monitor-bridge's check registry uses, in that role's
+`files/registry.py`).
 
-The registry also drives dispatch: `main()` builds its `handlers` table from the entries
-flagged `"handler"`. Four subcommands with a callable (`health`, `targets`, `metric`,
-`loki-query`) answer from it only for some flags, so `main()` routes them by hand
-(`subcommands.ROUTED_IN_MAIN`). A subcommand with no callable streams through `plan()` in
-`probe_lib/curl_pipeline.py`. The argument parsing stays in `probe_lib/cli_parser.py`, because each
-subcommand's arguments differ too much for a registry row to describe.
+Each subcommand declares itself once, as a `scripts/diagnostics/probe_lib/cli_parser.py:Subcommand`
+in the `probe_lib` module that backs it. The declaration holds the name, the `--list` summary,
+the argparse help, a function that adds the arguments, the `run` callable, and the exit clause
+of a verdict subcommand. `scripts/diagnostics/probe_lib/subcommands.py:SUBCOMMANDS` lists the
+declarations in the order `--help` prints them, and
+`scripts/diagnostics/probe_lib/subcommands.py:build_parser` adds each entry's parser to
+`cli_parser.py`'s top-level parser. To add a subcommand, declare it in its module and add it to
+that list. A census row, `probe-cli-parser-names-no-subcommand`, fails when `cli_parser.py`
+builds a subcommand's parser itself.
+
+The registry also drives dispatch: `main()` calls an entry's callable directly. Four
+subcommands with a callable (`health`, `targets`, `metric`, `loki-query`) answer from it only
+for some flags, so `main()` routes them by hand
+(`scripts/diagnostics/probe.py:ROUTED_IN_MAIN`). A subcommand with no callable streams through
+`plan()` in `scripts/diagnostics/probe_lib/curl_pipeline.py`, which also declares the three
+subcommands that only stream.
 
 ### Exit codes and the verdict line
 
@@ -38,14 +49,15 @@ or `skip` when `health` exits 3 because the tag names nothing it can check.
 shares one vocabulary (#4454). `--json` and `--dry-run` print no verdict line, because a trailing
 line would break a JSON document or a command list. The prefix is not bare `VERDICT:`, because a
 landing's log carries `probe.py health` output and is grepped for `^VERDICT:`.
-`subcommands.VERDICT_SUBCOMMANDS` lists the verdict subcommands.
-`scripts/diagnostics/tests/probe_landing/test_probe_registry.py` checks that the subcommands `cli_parser.py`
-accepts equal the registry's names, and that every `probe_lib` module with a `run_*`/`main` entry point is
-registered.
+A subcommand whose declaration carries an exit clause is a verdict subcommand. `ha` judges
+only the nested subcommands `scripts/diagnostics/probe_lib/ha.py:VERDICT_HA_SUBCOMMANDS` names.
+`scripts/diagnostics/tests/probe_landing/test_probe_registry.py` checks that the subcommands the
+parser accepts equal the registry's names, and that every `probe_lib` module with a
+`run_*`/`main` entry point is registered.
 
-### Measurements and invariant checks: `b2-spend`, `usage`, `vip-placement`, `readonly-rbac`, `shed-set`, `takeover`, `uptime-robot`
+### Measurements and invariant checks: `b2-spend`, `usage`, `vip-placement`, `readonly-rbac`, `shed-set`, `stray-claims`, `takeover`, `uptime-robot`
 
-Seven subcommands turn a fact an operator once had to remember into one they can re-derive. Each
+Eight subcommands turn a fact an operator once had to remember into one they can re-derive. Each
 has its own test under `scripts/diagnostics/tests/`.
 
 - **`b2-spend [--since 24h]`** sums the Class B spend per volume out of Longhorn's own "changed
@@ -88,6 +100,11 @@ has its own test under `scripts/diagnostics/tests/`.
   lost, so the tiered services fit on the survivor (`probe_lib/shed_set.py`). The set is every
   k8s entry with no `tier:`, derived by `shed_entries` in `template_filters/service_tier.py`, and
   each role is rendered to name its scalable workloads. It reads the inventory only.
+- **`stray-claims`** exits 1 naming each live PersistentVolumeClaim that no role renders,
+  such as a claim a retired role left Bound (`probe_lib/stray_claims.py`). It renders every
+  k8s tag and lists the claims with one `kubectl get pvc`. A claim a role creates at run
+  time, such as the restore drill's `restore-drill-<pvc>`, takes a `RUNTIME_CLAIM_PREFIXES`
+  entry with its reason. A failed or empty read exits 75.
 - **`takeover <tag>`** lists the field paths Flux's first apply of a tag strips: a field a
   manager `kustomize-controller` cleans owns, such as `kubectl-rollout`'s `restartedAt`, that no
   other manager owns and the render omits (`probe_lib/takeover.py`). It renders the tag and
@@ -386,7 +403,7 @@ The wrapper supplies all three.
 - **DNS.** This host's resolver bypasses the LAN DNS, so `.local.<domain>` does not resolve to
   the cluster edge from a shell. The wrapper passes Chromium `--host-resolver-rules` pinned to
   the MetalLB ingress VIP — the browser equivalent of the `curl --resolve` pin
-  `probe_lib/core.py`'s `k8s_endpoint` documents.
+  `lib/observability.py`'s `k8s_endpoint` documents.
 - **Auth.** Every `*.local.<domain>` route is Authelia `one_factor`, so the context loads a
   session cookie minted by `uv run python scripts/diagnostics/ui_login.py`. That login sets
   `keepMeLoggedIn`, which is load-bearing — the session config's `inactivity: '5m'` would

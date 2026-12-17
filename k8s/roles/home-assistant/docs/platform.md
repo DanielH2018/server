@@ -25,7 +25,7 @@ automations do.
     bans an INTERNAL ip. On 2026-08-23 five ad-hoc `curl` calls from daniel-box banned
     `10.42.0.1`, the node's pod-network gateway — which is also where kubelet probes come from —
     and HA then 403'd its own probes into a crash loop. The probes are immune now (they exec curl
-    to `127.0.0.1`; see `deployment.yaml.j2`), and monitor-bridge's HA monitor has an `ip_ban` arm
+    to `127.0.0.1`; see `k8s/roles/home-assistant/builder.py:deployment`), and monitor-bridge's HA monitor has an `ip_ban` arm
     so a ban is visible rather than silent. Note the counter has no decay: those five failures
     accumulated over 21 minutes.
   - **TOTP/MFA: enrolled (2026-06-18).** This route is internet-facing (Cloudflare-proxied
@@ -44,6 +44,12 @@ automations do.
   whose settings `configuration.yaml` declares, and **DREO** (`dreo`, 1.12.0), a UI config
   entry listed under *Integrations that exist only as UI config entries* below. The versions
   are what HA's `manifest/get` WebSocket command reported on 2026-12-09.
+  **A Marketplace integration whose PyPI requirement the image lacks fails to load.** The image
+  sets `UV_SYSTEM_PYTHON`, so HA installs a missing requirement into the system site-packages,
+  and the root filesystem is read-only. Adaptive Lighting declares no requirement, and DREO's
+  `websockets` ships in the image: the pod's log held no `Attempting install` line on
+  2026-12-16. To add a package an integration needs, install it in
+  `templates/Dockerfile.j2`.
 - **Two files reach `/config` from Secrets, not from git.** The `config-install` init container
   installs `secrets.yaml` from the `home-assistant-secrets` Secret, which
   `templates/config/secrets.yaml.j2` renders, and `google_service_account.json` from the
@@ -390,12 +396,36 @@ To read a large pull after its Pod events expire, use Prometheus:
 Read them soon after the rollout. Prometheus' `7GiB` retention size ends the window before its
 `30d` retention time: on 2026-11-05 its oldest sample was 21.5 days old.
 
-## How the role deploys: pinned image, Flux apply, pre-apply snapshot, port 8123 without Authelia
+## The container runs on a read-only root
 
-- **Pinned + Renovate-managed**, NOT `:latest`. HA is stateful with monthly,
-  occasionally-breaking releases, so it belongs in the critical/stateful tier (like jellyfin
-  and the *arr stack) — bump via Renovate PRs, which track the tag through the
-  `/linuxserver/` regex.
+- **The home-assistant container runs with `readOnlyRootFilesystem: true`.** The LSIO init
+  detects the read-only root (`S6_READ_ONLY_ROOT=1`) and skips its writes outside `/config`,
+  `/run` and `/tmp`. `/run` is a Memory emptyDir and `/tmp` a disk emptyDir. Any other path a
+  new tool writes needs its own emptyDir.
+- **The image does the init's three root writes at build time.**
+  `k8s/roles/home-assistant/templates/Dockerfile.j2` renames the Python tree from
+  `/usr/local/lib/python3.X.bak` into place, sets abc to the estate's `puid` and `pgid`, and
+  adds abc to `lsio`. The init skips each one because its own guard already holds. Changing
+  `puid` or `pgid` in the estate takes an image rebuild.
+- **`config-install` runs as `puid`/`pgid`, the uid baked into abc.** The init re-owns
+  `/config` to abc on every start, so a mismatch hands the claim to the wrong uid.
+  `tests/services/apps/test_home_assistant_runs_read_only.py` holds the image and the init
+  container to the estate.
+- **The rename doubles the pull.** An image layer cannot record a rename, so the rename
+  layer stores the whole Python tree a second time, and a full pull measured 1379.7 MB.
+  Seeding the tree into an emptyDir instead would copy it on every start.
+  Flattening the build into one layer was declined; the `DECIDED` note above the
+  Dockerfile's `RUN` gives the measured trade-off.
+- **The image's `setcap` on the Python binary fails**, as it did on the writable root: the
+  container lacks `CAP_SETFCAP`, and HA binds 8123, so it needs no capability.
+
+## How the role deploys: built image, Flux apply, pre-apply snapshot, port 8123 without Authelia
+
+- **Built from a pinned LSIO base, Renovate-managed**, NOT `:latest`. HA is stateful with
+  monthly, occasionally-breaking releases, so it belongs in the critical/stateful tier (like
+  jellyfin and the *arr stack). promote's `images` job builds `templates/Dockerfile.j2` and
+  pushes it to GHCR under a content tag. Renovate's dockerfile manager tracks the `FROM` tag
+  through the `/linuxserver/` regex.
 - **This role is both the workload and the config-authoring home** — validate-ha-config, the
   macro tests, `sanctioned_writers.yml` and the skills all anchor here, and its ConfigMap
   ships `files/` into the cluster. Edit HA config in the role, then merge; `promote` applies it.
@@ -404,7 +434,7 @@ Read them soon after the rollout. Prometheus' `7GiB` retention size ends the win
   merged change reaches the cluster when `promote` publishes and verifies the next bundle. The
   Deployment is `Recreate`, so a
   change that rolls it takes HA down for the length of the pod restart, about 2 minutes. The
-  `home-assistant-prepull` Kustomization pulls the 720 MB image onto the node before that
+  `home-assistant-prepull` Kustomization pulls the image, about 1.38 GB, onto the node before that
   restart, so the old pod serves through the pull (`flux_prepull_timeout` in
   `defaults/main.yml`, #5855). `docs/platform.md` has the outages a cold pull caused (#4188).
 - **The `home-assistant-snapshot` Job snapshots `home-assistant-config` before each revision
@@ -414,8 +444,9 @@ Read them soon after the rollout. Prometheus' `7GiB` retention size ends the win
   `promote` does not reset `prod`, because the failed image may already have migrated the
   config volume. Nothing reverts the claim on its own: the operator follows the revert
   runbook in `docs/recovery/drills/volume-snapshot-drills.md`. A revert invalidates a companion-app token minted
-  after the snapshot, which forces that device to re-authenticate. `k8s_autodeploy: true` still
-  lets Renovate automerge the image bump.
+  after the snapshot, which forces that device to re-authenticate. No Renovate rule automerges
+  a dockerfile-manager bump, so the base bump waits for a landing. `k8s_autodeploy: true` keeps
+  the role off the denylist, so the Renovate agent's lander may land it.
 - **The Google project id in `secrets.yaml` and the Google service-account Secret substitute from
   `homelab-cluster-vars`.** Their values are `${<key>}` placeholders in the published
   render, and Flux substitutes the values from the `homelab-cluster-vars` Secret. A rotation

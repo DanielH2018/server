@@ -1,9 +1,10 @@
-"""The streaming half of probe.py: argv -> curl/openssl stages -> a piped run.
+"""The streaming half of probe.py: parsed arguments -> curl/openssl stages -> a piped run.
 
 Split out of probe.py, which had grown to 697 lines. `plan()` turns parsed arguments into the
 command pipeline a streaming subcommand runs, and `stream_pipeline()` runs one. The
 subcommands that answer from an API instead never reach here — `probe.py`'s `main()` dispatches
-those through the `handlers` table it builds from `probe_lib/subcommands.py`.
+those through the `REGISTRY` in `probe_lib/subcommands.py`. The three subcommands that only
+stream, `loki-labels`, `scrutiny` and `cert`, are declared at the bottom of this module.
 
 The runner is named `stream_pipeline`, not `run_pipeline` as it was in probe.py. Inside
 `probe_lib/` a module-level `run_*` means "this module backs a subcommand":
@@ -12,50 +13,54 @@ The runner is named `stream_pipeline`, not `run_pipeline` as it was in probe.py.
 subcommand backends. Moving the function in under its old name would have added this module to
 that set. `main()`'s own docstring already called this path the streaming one.
 
-This module imports `cli_parser.py`; `cli_parser.py` never imports this one.
-
 The file is `curl_pipeline.py` rather than `pipeline.py` because
 `scripts/deploy_tools/land_lib/pipeline.py` already holds that basename, and
 `docs/reference/scripts.md` keys every row on the bare filename — see
 `test_no_two_scripts_share_a_basename` in `scripts/docs/tests/test_gen_reference_scripts.py`.
 """
 
+import argparse
 import subprocess
 from collections.abc import Callable, Sequence
 
 import sys as _sys
 
 
-from diagnostics.probe_lib.cli_parser import cert_stages, _build_parser
-from diagnostics.probe_lib.core import (
+from diagnostics.probe_lib.cli_parser import Subcommand
+from lib.observability import (
     DEFAULT_TIMEOUT,
     curl_argv,
     observability_loki_ip,
     k8s_endpoint,
     loki_endpoint,
-    loki_labels_url,
-    loki_query_url,
-    prom_query_url,
+)
+from diagnostics.probe_lib.core import (
+    LOKI_STORE_HELP,
+    LOKI_STORES,
     redact_log_secrets,
-    prom_targets_url,
     scrutiny_url,
     since_window_ns,
     pick_loki_store,
 )
+from lib.obs_api import (
+    loki_labels_url,
+    loki_query_url,
+    prom_query_url,
+    prom_targets_url,
+)
 
 
 def plan(
-    args: Sequence[str],
+    ns: argparse.Namespace,
     k8s_endpoint: Callable[[str], tuple[str, str | None]] = k8s_endpoint,
     observability_loki_ip: Callable[[], str] = observability_loki_ip,
 ) -> list[list[str]]:
-    """Return the command pipeline (list of argv stages) for the parsed args.
+    """Return the command pipeline (list of argv stages) for the parsed arguments `ns`.
 
     `k8s_endpoint(hostname) -> (base, pin)` and `observability_loki_ip() -> ip` are injected so
     all routing/URL logic is testable without SOPS or the network. Most commands are a single stage; `cert` is a two-stage
     openssl pipeline.
     """
-    ns = _build_parser().parse_args(args)
     cmd = ns.cmd
     if cmd == "metric":
         base, pin = k8s_endpoint("prometheus")
@@ -130,3 +135,65 @@ def stream_pipeline(
         _sys.stdout.write(redact(out))
         return procs[-1].returncode
     return procs[-1].wait()
+
+
+def cert_stages(host: str, port: int, sni: str) -> list[list[str]]:
+    """Open a TLS session with SNI and decode the served leaf cert.
+
+    Two stages: the session, then the cert's subject, issuer and validity. Read-only — no data
+    is sent.
+
+    NB: connects to whatever DNS resolves `host` to. For a Cloudflare-proxied public host that's the
+    CF edge (→ the Cloudflare edge cert), NOT Traefik's origin cert — pass the origin IP as the
+    target with `--sni <host>` to inspect the origin Let's Encrypt cert.
+    """
+    s_client = [
+        "openssl",
+        "s_client",
+        "-connect",
+        f"{host}:{port}",
+        "-servername",
+        sni,
+        "-verify_hostname",
+        sni,
+    ]
+    x509 = [
+        "openssl",
+        "x509",
+        "-noout",
+        "-subject",
+        "-issuer",
+        "-dates",
+        "-fingerprint",
+        "-sha256",
+    ]
+    return [s_client, x509]
+
+
+def _loki_labels_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--loki", choices=LOKI_STORES, default="homelab", help=LOKI_STORE_HELP
+    )
+
+
+def _cert_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("target", help="host or host:port")
+    parser.add_argument("--sni", help="SNI servername (defaults to host)")
+
+
+LOKI_LABELS = Subcommand(
+    name="loki-labels",
+    summary="Loki label names",
+    help="Loki label names",
+    arguments=_loki_labels_arguments,
+)
+SCRUTINY = Subcommand(
+    name="scrutiny", summary="disk SMART summary", help="disk SMART summary"
+)
+CERT = Subcommand(
+    name="cert",
+    summary="served TLS cert subject/dates",
+    help="served TLS cert details (public hosts show the CF edge cert — "
+    "pass the origin IP + --sni for the origin cert)",
+    arguments=_cert_arguments,
+)

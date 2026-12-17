@@ -75,11 +75,13 @@ def _sentinel_overrides() -> dict:
 
 
 def _sentinel_metallb_pool() -> str:
-    """metallb-pool.yaml alone, rendered with the sentinel laid over every role's context."""
+    """metallb-pool.yaml alone, from the metallb role rendered at the sentinel."""
     texts = [
         text
-        for role, tpl, text in render_texts(_sentinel_overrides())
-        if (role, tpl) == ("metallb", "metallb-pool.yaml")
+        for _role, tpl, text in render_texts(
+            _sentinel_overrides(), only=frozenset({"metallb"})
+        )
+        if tpl == "metallb-pool.yaml"
     ]
     assert texts, "the sentinel render holds no metallb/metallb-pool.yaml"
     return "\n".join(texts)

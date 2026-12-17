@@ -23,7 +23,7 @@ What reads the secret decides which stores it touches. Each store has its own wr
 
 - **`secrets/secrets.yml`** holds every secret. You write it in step 3.
 - **`secrets/cluster-vars.sops.env`** holds each value a cluster render substitutes.
-  It holds every key any k8s template references, not only the keys of Flux-owned
+  It holds every key any k8s builder or payload template references, not only the keys of Flux-owned
   services. Only the operator's `cluster_vars.py write` writes it (**operator-only**,
   because it decrypts).
 - **A SOPS manifest under `secrets/cluster-manifests/`** holds the values of a Secret
@@ -35,7 +35,7 @@ What reads the secret decides which stores it touches. Each store has its own wr
 
 So a secret that only a host reads (a Pi compose template, a host component) touches
 `secrets.yml` here, and its host's file under `secrets/hosts/` through the host-package
-writer. A secret that a k8s template references also touches a cluster file,
+writer. A secret that a k8s builder or payload template references also touches a cluster file,
 which only the operator can write. Step 6 tells you which case you are in.
 
 ## Steps
@@ -72,8 +72,10 @@ which only the operator can write. Step 6 tells you which case you are in.
    never a value. Do not run `git diff` on the file: its `diff=sops` driver decrypts before
    diffing. The first deploy that reads the value proves it decrypts.
 
-5. **Reference it in the template** (if a service uses it): edit the role's
-   `k8s/roles/<svc>/templates/*.j2` to use `{{ name }}`. A Pi Docker service reads a
+5. **Reference it in the role** (if a service uses it): a builder reads the key as `ctx["name"]`
+   and writes it only as a bare f-string field (`docs/deploy/homelab-render.md`, *A role's builder*,
+   *Secrets*). A payload template under the role's
+   `templates/config/` uses `{{ name }}`. A Pi Docker service reads a
    secret through its package instead: add the key to `keys:` on the `compose.env` output in
    `hosts/components/pi-compose/component.yml`, and the operator runs
    `host_secrets.py sync daniel-pi` (**operator-only**).
@@ -102,26 +104,23 @@ which only the operator can write. Step 6 tells you which case you are in.
    `uv run python scripts/secrets_mgmt/secret_rotation.py audit` to confirm it registered cleanly.
 
 8. **Commit** — stage the plaintext registry change, the (still-encrypted) secrets file, and
-   any template edit, then commit.
+   any builder or template edit, then commit.
 
 ## Done when
 - Step 4's `grep -c '^<name>: ENC\['` prints `1`, `secret_rotation.py audit`
-  shows it registered (`scripts/secrets_mgmt/secret_rotation.py:cmd_audit`), and the change is committed. Report which template now references it and
+  shows it registered (`scripts/secrets_mgmt/secret_rotation.py:cmd_audit`), and the change is committed. Report which builder or template now references it and
   which deploy tag would apply it.
 - For a cluster-referenced key, step 6's handoff is in the report, and no PR is open yet.
 
 ## Onboarding a host that cannot decrypt yet
 
-A host with no age key of its own cannot decrypt `secrets/secrets.yml`. `hosts/bootstrap-host.sh`
-creates the host's key at its step 3 and prints the **public** key; `docs/recovery/host-bring-up.md` has the
-full flow.
+A new host never becomes a recipient of `secrets/secrets.yml`. Multi-recipient is **OR**:
+any listed key decrypts the whole file, so adding a host there would grant it every secret.
+`hosts/bootstrap-host.sh` creates the host's key at its step 3, and the host decrypts only its
+own `secrets/hosts/<host>.sops.yaml`. Steps 2 to 4 of *Adding a host* in
+`docs/deploy/host-packages.md` add its creation rule and write its file; adding a recipient is
+**operator-only**.
 
-1. On the new host, as the operator, run `hosts/bootstrap-host.sh <hostname> --until 3`. It
-   prints the **public** key.
-2. Add that public key to `secrets/.sops.yaml` — tracked, and public keys only.
-3. On a host that can already decrypt: `sops updatekeys secrets/secrets.yml`.
-4. Commit and push, then `git pull` on the new host.
-
-Multi-recipient is **OR**: any listed key decrypts the whole file, so adding one grants the
-new host everything. The private key never leaves `~/.config/sops/age/keys.txt` on the host
-that generated it. `docs/recovery/break-glass.md`'s *The age keys* says which hosts hold one.
+A rebuilt daniel-box is the exception, because the operator's `sops` runs there. *Re-keying a
+rebuilt daniel-box* in `docs/recovery/break-glass.md` lists every rule and file its fresh key
+joins. *The age keys* in the same doc says which hosts hold which key.

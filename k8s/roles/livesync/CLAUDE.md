@@ -7,7 +7,7 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=livesync` gates the rollout
 - **Image:** `couchdb` (`livesync_k8s_image`)
-- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `livesync-data` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
@@ -52,8 +52,7 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
   the value from the `homelab-cluster-vars` Secret, which it decrypts from
   `secrets/cluster-vars.sops.env`. The Kustomization depends on `cluster-vars`, so a
   rotated value is live before livesync reconciles. A rotation reaches the cluster only through
-  `cluster_vars.py write`, which the operator runs after a hand rotation and the rotation cron
-  runs after it rotates an `auto`-tier key. The renderer stamps a restart checksum on the
+  `cluster_vars.py write`, which only the operator runs, after a rotation. The renderer stamps a restart checksum on the
   Deployment, so a changed value or a `local.ini` edit rolls the pod.
 - **Its snapshot, rollout and routes.** The `livesync-snapshot` Job takes the pre-apply
   snapshot, and the Kustomization's `wait` holds the rollout. The renderer reads the role's

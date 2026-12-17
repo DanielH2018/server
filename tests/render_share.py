@@ -23,8 +23,8 @@ no two tests may see each other's edit.
 
 The key is the tags and the keys the caller passed. A call with any other argument bypasses
 the cache and renders directly, since another host, roles tree or contexts function changes
-the output. The `job_census` module renders the published tags only, which is a different
-key, so nothing shares it.
+the output. The `job_census` module renders the published tags with its own cluster file,
+so nothing shares it.
 
 ## Lifetime
 
@@ -43,6 +43,12 @@ would let a test pass while checking nothing.
 `_k8s_render.rendered_docs()` stores its render here too, under `_k8s_render.SHARE_KEY`, so
 one worker renders the k8s tree and the rest unpickle it in about 0.01s.
 
+## The published render
+
+`_published_render.published_files()` stores the placeholder render of the published tags
+under `_published_render.SHARE_KEY`: the files `homelab_render.cluster` writes. The chained
+timeout's test and the landers' deadline test both read it.
+
 ## A reader that changes the k8s render
 
 `rendered_docs()` hands every reader in a worker the same docs, so a test that edits one in
@@ -59,14 +65,18 @@ runs whole on one worker, under `--dist loadscope` and under pytest-randomly's s
 ## Who builds the renders
 
 `pytest_collection_finish` builds the k8s render when a collected module imported
-`_k8s_render`, and the fleet render when a collected module is a consumer. Every worker runs
-it, and `build_each` hands each render to the first worker free to take it. On a leg that
-reads both, one worker renders the k8s tree while another renders the fleet, so the workers
-wait about one render rather than two in turn (#7710).
+`_k8s_render`, the published render when one imported `_published_render`, and the fleet
+render when a collected module is a consumer. Every worker runs it, and `build_each` hands
+each render to the first worker free to take it. On a leg that reads several, each renders on
+its own worker, so the workers wait about the longest render rather than each in turn (#7710).
+
+`spread` runs `build_each` and returns every value. `scripts/tests/conftest.py` hands it the
+census rows' slices of `_row_table.Sharing.prebuild`, so each worker judges a share of the
+census and reads the rest.
 
 ## Who pays for the render
 
-DECIDED: both renders leave `--durations`, on purpose. Charged to a test instead, a render
+DECIDED: every shared render leaves `--durations`, on purpose. Charged to a test instead, a render
 landed on whichever module asked first, which varied by shard and by run, while the serial
 `pytest_shard.py --record` run charged every module alone. The shard weight gate then failed
 CI on every module that did not pay: eleven modules recorded near 0s measured 5-7.7s in CI
@@ -87,7 +97,7 @@ import shutil
 import sys
 import tempfile
 import uuid
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator, Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -187,7 +197,7 @@ def _publish(
 
 
 def build_each(
-    builds: list[tuple[object, Callable[[], object]]], *, root: Path | None = None
+    builds: Sequence[tuple[object, Callable[[], object]]], *, root: Path | None = None
 ) -> None:
     """Publish every `(key, compute)` value, starting with the ones no other worker is building.
 
@@ -214,6 +224,26 @@ def build_each(
     for key, compute in taken:
         with contextlib.suppress(Exception):
             _publish(root, key, compute, wait=True)
+
+
+def spread[T](
+    builds: Sequence[tuple[object, Callable[[], T]]], *, root: Path | None = None
+) -> list[T]:
+    """Every build's value, the builds spread over the run's workers by `build_each`.
+
+    A value whose compute raises in this worker too is left out of the list.
+
+    Args:
+        builds: As in `build_each`.
+        root: As in `shared_value`.
+    """
+    root = root or run_root()
+    build_each(builds, root=root)
+    values = []
+    for key, compute in builds:
+        with contextlib.suppress(Exception):
+            values.append(shared_value(key, compute, root=root))
+    return values
 
 
 def placeholder_renderer(real: Callable | None = None) -> Callable:
@@ -282,14 +312,15 @@ def prebuilds(
 ) -> list[tuple[object, Callable[[], object]]]:
     """The shared renders a run that collected the test modules `paths` reads.
 
-    The k8s render when a collected module imported `_k8s_render`, which is looked up in
-    `modules`, not imported: a run that collected nothing reading it, such as `scripts/`
-    alone, pays nothing. The fleet render, as `fleet` returns it, when any module in `paths`
-    is a consumer.
+    The k8s render when a collected module imported `_k8s_render`, and the published render
+    when one imported `_published_render`. Each is looked up in `modules`, not imported: a
+    run that collected nothing reading it pays nothing. The fleet render, as `fleet`
+    returns it, when any module in `paths` is a consumer.
     """
     builds = []
-    if (k8s_render := modules.get("_k8s_render")) is not None:
-        builds.append((k8s_render.SHARE_KEY, k8s_render.render))
+    for name in ("_k8s_render", "_published_render"):
+        if (module := modules.get(name)) is not None:
+            builds.append((module.SHARE_KEY, module.render))
     if any(is_consumer(path) for path in paths):
         builds.append(fleet())
     return builds

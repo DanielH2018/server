@@ -15,6 +15,7 @@ import pytest
 
 
 from diagnostics import postflight
+from lib import observability
 
 
 @pytest.fixture(autouse=True)
@@ -35,7 +36,7 @@ def stub_host(monkeypatch):
     monkeypatch.setattr(postflight, "secret", lambda name: (f"<{name}>", ""))
     monkeypatch.setattr(postflight.core, "ha_base", lambda: "https://ha.test")
     monkeypatch.setattr(
-        postflight.core,
+        observability,
         "k8s_endpoint",
         lambda h: (f"https://{h}.test", f"{h}.test:443:10.0.0.240"),
     )
@@ -345,7 +346,7 @@ def test_an_unanswered_clusterip_falls_back_to_the_traefik_route(monkeypatch):
     """
     seen = []
 
-    def answer(url, header=None, timeout=postflight.core.DEFAULT_TIMEOUT, resolve=None):
+    def answer(url, header=None, timeout=observability.DEFAULT_TIMEOUT, resolve=None):
         seen.append((url, resolve))
         if resolve and resolve.endswith(":10.0.0.1"):  # the ClusterIP attempt
             return 0, "curl: (7) Failed to connect"

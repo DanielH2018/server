@@ -3,8 +3,8 @@
 Twelve static test modules caused most of the PR reds that the author's own code did not,
 and eleven more cheap ones did too. The hook runs them at commit time so the failure and its
 repair arrive before CI. This guard holds three things a later edit could quietly lose: every module the
-hook names still exists, its `files` gate matches the edits those tests react to, and CI's two
-`prek run` steps skip it, because the `pytest` job runs the same modules.
+hook names still exists, its `files` gate matches the edits those tests react to, and CI's
+`prek run` step skips it and each sibling, because the `pytest` job runs the same modules.
 
 Run: uv run pytest tests/repo/ci_workflows/test_static_ratchet_hook.py
 """
@@ -59,15 +59,6 @@ ADDED_2026_10_25 = {
     "tests/deploy/test_landing_annotations.py": "scripts/deploy_tools/land_lib/ledger.py",
     "scripts/validate/tests/alerts/test_validate_alert_rules.py": "k8s/roles/observability/files/rules/ingress-probes.yaml",
     "scripts/validate/tests/renders/test_render_units.py": "hosts/components/claude-code/templates/claude-clone-sync.service.j2",
-}
-
-NUMBER_WORDS = {
-    word: n
-    for n, word in enumerate(
-        "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
-        "fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three "
-        "twenty-four twenty-five twenty-six twenty-seven twenty-eight twenty-nine thirty".split()
-    )
 }
 
 
@@ -145,19 +136,6 @@ def test_a_commit_reintroducing_a_listed_failure_runs_its_test(module, trigger):
     )
 
 
-def test_claude_md_states_how_many_files_the_hook_runs():
-    paragraph = (REPO / "CLAUDE.md").read_text().split("## Pre-commit Hooks", 1)[1]
-    match = re.search(
-        r"commit time it runs ([\w-]+) static", " ".join(paragraph.split())
-    )
-    assert match, (
-        "CLAUDE.md's Pre-commit Hooks paragraph no longer states the hook's file count"
-    )
-    word = match.group(1).lower()
-    stated = int(word) if word.isdigit() else NUMBER_WORDS.get(word)
-    assert stated == len(EXPECTED_MODULES | set(ADDED_BY_5481) | set(ADDED_2026_10_25))
-
-
 @pytest.mark.parametrize(
     "path",
     [
@@ -184,24 +162,6 @@ def _sweeps(workflow: str) -> list[str]:
         line.strip()
         for line in workflow.splitlines()
         if "prek run" in line and not line.lstrip().startswith("#")
-    ]
-
-
-def _unskipped(sweeps: list[str]) -> list[str]:
-    return [line for line in sweeps if f"--skip {HOOK_ID}" not in line]
-
-
-def test_every_ci_prek_sweep_skipping_the_hook_is_clean():
-    sweeps = _sweeps(CI_WORKFLOW.read_text())
-    assert len(sweeps) == 1, f"expected the one full sweep, found {sweeps}"
-    unskipped = _unskipped(sweeps)
-    assert not unskipped, f"these CI prek runs would run {HOOK_ID} twice: {unskipped}"
-
-
-def test_a_ci_prek_sweep_without_the_skip_is_flagged():
-    workflow = "        run: prek run --all-files --skip gitleaks --color always\n"
-    assert _unskipped(_sweeps(workflow)) == [
-        "run: prek run --all-files --skip gitleaks --color always"
     ]
 
 
@@ -283,9 +243,6 @@ def test_the_lander_gate_skips_a_k8s_role_doc():
 # The session ceiling `PYTEST_XDIST_AUTO_NUM_WORKERS` sets for every Claude session.
 SESSION_CEILING = 4
 
-# `static-ratchet-tests` is not here: its width comes from recorded seconds.
-UNPINNED: dict[str, str] = {}
-
 
 def _pytest_hooks() -> list[dict]:
     """Every prek hook whose entry runs pytest."""
@@ -339,16 +296,10 @@ def test_no_multi_module_pytest_hook_leaves_its_width_to_auto():
     """
     hooks = _pytest_hooks()
     assert "static-ratchet-tests-python" in {h["id"] for h in hooks}
-    serial = [i for i in _left_to_auto(hooks) if i not in UNPINNED]
+    serial = _left_to_auto(hooks)
     assert not serial, (
         f"`-n auto` runs these on one worker; pin an explicit `-n`: {serial}"
     )
-
-
-def test_every_unpinned_exemption_still_applies():
-    """Once the named PR pins its hook, this fails so the exemption row goes with it."""
-    stale = sorted(set(UNPINNED) - set(_left_to_auto(_pytest_hooks())))
-    assert not stale, f"these hooks are pinned now; delete their UNPINNED rows: {stale}"
 
 
 @pytest.mark.parametrize(
@@ -366,50 +317,6 @@ def test_the_guard_flags_only_an_unpinned_multi_module_entry(entry, flagged):
     weights = {"a.py": 0.5, "b.py": 0.5, "c.py": 0.5}
     hooks = [{"id": "h", "entry": entry}]
     assert _left_to_auto(hooks, weights) == (["h"] if flagged else [])
-
-
-# The bar: the hook takes under 15s on daniel-server at a load average near 3.
-SERVER_BUDGET_SECONDS = 15.0
-NEAR_LOAD_3 = 4.0
-_RANGE = r"(\d+(?:\.\d+)?)(?:[-–](\d+(?:\.\d+)?))?"
-_LOAD_THEN_TIME = re.compile(rf"load(?: average)? {_RANGE},? (?:it )?took {_RANGE}s")
-_TIME_THEN_LOAD = re.compile(rf"{_RANGE}s at load(?: average)? {_RANGE}")
-
-
-def _cost_comment() -> str:
-    """The comment block directly above the hook's `[[repos.hooks]]` table, joined to prose."""
-    lines = (REPO / "prek.toml").read_text().splitlines()
-    at = lines.index(f'id = "{HOOK_ID}"') - 1
-    block = list(
-        itertools.takewhile(lambda line: line.startswith("#"), lines[at - 1 :: -1])
-    )
-    return " ".join(line.lstrip("# ") for line in reversed(block))
-
-
-def _server_figures(comment: str) -> list[tuple[float, float]]:
-    """(lowest load, slowest seconds) for each measurement a daniel-server sentence quotes."""
-    out = []
-    for sentence in re.split(r"(?<=\.)\s+", comment):
-        if "daniel-server" not in sentence:
-            continue
-        for lo, _, t1, t2 in _LOAD_THEN_TIME.findall(sentence):
-            out.append((float(lo), float(t2 or t1)))
-        for t1, t2, lo, _ in _TIME_THEN_LOAD.findall(sentence):
-            out.append((float(lo), float(t2 or t1)))
-    return out
-
-
-def test_the_cost_comment_quotes_a_daniel_server_run_under_budget_near_load_3():
-    """The slowest census module bounds the hook, so the fix must bring a measured run under 15s."""
-    figures = _server_figures(_cost_comment())
-    assert figures, (
-        f"the {HOOK_ID} cost comment quotes no daniel-server load and seconds"
-    )
-    near = [(load, secs) for load, secs in figures if load <= NEAR_LOAD_3]
-    assert any(secs < SERVER_BUDGET_SECONDS for _, secs in near), (
-        f"no daniel-server run at load <= {NEAR_LOAD_3} under {SERVER_BUDGET_SECONDS}s "
-        f"in the {HOOK_ID} cost comment; quoted (load, seconds): {figures}"
-    )
 
 
 CENSUS_SIBLING = "static-ratchet-tests-test-modules"

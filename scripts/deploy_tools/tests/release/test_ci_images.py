@@ -2,13 +2,16 @@
 
 The tag half compares `ci_images.content_tag` and `derived.content_tag`, the renderer's copy of
 the rule, with the tag ansible-core 2.22 computed for one fixture, and then with every context
-a real render writes. The push half drives `ci_images.push` with a fake registry and a fake build.
+a real render writes. The push half drives `ci_images.push` with a fake registry and a fake build,
+and the check-build half drives `ci_images.build`, which CI runs on a pull request, against
+a base render.
 
 Run: uv run pytest scripts/deploy_tools/tests/release/test_ci_images.py
 """
 
 import json
 import shutil
+import subprocess
 
 import pytest
 
@@ -125,23 +128,38 @@ def test_a_render_with_no_images_is_refused(tmp_path):
 
 
 class Fakes:
-    """A registry that answers `before` until a build pushes, then `after`; and the build."""
+    """A registry that answers `before` until a build pushes, then `after`; and the build.
 
-    def __init__(self, before: Answer, after: Answer = SERVED, digest=DIGEST):
-        self.before, self.after, self.digest = before, after, digest
+    The nth build of an image returns `digests[n]`, the last entry once they run out. A build
+    that returns a digest pushes, and so does a failed one when `failed_build_pushes` is set.
+    """
+
+    def __init__(
+        self,
+        before: Answer,
+        after: Answer = SERVED,
+        digests: tuple[str, ...] = (DIGEST,),
+        failed_build_pushes: bool = False,
+    ):
+        self.before, self.after, self.digests = before, after, digests
+        self.failed_build_pushes = failed_build_pushes
         self.built: list[str] = []
+        self.pushed: set[str] = set()
 
     def lookup(self, name: str, tag: str) -> Answer:
-        return self.after if name in self.built else self.before
+        return self.after if name in self.pushed else self.before
 
     def build(self, name: str, tag: str, context) -> str:
         assert (context / "Dockerfile").is_file()
+        digest = self.digests[min(self.built.count(name), len(self.digests) - 1)]
         self.built.append(name)
-        return self.digest
+        if digest or self.failed_build_pushes:
+            self.pushed.add(name)
+        return digest
 
 
 def _push(out, fakes: Fakes) -> list[str]:
-    return ci_images.push(out, fakes.lookup, fakes.build)
+    return ci_images.push(out, fakes.lookup, fakes.build, sleep=lambda _: None)
 
 
 def test_a_served_tag_is_success_and_is_never_rebuilt(out):
@@ -163,14 +181,38 @@ def test_a_registry_refusal_builds_nothing_and_fails(out):
     assert problems and all("HTTP 403" in p for p in problems)
 
 
-def test_a_failed_build_fails_its_image_and_the_others_still_build(out):
-    fakes = Fakes(Answer(404), digest="")
+def test_a_build_that_fails_twice_fails_its_image_and_the_others_still_build(out):
+    fakes = Fakes(Answer(404), digests=("",))
     problems = _push(out, fakes)
     assert problems == [
         f"ghcr.io/danielh2018/{name}:{tag}: the build or its push failed"
         for name, tag in ci_images.plan(out)
     ]
-    assert len(fakes.built) == len(problems)
+    assert len(fakes.built) == 2 * len(problems)
+
+
+def test_a_build_that_fails_once_is_built_again_and_pushed(out):
+    fakes = Fakes(Answer(404), digests=("", DIGEST))
+    assert _push(out, fakes) == []
+    assert sorted(fakes.built) == sorted(2 * list(dict(ci_images.plan(out))))
+
+
+def test_a_failed_build_whose_tag_is_served_is_never_built_again(out):
+    fakes = Fakes(Answer(404), digests=("",), failed_build_pushes=True)
+    assert _push(out, fakes) == []
+    assert sorted(fakes.built) == sorted(dict(ci_images.plan(out)))
+
+
+def test_a_failed_build_whose_tag_answers_neither_200_nor_404_is_not_built_again(out):
+    fakes = Fakes(
+        Answer(404), after=Answer(503), digests=("",), failed_build_pushes=True
+    )
+    problems = _push(out, fakes)
+    assert problems == [
+        f"ghcr.io/danielh2018/{name}:{tag}: the build or its push failed"
+        for name, tag in ci_images.plan(out)
+    ]
+    assert sorted(fakes.built) == sorted(dict(ci_images.plan(out)))
 
 
 def test_a_push_served_at_another_digest_than_the_build_metadata_names_is_success(out):
@@ -225,3 +267,88 @@ def test_the_read_back_after_a_build_asks_for_a_fresh_token(out):
     registry = ExpiringRegistry()
     assert ci_images.push(out, registry.lookup, registry.build) == []
     assert registry.issued == 2 * len(ci_images.plan(out))
+
+
+def _render(out, root, moved=(), dropped=()):
+    """A copy of `out`'s render under `root`, each `moved` context changed and retagged."""
+    shutil.copytree(out / ci_images.IMAGES_DIR, root / ci_images.IMAGES_DIR)
+    images_dir = root / ci_images.IMAGES_DIR
+    tags_file = root / images.TAGS_FILE
+    tags = json.loads(tags_file.read_text())
+    for name in moved:
+        dockerfile = images_dir / name / "Dockerfile"
+        dockerfile.write_text(dockerfile.read_text() + "RUN true\n")
+        tags[name] = ci_images.content_tag(ci_images.read_context(images_dir / name))
+    for name in dropped:
+        shutil.rmtree(images_dir / name)
+        del tags[name]
+    tags_file.write_text(json.dumps(tags))
+    return root
+
+
+def _build(head, base, results: dict[str, list[str | None]]) -> tuple[list[str], list]:
+    """Run `ci_images.build`, where the nth build of an image returns `results[name][n]`.
+
+    An image `results` does not name builds successfully every time.
+    """
+    built = []
+
+    def build(name, tag, context):
+        assert (context / "Dockerfile").is_file()
+        built.append(name)
+        answers = results.get(name, [""])
+        return answers[min(built.count(name) - 1, len(answers) - 1)]
+
+    problems = ci_images.build(head, base, build, sleep=lambda _: None)
+    return problems, built
+
+
+def test_a_check_build_builds_nothing_the_base_also_renders(out):
+    assert _build(out, out, {}) == ([], [])
+
+
+def test_a_check_build_builds_each_moved_tag_and_each_new_image(out, tmp_path):
+    head = _render(out, tmp_path / "head", moved=["nut"])
+    base = _render(out, tmp_path / "base", dropped=["homelab-mcp"])
+    problems, built = _build(head, base, {})
+    assert (problems, sorted(built)) == ([], sorted(NAMED))
+
+
+def test_a_check_build_that_fails_once_is_built_again(out, tmp_path):
+    head = _render(out, tmp_path / "head", moved=["nut"])
+    assert _build(head, out, {"nut": [None, ""]}) == ([], ["nut", "nut"])
+
+
+def test_a_check_build_that_fails_twice_fails_its_image_and_the_others_still_build(
+    out, tmp_path
+):
+    head = _render(out, tmp_path / "head", moved=sorted(NAMED))
+    problems, built = _build(head, out, {"nut": [None]})
+    tag = dict(ci_images.plan(head))["nut"]
+    assert problems == [f"ghcr.io/danielh2018/nut:{tag}: the build failed twice"]
+    assert sorted(built) == ["homelab-mcp", "nut", "nut"]
+
+
+@pytest.mark.parametrize("push", [True, False])
+def test_a_build_pushes_only_when_asked_and_succeeds_on_exit_0_without_metadata(
+    out, push
+):
+    commands = []
+
+    def run(argv, check):
+        commands.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    context = out / ci_images.IMAGES_DIR / "nut"
+    assert ci_images.docker_build("nut", "sha-0", context, push=push, run=run) == ""
+    build, prune = commands
+    assert build[:3] == ["docker", "buildx", "build"]
+    assert ("--push" in build) is push
+    assert prune[:3] == ["docker", "system", "prune"]
+
+
+def test_a_failed_build_returns_none(tmp_path):
+    def run(argv, check):
+        return subprocess.CompletedProcess(argv, 1)
+
+    assert ci_images.docker_build("nut", "sha-0", tmp_path, push=False, run=run) is None

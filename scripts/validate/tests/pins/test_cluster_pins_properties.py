@@ -13,12 +13,12 @@ import pytest
 import yaml
 from hypothesis import assume, example, given
 from hypothesis import strategies as st
-from lib import yaml_fast
+from lib import cluster_pin, yaml_fast
 from lib.json_types import as_object
 
 from validate import cluster_pins
 
-KEYS = (*cluster_pins.PINS, cluster_pins.K3S_KEY, cluster_pins.K3S_ACK_KEY)
+KEYS = (*cluster_pin.PINS, cluster_pins.K3S_KEY, cluster_pins.K3S_ACK_KEY)
 # What the reader's quote and comment states turn on, which `st.text()` alone rarely strings together.
 TOKENS = ("#", " #", ";", "==", '"', "'", "''", "\\", '\\"', " ", "\t", ":", ": ")
 # YAML counts neither as a space, so a `#` after one starts no comment.

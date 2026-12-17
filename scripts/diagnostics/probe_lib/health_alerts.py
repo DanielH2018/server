@@ -21,10 +21,10 @@ A would-fail result is re-read once after `REREAD_WAIT_S`, because a probe alert
 during a slow rollout can still read firing at the first read. Every wait ends inside
 `PROCESS_DEADLINE`, so a plumbing check's settle wait shortens the probe polls rather than
 pushing the process past `detach_notify.PROBE_TIMEOUT_S`. A re-read that cannot fit raises
-`core.Unreadable`, because the would-fail read it was meant to confirm stays unconfirmed.
+`observability.Unreadable`, because the would-fail read it was meant to confirm stays unconfirmed.
 
 Every read goes through Prometheus' query-only IngressRoute, which admits `/api/v1/query`
-alone. A read that fails raises `core.Unreadable` (exit 75), never a pass. One read goes to
+alone. A read that fails raises `observability.Unreadable` (exit 75), never a pass. One read goes to
 Alertmanager instead, because `ALERTS` shows no silence or inhibition: `alertmanager_api` names
 the one muting a gated alert, and its failure prints a note rather than changing the verdict.
 """
@@ -38,8 +38,9 @@ from datetime import datetime
 
 
 from diagnostics.probe_lib import alertmanager_api, core
+from lib import observability
 from diagnostics.probe_lib.health_rollout import Pod
-from diagnostics.probe_lib.obs_api import prom_query_url
+from lib.obs_api import prom_query_url
 from lib.json_types import JsonObject, JsonValue, as_list, as_object, as_object_list
 from lib.k8s_conditions import ConditionStatus
 
@@ -163,8 +164,8 @@ def _get_json(
     """The parsed body of a GET on `url`, re-sent after a 429 while `window` allows.
 
     Raises:
-        core.Unreadable: curl failed.
-        core.NonJsonResponse: the body is not JSON, a 429 that outlasted the retries included.
+        observability.Unreadable: curl failed.
+        observability.NonJsonResponse: the body is not JSON, a 429 that outlasted the retries included.
     """
     status, body = get(url, resolve=resolve)
     for delay in RETRY_DELAYS_S:
@@ -173,8 +174,8 @@ def _get_json(
         sleep(delay)
         status, body = get(url, resolve=resolve)
     if status == 0:
-        raise core.Unreadable(f"curl {url} failed: {body}")
-    return core.parse_json(url, body)
+        raise observability.Unreadable(f"curl {url} failed: {body}")
+    return observability.parse_json(url, body)
 
 
 def prom_query(
@@ -189,7 +190,7 @@ def prom_query(
 
     Args:
         promql: the instant query.
-        endpoint: returns `(base_url, resolve_pin)`; defaults to `core.prom_endpoint`.
+        endpoint: returns `(base_url, resolve_pin)`; defaults to `observability.prom_endpoint`.
         fetch: returns the parsed body of `(url, resolve=)`. When given, it replaces the
             status-aware read and its 429 retry.
         get: returns `(http_status, body)` for `(url, resolve=)`, status 0 for a failed curl;
@@ -199,10 +200,10 @@ def prom_query(
             `PROCESS_WINDOW`.
 
     Raises:
-        core.Unreadable: curl failed, the edge kept answering 429, or Prometheus did not
+        observability.Unreadable: curl failed, the edge kept answering 429, or Prometheus did not
             answer `success`.
     """
-    base, pin = (endpoint or core.prom_endpoint)()
+    base, pin = (endpoint or observability.prom_endpoint)()
     url = prom_query_url(base, promql)
     if fetch is not None:
         data = fetch(url, resolve=pin)
@@ -215,7 +216,9 @@ def prom_query(
             window or PROCESS_WINDOW,
         )
     if not isinstance(data, dict) or data.get("status") != "success":
-        raise core.Unreadable(f"Prometheus refused {promql}: {str(data)[:300]}")
+        raise observability.Unreadable(
+            f"Prometheus refused {promql}: {str(data)[:300]}"
+        )
     payload = as_object(data.get("data") or {}, "Prometheus data")
     return as_object_list(payload.get("result") or [], "Prometheus result")
 
@@ -435,7 +438,7 @@ def gate(
             gated alert's silence or inhibition without changing the exit code.
 
     Raises:
-        core.Unreadable: a Prometheus read failed, or the re-read of a would-fail result
+        observability.Unreadable: a Prometheus read failed, or the re-read of a would-fail result
             would not end inside `tools.deadline`.
     """
 
@@ -453,7 +456,7 @@ def gate(
     failing, notes = judge()
     if failing:
         if _bounded(REREAD_WAIT_S, tools) < REREAD_WAIT_S:
-            raise core.Unreadable(
+            raise observability.Unreadable(
                 f"{tag}: no time left for the {REREAD_WAIT_S}s re-read inside the "
                 f"{PROBE_TIMEOUT_S}s probe timeout, so this read stays unconfirmed:"
                 f"{failing[0]}"

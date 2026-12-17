@@ -423,7 +423,7 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_pod_node_name]
         target_label: node
   # The keep on containerPort 6060 selects the sidecar: pod-role SD emits one target per
-  # declared port. Needs the per-app grant in networkpolicy-crowdsec-sidecars.yaml.j2; grant and
+  # declared port. Needs the per-app grant k8s/roles/netpol-baseline/builder.py:crowdsec_sidecars writes; grant and
   # job work as a pair.
 {% for app in crowdsec_k8s_sidecar_agents %}
   - job_name: crowdsec-{{ app }}-agent

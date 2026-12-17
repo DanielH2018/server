@@ -138,7 +138,7 @@ extras from `unattended_upgrades_origins_patterns`, which is `[]` for security-o
   per host until M6 batch B9's Cutover-2. An error exit reads DOWN (#4594). A difference
   reads DOWN only when it is in a paged tree and no package's digest explains it, because
   package upgrades change files every week (#4599). The script advances the baseline after
-  every UP run and keeps it on a DOWN until `aide-check --accept`. `docs/edge/security-tools.md`
+  every UP run and keeps it on a DOWN until `aide-check --accept`. `docs/hosts/security-tools.md`
   has the table and the review steps. The script runs from the cron rather than
   from a `kuma-check-*` timer, because a timer reruns a red check, and each rerun here is
   another full-filesystem scan.
@@ -146,7 +146,7 @@ extras from `unattended_upgrades_origins_patterns`, which is `[]` for security-o
   `homelab-check-lib.sh`, as check `aide-check` or `rkhunter-check`. Its `DEADLINE_S` is
   626400s for AIDE and 612000s for rkhunter. The `host-checks` rule group reads the files with a
   `Failed` and a `NotReporting` rule per scan per host. A cron moved without its `DEADLINE_S` and
-  its rules fails `hosts/tests/host_checks/test_integrity_scan_rule_literals.py`.
+  its rules fails `hosts/tests/host_checks/test_rule_deadline_literals.py`.
 - **`aide-check.sh` runs one scan at a time.** It takes `/run/lock/aide-check.lock` with
   `flock -n`, and a run that finds the lock held reads DOWN without starting a second scan.
   The deadline counts from the last verdict, so a scan that never finishes stays silent

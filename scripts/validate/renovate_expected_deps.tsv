@@ -3,7 +3,9 @@
 # moving a pin, regenerate it with `renovate_extract.py write <report>`.
 # manager	file	depName	datasource	digest	packageName
 dockerfile	k8s/roles/airflow/templates/Dockerfile.j2	apache/airflow	docker	digest	-
+dockerfile	k8s/roles/bazarr/templates/Dockerfile.j2	lscr.io/linuxserver/bazarr	docker	digest	-
 dockerfile	k8s/roles/code-server/templates/Dockerfile.j2	lscr.io/linuxserver/code-server	docker	digest	-
+dockerfile	k8s/roles/home-assistant/templates/Dockerfile.j2	lscr.io/linuxserver/homeassistant	docker	digest	-
 dockerfile	k8s/roles/homelab-mcp/templates/Dockerfile.j2	python	docker	digest	-
 dockerfile	k8s/roles/ical-proxy/templates/Dockerfile.j2	python	docker	digest	-
 dockerfile	k8s/roles/karakeep/templates/Dockerfile.j2	ghcr.io/astral-sh/uv	docker	digest	-
@@ -81,7 +83,6 @@ regex	k8s/roles/artifacts/defaults/main.yml	ghcr.io/danielh2018/artifact-server	
 regex	k8s/roles/authelia/defaults/main.yml	authelia/authelia	docker	digest	-
 regex	k8s/roles/authelia/defaults/main.yml	redis	docker	digest	-
 regex	k8s/roles/autofix-bridge/defaults/main.yml	python	docker	digest	-
-regex	k8s/roles/bazarr/defaults/main.yml	lscr.io/linuxserver/bazarr	docker	digest	-
 regex	k8s/roles/bazarr/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/bento-pdf/defaults/main.yml	ghcr.io/alam00000/bentopdf	docker	digest	-
 regex	k8s/roles/blackbox-exporter/defaults/main.yml	prom/blackbox-exporter	docker	digest	-
@@ -117,7 +118,6 @@ regex	k8s/roles/headlamp/defaults/main.yml	alpine	docker	digest	-
 regex	k8s/roles/headlamp/defaults/main.yml	ghcr.io/headlamp-k8s/headlamp	docker	digest	-
 regex	k8s/roles/headlamp/defaults/main.yml	headlamp-plugin/flux	github-releases	-	headlamp-k8s/plugins
 regex	k8s/roles/home-assistant/defaults/main.yml	alpine	docker	digest	-
-regex	k8s/roles/home-assistant/defaults/main.yml	lscr.io/linuxserver/homeassistant	docker	digest	-
 regex	k8s/roles/homelab-mcp/templates/Dockerfile.j2	httpx	pypi	-	-
 regex	k8s/roles/homelab-mcp/templates/Dockerfile.j2	mcp	pypi	-	-
 regex	k8s/roles/homelab-mcp/templates/Dockerfile.j2	uvicorn	pypi	-	-

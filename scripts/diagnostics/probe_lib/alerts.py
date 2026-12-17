@@ -28,10 +28,14 @@ from urllib.parse import urlencode
 import sys as _sys
 
 
+from diagnostics.probe_lib.cli_parser import Subcommand, flag
+
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core, metrics, pi_plane
-from diagnostics.probe_lib.core import PI_HOST, prom_endpoint
+from lib import observability
+from lib.inventory_lists import PI_HOST
+from lib.observability import prom_endpoint
 from diagnostics.probe_lib.health_alerts import series_labels, to_float
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, as_list, as_object, as_object_list
@@ -249,7 +253,11 @@ def format_alert_episodes(
     return "\n".join([head + "; --all to list every episode", "", *rows])
 
 
-def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
+def run_alerts(
+    ns: argparse.Namespace,
+    now: float | None = None,
+    client: observability.Client = observability.CLIENT,
+) -> int:
     """Read `ALERTS` over `--days` and print its firing episodes.
 
     Exit 0 whenever the history was read, whatever it holds; PROBE_UNREADABLE when it was not.
@@ -260,8 +268,8 @@ def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
     if ns.dry_run:
         return core.print_dry_run(url, resolve=pin)
     try:
-        data = as_object(core.fetch_parsed(url, resolve=pin), "ALERTS response")
-    except core.Unreadable:
+        data = as_object(client.parsed(url, resolve=pin), "ALERTS response")
+    except observability.Unreadable:
         return PROBE_UNREADABLE  # Unreadable printed its own message
     if data.get("status") != "success":
         detail = data.get("error") or f"status {data.get('status')!r}"
@@ -280,7 +288,7 @@ def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
     gap_s = None if ns.gap_min is None else ns.gap_min * 60
     episodes = alert_episodes(result, step_s, gap_s)
     warning = history_shortfall_warning(
-        ns.days, metrics.covered_span_seconds(base, pin)
+        ns.days, metrics.covered_span_seconds(base, pin, client)
     )
     if warning:
         print(warning, file=_sys.stderr)
@@ -289,3 +297,48 @@ def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
     else:
         print(format_alert_episodes(episodes, ns.days, step_s, now, ns.all))
     return 0
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--days",
+        type=float,
+        default=7,
+        help="lookback window in days (default 7). Prometheus' size cap holds less than its "
+        "configured 30d, and a window past what it holds warns with the oldest sample's age",
+    )
+    parser.add_argument(
+        "--check", help="filter to alerts whose name or service contains this substring"
+    )
+    flag(
+        parser,
+        "--pi",
+        "scope to alerts attributable to daniel-pi: a `job` among the Pi's scrape jobs in "
+        "observability's prometheus.yml.j2 (the k8s_pi_client_ip targets and "
+        "blackbox-pi-ports), or `service=daniel-pi`",
+    )
+    parser.add_argument(
+        "--gap-min",
+        type=float,
+        help="minutes without a firing sample that split one episode from the next "
+        "(default two query steps)",
+    )
+    flag(
+        parser,
+        "--all",
+        "list every episode with its start and end, not one row per alert",
+    )
+    flag(parser, "--json", "print episodes as JSON (epoch-second times)")
+
+
+ALERTS = Subcommand(
+    name="alerts",
+    summary="firing-alert history from Prometheus' ALERTS, collapsed to episodes",
+    help="firing-alert history from Prometheus' ALERTS, collapsed to episodes",
+    arguments=_arguments,
+    run=run_alerts,
+    exits=(
+        "the history was read, whatever it holds",
+        "never, because a firing episode is history rather than a failure",
+    ),
+)

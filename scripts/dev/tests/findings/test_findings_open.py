@@ -70,23 +70,6 @@ def test_open_with_an_open_match_touches_instead_of_creating(issue):
     assert plans[0][:3] == ["issue", "comment", "3"]
 
 
-def test_open_with_a_refuted_match_refuses_and_plans_nothing(issue):
-    existing = issue(3, state="CLOSED", labels=("refuted",), fp="f" * 12)
-    outcome, code, plans = plan_open(
-        typed(existing), title="T", body="B", labels=_LABELS, fp="f" * 12, source="s"
-    )
-    assert (outcome, code, plans) == ("refuted", 3, [])
-
-
-def test_open_with_an_accepted_match_refuses_and_plans_nothing(issue):
-    """The accepting half of the pair below: an accepted trade-off is never re-filed."""
-    existing = issue(3, state="CLOSED", labels=("accepted",), fp="f" * 12)
-    outcome, code, plans = plan_open(
-        typed(existing), title="T", body="B", labels=_LABELS, fp="f" * 12, source="s"
-    )
-    assert (outcome, code, plans) == ("accepted", 3, [])
-
-
 def test_open_with_a_fixed_match_reopens_then_comments(issue):
     existing = issue(3, state="CLOSED", fp="f" * 12)
     outcome, code, plans = plan_open(

@@ -13,11 +13,11 @@ single allow-list entry valid for every subcommand:
 It reaches a service by one of four transports:
 
 - The cluster route `<name>.local.<domain>`, pinned to the MetalLB ingress VIP with
-  `curl --resolve` (`probe_lib/core.py:k8s_endpoint`). Prometheus, the homelab Loki, Scrutiny
+  `curl --resolve` (`lib/observability.py:k8s_endpoint`). Prometheus, the homelab Loki, Scrutiny
   and Home Assistant go this way, because this host's resolver bypasses the LAN
   DNS.
 - The observability Loki's ClusterIP, read from the role default that pins it
-  (`core.observability_loki_ip`). That Loki has no route.
+  (`lib/observability.py:observability_loki_ip`). That Loki has no route.
 - A k8s Service ClusterIP looked up through kubectl (`probe_lib/health_docker.py:
   resolve_service_ip`), for `arr`, whose API path has no Authelia bypass on the route.
 - `ssh daniel-pi docker inspect`, for `health --docker` and `pi containers`. daniel-pi is the
@@ -46,6 +46,8 @@ Subcommands:
     cert <host[:port]>       Served TLS cert subj/dates [--sni NAME]
     shed-set                 untiered k8s workloads to scale down when one node is lost,
                              derived from the containers_list `tier` field (no kubectl)
+    stray-claims             live PersistentVolumeClaims that no role renders, such as
+                             one a retired role left behind (exit 1 names each)
     flux [tag...]            Flux Kustomizations: Ready + reason, applied commit vs the
                              source's, suspended; a tag adds its -verify etc. and soak
     takeover <tag>           field paths Flux's first apply of the tag strips (paths only;
@@ -115,15 +117,17 @@ from collections.abc import Callable
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
-from diagnostics.probe_lib.cli_parser import ENTRY_POINT, _build_parser
+from lib import observability
+from diagnostics.probe_lib.cli_parser import ENTRY_POINT
 from diagnostics.probe_lib.curl_pipeline import output_redaction, plan, stream_pipeline
+from diagnostics.probe_lib.ha import VERDICT_HA_SUBCOMMANDS
 from diagnostics.probe_lib.health import (
     inspect_argv,
     k8s_deploy_args,
     k8s_pods_args,
 )
 
-from diagnostics.probe_lib.subcommands import REGISTRY, VERDICT_HA_SUBCOMMANDS
+from diagnostics.probe_lib.subcommands import REGISTRY, build_parser
 
 from lib.exit_codes import (
     PROBE_FAILED,
@@ -142,33 +146,33 @@ def verdict_path(ns: argparse.Namespace) -> str | None:
     """
     if getattr(ns, "dry_run", False) or getattr(ns, "json", False):
         return None
+    if ns.cmd == "ha":
+        return f"ha {ns.ha_cmd}" if ns.ha_cmd in VERDICT_HA_SUBCOMMANDS else None
     if "verdict" not in REGISTRY.get(ns.cmd).flags:
         return None
     if ns.cmd == "targets":
         return "targets --pi" if ns.pi else "targets"
-    if ns.cmd == "ha":
-        return f"ha {ns.ha_cmd}" if ns.ha_cmd in VERDICT_HA_SUBCOMMANDS else None
     return ns.cmd
 
 
 def main(
     argv: list[str] | None = None,
     *,
-    plan: Callable[[list[str]], list[list[str]]] = plan,
+    plan: Callable[[argparse.Namespace], list[list[str]]] = plan,
 ) -> int:
     """Parse argv, run the matching subcommand, and return its exit code.
 
     A verdict subcommand's output ends with one `PROBE-VERDICT: <ok|fail|skip|unreadable> (...)`
     line, rendered from the exit code by `lib.exit_messages.verdict_line` so every subcommand
     shares one vocabulary. A source the subcommand could not read raises
-    `core.Unreadable`, which exits `PROBE_UNREADABLE` (75) with the failure on stderr.
+    `observability.Unreadable`, which exits `PROBE_UNREADABLE` (75) with the failure on stderr.
     An argument it cannot act on raises `core.UsageError`, which exits 64 with no verdict
     line, and any other message-carrying exit is the `fail` verdict.
     The line is printed after the subcommand returns, so `verdict_line` is the only place a
     code becomes a verdict word.
     """
     argv = list(sys.argv[1:] if argv is None else argv)
-    parser = _build_parser()
+    parser = build_parser()
     ns = parser.parse_args(argv)
     if ns.list:
         print("\n".join(REGISTRY.render_list()))
@@ -177,8 +181,8 @@ def main(
         parser.error("the following arguments are required: cmd")
     path = verdict_path(ns)
     try:
-        rc = _dispatch(ns, argv, plan)
-    except core.Unreadable:
+        rc = _dispatch(ns, plan)
+    except observability.Unreadable:
         # The exception printed its message to stderr when it was built.
         rc = PROBE_UNREADABLE
     except core.UsageError:
@@ -200,6 +204,11 @@ def main(
     return rc
 
 
+# Routed by hand in `_dispatch`, because the callable answers only some invocations; the rest
+# stream through `plan()`.
+ROUTED_IN_MAIN = frozenset({"health", "targets", "metric", "loki-query"})
+
+
 def _routed(name: str, *args: object, **kwargs: object) -> int:
     """Run the callable registered for `name`, which must have one, and return its exit code."""
     func = REGISTRY.get(name).func
@@ -210,8 +219,7 @@ def _routed(name: str, *args: object, **kwargs: object) -> int:
 
 def _dispatch(
     ns: argparse.Namespace,
-    argv: list[str],
-    plan: Callable[[list[str]], list[list[str]]],
+    plan: Callable[[argparse.Namespace], list[list[str]]],
 ) -> int:
     """Run the subcommand `ns` names and return its exit code.
 
@@ -252,8 +260,7 @@ def _dispatch(
         return _routed("health", ns.container, docker=ns.docker, cluster=ns.cluster)
     if ns.cmd == "targets" and (ns.pi or not (ns.json or ns.dry_run)):
         return _routed("targets", ns)
-    handlers = {e.name for e in REGISTRY if "handler" in e.flags}
-    if ns.cmd in handlers:
+    if ns.cmd not in ROUTED_IN_MAIN and REGISTRY.get(ns.cmd).func is not None:
         try:
             return _routed(ns.cmd, ns)
         except WrongCluster as exc:
@@ -264,7 +271,7 @@ def _dispatch(
             return PROBE_UNREADABLE
     if ns.cmd in ("metric", "loki-query") and not ns.json and not ns.dry_run:
         return _routed(ns.cmd, ns)
-    stages = plan(argv)
+    stages = plan(ns)
     if ns.dry_run:
         for stage in stages:
             print(" ".join(stage))

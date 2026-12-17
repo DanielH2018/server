@@ -6,8 +6,8 @@ The builder library under scripts/renderer/builders/ grows by design, one role s
 time, so each builder file has its own line in BUILDER_CEILINGS. A slice raises only the
 files it grows, or adds a line for a file it creates, which puts the growth in front of a
 reviewer without a shared constant that two slices both edit. Everything else under
-scripts/renderer/ counts against LINE_CEILING, and a PR that shrinks it leaves the constant
-alone.
+scripts/renderer/ counts against LINE_CEILING, and a PR that shrinks it lowers the constant
+to what the tree holds.
 
 Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_size_ceiling.py
 """
@@ -16,26 +16,21 @@ import subprocess
 
 from lib.repo_paths import REPO
 
-LINE_CEILING = 15512
+LINE_CEILING = 15392
 BUILDER_CEILINGS = {
     "crowdsec.py": 234,
-    "edge.py": 374,
+    "edge.py": 367,
     "image_context.py": 46,
+    "isolation.py": 369,
     "payload.py": 111,
-    "role.py": 289,
+    "role.py": 262,
     "route_copies.py": 145,
-    "secret.py": 89,
-    "secret_imports.py": 95,
-    "secret_kinds.py": 336,
-    "secret_patterns.py": 75,
-    "secret_state.py": 556,
-    "secret_unreadable.py": 161,
-    "secret_uses.py": 656,
-    "servarr.py": 438,
-    "source.py": 189,
+    "secret.py": 107,
+    "secret_tokens.py": 205,
+    "servarr.py": 436,
     "traefik_writers.py": 73,
     "wireguard.py": 185,
-    "workload.py": 338,
+    "workload.py": 332,
 }
 BUILDERS_PREFIX = "scripts/renderer/builders/"
 # Exit 6's command, `git ls-files 'scripts/renderer/*.py' | grep -v /tests/ | xargs cat | wc -l`.

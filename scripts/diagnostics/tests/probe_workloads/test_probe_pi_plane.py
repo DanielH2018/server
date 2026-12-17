@@ -10,7 +10,8 @@ import json
 
 
 from diagnostics import probe
-from diagnostics.probe_lib import core, pi_plane
+from diagnostics.probe_lib import pi_plane
+from lib import observability
 from lib.json_types import JsonObject, JsonValue
 from lib.kubectl import WrongCluster
 
@@ -145,10 +146,7 @@ def test_format_pi_containers_empty_is_a_failure_not_a_pass():
     assert code == 1
 
 
-def test_run_pi_targets_dry_run_prints_the_curl(monkeypatch, capsys):
-    monkeypatch.setattr(core, "domain", lambda: "example.test")
-    monkeypatch.setattr(core, "metallb_vip", lambda: "10.0.0.240")
-
+def test_run_pi_targets_dry_run_prints_the_curl(capsys):
     assert pi_plane.run_pi_targets(argparse.Namespace(dry_run=True)) == 0
     out = capsys.readouterr().out
     assert "/api/v1/targets" in out
@@ -160,16 +158,13 @@ def test_run_pi_containers_dry_run_prints_the_ssh_argv(capsys):
     assert out.strip() == " ".join(pi_plane.pi_containers_argv())
 
 
-def test_run_pi_targets_end_to_end_reports_a_missing_job(monkeypatch, capsys):
-    monkeypatch.setattr(core, "domain", lambda: "example.test")
-    monkeypatch.setattr(core, "metallb_vip", lambda: "10.0.0.240")
-
+def test_run_pi_targets_end_to_end_reports_a_missing_job(capsys):
     def fake_fetch(url, resolve=None):
         return json.dumps({"data": {"activeTargets": [_target("node-pi")]}})
 
-    monkeypatch.setattr(core, "fetch", fake_fetch)
+    client = observability.Client(fetch=fake_fetch)
 
-    assert pi_plane.run_pi_targets(argparse.Namespace(dry_run=False)) == 1
+    assert pi_plane.run_pi_targets(argparse.Namespace(dry_run=False), client) == 1
     out = capsys.readouterr().out
     assert "alloy-pi: MISSING" in out
 
@@ -195,7 +190,9 @@ def test_run_targets_prints_the_count(capsys):
 
     code = pi_plane.run_targets(
         argparse.Namespace(pi=False),
-        fetch_json=lambda url, resolve=None: (payload, None),
+        client=observability.Client(
+            fetch=lambda url, resolve=None: json.dumps(payload)
+        ),
     )
     assert code == 0
     assert capsys.readouterr().out == "1/1 targets up\n"
@@ -210,7 +207,9 @@ def _run_targets_one_down(scaled):
 
     return pi_plane.run_targets(
         argparse.Namespace(pi=False),
-        fetch_json=lambda url, resolve=None: (payload, None),
+        client=observability.Client(
+            fetch=lambda url, resolve=None: json.dumps(payload)
+        ),
         scaled_lookup=lambda cluster: scaled,
     )
 
@@ -260,8 +259,8 @@ def test_scaled_to_zero_deployments_is_empty_when_the_read_fails():
 
 def test_plain_targets_names_a_verdict_and_json_names_none():
     """Plain `targets` judges; `--json` is the raw document the SessionStart hook parses."""
-    from diagnostics.probe_lib.cli_parser import _build_parser
+    from diagnostics.probe_lib.subcommands import build_parser
 
-    parse = _build_parser().parse_args
+    parse = build_parser().parse_args
     assert probe.verdict_path(parse(["targets"])) == "targets"
     assert probe.verdict_path(parse(["targets", "--json"])) is None

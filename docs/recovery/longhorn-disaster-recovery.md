@@ -7,6 +7,9 @@ kopia setup), and every credential needed to reach it is
 in SOPS — which remains DR-closed (age host keys backed up out-of-band +
 an off-box recovery recipient), so the capability survives a total loss.
 
+To restore one claim, or one file, on a cluster that is otherwise healthy, use *Restoring one
+claim on a healthy cluster* instead of the total-loss procedure.
+
 ## Two targets: B2 is the default, R2 holds the crown jewels
 
 Since 2026-08-15 (`5ef0dc8e`) there are **two** backup targets, and a restore has to know
@@ -15,17 +18,18 @@ which one holds the volume it wants. Routing is per-volume, via `spec.backupTarg
 | Target | Longhorn name | Holds | Credential Secret | Rendered from |
 |---|---|---|---|---|
 | Backblaze B2 | `default` | everything not listed below (weekly, weekday-sharded since 2026-08-16) | `longhorn-b2` | `longhorn_b2_key_id` / `longhorn_b2_application_key` |
-| Cloudflare R2 | `r2` | the five volumes below | `longhorn-r2` | `r2_access_key_id` / `r2_secret_access_key` / `r2_account_id` |
+| Cloudflare R2 | `r2` | the daily tier, listed below | `longhorn-r2` | `r2_access_key_id` / `r2_secret_access_key` / `r2_account_id` |
 
-The R2 set (`k3s_longhorn_r2_volumes`) is `homelab/traefik-acme`,
-`homelab/authelia-config`, `homelab/home-assistant-config`, `homelab/zigbee2mqtt-data` and
-`homelab/airflow-postgres-data`. The `longhorn-reconcile` role derives it from the
+The R2 set is `k3s_longhorn_r2_volumes`. The generated tier table in *What is and isn't in
+the backupstore* lists its members, so this section names none.
+The `longhorn-reconcile` role derives the set from the
 `backup_claims` of every `home-critical` entry (tier `home-edge` or `home-automation`) in
 `containers_list`, then every entry's `r2_backup_claims`, so a change to the set is an edit
 to those entries. Its hourly CronJob sets each Volume's `spec.backupTargetName` from the set.
-The five volumes are the TLS material every route depends on, the SSO store behind every
-authenticated route, the two home-automation stores that are slow to rebuild by hand, and
-the Airflow warehouse, whose daily history its sources discard within a week. They are on
+The daily tier holds the TLS material every route depends on, the SSO store behind every
+authenticated route, the home-automation stores that are slow to rebuild by hand, the
+password vault, n8n's workflow export, and the Airflow warehouse, whose daily history its
+sources discard within a week. ADR-0007's amendments record each addition. They are on
 **both**
 targets' worth of protection in the sense that matters: a B2 account-level failure (cap,
 billing, key revocation) does not take them with it.
@@ -124,6 +128,10 @@ the per-volume map and each exclusion's rationale:
   Pi-hole (`pihole -g` rebuilds gravity; config is rendered from the repo), `livesync` (a client
   runs "Rebuild everything" — the vault's source of truth is the markdown on each
   Obsidian device), registry/caches/TSDBs (repopulate on use).
+- **The media library has no backup.** `media-data` is not a Longhorn volume, so the tier
+  table above does not list it. The `media-volume` role declares it as a local
+  PersistentVolume at `/srv/media` on daniel-box's root disk, and no job copies that directory
+  off the host. Losing the disk loses the library, and the *arr apps re-fetch it.
 - Restores are **crash-consistent** block snapshots: SQLite DBs recover as-of-last-
   checkpoint via their own journal.
 
@@ -132,9 +140,11 @@ the per-volume map and each exclusion's rationale:
 1. **Base OS + SOPS onboarding**: follow
    [Rebuilding a cluster node](../deploy/host-packages.md#rebuilding-a-cluster-node) in
    `docs/deploy/host-packages.md`, which installs the host package and lists what the packages do not
-   hold yet. Without the old node's age key, the script's step 3 creates a fresh one: add its
-   public key to `secrets/.sops.yaml`, run `sops updatekeys` from a host that can decrypt (or use
-   the off-box recovery key if no host survives), commit and pull.
+   hold yet. Without the old node's age key, the script's step 3 creates a fresh one. For
+   daniel-box, *Re-keying a rebuilt daniel-box* in
+   [the break-glass doc](break-glass.md#re-keying-a-rebuilt-daniel-box) names every rule and file
+   the fresh key joins, and uses the off-box recovery key. For daniel-server, the fresh key joins
+   only its own host file, as kit item 11 in the same doc says.
 2. **Cluster bring-up and Flux**: follow [Bootstrapping Flux on a rebuilt cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster) in
    `docs/deploy/flux-deploy-plane.md`. That section owns the bring-up and DR order: k3s bring-up,
    the Flux install, the plumbing tags, steps 3 and 4 below as its steps 7 and 8, and the root
@@ -145,8 +155,8 @@ the per-volume map and each exclusion's rationale:
    targets, their credential Secrets (`longhorn-b2`, `longhorn-r2`, substituted from
    `homelab-cluster-vars`) and the RecurringJobs. The arm flags `k3s_longhorn_backup_armed`
    and `k3s_longhorn_r2_armed` are tracked in `longhorn-backup`'s defaults. Both must be
-   `true` in the render at `prod`: the five volumes in the table above restore from the R2
-   target, so a B2-only bring-up leaves them with nothing to restore from. The bootstrap
+   `true` in the render at `prod`: the volumes in the daily tier restore from the R2 target,
+   so a B2-only bring-up leaves them with nothing to restore from. The bootstrap
    section's step 1 checks them.
 3. **Wait for the backupstore sync** — `uv run python scripts/diagnostics/probe.py health longhorn-backup`
    reports both targets available (it skips a target disarmed on purpose and fails when no
@@ -193,11 +203,59 @@ the per-volume map and each exclusion's rationale:
    sync rather than on the cap.
 
    Restore from the target that holds each volume (the
-   table above); in the Longhorn UI the backups are listed per target, so the five R2
-   volumes do not appear under `default`. In the UI (or per-backup `Volume` CRs with
+   tier table above); in the Longhorn UI the backups are listed per target, so the R2
+   volumes do not appear under `default`. A volume that moved from B2 to R2 can leave an
+   empty BackupVolume of the same name on `default`, as `vaultwarden-data` did. An empty
+   BackupVolume there is not data loss: restore that volume from `r2`. In the UI (or per-backup `Volume` CRs with
    `spec.fromBackup`): restore each backed-up volume under its original PV name, then use
    Longhorn's **Create PV/PVC** with the original namespace/PVC names
    (`homelab/<pvc-name>` — the names in `longhorn-backup-tiering.md`'s table).
+
+   **Type `longhorn` into the StorageClassName field of the dialog.** Every claim on a backup
+   tier renders `longhorn`, and
+   `tests/longhorn/test_every_longhorn_pvc_has_a_tier.py::test_every_backed_up_claim_is_on_longhorn_or_mid_cutover`
+   fails a render that breaks this. The one exception is a claim whose role was suspended
+   mid-cutover. For that claim, use the `storage_class` of its `k8s_claims` entry in the
+   role's `defaults/main.yml`. Longhorn fills a blank field with the class the backup
+   recorded from its source claim. When it cannot find that record, it falls back to its
+   `default-longhorn-static-storage-class` Setting, which is `longhorn-static`. A claim's
+   class is immutable, so a claim created as `longhorn-static` makes Flux's apply of the
+   rendered claim fail at step 5, and its Kustomization stays unready. Longhorn copies the
+   PV's class onto the claim, so the one field sets both.
+
+   Before step 5, read back both classes for each restored claim:
+
+   ```bash
+   kubectl -n homelab get pvc <pvc-name> \
+     -o jsonpath='{.spec.storageClassName} {.spec.volumeName}{"\n"}'
+   kubectl get pv <pv-name> \
+     -o jsonpath='{.spec.storageClassName} {.spec.persistentVolumeReclaimPolicy}{"\n"}'
+   ```
+
+   Both classes must be the claim's rendered class. If either reads `longhorn-static`,
+   replace the pair before you apply the root:
+
+   1. Confirm the PV's reclaim policy reads `Retain`. Longhorn's Create PV writes `Retain`,
+       but a PV with `Delete` takes the restored volume with it when its claim goes. If it
+       reads `Delete`, patch it first:
+
+       ```bash
+       sudo k3s kubectl patch pv <pv-name> -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+       ```
+
+   1. Delete the claim, then the PV. The restored Longhorn volume stays, detached:
+
+       ```bash
+       sudo k3s kubectl -n homelab delete pvc <pvc-name>
+       sudo k3s kubectl delete pv <pv-name>
+       ```
+
+   1. Run **Create PV/PVC** on the volume again, and this time type the class into the
+       StorageClassName field. A blank field gives `longhorn-static` a second time.
+   1. Read both classes back again.
+
+   A restore by `Volume` CR can skip the dialog entirely: create the PV and the claim from
+   the manifests in *Replacing a claim's data* below, with the rendered class in both.
 
    If you restored etcd first (`k3s-etcd-restore.md`, for lost cluster objects), the snapshot
    already carries the PV and PVC objects with their volume bindings. It also carries
@@ -221,6 +279,352 @@ the per-volume map and each exclusion's rationale:
 6. **Verify**: `uv run python scripts/diagnostics/probe.py targets` and `health <svc>` for the
    restored tier; `probe.py ha verify-automations` for HA; `probe.py monitors` stops listing
    firing alerts as services come up.
+
+## Restoring one claim on a healthy cluster
+
+These two procedures cover the likeliest restore: one app lost or corrupted its data, and the
+rest of the cluster is fine. *Replacing a claim's data* swaps the claim's volume for one
+restored from a backup. *Recovering one file* restores into a throwaway volume and copies a
+file out, which leaves the live claim alone. Prefer the second whenever the damage is a few
+files.
+
+**Every step that writes is operator-only.** It needs the k3s admin kubeconfig, so each command
+runs as `sudo k3s kubectl`. The read-only steps use plain `kubectl` and are safe for anyone.
+
+**Neither procedure has been drilled against a live app.** The nightly restore drill
+(*Assurance gap* below) runs the restore into a throwaway volume, so the Volume spec here is
+the drill's (`k8s/roles/longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2`). The
+suspend, the rebind under the claim's name, the resume and the file copy have never run.
+`docs/recovery/break-glass.md` records this in *Documented vs drilled*.
+
+### Find the volume and the backup
+
+Both procedures start here, and every step is read-only. The examples use `homelab/<pvc>`.
+
+1. Save the claim as it stands, and name its volume. A dynamically provisioned claim's PV and
+    its Longhorn volume share one name, `pvc-<uid>`:
+
+    ```bash
+    kubectl -n homelab get pvc <pvc> -o yaml > pvc-<pvc>.yaml
+    kubectl -n homelab get pvc <pvc> -o jsonpath='{.spec.volumeName}{"\n"}'
+    ```
+
+1. Read the volume's size, block size, backup target and labels. The restore copies the
+    first three, and *Replacing a claim's data* copies the labels:
+
+    ```bash
+    kubectl -n longhorn-system get volumes.longhorn.io <vol> \
+      -o jsonpath='{.spec.size} {.spec.backupBlockSize} {.spec.backupTargetName}{"\n"}{.metadata.labels}{"\n"}'
+    ```
+
+    A blank block size means 16 MiB (`16777216`). A blank target means `default`, the B2
+    target.
+
+1. List the volume's completed backups, oldest first, and pick the newest one taken **before**
+    the damage. Pick it by its time, never as "the newest": a backup taken after the damage
+    holds the damage. The weekly tier keeps few backups (the *Retain* column above), so the
+    one you need may already be gone:
+
+    ```bash
+    kubectl -n longhorn-system get backups.longhorn.io -o json \
+      | jq -r --arg vol <vol> '.items[]
+          | select(.status.volumeName == $vol and .status.state == "Completed")
+          | [.status.snapshotCreatedAt, .metadata.name] | @tsv' | sort
+    ```
+
+    Polling of the backupstore is off (step 3 of the total-loss procedure). A backup that
+    Longhorn took itself has a Backup CR, but if the list lacks one you expect, force a sync
+    in the Longhorn UI with Backup → Sync.
+
+1. Read the target's URL, because the restored volume's `fromBackup` starts with it:
+
+    ```bash
+    kubectl -n longhorn-system get backuptargets.longhorn.io <target> \
+      -o jsonpath='{.spec.backupTargetURL}{"\n"}'
+    ```
+
+    A blank URL means the target is disarmed. Re-arm it before you restore.
+
+### Replacing a claim's data
+
+The claim keeps its name, and the app finds the restored data where it left the old. Flux
+must not touch the claim while it is swapped, and two of its rules decide the order:
+
+- **The renderer labels every claim `kustomize.toolkit.fluxcd.io/prune: disabled`**
+  (`scripts/renderer/renderer_lib/prune_label.py`). The label keeps Flux from deleting a claim
+  that leaves the render. It does not stop Flux re-creating a claim you deleted, which the
+  render still holds: the `longhorn` StorageClass would then provision an **empty** volume
+  under the claim's name. The restored claim therefore has to exist and be bound before the
+  resume.
+- **The `longhorn` StorageClass has `reclaimPolicy: Delete`.** Deleting the claim deletes its
+  PV and the Longhorn volume with it. Step 4 sets the damaged PV to `Retain` first, so the old
+  data survives until you choose to delete it.
+
+The steps, all operator-only:
+
+1. In the Longhorn UI, take a snapshot of the damaged volume. The snapshot stays inside that
+    volume, which step 4 keeps, so it costs no transaction against a backup target. A backup
+    would cost one, and on the weekly tier it counts toward the few backups the tier keeps.
+1. Hold promotions, then suspend the app's tag. A hand suspend is not in `digests.json`, so
+    a promotion whose changed set holds the suspended tag would wait on it in `verify` until
+    it timed out. Set the hold first, and note the reason you set:
+
+    ```bash
+    gh variable set DEPLOY_HOLD --body <reason> -R DanielH2018/server
+    ```
+
+    Then suspend every Flux Kustomization of the tag. List them with
+    `kubectl -n flux-system get kustomizations | grep <tag>`: a tag can have `<tag>`,
+    `<tag>-deferred`, `<tag>-snapshot` and `<tag>-verify`. Suspend each with the hand-suspend
+    command in [*Stopping one service*](../deploy/flux-deploy-plane.md#stopping-one-service-flux_suspend),
+    which names the `homelab-operator` field manager. `FluxSuspended` fires after 24 hours, so
+    resume the same day.
+1. Scale the app to zero, and wait until its pods are gone:
+
+    ```bash
+    sudo k3s kubectl -n homelab scale deployment/<app> --replicas=0
+    kubectl -n homelab get pods | grep <app>
+    ```
+
+    For a StatefulSet, scale `statefulset/<app>`. The suspend keeps Flux from scaling it back.
+
+1. Keep the damaged volume when its claim goes:
+
+    ```bash
+    sudo k3s kubectl patch pv <vol> -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+    ```
+
+1. Restore the backup into a new volume. Name it `recover-<pvc>`, never `restore-drill-<pvc>`:
+    the nightly drill deletes every object with that prefix. Copy the size, the block size
+    and the target from *Find the volume and the backup*. Copy the source volume's
+    `recurring-job-group.longhorn.io/*` labels too, and never the drill's `no-backup` label:
+    `longhorn-reconcile` leaves a volume of the weekly tier that sits in `no-backup` alone there, so
+    the claim would never be backed up again. Leave `numberOfReplicas` out, so the
+    `default-replica-count` Setting applies as it does for every claim:
+
+    ```yaml
+    apiVersion: longhorn.io/v1beta2
+    kind: Volume
+    metadata:
+      name: recover-<pvc>
+      namespace: longhorn-system
+      labels:
+        recurring-job-group.longhorn.io/<group>: enabled   # one line per source label
+    spec:
+      frontend: blockdev
+      backupTargetName: <target>
+      backupBlockSize: "<block size>"
+      fromBackup: "<target URL>?backup=<backup>&volume=<vol>"
+      size: "<size>"
+    ```
+
+    Apply it with `sudo k3s kubectl apply -f`, then repeat this read until it prints
+    `detached false`:
+
+    ```bash
+    kubectl -n longhorn-system get volumes.longhorn.io recover-<pvc> \
+      -o jsonpath='{.status.state} {.status.restoreRequired}{"\n"}'
+    ```
+
+1. Create a PV for the restored volume, reserved for the claim by `claimRef`. Its
+    `storageClassName` must be the claim's own, from `pvc-<pvc>.yaml`. A claim's class is
+    immutable, so a PV under the drill's `longhorn-static` class would make Flux's apply of
+    the claim fail at the resume. Its reclaim policy matches the class's, so the claim
+    behaves like every other:
+
+    ```yaml
+    apiVersion: v1
+    kind: PersistentVolume
+    metadata:
+      name: recover-<pvc>
+    spec:
+      capacity:
+        storage: <size>
+      accessModes: ["ReadWriteOnce"]
+      persistentVolumeReclaimPolicy: Delete
+      storageClassName: <the claim's storageClassName>
+      claimRef:
+        namespace: homelab
+        name: <pvc>
+      csi:
+        driver: driver.longhorn.io
+        volumeHandle: recover-<pvc>
+        fsType: ext4
+    ```
+
+1. Delete the claim. With no pod mounting it, the delete returns at once. Its old PV turns
+    `Released` and keeps the damaged volume:
+
+    ```bash
+    sudo k3s kubectl -n homelab delete pvc <pvc>
+    ```
+
+1. Re-create the claim bound to the restored PV. Take every value from `pvc-<pvc>.yaml`:
+    the labels, the access modes, the class and the storage request. Keep the request as the
+    render has it, even when the restored volume is larger, because Flux applies the rendered
+    request at the resume and a claim's request cannot shrink:
+
+    ```yaml
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: <pvc>
+      namespace: homelab
+      labels: {}   # every label from pvc-<pvc>.yaml, the prune label included
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      storageClassName: <the claim's storageClassName>
+      volumeName: recover-<pvc>
+      resources:
+        requests:
+          storage: <the claim's request>
+    ```
+
+    `kubectl -n homelab get pvc <pvc>` must show `Bound` to `recover-<pvc>` before the next
+    step.
+
+1. Before the resume, read the hold with `gh variable get DEPLOY_HOLD -R DanielH2018/server`
+    and compare it with step 2's reason. The hold does not stop a `promote` run that was
+    already past `decide`. A different value means such a run's `verify` failed and wrote its
+    revision over the reason, and it may have reset `prod` to `last-good`. In that case, follow
+    step 4 of break-glass's *one node is down and the survivor runs short of memory* scenario
+    before you resume. Otherwise, resume each Kustomization with the same command and `false`.
+    Flux re-applies the claim, which is unchanged, and the workload at its rendered replica
+    count. Wait until each Kustomization reads Ready, then clear the hold:
+
+    ```bash
+    gh variable set DEPLOY_HOLD --body none -R DanielH2018/server
+    ```
+
+    Check the app with `uv run python scripts/diagnostics/probe.py health <tag>`, and check
+    the data in the app itself.
+1. Within the hour, the `longhorn-reconcile` CronJob sets the restored volume's group labels
+    and backup target from its claim. The command under *Two targets* shows the result. The
+    nightly drill adds the volume to its rotation under the new name.
+1. Once the app is verified, delete the damaged volume. Delete its `Released` PV with
+    `sudo k3s kubectl delete pv <vol>`, then the Longhorn volume `<vol>` in the Longhorn UI.
+    Until then, the old data and the snapshot from step 1 stay recoverable.
+
+### Recovering one file
+
+This procedure restores into a throwaway volume, as the nightly drill does, and copies the file
+out. The live claim stays bound and the app keeps running until you copy the file back. Every
+step that writes is operator-only.
+
+1. Run *Find the volume and the backup* to name the backup.
+1. Restore it into a throwaway volume with a PV and a claim. Unlike *Replacing a claim's
+    data*, this volume carries the `no-backup` label, so no RecurringJob backs it up, and the
+    drill's `longhorn-static` class and one replica:
+
+    ```yaml
+    apiVersion: longhorn.io/v1beta2
+    kind: Volume
+    metadata:
+      name: recover-file-<pvc>
+      namespace: longhorn-system
+      labels:
+        recurring-job-group.longhorn.io/no-backup: enabled
+    spec:
+      frontend: blockdev
+      backupTargetName: <target>
+      backupBlockSize: "<block size>"
+      fromBackup: "<target URL>?backup=<backup>&volume=<vol>"
+      numberOfReplicas: 1
+      size: "<size>"
+    ---
+    apiVersion: v1
+    kind: PersistentVolume
+    metadata:
+      name: recover-file-<pvc>
+    spec:
+      capacity:
+        storage: <size>
+      accessModes: ["ReadWriteOnce"]
+      persistentVolumeReclaimPolicy: Retain
+      storageClassName: longhorn-static
+      csi:
+        driver: driver.longhorn.io
+        volumeHandle: recover-file-<pvc>
+        fsType: ext4
+    ---
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: recover-file-<pvc>
+      namespace: homelab
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      storageClassName: longhorn-static
+      volumeName: recover-file-<pvc>
+      resources:
+        requests:
+          storage: <size>
+    ```
+
+    Apply it with `sudo k3s kubectl apply -f`, and wait for `detached false` with the read in
+    *Replacing a claim's data*, step 5, against `recover-file-<pvc>`.
+
+1. Mount the restored claim read-only in a pod that holds a shell and `tar`, which
+    `kubectl cp` needs:
+
+    ```yaml
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: recover-file-<pvc>
+      namespace: homelab
+    spec:
+      containers:
+        - name: shell
+          image: busybox
+          command: ["sleep", "3600"]
+          volumeMounts:
+            - {name: restored, mountPath: /restored, readOnly: true}
+      volumes:
+        - name: restored
+          persistentVolumeClaim: {claimName: recover-file-<pvc>, readOnly: true}
+    ```
+
+1. Copy the file out to read or keep it. This step leaves the live claim alone:
+
+    ```bash
+    sudo k3s kubectl -n homelab cp recover-file-<pvc>:/restored/<path> ./<file>
+    ```
+
+1. To put the file back into the live claim, stop the app first. A running app can overwrite
+    the restored file with its own copy, as it does a SQLite database it holds open. Its pod
+    also holds the claim's volume attached on its own node. Suspend and scale to zero as in
+    steps 2 and 3 of *Replacing a claim's data*. Then delete the pod and re-create it with the
+    live claim mounted read-write as well:
+
+    ```yaml
+          volumeMounts:
+            - {name: restored, mountPath: /restored, readOnly: true}
+            - {name: live, mountPath: /live}
+      volumes:
+        - name: restored
+          persistentVolumeClaim: {claimName: recover-file-<pvc>, readOnly: true}
+        - name: live
+          persistentVolumeClaim: {claimName: <pvc>}
+    ```
+
+    Copy inside the pod with `cp -a`, which keeps the file's owner and mode:
+
+    ```bash
+    sudo k3s kubectl -n homelab exec recover-file-<pvc> -- cp -a /restored/<path> /live/<path>
+    ```
+
+    Resume as in step 9 of *Replacing a claim's data* once the next step has deleted the pod.
+
+1. Delete the pod, the claim, the PV and the volume. The PV's `Retain` policy keeps the volume
+    after the claim goes, so delete each:
+
+    ```bash
+    sudo k3s kubectl -n homelab delete pod recover-file-<pvc>
+    sudo k3s kubectl -n homelab delete pvc recover-file-<pvc>
+    sudo k3s kubectl delete pv recover-file-<pvc>
+    sudo k3s kubectl -n longhorn-system delete volumes.longhorn.io recover-file-<pvc>
+    ```
 
 ## After a whole-cluster cold start (both nodes down at once)
 

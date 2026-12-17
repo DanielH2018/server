@@ -200,30 +200,6 @@ def test_the_lock_is_released_only_for_a_tree_about_to_be_removed():
     assert calls == [("unlock", tree.path), ("lock", tree.path, "fanout-b")]
 
 
-def test_the_remote_command_resets_fetches_then_runs_a_snapshot_of_master():
-    cmd = as_operator(remote_clean_command(B))
-    # The active-unit refusal is the outermost test; everything else is its else.
-    assert cmd.startswith(
-        "if systemctl --user is-active --quiet fanout-b; then "
-        f'echo "kept: {B.worktree} — unit fanout-b still active; stop it first"; '
-        "else "
-        "systemctl --user reset-failed fanout-b 2>/dev/null; "
-        "git -C /home/ubuntu/server fetch --quiet origin master && "
-    )
-    assert (
-        'else snap=$(mktemp -d) && { mkdir -p "$snap"/server && '
-        'git -C /home/ubuntu/server archive -o "$snap"/server.tar origin/master scripts && '
-        'tar -xf "$snap"/server.tar -C "$snap"/server && rm "$snap"/server.tar && '
-        "cd /home/ubuntu/server && RUN_HOOK_PROJECT_DIR=/home/ubuntu/server "
-        'PYTHONPATH="$snap"/server/scripts '
-        "uv run --no-project --no-python-downloads --python 3.15.2 python "
-        f'"$snap"/server/scripts/dev/fanout.py place clean-one {B.worktree} {B.branch}; '
-        'rc=$?; rm -rf "$snap"; (exit $rc); }; ' in cmd
-    )
-    assert "python /home/ubuntu/server/scripts" not in cmd
-    assert f"{B.worktree}/scripts/dev" not in cmd
-
-
 STALE_SCRIPT = (
     'import sys\nprint("kept:", sys.argv[-2], "judged by a stale fanout.py")\n'
 )

@@ -1,6 +1,6 @@
 # Target architecture — cross-slice contracts
 
-Status: ARCHIVED on 2026-11-13. The migration finished on 2026-11-12, and [what the migration built](../overview.md) describes the result.
+Status: ARCHIVED on 2026-11-13. The migration finished on 2026-11-12, and [what the migration built](../adr/background/what-the-migration-built.md) describes the result.
 
 Every slice plan in this directory builds against the interfaces below. A slice that needs
 an interface to change says so in its *Open questions* section and names the contract row. A

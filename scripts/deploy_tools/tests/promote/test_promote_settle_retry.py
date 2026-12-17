@@ -89,3 +89,17 @@ def test_a_ghcr_login_that_fails_every_try_fails_the_step(tmp_path, jobs):
     result, _ = _run(tmp_path, script, FAKE_DOCKER_FAIL="login")
     assert result.returncode != 0
     assert (tmp_path / "calls").read_text().count("docker login ghcr.io") == 3
+
+
+def test_the_image_push_drops_the_docker_hub_login_before_it_builds(tmp_path, jobs):
+    """Docker Hub refused the runner's own login on 2026-12-16, and no image could build."""
+    script = _step(
+        jobs["images"], "Push each image whose content tag GHCR does not serve"
+    )
+    _run(tmp_path, script["run"].replace("python3 ", "docker build-stand-in "))
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert [c.split()[:2] for c in calls] == [
+        ["docker", "logout"],
+        ["docker", "login"],
+        ["docker", "build-stand-in"],
+    ]

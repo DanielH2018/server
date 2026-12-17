@@ -1,12 +1,14 @@
 # Shipped by daniel-box's package with its enable link while claude_code_config_render_enabled.
-# Four minutes after each run of homelab-claude-dotfiles-mirror.timer, which fires at :07/15. A run
-# whose render matches what is published writes nothing, so the period only bounds how long a
-# newly verified tag or a changed overlay waits.
+# Four minutes after each run of homelab-claude-dotfiles-mirror.timer, which fires at :07 every N
+# minutes, where claude_code_dotfiles_mirror_minute is `*/N`. A run whose render matches what is
+# published writes nothing, so the period only bounds how long a newly verified tag or a changed
+# overlay waits. The service derives its textfile deadline from the same N.
+{% set _every_n = claude_code_dotfiles_mirror_minute | string | regex_replace('^[*]/([0-9]+)$', '\\1') %}
 [Unit]
-Description=Render the unattended sessions' Claude Code config every 15 minutes
+Description=Render the unattended sessions' Claude Code config every {{ _every_n }} minutes
 
 [Timer]
-OnCalendar=*-*-* *:11/15:00
+OnCalendar=*-*-* *:11/{{ _every_n }}:00
 AccuracySec=60s
 
 [Install]

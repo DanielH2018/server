@@ -5,7 +5,7 @@ which siblings a module sits beside, so its subject is a group of files rather t
 its selector returns `Family` subjects rather than paths. The next row judges which import
 root a module reaches its siblings through. One row judges how the test modules are grouped. The last
 three judge which module owns a name or a parse: the review pipeline's `Runner` alias, promote's
-names, and what a DEPLOY_HOLD value means.
+names, and what a DEPLOY_HOLD value means. `_fetch_before_worktree_add_row.py` holds one more.
 
 Run: uv run pytest tests/repo/census_rows/test_census_rows_layout.py
 """
@@ -18,7 +18,9 @@ from functools import cache
 from pathlib import PurePosixPath
 
 import pytest
+from _fetch_before_worktree_add_row import FETCH_BEFORE_WORKTREE_ADD
 from _helpers import REPO
+from _probe_parser_row import CLI_PARSER_NAMES_NO_SUBCOMMAND
 from _promote_names_row import PROMOTE_STATE_ROWS
 from _row_table import (
     Census,
@@ -300,13 +302,14 @@ def _fixture(key: str, **members: str) -> Family:
 
 
 ROWS = (
+    FETCH_BEFORE_WORKTREE_ADD,
     Census(
         name="module-families-live-in-a-package",
         reason=(
             "Three or more flat sibling modules sharing a first or last `_`-word, one of them "
             "an entrypoint, read as several programs where there is one. They live in a "
             "`<prefix>_lib/` package behind that one entrypoint, as `land_lib/` and "
-            "`probe_lib/` do (docs/deploy/ci/python-code-organization.md, the operator's 2026-10-10 "
+            "`probe_lib/` do (docs/repo/python-code-organization.md, the operator's 2026-10-10 "
             "ruling). The census reads the modules directly in a `scripts/` subdirectory or a "
             "role's `files/`; a module inside a package is grouped already. A forwarding shim "
             "left at an old path holds no logic and does not count. Move the libraries, or "
@@ -459,6 +462,7 @@ ROWS = (
         ),
     ),
     *PROMOTE_STATE_ROWS,
+    CLI_PARSER_NAMES_NO_SUBCOMMAND,
 )
 _IDS = [row.name for row in ROWS]
 

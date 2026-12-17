@@ -22,7 +22,7 @@
 # Why: such a split adds an interface and hides nothing, and each one made here added a
 # module, often a copied literal, and a test comparing the copies. What is given up is that
 # every long module awaits a split; what is kept is that every long module states why it is long.
-# docs/deploy/ci/python-code-organization.md has the long form.
+# docs/repo/python-code-organization.md has the long form.
 #
 # A code line holds a token that is neither a comment nor part of a docstring
 # (`code_lines` in tests/_ratchet.py). Blank lines, comments and docstrings are free.
@@ -32,4 +32,5 @@ hosts/components/claude-code/files/homelab_rootq.py 505  # conjoined: 510, becau
 hosts/components/fake-remux/tests/test_fake_remux_replace_logic.py 442
 hosts/components/gh-quota/files/gh_quota.py 455  # conjoined: 455, because github_rest loads it by file path from /usr/lib/homelab as the single module the wrappers import, so a second module would be a second installed file that every importer must locate
 k8s/roles/monitor-bridge/tests/check_bodies/test_check_service.py 409
+k8s/roles/netpol-baseline/builder.py 593  # conjoined: 593, because netpol-baseline is no Python identifier, so ty resolves no relative import from its builder and the role cannot split it into builder_lib/
 scripts/backup/tests/test_longhorn_reap_logic.py 428

@@ -30,7 +30,7 @@ NOW = 1_800_000_000.0
 def _exit_code(call):
     """The code the process would exit with: a returned int, or a raised SystemExit's code.
 
-    A fix may return 75 or raise `core.Unreadable`; both exit 75, so both count.
+    A fix may return 75 or raise `observability.Unreadable`; both exit 75, so both count.
     """
     try:
         return call()

@@ -87,6 +87,61 @@ moves. `homelab-reconcile-metrics.service` rewrites the reconcile file at boot, 
 `homelab_host_reboot_pending 1` does not outlive the reboot that cleared it (#6188). The rule's
 15-minute `for` covers the scrapes between the boot and that unit.
 
+## Timers that need no deadline of their own
+
+A failed run pages through `SystemdUnitsFailed` or the unit's `OnFailure=` hook. A timer
+that stops firing needs a deadline: a `homelab_check_deadline_seconds` series, a rule on the
+series it writes, or a Healthchecks.io check. The timers below have none, for the reason each
+entry gives. A timer that is not listed here and has no deadline is a gap to file.
+
+Covered by a signal downstream of the timer:
+
+- `homelab-pi-gz-integrity` (daniel-pi) writes the verdict that `pi-sd-health` reads.
+  `pi-sd-health` reports `down` on a verdict older than
+  `hosts/components/pi-heartbeats/component.yml:optimize_pi_gz_integrity_max_age_h`, and
+  `PiSdHealthFailed` pages it.
+- `homelab-log2ram-hold` (daniel-pi) also runs at every boot. An upgrade that gets past
+  the hold unmounts the `/var/log` tmpfs, which `PiSdHealthFailed` pages.
+- `homelab-updater-poll` (daniel-pi) only shortens the wait for a published package.
+  `homelab-updater.timer` still runs daily, and `HostUpdateStale` pages an updater with no
+  success in 25 hours.
+- `homelab-promote-window-end` (daniel-box) only moves the Sunday promotion earlier. The
+  `schedule:` cron in `.github/workflows/promote.yml` promotes later that day, and
+  `PromotionStalled` pages a green commit that prod lacks.
+- `homelab-crowdsec-probe` (daniel-pi) exists only as evidence for the `crowdsec-verify`
+  Job. The Job fails, naming the evidence channel, when Prometheus counted no probe answer
+  from the Pi (`k8s/roles/crowdsec/files/crowdsec_verify.py:COUNTER`).
+
+A missed run delays work and hides no damage:
+
+- `homelab-backprop` (daniel-box) files regression findings once a week. The alerts it
+  reads already paged when they fired, so a missed week costs only the findings.
+- `homelab-board-sync` (daniel-box) writes the Project board, which nothing reads as
+  truth. The issues and their `Claim:` comments stay authoritative.
+- `homelab-infra-map` (daniel-box) prints its generation time on the page it writes, so a
+  stale map shows its own age.
+- `homelab-claude-agent-browser` (daniel-box, daniel-server) converges the homelab-ui
+  toolchain. A stopped timer leaves the last installed toolchain in place, and the next run
+  catches up on a pin bump.
+- `homelab-claude-cgroup-metrics` (daniel-box, daniel-server) samples the Claude cgroups. A
+  stopped sampler shows as a flat line on the dashboards.
+- `homelab-claude-rc-restart` (daniel-box, daniel-server) is a weekly `try-restart` that
+  adopts an auto-update. A miss only delays the update, and a deadline would page from the
+  install until the first run.
+- `homelab-kernel-upgrade` (daniel-pi) installs kernel packages before the Sunday reboot.
+  A missed Sunday leaves the kernel one week older. A hand stop lasts until the next package
+  install, and `hosts/lib/tests/host_baselines/test_pi_kernel_window.py` holds the enable link.
+
+Two timers from the same survey are not exempt:
+
+- `homelab-pi-journal-warnings` (daniel-pi) has a deadline of its own.
+  `PiJournalWarningsNotReporting` pages a stopped timer, because a stopped copy would
+  otherwise show only after the hard reboot the copy exists for. A failed copy fails the
+  unit, which `SystemdUnitsFailed` pages.
+- `homelab-claude-config-render` (daniel-box) has a deadline of its own.
+  `ClaudeConfigRenderNotReporting` pages a stopped timer, because the triage and Renovate
+  sessions would otherwise keep reading old settings with no signal.
+
 ## Scrape-target rules and their inhibits
 
 Each `ScrapeTargetDown` rule has a `ScrapeTargetFlapping` twin with

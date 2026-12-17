@@ -42,6 +42,7 @@ from dataclasses import dataclass
 
 from backup.b2_drain import volume_of
 from diagnostics.probe_lib import core
+from lib import observability
 from lib.b2 import B2Error, B2Session
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK, TEMP_FAIL, USAGE_ERROR
@@ -201,7 +202,7 @@ def main(
         session = _session(key_id, app_key)
         session.lookup_bucket(bucket)
         code, lines = run(session, bucket, args.apply)
-    except (B2Error, core.Unreadable) as exc:
+    except (B2Error, observability.Unreadable) as exc:
         print(f"{TAG}: error: {exc}", file=sys.stderr)
         return TEMP_FAIL
     print("\n".join(lines))

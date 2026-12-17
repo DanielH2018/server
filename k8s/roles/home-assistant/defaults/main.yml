@@ -1,16 +1,20 @@
 ---
-home_assistant_k8s_image: lscr.io/linuxserver/homeassistant:2026.12.2-ls273@sha256:8a8008c0fc9a133f9ccd8390c5ffc4270e32c7deae8c7f62508afd2f8b4b16d7
+# Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
+# content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
+home_assistant_k8s_image: "{{ k8s_ghcr_pull_host }}/home-assistant:{{ k8s_built_image_tags.get('home-assistant', 'latest') }}"
 
 # The budget of the home-assistant-prepull Kustomization, whose Job pulls this role's images onto
 # its node before the home-assistant Kustomization applies
 # (scripts/renderer/renderer_lib/prepull.py). The Deployment is `Recreate`, so without it the old
 # pod stops before the new pod's pull starts, and HA is down for the whole pull. With it, the old
-# pod keeps serving while the image arrives. The pinned amd64 image is 720.85 MB compressed,
-# and GHCR, which serves lscr.io, serves this homelab at 0.145-0.53 MB/s. 4500s, code-server's budget, covers a full re-pull down to 0.16 MB/s. The Job has no
-# deadline, so a pull slower still costs that revision its verdict, the Job keeps pulling, and
-# Flux applies home-assistant on a later retry. Only Flux reads it: the renderer adds the
-# Kustomization for a published tag alone, so an Ansible deploy ignores it.
-flux_prepull_timeout: 4500s
+# pod keeps serving while the image arrives. A full pull measured 1379.7 MB compressed, read
+# from the GHCR manifest of sha-590832f06d88: the LSIO base's 748.4 MB plus the
+# Dockerfile's 631.4 MB rename layer, which stores the Python tree a second time. The DECIDED
+# note above the Dockerfile's RUN says why the image is not flattened. GHCR serves this homelab
+# at 0.145-0.53 MB/s. 9300s covers a full re-pull down to 0.15 MB/s. The Job has no deadline, so a pull slower still costs that revision its verdict, the
+# Job keeps pulling, and Flux applies home-assistant on a later retry. Only Flux reads it: the
+# renderer adds the Kustomization for a published tag alone, so an Ansible deploy ignores it.
+flux_prepull_timeout: 9300s
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Migrating state — the sharpest case in the fleet: strategy is Recreate and the config volume
@@ -29,6 +33,10 @@ k8s_autodeploy_snapshot_pvcs: [home-assistant-config]
 # A multi-line key no Flux placeholder can carry, so it ships as a SOPS-encrypted manifest and a
 # placeholder render leaves it out.
 render_sops_manifests: [google-sa-secret.yaml]
+
+image_builder_builds:
+  - image_builder_name: home-assistant
+    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
 
 # The LSIO image has no `install`; the config-install initContainer needs alpine.
 home_assistant_k8s_init_image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc

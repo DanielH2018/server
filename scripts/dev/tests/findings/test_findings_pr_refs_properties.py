@@ -97,6 +97,18 @@ def _bodies(draw, repo: str) -> tuple[list[str], set[int]]:
         (["Fixes: #12", "Closes: DanielH2018/server#13", "Fixes #١"], {12, 13}),
     )
 )
+@example(
+    case=(
+        "DanielH2018/server",
+        (
+            [
+                "fixes http://github.com/danielh2018/SERVER/issues/2078",
+                "Resolves https://github.com/DanielH2018/server/pull/558",
+            ],
+            {2078},
+        ),
+    )
+)
 def test_pr_refs_matches_the_fragment_oracle(case):
     repo, (bodies, expected) = case
     assert pr_refs(bodies, repo) == expected

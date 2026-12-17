@@ -3,7 +3,7 @@
 #
 # Copy every other host's ~/.claude/artifacts onto daniel-box, one directory per host, so the
 # artifacts Deployment can serve them all from a single hostPath tree, and copy the GUI's star
-# list back to each of them, so their own prune-artifacts.sh keeps what was starred here. Both
+# list back to each of them, so their own retention-sweep keeps what was starred here. Both
 # run from daniel-box: `daniel-box` does not resolve from daniel-server, and a peer-side job
 # would put an ssh key somewhere this one does not have to go.
 #
@@ -116,7 +116,7 @@ echo "status=$verdict ${report:-no peers configured}" >&2
 # 300s covers timer start jitter, the 1m `node` scrape and the 1m rule evaluation. It renders
 # from the timer's minute, read as `*/N`. Any other shape has no single period, so the render
 # fails rather than publish a deadline shorter than the real gap.
-# tests/services/alert_rules/test_b6a_rule_literals.py pins the NotReporting rule to it.
+# hosts/tests/host_checks/test_rule_deadline_literals.py pins the NotReporting rule to it.
 {% set _every_n = claude_code_artifacts_sync_minute | string | regex_replace('^[*]/([0-9]+)$', '\\1') %}
 {% if _every_n.isdigit() and '*/' ~ _every_n == claude_code_artifacts_sync_minute | string %}
 deadline_s={{ 2 * 60 * (_every_n | int) + 300 }}

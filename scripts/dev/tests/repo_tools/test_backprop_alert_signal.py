@@ -78,7 +78,9 @@ def test_rule_source_is_none_when_no_file_declares_the_alert():
 
 
 def _own(closed="2026-11-20", outcome="fixed"):
-    return Issue(7, f"FooDown (svc){alert_signal.TITLE_SUFFIX}", outcome, closed)
+    return Issue(
+        7, f"FooDown (svc){register.TITLE_SUFFIXES['alerts']}", outcome, closed
+    )
 
 
 def test_a_fix_is_confirmed_once_a_whole_window_after_it_stayed_under_budget():

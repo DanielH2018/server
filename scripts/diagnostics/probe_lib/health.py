@@ -37,6 +37,7 @@ suites assert each absence lands on the intended side of it. A failed deploy tha
 let `land.sh` print `VERDICT: settled` for a deploy whose health gate never ran.
 """
 
+import argparse
 import enum
 import functools
 import json
@@ -49,10 +50,14 @@ from pathlib import Path
 import sys as _sys
 
 
+from diagnostics.probe_lib.cli_parser import Subcommand, flag
+
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
-from diagnostics.probe_lib.core import PI_HOST, pi_ssh_argv
+from lib import observability
+from lib.inventory_lists import PI_HOST
+from diagnostics.probe_lib.core import pi_ssh_argv
 from diagnostics.probe_lib import health_alerts, health_checkout, health_plumbing
 from diagnostics.probe_lib import health_backup_targets, health_cronjob
 from diagnostics.probe_lib.health_render import entries as _entries
@@ -93,6 +98,7 @@ from diagnostics.probe_lib.health_vendored import (
 from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
 from lib.json_types import JsonObject
 from lib.kubectl import (
+    CLUSTER_NODES,
     DEFAULT_CLUSTER,
     DEFAULT_TOOLS,
     Tools,
@@ -260,23 +266,27 @@ def _read(
     at, or the no-Deployment line `detach_notify` counts as a skip.
 
     Raises:
-        core.Unreadable: the read failed for any reason but NotFound.
+        observability.Unreadable: the read failed for any reason but NotFound.
     """
     what = f"kubectl {' '.join(args)}"
     try:
         proc = kubectl(cluster, *args, tools=tools)
     except subprocess.TimeoutExpired as exc:
-        raise core.Unreadable(f"{what} timed out after {exc.timeout}s") from None
+        raise observability.Unreadable(
+            f"{what} timed out after {exc.timeout}s"
+        ) from None
     if proc.returncode != 0:
         if "(NotFound)" in proc.stderr:
             return None
-        raise core.Unreadable(f"{what} failed: {proc.stderr.strip()[:300]}")
+        raise observability.Unreadable(f"{what} failed: {proc.stderr.strip()[:300]}")
     try:
         doc = json.loads(proc.stdout)
     except json.JSONDecodeError:
         doc = None
     if not isinstance(doc, dict):
-        raise core.Unreadable(f"{what} returned output that is not a JSON object")
+        raise observability.Unreadable(
+            f"{what} returned output that is not a JSON object"
+        )
     return doc
 
 
@@ -287,7 +297,7 @@ def _fetch_workload(
 
     Asking for the wrong kind answers NotFound, so the fallback costs one extra call only
     for the DaemonSets and for a name that matches nothing. Any other failed read raises
-    `core.Unreadable` through `_read`.
+    `observability.Unreadable` through `_read`.
     """
     for kind in WORKLOAD_KINDS.values():
         doc = _read(cluster, k8s_deploy_args(name, namespace, kind=kind), tools)
@@ -557,3 +567,32 @@ def run_health(
     text, code = _with_alert_plane(container, text, code, ready_at, prom, read)
     print(text)
     return code
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("container", help="service name, e.g. jellyfin")
+    flag(
+        parser,
+        "--docker",
+        "inspect the Pi's Docker container instead of a k8s Deployment",
+    )
+    parser.add_argument(
+        "--cluster",
+        choices=sorted(CLUSTER_NODES),
+        # SUPPRESS, not DEFAULT_CLUSTER: a subparser default overwrites the root's value, so
+        # `--cluster stage` would read prod.
+        default=argparse.SUPPRESS,
+        help="which cluster the verdict is about (default: prod). The gate refuses rather "
+        "than answering when the local kubectl serves a different one (#1663). Ignored "
+        "with --docker, which reaches the Pi over ssh.",
+    )
+
+
+HEALTH = Subcommand(
+    name="health",
+    summary="k8s rollout + recent-restart rollup (exit 0 = healthy)",
+    help="k8s rollout + restart rollup; exit 3 when the tag names nothing to check",
+    arguments=_arguments,
+    run=run_health,
+    exits=("healthy", "unhealthy or missing"),
+)

@@ -1,6 +1,6 @@
 """qbittorrent's two Flux Jobs: the verify checks, and the throughput preferences apply.
 
-`templates/verify/` holds both Jobs, which the renderer emits into `qbittorrent-verify` (target
+`k8s/roles/qbittorrent/builder.py:verify` builds both Jobs, which the renderer emits into `qbittorrent-verify` (target
 slice D5). `QBT_JOB` picks the Job:
 
 - `verify` replaced the three proofs of the Ansible verify tasks without an exec into the pod:

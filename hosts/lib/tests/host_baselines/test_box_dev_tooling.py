@@ -38,11 +38,6 @@ def box() -> host_mode.Package:
     return host_mode.render_host(HOST)
 
 
-def test_vale_reaches_daniel_box(box):
-    body, mode, *_ = box.files["/usr/bin/vale"]
-    assert mode == 0o755 and 'exec /usr/lib/homelab/bin/vale "$@"' in body.decode()
-
-
 def test_every_setup_role_reader_names_the_packaged_uv():
     readers = subprocess.run(
         ["git", "grep", "-l", OLD_UV, "--", "k8s/roles", "scripts/backup"],

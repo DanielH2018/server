@@ -5,8 +5,18 @@ Every pod template but Prometheus's and Alertmanager's is tier 4, `homelab-best-
 """
 
 from renderer.builders import edge
+from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
 from renderer.builders.route_copies import origin_pull_ca_secret, route_copies
+from renderer.renderer_lib.digest8 import digest8
+from renderer.renderer_lib.digest_job import (
+    NOBODY,
+    SERVICE_ACCOUNT_CA,
+    VERIFY_KIND,
+    named_job,
+    script_configmap,
+    script_container,
+)
 
 from .builder_lib.grafana import dashboards, grafana, warehouse_datasource
 from .builder_lib.metrics import (
@@ -51,6 +61,105 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "prometheus-rules.yaml": [prometheus_rules(ctx)],
         "prometheus.yaml": prometheus(ctx),
         "tempo.yaml": tempo(ctx),
+    }
+
+
+def verify(ctx: Context) -> dict[str, list[Manifest]]:
+    """`observability-verify`: the Job that reads the collector's OTLP bind address back.
+
+    The Job's spec carries a digest of the rendered `collector.yaml`, so an edit to the
+    DaemonSet it reads renames the Job and Flux runs it again. The pod dials the API server
+    only, which no NetworkPolicy fences, and its one grant is `get` on the `otel-collector`
+    DaemonSet.
+    """
+    name = "observability-verify"
+    namespace = ctx["k8s_observability_namespace"]
+    script = "observability_verify.py"
+    configmap = script_configmap(
+        namespace,
+        name,
+        {
+            script: role_file(ctx, f"files/{script}", rstrip=False),
+            "flux_job_connect.py": ctx["flux_job_connect"],
+            "flux_job_verify.py": ctx["flux_job_verify"],
+        },
+    )
+    env = [
+        {"name": "OTLP_NAMESPACE", "value": namespace},
+        {"name": "OTLP_DAEMONSET", "value": "otel-collector"},
+        {"name": "OTLP_HOST_IP", "value": ctx["observability_otlp_host_ip"]},
+        {
+            "name": "OBSERVABILITY_RENDER_DIGEST8",
+            "value": digest8(ctx["manifests_documents"]["collector.yaml"]),
+        },
+        # The API server's certificate is signed by the cluster CA the token mount carries.
+        {"name": "SSL_CERT_FILE", "value": SERVICE_ACCOUNT_CA},
+    ]
+    spec = {
+        # A flaky check fails rather than passing on a retry.
+        "backoffLimit": 0,
+        # Below the 600s manifests_rollout_timeout_default every `<tag>-verify`
+        # Kustomization takes.
+        "activeDeadlineSeconds": 120,
+        "template": {
+            "metadata": {"labels": {"app": name}},
+            "spec": {
+                "serviceAccountName": name,
+                # The Job reads the DaemonSet through the API, so its pod mounts the token.
+                "automountServiceAccountToken": True,
+                "restartPolicy": "Never",
+                "enableServiceLinks": False,
+                "securityContext": NOBODY,
+                "containers": [script_container(ctx, "verify", "/verify", script, env)],
+                "volumes": [
+                    {
+                        "name": "script",
+                        "configMap": {"name": configmap["metadata"]["name"]},
+                    }
+                ],
+            },
+        },
+    }
+    meta = {"name": name, "namespace": namespace}
+    rbac = [
+        # The account mounts no token by default; the Job's pod opts in, because it is the
+        # only pod that runs as this account.
+        {
+            "apiVersion": "v1",
+            "kind": "ServiceAccount",
+            "metadata": dict(meta),
+            "automountServiceAccountToken": False,
+        },
+        {
+            "apiVersion": "rbac.authorization.k8s.io/v1",
+            "kind": "Role",
+            "metadata": dict(meta),
+            "rules": [
+                {
+                    "apiGroups": ["apps"],
+                    "resources": ["daemonsets"],
+                    "resourceNames": ["otel-collector"],
+                    "verbs": ["get"],
+                }
+            ],
+        },
+        {
+            "apiVersion": "rbac.authorization.k8s.io/v1",
+            "kind": "RoleBinding",
+            "metadata": dict(meta),
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": name,
+            },
+            "subjects": [
+                {"kind": "ServiceAccount", "name": name, "namespace": namespace}
+            ],
+        },
+    ]
+    return {
+        "job.yaml": [configmap, named_job(namespace, name, spec, VERIFY_KIND)],
+        "rbac.yaml": rbac,
     }
 
 

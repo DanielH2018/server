@@ -80,8 +80,8 @@ def test_every_https_route_carries_tls():
     The route still applies cleanly, `kubectl get` still shows it, and Traefik logs nothing.
     Requests just fall through to whatever other router matches the host. Reads every route
     file so a route in a second file is covered too — the monitoring routes live in
-    their own file, and a role's main route can be the shared default under
-    `k8s/templates/` or what its builder writes.
+    their own file, and a role's main route is the default `edge.py` writes or what its
+    builder writes itself.
     """
     for entry in _k8s_entries():
         for docs in _route_files(entry, domain="example.com").values():
@@ -178,8 +178,8 @@ _WIDE_MONITORING_ROUTES: dict[str, str] = {}
 def test_no_monitoring_route_serves_a_bare_path_prefix():
     """A `-monitoring` route matching PathPrefix(`/`) exposes the whole backend API.
 
-    The macro says guard 2 is "only the endpoint the check reads" (k8s/templates/
-    ingressroute.yml.j2). A call site that ignores it and also widens the ClientIP to the
+    `scripts/renderer/builders/edge.py:monitoring_route` serves the `path_prefix` it is given
+    to the CIDRs it is given. A call site that passes `/` and also widens the ClientIP to the
     entire pod CIDR, on an `auth_enabled: false` Loki, gives every pod read of every log line,
     a push path to forge entries, and the delete handler.
 

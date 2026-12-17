@@ -162,7 +162,7 @@ k8s_rollout_batch_width: 5
 k8s_observability_namespace: observability
 # Fixed by the upstream manifest; traefik must list it among watched namespaces.
 k8s_longhorn_namespace: longhorn-system
-# Infrastructure APIs opt out per route with the macro's public=false.
+# Infrastructure APIs opt out per route with `public_route: false` on their entry.
 k8s_public_route: true
 # Empty means Traefik's default self-signed cert (staging holds no Cloudflare token).
 # Keep the `tls:` block either way: without `spec.tls` the route is non-TLS, with no visible error.
