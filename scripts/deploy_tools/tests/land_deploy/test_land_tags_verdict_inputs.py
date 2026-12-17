@@ -176,10 +176,17 @@ def _store(**values: str) -> str:
 
 
 def _landed_note(tmp_path, before: dict, after: dict) -> str:
-    """`plane_note` for a PR moving the store from `before` to `after`, read by one role."""
+    """`plane_note` for a PR moving the store from `before` to `after`.
+
+    A k8s role reads `pod_token` and `pod_secret`, and daniel-box's package `box_secret`.
+    """
     repo = init_repo(tmp_path / "repo")
-    reader = {"k8s/roles/sonarr/templates/secret.yaml.j2": "a: {{ pod_token }}\n"}
-    old = commit(repo, "before", **reader, **{"secrets/secrets.yml": _store(**before)})
+    readers = {
+        "k8s/roles/sonarr/templates/secret.yaml.j2": "a: {{ pod_token }}\n"
+        "b: {{ pod_secret }}\n",
+        "hosts/daniel-box/package.yml": "credentials:\n  - box_secret\n",
+    }
+    old = commit(repo, "before", **readers, **{"secrets/secrets.yml": _store(**before)})
     new = commit(repo, "after", **{"secrets/secrets.yml": _store(**after)})
     return land_tags.plane_note(
         ["secrets/secrets.yml"],
@@ -197,6 +204,12 @@ def test_a_pr_adding_only_unreferenced_keys_owes_nothing(tmp_path, capsys):
     )
     assert note == ""
     assert "`sports_db_reader_password`" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("added", ["pod_secret", "box_secret"], ids=["k8s", "host"])
+def test_a_pr_adding_a_key_a_file_reads_still_owes_a_hand(tmp_path, added):
+    note = _landed_note(tmp_path, {"pod_token": _OLD}, {"pod_token": _OLD, added: _NEW})
+    assert f"`{added}`:" in note
 
 
 @pytest.mark.parametrize(
