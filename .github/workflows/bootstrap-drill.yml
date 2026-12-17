@@ -197,7 +197,7 @@ jobs:
               exit 1
             fi
             printf '%s\n' "$out"
-            printf '%s\n' "$out" | grep -q "already carries"
+            grep -q "already carries" <<<"$out"
             echo "the claim check failed on the claim, as it must when the root created it first"
           else
             kubectl get "$kinds" -A -o json \

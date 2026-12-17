@@ -269,7 +269,7 @@ jobs:
           digest=$(flux push artifact "oci://$PUSH/bg:bg" --path="$d/bg" \
             --source=flux-deletion-drill --revision="bg@sha1:$GITHUB_SHA" --insecure-registry \
             --output=json | jq -r .digest)
-          printf '%s' "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}'
+          grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$digest"
           cosign sign --key "$RUNNER_TEMP/keys/green/cosign.key" --tlog-upload=false \
             --use-signing-config=false --allow-http-registry --yes "$PUSH/bg@$digest"
           kubectl apply -f "$d/hand/bg-secret.yaml"
@@ -290,7 +290,7 @@ jobs:
           digest=$(flux push artifact "oci://$PUSH/bg-red:bg-red" --path="$d/bg-red" \
             --source=flux-deletion-drill --revision="bg-red@sha1:$GITHUB_SHA" --insecure-registry \
             --output=json | jq -r .digest)
-          printf '%s' "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}'
+          grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$digest"
           cosign sign --key "$RUNNER_TEMP/keys/red/cosign.key" --tlog-upload=false \
             --use-signing-config=false --allow-http-registry --yes "$PUSH/bg-red@$digest"
           kubectl apply -f "$d/hand/bg-red-ocirepository.yaml"
@@ -419,7 +419,7 @@ jobs:
           digest=$(flux push artifact "oci://127.0.0.1:5010/$repo:$tag" --path="$f/bundle" \
             --source=flux-deletion-drill --revision="$tag@sha1:$GITHUB_SHA" --insecure-registry \
             --output=json | jq -r .digest)
-          printf '%s' "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}'
+          grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$digest"
           cosign sign --key "$RUNNER_TEMP/keys/green/cosign.key" --tlog-upload=false \
             --use-signing-config=false --allow-http-registry --yes "127.0.0.1:5010/$repo@$digest"
           kubectl apply -f "$f/hand/secret.yaml"
