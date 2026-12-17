@@ -123,6 +123,10 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
   later when fewer than
   `k8s/roles/airflow/files/dags/homelab_warehouse/github_history.py:MIN_REMAINING` calls are
   left. Only `load` holds `airflow_github_token`, through its `executor_config`.
+- **`nfl_player_week`** loads `nfl.player_week`, NFL player-week stats from nflverse, and
+  replaces a whole season per load rather than a day. A scheduled run reloads the current
+  season, and a manual run with a `seasons` list backfills. `docs/services/sports-analytics.md`
+  holds the sports milestone this DAG starts.
 - **Only `backup_spend_rollup`'s `load` task holds a Kubernetes token.** Its
   `executor_config` runs it as `airflow-longhorn-reader`, whose one grant is `list` on
   Longhorn volumes (`k8s/roles/airflow/builder.py:rbac`). Every other task pod runs as

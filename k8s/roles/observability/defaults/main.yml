@@ -213,6 +213,8 @@ observability_dashboard_folders:
     - crowdsec-insight.json
     - crowdsec-overview.json
     - lapi-metrics.json
+  Sports:
+    - nfl-season.json
 
 # The uid MUST equal the `loki-homelab` datasource uid in templates/config/grafana-datasources.yaml.j2; a wrong one
 # silently shows no deploy markers (test_deploy_annotations.py holds them in lockstep). No Grafana
