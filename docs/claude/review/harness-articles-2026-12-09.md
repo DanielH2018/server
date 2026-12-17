@@ -80,14 +80,14 @@ Each of these contradicts an earlier ruling. The ruling and its evidence sit bes
 - **A1** approved: run the prompt audit, add it to `scaffolding-delete-pass`, and apply its proposals.
 - **A2** approved: [DanielH2018/dotfiles#1507](https://github.com/DanielH2018/dotfiles/pull/1507).
 - **A3** approved: the `harness_problems` field for triage and Renovate, and the fan-out brief's line, in the PR that lands this page.
-- **A4** declined as a rollout. A one-week pilot on daniel-box ran from 2026-12-10 and ended in removal: see *A4 pilot measurement*.
+- **A4** declined as a rollout. A one-week pilot on daniel-box ran from 2026-12-10 and ended in a decision to remove it: see *A4 pilot measurement*.
 - **R1** kept as house style.
 - **R2** filed as [DanielH2018/dotfiles#1506](https://github.com/DanielH2018/dotfiles/issues/1506): measure before changing.
 - **R3** filed as [DanielH2018/server#11651](https://github.com/DanielH2018/server/issues/11651): ablate before changing.
 
 ## A4 pilot measurement (2026-12-17)
 
-The dotfiles repo enabled the `pyright-lsp` plugin on daniel-box alone on 2026-12-10, through a wrapper that runs the checkout's own `.venv` copy of `pyright-langserver`. [#11663](https://github.com/DanielH2018/server/issues/11663) set the rule: keep the plugin if memory is modest and late `pyright` failures or search calls improved, and remove it if memory is high or nothing moved. Nothing moved, so the plugin goes: [DanielH2018/dotfiles#1535](https://github.com/DanielH2018/dotfiles/issues/1535) deletes the settings line and the wrapper.
+The dotfiles repo enabled the `pyright-lsp` plugin on daniel-box alone on 2026-12-10, through a wrapper that runs the checkout's own `.venv` copy of `pyright-langserver`. [#11663](https://github.com/DanielH2018/server/issues/11663) set the rule: keep the plugin if memory is modest and late `pyright` failures or search calls improved, and remove it if memory is high or nothing moved. Nothing moved, so the decision is to remove the plugin. The settings line and the wrapper live in the dotfiles repo. [DanielH2018/dotfiles#1535](https://github.com/DanielH2018/dotfiles/issues/1535) is filed to delete them, and the plugin stays enabled on daniel-box until that issue's change lands.
 
 The week before is 2026-12-03 to 2026-12-10, and the week after is 2026-12-10 to 2026-12-17.
 
