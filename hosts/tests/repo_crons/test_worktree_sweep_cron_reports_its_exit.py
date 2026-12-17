@@ -4,24 +4,25 @@ The pruner is the dotfiles repo's `~/.claude/hooks/prune-worktrees.py`. It exits
 removal or a branch deletion failed, and exits another non-zero code when the host's copy is
 missing or older than this repo needs. The exit code reaches anyone only through the ping
 URL. These tests run the rendered `worktree-sweep` script of the `worktree-sweep` component
-with the pruner, `uv`, `curl` and `hostname` stubbed, so they read what the timer runs rather
-than a pattern over its text. The key arrives as systemd hands it over: a
-`healthchecks_ping_key` file under `$CREDENTIALS_DIRECTORY`.
+with the pruner, `uv`, `curl`, `hostname` and `date` stubbed, so they read what the timer
+runs rather than a pattern over its text. The key arrives as systemd hands it over: a
+`healthchecks_ping_key` file under `$CREDENTIALS_DIRECTORY`. The checkout is a real git
+repository, so the leftover-stash drop runs against real stashes.
 
 Run: uv run pytest hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py
 """
 
-import os
 import subprocess
 from pathlib import Path
 
 from lib._claude_worktree import REQUIRED_INTERFACE
 from _shell_render import render_shell_script
-from lib.git_testing import commit, git, init_repo, scrubbed_env
+from lib.git_testing import commit, git, git_out, init_repo, scrubbed_env
 from lib.proc_testing import fake_bin, run, write_exec
 from lib.worktree_testing import PACKAGE, ignore_foreign_slice_holds_env
 
 SYS_USER = "sweepuser"
+NOW = 1_800_000_000  # what the stubbed `date +%s` prints
 REMOVED_ONE = "PRUNE-RESULT: removed=1 failed=0 in_use=0 branches=0"
 REMOVED_NONE = "PRUNE-RESULT: removed=0 failed=0 in_use=0 branches=0"
 
@@ -46,13 +47,16 @@ def _run(
     and exits `sweep_rc`. A `pruner` body replaces that stub, and None leaves the host with
     no pruner at all. The `uv` stub appends each call's arguments to `uv-calls`. For `uv cache`
     it prints `prune_said` and exits `prune_rc`, and for anything else it exits `reap_rc`.
-    `env` replaces the inherited environment. `policy=False` leaves the checkout without
+    `env` replaces the scrubbed environment, which keeps a hook's `GIT_DIR` from pointing the
+    script's git at the real repo. The checkout is a git repository, made here unless the
+    test made one first. `policy=False` leaves the checkout without
     `.claude/prune-worktrees.json`, as a checkout from before that file was added has.
     The script runs with `HOME` at `tmp_path / user`, and `tmp_path / "home"` stands in for
     sys_user's home, so another `user` runs it as the agent does.
     """
     home = tmp_path / user
-    (home / "server").mkdir(parents=True, exist_ok=True)
+    if not (home / "server/.git").exists():
+        init_repo(home / "server", initial_commit="init")
     if policy:
         (home / "server/.claude").mkdir(exist_ok=True)
         (home / "server/.claude/prune-worktrees.json").write_text("{}\n")
@@ -74,6 +78,7 @@ def _run(
         tmp_path / "bin",
         curl=f'for a; do last="$a"; done; echo "$last" > {pinged}\n',
         hostname="echo daniel-box\n",
+        date=f"echo {NOW}\n",
     )
     credentials = tmp_path / "credentials"
     credentials.mkdir()
@@ -91,7 +96,7 @@ def _run(
     script = tmp_path / "worktree-sweep"
     script.write_text(body)
     env = {
-        **(os.environ if env is None else env),
+        **(scrubbed_env() if env is None else env),
         "CREDENTIALS_DIRECTORY": str(credentials),
         "HOME": str(home),
     }
@@ -221,6 +226,62 @@ def test_a_prune_a_running_uv_held_off_is_skipped_and_leaves_the_exit_code(tmp_p
     assert "uv cache not pruned this week" in result.stdout
     assert result.returncode == 0
     assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/0"
+
+
+def _stash(
+    server: Path, branch: str, days_old: int, *, keep_branch: bool = False
+) -> str:
+    """Stash a change on `branch`, dated `days_old` days back, and return the stash's SHA.
+
+    The branch is deleted afterwards unless `keep_branch` is set.
+    """
+    git(server, "switch", "-q", "-C", branch)
+    (server / "a.txt").write_text(f"{branch} {days_old}\n")
+    git(server, "add", "a.txt")
+    when = f"@{NOW - days_old * 86400} +0000"
+    env = scrubbed_env(GIT_COMMITTER_DATE=when, GIT_AUTHOR_DATE=when)
+    git(server, "stash", "push", "-q", "-m", f"{branch}-redproof", env=env)
+    git(server, "switch", "-q", "master")
+    if not keep_branch:
+        git(server, "branch", "-q", "-D", branch)
+    return git_out(server, "rev-parse", "stash@{0}")
+
+
+def _stashes(server: Path) -> list[str]:
+    return git_out(server, "stash", "list", "--format=%H").split()
+
+
+def test_a_stale_stash_of_a_deleted_session_branch_is_dropped_and_named(tmp_path):
+    # fact: hosts/components/worktree-sweep/CLAUDE.md#Autonomous-role contract (the timer removes worktrees and branches with no human in the loop)
+    server = init_repo(tmp_path / "home/server", initial_commit="init")
+    live = _stash(server, "worktree-live", 30, keep_branch=True)
+    gone = _stash(server, "worktree-fanout-9628", 30)
+    newer = _stash(server, "worktree-live", 1, keep_branch=True)
+
+    result, url = _run(tmp_path, 0)
+
+    assert _stashes(server) == [newer, live]
+    assert f"stash dropped: {gone} On worktree-fanout-9628: " in result.stdout
+    assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/0"
+
+
+def test_a_young_stash_of_a_deleted_session_branch_is_kept(tmp_path):
+    server = init_repo(tmp_path / "home/server", initial_commit="init")
+    young = _stash(server, "worktree-fanout-9628", 13)
+
+    _run(tmp_path, 0)
+
+    assert _stashes(server) == [young]
+
+
+def test_a_stale_stash_on_a_non_session_branch_is_kept(tmp_path):
+    # Only a session branch's stash is a session's leftover.
+    server = init_repo(tmp_path / "home/server", initial_commit="init")
+    other = _stash(server, "experiment", 30)
+
+    _run(tmp_path, 0)
+
+    assert _stashes(server) == [other]
 
 
 def _launcher() -> Path:

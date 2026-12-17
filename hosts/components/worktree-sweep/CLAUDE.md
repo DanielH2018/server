@@ -15,6 +15,13 @@
   A prune that times out on the cache lock, which every live `uv run` holds shared, is skipped
   for the week and leaves the exit code alone
   (`hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py::test_a_prune_a_running_uv_held_off_is_skipped_and_leaves_the_exit_code`).
+  Every run also drops each stash older than 14 days whose subject names a `worktree-*` branch
+  that no longer exists, and prints the SHA and subject of each drop to the journal
+  (`hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py::test_a_stale_stash_of_a_deleted_session_branch_is_dropped_and_named`).
+  It keeps a stash whose branch still exists, a younger one, and one stashed on any other
+  branch. The stack is shared by every worktree of the clone, so a leftover entry is what a
+  bare `git stash pop` in another session applies. The drop runs after the pruner's gc, so a
+  dropped stash stays recoverable with `git stash apply <sha>` until the next run.
   Nothing else.
 - **The script sweeps `$HOME/server`, the clone of the user it runs as.** This component's
   timer runs it as sys_user. `homelab-claude-worktree-sweep.timer`, in the claude-code
