@@ -94,10 +94,11 @@ uv run python evals/trend.py report.json --no-write                 # report onl
   before. At k=3 trials and a 2/3 threshold one unlucky trial is a miss, so a single miss after a
   mixed window reports **FLAKY** and exits 0 (#5796). Every below-threshold case still prints, as
   one or the other.
-- **STABLE** = met threshold in the last `--stable-n` (default 3) hermetic runs; a candidate
-  skip-set. The chezmoi engine has no `--skip` flag yet, so this is advisory today — wiring
-  `--skip-stable` into `run-evals.mjs` is a small follow-up if you want the paid-run cost saving
-  automated.
+- **STABLE** = met threshold in the last `--stable-n` (default 3) hermetic runs.
+  `trend.py --skip-list --epoch <epoch>` prints the cases STABLE within that epoch, one per
+  line, for the engine's `--skip-file`. It prints none when the epoch differs from the last run's
+  or no full run is recorded in the last 27 days. The weekly sweep passes the list on every call
+  (`docs/hosts/host-baseline-record.md`, *The eval sweep, in detail*).
 - `history.json` is committed (a hermetic run is reproducible, so it's a real baseline). The pure
   trend logic is offline-tested in `test_trend.py`, part of `uv run pytest evals/tests`.
 

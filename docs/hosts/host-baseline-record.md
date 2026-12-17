@@ -322,6 +322,16 @@ push to Kuma, which M6 batch B2's Cutover-2 removed. B2's token PR retired both 
   start>.log`, and the script prunes all but the newest five. A red suite reports pytest's count
   line and failing node ids. The code is docs-refresh's, and a test holds the two copies
   identical (#4764).
+- **It skips the cases STABLE within the current epoch.** Before the sweep,
+  `evals/trend.py --skip-list` names each case whose last three signal-bearing runs in the
+  current epoch all met threshold and that the last run recorded, and the engine's
+  `--skip-file` leaves them out. A skipped case is recorded as SKIPPED with no signal, so it
+  stays STABLE until a full run grades it again. The sweep runs every case when the epoch (the
+  Claude Code version) differs from the last recorded run's, when no full run is recorded in the
+  last 27 days, so about one Sunday in four, or when the skip list fails. A run whose every case
+  was skipped still records its rows and a zero-cost `_runs` entry, whose `skipped` field counts
+  the skips. An engine exit 2 means it refused an argument before any API call, so the run
+  reports down and records nothing.
 - **A REGRESSED case still gets committed** — the data is real — but reports the run DOWN with
   the regression named, matching autofix-bridge's "act, but do not launder the result" pattern
   rather than silently dropping the regression or silently blocking the commit.
