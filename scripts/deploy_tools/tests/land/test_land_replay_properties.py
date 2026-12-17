@@ -10,7 +10,8 @@ A holder that merged its PR keeps the turn in Merged while it merges its batch's
 Its hold ends at its own merge, and the time in Merged is kept apart from it, whatever the
 members' merge times.
 A landing's turn wait runs to its first poll after the holder ahead of it gives the turn back,
-whether it took the turn or the `next` grant under a pipelined policy.
+whether it took the turn or the `next` grant under a pipelined policy. Its polls fall at the
+spacing its record shows, and each counts `MERGE_POLL_S` up to the poll at `merge_timeout`.
 No wait for the turn replays past `merge_timeout`, in the line, as a stacked draft or under
 the `next` grant. A landing that went on without the turn reads as
 merged when it merged after, and no holder stacks it unless it stood with a draft.
@@ -26,6 +27,7 @@ from datetime import UTC
 from dataclasses import replace
 from itertools import pairwise
 
+import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 from test_land_replay import _held, _landing, _ledger
@@ -240,6 +242,31 @@ def test_a_landing_waits_until_the_turn_ahead_of_it_is_given_back(landings):
                 polls = math.ceil((start - take.asked) / MERGE_POLL_S)
                 assert waits[take.pr] == polls * MERGE_POLL_S, policy.name
             given_back = max(given_back, take.released)
+
+
+@given(
+    polls=st.integers(1, math.ceil(CI_TIMEOUT_S / MERGE_POLL_S)),
+    poll_s=st.floats(MERGE_POLL_S, 2 * MERGE_POLL_S),
+    asked=st.integers(1, MERGE_POLL_S - 1),
+)
+@example(polls=184, poll_s=31.6, asked=10)
+def test_a_landing_polls_at_its_recorded_spacing_and_counts_each_poll_as_turn_wait_does(
+    polls, poll_s, asked
+):
+    # 10070 gives the turn back just before 10071's poll number `polls`, whose ledger
+    # counts its polls at `poll_s` each.
+    released = asked + polls * poll_s - 1
+    holder = Landing("daniel-box", "10070", (Ask(0.0, 0.0, held=released),))
+    queued = polls * poll_s
+    waiter = Landing(
+        "daniel-box",
+        "10071",
+        (Ask(float(asked), queued, held=60.0, merged=True),),
+        ledger_wait=polls * MERGE_POLL_S,
+    )
+    day = simulator.replay([holder, waiter], simulator.POLICIES[0])
+    assert day.takes[1].taken == pytest.approx(asked + polls * poll_s)
+    assert day.waits[1] == polls * MERGE_POLL_S
 
 
 def _lines(pr: str, steps: list[tuple[str, float]]) -> list[str]:

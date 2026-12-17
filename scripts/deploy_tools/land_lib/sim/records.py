@@ -14,6 +14,9 @@ What the replay takes as given, because no policy of the queue changes it:
   names it;
 - how long it stayed out of the turn between two asks (Yielded, Rejoining);
 - each own CI run outside the turn (OwnRun), at its recorded time;
+- how long a holder whose batch's run went red tested before it went on alone (Split);
+- how long one of its polls for the turn took (`Landing.poll_s`): its time in the line over
+  the polls its Landings ledger line counts;
 - how long it ran from its merge to its verdict, or for a serial landing to the line that
   says it gave the serial lock up after the verdict (`transitions.SERIAL_RELEASED`). A serial
   landing whose record holds no such line gives the lock up `UNLOGGED_RELEASE_S` past its
@@ -67,6 +70,7 @@ from datetime import datetime
 from deploy_tools.land_lib import ledger
 from deploy_tools.land_lib.core.landing_state import IN_TURN, State
 from deploy_tools.land_lib.core.queue_state import Kind
+from deploy_tools.land_lib.options import MERGE_POLL_S
 from deploy_tools.land_lib.transitions import EVENT, SERIAL_RELEASED
 
 from lib import host_modules
@@ -132,6 +136,8 @@ class Ask:
         without_turn: The seconds from its move into NoTurn, when its wait reached
             `merge_timeout`, to its merge or its move out of the merge wait; None when it
             did not go on without the turn.
+        split: The seconds from its move into Testing to its move out of Split, when its
+            batch's run was red and it went on alone; None when its batch never split.
     """
 
     asked: float
@@ -147,6 +153,7 @@ class Ask:
     drain_wait: float = 0.0
     tip: bool = True
     without_turn: float | None = None
+    split: float | None = None
 
     @property
     def past_wait(self) -> float | None:
@@ -182,6 +189,20 @@ class Landing:
     kind: Kind = Kind.OTHER
     past_merge: tuple[float, float] | None = None
     context: bool = False
+
+    @property
+    def poll_s(self) -> float:
+        """The seconds one of its polls for the turn took: its time in the line over its polls.
+
+        `turn._wait` sleeps `MERGE_POLL_S` between two polls and counts each sleep into the
+        ledger's `turn_wait`, so a poll that reads the jobs API for the `next` grant runs
+        longer than the sleep by the reads. A landing whose ledger counts no poll takes
+        `MERGE_POLL_S`.
+        """
+        if not self.ledger_wait:
+            return MERGE_POLL_S
+        polls = self.ledger_wait / MERGE_POLL_S
+        return max(MERGE_POLL_S, sum(a.queued for a in self.asks) / polls)
 
 
 @dataclass(frozen=True)
@@ -340,6 +361,7 @@ class _Open:
     merged_at: float = 0.0
     tip: bool | None = None
     no_turn: float | None = None
+    split: float | None = None
 
     def close(
         self, at: float | None, merged: bool, yielded: bool = False, drain: int = 0
@@ -364,6 +386,7 @@ class _Open:
             else 0.0,
             drain_wait=0.0 if held is None else min(float(drain), held),
             tip=self.tip is not False,
+            split=self.split,
         )
 
 
@@ -416,6 +439,8 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
                 ask.tested_from = step.at
             if step.before == State.TESTING:
                 ask.testing += step.at - ask.tested_from
+            if step.before == State.SPLIT and ask.split is None:
+                ask.split = step.at - ask.taken - ask.lead
             if step.after == State.MERGED:
                 ask.merged_at = step.at
             if step.after in IN_TURN or step.before not in IN_TURN:
