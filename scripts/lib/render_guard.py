@@ -24,6 +24,7 @@ bootstrap puts ``scripts/`` on the path (`.claude/rules/python-layout.md`).
 
 import copy
 import functools
+import hashlib
 import subprocess
 import sys
 from collections.abc import Iterable, Iterator
@@ -46,6 +47,7 @@ from lib.container_entry import ContainerEntry, parse_containers_list
 from lib.inventory_lists import K8S_HOST, host_names, host_vars_file
 from lib.repo_paths import (
     HOST_VARS,
+    K8S_ROLES,
     K8S_SERVICES,
     REPO,
     SHARED_TPL,
@@ -56,12 +58,14 @@ __all__ = [
     "BUILT_IMAGE_TAG_STUBS",
     "HOST_VARS",
     "HOST_VARS_IN_TREE",
+    "IMAGE_BUILDS",
     "K8S_HOST",
     "REPO",
     "SERVICES_IN_TREE",
     "SHARED_TPL",
     "StrictChainableUndefined",
     "StubUndefined",
+    "built_image_tag_stubs",
     "dump_numbered",
     "entry_tags",
     "entry_tags_at",
@@ -77,31 +81,6 @@ __all__ = [
     "service_tags_at_or_none",
     "services_file",
 ]
-
-# A render has no play, so without a seed built-image pins fall back to `:latest` while production
-# renders the hash.
-BUILT_IMAGE_TAG_STUBS: dict[str, str] = {
-    "airflow": "sha-a1f10e0aaaaa",
-    "bazarr": "sha-ba2a77bbbbbb",
-    "code-server": "sha-c0de5e2e7000",
-    "home-assistant": "sha-0a55e7a1aaaa",
-    "homelab-mcp": "sha-70c1ab0e1111",
-    "ical-proxy": "sha-1ca17e2d2222",
-    "karakeep": "sha-ca4a6eef9999",
-    "n8n": "sha-8a8a8a8a3333",
-    "n8n-runners": "sha-8b8b8b8b4444",
-    "nut": "sha-4a7f6d0e5555",
-    "pi-peer-backup": "sha-b0cca17e6666",
-    "valheim": "sha-a1de17ab8888",
-    "vault-mcp": "sha-7a017ab09999",
-}
-
-# Anything still missing renders via StubUndefined, which suffices for a structural check.
-BASE_CONTEXT = {
-    "email": "stub@example.com",
-    "server_ip": "10.0.0.1",
-    "k8s_built_image_tags": BUILT_IMAGE_TAG_STUBS,
-}
 
 
 # DECIDED: secret values render as stubs, so a rendered-manifest guard must key on field names
@@ -160,6 +139,39 @@ def load_yaml(path: Path) -> dict:
 def _parsed_mapping(text: str) -> dict:
     loaded = yaml_fast.parse_yaml(text)
     return loaded if isinstance(loaded, dict) else {}
+
+
+# The role default listing the images a role builds, one mapping of `image_builder_*` vars per
+# build, with an optional `when`.
+IMAGE_BUILDS = "image_builder_builds"
+
+
+def built_image_tag_stubs(roles_dir: Path = K8S_ROLES) -> dict[str, str]:
+    """A stub content tag for each image a role under `roles_dir` builds.
+
+    A render has no play, so without a seed a built-image pin falls back to `:latest` while
+    production renders the hash. Each stub is `sha-` plus 12 hex of the image name's SHA-256,
+    the shape image-builder produces.
+    """
+    names = {
+        str(build["image_builder_name"])
+        for defaults in roles_dir.glob("*/defaults/main.yml")
+        for build in load_yaml(defaults).get(IMAGE_BUILDS) or []
+    }
+    return {
+        name: "sha-" + hashlib.sha256(name.encode()).hexdigest()[:12]
+        for name in sorted(names)
+    }
+
+
+BUILT_IMAGE_TAG_STUBS = built_image_tag_stubs()
+
+# Anything still missing renders via StubUndefined, which suffices for a structural check.
+BASE_CONTEXT = {
+    "email": "stub@example.com",
+    "server_ip": "10.0.0.1",
+    "k8s_built_image_tags": BUILT_IMAGE_TAG_STUBS,
+}
 
 
 def dump_numbered(text: str) -> None:

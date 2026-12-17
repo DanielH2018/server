@@ -12,9 +12,9 @@ defaults, group_vars and host_vars; a play fact reaches none of those. Left unse
 `.get()` falls back to `'latest'`, every rendered-manifest guard in this directory keeps
 passing, and not one of them reads the ref the cluster actually gets.
 `scripts/lib/render_guard.py:BUILT_IMAGE_TAG_STUBS` is the stub map `BASE_CONTEXT` carries for
-that reason, and the first test below holds its keys against the `image_builder_name` each
-caller role declares — so an image added to the fleet without a seed entry fails here rather
-than silently rendering `:latest` forever.
+that reason. It reads role defaults itself, because the renderer imports `render_guard`, so the
+first test below holds its keys against the `image_builder_name` each build the renderer reads
+declares.
 
 Run: uv run pytest tests/k8s/flux/test_built_images_name_the_content_tag.py
 """
