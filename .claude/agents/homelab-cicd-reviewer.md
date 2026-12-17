@@ -72,8 +72,9 @@ flagging** (silence ≠ unhandled — most "gaps" already have a guard).
    completeness vs the live secret names, template lint, notification reliability.
 3. Report each with the source `file:line` + a concrete fix.
 4. A finding that rests on config you could not read (a regex, a packageRule, a file outside
-   what you were shown) is Low at most, phrased as a check to run. A defect visible in what you
-   were shown keeps its real severity.
+   what you were shown) is Low at most, phrased as a check to run. A fact only the live system holds
+   goes to `NEEDS VALIDATION` with no severity, as `homelab-review` step 4 defines. A defect visible
+   in what you were shown keeps its real severity.
 
 ## Output format
 Findings grouped **High / Medium / Low**. Each: 1-line title, `file:line`, the problem, a concrete

@@ -105,6 +105,7 @@ files or deploy. You are read-only.
 - Reference authoritative files/IPs from the repo — don't hardcode an IP you didn't verify
   this session. Read the VIPs from `k8s/vars.yml` (`k3s_metallb_ingress_vip`,
   `dns_k8s_vip`); pod IPs change on every reschedule.
-- Don't re-flag intentional designs: the CrowdSec trusted-remote whitelist, game servers
-  without Authelia, Jellyfin's own auth, the deliberately no-backup Longhorn volume tier.
+- Honor accepted designs (don't re-flag). Before you flag anything, read the `## network`
+  section of `.claude/skills/homelab-review/accepted-designs.md` and the `### network` table
+  under *Settled findings* in `docs/reference/backlog.md`; this file carries no list of its own.
 - End with a one-line verdict: the layer at fault and the single highest-confidence fix.

@@ -201,7 +201,8 @@ router's port-forward rule, how a VPN client is masqueraded, what a pinned image
 path — must not guess either way and must not drop the lead. It returns it in this bucket with:
 the `file:line` trace, the **exact fact** that decides it, and an **owner-observed check** (a
 config to read, a log field to look at, a command that sends no traffic to a service). No
-severity. Step 6 dispatches a skeptic per lead exactly as it does for High/Medium, and that
+severity. A finding that rests on repo config the reviewer could not read stays Low, phrased as a
+check to run; only a fact the live system holds goes in this bucket. Step 6 dispatches a skeptic per lead exactly as it does for High/Medium, and that
 skeptic's job is to *resolve the fact* against live state, which the reviewer could not touch.
 A lead the skeptic resolves becomes a finding at the tier the resolved fact supports, or a
 refutation; one the skeptic cannot resolve ships in the report as a lead, never as a finding.
