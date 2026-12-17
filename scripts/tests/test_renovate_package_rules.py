@@ -65,9 +65,10 @@ FLARESOLVERR = k8s_image("ghcr.io/flaresolverr/flaresolverr", "prowlarr", tag="v
 DIGEST_RULE = "Digest bumps on the k8s plane"
 
 # A k8s image update with no release timestamp raises instead of pending forever.
-QBITTORRENT = k8s_image("lscr.io/linuxserver/qbittorrent", "qbittorrent", tag="_v2.")
+QBITTORRENT = k8s_base_image(
+    "lscr.io/linuxserver/qbittorrent", "qbittorrent", tag="_v2."
+)
 NO_TIMESTAMP_DIGESTS = [
-    QBITTORRENT,
     k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns", tag="."),
 ]
 SONARR = k8s_base_image("lscr.io/linuxserver/sonarr", "sonarr", tag="develop-5.")
@@ -365,17 +366,22 @@ def test_rows_sharing_a_group_split_by_a_moved_rule_is_flagged() -> None:
 )
 def test_each_image_pin_still_sits_where_the_rule_looks(dep: Dep) -> None:
     """A moved pin leaves its rule matching nothing, and its rows resolving a path no pin has."""
-    pin = f"FROM {dep.name}:" if dep.manager == "dockerfile" else f"_image: {dep.name}:"
-    lines = [
-        line for line in (_REPO / dep.file).read_text().splitlines() if pin in line
-    ]
-    assert lines, (
+    tag = pinned_tag(dep)
+    assert tag is not None, (
         f"{dep.file} no longer pins {dep.name}; move the rule and its rows with it"
     )
-    tag = lines[0].split(pin, 1)[1].split("@")[0]
     assert (dep.tag or "") in tag, (
         f"{dep.file} pins {dep.name}:{tag}, not a {dep.tag} tag"
     )
+
+
+def pinned_tag(dep: Dep) -> str | None:
+    """The tag of `dep`'s first pin in its file: a `FROM` line or an `_image:` key."""
+    pin = f"FROM {dep.name}:" if dep.manager == "dockerfile" else f"_image: {dep.name}:"
+    for line in (_REPO / dep.file).read_text().splitlines():
+        if pin in line:
+            return line.split(pin, 1)[1].split("@")[0]
+    return None
 
 
 def versioning_pattern(dep: Dep) -> re.Pattern[str]:
@@ -393,12 +399,8 @@ def versioning_pattern(dep: Dep) -> re.Pattern[str]:
 )
 def test_each_linuxserver_pin_parses_under_its_versioning(dep: Dep) -> None:
     """A tag the versioning rejects leaves Renovate with no current version to bump from."""
-    pin = next(
-        line
-        for line in (_REPO / dep.file).read_text().splitlines()
-        if f"_image: {dep.name}:" in line
-    )
-    tag = pin.split(f"_image: {dep.name}:", 1)[1].split("@")[0]
+    tag = pinned_tag(dep)
+    assert tag is not None, f"{dep.file} no longer pins {dep.name}"
     assert versioning_pattern(dep).match(tag), f"{dep.file} pins {dep.name}:{tag}"
 
 

@@ -18,7 +18,7 @@ this role.
 
 - **Callers:** `ical-proxy`, `pi-peer-backup`, `n8n`, `code-server`, `home-assistant`,
   `nut`, `homelab-mcp`, `valheim`, `karakeep`, `airflow`, `vault-mcp`, `bazarr`,
-  `sonarr`, `radarr`, `lidarr`
+  `sonarr`, `radarr`, `lidarr`, `qbittorrent`
   (`scripts/renderer/renderer_lib/images.py:builder_roles`) — each lists its builds'
   `image_builder_*` vars in its own `image_builder_builds` default.
 - **Renovate does not automerge here**

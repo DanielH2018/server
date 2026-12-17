@@ -278,7 +278,7 @@ IMAGE_PROPERTIES = (
         min_matches=120,
         must_find=frozenset(
             {
-                "qbittorrent:qbittorrent",
+                "qbittorrent:wireguard",
                 "peanut:peanut",
                 "cloudflare-ddns-direct:cloudflare-ddns",
             }
@@ -314,7 +314,12 @@ IMAGE_PROPERTIES = (
         # 20 built-image containers render across ten roles.
         min_matches=18,
         must_find=frozenset(
-            {"nut:nut", "valheim:mods", "karakeep-archive-pruner:archive-pruner"}
+            {
+                "nut:nut",
+                "valheim:mods",
+                "karakeep-archive-pruner:archive-pruner",
+                "qbittorrent:qbittorrent",
+            }
         ),
     ),
 )
