@@ -39,10 +39,9 @@ from _hook_common import (
     BashCall,
     Unsplittable,
     batch_tree,
-    drop_redirections,
     emit_pretooluse_decision,
     read_payload,
-    split_stages,
+    stage_argvs,
     strip_shell_keywords,
 )
 
@@ -145,11 +144,11 @@ def modules_selected(paths: list[str], base: Path) -> int:
 def problem(command: str, cwd: Path) -> str | None:
     """The reason `command` is refused in a batch, or None."""
     try:
-        stages = split_stages(command)
+        stages = stage_argvs(command)
     except Unsplittable:
         return None
     for stage in stages:
-        args = pytest_args(drop_redirections(strip_shell_keywords(stage)))
+        args = pytest_args(strip_shell_keywords(stage))
         if args is None or _INFO_FLAGS.intersection(args):
             continue
         paths = paths_named(args)

@@ -48,11 +48,10 @@ from _hook_common import (
     BashCall,
     Unsplittable,
     batch_tree,
-    drop_redirections,
     emit_pretooluse_decision,
     git_invocation,
     read_payload,
-    split_stages,
+    stage_argvs,
     strip_shell_keywords,
 )
 
@@ -203,12 +202,12 @@ def _refusal(destination: str, current: str, batch: str) -> str:
 def problem(command: str, root: Path, batch: str) -> str | None:
     """The reason `command`, run in batch `batch`'s worktree `root`, is refused, or None."""
     try:
-        stages = split_stages(command)
+        stages = stage_argvs(command)
     except Unsplittable:
         return None
     current = None
     for stage in stages:
-        words = drop_redirections(strip_shell_keywords(stage))
+        words = strip_shell_keywords(stage)
         pr_args = pr_create_args(words)
         git = git_invocation(words) if pr_args is None else None
         if pr_args is not None:
