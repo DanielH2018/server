@@ -42,6 +42,12 @@ def test_pi_apt_timers_render_the_unit_and_time():
     assert "| `x.timer` | `01:02` |" in body
 
 
+def test_a_timer_schedule_names_its_weekday_or_reads_daily():
+    assert h.timer_schedule("OnCalendar=\nOnCalendar=*-*-* 04:20\n") == "daily 04:20"
+    assert h.timer_schedule("OnCalendar=\nOnCalendar=Sat *-*-* 05:20\n") == "Sat 05:20"
+    assert h.timer_schedule("OnCalendar=\n") is None
+
+
 def test_pi_log2ram_renders_each_conf_key_with_its_value():
     body = h.render_pi_log2ram(
         {"SIZE": "64M", "ZL2R": "true", "LOG_DISK_SIZE": "1G", "COMP_ALG": "zstd"}
