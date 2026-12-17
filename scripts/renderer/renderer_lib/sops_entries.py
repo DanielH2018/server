@@ -7,11 +7,6 @@ must render exactly one document, of kind `Secret`, and the secret keys that doc
 must be some of `SOPS_MANIFEST_KEYS` and nothing else. The keys are read from the entry's
 sentinel render, so a key reached through an alias counts.
 
-The third clause, `namer_problems`, holds that no template names a `SOPS_MANIFEST_KEYS` key:
-every entry is a file a role's builder writes, so a template that names one leaks a key the
-placeholder render must leave out. It reads template sources, so it scans the whole tree on
-every run, like rule 5. `secret_checks.check` runs it, because rule 5's result is there.
-
 `copy_sops_manifests` is the other half: a published tag's directory gets a byte copy of each
 manifest `cluster_vars.py write` keeps for those entries (D3.3c).
 
@@ -40,6 +35,11 @@ SOPS_MANIFEST_ENTRIES = "sops-manifest-entries"
 
 # Flux deletes every newline from a substitution value and types a standalone value by its text, so
 # a multi-line or all-digit value cannot pass through a placeholder.
+# DECIDED: no check reads a template's source for one of these keys. Every role has a builder, so
+# a payload template that names one ships its placeholder, and rule 4 of `secret_checks.py` refuses
+# that placeholder in any render that reaches the template. A branch no render reaches goes
+# unchecked, one of the losses ADR-0046 accepts. The operator ruled on 2026-12-17 (#11188) that
+# rule 5's scan of the templates, and this check's third clause with it, goes.
 SOPS_MANIFEST_KEYS = frozenset(
     {
         # qbittorrent's Mullvad account number, all digits and standalone in its field.
@@ -126,19 +126,6 @@ def sops_manifest_entries(
             if not named & sops_keys:
                 problems.append(f"{where} names no key in SOPS_MANIFEST_KEYS")
     return problems
-
-
-def namer_problems(namers: Iterable[tuple[str, str]]) -> list[str]:
-    """The third clause's problems, one line each.
-
-    Args:
-        namers: `(template, key)` for each `SOPS_MANIFEST_KEYS` key a template names.
-    """
-    return [
-        f"{SOPS_MANIFEST_ENTRIES}: {template} names {key}; a SOPS manifest key belongs "
-        "only in a render_sops_manifests file its role's builder writes"
-        for template, key in sorted(set(namers))
-    ]
 
 
 def copy_sops_manifests(

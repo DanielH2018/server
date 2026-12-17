@@ -2,10 +2,10 @@
 
 A builder reads every key of `secrets/secrets.yml` as a `SecretRef` that holds a token. The
 parent swaps in the mode's stub or sentinel after the build, and Flux the real value for
-a sentinel, so a transform of one ships a value the secret never had. A template is held to
-interpolation by rule 5 of `secret_checks.py`, which reads its syntax tree. A builder is
-held to it by this type, which fails a direct misuse with a `TypeError` at its line, and by
-`isolation.run_builder`, which compares two builds for what the text does afterwards.
+a sentinel, so a transform of one ships a value the secret never had. A builder is held to
+interpolation by this type, which fails a direct misuse with a `TypeError` at its line, and
+by `isolation.run_builder`, which compares two builds for what the text does afterwards. A
+payload template renders in the builder's child, so that comparison covers it too.
 
 Typical usage example:
 

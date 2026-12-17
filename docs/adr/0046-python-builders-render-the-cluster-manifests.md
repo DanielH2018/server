@@ -6,6 +6,8 @@ date: 2026-12-03
 governs:
   - "tests/repo/_manifest_template_row.py#a role's manifests come only from its builder"
   - "scripts/renderer/builders/isolation.py#the rendered result is checked, not the builder's source"
+  - "scripts/renderer/renderer_lib/sops_entries.py#no check reads a template's source for one of these keys"
+  - "scripts/renderer/renderer_lib/task_inputs.py#the secrets leave `ctx` here"
 ---
 
 # ADR-0046: Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages
@@ -62,8 +64,8 @@ carries the work:
   [#11186](https://github.com/DanielH2018/server/issues/11186): the other roles, in five waves;
 - [#11187](https://github.com/DanielH2018/server/issues/11187): the manifest template path is
   retired, with a census row that refuses a new manifest template;
-- [#11188](https://github.com/DanielH2018/server/issues/11188): payload templates stop naming
-  secrets where they can, so rule 5 can go.
+- [#11188](https://github.com/DanielH2018/server/issues/11188): rule 5's scan of the payload
+  templates is deleted, and no template changes.
 
 [`python-builders.retirements.yml`](background/python-builders.retirements.yml) lists the
 names the migration retires. #11188's PR marks it landed, and from then on a test fails while
@@ -106,8 +108,19 @@ and placeholder mode.
   it through each role that calls it.
 - Type mistakes replace indentation mistakes. A builder writes `int` and `str` explicitly, and a
   reviewer reads the builder library to see a field's name.
-- Rule 5 stays for every payload template that names a secret. #8980 counted at least 13 that do
-  by design. Rule 5 and its modules go only if #11188 removes every one.
+- Rule 5's scan of the payload templates is deleted, and the 15 templates that name a secret
+  stay as they are. Each renders through `payload()` in its builder's child, so one that
+  transforms a secret already fails the two-build comparison. The operator ruled on
+  2026-12-17, in [#11188](https://github.com/DanielH2018/server/issues/11188), for this
+  option over rewriting the 15 templates. The ruling keeps rule 5's vars-file clause
+  (`scripts/renderer/renderer_lib/var_aliases.py:vars_file_refusals`), because the parent
+  evaluates a role's defaults with the mode's secret values, and the comparison holds only
+  while no default carries one. A build's Dockerfile and context templates render in the
+  parent, so `task_inputs.site_variables` leaves every secret key out of their variables.
+  `sops-manifest-entries` loses its third clause, because rule 4 refuses a payload template
+  that names a `SOPS_MANIFEST_KEYS` key in any render that reaches it. The four accepted
+  losses above cover the rest. A transform that leaves a token unchanged, such as `trim` or
+  `indent` on a single-line key, ships the secret whole and without the transform.
 - ADR-0028's closed Jinja subset narrows to payload templates and host packages.
 - Reversing this means porting the builders back to templates behind the same normalised-render
   check.
@@ -116,5 +129,6 @@ and placeholder mode.
 
 The marker in `scripts/renderer/builders/isolation.py` anchors the rule that a builder's result is checked.
 `tests/repo/_manifest_template_row.py:NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE` carries the marker for the rest.
+The marker in `scripts/renderer/renderer_lib/task_inputs.py:site_variables` anchors the rule that a build's variables hold no secret.
 The census row refuses a YAML template under a role's `templates/` outside `templates/config/`,
 and `scripts/renderer/renderer_lib/cluster.py:render_tag` reads no template for a manifest.

@@ -16,21 +16,8 @@ _FIELDS = {
     "Abort valves": r"abort valves?\b",
     "Evidence": r"(required )?evidence\b",
     "Next-run review": r"next-run review\b",
+    "Authoritative sources": r"authoritative sources?\b",
 }
-_SOURCES = {"Authoritative sources": r"authoritative sources?\b"}
-# The components whose contracts name their authoritative sources, so losing the bullet is a gap.
-SOURCED_COMPONENTS = frozenset(
-    {
-        "backprop",
-        "board-sync",
-        "crowdsec-probe",
-        "docs-refresh",
-        "infra-map",
-        "loki-route-witness",
-        "pi-updater-poll",
-        "secret-rotation",
-    }
-)
 # A contract heading written as a manifest comment, which a pointer sentence never opens with.
 _COMMENT_CONTRACT = re.compile(rf"^#\s*{HEADING}", re.MULTILINE)
 # A bullet's label, in a `- **Scope:**` or a plain `- Scope:` doc line.
@@ -48,27 +35,25 @@ def _timers(subject: Subject) -> list[str]:
     ]
 
 
-def _missing_fields(contract: str, sourced: bool) -> list[str]:
+def _missing_fields(contract: str) -> list[str]:
     """The fields a contract's text states no `- <field>` bullet for."""
     labels = _FIELD_LABEL.findall(contract)
-    fields = {**_FIELDS, **_SOURCES} if sourced else _FIELDS
     return [
         field
-        for field, pattern in fields.items()
+        for field, pattern in _FIELDS.items()
         if not any(re.match(pattern, label, re.I) for label in labels)
     ]
 
 
-def doc_gaps(doc: str, sourced: bool = False) -> list[str] | None:
+def doc_gaps(doc: str) -> list[str] | None:
     """What a `CLAUDE.md`'s contract sections lack, None when it has no such section.
 
-    Each section answers for itself, because a doc can hold one contract per timer. A
-    `sourced` doc's sections also owe an `Authoritative sources` bullet.
+    Each section answers for itself, because a doc can hold one contract per timer.
     """
     found = sections(doc)
     if not found:
         return None
-    return sorted({field for s in found for field in _missing_fields(s, sourced)})
+    return sorted({field for s in found for field in _missing_fields(s)})
 
 
 def _uncontracted_timers(subject: Subject) -> list[str]:
@@ -80,8 +65,7 @@ def _uncontracted_timers(subject: Subject) -> list[str]:
             f"states its {HEADING} in a component.yml comment, not in its CLAUDE.md"
         ]
     path = (REPO / subject.rel).parent / "CLAUDE.md"
-    sourced = path.parent.name in SOURCED_COMPONENTS
-    gaps = doc_gaps(path.read_text(), sourced) if path.is_file() else None
+    gaps = doc_gaps(path.read_text()) if path.is_file() else None
     if gaps is None:
         return [f"ships {', '.join(timers)} and states no {HEADING}"]
     if gaps:
@@ -96,8 +80,8 @@ COMPONENT_TIMERS_CARRY_A_CONTRACT = Census(
     reason=(
         "A host component's timer acts with no human in the loop, so every "
         "`## Autonomous-role contract` section of the component's `CLAUDE.md` states a "
-        "`- <field>` bullet each for the scope, mode, abort valves, evidence and next-run "
-        "review. Naming the phrase alone does not count. A `# Autonomous-role contract` comment in "
+        "`- <field>` bullet each for the scope, mode, abort valves, evidence, next-run review "
+        "and authoritative sources. Naming the phrase alone does not count. A `# Autonomous-role contract` comment in "
         "`component.yml` is flagged even beside a `CLAUDE.md` contract, because the two copies "
         "drift. A timer that changes no state goes in `allow` with that reason."
     ),

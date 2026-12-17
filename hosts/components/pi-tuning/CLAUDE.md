@@ -43,6 +43,8 @@
 - **Mode:** the drop-in replaces the packaged daily schedule with `OnCalendar=hourly`.
   Dropping the drop-in from a package version restores the daily run on the install that drops
   it.
+- **Authoritative sources:** `/etc/logrotate.conf` and the stanzas under `/etc/logrotate.d`
+  for what to rotate, and `/var/lib/logrotate/status` for when each log last rotated.
 - **Abort valves:** a `daily`, `weekly` or `monthly` stanza still rotates once per interval, by
   its date in `/var/lib/logrotate/status`. Only a `size` stanza can rotate on more than one run
   a day, and only past its cap.

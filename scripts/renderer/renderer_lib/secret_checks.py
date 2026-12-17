@@ -12,23 +12,24 @@ key.
 3. `confined-to-secret`: a placeholder sits only in a document of `kind: Secret`, except for
    the keys in `PLACEHOLDER_ANYWHERE` and the `(key, kind)` pairs in `PLACEHOLDER_KIND_EXEMPT`.
 4. `no-sops-manifest-key`: no key in `SOPS_MANIFEST_KEYS` appears as a placeholder.
-5. `no-secret-expression`: in the template sources, a secret key appears only in a form that
-   leaves a single-line value intact. Rule 5 reads every `.j2` under the k8s roles'
-   `templates/` except `*.sh.j2`, whatever the render's tags.
-
-Rule 5's syntax-tree walk is `jinja_uses.py`. This module gives it the sets it reads, and
-turns each refusal into a `Violation`.
+5. `no-secret-in-vars`: no Jinja string in a role's `defaults/main.yml` or in a vars file
+   names a secret key. `var_aliases.py` holds the walk, and this module turns each refusal
+   into a `Violation`.
 
 Rules 1 to 4 read the rendered output. Each asserts its named member only when that member's
-tag is in the render. Rule 5 scans the whole tree, so its floor and its named members hold on
-every run.
+tag is in the render. Rule 5 reads the whole tree of defaults and vars files on every run.
+
+No rule reads a template's syntax tree. A payload template renders in its builder's child
+process, where every secret is a token, so a template that transforms a secret makes the two
+builds differ and `builders/isolation.py` refuses the role. A build's Dockerfile and context
+templates render in the parent, and `task_inputs.site_variables` leaves every secret out of
+their variables.
 
 The rules are enforced with no exemption list: R2's PR 9 deleted the `KNOWN_VIOLATIONS`
 ratchet, so any violation fails the render. Admitting one means changing the rule itself.
 
 `sops-manifest-entries`, the check on each role's `render_sops_manifests` list, lives in
-`sops_entries.py` and is importable from here. `check` runs its third clause, which reads
-rule 5's result over the whole tree: no template may name a `SOPS_MANIFEST_KEYS` key.
+`sops_entries.py` and is importable from here.
 
 `docs/deploy/homelab-render.md` is the operator's page, and
 `docs/archive/render/r2-secret-placeholders.md` the plan.
@@ -36,28 +37,19 @@ rule 5's result over the whole tree: no template may name a `SOPS_MANIFEST_KEYS`
 
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
-
 from lib.repo_paths import K8S_ROLES, REPO
 from renderer.renderer_lib.environment import renderer_env
-from renderer.renderer_lib.jinja_aliases import scan_templates
-from renderer.renderer_lib.jinja_uses import (
-    Policy,
-    Use,
-    rule5_templates,
-    template_tag,
-)
 from renderer.renderer_lib.var_aliases import (
-    rule5_var_files,
+    secret_var_files,
     var_tag,
     vars_file_refusals,
 )
 from renderer.renderer_lib.sops_entries import (
     SOPS_MANIFEST_KEYS,
-    namer_problems,
     sops_manifest_entries as sops_manifest_entries,
 )
 from renderer.renderer_lib.placeholders import (
@@ -72,15 +64,7 @@ KNOWN_KEY = "known-key"
 NO_BARE_DOLLAR_BRACE = "no-bare-dollar-brace"
 CONFINED_TO_SECRET = "confined-to-secret"
 NO_SOPS_MANIFEST_KEY = "no-sops-manifest-key"
-NO_SECRET_EXPRESSION = "no-secret-expression"
-
-# The repo filters that place an argument into their output unchanged. Rule 5 accepts a secret
-# key as an argument to a member, and refuses it as an argument to any other filter, so the set
-# is closed. A member must pass the membership test in
-# `scripts/renderer/tests/secrets/test_renderer_secret_checks.py`. The set is empty: its two members,
-# `homepage_href` and `authelia_service_rules`, took only `domain`, which is no longer a
-# secret key, and kept as members they would accept a later secret passed to either filter.
-PASSTHROUGH_FILTERS: frozenset[str] = frozenset()
+NO_SECRET_IN_VARS = "no-secret-in-vars"
 
 # The keys rule 3 lets leave a Secret. `email` is an identifier, not a credential: it names
 # the ACME and alert addresses. A key that may leave a Secret for one kind only is a
@@ -107,12 +91,13 @@ class Violation(NamedTuple):
     """One breach of a rule.
 
     Attributes:
-        rule: The rule's name, such as `no-secret-expression`.
+        rule: The rule's name, such as `no-secret-in-vars`.
         tag: For rules 1 to 4, the directory under `cluster/`. For rule 5, the role whose
-            template it is, or `shared` for a fixture outside the roles.
-        file: For rules 1 to 4, the rendered file. For rule 5, the template's path from the
+            defaults it is, or `vars` for an inventory file.
+        file: For rules 1 to 4, the rendered file. For rule 5, the vars file's path from the
             repository root.
-        site: For rules 1 to 4, the document as `Kind/name`. For rule 5, the form it refuses.
+        site: For rules 1 to 4, the document as `Kind/name`. For rule 5, the variable and the
+            form that names the key.
         key: The secret key, or the reference Flux would read.
     """
 
@@ -124,36 +109,6 @@ class Violation(NamedTuple):
 
     def line(self) -> str:
         return f"{self.rule}: {self.tag} {self.file} {self.site}: {self.key}"
-
-
-_ROLE_TEMPLATES = "k8s/roles/{}/templates/{}"
-
-
-# The fewest in-scope templates whose syntax tree names a secret key, set to the tree's count.
-RULE5_FLOOR = 15
-
-
-class NamedUse(NamedTuple):
-    """A use rule 5 must find and accept on the real tree.
-
-    At least `min_uses` accepted uses of `key` in `template` must each pass through `form`.
-    """
-
-    template: str
-    key: str
-    form: str
-    min_uses: int
-
-
-# The uses rule 5 must accept on the real tree, so a rule that stops matching cannot pass.
-RULE5_MEMBERS = (
-    NamedUse(
-        _ROLE_TEMPLATES.format("home-assistant", "config/secrets.yaml.j2"),
-        "google_assistant_project_id",
-        "output",
-        1,
-    ),
-)
 
 
 # -- rules 1 to 4: the rendered output ------------------------------------------------------
@@ -267,116 +222,33 @@ def output_members(render: PlaceholderRender, known_keys: Iterable[str]) -> list
     return missing
 
 
-# -- rule 5: the template sources ----------------------------------------------------------
+# -- rule 5: the vars files ----------------------------------------------------------------
 
 
-@dataclass
-class Rule5:
-    """Rule 5 over the whole tree.
-
-    Attributes:
-        violations: Every refused use.
-        naming: The templates whose tree names a secret key.
-        accepted: Each accepted use, with its template's path from the repository root.
-        sops_namers: `(tag, template, key)` for each `SOPS_MANIFEST_KEYS` key a template
-            names, itself or through an alias.
-    """
-
-    violations: list[Violation] = field(default_factory=list)
-    naming: list[str] = field(default_factory=list)
-    accepted: list[tuple[str, Use]] = field(default_factory=list)
-    sops_namers: list[tuple[str, str, str]] = field(default_factory=list)
-
-
-def rule5(
+def var_violations(
     keys: Iterable[str],
-    paths: list[Path] | None = None,
-    root: Path = REPO,
     var_files: list[Path] | None = None,
-) -> Rule5:
-    """Run rule 5 over `paths`, by default every template it reads.
-
-    `var_files` are the role defaults and inventory files the vars-file clause reads. They
-    default to the real ones when `paths` does too, and to none otherwise.
-    """
-    keyset = frozenset(keys)
-    env = renderer_env(K8S_ROLES)
-    policy = Policy(PASSTHROUGH_FILTERS, SOPS_MANIFEST_KEYS)
-    if var_files is None:
-        var_files = rule5_var_files() if paths is None else []
-    paths = rule5_templates() if paths is None else paths
-    result = Rule5(
-        [
-            _rule5_violation(*r, root, var_tag)
-            for r in vars_file_refusals(keyset, var_files, env)
-        ]
-    )
-    rels = {path: path.relative_to(root).as_posix() for path in paths}
-    sources = {path: path.read_text() for path in paths}
-    scans = scan_templates(sources, keyset, policy, env)
-    for path, scan in scans.items():
-        rel = rels[path]
-        if scan.names_key:
-            result.naming.append(rel)
-        result.sops_namers.extend(
-            (template_tag(path), rel, key)
-            for key in sorted(scan.keys & SOPS_MANIFEST_KEYS)
-        )
-        refused = [(path, u.key, u.forms[-1]) for u in scan.uses if u.refused]
-        result.violations.extend(_rule5_violation(*r, root) for r in refused)
-        result.accepted.extend((rel, u) for u in scan.uses if not u.refused)
-    return result
-
-
-def _rule5_violation(
-    path: Path,
-    name: str,
-    form: str,
-    root: Path,
-    tag: Callable[[Path], str] = template_tag,
-) -> Violation:
-    rel = path.relative_to(root).as_posix()
-    return Violation(NO_SECRET_EXPRESSION, tag(path), rel, form, name)
-
-
-def rule5_members(
-    result: Rule5,
-    members: tuple[NamedUse, ...] = RULE5_MEMBERS,
-    floor: int = RULE5_FLOOR,
-) -> list[str]:
-    """Each named member or floor rule 5 fails, one line apiece."""
-    problems = []
-    if len(result.naming) < floor:
-        problems.append(
-            f"{NO_SECRET_EXPRESSION}: {len(result.naming)} templates name a secret key, "
-            f"under the floor of {floor}"
-        )
-    for member in members:
-        found = sum(
-            1
-            for rel, use in result.accepted
-            if rel == member.template
-            and use.key == member.key
-            and member.form in use.forms
-        )
-        if found < member.min_uses:
-            problems.append(
-                f"{NO_SECRET_EXPRESSION}: named member gone: {member.min_uses} accepted uses of "
-                f"{member.key} through {member.form} in {member.template}, found {found}"
-            )
-    return problems
-
-
-def sops_manifest_namers(result: Rule5) -> list[str]:
-    """The third clause of `sops-manifest-entries` over the whole tree, one line apiece.
-
-    Every `render_sops_manifests` entry is a file a role's builder writes, so no template may
-    name a `SOPS_MANIFEST_KEYS` key, itself or through an alias.
+    root: Path = REPO,
+) -> list[Violation]:
+    """Every breach of rule 5: a secret key named in a Jinja string of a vars file.
 
     Args:
-        result: Rule 5's result over the whole tree.
+        keys: The key names of `secrets/secrets.yml`.
+        var_files: The files to read, by default each role's defaults and every vars file.
+        root: The directory a violation's file path is relative to.
     """
-    return namer_problems((template, key) for _tag, template, key in result.sops_namers)
+    files = secret_var_files() if var_files is None else var_files
+    refusals = vars_file_refusals(frozenset(keys), files, renderer_env(K8S_ROLES))
+    return [
+        Violation(
+            NO_SECRET_IN_VARS,
+            var_tag(path),
+            path.relative_to(root).as_posix(),
+            form,
+            key,
+        )
+        for path, key, form in refusals
+    ]
 
 
 # -- the check -------------------------------------------------------------------------------
@@ -388,8 +260,7 @@ class Report:
 
     Attributes:
         violations: Every violation found. Any one fails the render.
-        missing: Each named member, floor or allowlist entry that failed, and each problem
-            the third clause of `sops-manifest-entries` finds, one line apiece.
+        missing: Each named member that rules 1 to 4 lack, one line apiece.
     """
 
     violations: list[Violation]
@@ -409,18 +280,15 @@ class Report:
 def check(
     render: PlaceholderRender,
     known_keys: Iterable[str],
-    rule5_result: Rule5 | None = None,
+    var_result: list[Violation] | None = None,
 ) -> Report:
     """Run the five rules on `render`.
 
     Args:
         render: A placeholder render, after all three passes.
         known_keys: The key names of `secrets/secrets.yml`.
-        rule5_result: Rule 5's result, when the caller has it already.
+        var_result: Rule 5's violations, when the caller has them already.
     """
     keys = list(known_keys)
-    result = rule5(keys) if rule5_result is None else rule5_result
-    violations = output_violations(render, keys) + result.violations
-    missing = output_members(render, keys) + rule5_members(result)
-    missing += sops_manifest_namers(result)
-    return Report(violations, missing)
+    found = var_violations(keys) if var_result is None else var_result
+    return Report(output_violations(render, keys) + found, output_members(render, keys))
