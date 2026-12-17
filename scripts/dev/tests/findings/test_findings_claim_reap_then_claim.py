@@ -99,22 +99,22 @@ def test_claim_does_not_reap_when_the_git_read_fails(capsys):
     assert not any("Released: `" in a for c in calls.gh for a in c)
 
 
-def test_claim_does_not_reap_a_manual_issue(capsys):
-    """`plan_claim` stays the authority on `manual`, so the claim is left in place.
+def test_claim_does_not_reap_a_held_issue(capsys):
+    """`plan_claim` stays the authority on an operator hold, so the claim is left in place.
 
     Reaping first would release a claim off an issue the very next step refuses anyway.
     """
     issue = make_issue(
-        1132, labels=["manual"], comments=[claim_comment(OTHER, None, "t")]
+        1132, labels=["operator-only"], comments=[claim_comment(OTHER, None, "t")]
     )
     tools, calls = build_tools(Fakes(issues=[issue], view=issue, worktree_facts=STALE))
     assert main(["claim", "1132", "--worktree", MINE], tools) == 3
-    assert "manual" in capsys.readouterr().err
+    assert "operator-only" in capsys.readouterr().err
     assert not any("Released: `" in a for c in calls.gh for a in c)
 
 
 def test_claim_does_not_reap_an_issue_outside_the_register(capsys):
-    """The third refusal `another_claim_blocks` has to know about, beside `manual` and closed.
+    """The third refusal `another_claim_blocks` has to know about, beside an operator hold and closed.
 
     `_load_issue` has no label filter, so `claim 3` reaches an issue outside the `claude`
     register — Renovate's Dependency Dashboard is the live example. If one carried a

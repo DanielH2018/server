@@ -16,8 +16,11 @@ from dev.findings_lib.milestone import (
     is_project,
     keeps_its_issues,
 )
+from dev.findings_lib.holds import ASK_PREFIX
 from dev.findings_lib.issue_model import (
     LABELS,
+    OPERATOR_ASSIST,
+    OPERATOR_ONLY,
     NO_REOPEN,
     NOT_PLANNED_PREFIX,
     PR_REPO,
@@ -31,6 +34,7 @@ from dev.findings_lib.issue_model import (
     ordered_comments,
     release_comment,
     reobservations,
+    _one_line,
     trailer,
     verify_by_section,
     with_detail,
@@ -127,7 +131,7 @@ def plan_release_held(
     `next` all read OPEN issues, so a claim left on a closed one is invisible to every view
     at once — wrong rather than merely stale, and unreapable.
 
-    Shared by `close`, `open`'s reopen path and `manual`. A `Closes #<n>` merge strands
+    Shared by `close`, `open`'s reopen path, `assist` and `reserve`. A `Closes #<n>` merge strands
     a claim too, and `plan_open` reopening that issue for a later re-observation brought the
     stale claim back LIVE, blocking `claim` and withholding the issue from `next` for as long
     as the claiming worktree existed.
@@ -141,45 +145,82 @@ def plan_release_held(
     return plan_release(issue, worktree=held, when=when, reason=reason, detach=detach)
 
 
-def plan_manual(issue: Issue, *, clear: bool) -> list[list[str]]:
-    """Plans the gh argv that reserves ``issue`` for the operator, or hands it back.
+def plan_hold(issue: Issue, label: str, *, ask: str = "") -> list[list[str]]:
+    """Plans the gh argv that puts the operator hold ``label`` on ``issue``.
 
-    `next` withholds a `manual` issue and `claim` refuses one. Unlike a Not Before date,
-    nothing expires it, so `--clear` is the only way back. The comment records the change in the
-    thread, as `plan_defer`'s does. Releasing a claim the issue already carries is the
-    caller's job (`plan_release_held`), since `reap` skips `manual` issues.
+    `next` withholds a held issue and `claim` refuses one. Unlike a Not Before date, nothing
+    expires a hold: `plan_lift` is the only way back. `operator-only` replaces an
+    `operator-assist` hold in the same edit, so an issue carries one. The reverse is refused:
+    turning the operator's own hold into one an agent may lift is the operator's step. An
+    `operator-assist` hold posts ``ask`` as an `Operator ask:` comment, which `next --asks`
+    reads back; asking again on an issue already held that way posts the new ask alone.
+    Releasing a claim the issue already carries is the caller's job (`plan_release_held`),
+    since `reap` skips held issues.
 
     Raises:
-        ClaimRefused: the issue is closed, already `manual`, or `clear` finds no label.
+        ClaimRefused: the issue is closed, an `operator-assist` hold has no ``ask``, or the
+            issue is already `operator-only`.
     """
     if not issue.is_open:
-        raise ClaimRefused("closed — nothing to mark")
+        raise ClaimRefused("closed — nothing to hold")
     n = str(issue.number)
-    marked = "manual" in issue.labels
-    if clear:
-        if not marked:
-            raise ClaimRefused("not manual — no `manual` label to clear")
-        return [
-            ["issue", "edit", n, "--remove-label", "manual"],
-            [
-                "issue",
-                "comment",
-                n,
-                "--body",
-                "Manual cleared: `next` may offer it again.",
-            ],
-        ]
-    if marked:
-        raise ClaimRefused("already manual")
+    ask = _one_line(ask).strip()
+    if label == OPERATOR_ASSIST and not ask:
+        raise ClaimRefused("an `operator-assist` hold needs the operator's ask")
+    if OPERATOR_ONLY in issue.labels:
+        raise ClaimRefused(
+            f"already `{OPERATOR_ONLY}` — only the operator changes that hold, "
+            f"with `reserve {n} --clear`"
+        )
+    plans = []
+    if label not in issue.labels:
+        edit = ["issue", "edit", n, "--add-label", label]
+        if OPERATOR_ASSIST in issue.labels:
+            edit += ["--remove-label", OPERATOR_ASSIST]
+        plans.append(edit)
+    if label == OPERATOR_ASSIST:
+        body = (
+            f"{ASK_PREFIX} {ask}\n\n"
+            f"`next` and `claim` skip it until `assist {n} --done` records the answer."
+        )
+    else:
+        body = (
+            "Held for the operator (`operator-only`): `next` and `claim` skip it, and only "
+            "the operator lifts the label."
+        )
+    return plans + [["issue", "comment", n, "--body", body]]
+
+
+def plan_lift(issue: Issue, label: str, *, answer: str = "") -> list[list[str]]:
+    """Plans the gh argv that lifts the operator hold ``label`` off ``issue``.
+
+    Lifting `operator-assist` records the operator's ``answer`` in the thread. It refuses an
+    issue that also carries `operator-only`, so the `assist` verb can never lift the hold only
+    the operator lifts.
+
+    Raises:
+        ClaimRefused: the issue is closed, lacks ``label``, an `operator-assist` lift has no
+            ``answer``, or it carries `operator-only` when ``label`` is `operator-assist`.
+    """
+    if not issue.is_open:
+        raise ClaimRefused("closed — nothing to lift")
+    n = str(issue.number)
+    if label == OPERATOR_ASSIST and OPERATOR_ONLY in issue.labels:
+        raise ClaimRefused(
+            f"labelled `{OPERATOR_ONLY}` — only the operator lifts it, with `reserve {n} --clear`"
+        )
+    if label not in issue.labels:
+        raise ClaimRefused(f"no `{label}` label to lift")
+    answer = _one_line(answer).strip()
+    if label == OPERATOR_ASSIST:
+        if not answer:
+            raise ClaimRefused("lifting `operator-assist` needs the operator's answer")
+        body = f"Operator answered: {answer}\n\n`next` may offer it again."
+    else:
+        body = "Operator-only hold lifted: `next` may offer it again."
     return [
-        ["issue", "edit", n, "--add-label", "manual"],
-        [
-            "issue",
-            "comment",
-            n,
-            "--body",
-            "Marked manual: reserved for the operator; `next` and `claim` skip it.",
-        ],
+        ["issue", "edit", n, "--remove-label", label],
+        ["issue", "comment", n, "--body", body],
     ]
 
 
@@ -320,7 +361,7 @@ def plan_claim(
     the same thread. A reclaim whose milestone edit failed plans that edit alone.
 
     Raises:
-        ClaimRefused: the issue is closed, lacks the `claude` label, is labelled `manual`,
+        ClaimRefused: the issue is closed, lacks the `claude` label, carries an operator hold,
             carries a Not Before date after ``today``, has an open blocker, sits in
             another branch's open project, another worktree already holds it, or an open
             PR closes it.
@@ -334,9 +375,14 @@ def plan_claim(
             "not in the register — no `claude` label, so `claims`, `reap` and `next` "
             "would all be blind to the claim"
         )
-    if "manual" in names:
+    if issue.hold == OPERATOR_ONLY:
         raise ClaimRefused(
-            f"labelled `manual` — reserved for the operator; `manual {issue.number} --clear` lifts it"
+            f"labelled `{OPERATOR_ONLY}` — the operator's own; only they lift the label"
+        )
+    if issue.hold == OPERATOR_ASSIST:
+        raise ClaimRefused(
+            f"labelled `{OPERATOR_ASSIST}` — waits on the operator's ask; "
+            f'`assist {issue.number} --done "<their answer>"` lifts it once they answer'
         )
     day = issue.not_before
     if day is not None and today < day:

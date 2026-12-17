@@ -37,6 +37,7 @@ from dev.findings_lib.issue_model import (
     SEVERITY_FIELD,
     SEVERITY_OPTIONS,
     Issue,
+    OPERATOR_ONLY,
     IssueState,
     fingerprint,
     now_iso,
@@ -47,7 +48,7 @@ from dev.findings_lib.plans import (
     plan_add_blockers,
     plan_close,
     plan_comment,
-    plan_manual,
+    plan_hold,
     plan_open,
     plan_release_held,
     plan_remedy,
@@ -56,7 +57,7 @@ from dev.findings_lib.plans import (
 )
 from dev.findings_lib.withhold_cli import (
     print_blocker_hints,
-    release_for_manual,
+    release_for_hold,
     split_refs,
 )
 from lib.exit_codes import FINDINGS_BAD_ARGS
@@ -91,8 +92,8 @@ def cmd_open(args: argparse.Namespace, tools: FindingsTools) -> int:
         fields[DOMAIN_FIELD] = args.domain
     if args.no_vetted_remediation:
         labels.append("no-vetted-remediation")
-    if args.manual:
-        labels.append("manual")
+    if args.reserve:
+        labels.append(OPERATOR_ONLY)
     if args.review_leftover:
         labels.append("review-leftover")
     # `gh issue create --label` fails on a label the repo lacks, so `open` creates LABELS first.
@@ -149,12 +150,12 @@ def cmd_open(args: argparse.Namespace, tools: FindingsTools) -> int:
             f"open: #{existing.number} matched without `no-vetted-remediation`;"
             " --no-vetted-remediation applies only to a new issue\n"
         )
-    if args.manual and "manual" not in existing.labels:
+    if args.reserve and OPERATOR_ONLY not in existing.labels:
         # A matched issue would otherwise drop the flag silently.
         reopened = dataclasses.replace(existing, state=IssueState.OPEN)
-        plans += plan_manual(reopened, clear=False)
-        if outcome != "reopened":
-            plans += release_for_manual(existing)
+        plans += plan_hold(reopened, OPERATOR_ONLY)
+        if outcome != "reopened" and existing.hold is None:
+            plans += release_for_hold(existing)
     run(plans, args.dry_run, tools)
     repairable = {k: v for k, v in fields.items() if k != NOT_BEFORE_FIELD}
     fill_missing(existing, repairable, issue_type, tools, args.dry_run)
@@ -316,10 +317,11 @@ def _open_arguments(parser: argparse.ArgumentParser) -> None:
         "adds the blocker there too",
     )
     parser.add_argument(
-        "--manual",
+        "--reserve",
         action="store_true",
-        help="reserve for the operator: `next` withholds it and `claim` refuses it. On an "
-        "issue the dedup matches, adds the label there too",
+        help="hold for the operator alone (`operator-only`): `next` withholds it and `claim` "
+        "refuses it. On an issue the dedup matches, adds the label there too. For a hold "
+        "the operator answers with one step, file first, then run `assist <n> --ask`",
     )
     parser.add_argument(
         "--review-leftover",

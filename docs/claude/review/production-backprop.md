@@ -91,7 +91,7 @@ the telemetry Loki through `otelq`, as LogQL metric queries, so no line limit cu
 A matcher whose runs reported a non-blocking error 5 or more times (`ERROR_BUDGET`) is a gap. A
 blocking result is a deny doing its job and does not count. `hook_name` is the event and
 matcher, such as `PreToolUse:Bash`, not the script. The hooks live in the dotfiles repo, so
-the finding goes to that register with `--manual`. A week with no hook run at all is
+the finding goes to that register with `--reserve`. A week with no hook run at all is
 unreadable, never clean.
 
 ## autofix-bridge actions
@@ -176,7 +176,7 @@ fingerprint and reopens it as a regression.
   search.
 - **Operator-approved:** each budget and each new signal, as a reviewed PR; arming a timer;
   the identity that files; and every finding about `authelia` or `crowdsec`, which is filed
-  to the security domain with `--manual`.
+  to the security domain with `--reserve`.
 
 `hosts/components/backprop/` runs `all --file-findings` every Monday at 23:53 UTC on
 daniel-box, as the checkout owner with that user's own gh login. Its `CLAUDE.md` holds the

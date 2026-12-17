@@ -177,10 +177,10 @@ def another_claim_blocks(issue: Issue, worktree: str) -> bool:
 
     An issue `plan_claim` would refuse anyway answers False even when a claim sits on it:
     `plan_claim` is the single authority on those refusals, and reaping a claim off such an
-    issue would post a release to no purpose. There are three — closed, `manual`, and outside
+    issue would post a release to no purpose. There are three — closed, held for the operator, and outside
     the `claude` register — and this list has to stay level with `plan_claim`'s.
     """
-    if not issue.is_open or "manual" in issue.labels or "claude" not in issue.labels:
+    if not issue.is_open or issue.hold or "claude" not in issue.labels:
         return False
     held = issue.holder
     return bool(held) and held != worktree

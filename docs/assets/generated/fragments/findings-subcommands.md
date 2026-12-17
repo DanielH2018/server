@@ -4,7 +4,8 @@
 | `open` | file a finding, or touch/reopen the existing issue |
 | `defer` | withhold an issue from `next` and `claim` until a date, or clear that |
 | `block` | withhold an issue from `next` and `claim` until other issues close, or clear that |
-| `manual` | reserve an issue for the operator, releasing any claim on it, or clear that |
+| `assist` | hold an issue on one operator step (`operator-assist`), or lift that once answered |
+| `reserve` | hold an issue for the operator alone (`operator-only`), releasing any claim, or lift that |
 | `remedy` | record a ruled remedy and remove `no-vetted-remediation` |
 | `touch` | record a re-observation; the third sighting marks it escalated |
 | `comment` | post a plain comment: no label, no re-observation; a correction to an issue's body, say |
@@ -14,7 +15,7 @@
 | `reap` | release every stale claim |
 | `milestone` | open, show or close the branch's milestone for focused work, make a group no branch owns, or change a backlog |
 | `close` | close as fixed, refuted or accepted |
-| `list` | the open findings, for the review skill; marks manual, deferred and claimed issues rather than hiding any. Past findings are `history` |
+| `list` | the open findings, for the review skill; marks held, deferred and claimed issues rather than hiding any. Past findings are `history` |
 | `history` | search findings in any state by topic or cited file; prints how each closed |
 | `show` | one finding's body, outcome, closing PR and comment thread |
 | `export` | write every finding in every state to one JSON file, for the break-glass kit |

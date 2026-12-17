@@ -50,8 +50,8 @@ def test_the_operator_is_trusted_by_association_as_well_as_by_viewer():
     assert Comment("").by_operator is False
 
 
-def test_manual_is_a_declared_label():
-    assert "manual" in LABELS
+def test_both_operator_holds_are_declared_labels():
+    assert {"operator-assist", "operator-only"} <= set(LABELS)
 
 
 def test_claim_comment_carries_a_parseable_trailer():
