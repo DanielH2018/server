@@ -295,7 +295,6 @@ def placement_problems(values: dict, expected: Expected) -> list[tuple[str, str]
 # DECIDED: a reference sits inside a URL when a `scheme://` precedes it in the same run of
 # text, up to whitespace or a quote. A value there that holds a URL-reserved character is
 # refused, not percent-encoded and not left to a doc: the operator's ruling of 2026-12-17.
-# After the URL's `?`, `& = +` are refused too; before it they are harmless and pass.
 _URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'<>]*")
 URL_RESERVED = "@:/?#%"
 QUERY_RESERVED = "&=+"
