@@ -136,7 +136,7 @@ def test_the_log2ram_hold_is_reapplied_daily_before_the_unattended_upgrade(packa
     assert "homelab-log2ram-hold.timer" in package.enable_links()
 
     def minute(text: str) -> int:
-        found = re.findall(r"^OnCalendar=\*-\*-\* (\d\d):(\d\d)", text, re.M)
+        found = re.findall(r"^OnCalendar=(?:\w{3} )?\*-\*-\* (\d\d):(\d\d)", text, re.M)
         assert len(found) == 1, text
         return int(found[0][0]) * 60 + int(found[0][1])
 
@@ -165,6 +165,28 @@ def test_the_unattended_upgrade_run_carries_a_memory_ceiling(package):
     )
     service = dropin.split("[Service]", 1)[1]
     assert re.search(r"^MemoryHigh=\d+M$", service, re.M)
+
+
+def test_the_unattended_upgrade_run_caps_its_card_reads_and_cpu_share(package):
+    """The run's swap-ins held the SD card at 100% busy, and the Pi's scrapes and ssh failed."""
+    dropin = _text(
+        package, "/usr/lib/systemd/system/apt-daily-upgrade.service.d/50-homelab.conf"
+    )
+    service = dropin.split("[Service]", 1)[1]
+    assert re.search(r"^IOReadIOPSMax=/dev/mmcblk0 \d+$", service, re.M)
+    assert re.search(r"^IOReadBandwidthMax=/dev/mmcblk0 \d+M$", service, re.M)
+    # mq-deadline ignores the weight and class controls; a write cap stalls ext4's journal.
+    assert not re.search(r"^IO(Weight|Scheduling\w+|Write\w+)=", service, re.M)
+    weight = re.search(r"^CPUWeight=(\d+)$", service, re.M)
+    assert weight and int(weight[1]) < 100
+
+
+def test_the_unattended_upgrade_runs_weekly_on_a_day_other_than_sunday(package):
+    """A daily run thrashed swap for hours; Sunday holds the kernel install and the reboot."""
+    timer = _text(package, APT_DROPINS["apt-daily-upgrade.timer"])
+    days = re.findall(r"^OnCalendar=(Mon|Tue|Wed|Thu|Fri|Sat) \*-\*-\* ", timer, re.M)
+    schedules = re.findall(r"^OnCalendar=.+$", timer, re.M)
+    assert len(days) == 1 and len(schedules) == 1, timer
 
 
 # The line arm: each edit adopts what Ansible wrote.
@@ -310,7 +332,7 @@ def test_both_apt_timers_reset_before_they_schedule_inside_the_quiet_window(pack
     for unit, dst in APT_DROPINS.items():
         text = _text(package, dst)
         assert dropin_problem(text) is None, unit
-        found = re.search(r"^OnCalendar=\*-\*-\* (\d\d):(\d\d)$", text, re.M)
+        found = re.search(r"^OnCalendar=(?:\w{3} )?\*-\*-\* (\d\d):(\d\d)$", text, re.M)
         assert found, unit
         hour, minute = found.groups()
         assert int(hour) in QUIET_WINDOW, f"{unit} fires at {hour}:{minute}"

@@ -18,9 +18,7 @@ SHARED_POLICY = "/etc/apt/apt.conf.d/52unattended-upgrades-local"
 KERNEL_UNIT = "/usr/lib/systemd/system/homelab-kernel-upgrade.service"
 KERNEL_TIMER = "/usr/lib/systemd/system/homelab-kernel-upgrade.timer"
 REBOOT_TIMER = "/usr/lib/systemd/system/homelab-reboot.timer"
-UPGRADE_TIMER = "/usr/lib/systemd/system/apt-daily-upgrade.timer.d/50-homelab.conf"
-# apt-daily-upgrade's RandomizedDelaySec, and the longest measured kernel install or removal.
-UPGRADE_DELAY_MIN = 10
+# The longest measured kernel install or removal.
 KERNEL_INSTALL_MIN = 35
 # The Pi's kernel packages under Ubuntu 26.04, from `dpkg-query -W 'linux-*'`.
 PI_KERNEL_PACKAGES = (
@@ -125,6 +123,4 @@ def test_the_kernel_install_runs_on_sunday_and_holds_off_the_weekly_reboot(packa
 
     install = _minute(timer, r"Sun \*-\*-\*")
     reboot = _minute(_text(package, REBOOT_TIMER), r"Sun \*-\*-\*")
-    upgrade = _minute(_text(package, UPGRADE_TIMER), r"\*-\*-\*")
-    assert upgrade + UPGRADE_DELAY_MIN < install
     assert install + 2 * KERNEL_INSTALL_MIN <= reboot

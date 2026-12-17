@@ -306,7 +306,7 @@ Because bans are enforced through UFW, a banned IP also shows up in `sudo ufw st
 
 **What it does:** Automatically installs security updates so the host doesn't drift behind on known-vulnerable packages. The distro's `50unattended-upgrades` enables the **security** origins; a local drop-in (`/etc/apt/apt.conf.d/52unattended-upgrades-local`) sets the homelab policy: **no automatic reboot** (the weekly "system restart" cron owns reboots) plus cleanup of obsolete kernels and unused dependencies. `/etc/apt/apt.conf.d/20auto-upgrades` turns on the daily package-list update, download, and unattended run, with an autoclean every 7 days.
 
-**Schedule:** Daily, via systemd's `apt-daily` / `apt-daily-upgrade` timers.
+**Schedule:** Daily, via systemd's `apt-daily` / `apt-daily-upgrade` timers. On daniel-pi the upgrade runs once a week, on Saturday at 05:20 UTC, so a security update waits up to six days there (`hosts/components/pi-tuning/templates/apt-daily-upgrade-quiet-hour.conf`).
 
 **Check for findings:**
 
