@@ -91,7 +91,7 @@ conventions.
   `flux_job_connect` helper. It reads the key from the `sonarr-exportarr` Secret; the
   `DECIDED:` note in `builder.py` says why. Its pod carries `app: sonarr-verify`, which
   sonarr's `netpol_from` lists, so the fence admits it. `tests/test_sonarr_verify.py`
-  renders the directory, runs the Job census over it, and runs the rendered script against a
+  renders the directory and runs the rendered script against a
   fixture API. `notification.yaml` beside it is arr-notification's seed Job, which shares
   the directory, the ServiceAccount and the pod label; `k8s/roles/arr-notification/CLAUDE.md`
   has its design.

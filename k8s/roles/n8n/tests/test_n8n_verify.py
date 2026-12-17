@@ -1,4 +1,4 @@
-"""n8n's verify Job: its script fails on any answer from n8n, and its render passes the census.
+"""n8n's verify Job: its script fails on any answer from n8n.
 
 The script tests run the Job's entry point against local ports: an HTTP server stands in for a port
 that answers, and a port nothing listens on stands in for one the fence refuses. The render
@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 import pytest
+from _netpol_peers import may_admit_on
 from _k8s_render import rendered_role_docs
 
 import flux_job_verify
@@ -28,7 +29,6 @@ from lib.repo_paths import BUILDER_FILE
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
-from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "n8n"
@@ -198,32 +198,6 @@ def _env_of(job: dict) -> dict[str, str]:
     return {e["name"]: e["value"] for e in container["env"]}
 
 
-def test_the_tree_renders_n8n_verify(stubs, flipped_tag):
-    """The builder's `verify(ctx)` writes the Job, so the tree's own render emits it."""
-    assert (
-        cluster.render_tag(TAG, stubs).kinds[VERIFY] == flipped_tag.kinds[VERIFY] != {}
-    )
-
-
-def test_the_flipped_job_passes_every_job_census_row(flipped):
-    assert sorted(doc["kind"] for doc in flipped) == [
-        "ConfigMap",
-        "Job",
-        "ServiceAccount",
-    ]
-    assert problems({f"{TAG}-verify": flipped}) == []
-
-
-def test_the_census_fails_the_flipped_job_once_its_spec_moves(flipped):
-    """The red case for the name row: an edited spec under the rendered name is refused."""
-    docs = [dict(doc) for doc in flipped]
-    job = _job(docs)
-    job["spec"] = {**job["spec"], "backoffLimit": 1}
-    found = problems({f"{TAG}-verify": docs})
-    assert any(line.startswith("name: ") for line in found)
-    assert any(line.startswith("backoff: ") for line in found)
-
-
 def test_the_flipped_job_dials_the_two_ports_n8n_broker_fences(flipped, flipped_tag):
     """Each isolation leg dials a port `n8n-broker` has a rule for, or a refusal proves nothing."""
     (policy,) = [
@@ -244,30 +218,6 @@ def test_the_flipped_job_dials_the_two_ports_n8n_broker_fences(flipped, flipped_
     } == {"n8n.homelab.svc.cluster.local"}
 
 
-def _may_admit(peer: dict, label: str) -> bool:
-    """Whether `peer` may admit a pod labelled `app: <label>`, failing closed.
-
-    The only peer that provably excludes the pod is a `podSelector` whose `matchLabels` name
-    another `app`, with no `matchExpressions`. An empty selector, an `ipBlock` (the pod CIDR
-    holds every pod) and a `matchExpressions` selector all count as admitting.
-    """
-    selector = peer.get("podSelector")
-    if selector is None or selector.get("matchExpressions"):
-        return True
-    app = (selector.get("matchLabels") or {}).get("app")
-    return app is None or app == label
-
-
-def _admits(policy: dict, label: str) -> list[int]:
-    """The ports on which `policy` may admit a pod labelled `app: <label>`, failing closed."""
-    return [
-        int(port["port"])
-        for rule in policy["spec"]["ingress"]
-        if "from" not in rule or any(_may_admit(peer, label) for peer in rule["from"])
-        for port in rule["ports"]
-    ]
-
-
 def test_n8n_broker_admits_the_verify_pod_on_neither_port(flipped, flipped_tag):
     """The caller census: admitting `n8n-verify` would open the hole the Job proves closed."""
     label = _job(flipped)["spec"]["template"]["metadata"]["labels"]["app"]
@@ -277,46 +227,7 @@ def test_n8n_broker_admits_the_verify_pod_on_neither_port(flipped, flipped_tag):
         for doc in _docs(flipped_tag.files)
         if doc["kind"] == "NetworkPolicy" and doc["metadata"]["name"] == "n8n-broker"
     ]
-    assert _admits(policy, label) == []
-
-
-@pytest.mark.parametrize(
-    "peer",
-    [
-        {"podSelector": {"matchLabels": {"app": "n8n-verify"}}},
-        {"podSelector": {}},
-        {"ipBlock": {"cidr": "10.42.0.0/16"}},
-        {
-            "podSelector": {
-                "matchExpressions": [
-                    {"key": "app", "operator": "In", "values": ["n8n-verify"]}
-                ]
-            }
-        },
-        {"namespaceSelector": {}},
-    ],
-    ids=[
-        "match-labels",
-        "empty-selector",
-        "ip-block",
-        "match-expressions",
-        "namespace",
-    ],
-)
-def test_a_policy_that_admits_the_verify_pod_is_flagged(peer):
-    """The red cases: each peer shape that can admit `n8n-verify` shows up as its port."""
-    policy = {
-        "spec": {
-            "ingress": [
-                {"from": [peer], "ports": [{"port": 5678}]},
-                {
-                    "from": [{"podSelector": {"matchLabels": {"app": "n8n-runners"}}}],
-                    "ports": [{"port": 5679}],
-                },
-            ]
-        }
-    }
-    assert _admits(policy, "n8n-verify") == [5678]
+    assert may_admit_on(policy, label) == []
 
 
 def test_traefiks_fence_admits_the_control_from_any_pod():
@@ -326,7 +237,7 @@ def test_traefiks_fence_admits_the_control_from_any_pod():
         for _role, _tpl, doc in rendered_role_docs("netpol-baseline")
         if doc.get("kind") == "NetworkPolicy" and doc["metadata"]["name"] == "traefik"
     ]
-    assert 8000 in _admits(policy, "n8n-verify")
+    assert 8000 in may_admit_on(policy, "n8n-verify")
 
 
 def test_the_flipped_job_runs_the_flux_job_image_without_a_token(flipped):

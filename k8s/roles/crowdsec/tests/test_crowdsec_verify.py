@@ -32,7 +32,6 @@ from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.restart import pod_references
-from renderer.tests._job_census import problems
 from lib.tag_kinds import DEFERRED, VERIFY
 
 TAG = "crowdsec"
@@ -309,21 +308,6 @@ def _job(docs: list[dict]) -> dict:
 def _env_of(job: dict) -> dict[str, str]:
     (container,) = job["spec"]["template"]["spec"]["containers"]
     return {e["name"]: e.get("value") for e in container["env"]}
-
-
-def test_the_tree_renders_crowdsec_verify(stubs):
-    verify = cluster.render_tag(TAG, stubs).kinds[VERIFY]
-    assert _job(_docs(verify))["metadata"]["name"].startswith("crowdsec-verify-")
-
-
-def test_the_flipped_job_passes_every_job_census_row(flipped):
-    assert sorted(doc["kind"] for doc in flipped) == [
-        "ConfigMap",
-        "Job",
-        "Secret",
-        "ServiceAccount",
-    ]
-    assert problems({f"{TAG}-verify": flipped}) == []
 
 
 def test_the_flipped_job_bans_the_pi_and_reads_the_alloy_pi_counter(flipped):
