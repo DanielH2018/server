@@ -111,9 +111,10 @@ sonarr:
 
     # DECIDED: Anime takes TRaSH's `anime` sizes, not `series` (operator, 2026-12-17).
     # Configarr drops an entry without `qualities` and `upgrade`, so the entry restates the
-    # profile files/baseline/anime-profile.json snapshots; a UI edit to these fields reverts on
-    # the next sync. `qualities` runs highest priority first, the reverse of the API's `items`,
-    # and so does each group's list.
+    # profile files/baseline/anime-profile.json snapshots. Configarr rewrites the items only on
+    # an order, name or group-id difference, never for `enabled` alone, so an allowed-quality
+    # change must also be made in Sonarr. `qualities` runs highest priority first, the reverse
+    # of the API's `items`, and so does each group's list.
     quality_profiles:
       - name: Anime
         quality_definition:

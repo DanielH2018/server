@@ -83,13 +83,20 @@ not create.
   **Configarr owns the profile's shape through its `quality_profiles` entry.** Configarr
   drops a profile entry that lacks `qualities` or `upgrade`, so the entry restates the
   allowed qualities, their order and groups, the `Bluray-1080p Remux` cutoff and the
-  `cutoffFormatScore` of 400. A UI edit to any of them reverts on the next sync, so edit the
-  template instead. The entry sets `reset_unmatched_scores: enabled: false` and omits
+  `cutoffFormatScore` of 400. A UI edit to the order, the groups, the cutoff or the cutoff
+  score reverts on the next sync, so edit the template instead. The entry sets `reset_unmatched_scores: enabled: false` and omits
   `min_format_score`, so configarr leaves the bespoke scores and the `minFormatScore` of 0 as
   Sonarr holds them. `files/baseline/anime-profile.json` snapshots the live profile, and
   `k8s/roles/configarr/tests/test_configarr_gate.py::test_the_anime_entry_restates_the_baseline_profile`
-  fails if the entry drifts from it. Configarr compares quality order, names and group ids
-  but not each item's `allowed` flag, so a drift in order rewrites the items on every sync.
+  fails if the entry drifts from it.
+
+  **Configarr never writes an `allowed` flag on its own.** It rewrites the profile's items
+  only when the quality order, names or group ids differ from Sonarr's, and it does not
+  compare `allowed`. A quality ticked or unticked in the UI therefore stays as the UI left
+  it, and an `enabled` change in the template alone never reaches Sonarr. To change which
+  qualities are allowed, make the same change in the Sonarr UI and in the template, then
+  refresh the baseline snapshot. A drift in order has the opposite effect: configarr
+  rewrites the items on every sync.
 
   **`cutoffFormatScore` is 400; keep it there**, so a release that trips only the +100 title CF stays
   upgrade-eligible and keeps searching. The same page has why, and the accepted cost of the
@@ -103,8 +110,9 @@ truth, and this reaches only `WEB-1080p` and `HD Bluray + WEB` — never the bes
 scheme.
 
 **To extend the Anime defense:** add release groups to the `^(NTRX)$` alternation, or a new
-local CF, in `templates/config/config.yml.j2`. To change the profile's qualities or cutoff,
-edit its `quality_profiles` entry there and refresh the baseline snapshot in the same PR.
+local CF, in `templates/config/config.yml.j2`. To change the profile's order or cutoff, edit
+its `quality_profiles` entry there and refresh the baseline snapshot in the same PR; an
+allowed-quality change also needs the edit in Sonarr, as above.
 
 ## Why the Anime local CFs exist
 
