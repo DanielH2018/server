@@ -12,8 +12,11 @@ repository, so the leftover-stash drop runs against real stashes.
 Run: uv run pytest hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py
 """
 
+import shutil
 import subprocess
 from pathlib import Path
+
+import pytest
 
 from lib._claude_worktree import REQUIRED_INTERFACE
 from _shell_render import render_shell_script
@@ -282,6 +285,27 @@ def test_a_stale_stash_on_a_non_session_branch_is_kept(tmp_path):
     _run(tmp_path, 0)
 
     assert _stashes(server) == [other]
+
+
+@pytest.mark.parametrize(("policy", "code"), [(True, 1), (False, 66)])
+def test_a_failed_stash_drop_is_named_and_fails_the_run(tmp_path, policy, code):
+    # fact: hosts/components/worktree-sweep/CLAUDE.md#Autonomous-role contract (the timer removes worktrees and branches with no human in the loop)
+    # Without the policy file the run already failed with 66, and the drop keeps that code.
+    server = init_repo(tmp_path / "home/server", initial_commit="init")
+    gone = _stash(server, "worktree-fanout-9628", 30)
+    fake_bin(
+        tmp_path / "bin",
+        git=f'[ "$1 $2" = "stash drop" ] && exit 1\nexec {shutil.which("git")} "$@"\n',
+    )
+
+    result, url = _run(tmp_path, 0, policy=policy)
+
+    assert _stashes(server) == [gone]
+    assert f"stash not dropped: git stash drop stash@{{0}} exited non-zero: {gone}" in (
+        result.stdout
+    )
+    assert result.returncode == code
+    assert url == f"https://hc-ping.com/k3y/daniel-box-worktree-sweep/{code}"
 
 
 def _launcher() -> Path:

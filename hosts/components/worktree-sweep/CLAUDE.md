@@ -21,7 +21,9 @@
   It keeps a stash whose branch still exists, a younger one, and one stashed on any other
   branch. The stack is shared by every worktree of the clone, so a leftover entry is what a
   bare `git stash pop` in another session applies. The drop runs after the pruner's gc, so a
-  dropped stash stays recoverable with `git stash apply <sha>` until the next run.
+  dropped stash stays recoverable with `git stash apply <sha>` until the next run. A failed
+  drop fails the run, unless the pruner already failed it with its own code
+  (`hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py::test_a_failed_stash_drop_is_named_and_fails_the_run`).
   Nothing else.
 - **The script sweeps `$HOME/server`, the clone of the user it runs as.** This component's
   timer runs it as sys_user. `homelab-claude-worktree-sweep.timer`, in the claude-code
