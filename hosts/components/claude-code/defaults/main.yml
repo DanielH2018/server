@@ -208,8 +208,9 @@ claude_code_agent_worktree_sweep_interval: 10080min
 
 # The dotfiles user units whose verdict the agent writes, as `<unit>@<agent>.prom` in the
 # node-exporter textfile directory. The package pre-creates each file owned by the agent, its
-# only write there. A unit dropped from the list leaves its file behind.
-claude_code_agent_check_units: []
+# only write there. The agent runs every unit here on both hosts that list this component. A
+# unit dropped from the list leaves its file behind.
+claude_code_agent_check_units: [claude-transcript-scan, retention-sweep]
 
 # Without the systemd-journal group, `journalctl` shows the agent only its own units.
 claude_code_agent_journal_access: true
