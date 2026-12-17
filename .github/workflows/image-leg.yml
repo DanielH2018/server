@@ -91,7 +91,6 @@ on:
       - "scripts/renderer/builders/*.py"
       - "scripts/renderer/template_filters/*.py"
       - "scripts/secrets_mgmt/cluster_vars_check.py"
-      - "scripts/secrets_mgmt/flux_substitution.py"
       - "scripts/validate/render_lib/shell.py"
       - "scripts/validate/validate_lib/host_specs.py"
       - "scripts/validate/validate_lib/shell_lint.py"

@@ -113,7 +113,6 @@ FAMILIES: dict[str, Family] = {
         k8s.run,
         rf"k8s/roles/.*\.j2|k8s/roles/[^/]+/(builder\.py|builder_lib/[^/]+\.py)|{_ROLE_DEFAULTS}"
         r"|scripts/renderer/shadow_diff\.py|scripts/lib/plain_scalar\.py"
-        r"|scripts/secrets_mgmt/flux_substitution\.py"
         r"|scripts/validate/(render_lib/k8s|validate_lib/(k8s_net_rules|k8s_schema|policy_cel_types))\.py"
         r"|scripts/validate/schemas/[^/]+\.io/.*\.json",
     ),

@@ -18,7 +18,7 @@ same pinned binary, and a bump of the pin that changes one fails here first:
 - the standalone-value guard's resolver, `scripts/lib/plain_scalar.py:refused`, refuses every
   `RESOLVER_CORPUS` value that the same field does not return as the identical string. It
   passes every other value but those in `FLUX_KEEPS_BUT_REFUSED`, which it refuses by design;
-- `scripts/secrets_mgmt/flux_substitution.py:breakages` names the value of each
+- `scripts/renderer/renderer_lib/flux_substitution.py:breakages` names the value of each
   `PLACEMENT_CASES` field exactly when the CLI does not publish that field whole. The cases
   hold a placeholder in a plain scalar, a single-quoted one, one folded at 80 columns and a
   block scalar, so a pin whose serialiser picks another style or fold leaves
@@ -46,7 +46,7 @@ from renderer.renderer_lib.roundtrip import (
     documents,
     kustomization_file,
 )
-from secrets_mgmt.flux_substitution import breakages
+from renderer.renderer_lib.flux_substitution import breakages
 
 KEY, VALUE = "probe_key", "probe-value"
 SUBSTITUTE, PLAIN, STRICT, TYPES = (
