@@ -350,6 +350,7 @@ def test_only_this_repos_property_rule_asks_for_its_hypothesis_profile():
     dotfiles = property_rule(DOTFILES)
     assert "Hypothesis" not in dotfiles and "_properties.py" not in dotfiles
     assert "`node:test`" in dotfiles
+    assert "Hypothesis" not in system_prompt(DOTFILES)
 
 
 def test_every_brief_asks_for_proof_that_new_tests_fail_and_names_the_pr_body_section():
