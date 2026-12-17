@@ -466,8 +466,12 @@ a clone, `uv`, Claude Code, a GitHub identity and a signing key.
   or from a phone session, outlives the call that started it. The unit reads no login profile,
   so `scripts/dev/fanout_lib/launch.py:profile_environment` passes it each profile export
   the launcher holds. `LAND_HANDOFF_UNIT` stays out, because its value differs per host, and the
-  review pipeline runs `land.sh` under `bash -l`, which reads it from the batch host's profile
-  (`hosts/tests/claude_code/test_agent_user.py::test_a_fanout_unit_the_agent_starts_carries_every_export_of_its_login_profile`).
+  review pipeline runs `land.sh` under `bash -l`, which reads it from the batch host's profile.
+  daniel-server's profile has none, so a review batch run as `claude` there leaves its PR a
+  draft, held with the reason `scripts/dev/fanout_lib/own_surface.py:AGENT_HOLD` gives, for
+  a `land.sh` run as `claude` on daniel-box
+  (`scripts/dev/tests/fanout_review/test_fanout_operator_hold.py::test_an_agent_users_batch_is_held_for_daniel_box_and_the_operators_is_not`,
+  `hosts/tests/claude_code/test_agent_user.py::test_a_fanout_unit_the_agent_starts_carries_every_export_of_its_login_profile`).
 - **The Pi** gets no agent user. Its one `probe.py` ssh path needs the `docker` group, which
   is root-equivalent and returns every container's environment, so a no-sudo login there
   unlocks nothing.
