@@ -146,7 +146,7 @@ extras from `unattended_upgrades_origins_patterns`, which is `[]` for security-o
   `homelab-check-lib.sh`, as check `aide-check` or `rkhunter-check`. Its `DEADLINE_S` is
   626400s for AIDE and 612000s for rkhunter. The `host-checks` rule group reads the files with a
   `Failed` and a `NotReporting` rule per scan per host. A cron moved without its `DEADLINE_S` and
-  its rules fails `hosts/tests/host_checks/test_integrity_scan_rule_literals.py`.
+  its rules fails `hosts/tests/host_checks/test_rule_deadline_literals.py`.
 - **`aide-check.sh` runs one scan at a time.** It takes `/run/lock/aide-check.lock` with
   `flock -n`, and a run that finds the lock held reads DOWN without starting a second scan.
   The deadline counts from the last verdict, so a scan that never finishes stays silent

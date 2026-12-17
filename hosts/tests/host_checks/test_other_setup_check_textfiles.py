@@ -11,7 +11,7 @@ would pass here and fail there. `uv`, `upsc`, `systemctl` and `date` are stubs.
 Each case pins that the file carries success 1 for an up verdict and 0 for a down one, the
 stamped time and the rendered deadline.
 
-The rule literals are pinned to the rendered deadlines in test_b4_rule_literals.py.
+The rule literals are pinned to the rendered deadlines in test_rule_deadline_literals.py.
 
 Run: uv run pytest hosts/tests/host_checks/test_other_setup_check_textfiles.py
 """
