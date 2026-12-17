@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 
 from lib import yaml_fast
+from lib.git import tracked_matching
 from lib.json_types import as_list, as_object, text_or
 from lib.repo_paths import K8S_ROLES, REPO
 from renderer.renderer_lib.host_sources import SHARED_FILES
@@ -172,13 +173,16 @@ def role_entries() -> list[tuple[Path, tuple[str, ...]]]:
     script with two subcommands rather than parsing which one each cron passes.
     """
     found = []
-    for path in sorted([*K8S_ROLES.rglob("*"), *COMPONENTS.rglob("*")]):
-        if (
-            path.suffix not in {".yml", ".yaml", ".j2"}
-            or "tests" in path.parts
-            or not path.is_file()
-        ):
-            continue
+    sources = tracked_matching(
+        REPO,
+        *(
+            f"{root}/**/*{suffix}"
+            for root in ("k8s/roles", "hosts/components")
+            for suffix in (".yml", ".yaml", ".j2")
+        ),
+        skip_dirs=("tests",),
+    )
+    for path in sources:
         found += [
             (role_entry(spelled, path), ())
             for spelled in _scripts_run(command_text(path), path)

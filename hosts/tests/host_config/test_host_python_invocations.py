@@ -14,21 +14,26 @@ interpreter inside its own digest-pinned image, which has nothing to do with the
 """
 
 import re
+from pathlib import Path
 
 import pytest
 from _helpers import REPO as _REPO
 
 from lib import role_installs
 from lib.estate import shared_vars
+from lib.git import tracked_matching
 from lib.repo_paths import BUILDER_FILE, K8S_ROLES
 
 
-_SEARCH_ROOTS = [
-    _REPO / "k8s/roles",
-    _REPO / "hosts/components",
-    _REPO / ".claude/hooks",
-]
-_SUFFIXES = {".j2", ".yml", ".sh"}
+_SEARCH_ROOTS = ("k8s/roles", "hosts/components", ".claude/hooks")
+_SUFFIXES = (".j2", ".yml", ".sh")
+
+
+def _files_under(root: str, skip_dirs: tuple[str, ...] = ()) -> list[Path]:
+    return tracked_matching(
+        _REPO, *(f"{root}/**/*{suffix}" for suffix in _SUFFIXES), skip_dirs=skip_dirs
+    )
+
 
 # A container's own interpreter, not the host's.
 _CONTAINER_CONTEXT = re.compile(
@@ -42,9 +47,7 @@ _DOWNLOADS_EXEMPT = frozenset({"homelab-checkout-sync.service.j2"})
 
 def _candidate_files():
     for root in _SEARCH_ROOTS:
-        for path in root.rglob("*"):
-            if path.suffix not in _SUFFIXES or not path.is_file():
-                continue
+        for path in _files_under(root):
             # Match the repo-relative path, never the absolute one: a checkout directory
             # carrying one of these words (a worktree named for the healthchecks service, say)
             # would otherwise exclude every file and leave BOTH assertions below vacuously
@@ -268,10 +271,7 @@ def test_no_installed_script_runs_by_its_shebang():
     )
     offenders = [
         f"{path.relative_to(_REPO)}: {live}"
-        for path in sorted(K8S_ROLES.rglob("*"))
-        if path.suffix in _SUFFIXES
-        and path.is_file()
-        and "tests" not in path.relative_to(K8S_ROLES).parts
+        for path in _files_under("k8s/roles", skip_dirs=("tests",))
         for live in _shebang_runs(role_installs.command_text(path), installed)
     ]
     assert not offenders, (

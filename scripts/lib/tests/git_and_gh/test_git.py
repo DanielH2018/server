@@ -193,3 +193,29 @@ def test_tracked_matching_finds_a_literal_segment_after_a_double_star(tmp_path):
     (tmp_path / rel).write_text("t\n")
     git("add", rel, cwd=tmp_path)
     assert tracked_matching(tmp_path, "hosts/**/templates/*.j2") == [tmp_path / rel]
+
+
+def test_tracked_matching_leaves_out_only_files_below_a_skipped_directory(tmp_path):
+    _init_repo(tmp_path)
+    kept = ("roles/a/x.py", "roles/a/unittests/y.py", "roles/a/tests.py")
+    for rel in (*kept, "roles/a/tests/z.py", "tests/w.py"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("t\n")
+        git("add", rel, cwd=tmp_path)
+    found = tracked_matching(tmp_path, "**/*.py", skip_dirs=("tests",))
+    assert found == sorted(tmp_path / rel for rel in kept)
+
+
+def test_tracked_matching_with_no_glob_does_not_read_the_index(tmp_path):
+    """An empty pathspec lists every path, which the table records as a whole-index read."""
+    assert tracked_matching(tmp_path / "not-a-checkout") == []
+
+
+def test_a_skipped_directory_reaches_the_table_as_an_exclude():
+    repo = "/repo"
+    argv = ("git", *lib_git._ls_files_args(["k8s/**/*.py"], ["tests"]))
+    specs = pathspec.listed_by([Start(argv, repo)], repo)
+    assert specs == {pathspec.Spec("k8s/**.py", ("*/tests/*", "tests/*"))}
+    (spec,) = specs
+    assert spec.matches("k8s/roles/a/x.py")
+    assert not spec.matches("k8s/roles/vault-mcp/tests/test_x.py")

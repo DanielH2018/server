@@ -66,7 +66,8 @@ if __name__ == "__main__":
     if LOG_ENV not in os.environ:
         print(__doc__)
         raise SystemExit(0 if {"-h", "--help"} & set(sys.argv[1:]) else 64)
-    _log_listings(os.environ[LOG_ENV])
+    # Popped, so a test that starts this file as a child gets the help text, not a second run.
+    _log_listings(os.environ.pop(LOG_ENV))
     sys.path[0] = os.getcwd()
     import pytest
 

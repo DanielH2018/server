@@ -6,9 +6,13 @@ the recorder cannot trace a module that starts a tracer of its own.
 Run: uv run pytest scripts/dev/tests/ci/test_affected_record.py
 """
 
+import os
+import sys
+
 import pytest
 from dev.affected_lib import pathspec, record, table, trace, traced_pytest
 from dev.affected_lib.pathspec import WHOLE_INDEX, Spec
+from lib.proc_testing import run
 
 from _helpers import REPO
 
@@ -339,6 +343,21 @@ def test_only_the_import_system_and_the_collector_list_as_the_harness(
     filename, harness
 ):
     assert traced_pytest.is_harness_frame(filename) is harness
+
+
+def test_a_process_a_traced_module_starts_does_not_inherit_the_listing_log(tmp_path):
+    """A child `traced_pytest.py --help` would otherwise run pytest, whose conftest glob lists every role."""
+    (tmp_path / "test_child.py").write_text(
+        "import os\n\n"
+        "def test_child_env():\n"
+        f"    assert {traced_pytest.LOG_ENV!r} not in os.environ\n"
+    )
+    launched = run(
+        [sys.executable, traced_pytest.__file__, "-q", "-p", "no:cacheprovider"],
+        cwd=tmp_path,
+        env={**os.environ, traced_pytest.LOG_ENV: str(tmp_path / "listings.log")},
+    )
+    assert launched.returncode == 0, launched.stdout + launched.stderr
 
 
 def test_a_directory_a_test_also_listed_is_not_the_harnesss_alone():
