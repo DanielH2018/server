@@ -953,10 +953,10 @@ the render places it (`cluster_vars.py:placement_problems`):
   the CLI on any of them.
 - **Only a new or changed value is refused.** A value equal to the cluster file's live value
   only warns, so one live value cannot block an unrelated rotation. A changed field that
-  holds several keys names only the keys whose value alone changes it, so a live value that
-  breaks a field does not block a sound rotation of its neighbour there. It names them all
-  when none does alone, as for a ` #` that two adjacent values form. Each line names the
-  key, the field and the resource, never the value.
+  holds several keys names the keys of each smallest set whose values alone change it, the
+  other keys left as placeholders. A sound rotation in that field is therefore not blocked
+  by a live value that breaks it, nor by a ` #` that two other values form together. Each
+  line names the key, the field and the resource, never the value.
 - **It judges Flux's layer only.** A value Flux publishes whole can still break a config
   file held in a string, such as a `'` inside authelia's single-quoted `hmac_secret`, or a
   `/` inside a URL. The app parses that layer, and the check does not read it.

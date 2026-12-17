@@ -16,8 +16,9 @@ a whole plain scalar differently, so `lib.plain_scalar.refused` stays the judge 
 is a field's whole value.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
+from itertools import combinations
 
 import yaml
 
@@ -48,9 +49,10 @@ def breakages(document: object, values: Mapping[str, str]) -> list[Breakage]:
     """The keys of `values` that Flux's substitution would not publish whole in `document`.
 
     Every value is substituted at once, so a run that two adjacent values form is caught. A
-    changed field that references several keys names only those whose value alone changes
-    it, so a sound value is not blamed for a broken neighbour. It names them all when none
-    does alone.
+    changed field that references several keys names the keys of each smallest set whose
+    values alone, the others left as placeholders, change it. A key in no such set is not
+    blamed for its neighbours, and a key in one is not cleared because a neighbour breaks
+    the field too. It names them all when no set does.
 
     Args:
         document: One parsed resource of a placeholder render, its references as `${key}`.
@@ -60,19 +62,33 @@ def breakages(document: object, values: Mapping[str, str]) -> list[Breakage]:
     changed = _changed_fields(document, text, values)
     if changed is None:
         return _failing(text, values)
-    alone: dict[str, dict[str, set[str]] | None] = {}
+    runs: dict[frozenset[str], dict[str, set[str]] | None] = {}
 
-    def breaks_alone(key: str, field: str) -> bool:
-        if key not in alone:
-            alone[key] = _changed_fields(document, text, {key: values[key]})
-        fields = alone[key]
+    def breaks(keys: frozenset[str], field: str) -> bool:
+        if keys not in runs:
+            runs[keys] = _changed_fields(
+                document, text, {key: values[key] for key in keys}
+            )
+        fields = runs[keys]
         return fields is None or field in fields
 
     found = set()
     for field, keys in changed.items():
-        culprits = {key for key in keys if len(keys) == 1 or breaks_alone(key, field)}
-        found.update(Breakage(key, field) for key in culprits or keys)
+        blamed = keys if len(keys) == 1 else _smallest_breaking(keys, field, breaks)
+        found.update(Breakage(key, field) for key in blamed or keys)
     return sorted(found, key=lambda b: (b.key, b.field or ""))
+
+
+def _smallest_breaking(
+    keys: set[str], field: str, breaks: Callable[[frozenset[str], str], bool]
+) -> set[str]:
+    """The keys of every subset of `keys` that `breaks` `field` and holds no smaller one that does."""
+    smallest: list[frozenset[str]] = []
+    for size in range(1, len(keys) + 1):
+        for subset in map(frozenset, combinations(sorted(keys), size)):
+            if not any(found <= subset for found in smallest) and breaks(subset, field):
+                smallest.append(subset)
+    return set().union(*smallest)
 
 
 def _changed_fields(
