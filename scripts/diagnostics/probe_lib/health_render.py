@@ -35,19 +35,29 @@ def rendered_docs(role: str, roles_dir: Path = K8S_ROLES) -> list[dict] | None:
     as a skip. The documents are the renderer's own stub-mode render of the tag,
     deferred files included; a role with no builder, such as a vendored one, renders none. `health._role_kind_targets` and `health.role_suspended_cronjobs` read the same
     render, so the gate and the suspend check cannot disagree about what the role declares.
+
+    Each `(role, roles_dir)` renders once per process, and every call returns the same list,
+    so a caller must not mutate it: deep-copy it first, as a test that edits a doc does.
     """
     role_dir = roles_dir / role
     if not role_dir.is_dir():
         return None
 
     from lib.k8s_roles import SKIP_ROLES
-    from renderer.renderer_lib.cluster import render_tag
-    from renderer.renderer_lib.documents import parse_documents
-    from renderer.shadow_diff import stub_vars
 
     if role in SKIP_ROLES or entries().get(role) is None:
         return None
     if not has_builder(role_dir):
         return []
+    return _render(role, roles_dir)
+
+
+@functools.cache
+def _render(role: str, roles_dir: Path) -> list[dict]:
+    """`role`'s stub-mode render as parsed documents, keyed on both arguments as passed."""
+    from renderer.renderer_lib.cluster import render_tag
+    from renderer.renderer_lib.documents import parse_documents
+    from renderer.shadow_diff import stub_vars
+
     rendered = render_tag(role, stub_vars(), roles=roles_dir)
     return [doc for _, doc in parse_documents(rendered.manifest_texts())]
