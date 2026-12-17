@@ -52,6 +52,12 @@ this role.
   `ghcr.io/danielh2018/<name>:<content tag>` only when GHCR does not serve that tag
   (`scripts/deploy_tools/ci_images.py`). A served tag is never rebuilt, so the tag stays
   immutable. Every consumer pulls its image from GHCR.
+- **A pull request builds each context whose tag it moves, unpushed.** The last step of CI's
+  `flux_roundtrip` job runs `ci_images.py build` over the same render and the base commit's.
+  It builds only a tag the base does not render. A context that cannot build, such as a
+  broken Dockerfile or an unpullable base digest, fails the pull request instead of the
+  `images` job, whose failure would stop every promotion. A tag master already renders is
+  never built here, so a broken context on master leaves other pull requests green.
 - **A package refresh that no pin moves is a hand PR.** The PR bumps a `rebuild_stamp` data
   key in the context, which moves the content tag. No context carries that key.
 

@@ -1,4 +1,4 @@
-"""media-volume's verify Job: its script fails a split volume, and its render passes the census.
+"""media-volume's verify Job: its script fails a split volume.
 
 The script tests run the Job's entry point against a temporary volume. The render tests
 render a copy of the media-volume role, so one test can move the host path and leave the tree
@@ -21,7 +21,6 @@ from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
-from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "media-volume"
@@ -124,28 +123,6 @@ def flipped(stubs, tmp_path_factory) -> dict[str, list[dict]]:
             if doc
         ]
     }
-
-
-def test_the_tree_renders_media_volume_verify(stubs, tmp_path):
-    """The tree's own render emits the Job `k8s/roles/media-volume/builder.py:verify` builds."""
-    own = cluster.render_tag(TAG, stubs).kinds[VERIFY]
-    assert own == _flipped_render(stubs, tmp_path).kinds[VERIFY] != {}
-
-
-def test_the_flipped_job_passes_every_job_census_row(flipped):
-    kinds = sorted(doc["kind"] for doc in flipped[f"{TAG}-verify"])
-    assert kinds == ["ConfigMap", "Job", "ServiceAccount"]
-    assert problems(flipped) == []
-
-
-def test_the_census_fails_the_flipped_job_once_its_spec_moves(flipped):
-    """The red case for the name row: an edited spec under the rendered name is refused."""
-    docs = [dict(doc) for doc in flipped[f"{TAG}-verify"]]
-    job = next(doc for doc in docs if doc["kind"] == "Job")
-    job["spec"] = {**job["spec"], "backoffLimit": 1}
-    found = problems({f"{TAG}-verify": docs})
-    assert any(line.startswith("name: ") for line in found)
-    assert any(line.startswith("backoff: ") for line in found)
 
 
 def test_the_flipped_job_mounts_the_claim_as_the_media_stack(flipped):

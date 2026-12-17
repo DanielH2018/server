@@ -10,6 +10,7 @@ Run: uv run pytest scripts/secrets_mgmt/tests/test_cluster_vars_properties.py
 
 import string
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -89,3 +90,47 @@ def test_a_date_shaped_whole_field_value_never_raises_and_is_refused_if_retyped(
 @given(value=LINE)
 def test_any_one_line_value_inside_a_config_file_is_never_refused(value):
     assert placement_problems({KEY: value}, _expected(SHAPES["config-file"])) == []
+
+
+def _keys(field: str) -> Expected:
+    document = {"apiVersion": "v1", "kind": "ConfigMap", "data": {"v": field}}
+    keys = frozenset({"a", "b", "c"})
+    return Expected(
+        keys, frozenset(), (), (Placement("probe ConfigMap/probe", document, keys),)
+    )
+
+
+@given(
+    prefix=ASCII,
+    suffix=ASCII,
+    sound=SAFE,
+    field=st.sampled_from(["${a} ${b}", "${b} ${a}", "redis://${b}:${a}@redis"]),
+)
+def test_a_sound_value_sharing_a_field_with_a_breaking_one_is_never_refused(
+    prefix, suffix, sound, field
+):
+    problems = placement_problems(
+        {"a": prefix + " #" + suffix, "b": sound}, _keys(field)
+    )
+    assert [key for key, _ in problems] == ["a"]
+
+
+@given(sound=SAFE, head=SAFE, tail=SAFE)
+def test_a_sound_value_beside_a_run_two_others_form_is_never_refused(sound, head, tail):
+    problems = placement_problems(
+        {"a": sound, "b": head + " ", "c": "#" + tail}, _keys("${a} ${b}${c}")
+    )
+    assert [key for key, _ in problems] == ["b", "c"]
+
+
+@pytest.mark.parametrize(
+    ("field", "values", "named"),
+    [
+        ("v ${a}${b}", {"a": "x ", "b": "#y"}, ["a", "b"]),
+        ("${a} ${b}${c}", {"a": "p #q", "b": "x ", "c": "#y"}, ["a", "b", "c"]),
+    ],
+    ids=["a-run-alone", "a-run-beside-a-broken-value"],
+)
+def test_a_run_two_values_form_names_both(field, values, named):
+    problems = placement_problems(values, _keys(field))
+    assert [key for key, _ in problems] == named

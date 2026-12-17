@@ -62,6 +62,21 @@ MEASURED = {
     "0123a": "0123a",
 }
 
+FOLDED = (
+    "alpha bravo charlie delta echo foxtrot golf hotel india juliet v kilo lima mike"
+)
+# What the pinned CLI v2.9.6 published for each `PLACEMENT_CASES` field; None where the build
+# failed.
+MEASURED_PLACEMENTS = {
+    "probe-placement-plain-hash": "x a",
+    "probe-placement-plain-sound": "x a-b",
+    "probe-placement-quoted-quote": None,
+    "probe-placement-quoted-hash": "k: a #b",
+    "probe-placement-fold-trailing-space": FOLDED,
+    "probe-placement-fold-sound": FOLDED,
+    "probe-placement-block-hash": "l1\na #b: c\nl3\n",
+}
+
 FAKE_FLUX = """#!{python}
 import json, os, pathlib, re, sys, yaml
 from yaml import CSafeDumper as Dumper, CSafeLoader as Loader
@@ -70,6 +85,12 @@ path = pathlib.Path(args[args.index("--path") + 1])
 kfile = pathlib.Path(args[args.index("--kustomization-file") + 1])
 values = (yaml.load(kfile.read_text(), Loader)["spec"].get("postBuild") or {{}}).get("substitute")
 replay = json.loads(os.environ.get("FAKE_FLUX_REPLAY", "{{}}"))
+placements = json.loads(os.environ.get("FAKE_FLUX_PLACEMENTS", "{{}}"))
+if path.name in placements:
+    if placements[path.name] is None:
+        sys.exit("envsubst error: YAMLToJSON: yaml: line 2: did not find expected key")
+    print("kind: ConfigMap\\ndata:\\n  value: " + json.dumps(placements[path.name]))
+    sys.exit(0)
 if values and "probe_n" in values and values["probe_n"] in replay:
     scalar = replay[values["probe_n"]]
     if scalar is None:
@@ -109,6 +130,7 @@ def _put_flux_on_path(directory, monkeypatch) -> str:
     bin_dir = fake_bin(directory / "bin", flux=fake)
     monkeypatch.setenv("PATH", str(bin_dir))
     monkeypatch.setenv("FAKE_FLUX_REPLAY", json.dumps(MEASURED))
+    monkeypatch.setenv("FAKE_FLUX_PLACEMENTS", json.dumps(MEASURED_PLACEMENTS))
     return str(bin_dir / "flux")
 
 
@@ -354,6 +376,39 @@ def test_fluxprobe_where_the_resolver_and_the_cli_disagree_is_flagged(
     assert len(failed) == 1, failed
     assert failed[0].startswith(f"FAIL resolver {value!r}: ")
     assert failure in failed[0]
+
+
+def test_fluxprobe_holds_breakages_to_the_measured_cli_is_clean(measured_probe):
+    code, printed = measured_probe
+    assert code == 0
+    lines = printed.splitlines()
+    assert sum(ln.startswith("ok placement ") for ln in lines) == len(
+        MEASURED_PLACEMENTS
+    )
+    assert (
+        "ok placement quoted-quote \"it's\": the CLI's build exited 1, breakages names it"
+        in lines
+    )
+
+
+def test_fluxprobe_where_the_cli_stops_folding_at_80_columns_is_flagged(
+    flux_on_path, tmp_path, monkeypatch, capsys
+):
+    unfolded = FOLDED.replace("v kilo", "v  kilo")
+    monkeypatch.setenv(
+        "FAKE_FLUX_PLACEMENTS",
+        json.dumps(
+            {**MEASURED_PLACEMENTS, "probe-placement-fold-trailing-space": unfolded}
+        ),
+    )
+    assert _main("fluxprobe", "--out", str(tmp_path / "probe")) == 1
+    failed = [
+        ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("FAIL")
+    ]
+    assert failed == [
+        "FAIL placement fold-trailing-space 'v ': the CLI publishes it whole, breakages "
+        "names it, so dump_as_flux no longer models the pinned CLI"
+    ]
 
 
 def test_roundtrip_drops_one_document_per_sops_manifest_entry_is_clean(

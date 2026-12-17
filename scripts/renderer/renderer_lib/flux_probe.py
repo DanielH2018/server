@@ -1,6 +1,6 @@
 """The fixture probe: what the pinned flux CLI does with the escapes placeholder mode writes.
 
-`shadow_diff.py fluxprobe` writes four small fixture directories, builds each with
+`shadow_diff.py fluxprobe` writes small fixture directories, builds each with
 `flux build kustomization --dry-run`, and fails unless every expected output appears. The
 round trip relies on each behaviour, so CI runs the probe before `roundtrip`, against the
 same pinned binary, and a bump of the pin that changes one fails here first:
@@ -17,7 +17,12 @@ same pinned binary, and a bump of the pin that changes one fails here first:
   `probe_n=true`, comes back as the YAML type `EXPECTED_TYPES` records;
 - the standalone-value guard's resolver, `scripts/lib/plain_scalar.py:refused`, refuses every
   `RESOLVER_CORPUS` value that the same field does not return as the identical string. It
-  passes every other value but those in `FLUX_KEEPS_BUT_REFUSED`, which it refuses by design.
+  passes every other value but those in `FLUX_KEEPS_BUT_REFUSED`, which it refuses by design;
+- `scripts/renderer/renderer_lib/flux_substitution.py:breakages` names the value of each
+  `PLACEMENT_CASES` field exactly when the CLI does not publish that field whole. The cases
+  hold a placeholder in a plain scalar, a single-quoted one, one folded at 80 columns and a
+  block scalar, so a pin whose serialiser picks another style or fold leaves
+  `manifest_yaml.dump_as_flux` wrong and fails here.
 
 `--red-proof` adds one expected output that no fixture yields, and reads
 `FLUX_KEEPS_BUT_REFUSED` as empty, so a working probe must fail twice.
@@ -33,12 +38,15 @@ from lib import plain_scalar, yaml_fast
 from lib.json_types import as_object
 from lib.exit_codes import SHADOW_DIFFERENT, SHADOW_OK
 from renderer.renderer_lib.cluster import KUSTOMIZATION, kustomization_text
+from renderer.renderer_lib.manifest_yaml import dump
+from renderer.renderer_lib.placeholders import substitute
 from renderer.renderer_lib.roundtrip import (
     Runner,
     build,
     documents,
     kustomization_file,
 )
+from renderer.renderer_lib.flux_substitution import breakages
 
 KEY, VALUE = "probe_key", "probe-value"
 SUBSTITUTE, PLAIN, STRICT, TYPES = (
@@ -109,9 +117,34 @@ TYPES_FIXTURE_MANIFEST = (
 # false.
 TYPE_VAR = "probe_n"
 
+PLACEMENT, PLACEMENT_KEY = "probe-placement", "probe_s"
+_FOLDED = "alpha bravo charlie delta echo foxtrot golf hotel india juliet ${probe_s} kilo lima mike"
+# Each case's field and the value built into it. go-yaml v2 writes `x ${probe_s}` plain,
+# `k: ${probe_s}` single-quoted, `_FOLDED` folded just after the placeholder, and a multi-line
+# string as a `|` block. Each breaking value has a sound twin in the same field.
+PLACEMENT_CASES = {
+    "plain-hash": ("x ${probe_s}", "a #b"),
+    "plain-sound": ("x ${probe_s}", "a-b"),
+    "quoted-quote": ("k: ${probe_s}", "it's"),
+    "quoted-hash": ("k: ${probe_s}", "a #b"),
+    "fold-trailing-space": (_FOLDED, "v "),
+    "fold-sound": (_FOLDED, "v"),
+    "block-hash": ("l1\n${probe_s}\nl3\n", "a #b: c"),
+}
+
+
+def _placement(case: str) -> dict:
+    """The ConfigMap of one `PLACEMENT_CASES` fixture, its placeholder unsubstituted."""
+    return {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {"name": f"{PLACEMENT}-{case}", "namespace": "probe"},
+        "data": {"value": PLACEMENT_CASES[case][0]},
+    }
+
 
 def write_fixtures(root: Path) -> None:
-    """Write the four fixture directories under `root`, each with its `kustomization.yaml`."""
+    """Write the fixture directories under `root`, each with its `kustomization.yaml`."""
     fixtures = {
         SUBSTITUTE: _configmap(
             SUBSTITUTE, {k: v for k, (v, _) in ESCAPE_CASES.items()}
@@ -119,6 +152,7 @@ def write_fixtures(root: Path) -> None:
         PLAIN: _configmap(PLAIN, {k: v for k, (v, _) in PLAIN_CASES.items()}),
         STRICT: _configmap(STRICT, {"undefined": "${probe_undefined}"}),
         TYPES: TYPES_FIXTURE_MANIFEST,
+        **{f"{PLACEMENT}-{case}": dump(_placement(case)) for case in PLACEMENT_CASES},
     }
     for name, text in fixtures.items():
         directory = root / name
@@ -239,6 +273,26 @@ def probe(
             report.fail(f"{measured}, not {expected}")
         else:
             report.ok(measured)
+
+    for case, (written, value) in PLACEMENT_CASES.items():
+        result = _built(root, f"{PLACEMENT}-{case}", {PLACEMENT_KEY: value}, flux, run)
+        published = _data(result.stdout, "ConfigMap").get("value")
+        whole = result.returncode == 0 and published == substitute(
+            written, {PLACEMENT_KEY: value}
+        )
+        if result.returncode != 0:
+            flux_says = f"the CLI's build exited {result.returncode}"
+        else:
+            flux_says = f"the CLI publishes {'it whole' if whole else repr(published)}"
+        named = bool(breakages(_placement(case), {PLACEMENT_KEY: value}))
+        line = (
+            f"placement {case} {value!r}: {flux_says}, breakages "
+            f"{'names' if named else 'passes'} it"
+        )
+        if named == whole:
+            report.fail(f"{line}, so dump_as_flux no longer models the pinned CLI")
+        else:
+            report.ok(line)
 
     keeps_but_refused = frozenset() if red_proof else FLUX_KEEPS_BUT_REFUSED
     for value in RESOLVER_CORPUS:

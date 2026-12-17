@@ -28,8 +28,8 @@ Two modes:
            each named SOPS file holds ciphertext, for the publish job's copies (D3.3a).
 
 Every `sops` call that resolves a creation rule passes `--config secrets/.sops.yaml`, because
-SOPS finds its config from the working directory and the rotation cron runs from the repo
-root.
+SOPS finds its config from the working directory, and the operator may run the command
+from any directory.
 
 `docs/archive/deploy/d3-secrets.md` is the plan.
 
@@ -267,7 +267,7 @@ def placement_problems(values: dict, expected: Expected) -> list[tuple[str, str]
     Returns (key, line) pairs. A line names the key and the resource and field, never the
     value. An absent or non-scalar value is left to `value_refusals`.
     """
-    from secrets_mgmt.flux_substitution import breakages
+    from renderer.renderer_lib.flux_substitution import breakages
 
     out = []
     for placement in expected.placements:

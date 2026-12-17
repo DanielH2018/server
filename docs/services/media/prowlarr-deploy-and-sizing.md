@@ -66,8 +66,8 @@ works and the measurements behind flaresolverr's sizes.
   must refuse. Its pod carries `app: prowlarr-verify`, which prowlarr's `netpol_from` lists
   and flaresolverr's fence must never admit. Its spec embeds a digest of flaresolverr's
   rendered NetworkPolicy and Deployment, so an edit to either makes Flux run it again.
-  `verify_job`'s docstring carries the caller census, and `tests/test_prowlarr_verify.py` renders the
-  directory through the Job census and checks both fences against the pod.
+  `verify_job`'s docstring carries the caller census, and `tests/test_prowlarr_verify.py` checks both
+  fences against the pod.
 - **`k8s/roles/prowlarr/builder.py:notification` declares the `Discord (health)` notification.**
   It is arr-notification's seed Job (`k8s/roles/arr-notification/`), which writes the SOPS
   `arr_discord_webhook_url` into the row on every rollout. Prowlarr's all-indexers-down error

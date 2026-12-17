@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Weekly worktree sweep, git object-store repair and uv cache prune, then a Healthchecks.io
-# ping carrying the sweep's exit code.
+# Weekly worktree sweep, git object-store repair, leftover-stash drop and uv cache prune, then
+# a Healthchecks.io ping carrying the sweep's exit code.
 #
 # Usage: worktree-sweep [-h|--help]
 # Takes no arguments. It sweeps `$HOME/server`, the clone of the user it runs as.
@@ -26,6 +26,14 @@
 # "nothing to remove". The script skips the pruner and exits 66 instead. The cause is a
 # primary checkout that homelab-checkout-sync has stopped fast-forwarding: `git pull --ff-only`
 # in it is the repair.
+#
+# THE SWEEP DROPS STASHES THAT FINISHED SESSIONS LEFT BEHIND. Every worktree of the clone
+# shares one stash stack, so a bare `git stash pop` in one session applies another's leftover,
+# and each entry keeps its objects from gc. After the pruner, the script drops each stash older
+# than 14 days whose subject names a `worktree-*` branch that no longer exists, and prints the
+# SHA and subject of each one it drops. The pruner's gc has already run by then, so a dropped
+# stash stays recoverable with `git stash apply <sha>` until the next week's run. A failed drop
+# fails the run, unless the pruner already failed it with its own code.
 #
 # THE SWEEP ALSO PRUNES THE USER'S UV CACHE. uv keeps every wheel a lock has ever named, and
 # nothing else removes one, so daniel-server's cache had grown to 2.8 GB. `uv cache prune` keeps
@@ -85,6 +93,23 @@ if [[ $HOME == /home/{{ sys_user }} ]]; then
   esac
 fi
 {% endif %}
+cutoff=$(($(date +%s) - 14 * 86400))
+stashes="$(git stash list --format='%gd%x09%H%x09%ct%x09%gs')"
+while IFS=$'\t' read -r ref sha stamp subject; do
+  [[ -n "$ref" ]] || continue
+  [[ "$subject" =~ ^(WIP\ on|On)\ (worktree-[^:]+): ]] || continue
+  branch="${BASH_REMATCH[2]}"
+  ((stamp < cutoff)) || continue
+  git show-ref --verify --quiet "refs/heads/$branch" && continue
+  # Another session's push shifts every index, so drop only while the index still names the SHA.
+  [[ "$(git rev-parse --quiet --verify "$ref")" == "$sha" ]] || continue
+  if git stash drop --quiet "$ref"; then
+    echo "stash dropped: $sha $subject"
+  else
+    echo "stash not dropped: git stash drop $ref exited non-zero: $sha $subject"
+    [[ $rc -eq 0 ]] && rc=1
+  fi
+done < <(printf '%s\n' "$stashes" | tac)
 pruned="$(uv cache prune 2>&1)"
 prune_rc=$?
 if [[ $prune_rc -ne 0 && "$pruned" == *"when waiting for lock"* ]]; then

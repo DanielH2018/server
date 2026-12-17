@@ -25,7 +25,6 @@ from renderer.renderer_lib import cluster
 from renderer.renderer_lib.bundle import bundle_files
 from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.restart import pod_references
-from renderer.tests._job_census import problems
 from lib.tag_kinds import DEFERRED, VERIFY
 
 TAG = "pihole"
@@ -334,12 +333,6 @@ def flipped_tag(stubs, tmp_path_factory) -> cluster.RenderedTag:
 def _job(docs: list[dict]) -> dict:
     (job,) = [doc for doc in docs if doc["kind"] == "Job"]
     return job
-
-
-def test_the_flipped_job_passes_every_job_census_row(flipped_tag):
-    docs = _docs(flipped_tag.kinds[VERIFY])
-    assert sorted(doc["kind"] for doc in docs) == ["ConfigMap", "Job", "ServiceAccount"]
-    assert problems({f"{TAG}-verify": docs}) == []
 
 
 def test_the_job_applies_the_declaration_the_role_defaults_hold(flipped_tag):

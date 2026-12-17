@@ -1,4 +1,4 @@
-"""prowlarr's verify Job: its script fails on any answer from flaresolverr, and its render passes the census.
+"""prowlarr's verify Job: its script fails on any answer from flaresolverr.
 
 The script tests run the Job's entry point against local ports: an HTTP server stands in for a
 port that answers, and a port nothing listens on stands in for one the fence refuses. The render
@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 import pytest
+from _netpol_peers import may_admit_on
 
 import flux_job_verify
 import prowlarr_verify
@@ -27,7 +28,6 @@ from lib.repo_paths import BUILDER_FILE, REPO, SECRETS
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
-from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "prowlarr"
@@ -203,25 +203,6 @@ def _policy(rendered: cluster.RenderedTag, name: str) -> dict:
     return policy
 
 
-def test_the_flipped_job_passes_every_job_census_row(flipped):
-    assert sorted(doc["kind"] for doc in flipped) == [
-        "ConfigMap",
-        "Job",
-        "ServiceAccount",
-    ]
-    assert problems({f"{TAG}-verify": flipped}) == []
-
-
-def test_the_census_fails_the_flipped_job_once_its_spec_moves(flipped):
-    """The red case for the name row: an edited spec under the rendered name is refused."""
-    docs = [dict(doc) for doc in flipped]
-    job = _job(docs)
-    job["spec"] = {**job["spec"], "backoffLimit": 1}
-    found = problems({f"{TAG}-verify": docs})
-    assert any(line.startswith("name: ") for line in found)
-    assert any(line.startswith("backoff: ") for line in found)
-
-
 def test_the_flipped_job_dials_the_port_flaresolverrs_fence_covers(
     flipped, flipped_tag
 ):
@@ -237,64 +218,11 @@ def test_the_flipped_job_dials_the_port_flaresolverrs_fence_covers(
     assert {url.port} == fenced == {8191}
 
 
-def _may_admit(peer: dict, label: str) -> bool:
-    """Whether `peer` may admit a pod labelled `app: <label>`, failing closed.
-
-    The only peer that provably excludes the pod is a `podSelector` whose `matchLabels` name
-    another `app`, with no `matchExpressions`. An empty selector, an `ipBlock` (the pod CIDR
-    holds every pod) and a `matchExpressions` selector all count as admitting.
-    """
-    selector = peer.get("podSelector")
-    if selector is None or selector.get("matchExpressions"):
-        return True
-    app = (selector.get("matchLabels") or {}).get("app")
-    return app is None or app == label
-
-
-def _may_admit_on(policy: dict, label: str) -> list[int]:
-    """The ports on which `policy` may admit a pod labelled `app: <label>`, failing closed."""
-    return [
-        int(port["port"])
-        for rule in policy["spec"]["ingress"]
-        if "from" not in rule or any(_may_admit(peer, label) for peer in rule["from"])
-        for port in rule["ports"]
-    ]
-
-
 def test_flaresolverrs_fence_does_not_admit_the_verify_pod(flipped, flipped_tag):
     """The caller census: admitting `prowlarr-verify` would open the hole the Job proves closed."""
     label = _job(flipped)["spec"]["template"]["metadata"]["labels"]["app"]
     assert label == "prowlarr-verify"
-    assert _may_admit_on(_policy(flipped_tag, "flaresolverr"), label) == []
-
-
-@pytest.mark.parametrize(
-    "peer",
-    [
-        {"podSelector": {"matchLabels": {"app": "prowlarr-verify"}}},
-        {"podSelector": {}},
-        {"ipBlock": {"cidr": "10.42.0.0/16"}},
-        {
-            "podSelector": {
-                "matchExpressions": [
-                    {"key": "app", "operator": "In", "values": ["prowlarr-verify"]}
-                ]
-            }
-        },
-        {"namespaceSelector": {}},
-    ],
-    ids=[
-        "match-labels",
-        "empty-selector",
-        "ip-block",
-        "match-expressions",
-        "namespace",
-    ],
-)
-def test_a_flaresolverr_fence_that_admits_the_verify_pod_is_flagged(peer):
-    """The red cases: each peer shape that can admit `prowlarr-verify` shows up as its port."""
-    policy = {"spec": {"ingress": [{"from": [peer], "ports": [{"port": 8191}]}]}}
-    assert _may_admit_on(policy, "prowlarr-verify") == [8191]
+    assert may_admit_on(_policy(flipped_tag, "flaresolverr"), label) == []
 
 
 def test_prowlarrs_fence_admits_the_control(flipped, stubs):

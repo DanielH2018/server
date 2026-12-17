@@ -1,9 +1,7 @@
 """Properties of the asks the replay reads and serves, over generated records.
 
-A serial PR's asks that ended in a yield join the ask after them, because the replay asks
-`schedule` for the yield itself. Whatever the yields, the landing keeps an ask that starts
-where its first one did and ends as its last one did, and every policy replays it. Whatever
-landings run before it, a serial PR merges while no other landing is past its merge, and one
+`test_land_replay_yield_properties.py` holds the properties of the yields the replay decides.
+Whatever landings run before it, a serial PR merges while no other landing is past its merge, and one
 that gives up its wait for their verdicts after `queue_machine.DRAIN_S` merges nothing.
 A landing that started before the window changes no other landing's replay, and none of its
 own takes or waits count.
@@ -18,12 +16,15 @@ No wait for the turn replays past `merge_timeout`, in the line, as a stacked dra
 the `next` grant. A landing under the `next` grant whose holder outlasts its timeout runs
 its batch in Ahead until the timeout. A landing that went on without the turn reads as
 merged when it merged after, and no holder stacks it unless it stood with a draft.
+The policy `land_replay` holds a window to by default is one it replays, and never an older
+one for a later window.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_properties.py
 """
 
 import math
+from datetime import UTC
 from dataclasses import replace
 from itertools import pairwise
 
@@ -31,54 +32,13 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 from test_land_replay import _held, _landing, _ledger
 
+from deploy_tools import land_replay
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.options import CI_TIMEOUT_S, MERGE_POLL_S
 from deploy_tools.land_lib.sim import jobs, records, simulator
 from deploy_tools.land_lib.sim.records import Ask, Landing
 from deploy_tools.land_lib.transitions import transition_line
-
-
-@st.composite
-def _serial_landing(draw: st.DrawFn) -> Landing:
-    asks, at = [], 0.0
-    for _ in range(draw(st.integers(1, 5))):
-        gap = float(draw(st.integers(0, 600))) if asks else 0.0
-        at += gap
-        held = float(draw(st.integers(1, 300)))
-        yielded = draw(st.booleans())
-        merged = not yielded and draw(st.booleans())
-        asks.append(Ask(at, 0.0, gap, held, merged=merged, yielded=yielded))
-        at += held
-    return Landing("daniel-box", "10021", tuple(asks), kind=Kind.SERIAL)
-
-
-TWO_YIELDS = Landing(
-    "daniel-box",
-    "10021",
-    (Ask(10, 0, 0, 5, yielded=True), Ask(400, 0, 295, 5, yielded=True)),
-    kind=Kind.SERIAL,
-)
-
-
-@given(_serial_landing())
-@example(TWO_YIELDS)
-def test_a_serial_landing_keeps_an_ask_from_its_first_to_its_last(landing):
-    asks = simulator._replayed_asks(landing, ())
-    assert asks, landing
-    assert asks[0].asked == landing.asks[0].asked
-    assert (asks[-1].held, asks[-1].merged) == (
-        landing.asks[-1].held,
-        landing.asks[-1].merged,
-    )
-
-
-@given(_serial_landing())
-@example(TWO_YIELDS)
-def test_every_policy_replays_a_serial_landing_whatever_its_yields(landing):
-    for policy in simulator.POLICIES:
-        day = simulator.replay([landing], policy)
-        assert len(day.waits) == 1, policy.name
 
 
 @st.composite
@@ -483,3 +443,16 @@ def test_a_landing_that_went_on_without_the_turn_reads_as_it_ended(
         if not draft:
             assert "10080" not in stacked, policy.name
         assert len(day.merged) == 1 + merged, policy.name
+
+
+_SERVED_ORDER = ["race-6", *(name for _, name in land_replay.SERVED_FROM)]
+
+
+@given(st.datetimes(timezones=st.just(UTC)), st.datetimes(timezones=st.just(UTC)))
+def test_the_policy_served_is_a_replayed_one_and_never_an_older_one_later(a, b):
+    early, late = sorted((a, b))
+    names = {policy.name for policy in simulator.POLICIES}
+    assert {land_replay.served(early), land_replay.served(late)} <= names
+    assert _SERVED_ORDER.index(land_replay.served(early)) <= _SERVED_ORDER.index(
+        land_replay.served(late)
+    )
