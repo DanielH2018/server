@@ -1,0 +1,106 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "description": "NFL player-week stats from nflverse (https://github.com/nflverse/nflverse-data), which Airflow's nfl_player_week DAG reloads each day for the current season (docs/services/sports-analytics.md).",
+  "editable": true,
+  "id": null,
+  "panels": [
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "warehouse"
+      },
+      "description": "The player's PPR fantasy points in each week they played, regular season then playoffs. A week with no row is a bye or a missed game.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "barWidth": 0.8,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "orientation": "vertical",
+        "showValue": "auto",
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "xField": "week"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "warehouse"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT week::text AS week, fantasy_points_ppr AS \"PPR points\" FROM nfl.player_week WHERE season = $season AND player_id = '$player' ORDER BY week",
+          "refId": "A"
+        }
+      ],
+      "title": "Weekly PPR points",
+      "type": "barchart"
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "sports",
+    "nfl",
+    "warehouse"
+  ],
+  "templating": {
+    "list": [
+      {
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "warehouse"
+        },
+        "definition": "SELECT DISTINCT season FROM nfl.player_week ORDER BY season DESC",
+        "label": "Season",
+        "name": "season",
+        "query": "SELECT DISTINCT season FROM nfl.player_week ORDER BY season DESC",
+        "refresh": 1,
+        "sort": 0,
+        "type": "query"
+      },
+      {
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "warehouse"
+        },
+        "definition": "SELECT player_name AS __text, player_id AS __value FROM nfl.player_week WHERE season = $season GROUP BY player_id, player_name ORDER BY sum(fantasy_points_ppr) DESC NULLS LAST",
+        "label": "Player",
+        "name": "player",
+        "query": "SELECT player_name AS __text, player_id AS __value FROM nfl.player_week WHERE season = $season GROUP BY player_id, player_name ORDER BY sum(fantasy_points_ppr) DESC NULLS LAST",
+        "refresh": 2,
+        "sort": 0,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-1y",
+    "to": "now"
+  },
+  "timezone": "utc",
+  "title": "NFL season",
+  "uid": "nfl-season",
+  "version": 1
+}

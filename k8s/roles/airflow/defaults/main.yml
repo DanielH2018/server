@@ -95,6 +95,8 @@ image_builder_builds:
       "{{ role_file('files/dags/homelab_warehouse/dns_history.py') }}": dns_history.py
       "{{ role_file('files/dags/github_daily_rollup.py') }}": github_daily_rollup.py
       "{{ role_file('files/dags/homelab_warehouse/github_history.py') }}": github_history.py
+      "{{ role_file('files/dags/nfl_player_week.py') }}": nfl_player_week.py
+      "{{ role_file('files/dags/homelab_warehouse/nfl_stats.py') }}": nfl_stats.py
       "{{ role_file('files/dags/warehouse_freshness.py') }}": warehouse_freshness.py
       "{{ role_file('files/dags/homelab_warehouse/freshness.py') }}": freshness.py
       "{{ role_file('files/dags/.airflowignore') }}": airflowignore

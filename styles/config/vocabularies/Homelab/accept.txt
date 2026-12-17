@@ -696,3 +696,9 @@ reboot's
 promote's
 pathspecs?
 Maintainerr
+dbt
+nflverse
+[Oo]ffseason
+Statcast
+Lahman
+Retrosheet

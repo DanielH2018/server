@@ -1,7 +1,8 @@
-"""Write one day's rows into a warehouse table, replacing whatever that day held, and read them back.
+"""Write one partition's rows into a warehouse table, replacing whatever it held, and read them back.
 
-Every load DAG writes through `replace_partition`, so a rerun or a backfill of any day is safe:
-the day's old rows and the new ones never coexist. Its check task is `check_day`, which reads
+Every load DAG writes through `replace_partition`, so a rerun or a backfill of any day, or of
+any season for a source keyed by season, is safe: the partition's old rows and the new ones
+never coexist. Its check task is `check_day`, which reads
 the day back through `read_partition`. Both work on any DB-API connection and use no driver-specific cursor; the
 DAGs pass the Postgres hook's connection, which is psycopg 3 or psycopg2 by what is installed.
 
@@ -50,36 +51,39 @@ def ensure_schema(cursor, schema: str, ddl: Iterable[str]) -> None:
 def replace_partition(
     conn,
     table: str,
-    day_column: str,
-    day: date,
+    key_column: str,
+    key: date | int,
     columns: Sequence[str],
     rows: Iterable[Sequence],
     placeholder: str = "%s",
 ) -> int:
-    """Delete `table`'s rows for `day`, then insert `rows`, in one transaction.
+    """Delete `table`'s rows whose `key_column` is `key`, then insert `rows`, in one transaction.
+
+    A partition is a day for a daily rollup, or a season for a source that revises whole
+    seasons.
 
     Args:
       conn: A DB-API connection. It is committed on success and rolled back on any error.
       table: The table, schema-qualified where the database has schemas.
-      day_column: The column holding each row's day.
-      day: The partition being replaced.
+      key_column: The column holding each row's partition key, such as `day` or `season`.
+      key: The partition being replaced.
       columns: The column names, in the order each row's values come in.
-      rows: The day's rows. Each must carry `day` in its `day_column` position.
+      rows: The partition's rows. Each must carry `key` in its `key_column` position.
       placeholder: The driver's parameter marker; `%s` for psycopg2.
 
     Returns:
       The number of rows inserted.
 
     Raises:
-      ValueError: A row's day is not `day`, which would put it in another partition and
+      ValueError: A row's key is not `key`, which would put it in another partition and
         survive that partition's next replace.
     """
     rows = [tuple(row) for row in rows]
-    day_index = list(columns).index(day_column)
+    key_index = list(columns).index(key_column)
     for row in rows:
-        if row[day_index] != day:
+        if row[key_index] != key:
             raise ValueError(
-                f"{table}: a row for {row[day_index]} in the {day} partition"
+                f"{table}: a row for {row[key_index]} in the {key} partition"
             )
     insert = (
         f"INSERT INTO {table} ({', '.join(columns)}) "
@@ -88,7 +92,7 @@ def replace_partition(
     cursor = conn.cursor()
     try:
         cursor.execute(
-            f"DELETE FROM {table} WHERE {day_column} = {placeholder}", (day,)
+            f"DELETE FROM {table} WHERE {key_column} = {placeholder}", (key,)
         )
         if rows:
             cursor.executemany(insert, rows)
@@ -102,21 +106,21 @@ def replace_partition(
 
 
 def read_partition(
-    conn, table: str, day_column: str, day: date, placeholder: str = "%s"
+    conn, table: str, key_column: str, key: date | int, placeholder: str = "%s"
 ) -> list[dict]:
-    """`table`'s rows for `day`, each a dict keyed by column name.
+    """`table`'s rows whose `key_column` is `key`, each a dict keyed by column name.
 
     Args:
       conn: A DB-API connection.
       table: The table, schema-qualified where the database has schemas.
-      day_column: The column holding each row's day.
-      day: The partition read.
+      key_column: The column holding each row's partition key, such as `day` or `season`.
+      key: The partition read.
       placeholder: The driver's parameter marker; `%s` for psycopg.
     """
     cursor = conn.cursor()
     try:
         cursor.execute(
-            f"SELECT * FROM {table} WHERE {day_column} = {placeholder}", (day,)
+            f"SELECT * FROM {table} WHERE {key_column} = {placeholder}", (key,)
         )
         names = [column[0] for column in cursor.description]
         return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
@@ -166,6 +170,7 @@ def check_day(
     tables: Sequence[str],
     problems_of: Callable[..., Sequence[str]],
     placeholder: str = "%s",
+    partition: tuple[str, int] | None = None,
 ) -> None:
     """Run a check task: read the day back, fail on any problem, or record that it passed.
 
@@ -177,19 +182,25 @@ def check_day(
         `get_conn`. It is called once to read, and again only when the day passed.
       dag_id: The checked DAG.
       day: The checked day.
-      tables: The tables the DAG loads, each with its day in a `day` column.
+      tables: The tables the DAG loads, each with its day in a `day` column unless
+        `partition` names another key.
       problems_of: Called with `day` and then each table's rows for it, as `read_partition`
         returns them, in `tables` order. Returns the check's findings; empty when the day is
         trustworthy.
       placeholder: The driver's parameter marker; `%s` for psycopg.
+      partition: The column and key each table is read back by, for a table partitioned by
+        something other than its day, such as `("season", 2026)`. The record still names
+        `day`, the day the load ran for.
 
     Raises:
       ValueError: `problems_of` found a problem.
     """
+    key_column, key = partition or ("day", day)
     conn = connect()
     try:
         partitions = [
-            read_partition(conn, table, "day", day, placeholder) for table in tables
+            read_partition(conn, table, key_column, key, placeholder)
+            for table in tables
         ]
     finally:
         conn.close()
