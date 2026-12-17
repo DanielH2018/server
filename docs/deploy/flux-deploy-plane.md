@@ -2163,6 +2163,8 @@ A flux-owned service retires through its own render, in this order:
    then moves its volume to the `default` group, and `daily-backup` backs up that volume even
    while it is detached. To keep the volume out of B2, delete the claim after the `<tag>`
    Kustomization reads `NotFound` and before the next `daily-backup` run.
+   `uv run python scripts/diagnostics/probe.py stray-claims` confirms the step: it exits 1
+   naming each live claim that no role renders.
 
 To rename a tag, retire the old tag and add the new one in one PR, which moves the role
 directory. The service is down between the deletion and the re-creation: the old
