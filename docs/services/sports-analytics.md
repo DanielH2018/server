@@ -83,10 +83,12 @@ teaches `warehouse_freshness` to read the store too.
 - `nfl_data_py` was archived on 2025-09-25. Its successor, `nflreadpy`, is marked
   experimental, so pin its version.
 - FTN charting is CC-BY-SA 4.0 and must carry the credit line "FTN Data via nflverse."
-- nflverse-data is CC BY 4.0, which covers play-by-play. The repository's `LICENSE.md` and
-  its package `DESCRIPTION` both name that licence. The `pbp` release's notes set no terms
-  of their own. CC BY requires credit to the licensor, so a board or notebook that shows
-  play-by-play credits nflverse. Checked on 2026-12-17.
+- Play-by-play carries no licence of its own, so the repositories' licence is the best
+  reading. nflverse-data, which hosts the `pbp` release, is CC BY 4.0 by its `LICENSE.md`
+  and its package `DESCRIPTION`. nflverse-pbp, which builds the data, is CC BY 4.0 by its
+  `LICENSE.md`. The `pbp` release's notes set no terms. A release can carry other terms
+  than its repository, as FTN charting does. CC BY requires credit to the licensor, so a
+  board or notebook that shows play-by-play credits nflverse. Checked on 2026-12-17.
 - MLB Advanced Media owns the Statcast and MLB Stats API data. Its terms allow individual,
   non-commercial, non-bulk use, and the exact text is unverified.
 - Lahman (SABR) is free to download, and its formal licence is unverified.
