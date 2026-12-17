@@ -12,7 +12,8 @@
   `ghcr.io/danielh2018/<name>:<content tag>`. A served tag is success and is never built
   again: the push-once rule is what makes a content tag immutable, since two builds of one
   context are not byte-identical. An absent tag is built and pushed, then read back with a
-  token fetched after the build, and must be served. Any other registry answer fails that image, so a refusal never
+  token fetched after the build, and must be served. A build that fails is tried once more,
+  and only while GHCR still answers 404 for its tag. Any other registry answer fails that image, so a refusal never
   reads as "absent". A failed image does not stop the others.
 
 It imports the stdlib and `lib.cli_help`, which is stdlib only itself, so the job that holds
@@ -61,6 +62,8 @@ ACCEPT = ", ".join(
     )
 )
 ATTEMPTS = 3
+# Seconds between a failed build and its one retry.
+BUILD_RETRY_PAUSE_S = 30
 
 
 class Refused(Exception):
@@ -235,10 +238,50 @@ def docker_build(name: str, tag: str, context: Path) -> str:
     return digest
 
 
+def _build(
+    name: str,
+    tag: str,
+    context: Path,
+    lookup: Callable[[str, str], Answer],
+    build: Callable[[str, str, Path], str],
+    sleep: Callable[[float], None],
+) -> bool:
+    """Build and push `name:tag`, building once more when the first build fails.
+
+    A failed build can still have pushed the tag, and a served tag is never built again, so the
+    second build runs only when GHCR answers 404. A failure the registry causes, such as a 5xx
+    on a base pull, can pass by the second build; a broken context fails both.
+
+    Returns:
+        Whether a build reported a pushed digest, or the failed build left the tag served.
+    """
+    for attempt in (1, 2):
+        if attempt == 2:
+            print(
+                f"::warning::the build of {ref(name, tag)} failed; "
+                f"building it once more in {BUILD_RETRY_PAUSE_S}s",
+                flush=True,
+            )
+            sleep(BUILD_RETRY_PAUSE_S)
+        print(f"::group::build {ref(name, tag)}", flush=True)
+        digest = build(name, tag, context)
+        print("::endgroup::", flush=True)
+        if DIGEST_RE.fullmatch(digest):
+            return True
+        try:
+            answer = lookup(name, tag)
+        except OSError, RuntimeError, ValueError:
+            return False
+        if answer.status != 404:
+            return answer.status == 200
+    return False
+
+
 def push(
     out: Path,
     lookup: Callable[[str, str], Answer],
     build: Callable[[str, str, Path], str],
+    sleep: Callable[[float], None] = time.sleep,
 ) -> list[str]:
     """Push each image of `out`'s render whose content tag GHCR does not serve.
 
@@ -264,10 +307,7 @@ def push(
                 "so whether the tag exists is unknown and nothing is pushed"
             )
             continue
-        print(f"::group::build {ref(name, tag)}", flush=True)
-        digest = build(name, tag, out / IMAGES_DIR / name)
-        print("::endgroup::", flush=True)
-        if not DIGEST_RE.fullmatch(digest):
+        if not _build(name, tag, out / IMAGES_DIR / name, lookup, build, sleep):
             problems.append(f"{ref(name, tag)}: the build or its push failed")
             continue
         try:
@@ -282,7 +322,7 @@ def push(
         # reach of the `docker system prune` that lets every build fit on one runner.
         if after.status != 200 or not DIGEST_RE.fullmatch(after.digest):
             problems.append(
-                f"{ref(name, tag)}: pushed {digest}, but the registry answers HTTP "
+                f"{ref(name, tag)}: the build pushed, but the registry answers HTTP "
                 f"{after.status} at {after.digest or 'no digest'}"
             )
             continue

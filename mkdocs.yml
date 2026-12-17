@@ -316,6 +316,7 @@ nav:
           - monitor-bridge checks: monitoring/observability/monitor-bridge-checks.md
           - loki-homelab pipeline catalogue: monitoring/observability/loki-homelab-pipelines.md
   - Edge and Access:
+      - External dependencies: edge/external-dependencies.md
       - WireGuard private access: edge/wireguard-private-homelab-access.md
       - Traefik record: edge/traefik-plugins-and-startup.md
       - CrowdSec record: edge/crowdsec-waf-record.md

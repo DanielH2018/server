@@ -24,7 +24,7 @@ from pathlib import Path
 
 
 from dev.affected_lib import pathspec, trace, traced_pytest
-from dev.affected_lib.table import Row, Table, parent_dirs, tracked_blobs
+from dev.affected_lib.table import Missing, Row, Table, parent_dirs, tracked_blobs
 from lib.git import git
 
 # The docs-refresh cron's `timeout` is its `--budget` plus this.
@@ -104,7 +104,7 @@ def reduce(
     return Row(
         files=frozenset(tracked.intersection(reads)),
         dirs=frozenset(tracked_dirs.intersection(relative(path) for path in listed)),
-        missing=frozenset(missing),
+        missing=Missing.of(missing),
         tree=pathspec.listed_by(touched.index_reads, root),
     )
 

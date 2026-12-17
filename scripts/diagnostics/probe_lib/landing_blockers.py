@@ -68,6 +68,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from diagnostics.probe_lib.cli_parser import Subcommand, flag
+from dev.fanout_lib.target import batch_issues
 from deploy_tools import forge_state
 from deploy_tools.land_lib.detach import (
     _VERDICT_LINE,
@@ -95,22 +96,13 @@ HTTP_TIMEOUT_S = 5
 SUBPROCESS_TIMEOUT_S = 30
 
 
-_BATCH_DIR = re.compile(r"^fanout-(\d+(?:-\d+)*)$")
-
-
-def batch_issues(path: str) -> set[int]:
-    """The issue numbers a fan-out batch worktree's directory name carries, or an empty set."""
-    match = _BATCH_DIR.match(Path(path).name)
-    return {int(n) for n in match.group(1).split("-")} if match else set()
-
-
 def worktree_claims(tree: dict, claims: list[dict]) -> list[int]:
     """The claimed issues one worktree is working, ascending.
 
     A claim counts when it names the worktree's branch, or when its issue is one the
     worktree's batch name carries.
     """
-    batch = batch_issues(tree["path"])
+    batch = batch_issues(Path(tree["path"]).name)
     return sorted(
         c["number"]
         for c in claims

@@ -1,7 +1,8 @@
 """The figures that compare replayed policies over one window, and the check of a replay.
 
-`figures` sums what a `simulator.Day` came to; `check` holds the replay of the policy that
-ran against the `turn_wait` the window's ledger lines recorded.
+`recorded` reads the window as its records show it, and `figures` sums what a
+`simulator.Day` came to. `check` holds the replay of the policy that ran against the
+`turn_wait` the window's ledger lines recorded.
 """
 
 import math
@@ -10,7 +11,7 @@ from dataclasses import dataclass
 
 from deploy_tools.land_lib.sim.records import Landing
 from deploy_tools.land_lib.sim.jobs import RUN_JOBS, jobs_at
-from deploy_tools.land_lib.sim.simulator import Day
+from deploy_tools.land_lib.sim.simulator import Day, Take, counted
 
 # How far the replayed turn wait may fall from the ledger's `turn_wait`, under the policy that
 # ran, before the replay reads as not reproducing its window.
@@ -85,6 +86,30 @@ def check(landings: list[Landing], day: Day) -> Check:
         if la.ledger_wait is not None
     ]
     return Check(len(pairs), sum(w for w, _ in pairs), sum(led for _, led in pairs))
+
+
+def recorded(landings: list[Landing]) -> Day:
+    """The window as its records show it, without the landings that started before it."""
+    landings = [la for la in landings if not la.context]
+    takes, merged, runs = [], [], []
+    for landing in landings:
+        runs.extend(landing.own_runs)
+        for ask in landing.asks:
+            taken = ask.asked + ask.queued
+            if ask.held is not None:
+                released = taken + ask.held + ask.merging_members
+                takes.append(Take(landing.pr, ask.asked, taken, released))
+                if ask.testing:
+                    runs.append((taken + ask.lead, taken + ask.lead + ask.testing))
+            if ask.merged:
+                merged.append((landing.asks[0].asked, taken + (ask.past_wait or 0.0)))
+    return Day(
+        "recorded",
+        tuple(sorted(takes, key=lambda t: t.taken)),
+        tuple(sum(counted(a.queued) for a in la.asks) for la in landings if la.asks),
+        tuple(merged),
+        tuple(runs),
+    )
 
 
 def figures(day: Day) -> Figures:
