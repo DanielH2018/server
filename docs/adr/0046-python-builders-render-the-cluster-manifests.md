@@ -3,7 +3,8 @@ id: "0046"
 title: Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages
 status: Accepted
 date: 2026-12-03
-governs: []
+governs:
+  - "scripts/renderer/builders/isolation.py#the rendered result is checked, not the builder's source"
 ---
 
 # ADR-0046: Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages
@@ -81,6 +82,19 @@ and placeholder mode.
   in `k8s/templates/` and in the builder library until its last Jinja reader goes.
 - Rendered manifests lose their `#` comments. A `DECIDED:` marker in a manifest template moves
   into the builder source beside the field it governs.
+- A builder is code the render runs, so each call runs it twice in forked child processes
+  that hand their documents back as JSON
+  (`scripts/renderer/builders/isolation.py:run_builder`). No patch a builder makes reaches
+  another role or the process that writes the text. The operator ruled for this boundary on
+  2026-12-12, in [#12100](https://github.com/DanielH2018/server/issues/12100), after each
+  static rule against such patches was met by another route.
+- A builder reads a token for each secret and never its value. The two builds give each
+  secret another token, the parent puts each value back in place of each whole token, and
+  it refuses the role when the two results differ. In what ships, each secret appears whole
+  or not at all, and nothing else depends on its value or length. The operator ruled on
+  2026-12-16 that the rendered result is checked, not the builder's source. A secret
+  replaced by a constant, and code no render reaches, are accepted as unchecked. A later PR
+  deletes the source check, which `secret_uses.py` still runs.
 - Type mistakes replace indentation mistakes. A builder writes `int` and `str` explicitly, and a
   reviewer reads the builder library to see a field's name.
 - Rule 5 stays for every payload template that names a secret. #8980 counted at least 13 that do
@@ -91,5 +105,7 @@ and placeholder mode.
 
 ## Governs
 
-No single line enforces this decision yet. #11187 adds the census row that refuses a manifest
-template under `k8s/roles/*/templates/`, and that row's site becomes the anchor.
+The marker in `scripts/renderer/builders/isolation.py` anchors the rule that a builder's
+result is checked. No single line enforces the rest of this decision yet. #11187 adds the census row that
+refuses a manifest template under `k8s/roles/*/templates/`, and that row's site becomes the
+anchor.

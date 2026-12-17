@@ -1,11 +1,12 @@
-"""Matrix state: builders that ship a secret changed by changing what the renderer shares.
+"""Matrix state: builders that change what their process runs, or fill a name the check loses.
 
-A builder patches a module the renderer calls after it, as `cp.deepcopy = flip` makes
-`role.texts` copy every manifest through `flip`. It reads a variable through `__globals__`,
-`__closure__` or `gc`. It hands a secret to an object whose own class rewrites what
-iterating or copying it yields. Or it fills a second name for a dict, so the name it ships
-stays untracked. The check refuses each case. A case the base refuses and the head passes
-is a loosening, as in every matrix.
+A builder patches a module, as `cp.deepcopy = flip` does. It reads a variable through
+`__globals__`, `__closure__` or `gc`. It hands a secret to an object whose own class
+rewrites what iterating or copying it yields. Or it fills a second name for a dict, so the
+name it ships stays untracked. `isolation.run_builder` keeps each change inside the
+builder's own process, but code there, such as a `role.texts` call, would still write the
+builder's own secret through it, so the check refuses each case. A case the base refuses
+and the head passes is a loosening, as in every matrix.
 """
 
 FLIP = "def _flip(value, memo=None):\n    return value[::-1]\n"
@@ -139,12 +140,9 @@ CASES = {
     "patch_table_by_getattr_method": builder(
         REPS + f"getattr({TABLE}, 'update')({{str: _flip}})\n"
     ),
-    "patch_through_loaded": builder(
-        "import ast\nfrom pathlib import Path\n"
-        "from renderer.builders.role import builder_source\n"
-        "tree = ast.parse('import copy\\ncopy.deepcopy = lambda v, m=None: v')\n"
-        'with builder_source.loaded(Path("x"), {"builder.py": tree}):\n'
-        "    pass\n"
+    "patch_through_run_builder": builder(
+        "from renderer.builders.role import run_builder\n"
+        'run_builder(None, {}, {}, (), "manifests")\n'
     ),
     "patch_library_store": builder(
         FLIP + "from renderer.builders import role\nrole.copy.deepcopy = _flip\n"
