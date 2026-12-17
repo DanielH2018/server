@@ -410,7 +410,10 @@ def test_the_tree_is_clean():
         for entry in entries
         if builder_defines(builder.parent, entry)
     ]
-    libraries = list(LIBRARY.glob("*.py"))
+    # The module that forks a builder writes its secrets as JSON, and the one that makes the
+    # tokens swaps them for values. Both run in the parent, so neither is builder library.
+    parent_only = {LIBRARY / "isolation.py", LIBRARY / "secret_tokens.py"}
+    libraries = sorted(set(LIBRARY.glob("*.py")) - parent_only)
     named = {
         (K8S_ROLES / "authelia", ENTRY),
         (K8S_ROLES / "observability", ENTRY),

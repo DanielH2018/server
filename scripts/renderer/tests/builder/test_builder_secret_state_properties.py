@@ -3,9 +3,13 @@ a patch of a module or a change to an object it holds is refused at the line tha
 whatever binds the object, however the changing method reaches it, and wherever the
 change sits.
 
-The patches reach `copy`, `sys`, a yaml representer table and a library constant through
+The patches reach `copy`, `re`, a yaml representer table and a library constant through
 what a module the check lets a builder import binds, so no refusal of the import itself can
 stand in for one of the change.
+
+A change to a container the builder built is clean whatever the container holds, and a
+local variable that shares a module function's name leaves that function's parameters
+unshared.
 
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
@@ -36,11 +40,7 @@ FILLS = [
 REACHES = [
     ("from renderer.builders.role import copy as {alias}\n", "{alias}"),
     ("from renderer.builders import role as {alias}\n", "{alias}.copy"),
-    (
-        "from renderer.builders.role import builder_source as {alias}\n",
-        '{alias}.sys.modules["copy"]',
-    ),
-    ("from renderer.builders.role import builder_source as {alias}\n", "{alias}.sys"),
+    ("from renderer.builders.role import builder_source as {alias}\n", "{alias}.re"),
 ]
 # Each writes `{attr}` of `{module}`.
 WRITES = [
@@ -93,7 +93,7 @@ CHANGES = [
 ]
 
 _identifiers = st.from_regex(r"[a-z][a-z0-9_]{0,6}", fullmatch=True).filter(
-    lambda name: not keyword.iskeyword(name) and name not in {"m", "sys", "copy"}
+    lambda name: not keyword.iskeyword(name) and name not in {"m", "re", "copy"}
 )
 
 
@@ -197,3 +197,95 @@ def test_a_change_to_a_shared_object_is_refused_whatever_binds_it(
 
     assert not [f for f in found if f.startswith("line 1:")], found
     assert [f for f in found if f.startswith(f"line {line}: a builder ")], source
+
+
+# Each builds `box`, a container of the builder's own that holds `{obj}`.
+HOLDERS = [
+    "box = [{obj}]",
+    'box = {{"t": {obj}}}',
+    "box = []\nbox.append({obj})",
+    "box: list = [{obj}]",
+]
+# Each changes `box` itself, never an object it holds.
+OWN_CHANGES = [
+    'box["k"] = {obj}',
+    "del box[0]",
+    "box.append({obj})",
+    'box.update({{"k": {obj}}})',
+    "box += [{obj}]",
+    "box.pop()",
+]
+CHANGED = ("a builder changes no object", "a builder calls a method that changes")
+_names = _identifiers.filter(
+    lambda name: name not in {"rule", "other", "manifests", "ctx", "out", "xs", "n"}
+)
+
+
+@given(
+    reach=st.sampled_from(OBJECTS),
+    holder=st.sampled_from(HOLDERS),
+    change=st.sampled_from(OWN_CHANGES),
+    alias=_identifiers,
+)
+def test_a_change_to_a_container_the_builder_built_is_clean_whatever_it_holds(
+    reach, holder, change, alias
+):
+    imports, obj = (part.format(alias=alias) for part in reach)
+    block = holder.format(obj=obj) + "\n" + change.format(obj=obj)
+    source = (
+        imports
+        + "def manifests(ctx):\n"
+        + _indented(block)
+        + '    return {"secret.yaml": [box]}\n'
+    )
+
+    found = refused_uses(ast.parse(source), KEYS, ENTRY)
+
+    assert not [f for f in found if any(c in f for c in CHANGED)], source
+
+
+@given(name=_names)
+def test_a_local_named_as_a_module_function_leaves_its_parameters_unshared(name):
+    source = (
+        f"def {name}(n):\n    return {{'n': n}}\n"
+        "def rule(xs):\n    out = {}\n    out['x'] = list(xs)\n    return out\n"
+        f"def other():\n    {name} = 1\n    return {name}\n"
+        f"def manifests(ctx):\n    return {{'a.yaml': [rule([{name}(1)])]}}\n"
+    )
+
+    assert refused_uses(ast.parse(source), KEYS, ENTRY) == []
+
+
+# Each binds `{alias}`, the name of an imported library module, to a holder of `{obj}`.
+SHADOWS = [
+    "def _set({alias}):\n    t = {alias}.{method}('t')\n    t[str] = len\n_set({{'t': {obj}}})",
+    "def _set():\n    {alias} = {{'t': {obj}}}\n    t = {alias}.{method}('t')\n    t[str] = len",
+    "for {alias} in [{{'t': {obj}}}]:\n    t = {alias}.{method}('t')\n    t[str] = len",
+]
+_methods = _identifiers.filter(lambda name: not name.startswith("_"))
+
+
+@given(
+    shadow=st.sampled_from(SHADOWS),
+    library=st.sampled_from(["renderer.builders", "renderer.renderer_lib"]),
+    alias=_identifiers,
+    method=_methods,
+)
+def test_a_call_through_a_name_that_shadows_a_library_import_is_not_trusted(
+    shadow, library, alias, method
+):
+    imports = (
+        "from renderer.renderer_lib.digest_job import JOB_RESOURCES\n"
+        f"from {library} import digest8 as {alias}\n"
+    )
+    block = shadow.format(alias=alias, method=method, obj="JOB_RESOURCES")
+    source = imports + block + '\ndef manifests(ctx):\n    return {"a.yaml": [1]}\n'
+    line = next(
+        i
+        for i, text in enumerate(source.splitlines(), 1)
+        if text.strip() == "t[str] = len"
+    )
+
+    found = refused_uses(ast.parse(source), KEYS, ENTRY)
+
+    assert f"line {line}: a builder changes no object it did not build" in found, source

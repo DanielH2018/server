@@ -31,6 +31,7 @@ from lib.json_types import as_object
 from lib.render_context import render_context
 from lib.repo_paths import K8S_ROLES
 from _k8s_render import render_role_template
+from renderer.builders.isolation import BuilderError
 
 ROLE = "netpol-baseline"
 FILE = "networkpolicy-traefik.yaml"
@@ -185,5 +186,5 @@ def test_the_rollback_branch_still_renders_allow_all():
 
 def test_an_empty_source_list_fails_the_render_naming_the_variable():
     """An empty `from` admits every source, which is the lock's absence, so the render refuses."""
-    with pytest.raises(ValueError, match=f"{SOURCES_VAR} is empty"):
+    with pytest.raises(BuilderError, match=f"^ValueError: {SOURCES_VAR} is empty"):
         _policy({SOURCES_VAR: []})

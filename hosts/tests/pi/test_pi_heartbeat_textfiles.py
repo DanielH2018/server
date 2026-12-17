@@ -26,6 +26,8 @@ from _helpers import K8S_ROLES
 from _pi_health import PI_HOST_VARS, render, run, textfile
 from lib import yaml_fast
 from lib.json_types import as_object
+from lib.proc_testing import fake_bin
+from lib.proc_testing import run as launch
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "pi-checks.yaml"
 # A bare `>` comparison: `>=` and `==` are not the stale-file arm.
@@ -37,6 +39,7 @@ PRODUCERS = {
     "PiRecovery": "pi-recovery-health",
     "PiWatchdog": "pi-watchdog-health",
     "PiAudit": "pi-audit-health",
+    "PiJournalWarnings": "pi-journal-warnings-health",
 }
 ALL = [c["name"] for c in PI_HOST_VARS["compose_services"]] + ["docker-proxy-lifecycle"]
 
@@ -69,6 +72,44 @@ def test_a_cycle_that_restarted_a_container_writes_success_zero(tmp_path):
 
     assert status == "down" and "restarted: autoheal" in msg
     assert textfile(tmp_path, "pi-recovery-health")["homelab_check_success"] == 0
+
+
+# `date +%s` answers $STUB_NOW; every other form runs the real date.
+DATE_STUB = """\
+#!/usr/bin/env bash
+if [ "$*" = "+%s" ]; then echo "$STUB_NOW"; else exec /usr/bin/date "$@"; fi
+"""
+
+
+def run_journal_heartbeat(tmp_path, now: int) -> dict[str, float]:
+    """Run pi-journal-warnings-health with the clock at `now`; return the textfile it wrote."""
+    script, _ = render("pi-journal-warnings-health", tmp_path)
+    textfiles = tmp_path / "textfile"
+    textfiles.mkdir(exist_ok=True)
+    launch(
+        ["bash", str(script)],
+        check=True,
+        stub_bin=fake_bin(tmp_path / "bin", date=DATE_STUB),
+        env={
+            "PATH": "/usr/bin:/bin",
+            "STUB_NOW": str(now),
+            "TEXTFILE_DIR": str(textfiles),
+        },
+    )
+    return textfile(tmp_path, "pi-journal-warnings-health")
+
+
+def test_the_journal_heartbeat_writes_on_a_five_minute_slot(tmp_path):
+    now = 1_765_000_200  # a multiple of 300
+
+    series = run_journal_heartbeat(tmp_path, now)
+
+    assert series["homelab_check_success"] == 1
+    assert series["homelab_check_last_run_timestamp_seconds"] == now
+
+
+def test_the_journal_heartbeat_writes_nothing_between_slots(tmp_path):
+    assert run_journal_heartbeat(tmp_path, 1_765_000_200 + 60) == {}
 
 
 def rendered_deadline(script: str, tmp_path) -> int:

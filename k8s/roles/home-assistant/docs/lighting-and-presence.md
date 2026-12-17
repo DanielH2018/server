@@ -46,7 +46,11 @@ and the bedtime/wake routines that drive them.
   operator turns the dial mostly for the fan. Each turn steps the fan ±1 level through
   `script.bedroom_fan_nudge`. A B4 HOLD opens `timer.bedroom_light_dial`, a 5-min sliding window.
   While the window is `active`, the dial steps the lights instead, and each turn restarts the
-  window. The dial goes back to the fan on expiry, on a second B4 hold, or on a B4 tap. The
+  window. A right turn while the lights are off lights them through
+  `script.bedroom_set_natural_brightness` at the step's brightness. That script sets Adaptive
+  Lighting's colour and arms the colour tracker. A bare brightness step would light an
+  unchosen colour, and `bedroom_color_track` would read it as manual and stop tracking.
+  The dial goes back to the fan on expiry, on a second B4 hold, or on a B4 tap. The
   timer's `active` state IS the window — there is no `input_boolean`, so the window is closed
   after any HA restart, deliberately sidestepping the stale-override-restore trap below.
 - **The fan step reads an accumulator, re-seeded after a quiet spell.** The nudge drives off the
