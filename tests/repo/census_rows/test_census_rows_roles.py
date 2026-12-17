@@ -26,12 +26,9 @@ from _manifest_template_row import (
 )
 from _role_files_rows import DASHBOARDS_IN_EXPORTER_FORM, ROLE_PYTHON_HAS_TESTS
 from _row_table import Census, Subject, check, proof_problems, tracked
+import _secrets_config_rows
 from _helpers import REPO
-from _secrets_config_rows import (
-    SECRETS_CONFIG_ROWS,
-    SOPS_CONFIG,
-    _rules_matching_outside_secrets,
-)
+from _secrets_config_rows import SECRETS_CONFIG_ROWS
 from _services_comments_row import NO_DESCRIBED_SERVICES
 from _verify_scripts_row import VERIFY_SCRIPTS_USE_FLUX_JOB_VERIFY
 from _template_macro_rows import TEMPLATE_MACRO_ROWS
@@ -339,6 +336,5 @@ def test_census_row_flags_its_red_subjects_and_passes_its_green_ones(row: Census
     assert not proof_problems(row)
 
 
-def test_sops_outside_secrets_row_ignores_a_checkout_directory_named_secrets():
-    config = Subject(SOPS_CONFIG, (REPO / SOPS_CONFIG).read_text())
-    assert not _rules_matching_outside_secrets(config, "/home/ubuntu/sports-db-secrets")
+def test_sops_outside_secrets_row_paths_do_not_embed_the_checkout_path():
+    assert not [p for p in _secrets_config_rows._OUTSIDE_SECRETS if str(REPO) in p]

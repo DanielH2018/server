@@ -4,10 +4,8 @@
 is a small document that breaks the one property the row holds.
 """
 
-import os
 import re
 import tomllib
-from pathlib import Path
 
 import yaml
 from _helpers import REPO
@@ -71,17 +69,20 @@ def _exempts_only(marker: str, exempt: tuple[str, ...], refuse: tuple[str, ...])
 SOPS_CONFIG = "secrets/.sops.yaml"
 _SECRETS, _CLUSTER_FILE = "secrets.yml", "cluster-vars.sops.env"
 _CLUSTER_MANIFEST = "cluster-manifests/pi-peer-backup.sops.yaml"
+_NEUTRAL_ROOT = "/checkout"  # SOPS matches a file outside secrets/ by its absolute path
 _OUTSIDE_SECRETS = (
     "estate/vars.yml",
-    "hosts/daniel-pi/vars.yml",
-    "hosts/daniel-pi.sops.yaml",
-    "k8s/roles/traefik/defaults/main.yml",
+    "../estate/vars.yml",
+    *(
+        f"{_NEUTRAL_ROOT}/{path}"
+        for path in (
+            "estate/vars.yml",
+            "hosts/daniel-pi/vars.yml",
+            "hosts/daniel-pi.sops.yaml",
+            "k8s/roles/traefik/defaults/main.yml",
+        )
+    ),
 )
-
-
-def _as_sops_sees(repo: Path | str, path: str) -> str:
-    """The path SOPS matches for a repo file: relative to the directory of `secrets/.sops.yaml`."""
-    return os.path.relpath(f"{repo}/{path}", f"{repo}/secrets")
 
 
 def _sops(*rules: dict) -> Subject:
@@ -131,13 +132,11 @@ def _path_form_drift(subject: Subject) -> list[str]:
     return found
 
 
-def _rules_matching_outside_secrets(
-    subject: Subject, repo: Path | str = REPO
-) -> list[str]:
+def _rules_matching_outside_secrets(subject: Subject) -> list[str]:
     return [
         f"a rule matches {path}"
         for path in _OUTSIDE_SECRETS
-        if _rule_for(subject, _as_sops_sees(repo, path))
+        if _rule_for(subject, path)
     ]
 
 
@@ -262,6 +261,8 @@ SECRETS_CONFIG_ROWS = (
         reason=(
             "`--config secrets/.sops.yaml` from the repo root must not encrypt a file elsewhere, "
             "so no rule's `path_regex` matches a vars, host or role YAML file. "
+            "SOPS matches a file outside `secrets/` by its absolute path, so the row tests one "
+            "under a fixed root: a checkout directory named `*secrets*` is not what it judges. "
             "A vars file is not auto-encrypted, and an encrypted copy there would hide a diff."
         ),
         files=lambda: [SOPS_CONFIG],
