@@ -24,7 +24,7 @@ The largest gain is item **A1**: `/doctor prompt-audit`, which ships in Claude C
 | A3 | Give unattended runs a place to report harness problems: a missing file, a credential that fails, a tool that fails silently. Triage gets an optional `harness_problems` array in its result schema. A Renovate summary marks each problem with a `HARNESS-PROBLEM:` line, which the run record keeps. `claude_weekly_summary.py` lists both. A fan-out batch files such a problem with `findings.py open`. | `hosts/components/claude-code/files/claude_triage_session.py`, `hosts/components/renovate-agent/files/agent_logic.py`, `scripts/dev/fanout_lib/brief.py`, `hosts/components/claude-code/files/claude_weekly_summary.py`, the two prompts, their tests | The harness article recommends this for every unattended harness. No such field existed: the triage schema covers the diagnosis only, and the Renovate `result` field records the outcome. A batch that works around a broken tool leaves no trace. | About +2 fields and +1 summary section. It removes nothing. | Yes: it changes the `claude-triage@` and `renovate-agent` autonomous-role contracts (prompt and schema only, no new rights). |
 | A4 | Enable the `pyright-lsp` plugin and install `pyright-langserver` (`uv tool install pyright==<the version pyproject pins>`) on daniel-box, daniel-server and the PC. Try it on one host before rolling it out. | `home/.chezmoitemplates/settings.base.json` (chezmoi), `hosts/components/claude-code/` package | The codebase article calls LSP "one of the highest-value investments." It returns references to a symbol, not every string match, across 1,732 Python files. The gain is unmeasured here, because the dead-name guards in `repo_guards.py` already catch most missed renames. | +1 settings line and +1 installed binary per host. It removes nothing. | Yes: it enables a plugin and adds a binary that every session runs. |
 
-LSP is not automatic. The plugin runs `pyright-langserver --stdio` from `PATH`, and no host has that binary. The type checker exists only as `python -m pyright` inside `uv run`.
+LSP is not automatic. The plugin runs `pyright-langserver --stdio` from `PATH`, and no host installs that binary through a package. The type checker exists only as `python -m pyright` inside `uv run`. *A4 pilot measurement* below records the one-week trial.
 
 ## Operator re-decides
 
@@ -80,10 +80,36 @@ Each of these contradicts an earlier ruling. The ruling and its evidence sit bes
 - **A1** approved: run the prompt audit, add it to `scaffolding-delete-pass`, and apply its proposals.
 - **A2** approved: [DanielH2018/dotfiles#1507](https://github.com/DanielH2018/dotfiles/pull/1507).
 - **A3** approved: the `harness_problems` field for triage and Renovate, and the fan-out brief's line, in the PR that lands this page.
-- **A4** declined.
+- **A4** declined as a rollout. A one-week pilot on daniel-box ran from 2026-12-10 and ended in removal: see *A4 pilot measurement*.
 - **R1** kept as house style.
 - **R2** filed as [DanielH2018/dotfiles#1506](https://github.com/DanielH2018/dotfiles/issues/1506): measure before changing.
 - **R3** filed as [DanielH2018/server#11651](https://github.com/DanielH2018/server/issues/11651): ablate before changing.
+
+## A4 pilot measurement (2026-12-17)
+
+The dotfiles repo enabled the `pyright-lsp` plugin on daniel-box alone on 2026-12-10, through a wrapper that runs the checkout's own `.venv` copy of `pyright-langserver`. [#11663](https://github.com/DanielH2018/server/issues/11663) set the rule: keep the plugin if memory is modest and late `pyright` failures or search calls improved, and remove it if memory is high or nothing moved. Nothing moved, so the plugin goes: [DanielH2018/dotfiles#1535](https://github.com/DanielH2018/dotfiles/issues/1535) deletes the settings line and the wrapper.
+
+The week before is 2026-12-03 to 2026-12-10, and the week after is 2026-12-10 to 2026-12-17.
+
+| Measurement | Week before | Week after | Reading |
+|---|---|---|---|
+| LSP tool calls on daniel-box (OTEL) | none | 2, in 1 session on 2026-12-10 | Sessions did not use it. The LSP tool is deferred, so a session has to load it before it can call it. |
+| Bash `grep`/`rg` calls per session-day, daniel-box | 8.8 (529 / 60) | 10.0 (1862 / 187) | Up about 10% |
+| Bash `grep`/`rg` calls per session-day, daniel-server (control) | 12.2 (4139 / 338) | 13.2 (7049 / 534) | Up about 8%: the same movement, so no LSP effect |
+| PRs whose CI `hooks` job failed on the `pyright` hook, daniel-box | 0 of 3 | 0 of 40 | No base rate to improve on |
+| The same, every PR in the window | 2 of 506, one daniel-server branch | 0 of 448 | |
+| `fleet` memory peak, daniel-box (`claude_cgroup_memory_current_bytes`) | 17.9 GB | 16.4 GB | Down, against a 20 GiB `MemoryHigh` |
+| `memory.events` `high` increase, daniel-box / daniel-server | 2.97 M / 0.017 M | 7.72 M / 0.28 M | Up on both hosts, more on the control, so not the plugin |
+
+The per-session language server cost two amounts. With diagnostics only, after a session's first Python edit, it held 230-280 MiB. After one workspace query indexed the repo, its node process reached 1.4 GiB (`VmHWM` 1416444 kB). Spreading the plugin would cost the second amount for each session that queries. Three such sessions at the daniel-box peak would reach `MemoryHigh`.
+
+The `pyright` hook rarely fails in CI because `scripts/dev/repo_guards.py` already runs `pyright` over a branch's changed files before `gh pr create`. The language server's diagnostics repeat that gate at edit time.
+
+Three limits bound these numbers:
+
+- OTEL has gaps on both hosts. daniel-server reports no tool calls on 2026-12-06 to 12-09 and 12-14 to 12-16. daniel-box's week before is mostly 2026-12-04. The ratios above are per session-day for that reason, not weekly totals.
+- A PR counts for a host when an OTEL `gh pr create` call on that host names its branch. Most PRs carry no such record and count only in the all-PR row.
+- The workspace-query memory figure comes from one session on this repo, measured by hand. Nothing in the pilot week ran a query that large.
 
 ## R3 measurement
 
