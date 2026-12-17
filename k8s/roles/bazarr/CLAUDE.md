@@ -68,7 +68,7 @@ shared conventions.
   Changing either in the estate takes an image rebuild, which a content-tag change triggers.
   `/run` is a Memory emptyDir and `/tmp` a disk emptyDir; any other path bazarr writes outside
   `/config` and the media mount needs its own emptyDir.
-  `tests/services/apps/test_bazarr_runs_read_only.py` holds both halves. The LSIO base pin
+  `tests/services/apps/test_arr_apps_run_read_only.py` holds both halves. The LSIO base pin
   lives in the Dockerfile's `FROM`, so a base bump is a Renovate PR on that file.
 
 ## Subtitle providers — PVC state, checked daily against a list in the defaults

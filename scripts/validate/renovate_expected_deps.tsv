@@ -9,10 +9,15 @@ dockerfile	k8s/roles/home-assistant/templates/Dockerfile.j2	lscr.io/linuxserver/
 dockerfile	k8s/roles/homelab-mcp/templates/Dockerfile.j2	python	docker	digest	-
 dockerfile	k8s/roles/ical-proxy/templates/Dockerfile.j2	python	docker	digest	-
 dockerfile	k8s/roles/karakeep/templates/Dockerfile.j2	ghcr.io/astral-sh/uv	docker	digest	-
+dockerfile	k8s/roles/lidarr/templates/Dockerfile.j2	lscr.io/linuxserver/lidarr	docker	digest	-
 dockerfile	k8s/roles/n8n/templates/Dockerfile-runners.j2	n8nio/runners	docker	digest	-
 dockerfile	k8s/roles/n8n/templates/Dockerfile.j2	n8nio/n8n	docker	digest	-
 dockerfile	k8s/roles/nut/templates/Dockerfile.j2	debian	docker	digest	-
 dockerfile	k8s/roles/pi-peer-backup/templates/Dockerfile.j2	alpine	docker	digest	-
+dockerfile	k8s/roles/radarr/templates/Dockerfile.j2	ghcr.io/linuxserver/mods	docker	digest	-
+dockerfile	k8s/roles/radarr/templates/Dockerfile.j2	lscr.io/linuxserver/radarr	docker	digest	-
+dockerfile	k8s/roles/sonarr/templates/Dockerfile.j2	ghcr.io/linuxserver/mods	docker	digest	-
+dockerfile	k8s/roles/sonarr/templates/Dockerfile.j2	lscr.io/linuxserver/sonarr	docker	digest	-
 dockerfile	k8s/roles/valheim/templates/Dockerfile.j2	alpine	docker	digest	-
 dockerfile	k8s/roles/valheim/templates/Dockerfile.j2	alpine	docker	digest	-
 dockerfile	k8s/roles/vault-mcp/templates/Dockerfile.j2	python	docker	digest	-
@@ -147,7 +152,6 @@ regex	k8s/roles/karakeep/defaults/main.yml	loguru	pypi	-	-
 regex	k8s/roles/karakeep/defaults/main.yml	tqdm	pypi	-	-
 regex	k8s/roles/karma/defaults/main.yml	ghcr.io/prymitive/karma	docker	digest	-
 regex	k8s/roles/lidarr/defaults/main.yml	ghcr.io/onedr0p/exportarr	docker	digest	-
-regex	k8s/roles/lidarr/defaults/main.yml	lscr.io/linuxserver/lidarr	docker	digest	-
 regex	k8s/roles/littlelink/defaults/main.yml	ghcr.io/techno-tim/littlelink-server	docker	digest	-
 regex	k8s/roles/livesync/defaults/main.yml	couchdb	docker	digest	-
 regex	k8s/roles/loki-homelab/defaults/main.yml	grafana/alloy	docker	digest	-
@@ -187,7 +191,6 @@ regex	k8s/roles/qbittorrent/defaults/main.yml	lscr.io/linuxserver/wireguard	dock
 regex	k8s/roles/qbittorrent/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/qui/defaults/main.yml	ghcr.io/autobrr/qui	docker	digest	-
 regex	k8s/roles/radarr/defaults/main.yml	ghcr.io/onedr0p/exportarr	docker	digest	-
-regex	k8s/roles/radarr/defaults/main.yml	lscr.io/linuxserver/radarr	docker	digest	-
 regex	k8s/roles/scrutiny/defaults/main.yml	ghcr.io/analogj/scrutiny	docker	digest	-
 regex	k8s/roles/scrutiny/defaults/main.yml	ghcr.io/analogj/scrutiny	docker	digest	-
 regex	k8s/roles/scrutiny/defaults/main.yml	influxdb	docker	digest	-
@@ -196,7 +199,6 @@ regex	k8s/roles/slskd/defaults/main.yml	lscr.io/linuxserver/wireguard	docker	dig
 regex	k8s/roles/slskd/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/slskd/defaults/main.yml	slskd/slskd	docker	digest	-
 regex	k8s/roles/sonarr/defaults/main.yml	ghcr.io/onedr0p/exportarr	docker	digest	-
-regex	k8s/roles/sonarr/defaults/main.yml	lscr.io/linuxserver/sonarr	docker	digest	-
 regex	k8s/roles/speedtest/defaults/main.yml	lscr.io/linuxserver/speedtest-tracker	docker	digest	-
 regex	k8s/roles/system-upgrade/defaults/main.yml	k3s-io/k3s	github-releases	-	-
 regex	k8s/roles/system-upgrade/defaults/main.yml	python	docker	digest	-

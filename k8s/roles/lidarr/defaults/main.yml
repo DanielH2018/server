@@ -1,6 +1,11 @@
 ---
-# Stable stream only: Lidarr cannot go back from nightly or plugins without restoring its database.
-lidarr_k8s_image: lscr.io/linuxserver/lidarr:3.1.6.5079-ls53@sha256:840da67c4cb3994238e3d05002851a0ff8f311eb0a37e622720b1e909ee987c9
+# Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
+# content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
+lidarr_k8s_image: "{{ k8s_ghcr_pull_host }}/lidarr:{{ k8s_built_image_tags.get('lidarr', 'latest') }}"
+
+image_builder_builds:
+  - image_builder_name: lidarr
+    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Flux's lidarr-snapshot Job snapshots the claim below before each revision applies, so a bad
@@ -31,9 +36,6 @@ lidarr_k8s_media_claim: media-data
 # claim. The covers are re-fetchable album art, about 0.7 GB after the music import, and on the
 # claim they cost B2 storage in every retained weekly backup.
 lidarr_k8s_mediacover_dir: artwork/lidarr-mediacover
-
-# No Docker mods.
-lidarr_k8s_docker_mods: ""
 
 lidarr_k8s_cpu_limit: "1"
 lidarr_k8s_mem_limit: 1024Mi

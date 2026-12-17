@@ -134,6 +134,12 @@ def k8s_image(name: str, role: str, tag: str = "") -> Dep:
     return Dep(name, f"k8s/roles/{role}/defaults/main.yml", "docker", tag=tag)
 
 
+def k8s_base_image(name: str, role: str, tag: str | None = None) -> Dep:
+    """The `FROM` pin of a role's built image, which the dockerfile manager extracts."""
+    dockerfile = f"k8s/roles/{role}/templates/Dockerfile.j2"
+    return Dep(name, dockerfile, "docker", manager="dockerfile", tag=tag)
+
+
 def _annotated(name: str, file: str) -> Dep:
     return Dep(name, file, "github-releases", ANNOTATED)
 
@@ -204,22 +210,14 @@ PYTHON_PATCH_SITES = [PYTHON_CI, PYTHON_ESTATE]
 PYTHON_SITES = [
     *PYTHON_PATCH_SITES,
     PYTHON_PYENV,
-    *(
-        Dep(
-            "python",
-            f"k8s/roles/{r}/templates/Dockerfile.j2",
-            "docker",
-            manager="dockerfile",
-        )
-        for r in ("ical-proxy", "homelab-mcp")
-    ),
+    *(k8s_base_image("python", r) for r in ("ical-proxy", "homelab-mcp")),
     *PYTHON_K8S,
 ]
 PYTHON_RULE = "Every Python pin the repo keeps in lockstep"
 
 # Airflow's base tag, core pin and constraints URL move in one manual PR.
 AIRFLOW_DOCKERFILE = "k8s/roles/airflow/templates/Dockerfile.j2"
-AIRFLOW_BASE = Dep("apache/airflow", AIRFLOW_DOCKERFILE, "docker", manager="dockerfile")
+AIRFLOW_BASE = k8s_base_image("apache/airflow", "airflow")
 AIRFLOW_CORE = Dep("apache-airflow", AIRFLOW_DOCKERFILE, "pypi")
 AIRFLOW_GROUP = Has("airflow (manual", "k8s_autodeploy: false")
 

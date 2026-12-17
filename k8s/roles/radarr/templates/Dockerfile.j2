@@ -1,0 +1,27 @@
+# TheCaptain989's striptracks, which a read-only root's init would skip as a DOCKER_MODS entry.
+# The floating tag carries no version, so Renovate moves only the digest. Only the scripts are
+# copied: the mod's s6 oneshot would chown and chmod them at start, which a read-only root refuses.
+FROM ghcr.io/linuxserver/mods:radarr-striptracks@sha256:312037c612668ec2a19de0db4321e0c706693d50d71faf28ffd153e7a462ea6e AS striptracks
+
+# DIGEST-PINNED. The explicit -lsNN tag is what Renovate's built-in dockerfile manager tracks
+# (the linuxserver packageRule in renovate.json orders that form). The digest beside it makes
+# the build reproducible from a commit, because linuxserver rebuilds a tag in place. Renovate
+# bumps both together. See Dockerfile.j2 in k8s/roles/n8n for the full reasoning behind pinning
+# a built image's base.
+FROM lscr.io/linuxserver/radarr:7.0.3.10918-ls331@sha256:07d984c203ea7f124d7382cf8155b3a84737f2d7877447259c9d20b69702d994
+
+# abc's uid and gid, from the estate's puid and pgid. The pod runs on a read-only root, where the
+# init's init-adduser skips its usermod, so PUID and PGID no longer reach /etc/passwd at start;
+# without this, radarr runs as 911 and cannot import into the media folders, which are owned by the
+# estate uid with mode 2755. The home moves to /root around the change, as init-adduser does, so
+# usermod chowns nothing. This is bazarr's step (k8s/roles/bazarr/templates/Dockerfile.j2).
+RUN usermod -d /root abc \
+    && groupmod -o -g {{ pgid }} abc \
+    && usermod -o -u {{ puid }} abc \
+    && usermod -d /config abc
+
+# The app's Custom Script connection names /usr/local/bin/striptracks*.sh, so the path is fixed.
+# mkvtoolnix and sqlite are the packages the mod's init adds; the base already has jq and curl.
+COPY --from=striptracks /usr/local/bin/ /usr/local/bin/
+RUN chmod 755 /usr/local/bin/striptracks*.sh \
+    && apk add --no-cache mkvtoolnix sqlite
