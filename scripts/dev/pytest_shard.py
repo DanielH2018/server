@@ -231,8 +231,9 @@ def assign(
 
     A file's cost on a shard is its `packing_seconds`, `_PER_FILE_SECONDS`, and the prebuild
     seconds it adds to what that shard already pays. The census files go as one unit, since
-    they share one census pass, and greedy placement would split them: the second file costs
-    less on an empty shard than beside the first. Units go in order of their cost on an empty
+    they share one census pass, and so do the published render's readers, which share one
+    render. Greedy placement would split either: the second file costs less on an empty
+    shard than beside the first. Units go in order of their cost on an empty
     shard, each to the shard it leaves least loaded.
 
     Deterministic: ties in that order break by path, and a tie between two shards goes to the
@@ -245,11 +246,15 @@ def assign(
         raise ValueError(f"shards must be >= 1, got {shards}")
     weights = load_runner_weights() if weights is None else weights
     file_cost = _costs(files, weights)
-    census_files = tuple(sorted(f for f in files if f.startswith(CENSUS_FILE_PREFIX)))
-    units: list[tuple[str, ...]] = [(f,) for f in files if f not in census_files]
-    units += [census_files] if census_files else []
+    file_kinds = {f: prebuild_kinds(f, repo) for f in files}
+    census = {f for f in files if f.startswith(CENSUS_FILE_PREFIX)}
+    published = {f for f in files if "published" in file_kinds[f]}
+    groups = [census | published] if census & published else [census, published]
+    grouped = census | published
+    units: list[tuple[str, ...]] = [tuple(sorted(g)) for g in groups if g]
+    units += [(f,) for f in files if f not in grouped]
     cost = {u: sum(file_cost[f] for f in u) for u in units}
-    kinds = {u: frozenset().union(*(prebuild_kinds(f, repo) for f in u)) for u in units}
+    kinds = {u: frozenset().union(*(file_kinds[f] for f in u)) for u in units}
     alone = {u: cost[u] + prebuild_wall(kinds[u]) * CI_WORKERS for u in units}
     load = [0.0] * shards
     paid: list[frozenset[str]] = [frozenset()] * shards
