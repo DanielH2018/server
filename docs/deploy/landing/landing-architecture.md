@@ -886,6 +886,10 @@ The transition writer of slice 1, `land_lib/transitions.py`, has two outputs.
   keeps it, and `pipeline_timeline.py`
   can read it. The event is not named `landing...`, because every Landings board query
   selects `|= "event=landing"`.
+- **A release record in syslog** under the same tag,
+  `event=land_serial_released pr at`, once a landing that held the serial lock gives it up
+  after its verdict (`slots.give_up_serial`). `land_replay.py` reads it to end a serial
+  landing's span past its merge.
 
 Progress comes from reads the landing already makes: check-runs finished of check-runs
 listed from each CI read (`await_ci.wait`'s `on_runs`), Kustomizations settled of those

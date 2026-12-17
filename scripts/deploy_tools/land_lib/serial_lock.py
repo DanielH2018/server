@@ -19,7 +19,7 @@ LOCK_DIR = Path("/run/lock")
 TURN_HOST = "daniel-box"
 # Moves the locks into a directory on this host, so a test never takes the real ones.
 TURN_DIR_ENV = "LAND_TURN_DIR"
-# Held by a landing of a serial PR from the check before its merge until its process ends.
+# Held by a landing of a serial PR from the check before its merge until past its verdict.
 SERIAL_NAME = "homelab-land-serial.lock"
 # A landing opens the lock file read-only (`turn._lock`), so the holder's number lives beside it.
 HOLDER_NAME = "homelab-land-serial.holder"

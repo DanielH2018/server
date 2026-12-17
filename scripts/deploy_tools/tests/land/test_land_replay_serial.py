@@ -3,12 +3,17 @@
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_serial.py
 """
 
+import re
+
 import pytest
 from test_land_replay import TICKETS, _draft, _held, _landing, _ledger, _takes
 
+from deploy_tools import land_replay
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
+from deploy_tools.land_lib.ledger import Ledger, annotation_line
 from deploy_tools.land_lib.sim import figures, records, simulator
+from deploy_tools.land_lib.transitions import serial_released_line, transition_line
 
 SERIAL_LAST = next(p for p in simulator.POLICIES if p.serial_last)
 
@@ -69,6 +74,11 @@ def test_a_serial_pr_yields_to_a_draft_where_schedule_bars_its_merge():
         ("10022", 110),
         ("10021", 430),
     ]
+
+
+def _released(pr: str, at: float) -> str:
+    """The line of a landing of `pr` that gave the serial lock up at `at`."""
+    return f"{at:.6f} daniel-box landing-annotation[1]: {serial_released_line(pr, at)}"
 
 
 def _behind_a_serial_landing(kind: Kind) -> list[str]:
@@ -139,6 +149,59 @@ def test_a_landing_rejoins_at_the_polls_its_record_shows_after_a_serial_verdict(
     ]
     takes = [(pr, taken) for pr, taken, _ in _takes(lines, TICKETS) if pr != "10031"]
     assert takes == [("10033", 172), ("10032", 265)]
+
+
+@pytest.mark.parametrize(
+    "release", [[_released("10031", 160.5)], []], ids=["logged", "unlogged"]
+)
+def test_a_poll_just_past_a_serial_verdict_finds_the_serial_lock_still_held(release):
+    # 10031's verdict comes at 160, and it gives the serial lock up a moment later. The k8s
+    # 10032's poll at 160.2 found the lock held, so it rejoined at 190.2, behind 10033's
+    # rejoin at 172, and took the turn at its first poll after 10033 merged at 300.
+    lines = [
+        *_held("10031", 0, 0, 100, Kind.SERIAL),
+        *release,
+        *_landing(
+            "10032",
+            ("armed", 19),
+            ("queued", 20),
+            ("holding", 100),
+            ("yielded", 100.2),
+            ("queued", 190.2),
+            ("holding", 305),
+            ("merging", 310),
+            ("merged", 315),
+            ("resolving", 315),
+            ("verdict", 375),
+            kind=Kind.K8S,
+        ),
+        *_landing(
+            "10033",
+            ("armed", 140),
+            ("queued", 141),
+            ("holding", 141),
+            ("yielded", 142),
+            ("queued", 172),
+            ("holding", 172),
+            ("merging", 295),
+            ("merged", 300),
+            ("resolving", 300),
+            ("verdict", 360),
+            kind=Kind.OTHER,
+        ),
+    ]
+    takes = [(pr, taken) for pr, taken, _ in _takes(lines, TICKETS) if pr != "10031"]
+    assert takes == [("10033", 172), ("10032", pytest.approx(310.2))]
+
+
+def test_the_loki_query_admits_the_release_line_beside_the_lines_the_records_read():
+    (pattern,) = re.findall(r'\|~ "([^"]*)"', land_replay.LOGQL)
+    lines = [
+        transition_line("10001", "", "armed", 0.0, ""),
+        serial_released_line("10001", 0.0),
+        annotation_line(Ledger(pr="10001", t_start=0.0), 0, 1.0),
+    ]
+    assert [line for line in lines if not re.search(pattern, line)] == []
 
 
 def test_the_serial_lock_lets_a_quiet_pr_merge_while_a_k8s_pr_waits_for_the_verdict():

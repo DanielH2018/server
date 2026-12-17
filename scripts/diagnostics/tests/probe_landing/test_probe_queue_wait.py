@@ -27,7 +27,7 @@ def _line(pr: int, wait_merge: int | None, turn_wait: int | None, batched=None) 
 
 
 def _report(lines: list[str]) -> tuple[list[str], int]:
-    _, ledgered = records.read(lines)
+    _, ledgered, _ = records.read(lines)
     return queue_wait.report(DAY, queue_wait.measure(ledgered))
 
 
