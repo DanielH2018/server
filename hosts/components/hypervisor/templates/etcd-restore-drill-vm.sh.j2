@@ -192,7 +192,7 @@ fence_fail() {
 }
 
 guest_running() {
-  "${VIRSH[@]}" domstate "$NAME" 2>/dev/null | grep -q running
+  grep -q running < <("${VIRSH[@]}" domstate "$NAME" 2>/dev/null)
 }
 
 # Idempotent, also called from the EXIT trap. Destroy before deleting the disk, or qemu keeps the
@@ -561,7 +561,7 @@ bd_run() {
     sleep "$RH_POLL"
     rc="$(BD_STEP_TIMEOUT=60 bd rc "$step" 2>/dev/null)" || rc=""
     [[ -n "$rc" ]] && break
-    (( SECONDS < deadline )) || { rc=timeout; break; }
+    (( SECONDS < deadline )) || { rc='timeout'; break; }
   done
   BD_STEP_TIMEOUT=60 bd out "$step" >"$LOG_DIR/$step.out" 2>&1 || true
   [[ "$rc" == 0 ]] && return 0

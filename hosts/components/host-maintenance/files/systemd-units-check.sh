@@ -65,7 +65,7 @@ prop() { awk -v key="$1" 'index($0, key "=") == 1 { print substr($0, length(key)
 # a hook still retrying, or one that never ran, fails.
 hook_delivered() {
   local hook failed_at props delivered_at
-  hook=$(prop OnFailure <<<"$1" | tr ' ' '\n' | grep -m1 -E '^homelab-(alert@|[a-z0-9-]+-alert\.service$)') || return 1
+  hook=$(grep -m1 -E '^homelab-(alert@|[a-z0-9-]+-alert\.service$)' < <(prop OnFailure <<<"$1" | tr ' ' '\n')) || return 1
   failed_at=$(prop InactiveEnterTimestampMonotonic <<<"$1")
   props=$(systemctl show -p ActiveState -p Result -p InactiveEnterTimestampMonotonic "$hook") || return 1
   delivered_at=$(prop InactiveEnterTimestampMonotonic <<<"$props")

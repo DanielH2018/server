@@ -48,8 +48,9 @@ import ast
 from pathlib import Path
 
 from _helpers import REPO
+from lib.git import tracked_matching
 
-SCRIPT_ROOTS = (REPO / "scripts", REPO / "k8s/roles", REPO / "evals")
+SCRIPT_ROOTS = ("scripts", "k8s/roles", "evals")
 _SUBPROCESS_CALLS = frozenset({"run", "call", "check_call", "check_output", "Popen"})
 
 # The module docstring carries the full ruling for each.
@@ -94,11 +95,10 @@ def suite_run_lines(source: str) -> list[int]:
 
 
 def _first_party_scripts() -> list[Path]:
-    return sorted(
-        path
-        for root in SCRIPT_ROOTS
-        for path in root.rglob("*.py")
-        if "tests" not in path.parts and "collections" not in path.parts
+    return tracked_matching(
+        REPO,
+        *(f"{root}/**/*.py" for root in SCRIPT_ROOTS),
+        skip_dirs=("tests", "collections"),
     )
 
 

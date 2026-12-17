@@ -254,8 +254,8 @@ if [ -z "$(printf '%s' "$BRANCH_BODY" | jq -r '.enforcement // empty')" ]; then
 fi
 
 # -x -F: the whole line, literally. `**` is a glob in the pattern, not in the comparison.
-if ! printf '%s' "$BRANCH_BODY" | jq -r '.conditions.ref_name.exclude[]? // empty' \
-  | grep -qxF '{{ github_branch_ruleset_renovate_exclude }}'; then
+if ! grep -qxF '{{ github_branch_ruleset_renovate_exclude }}' \
+  < <(printf '%s' "$BRANCH_BODY" | jq -r '.conditions.ref_name.exclude[]? // empty'); then
   push down "ruleset {{ github_branch_ruleset_id }} does not exclude {{ github_branch_ruleset_renovate_exclude }} — Renovate cannot delete or rebase its branches, and a merged branch's stale green automerges the next PR empty (#1759)"
   exit 1
 fi
@@ -280,7 +280,7 @@ if [ "$FENCE_ENFORCEMENT" != "active" ]; then
   exit 1
 fi
 
-if ! printf '%s' "$FENCE_BODY" | jq -r '.conditions.ref_name.include[]? // empty' | grep -qxF '~ALL'; then
+if ! grep -qxF '~ALL' < <(printf '%s' "$FENCE_BODY" | jq -r '.conditions.ref_name.include[]? // empty'); then
   push down "ruleset {{ github_fence_ruleset_id }} no longer covers ~ALL — the agent can push to the branches it dropped"
   exit 1
 fi

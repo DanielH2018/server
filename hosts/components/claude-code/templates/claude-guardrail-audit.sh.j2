@@ -115,7 +115,7 @@ while read -r key path; do
     ABSENT=$((ABSENT + 1))
     continue
   fi
-  loaded_paths "$key" "$RULES" | grep -qxF "$path" && continue
+  grep -qxF "$path" < <(loaded_paths "$key" "$RULES") && continue
   auditctl -w "$path" -p wa -k "$key" >/dev/null 2>&1 && ADDED+=("$path")
 done <<< "$DECLARED"
 for key in $KEYS; do
@@ -133,7 +133,7 @@ fi
 WATCHED=0 MISSING=() MISSING_N=0
 while read -r key path; do
   [ -e "$path" ] || continue
-  if loaded_paths "$key" "$RULES" | grep -qxF "$path"; then
+  if grep -qxF "$path" < <(loaded_paths "$key" "$RULES"); then
     WATCHED=$((WATCHED + 1))
   else
     MISSING+=("$path")

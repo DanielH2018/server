@@ -60,7 +60,7 @@ dev = [                              # `dev` is uv's default group for `uv run`/
   "pytest>=8",
   "requests",                       # ical-proxy ical_proxy.py imports requests (test_app.py)
   "flask",                          # ical-proxy ical_proxy.py imports flask at module top (test_app.py)
-  "shellcheck-py==0.11.0.1",        # validate.render_lib.shell; pinned to match prek.toml's shellcheck-py rev
+  "shellcheck-py==0.12.0.1",        # validate.render_lib.shell; pinned to match prek.toml's shellcheck-py rev
   "pytest-xdist",                   # -n auto in addopts below; pytest was 13.5s of CI's hook budget
   "jsonschema",                     # validate.render_lib.k8s checks every object against the
   "mkdocs",                         # test_mkdocs_repo_links renders with mkdocs.yml's extensions

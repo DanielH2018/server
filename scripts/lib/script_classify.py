@@ -280,9 +280,9 @@ def _invocation_sites(repo: Path) -> list[tuple[Path, str, str]]:
 
     roles = repo / "k8s" / "roles"
     patterns = (
-        "**/templates/*",
-        "**/files/*",
-        "**/files/*/*",
+        "*/templates/*",
+        "*/files/*",
+        "*/files/*/*",
     )
     for pattern in patterns:
         for path in sorted(roles.glob(pattern)):
