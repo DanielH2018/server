@@ -217,3 +217,31 @@ def test_the_real_render_refuses_a_space_hash_where_a_key_stands_in_a_plain_scal
     problems = placement_problems(values, expected)
     assert [key for key, _ in problems] == ["authelia_redis_password"]
     assert "Secret/authelia-redis" in problems[0][1]
+
+
+SHARED = Placement(
+    "redis/config.yaml ConfigMap/redis",
+    {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {"name": "redis", "namespace": "homelab"},
+        "data": {"conf": "auth ${alpha_one} ${beta_two}"},
+    },
+    frozenset({"alpha_one", "beta_two"}),
+)
+
+
+def test_a_sound_change_beside_a_live_value_flux_breaks_in_one_field_is_written(
+    tmp_path, capfd
+):
+    sops_tree = make_sops_tree(tmp_path, {**VALUES, "alpha_one": "fixture #live-k3"})
+    assert write(sops_tree.tree, EXPECTED, run=sops_tree.run) == 0
+    with_shared = replace(EXPECTED, placements=(SHARED,))
+    sops_tree.set_secrets(
+        {**VALUES, "alpha_one": "fixture #live-k3", "beta_two": "fixture-rotated-k3"}
+    )
+    capfd.readouterr()
+    assert write(sops_tree.tree, with_shared, run=sops_tree.run) == 0
+    err = capfd.readouterr().err
+    assert "  alpha_one: " in err, err
+    assert "beta_two" not in err, err
