@@ -31,7 +31,7 @@ import os
 import sys
 from pathlib import Path
 
-REQUIRED_INTERFACE = 2
+REQUIRED_INTERFACE = 3
 
 _CLAUDE_WORKTREE_HOME = Path(
     os.environ.get("CLAUDE_WORKTREE_HOME", "~/.local/share/claude-worktree")
