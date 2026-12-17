@@ -465,7 +465,11 @@ def _no_runs(start: datetime, end: datetime) -> list[str]:
 
 def test_the_tool_prints_the_check_and_every_policys_figures_as_json(capsys):
     assert (
-        land_replay.main([*WINDOW, "--json"], lambda start, end: LEDGERED, _no_runs)
+        land_replay.main(
+            [*WINDOW, "--ran", "tickets-6", "--json"],
+            lambda start, end: LEDGERED,
+            _no_runs,
+        )
         == OK
     )
     printed = json.loads(capsys.readouterr().out)
@@ -479,11 +483,30 @@ def test_the_tool_prints_the_check_and_every_policys_figures_as_json(capsys):
 
 def test_the_tool_leads_with_the_check_and_exits_1_when_the_ledger_disagrees(capsys):
     lines = [*THREE, _ledger("10002", 330, 900), _ledger("10003", 345, 900)]
-    assert land_replay.main(WINDOW, lambda start, end: lines, _no_runs) == FAILED
+    argv = [*WINDOW, "--ran", "tickets-6"]
+    assert land_replay.main(argv, lambda start, end: lines, _no_runs) == FAILED
     out = capsys.readouterr().out.splitlines()
     assert "tickets-6 does not reproduce the ledger's turn_wait" in out[0]
     assert "(600 s against 1800 s over 2 landings)" in out[0]
     assert out[2].split() == "recorded 600 300 300 300 310 310 3 31.3 15 25".split()
+
+
+@pytest.mark.parametrize(
+    ("at", "ran"),
+    [
+        (datetime(2026, 11, 28, 14, 51, tzinfo=UTC), "race-6"),
+        (datetime(2026, 11, 28, 14, 52, tzinfo=UTC), "tickets-6"),
+        (datetime(2026, 11, 29, 0, 31, tzinfo=UTC), "tickets-6"),
+        (datetime(2026, 11, 29, 0, 32, tzinfo=UTC), "pipelined-capped-6"),
+    ],
+)
+def test_the_policy_served_at_a_time_is_the_one_that_merged_last_before_it(at, ran):
+    assert land_replay.served(at) == ran
+
+
+def test_ran_defaults_to_the_policy_that_served_the_queue_at_since(capsys):
+    land_replay.main([*WINDOW, "--json"], lambda start, end: LEDGERED, _no_runs)
+    assert json.loads(capsys.readouterr().out)["ran"] == "race-6"
 
 
 def test_a_query_that_fills_lokis_limit_is_refused():
