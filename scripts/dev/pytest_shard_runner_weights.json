@@ -927,7 +927,7 @@
  "scripts/diagnostics/tests/probe_health/test_probe_health_flux_reference.py": 0.39,
  "scripts/diagnostics/tests/probe_health/test_probe_health_plumbing.py": 0.01,
  "scripts/diagnostics/tests/probe_health/test_probe_health_rate_limit.py": 0.01,
- "scripts/diagnostics/tests/probe_health/test_probe_health_resolver.py": 50.53,
+ "scripts/diagnostics/tests/probe_health/test_probe_health_resolver.py": 26.5,
  "scripts/diagnostics/tests/probe_health/test_probe_health_schedule_gate_checkout_age.py": 3.55,
  "scripts/diagnostics/tests/probe_health/test_probe_health_surge.py": 0.01,
  "scripts/diagnostics/tests/probe_health/test_probe_health_vendored.py": 0.03,
