@@ -31,7 +31,7 @@ target left writable, with a stray file in it, was emptied of the file and locke
 run. A session on a store with no write bit starts and reads the index as before (Claude Code
 2.1.312, headless).
 
-The contract (scope, mode, abort valve, evidence and next-run review) is the *Autonomous-role contract
+The contract (scope, mode, authoritative sources, abort valve, evidence and next-run review) is the *Autonomous-role contract
 (`claude-memory-sync` ...)* section of `hosts/components/claude-code/CLAUDE.md`. The unit runs
 as `sys_user`, so ssh uses that user's key and the far files keep their owner. The source is the
 agent's store when `claude_code_user` is the agent, as `docs/claude/sessions/claude-agent-user.md`,
