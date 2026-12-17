@@ -19,9 +19,11 @@ and the batch size `schedule` is given:
   and every other Actions run of the window, in every workflow, as the landing does
   (`actions_jobs`). A run younger than `queue_machine.RUN_FANOUT_S` counts as a peak, so a
   run of any workflow that starts then holds the grant back. An older run counts the jobs
-  GitHub listed it holding open. A run the replay starts for an ask keeps the jobs of that
-  ask's recorded run in the turn, whatever drafts the replayed batch stacks, since the
-  record names no batch's members; a run with none counts by `jobs.RUN_JOBS`;
+  GitHub listed it holding open. The run the replay starts in place of an ask's recorded
+  run in the turn keeps that run's jobs, whatever drafts the replayed batch stacks, since
+  the record names no batch's members. A holder's rerun after its red batch, a run under
+  the `next` grant that a red batch ahead cuts short, and a run with no recorded run count
+  by `jobs.RUN_JOBS`;
 - `serial-last` gives a serial PR a ticket behind every other place, so it takes the turn
   only once no other landing stands in the line.
 
@@ -112,6 +114,7 @@ from deploy_tools.land_lib.core.queue_state import (
     Turn,
 )
 from deploy_tools.land_lib.options import CI_TIMEOUT_S, MERGE_POLL_S
+from deploy_tools.land_lib.sim.asks import replayed_asks
 from deploy_tools.land_lib.sim.jobs import (
     ActionsRun,
     actions_jobs,
@@ -201,58 +204,6 @@ def first_poll(asked: float, at: float) -> float:
 _ORDER = {"release": 0, "ask": 1, "rejoin": 1, "poll": 2, "timeout": 3, "lapse": 3}
 
 
-def _serial_lock_steps_out(kind: Kind) -> bool:
-    """Whether `schedule` bars a merge of `kind`, out of the turn, while a serial landing runs."""
-    queue = QueueState(
-        Place("", kind=kind),
-        Asks.MERGE,
-        places=(),
-        hold="",
-        in_window=False,
-        first_budget_left=0,
-        serial_lock=SerialLock.ANOTHERS,
-    )
-    [grant] = queue_machine.schedule(queue)
-    return isinstance(grant, Barred) and grant.clears in OUT_OF_TURN
-
-
-def _replays_yield(
-    kind: Kind, ask: Ask, serial_spans: Sequence[tuple[float, float]]
-) -> bool:
-    """Whether `ask` ended in a yield the replay decides itself, rather than replays as a gap.
-
-    Args:
-        serial_spans: Each recorded serial landing's span from its merge to its verdict.
-    """
-    if not ask.yielded or ask.merged:
-        return False
-    if kind is Kind.SERIAL:
-        return True
-    left = ask.asked + ask.queued + (ask.held or 0.0)
-    in_span = any(start <= left < end for start, end in serial_spans)
-    return in_span and _serial_lock_steps_out(kind)
-
-
-def _replayed_asks(
-    landing: Landing, serial_spans: Sequence[tuple[float, float]]
-) -> tuple[Ask, ...]:
-    """The asks the replay serves: one that ended in a yield the replay decides joins the next.
-
-    Args:
-        serial_spans: Each recorded serial landing's span from its merge to its verdict.
-    """
-    asks, first = [], None
-    last = len(landing.asks) - 1
-    for at, ask in enumerate(landing.asks):
-        if at < last and _replays_yield(landing.kind, ask, serial_spans):
-            first = first or ask
-            continue
-        if first:
-            ask, first = replace(ask, gap=first.gap), None
-        asks.append(ask)
-    return tuple(asks)
-
-
 @dataclass(eq=False)
 class _Waiter:
     """One landing as the replay moves it: the ask it is in and what it has waited."""
@@ -307,7 +258,7 @@ class _Replay:
         actions: The window's Actions runs outside the turn, which the `next` grant counts
             beside the runs the replay starts.
         recorded: The recorded CI run of each ask that ran one in the turn, keyed by
-            `Ask.tested`, whose jobs each run the replay starts for that ask keeps.
+            `Ask.tested`, whose jobs the run the replay starts in its place keeps.
         serial_owner: The serial landing that last took the replayed serial lock.
         serial_until: When that landing gives the serial lock up.
         past_merge: Each replayed merge's span to its verdict, with the landing it is of.
@@ -544,11 +495,12 @@ class _Replay:
         elif drains:
             hold -= ask.drain_wait
         members = self._stack(waiter) if waiter.draft else []
+        red_ahead = ahead is not None and not ahead.green
         if testing:
-            self._start_run(waiter, now + lead, testing)
+            self._start_run(waiter, now + lead, testing, typical=red_ahead)
         batch = _Batch(members, ask.merged and all(m.ask.merged for m in members))
         if members and not batch.green and ask.merged:
-            self._start_run(waiter, now + hold, testing)
+            self._start_run(waiter, now + hold, testing, typical=True)
             hold += testing
         if batch.green:
             hold += self.member_merge_s * len(members)
@@ -557,7 +509,7 @@ class _Replay:
             batch.tip_at = max(now + lead, ahead.released if ahead else now)
         if ahead and ahead.green:
             batch.released = max(batch.released, ahead.released + hold - lead - testing)
-        elif ahead:
+        elif red_ahead:
             self._start_run(waiter, left + lead, testing)
             batch.released = left + hold
             batch.tip_at = max(batch.tip_at, left + lead)
@@ -614,9 +566,18 @@ class _Replay:
         self.holders.remove(waiter)
         self._merge_without_turn(now, waiter)
 
-    def _start_run(self, waiter: _Waiter, start: float, length: float) -> None:
-        """Start a CI run for `waiter`'s ask, with the jobs of its recorded run in the turn, if any."""
-        self.runs.append(replayed(self.recorded.get(waiter.ask.tested), start, length))
+    def _start_run(
+        self, waiter: _Waiter, start: float, length: float, typical: bool = False
+    ) -> None:
+        """Start a CI run for `waiter`'s ask.
+
+        Args:
+            typical: Whether the run stands for no run the record shows, so it counts by
+                `jobs.RUN_JOBS` rather than by the jobs of the ask's recorded run in the turn.
+                Only one run the replay starts for an ask stands for that recorded run.
+        """
+        recorded = None if typical else self.recorded.get(waiter.ask.tested)
+        self.runs.append(replayed(recorded, start, length))
         if not waiter.landing.context:
             self.window_runs.append((start, start + length))
 
@@ -696,7 +657,7 @@ def replay(
     for landing in landings:
         if not landing.asks:
             continue
-        asks = _replayed_asks(landing, serial_spans)
+        asks = replayed_asks(landing, serial_spans)
         waiter = _Waiter(landing, int(landing.asks[0].asked * 1000), asks)
         waiters.append(waiter)
         sim.at(landing.asks[0].asked, "ask", waiter)

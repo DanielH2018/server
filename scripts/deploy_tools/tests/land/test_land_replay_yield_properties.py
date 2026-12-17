@@ -16,6 +16,7 @@ from hypothesis import strategies as st
 
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.options import MERGE_POLL_S
+from deploy_tools.land_lib.sim import asks as served
 from deploy_tools.land_lib.sim import simulator
 from deploy_tools.land_lib.sim.records import Ask, Landing
 
@@ -56,7 +57,7 @@ YIELD_AFTER_AN_ASK = Landing(
 def test_a_serial_landing_keeps_each_ask_it_did_not_yield_from_with_the_gap_before_it(
     landing,
 ):
-    asks = simulator._replayed_asks(landing, ())
+    asks = served.replayed_asks(landing, ())
     last = len(landing.asks) - 1
     kept = [
         at

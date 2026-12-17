@@ -85,7 +85,9 @@ def in_turn(
     A holder's run starts within `_RUN_START_S` of its move into Testing: a run of its PR's
     branch when it holds the turn alone, and a run of a batch's branch when it stacked
     drafts. The replay starts each such run itself. Any other run counts outside the turn,
-    such as a batch's run after a split, which the replay does not start.
+    such as a run a holder started after its batch went red. A rerun the replay starts
+    itself counts by `RUN_JOBS` beside it, so a rerun that both the record and the replay
+    hold counts twice.
 
     Returns:
         The runs outside the turn, and each ask's recorded run keyed by `Ask.tested`.
