@@ -18,7 +18,11 @@ and the batch size `schedule` is given:
   with before it starts a run under the grant. It counts the batch runs the replay starts
   and every other Actions run of the window, in every workflow, as the landing does
   (`actions_jobs`). A run younger than `queue_machine.RUN_FANOUT_S` counts as a peak, so a
-  run of any workflow that starts then holds the grant back;
+  run of any workflow that starts then holds the grant back. A run counts the jobs
+  `jobs.RUN_JOBS` gives a typical run of its age, and the record counts the jobs each run
+  left unfinished. A run whose legs outlast that shape, such as a leg that hangs until
+  the run is cancelled or a failing shard, held the grant back in the record where the
+  replay gives it, so the replayed batches free the turn sooner than the record shows;
 - `serial-last` gives a serial PR a ticket behind every other place, so it takes the turn
   only once no other landing stands in the line.
 
@@ -50,7 +54,9 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
 - A holder publishes the tip its run tests, which the `next` grant stacks on, once the run
   has started. A holder that stacks no draft publishes none when its record shows it
   published none (`records.Ask.tip`), such as when its branch update failed. A holder that
-  stacks drafts always publishes, as `batch_stack._test` does.
+  stacks drafts always publishes, as `batch_stack._test` does. A landing under the `next`
+  grant whose holder's batch is red runs again from that holder's release, and publishes
+  its tip only once that run has started.
 - A landing that started before the window (`records.Landing.context`) takes part in the
   replay, so its turn, its serial lock and its span past its merge bar the window's
   landings. Its takes, waits and merges count in none of the `Day`'s figures.
@@ -267,11 +273,10 @@ class _Waiter:
 
     def place(self, policy: Policy) -> Place:
         head = self.landing.pr if self.draft else ""
-        kind = self.landing.kind
         ticket = self.ticket if policy.tickets else 0
-        if policy.serial_last and kind is Kind.SERIAL:
+        if policy.serial_last and self.landing.kind is Kind.SERIAL:
             ticket += _BEHIND
-        return Place(self.landing.pr, head, ticket, kind)
+        return Place(self.landing.pr, head, ticket, self.landing.kind)
 
 
 @dataclass(eq=False)
@@ -553,6 +558,7 @@ class _Replay:
         elif ahead:
             self._start_run(waiter, ahead.released + lead, testing)
             batch.released = ahead.released + hold
+            batch.tip_at = max(batch.tip_at, ahead.released + lead)
         if drains:
             drained = self._drained(batch.released, waiter)
             batch.refused = drained is None

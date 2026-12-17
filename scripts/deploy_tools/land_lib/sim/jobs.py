@@ -13,7 +13,7 @@ from deploy_tools.land_lib.sim.records import Ask
 # The jobs GitHub lists as queued or running for one CI run, by the seconds since it started.
 # It is the shape of a run with a host change, the slowest of the full runs measured to shed
 # its jobs (docs/archive/landing-speed.md, *A run's jobs in flight*): its second wave of legs starts
-# 130 s in. The replay overcounts a lighter run.
+# 130 s in. The replay overcounts a lighter run, and undercounts one whose legs run longer.
 RUN_JOBS = (
     (0, 9),
     (10, 13),
