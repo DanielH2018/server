@@ -215,6 +215,37 @@ def test_the_cloudflare_ddns_log_rules_page_and_name_a_rendered_deployment():
     assert log_rule_problems(shadowed, deployments) != []
 
 
+# favonia 1.18.0's wording, from internal/setter/setter.go and internal/api/cloudflare_records.go.
+DDNS_FAILED_LINES = (
+    "Could not confirm update of A records for wireguard.example.org; "
+    "the records might be inconsistent",
+    "Failed to retrieve A records for valheim.example.org: timeout",
+    "Failed to find the zone for valheim.example.org; will try again",
+)
+DDNS_OK_LINES = (
+    "The A records for valheim.example.org are already up to date",
+    "Updated an outdated A record for wireguard.example.org (ID: abc)",
+    "Added a new A record for wireguard.example.org (ID: abc)",
+)
+
+
+def test_the_cloudflare_ddns_failure_rule_matches_favonia_failures_on_both_pods():
+    # fact: k8s/roles/cloudflare-ddns/CLAUDE.md#Notable
+    doc: dict = as_object(yaml_fast.safe_load(LOKI_RULES.read_text()), "rules")
+    [group] = doc["groups"]
+    [rule] = [r for r in group["rules"] if r["alert"] == "CloudflareDdnsUpdateFailing"]
+    filter_match = re.search(r"\|~ `([^`]+)`", rule["expr"])
+    pod_match = re.search(r'pod=~"([^"]+)"', rule["expr"])
+    assert filter_match and pod_match, rule["expr"]
+    line_filter = re.compile(filter_match[1])
+    assert [line for line in DDNS_FAILED_LINES if not line_filter.search(line)] == []
+    assert [line for line in DDNS_OK_LINES if line_filter.search(line)] == []
+    pods = re.compile(pod_match[1])
+    for deployment in DDNS_LOG_RULES.values():
+        assert pods.fullmatch(f"{deployment}-5d8f7c9b4-x2x7q"), deployment
+    assert "shadow" not in rule["labels"]
+
+
 def test_the_rules_find_every_named_alert():
     # The named members: a rule table that lost an alert would pass an empty loop.
     assert set(rules_by_name(RULES.read_text())) == {
