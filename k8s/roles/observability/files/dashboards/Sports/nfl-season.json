@@ -50,7 +50,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT week::text AS week, fantasy_points_ppr AS \"PPR points\" FROM nfl.player_week WHERE season = $season AND player_id = '$player' ORDER BY week",
+          "rawSql": "SELECT week::text AS week, fantasy_points_ppr AS \"PPR points\" FROM nfl.player_week WHERE season = $season AND player_id = '$player' ORDER BY player_week.week",
           "refId": "A"
         }
       ],
