@@ -1,4 +1,4 @@
-"""The Pi's kernel packages install on Sunday, never in the daily unattended upgrade.
+"""The Pi's kernel packages install on Sunday, never in the unattended upgrade.
 
 The `pi-tuning` component ships an apt drop-in that keeps the kernel packages out of
 unattended-upgrades, and homelab-kernel-upgrade.timer, which installs them before the weekly
@@ -18,9 +18,7 @@ SHARED_POLICY = "/etc/apt/apt.conf.d/52unattended-upgrades-local"
 KERNEL_UNIT = "/usr/lib/systemd/system/homelab-kernel-upgrade.service"
 KERNEL_TIMER = "/usr/lib/systemd/system/homelab-kernel-upgrade.timer"
 REBOOT_TIMER = "/usr/lib/systemd/system/homelab-reboot.timer"
-UPGRADE_TIMER = "/usr/lib/systemd/system/apt-daily-upgrade.timer.d/50-homelab.conf"
-# apt-daily-upgrade's RandomizedDelaySec, and the longest measured kernel install or removal.
-UPGRADE_DELAY_MIN = 10
+# The longest measured kernel install or removal.
 KERNEL_INSTALL_MIN = 35
 # The Pi's kernel packages under Ubuntu 26.04, from `dpkg-query -W 'linux-*'`.
 PI_KERNEL_PACKAGES = (
@@ -72,7 +70,7 @@ def _minute(text: str, calendar: str) -> int:
     return int(found[0][0]) * 60 + int(found[0][1])
 
 
-def test_the_daily_upgrade_skips_every_kernel_package_and_no_other_package(package):
+def test_the_upgrade_skips_every_kernel_package_and_no_other_package(package):
     patterns = _blacklist(_text(package, KERNEL_WINDOW))
     for name in PI_KERNEL_PACKAGES:
         assert _blacklisted(patterns, name), name
@@ -97,7 +95,7 @@ def test_the_last_apt_file_to_set_kernel_removal_turns_it_off(package):
     assert last and last[1] == "false", setters[-1]
 
 
-def test_the_sunday_run_installs_only_what_the_daily_run_skips(package):
+def test_the_sunday_run_installs_only_what_the_unattended_upgrade_skips(package):
     patterns = _blacklist(_text(package, KERNEL_WINDOW))
     unit = _text(package, KERNEL_UNIT)
     command = re.search(r"^ExecStart=/usr/bin/apt-get install (.+)$", unit, re.M)
@@ -125,6 +123,4 @@ def test_the_kernel_install_runs_on_sunday_and_holds_off_the_weekly_reboot(packa
 
     install = _minute(timer, r"Sun \*-\*-\*")
     reboot = _minute(_text(package, REBOOT_TIMER), r"Sun \*-\*-\*")
-    upgrade = _minute(_text(package, UPGRADE_TIMER), r"\*-\*-\*")
-    assert upgrade + UPGRADE_DELAY_MIN < install
     assert install + 2 * KERNEL_INSTALL_MIN <= reboot

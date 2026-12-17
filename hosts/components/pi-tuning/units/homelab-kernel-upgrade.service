@@ -16,5 +16,5 @@ Before=homelab-reboot.service
 Type=oneshot
 SyslogLevel=notice
 Environment=DEBIAN_FRONTEND=noninteractive
-# The lock timeout covers a Sunday apt-daily-upgrade run that started at 05:30 and runs long.
+# The lock timeout waits out another apt or dpkg run that holds the lock for up to 30 minutes.
 ExecStart=/usr/bin/apt-get install --only-upgrade -y -q -o DPkg::Lock::Timeout=1800 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold linux-raspi

@@ -163,7 +163,7 @@ def render_pi_apt_timers(timers: list[dict[str, str]]) -> str:
         timers: Entries each `{unit, at}` with `at` in UTC.
     """
     rows = [[f"`{t['unit']}`", f"`{t['at']}`"] for t in timers]
-    return _table(["Timer", "Daily at (UTC)"], rows)
+    return _table(["Timer", "Runs at (UTC)"], rows)
 
 
 # The pi-tuning drop-in template that pins each apt timer.
@@ -171,14 +171,25 @@ _APT_DROPINS = [
     ("apt-daily.timer", "apt-daily-quiet-hour.conf"),
     ("apt-daily-upgrade.timer", "apt-daily-upgrade-quiet-hour.conf"),
 ]
-_ON_CALENDAR = re.compile(r"^OnCalendar=\*-\*-\* (\d\d:\d\d)$", re.M)
+_ON_CALENDAR = re.compile(
+    r"^OnCalendar=(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?\*-\*-\* (\d\d:\d\d)$", re.M
+)
+
+
+def timer_schedule(dropin: str) -> str | None:
+    """A timer drop-in's schedule as `daily HH:MM` or `<weekday> HH:MM`, else None."""
+    found = _ON_CALENDAR.search(dropin)
+    if found is None:
+        return None
+    day, at = found.groups()
+    return f"{day or 'daily'} {at}"
 
 
 def _on_calendar(path: _Path) -> str:
-    found = _ON_CALENDAR.search(path.read_text())
-    if found is None:
+    schedule = timer_schedule(path.read_text())
+    if schedule is None:
         raise SystemExit(f"{path} has no OnCalendar= line")
-    return found.group(1)
+    return schedule
 
 
 def _pi_apt_timers() -> tuple[str, list[str]]:

@@ -414,10 +414,33 @@ drop-in. #11731 records the options the operator declined: a `RuntimeMaxSec`, wh
 leave `dpkg` half-configured each day, and a kill on memory pressure, which would pick alloy or
 the upgrade itself.
 
+**The unattended upgrade runs once a week, on Saturday, with its SD card reads and CPU share
+capped** (operator ruling of 2026-12-17 on #11731). The ceiling did not end the long runs. The
+2026-12-17 run took 7 h 18 min for ten small packages, and for 6 h 45 min of that it sat in
+unattended-upgrades' own Python, swapping its working set back in from the card. Its RSS was
+18.8 MB, so the 160M ceiling never bound, and it stays.
+
+- The timer drop-in fires on Saturday at 05:20 UTC. A run that thrashes now costs one morning a
+  week, and Sunday's 07:30 reboot restarts what it upgraded. A security update waits up to six
+  days for the run, while the Sunday kernel window keeps its own schedule.
+- `IOReadIOPSMax=` and `IOReadBandwidthMax=` on `/dev/mmcblk0` cap the run's reads at 150 IOPS
+  and 4 MB/s. The card peaked near 450 read IOPS and 10 MB/s in the two weeks before, and
+  swap-ins are 4 KiB random reads, so the IOPS cap is the one that binds. Kernel
+  7.0.0-1024-raspi has `CONFIG_BLK_DEV_THROTTLING=y`, which is what `io.max` needs.
+- The card's scheduler is `mq-deadline`, which ignores `IOWeight=`, `IOSchedulingClass=` and
+  `IOSchedulingPriority=`. The drop-in sets none of them.
+- The drop-in caps no writes. `dpkg` calls `fsync()` after each file, and an ext4 journal
+  commit waits on a throttled cgroup's ordered data. A write cap would therefore stall every
+  other writer's `fsync()` behind the run.
+- `CPUWeight=20` gives the run a fifth of a default service's share when the CPU is contended.
+- The caps make a heavy run longer, and the apt lock stays held for longer with it. The
+  updater's `homelab-reconcile --wait-for-apt` waits behind that lock.
+
 ## apt timers pinned to the quiet hour
 
 A drop-in per timer (`hosts/components/pi-tuning/templates/apt-daily*-quiet-hour.conf`) pins
-each timer to one daily time, ±10 min:
+each timer to one time, ±10 min. `apt-daily` runs every day, and `apt-daily-upgrade` once a
+week:
 
 --8<-- "assets/generated/fragments/pi-apt-timers.md"
 
@@ -430,7 +453,7 @@ and the window. The Pi memory budget review of 2026-09-18 has the host's numbers
 
 ## Kernel packages install in the Sunday window
 
-**The daily unattended upgrade never installs or removes a kernel on daniel-pi.** A kernel
+**The unattended upgrade never installs or removes a kernel on daniel-pi.** A kernel
 install or removal saturates the SD card for 20 to 35 minutes. On 2026-11-24 (the 7.0.0-1024
 install) and 2026-11-25 (the 6.8.0-1068 removal), I/O pressure `full` read 69% of the time,
 load1 reached 18, and up to 19 tasks were blocked. Swap passed zram's 452 MB into the SD
@@ -522,7 +545,7 @@ so no second source can offer a higher version.
 **The `log2ram` package stays held, so it upgrades only in a planned window that ends in a
 reboot** (#9940). `homelab-log2ram-hold.service`, from the `pi-tuning` component, runs
 `apt-mark hold log2ram` at every boot, on every reconcile run, and daily at 05:05 UTC from
-`homelab-log2ram-hold.timer`. The daily run comes before `apt-daily-upgrade` at 05:20, the one
+`homelab-log2ram-hold.timer`. The daily run comes before `apt-daily-upgrade` at 05:20 on Saturday, the one
 unattended path that installs an upgrade, because the updater runs reconcile only when a package
 changes. A hand `apt-mark unhold` therefore never reaches an unattended upgrade. To check the
 hold, run `ssh daniel-pi apt-mark showhold`, which lists `log2ram` beside the Docker packages.
@@ -896,9 +919,10 @@ The file `/etc/apt/apt.conf.d/60homelab-pi-archives` sets two apt options:
 
 - `APT::Keep-Downloaded-Packages "false"` makes `apt-get` delete each deb once it is installed.
   `apt-get` keeps them by default, and only the `apt` command deletes them.
-- `APT::Periodic::CleanInterval "1"` makes `apt-daily-upgrade.service` run `apt-get clean` once
-  a day, after the unattended upgrade. It removes the debs the cache held before this change
-  and whatever a failed install leaves.
+- `APT::Periodic::CleanInterval "1"` makes `apt-daily-upgrade.service` run `apt-get clean`
+  after every unattended upgrade, which runs on Saturday. It removes the debs the cache held
+  before this change and whatever a failed install leaves. The daily `apt-daily` run downloads
+  pending upgrades, so their debs wait in the cache for up to a week.
 
 apt reads `/etc/apt/apt.conf.d` once, when it starts. The `apt-get` run that installs the file
 keeps every deb it downloaded, its own `homelab-daniel-pi` included. Read on daniel-pi at 23:07

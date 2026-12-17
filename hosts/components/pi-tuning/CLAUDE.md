@@ -23,9 +23,9 @@
 - **Scope:** one log2ram write, `systemctl reload log2ram.service`, as the first step of
   `apt-daily-upgrade.service` on daniel-pi. It copies the `/var/log` tmpfs to
   `/var/hdd.log` on the SD card and rotates the journal, as log2ram-daily's 23:55 write does.
-- **Mode:** the `apt-daily-upgrade.service` drop-in arms it on every upgrade run, at 05:20 UTC
-  plus up to 10 minutes. Dropping the drop-in from a package version leaves only the 23:55
-  write.
+- **Mode:** the `apt-daily-upgrade.service` drop-in arms it on every upgrade run, Saturday at
+  05:20 UTC plus up to 10 minutes. Dropping the drop-in from a package version leaves only the
+  23:55 write.
 - **Authoritative sources:** `/var/log/log2ram.log`, which gains one sync before each upgrade
   run, and the mtime of `/var/hdd.log/log2ram.log`.
 - **Abort valves:** the `-` prefix lets the upgrade run when the write fails, as it does while
@@ -33,7 +33,7 @@
 - **Required evidence:** `journalctl -u apt-daily-upgrade` on daniel-pi shows the reload before
   the upgrade, and after a reset `/var/log/apt/history.log` keeps the entries up to that run.
 - **Next-run review:** a failed write leaves a non-zero ExecStartPre line in that journal; the
-  next morning's run and the 23:55 write retry it. Each write adds a journal archive, so
+  next Saturday's run and the 23:55 write retry it. Each write adds a journal archive, so
   `60-homelab-pi.conf` sizes `SystemMaxFiles` for five a day.
 
 ## Autonomous-role contract (logrotate runs hourly on daniel-pi)
@@ -56,7 +56,7 @@
 ## Autonomous-role contract (homelab-kernel-upgrade installs kernel packages with no human in the loop)
 
 - **Scope:** the `linux-raspi` kernel packages on daniel-pi. The apt drop-in
-  `hosts/components/pi-tuning/templates/apt-kernel-window.conf` keeps them out of the daily
+  `hosts/components/pi-tuning/templates/apt-kernel-window.conf` keeps them out of the weekly
   unattended upgrade, and the unit runs `apt-get install --only-upgrade linux-raspi` and
   nothing else. `homelab-apt-autoremove` removes the old kernels on Sunday at 02:00.
 - **Mode:** the timer's enable link in this package arms it,
@@ -65,7 +65,7 @@
   (`hosts/components/pi-tuning/units/homelab-kernel-upgrade.timer.j2:DECIDED: Sunday 06:00 UTC`).
   Dropping the link from a package version stops the timer on the install that drops it, and
   kernel packages then wait for a hand start of the service. Dropping the apt drop-in returns
-  them to the daily unattended upgrade.
+  them to the Saturday unattended upgrade.
 - **Authoritative sources:** the Ubuntu archive's `linux-raspi` version, and the installed one
   in dpkg.
 - **Abort valves:** a Sunday with no kernel upgrade changes nothing. The service is ordered
