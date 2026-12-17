@@ -13,11 +13,14 @@ chezmoi stand-in that records each call.
 Run: uv run pytest hosts/tests/claude_code/test_agent_dotfiles.py
 """
 
+import json
+import re
 import subprocess
 from pathlib import Path
 
 import pytest
 from _agent_package import agent_setup_script
+from _host_packages import package, shipped_text
 from _setup_render import CLAUDE_CODE, render_component_text
 from lib.estate import Estate
 from lib.git_testing import commit, git, init_repo, scrubbed_env
@@ -141,6 +144,45 @@ def test_the_unit_runs_the_script_as_the_agent_with_its_seed() -> None:
         "/var/lib/claude/.config/chezmoi/seed.toml\n"
     ) in unit
     assert "OnFailure=homelab-alert@%n.service\n" in unit
+
+
+DOTFILES_UNIT = "/usr/lib/systemd/system/homelab-claude-dotfiles-sync.service"
+
+
+def runtime_dir_problem(unit: str, uid: int) -> str | None:
+    """Why `unit` gives `systemctl --user` no runtime directory of `uid`, or None."""
+    lines = re.findall(r"^Environment=XDG_RUNTIME_DIR=(.*)$", unit, re.M)
+    if lines != [f"/run/user/{uid}"]:
+        return f"XDG_RUNTIME_DIR lines {lines}, want /run/user/{uid}"
+    return None
+
+
+def declared_agent_uid(host: str) -> int:
+    manifest = json.loads(package(host).files["/usr/lib/homelab/manifest.json"][0])
+    return {u["name"]: u["uid"] for u in manifest["users"]["users"]}["claude"]
+
+
+@pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
+def test_the_unit_points_at_the_runtime_dir_of_the_uid_the_package_declares_is_clean(
+    host: str,
+) -> None:
+    unit = shipped_text(host, DOTFILES_UNIT)
+    assert runtime_dir_problem(unit, declared_agent_uid(host)) is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["Environment=XDG_RUNTIME_DIR=/run/user/%U\n", ""],
+    ids=["specifier", "missing"],
+)
+def test_a_unit_without_the_agents_runtime_dir_is_flagged(line: str) -> None:
+    unit = re.sub(
+        r"^Environment=XDG_RUNTIME_DIR=.*\n",
+        line,
+        shipped_text("daniel-server", DOTFILES_UNIT),
+        flags=re.M,
+    )
+    assert runtime_dir_problem(unit, declared_agent_uid("daniel-server")) is not None
 
 
 def test_the_seed_answers_agent_true() -> None:

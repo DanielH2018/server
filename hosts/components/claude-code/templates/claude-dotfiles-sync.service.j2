@@ -13,6 +13,8 @@ User={{ claude_code_agent_user }}
 Environment=HOME={{ claude_code_agent_user_home }}
 Environment=USER={{ claude_code_agent_user }}
 Environment=TMPDIR=/tmp
+# systemctl --user finds the agent's user manager through it. Never %U, which names root here.
+Environment=XDG_RUNTIME_DIR=/run/user/{{ claude_code_agent_user_uid }}
 # The dotfiles' scripts expect ~/.local/bin (the agent's uv and chezmoi) first on PATH, and
 # /usr/local/bin for kubectl.
 Environment=PATH={{ claude_code_agent_user_home }}/.local/bin:/usr/local/bin:/usr/bin:/bin
