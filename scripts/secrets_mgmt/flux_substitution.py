@@ -47,27 +47,57 @@ class Breakage:
 def breakages(document: object, values: Mapping[str, str]) -> list[Breakage]:
     """The keys of `values` that Flux's substitution would not publish whole in `document`.
 
-    Every value is substituted at once, so a run that two adjacent values form is caught.
+    Every value is substituted at once, so a run that two adjacent values form is caught. A
+    changed field that references several keys names only those whose value alone changes
+    it, so a sound value is not blamed for a broken neighbour. It names them all when none
+    does alone.
 
     Args:
         document: One parsed resource of a placeholder render, its references as `${key}`.
         values: The value of each key to judge. A reference to any other name keeps its text.
     """
     text = dump_as_flux(document)
+    changed = _changed_fields(document, text, values)
+    if changed is None:
+        return _failing(text, values)
+    alone: dict[str, dict[str, set[str]] | None] = {}
+
+    def breaks_alone(key: str, field: str) -> bool:
+        if key not in alone:
+            alone[key] = _changed_fields(document, text, {key: values[key]})
+        fields = alone[key]
+        return fields is None or field in fields
+
+    found = set()
+    for field, keys in changed.items():
+        culprits = {key for key in keys if len(keys) == 1 or breaks_alone(key, field)}
+        found.update(Breakage(key, field) for key in culprits or keys)
+    return sorted(found, key=lambda b: (b.key, b.field or ""))
+
+
+def _changed_fields(
+    document: object, text: str, values: Mapping[str, str]
+) -> dict[str, set[str]] | None:
+    """Each field Flux would publish changed, with the keys of `values` it references.
+
+    None when Flux's build fails, that is when the substituted `text` does not parse.
+    """
     try:
         published = yaml_fast.safe_load(substitute(text, values))
     except _UNREADABLE:
-        return _failing(text, values)
-    found = {
-        Breakage(key, field)
-        for field, node in _differences(
-            document, _substituted(document, values), published, ""
+        return None
+    fields: dict[str, set[str]] = {}
+    for field, node in _differences(
+        document, _substituted(document, values), published, ""
+    ):
+        keys = fields.setdefault(field, set())
+        keys.update(
+            key
+            for string in _strings(node)
+            for key in references(string)
+            if key in values
         )
-        for string in _strings(node)
-        for key in references(string)
-        if key in values
-    }
-    return sorted(found, key=lambda b: (b.key, b.field or ""))
+    return fields
 
 
 def _failing(text: str, values: Mapping[str, str]) -> list[Breakage]:

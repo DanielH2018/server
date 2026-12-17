@@ -89,3 +89,33 @@ def test_a_date_shaped_whole_field_value_never_raises_and_is_refused_if_retyped(
 @given(value=LINE)
 def test_any_one_line_value_inside_a_config_file_is_never_refused(value):
     assert placement_problems({KEY: value}, _expected(SHAPES["config-file"])) == []
+
+
+def _two_keys(field: str) -> Expected:
+    document = {"apiVersion": "v1", "kind": "ConfigMap", "data": {"v": field}}
+    return Expected(
+        frozenset({"a", "b"}),
+        frozenset(),
+        (),
+        (Placement("probe ConfigMap/probe", document, frozenset({"a", "b"})),),
+    )
+
+
+@given(
+    prefix=ASCII,
+    suffix=ASCII,
+    sound=SAFE,
+    field=st.sampled_from(["${a} ${b}", "${b} ${a}", "redis://${b}:${a}@redis"]),
+)
+def test_a_sound_value_sharing_a_field_with_a_breaking_one_is_never_refused(
+    prefix, suffix, sound, field
+):
+    problems = placement_problems(
+        {"a": prefix + " #" + suffix, "b": sound}, _two_keys(field)
+    )
+    assert [key for key, _ in problems] == ["a"]
+
+
+def test_a_run_two_sound_values_form_together_names_both():
+    problems = placement_problems({"a": "x ", "b": "#y"}, _two_keys("v ${a}${b}"))
+    assert [key for key, _ in problems] == ["a", "b"]
