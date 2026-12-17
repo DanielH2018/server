@@ -34,7 +34,7 @@ import json
 import re
 import sys
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path as _Path
@@ -69,26 +69,6 @@ TABLE_HEADER = (
     "# manager\tfile\tdepName\tdatasource\tdigest\tpackageName\n"
 )
 
-# Images this repo builds and pushes to GHCR. Renovate watches each one's Dockerfile FROM
-# instead, so the `_image:` key itself has nothing to track.
-BUILT_IMAGES = frozenset(
-    {
-        "airflow_k8s_image",
-        "bazarr_k8s_image",
-        "n8n_k8s_image",
-        "n8n_k8s_runners_image",
-        "ical_proxy_k8s_image",
-        "code_server_k8s_image",
-        "home_assistant_k8s_image",
-        "homelab_mcp_k8s_image",
-        "karakeep_k8s_tagger_image",
-        "nut_k8s_image",
-        "pi_peer_backup_k8s_image",
-        "valheim_k8s_mods_image",
-        "vault_mcp_k8s_image",
-    }
-)
-
 IMAGE_DEFAULTS = (
     "k8s/roles/*/defaults/main.yml",
     "k8s/vars.yml",
@@ -118,10 +98,12 @@ UNTRACKED_BY_DECISION = {
 
 # Each census pattern's `pin` group is the text an extracted dep's span must contain.
 _PIN_VALUE = r"[ \t]*[\"']?(?P<pin>[^\s\"'#]+)"
-_IMAGE_LINE = re.compile(rf"(?m)^[ \t]*(?P<key>\w*_image):{_PIN_VALUE}")
-_CONTROL_PLANE_LINE = re.compile(
-    rf"(?m)^(?P<key>[a-z0-9_]*_version):(?=[ \t]*\"?v){_PIN_VALUE}"
+# A value reading `k8s_built_image_tags` names an image promote builds: Renovate tracks its
+# Dockerfile FROM instead, so that `_image:` key has nothing to track.
+IMAGE_LINE = re.compile(
+    rf"(?m)^[ \t]*\w*_image:(?![^\n#]*\bk8s_built_image_tags\b){_PIN_VALUE}"
 )
+_CONTROL_PLANE_LINE = re.compile(rf"(?m)^[a-z0-9_]*_version:(?=[ \t]*\"?v){_PIN_VALUE}")
 _ANNOTATION_LINE = re.compile(r"(?m)^[ \t]*(?P<pin>#[ \t]*renovate:.*?)[ \t]*$")
 _RELEASE_URL = re.compile(r"releases/download/v([\d.]+)/")
 # `#` to end of line, at line start or after a space, so a `#` fragment in a URL is not one.
@@ -378,21 +360,13 @@ def pin_lines(
     """
     lines = []
 
-    def add(
-        path: str,
-        text: str,
-        pattern: re.Pattern,
-        why: str,
-        skip: Collection[str] = frozenset(),
-    ) -> None:
+    def add(path: str, text: str, pattern: re.Pattern, why: str) -> None:
         for m in pattern.finditer(text):
-            if "key" in pattern.groupindex and m.group("key") in skip:
-                continue
             lines.append(PinLine(path, m.start("pin"), m.end("pin"), why))
 
     for path in files:
         if any(fnmatch(path, g) for g in IMAGE_DEFAULTS):
-            add(path, read(path), _IMAGE_LINE, "an `_image:` key", BUILT_IMAGES)
+            add(path, read(path), IMAGE_LINE, "an `_image:` key")
         if path == CONTROL_PLANE_DEFAULTS:
             add(path, read(path), _CONTROL_PLANE_LINE, "a control-plane version")
         if not path.endswith((".md", ".py")) and path != "renovate.json":
