@@ -63,6 +63,8 @@ POLICIES = frozenset({"manual", "windowed"})
 LEGACY_KINDS = (frozenset({"path"}), frozenset({"cron", "user"}))
 ETC_UNIT_DIR = PurePosixPath("/etc/systemd/system")
 UNIT_NAME = re.compile(r"[A-Za-z0-9@_.:-]+\.(service|timer|socket|path)")
+# The one shape under ETC_UNIT_DIR that reconcile retires: a unit's drop-in, or its `.d` directory.
+ETC_DROPIN = re.compile(rf"{ETC_UNIT_DIR}/{UNIT_NAME.pattern}\.d(/[^/]+\.conf)?/?")
 _TARGET_NAME = re.compile(r"[A-Za-z0-9@_.:-]+\.target")
 
 
@@ -252,7 +254,7 @@ def legacy_entry(
 
     Raises:
         RenderRefused: The entry is of no kind reconcile knows, names a path under
-            /etc/systemd/system, or reconcile would refuse a rendered value.
+            /etc/systemd/system other than a drop-in, or is a value reconcile would refuse.
     """
     if not isinstance(entry, dict) or frozenset(entry) not in LEGACY_KINDS:
         raise RenderRefused(
@@ -260,11 +262,6 @@ def legacy_entry(
             f"{[sorted(kind) for kind in LEGACY_KINDS]}"
         )
     rendered = {key: render(str(value)) for key, value in entry.items()}
-    if ETC_UNIT_DIR in PurePosixPath(rendered.get("path", "")).parents:
-        raise RenderRefused(
-            f"{directory}: legacy entry {rendered!r} is under {ETC_UNIT_DIR}: reconcile has no "
-            "hand-off that reloads systemd and restarts the packaged unit a copy there shadows"
-        )
     if not _valid_legacy(rendered):
         raise RenderRefused(f"{directory}: legacy entry {rendered!r} is malformed")
     return rendered
@@ -274,5 +271,7 @@ def _valid_legacy(entry: dict[str, str]) -> bool:
     """The value checks `homelab-reconcile:parse_legacy` makes, so a render it refuses fails here."""
     if "path" in entry:
         path = entry["path"]
-        return path.startswith("/") and ".." not in path.split("/")
+        under = ETC_UNIT_DIR in PurePosixPath(path).parents
+        dropin = not under or ETC_DROPIN.fullmatch(path)
+        return path.startswith("/") and ".." not in path.split("/") and bool(dropin)
     return all(value and "\n" not in value for value in entry.values())
