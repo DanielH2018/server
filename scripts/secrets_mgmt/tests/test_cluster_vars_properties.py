@@ -17,10 +17,11 @@ from hypothesis import strategies as st
 
 from lib import plain_scalar, yaml_fast
 from secrets_mgmt.cluster_vars import (
+    QUERY_RESERVED,
     URL_RESERVED,
     placement_problems,
-    url_placed,
     url_problems,
+    url_reserved,
 )
 from secrets_mgmt.cluster_vars_check import Expected, Placement
 
@@ -224,12 +225,18 @@ NOT_URL_SHAPES = {
     "no-slashes": "mailto:${probe_key}",
 }
 URL_SAFE = st.text(
-    st.characters(exclude_categories=("Cs",), exclude_characters=URL_RESERVED),
+    st.characters(
+        exclude_categories=("Cs",), exclude_characters=URL_RESERVED + QUERY_RESERVED
+    ),
     min_size=1,
     max_size=30,
 )
 URL_RUN = st.text(
     st.characters(min_codepoint=0x21, max_codepoint=0x7E, exclude_characters="\"'<>$"),
+    max_size=20,
+)
+BEFORE_QUERY = st.text(
+    st.characters(min_codepoint=0x21, max_codepoint=0x7E, exclude_characters="\"'<>$?"),
     max_size=20,
 )
 
@@ -242,8 +249,8 @@ URL_RUN = st.text(
 def test_a_reference_is_inside_a_url_until_whitespace_or_a_quote_ends_the_url(
     scheme, run, gap
 ):
-    assert url_placed({"v": f"{scheme}://{run}${{{KEY}}}"}) == {KEY}
-    assert url_placed({"v": f"{scheme}://{run}{gap}${{{KEY}}}"}) == frozenset()
+    assert url_reserved({"v": f"{scheme}://{run}${{{KEY}}}"}).keys() == {KEY}
+    assert url_reserved({"v": f"{scheme}://{run}{gap}${{{KEY}}}"}) == {}
 
 
 @given(value=URL_SAFE, shape=st.sampled_from(sorted(URL_SHAPES)))
@@ -262,6 +269,35 @@ def test_a_url_reserved_character_inside_a_url_is_always_refused(
 ):
     problems = url_problems({KEY: head + char + tail}, _expected(URL_SHAPES[shape]))
     assert [key for key, _ in problems] == [KEY]
+
+
+@given(
+    before=BEFORE_QUERY,
+    after=URL_RUN,
+    head=URL_SAFE,
+    char=st.sampled_from(QUERY_RESERVED),
+    tail=URL_SAFE,
+)
+def test_a_query_reserved_character_after_the_urls_question_mark_is_refused(
+    before, after, head, char, tail
+):
+    field = f"https://{before}?{after}${{{KEY}}}"
+    problems = url_problems({KEY: head + char + tail}, _expected(field))
+    assert [key for key, _ in problems] == [KEY]
+
+
+@given(
+    before=BEFORE_QUERY,
+    after=URL_RUN,
+    head=URL_SAFE,
+    char=st.sampled_from(QUERY_RESERVED),
+    tail=URL_SAFE,
+)
+def test_a_query_reserved_character_before_the_urls_question_mark_passes(
+    before, after, head, char, tail
+):
+    field = f"https://{before}${{{KEY}}}{after}"
+    assert url_problems({KEY: head + char + tail}, _expected(field)) == []
 
 
 @given(value=st.text(), shape=st.sampled_from(sorted(NOT_URL_SHAPES)))

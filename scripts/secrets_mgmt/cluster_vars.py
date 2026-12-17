@@ -14,9 +14,9 @@ Two modes:
            deploy-time assert would refuse (`successor_refusals`), and refuses a new or
            changed value that Flux would publish changed where the render places it
            (`placement_problems`), or that holds a URL-reserved character where the render
-           places it inside a URL (`url_problems`); an unchanged one only warns, since it is
-           live. It then changes only
-           what moved: `sops set` for a changed key, `sops unset` for a dropped one, a fresh
+           places it inside a URL, `& = +` among them after the URL's `?`
+           (`url_problems`); an unchanged one only warns, since it is live. It then changes
+           only what moved: `sops set` for a changed key, `sops unset` for a dropped one, a fresh
            encrypt for a manifest whose plaintext changed. A no-change run leaves every file
            byte-identical. It prints key names, never a value. A refusal adds and changes no
            file, and so does a failed encrypt: every encrypt runs into memory before the first
@@ -297,18 +297,25 @@ def placement_problems(values: dict, expected: Expected) -> list[tuple[str, str]
 # refused, not percent-encoded and not left to a doc: the operator's ruling of 2026-12-17.
 _URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'<>]*")
 URL_RESERVED = "@:/?#%"
+QUERY_RESERVED = "&=+"
 
 
-def url_placed(document: object) -> frozenset[str]:
-    """The keys whose reference sits inside a URL in one of `document`'s strings."""
+def url_reserved(document: object) -> dict[str, str]:
+    """Each key whose reference sits inside a URL in `document`, with the characters refused there.
+
+    A key referenced after its URL's `?` sits in the query string, where `QUERY_RESERVED`
+    breaks it as well as `URL_RESERVED`.
+    """
     from renderer.renderer_lib.placeholders import references, strings
 
-    return frozenset(
-        key
-        for string in strings(document)
-        for url in _URL.findall(string)
-        for key in references(url)
-    )
+    out: dict[str, str] = {}
+    for string in strings(document):
+        for url in _URL.findall(string):
+            for key in references(url):
+                out.setdefault(key, URL_RESERVED)
+            for key in references(url.partition("?")[2]):
+                out[key] = URL_RESERVED + QUERY_RESERVED
+    return out
 
 
 def url_problems(values: dict, expected: Expected) -> list[tuple[str, str]]:
@@ -320,16 +327,20 @@ def url_problems(values: dict, expected: Expected) -> list[tuple[str, str]]:
     """
     out = []
     for placement in expected.placements:
-        for key in sorted(url_placed(placement.document) & placement.keys):
+        for key, reserved in sorted(url_reserved(placement.document).items()):
             value = values.get(key)
-            if value is None or isinstance(value, (dict, list)):
+            if (
+                key not in placement.keys
+                or value is None
+                or isinstance(value, (dict, list))
+            ):
                 continue
-            if any(char in str(value) for char in URL_RESERVED):
+            if any(char in str(value) for char in reserved):
                 out.append(
                     (
                         key,
                         f"{key}: sits inside a URL in {placement.where} and holds one of "
-                        f"`{' '.join(URL_RESERVED)}`, which the app reads as the URL's own "
+                        f"`{' '.join(reserved)}`, which the app reads as the URL's own "
                         "syntax; rotate it to a value without them",
                     )
                 )
