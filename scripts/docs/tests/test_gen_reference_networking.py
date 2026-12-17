@@ -95,7 +95,7 @@ def test_authelia_middleware_comes_from_the_inventory(tmp_path):
 
 
 def test_rate_limit_is_on_every_route(tmp_path):
-    """The shared macro applies it unconditionally."""
+    """The route builder applies it unconditionally."""
     inventory, roles = _make(tmp_path)
     for row in g.build_rows(inventory, roles):
         assert "rate-limit" in row["middlewares"], row["name"]

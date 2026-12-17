@@ -34,7 +34,7 @@ setup plane from `_setup_render.rendered_setup_texts`, and every `*.sh.j2` in an
 indexes all four by (plane, role, template name) and reads the SOURCE only for the
 templates none of them reaches — `FALLBACK_TEMPLATES`, held by
 `test_the_render_reaches_every_role_template`. Reading the render is what lets the scan see a
-securityContext a Jinja macro builds, or a `runAsUser` that arrives through a variable.
+securityContext a shared builder function writes, or a `runAsUser` that arrives through a variable.
 
 WHAT THE REAL-TREE ASSERTION IS WORTH HERE. Zero violations today, so the real-tree half passing
 is not by itself evidence the rule works — a rule matching nothing would pass identically. The

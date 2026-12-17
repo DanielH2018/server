@@ -18,8 +18,8 @@ call's output goes, and binds the parameter in the macro's body. A macro can be 
 the template defines it, so `scan_templates` repeats its walk until these facts stop growing.
 
 The walk judges a key inside one template. An `{% include %}`, `{% import %}`, `{% from %}`,
-`{% call %}` or `lookup('template')` would carry a key into or out of another body the walk
-does not follow, so each is refused as a use of its own.
+`{% extends %}`, `{% call %}` or `lookup('template')` would carry a key into or out of
+another body the walk does not follow, so each is refused as a use of its own.
 
 `var_aliases.py` holds the vars-file clause, which refuses a key named in role defaults or
 inventory, so no template sees an alias it did not bind itself.
@@ -56,6 +56,7 @@ _UNFOLLOWED_NODES: dict[type[nodes.Node], str] = {
     nodes.Include: "{% include %}",
     nodes.Import: "{% import %}",
     nodes.FromImport: "{% from %}",
+    nodes.Extends: "{% extends %}",
     nodes.CallBlock: "{% call %}",
 }
 

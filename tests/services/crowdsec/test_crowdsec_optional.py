@@ -101,7 +101,7 @@ def test_nothing_names_crowdsec_once_the_flag_is_off(role: str) -> None:
         # switch the subsystem back on and the check would pass vacuously.
         if ("crowdsec" in name or "bouncer" in name) and name != _FLAGS[role]
     }
-    # The shared macro indexes this map by app, so its sentinel must be a map.
+    # The crowdsec builder indexes this map by app, so its sentinel must be a map.
     crowdsec_vars["crowdsec_k8s_sidecar_agents"] = {role: sentinel}
     assert crowdsec_vars, (
         f"{role} names no CrowdSec variable — the sentinel proves nothing"

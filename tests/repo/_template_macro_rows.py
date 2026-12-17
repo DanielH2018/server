@@ -39,7 +39,7 @@ def _writers() -> list[str]:
 _WRITABLE_ROOT_STATES_ITS_REASON = Census(
     name="writable-root-states-its-reason",
     reason=(
-        "`workload.root_filesystem()` and the `hardened_security_context` macro write "
+        "`workload.root_filesystem()` and `workload.hardened_security_context()` write "
         "`readOnlyRootFilesystem: false` only when given `writable_root`, a reason of two or "
         "more words. The rendered row `every-container-states-its-root-filesystem` refuses a "
         "container that omits the key, so a literal `false` written by hand is the one way "

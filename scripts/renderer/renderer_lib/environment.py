@@ -1,13 +1,13 @@
 """The strict Jinja environment the renderer renders templates and task expressions in.
 
-`cluster.render_tag` renders a role's templates here, and `image_context.context_data` renders a
-build's context. Both read one environment, so the two see the same filters and the same
-`lookup`.
+`builders.payload.payload` renders a role's payload template here, and
+`image_context.context_data` renders a build's context. Both read one environment, so the two
+see the same filters and the same `lookup`.
 
 Typical usage example:
 
     env = renderer_env(K8S_ROLES / "nut" / "templates")
-    text = render_file(env, "deployment.yaml.j2", ctx)
+    text = render_file(env, "config/upsd.conf.j2", ctx)
 """
 
 import warnings

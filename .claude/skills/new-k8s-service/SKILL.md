@@ -52,8 +52,8 @@ builder*, has the contract.
   builder's `verify(ctx)` returns (`k8s/roles/sonarr/builder.py`), comes from
   `scripts/renderer/renderer_lib/digest_job.py`, outside the library so the secret-use
   check refuses a secret handed to the hash. A shape the
-  library lacks is added there, beside the `k8s/templates/` macro it mirrors, with a case in
-  `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py`.
+  library lacks is added there, with a guard over the rendered objects among the fleet guards
+  of `tests/k8s/` (`tests/k8s/rendered_properties/` holds the property rows).
 - Return `service.yaml` and `ingressroute.yaml` from `manifests` when the entry carries a
   `port` or a `hostname`. The render refuses a builder that leaves one out.
 - Keep a config file or a script as a template under `templates/config/`, and embed it with

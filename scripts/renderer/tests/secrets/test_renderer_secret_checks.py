@@ -286,6 +286,10 @@ def test_no_secret_expression_is_flagged(source, form):
         ("{% import 'b.j2' as b %}{{ b.m() }}", "{% import %}"),
         ("{% from 'b.j2' import m %}{{ m() }}", "{% from %}"),
         (
+            "{% extends 'b.j2' %}{% block body %}{{ fixture_key }}{% endblock %}",
+            "{% extends %}",
+        ),
+        (
             "{% macro m() %}{{ caller() }}{% endmacro %}"
             "{% call m() %}{{ fixture_key }}{% endcall %}",
             "{% call %}",

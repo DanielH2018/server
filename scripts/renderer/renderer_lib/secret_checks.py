@@ -109,7 +109,7 @@ class Violation(NamedTuple):
     Attributes:
         rule: The rule's name, such as `no-secret-expression`.
         tag: For rules 1 to 4, the directory under `cluster/`. For rule 5, the role whose
-            template it is, or `shared` for `k8s/templates/`.
+            template it is, or `shared` for a fixture outside the roles.
         file: For rules 1 to 4, the rendered file. For rule 5, the template's path from the
             repository root.
         site: For rules 1 to 4, the document as `Kind/name`. For rule 5, the form it refuses.

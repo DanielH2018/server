@@ -134,7 +134,7 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
 
     parts.append(
         "\n## Reading the middleware column\n\n"
-        "`rate-limit` is applied by the shared macro to every route. `authelia` is present "
+        "`rate-limit` is applied by the route builder in `edge.py` to every route. `authelia` is present "
         "unless the inventory entry sets `auth_exempt`, and it is what makes a request "
         "meet the SSO gate. **An Authelia redirect fires in the middleware, before Traefik "
         "proxies to the workload** — so a 302 from a route proves the edge is up, and "

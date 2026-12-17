@@ -667,7 +667,7 @@ An output inside a `{% filter %}` block, or a `{% set %}` block with a filter, p
 that block's filters too, and rule 5 holds it to the same list.
 
 Rule 5 judges a key inside one template, and it follows a call to a macro the template defines.
-It refuses an `{% include %}`, `{% import %}`, `{% from %}`, `{% call %}` or
+It refuses an `{% include %}`, `{% import %}`, `{% from %}`, `{% extends %}`, `{% call %}` or
 `lookup('template')` outright, because each would carry a key into or out of a body the walk
 does not read (`scripts/renderer/renderer_lib/jinja_aliases.py:UNFOLLOWED`). The dialect
 refuses `lookup('template')` at render time as well.

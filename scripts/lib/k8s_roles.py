@@ -210,8 +210,6 @@ def k8s_tags(services: Path = K8S_SERVICES) -> set[str]:
     }
 
 
-# Manifest basenames the renderer renders from a shared template under `k8s/templates/`
-# when the owning role ships none of its own, mapped to that template's file name. Mirrors
 # The manifests role's two defaults the render reads. A role with no `manifests_prune` of its own
 # arms the prune and renders the `homelab/role` label, and one with no
 # `manifests_rollout_timeout` of its own takes this budget.
