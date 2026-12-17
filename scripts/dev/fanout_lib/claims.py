@@ -116,7 +116,7 @@ def post_worked_by(
 
 
 def claim_for_orchestrator(
-    tools: Tools, issues: list[int], holder: str
+    tools: Tools, issues: list[int], holder: str, continues: str | None = None
 ) -> tuple[list[int], list[str]]:
     """Claim each of this repo's `issues` under the orchestrator's branch `holder`.
 
@@ -126,14 +126,20 @@ def claim_for_orchestrator(
     issue another worktree live-holds, reaps a stale claim on the way past, and refuses a
     holder that would read stale at birth.
 
+    `continues` names the batch branch whose open PR the launch finishes; an open PR there
+    that closes an issue does not refuse its claim.
+
     Returns:
         (claimed, refusals): the issues now held under `holder`, in input order, and one
         line per issue that was not, naming why.
     """
     claimed, refusals = [], []
+    resumes = ["--continues", continues] if continues else []
     for number in issues:
         try:
-            proc = tools.findings(["claim", str(number), "--worktree", holder])
+            proc = tools.findings(
+                ["claim", str(number), "--worktree", holder, *resumes]
+            )
         except subprocess.TimeoutExpired:
             refusals.append(f"#{number}: claim timed out")
             continue
@@ -184,6 +190,7 @@ def claim_batch_branch(
     """
     numbers = [str(n) for n in issues]
     common = ["--worktree", branch_name(batch), "--repo", target.repo]
+    common += ["--continues", branch_name(batch)]
     launcher = ["--launched-by", orchestrator] if orchestrator else []
     try:
         claimed = tools.findings(["claim", *numbers, *common, *launcher])
@@ -246,11 +253,16 @@ def claim_batch(
 ) -> tuple[str, list[int], bool]:
     """Claim one batch's issues, dropping the refused ones and renaming the batch to match.
 
+    An open PR on the batch's own branch does not refuse a claim: a relaunch continues it
+    (`launch.pr_to_continue`).
+
     Returns:
         (batch, claimed, refused): the batch id rebuilt from the issues it kept, those
         issues, and whether any was dropped. An empty `claimed` means launch nothing.
     """
-    claimed, refusals = claim_for_orchestrator(tools, issues, holder)
+    claimed, refusals = claim_for_orchestrator(
+        tools, issues, holder, branch_name(batch)
+    )
     for reason in refusals:
         warn(f"{batch}: dropped {reason}")
     if not claimed:

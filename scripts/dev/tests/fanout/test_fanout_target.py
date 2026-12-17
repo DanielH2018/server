@@ -200,7 +200,8 @@ def test_a_dotfiles_launch_claims_between_the_tree_and_the_agent():
     assert prepare.index("server snapshot") < prepare.index("brief.md")
     assert run.calls[0][2] == "BRIEF"
     assert claim == (
-        "claim 763 --worktree worktree-fanout-763 --repo DanielH2018/dotfiles"
+        "claim 763 --worktree worktree-fanout-763 --repo DanielH2018/dotfiles "
+        "--continues worktree-fanout-763"
     )
     assert " systemd-run --user --unit fanout-dotfiles-763 " in start
     assert batch.repo == "DanielH2018/dotfiles" and batch.worktree == DOT_WT

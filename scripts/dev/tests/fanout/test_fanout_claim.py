@@ -43,8 +43,8 @@ def test_launch_claims_each_issue_under_head_before_its_batch_starts(tmp_path):
     ]  # fmt: skip
     assert _findings(run) == [
         "reap",
-        "claim 1 --worktree worktree-orch",
-        "claim 2 --worktree worktree-orch",
+        "claim 1 --worktree worktree-orch --continues worktree-fanout-1-2",
+        "claim 2 --worktree worktree-orch --continues worktree-fanout-1-2",
     ]
     manifest = json.loads(next(iter(tmp_path.glob("*.json"))).read_text())
     assert manifest["orchestrator_branch"] == "worktree-orch"
@@ -63,7 +63,7 @@ def test_a_dotfiles_batch_claims_naming_the_orchestrator_that_launched_it(tmp_pa
     claims = [cmd for cmd in _findings(run) if cmd.startswith("claim ")]
     assert claims == [
         "claim 1 --worktree worktree-fanout-1 --repo DanielH2018/dotfiles "
-        "--launched-by worktree-orch"
+        "--continues worktree-fanout-1 --launched-by worktree-orch"
     ]
 
 
@@ -148,7 +148,9 @@ def test_a_failed_reap_warns_and_the_launch_still_claims(tmp_path, capsys):
 
     assert _launch(dataclasses.replace(tools, findings=findings), tmp_path, "1") == 0
     assert "reap failed (1): git failed; claiming without it" in capsys.readouterr().err
-    assert _findings(run) == ["claim 1 --worktree worktree-orch"]
+    assert _findings(run) == [
+        "claim 1 --worktree worktree-orch --continues worktree-fanout-1"
+    ]
 
 
 def test_a_placement_refusal_claims_nothing(tmp_path):
