@@ -5,6 +5,7 @@ Run: uv run pytest scripts/dev/tests/fanout/test_fanout_claim.py
 
 import dataclasses
 import json
+import socket
 import subprocess
 
 import pytest
@@ -50,6 +51,19 @@ def test_launch_claims_each_issue_under_head_before_its_batch_starts(tmp_path):
     # The dispatcher, not the agent, records which batch branch took each issue.
     assert run.comments == [
         (n, "Worked by `worktree-fanout-1-2`", "DanielH2018/server") for n in (1, 2)
+    ]
+
+
+def test_a_dotfiles_batch_claims_naming_the_orchestrator_that_launched_it(tmp_path):
+    """The orchestrator's own project milestone in that register lets the claim through."""
+    here = socket.gethostname()
+    tools, run = fake_tools(answers={here: ok(HEADROOM)}, issues=ISSUES[:1])
+    argv = ["launch", "--repo", "DanielH2018/dotfiles", "--batch", "1"]
+    assert main([*argv, "--manifest-root", str(tmp_path)], tools) == 0
+    claims = [cmd for cmd in _findings(run) if cmd.startswith("claim ")]
+    assert claims == [
+        "claim 1 --worktree worktree-fanout-1 --repo DanielH2018/dotfiles "
+        "--launched-by worktree-orch"
     ]
 
 
