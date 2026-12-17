@@ -63,11 +63,10 @@ The zone holds these records and settings:
 - **The public service names, `<svc>.<domain>`.** They must be proxied, so that Traefik's
   origin-pull check and CrowdSec see Cloudflare in front of every public request. A public
   lookup of a name no service uses answers with Cloudflare's proxy addresses, so the zone
-  holds a proxied `*.<domain>` wildcard. Public DNS cannot show whether a service also has a
-  record of its own. It also cannot show whether the wildcard is a CNAME to the apex, which
-  follows the WAN address, or an A record that the operator updates by hand (unverified,
-  2026-12-17). Filed for later: [#12489](https://github.com/DanielH2018/server/issues/12489)
-  asks the operator to read it in the console.
+  holds a proxied `*.<domain>` wildcard. The operator read the zone in the Cloudflare console
+  on 2026-12-17: the wildcard is a CNAME to the apex. It follows the WAN address through
+  `cloudflare-ddns-proxied`, which updates the apex, so a WAN change needs no edit to this
+  record. Public DNS cannot show whether a service also has a record of its own.
 - **The DNS-only `*.local.<domain>` wildcard.** It is made by hand and answers the cluster's
   private ingress VIP. CoreDNS and daniel-box's host resolver fall back to public resolvers
   during a Pi-hole outage, and this record is what keeps `.local.` names resolving then. The
