@@ -39,6 +39,7 @@ from _hook_common import (
     BashCall,
     Unsplittable,
     batch_tree,
+    drop_redirections,
     emit_pretooluse_decision,
     read_payload,
     split_stages,
@@ -120,7 +121,7 @@ def paths_named(args: list[str]) -> list[str]:
             expect_value = False
         elif word in _PYTEST_VALUES:
             expect_value = True
-        elif word.startswith("-") or ">" in word or "<" in word or word == "&":
+        elif word.startswith("-") or word == "&":
             continue
         else:
             paths.append(word)
@@ -148,7 +149,7 @@ def problem(command: str, cwd: Path) -> str | None:
     except Unsplittable:
         return None
     for stage in stages:
-        args = pytest_args(strip_shell_keywords(stage))
+        args = pytest_args(drop_redirections(strip_shell_keywords(stage)))
         if args is None or _INFO_FLAGS.intersection(args):
             continue
         paths = paths_named(args)

@@ -76,7 +76,7 @@ def test_a_push_or_pr_on_the_batchs_own_branch_is_clean(batch, command):
     [
         (f"git push origin HEAD:{ORCHESTRATOR}", ORCHESTRATOR),
         (f"git push -u origin {ORCHESTRATOR}", ORCHESTRATOR),
-        (f"git push -u origin {ORCHESTRATOR} 2>&1 | tail -3", ORCHESTRATOR),
+        (f"git push origin > push.log {ORCHESTRATOR}", ORCHESTRATOR),
         (
             f"git add -A && git commit -m x && git push --set-upstream origin HEAD:{ORCHESTRATOR}",
             ORCHESTRATOR,

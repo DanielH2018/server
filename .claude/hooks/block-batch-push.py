@@ -48,6 +48,7 @@ from _hook_common import (
     BashCall,
     Unsplittable,
     batch_tree,
+    drop_redirections,
     emit_pretooluse_decision,
     git_invocation,
     read_payload,
@@ -71,9 +72,6 @@ _PUSH_VALUES = frozenset(
 _EVERY_BRANCH = frozenset({"--all", "--mirror", "--branches"})
 _DELETE = frozenset({"-d", "--delete"})
 _DRY_RUN = frozenset({"-n", "--dry-run"})
-# A redirection `shlex` leaves among a stage's words: `2>&1`, `>out`, `&>>log`, `<in`. With no
-# target glued on, the operator takes the next word as its target, as in `> out`.
-_REDIRECTION = re.compile(r"(?:\d+|&)?(?:>>|>\||>&|<&|<>|<|>)(?P<target>.*)")
 # `gh pr create` options whose value is the next word, so that value is never read as a flag.
 _GH_VALUES = frozenset(
     {
@@ -118,20 +116,13 @@ def refspec_destinations(args: list[str], current: str) -> list[str] | None:
     """The branches a `git push <args>` writes or deletes, or None when it names no refspec.
 
     `HEAD` and `@` stand for `current`, the checked-out branch. A destination of `*` means the
-    push names every branch, as `--all` does. A shell redirection and its target never reach
-    git, so neither is read as a refspec.
+    push names every branch, as `--all` does.
     """
     positionals: list[str] = []
     deleting = False
     expect_value = False
-    expect_target = False
     for word in args:
-        redirection = _REDIRECTION.fullmatch(word)
-        if expect_target:
-            expect_target = False
-        elif redirection:
-            expect_target = not redirection["target"]
-        elif expect_value:
+        if expect_value:
             expect_value = False
         elif word in _PUSH_VALUES:
             expect_value = True
@@ -217,7 +208,7 @@ def problem(command: str, root: Path, batch: str) -> str | None:
         return None
     current = None
     for stage in stages:
-        words = strip_shell_keywords(stage)
+        words = drop_redirections(strip_shell_keywords(stage))
         pr_args = pr_create_args(words)
         git = git_invocation(words) if pr_args is None else None
         if pr_args is not None:

@@ -204,6 +204,29 @@ def strip_shell_keywords(stage: list[str]) -> list[str]:
     return stage[i:]
 
 
+# A redirection `shlex` leaves among a stage's words: `2>&1`, `>out`, `&>>log`, `<in`.
+_REDIRECTION = re.compile(r"(?:\d+|&)?(?:>>|>\||>&|<&|<>|<|>)(?P<target>.*)")
+
+
+def drop_redirections(stage: list[str]) -> list[str]:
+    """`stage` without its shell redirections and their targets: the argv the command sees.
+
+    An operator with no target glued to it takes the next word as its target, as in `> out`.
+    A word that only looks like a redirection is dropped too, since `shlex` loses its quotes.
+    """
+    argv = []
+    expect_target = False
+    for word in stage:
+        redirection = _REDIRECTION.fullmatch(word)
+        if expect_target:
+            expect_target = False
+        elif redirection:
+            expect_target = not redirection["target"]
+        else:
+            argv.append(word)
+    return argv
+
+
 def invokes(stage: list[str], prefix: tuple[str, ...]) -> bool:
     """True when `stage` invokes `prefix`, allowing global flags before the subcommand.
 
