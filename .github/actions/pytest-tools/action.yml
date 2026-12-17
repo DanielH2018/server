@@ -125,6 +125,10 @@ runs:
     # DOTFILES_SHA is a pin, not `main`: tracking the branch would turn the suite red on an
     # unrelated dotfiles commit. The `git-refs` custom manager in renovate.json proposes each
     # bump as its own PR, and matches the literal below.
+    # DECIDED: the pin tracks the newest dotfiles commit, not the `claude-dotfiles-mirror` verified tag
+    # (operator ruling 2026-12-17, #12395). The pin only picks the commit CI's tests run against,
+    # on hosted runners, and confers no trust on a host. The newest commit shows a dotfiles break
+    # before the hosts adopt it; the verified tag protects the hosts' own Claude Code configuration.
     - name: Deploy the dotfiles packages the hooks and the pruner import
       shell: bash
       env:
