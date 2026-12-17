@@ -15,9 +15,9 @@ whether it took the turn or the `next` grant under a pipelined policy. Under the
 landing takes the `next` grant while another workflow's run is young enough to count as a
 peak.
 No wait for the turn replays past `merge_timeout`, in the line, as a stacked draft or under
-the `next` grant. A landing under the `next` grant whose holder outlasts its timeout
-runs its batch in Ahead until the timeout. A landing that went on without the turn reads as merged when it merged
-after, and no holder stacks it unless it stood with a draft.
+the `next` grant. A landing under the `next` grant whose holder outlasts its timeout runs
+its batch in Ahead until the timeout. A landing that went on without the turn reads as
+merged when it merged after, and no holder stacks it unless it stood with a draft.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_properties.py
