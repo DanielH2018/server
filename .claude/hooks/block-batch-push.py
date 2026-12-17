@@ -71,6 +71,9 @@ _PUSH_VALUES = frozenset(
 _EVERY_BRANCH = frozenset({"--all", "--mirror", "--branches"})
 _DELETE = frozenset({"-d", "--delete"})
 _DRY_RUN = frozenset({"-n", "--dry-run"})
+# A redirection `shlex` leaves among a stage's words: `2>&1`, `>out`, `&>>log`, `<in`. With no
+# target glued on, the operator takes the next word as its target, as in `> out`.
+_REDIRECTION = re.compile(r"(?:\d+|&)?(?:>>|>\||>&|<&|<>|<|>)(?P<target>.*)")
 # `gh pr create` options whose value is the next word, so that value is never read as a flag.
 _GH_VALUES = frozenset(
     {
@@ -115,13 +118,20 @@ def refspec_destinations(args: list[str], current: str) -> list[str] | None:
     """The branches a `git push <args>` writes or deletes, or None when it names no refspec.
 
     `HEAD` and `@` stand for `current`, the checked-out branch. A destination of `*` means the
-    push names every branch, as `--all` does.
+    push names every branch, as `--all` does. A shell redirection and its target never reach
+    git, so neither is read as a refspec.
     """
     positionals: list[str] = []
     deleting = False
     expect_value = False
+    expect_target = False
     for word in args:
-        if expect_value:
+        redirection = _REDIRECTION.fullmatch(word)
+        if expect_target:
+            expect_target = False
+        elif redirection:
+            expect_target = not redirection["target"]
+        elif expect_value:
             expect_value = False
         elif word in _PUSH_VALUES:
             expect_value = True
