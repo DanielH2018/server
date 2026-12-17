@@ -127,11 +127,10 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
 5. **Validate** (`validate_ha_config.py` + `pytest` if you touched a macro).
 6. **Deploy** via `ha-edit-automation` step 5 — HA is Flux-owned, so land the PR with
    `./scripts/deploy_tools/land.sh --pr <n> --arm-merge --await-merge --detach`, then
-   `cc-wait land <n>` (the merge and `promote` are the rollout, ~60-120s), gated on `kubectl -n homelab rollout status deploy/home-assistant`.
-   `rollout status`, not `kubectl wait --for=condition=Available` — single-replica Deployments
-   satisfy Available on the *old* pod and it returns instantly.
-   Then run `probe.py health home-assistant`, the k8s post-deploy rollup (rollout plus recent
-   restarts).
+   `cc-wait land <n>` (the merge and `promote` are the rollout, ~60-120s), gated on `probe.py health home-assistant`, the k8s post-deploy rollup (rollout plus recent
+   restarts). `rollout status` alone can read green on a crashloop, and
+   `kubectl wait --for=condition=Available` returns at once on a single-replica Deployment, because
+   the *old* pod satisfies it.
 7. **Prove it loaded** via `ha-edit-automation` step 5 — `probe.py ha verify-automations` for the whole
    set
    (`scripts/diagnostics/tests/probe_workloads/test_probe_ha.py::test_automation_load_errors_flags_missing_and_unavailable`), `probe.py ha automation <name>` for one (does the entity exist, did `last_triggered`

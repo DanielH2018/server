@@ -75,8 +75,9 @@ _POINTED_AGENTS = {
     "homelab-container-reviewer.md": "container",
     "homelab-cicd-reviewer.md": "cicd",
     "homelab-backup-observability-reviewer.md": "backup-observability",
+    "homelab-network-diagnostician.md": "network",
 }
-_DOMAIN_SECTIONS = "## container\n## cicd\n## backup-observability\n"
+_DOMAIN_SECTIONS = "## container\n## cicd\n## backup-observability\n## network\n"
 
 
 def _sections(text: str) -> list[str]:
