@@ -844,8 +844,9 @@ Two paths in the tree already stop the whole cluster, and both stop the two node
 - **The weekly reboot.** `hosts/components/host-maintenance/templates/homelab-reboot.j2` runs
   on every host at the slot the `weekly_reboot_*` keys in `estate/vars.yml` set, and schedules
   `shutdown -r` a few minutes later.
-- **The UPS chain.** When the battery runs down, the `nut` pod raises a forced shutdown, and
-  the `nut-secondary` component's `upsmon` on each node runs `systemctl poweroff` within
+- **The UPS chain.** Once the UPS has run on battery for `nut_onbatt_shutdown_delay`
+  (`k8s/roles/nut/defaults/main.yml`), or reports a low battery, whichever comes first, the
+  `nut` pod raises a forced shutdown. Then the `nut-secondary` component's `upsmon` on each node runs `systemctl poweroff` within
   seconds of the other. `k8s/roles/nut/CLAUDE.md` holds the sequence, its drill, and the
   reason the chain does not stagger the two nodes.
 
@@ -855,10 +856,18 @@ start the replacements on the node that is still running. On 2026-12-15 daniel-s
 first and its pods moved to daniel-box. daniel-box lost power seconds after it pulled their
 images, and four of those images came back damaged (*Images damaged by the power loss*, below).
 
-**Pick the slot.** Inside the weekly reboot's window, Alertmanager's `weekly-reboot` mute and
-`promote`'s deferral (`scripts/deploy_tools/promotion_window.py:window`) already cover the
-outage. Outside it, neither applies, and every alert the outage raises pages on Discord. In any
-slot, three pagers fire from outside the cluster:
+**Pick the slot.** Alertmanager's `weekly-reboot` mute covers only the weekly reboot's own
+minutes. It opens `weekly_reboot_mute_lead_minutes` before the slot and closes
+`weekly_reboot_shutdown_delay_minutes` plus `weekly_reboot_mute_recovery_minutes` after it,
+all three in `estate/vars.yml`. Alertmanager runs in the cluster, so it sends nothing while the
+nodes are off. The alerts the return raises page on Discord unless the nodes come back inside
+that mute. `promote`'s deferral window (`scripts/deploy_tools/promotion_window.py:window`) is
+wider, but step 2's hold covers promotion in any slot.
+
+Do not power the nodes back on shortly before the weekly reboot's slot.
+`homelab-reboot.timer` would then reboot both nodes in the middle of the Longhorn salvage.
+
+In any slot, three pagers fire from outside the cluster:
 
 - Healthchecks.io pages once the `Watchdog` alert stops arriving, because no mute covers the
   Watchdog route.
@@ -956,8 +965,8 @@ because containerd reuses the layers it recorded.
 To confirm the cause, compare when the node pulled the image with the end of the previous
 boot. `journalctl -b -1 -n 1` on that node prints the last journal line before the power loss.
 containerd's own log on the node,
-`/var/lib/rancher/k3s/agent/containerd/containerd.log`, records each pull, and only root can
-read it. A pull after the last journal line, or within seconds before it, points at this
+`/var/lib/rancher/k3s/agent/containerd/containerd.log`, may record each pull, and only root
+can read it. A pull after the last journal line, or within seconds before it, points at this
 cause.
 
 The fix is **operator-only**, on the node that holds the damaged image:

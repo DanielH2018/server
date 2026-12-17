@@ -187,7 +187,7 @@ ROWS = (
     ),
     *(
         RunbookRule(
-            name=f"clear-follows-a-read-of-the-hold:{heading}",
+            name=f"{scenario}-clear-follows-a-read-of-the-hold",
             reason=(
                 "A scenario clears DEPLOY_HOLD only after reading it, because a clear that "
                 "does not first read the hold can erase a failure hold set meanwhile."
@@ -201,7 +201,7 @@ ROWS = (
                 edit("`gh variable get DEPLOY_HOLD -R DanielH2018/server`", "nothing"),
             ),
         )
-        for heading in (SHED, POWER_RETURN)
+        for scenario, heading in (("shed", SHED), ("power-return", POWER_RETURN))
     ),
     RunbookRule(
         name="planned-shutdown-sets-the-hold-before-the-poweroff",
