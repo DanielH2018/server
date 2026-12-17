@@ -122,9 +122,13 @@ the lab is down. *The offline vault export* below is the operator's export routi
    Source: `docs/recovery/longhorn-disaster-recovery.md` ("Two targets") and
    `docs/adr/0014-kopia-retired-longhorn-owns-the-b2-credentials.md`.
 
-5. **Console logins for Healthchecks.io, Cloudflare, Backblaze B2, and GitHub.** These are
-   third-party account credentials, not SOPS secrets — they live in the password manager
-   only. `docs/reference/secrets.md`'s `external` tier tracks *rotation dates* for the
+5. **Console logins for the lab's third-party accounts.** Cloudflare (the domain's
+   registrar and DNS host, plus R2 and Workers), Backblaze B2, GitHub, Healthchecks.io,
+   Uptime Robot, Discord, the Gmail account Alertmanager sends from, Mullvad, ForwardEmail
+   and Bitwarden's push relay. Losing the Cloudflare login loses the domain and its DNS
+   together. These are third-party account credentials, not SOPS secrets — they live in the
+   password manager only. [External dependencies](../edge/external-dependencies.md#accounts)
+   says what each account carries. `docs/reference/secrets.md`'s `external` tier tracks *rotation dates* for the
    tokens SOPS holds (the Cloudflare DNS token, webhook URLs, and similar), not the console
    login itself; the console login is the thing that lets a locked-out operator regenerate
    one of those tokens by hand. The Healthchecks.io check period/grace settings live only
@@ -136,9 +140,12 @@ the lab is down. *The offline vault export* below is the operator's export routi
    wg-easy runs as a k8s workload (`k8s/roles/wg-easy/`). If daniel-box is rebuilt on new
    hardware, the forward's destination IP needs updating to match; the client subnet
    (`10.8.0.0/24`) and admin UI (`wg-easy.daniel-hunter.com`, behind Authelia) do not
-   change. `daniel-pi` runs a second, LAN-only wg-easy on `51822/udp` — not this path, and
-   not forwarded.
-   Source: `docs/edge/wireguard-private-homelab-access.md` ("Server-side networking").
+   change. The router also forwards `51822/udp` to `daniel-pi`, whose wg-easy is the backup
+   way in when the cluster's endpoint is down. The operator confirmed that forward on
+   2026-12-16. If the Pi is rebuilt, the forward's destination must match `server_ip` in
+   `hosts/daniel-pi/vars.yml`.
+   Source: `docs/edge/wireguard-private-homelab-access.md` ("Server-side networking"), and
+   [External dependencies](../edge/external-dependencies.md#router) for every forward.
 
 7. **The way in on a host with no age key yet.** The operator runs `age-keygen` by hand, or places the recovery private key (item 1) at
    `~/.config/sops/age/keys.txt` instead. The host package supplies `sops` and `age`. After

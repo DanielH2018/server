@@ -1,9 +1,11 @@
 # wg-easy (k3s) — the homelab's remote-access entry point
 
 WireGuard VPN with the wg-easy admin UI, running on daniel-box. This is the **server-side**
-instance: the one whose UDP port the router forwards, and the path back in when something else
+instance: the endpoint a client is given by default, and the path back in when something else
 is broken. `hosts/components/pi-compose/services/wg-easy/compose.yaml.j2` documents a different instance: the Pi's
-LAN-only **Docker** wg-easy, on an older version with a different auth model.
+**Docker** wg-easy, on an older version with a different auth model. The router forwards both
+instances' UDP ports, and the Pi's is the backup way in
+(`docs/edge/external-dependencies.md`).
 
 **Do not read the two as one service.** They differ in platform, version, auth and UDP port:
 
