@@ -463,7 +463,11 @@ a clone, `uv`, Claude Code, a GitHub identity and a signing key.
   is on: `User claude`, the peer's `server_ip`, `IdentitiesOnly yes` and
   `StrictHostKeyChecking accept-new`.
 - **Both hosts.** The agent user lingers, so a batch started with `systemd-run --user`, over ssh
-  or from a phone session, outlives the call that started it.
+  or from a phone session, outlives the call that started it. The unit reads no login profile,
+  so `scripts/dev/fanout_lib/launch.py:profile_environment` passes it each profile export
+  the launcher holds. `LAND_HANDOFF_UNIT` stays out, because its value differs per host, and the
+  review pipeline runs `land.sh` under `bash -l`, which reads it from the batch host's profile
+  (`hosts/tests/claude_code/test_agent_user.py::test_a_fanout_unit_the_agent_starts_carries_every_export_of_its_login_profile`).
 - **The Pi** gets no agent user. Its one `probe.py` ssh path needs the `docker` group, which
   is root-equivalent and returns every container's environment, so a no-sudo login there
   unlocks nothing.

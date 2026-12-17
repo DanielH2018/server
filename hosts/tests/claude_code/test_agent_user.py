@@ -14,6 +14,8 @@ import re
 
 from _helpers import REPO
 from _setup_render import render_component_text
+from deploy_tools.land_lib.options import HANDOFF_ENV
+from dev.fanout_lib.launch import PROFILE_ENV
 from renderer.renderer_lib import host as host_mode
 
 
@@ -54,6 +56,25 @@ def test_the_login_profile_points_the_hook_shim_at_the_agents_own_clone_and_uv()
     assert "${RUN_HOOK_PROJECT_DIR:-" in shim and "${RUN_HOOK_UV:-" in shim, (
         "the hook shim no longer reads the overrides this profile sets"
     )
+
+
+def test_a_fanout_unit_the_agent_starts_carries_every_export_of_its_login_profile() -> (
+    None
+):
+    """A `systemd-run --user` unit reads no profile, so `launch.PROFILE_ENV` forwards each export."""
+    # fact: docs/claude/sessions/claude-agent-user.md#The fan-out agent on daniel-server
+    exported = set()
+    for lander in (True, False):
+        profile = render_component_text(
+            "claude-code",
+            "agent-user-profile.j2",
+            {"claude_code_lander_enabled": lander},
+        )
+        exported |= set(re.findall(r"^export (\w+)=", profile, re.M))
+    assert set(PROFILE_ENV) <= exported, (
+        "PROFILE_ENV names a variable the profile no longer exports"
+    )
+    assert exported - set(PROFILE_ENV) == {HANDOFF_ENV}
 
 
 def test_a_login_shell_raises_the_oom_score_of_what_it_starts(tmp_path) -> None:

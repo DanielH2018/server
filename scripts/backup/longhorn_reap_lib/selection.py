@@ -1,21 +1,24 @@
-"""The two operator-selected Backup CR sets: a migrated volume's old chain, and retired seeds.
+"""The operator-selected Backup CR sets: a migrated chain, seeds and hand-made backups.
 
 Companion to logic.py beside it, which holds the strays classifier and the shared pieces
 both reapers use. Split out because one module cannot hold both and stay under the 600-line cap
 `tests/repo/ratchets/test_module_length_ratchet.py` enforces; the selection still has exactly one
 implementation, and it is this one.
 
-Both selectors answer a different question from `classify_backups`, over a population that
+These selectors answer a different question from `classify_backups`, over a population that
 function deliberately never sees. `classify_backups` works on Completed backups that CARRY a
 RecurringJob label, because its subject is a tier move: a backup some job made, which no job
-will prune now. These two read the Completed set WHOLE, label or no label, because their
-subjects are the two ways a Backup CR ends up with no owning job at all:
+will prune now. These read the Completed set WHOLE, label or no label, because their
+subjects are the ways a Backup CR ends up with no owning job at all:
 
   migrated-chain  the chain a volume left behind when the block-size migration rebuilt it. Its
                   volume no longer exists, so no job selects it and `retain` -- which is per
                   job, over that job's own backups -- can never reach it.
   seeds           a backup `scripts/backup/seed_volume_backup.py` made. It carries no RecurringJob
                   label by construction, so no job's `retain` ever counts it.
+  hand-made       a backup triggered by hand, with neither a job label nor the `seed-` prefix.
+                  No job's `retain` counts it either, and the strays mode reads it as the
+                  current tier's own.
 
 A stranded chain's members may be labelled or unlabelled (a seed on a deleted volume is the
 migration's own debris), so `select_migrated_chain` must not be written as a filter over
@@ -27,7 +30,8 @@ scripts/backup/tests/test_longhorn_reap_selectors.py
 THREE DIFFERENT FLOORS, not one. The strays reaper's FLOOR 1 asks whether THIS volume's current
 tier has produced a backup. migrated-chain asks whether a DIFFERENT volume -- the replacement
 the claim now points at -- holds a Completed backup. seeds asks whether the seed's own volume
-holds `floor` Completed backups that DO carry a job label. What the three share is parsed-JSON
+holds `floor` Completed backups that DO carry a job label. hand-made takes the seeds floor and
+adds one condition: the backup is older than the volume's oldest labelled backup. What the three share is parsed-JSON
 selection, the entry point's deletion cap, and its kubeconfig and delete transport.
 
 Stdlib only. Imported by backups.py beside it, the `longhorn_reap.py backups` subcommand, which
@@ -150,7 +154,7 @@ def select_migrated_chain(
 
 @dataclass
 class SeedSelection:
-    """What `select_seeds` found. `refusal` set means delete nothing."""
+    """What `select_seeds` or `select_hand_made` found. `refusal` set means delete nothing."""
 
     # (name, volume, created, job)
     superseded: list[tuple[str, str, str, str]] = field(default_factory=list)
@@ -170,7 +174,7 @@ def select_seeds(
 
     A seed is identified by BOTH markers: the `seed-` name prefix and the absent RecurringJob
     label. The name alone also matches a hand-made object; the missing label alone also matches
-    a hand-triggered probe backup, of which the live store holds one.
+    a hand-made backup, which `select_hand_made` owns.
 
     THE FLOOR. A seed goes only once its volume holds at least `floor` Completed backups that DO
     carry a RecurringJob label — the state `retain` keeps on its own, at which point the seed is
@@ -189,13 +193,52 @@ def select_seeds(
     and the operator read it as nothing to do. The migrated-chain mode gets the same refusal from
     `claim_volume`; this one has no PVC read to get it from.
     """
+    return _select_unlabelled(
+        backups, existing_volumes, claim=claim, floor=floor, seeds=True
+    )
+
+
+def select_hand_made(
+    backups: list[dict],
+    existing_volumes: set[str],
+    *,
+    claim: str = "",
+    floor: int = SEED_FLOOR_DEFAULT,
+) -> SeedSelection:
+    """The hand-made backups older than every backup their volume's rotation holds.
+
+    A hand-made backup carries no RecurringJob label and no `seed-` prefix: one triggered by hand
+    from the Longhorn UI or kubectl. No job's `retain` counts it, and the strays mode reads it as
+    the current tier's own, so no other mode selects it.
+
+    It goes only when the seeds floor holds for its volume AND it is strictly older than the
+    volume's oldest labelled Completed backup, so the rotation's chain already covers a later
+    point in time. One made after the rotation started may be a deliberate extra recovery point,
+    and is kept with its reason. Ages compare as parsed instants, and a stamp that does not parse
+    is never read as old, so its backup is kept. The empty-volume-list and unknown-claim
+    refusals are `select_seeds`'s.
+    """
+    return _select_unlabelled(
+        backups, existing_volumes, claim=claim, floor=floor, seeds=False
+    )
+
+
+def _select_unlabelled(
+    backups: list[dict],
+    existing_volumes: set[str],
+    *,
+    claim: str,
+    floor: int,
+    seeds: bool,
+) -> SeedSelection:
+    """The seeds, or with `seeds` false the hand-made backups, the rotation supersedes."""
     records = completed_backup_records(backups)
     result = SeedSelection()
     if not existing_volumes:
         result.refusal = (
             "ABORT: the live-volume list is empty. An empty list is a broken read, not an empty "
-            "cluster, and every seed would misread as a migration orphan. Nothing has been "
-            "deleted."
+            "cluster, and every unlabelled backup would misread as a migration orphan. Nothing "
+            "has been deleted."
         )
         return result
     if claim and not any(b.claim == claim for b in records):
@@ -208,18 +251,23 @@ def select_seeds(
         return result
 
     rotation_count: dict[str, int] = {}
+    oldest_labelled: dict[str, float] = {}
     for b in records:
-        if b.job:
-            rotation_count[b.volume] = rotation_count.get(b.volume, 0) + 1
+        if not b.job:
+            continue
+        rotation_count[b.volume] = rotation_count.get(b.volume, 0) + 1
+        epoch = logic.parse_rfc3339_epoch(b.created)
+        if epoch is not None:
+            oldest_labelled[b.volume] = min(epoch, oldest_labelled.get(b.volume, epoch))
 
-    seeds = [
+    candidates = [
         b
         for b in records
-        if b.name.startswith(SEED_NAME_PREFIX)
-        and not b.job
+        if not b.job
+        and b.name.startswith(SEED_NAME_PREFIX) == seeds
         and (not claim or b.claim == claim)
     ]
-    for b in logic.newest_first(seeds):
+    for b in logic.newest_first(candidates):
         name, vol = b.name, b.volume
         if vol not in existing_volumes:
             result.kept.append(
@@ -237,5 +285,22 @@ def select_seeds(
                 )
             )
             continue
+        if not seeds:
+            reason = _not_older_than_rotation(b, oldest_labelled.get(vol))
+            if reason:
+                result.kept.append((name, vol, reason))
+                continue
         result.superseded.append(_row(b))
     return result
+
+
+def _not_older_than_rotation(backup: Backup, oldest: float | None) -> str:
+    """Why `backup` is not older than its volume's oldest labelled backup, or ""."""
+    created = logic.parse_rfc3339_epoch(backup.created)
+    if created is None:
+        return "creation time %r does not parse" % backup.created
+    if oldest is None:
+        return "no labelled backup on the volume has a creation time that parses"
+    if created >= oldest:
+        return "not older than the rotation's oldest labelled backup"
+    return ""

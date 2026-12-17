@@ -233,15 +233,14 @@ def _operator_issues(issues: list[Issue]) -> list[Issue]:
 
 
 # The `--limit` every list here passes, and the number the warning below compares against.
-# It is set to GH'S OWN CEILING ON A LABEL-FILTERED LIST on purpose. A `--label` sends `gh
-# issue list` through GitHub's SEARCH API, which caps at 1000 whatever `--limit` says:
-# `--label claude --state all` returns exactly 1000 even at `--limit 5000`. An UNFILTERED
-# list pages past it; every list here carries `--label claude`, so 1000 is the number that
-# binds.
+# It is set to GH'S OWN CEILING ON A SEARCH-BACKED LIST on purpose. A `--label` or `--search`
+# sends `gh issue list` through GitHub's SEARCH API, which caps at 1000 whatever `--limit`
+# says: `--label claude --state all` returns exactly 1000 even at `--limit 5000`. An
+# UNFILTERED list pages past it, and stops at `--limit` itself.
 #
-# A cap above that ceiling can never make `len(issues) >= ISSUE_LIST_CAP` true, so the
-# truncation the warning below exists to announce would be silent. At 1000 the warning
-# fires exactly when gh truncates, which is what it says it does.
+# A cap above that ceiling can never make `len(raw) >= ISSUE_LIST_CAP` true for a search
+# read, so the truncation the warning below exists to announce would be silent. At 1000 the
+# warning fires exactly when gh truncates, on either path.
 #
 # No caller fetches the whole register, so none is near this: every `findings.py`
 # subcommand reads `--state open`, `open` asks gh's search index for one fingerprint,
@@ -262,6 +261,11 @@ def load_issues(
 ) -> list[Issue]:
     """Fetches every ``claude``-labeled issue from gh, warning when it hits the list cap.
 
+    A read that names no extra label and no search goes through gh's database-backed list
+    and keeps the `claude` issues itself. Only a narrowed read goes through GitHub's search
+    index, which lags the database: an issue whose index entry is stale drops out of a
+    search read, while `claim`'s `gh issue view` still finds it.
+
     Args:
         state: issue state to filter by (``open``, ``closed`` or ``all``).
         tools: the boundaries to reach gh through; the real ones when omitted, which is how
@@ -271,9 +275,13 @@ def load_issues(
         search: a GitHub search query ANDed with the filters above, for what no flag
             expresses, such as a close's state reason.
     """
-    argv = ["issue", "list", "--label", "claude"]
-    for label in labels:
-        argv += ["--label", label]
+    argv = ["issue", "list"]
+    # DECIDED: `--label` only on a narrowed read. Any `--label` turns gh's list into a
+    # search, and a stale index entry hides an open issue from `next` for as long as it lasts.
+    if labels or search:
+        argv += ["--label", "claude"]
+        for label in labels:
+            argv += ["--label", label]
     if search:
         argv += ["--search", search]
     argv += ["--state", state, "--limit"]
@@ -287,8 +295,8 @@ def load_issues(
         ),
         "gh issue list",
     )
-    issues = [parse_issue(i) for i in raw]
-    if len(issues) >= ISSUE_LIST_CAP:
+    issues = [i for i in map(parse_issue, raw) if "claude" in i.labels]
+    if len(raw) >= ISSUE_LIST_CAP:
         sys.stderr.write(
             f"warning: gh returned {ISSUE_LIST_CAP} issues for --state {state}, its list "
             "cap -- the register past it is missing, not empty; `findings.py history` "

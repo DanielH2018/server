@@ -212,7 +212,7 @@ def test_list_reads_only_the_open_register(make_tools):
     findings.main(["list"], tools)
     argv = calls.gh_json[0]
     assert argv[argv.index("--state") + 1] == "open"
-    assert argv[argv.index("--label") + 1] == "claude"
+    assert "--label" not in argv and "--search" not in argv
 
 
 # --- --dry-run parses on either side of the subcommand -----------------------------------
@@ -591,9 +591,9 @@ def test_the_list_cap_does_not_sit_above_the_ceiling_gh_enforces_itself():
 
     A `--label` sends `gh issue list` through GitHub's search API, which caps at 1000
     whatever `--limit` says. An unfiltered list pages past it (1029), which is where the old
-    5000 came from, but every list `load_issues` builds carries `--label claude`. With the
-    cap at 5000 the `>=` never held, so the truncation was silent and two refuted findings
-    were missing from the rendered settled register.
+    5000 came from, but every narrowed list `load_issues` builds carries `--label claude`.
+    With the cap at 5000 the `>=` never held, so the truncation was silent and two refuted
+    findings were missing from the rendered settled register.
     """
     assert ISSUE_LIST_CAP <= 1000
 
