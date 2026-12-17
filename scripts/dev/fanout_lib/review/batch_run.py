@@ -12,13 +12,10 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from dev.fanout_lib.launch import (
-    REVIEW_RUNTIME_MAX_S,
-    SYSTEM_PROMPT_FILE,
-    stop_hook_settings,
-)
+from dev.fanout_lib.launch import REVIEW_RUNTIME_MAX_S, SYSTEM_PROMPT_FILE
 from dev.fanout_lib.prompt_tool import prompt_tool_args
 from dev.fanout_lib.review.base_check import BaseCheck, unproven_tests
+from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.review.held_hooks import (
     labelled,
     pointed_settings,
@@ -192,14 +189,16 @@ class BatchRun:
     def _git(self, *args: str) -> str:
         return self.run(["git", "-C", str(self.worktree), *args], None).stdout.strip()
 
-    def _stop_hook(self) -> list[str]:
-        """The prefix that runs `claude` under the held Stop hook and this host's pytest width.
+    def _batch_hooks(self) -> list[str]:
+        """The prefix that runs `claude` under the held batch hooks and this host's pytest width.
 
-        `launch.claude_args` names the hook inside a tree the agent can write, so a later phase
-        would run whatever the agent left there. It runs on the placing host, which knows the
-        wrong core count.
+        The hooks are `hook_settings.batch_hook_settings`'s: the Stop hook, and another
+        repo's push guard. `launch.claude_args` names them inside a tree the agent can write,
+        so a later phase would run whatever the agent left there. It runs on the placing
+        host, which knows the wrong core count.
         """
-        settings = json.dumps(with_batch_env(stop_hook_settings(str(self.hook_root))))
+        hooks = batch_hook_settings(str(self.hook_root), self.target)
+        settings = json.dumps(with_batch_env(hooks))
         return ["claude", "--settings", settings]
 
     def _held_settings(self) -> list[str]:
@@ -208,11 +207,11 @@ class BatchRun:
         For this repo's batch it loads no project or local settings file, and passes the
         project settings read at start, each hook command pointed at the copy in `hook_root`.
         That set already registers `fanout-stop`, so the Stop hook is not added a second time.
-        Another repo's batch keeps `_stop_hook`'s prefix and its own project settings: the
+        Another repo's batch keeps `_batch_hooks`'s prefix and its own project settings: the
         pipeline holds no copy of that repo's hooks, so dropping the source would drop them.
         """
         if not self.project_settings:
-            return self._stop_hook()
+            return self._batch_hooks()
         settings = json.dumps(pointed_settings(self.project_settings, self.hook_root))
         return ["claude", "--setting-sources", "user", "--settings", settings]
 
@@ -220,7 +219,7 @@ class BatchRun:
         self, prefix: list[str] | None = None, prompt: str = ""
     ) -> list[str]:
         return [
-            *(prefix or self._stop_hook()),
+            *(prefix or self._batch_hooks()),
             "-p", "--model", self.record.implementer.model, "--permission-mode", "auto",
             *prompt_tool_args(), "--output-format", "json", "--max-budget-usd",
             str(self.record.implementer.budget_usd), "--append-system-prompt",
