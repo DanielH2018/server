@@ -46,6 +46,7 @@ cases:
     source: control for pr-5067
 
   - name: pr-5046
+    split: test
     base: da6300cdcfed3d40b167b2609bb1bd0ebd4a68a6
     head: b7d8f0ef5bc4f2e415e948eec158d141b7c37f7b
     expected_findings:
@@ -76,6 +77,7 @@ cases:
         failure_scenario: "A tick watch reads the marker during the bump deploy, before the ledger lines exist. It counts 0 owed and ends settled while the plane is still unapplied."
     source: "PR 4882, issues 4865 4866"
   - name: pr-5369
+    split: test
     base: 3ef888712a77389d61e2f522a0d8b959f697bb64
     head: 2226b7b6169ff010ad3dd5b29efa65344acbebf8
     expected_findings: []
@@ -96,6 +98,7 @@ cases:
         failure_scenario: "sonarr is at HealthCheckFailed and configarr depends on it. configarr prints PENDING, and `probe.py flux` exits 0."
     source: "PR 6352, issues 6336 6340"
   - name: pr-5929
+    split: test
     base: 9e324a77eb63e79b455b49d4862c6df49d038cd0
     head: da61ca29f2fbca8de57e960c3c8fba186f2a6a80
     expected_findings: []
@@ -116,6 +119,7 @@ cases:
     expected_findings: []
     source: control for pr-6640
   - name: pr-5292
+    split: test
     base: 6595ea6873d33f8f9bd8a6a89243ccd7637e5857
     head: 4a1699f49175f59f1aad577990a912c3fcf42b67
     expected_findings:
@@ -157,11 +161,13 @@ cases:
         failure_scenario: "The next promote run fails at \"Scan the bundle for secrets\", and prod stays put for every later landing until the key is renamed or allowlisted."
     source: "commit fcd4d04720, issue 9800"
   - name: pr-8688
+    split: test
     base: 5fdb0485fb6d55ac26936c4397200388598995ba
     head: bbdf1fd6e31ee33f81023bc5370e38c9915b48ab
     expected_findings: []
     source: control for pr-9796
   - name: pr-4664
+    split: test
     base: 5b495edb03349fa2f9a18dff5ee500c1de72ba8f
     head: f4722e1e807118839a751e2cad3960b4df1d73e1
     expected_findings:
@@ -177,6 +183,7 @@ cases:
     expected_findings: []
     source: control for pr-4664
   - name: pr-5256
+    split: test
     base: d3a4f5ccc005050eaf3b3256fe69104f62bd3d4b
     head: 2e8d5b1e3805d663d77daa2e9834a09208414fab
     expected_findings:
@@ -202,6 +209,7 @@ cases:
         failure_scenario: "A POST dismisses a closed, unmerged by-hand landing. It answers 200 and records a hand apply that never happened."
     source: "commit a43d35dbf2, issue 11465"
   - name: pr-8596
+    split: test
     base: 2265485cf380954b04be41786603c2335213fba0
     head: 8a9675d0a5de2d4202325387c249e87f224023a3
     expected_findings: []
@@ -252,6 +260,7 @@ cases:
     expected_findings: []
     source: control for pr-6427
   - name: pr-5426
+    split: test
     base: 4462b25403fff080568d6ee3d14dfdf8193e9b02
     head: 0203086a3b100653cec66fbe509c178d6affb6c9
     expected_findings:
@@ -267,6 +276,7 @@ cases:
     expected_findings: []
     source: control for pr-5426
   - name: pr-5303
+    split: test
     base: f87e442aa58424bc050060483928fb5981cb1723
     head: b0f52895388a8f5bf0d9ee1be06aff4c680bc465
     expected_findings:
@@ -277,6 +287,7 @@ cases:
         failure_scenario: "A no-break space precedes `#note` on a line that also sets the Longhorn pin. The override is cut off and the gate passes."
     source: "PR 10420, issue 10406"
   - name: pr-4913
+    split: test
     base: b5b5f32a20ad16af8d526c0b70ba634fcd9fd31d
     head: 3131378af4aac711e7a170e45bcfab1475a30de1
     expected_findings: []
@@ -293,11 +304,13 @@ cases:
         failure_scenario: "An idle game server's stats exporter is down because its Deployment is at replicas 0. `probe.py targets` prints it as down and exits 1."
     source: "PR 7960, issue 7896"
   - name: pr-8902
+    split: test
     base: faee2c4e590742b3e1addf61756565523a3bb1d9
     head: dc4b434d4ecae05c6266b3b3bc3658b8555a9ae8
     expected_findings: []
     source: control for pr-7913
   - name: pr-8397
+    split: test
     base: 6c4b233a8bebdb56f80264aa2a896c205b564ead
     head: d3bc42cdb60733db38be34dd85b3d28d175294e6
     expected_findings:
@@ -308,6 +321,7 @@ cases:
         failure_scenario: "The timer fires on daniel-box. The unit exits with \"No interpreter found for Python 3.15.2\", posts nothing, and the check reads down on both hosts."
     source: "commit 012b8f74c, issue 8250"
   - name: pr-6124
+    split: test
     base: bbe4069969b3e3abe8f6df054f92b3a36bcba9a0
     head: 98bce9fab82eec12853a4133c688227577080560
     expected_findings: []
