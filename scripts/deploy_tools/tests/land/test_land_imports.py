@@ -114,6 +114,7 @@ ALLOWED = {
         "line",
         "live_limit",
         "pin_gate",
+        "transitions",
         "turn",
         "serial_lock",
         "core/queue_machine",
@@ -296,22 +297,26 @@ ALLOWED = {
     # The replay simulator: recorded transitions in, `schedule` deciding, no landing run.
     "sim/records": {
         "core/landing_state",
+        "core/queue_machine",
         "core/queue_state",
         "ledger",
         "options",
+        "outcome",
         "transitions",
     },
     "sim/jobs": {"sim/records", "core/queue_machine"},
     "sim/asks": {"sim/records", "core/queue_machine", "core/queue_state"},
+    "sim/waiters": {"options", "sim/records", "core/queue_machine", "core/queue_state"},
     "sim/simulator": {
         "options",
         "sim/asks",
         "sim/jobs",
         "sim/records",
+        "sim/waiters",
         "core/queue_machine",
         "core/queue_state",
     },
-    "sim/figures": {"sim/jobs", "sim/records", "sim/simulator"},
+    "sim/figures": {"sim/jobs", "sim/records", "sim/simulator", "sim/waiters"},
 }
 
 

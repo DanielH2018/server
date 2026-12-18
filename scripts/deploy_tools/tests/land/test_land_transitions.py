@@ -15,7 +15,7 @@ from deploy_tools import land
 from deploy_tools.land_lib import next_grant
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.core.landing_state import State
-from deploy_tools.land_lib.transitions import EVENT, SERIAL_RELEASED
+from deploy_tools.land_lib.transitions import EVENT, HOLD_READ, SERIAL_RELEASED
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
 
 from lib import host_modules
@@ -210,6 +210,22 @@ def test_a_serial_landing_gives_the_serial_lock_up_after_its_verdict_and_logs_wh
     line = parse_logfmt(calls[released][1][0])
     assert line["pr"] == "999"
     assert float(line["at"]) >= float(_moves(calls)[-1]["at"])
+
+
+def test_a_landing_that_reads_a_hold_logs_it_for_the_replay(land_run):
+    fakes = replace(_settles(), deploy_hold="abc123")
+    fakes.gh_views["files,headRefOid"] = [
+        {"files": [{"path": "k8s/roles/sonarr/defaults/main.yml"}], "headRefOid": HEAD}
+    ]
+    rc, out, _, calls, _ = land_run(LAND, fakes)
+    assert rc == 75, out
+    read = [
+        parse_logfmt(c[1][0])
+        for c in calls
+        if c[0] == "logger" and c[1][0].startswith(f"event={HOLD_READ} ")
+    ]
+    assert read and all(r["pr"] == "999" for r in read)
+    assert "holds 'abc123'" in read[0]["hold"]
 
 
 @pytest.mark.parametrize("is_draft", [True, False])
