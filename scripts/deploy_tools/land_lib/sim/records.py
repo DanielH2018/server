@@ -64,6 +64,7 @@ first landings, and counts none of its own figures.
 """
 
 import itertools
+import math
 import re
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -632,7 +633,7 @@ def holds(lines: list[str]) -> tuple[tuple[float, float], ...]:
     hold bars passes the merge rules where the record shows its run start in the turn, its
     move into Ahead or its PR's merge. A span runs from the last pass before a sign of a
     hold, since the hold began after it, to the first pass after the sign. With no pass
-    before, it starts at the sign, and with none after, it ends at the last sign.
+    before, it starts at the sign, and with none after, it lasts past the record's end.
     """
     moves, ledgered, _, signs = read(lines)
     barred = {kind for kind in Kind if _hold_bars(kind)}
@@ -664,6 +665,6 @@ def holds(lines: list[str]) -> tuple[tuple[float, float], ...]:
         if spans and at <= spans[-1][1]:
             continue
         start = max((p for p in passes if p < at), default=at)
-        end = next((p for p in passes if p > at), signs[-1])
+        end = next((p for p in passes if p > at), math.inf)
         spans.append((start, end))
     return tuple(spans)

@@ -273,6 +273,7 @@ def _hold_event(what: str, pr: str, at: float) -> list[str]:
 
 @given(st.lists(st.tuples(st.sampled_from(_HOLD_EVENTS), st.integers(5, 900))))
 @example([("passed", 10), ("refused", 100), ("refused", 50), ("passed", 300)])
+@example([("read", 10)])
 def test_a_hold_spans_each_sign_of_it_and_no_pass_of_the_rules_it_bars(events):
     lines, at, seen = [], 0.0, {what: [] for what in _HOLD_EVENTS}
     for index, (what, gap) in enumerate(events):
@@ -281,6 +282,6 @@ def test_a_hold_spans_each_sign_of_it_and_no_pass_of_the_rules_it_bars(events):
         lines += _hold_event(what, str(10300 + index), at)
     spans = records.holds(lines)
     signs = seen["refused"] + seen["read"]
-    assert all(any(start <= t <= end for start, end in spans) for t in signs)
+    assert all(any(start <= t < end for start, end in spans) for t in signs)
     assert not any(start < p < end for p in seen["passed"] for start, end in spans)
     assert bool(spans) == bool(signs)
