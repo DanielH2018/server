@@ -463,7 +463,9 @@ for a relaunch to finish.
 on `worktree-fanout-<batch>` before it adds the tree
 (`scripts/dev/fanout_lib/launch.py:pr_to_continue`). When one is there, the tree checks out that
 PR's head and tracks it, and the brief names the PR and the checks that failed on it. The
-implementer then merges master, fixes the checks and pushes to the same PR. The batch keeps its
+implementer then fixes the checks and pushes to the same PR. It merges no master: claude-guard
+refuses the merge, and `land.sh` updates a stale base itself
+(`scripts/deploy_tools/land_lib/stale_base.py:update_branch`). The batch keeps its
 review phase and its landing. Relaunch the abandoned batch's exact issues, so the batch id, and
 with it the branch name, is the same. A GitHub read that fails refuses the batch and releases
 its claims, because a fresh branch would orphan the PR. `launch` claims with
