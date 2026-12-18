@@ -11,6 +11,7 @@
 | `code-server-workspace` | Weekly | B2 | Sunday |
 | `livesync-data` | Weekly | B2 | Sunday |
 | `n8n-data` | Weekly | B2 | Sunday |
+| `jupyterlab-work` | Weekly | B2 | Monday |
 | `maintainerr-data` | Weekly | B2 | Monday |
 | `valheim-stats-data` | Weekly | B2 | Monday |
 | `radarr-config` | Weekly | B2 | Tuesday |

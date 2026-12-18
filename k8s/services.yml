@@ -566,4 +566,11 @@ containers_list:
     tier: platform
   - name: sports-db
     no_backup_claims: {sports-db-data: re-derives from nflverse and Savant}
+  - name: jupyterlab
+    weekly_backup_claims: {jupyterlab-work: 1}  # Mon
+    hostname: "jupyter"
+    # DECIDED: LAN-only, as the sports analytics milestone keeps every page (#11737).
+    public_route: false
+    port: 8888
+    auth_tier: two_factor  # a kernel and a terminal run code as the notebook user
   - name: netpol-baseline

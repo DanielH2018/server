@@ -1,0 +1,6 @@
+{# The sports Python stack, which airflow's `sports` image and the jupyterlab image both include, so a
+   DAG and a notebook import the same versions. Every package the image already holds is held at its
+   version, so nflreadpy's requirements cannot move one. #}
+RUN pip list --format=freeze > /tmp/installed.txt \
+    && pip install --no-cache-dir "polars==1.44.2" "nflreadpy==0.1.5" --constraint /tmp/installed.txt \
+    && rm /tmp/installed.txt

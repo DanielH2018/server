@@ -675,6 +675,13 @@ include = ["k8s/roles/home-assistant/files/cast_quit_app.py"]
 [tool.ty.overrides.rules]
 import-not-found = "ignore"
 
+[[tool.ty.overrides]]
+# A notebook imports the jupyterlab image's packages, such as polars and psycopg, which the
+# repo's own environment does not carry.
+include = ["k8s/roles/jupyterlab/files/notebooks/*.ipynb"]
+[tool.ty.overrides.rules]
+import-not-found = "ignore"
+
 # The `pyright` prek hook reads this table and fails on any error; a warning does not fail it.
 # CI's hooks job runs that hook, and the `pyright-red-proof` hook proves it can fail. Pylance in
 # VS Code reads this table too. An import that ty ignores at its line carries a

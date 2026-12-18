@@ -22,11 +22,8 @@ RUN python -m venv /opt/dbt \
     && chmod -R a+rX /opt/dbt /opt/sports-dbt
 USER airflow
 
-{# Every package Airflow's image holds is held at its version, so nflreadpy's requirements
-   cannot move one. #}
-RUN pip list --format=freeze > /tmp/installed.txt \
-    && pip install --no-cache-dir "polars==1.44.2" "nflreadpy==0.1.5" --constraint /tmp/installed.txt \
-    && rm /tmp/installed.txt
+{% include 'Dockerfile-sports-python.j2' %}
+
 
 {# Fails the build when a model, test or macro will not parse. Parsing opens no connection, so
    the profile's values only have to be set. #}
