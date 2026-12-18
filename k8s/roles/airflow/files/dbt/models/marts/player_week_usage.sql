@@ -1,0 +1,31 @@
+-- Each player's share of the team's targets and carries in one week, for every player with
+-- either. The team totals sum the same file, so a week's shares add to one.
+with players as (
+    select *
+    from {{ ref('stg_nfl__player_weeks') }}
+),
+
+teams as (
+    select season, season_type, week, team, sum(targets) as team_targets, sum(carries) as team_carries
+    from players
+    group by season, season_type, week, team
+)
+
+select
+    players.season,
+    players.season_type,
+    players.week,
+    players.player_week_key,
+    players.team,
+    players.player_id,
+    players.player_name,
+    players.position,
+    players.targets,
+    teams.team_targets,
+    players.targets::double precision / nullif(teams.team_targets, 0) as target_share,
+    players.carries,
+    teams.team_carries,
+    players.carries::double precision / nullif(teams.team_carries, 0) as carry_share
+from players
+join teams using (season, season_type, week, team)
+where players.targets > 0 or players.carries > 0

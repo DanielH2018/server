@@ -19,6 +19,7 @@ class V1Container:
         self,
         *,
         name: str,
+        image: str | None = ...,
         env: list[V1EnvVar] = ...,
         resources: V1ResourceRequirements = ...,
     ) -> None: ...

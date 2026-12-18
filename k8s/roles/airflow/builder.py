@@ -99,6 +99,8 @@ def _env(ctx: Context, platform: bool) -> list[Manifest]:
             "AIRFLOW__KUBERNETES_EXECUTOR__POD_TEMPLATE_FILE": f"{TEMPLATE_DIR}/pod-template.yaml",
             # The provider's default False keeps crashed pods. Their logs are in Loki.
             "AIRFLOW__KUBERNETES_EXECUTOR__DELETE_WORKER_PODS_ON_FAILURE": "True",
+            # A DAG's `executor_config` reads it to run a task on the sports image.
+            "SPORTS_IMAGE": ctx["airflow_k8s_sports_image"],
         }
     )
     if platform:

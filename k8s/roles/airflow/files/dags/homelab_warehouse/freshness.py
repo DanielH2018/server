@@ -35,6 +35,7 @@ WAREHOUSE_DAGS = (
     "prom_daily_rollup",
     "prom_series_rollup",
     "smart_daily_rollup",
+    "sports_dbt",
 )
 HC_SLUG = "airflow-warehouse-fresh"
 # The DAG's cron, UTC; monitor-bridge's console expectation for HC_SLUG is held to it.

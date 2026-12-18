@@ -1,0 +1,35 @@
+{# Airflow's image, then the sports layers. Including Airflow's Dockerfile, rather than naming its
+   GHCR tag in a FROM, lets a pull request build this image before Airflow's tag is pushed. #}
+{% include 'Dockerfile.j2' %}
+
+{# dbt in its own venv, so its pins never move Airflow's. The image sets PIP_USER, which a venv
+   refuses. #}
+USER root
+COPY . /opt/build-context/
+RUN python -m venv /opt/dbt \
+    && PIP_USER=false /opt/dbt/bin/pip install --no-cache-dir "dbt-core==1.12.8" "dbt-postgres==1.11.0" \
+    && mkdir -p /opt/sports-dbt/models/staging /opt/sports-dbt/models/marts /opt/sports-dbt/macros /opt/sports-dbt/tests \
+    && cd /opt/build-context \
+    && cp -L dbt_project.yml profiles.yml /opt/sports-dbt/ \
+    && cp -L sources.yml staging.yml stg_nfl__plays.sql stg_nfl__player_weeks.sql /opt/sports-dbt/models/staging/ \
+    && cp -L marts.yml team_week_epa.sql qb_week.sql player_week_usage.sql /opt/sports-dbt/models/marts/ \
+    && cp -L generate_schema_name.sql grant_reader_usage.sql /opt/sports-dbt/macros/ \
+    && cp -L assert_usage_shares_are_fractions.sql /opt/sports-dbt/tests/ \
+    && cd / \
+    && rm -rf /opt/build-context \
+    && chmod -R a+rX /opt/dbt /opt/sports-dbt
+USER airflow
+
+{# Every package Airflow's image holds is held at its version, so nflreadpy's requirements
+   cannot move one. #}
+RUN pip list --format=freeze > /tmp/installed.txt \
+    && pip install --no-cache-dir "polars==1.44.2" "nflreadpy==0.1.5" --constraint /tmp/installed.txt \
+    && rm /tmp/installed.txt
+
+{# Fails the build when a model, test or macro will not parse. Parsing opens no connection, so
+   the profile's values only have to be set. #}
+RUN SPORTS_DB_HOST=build SPORTS_DB_PORT=5432 SPORTS_DB_USER=build SPORTS_DB_PASSWORD=build SPORTS_DB_NAME=build \
+    DBT_SEND_ANONYMOUS_USAGE_STATS=false \
+    /opt/dbt/bin/dbt parse --project-dir /opt/sports-dbt --profiles-dir /opt/sports-dbt \
+      --target-path /tmp/dbt-target --log-path /tmp/dbt-logs \
+    && rm -rf /tmp/dbt-target /tmp/dbt-logs
