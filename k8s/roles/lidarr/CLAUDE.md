@@ -14,10 +14,14 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   `media-data` (not Longhorn (media-local)), `lidarr-backups` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- **Stable branch only.** The `FROM` in `k8s/roles/lidarr/templates/Dockerfile.j2` tracks
-  LSIO's stable stream. Lidarr cannot move
-  from nightly or the plugins branch back to stable without restoring its database, so a
-  Soulseek plugin that needs another branch is a decision, not an image bump.
+- **The Lidarr pin is the v4 develop channel, and its bumps are never automerged.** The
+  operator chose the pre-release to get the case-insensitive blocklist info-hash match
+  (`k8s/roles/lidarr/templates/Dockerfile.j2:DECIDED: Lidarr runs the v4 develop channel`).
+  LinuxServer publishes it as `develop-4.0.0.N-lsNN`. A renovate.json rule matches only that
+  channel and major, so a 3.x stable or nightly tag is never offered, and a bump waits for a
+  tick on the dependency dashboard. Lidarr cannot move from develop, nightly or the plugins
+  branch back to an older stable without restoring its database, so a branch change is a
+  decision, not an image bump. *Rolling back Lidarr* below has the way back to 3.x.
 - **The API key comes from SOPS.** `lidarr_api_key` reaches the pod through the
   `lidarr-exportarr` Secret (`k8s/roles/lidarr/defaults/main.yml:render_secrets`), and the
   `api_key_secret` argument of `scripts/renderer/builders/servarr.py:deployment` sets
@@ -185,3 +189,34 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 autofix-bridge's Lidarr actuator removes a torrent whose swarm is dead, so Lidarr blocklists
 the release and searches again (`k8s/roles/autofix-bridge/files/lidarr_stalls.py`).
 `k8s/roles/autofix-bridge/CLAUDE.md` holds its contract, and this role ships none of it.
+
+## Rolling back Lidarr
+
+Lidarr 4 migrates `lidarr.db` one way, so a rollback to 3.x puts back the volume and the
+image together. Every step is operator-only.
+
+1. Suspend `lidarr-snapshot`, then `lidarr`, with the command in step 1 of
+   `docs/recovery/drills/volume-snapshot-drills.md`, *Branch 1*. On a stateful hold, follow
+   that runbook instead of the steps below.
+
+2. Take the digest8 from the name of the snapshot the move to 4.0 applied behind. The
+   `lidarr-snapshot` Job names each snapshot after the revision it precedes, so it is the
+   first `autodeploy-lidarr-*` snapshot taken after the v4 pin merged. List the names
+   with `kubectl -n longhorn-system get snapshots.longhorn.io | grep autodeploy-lidarr`. The
+   Job keeps the newest three, so three later lidarr revisions prune it.
+
+3. Revert the volume. Drop `--apply` first to see which snapshot the run names:
+
+    ```bash
+    sudo .venv/bin/python -B scripts/backup/volume_revert.py --service lidarr --namespace homelab \
+      --sha <digest8> --claim lidarr-config --apply
+    ```
+
+4. Land a revert of the pin to `3.1.6.5079-ls53`
+   (`sha256:840da67c4cb3994238e3d05002851a0ff8f311eb0a37e622720b1e909ee987c9`), with the
+   renovate.json rule reverted too.
+
+5. Once `homelab` holds that revision, resume `lidarr-snapshot`, then `lidarr`.
+
+If the snapshot is gone, restore a pre-v4 zip from `lidarr-backups` through System, Backup,
+Restore on a 3.x image (*At a glance*, the B2 bullet). A v4 zip restores only on a v4 image.
