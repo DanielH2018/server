@@ -19,7 +19,7 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from functools import cached_property
 
-from dev.findings_lib.body_refs import cited_paths
+from dev.findings_lib.cited_refs import cited_paths
 
 SEVERITIES = ("high", "medium", "low")
 KINDS = ("gap", "improvement", "feature")

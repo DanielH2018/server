@@ -15,7 +15,7 @@ import pytest
 from _findings_fakes import Fakes, operator_comment, typed
 from dev import findings
 from dev.findings_lib.gh_calls import ISSUE_LIST_CAP, load_issues, run
-from dev.findings_lib.body_refs import cited_paths
+from dev.findings_lib.cited_refs import cited_paths
 from dev.findings_lib.issue_model import (
     LABELS,
     claim_comment,

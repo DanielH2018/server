@@ -18,7 +18,7 @@ from dataclasses import replace
 import sys
 
 
-from dev.findings_lib.body_refs import waited_on
+from dev.findings_lib.cited_refs import waited_on
 from dev.findings_lib.issue_model import (
     _LIST_FIELDS,
     PR_REPO,
@@ -587,7 +587,7 @@ def blocker_hints(
 ) -> list[str]:
     """Hint lines for each issue ``body`` says the finding waits on but is not blocked by.
 
-    `body_refs.waited_on` finds the references; this resolves each one. A slice code
+    `cited_refs.waited_on` finds the references; this resolves each one. A slice code
     resolves to the issue whose title starts `<code>:`, the way slices are filed, and a code
     with no such issue is skipped. A pull request is skipped too: `gh issue view` answers
     for one, with a `/pull/` url, but GitHub's blocked-by relation takes issues only. Reads

@@ -90,7 +90,7 @@ class FindingsTools:
     sync_board: Callable[..., dict[int, tuple[str, str]]] = sync_board
     attach_milestone: Callable[..., str | None] = milestone.attach_target
     close_idle_milestones: Callable[..., list[str]] = milestone.close_idle
-    # `() -> the register's tracked files`, which `body_refs.cited_paths` resolves an
+    # `() -> the register's tracked files`, which `cited_refs.cited_paths` resolves an
     # issue's citations against. A field so a test's `paths` never depend on this tree.
     tracked: Callable[[], Collection[str]] = tracked_files
 

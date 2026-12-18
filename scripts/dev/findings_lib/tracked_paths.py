@@ -1,7 +1,7 @@
 """The tracked files an issue's cited paths resolve against.
 
 WHY. An issue body cites a file from the repo root, from a subdirectory or by its name alone.
-`body_refs.cited_paths` turns the last two into the tracked file they name, and it is a pure
+`cited_refs.cited_paths` turns the last two into the tracked file they name, and it is a pure
 function, so the `git ls-files` read it resolves against lives here.
 """
 

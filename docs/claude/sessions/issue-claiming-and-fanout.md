@@ -636,7 +636,7 @@ coordinator can read it with `place runs --json`.
 every `secrets/cluster-vars.` file: each is one encrypted document, and two branches that
 edit it cannot be rebased over each other.
 
-`scripts/dev/findings_lib/body_refs.py:cited_paths` is the one reading of an issue body
+`scripts/dev/findings_lib/cited_refs.py:cited_paths` is the one reading of an issue body
 that both gates, the brief and the `paths` field of `next --json` share. It resolves each
 citation against the files `git ls-files` lists. A path from the repo root counts as
 written. A path from a subdirectory, such as `fanout_lib/clean.py`, counts as the one

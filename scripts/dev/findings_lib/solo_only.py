@@ -8,7 +8,7 @@ module-length cap.
 
 import re
 
-from dev.findings_lib.body_refs import _TRAILER_RE
+from dev.findings_lib.cited_refs import _TRAILER_RE
 from dev.findings_lib.issue_model import (
     PR_REPO,
 )
