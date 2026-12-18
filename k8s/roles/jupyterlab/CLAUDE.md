@@ -19,6 +19,10 @@ shared conventions, and `docs/services/sports-analytics.md`, *Slice 5*, for the 
   `defaults/main.yml`
   (`tests/services/apps/test_jupyterlab.py::test_the_notebook_image_carries_every_notebook_in_git`).
   Its merge moves the content tag, and the next promotion rolls the pod onto it.
+- **The image also holds airflow's `win_probability.py` beside the notebooks**, so
+  `win_probability.ipynb` fits the model the `nfl_win_probability` DAG runs. The key under
+  `image_builder_context_files` names it with `role='airflow'`, and an edit to the model
+  moves this image's tag too. The file imports nothing from its package for that reason.
 - **Work happens in `/home/notebook/work`, the `jupyterlab-work` claim.** To change a notebook
   from Git, open it, save a copy into `work/` with *File > Save Notebook As*, and edit the
   copy. To put the copy back in Git, download it with *File > Download* and commit it under
