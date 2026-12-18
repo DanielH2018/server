@@ -64,7 +64,11 @@ per play by week for 2026, read from the new store.
    ([#12545](https://github.com/DanielH2018/server/issues/12545)).
 2. **PR B, the datasource**
    ([#12546](https://github.com/DanielH2018/server/issues/12546)). The observability role
-   gains a read-only "Sports" Grafana datasource that logs in as `sports_reader`.
+   declares a read-only "Sports" Grafana datasource, uid `sports`, in
+   `k8s/roles/observability/templates/config/grafana-sports-datasource.yaml.j2`. It logs in
+   to the `sports` database as `sports_reader`. Grafana has no egress fence, so the
+   `sports-db-callers` fence is the only policy on the path. A panel reads the store with
+   `"datasource": {"type": "grafana-postgresql-datasource", "uid": "sports"}`.
 3. **PR C, the load**
    ([#12547](https://github.com/DanielH2018/server/issues/12547)). The `nfl_pbp` DAG loads
    play-by-play, schedules and rosters, one season per transaction, from 1999 onward (D4).

@@ -25,6 +25,7 @@ GRAFANA_ROLE = K8S_ROLES / "observability"
 DASHBOARDS_DIR = GRAFANA_ROLE / "files/dashboards"
 DATASOURCES_TEMPLATES = (
     GRAFANA_ROLE / "templates/config/grafana-datasources.yaml.j2",
+    GRAFANA_ROLE / "templates/config/grafana-sports-datasource.yaml.j2",
     GRAFANA_ROLE / "templates/config/grafana-warehouse-datasource.yaml.j2",
 )
 
