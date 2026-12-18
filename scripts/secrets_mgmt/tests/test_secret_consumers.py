@@ -38,6 +38,19 @@ def test_consumer_commands_prints_the_flux_path_for_every_k8s_consumer(tmp_path)
     assert "`uv run python scripts/secrets_mgmt/cluster_vars.py write`" in commands[0]
 
 
+def test_a_role_reading_only_a_longer_key_is_no_consumer(tmp_path):
+    builder = tmp_path / "k8s/roles/mosquitto/builder.py"
+    builder.parent.mkdir(parents=True)
+    builder.write_text('digest = vars["mqtt_agent_password_hash"]\n')
+    template = tmp_path / "k8s/roles/bridge/templates/secret.yaml.j2"
+    template.parent.mkdir(parents=True)
+    template.write_text("password: {{ mqtt_agent_password }}\n")
+
+    assert tree_consumers("mqtt_agent_password", repo=str(tmp_path)) == {
+        "bridge": "k8s"
+    }
+
+
 def test_a_bytecode_cache_left_by_a_deleted_role_is_no_consumer(tmp_path):
     """CI restores `__pycache__` from older runs, so a retired role's compiled tests can reappear."""
     repo = _repo_with_two_k8s_consumers(tmp_path)
