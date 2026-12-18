@@ -1344,7 +1344,11 @@ and `fanout_phase` labels in Prometheus (`scripts/dev/fanout_lib/telemetry.py:ot
 so spend per batch and phase is one query across both hosts. A plain batch carries
 `session_kind="fanout-batch"` and `fanout_batch`
 (`scripts/dev/fanout_lib/telemetry.py:batch_attributes`), and a review phase carries
-`session_kind="fanout-review"`.
+`session_kind="fanout-review"`. Both keep the unit user's own attributes, such as the agent
+user's `process.owner=claude`, ahead of the batch's
+(`scripts/dev/fanout_lib/telemetry.py:merged_attributes`). The placing host cannot read that
+user's settings, so a plain unit runs `claude -p` through `telemetry.py`, which merges them at
+unit start.
 
 **The local leg's environment.** The batch placed on the host the orchestrator runs from runs
 its `systemd-run --user` and `systemctl --user` under a pinned `XDG_RUNTIME_DIR` and

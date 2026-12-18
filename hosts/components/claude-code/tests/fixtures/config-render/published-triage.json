@@ -7,7 +7,7 @@
     "OTEL_EXPORTER_OTLP_PROTOCOL": "grpc",
     "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:4317",
     "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": "cumulative",
-    "OTEL_RESOURCE_ATTRIBUTES": "session.kind=triage"
+    "OTEL_RESOURCE_ATTRIBUTES": "process.owner=claude-triage,session.kind=triage"
   },
   "permissions": {
     "deny": [

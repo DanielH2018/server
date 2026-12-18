@@ -59,4 +59,4 @@ def test_the_placement_time_unit_carries_no_worker_count():
     dotfiles = Target("DanielH2018/dotfiles", "/srv/dotfiles", "origin/main")
     argv = shlex.split(systemd_run_command("763", dotfiles))
     settings = json.loads(argv[argv.index("--settings") + 1])
-    assert PYTEST_WORKERS_ENV not in settings["env"]
+    assert PYTEST_WORKERS_ENV not in settings.get("env", {})

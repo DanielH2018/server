@@ -402,17 +402,20 @@ def test_the_sessions_overlay_is_renovates_with_the_hooks_moved_to_the_controlle
 
 
 @pytest.mark.parametrize(
-    ("overlay", "kind"),
+    ("overlay", "attributes"),
     [
-        (ROLE / "files" / "claude-triage-settings-overlay.json", SessionKind.TRIAGE),
+        (
+            ROLE / "files" / "claude-triage-settings-overlay.json",
+            f"process.owner={SESSION_USER},session.kind={SessionKind.TRIAGE}",
+        ),
         (
             REPO / "hosts/components/renovate-agent/files/claude-settings-overlay.json",
-            SessionKind.RENOVATE,
+            f"process.owner=renovate-agent,session.kind={SessionKind.RENOVATE}",
         ),
     ],
 )
 def test_each_unattended_session_exports_telemetry_to_the_loopback_collector_under_its_kind(
-    overlay, kind
+    overlay, attributes
 ) -> None:
     env = json.loads(overlay.read_text())["env"]
     context = role_context(ROLE)
@@ -421,7 +424,7 @@ def test_each_unattended_session_exports_telemetry_to_the_loopback_collector_und
     assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == (
         f"http://{context['claude_code_otlp_host_ip']}:{context['claude_code_otlp_port']}"
     )
-    assert env["OTEL_RESOURCE_ATTRIBUTES"] == f"session.kind={kind}"
+    assert env["OTEL_RESOURCE_ATTRIBUTES"] == attributes
     assert not [name for name in env if name.startswith("OTEL_LOG_")], (
         "session text stays out of Loki"
     )

@@ -17,7 +17,6 @@ from dev.fanout_lib.prompt_tool import prompt_tool_args
 from dev.fanout_lib.review.base_check import BaseCheck, unproven_tests
 from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.review.held_hooks import (
-    labelled,
     pointed_settings,
     read_hooks,
     read_rules,
@@ -26,7 +25,7 @@ from dev.fanout_lib.review.held_hooks import (
     write_hooks,
 )
 from dev.fanout_lib.review.processes import Runner, run_process
-from dev.fanout_lib.telemetry import otel_attributes
+from dev.fanout_lib.telemetry import labelled, otel_attributes
 from dev.fanout_lib.review.review_prompts import (
     FINDINGS_SCHEMA,
     anti_patterns,
