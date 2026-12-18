@@ -9,6 +9,7 @@ Both are pure reads: nothing here decrypts, writes or shells out.
 """
 
 import os
+import re
 from functools import lru_cache
 
 
@@ -135,10 +136,20 @@ def _host_package_corpus(repo: str) -> list[tuple[str, str, str]]:
     return out
 
 
+def references(name: str, text: str) -> bool:
+    """Whether `text` names the key `name` as a whole identifier.
+
+    A longer key that contains `name`, such as `mqtt_password_hash` for `mqtt_password`, is a
+    different secret, so it does not count.
+    """
+    pattern = r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])"
+    return re.search(pattern, text) is not None
+
+
 def tree_consumers(name: str, repo: str = REPO) -> dict[str, str]:
     """Every role that REFERENCES this secret, measured from the tree — role -> plane.
 
-    A grep in code rather than routing by name: name-routing once sent nine of 41
+    A whole-identifier grep in code rather than routing by name: name-routing once sent nine of 41
     `monitor_bridge_*` tokens to a role that renders them nowhere. It answers the question a
     rotation actually poses — "who now holds a stale copy?" — for every secret.
 
@@ -148,7 +159,7 @@ def tree_consumers(name: str, repo: str = REPO) -> dict[str, str]:
     """
     found: dict[str, str] = {}
     for text, role, plane in _census_corpus(repo):
-        if name in text:
+        if references(name, text):
             found[role] = plane
     return found
 
