@@ -29,8 +29,9 @@ PUBLISHED_RENDER_WALL_SECONDS = 20.3
 # The fraction of the second-longest render's wall a leg waits beyond the longest; a third
 # render on the leg's four cores adds its whole wall.
 SECOND_RENDER_SHARE = 0.15
-# The census rows' pass `scripts/tests/conftest.py` runs, split over a leg's workers: the median
-# over legs holding a census file, less the `prebuild_wall` of their renders.
+# The census rows' pass `scripts/tests/conftest.py` runs, split over a leg's workers. Census-only
+# legs wait a median 17.8s (6 legs) and census-plus-k8s legs 31.1s less the k8s render (8 legs),
+# so one constant fits both and the pass costs no more beside a render.
 CENSUS_PASS_WALL_SECONDS = 18.3
 CENSUS_FILE_PREFIX = "scripts/tests/test_census_rows_test_"
 # The module whose import makes a leg build each shared render, by prebuild kind.
