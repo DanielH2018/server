@@ -59,4 +59,5 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
 
 ## Editing
 
-- Broker/password config: `k8s/roles/mosquitto/builder.py:config_secret`.
+- Broker/password config: `k8s/roles/mosquitto/builder.py:config_secret`. Each login's topics:
+  `k8s/roles/mosquitto/builder.py:acl`.
