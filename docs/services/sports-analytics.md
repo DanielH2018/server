@@ -126,10 +126,15 @@ that read the store would fail itself and leave Healthchecks.io to alert on sile
 
 ### After PR C deploys
 
-The warehouse still holds slice 1's copy of `nfl.player_week`, which nothing reads. The
-operator drops it with `DROP TABLE nfl.player_week` in the `warehouse` database once the
-store's copy holds every season: `SELECT count(DISTINCT season) FROM nfl.player_week`
-in the store reads 28. One scheduled run fills an empty store.
+Slice 1 loaded `nfl.player_week` into the warehouse, whose claim is backed up daily to R2.
+The operator ruled on 2026-12-18 that football data is backed up to neither R2 nor B2, and
+sports-db's claim is not backed up. So the `nfl_player_week` DAG's `drop_warehouse_copy`
+task runs `DROP SCHEMA IF EXISTS nfl CASCADE` in the `warehouse` database after `check`
+passes. It drops only once the store holds every season from 1999 to the current one
+(`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:missing_seasons`). Until then
+it logs the seasons the store lacks and the run still succeeds. One scheduled run fills an
+empty store, and every run after the drop is a no-op. The warehouse writer created the
+schema through `ensure_schema`, so it owns it and can drop it.
 
 ## Slice 3: the dbt project and the sports image
 

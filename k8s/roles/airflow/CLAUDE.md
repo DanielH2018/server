@@ -228,3 +228,19 @@ loop (`k8s/roles/airflow/builder.py:db_clean_cronjob`).
 - **Next-run review.** After the first run, compare the size of the `airflow` database in
   Postgres with the month before; a run that frees nothing means the cutoff or the tables are
   wrong.
+
+The `nfl_player_week` DAG's `drop_warehouse_copy` task drops a warehouse schema with no
+human in the loop (`k8s/roles/airflow/files/dags/nfl_player_week.py`).
+
+- **Scope.** After each run's `check` passes, it runs `DROP SCHEMA IF EXISTS nfl CASCADE` in
+  the `warehouse` database only, the copy of `nfl.player_week` that slice 1 loaded there. No
+  warehouse DAG may take the `nfl` schema name, and nothing may build on it, while the task
+  exists: `CASCADE` drops every dependent object.
+- **Mode and arming.** Armed only once the sports store holds every season from 1999 to the
+  current one (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:missing_seasons`).
+  Until then it logs the missing seasons and drops nothing. After the drop, each run is a no-op.
+- **Required evidence.** In the warehouse, `SELECT to_regclass('nfl.player_week')` returns
+  NULL and no `nfl` schema exists. The task's log is in loki-homelab under
+  `pod=~"nfl-player-week-drop-warehouse-copy-.+"`.
+- **Retirement.** Delete the task once that evidence holds, in the PR that closes issue
+  #12579.
