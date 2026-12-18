@@ -2,7 +2,7 @@
 
 Every load DAG writes through `replace_partition`, so a rerun or a backfill of any day, or of
 any season for a source keyed by season, is safe: the partition's old rows and the new ones
-never coexist. A source published as one whole snapshot, such as the Lahman database, writes
+never coexist. A table rebuilt whole each run, such as the NFL win probabilities, writes
 through `replace_tables` instead, which swaps every row of its tables at once. The functions
 serve both stores: the `warehouse` database, and sports-db's `sports` database, which the
 sports DAGs load. Its check task is `check_day`, which reads the day back through
@@ -143,8 +143,8 @@ def replace_tables(
 ) -> int:
     """Replace every row of several tables in one transaction.
 
-    For a source published as a whole snapshot, such as the Lahman database, whose next
-    release can revise any season. A reader never sees one table's new rows beside another's
+    For a table rebuilt whole each run, such as the NFL win probabilities, whose next run
+    can revise any season. A reader never sees one table's new rows beside another's
     old ones, and a failure in any table keeps every table's old rows. Each table's rows are
     written before the next table is taken from `tables`, so a generator can hold one table's
     rows at a time.

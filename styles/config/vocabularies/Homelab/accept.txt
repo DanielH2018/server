@@ -699,6 +699,4 @@ Maintainerr
 dbt
 nflverse
 [Oo]ffseason
-Statcast
 Lahman
-Retrosheet

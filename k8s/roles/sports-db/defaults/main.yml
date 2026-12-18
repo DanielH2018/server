@@ -18,8 +18,8 @@ sports_db_k8s_mem_request: 64Mi
 # The alpine postgres image's own `postgres` user.
 sports_db_k8s_uid: 70
 
-# Holds the `sports` database. About 4 GiB of play-by-play from 1999 (D4), about 3 GiB of
-# Statcast for three seasons (D5), and room for dbt's marts and their indexes beside them.
+# Holds the `sports` database. About 4 GiB of play-by-play from 1999 (D4), and room for
+# dbt's marts and their indexes beside it.
 # A Longhorn volume expands in place, so this grows with the data.
 sports_db_k8s_claim: sports-db-data
 sports_db_k8s_size: 20Gi
