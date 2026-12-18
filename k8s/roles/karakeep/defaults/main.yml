@@ -35,11 +35,11 @@ karakeep_k8s_tagger_image: "{{ k8s_ghcr_pull_host }}/karakeep:{{ k8s_built_image
 # base's interpreter: trixie-slim ships no compiler, so an sdist fails the build. Renovate's
 # custom manager reads every `name==version` in this file, so write that form nowhere else in it.
 karakeep_k8s_tagger_packages:
-  - karakeep-python-api==1.9.1
+  - karakeep-python-api==1.10.0
   - fire==0.7.1
   - tqdm==4.70.1
   - beautifulsoup4==4.15.0
-  - loguru==0.7.3
+  - loguru==0.8.0
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Three independent reasons, not one: (1) stateful — a meilisearch bump migrates the index in
