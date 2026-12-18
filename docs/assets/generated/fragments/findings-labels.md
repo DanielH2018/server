@@ -8,3 +8,4 @@
 | `operator-assist` | `#f9e2af` | Waits on one operator step; Claude does the rest |
 | `operator-only` | `#6c7086` | The operator's own work; only the operator lifts it |
 | `review-leftover` | `#fab387` | Left after a fan-out fix round; next ranks it last |
+| `workflow-report` | `#89dceb` | Opened by a scheduled workflow through scripts/dev/scheduled_report.py |

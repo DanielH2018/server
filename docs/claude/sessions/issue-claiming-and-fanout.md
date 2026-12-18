@@ -254,13 +254,23 @@ each subcommand's declaration beside its handler.
 
 Four design rules hold across the subcommands, and no docstring states them:
 
-- **The register is the operator's issues only.** Any collaborator can open a
-  `claude`-labelled issue, and `next`, `show` and `claim` hand its body to a session as work
-  (dotfiles#967 slice 1). Every list skips an issue another account opened, and names each
-  skipped issue and its author on stderr. Reading one such issue by number exits with an
-  error. `REGISTER_AUTHOR` in `findings_lib/issue_model.py` names the account. Issues that
-  `claudemachineacct1`, the agent's GitHub account, files are skipped too, so a session running as the `claude` agent user
-  files findings that `next` does not offer.
+- **The register is the operator's issues and the scheduled workflows' reports.** Any
+  collaborator can open a `claude`-labelled issue, and `next`, `show` and `claim` hand its
+  body to a session as work (dotfiles#967 slice 1). Every list skips an issue another
+  account opened, and names each skipped issue and its author on stderr. Reading one such
+  issue by number exits with an error. `REGISTER_AUTHOR` in `findings_lib/issue_model.py`
+  names the account. Issues that `claudemachineacct1`, the agent's GitHub account, files are
+  skipped too, so a session running as the `claude` agent user files findings that `next`
+  does not offer.
+- **A workflow report is admitted on its author and its label together.**
+  `scripts/dev/scheduled_report.py:create_issue` opens each red-run and stopped-schedule
+  issue as github-actions, with the `claude` and `workflow-report` labels and a fingerprint
+  trailer. `scripts/dev/findings_lib/issue_model.py:Issue.admitted` keeps such an issue, and
+  `scripts/dev/findings_lib/issue_model.py:DECIDED: a workflow report is admitted` holds the
+  trust rule. A report with no Severity field ranks as high. A green run closes the report,
+  which strands any claim on a closed issue that no view reads, and the next red run opens a
+  new issue. Each later red run's failing list is a github-actions comment, so read the
+  comments as well as the body.
 
 - **A claim that reads stale the moment it lands is worse than no claim.** It reads as
   protection while `next` re-offers the issue and `reap` releases it. So `claim` checks the
@@ -626,7 +636,7 @@ coordinator can read it with `place runs --json`.
 every `secrets/cluster-vars.` file: each is one encrypted document, and two branches that
 edit it cannot be rebased over each other.
 
-`scripts/dev/findings_lib/issue_model.py:cited_paths` is the one reading of an issue body
+`scripts/dev/findings_lib/cited_refs.py:cited_paths` is the one reading of an issue body
 that both gates, the brief and the `paths` field of `next --json` share. It resolves each
 citation against the files `git ls-files` lists. A path from the repo root counts as
 written. A path from a subdirectory, such as `fanout_lib/clean.py`, counts as the one

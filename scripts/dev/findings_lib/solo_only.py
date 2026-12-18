@@ -8,7 +8,10 @@ module-length cap.
 
 import re
 
-from dev.findings_lib.issue_model import _TRAILER_RE, PR_REPO
+from dev.findings_lib.cited_refs import _TRAILER_RE
+from dev.findings_lib.issue_model import (
+    PR_REPO,
+)
 
 # The lookbehind keeps `test_fanout_review.py` out: a test of the tooling does not run a batch.
 _FANOUT_TOOLING_RE = re.compile(
