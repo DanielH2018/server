@@ -310,13 +310,14 @@ ALLOWED = {
     "sim/simulator": {
         "options",
         "sim/asks",
+        "sim/figures",
         "sim/jobs",
         "sim/records",
         "sim/waiters",
         "core/queue_machine",
         "core/queue_state",
     },
-    "sim/figures": {"sim/jobs", "sim/records", "sim/simulator", "sim/waiters"},
+    "sim/figures": {"sim/jobs", "sim/records", "sim/waiters"},
 }
 
 
