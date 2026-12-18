@@ -110,11 +110,12 @@ tree. [#8372](https://github.com/DanielH2018/server/issues/8372) dropped that la
   roles directory reads each entry as a role, and a `conftest.py` there is not one.
 - `lib.repo_paths` drops `ANSIBLE`, `ROLES` and `ANSIBLE_TESTS`. `K8S`, `K8S_ROLES`,
   `SHARED_TPL`, `INVENTORY`, `SECRETS` and `TESTS` name the new trees.
-- The SOPS creation rules match at the start of the path or after `secrets/`, such as
-  `(^|secrets/)hosts/daniel-pi\.sops\.yaml$`. Each rule then matches a path relative to
-  `secrets/`, to the repo root, or absolute, and matches no file outside `secrets/`, so
-  `sops --config secrets/.sops.yaml` run on any other file finds no rule.
-  The `sops-creation-rules-*` rows of `tests/repo/census_rows/test_census_rows_roles.py` hold both halves. The generic rule matches a YAML
+- The SOPS creation rules are anchored with `^`, such as `^hosts/daniel-pi\.sops\.yaml$`.
+  SOPS makes every path absolute and strips the config file's directory, so a file under
+  `secrets/` reaches a rule relative to `secrets/`, whatever form the command gave. A file
+  outside `secrets/` reaches it as its absolute path and matches no rule, whatever the checkout
+  is called, so `sops --config secrets/.sops.yaml` run on any other file finds no rule.
+  The `sops-*` rows of `tests/repo/census_rows/test_census_rows_roles.py` hold both halves. The generic rule matches a YAML
   file directly under `secrets/` or `secrets/cluster-manifests/`, and no per-host file. The
   plaintext rotation register matches it, and no command encrypts it.
 - The secret-rotation history walk reads `secrets.yml` at both paths. A `git log` on the new
