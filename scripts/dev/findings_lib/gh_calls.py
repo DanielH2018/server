@@ -18,10 +18,12 @@ from dataclasses import replace
 import sys
 
 
+from dev.findings_lib.cited_refs import waited_on
 from dev.findings_lib.issue_model import (
     _LIST_FIELDS,
     PR_REPO,
     REGISTER_AUTHOR,
+    WORKFLOW_REPORT_LABEL,
     SETTLED_LABELS,
     Blocker,
     Comment,
@@ -31,7 +33,6 @@ from dev.findings_lib.issue_model import (
     find_by_fingerprint,
     parse_issue,
     pr_refs,
-    waited_on,
 )
 from dev.findings_lib.boundaries import FindingsTools
 from lib.json_types import JsonObject, as_object, as_object_list
@@ -219,15 +220,15 @@ def fill_missing(
         )
 
 
-def _operator_issues(issues: list[Issue]) -> list[Issue]:
-    """The issues in ``issues`` that ``REGISTER_AUTHOR`` opened, warning about the rest."""
-    kept = [i for i in issues if i.author == REGISTER_AUTHOR]
-    dropped = [i for i in issues if i.author != REGISTER_AUTHOR]
+def _admitted_issues(issues: list[Issue]) -> list[Issue]:
+    """The issues in ``issues`` that `Issue.admitted` keeps, warning about the rest."""
+    kept = [i for i in issues if i.admitted]
+    dropped = [i for i in issues if not i.admitted]
     if dropped:
         listed = ", ".join(f"#{i.number} by {i.author or '?'}" for i in dropped)
         sys.stderr.write(
-            f"warning: skipped {len(dropped)} issue(s) not opened by {REGISTER_AUTHOR}: "
-            f"{listed}\n"
+            f"warning: skipped {len(dropped)} issue(s) not opened by {REGISTER_AUTHOR} "
+            f"or a {WORKFLOW_REPORT_LABEL} workflow: {listed}\n"
         )
     return kept
 
@@ -303,7 +304,7 @@ def load_issues(
             "searches past findings without the cap\n"
         )
     return attach_fields(
-        _warn_at_the_comment_cap(_operator_issues(issues)), tools or FindingsTools()
+        _warn_at_the_comment_cap(_admitted_issues(issues)), tools or FindingsTools()
     )
 
 
@@ -568,7 +569,7 @@ def threaded_issues(raw: list[JsonObject], tools: FindingsTools) -> list[Issue]:
                 ),
             )
         )
-    return _operator_issues(issues)
+    return _admitted_issues(issues)
 
 
 def rest_open_pr_refs(tools: FindingsTools) -> set[int]:
@@ -586,7 +587,7 @@ def blocker_hints(
 ) -> list[str]:
     """Hint lines for each issue ``body`` says the finding waits on but is not blocked by.
 
-    `issue_model.waited_on` finds the references; this resolves each one. A slice code
+    `cited_refs.waited_on` finds the references; this resolves each one. A slice code
     resolves to the issue whose title starts `<code>:`, the way slices are filed, and a code
     with no such issue is skipped. A pull request is skipped too: `gh issue view` answers
     for one, with a `/pull/` url, but GitHub's blocked-by relation takes issues only. Reads
@@ -653,10 +654,11 @@ def _load_issue(number: int, tools: FindingsTools) -> Issue:
             "gh issue view",
         )
     )
-    if issue.author != REGISTER_AUTHOR:
+    if not issue.admitted:
         raise SystemExit(
             f"#{number} was opened by {issue.author or 'an unknown account'}, not "
-            f"{REGISTER_AUTHOR}, so findings.py does not read it"
+            f"{REGISTER_AUTHOR} or a {WORKFLOW_REPORT_LABEL} workflow, so findings.py "
+            "does not read it"
         )
     _warn_at_the_comment_cap([issue])
     return attach_fields([issue], tools)[0]

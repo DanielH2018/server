@@ -18,8 +18,12 @@ job, so every report job runs `watch` as a step of its own, after its reports. A
 scheduled run yet counts from the commit that added its file, so a new workflow gets its cron's
 full allowance before the issue opens.
 
-The issue carries no `claude` label, so the findings register never lists it: the register
-drops an issue a bot account opened (`findings_lib/gh_calls.py`).
+Every issue it opens carries the `claude` and `workflow-report` labels and a fingerprint
+trailer, so `findings.py next` offers it as work. The register admits a github-actions issue
+only with that label (`dev/findings_lib/issue_model.py:REGISTER_AUTHOR`'s DECIDED marker), and
+reads it as high severity until its Severity field is set. A claimed report that a green run
+closes leaves its claim on a closed issue, which every view skips, and the next red run opens
+a fresh issue.
 
 Usage:
     python scripts/dev/scheduled_report.py report --report pytest-sweep --repo OWNER/NAME \
@@ -44,6 +48,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from dev.findings_lib.issue_model import WORKFLOW_REPORT_LABEL, fingerprint, trailer
 from lib.cli_help import ArgumentParser
 from lib.gh import gh, gh_json
 from lib.git import git
@@ -151,6 +156,15 @@ def open_issue(repo: str, title: str, read: Callable = gh_json) -> int | None:
     return min(numbers) if numbers else None
 
 
+def create_issue(repo: str, title: str, body: str, run: Callable = gh) -> None:
+    """Open a register issue titled `title`: labelled, with the fingerprint trailer `next` reads."""
+    run(
+        "issue", "create", "--repo", repo, "--title", title,
+        "--label", "claude", "--label", WORKFLOW_REPORT_LABEL,
+        "--body", body + trailer(fingerprint(title, None), "scheduled-report"),
+    )  # fmt: skip
+
+
 def red_body(name: str, run_url: str, items: list[str], *, cancelled: bool) -> str:
     """What a red run writes: the run, each name its job reported, and the note."""
     if cancelled:
@@ -189,7 +203,7 @@ def report(
         return f"{name} green, closed #{number}"
     body = red_body(name, run_url, [] if cancelled else items, cancelled=cancelled)
     if number is None:
-        run("issue", "create", "--repo", repo, "--title", spec.title, "--body", body)
+        create_issue(repo, spec.title, body, run)
         return f"{name} red, opened an issue"
     run("issue", "comment", str(number), "--repo", repo, "--body", body)
     return f"{name} red, commented on #{number}"
@@ -310,7 +324,7 @@ def watch_schedules(
             f"repository activity; `gh workflow view {workflow}.yml` shows its state, and "
             f"`gh workflow enable {workflow}.yml` turns it back on."
         )
-        run("issue", "create", "--repo", repo, "--title", title, "--body", body)
+        create_issue(repo, title, body, run)
         done.append(f"{workflow} schedule stopped, opened an issue")
     return done
 
