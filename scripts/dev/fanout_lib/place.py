@@ -341,8 +341,8 @@ def _launch_locked(
     if placed is None:
         if homes and not args.host:
             error(
-                f"{', '.join(sorted(homes))} cite a file under secrets/, so only "
-                f"{OPERATOR_KEY_HOST} takes them: the operator's SOPS steps need its age key"
+                f"{', '.join(sorted(homes))} cite a file under secrets/ or run the ui "
+                f"marker, so only {OPERATOR_KEY_HOST} takes them: both need its age key"
             )
         return FANOUT_PLACE_NOTHING_PLACED
     # Only hosts a batch landed on: each extra read spends an ssh connection (`ufw limit ssh` allows

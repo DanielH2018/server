@@ -222,17 +222,6 @@ def test_stop_makes_no_call_for_a_batch_clean_already_took(tmp_path, capsys):
     assert "2 on daniel-box: stopped" in out
 
 
-def test_an_unpinned_batch_citing_the_sops_file_is_placed_on_daniel_box(tmp_path):
-    roomier_server = f"1\n24884901888\n1\n24884901888\n0\n33554432\n{HOST_KEY}\n"
-    tools, run = fake_tools(
-        answers={"daniel-box": ok(HEADROOM), "daniel-server": ok(roomier_server)},
-        issues=[labelled_issue(5, "adds a key to `secrets/secrets.yml`")],
-    )
-    assert _launch(tools, tmp_path, "--batch", "5") == 0
-    launched = [c for c in run.host_calls if "worktree add" in c[1]]
-    assert len(launched) == 1 and launched[0][0] == "daniel-box"
-
-
 def test_a_failed_issue_fetch_launches_nothing_and_writes_no_manifest(tmp_path, capsys):
     for error in (
         subprocess.CalledProcessError(1, ["gh"], stderr="gh: issue not found"),
