@@ -406,6 +406,23 @@ class NextGrant(RuleBasedStateMachine):
         self.queue.run_ends(False, publishes_own)
         self.every_waiting_draft_polls()
 
+    @precondition(
+        lambda self: (
+            self.queue.holder is None
+            and not self.queue.waiting
+            and self.queue.jobs <= ROOM
+        )
+    )
+    @rule(publishes_own=st.booleans())
+    def a_batch_a_run_is_stacked_on_ends_red(self, publishes_own):
+        """Two drafts take the idle turn as one batch, a third starts a run on it, and it fails.
+
+        The other rules reach a red batch with a run on it in about one example in ten.
+        """
+        for polls in (False, True, True):
+            self.a_draft_arrives(polls=polls)
+        self.the_holders_run_ends_red(publishes_own)
+
     @precondition(lambda self: self.queue.batch and self.queue.batch.green is False)
     @rule()
     def the_holder_of_a_red_batch_gives_the_turn_up(self):
@@ -499,11 +516,7 @@ def test_the_machine_fails_a_rule_that_breaks_an_invariant(machine):
 
 
 def test_the_generated_queues_reach_every_event():
-    """Non-vacuity: a generator that never started a run would pass every invariant.
-
-    The two drops are pinned below instead: each is reached in only a few of the generated
-    runs, so a change to the generator can stop drawing them.
-    """
+    """Non-vacuity: a generator that never started a run would pass every invariant."""
     seen: set[str] = set()
 
     class Recording(NextGrant):
@@ -511,7 +524,16 @@ def test_the_generated_queues_reach_every_event():
             seen.add(event)
 
     run_state_machine_as_test(Recording, settings=STEPS)
-    assert {STARTED, KEPT, RESTACKED, OVER_CAP, RED_AHEAD, NEXT_BARRED} <= seen
+    assert {
+        STARTED,
+        KEPT,
+        RESTACKED,
+        OVER_CAP,
+        RED_AHEAD,
+        NEXT_BARRED,
+        DROPPED,
+        DROPPED_ON_RED,
+    } <= seen
 
 
 @pytest.mark.parametrize(
@@ -526,8 +548,6 @@ def test_a_landing_drops_its_run_on_a_red_batch(publishes_own, event, mutant):
     for machine, holds_on_red in ((mutant, True), (NextGrant, False)):
         state, seen = machine(), set()
         state.queue.record = seen.add
-        for polls in (False, True, True):
-            state.a_draft_arrives(polls=polls)
-        state.the_holders_run_ends_red(publishes_own=publishes_own)
+        state.a_batch_a_run_is_stacked_on_ends_red(publishes_own=publishes_own)
         assert bool(state.queue.held_on_red) is holds_on_red
     assert event in seen
