@@ -359,6 +359,9 @@ interactive `/login` as `claude`. The variable routes the unit's `User=`, `Group
   the whole `OTEL_RESOURCE_ATTRIBUTES` value, so the agent's Remote Control unit passes
   `claude rc --settings` a root-owned file that carries `process.owner` beside
   `session.kind=remote-control` (`hosts/components/claude-code/templates/claude-rc-settings.json.j2`).
+  A fan-out session merges the user's own value ahead of its batch labels at unit start
+  (`scripts/dev/fanout_lib/telemetry.py:merged_attributes`). The triage and Renovate sessions
+  run as their own users, and each overlay names that user in `process.owner`.
 - **The memory store is re-copied after every stint as the operator.** `claude-agent-home`
   copies the operator's store into the agent's while the agent's `MEMORY.md` does not exist. It
   also copies it on the first run as the agent after a run as the operator, if the two stores

@@ -644,7 +644,8 @@ Applying it: a new version of daniel-box's host package, which its updater insta
   (`hosts/lib/tests/components/test_t2_egress_component.py::test_each_session_unit_checks_its_own_uid_is_fenced_before_it_starts`).
   The fence's one other opening is the loopback OTLP collector
   (`hosts/lib/tests/components/test_t2_egress_component.py::test_each_session_uid_reaches_the_otlp_collector_by_its_pre_dnat_address`).
-  The overlay's `env` sends the session's telemetry there with `session.kind=triage` and no
+  The overlay's `env` sends the session's telemetry there with `process.owner=claude-triage`,
+  `session.kind=triage` and no
   prompt or tool content. Prometheus keeps only the `claude_code_*` names from the collector,
   so a session cannot forge a series a routed alert reads
   (`hosts/tests/claude_code/test_claude_triage_alert_inputs.py::test_no_routed_alert_reads_a_series_a_session_can_send_is_clean`).

@@ -16,6 +16,7 @@ them with the batches other runs launched, which is the only check that spans tw
 coordinators: each groups its own project and neither reads the other's grouping.
 """
 
+import re
 import subprocess
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from pathlib import Path
@@ -60,6 +61,11 @@ MAX_LANDINGS_IN_FLIGHT = 6
 # LANDING_HOST, but a different fact: moving the landing host would not move the key.
 OPERATOR_KEY_HOST = "daniel-box"
 SECRETS_DIR = "secrets/"
+# The pytest marker `pyproject.toml` gives the live route checks. Their login fixtures in
+# `scripts/diagnostics/ui_login.py` read credentials with `core.sops_extract`, so a run of
+# them needs OPERATOR_KEY_HOST's age key.
+UI_MARKER = "ui"
+_MARKER_EXPRESSION = re.compile(r"""(?<![^\s`])-m\s*(?:"([^"]*)"|'([^']*)'|(\S+))""")
 
 
 def live_batch_cap(host: str) -> int:
@@ -393,20 +399,39 @@ def operator_key_homes(
     issues: Mapping[int, Issue],
     tracked: Collection[str] = (),
 ) -> dict[str, str]:
-    """`OPERATOR_KEY_HOST`, keyed by each batch whose issues cite a file under `secrets/`.
+    """`OPERATOR_KEY_HOST`, keyed by each batch that needs the operator's age key.
 
-    Such a change waits on the operator's SOPS steps (`sops set`, `cluster_vars.py write`,
-    `host_secrets.py sync`) in the batch's own worktree, and only `OPERATOR_KEY_HOST` holds
-    the age key they decrypt with.
+    A batch needs it when one of its issues cites a file under `secrets/`, or runs the
+    `ui` marker. A `secrets/` change waits on the operator's SOPS steps (`sops set`,
+    `cluster_vars.py write`, `host_secrets.py sync`) in the batch's own worktree. A `ui`
+    run logs in with credentials that `core.sops_extract` reads. Only `OPERATOR_KEY_HOST`
+    holds the key both need.
     """
     return {
         batch: OPERATOR_KEY_HOST
         for batch, numbers in batches.items()
-        if any(
+        if any(runs_ui_marker(issues[n].body) for n in numbers)
+        or any(
             path.startswith(SECRETS_DIR)
             for path in batch_paths((issues[n] for n in numbers), tracked)
         )
     }
+
+
+def runs_ui_marker(body: str) -> bool:
+    """Whether `body` passes pytest a `-m` expression that selects the `ui` marker.
+
+    `-m 'not ui and not image'`, the default `addopts`, deselects it and does not count.
+    """
+    for match in _MARKER_EXPRESSION.finditer(body):
+        expression = next(group for group in match.groups() if group is not None)
+        tokens = re.findall(r"\w+", expression)
+        if any(
+            token == UI_MARKER and (i == 0 or tokens[i - 1] != "not")
+            for i, token in enumerate(tokens)
+        ):
+            return True
+    return False
 
 
 def _with_running_unit(tools: Tools, batches: Sequence[Batch]) -> set[tuple[str, str]]:

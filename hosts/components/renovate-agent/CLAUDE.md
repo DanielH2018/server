@@ -41,7 +41,7 @@ It reaches the network only through the T2 egress proxy, `hosts/components/t2-eg
 nftables fence refuses every other connection its uid opens, squid admits only the hosts its
 config lists, and the session unit refuses to start unless the fence holds its uid's rules.
 The fence's one other opening is the loopback OTLP collector, where the session's telemetry
-goes with `session.kind=renovate`.
+goes with `process.owner=renovate-agent` and `session.kind=renovate`.
 It lands nothing: it nominates a PR with a `land` request, and after the session ends the
 runner starts `renovate-agent-land@<n>.service` for each nomination, which runs `land.sh` as
 `sys_user` on a PR the lander re-checks itself.

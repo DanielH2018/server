@@ -243,10 +243,13 @@ queue. For the third, wait with `cc-wait fanout-headroom` (*Refilling as headroo
 below), or `clean <run-id>` the finished runs. `--host daniel-box` pins a batch that must
 land in the same run or that only daniel-box can verify.
 
-A batch whose issues cite a file under `secrets/` goes to daniel-box without a pin, because
-its change waits on the operator's SOPS steps and only daniel-box holds the operator's age
-key (`scripts/dev/fanout_lib/launch_gates.py:operator_key_homes`). It is refused rather than
-sent to daniel-server when daniel-box has no room. A `--host` pin overrides this.
+A batch that needs the operator's age key goes to daniel-box without a pin, because only
+daniel-box holds that key (`scripts/dev/fanout_lib/launch_gates.py:operator_key_homes`).
+`launch` derives the need from the issue text. An issue that cites a file under `secrets/`
+waits on the operator's SOPS steps. An issue that runs pytest's `ui` marker, such as a
+Verify-by of `pytest -m ui`, logs in through `scripts/diagnostics/ui_login.py`, which reads
+the credentials with the key. Such a batch is refused rather than sent to daniel-server when
+daniel-box has no room. A `--host` pin overrides this.
 
 **Every batch gets a separate review unless `launch` is given `--no-review`.** The unit runs
 `scripts/dev/fanout.py review` in place of one `claude -p`, the batch worktree's copy, so a host

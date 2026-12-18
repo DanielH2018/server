@@ -183,7 +183,7 @@ CROWDSEC_PLUGIN = _annotated(
     "k8s/roles/traefik/defaults/main.yml",
 )
 ANNOTATED_RULE = "Every `# renovate:` annotated pin"
-# The agent's Node opens ahead of the Monday queue; code-server's Node keeps its own group.
+# The agent's Node opens ahead of the other manual groups; code-server's Node keeps its own group.
 AGENT_NODE = Dep(
     "node", "hosts/components/claude-code/component.yml", "node-version", ANNOTATED
 )
@@ -324,7 +324,7 @@ HOST_ROWS = [
         Row(f"{name}-node-{u}-priority", dep, u, "prPriority", value)
         for name, dep, value in (
             ("agent", AGENT_NODE, 5),
-            ("code-server", CODE_SERVER_NODE, None),
+            ("code-server", CODE_SERVER_NODE, 1),
         )
         for u in ("major", "minor", "patch")
     ),
