@@ -100,10 +100,40 @@ Two options from ADR-0038 wait on other work, and each has a finding that holds 
 - A retirement manifest for a migration waits on the next migration (#9394). It is the only
   option that reaches the larger half of the rework, the code a migration made obsolete.
 
-#9390 repeats ADR-0038's rework sample after 2026-12-19, with the starting value of each count
-above. Revisit this decision on its result: if the share of rework that removes wrong-shape
-code has not fallen, or if `ignore_names` has grown mostly by dead code that sessions chose to
-list, the gates cost more than they return.
+#9390 repeats ADR-0038's rework sample, with the starting value of each count above. Revisit
+this decision on its result: if the share of rework that removes wrong-shape code has not
+fallen, or if `ignore_names` has grown mostly by dead code that sessions chose to list, the
+gates cost more than they return.
+
+**The result, measured 2026-12-18 over the 30 days before it.** Neither condition holds, so
+this decision stands.
+
+| Measure | 2026-11-19 | 2026-12-18 |
+|---|---|---|
+| Commits on `master`, and those with a cleanup verb | 1,944 and 485 | 1,785 and 372 |
+| Every eighth candidate, and the rework among them | 59 and 34 | 46 and 22 |
+| Rework made obsolete, wrong shape when written, mixed | 18, 12, 4 | 12, 6, 4 |
+| Median age of datable wrong-shape code at removal | 41 days (11) | 45.5 days (6) |
+| `ignore_names` entries | 84 | 101 |
+| Tests in `copied_tests_allowlist.txt` | 62 in 42 files | 24 in 22 files |
+| `ARG001` and `ARG002` per-file ignores (#9354) | 26 | 0 |
+| `vulture` hook per commit | 6.5 s | 7.8 s |
+
+- Wrong-shape code fell from 12 of 34 rework commits to 6 of 22. Six cases are within the
+  noise of a sample this size.
+- Five of the six wrong-shape removals were code written before 2026-11-19, so they do not
+  test the gates.
+- The sixth was written after the gates: the static secret-use check, 6,852 lines with its
+  tests, written on 2026-12-10 and deleted on 2026-12-17. Fan-out batches under the `design`
+  reviewer built and grew it. Its mistake was the approach, not a name or a parameter, and
+  none of these gates or of ADR-0038's set-aside options reaches that class.
+- `ignore_names` gained 21 names in 12 commits and lost 4. Each gained name has a caller
+  vulture cannot read, so none is dead code a session chose to list.
+- The share made obsolete did not move (18 of 34, then 12 of 22). The retirement manifest
+  (#9394) is the option that reaches it.
+
+ADR-0038's `design` category met its own revisit trigger: 10 of 313 `design` findings reached
+the fix round over about 993 batches. #12649 holds that evidence.
 
 ## Governs
 
