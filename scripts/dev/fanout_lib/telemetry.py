@@ -20,6 +20,8 @@ from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
 
+from lib.cli_help import answer_help
+
 ATTRIBUTES_ENV = "OTEL_RESOURCE_ATTRIBUTES"
 
 
@@ -106,6 +108,7 @@ def main(
     argv: list[str], execvp: Callable[[str, list[str]], object] = os.execvp
 ) -> None:
     """Replace this process with `argv[1:]`, labelled as plain batch `argv[0]`."""
+    answer_help(__doc__, argv[:1])
     batch, *command = argv
     labelled_argv = labelled(command, batch_attributes(batch))
     execvp(labelled_argv[0], labelled_argv)
