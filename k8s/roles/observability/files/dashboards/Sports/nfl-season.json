@@ -2,10 +2,291 @@
   "annotations": {
     "list": []
   },
-  "description": "NFL player-week stats and play-by-play from nflverse (https://github.com/nflverse/nflverse-data), which Airflow's nfl_player_week and nfl_pbp DAGs reload each day for the current season into the sports-db store (docs/services/sports-analytics.md). Play-by-play: nflverse, CC BY 4.0.",
+  "description": "One NFL season from the sports-db store: team EPA tiers, a QB leaderboard, a player's weekly usage and PPR points, and team EPA by week. The sports_dbt DAG rebuilds the nfl_mart tables after Airflow's nightly nfl_player_week and nfl_pbp loads from nflverse (https://github.com/nflverse/nflverse-data); docs/services/sports-analytics.md. Play-by-play: nflverse, CC BY 4.0.",
   "editable": true,
   "id": null,
   "panels": [
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "warehouse"
+      },
+      "description": "Hours since the sports_dbt DAG last rebuilt the NFL marts and its check passed, read from the warehouse's meta.check_log. nfl_player_week loads at 11:00 UTC and nfl_pbp at 11:15 UTC every day, in season and out, and sports_dbt builds once both have loaded, so a healthy board reads under 24 hours by early afternoon UTC. It turns red at 27 hours: one day of cadence plus three hours for the loads and their retries. Red means every panel below shows the marts as they stood at the last good build.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 1,
+          "mappings": [],
+          "noValue": "never built",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 27
+              }
+            ]
+          },
+          "unit": "h"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "warehouse"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT extract(epoch FROM now() - max(checked_at)) / 3600 AS \"Hours since the marts built\"\nFROM meta.check_log\nWHERE dag_id = 'sports_dbt'",
+          "refId": "A"
+        }
+      ],
+      "title": "Marts last built",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "Each team's regular season of the chosen year: offensive EPA per pass or run play across, defensive EPA per play prevented up, so the best teams sit top right. Defence is the negated EPA the team allowed. Both are summed EPA over summed plays, from nfl_mart.team_week_epa. Hover a point for its team. Play-by-play: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
+          "custom": {
+            "axisPlacement": "auto",
+            "pointShape": "circle",
+            "pointSize": {
+              "fixed": 8
+            },
+            "show": "points"
+          },
+          "decimals": 3,
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 14,
+        "w": 12,
+        "x": 0,
+        "y": 5
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "mapping": "manual",
+        "series": [
+          {
+            "frame": {
+              "matcher": {
+                "id": "byIndex",
+                "options": 0
+              }
+            },
+            "x": {
+              "matcher": {
+                "id": "byName",
+                "options": "Offence EPA per play"
+              }
+            },
+            "y": {
+              "matcher": {
+                "id": "byName",
+                "options": "Defence EPA per play prevented"
+              }
+            }
+          }
+        ],
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT team AS \"Team\",\n  round((sum(off_epa) / nullif(sum(off_plays), 0))::numeric, 3) AS \"Offence EPA per play\",\n  round((-sum(def_epa) / nullif(sum(def_plays), 0))::numeric, 3) AS \"Defence EPA per play prevented\"\nFROM nfl_mart.team_week_epa\nWHERE season = $season AND season_type = 'REG'\nGROUP BY team\nORDER BY team",
+          "refId": "A"
+        }
+      ],
+      "title": "Team EPA tiers",
+      "type": "xychart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "Every passer's regular season of the chosen year, best QB EPA per dropback first. A passer qualifies with at least 10 dropbacks per week the season has played, so a backup with one good week stays off. CPOE is weighted by the throws nflverse scores, so it is the mean over the season's throws, not a mean of weekly means. Read from nfl_mart.qb_week. Play-by-play: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "EPA per dropback"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-RdYlGr"
+                }
+              },
+              {
+                "id": "min",
+                "value": -0.2
+              },
+              {
+                "id": "max",
+                "value": 0.3
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 14,
+        "w": 12,
+        "x": 12,
+        "y": 5
+      },
+      "id": 5,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT (array_agg(passer_name ORDER BY week DESC))[1] AS \"QB\",\n  string_agg(DISTINCT team, '/') AS \"Team\",\n  sum(dropbacks) AS \"Dropbacks\",\n  round((sum(qb_epa) / sum(dropbacks))::numeric, 3) AS \"EPA per dropback\",\n  round(sum(qb_epa)::numeric, 1) AS \"Total EPA\",\n  round((sum(cpoe * cpoe_throws) / nullif(sum(cpoe_throws), 0))::numeric, 1) AS \"CPOE\"\nFROM nfl_mart.qb_week\nWHERE season = $season AND season_type = 'REG'\nGROUP BY passer_id\nHAVING sum(dropbacks) >= 10 * (SELECT count(DISTINCT week) FROM nfl_mart.qb_week WHERE season = $season AND season_type = 'REG')\nORDER BY \"EPA per dropback\" DESC",
+          "refId": "A"
+        }
+      ],
+      "title": "QB leaderboard",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "The chosen player's share of the team's targets and of its carries in each week they had either, regular season then playoffs. Read from nfl_mart.player_week_usage. A week with no point is a bye, a missed game or a week with no target or carry.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "pointSize": 6,
+            "showPoints": "always",
+            "spanNulls": false
+          },
+          "decimals": 0,
+          "max": 1,
+          "min": 0,
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 19
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "week"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT week, target_share AS \"Target share\", carry_share AS \"Carry share\"\nFROM nfl_mart.player_week_usage\nWHERE season = $season AND player_id = '$player'\nORDER BY week",
+          "refId": "A"
+        }
+      ],
+      "title": "Weekly target and carry share",
+      "type": "trend"
+    },
     {
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -23,7 +304,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 0
+        "y": 29
       },
       "id": 1,
       "options": {
@@ -104,7 +385,7 @@
         "h": 18,
         "w": 24,
         "x": 0,
-        "y": 10
+        "y": 39
       },
       "id": 2,
       "options": {
