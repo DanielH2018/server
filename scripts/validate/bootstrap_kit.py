@@ -1,32 +1,26 @@
 #!/usr/bin/env python3
-"""Stock the break-glass kit that `hosts/bootstrap-host.sh --offline` reads, and check its stamp.
+"""Stock the break-glass kit that `hosts/bootstrap-host.sh --offline` reads.
 
-The kit is the offline bootstrap files of `docs/recovery/break-glass.md`, item 8. The operator
-holds it, so a stamp is the only way the tree can tell whether it still matches:
+The kit is the offline bootstrap files of `docs/recovery/break-glass.md`, item 8:
 
   stock <new-kit-dir> — fill a new or empty directory for amd64 and arm64 from this checkout:
                         the pinned install.sh, nfpm and uv archives, the k3s release binaries
                         with their checksum lists, homelab-tools' pinned binaries in
                         tools-cache/, and uv's package cache and interpreters. It writes the
-                        kit's stamp last, then the same stamp to secrets/bootstrap_kit.stamp.
-                        Commit that file.
-  check               — exit 0 when secrets/bootstrap_kit.stamp matches this checkout, or name
-                        each entry that moved and exit 1. The nightly sweep runs it. No pull
-                        request's CI does, because a uv.lock bump would turn every one red
-                        until the operator stocked a new kit.
+                        kit's stamp last.
 
 The stamp holds one `<key> <value>` line per thing the kit copies: uv.lock's sha256,
 `host_python_version`, `K3S_VERSION`, the sha256 of homelab-tools' `tools` and `tools_on`
-blocks (`tools_block`), and the sha256 pin of each file `kit_pins` names on each architecture. `bootstrap-host.sh --offline` computes the lines for its own architecture and
-refuses a kit whose stamp differs. A `commit` line names the commit the kit was stocked from,
-and neither comparison reads it.
+blocks (`tools_block`), and the sha256 pin of each file `kit_pins` names on each architecture.
+`bootstrap-host.sh --offline` computes the lines for its own architecture and refuses a kit
+whose stamp differs. A `commit` line names the commit the kit was stocked from, and the
+comparison does not read it.
 
 Run from a clean checkout of master: the kit takes uv.lock from the working tree and the
 commit from HEAD.
 
-Exit codes: 0 stocked, or the recorded stamp matches; 1 the recorded stamp is missing or
-moved, or a fetch, check or build of the kit failed; 64 a usage error, including a `stock`
-directory that is not empty.
+Exit codes: 0 stocked; 1 a fetch, check or build of the kit failed; 64 a usage error,
+including a `stock` directory that is not empty.
 """
 
 import argparse
@@ -67,12 +61,10 @@ MACHINES = {"amd64": "x86_64", "arm64": "aarch64"}
 WHEEL_PLATFORM = "manylinux_2_40"
 K3S_RELEASE = "https://github.com/k3s-io/k3s/releases/download/{version}/{name}"
 KIT_STAMP = script_value(SCRIPT.read_text(), "KIT_STAMP")
-REFRESH_COMMAND = script_value(SCRIPT.read_text(), "KIT_REFRESH")
-RECORD = REPO / "secrets" / "bootstrap_kit.stamp"
 TOOLS_SPEC = "hosts/packages/homelab-tools/package.yml"
 HEADER = (
     "# The break-glass kit's stamp, written by `scripts/validate/bootstrap_kit.py stock`.\n"
-    "# hosts/bootstrap-host.sh --offline and `bootstrap_kit.py check` compare it with a checkout.\n"
+    "# hosts/bootstrap-host.sh --offline compares it with a checkout.\n"
 )
 
 # (script, kit, arch, downloads): put the k3s binary for `arch` and its checksum list in the kit.
@@ -148,17 +140,6 @@ def stamp_text(entries: dict[str, str], commit: str) -> str:
     """The stamp file: HEADER, the `commit` line, then one line per entry."""
     lines = [f"commit {commit}"] + [f"{k} {v}" for k, v in sorted(entries.items())]
     return HEADER + "\n".join(lines) + "\n"
-
-
-def read_stamp(text: str) -> dict[str, str]:
-    """The `<key> <value>` lines of a stamp file, by key, without its comments."""
-    pairs = (line.split(maxsplit=1) for line in text.splitlines())
-    return {p[0]: p[1] for p in pairs if len(p) == 2 and not p[0].startswith("#")}
-
-
-def moved(recorded: dict[str, str], current: dict[str, str]) -> list[str]:
-    """Each key of `current` whose value `recorded` lacks or differs from."""
-    return [key for key, value in current.items() if recorded.get(key) != value]
 
 
 def download(
@@ -317,7 +298,7 @@ def stock(
     (kit / KIT_STAMP).write_text(stamp_text(tree_stamp(clone, arches), commit))
 
 
-def cmd_stock(kit: Path, record: Path, tree: Path) -> int:
+def cmd_stock(kit: Path) -> int:
     if kit.exists() and (not kit.is_dir() or any(kit.iterdir())):
         error(
             f"{kit} is not an empty directory; name a new one, so nothing in it is lost"
@@ -326,33 +307,13 @@ def cmd_stock(kit: Path, record: Path, tree: Path) -> int:
     kit.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="bootstrap-kit-"))
     try:
-        stock(kit, tree, work, ARCHES, work / "downloads", release_k3s)
+        stock(kit, REPO, work, ARCHES, work / "downloads", release_k3s)
     except (CaseFailed, OSError, subprocess.CalledProcessError) as exc:
         print(f"stock: {kit} is incomplete and holds no stamp: {exc}", file=sys.stderr)
         return FAILED
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    shutil.copyfile(kit / KIT_STAMP, record)
-    print(f"stock: {kit} holds {' and '.join(ARCHES)}; commit {record}")
-    return OK
-
-
-def cmd_check(record: Path, tree: Path) -> int:
-    recorded = read_stamp(record.read_text()) if record.is_file() else {}
-    current = tree_stamp(tree)
-    drift = moved(recorded, current)
-    if not recorded:
-        print(f"{record.name} records no kit; stock one with `{REFRESH_COMMAND}`")
-        return FAILED
-    if drift:
-        print(
-            f"the kit {record.name} records does not match this checkout at "
-            f"{', '.join(drift)}; stock a new kit with `{REFRESH_COMMAND}`"
-        )
-        return FAILED
-    print(
-        f"the kit {record.name} records matches this checkout: {len(current)} entries"
-    )
+    print(f"stock: {kit} holds {' and '.join(ARCHES)}")
     return OK
 
 
@@ -363,17 +324,12 @@ def build_parser() -> ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
     stock_cmd = sub.add_parser("stock", help="stock a new kit for amd64 and arm64")
     stock_cmd.add_argument("kit", type=Path, help="a new or empty directory")
-    sub.add_parser("check", help=f"exit 1 when {RECORD.name} no longer matches")
     return p
 
 
-def main(
-    argv: Sequence[str] | None = None, record: Path = RECORD, tree: Path = REPO
-) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.cmd == "stock":
-        return cmd_stock(args.kit, record, tree)
-    return cmd_check(record, tree)
+    return cmd_stock(args.kit)
 
 
 if __name__ == "__main__":

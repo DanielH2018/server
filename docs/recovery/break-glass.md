@@ -215,18 +215,17 @@ the lab is down. *The offline vault export* below is the operator's export routi
       `uv run python scripts/validate/bootstrap_kit.py stock <new-kit-dir>` stocks the
       directory for amd64 and arm64 from the checkout it runs in, so run it from a clean
       checkout of master. It refuses a directory that already holds files, so the bundle and
-      the keys beside it are never overwritten. It writes `kit-stamp` last, then the same
-      stamp to `secrets/bootstrap_kit.stamp`. Commit that file through a PR.
+      the keys beside it are never overwritten. It writes `kit-stamp` last.
 
       Before step 1 the script refuses a kit whose `kit-stamp` is missing, empty or differs
       from the script's pins and, with `--local-build`, from the clone's `uv.lock`, its
       homelab-tools pins and its `host_python_version`. The refusal names each entry that
       moved and the commit the kit was stocked from, so a clone of that commit from the
-      bundle still builds. The nightly
-      sweep runs `bootstrap_kit.py check`, which fails while `secrets/bootstrap_kit.stamp`
-      differs from master, naming each entry that moved. Stock a new kit when it does. With
-      `--local-build`, the script prints that the clone is unchecked, because it makes
-      neither GitHub read.
+      bundle still builds. No CI job compares the kit with master: the operator ruled on
+      2026-12-18 that the nightly sweep no longer checks it, because Renovate moves these
+      pins often. The refusal at use time is the only signal that the kit is stale, so
+      restock the kit by hand after a bump you want it to carry. With `--local-build`, the
+      script prints that the clone is unchecked, because it makes neither GitHub read.
 
 9. **The host-package archive signing key.** The `homelab_builder` role generated it once on
    daniel-box (H3), and the `builder` component has run the builder since H7.41b. The key sits in

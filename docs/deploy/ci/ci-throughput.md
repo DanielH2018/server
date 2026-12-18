@@ -224,9 +224,9 @@ dependency the module gained, which no selected run is told to run.
 - **It reports through two issues.** `scripts/dev/scheduled_report.py` opens an issue titled
   `Nightly pytest sweep is red` that names the failed modules, comments on it while the
   sweep stays red, and closes it on the next green sweep. A sweep cancelled at its time
-  limit counts as red and names no module. The kit stamp and duplicated-block checks run in
-  their own `checks` job, and their result keeps a second issue, so a red check never holds
-  the test issue open. Neither issue carries a `claude` label, because the findings register
+  limit counts as red and names no module. The duplicated-block check runs in its own
+  `checks` job, and its result keeps a second issue, so a red check never holds the test
+  issue open. Neither issue carries a `claude` label, because the findings register
   drops an issue a bot opened.
 - **Its report job watches the other schedules.** Every scheduled workflow's report job also
   reads each reported workflow's newest scheduled run on master. A workflow whose run is

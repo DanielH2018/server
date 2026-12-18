@@ -64,7 +64,11 @@ def _jobs_doc(sweep: str, checks: str) -> JsonValue:
         "workflow_runs": [{"id": 3, "created_at": stamp, "conclusion": "failure"}],
         "jobs": [
             {"id": 30, "name": sweep_signal.SWEEP_JOB, "conclusion": sweep},
-            {"id": 31, "name": "kit stamp and duplicated blocks", "conclusion": checks},
+            {
+                "id": 31,
+                "name": "duplicated blocks (nightly sweep)",
+                "conclusion": checks,
+            },
         ],
     }
 

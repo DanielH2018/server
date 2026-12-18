@@ -101,9 +101,12 @@ syncs it first. The migration runs as four slices, one landing each:
   GC passes at 14:48 and 16:12 UTC each logged `decision: delete` for the three oldest and
   `retained by mostRecentlyPushedCount:10 policy` for the other ten. Neither pass logged
   `removed untagged manifest`, and both listed all 13 digests. To check a removal, read the
-  log, never GET the digest: a GET of a digest zot lacks syncs it back.
-  [#12406](https://github.com/DanielH2018/server/issues/12406) tracks the first pass after
-  the delay.
+  log, never GET the digest: a GET of a digest zot lacks syncs it back. The first pass after
+  the delay, at 15:05 UTC on 2026-12-18, logged `removed untagged manifest` with
+  `reason: deleteUntagged` for exactly the three oldest digests (`sha256:086417a48026…`,
+  `sha256:0bdeb791a294…`, `sha256:2707e3b95977…`) and retained the other ten by
+  `mostRecentlyPushedCount:10`. The count and the delay behave as this bullet states on the
+  live zot ([#12406](https://github.com/DanielH2018/server/issues/12406)).
 - **A rollback to a long-untagged digest is exposed until the next tagger run.** A digest
   the repository stored more than `retention.delay` ago and that no `keep-` tag holds any
   more is removable as soon as it falls outside the newest `zot_k8s_keep_untagged`. When a

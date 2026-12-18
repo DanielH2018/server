@@ -193,12 +193,11 @@ def test_stock_refuses_a_directory_that_already_holds_files(tmp_path, capsys):
     kit.mkdir()
     (kit / "homelab.bundle").write_text("kept")
 
-    code = bootstrap_kit.main(["stock", str(kit)], record=tmp_path / "record")
+    code = bootstrap_kit.main(["stock", str(kit)])
 
     assert code == USAGE_ERROR
     assert "not an empty directory" in capsys.readouterr().err
     assert [p.name for p in kit.iterdir()] == ["homelab.bundle"]
-    assert not (tmp_path / "record").exists()
 
 
 def test_only_an_offline_run_turns_off_apt_s_retries(monkeypatch, tmp_path):

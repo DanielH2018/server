@@ -83,11 +83,11 @@ REPORTS = {
     ),
     "pytest-sweep-checks": Report(
         workflow="pytest-sweep",
-        title="Nightly sweep's kit stamp or duplicated-block check is red",
+        title="Nightly sweep's duplicated-block check is red",
         note=(
-            "Either the break-glass kit stamp differs from master's pins "
-            "(`scripts/validate/bootstrap_kit.py check`), or a duplicated block is missing from "
-            "`scripts/dev/duplicate_blocks_baseline.txt`. The step log names which."
+            "A duplicated block of non-test Python is missing from "
+            "`scripts/dev/duplicate_blocks_baseline.txt`. The step summary holds the baseline "
+            "the scan would record."
         ),
         cancel_is_timeout=True,
     ),
