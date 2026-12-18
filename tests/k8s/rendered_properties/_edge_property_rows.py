@@ -50,10 +50,11 @@ def _traefik_credential_findings(doc: dict) -> list[str]:
                 ):
                     findings.append(f"{here}.users")
                 if key in _HEADER_MAPS and isinstance(value, dict):
+                    # An empty value is Traefik's form for deleting the header: no credential.
                     findings.extend(
                         f"{here}.{hdr}"
-                        for hdr in value
-                        if _AUTH_HEADER.search(str(hdr))
+                        for hdr, sent in value.items()
+                        if _AUTH_HEADER.search(str(hdr)) and sent != ""
                     )
                 if key == "match" and isinstance(value, str):
                     findings.extend(
@@ -236,7 +237,8 @@ EDGE_PROPERTIES = (
             "credential written into a Middleware or an IngressRoute is readable by anything "
             "holding the readonly kubeconfig, and the Secret it should have lived in is not. "
             "The row keys on field and header NAMES, never on values, because the render stubs "
-            "every secret lookup."
+            "every secret lookup. The one value it reads is an empty header value, which "
+            "deletes the header and so carries nothing."
         ),
         select=_traefik_objects,
         offence=_inline_credential_offence,
@@ -306,6 +308,10 @@ EDGE_PROPERTIES = (
                 },
             ),
             (
+                "jupyterlab",
+                {"spec": {"headers": {"customRequestHeaders": {"Authorization": ""}}}},
+            ),
+            (
                 "traefik",
                 {
                     "spec": {
@@ -316,7 +322,7 @@ EDGE_PROPERTIES = (
                 },
             ),
         ),
-        # 106 traefik.io objects render: 80 IngressRoutes, 21 Middlewares, 5 TLSOptions.
+        # 107 traefik.io objects render: 80 IngressRoutes, 22 Middlewares, 5 TLSOptions.
         min_matches=95,
         must_find=_TRAEFIK_MUST_FIND,
     ),
