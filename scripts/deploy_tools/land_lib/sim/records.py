@@ -87,6 +87,7 @@ from deploy_tools.land_lib.transitions import EVENT, HOLD_READ, SERIAL_RELEASED
 
 from lib import host_modules
 from host_lib import parse_logfmt
+from lib.exit_codes import LAND_GAVE_UP
 
 # A syslog line under the writers' tag: from journald's short-unix output (`<epoch> <host>
 # landing-annotation[pid]: …`), or from Loki (`<ISO time> <host> landing-annotation: …`).
@@ -237,6 +238,7 @@ class Ledgered:
         turn_wait, wait_merge, batched: The ledger's fields of those names, None when empty.
             `wait_merge` is empty for a landing that merged nothing.
         drain_wait: The ledger's field of that name, 0 for a line without it.
+        exit, cause: The landing's exit code, None when empty, and the cause it named.
     """
 
     host: str
@@ -246,6 +248,8 @@ class Ledgered:
     wait_merge: int | None = None
     batched: int | None = None
     drain_wait: int = 0
+    exit: int | None = None
+    cause: str = ""
 
 
 @dataclass(frozen=True)
@@ -334,6 +338,8 @@ def read(
                     _seconds(fields, "wait_merge"),
                     _seconds(fields, "batched"),
                     _seconds(fields, "drain_wait") or 0,
+                    _seconds(fields, "exit"),
+                    fields.get("cause", ""),
                 )
             )
     moves.sort(key=lambda t: t.at)
@@ -619,18 +625,21 @@ def holds(lines: list[str]) -> tuple[tuple[float, float], ...]:
 
     The record shows a hold two ways: a landing that read one logged it
     (`transitions.HOLD_READ`), and a landing of a kind the hold bars was refused as it took
-    the turn, inside its two merge budgets. Every other bar such a landing meets in its turn
-    either waits with the turn given back, which moves it into Yielded, or lets its run
-    start, and a refusal past its budgets is a wait that ran out. A landing of a kind the
+    the turn, inside its two merge budgets, with the exit code and the empty cause of
+    `slots.refuse_before_run`'s refusal on its ledger line. Every other bar such a landing
+    meets in its turn either waits with the turn given back, which moves it into Yielded,
+    or lets its run start, and a refusal past its budgets is a wait that ran out. A landing of a kind the
     hold bars passes the merge rules where the record shows its run start in the turn, its
     move into Ahead or its PR's merge. A span runs from the last pass before a sign of a
     hold, since the hold began after it, to the first pass after the sign. With no pass
     before, it starts at the sign, and with none after, it ends at the last sign.
     """
-    moves, _, _, signs = read(lines)
+    moves, ledgered, _, signs = read(lines)
     barred = {kind for kind in Kind if _hold_bars(kind)}
     passes = []
     for steps in _chains(_runs(moves)):
+        line = _ledger_line(steps, ledgered)
+        ruled = line is not None and line.exit == LAND_GAVE_UP and not line.cause
         kind = Kind.OTHER
         for step in steps:
             kind = step.kind or kind
@@ -639,6 +648,7 @@ def holds(lines: list[str]) -> tuple[tuple[float, float], ...]:
             took = step.before == State.HOLDING
             if (
                 took
+                and ruled
                 and step.verdict == Verdict.REFUSED
                 and step.at - steps[0].at < 2 * CI_TIMEOUT_S
             ):

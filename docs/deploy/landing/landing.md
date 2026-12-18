@@ -1426,7 +1426,8 @@ for a draft it would stack. No transition line names that bar, though it refuses
 in its turn, withholds the `next` grant and leaves a draft out of a batch. The replay
 simulator reads the line as a sign of the hold. A record from before the line existed shows
 a hold only through a k8s or serial landing refused as it took the turn, inside its merge
-budgets (`scripts/deploy_tools/land_lib/sim/records.py:holds`).
+budgets, whose ledger line names exit 75 and no cause
+(`scripts/deploy_tools/land_lib/sim/records.py:holds`).
 
 A usage error annotates nothing. argparse raises before a `Landing` or a `Ledger` exists, so the
 only line it could write is `pr=unknown verdict=aborted` — a row meaning "you typed the command

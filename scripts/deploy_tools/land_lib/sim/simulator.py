@@ -74,8 +74,9 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   release, and publishes its tip only once that run has started.
 - The `next` grant and a holder's stack each ask `schedule` the rules a draft must pass to
   join a batch, as `slots.bar_member` asks them, with the hold the record shows
-  (`records.holds`): a landing starts no run under the grant while one bars its draft, and
-  a holder leaves such a draft out. A holder the hold bars stacks no draft. The landing withholds
+  (`records.holds`) and no no-promotion window: a landing starts no run under the grant
+  while one bars its draft, and a holder leaves such a draft out. A holder the hold bars
+  stacks no draft. The landing withholds
   the grant only after `queue_machine.START_TRIES` failed starts and until the holder
   publishes another tip, where the replay grants it once the bar clears.
 - A landing that started before the window (`records.Landing.context`) takes part in the
