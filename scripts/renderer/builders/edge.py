@@ -141,6 +141,7 @@ def default_ingressroutes(
     rate_limit: str = "rate-limit",
     native_lb: bool = False,
     public_middlewares: Sequence[str] = (),
+    pre_auth_middlewares: Sequence[str] = (),
 ) -> list[Manifest]:
     """The IngressRoutes of the role's entry: the `.local.` route, then the public ones.
 
@@ -162,6 +163,8 @@ def default_ingressroutes(
             does.
         public_middlewares: Middleware names applied after those on the public host route
             only, as `ingressroutes` takes them.
+        pre_auth_middlewares: The role's own Middleware names, applied to each host route
+            between the rate limit and Authelia, as `ingressroutes` takes them.
     """
     entry = ctx["container_item"]
     name, domain, namespace = entry["name"], ctx["domain"], ctx["k8s_namespace"]
@@ -180,6 +183,7 @@ def default_ingressroutes(
         rate_limit,
         native_lb,
         public_middlewares,
+        pre_auth_middlewares,
     )
     bypass_routes = [
         {
@@ -221,6 +225,7 @@ def ingressroutes(
     rate_limit: str = "rate-limit",
     native_lb: bool = False,
     public_middlewares: Sequence[str] = (),
+    pre_auth_middlewares: Sequence[str] = (),
 ) -> list[Manifest]:
     """The host routes to the Service `name`: the `.local.` route, then the public one.
 
@@ -245,6 +250,9 @@ def ingressroutes(
             serving, whatever the Service's `publishNotReadyAddresses` says.
         public_middlewares: Middleware names applied after `extra_middlewares` on the
             public route only, such as an ipAllowList the `.local.` callers would fail.
+        pre_auth_middlewares: The role's own Middleware names, applied to each route after
+            the rate limit and before Authelia, such as one that deletes a request header
+            Authelia's forward-auth would refuse.
     """
     domain = ctx["domain"]
     service = {"name": name, "port": port, **({"nativeLB": True} if native_lb else {})}
@@ -262,6 +270,7 @@ def ingressroutes(
     # DECIDED: no retry middleware in the default chain; a route has no per-route opt-out, and a
     # retry replays a POST body a terminating backend already consumed.
     middlewares = [
+        *({"name": middleware} for middleware in pre_auth_middlewares),
         *([] if "auth_exempt" in ctx["container_item"] else [{"name": "authelia"}]),
         *({"name": middleware} for middleware in extra_middlewares),
     ]

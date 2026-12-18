@@ -73,6 +73,15 @@ shared conventions, and `docs/services/sports-analytics.md`, *Slice 5*, for the 
   `kubectl exec -n homelab deploy/jupyterlab -- cat /home/notebook/work/.jupyter/token` and
   enters it on the login page, which keeps it as a cookie. To rotate it, delete the file and
   restart the pod.
+- **The route deletes the `Authorization` header before Authelia reads it.** JupyterLab's
+  front end sends `Authorization: token <t>` on every API call, and Authelia's forward-auth
+  answers 401 for a scheme it does not know, which leaves the lab a blank page. The
+  `jupyterlab-strip-authorization` Middleware sits between `rate-limit` and `authelia`
+  (`k8s/roles/jupyterlab/builder.py:strip_authorization`,
+  `tests/services/apps/test_jupyterlab.py::test_every_route_deletes_the_authorization_header_before_authelia_reads_it`).
+  Jupyter then authenticates the browser by its login cookie, and the front end sends the
+  `_xsrf` cookie's value as `X-XSRFToken` on every write. code-server has no such clash,
+  because its own login is a password form that sets a cookie.
 - **The probes read `/api`**, which Jupyter answers without a token.
 - **A chart needs the browser to reach jsDelivr.** Altair's default renderer writes HTML that
   loads Vega from `cdn.jsdelivr.net`, because JupyterLab's own Vega renderer reads Vega-Lite
