@@ -405,8 +405,8 @@ and the bedtime/wake routines that drive them.
 ## Zigbee device settings
 
 Zigbee2MQTT keeps each device's settings on the device and in its own data volume, not in
-git, so a re-pair resets them. This table is the intended setting set for the bedroom's
-battery devices. To restore it after a re-pair, apply each row marked *re-apply* with
+git, so a re-pair resets them. These tables are the intended setting set for the bedroom's
+battery devices and the desk surge strip. To restore it after a re-pair, apply each row marked *re-apply* with
 `scripts/z2m/set_device_option.sh '<device>' <key> <value>`, top to bottom, as the
 `z2m-device-setting` skill describes. A row marked *skip* is not re-applied.
 
@@ -469,3 +469,33 @@ it in `devices.yaml`, so a re-pair drops it too. Apply it with
 | Key | Value | Status | Action | Why |
 |---|---|---|---|---|
 | `availability` | `{"timeout": 150}` | applied | apply with `--options` | Minutes. The dial checks in about every 124 minutes, so the global 60-minute `availability.passive.timeout` reads it offline for about an hour of each cycle. 150 clears one check-in with margin. The global value stays at 60, because `bedroom_sensor_offline_alert` relies on it to catch an FP300 dropout. |
+
+### Desk Surge Protector Strip
+
+The strip is a Third Reality smart plug and a Zigbee router. Its rows are Zigbee reporting
+configuration, not device settings, so each goes to
+`zigbee2mqtt/bridge/request/device/reporting/configure` through the script's `--reporting`
+mode. The *Value* column is the object the mode takes, on endpoint 1 of the
+`haElectricalMeasurement` cluster. A re-pair resets the rows, and so does a Z2M reconfigure,
+which re-runs the converter's own reporting setup.
+
+The converter's setup reports each of the three attributes at most every 5 s. On 2026-12-18
+the strip sent 873 of Z2M's 1055 MQTT publishes in one hour, while the three bedroom Hue bulbs
+lost their routes back to the coordinator. A 60 s minimum caps the strip at 180 reports an
+hour. Each `reportable_change` is the converter's own threshold in raw units: 1 W, 0.05 A and
+0.5 V. No HA automation reads the strip's power, current or voltage, so the slower reports
+delay nothing.
+
+| Key | Value | Status | Action | Why |
+|---|---|---|---|---|
+| `haElectricalMeasurement.activePower` | `{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":10}` | intended | apply with `--reporting` | The 5 s minimum flooded the mesh the bedroom bulbs route through. |
+| `haElectricalMeasurement.rmsCurrent` | `{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":50}` | intended | apply with `--reporting` | As above. |
+| `haElectricalMeasurement.rmsVoltage` | `{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":5}` | intended | apply with `--reporting` | As above. |
+
+To check that the strip honours the rows, count its publishes over an hour after applying
+them. The count reads under 200 when it does:
+
+```bash
+kubectl -n homelab logs deploy/zigbee2mqtt -c zigbee2mqtt --since=1h \
+  | grep -c "topic 'zigbee2mqtt/Desk Surge Protector Strip'"
+```
