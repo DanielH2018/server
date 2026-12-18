@@ -1,0 +1,24 @@
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
+
+{# JupyterLab first, so the sports stack below installs with these versions held. Altair draws a
+   polars `DataFrame.plot`, and psycopg reads the store. #}
+RUN pip install --no-cache-dir "jupyterlab==4.7.0" "altair==6.4.0" "psycopg[binary]==3.3.10"
+
+{% include 'Dockerfile-sports-python.j2' %}
+
+
+{# The context's files are symlinks, so COPY the whole snapshot and place each with `cp -L`. #}
+COPY . /opt/build-context/
+{# A named user, because Python's getpass and Jupyter's terminal look the uid up in /etc/passwd. #}
+RUN useradd --uid {{ jupyterlab_k8s_uid }} --user-group --no-create-home --home-dir /home/notebook/work notebook \
+    && mkdir -p /home/notebook/git /home/notebook/work \
+    && cp -L /opt/build-context/*.ipynb /home/notebook/git/ \
+    && rm -rf /opt/build-context \
+    && chmod -R a+rX /home/notebook/git \
+    && chown {{ jupyterlab_k8s_uid }}:{{ jupyterlab_k8s_uid }} /home/notebook/work
+
+{# Fails the build when the stack a notebook imports is missing. #}
+RUN python -c "import altair, jupyterlab, nflreadpy, polars, psycopg"
+
+USER {{ jupyterlab_k8s_uid }}
+WORKDIR /home/notebook

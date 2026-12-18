@@ -17,8 +17,9 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     init = role_file(ctx, "files/postgres-init/10-sports.sh")
     return {
         "networkpolicy.yaml": [
-            # airflow's task pods load the store, and Grafana's "Sports" datasource reads it.
-            postgres.callers_networkpolicy(ctx, NAME, ["airflow-task"])
+            # airflow's task pods load the store; Grafana's "Sports" datasource and the
+            # jupyterlab notebooks read it.
+            postgres.callers_networkpolicy(ctx, NAME, ["airflow-task", "jupyterlab"])
         ],
         "postgres.yaml": postgres.manifests(
             ctx,

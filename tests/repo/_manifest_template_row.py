@@ -12,7 +12,8 @@ from _row_table import Census, Subject, tracked
 
 _PAYLOADS = "/templates/config/"
 _SHARED = "k8s/templates/"
-# The one file under `k8s/templates/`: a macro the host cron scripts import.
+# The one file under `k8s/templates/` that is no Dockerfile fragment: a macro the host cron
+# scripts import.
 _HOST_MACRO = "k8s/templates/cron-worktree.j2"
 
 
@@ -44,7 +45,7 @@ NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE = Census(
         "one nothing renders, or the start of a second manifest path, whatever its "
         "extension. A payload a builder embeds lives under `templates/config/`, where "
         "`renderer.builders.payload` reads it. `k8s/templates/` holds the host cron macro "
-        "and no other file."
+        "and the Dockerfile fragments that more than one role's image includes."
     ),
     files=lambda: tracked("k8s/roles/*/templates/*", "k8s/templates/*"),
     offence=_manifest_template,
@@ -63,6 +64,7 @@ NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE = Census(
         Subject("k8s/roles/a/templates/Dockerfile-runners.j2"),
         Subject("k8s/roles/a/templates/drill.sh.j2"),
         Subject("k8s/templates/cron-worktree.j2"),
+        Subject("k8s/templates/Dockerfile-sports-python.j2"),
     ),
     min_matches=61,
     must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),

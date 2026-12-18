@@ -18,7 +18,8 @@ the milestone's plan and the decisions behind this store.
 - **`k8s/roles/sports-db/files/postgres-init/10-sports.sh` creates two login roles.**
   `sports_writer` owns the database, and Airflow's task pods load with it. `sports_reader`
   gets SELECT on every table the writer creates, through default privileges, and Grafana's
-  "Sports" datasource reads with it. The default privileges grant no schema access, so a
+  "Sports" datasource and the jupyterlab notebooks read with it. It reads the raw schemas as
+  well as the marts. The default privileges grant no schema access, so a
   loader that creates a schema must grant `sports_reader` USAGE on it.
   `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:ensure_schema` grants it to the
   connected database's `<database>_reader`, so the reader's name must stay `sports_reader`.
@@ -42,12 +43,15 @@ the milestone's plan and the decisions behind this store.
   Play-by-play from 1999 holds about 1.3 million rows of about 370 columns, roughly 4 GiB in
   Postgres, and three Statcast seasons about 3 GiB more. A Longhorn volume expands in place.
 
-## Two callers, one fence
+## Three callers, one fence
 
-- **`sports-db-callers` admits `airflow-task` and observability's Grafana to 5432**
-  (`scripts/renderer/builders/postgres.py:callers_networkpolicy`). The caller census on
+- **`sports-db-callers` admits `airflow-task`, `jupyterlab` and observability's Grafana to
+  5432** (`scripts/renderer/builders/postgres.py:callers_networkpolicy`). The caller census on
   2026-12-17 found no other: the store has no route, and only the sports DAGs and the
-  "Sports" datasource connect to it. The dbt tasks of `sports_dbt` and `baseball_history` run on the `sports` image
+  "Sports" datasource connected to it. The jupyterlab role's notebooks read it as
+  `sports_reader`, the role Grafana reads with
+  (`tests/services/apps/test_sports_db.py::test_the_fence_admits_airflow_tasks_notebooks_and_grafana_on_5432_only`).
+  The dbt tasks of `sports_dbt` and `baseball_history` run on the `sports` image
   but carry the same `app: airflow-task` label, so the fence admits them unchanged. A new
   caller is an `app` in the role's `builder.py`.
 - **The Postgres shape is shared with airflow's warehouse.**
