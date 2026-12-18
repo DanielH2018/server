@@ -128,13 +128,13 @@ conventions.
   - **To exempt a series**, create a tag in Sonarr, add it to
     `sonarr_k8s_air_date_excluded_tags`, tag the series and deploy. A rejected release shows on the episode's interactive search
     with the air-date reason.
-- **The rollout budget is 660s.** It was sized for a first boot that installed striptracks
-  as a DOCKER_MODS entry, which the built image no longer does at start.
+- **The rollout budget is 360s.** It is sized from boots measured on 2026-12-17, with a
+  margin for a migration boot; the comment beside the value has the sum.
   `k8s/roles/sonarr/defaults/main.yml:manifests_rollout_timeout` is the
   one place that budget is written, as a literal role default because the renderer reads Flux's
   `timeout` only from one. The Deployment's `progressDeadlineSeconds` reads it through
-  `sonarr_k8s_rollout_timeout`. The deadline has to move with the budget, or the rollout fails
-  at the 600s Kubernetes default whatever the wait allows.
+  `sonarr_k8s_rollout_timeout`. The deadline has to move with the budget: a budget above the
+  600s Kubernetes default would otherwise fail at that default whatever the wait allows.
 
 ## Rolling back Sonarr
 
