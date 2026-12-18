@@ -492,8 +492,10 @@ delay nothing.
 | `haElectricalMeasurement.rmsCurrent` | `{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":50}` | intended | apply with `--reporting` | As above. |
 | `haElectricalMeasurement.rmsVoltage` | `{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":5}` | intended | apply with `--reporting` | As above. |
 
-To check that the strip honours the rows, count its publishes over an hour after applying
-them. The count reads under 200 when it does:
+The operator applies the three rows. The script decrypts the MQTT credentials from
+`secrets/secrets.yml`, and a Claude session holds no age key for it. After each row's
+read-back exits 0, change its status to `applied`. To check that the strip honours the rows,
+count its publishes over an hour after applying them. The count reads under 200 when it does:
 
 ```bash
 kubectl -n homelab logs deploy/zigbee2mqtt -c zigbee2mqtt --since=1h \
