@@ -15,6 +15,7 @@ from dags.homelab_warehouse.warehouse import (
     read_partition,
     record_check,
     replace_partition,
+    replace_partitions,
 )
 
 COLUMNS = ("day", "host", "max_c")
@@ -84,6 +85,28 @@ def test_a_row_for_another_day_is_refused_before_anything_is_written(conn):
         replace(conn, NOV_17, [(NOV_18, "daniel-box", 72.0)])
 
     assert rows(conn) == [(NOV_17, "daniel-box", 70.0)]
+
+
+def test_a_failure_in_one_table_keeps_every_tables_old_partition(conn):
+    conn.execute("CREATE TABLE fans (day date NOT NULL, rpm integer NOT NULL)")
+    replace(conn, NOV_17, [(NOV_17, "daniel-box", 70.0)])
+    conn.execute("INSERT INTO fans VALUES (?, 900)", (NOV_17,))
+    conn.commit()
+
+    with pytest.raises(ValueError, match="fans: a row for 2026-11-18"):
+        replace_partitions(
+            conn,
+            "day",
+            NOV_17,
+            [
+                ("temps", COLUMNS, [(NOV_17, "daniel-box", 99.0)]),
+                ("fans", ("day", "rpm"), [(NOV_18, 1200)]),
+            ],
+            placeholder="?",
+        )
+
+    assert rows(conn) == [(NOV_17, "daniel-box", 70.0)]
+    assert conn.execute("SELECT day, rpm FROM fans").fetchall() == [(NOV_17, 900)]
 
 
 def test_a_day_reads_back_as_one_dict_per_row_keyed_by_column(conn):

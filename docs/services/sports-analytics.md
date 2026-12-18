@@ -86,7 +86,9 @@ gate refuses a PR that both adds a `dependsOn` edge onto a tag and changes that 
 
 ### What `nfl_pbp` loads
 
-- **Three tables, each replaced one season at a time.** `nfl.game` holds one row per game
+- **Three tables, whose season is replaced in one transaction**
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:replace_partitions`), so a
+  failed download leaves the season as it was. `nfl.game` holds one row per game
   from nflverse-data's `schedules` release, whose one `games.csv.gz` covers every season.
   `nfl.roster` holds one row per player and team from the `rosters` release's
   `roster_<season>.csv.gz`. It has no key, because a season roster names some players twice

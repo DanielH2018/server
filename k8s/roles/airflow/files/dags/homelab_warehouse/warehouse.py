@@ -84,31 +84,67 @@ def replace_partition(
       ValueError: A row's key is not `key`, which would put it in another partition and
         survive that partition's next replace.
     """
-    rows = [tuple(row) for row in rows]
-    key_index = list(columns).index(key_column)
-    for row in rows:
-        if row[key_index] != key:
-            raise ValueError(
-                f"{table}: a row for {row[key_index]} in the {key} partition"
-            )
-    insert = (
-        f"INSERT INTO {table} ({', '.join(columns)}) "
-        f"VALUES ({', '.join([placeholder] * len(columns))})"
+    return replace_partitions(
+        conn, key_column, key, [(table, columns, rows)], placeholder
     )
+
+
+def replace_partitions(
+    conn,
+    key_column: str,
+    key: date | int,
+    tables: Iterable[tuple[str, Sequence[str], Iterable[Sequence]]],
+    placeholder: str = "%s",
+) -> int:
+    """Replace the `key` partition of several tables in one transaction.
+
+    A reader never sees one table's new partition beside another's old one, and a failure
+    in any table keeps every table's old rows. Each table's rows are written before the next
+    table is taken from `tables`, so a generator can hold one table's rows at a time.
+
+    Args:
+      conn: A DB-API connection. It is committed once after the last table, and rolled back
+        on any error.
+      key_column: The column holding each row's partition key in every table.
+      key: The partition being replaced.
+      tables: Each table's name, its column names, and its partition's rows, as
+        `replace_partition` takes them.
+      placeholder: The driver's parameter marker; `%s` for psycopg2.
+
+    Returns:
+      The number of rows inserted across every table.
+
+    Raises:
+      ValueError: A row's key is not `key`.
+    """
     cursor = conn.cursor()
+    inserted = 0
     try:
-        cursor.execute(
-            f"DELETE FROM {table} WHERE {key_column} = {placeholder}", (key,)
-        )
-        if rows:
-            cursor.executemany(insert, rows)
+        for table, columns, rows in tables:
+            rows = [tuple(row) for row in rows]
+            key_index = list(columns).index(key_column)
+            for row in rows:
+                if row[key_index] != key:
+                    raise ValueError(
+                        f"{table}: a row for {row[key_index]} in the {key} partition"
+                    )
+            cursor.execute(
+                f"DELETE FROM {table} WHERE {key_column} = {placeholder}", (key,)
+            )
+            if rows:
+                cursor.executemany(
+                    f"INSERT INTO {table} ({', '.join(columns)}) "
+                    f"VALUES ({', '.join([placeholder] * len(columns))})",
+                    rows,
+                )
+            inserted += len(rows)
         conn.commit()
     except Exception:
         conn.rollback()
         raise
     finally:
         cursor.close()
-    return len(rows)
+    return inserted
 
 
 def read_partition(

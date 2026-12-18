@@ -4,8 +4,10 @@ Runs daily at 11:15 UTC, after `nfl_player_week`: nflverse rebuilds play-by-play
 player stats it derives them from, and the schedule file after each game day. A scheduled run
 reloads the current season and backfills the newest seasons from 1999 (D4) that `nfl.play`
 lacks, a few per night, so an empty store fills itself. To reload chosen seasons, the operator
-triggers the DAG with `seasons` set to a list such as `[1999, 2000]`. `check` reads each
-loaded season back and records the run's own UTC day in the warehouse.
+triggers the DAG with `seasons` set to a list such as `[1999, 2000]`. A season's game,
+roster and play rows replace the old ones in one transaction, so a failed download leaves the
+whole season as it was. `check` reads each loaded season back and records the run's own UTC
+day in the warehouse.
 
 Both tasks run with a 1Gi memory limit through their `executor_config`. A task pod idles at
 about 250 MiB, and reading one season of plays back holds about 250 MiB more, which leaves too
@@ -18,7 +20,7 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.sdk import Asset, Param, dag, task
 from homelab_warehouse import nfl_plays as pbp
 from homelab_warehouse import nfl_stats as nfl
-from homelab_warehouse.warehouse import check_day, ensure_schema, replace_partition
+from homelab_warehouse.warehouse import check_day, ensure_schema, replace_partitions
 from kubernetes.client import models as k8s
 
 SPORTS_CONN = "sports"
@@ -64,10 +66,13 @@ def nfl_pbp() -> None:
             )
             games = nfl.download(pbp.GAMES_URL)
             for season in seasons:
-                for table, rows in pbp.season_tables(season, games):
-                    replace_partition(
-                        conn, table.name, "season", season, table.column_names, rows
-                    )
+                tables = pbp.season_tables(season, games)
+                replace_partitions(
+                    conn,
+                    "season",
+                    season,
+                    ((table.name, table.column_names, rows) for table, rows in tables),
+                )
         finally:
             conn.close()
         return seasons

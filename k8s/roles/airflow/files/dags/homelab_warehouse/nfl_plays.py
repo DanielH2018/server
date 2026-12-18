@@ -21,8 +21,9 @@ Typical usage example:
 
     games = nfl.download(GAMES_URL)
     for season in seasons:
-        for table, rows in season_tables(season, games):
-            replace_partition(conn, table.name, "season", season, table.column_names, rows)
+        tables = season_tables(season, games)
+        rows = ((t.name, t.column_names, rows) for t, rows in tables)
+        replace_partitions(conn, "season", season, rows)
 """
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
