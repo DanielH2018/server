@@ -118,7 +118,7 @@ code_server_k8s_extensions:
 # finish on its PR (`asset_pins.py --refresh node`). The URL sits beside the digest so
 # `scripts/validate/asset_pins.py` pairs the two and fetches it.
 # renovate: datasource=node-version depName=node
-code_server_k8s_node_version: "24.22.3"
+code_server_k8s_node_version: "24.24.0"
 code_server_k8s_node_url: "https://nodejs.org/dist/v{{ code_server_k8s_node_version }}/node-v{{ code_server_k8s_node_version }}-linux-x64.tar.xz"
 code_server_k8s_node_sha256: 4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb
 
@@ -129,7 +129,7 @@ code_server_k8s_node_sha256: 4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35
 # version through the annotation below and files it in the `code-server build pins` group; the
 # two digests are the manual finish on that PR, `asset_pins.py --refresh rust-lang/rust`.
 # renovate: datasource=github-releases depName=rust-lang/rust
-code_server_k8s_rust_version: "1.100.0"
+code_server_k8s_rust_version: "1.100.1"
 code_server_k8s_rust_url: "https://static.rust-lang.org/dist/rust-{{ code_server_k8s_rust_version }}-x86_64-unknown-linux-gnu.tar.xz"
 code_server_k8s_rust_sha256: 98ee6bec240e1cfe944f17e7092412dc5ef6e008484bb668c6936d35a7d15acd
 code_server_k8s_rust_src_url: "https://static.rust-lang.org/dist/rust-src-{{ code_server_k8s_rust_version }}.tar.xz"
