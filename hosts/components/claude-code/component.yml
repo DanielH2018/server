@@ -86,6 +86,19 @@ outputs:
     # directory.
     link: false
     when: claude_code_agent_user_enabled
+  # The broker's scoped `mqtt_agent_username` login for scripts/z2m/set_device_option.sh. Group
+  # ubuntu reads it too, because a fan-out batch on daniel-server runs as ubuntu.
+  - src: templates/agent-mqtt-credentials.json.j2
+    path: /etc/homelab/mqtt-agent.json
+    destination: mqtt-agent/credentials.json
+    owner: claude
+    group: ubuntu
+    mode: "0640"
+    keys: [mqtt_agent_username, mqtt_agent_password]
+    persist: false
+    link: true
+    format: json
+    when: claude_code_agent_user_enabled
 # Triage's credential and the homelab-ui login are outputs of hosts/daniel-box/package.yml:
 # host_secrets.py names every declared output key, and daniel-server's SOPS file must carry neither.
 files:

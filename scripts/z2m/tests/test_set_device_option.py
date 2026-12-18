@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""`set_device_option.sh` against stubbed sops and mosquitto clients.
+"""`set_device_option.sh` against a fixture login file and stubbed mosquitto clients.
 
-The script is shell, so the suite can only see it by running it. `sops`, `mosquitto_pub`
-and `mosquitto_sub` are stubs on PATH: the pub stub records the topic and payload it was
+The script is shell, so the suite can only see it by running it. `mosquitto_pub` and
+`mosquitto_sub` are stubs on PATH: the pub stub records the topic and payload it was
 handed, the sub stub answers with whatever state a test puts in `Z2M_STUB_STATE`. Nothing
-reaches a broker or decrypts a secret.
+reaches a broker.
 
 Run: uv run pytest scripts/z2m/tests/test_set_device_option.py
 """
@@ -21,13 +21,7 @@ from lib.repo_paths import REPO as _REPO
 
 _SCRIPT = _REPO / "scripts" / "z2m" / "set_device_option.sh"
 
-_SOPS = """#!/bin/bash
-case "$*" in
-  *mqtt_username*) echo z2m-user ;;
-  *mqtt_password*) echo z2m-pass ;;
-  *) exit 1 ;;
-esac
-"""
+_LOGIN = json.dumps({"username": "agent-user", "password": "agent-pass"})
 
 # Records every argument on one line so a test can assert the topic and payload exactly.
 _MOSQUITTO_PUB = """#!/bin/bash
@@ -45,11 +39,13 @@ exit 0
 
 
 def _run(
-    tmp_path: Path, args: list[str], state: str
+    tmp_path: Path, args: list[str], state: str, *, login: str | None = _LOGIN
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    login_file = tmp_path / "mqtt-agent.json"
+    if login is not None:
+        login_file.write_text(login)
     bin_dir = fake_bin(
         tmp_path / "bin",
-        sops=_SOPS,
         mosquitto_pub=_MOSQUITTO_PUB,
         mosquitto_sub=_MOSQUITTO_SUB,
     )
@@ -59,7 +55,7 @@ def _run(
         os.environ,
         PATH=path_with(bin_dir),
         Z2M_MQTT_HOST="broker.test",
-        Z2M_SECRETS_FILE=str(tmp_path / "unused.yml"),
+        Z2M_MQTT_LOGIN=str(login_file),
         Z2M_READBACK_TIMEOUT="3",
         Z2M_STUB_STATE=state,
         Z2M_STUB_PUB_ARGS=str(pub_args),
@@ -182,3 +178,27 @@ def test_options_mode_reports_the_bridge_error(tmp_path):
     )
     assert result.returncode == 1, result.stderr
     assert "does not exist" in result.stderr
+
+
+def test_the_scoped_login_from_the_login_file_reaches_both_clients(tmp_path):
+    # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
+    result, recorded = _run(
+        tmp_path,
+        ["Aqara FP300", "motion_sensitivity", "high"],
+        state=json.dumps({"motion_sensitivity": "high"}),
+    )
+    assert result.returncode == 0, result.stderr
+    split = recorded.index("--subscribed")
+    for client in (recorded[:split], recorded[split + 1 :]):
+        assert client[client.index("-u") + 1] == "agent-user"
+        assert client[client.index("-P") + 1] == "agent-pass"
+
+
+def test_an_unreadable_login_is_a_usage_error_and_publishes_nothing(tmp_path):
+    # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
+    result, recorded = _run(
+        tmp_path, ["Aqara FP300", "motion_sensitivity", "high"], state="", login=None
+    )
+    assert result.returncode == 64
+    assert "cannot read the broker login" in result.stderr
+    assert recorded == []

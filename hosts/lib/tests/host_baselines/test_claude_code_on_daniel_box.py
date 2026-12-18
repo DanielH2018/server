@@ -177,7 +177,7 @@ def test_each_login_renders_where_the_setup_script_links_to_it(box, server):
     ):
         rows = json.loads(package.files["/usr/lib/homelab/secrets.json"][0])["outputs"]
         assert {
-            r["destination"] for r in rows if r["owner"] == "claude"
+            r["destination"] for r in rows if r["owner"] == "claude" and "link" not in r
         } == destinations
         setup = package.files[SETUP][0].decode()
         for destination in destinations:
