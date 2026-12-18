@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/secrets.py
-generated_at: 2026-12-18 06:17 UTC
-generated_sha: 8bcc49f69
+generated_at: 2026-12-18 18:17 UTC
+generated_sha: 585c1e20a
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: 8bcc49f69
 
 # Secrets
 
-133 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
+136 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
 
 !!! note "Names and dates only"
     This page is generated from the plaintext rotation registry. No secret VALUE is read here, and the generator never opens the encrypted store or invokes the decryption tool — a test enforces that.
@@ -99,6 +99,8 @@ needs a human to mint the new value in the app, then `sops set` it.
 | `longhorn_b2_endpoint` | 2026-05-29 | 2027-05-04 | 137 |
 | `longhorn_b2_key_id` | 2026-11-22 | 2027-10-28 | 314 |
 | `monitor_bridge_ha_token` | 2025-11-06 | 2026-10-19 | -60 |
+| `mqtt_agent_password` | 2026-10-30 | 2027-10-24 | 310 |
+| `mqtt_agent_password_hash` | 2026-09-15 | 2027-09-06 | 262 |
 | `mqtt_password` | 2026-06-08 | 2027-05-20 | 153 |
 | `mqtt_password_hash` | 2026-04-23 | 2027-03-29 | 101 |
 | `n8n_api_key` | 2025-10-10 | 2026-09-18 | -91 |
@@ -178,6 +180,7 @@ not rotated, and deliberately so.
 | `email` | 2026-01-12 | never (no interval for this tier) | n/a |
 | `freshrss_username` | None | never (no interval for this tier) | n/a |
 | `lidarr_ui_username` | None | never (no interval for this tier) | n/a |
+| `mqtt_agent_username` | None | never (no interval for this tier) | n/a |
 | `mqtt_username` | None | never (no interval for this tier) | n/a |
 | `peanut_username` | None | never (no interval for this tier) | n/a |
 | `qbittorrent_username` | None | never (no interval for this tier) | n/a |
