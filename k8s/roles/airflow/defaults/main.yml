@@ -108,8 +108,6 @@ image_builder_builds:
       "{{ role_file('files/dags/homelab_warehouse/sports_tables.py') }}": sports_tables.py
       "{{ role_file('files/dags/nfl_win_probability.py') }}": nfl_win_probability.py
       "{{ role_file('files/dags/homelab_warehouse/win_probability.py') }}": win_probability.py
-      "{{ role_file('files/dags/baseball_history.py') }}": baseball_history.py
-      "{{ role_file('files/dags/homelab_warehouse/baseball_sources.py') }}": baseball_sources.py
       "{{ role_file('files/dags/warehouse_freshness.py') }}": warehouse_freshness.py
       "{{ role_file('files/dags/homelab_warehouse/freshness.py') }}": freshness.py
       "{{ role_file('files/dags/.airflowignore') }}": airflowignore
@@ -130,18 +128,9 @@ image_builder_builds:
       "{{ role_file('files/dbt/models/marts/team_week_epa.sql') }}": team_week_epa.sql
       "{{ role_file('files/dbt/models/marts/qb_week.sql') }}": qb_week.sql
       "{{ role_file('files/dbt/models/marts/player_week_usage.sql') }}": player_week_usage.sql
-      "{{ role_file('files/dbt/models/staging/baseball/baseball_sources.yml') }}": baseball_sources.yml
-      "{{ role_file('files/dbt/models/staging/baseball/baseball_staging.yml') }}": baseball_staging.yml
-      "{{ role_file('files/dbt/models/staging/baseball/stg_lahman__people.sql') }}": stg_lahman__people.sql
-      "{{ role_file('files/dbt/models/staging/baseball/stg_chadwick__people.sql') }}": stg_chadwick__people.sql
-      "{{ role_file('files/dbt/models/marts/baseball/baseball_marts.yml') }}": baseball_marts.yml
-      "{{ role_file('files/dbt/models/marts/baseball/player_ids.sql') }}": player_ids.sql
-      "{{ role_file('files/dbt/models/marts/baseball/batting_season.sql') }}": batting_season.sql
-      "{{ role_file('files/dbt/models/marts/baseball/pitching_season.sql') }}": pitching_season.sql
       "{{ role_file('files/dbt/macros/generate_schema_name.sql') }}": generate_schema_name.sql
       "{{ role_file('files/dbt/macros/grant_reader_usage.sql') }}": grant_reader_usage.sql
       "{{ role_file('files/dbt/tests/assert_usage_shares_are_fractions.sql') }}": assert_usage_shares_are_fractions.sql
-      "{{ role_file('files/dbt/tests/assert_batting_rates_are_fractions.sql') }}": assert_batting_rates_are_fractions.sql
 
 # The routed Deployment is the api-server; the three below run beside it.
 manifests_rollout: airflow

@@ -214,7 +214,6 @@ observability_dashboard_folders:
     - crowdsec-overview.json
     - lapi-metrics.json
   Sports:
-    - baseball-career.json
     - nfl-season.json
 
 # The uid MUST equal the `loki-homelab` datasource uid in templates/config/grafana-datasources.yaml.j2; a wrong one

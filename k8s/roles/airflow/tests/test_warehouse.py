@@ -296,25 +296,33 @@ def test_a_check_by_season_reads_the_season_and_records_the_day(conn):
 def test_a_check_of_whole_tables_reads_every_row_and_records_the_day(conn):
     sqlite3.register_adapter(datetime, datetime.isoformat)
     conn.execute("ATTACH DATABASE ':memory:' AS meta")
-    conn.execute("CREATE TABLE teams (season integer NOT NULL, team_id text NOT NULL)")
-    conn.executemany("INSERT INTO teams VALUES (?, ?)", [(1871, "BS1"), (2025, "ATL")])
+    conn.execute(
+        "CREATE TABLE predictions (season integer NOT NULL, game_id text NOT NULL)"
+    )
+    conn.executemany(
+        "INSERT INTO predictions VALUES (?, ?)",
+        [(1999, "1999_01_MIN_ATL"), (2025, "2025_01_DAL_PHI")],
+    )
     judged = []
 
     check_day(
         Borrowed(conn),
-        "baseball_history",
+        "nfl_win_probability",
         NOV_18,
-        ["teams"],
-        lambda day, teams: judged.append(teams) or [],
+        ["predictions"],
+        lambda day, predictions: judged.append(predictions) or [],
         placeholder="?",
         whole_tables=True,
     )
 
     assert judged == [
-        [{"season": 1871, "team_id": "BS1"}, {"season": 2025, "team_id": "ATL"}]
+        [
+            {"season": 1999, "game_id": "1999_01_MIN_ATL"},
+            {"season": 2025, "game_id": "2025_01_DAL_PHI"},
+        ]
     ]
     assert conn.execute("SELECT dag_id, day FROM meta.check_log").fetchall() == [
-        ("baseball_history", NOV_18)
+        ("nfl_win_probability", NOV_18)
     ]
 
 

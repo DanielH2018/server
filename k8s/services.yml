@@ -565,7 +565,7 @@ containers_list:
     # Unauthenticated registry: an ingress would put push and delete access on the LAN.
     tier: platform
   - name: sports-db
-    no_backup_claims: {sports-db-data: re-derives from nflverse and Savant}
+    no_backup_claims: {sports-db-data: re-derives from nflverse}
   - name: jupyterlab
     weekly_backup_claims: {jupyterlab-work: 1}  # Mon
     hostname: "jupyter"
