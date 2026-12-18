@@ -369,14 +369,37 @@ def test_every_brief_asks_for_proof_that_new_tests_fail_and_names_the_pr_body_se
         assert brief.index("## Prove each new test") < brief.index("## Landing")
 
 
+def _red_proof_step(target: Target) -> str:
+    brief = render_brief(ISSUES, "daniel-server", "1345-1386", [], target)
+    start = brief.index("## Prove each new test can fail")
+    return brief[start : brief.index("\n## ", start + 1)]
+
+
 def test_the_red_proof_step_names_only_forms_claude_guard_allows_a_headless_batch():
-    for target in (None, DOTFILES):
-        args = (ISSUES, "daniel-server", "1345-1386", [])
-        brief = render_brief(*args) if target is None else render_brief(*args, target)
-        start = brief.index("## Prove each new test can fail")
-        step = brief[start : brief.index("\n## ", start + 1)]
-        assert "`redproof <sha> <path> <path>… -- uv run pytest " in step
+    for target in (SERVER_TARGET, DOTFILES):
+        step = _red_proof_step(target)
         assert "$(" not in step and "`rm " not in step and "git checkout" not in step
+        assert "`env " not in step and "PYTHONPATH=" not in step
+
+
+def test_the_server_red_proof_runs_this_repos_pytest_past_collection_errors():
+    step = _red_proof_step(SERVER_TARGET)
+    assert (
+        "`redproof <sha> <path> <path>… -- uv run pytest --continue-on-collection-errors "
+        in step
+    )
+    assert "--no-project" not in step
+
+
+def test_the_dotfiles_red_proof_runs_each_pytest_project_outside_uv_sync():
+    step = _red_proof_step(DOTFILES)
+    assert "-- uv run pytest" not in step
+    assert (
+        "`uv run --no-project --python 3.15 --with 'pytest>=8.0' pytest -p no:cacheprovider"
+        " -q --continue-on-collection-errors -o pythonpath=. <test module>"
+    ) in step
+    assert "tests/python-suites.test.js:PYTEST_PROJECTS" in step
+    assert "`node --test <file>`" in step
 
 
 CONTINUED = OpenPr(

@@ -372,8 +372,33 @@ The reviewer reports a fix that lacks one as a `test` finding:
 
 TESTS_FAIL_HEADING = "Tests fail without the change"
 
+# DECIDED: `--continue-on-collection-errors` on every pytest form. A new test that imports a
+# name the change adds fails collection at the base, and pytest exits 2 for that without the
+# flag. `redproof` reads exit 2 as a runner that never started and refuses to print RED.
+_SERVER_TEST_COMMAND = """\
+3. From the worktree root, run
+   `redproof <sha> <path> <path>… -- uv run pytest --continue-on-collection-errors <test module> <test module>…`,
+   with every path from step 2 and every test module you added or changed, in one call."""
 
-def _test_proof_step(base: str) -> str:
+# DECIDED: `-o pythonpath=.`, not `env PYTHONPATH=…`. claude-guard approves no `env VAR=…`
+# prefix, so a headless batch could not run it. pytest resolves the option against the
+# project's own `pyproject.toml` directory.
+_DOTFILES_TEST_COMMAND = """\
+3. From the worktree root, run `redproof <sha> <path> <path>… -- <test command>`, with every
+   path from step 2, in one call per test runner. This repo's pytest projects are not
+   installed by `uv sync`, so a bare `uv run pytest` cannot start; use the form below.
+   - For test modules inside a pytest project (a directory under `home/` with its own
+     `pyproject.toml`), the test command is
+     `uv run --no-project --python 3.15 --with 'pytest>=8.0' pytest -p no:cacheprovider -q --continue-on-collection-errors -o pythonpath=. <test module> <test module>…`.
+     `tests/python-suites.test.js:PYTEST_PROJECTS` names each project's interpreter and
+     dependencies: drop `--python 3.15` where the project names none, add one `--with` per
+     further dependency, and drop `-o pythonpath=.` where the project sets no `PYTHONPATH`.
+   - For a `tests/*.test.js` file, the test command is `node --test <file>`. claude-guard
+     approves no `node` command in a headless batch; if it refuses this one, name the test
+     in the PR body section below as not run, with that reason."""
+
+
+def _test_proof_step(target: Target) -> str:
     """The instruction to prove each new test fails without the change.
 
     The wording follows `fanout_lib.review.base_check`, which runs the same check on the PR:
@@ -387,6 +412,7 @@ def _test_proof_step(base: str) -> str:
     batch's only approver is claude-guard, which allows `redproof` by its inner command and
     refuses both of those forms.
     """
+    command = _SERVER_TEST_COMMAND if target.is_server else _DOTFILES_TEST_COMMAND
     return f"""## Prove each new test can fail
 A test that passes on the code as it stood before your change cannot be checking what the
 change did. The reviewer runs the same check on your PR: every file you changed outside the
@@ -396,14 +422,13 @@ and before `gh pr create`. `redproof` builds a temporary copy of your worktree, 
 you name back at the given commit, deletes each path the commit lacks, and runs the command
 there. Your checkout stays untouched. Run each step below as its own command, with literal
 values:
-1. Run `git merge-base HEAD {base}`, and keep the SHA it prints.
+1. Run `git merge-base HEAD {target.base}`, and keep the SHA it prints.
 2. Run `git diff --name-only <sha> HEAD`, and keep the paths outside the tests. Paths are
    relative to the worktree root.
-3. From the worktree root, run
-   `redproof <sha> <path> <path>… -- uv run pytest <test module> <test module>…`, with every
-   path from step 2 and every test module you added or changed, in one call. The last line
-   reads `redproof: RED` when the command failed, and `redproof: NOT RED` when every test
-   passed without your change.
+{command}
+   The last line reads `redproof: RED` when a test failed, and `redproof: NOT RED` when every
+   test passed without your change. Any other last line means no test ran: fix the command
+   and run it again.
 4. Add a `## {TESTS_FAIL_HEADING}` section to the PR body. Quote the run's `FAILED` lines and
    its summary line. Name each new test that still passes, with the reason it cannot fail,
    such as a structural census or a regression guard for behaviour the change keeps. A test
@@ -559,7 +584,7 @@ has posted the `Worked by` comment naming your branch on each of them.
 {facts}
 {DESIGN_STEP}
 {property_step(target)}
-{_test_proof_step(target.base)}
+{_test_proof_step(target)}
 {guards}
 {ISSUE_REFS}
 {_review_landing(target) if review else _landing(host, batch, target)}
