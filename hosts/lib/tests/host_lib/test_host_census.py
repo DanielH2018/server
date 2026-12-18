@@ -91,9 +91,7 @@ def census_problems(tree: Path) -> list[str]:
 
 
 def _rule(host: str) -> str:
-    return (
-        f'  - path_regex: (^|secrets/)hosts/{host}\\.sops\\.yaml$\n    age: "age1new"\n'
-    )
+    return f'  - path_regex: ^hosts/{host}\\.sops\\.yaml$\n    age: "age1new"\n'
 
 
 def _edit_sub(tree: Path, relative: str, pattern: str, replacement: str) -> None:
@@ -105,7 +103,7 @@ def _edit_sub(tree: Path, relative: str, pattern: str, replacement: str) -> None
     path.write_text(changed)
 
 
-GENERIC_RULE = r"^  - path_regex: \(\^\|secrets/\)\(cluster-manifests/\)\?"
+GENERIC_RULE = r"^  - path_regex: \^\(cluster-manifests/\)\?"
 
 
 @pytest.fixture

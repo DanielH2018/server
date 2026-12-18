@@ -43,6 +43,7 @@ _RECREATE = {
     ("maintainerr", "maintainerr"): "sqlite DB on an RWO Longhorn volume",
     ("qui", "qui"): "sqlite DB on an RWO Longhorn volume",
     ("airflow", "airflow-postgres"): "Postgres on an RWO Longhorn volume; one writer",
+    ("sports-db", "sports-db"): "Postgres on an RWO Longhorn volume; one writer",
     (
         "airflow",
         "airflow-scheduler",

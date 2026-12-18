@@ -52,6 +52,7 @@ _REPLACED_NOBACKUP = frozenset(
         "homelab/slskd-config",
         "homelab/vault-mcp-vault",
         "homelab/vault-mcp-db",
+        "homelab/sports-db-data",
     }
 )
 

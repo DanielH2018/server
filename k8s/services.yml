@@ -564,4 +564,6 @@ containers_list:
   - name: zot
     # Unauthenticated registry: an ingress would put push and delete access on the LAN.
     tier: platform
+  - name: sports-db
+    no_backup_claims: {sports-db-data: re-derives from nflverse and Savant}
   - name: netpol-baseline

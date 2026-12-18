@@ -2,14 +2,14 @@
 
 A deploy tag names a ROLE, not a workload. The mapping is rendered from the role's own
 manifests rather than listed, so these tests are mostly a derived corpus over the whole k8s
-tree — which is why the two full-tree renders here are `functools.cache`d and why every reader
-of them lives in this one module (`--dist loadscope` keeps a module on one xdist worker).
+tree. `health_render.rendered_docs` renders each role once per process, so every reader of
+the full-tree render lives in this one module (`--dist loadscope` keeps a module on one xdist
+worker) and the first test pays the render for the rest.
 
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_resolver.py
 """
 
 import collections
-import functools
 
 from diagnostics.probe_lib import health, health_kubectl, health_render
 from diagnostics.probe_lib.health_rollout import Workload
@@ -68,13 +68,8 @@ _NON_DEFAULT_NAMESPACES = {
 _DEFAULT_NS = "homelab"
 
 
-@functools.cache
 def _resolved():
-    """{role: [(namespace, kind, name)]} for every k8s role the resolver handles.
-
-    Cached: this renders every role in the tree (~3s), and six tests read it. The tree does
-    not change under a test run.
-    """
+    """{role: [(namespace, kind, name)]} for every k8s role the resolver handles."""
     roles = sorted(d.name for d in K8S_ROLES.iterdir() if d.is_dir())
     out = {}
     for role in roles:
@@ -151,6 +146,21 @@ def test_resolver_respects_the_validators_skip_roles():
     workload names and report them MISSING."""
     for role in sorted(SKIP_ROLES):
         assert health.role_workload_targets(role, _DEFAULT_NS) is None, role
+
+
+def test_the_three_readers_of_a_role_share_one_render(tmp_path):
+    """run_health reads a role through all three, and this module through each across the tree.
+
+    The readers pass `roles_dir` positionally or by keyword, and `functools.cache` keys the two
+    shapes apart. The symlinked tree is a cache key no other test has filled.
+    """
+    roles_dir = tmp_path / "roles"
+    roles_dir.symlink_to(K8S_ROLES)
+    misses = health_render._render.cache_info().misses
+    health.role_workload_targets("configarr", _DEFAULT_NS, roles_dir)
+    health.role_cronjob_targets("configarr", _DEFAULT_NS, roles_dir=roles_dir)
+    health_render.rendered_docs("configarr", roles_dir=roles_dir)
+    assert health_render._render.cache_info().misses == misses + 1
 
 
 def test_statefulset_is_resolvable_and_lookupable():
@@ -259,16 +269,8 @@ def test_pods_args_prefer_an_explicit_selector():
     assert "app=pihole" in argv and "app=pihole-2" not in argv
 
 
-@functools.cache
 def _rendered_workloads():
-    """[(role, workload doc)] for every Deployment/DaemonSet/StatefulSet in the tree.
-
-    Cached for the same reason as `_resolved`: one full render per worker, not one per test.
-    """
-    return list(_iter_rendered_workloads())
-
-
-def _iter_rendered_workloads():
+    """(role, workload doc) for every Deployment/DaemonSet/StatefulSet in the tree."""
     for role_dir in sorted(d for d in K8S_ROLES.iterdir() if d.is_dir()):
         for doc in health_render.rendered_docs(role_dir.name) or []:
             if doc.get("kind") in health_kubectl.WORKLOAD_KINDS:
