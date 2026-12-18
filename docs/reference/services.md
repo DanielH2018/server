@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/service_catalog.py
-generated_at: 2026-12-12 16:32 UTC
-generated_sha: b0313f21a
+generated_at: 2026-12-18 06:17 UTC
+generated_sha: 8bcc49f69
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,12 +12,12 @@ generated_sha: b0313f21a
 
 # Services
 
-74 service(s) declared across 1 host(s).
+75 service(s) declared across 1 host(s).
 
 
 ## daniel-box
 
-74 service(s).
+75 service(s).
 
 | Service | Route | Auth | Backup tier | Auto-deploy |
 |---|---|---|---|---|
@@ -83,6 +83,7 @@ generated_sha: b0313f21a
 | slskd | <span class="fqdn" data-host="slskd.local">slskd.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no backup (StorageClass longhorn-nobackup); not Longhorn (media-local) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | sonarr | <span class="fqdn" data-host="sonarr">sonarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="sonarr.local">sonarr.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | speedtest | <span class="fqdn" data-host="speedtest.local">speedtest.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no backup (StorageClass longhorn-nobackup) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
+| sports-db | no route (infra role) | none (no route) | no backup (listed in k3s_longhorn_nobackup_volumes) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | system-upgrade | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | texbrain | <span class="fqdn" data-host="texbrain">texbrain.&lt;domain&gt;</span> · <span class="fqdn" data-host="texbrain.local">texbrain.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | tft-assistant | <span class="fqdn" data-host="tft">tft.&lt;domain&gt;</span> · <span class="fqdn" data-host="tft.local">tft.local.&lt;domain&gt;</span> | Authelia one_factor | no backup (StorageClass longhorn-nobackup); weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
