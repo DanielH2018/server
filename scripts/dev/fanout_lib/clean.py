@@ -544,7 +544,7 @@ def remote_clean_command(
     keeping the tree silently. The leg runs from the checkout's cwd (`cd {repo}`) so a
     relative path elsewhere in the command still resolves there, and under the same pinned,
     project-free interpreter as `fanout_lib.session_banner.HEALTH_CMD` (`--no-project
-    --no-python-downloads --python 3.15.2`): every import in `clean-one`'s own chain is
+    --no-python-downloads --python 3.15.3`): every import in `clean-one`'s own chain is
     stdlib, so the leg needs no venv and no lock file.
 
     The absent-tree case is answered in shell BEFORE the interpreter is needed (Ruling 30).
@@ -645,7 +645,7 @@ def remote_clean_command(
         )
         + f"{archive_command(server, snapshot, CLEAN_SNAPSHOT_PATHS)} && "
         f"cd {repo} && {PROJECT_DIR_ENV}={server} PYTHONPATH={snapshot}/scripts "
-        f"uv run --no-project --no-python-downloads --python 3.15.2 "
+        f"uv run --no-project --no-python-downloads --python 3.15.3 "
         f"python {snapshot}/scripts/dev/fanout.py place clean-one {wt} {branch}"
         + ("" if target.is_server else f" --repo {target.repo}")
         + '; rc=$?; rm -rf "$snap"; (exit $rc); }'

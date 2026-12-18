@@ -171,7 +171,7 @@ fi
 # A no-venv run gets no `.pth`, so `PYTHONPATH` supplies the import root: this checkout's
 # `scripts/`.
 exec 3>&1
-err=$(PYTHONPATH="${HOOKS_DIR%/.claude/hooks}/scripts" "$uv" run --quiet --no-project --no-python-downloads --python 3.15.2 \
+err=$(PYTHONPATH="${HOOKS_DIR%/.claude/hooks}/scripts" "$uv" run --quiet --no-project --no-python-downloads --python 3.15.3 \
     "$script" 2>&1 >&3 3>&-)
 rc=$?
 exec 3>&-
