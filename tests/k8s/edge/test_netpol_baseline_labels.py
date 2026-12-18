@@ -63,6 +63,8 @@ BORN_FENCED_ROLES = {
     # Traefik is its only caller; its calls to the qbittorrent Service are egress, which the
     # baseline does not fence.
     "qui",
+    # Postgres; its own `sports-db-callers` fence admits airflow's task pods and Grafana.
+    "sports-db",
     # The zot-tagger CronJob's pod takes no connection; its calls to the API server and to zot
     # are egress, which the baseline does not fence. zot itself is exempt, with its own fence.
     "zot",

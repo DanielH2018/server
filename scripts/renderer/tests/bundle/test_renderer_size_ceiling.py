@@ -23,6 +23,7 @@ BUILDER_CEILINGS = {
     "image_context.py": 46,
     "isolation.py": 370,
     "payload.py": 111,
+    "postgres.py": 150,
     "role.py": 262,
     "route_copies.py": 145,
     "secret.py": 107,

@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 
-from renderer.builders import edge, workload
+from renderer.builders import edge, postgres, workload
 from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.manifest_yaml import dump_manifests
@@ -20,7 +20,19 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment-scheduler.yaml": [scheduler_deployment(ctx, health["port"])],
         "deployment.yaml": [api_deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
-        "networkpolicy-postgres.yaml": [postgres_networkpolicy(ctx)],
+        "networkpolicy-postgres.yaml": [
+            postgres.callers_networkpolicy(
+                ctx,
+                "airflow-postgres",
+                [
+                    "airflow",
+                    "airflow-scheduler",
+                    "airflow-dag-processor",
+                    "airflow-task",
+                    "airflow-db-clean",
+                ],
+            )
+        ],
         # The execution API that task pods call, and the scheduler's health server. The
         # entry's `netpol_role_owned` keeps netpol-baseline from rendering a second copy.
         "networkpolicy.yaml": [
@@ -28,11 +40,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             edge.networkpolicy(ctx, health["app"], health["port"], health["from"]),
         ],
         "pod-template.yaml": [pod_template_configmap(ctx)],
-        "postgres.yaml": [
-            postgres_init_configmap(ctx),
-            edge.service(ctx, "airflow-postgres", 5432, port_name="postgres"),
-            postgres_deployment(ctx),
-        ],
+        "postgres.yaml": _postgres(ctx),
         "rbac.yaml": rbac(ctx),
         # The scheduler's health server, by name, for the blackbox-extra probe.
         "service-scheduler.yaml": [edge.service(ctx, health["app"], health["port"])],
@@ -69,7 +77,7 @@ def _env(ctx: Context, platform: bool) -> list[Manifest]:
     namespace = ctx["k8s_namespace"]
     entry = ctx["container_item"]
     api = f"http://airflow.{namespace}.svc.cluster.local:{entry['port']}"
-    postgres = f"airflow-postgres.{namespace}.svc.cluster.local:5432"
+    postgres_host = f"airflow-postgres.{namespace}.svc.cluster.local:5432"
     shared = _values(
         {
             "AIRFLOW__CORE__EXECUTOR": "KubernetesExecutor",
@@ -94,14 +102,14 @@ def _env(ctx: Context, platform: bool) -> list[Manifest]:
         }
     )
     if platform:
-        conn = f"postgresql+psycopg2://airflow:$(AIRFLOW_POSTGRES_PASSWORD)@{postgres}/airflow"
+        conn = f"postgresql+psycopg2://airflow:$(AIRFLOW_POSTGRES_PASSWORD)@{postgres_host}/airflow"
         return [
             *shared,
             _secret_env("AIRFLOW_POSTGRES_PASSWORD"),
             *_values({"AIRFLOW__DATABASE__SQL_ALCHEMY_CONN": conn}),
             _secret_env("AIRFLOW__API_AUTH__JWT_SECRET"),
         ]
-    conn = f"postgresql://warehouse_writer:$(WAREHOUSE_WRITER_PASSWORD)@{postgres}/warehouse"
+    conn = f"postgresql://warehouse_writer:$(WAREHOUSE_WRITER_PASSWORD)@{postgres_host}/warehouse"
     return [
         *shared,
         _secret_env("WAREHOUSE_WRITER_PASSWORD"),
@@ -398,105 +406,26 @@ def pod_template_configmap(ctx: Context) -> Manifest:
     return _configmap(ctx, TEMPLATE, data)
 
 
-def postgres_init_configmap(ctx: Context) -> Manifest:
-    # The script runs only on an empty data directory, so a password rotation after the
-    # first start is an ALTER ROLE by hand.
-    script = role_file(ctx, "files/postgres-init/10-warehouse.sh") + "\n"
-    return _configmap(ctx, "airflow-postgres-init", {"10-warehouse.sh": script})
-
-
-def postgres_deployment(ctx: Context) -> Manifest:
-    ready = {"exec": {"command": ["pg_isready", "-U", "airflow", "-d", "airflow"]}}
-    container = {
-        "name": "airflow-postgres",
-        "image": ctx["airflow_k8s_postgres_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "ports": [{"containerPort": 5432}],
-        "securityContext": workload.hardened_security_context(non_root=True),
-        "env": [
-            # PGDATA is a subdirectory: the claim's root holds lost+found, and initdb
-            # refuses a non-empty directory.
-            *_values(
-                {
-                    "POSTGRES_USER": "airflow",
-                    "POSTGRES_DB": "airflow",
-                    "PGDATA": "/var/lib/postgresql/data/pgdata",
-                }
-            ),
-            _secret_env("POSTGRES_PASSWORD", "AIRFLOW_POSTGRES_PASSWORD"),
-            _secret_env("WAREHOUSE_WRITER_PASSWORD"),
-            _secret_env("WAREHOUSE_READER_PASSWORD"),
-        ],
-        "volumeMounts": [
-            {"name": "airflow-postgres-data", "mountPath": "/var/lib/postgresql/data"},
-            {
-                "name": "airflow-postgres-init",
-                "mountPath": "/docker-entrypoint-initdb.d",
-                "readOnly": True,
-            },
-            {"name": "airflow-postgres-run", "mountPath": "/var/run/postgresql"},
-            {"name": "airflow-postgres-tmp", "mountPath": "/tmp"},
-        ],
-        "readinessProbe": {**ready, "initialDelaySeconds": 5, "periodSeconds": 10},
-        "livenessProbe": {
-            **ready,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-            "failureThreshold": 5,
+def _postgres(ctx: Context) -> list[Manifest]:
+    """The Postgres holding the `airflow` metadata database and the `warehouse` database."""
+    init = role_file(ctx, "files/postgres-init/10-warehouse.sh")
+    return postgres.manifests(
+        ctx,
+        "airflow-postgres",
+        image=ctx["airflow_k8s_postgres_image"],
+        uid=ctx["airflow_k8s_postgres_uid"],
+        superuser="airflow",
+        secret="airflow",
+        secret_env={
+            "POSTGRES_PASSWORD": "AIRFLOW_POSTGRES_PASSWORD",
+            "WAREHOUSE_WRITER_PASSWORD": "WAREHOUSE_WRITER_PASSWORD",
+            "WAREHOUSE_READER_PASSWORD": "WAREHOUSE_READER_PASSWORD",
         },
-        "resources": _resources(ctx, "postgres"),
-    }
-    claim = {"claimName": ctx["airflow_k8s_postgres_claim"]}
-    volumes = [
-        {"name": "airflow-postgres-data", "persistentVolumeClaim": claim},
-        {
-            "name": "airflow-postgres-init",
-            "configMap": {"name": "airflow-postgres-init"},
-        },
-        {"name": "airflow-postgres-run", "emptyDir": {}},
-        {"name": "airflow-postgres-tmp", "emptyDir": {}},
-    ]
-    pod = {"containers": [container], "volumes": volumes}
-    # Recreate: one RWO claim and one Postgres writer, so a rolling update would deadlock
-    # on the volume.
-    uid = ctx["airflow_k8s_postgres_uid"]
-    return _deployment(ctx, "airflow-postgres", "Recreate", uid, pod)
-
-
-def postgres_networkpolicy(ctx: Context) -> Manifest:
-    # DECIDED: airflow-postgres-callers stays bespoke, because Grafana reads the warehouse from
-    # the observability namespace, and the callers fence (edge.networkpolicy)
-    # admits same-namespace `app:` peers only.
-    apps = [
-        "airflow",
-        "airflow-scheduler",
-        "airflow-dag-processor",
-        "airflow-task",
-        "airflow-db-clean",
-    ]
-    own = {"matchExpressions": [{"key": "app", "operator": "In", "values": apps}]}
-    observability = {"kubernetes.io/metadata.name": ctx["k8s_observability_namespace"]}
-    # One list item, so the two selectors AND: grafana, and only inside observability.
-    grafana = {
-        "namespaceSelector": {"matchLabels": observability},
-        "podSelector": {"matchLabels": {"app": "grafana"}},
-    }
-    name = "airflow-postgres-callers"
-    return {
-        "apiVersion": "networking.k8s.io/v1",
-        "kind": "NetworkPolicy",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            "podSelector": {"matchLabels": {"app": "airflow-postgres"}},
-            "policyTypes": ["Ingress"],
-            "ingress": [
-                {
-                    "from": [{"podSelector": own}, grafana],
-                    "ports": [{"protocol": "TCP", "port": 5432}],
-                }
-            ],
-        },
-    }
+        claim=ctx["airflow_k8s_postgres_claim"],
+        init_scripts={"10-warehouse.sh": init},
+        resources=_resources(ctx, "postgres"),
+        node=ctx["airflow_k8s_node"],
+    )
 
 
 def _account(ctx: Context, name: str, automount: bool | None = None) -> Manifest:

@@ -1,0 +1,41 @@
+---
+# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside the digest
+# (`repo:tag@sha256:...`): a bare `repo@sha256:...` freezes the image with no update signal.
+sports_db_k8s_image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+
+# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
+k8s_autodeploy: false
+k8s_autodeploy_reason: "migrating state: a Postgres major bump cannot start on the old data directory, so it lands by hand"
+
+# Preferred, not required: a down daniel-server moves the pod to daniel-box.
+sports_db_k8s_node: daniel-server
+
+sports_db_k8s_cpu_limit: "1"
+sports_db_k8s_mem_limit: 512Mi
+sports_db_k8s_cpu_request: "25m"
+sports_db_k8s_mem_request: 64Mi
+
+# The alpine postgres image's own `postgres` user.
+sports_db_k8s_uid: 70
+
+# Holds the `sports` database. About 4 GiB of play-by-play from 1999 (D4), about 3 GiB of
+# Statcast for three seasons (D5), and room for dbt's marts and their indexes beside them.
+# A Longhorn volume expands in place, so this grows with the data.
+sports_db_k8s_claim: sports-db-data
+sports_db_k8s_size: 20Gi
+
+k8s_claims:
+  - name: "{{ sports_db_k8s_claim }}"
+    storage_class: longhorn
+    size: "{{ sports_db_k8s_size }}"
+
+manifests_rollout: sports-db
+
+# Each entry becomes a Secret through scripts/renderer/builders/role.py:declared_secret.
+render_secrets:
+  - name: sports-db
+    string_data:
+      POSTGRES_PASSWORD: sports_db_postgres_password
+      # Read once, by the init script on an empty data directory.
+      SPORTS_WRITER_PASSWORD: sports_db_writer_password
+      SPORTS_READER_PASSWORD: sports_db_reader_password

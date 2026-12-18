@@ -47,9 +47,9 @@ def warehouse_datasource(ctx: Context) -> Manifest:
     A provisioning file in a Secret, not in the `grafana-provisioning` ConfigMap, because it
     carries the reader's password. Grafana's projected datasources volume mounts it beside
     `datasources.yaml`. `warehouse_reader` holds SELECT on the warehouse's source schemas
-    and nothing else (k8s/roles/airflow/builder.py:WAREHOUSE_INIT), and
+    and nothing else (k8s/roles/airflow/files/postgres-init/10-warehouse.sh), and
     `airflow-postgres-callers` admits Grafana on 5432
-    (k8s/roles/airflow/builder.py:postgres_networkpolicy).
+    (scripts/renderer/builders/postgres.py:callers_networkpolicy).
     """
     template = "config/grafana-warehouse-datasource.yaml.j2"
     return {

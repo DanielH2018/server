@@ -37,3 +37,4 @@
 | `slskd-config` | None | — | — |
 | `vault-mcp-vault` | None | — | — |
 | `vault-mcp-db` | None | — | — |
+| `sports-db-data` | None | — | — |
