@@ -136,6 +136,7 @@ MEASURED_LEG_WAITS = {
     frozenset({"k8s", "published"}): 22.2,
     frozenset({"fleet", "k8s", "published"}): 31.4,
     frozenset({"census", "k8s"}): 31.2,
+    frozenset({"census"}): 17.8,
 }
 MEASURED_TOLERANCE_SECONDS = 3.0
 
