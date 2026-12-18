@@ -396,6 +396,16 @@
     # A delay, not `for:` on the trigger: the bulb returns with its old state, and a correction from
     # Zigbee2MQTT would cancel the `for:`. It also drops a bulb that went away again.
     - delay: "00:00:05"
+    # A peer's state is the last command HA sent it when Zigbee2MQTT lost the bulb's ack, so read
+    # each peer back from the bulb before copying it. Zigbee2MQTT takes the IEEE address as topic.
+    - repeat:
+        for_each: "{{ peers }}"
+        sequence:
+          - service: mqtt.publish
+            data:
+              topic: "zigbee2mqtt/{{ repeat.item.split('.')[1] }}/get"
+              payload: '{"state": "", "brightness": "", "color_temp": "", "color": ""}'
+    - delay: "00:00:03"
     # Always write once, because the bulb's reported state can be stale. Retry because a publish to a
     # weak bulb fails, and because a group command may land between the read and the write.
     - repeat:

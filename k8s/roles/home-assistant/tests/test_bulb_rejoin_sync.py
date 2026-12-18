@@ -61,6 +61,7 @@ class Room:
         self.elapsed = 0
         self.failed_publishes = 0
         self.on_delay = lambda room: None
+        self.on_bulb: dict[str, tuple] = {}
 
     def look(self, entity_id: str) -> tuple:
         light = self.lights[entity_id]
@@ -71,11 +72,20 @@ class Room:
         light.state, light.attributes = look[0], dict(look[1])
         light.last_changed = REJOINED + self.elapsed
 
+    def writes(self) -> list[tuple[str, dict]]:
+        return [call for call in self.calls if call[0] != "mqtt.publish"]
+
     def light_calls(self) -> list[str]:
         return [name for name, _ in self.calls if name.startswith("light.")]
 
     def call(self, service: str, data: dict) -> None:
         self.calls.append((service, data))
+        if service == "mqtt.publish":
+            ieee = data["topic"].split("/")[1]
+            peer = f"light.{ieee}"
+            if peer in self.on_bulb:
+                self.set(peer, self.on_bulb[peer])
+            return
         if not service.startswith("light."):
             return
         assert data["entity_id"] == BULB, "only the bulb that rejoined is written"
@@ -152,6 +162,10 @@ def _steps(steps: list, room: Room, scope: dict) -> bool:
             hours, minutes, seconds = map(int, step["delay"].split(":"))
             room.elapsed += hours * 3600 + minutes * 60 + seconds
             room.on_delay(room)
+        elif "repeat" in step and "for_each" in step["repeat"]:
+            for item in _render(step["repeat"]["for_each"], live):
+                scope["repeat"] = SimpleNamespace(item=item)
+                _steps(step["repeat"]["sequence"], room, scope)
         elif "repeat" in step:
             for index in range(1, 100):
                 scope["repeat"] = SimpleNamespace(index=index)
@@ -199,6 +213,14 @@ def test_a_returning_bulb_copies_its_peers_within_a_minute(peers, returned):
     assert room.elapsed < 60
 
 
+def test_peers_whose_ack_was_lost_are_read_back_before_the_copy():
+    room = Room(WARM, OFF, OFF)
+    room.on_bulb = {LAMP: WARM, LEFT: WARM}
+    _run(room)
+    assert room.look(BULB) == WARM
+    assert "light.turn_off" not in room.light_calls()
+
+
 def test_a_returning_bulb_goes_off_in_a_dark_room():
     room = _run(Room(STALE, OFF, OFF))
     assert room.look(BULB) == OFF
@@ -211,17 +233,17 @@ def test_one_reachable_peer_is_enough():
 
 def test_a_restart_that_returns_every_bulb_changes_nothing():
     room = _run(Room(STALE, WARM, WARM, peer_age=4.5))
-    assert room.calls == []
+    assert room.writes() == []
 
 
 def test_no_reachable_peer_changes_nothing():
-    assert _run(Room(STALE, UNAVAILABLE, UNAVAILABLE)).calls == []
+    assert _run(Room(STALE, UNAVAILABLE, UNAVAILABLE)).writes() == []
 
 
 @pytest.mark.parametrize("other", [OFF, STALE, NIGHTLIGHT])
 def test_peers_that_disagree_change_nothing(other):
     room = _run(Room(STALE, WARM, other))
-    assert room.calls == []
+    assert room.writes() == []
     assert room.elapsed < 60
 
 
@@ -230,9 +252,9 @@ def test_a_scene_landing_during_the_sync_wins():
 
     def scene_lands(room):
         # One peer reports the scene before the other does.
-        if room.elapsed == 10:
+        if room.elapsed >= 10 and room.look(LAMP) != NIGHTLIGHT:
             room.set(LAMP, NIGHTLIGHT)
-        elif room.elapsed == 15:
+        elif room.elapsed >= 15 and room.look(LEFT) != NIGHTLIGHT:
             room.set(LEFT, NIGHTLIGHT)
 
     room.on_delay = scene_lands
@@ -263,7 +285,7 @@ def test_a_failed_publish_is_retried():
 def test_a_bulb_that_drops_again_is_left_alone():
     room = Room(STALE, WARM, WARM)
     room.on_delay = lambda room: room.set(BULB, UNAVAILABLE)
-    assert _run(room).calls == []
+    assert _run(room).writes() == []
     assert room.elapsed < 15
 
 
