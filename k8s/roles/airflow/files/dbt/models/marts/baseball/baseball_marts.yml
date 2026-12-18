@@ -4,14 +4,12 @@ models:
   - name: player_ids
     description: >
       Each Lahman person's ID at MLBAM, Retrosheet, Baseball-Reference and FanGraphs, from
-      the Chadwick register. Joins Lahman history to MLBAM-keyed data such as Statcast.
+      the Chadwick register. Joins Lahman history to MLBAM-keyed data such as Statcast. The
+      2025 release gives 12 Baseball-Reference IDs and 21 Retrosheet IDs to two people each,
+      so 21 register people map to two Lahman people, and a register ID is not unique here.
     columns:
       - name: player_id
         data_tests: [unique, not_null]
-      - name: chadwick_id
-        data_tests: [unique]
-      - name: mlbam_id
-        data_tests: [unique]
 
   - name: batting_season
     description: >

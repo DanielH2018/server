@@ -1,8 +1,9 @@
-"""Builds the sports marts with dbt after the nightly NFL and baseball loads, in the sports store.
+"""Builds the sports marts with dbt after the nightly NFL loads, in the sports store.
 
-A run starts once `nfl_player_week`, `nfl_pbp` and both of `baseball_history`'s loads have
-loaded since the last one, so it follows their 11:00, 11:15 and 10:30 UTC runs. dbt builds
-every model at once, so a run before the baseball tables exist would fail the NFL marts too. `build` runs `dbt build`: the staging views, the mart
+A run starts once both `nfl_player_week` and `nfl_pbp` have loaded since the last one, so it
+follows their 11:00 and 11:15 UTC runs. It builds the baseball marts too, from the tables
+`baseball_history` loaded at 10:30 UTC. A failed baseball load keeps its old tables, so it
+gates nothing here. `build` runs `dbt build`: the staging views, the mart
 tables and every dbt test, in one invocation, so a failed test fails the task. dbt is only in
 the `sports` image, so `build` runs there through its `executor_config`, which reads the
 image's ref from `SPORTS_IMAGE`. `check` then reads the current season's team weeks back and
@@ -22,11 +23,9 @@ from kubernetes.client import models as k8s
 
 SPORTS_CONN = "sports"
 WAREHOUSE_CONN = "warehouse"
-# The URIs `nfl_pbp`, `nfl_player_week` and `baseball_history` name as their loads' outlets.
+# The URIs `nfl_pbp` and `nfl_player_week` name as their load's outlet.
 NFL_PLAY = Asset("sports://nfl/play")
 NFL_PLAYER_WEEK = Asset("sports://nfl/player_week")
-LAHMAN = Asset("sports://lahman")
-REGISTER = Asset("sports://chadwick/people")
 # Unset only while the image build parses the DAGs.
 ON_SPORTS_IMAGE = {
     "pod_override": k8s.V1Pod(
@@ -45,7 +44,7 @@ ON_SPORTS_IMAGE = {
 
 @dag(
     dag_id="sports_dbt",
-    schedule=NFL_PLAY & NFL_PLAYER_WEEK & LAHMAN & REGISTER,
+    schedule=NFL_PLAY & NFL_PLAYER_WEEK,
     start_date=datetime(2026, 12, 19, tzinfo=timezone.utc),
     catchup=False,
     max_active_runs=1,

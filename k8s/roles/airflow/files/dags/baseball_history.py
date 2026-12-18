@@ -14,7 +14,7 @@ Each task runs with a 1Gi memory limit through its `executor_config`. A task pod
 from datetime import datetime, timedelta, timezone
 
 from airflow.providers.postgres.hooks.postgres import PostgresHook
-from airflow.sdk import Asset, dag, task
+from airflow.sdk import dag, task
 from homelab_warehouse import baseball_sources as history
 from homelab_warehouse import nfl_stats as nfl
 from homelab_warehouse.warehouse import check_day, ensure_schema, replace_tables
@@ -22,8 +22,6 @@ from kubernetes.client import models as k8s
 
 SPORTS_CONN = "sports"
 WAREHOUSE_CONN = "warehouse"
-LAHMAN = Asset("sports://lahman")
-REGISTER = Asset("sports://chadwick/people")
 ONE_GIB = {
     "pod_override": k8s.V1Pod(
         spec=k8s.V1PodSpec(
@@ -48,7 +46,7 @@ ONE_GIB = {
     tags=["sports"],
 )
 def baseball_history() -> None:
-    @task(outlets=[LAHMAN], executor_config=ONE_GIB)
+    @task(executor_config=ONE_GIB)
     def load_lahman() -> None:
         conn = PostgresHook(postgres_conn_id=SPORTS_CONN).get_conn()
         try:
@@ -65,7 +63,7 @@ def baseball_history() -> None:
         finally:
             conn.close()
 
-    @task(outlets=[REGISTER], executor_config=ONE_GIB)
+    @task(executor_config=ONE_GIB)
     def load_register() -> None:
         register = history.REGISTER
         conn = PostgresHook(postgres_conn_id=SPORTS_CONN).get_conn()

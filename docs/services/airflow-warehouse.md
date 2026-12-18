@@ -128,7 +128,7 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
   `sports` database, and replace a whole season per load rather than a day.
   `baseball_history` replaces the whole Lahman database and the Chadwick register on each
   load, because each source publishes one snapshot. `sports_dbt` builds the dbt marts on
-  those tables after all three have loaded. Each `check` records its pass in this warehouse's
+  those tables after both NFL DAGs have loaded. Each `check` records its pass in this warehouse's
   `meta.check_log`, so `warehouse_freshness` watches them beside the warehouse DAGs.
   `docs/services/sports-analytics.md` holds the sports milestone and what each DAG loads.
 - **Only `backup_spend_rollup`'s `load` task holds a Kubernetes token.** Its

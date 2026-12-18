@@ -3,8 +3,7 @@
 from collections.abc import Callable, Mapping
 from typing import overload
 
-class AssetAll:
-    def __and__(self, other: Asset) -> AssetAll: ...
+class AssetAll: ...
 
 class Asset:
     def __init__(self, uri: str) -> None: ...

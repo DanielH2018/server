@@ -7,6 +7,7 @@ byte-order mark `People.csv` and `Teams.csv` open with kept. The register file i
 rows of the Chadwick register's `people-0.csv`.
 """
 
+import codecs
 from datetime import date
 from pathlib import Path
 
@@ -63,8 +64,15 @@ def test_a_page_with_no_page_count_is_refused():
 
 
 def test_each_lahman_table_loads_typed_rows_past_the_byte_order_mark():
+    marked = [
+        url for url, data in LAHMAN_FILES.items() if data.startswith(codecs.BOM_UTF8)
+    ]
+
     tables = loaded()
 
+    assert sorted(marked) == sorted(
+        bs.lahman_file_url(LAHMAN_IDS[name]) for name in ("People.csv", "Teams.csv")
+    )
     assert list(tables) == [
         "lahman.people",
         "lahman.teams",

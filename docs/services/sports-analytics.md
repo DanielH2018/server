@@ -210,9 +210,11 @@ variable.
   names a person in `player_ids`, and that AVG and OBP lie between 0 and 1. No scratch
   `dbt build` of these models has run against Postgres: the image build's `dbt parse` is
   their only check before the first nightly run.
-- **`sports_dbt` waits for both baseball loads** as well as the two NFL loads, because
-  `dbt build` builds every model, and a baseball source the store lacks fails the NFL marts
-  too.
+- **`sports_dbt` builds the baseball marts after the NFL loads**, not after
+  `baseball_history`. The baseball tables load at 10:30 UTC, before the 11:00 UTC NFL run,
+  and the NFL DAGs run daily all year. A failed baseball load keeps its old tables, so the
+  build goes on; gating the build on the baseball load would leave the NFL marts stale
+  through a Box outage or the 2027 restructure.
 - **Grafana's "Baseball career" board**
   (`k8s/roles/observability/files/dashboards/Sports/baseball-career.json`) plots one
   player's AVG, OBP, SLG and OPS, home runs, and ERA, WHIP and strikeouts per nine, by
