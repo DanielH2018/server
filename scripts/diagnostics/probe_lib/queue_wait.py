@@ -126,7 +126,7 @@ def _ledger_lines(day: date) -> list[records.Ledgered]:
         raise observability.Unreadable(
             f"Loki returned {len(rows)} lines, its limit, for {day}"
         )
-    _, ledgered, _ = records.read([text for _, text in rows])
+    _, ledgered, _, _ = records.read([text for _, text in rows])
     return ledgered
 
 

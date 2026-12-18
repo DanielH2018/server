@@ -20,7 +20,8 @@ What the replay takes as given, because no policy of the queue changes it:
 - how long it ran from its merge to its verdict, or for a serial landing to the line that
   says it gave the serial lock up after the verdict (`transitions.SERIAL_RELEASED`). A serial
   landing whose record holds no such line gives the lock up `UNLOGGED_RELEASE_S` past its
-  verdict.
+  verdict;
+- when a `DEPLOY_HOLD` barred the PRs of the kinds it bars (`holds`).
 
 A holder that merged its PR keeps the turn through Merged, where it merges the members of the
 batch it stacked. That time depends on the batch, which a policy changes, so an ask carries
@@ -69,9 +70,20 @@ from datetime import datetime
 
 from deploy_tools.land_lib import ledger
 from deploy_tools.land_lib.core.landing_state import IN_TURN, State
-from deploy_tools.land_lib.core.queue_state import Kind
-from deploy_tools.land_lib.options import MERGE_POLL_S
-from deploy_tools.land_lib.transitions import EVENT, SERIAL_RELEASED
+from deploy_tools.land_lib.core import queue_machine
+from deploy_tools.land_lib.core.queue_state import (
+    Asks,
+    Barred,
+    Clears,
+    Kind,
+    Place,
+    QueueState,
+    Rule,
+    SerialLock,
+)
+from deploy_tools.land_lib.outcome import Verdict
+from deploy_tools.land_lib.options import CI_TIMEOUT_S, MERGE_POLL_S
+from deploy_tools.land_lib.transitions import EVENT, HOLD_READ, SERIAL_RELEASED
 
 from lib import host_modules
 from host_lib import parse_logfmt
@@ -114,6 +126,7 @@ class Transition:
     draft: bool | None = None
     drain: int = 0
     tip: bool | None = None
+    verdict: str = ""
 
 
 @dataclass(frozen=True)
@@ -143,6 +156,8 @@ class Ask:
             did not go on without the turn.
         split: The seconds from its move into Testing to its move out of Split, when its
             batch's run was red and it went on alone; None when its batch never split.
+        red: Whether it ended the landing with its own PR's run red (`pr-ci-red`), which
+            sends the members of a batch it split back to the line as drafts.
     """
 
     asked: float
@@ -159,6 +174,7 @@ class Ask:
     tip: bool = True
     without_turn: float | None = None
     split: float | None = None
+    red: bool = False
 
     @property
     def past_wait(self) -> float | None:
@@ -270,9 +286,9 @@ def _seconds(fields: dict[str, str], name: str) -> int | None:
 
 def read(
     lines: list[str],
-) -> tuple[list[Transition], list[Ledgered], list[Released]]:
-    """The transitions among `lines` in the order of their `at`, the ledger lines, and the release lines."""
-    moves, ledgered, released = [], [], []
+) -> tuple[list[Transition], list[Ledgered], list[Released], list[float]]:
+    """The transitions among `lines` in the order of their `at`, the ledger lines, the release lines, and when a landing read a hold."""
+    moves, ledgered, released, held = [], [], [], []
     for line in lines:
         m = _LINE.match(line.rstrip("\n"))
         if not m:
@@ -295,11 +311,17 @@ def read(
                     _flag(fields.get("draft", "")),
                     _seconds(fields, "drain") or 0,
                     _flag(fields.get("tip", "")),
+                    fields.get("verdict", ""),
                 )
             )
         elif event == SERIAL_RELEASED:
             try:
                 released.append(Released(m["host"], pr, float(fields["at"])))
+            except KeyError, ValueError:
+                continue
+        elif event == HOLD_READ:
+            try:
+                held.append(float(fields["at"]))
             except KeyError, ValueError:
                 continue
         elif event == ledger.EVENT and (logged := _epoch(m["ts"])) is not None:
@@ -315,7 +337,7 @@ def read(
                 )
             )
     moves.sort(key=lambda t: t.at)
-    return moves, ledgered, released
+    return moves, ledgered, released, held
 
 
 def _ledger_line(steps: list[Transition], ledgered: list[Ledgered]) -> Ledgered | None:
@@ -371,11 +393,17 @@ class _Open:
     split: float | None = None
 
     def close(
-        self, at: float | None, merged: bool, yielded: bool = False, drain: int = 0
+        self,
+        at: float | None,
+        merged: bool,
+        yielded: bool = False,
+        drain: int = 0,
+        red: bool = False,
     ) -> Ask:
         """The finished ask, whose turn ended at `at` with `drain` seconds of it drained.
 
-        `at` is None when the ask never took the turn.
+        `at` is None when the ask never took the turn. `red` is whether it ended the landing
+        with its own run red.
         """
         held = None if at is None else (self.merged_at or at) - self.taken
         return Ask(
@@ -394,6 +422,7 @@ class _Open:
             drain_wait=0.0 if held is None else min(float(drain), held),
             tip=self.tip is not False,
             split=self.split,
+            red=red,
         )
 
 
@@ -458,6 +487,7 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
                     step.before == State.MERGED,
                     step.after == State.YIELDED,
                     step.drain,
+                    step.after == State.VERDICT and step.verdict == Verdict.PR_CI_RED,
                 )
             )
         ended, ask = step.at, None
@@ -533,7 +563,7 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
     processes that continue it after a hand-off belong to it wherever they start. A landing
     that made no ask and ran no CI of its own is left out.
     """
-    moves, ledgered, released = read(lines)
+    moves, ledgered, released, _ = read(lines)
     found = []
     for steps in _chains(_runs(moves)):
         if steps[0].at >= until:
@@ -567,3 +597,63 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
                 )
             )
     return found
+
+
+def _hold_bars(kind: Kind) -> bool:
+    """Whether `schedule` bars a merge of `kind`, with no wait that clears it, while a hold holds."""
+    queue = QueueState(
+        Place("", kind=kind),
+        Asks.MERGE,
+        places=(),
+        hold="held",
+        in_window=False,
+        first_budget_left=0,
+        serial_lock=SerialLock.MINE,
+        past_merge=False,
+    )
+    return queue_machine.schedule(queue) == [Barred(Rule.HOLD, Clears.NEVER)]
+
+
+def holds(lines: list[str]) -> tuple[tuple[float, float], ...]:
+    """When a `DEPLOY_HOLD` barred the kinds of PR it bars, as spans of epoch seconds, oldest first.
+
+    The record shows a hold two ways: a landing that read one logged it
+    (`transitions.HOLD_READ`), and a landing of a kind the hold bars was refused as it took
+    the turn, inside its two merge budgets. Every other bar such a landing meets in its turn
+    either waits with the turn given back, which moves it into Yielded, or lets its run
+    start, and a refusal past its budgets is a wait that ran out. A landing of a kind the
+    hold bars passes the merge rules where the record shows its run start in the turn, its
+    move into Ahead or its PR's merge. A span runs from the last pass before a sign of a
+    hold, since the hold began after it, to the first pass after the sign. With no pass
+    before, it starts at the sign, and with none after, it ends at the last sign.
+    """
+    moves, _, _, signs = read(lines)
+    barred = {kind for kind in Kind if _hold_bars(kind)}
+    passes = []
+    for steps in _chains(_runs(moves)):
+        kind = Kind.OTHER
+        for step in steps:
+            kind = step.kind or kind
+            if kind not in barred:
+                continue
+            took = step.before == State.HOLDING
+            if (
+                took
+                and step.verdict == Verdict.REFUSED
+                and step.at - steps[0].at < 2 * CI_TIMEOUT_S
+            ):
+                signs.append(step.at)
+            if step.after in (State.AHEAD, State.MERGED) or (
+                took and step.after == State.TESTING
+            ):
+                passes.append(step.at)
+    signs.sort()
+    passes.sort()
+    spans: list[tuple[float, float]] = []
+    for at in signs:
+        if spans and at <= spans[-1][1]:
+            continue
+        start = max((p for p in passes if p < at), default=at)
+        end = next((p for p in passes if p > at), signs[-1])
+        spans.append((start, end))
+    return tuple(spans)

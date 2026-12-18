@@ -6,17 +6,23 @@ runs its batch in Ahead until the timeout. No landing takes the `next` grant on 
 holder whose run waits out a red batch ahead of it before that run starts again, at the
 holder's first poll after the release ahead. Once a holder's red batch splits, no younger
 draft takes the `next` grant while a member of that batch stands in the line before it.
+A landing that waits again after a step out of the turn, one its record shows or one the
+replay decides, takes no `next` grant. While a hold holds, no PR it bars joins a batch,
+takes the `next` grant, or stacks a batch of its own as it takes the turn.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_next_properties.py
 """
 
+from dataclasses import replace
+
 from hypothesis import example, given
 from hypothesis import strategies as st
 
 from deploy_tools.land_lib.core import queue_machine
+from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.options import CI_TIMEOUT_S, MERGE_POLL_S
-from deploy_tools.land_lib.sim import jobs, simulator
+from deploy_tools.land_lib.sim import jobs, simulator, waiters
 from deploy_tools.land_lib.sim.records import Ask, Landing
 
 
@@ -128,7 +134,7 @@ def test_no_next_grant_stacks_on_a_tip_whose_run_waits_out_a_red_batch_ahead(
     ]
     day = simulator.replay(landings, _PIPELINED)
     takes = {t.pr: t for t in day.takes}
-    heard = simulator.first_poll(grant_asked, red_hold, MERGE_POLL_S)
+    heard = waiters.first_poll(grant_asked, red_hold, MERGE_POLL_S)
     assert (heard + lead, heard + lead + 800) in day.runs
     assert takes["10094"].taken < takes["10093"].released
     assert takes["10094"].taken >= heard + lead
@@ -182,3 +188,110 @@ def test_no_younger_draft_takes_next_while_a_member_of_a_split_batch_stands_befo
     takes = {t.pr: t for t in simulator.replay(landings, _PIPELINED).takes}
     assert takes["10101"].stacked == ("10102",)
     assert takes["10103"].taken >= takes["10102"].taken
+
+
+def _steps_out(decided: bool, gap: int, held: int) -> list[Landing]:
+    """10111 steps out of the turn, and waits again while the draft 10112 holds it.
+
+    With `decided`, the replay decides the step out: 10111's merge is barred while the serial
+    landing 10110 runs, from 100 to 100 + `gap`. Otherwise its record shows it stepped out of
+    the turn it took at 0, and it waits again `gap` seconds later.
+    """
+    again = Ask(0.0, 0.0, held=300.0, draft=True, merged=True, testing=290.0)
+    if decided:
+        serial = Ask(0.0, 0.0, held=100.0, merged=True)
+        first = Ask(20.0, 80.0, held=5.0, draft=True, yielded=True)
+        rejoin = 100.0 + gap
+        stepping = [
+            Landing(
+                "daniel-box",
+                "10110",
+                (serial,),
+                kind=Kind.SERIAL,
+                past_merge=(100.0, 100.0 + gap),
+            ),
+            Landing(
+                "daniel-box",
+                "10111",
+                (first, replace(again, asked=rejoin, gap=rejoin - 105.0)),
+                kind=Kind.K8S,
+            ),
+        ]
+        asked = 110.0
+    else:
+        first = Ask(0.0, 0.0, held=5.0, draft=True, yielded=True)
+        stepping = [
+            Landing(
+                "daniel-box",
+                "10111",
+                (first, replace(again, asked=5.0 + gap, gap=float(gap))),
+            )
+        ]
+        asked = 1.0
+    holder = Ask(
+        asked,
+        0.0,
+        held=float(held),
+        draft=True,
+        merged=True,
+        lead=5.0,
+        testing=float(held - 10),
+    )
+    return [*stepping, Landing("daniel-box", "10112", (holder,), kind=Kind.QUIET)]
+
+
+@given(
+    decided=st.booleans(),
+    gap=st.integers(30, 300),
+    held=st.integers(700, 1500),
+)
+@example(decided=True, gap=200, held=900)
+@example(decided=False, gap=60, held=900)
+def test_a_landing_that_waits_again_after_a_step_out_takes_no_next_grant(
+    decided, gap, held
+):
+    takes = simulator.replay(_steps_out(decided, gap, held), _PIPELINED).takes
+    holder = next(t for t in takes if t.pr == "10112")
+    again = [t for t in takes if t.pr == "10111" and t.taken > holder.taken]
+    assert again and all(t.taken >= holder.released for t in again)
+
+
+@given(start=st.integers(0, 900), length=st.integers(1, 1200))
+@example(start=0, length=1200)
+def test_no_pr_a_hold_bars_joins_a_batch_or_starts_one_while_the_hold_holds(
+    start, length
+):
+    # 10120 holds the turn from 0 with its draft's run; the drafts 10121 (k8s) and 10122
+    # (quiet) ask behind it, and each may take the `next` grant or be stacked.
+    landings = [
+        Landing(
+            "daniel-box",
+            pr,
+            (
+                Ask(
+                    at,
+                    0.0,
+                    held=held,
+                    draft=True,
+                    merged=True,
+                    lead=5.0,
+                    testing=held - 10,
+                ),
+            ),
+            kind=kind,
+        )
+        for pr, at, held, kind in [
+            ("10120", 0.0, 600.0, Kind.OTHER),
+            ("10121", 1.0, 300.0, Kind.K8S),
+            ("10122", 2.0, 300.0, Kind.QUIET),
+        ]
+    ]
+    end = float(start + length)
+    day = simulator.replay(landings, _PIPELINED, holds=[(float(start), end)])
+    held = [t for t in day.takes if start <= t.taken < end]
+    assert not any("10121" in t.stacked for t in held)
+    for take in (t for t in held if t.pr == "10121"):
+        assert not take.stacked
+        assert not any(
+            o.taken <= take.taken < o.released for o in day.takes if o is not take
+        )

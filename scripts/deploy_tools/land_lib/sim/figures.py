@@ -11,7 +11,8 @@ from dataclasses import dataclass
 
 from deploy_tools.land_lib.sim.records import Landing
 from deploy_tools.land_lib.sim.jobs import RUN_JOBS, jobs_at
-from deploy_tools.land_lib.sim.simulator import Day, Take, counted
+from deploy_tools.land_lib.sim.simulator import Day, Take
+from deploy_tools.land_lib.sim.waiters import counted
 
 # How far the replayed turn wait may fall from the ledger's `turn_wait`, under the policy that
 # ran, before the replay reads as not reproducing its window.

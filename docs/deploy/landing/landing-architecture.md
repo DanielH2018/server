@@ -578,6 +578,11 @@ every one after every step.
   member, because a policy changes which members a batch holds. A red batch splits where
   its holder's record shows Split (`sim/records.py:Ask.split`). Its members then stand in
   the line with their tickets, so a member withholds the `next` grant from a younger draft.
+  When the holder gives the turn back, they stand there as drafts again if its own run was
+  red, and land alone otherwise, as `batch._settle` answers them. The replay asks
+  `schedule` the rules a draft must pass to join a batch before a `next` grant and before a
+  stack, with the hold the record shows (`sim/records.py:holds`). A landing that waits
+  again after a step out of the turn asks for no `next` grant.
   Each landing polls at the spacing its record shows (`sim/records.py:Landing.poll_s`),
   because a poll that reads the jobs API runs longer than `MERGE_POLL_S`. Its wait reaches
   `merge_timeout` at the poll `turn._wait` counts it at. The tool also reads the

@@ -7,6 +7,8 @@ that gives up its wait for their verdicts after `queue_machine.DRAIN_S` merges n
 A landing that started before the window changes no other landing's replay, and none of its
 own takes or waits count.
 A holder that merged its PR keeps the turn in Merged while it merges its batch's members.
+The members of a batch that split stand in the line as drafts again only once a holder whose
+own run was red gives the turn back; behind any other holder they land alone.
 Its hold ends at its own merge, and the time in Merged is kept apart from it, whatever the
 members' merge times.
 A landing's turn wait runs to its first poll after the holder ahead of it gives the turn back,
@@ -411,3 +413,37 @@ def test_the_policy_served_is_a_replayed_one_and_never_an_older_one_later(a, b):
     assert _SERVED_ORDER.index(land_replay.served(early)) <= _SERVED_ORDER.index(
         land_replay.served(late)
     )
+
+
+@given(
+    outcome=st.sampled_from(("red", "merged", "refused")),
+    split=st.integers(30, 500),
+)
+@example(outcome="red", split=100)
+def test_a_split_batchs_members_stand_as_drafts_again_only_behind_a_holder_red_itself(
+    outcome, split
+):
+    # 10131 takes the turn at 123 behind 10130 and stacks 10132 and 10133, which never
+    # merges, so its batch is red and splits where its record shows. 10132 takes the turn
+    # next, and stacks 10133 only if it stands as a draft again.
+    holder = Ask(
+        3.0,
+        0.0,
+        held=float(split) + 100.0,
+        draft=True,
+        merged=outcome == "merged",
+        lead=5.0,
+        testing=float(split) + 90.0,
+        split=float(split),
+        red=outcome == "red",
+    )
+    member = Ask(4.0, 0.0, held=200.0, draft=True, merged=True, lead=5.0, testing=190.0)
+    landings = [
+        Landing("daniel-box", "10130", (Ask(0.0, 0.0, held=100.0, merged=True),)),
+        Landing("daniel-box", "10131", (holder,)),
+        Landing("daniel-box", "10132", (member,)),
+        Landing("daniel-box", "10133", (replace(member, asked=6.0, merged=False),)),
+    ]
+    takes = {t.pr: t for t in simulator.replay(landings, simulator.POLICIES[0]).takes}
+    assert takes["10131"].stacked == ("10132", "10133")
+    assert takes["10132"].stacked == (("10133",) if outcome == "red" else ())
