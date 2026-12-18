@@ -34,6 +34,7 @@ BUILT_IMAGES = frozenset(
         "home-assistant",
         "homelab-mcp",
         "ical-proxy",
+        "jupyterlab",
         "karakeep",
         "lidarr",
         "n8n",

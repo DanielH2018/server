@@ -63,4 +63,12 @@ shared conventions, and `docs/services/sports-analytics.md`, *Slice 5*, for the 
   kernel and a terminal run code as the notebook user. The entry's `public_route: false`
   keeps the page off the public name, as the milestone keeps every page
   (`tests/services/apps/test_jupyterlab.py::test_every_route_is_the_lan_name_behind_authelia`).
+- **Authelia guards only the route, not the pod.** netpol-baseline's `baseline-ingress` admits
+  Traefik, Prometheus and each node's CNI gateway address to every port of a fenced pod, so a
+  process on daniel-box or daniel-server reaches port 8888 without a login. From there it runs
+  code as the notebook user and reads `PGPASSWORD`, which grants read access to the sports data
+  alone.
 - **The probes read `/api`**, which Jupyter answers without a session.
+- **A chart needs the browser to reach jsDelivr.** Altair's default renderer writes HTML that
+  loads Vega from `cdn.jsdelivr.net`, because JupyterLab's own Vega renderer reads Vega-Lite
+  v5 and Altair 6 writes v6.
