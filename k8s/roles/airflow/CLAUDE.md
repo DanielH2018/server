@@ -184,7 +184,7 @@ the catalogue of what each DAG loads.
 
 - **A warehouse DAG that misses a day pages through Healthchecks.io.** Each DAG's `check`
   is `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:check_day`, which reads
-  the day back, or the season for `nfl_player_week`, then fails the task on a problem or
+  the day back, the season for `nfl_player_week`, or whole tables for `baseball_history`, then fails the task on a problem or
   records the passed day in `meta.check_log`. A DAG keyed by season records the day it ran,
   so it needs a run every day, in season and out. A DAG that loads the sports-db store, such
   as `nfl_pbp`, reads the store back and records its pass in the warehouse through
