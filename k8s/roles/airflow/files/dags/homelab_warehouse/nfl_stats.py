@@ -117,8 +117,16 @@ def seasons_to_load(
         )
     if requested:
         return sorted(set(requested))
-    missing = sorted(set(range(FIRST_SEASON, current)) - set(loaded), reverse=True)
+    missing = [s for s in reversed(missing_seasons(loaded, today)) if s != current]
     return [current, *missing]
+
+
+def missing_seasons(loaded: Collection[int], today: date) -> list[int]:
+    """Every season from `FIRST_SEASON` to the current one that `loaded` lacks, oldest first.
+
+    An empty list means the store holds every season nflverse publishes.
+    """
+    return sorted(set(range(FIRST_SEASON, current_season(today) + 1)) - set(loaded))
 
 
 def loaded_seasons(conn, table: str) -> set[int]:

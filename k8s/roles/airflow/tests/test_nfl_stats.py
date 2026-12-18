@@ -121,6 +121,17 @@ def test_a_scheduled_run_loads_the_current_season_then_every_missing_one_newest_
     assert nfl.seasons_to_load([], set(), today) == [2026, *range(2025, 1998, -1)]
 
 
+def test_a_store_holding_every_season_allows_the_warehouse_copy_to_drop():
+    assert nfl.missing_seasons(set(range(1999, 2027)), date(2026, 12, 17)) == []
+
+
+def test_a_store_missing_a_season_refuses_the_drop_and_names_it():
+    full = set(range(1999, 2027))
+
+    assert nfl.missing_seasons(full - {2003}, date(2026, 12, 17)) == [2003]
+    assert nfl.missing_seasons(full - {2026}, date(2026, 12, 17)) == [2026]
+
+
 def test_a_loaded_season_passes_its_check_and_an_empty_or_odd_one_fails():
     day = date(2026, 12, 17)
     rows = as_dicts(nfl.player_rows(2026, FIXTURE))
