@@ -57,11 +57,11 @@ defaults:
   # `asset_pins.py --refresh node`;
   # x64 is literal because asset_pins.py renders the URL from these defaults alone.
   # renovate: datasource=node-version depName=node
-  claude_code_agent_node_version: "24.21.0"
+  claude_code_agent_node_version: "26.15.1"
   claude_code_agent_node_url: >-
     https://nodejs.org/dist/v{{ claude_code_agent_node_version
     }}/node-v{{ claude_code_agent_node_version }}-linux-x64.tar.xz
-  claude_code_agent_node_sha256: fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6
+  claude_code_agent_node_sha256: 382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
   # Same release as the operator's homelab-ui on daniel-box; Chromium is the revision this
   # playwright pins.
   # renovate: datasource=npm depName=@playwright/mcp

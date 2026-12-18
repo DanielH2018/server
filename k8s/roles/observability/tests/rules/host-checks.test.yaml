@@ -2782,8 +2782,10 @@ tests:
 
   # The dotfiles user timers. The check label is `<unit>@<user>`, so the `@.+` regex matches the
   # operator's `@ubuntu` and the agent's `@claude` alike, and the alert keeps the user's check
-  # label. daniel-server's scan and daniel-box's agent scan read 0 and fire; daniel-box's
-  # operator scan reads 1 and stays quiet. Each other unit reads 0 on every host that runs it.
+  # label. daniel-box's agent scan exits 1 and pages critical; daniel-server's operator scan exits
+  # 3 and warns; daniel-server's agent scan reads 0 with no exit status and pages critical;
+  # daniel-box's operator scan reads 1 and stays quiet. Each other unit reads 0 on every host
+  # that runs it.
   - interval: 1m
     input_series:
       - series: 'homelab_check_success{check="retention-sweep@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -2798,6 +2800,12 @@ tests:
         values: '0x5'
       - series: 'homelab_check_success{check="claude-transcript-scan@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x5'
+      - series: 'homelab_check_exit_status{check="claude-transcript-scan@claude", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x5'
+      - series: 'homelab_check_exit_status{check="claude-transcript-scan@ubuntu", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '3x5'
+      - series: 'homelab_check_success{check="claude-transcript-scan@claude", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '0x5'
       - series: 'homelab_check_success{check="claude-changelog-watch@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x5'
       - series: 'homelab_check_success{check="otel-savings-rollup@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -2814,27 +2822,46 @@ tests:
               severity: critical
               service: daniel-box
             exp_annotations:
-              summary: 'daniel-box: the Claude transcript scan found a credential or could not run.'
+              summary: 'daniel-box: the Claude transcript scan found a credential.'
               description: >-
-                claude-transcript-scan@claude on daniel-box wrote verdict 0: a credential reached
-                a transcript or Loki (exit 1), or the scan could not run (exit 3). As the user
-                after the `@`, run `journalctl --user -u claude-transcript-scan.service`.
+                claude-transcript-scan@claude on daniel-box wrote verdict 0 without exit 3: a
+                credential reached a transcript or Loki (exit 1), or the run died before it
+                reported an exit status. As the user after the `@`, run `journalctl --user -u
+                claude-transcript-scan.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscanfailed
           - exp_labels:
-              check: claude-transcript-scan@ubuntu
+              check: claude-transcript-scan@claude
               instance: daniel-server
               job: node
               origin: daniel-server
               severity: critical
               service: daniel-server
             exp_annotations:
-              summary: 'daniel-server: the Claude transcript scan found a credential or could not run.'
+              summary: 'daniel-server: the Claude transcript scan found a credential.'
               description: >-
-                claude-transcript-scan@ubuntu on daniel-server wrote verdict 0: a credential
-                reached a transcript or Loki (exit 1), or the scan could not run (exit 3). As
-                the user after the `@`, run `journalctl --user -u
+                claude-transcript-scan@claude on daniel-server wrote verdict 0 without exit 3: a
+                credential reached a transcript or Loki (exit 1), or the run died before it
+                reported an exit status. As the user after the `@`, run `journalctl --user -u
                 claude-transcript-scan.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscanfailed
+      - eval_time: 2m
+        alertname: ClaudeTranscriptScanCouldNotRun
+        exp_alerts:
+          - exp_labels:
+              check: claude-transcript-scan@ubuntu
+              instance: daniel-server
+              job: node
+              origin: daniel-server
+              severity: warning
+              service: daniel-server
+            exp_annotations:
+              summary: 'daniel-server: the Claude transcript scan could not run.'
+              description: >-
+                claude-transcript-scan@ubuntu on daniel-server exited 3, so no transcript or Loki
+                line was scanned for credentials, for example with no gitleaks on the user's
+                `PATH`. As the user after the `@`, run `journalctl --user -u
+                claude-transcript-scan.service`.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscancouldnotrun
       - eval_time: 2m
         alertname: ClaudeChangelogWatchFailed
         exp_alerts:

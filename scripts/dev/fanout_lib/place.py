@@ -78,7 +78,7 @@ leaves a batch that isn't ready to go both locked and in the manifest.
 
 import argparse
 import dataclasses
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from functools import partial
 import json
 from datetime import UTC, datetime
@@ -101,8 +101,10 @@ from dev.fanout_lib.brief import render_brief
 from dev.fanout_lib.launch_gates import (
     batch_paths,
     fetch_issues,
+    OPERATOR_KEY_HOST,
     live_elsewhere,
     live_by_host,
+    operator_key_homes,
     live_batch_slots,
     over_landing_queue,
     over_live_batch_cap,
@@ -213,23 +215,30 @@ def placement(
     pin: str | None,
     root: Path,
     multiplexed: bool,
+    homes: Mapping[str, str] | None = None,
 ) -> list[tuple[str, str]] | None:
     """Each batch's host, or None having printed why `launch` would place nothing.
 
     Spends no ssh: it decides from `good`, the readings `candidate_readings` took, and the
     manifests under `root`. The `fanout-headroom` wait source calls it with placeholder
     batch names, which is why its verdict and `launch`'s exit 3 cannot disagree.
+
+    `pin` (`--host`) sends every batch to one host. Without it, a batch in `homes` goes to
+    the host `homes` names, and the rest go where there is most room.
     """
+    pins = {b: pin for b in batches} if pin else dict(homes or {})
     slots = live_batch_slots(root, good)
     try:
-        placed = place(batches, good, pin=pin, slots=slots)
+        placed = place(batches, good, pins=pins, slots=slots)
     except NoHeadroom as exc:
         try:
-            place(batches, good, pin=pin)
+            place(batches, good, pins=pins)
         except NoHeadroom:
             error(str(exc))
             return None
-        full = [h for h, n in slots.items() if n < len(batches) and h in (pin or h)]
+        free = any(b not in pins for b in batches)
+        reachable = set(slots) if free else set(pins.values())
+        full = [h for h, n in slots.items() if n < len(batches) and h in reachable]
         over_live_batch_cap([(b, h) for h in sorted(full) for b in batches], root, good)
         return None
     if over_ssh_budget(placed, multiplexed) or over_live_batch_cap(placed, root, good):
@@ -325,10 +334,16 @@ def _launch_locked(
     good = candidate_readings(tools, registered, hosts, args.manifest_root)
     if isinstance(good, int):
         return good
+    homes = operator_key_homes(batches, fetched, tracked)
     placed = placement(
-        list(batches), good, args.host, args.manifest_root, tools.multiplexed()
+        list(batches), good, args.host, args.manifest_root, tools.multiplexed(), homes
     )
     if placed is None:
+        if homes and not args.host:
+            error(
+                f"{', '.join(sorted(homes))} cite a file under secrets/, so only "
+                f"{OPERATOR_KEY_HOST} takes them: the operator's SOPS steps need its age key"
+            )
         return FANOUT_PLACE_NOTHING_PLACED
     # Only hosts a batch landed on: each extra read spends an ssh connection (`ufw limit ssh` allows
     # 5 per 30s). Sorted, because set order is unstable and the lines go in verbatim.

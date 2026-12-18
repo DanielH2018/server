@@ -6,6 +6,7 @@ from renderer.builders.role import Context, Manifest
 NAME = "jupyterlab"
 WORK = "jupyterlab-work"
 TMP = "jupyterlab-tmp"
+STRIP_AUTHORIZATION = "jupyterlab-strip-authorization"
 # The image's notebook tree: `git/` holds the notebooks from files/notebooks/, read-only in the
 # image, and `work/` is the claim.
 ROOT = "/home/notebook"
@@ -32,8 +33,27 @@ exec jupyter lab --ip=0.0.0.0 --port={port} --no-browser \\
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
-        "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "ingressroute.yaml": edge.default_ingressroutes(
+            ctx, pre_auth_middlewares=[STRIP_AUTHORIZATION]
+        ),
+        "middleware.yaml": [strip_authorization(ctx)],
         "service.yaml": [edge.default_service(ctx)],
+    }
+
+
+def strip_authorization(ctx: Context) -> Manifest:
+    """The Middleware that deletes `Authorization` before Authelia's forward-auth reads it.
+
+    JupyterLab's front end sends `Authorization: token <t>` on every API call, and the
+    forward-auth answers 401 for a scheme it does not know. Jupyter still authenticates the
+    browser by the cookie its login page set, with the `_xsrf` cookie guarding writes.
+    """
+    return {
+        "apiVersion": "traefik.io/v1alpha1",
+        "kind": "Middleware",
+        "metadata": {"name": STRIP_AUTHORIZATION, "namespace": ctx["k8s_namespace"]},
+        # An empty value deletes the header.
+        "spec": {"headers": {"customRequestHeaders": {"Authorization": ""}}},
     }
 
 

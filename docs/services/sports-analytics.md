@@ -218,6 +218,43 @@ Slice 5 is done when a notebook opens from a browser and plots a mart with `pola
 - **`team_epa.ipynb`** reads each team's regular season from `nfl_mart.team_week_epa` with
   `polars`, plots offensive against defensive EPA per play, and credits nflverse.
 
+## Slice 6: a pre-game NFL win-probability model
+
+Slice 6 is done when a panel shows this week's predictions beside last week's outcomes, with
+a calibration or error stat. The operator chose NFL win probability on 2026-12-18
+([#11739](https://github.com/DanielH2018/server/issues/11739)).
+
+- **The model predicts the home team's chance of winning before kickoff.** It is a logistic
+  regression on the home spread and the two teams' rest difference, from `nfl.game`
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/win_probability.py`). A pre-game model,
+  not an in-play one, because the board shows games not yet played, which have no plays.
+- **Every season is held out.** Each season is predicted by a model fit only on the loaded
+  seasons before it, once
+  `k8s/roles/airflow/files/dags/homelab_warehouse/win_probability.py:MIN_TRAINING_SEASONS`
+  earlier seasons hold a decided game. The current season is predicted from the seasons
+  before it, so last week's prediction is the one the model made before the game. The
+  loaded seasons are read live, so the predicted range grows as the backfill fills the
+  store.
+- **nflverse's own win probability is the yardstick.** Each prediction row carries
+  nflverse's `wp` and `vegas_wp` at the game's first play, turned to the home team's side.
+  `vegas_wp` uses the spread, as this model does, and `wp` does not.
+- **The `nfl_win_probability` DAG** (`k8s/roles/airflow/files/dags/nfl_win_probability.py`)
+  runs after each `nfl_pbp` load. `predict` refits every season and replaces
+  `nfl_model.predictions` whole in one transaction. The fit is a few thousand games over
+  three features, so it runs in the stdlib on the Airflow image in about two seconds. The
+  DAG refits each night rather than reading coefficients from Git, so no stored constant
+  goes stale as seasons load. `check` fails on an empty table, a probability outside 0-1,
+  or a season scored worse than a coin flip over 100 or more decided games. It needs no
+  upcoming game, so it passes in the offseason.
+- **`win_probability.ipynb`** (`k8s/roles/jupyterlab/files/notebooks/`) fits the same model.
+  The `jupyterlab` image holds `win_probability.py` beside the notebooks, so the notebook
+  imports the code the DAG runs. It prints the coefficients, scores each held-out season
+  against `wp` and `vegas_wp`, and plots the calibration by tenth of predicted probability.
+- **Three panels on the "NFL season" board.** "Win probability: this week" lists the next
+  week with an unplayed game. "Win probability: last week's results" lists the week before
+  it beside each score and nflverse's `vegas_wp`. "Brier score, season" scores the chosen
+  season's decided games for the model, `vegas_wp` and `wp`.
+
 ## Slice 7: the Lahman database and the Chadwick register
 
 Slice 7 is done when a Grafana panel plots a career trajectory for a player picked from a

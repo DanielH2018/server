@@ -56,6 +56,10 @@ LIVE_BATCH_CAP_BY_HOST = {"daniel-server": 6}
 # (one-sided hypergeometric p=0.0003). The limit holds 13% of those launches. All 12 came from
 # one burst on 2026-11-26, whose batches may also have shared files.
 MAX_LANDINGS_IN_FLIGHT = 6
+# The only host holding the operator's age key (`~/.config/sops/age/keys.txt`). The same host as
+# LANDING_HOST, but a different fact: moving the landing host would not move the key.
+OPERATOR_KEY_HOST = "daniel-box"
+SECRETS_DIR = "secrets/"
 
 
 def live_batch_cap(host: str) -> int:
@@ -382,6 +386,27 @@ def excusable(path: str) -> bool:
     branches that both edit it conflict on every line and neither rebases over the other.
     """
     return path != SECRETS_FILE and not path.startswith(CLUSTER_VARS_PREFIX)
+
+
+def operator_key_homes(
+    batches: Mapping[str, Sequence[int]],
+    issues: Mapping[int, Issue],
+    tracked: Collection[str] = (),
+) -> dict[str, str]:
+    """`OPERATOR_KEY_HOST`, keyed by each batch whose issues cite a file under `secrets/`.
+
+    Such a change waits on the operator's SOPS steps (`sops set`, `cluster_vars.py write`,
+    `host_secrets.py sync`) in the batch's own worktree, and only `OPERATOR_KEY_HOST` holds
+    the age key they decrypt with.
+    """
+    return {
+        batch: OPERATOR_KEY_HOST
+        for batch, numbers in batches.items()
+        if any(
+            path.startswith(SECRETS_DIR)
+            for path in batch_paths((issues[n] for n in numbers), tracked)
+        )
+    }
 
 
 def _with_running_unit(tools: Tools, batches: Sequence[Batch]) -> set[tuple[str, str]]:

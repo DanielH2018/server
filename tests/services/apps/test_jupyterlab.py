@@ -36,6 +36,23 @@ def test_every_route_is_the_lan_name_behind_authelia():
         assert {"name": "authelia"} in route["middlewares"]
 
 
+def test_every_route_deletes_the_authorization_header_before_authelia_reads_it():
+    # fact: k8s/roles/jupyterlab/CLAUDE.md#The route is LAN-only and two_factor
+    routes = [route for doc in _docs("IngressRoute") for route in doc["spec"]["routes"]]
+    strips = {
+        doc["metadata"]["name"]
+        for doc in _docs("Middleware")
+        if doc["spec"]["headers"]["customRequestHeaders"] == {"Authorization": ""}
+    }
+
+    assert routes
+    assert strips
+    for route in routes:
+        names = [middleware["name"] for middleware in route["middlewares"]]
+        [strip] = [name for name in names if name in strips]
+        assert names.index(strip) < names.index("authelia"), names
+
+
 def test_the_pod_reads_the_store_as_sports_reader():
     # fact: k8s/roles/jupyterlab/CLAUDE.md#The kernel reads sports-db as `sports_reader`
     [deployment] = _docs("Deployment")

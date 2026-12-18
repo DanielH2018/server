@@ -8,6 +8,9 @@
 #     scripts/z2m/set_device_option.sh 'Aqara FP300' motion_sensitivity high
 #     scripts/z2m/set_device_option.sh 'Aqara FP300' absence_delay_timer 60
 #     scripts/z2m/set_device_option.sh --options 'Tap Dial' availability '{"timeout":150}'
+#     scripts/z2m/set_device_option.sh --reporting 'Desk Surge Protector Strip' \
+#       haElectricalMeasurement.activePower \
+#       '{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":10}'
 #
 # The four steps of a device setting, in one place: read
 # the broker login, subscribe to the device's state topic, publish
@@ -24,6 +27,14 @@
 # zigbee2mqtt/bridge/request/device/options and reads <key> from `.data.to` in the bridge's
 # reply on zigbee2mqtt/bridge/response/device/options. Z2M answers that itself, so a sleeping
 # device does not delay it.
+#
+# --reporting sets how often the device itself reports one attribute over Zigbee. The
+# `throttle` and `debounce` options cannot: they only thin Z2M's MQTT publishes. <key> is
+# <cluster>.<attribute>, and <value> an object with `endpoint`, `minimum_report_interval` and
+# `maximum_report_interval` (seconds), and optionally `reportable_change` (raw ZCL units). It
+# publishes to zigbee2mqtt/bridge/request/device/reporting/configure and confirms that the
+# bridge's reply echoes those four fields. A re-pair or a Z2M reconfigure re-runs the
+# converter's own reporting setup, which puts the converter's default back.
 #
 # Exit codes:
 #   0   the republished state carries <key> = <value>
@@ -52,7 +63,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 [--options] <device> <key> <value>" >&2
+  echo "usage: $0 [--options | --reporting] <device> <key> <value>" >&2
   exit 64
 }
 
@@ -62,8 +73,8 @@ if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
 fi
 
 mode="set"
-if [[ "${1:-}" == "--options" ]]; then
-  mode=options
+if [[ "${1:-}" == "--options" || "${1:-}" == "--reporting" ]]; then
+  mode=${1#--}
   shift
 fi
 
@@ -96,6 +107,16 @@ if [[ "$mode" == options ]]; then
   payload=$(jq -cn --arg d "$device" --arg k "$key" --argjson v "$value" '{id: $d, options: {($k): $v}}')
   # shellcheck disable=SC2016 # $k is a jq variable
   readback='if .status == "error" then .error else .data.to[$k] end'
+  silent_hint="Z2M or the broker did not answer"
+elif [[ "$mode" == reporting ]]; then
+  [[ "$key" == ?*.?* ]] || usage
+  request_topic=zigbee2mqtt/bridge/request/device/reporting/configure
+  reply_topic=zigbee2mqtt/bridge/response/device/reporting/configure
+  payload=$(jq -c --arg d "$device" --arg k "$key" \
+    '{id: $d, cluster: ($k | split(".")[0]), attribute: ($k | split(".")[1])} + .' <<<"$value") || usage
+  # The reply echoes these fields of the request, so they are what the read-back compares.
+  value=$(jq -c '{endpoint, minimum_report_interval, maximum_report_interval, reportable_change}' <<<"$value")
+  readback='if .status == "error" then .error else .data | {endpoint, minimum_report_interval, maximum_report_interval, reportable_change} end'
   silent_hint="Z2M or the broker did not answer"
 else
   request_topic="zigbee2mqtt/$device/set"

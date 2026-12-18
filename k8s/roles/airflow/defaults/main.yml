@@ -106,6 +106,8 @@ image_builder_builds:
       "{{ role_file('files/dags/sports_dbt.py') }}": sports_dbt.py
       "{{ role_file('files/dags/homelab_warehouse/sports_marts.py') }}": sports_marts.py
       "{{ role_file('files/dags/homelab_warehouse/sports_tables.py') }}": sports_tables.py
+      "{{ role_file('files/dags/nfl_win_probability.py') }}": nfl_win_probability.py
+      "{{ role_file('files/dags/homelab_warehouse/win_probability.py') }}": win_probability.py
       "{{ role_file('files/dags/baseball_history.py') }}": baseball_history.py
       "{{ role_file('files/dags/homelab_warehouse/baseball_sources.py') }}": baseball_sources.py
       "{{ role_file('files/dags/warehouse_freshness.py') }}": warehouse_freshness.py

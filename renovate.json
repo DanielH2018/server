@@ -880,6 +880,19 @@
       "automerge": false
     },
     {
+      "description": "The agent user's Node (`claude_code_agent_node_version`) opens ahead of the rest of the Monday queue. The Monday window holds one Renovate run, and `prHourlyLimit` lets it open two PRs, while about thirty branches wait for it; Renovate orders that queue by prPriority, then digests and patches before minors, so this pin never opened and fell below the Node renovate@latest requires. Only this pin is raised, because the agent runs renovate itself under it. The rest of the queue, code-server's Node included, stays starved until the operator rules on #12613: draining it needs more PRs per window, and each PR spends CI runs the repo does not buy. The cost of this rule is one of the two Monday slots in a week this pin has an update. ENFORCED by the `agent-node-` and `code-server-node-` rows of scripts/tests/_renovate_rule_rows.py.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchFileNames": [
+        "hosts/components/claude-code/component.yml"
+      ],
+      "matchDepNames": [
+        "node"
+      ],
+      "prPriority": 5
+    },
+    {
       "description": "node_exporter is pinned twice (#3893): the cluster DaemonSet image and the Pi's host binary in `hosts/packages/homelab-tools/package.yml`, which hosts/tests/pi/test_pi_node_exporter_host_unit.py holds equal. One group means one PR, and it must stay AFTER the annotated-pin and homelab-tools rules. NO automerge, because the Pi's updater installs the host binary. ENFORCED: the `node-exporter-` rows of scripts/tests/_renovate_rule_rows.py.",
       "matchPackageNames": [
         "prom/node-exporter",
