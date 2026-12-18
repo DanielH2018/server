@@ -629,7 +629,7 @@ tag is being verified.
 
 The dotfiles repo installs five `systemctl --user` timers. Each unit's `ExecStopPost` writes
 its run's verdict to `/var/lib/node-exporter-textfile/<unit>@<user>.prom` as check
-`<unit>@<user>`. A failed run, a timeout or a reported finding writes 0. The five rules
+`<unit>@<user>`. A failed run, a timeout or a reported finding writes 0. The six rules
 below fire on that 0, and the alert's `check` label names the user whose timer failed.
 
 - The unit runs as that user. To read its journal from any login in the `systemd-journal`
@@ -647,18 +647,27 @@ below fire on that 0, and the alert's `check` label names the user whose timer f
 
 ### `ClaudeTranscriptScanFailed`
 
-The transcript scan wrote verdict 0. It is critical, because exit 1 means a credential
-reached a Claude transcript or Loki.
+The transcript scan wrote verdict 0 with an exit status other than 3. It is critical,
+because exit 1 means a credential reached a Claude transcript or Loki. A run that died
+without an exit status, such as a timeout's signal, pages here too.
 
 - Read the run's journal as the section above says, for the user in the `check` label.
-  Exit 1 names the finding. Exit 3 means the scan could not run, such as with no gitleaks
-  on that user's `PATH`.
-- After fixing an exit-3 cause, start the unit as that user to refresh the verdict. The
-  timer runs once a day, so otherwise the critical page stays up for up to a day.
+  Exit 1 names the finding.
 - A user's first scan that runs can exit 1 on findings that no baseline has accepted yet. Read
   each finding by rule and file before you rotate or baseline anything.
 - Rotate an exposed credential before anything else. `docs/deploy/secret-rotation.md`
   has the procedure.
+
+### `ClaudeTranscriptScanCouldNotRun`
+
+The transcript scan exited 3: it could not run, so nothing was scanned for credentials.
+`unit-verdict` writes the exit status as `homelab_check_exit_status` beside the verdict,
+and this warning fires on verdict 0 with exit status 3.
+
+- Read the run's journal as the section above says. A common cause is no gitleaks or no
+  otelq on that user's `PATH`.
+- After fixing the cause, start the unit as that user to refresh the verdict. The timer
+  runs once a day, so otherwise the warning stays up for up to a day.
 
 ### `RetentionSweepFailed`
 
