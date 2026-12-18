@@ -33,7 +33,7 @@ default-groups = ["dev", "lint"]     # `uv run` installs both; UV_NO_DEV drops o
 # DECIDED: the rev tracks the newest dotfiles commit, not the mirror's verified tag (operator ruling
 # 2026-12-17, #12395); the reasons are beside DOTFILES_SHA.
 [tool.uv.sources]
-claude-worktree = { git = "https://github.com/DanielH2018/dotfiles", rev = "2446ef9d8c5981d2dbf348b904474dd5f734fd96", subdirectory = "home/dot_local/share/claude-worktree" }
+claude-worktree = { git = "https://github.com/DanielH2018/dotfiles", rev = "4a706783fbc820ade16b5fca75ac794e5886f4a1", subdirectory = "home/dot_local/share/claude-worktree" }
 
 [tool.uv.extra-build-variables]
 pyyaml = { PYYAML_FORCE_LIBYAML = "1" }
