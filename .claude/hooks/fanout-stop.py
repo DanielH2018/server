@@ -34,9 +34,10 @@ DECIDED: the check reads the final text and never asks GitHub whether the branch
 as unfinished there. A blocked stop in that case costs one turn, and the model answers it by
 printing the URL. The text check also needs no network call and no `gh` auth inside a hook.
 
-WHERE IT RUNS. Only in a fan-out worktree, meaning `.fanout/brief.md` exists at or above the
-payload's `cwd`. That is the marker `launch.py` writes and the dotfiles `worktree-landed.sh`
-already keys on. Everywhere else the hook prints nothing. This repo's `.claude/settings.json`
+WHERE IT RUNS. Only in a fan-out worktree, the one `_hook_common.batch_tree` finds at or above
+the payload's `cwd`: a `fanout-<batch>` worktree that holds `.fanout/brief.md` or that git
+locks with the batch's unit name. The lock keeps the hook on for a batch that deleted its
+brief or the whole `.fanout/`. Everywhere else the hook prints nothing. This repo's `.claude/settings.json`
 registers it for a batch here. Another repo's batch, such as a dotfiles one, has no such file
 in its worktree, so `launch.py` passes the hook to that `claude -p` through `--settings`
 (`hook_settings.batch_hook_settings`, #3363). That registration names the copy in the batch's own snapshot of
@@ -83,7 +84,7 @@ import sys
 from pathlib import Path
 from typing import IO
 
-from _hook_common import BATCH_MARKER, HookEvent, read_payload, tagged
+from _hook_common import BATCH_MARKER, HookEvent, batch_tree, read_payload, tagged
 
 COUNTER = Path(".fanout") / "stop-blocks"
 PHASE = Path(".fanout") / "phase"
@@ -139,11 +140,8 @@ def batch_log_dir(root: Path) -> Path:
 
 def fanout_root(cwd: str) -> Path | None:
     """The fan-out worktree at or above `cwd`, or None outside one."""
-    start = Path(cwd)
-    for directory in (start, *start.parents):
-        if (directory / BATCH_MARKER).is_file():
-            return directory
-    return None
+    tree = batch_tree(cwd)
+    return tree.root if tree else None
 
 
 def _landed(root: Path) -> bool:
@@ -204,14 +202,14 @@ def owes_a_landing(root: Path) -> bool:
 
     A review pipeline runs `land.sh` itself, so no session under a `.fanout/phase` owes one.
     Only the brief's own sections count: the issue text after `ISSUES_HEADING` is untrusted
-    and may quote the landing command.
+    and may quote the landing command. A batch whose brief is gone owes one.
     """
     if (root / PHASE).exists():
         return False
     try:
         brief = (root / BATCH_MARKER).read_text(errors="replace")
     except OSError:
-        return False
+        return True
     own_sections, _, _ = brief.partition(ISSUES_HEADING)
     return LANDING_MARKER in own_sections
 
@@ -257,6 +255,7 @@ def decide(event: HookEvent) -> str | None:
     if count >= MAX_BLOCKS:
         return None
     try:
+        (root / COUNTER).parent.mkdir(exist_ok=True)
         (root / COUNTER).write_text(f"{count + 1}\n")
     except OSError:
         # Without a writable counter the cap cannot hold, so the hook must not block at all.

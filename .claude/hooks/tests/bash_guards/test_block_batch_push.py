@@ -167,6 +167,18 @@ def test_a_fanout_named_desktop_session_without_a_brief_is_not_a_batch(
     assert _decide(command, session) is None
 
 
+def test_a_batch_that_deleted_its_brief_is_still_fenced_while_launch_holds_its_lock(
+    batch, tmp_path
+):
+    admin = tmp_path / ".git" / "worktrees" / "fanout-11914"
+    admin.mkdir(parents=True)
+    (admin / "locked").write_text("fanout-11914\n")
+    (batch / ".fanout" / "brief.md").unlink()
+    assert _decide(f"git push origin HEAD:{ORCHESTRATOR}", batch) is not None
+    (admin / "locked").write_text("coordinator: project Backlog fan-out\n")
+    assert _decide(f"git push origin HEAD:{ORCHESTRATOR}", batch) is None
+
+
 def test_outside_a_batch_any_destination_is_clean(tmp_path, monkeypatch):
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
     session = tmp_path / ".claude" / "worktrees" / "fanout-ssh-connection-reuse"

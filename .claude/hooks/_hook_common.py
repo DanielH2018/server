@@ -363,20 +363,44 @@ class BatchTree:
     batch: str
 
 
+def _locked_by_launch(root: Path, batch: str) -> bool:
+    """Whether git's lock on worktree `root` carries the reason `launch.py` gives batch `batch`.
+
+    The reason is the batch's unit name, `fanout-<batch>` or `fanout-<repo>-<batch>`. The lock
+    file sits in the checkout's `.git/worktrees/`, where no auto-allowed command reaches, so
+    it outlives a deleted brief. It is found from the path, not the worktree's own `.git`
+    pointer, which the batch can rewrite. A lock that exists but cannot be read counts as the
+    batch's.
+    """
+    checkout = root.parent.parent.parent
+    lock = checkout / ".git" / "worktrees" / root.name / "locked"
+    try:
+        reason = lock.read_text().strip()
+    except FileNotFoundError, NotADirectoryError:
+        return False
+    except OSError:
+        return True
+    return (
+        re.fullmatch(rf"fanout(?:-[A-Za-z][\w.-]*)?-{re.escape(batch)}", reason)
+        is not None
+    )
+
+
 def batch_tree(*paths: str | None) -> BatchTree | None:
     """The fan-out batch worktree the first of `paths` inside one lies in, or None.
 
     A batch worktree is `.claude/worktrees/fanout-<batch>`, optionally with a `claude+` prefix
     and another repo's name before the batch (`fanout-dotfiles-763`), that holds
-    `BATCH_MARKER`. The name alone does not make a batch: a desktop-app session can name its
-    worktree `fanout-actions-issues-794399`.
+    `BATCH_MARKER` or that git locks with the batch's unit name. The name alone does not make a
+    batch: a desktop-app session can name its worktree `fanout-actions-issues-794399`.
     """
     for path in paths:
         found = _BATCH_TREE.search(path) if path else None
         if path and found:
             root = Path(path[: found.end()])
-            if (root / BATCH_MARKER).is_file():
-                return BatchTree(root, found.group(1))
+            batch = found.group(1)
+            if (root / BATCH_MARKER).is_file() or _locked_by_launch(root, batch):
+                return BatchTree(root, batch)
     return None
 
 

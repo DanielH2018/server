@@ -1118,8 +1118,10 @@ A failed `hooklib` import is reported in the fan-out section, so it reaches the 
 ### `fanout-stop` (Stop)
 
 It keeps a headless fan-out batch working until the batch names a PR or a blocker. It acts only
-in a worktree holding `.fanout/brief.md`, the marker `fanout_lib/launch.py` writes, and prints
-nothing everywhere else. There it *blocks* a stop whose final message carries neither a PR URL
+in a batch worktree, as `_hook_common.batch_tree` decides, and prints nothing everywhere else.
+A batch worktree is a `fanout-<batch>` worktree that holds `.fanout/brief.md` or that git locks
+with the batch's unit name; `fanout_lib/launch.py` writes both. The lock sits outside the
+worktree, so a batch that deletes its brief stays a batch. There it *blocks* a stop whose final message carries neither a PR URL
 nor a line starting `needs input:` or `failed:`, and its reason names the open item. A counter
 in `.fanout/stop-blocks` caps it at three blocks per batch.
 
