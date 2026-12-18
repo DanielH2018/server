@@ -632,8 +632,14 @@ its run's verdict to `/var/lib/node-exporter-textfile/<unit>@<user>.prom` as che
 `<unit>@<user>`. A failed run, a timeout or a reported finding writes 0. The five rules
 below fire on that 0, and the alert's `check` label names the user whose timer failed.
 
-- The unit runs as that user, so read its journal as that user:
-  `journalctl --user -u <unit>.service`.
+- The unit runs as that user. To read its journal from any login in the `systemd-journal`
+  group, filter on the user's uid:
+  `journalctl _UID=$(id -u <user>) --since -2d | grep <unit>`. `journalctl --user` reads
+  only the caller's own journal, so from the operator's login it shows nothing for
+  `@claude`.
+- The verdict holds until the unit's next run, so a fixed cause keeps the alert firing
+  until then. To refresh the verdict once the cause is fixed, start the unit as that user:
+  `sudo systemctl --user -M <user>@ start <unit>.service`.
 - No `NotReporting` rule watches these checks. `HostCheckOverdue` pages a verdict older
   than the deadline the unit writes beside it.
 - A timer disabled on purpose clears its own file through `unit-verdict --clear <unit>`,
@@ -644,8 +650,13 @@ below fire on that 0, and the alert's `check` label names the user whose timer f
 The transcript scan wrote verdict 0. It is critical, because exit 1 means a credential
 reached a Claude transcript or Loki.
 
-- Run `journalctl --user -u claude-transcript-scan.service` as the user in the `check`
-  label. Exit 1 names the finding. Exit 3 means the scan could not run.
+- Read the run's journal as the section above says, for the user in the `check` label.
+  Exit 1 names the finding. Exit 3 means the scan could not run, such as with no gitleaks
+  on that user's `PATH`.
+- After fixing an exit-3 cause, start the unit as that user to refresh the verdict. The
+  timer runs once a day, so otherwise the critical page stays up for up to a day.
+- A user's first scan that runs can exit 1 on findings that no baseline has accepted yet. Read
+  each finding by rule and file before you rotate or baseline anything.
 - Rotate an exposed credential before anything else. `docs/deploy/secret-rotation.md`
   has the procedure.
 
@@ -975,10 +986,10 @@ events first. Most causes are real: a full node, a taint, or a node selector no 
 
 The case this section covers is a phantom CPU reservation. The scheduler refuses a small pod
 on `Insufficient cpu`, while `kubectl describe node` shows requests well under allocatable.
-It happened on daniel-box after a reboot on 2026-12-06
-([#11536](https://github.com/DanielH2018/server/issues/11536)). A k3s restart cleared it, but
-the kubelet's start-up admission then refused about 25 running pods with `OutOfcpu`. Capture
-the state below while it is live, before anyone restarts k3s.
+It happened on daniel-box after a reboot on 2026-12-06. A k3s restart cleared it, but the
+kubelet's start-up admission then refused about 25 running pods with `OutOfcpu`. No recovery
+short of a k3s restart is known. Capture the state below while it is live, before anyone
+restarts k3s.
 
 1. Read the scheduler cache against the API. The scheduler runs inside k3s, and its
    `scheduler_*` series reach Prometheus through the `kubernetes-kubelet` job on daniel-box.
@@ -1048,8 +1059,7 @@ order, so a pod that comes after a large pre-reboot set can be refused.
     about 1.8, and the excess is unexplained.
 
 Only a capture at the next occurrence can prove the cause. History cannot, because the
-k3s journal and the audit log both have a gap from 20:20 to 20:45 on 2026-12-06. The
-verify-by is in [#11536](https://github.com/DanielH2018/server/issues/11536).
+k3s journal and the audit log both have a gap from 20:20 to 20:45 on 2026-12-06.
 
 ## Image pulls through zot
 
