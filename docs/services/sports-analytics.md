@@ -128,8 +128,8 @@ that read the store would fail itself and leave Healthchecks.io to alert on sile
 
 The warehouse still holds slice 1's copy of `nfl.player_week`, which nothing reads. The
 operator drops it with `DROP TABLE nfl.player_week` in the `warehouse` database once the
-store's copy holds every season, which the first scheduled run after PR C deploys
-loads.
+store's copy holds every season: `SELECT count(DISTINCT season) FROM nfl.player_week`
+in the store reads 28. One scheduled run fills an empty store.
 
 ## Slice 3: the dbt project and the sports image
 
