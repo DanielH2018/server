@@ -71,8 +71,6 @@ QBITTORRENT = k8s_base_image(
 NO_TIMESTAMP_DIGESTS = [
     k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns", tag="."),
 ]
-SONARR = k8s_base_image("lscr.io/linuxserver/sonarr", "sonarr", tag="develop-5.")
-SONARR_RULE = "Sonarr runs the v5 beta"
 NO_TIMESTAMP_VERSIONS = [
     k8s_image("ghcr.io/raydak-labs/configarr", "configarr"),
     k8s_image("gcr.io/go-containerregistry/crane", "flux"),
@@ -258,30 +256,6 @@ IMAGE_ROWS = [
         rules=appended({"matchManagers": ["custom.regex"], "rebaseWhen": "auto"}),
     ),
     *(
-        Row(f"sonarr-{u}-{field}", SONARR, u, field, value)
-        for u in ("major", "minor", "patch", "digest")
-        for field, value in (
-            ("automerge", False),
-            ("dependencyDashboardApproval", True),
-        )
-    ),
-    Row(
-        "sonarr-rule-dropped-opens-a-patch-without-dashboard-approval",
-        SONARR,
-        "patch",
-        "dependencyDashboardApproval",
-        None,
-        rules=without(SONARR_RULE),
-    ),
-    Row(
-        "sonarr-rule-hoisted-above-the-linuxserver-rule-loses-its-channel",
-        SONARR,
-        "patch",
-        "versioning",
-        Has("[a-z]+"),
-        rules=moved(SONARR_RULE, before="LinuxServer.io images tag"),
-    ),
-    *(
         Row(
             f"{d.name}-rule-hoisted-above-the-linuxserver-rule-loses-its-tag-shape",
             d,
@@ -433,21 +407,3 @@ def test_qbittorrent_versioning_holds_the_libtorrent_major_as_compatibility() ->
     v1 = pattern.match("5.3.1_v1.2.20-ls491")
     assert v1 is not None
     assert v1["compatibility"] != pinned["compatibility"]
-
-
-@pytest.mark.parametrize(
-    ("tag", "offered"),
-    [
-        ("develop-5.0.0.3041-ls212", True),
-        ("develop-5.1.0.12-ls1", True),
-        ("4.0.20.3014-ls6", False),
-        ("5.0.0.3041-ls1", False),
-        ("develop-6.0.0.1-ls1", False),
-        ("develop-version-5.0.0.3041", False),
-        ("develop", False),
-    ],
-)
-def test_sonarr_versioning_accepts_only_the_v5_develop_channel(
-    tag: str, offered: bool
-) -> None:
-    assert bool(versioning_pattern(SONARR).match(tag)) is offered

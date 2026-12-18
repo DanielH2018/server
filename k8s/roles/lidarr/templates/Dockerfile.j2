@@ -3,8 +3,11 @@
 # the build reproducible from a commit, because linuxserver rebuilds a tag in place. Renovate
 # bumps both together. See Dockerfile.j2 in k8s/roles/n8n for the full reasoning behind pinning
 # a built image's base.
-# Stable stream only: Lidarr cannot go back from nightly or plugins without restoring its database.
-FROM lscr.io/linuxserver/lidarr:3.1.6.5079-ls53@sha256:840da67c4cb3994238e3d05002851a0ff8f311eb0a37e622720b1e909ee987c9
+# DECIDED: Lidarr runs the v4 develop channel (operator, 2026-12-18). 3.1.6.5079 compares a
+# torrent's info hash against the blocklist case-sensitively, so it re-grabs what autofix-bridge
+# blocklisted; the fix (Lidarr PR 6190) ships only in pre-releases. renovate.json's Lidarr rule
+# offers only develop-4 tags. Going back to 3.x stable needs the lidarr-config snapshot revert.
+FROM lscr.io/linuxserver/lidarr:develop-4.0.0.5292-ls279@sha256:ed04f42b5bff9e1f0a82a5917162abef0e4866b1259af4186fa0746d332dfb88
 
 # abc's uid and gid, from the estate's puid and pgid. The pod runs on a read-only root, where the
 # init's init-adduser skips its usermod, so PUID and PGID no longer reach /etc/passwd at start;
