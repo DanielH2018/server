@@ -293,7 +293,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
     is the same keypair that H4.2 copied from daniel-server's user-home key. The 2026-11-09
     ruling (#6643) retired the user-home copy, so the key now lives at this one path and
     decrypts only that host file. Its public half is the first recipient of the
-    `(^|secrets/)hosts/daniel-server\.sops\.yaml$` rule in `secrets/.sops.yaml`, and of no other
+    `^hosts/daniel-server\.sops\.yaml$` rule in `secrets/.sops.yaml`, and of no other
     rule. The recovery key (item 1) is a recipient of the host file, so it is the way back
     when the host loses the key.
     - **To restore it** onto a rebuilt daniel-server, place the recovery key (item 1) at
@@ -323,7 +323,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
     key `homelab-secrets.service` decrypts `secrets/hosts/daniel-pi.sops.yaml` with. The
     Pi generated it at `hosts/bootstrap-host.sh` step 3 on 2026-10-24, so it exists at one
     path on one machine and nowhere else. The Pi is a recipient of its own file only. Its
-    public half appears in the `(^|secrets/)hosts/daniel-pi\.sops\.yaml$` creation rule of
+    public half appears in the `^hosts/daniel-pi\.sops\.yaml$` creation rule of
     `secrets/.sops.yaml`, beside daniel-box's key and the recovery key (item 1), and in no
     other rule. The file arrived with H4.5. Since then the key decrypts the two push tokens that
     the Pi's heartbeats load from `/run/credstore`, so a lost key costs those two values.
@@ -645,7 +645,7 @@ daniel-box's packages stages the Pi as the canary, so its gate stays open until 
     `AllowGroups ssh-users` otherwise locks out `ubuntu` and `pi-peer-backup`.
 
 5. To let the first package decrypt its secrets, add the new key to the
-    `(^|secrets/)hosts/daniel-pi\.sops\.yaml$` rule in `secrets/.sops.yaml`, **without removing the old
+    `^hosts/daniel-pi\.sops\.yaml$` rule in `secrets/.sops.yaml`, **without removing the old
     key**. `compose-run` refuses to start the project without `compose.env`, and
     `homelab-secrets` cannot write that file until the package carries ciphertext for this key.
     On daniel-box, run the re-encrypt from `secrets/`, commit, and merge through a PR. The merged

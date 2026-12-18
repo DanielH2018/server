@@ -8,7 +8,6 @@ import re
 import tomllib
 
 import yaml
-from _helpers import REPO
 from _row_table import Census, Subject
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -69,37 +68,42 @@ def _exempts_only(marker: str, exempt: tuple[str, ...], refuse: tuple[str, ...])
 SOPS_CONFIG = "secrets/.sops.yaml"
 _SECRETS, _CLUSTER_FILE = "secrets.yml", "cluster-vars.sops.env"
 _CLUSTER_MANIFEST = "cluster-manifests/pi-peer-backup.sops.yaml"
-_NEUTRAL_ROOT = "/checkout"  # SOPS matches a file outside secrets/ by its absolute path
 _OUTSIDE_SECRETS = (
+    "mkdocs.yml",
     "estate/vars.yml",
-    "../estate/vars.yml",
-    *(
-        f"{_NEUTRAL_ROOT}/{path}"
-        for path in (
-            "estate/vars.yml",
-            "hosts/daniel-pi/vars.yml",
-            "hosts/daniel-pi.sops.yaml",
-            "k8s/roles/traefik/defaults/main.yml",
-        )
-    ),
+    "hosts/daniel-pi/vars.yml",
+    "hosts/daniel-pi.sops.yaml",
+    "k8s/roles/traefik/defaults/main.yml",
 )
+_CHECKOUT_ROOTS = ("/checkout", "/home/ubuntu/sports-db-secrets")
+
+
+def _as_sops_sees(root: str, repo_path: str) -> str:
+    """The string SOPS matches a rule against, for a repo file in a checkout at `root`.
+
+    SOPS makes the path absolute and strips the config file's directory (`parseCreationRuleForFile`
+    in sops `config/config.go`), so a file outside `secrets/` keeps its full absolute path.
+    """
+    return f"{root}/{repo_path}".removeprefix(f"{root}/secrets/")
 
 
 def _sops(*rules: dict) -> Subject:
     return Subject(SOPS_CONFIG, yaml.safe_dump({"creation_rules": list(rules)}))
 
 
-def _creation_rules(generic="a,b", cluster="a,b,c", *, generic_first=False) -> Subject:
+def _creation_rules(
+    generic="a,b", cluster="a,b,c", *, generic_first=False, anchor="^"
+) -> Subject:
     cluster_rules = [
-        {"path_regex": r"(^|secrets/)cluster-vars\.sops\.env$", "age": cluster},
+        {"path_regex": anchor + r"cluster-vars\.sops\.env$", "age": cluster},
         {
-            "path_regex": r"(^|secrets/)cluster-manifests/[^/]+\.sops\.yaml$",
+            "path_regex": anchor + r"cluster-manifests/[^/]+\.sops\.yaml$",
             "encrypted_regex": "^(data|stringData)$",
             "age": cluster,
         },
     ]
     generic_rule = {
-        "path_regex": r"(^|secrets/)(cluster-manifests/)?[^/]+\.ya?ml$",
+        "path_regex": anchor + r"(cluster-manifests/)?[^/]+\.ya?ml$",
         "age": generic,
     }
     if generic_first:
@@ -118,25 +122,12 @@ def _recipients(rule: dict) -> set[str]:
     return {key.strip() for key in rule["age"].split(",")}
 
 
-def _path_form_drift(subject: Subject) -> list[str]:
-    found = []
-    for path in (_SECRETS, _CLUSTER_FILE, _CLUSTER_MANIFEST):
-        base = _rule_for(subject, path)
-        if base is None:
-            found.append(f"no creation rule matches {path}")
-        found += [
-            f"{prefix}{path} resolves to a different rule than {path}"
-            for prefix in ("secrets/", f"{REPO}/secrets/")
-            if _rule_for(subject, prefix + path) != base
-        ]
-    return found
-
-
 def _rules_matching_outside_secrets(subject: Subject) -> list[str]:
     return [
-        f"a rule matches {path}"
+        f"a rule matches {path} in a checkout at {root}"
+        for root in _CHECKOUT_ROOTS
         for path in _OUTSIDE_SECRETS
-        if _rule_for(subject, path)
+        if _rule_for(subject, _as_sops_sees(root, path))
     ]
 
 
@@ -239,35 +230,24 @@ SECRETS_CONFIG_ROWS = (
         green=(_toml(r"^usr/lib/homelab/secrets/[^/]+\.sops\.yaml$"),),
     ),
     Census(
-        name="sops-creation-rules-resolve-from-any-path-form",
-        reason=(
-            "SOPS matches the path relative to `secrets/`, but `write` passes a repo-root or "
-            "absolute `--filename-override`. Every form must pick the same rule for `secrets.yml`, "
-            "the cluster file and a cluster manifest. Rule resolution follows `parseCreationRuleForFile` "
-            "in sops `config/config.go`: the first `re.search` match wins."
-        ),
-        files=lambda: [SOPS_CONFIG],
-        offence=_path_form_drift,
-        red=(
-            _sops(
-                {"path_regex": r"^cluster-vars\.sops\.env$", "age": "a"},
-                {"path_regex": r"(^|secrets/)[^/]+\.ya?ml$", "age": "a"},
-            ),
-        ),
-        green=(_creation_rules(),),
-    ),
-    Census(
         name="sops-creation-rules-match-no-yaml-file-outside-secrets",
         reason=(
             "`--config secrets/.sops.yaml` from the repo root must not encrypt a file elsewhere, "
-            "so no rule's `path_regex` matches a vars, host or role YAML file. "
-            "SOPS matches a file outside `secrets/` by its absolute path, so the row tests one "
-            "under a fixed root: a checkout directory named `*secrets*` is not what it judges. "
-            "A vars file is not auto-encrypted, and an encrypted copy there would hide a diff."
+            "so no rule's `path_regex` matches a vars, host, role or root-level YAML file. "
+            "A vars file is not auto-encrypted, and an encrypted copy there would hide a diff. "
+            "SOPS matches a file outside `secrets/` by its absolute path, so the row judges each "
+            "file in a checkout at a neutral root and in one whose directory name contains "
+            "`secrets`. A rule anchored only by `(^|secrets/)` passes the first and fails the second."
         ),
         files=lambda: [SOPS_CONFIG],
         offence=_rules_matching_outside_secrets,
-        red=(_sops({"path_regex": r"\.ya?ml$", "age": "a"}),),
+        red=(
+            _sops({"path_regex": r"\.ya?ml$", "age": "a"}),
+            _creation_rules(anchor="(^|secrets/)"),
+            _sops(
+                {"path_regex": r"(^|secrets/)hosts/daniel-pi\.sops\.yaml$", "age": "a"}
+            ),
+        ),
         green=(_creation_rules(),),
     ),
     Census(
