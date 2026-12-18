@@ -10,7 +10,33 @@ at the pinned VIP `k8s/vars.yml:mqtt_k8s_vip` and requires auth
 (`k8s/roles/mosquitto/builder.py:config_secret`). The MQTT clients the script runs come from the
 `mosquitto-clients` Debian package, which the `claude-code` host component
 (`hosts/components/claude-code/component.yml`) installs on daniel-box and daniel-server. Run
-from the repo root on either host.
+from the repo root on either host, as *Who runs it* below says.
+
+## Who runs it
+
+A Claude session runs the script itself, whether it runs as the agent user `claude` or as
+`ubuntu`, and so does the operator. Hand over no command.
+
+- **The login is scoped.** The script logs in as the broker's `mqtt_agent_username`, whose
+  ACL (`k8s/roles/mosquitto/builder.py:acl`) lets it publish only to `zigbee2mqtt/+/set` and
+  `zigbee2mqtt/bridge/request/#`, and read only `zigbee2mqtt/+` and
+  `zigbee2mqtt/bridge/response/#`
+  (`k8s/roles/mosquitto/tests/test_mosquitto_acl.py::test_the_agent_login_admits_each_topic_set_device_option_touches`,
+  `k8s/roles/mosquitto/tests/test_mosquitto_acl.py::test_the_agent_login_cannot_forge_state_or_reach_other_trees`).
+  Zigbee2MQTT and Home Assistant keep the shared login.
+- **The script decrypts nothing.** The claude-code host component renders the login into
+  `/etc/homelab/mqtt-agent.json`, owned by `claude` and readable by group `ubuntu`, on
+  daniel-box and daniel-server
+  (`hosts/lib/tests/host_baselines/test_claude_code_on_daniel_box.py::test_the_mqtt_login_ships_to_both_hosts_readable_by_claude_and_ubuntu_alone`,
+  `scripts/z2m/tests/test_set_device_option.py::test_the_scoped_login_from_the_login_file_reaches_both_clients`).
+- **Exit 64 with "cannot read the broker login"** means the host package has not rendered
+  the file
+  (`scripts/z2m/tests/test_set_device_option.py::test_an_unreadable_login_is_a_usage_error_and_publishes_nothing`).
+  A session cannot render it, so report the host and stop; the operator's
+  `sudo systemctl status homelab-secrets` names the failed output.
+- **A friendly name containing `/` is outside the ACL**, because `+` matches one topic level.
+  The broker drops that publish without an error, so the script ends with exit 2. Rename the
+  device in the Z2M UI rather than widen the ACL.
 
 **Important:** these settings live on the device / in Z2M's runtime state, **not** in git. A
 **re-pair resets them**, so every setting you apply must be recorded (see step 3) to be
@@ -28,7 +54,7 @@ order.
 
 ## 2. Apply and confirm
 
-One script does the four steps — read the broker creds from SOPS, subscribe to the device's
+One script does the four steps — read the scoped broker login, subscribe to the device's
 state topic, publish `{"<key>": <value>}` to `zigbee2mqtt/<device>/set`, compare the state Z2M
 republishes against what was asked:
 
