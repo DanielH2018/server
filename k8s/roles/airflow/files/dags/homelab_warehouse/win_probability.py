@@ -41,19 +41,20 @@ COIN_FLIP_BRIER = 0.25
 MIN_JUDGED_GAMES = 100
 
 # The first play nflverse gives a win probability, from the possession team's side.
+# Indented, because the Renovate census reads a line opening with FROM in a k8s/ file as a Dockerfile.
 GAMES_SQL = """
-SELECT g.game_id, g.season, g.week, g.game_type, g.gameday, g.home_team, g.away_team,
-       g.spread_line, g.home_rest, g.away_rest, g.home_score, g.away_score,
-       first_play.posteam AS first_posteam, first_play.wp AS first_wp,
-       first_play.vegas_wp AS first_vegas_wp
-FROM nfl.game AS g
-LEFT JOIN (
-    SELECT DISTINCT ON (game_id) game_id, posteam, wp, vegas_wp
-    FROM nfl.play
-    WHERE posteam IS NOT NULL AND wp IS NOT NULL
-    ORDER BY game_id, play_id
-) AS first_play USING (game_id)
-WHERE g.season IN (SELECT DISTINCT season FROM nfl.play)
+    SELECT g.game_id, g.season, g.week, g.game_type, g.gameday, g.home_team, g.away_team,
+           g.spread_line, g.home_rest, g.away_rest, g.home_score, g.away_score,
+           first_play.posteam AS first_posteam, first_play.wp AS first_wp,
+           first_play.vegas_wp AS first_vegas_wp
+    FROM nfl.game AS g
+    LEFT JOIN (
+        SELECT DISTINCT ON (game_id) game_id, posteam, wp, vegas_wp
+        FROM nfl.play
+        WHERE posteam IS NOT NULL AND wp IS NOT NULL
+        ORDER BY game_id, play_id
+    ) AS first_play USING (game_id)
+    WHERE g.season IN (SELECT DISTINCT season FROM nfl.play)
 """
 
 COLUMNS = (
