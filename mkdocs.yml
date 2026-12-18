@@ -355,3 +355,4 @@ nav:
           - Failure classes: claude/review/failure-classes.md
           - Harness articles (2026-12-09): claude/review/harness-articles-2026-12-09.md
           - Production backprop: claude/review/production-backprop.md
+          - Reviewer eval: claude/review/reviewer-eval.md
