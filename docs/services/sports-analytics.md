@@ -186,10 +186,13 @@ Slice 4 is done when the operator has used the board for one weekend of games.
   weighted by the throws nflverse scores.
 - **"Weekly target and carry share"** plots the chosen player's shares by week from
   `nfl_mart.player_week_usage`.
-- **D3: the gaps Grafana leaves.** The XY chart cannot label a point with its team, so the
-  tooltip names it. A panel cannot filter another, so picking a QB in the leaderboard does
-  not set the player trend. Neither gap needs a BI tool yet. Metabase is the candidate if
-  one does.
+- **A QB's name in the leaderboard links to the same board** with the `player` variable set
+  to that passer, so one click shows the QB's weekly trend.
+- **"Marts last built" reads red "never built"** when `meta.check_log` holds no pass for
+  `sports_dbt`.
+- **D3: the gap Grafana leaves.** The XY chart cannot label a point with its team, so the
+  tooltip names it. That gap does not need a BI tool. Metabase is the candidate if a gap
+  does.
 
 ## Slice 5: the notebook environment
 
