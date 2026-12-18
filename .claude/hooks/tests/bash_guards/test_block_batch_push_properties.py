@@ -5,10 +5,13 @@ Run: uv run pytest .claude/hooks/tests/bash_guards/test_block_batch_push_propert
 
 import importlib.util
 import os
+import re
 import sys
+from unittest import mock
 
 from hypothesis import given
 from hypothesis import strategies as st
+from lib.worktree_owner import WORKTREE_PREFIX_ENV, branch_prefix
 
 _HOOKS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, _HOOKS)  # the arm imports _hook_common
@@ -26,16 +29,28 @@ _BATCH = st.from_regex(
 _BRANCH = st.from_regex(r"[A-Za-z0-9][A-Za-z0-9_./+-]{0,40}", fullmatch=True)
 
 
-@given(batch=_BATCH, current=_BRANCH, destination=_BRANCH)
-def test_from_another_branch_the_refusal_names_a_rename_the_guard_accepts(
-    batch, current, destination
+_RENAME = re.compile(r"`git branch -m (\S+) (\S+)`")
+
+
+@given(
+    batch=_BATCH,
+    current=_BRANCH,
+    destination=_BRANCH,
+    prefix=st.sampled_from(["", "claude", "bot-2"]),
+)
+def test_from_another_branch_the_refusal_names_a_rename_the_guard_and_github_accept(
+    batch, current, destination, prefix
 ):
     if arm.own_branch(batch, current) is not None:
         return
-    reason = arm._refusal(destination, current, batch)
-    rename = f"`git branch -m {current} worktree-fanout-{batch}`"
-    assert rename in reason
-    assert arm.own_branch(batch, f"worktree-fanout-{batch}") is not None
+    with mock.patch.dict(os.environ, {WORKTREE_PREFIX_ENV: prefix}):
+        reason = arm._refusal(destination, current, batch)
+    found = _RENAME.search(reason)
+    assert found is not None
+    assert found.group(1) == current
+    renamed = found.group(2)
+    assert arm.own_branch(batch, renamed) == renamed
+    assert branch_prefix(renamed) == prefix
 
 
 @given(batch=_BATCH, prefix=st.sampled_from(["", "claude+"]), destination=_BRANCH)

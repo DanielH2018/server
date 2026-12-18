@@ -58,6 +58,8 @@ from _hook_common import (
 )
 
 GIT_TIMEOUT_S = 5
+# A batch in another repo runs this file from its snapshot, which ships `scripts/` beside it.
+_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 _HEADS = "refs/heads/"
 # `git push` options whose value is the next word.
 _PUSH_VALUES = frozenset(
@@ -184,8 +186,12 @@ def gh_head(args: list[str]) -> str | None:
 
 def _refusal(destination: str, current: str, batch: str) -> str:
     """Why a push or PR to `destination` from checked-out branch `current` is refused."""
-    own = f"`worktree-fanout-{batch}` (or `worktree-<prefix>+fanout-{batch}` for the agent user)"
-    opening = f"This is fan-out batch {batch}, and its push and PR go only to its own branch, {own}. "
+    if str(_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(_SCRIPTS))
+    from dev.fanout_lib.target import branch_name
+
+    own = branch_name(batch)
+    opening = f"This is fan-out batch {batch}, and its push and PR go only to its own branch, `{own}`. "
     if not current:
         return (
             f"{opening}This command targets a branch this hook cannot tell, because git "
@@ -195,9 +201,8 @@ def _refusal(destination: str, current: str, batch: str) -> str:
         return (
             f"{opening}The checked-out branch is `{current}`, which is not this batch's, so "
             "every push and PR from it is refused, even one naming the batch's branch. "
-            f"Rename it first with `git branch -m {current} worktree-fanout-{batch}`, then "
-            f"push with `git push -u origin worktree-fanout-{batch}` and open the PR with "
-            f"`gh pr create --head worktree-fanout-{batch}`."
+            f"Rename it first with `git branch -m {current} {own}`, then push with "
+            f"`git push -u origin {own}` and open the PR with `gh pr create --head {own}`."
         )
     return (
         f"{opening}This command targets `{destination}`. A PR on another branch skips the "

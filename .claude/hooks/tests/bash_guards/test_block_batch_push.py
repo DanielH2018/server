@@ -35,7 +35,12 @@ def _git(root, *args):
 def batch(tmp_path, monkeypatch):
     """A batch worktree on its own branch, with no upstream, as `launch` cuts it."""
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
-    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+    for name in (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "CLAUDE_WORKTREE_PREFIX",
+    ):
         monkeypatch.delenv(name, raising=False)
     root = tmp_path / ".claude" / "worktrees" / "fanout-11914"
     (root / ".fanout").mkdir(parents=True)
@@ -133,6 +138,16 @@ def test_naming_the_batchs_branch_from_another_branch_names_the_rename(batch, co
     verdict = _decide(command, batch)
     assert verdict is not None
     assert "`git branch -m claude/fanout-11914 worktree-fanout-11914`" in verdict[1]
+
+
+def test_the_agent_users_rename_carries_its_prefix(batch, monkeypatch):
+    monkeypatch.setenv("CLAUDE_WORKTREE_PREFIX", "claude")
+    _git(batch, "checkout", "-q", "-b", "claude/fanout-11914")
+    verdict = _decide("git push -u origin HEAD", batch)
+    assert verdict is not None
+    assert (
+        "`git branch -m claude/fanout-11914 worktree-claude+fanout-11914`" in verdict[1]
+    )
 
 
 @pytest.mark.parametrize(
