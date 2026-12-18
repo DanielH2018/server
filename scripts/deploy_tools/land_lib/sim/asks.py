@@ -53,6 +53,32 @@ def _replays_yield(
     return in_span and _serial_lock_steps_out(kind)
 
 
+def green_runs(landings: Sequence[Landing]) -> frozenset[float]:
+    """The asks whose record shows their batch's run green, each keyed by its `Ask.tested`.
+
+    Each such ask merged a member in Merged. A member its holder merges moves from Queued
+    into Merged, an ask that never held the turn and never went on without it, inside the
+    holder's time in Merged.
+    """
+    merged_as_member = [
+        a.asked + a.queued
+        for la in landings
+        for a in la.asks
+        if a.merged and a.past_wait is None
+    ]
+    return frozenset(
+        a.tested
+        for la in landings
+        for a in la.asks
+        if a.held is not None
+        and a.merging_members
+        and any(
+            0 <= at - (a.asked + a.queued + a.held) <= a.merging_members
+            for at in merged_as_member
+        )
+    )
+
+
 def replayed_asks(
     landing: Landing, serial_spans: Sequence[tuple[float, float]]
 ) -> tuple[Ask, ...]:
