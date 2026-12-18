@@ -182,3 +182,66 @@ def test_options_mode_reports_the_bridge_error(tmp_path):
     )
     assert result.returncode == 1, result.stderr
     assert "does not exist" in result.stderr
+
+
+_REPORTING = {
+    "endpoint": 1,
+    "minimum_report_interval": 60,
+    "maximum_report_interval": 3600,
+    "reportable_change": 10,
+}
+
+
+def test_reporting_mode_configures_an_attribute_through_the_bridge(tmp_path):
+    # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
+    reply = {
+        "data": {
+            "id": "Desk Surge Protector Strip",
+            "cluster": "haElectricalMeasurement",
+            "attribute": "activePower",
+            **_REPORTING,
+        },
+        "status": "ok",
+    }
+    result, recorded = _run(
+        tmp_path,
+        [
+            "--reporting",
+            "Desk Surge Protector Strip",
+            "haElectricalMeasurement.activePower",
+            json.dumps(_REPORTING),
+        ],
+        state=json.dumps(reply),
+    )
+    assert result.returncode == 0, result.stderr
+    assert _topics(recorded) == (
+        "zigbee2mqtt/bridge/request/device/reporting/configure",
+        "zigbee2mqtt/bridge/response/device/reporting/configure",
+    )
+    assert _payload(recorded) == {
+        "id": "Desk Surge Protector Strip",
+        "cluster": "haElectricalMeasurement",
+        "attribute": "activePower",
+        **_REPORTING,
+    }
+
+
+def test_reporting_mode_reports_the_bridge_error(tmp_path):
+    # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
+    reply = {
+        "data": {},
+        "status": "error",
+        "error": "ZCL command 0x282c02bfffe8f2a1/1 haElectricalMeasurement.configureReporting failed (Timeout)",
+    }
+    result, _recorded = _run(
+        tmp_path,
+        [
+            "--reporting",
+            "Desk Surge Protector Strip",
+            "haElectricalMeasurement.activePower",
+            json.dumps(_REPORTING),
+        ],
+        state=json.dumps(reply),
+    )
+    assert result.returncode == 1, result.stderr
+    assert "configureReporting failed (Timeout)" in result.stderr

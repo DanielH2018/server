@@ -45,6 +45,20 @@ setting: Z2M keeps it in `devices.yaml`. Pass `--options` first, and the script 
 scripts/z2m/set_device_option.sh --options 'Tap Dial' availability '{"timeout":150}'
 ```
 
+How often a device reports an attribute over Zigbee is neither: it is the device's reporting
+configuration, and Z2M's `throttle` and `debounce` options only thin the MQTT publishes, not
+the radio traffic. To change it, pass `--reporting`, with `<cluster>.<attribute>` as the key.
+The script publishes to `zigbee2mqtt/bridge/request/device/reporting/configure` and confirms
+from the bridge's echo
+(`scripts/z2m/tests/test_set_device_option.py::test_reporting_mode_configures_an_attribute_through_the_bridge`).
+A re-pair or a Z2M reconfigure puts the converter's default back:
+
+```bash
+scripts/z2m/set_device_option.sh --reporting 'Desk Surge Protector Strip' \
+  haElectricalMeasurement.activePower \
+  '{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":10}'
+```
+
 A value that parses as JSON is sent as JSON (`60`, `true`), a bare word as a string; to force
 a string that looks like a number, quote it yourself (`'"60"'`)
 (`scripts/z2m/tests/test_set_device_option.py::test_a_bare_word_is_sent_as_a_json_string`).

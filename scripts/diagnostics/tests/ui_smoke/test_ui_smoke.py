@@ -76,6 +76,8 @@ TWO_FACTOR_SERVICES = [
     ("code-server", "code-server login", "/login"),
     ("n8n", "n8n.io - Workflow Automation", "/"),
     ("deploy", "Deploy queue", "/"),
+    # Jupyter's own token login, behind Authelia.
+    ("jupyter", "Jupyter Server", "/login"),
 ]
 
 # Panels fill from async `/api/*` fetches, so the first read lands on an empty div.
@@ -436,6 +438,46 @@ def test_two_factor_service_serves_its_own_ui(
         # A two_factor session lapses after about an hour, so this is the usual reason.
         remint="uv run python scripts/diagnostics/ui_login.py --two-factor",
         observed_title=two_factor_browser.settled_title(title),
+    )
+
+
+def test_jupyter_api_reaches_jupyter_when_the_lab_sends_its_token_header(
+    two_factor_browser, domain
+):
+    """An API call carrying JupyterLab's `Authorization: token` header gets past Authelia.
+
+    The lab's front end sends that header on every API call. Authelia's forward-auth refuses
+    the unknown scheme with a 401 before Jupyter sees the request, and the lab renders a
+    blank page while its login page still passes the title check. Jupyter itself answers a
+    token it does not know, or no credential at all, with a 403 whose body is JSON holding
+    `message` and `reason`. Authelia's and Traefik's own 403s are plain text, so the body,
+    not the status, shows the request reached Jupyter.
+    """
+    report, is_error = two_factor_browser.navigate(
+        f"https://jupyter.local.{domain}/login"
+    )
+    assert not is_error, f"jupyter: navigation reported an error:\n{report}"
+    assert "auth.local." not in report, (
+        f"jupyter: landed on the Authelia portal — re-mint the session with `{MINT_HINT}`."
+    )
+    answer = two_factor_browser.evaluate(
+        "async () => { const r = await fetch('/api/kernelspecs', "
+        "{headers: {Authorization: 'token not-the-lab-token'}}); "
+        "return JSON.stringify({status: r.status, body: await r.text()}); }"
+    )
+    status, body = answer["status"], answer["body"]
+    assert status == 403, (
+        f"jupyter: /api/kernelspecs answered {status}, expected Jupyter's own 403. A 401 is "
+        f"Authelia refusing the `Authorization: token` header, so the route no longer "
+        f"deletes it before the `authelia` middleware (k8s/roles/jupyterlab/builder.py)."
+    )
+    try:
+        refusal = json.loads(body)
+    except json.JSONDecodeError:
+        refusal = None
+    assert isinstance(refusal, dict) and {"message", "reason"} <= refusal.keys(), (
+        f"jupyter: the 403 came from something in front of Jupyter, not Jupyter: {body[:200]!r}. "
+        f"Check the route's Authelia access rule and middlewares."
     )
 
 

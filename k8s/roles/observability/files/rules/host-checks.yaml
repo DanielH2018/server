@@ -282,31 +282,66 @@ groups:
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilesmirrornotreporting
   - alert: ClaudeTranscriptScanFailed
     expr: >-
-      homelab_check_success{check=~"claude-transcript-scan@.+",origin="daniel-box"} == 0
+      homelab_check_success{check=~"claude-transcript-scan@.+",origin="daniel-box"} == 0 unless on (check,
+      origin) homelab_check_exit_status{check=~"claude-transcript-scan@.+",origin="daniel-box"} == 3
     labels:
       severity: critical
       service: daniel-box
     annotations:
-      summary: 'daniel-box: the Claude transcript scan found a credential or could not run.'
+      summary: 'daniel-box: the Claude transcript scan found a credential.'
       description: >-
-        {{ $labels.check }} on daniel-box wrote verdict 0: a credential reached a transcript or Loki (exit
-        1), or the scan could not run (exit 3). As the user after the `@`, run `journalctl --user -u claude-transcript-scan.service`.
+        {{ $labels.check }} on daniel-box wrote verdict 0 without exit 3: a credential reached a transcript
+        or Loki (exit 1), or the run died before it reported an exit status. As the user after the `@`,
+        run `journalctl --user -u claude-transcript-scan.service`.
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscanfailed
   - alert: ClaudeTranscriptScanFailed
     expr: >-
-      homelab_check_success{check=~"claude-transcript-scan@.+",origin="daniel-server"} == 0
+      homelab_check_success{check=~"claude-transcript-scan@.+",origin="daniel-server"} == 0 unless on
+      (check, origin) homelab_check_exit_status{check=~"claude-transcript-scan@.+",origin="daniel-server"}
+      == 3
     labels:
       severity: critical
       service: daniel-server
     annotations:
-      summary: 'daniel-server: the Claude transcript scan found a credential or could not run.'
+      summary: 'daniel-server: the Claude transcript scan found a credential.'
       description: >-
-        {{ $labels.check }} on daniel-server wrote verdict 0: a credential reached a transcript or Loki
-        (exit 1), or the scan could not run (exit 3). As the user after the `@`, run `journalctl --user
-        -u claude-transcript-scan.service`.
+        {{ $labels.check }} on daniel-server wrote verdict 0 without exit 3: a credential reached a transcript
+        or Loki (exit 1), or the run died before it reported an exit status. As the user after the `@`,
+        run `journalctl --user -u claude-transcript-scan.service`.
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscanfailed
+  - alert: ClaudeTranscriptScanCouldNotRun
+    expr: >-
+      homelab_check_success{check=~"claude-transcript-scan@.+",origin="daniel-box"} == 0 and on (check,
+      origin) homelab_check_exit_status{check=~"claude-transcript-scan@.+",origin="daniel-box"} == 3
+    labels:
+      severity: warning
+      service: daniel-box
+    annotations:
+      summary: 'daniel-box: the Claude transcript scan could not run.'
+      description: >-
+        {{ $labels.check }} on daniel-box exited 3, so no transcript or Loki line was scanned for credentials,
+        for example with no gitleaks on the user's `PATH`. As the user after the `@`, run `journalctl
+        --user -u claude-transcript-scan.service`.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscancouldnotrun
+  - alert: ClaudeTranscriptScanCouldNotRun
+    expr: >-
+      homelab_check_success{check=~"claude-transcript-scan@.+",origin="daniel-server"} == 0 and on (check,
+      origin) homelab_check_exit_status{check=~"claude-transcript-scan@.+",origin="daniel-server"} ==
+      3
+    labels:
+      severity: warning
+      service: daniel-server
+    annotations:
+      summary: 'daniel-server: the Claude transcript scan could not run.'
+      description: >-
+        {{ $labels.check }} on daniel-server exited 3, so no transcript or Loki line was scanned for credentials,
+        for example with no gitleaks on the user's `PATH`. As the user after the `@`, run `journalctl
+        --user -u claude-transcript-scan.service`.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscancouldnotrun
   - alert: RetentionSweepFailed
     expr: homelab_check_success{check=~"retention-sweep@.+",origin="daniel-box"} == 0
     labels:

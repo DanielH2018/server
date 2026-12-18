@@ -12,13 +12,14 @@ COPY . /opt/build-context/
 {# A named user, because Python's getpass and Jupyter's terminal look the uid up in /etc/passwd. #}
 RUN useradd --uid {{ jupyterlab_k8s_uid }} --user-group --no-create-home --home-dir /home/notebook/work notebook \
     && mkdir -p /home/notebook/git /home/notebook/work \
-    && cp -L /opt/build-context/*.ipynb /home/notebook/git/ \
+    && cp -L /opt/build-context/*.ipynb /opt/build-context/win_probability.py /home/notebook/git/ \
     && rm -rf /opt/build-context \
     && chmod -R a+rX /home/notebook/git \
     && chown {{ jupyterlab_k8s_uid }}:{{ jupyterlab_k8s_uid }} /home/notebook/work
 
 {# Fails the build when the stack a notebook imports is missing. #}
-RUN python -c "import altair, jupyterlab, nflreadpy, polars, psycopg"
+RUN python -c "import altair, jupyterlab, nflreadpy, polars, psycopg" \
+    && cd /home/notebook/git && python -c "import win_probability"
 
 USER {{ jupyterlab_k8s_uid }}
 WORKDIR /home/notebook
