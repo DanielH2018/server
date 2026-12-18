@@ -482,8 +482,8 @@ which re-runs the converter's own reporting setup.
 The converter's setup reports each of the three attributes at most every 5 s. On 2026-12-18
 the strip sent 873 of Z2M's 1055 MQTT publishes in one hour, while the three bedroom Hue bulbs
 lost their routes back to the coordinator. A 60 s minimum caps the strip at 180 reports an
-hour. Each `reportable_change` is the converter's own threshold in raw units: 1 W, 0.05 A and
-0.5 V. No HA automation reads the strip's power, current or voltage, so the slower reports
+hour. Each `reportable_change` is the converter's own threshold, in the raw units the device
+reports. No HA automation reads the strip's power, current or voltage, so the slower reports
 delay nothing.
 
 | Key | Value | Status | Action | Why |
