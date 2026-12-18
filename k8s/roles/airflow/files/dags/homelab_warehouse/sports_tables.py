@@ -1,16 +1,15 @@
 """The typed table a sports source's file loads into: its columns, its key and how each field parses.
 
 Every sports loader declares its tables as `Table`s, so one class owns the DDL and the CSV-to-row
-parse: nflverse's play-by-play, schedules and rosters, and the Lahman database and the Chadwick
-register.
+parse: nflverse's play-by-play, schedules and rosters.
 
 Stdlib only, so the repo's tests import it without Airflow.
 
 Typical usage example:
 
-    PEOPLE = Table("lahman.people", typed(TEXT, "player_id", "name_last"), key=("player_id",))
-    ensure_schema(cursor, "lahman", PEOPLE.ddl)
-    rows = PEOPLE.rows(records)
+    GAMES = Table("nfl.game", typed(TEXT, "game_id", "home_team"), key=("game_id",))
+    ensure_schema(cursor, "nfl", GAMES.ddl)
+    rows = GAMES.rows(records)
 """
 
 from collections.abc import Iterable, Mapping

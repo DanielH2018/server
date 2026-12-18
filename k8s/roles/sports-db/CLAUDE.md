@@ -14,7 +14,7 @@ the milestone's plan and the decisions behind this store.
 ## One `sports` database, a writer and a read-only role
 
 - **Every sports table shares the `sports` database.** dbt cannot join across Postgres
-  databases, so NFL, MLB and the marts built on them live side by side here.
+  databases, so the NFL tables and the marts built on them live side by side here.
 - **`k8s/roles/sports-db/files/postgres-init/10-sports.sh` creates two login roles.**
   `sports_writer` owns the database, and Airflow's task pods load with it. `sports_reader`
   gets SELECT on every table the writer creates, through default privileges, and Grafana's
@@ -33,15 +33,13 @@ the milestone's plan and the decisions behind this store.
 ## The claim is never backed up
 
 - **`sports-db-data` is under `no_backup_claims`.** Every row re-derives from a public
-  source: nflverse, SABR's Lahman database, the Chadwick register, and later Baseball Savant.
-  A lost volume costs a backfill, not data. `baseball_history` reloads both of its sources
-  whole on its next daily run. Each NFL DAG reloads a whole
+  source, nflverse. A lost volume costs a backfill, not data. Each NFL DAG reloads a whole
   season in one transaction, and each NFL DAG's scheduled run backfills every season it
   lacks (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:seasons_to_load`), so
   one run refills an empty store.
 - **The claim is 20Gi** (`k8s/roles/sports-db/defaults/main.yml:sports_db_k8s_size`).
   Play-by-play from 1999 holds about 1.3 million rows of about 370 columns, roughly 4 GiB in
-  Postgres, and three Statcast seasons about 3 GiB more. A Longhorn volume expands in place.
+  Postgres. A Longhorn volume expands in place.
 
 ## Three callers, one fence
 
@@ -51,8 +49,8 @@ the milestone's plan and the decisions behind this store.
   "Sports" datasource connected to it. The jupyterlab role's notebooks read it as
   `sports_reader`, the role Grafana reads with
   (`tests/services/apps/test_sports_db.py::test_the_fence_admits_airflow_tasks_notebooks_and_grafana_on_5432_only`).
-  The dbt tasks of `sports_dbt` and `baseball_history` run on the `sports` image
-  but carry the same `app: airflow-task` label, so the fence admits them unchanged. A new
+  The dbt task of `sports_dbt` runs on the `sports` image
+  but carries the same `app: airflow-task` label, so the fence admits it unchanged. A new
   caller is an `app` in the role's `builder.py`.
 - **The Postgres shape is shared with airflow's warehouse.**
   `scripts/renderer/builders/postgres.py:manifests` writes the init-script ConfigMap, the

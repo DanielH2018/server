@@ -1,6 +1,6 @@
 # Sports analytics
 
-The sports analytics milestone loads public NFL and MLB data into the warehouse, so the
+The sports analytics milestone loads public NFL data into the warehouse, so the
 operator can learn data engineering and ML on it and build dashboards. This page holds the
 plan's shared context and what each slice has built. The operator approved the plan on
 2026-12-10.
@@ -58,7 +58,7 @@ per play by week for 2026, read from the new store.
 
 1. **PR A, the store.** The `sports-db` role (`k8s/roles/sports-db/`) runs Postgres on
    daniel-server, on the `sports-db-data` claim under `no_backup_claims`, with the reason
-   `re-derives from nflverse and Savant`. Its init script creates one `sports` database
+   `re-derives from nflverse`. Its init script creates one `sports` database
    owned by `sports_writer`, and a read-only `sports_reader`. The role's own fence,
    `sports-db-callers`, admits `airflow-task` and observability's Grafana to 5432. The
    role's `CLAUDE.md` holds the caller census and the claim's sizing. The Postgres shape
@@ -256,64 +256,10 @@ a calibration or error stat. The operator chose NFL win probability on 2026-12-1
   it beside each score and nflverse's `vegas_wp`. "Brier score, season" scores the chosen
   season's decided games for the model, `vegas_wp` and `wp`.
 
-## Slice 7: the Lahman database and the Chadwick register
+## Slice 7: removed
 
-Slice 7 is done when a Grafana panel plots a career trajectory for a player picked from a
-variable.
-
-- **The `baseball_history` DAG** (`k8s/roles/airflow/files/dags/baseball_history.py`) runs
-  daily at 10:30 UTC. `load_lahman` loads `lahman.people`, `lahman.teams`, `lahman.batting`
-  and `lahman.pitching`, every season from 1871. `load_register` loads `chadwick.people`,
-  the register's people who hold an MLBAM, Retrosheet, Baseball-Reference or FanGraphs ID:
-  about 139,000 of its 528,000 rows. The other Lahman files, such as fielding and awards,
-  are not loaded.
-- **Each load replaces its tables whole, in one transaction**
-  (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:replace_tables`). Each
-  source publishes one snapshot, and a Lahman release can revise any season, so neither
-  has a partition to replace. Both sources change rarely, and the DAG runs daily only so
-  that `warehouse_freshness` sees its record for yesterday.
-- **The Lahman files come from SABR's Box share.** Box serves a file by an ID that changes
-  whenever SABR uploads the file again, so `load_lahman` reads each file's ID by its name
-  from the share's two pages first
-  (`k8s/roles/airflow/files/dags/homelab_warehouse/baseball_sources.py:lahman_file_ids`).
-  `People.csv` and `Teams.csv` open with a byte-order mark, which the parse drops.
-- **The 2027 restructure fails the load, by design.** A release that renames a field fails
-  `load_lahman` with a `KeyError` naming it, and a share that drops a file fails with the
-  list of files it holds. Either way the old snapshot stays loaded, and the freshness ping
-  names `baseball_history` until the tables in
-  `k8s/roles/airflow/files/dags/homelab_warehouse/baseball_sources.py:LAHMAN` match the
-  new schema.
-- **The check** reads back the teams, the Lahman people and the register
-  (`k8s/roles/airflow/files/dags/homelab_warehouse/baseball_sources.py:quality_problems`).
-  It fails on a season from 1871 with no teams, on a newest season more than two years old,
-  and when fewer than 90% of Lahman people reach the register. On the 2025 release 96.6%
-  did.
-- **dbt models in `baseball_staging` and `baseball_mart`.** `stg_lahman__people` adds a
-  display name and the debut season, and `stg_chadwick__people` names each ID for its
-  source. The `player_ids` mart is the crosswalk: each Lahman person's MLBAM, Retrosheet,
-  Baseball-Reference and FanGraphs IDs. It joins the register on the Lahman person's
-  `bbrefID`, then on `retroID` when that finds no one. `batting_season` and
-  `pitching_season` sum each player's stints into one row per season, with AVG, OBP and SLG,
-  and ERA, WHIP and strikeouts per nine. dbt's tests check the keys, that each season row
-  names a person in `player_ids`, and that AVG and OBP lie between 0 and 1. No scratch
-  `dbt build` of these models has run against Postgres: the image build's `dbt parse` is
-  their only check before the first nightly run.
-- **`baseball_history` builds the baseball marts itself.** Its `build` task runs
-  `dbt build --select tag:baseball` on the `sports` image after both loads, and `sports_dbt`
-  runs `--exclude tag:baseball`
-  (`k8s/roles/airflow/files/dags/homelab_warehouse/sports_marts.py:BASEBALL_BUILD`).
-  `dbt build` exits non-zero when any node fails, so one invocation over both sports
-  would let a baseball failure, such as a source table not yet created, fail `sports_dbt`
-  and drop its freshness record though the NFL marts built. `dbt_project.yml` tags both
-  `baseball` model directories, and the baseball sources carry no tests, because a source
-  node takes no tag and the NFL build would still run them. A failed baseball build fails
-  `baseball_history` before its `check`, so the freshness ping names that DAG.
-- **Grafana's "Baseball career" board**
-  (`k8s/roles/observability/files/dashboards/Sports/baseball-career.json`) plots one
-  player's AVG, OBP, SLG and OPS, home runs, and ERA, WHIP and strikeouts per nine, by
-  season. Its player variable lists everyone with 1,000 career plate appearances or 300
-  career innings, named with their debut season. The board credits SABR and the Chadwick
-  Baseball Bureau.
+Slice 7 loaded the Lahman database and the Chadwick register. It was built and then removed
+on 2026-12-18 at the operator's ruling, before its DAG first ran.
 
 ## Data sources and terms
 
@@ -328,24 +274,6 @@ variable.
   `LICENSE.md`. The `pbp` release's notes set no terms. A release can carry other terms
   than its repository, as FTN charting does. CC BY requires credit to the licensor, so a
   board or notebook that shows play-by-play credits nflverse. Checked on 2026-12-17.
-- MLB Advanced Media owns the Statcast and MLB Stats API data. Its terms allow individual,
-  non-commercial, non-bulk use, and the exact text is unverified.
-- **The Lahman database is CC BY-SA 3.0.** The 2025 release's README, dated 2025-12-10,
-  licenses the work under Creative Commons Attribution-ShareAlike 3.0 in its copyright
-  notice, and SABR holds the copyright. SABR's landing page,
-  [the Lahman database page](https://sabr.org/lahman-database/), states no terms of its
-  own. CC BY-SA
-  requires credit to SABR, and a work built from the data carries the same licence. The
-  Negro Leagues data in it is licensed to SABR from Seamheads.com. Checked on 2026-12-18.
-- **SABR restructures Lahman in early 2027.** SABR's announcement of 2026-09-28 says the
-  release covering the 2026 season standardises field names across the tables, uses
-  `franchID` on the statistical tables, and folds postseason and All-Star stats into shared
-  batting, pitching and fielding tables. On 2026-12-18 the current release was still the
-  2025 one, which SABR released on 2026-01-02, in the old schema. Slice 7 loads that
-  schema.
-- Retrosheet requires its attribution notice.
-- **The Chadwick register is ODC-By 1.0** by its repository's `README.md`, so a board that
-  shows it credits the Chadwick Baseball Bureau. The repository is updated about weekly.
 
 ## Decisions
 
@@ -358,7 +286,6 @@ The operator ruled on 2026-12-17 to take every recommendation
 | D2 | How code that needs more than the stdlib runs | Decided: a `sports` image built FROM the Airflow image, with dbt in its own venv, chosen per task by `executor_config`; this needs no new RBAC, while a KubernetesPodOperator would need a pod-create grant | Slice 3 |
 | D3 | A BI tool beyond Grafana | Decided: none until slice 4 shows a gap; Metabase if one appears. Slice 4's section names the gaps it found | After slice 4 |
 | D4 | How far back to backfill NFL play-by-play | Decided: 1999 onward | Slice 2 |
-| D5 | How far back to backfill Statcast | Decided: the last three seasons, pulled slowly | Slice 8 |
 | D6 | Where notebooks live | Decided: Git | Slice 5 |
 | D7 | A separate repo for the analytics code | Decided: start in this repo | Slice 3 |
 
