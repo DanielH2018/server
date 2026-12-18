@@ -446,7 +446,7 @@ def _continuing(pr: OpenPr, branch: str, target: Target) -> str:
         "`land.sh` updates a stale base itself\n"
         "(`scripts/deploy_tools/land_lib/stale_base.py:update_branch`)"
         if target.is_server
-        else "the orchestrator lands the PR with the base as it stands"
+        else "the orchestrator lands the PR"
     )
     return f"""{CONTINUING_HEADING}
 An earlier launch of this batch opened {pr.url} and did not finish it. Your branch is that
