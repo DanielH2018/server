@@ -23,10 +23,7 @@ from dev.scheduled_report import WORKFLOWS
 
 CANARY = ".github/workflows/renovate-config-canary.yml"
 SWEEP = ".github/workflows/pytest-sweep.yml"
-CHECK_STEPS = (
-    "Check the recorded break-glass kit's stamp",
-    "Check for duplicated blocks the baseline does not hold",
-)
+CHECK_STEPS = ("Check for duplicated blocks the baseline does not hold",)
 HOST_IMAGE = ".github/workflows/host-test-image.yml"
 REPORTED = frozenset(
     {
@@ -107,11 +104,11 @@ def _checks_apart_problems(wf: dict) -> list[str]:
     return found
 
 
-def _move_kit_step_into_sweep(wf: dict) -> None:
+def _move_check_step_into_sweep(wf: dict) -> None:
     checks = jobs(wf)["checks"]["steps"]
-    kit = next(s for s in checks if s.get("name") == CHECK_STEPS[0])
-    checks.remove(kit)
-    jobs(wf)["sweep"]["steps"].append(kit)
+    step = next(s for s in checks if s.get("name") == CHECK_STEPS[0])
+    checks.remove(step)
+    jobs(wf)["sweep"]["steps"].append(step)
 
 
 def _drop_checks_report(wf: dict) -> None:
@@ -175,10 +172,9 @@ SCHEDULED_REPORT_ROWS = (
     Census(
         name="pytest-sweep-reports-its-checks-apart-from-its-tests",
         reason=(
-            "The kit stamp and duplicated-block checks run in their own job, and the report "
-            "files that job's result under its own issue. In the sweep job they would turn the "
-            "test issue red while every test passed, and a suite that hits its time limit "
-            "would skip them."
+            "The duplicated-block check runs in its own job, and the report files that job's "
+            "result under its own issue. In the sweep job it would turn the test issue red "
+            "while every test passed, and a suite that hits its time limit would skip it."
         ),
         files=lambda: tracked(SWEEP),
         offence=judge(_checks_apart_problems),
@@ -186,7 +182,7 @@ SCHEDULED_REPORT_ROWS = (
         green=(Subject(SWEEP),),
         red=mutants(
             SWEEP,
-            a_kit_stamp_in_the_sweep_job=_move_kit_step_into_sweep,
+            a_check_in_the_sweep_job=_move_check_step_into_sweep,
             a_report_that_does_not_wait_on_checks=lambda wf: jobs(wf)["report"].update(
                 needs="sweep"
             ),

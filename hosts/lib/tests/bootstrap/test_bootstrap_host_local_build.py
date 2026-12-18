@@ -11,6 +11,7 @@ import subprocess
 import pytest
 from _bootstrap_host import TOOLS_SPEC, FakeHost
 from validate import bootstrap_kit
+from validate.validate_lib.bootstrap_plan import SCRIPT, script_value
 
 
 def test_the_local_build_installs_three_packages_in_one_call_and_leaves_the_clone_alone(
@@ -160,5 +161,6 @@ def test_a_kit_with_no_stamp_is_refused_naming_the_command_that_stocks_one(
     result = _offline_build(host, tmp_path)
 
     assert result.returncode == 1
-    assert f"Stock a new kit with `{bootstrap_kit.REFRESH_COMMAND}`" in result.stderr
+    refresh = script_value(SCRIPT.read_text(), "KIT_REFRESH")
+    assert f"Stock a new kit with `{refresh}`" in result.stderr
     assert host.written() == []

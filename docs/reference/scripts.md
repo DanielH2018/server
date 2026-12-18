@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-18 18:17 UTC
-generated_sha: 585c1e20a
+generated_at: 2026-12-18 18:46 UTC
+generated_sha: f8d70d1a3
 ---
 
 !!! warning "Generated file — do not edit"
@@ -57,7 +57,7 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Run automatically, on a commit, CI run, deploy or session
 
-44 script(s) — every commit, CI run, deploy or Claude session runs it.
+43 script(s) — every commit, CI run, deploy or Claude session runs it.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
@@ -66,7 +66,6 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/validate/alert_tools.sh` | validate | Provision promtool, amtool, pint, lokitool, alloy and otelcol-contrib, then run one of them. | alert_rules.py (every commit, CI run, deploy or Claude session runs it) | — | — |
 | `scripts/validate/asset_pins.py` | validate | Fetch every pinned download in the roles' and host components' defaults and check its checksum. | renovate_extract.py (every commit, CI run, deploy or Claude session runs it) | — | — |
 | `scripts/deploy_tools/bootstrap_drill.py` | deploy_tools | Fixture bundle and verdicts for the bootstrap drill (D5 step 28, `bootstrap-drill.yml`). | CI: bootstrap-drill.yml | `test_bootstrap_drill.py` | — |
-| `scripts/validate/bootstrap_kit.py` | validate | Stock the break-glass kit that `hosts/bootstrap-host.sh --offline` reads, and check its stamp. | CI: pytest-sweep.yml | — | — |
 | `scripts/deploy_tools/ci_images.py` | deploy_tools | The promote workflow's `images` job: push each rendered image context to GHCR once (D5.4a2). | CI: ci.yml | `test_ci_images.py` | — |
 | `scripts/validate/cluster_pins.py` | validate | Refuse a PR that moves a forward-only cluster pin the wrong way (H1.1f). | CI: ci.yml | — | — |
 | `scripts/secrets_mgmt/cluster_vars.py` | secrets_mgmt | cluster_vars: keep the cluster's SOPS files in step with secrets/secrets.yml (slice D3). | prek hook (every commit) | — | — |
@@ -108,7 +107,7 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Imported, never run on their own
 
-489 script(s) — imported by another script — not an entry point.
+490 script(s) — imported by another script — not an entry point.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
@@ -145,6 +144,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/fanout_lib/review/body_refs.py` | dev | Have the implementer rewrite a PR body that carries a closing keyword `land.sh` would refuse. | imported by review.py, review_ci.py | — | — |
 | `scripts/validate/validate_lib/bootstrap_age_case.py` | validate | The container case for step 3 of `hosts/bootstrap-host.sh` on an image with no age. | imported by case_groups.py | `test_bootstrap_age_case.py` | — |
 | `scripts/validate/validate_lib/bootstrap_case.py` | validate | The container cases for `hosts/bootstrap-host.sh`, against real apt, dpkg and systemd (H7.15a). | imported by bootstrap_age_case.py, bootstrap_repo_case.py, host_package_cases.py | `test_bootstrap_case.py` | — |
+| `scripts/validate/bootstrap_kit.py` | validate | Stock the break-glass kit that `hosts/bootstrap-host.sh --offline` reads. | imported by bootstrap_case.py | — | — |
 | `scripts/validate/validate_lib/bootstrap_plan.py` | validate | The bootstrap cases' plan: each case's host, kit and seed, and the verdict it expects. | imported by bootstrap_case.py, bootstrap_kit.py | — | — |
 | `scripts/validate/validate_lib/bootstrap_repo_case.py` | validate | The container case for `hosts/bootstrap-host.sh`'s repository path, against real apt (#6245). | imported by bootstrap_age_case.py, case_groups.py | — | — |
 | `scripts/dev/findings_lib/boundaries.py` | dev | Every process boundary `findings.py` crosses, as one injectable object. | imported by _findings_fakes.py, autoland.py, claim.py, claim_cli.py, cli.py, export_cli.py, findings.py, gh_calls.py, history_cli.py, milestone_cli.py, new_issue_probe.py, next_cli.py, register_cli.py, report_cli.py, withhold_cli.py | — | — |

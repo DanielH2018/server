@@ -789,7 +789,7 @@
       ],
       "groupName": "python (manual — hosts first: uv, then the dotfiles python pin and chezmoi apply; lockstep: the CI, host, .python-version, Dockerfile and k8s image pins; run the suite and image smoke; k8s_autodeploy: false)",
       "prBodyNotes": [
-        "Before merging, install the new interpreter on daniel-box and daniel-server: host units run `uv` with `--no-python-downloads`, so a host without it runs none of them. First move uv to a release that ships this CPython, then land the dotfiles `python` pin, run `chezmoi apply` on both hosts and check `~/.local/bin/uv python list --only-installed` on each. In this PR, also move the copies of the full version that Renovate cannot reach: `git grep -nF '<old version>' -- .claude/hooks scripts/dev docs/monitoring` lists them. After merging, stock a new break-glass kit (docs/recovery/break-glass.md, item 8), because the kit holds the old interpreter; that command writes `secrets/bootstrap_kit.stamp`, so do not edit the stamp by hand."
+        "Before merging, install the new interpreter on daniel-box and daniel-server: host units run `uv` with `--no-python-downloads`, so a host without it runs none of them. First move uv to a release that ships this CPython, then land the dotfiles `python` pin, run `chezmoi apply` on both hosts and check `~/.local/bin/uv python list --only-installed` on each. In this PR, also move the copies of the full version that Renovate cannot reach: `git grep -nF '<old version>' -- .claude/hooks scripts/dev docs/monitoring` lists them. After merging, stock a new break-glass kit (docs/recovery/break-glass.md, item 8), because the kit holds the old interpreter."
       ],
       "rebaseWhen": "conflicted",
       "schedule": [
