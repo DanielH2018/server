@@ -1048,8 +1048,10 @@ order, so a pod that comes after a large pre-reboot set can be refused.
     about 1.8, and the excess is unexplained.
 
 Only a capture at the next occurrence can prove the cause. History cannot, because the
-k3s journal and the audit log both have a gap from 20:20 to 20:45 on 2026-12-06. The
-verify-by is in [#11536](https://github.com/DanielH2018/server/issues/11536).
+k3s journal and the audit log both have a gap from 20:20 to 20:45 on 2026-12-06. Post the
+capture to [#11666](https://github.com/DanielH2018/server/issues/11666), which stays open for
+it. [#11536](https://github.com/DanielH2018/server/issues/11536) holds the 2026-12-06 evidence
+and is closed.
 
 ## Image pulls through zot
 
