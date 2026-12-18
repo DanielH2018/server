@@ -69,13 +69,19 @@ def _exempts_only(marker: str, exempt: tuple[str, ...], refuse: tuple[str, ...])
 SOPS_CONFIG = "secrets/.sops.yaml"
 _SECRETS, _CLUSTER_FILE = "secrets.yml", "cluster-vars.sops.env"
 _CLUSTER_MANIFEST = "cluster-manifests/pi-peer-backup.sops.yaml"
+_NEUTRAL_ROOT = "/checkout"  # SOPS matches a file outside secrets/ by its absolute path
 _OUTSIDE_SECRETS = (
     "estate/vars.yml",
     "../estate/vars.yml",
-    f"{REPO}/estate/vars.yml",
-    f"{REPO}/hosts/daniel-pi/vars.yml",
-    f"{REPO}/hosts/daniel-pi.sops.yaml",
-    f"{REPO}/k8s/roles/traefik/defaults/main.yml",
+    *(
+        f"{_NEUTRAL_ROOT}/{path}"
+        for path in (
+            "estate/vars.yml",
+            "hosts/daniel-pi/vars.yml",
+            "hosts/daniel-pi.sops.yaml",
+            "k8s/roles/traefik/defaults/main.yml",
+        )
+    ),
 )
 
 
@@ -255,6 +261,8 @@ SECRETS_CONFIG_ROWS = (
         reason=(
             "`--config secrets/.sops.yaml` from the repo root must not encrypt a file elsewhere, "
             "so no rule's `path_regex` matches a vars, host or role YAML file. "
+            "SOPS matches a file outside `secrets/` by its absolute path, so the row tests one "
+            "under a fixed root: a checkout directory named `*secrets*` is not what it judges. "
             "A vars file is not auto-encrypted, and an encrypted copy there would hide a diff."
         ),
         files=lambda: [SOPS_CONFIG],
