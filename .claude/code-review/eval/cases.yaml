@@ -281,3 +281,34 @@ cases:
     head: 3131378af4aac711e7a170e45bcfab1475a30de1
     expected_findings: []
     source: control for pr-5303
+
+  - name: pr-7913
+    base: 251c3dfd77b37439e9f2c4a781b3d221a2d95a8b
+    head: f28ada796f9a5798f3ada2ac303547bc0cb92710
+    expected_findings:
+      - file: scripts/diagnostics/probe_lib/pi_plane.py
+        line: 124
+        severity: important
+        summary: "format_targets exits 1 for any down target, including the exporter of a Deployment deliberately at spec.replicas 0. The SessionStart banner's is_scaled_to_zero, in a file this change edits, already exempts those, so plain `probe.py targets` reads fail on a healthy cluster."
+        failure_scenario: "An idle game server's stats exporter is down because its Deployment is at replicas 0. `probe.py targets` prints it as down and exits 1."
+    source: "PR 7960, issue 7896"
+  - name: pr-8902
+    base: faee2c4e590742b3e1addf61756565523a3bb1d9
+    head: dc4b434d4ecae05c6266b3b3bc3658b8555a9ae8
+    expected_findings: []
+    source: control for pr-7913
+  - name: pr-8397
+    base: 6c4b233a8bebdb56f80264aa2a896c205b564ead
+    head: d3bc42cdb60733db38be34dd85b3d28d175294e6
+    expected_findings:
+      - file: hosts/components/claude-code/units/homelab-claude-guardrail-ack.service.j2
+        line: 14
+        severity: important
+        summary: "The unit runs as root with `uv run --no-python-downloads --python <pin>`, but root has no managed interpreter installed, so every run fails before the script starts. The builder unit installs its pinned interpreter in ExecStartPre= first."
+        failure_scenario: "The timer fires on daniel-box. The unit exits with \"No interpreter found for Python 3.15.2\", posts nothing, and the check reads down on both hosts."
+    source: "commit 012b8f74c, issue 8250"
+  - name: pr-6124
+    base: bbe4069969b3e3abe8f6df054f92b3a36bcba9a0
+    head: 98bce9fab82eec12853a4133c688227577080560
+    expected_findings: []
+    source: control for pr-8397
