@@ -145,3 +145,139 @@ cases:
     head: 9ad29bbd73673016899d25cb88f211ec499aaa51
     expected_findings: []
     source: control for pr-7524
+
+  - name: pr-9796
+    base: 0e4ef0e6337b1ed78a03738189a67c9235cc5070
+    head: 72e3b231696f2b2b508d566861d98b4e9ee27cfd
+    expected_findings:
+      - file: k8s/roles/configarr/templates/health-cronjob.yaml.j2
+        line: 118
+        severity: important
+        summary: "The ConfigMap key `k8s_conditions.py` matches gitleaks' generic-api-key rule. The renderer drops YAML comments, so the inline `# gitleaks:allow` never reaches the bundle, and the allowlist's `key: <snake_case_name>` pattern rejects the `.py` suffix, so promote's bundle secret scan fails."
+        failure_scenario: "The next promote run fails at \"Scan the bundle for secrets\", and prod stays put for every later landing until the key is renamed or allowlisted."
+    source: "commit fcd4d04720, issue 9800"
+  - name: pr-8688
+    base: 5fdb0485fb6d55ac26936c4397200388598995ba
+    head: bbdf1fd6e31ee33f81023bc5370e38c9915b48ab
+    expected_findings: []
+    source: control for pr-9796
+  - name: pr-4664
+    base: 5b495edb03349fa2f9a18dff5ee500c1de72ba8f
+    head: f4722e1e807118839a751e2cad3960b4df1d73e1
+    expected_findings:
+      - file: scripts/deploy_tools/await_ci.py
+        line: 305
+        severity: important
+        summary: "green_after counts a descendant whose runs were all cancelled, or whose push was dropped, as pending, though such a commit never gets a verdict. The same file skips that case for the target with `_no_verdict_will_ever_arrive`, so the wait holds to its deadline and ends with a re-run hint no re-run satisfies."
+        failure_scenario: "A dropped push M, a red D1, D2 cancelled by D3, and a red D3. Every landing sleeps 900s and ends ci-red."
+    source: "commit 880303dfc5, issue 4667"
+  - name: pr-3811
+    base: 03323e99565a78488fbe8ea36525bf0605330ed6
+    head: ec74c2b8d5ea77809902cac45122b40565f08ac2
+    expected_findings: []
+    source: control for pr-4664
+  - name: pr-5256
+    base: d3a4f5ccc005050eaf3b3256fe69104f62bd3d4b
+    head: 2e8d5b1e3805d663d77daa2e9834a09208414fab
+    expected_findings:
+      - file: scripts/validate/cluster_pins.py
+        line: 157
+        severity: important
+        summary: "files_setting greps only `^<key>:`, so a pin overridden under an indented play `vars:`, an include_role `vars:` or an INI inventory line is never seen, and the check passes while the pin moves."
+        failure_scenario: "The Longhorn pin is set under a playbook's play-level `vars:`. The check exits 0 while the deployed pin skips a minor."
+    source: "PR 5292, issue 5257"
+  - name: pr-2085
+    base: 092b51b881a79a0b8f441583e23c80477c1f0bfd
+    head: e7c944f364df2464e8c86e00fcf3bc2c047bd247
+    expected_findings: []
+    source: control for pr-5256
+  - name: pr-11459
+    base: 81813435f6859af8b3a5ee29fe84a3bc0ba0531c
+    head: 073d56b7dfd7c505b15d59521310f673cef13007
+    expected_findings:
+      - file: hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_change_view.py
+        line: 164
+        severity: important
+        summary: "dismiss accepts any ended landing whose next action is by hand, while the predicate that shows the row also requires it to be unfinished. A dismiss for a row the page never shows is accepted and audited as a hand apply."
+        failure_scenario: "A POST dismisses a closed, unmerged by-hand landing. It answers 200 and records a hand apply that never happened."
+    source: "commit a43d35dbf2, issue 11465"
+  - name: pr-8596
+    base: 2265485cf380954b04be41786603c2335213fba0
+    head: 8a9675d0a5de2d4202325387c249e87f224023a3
+    expected_findings: []
+    source: control for pr-11459
+  - name: pr-5158
+    base: ce390940b4c4edb87b4bd54cb7ac76cbed0a2233
+    head: 7207b69ce4998b4d7130aa88a0739e1c1bdebe2c
+    expected_findings:
+      - file: scripts/deploy_tools/land_lib/promotion.py
+        line: 139
+        severity: important
+        summary: "When owners_at raises, owned_by_narrowing finishes the landing as NEEDS_MANUAL_APPLY inside deploy_phase, before no_tag_outcome and the health step, the only places that print the held tick and the owed plane. The hold is hidden from the operator."
+        failure_scenario: "A host_vars-only PR whose tick apply failed, with owners_at raising. The landing says only to run land-wait by hand and never names the held tick."
+    source: "commit bbecc15847, issue 5160"
+  - name: pr-5307
+    base: 2ea39f6cf3a2e288fea97e3eb8fb4850d5a9feea
+    head: a29cf92c744aa8a44d82075f3e9fa4a77d20c7d7
+    expected_findings: []
+    source: control for pr-5158
+  - name: pr-7404
+    base: a340c499b232806b762d5a022a895b236e642df1
+    head: 5093cd37a956e28e2e4776a23236d7a8fc18bfcf
+    expected_findings:
+      - file: scripts/deploy_tools/setup_lib/deployed_copies.py
+        line: 164
+        severity: important
+        summary: "DeployedCopies.holds treats one stamp group's fragment as proof for every render of the template. A second, unstamped render of the same template can still be stale, so land.sh names no owed host for a stale copy."
+        failure_scenario: "A PR changes a shared unit template and a tagged apply refreshes only one fragment. The other unit stays stale, and land.sh reports nothing owed."
+    source: "commit 32e440c4be, issue 7406"
+  - name: pr-6335
+    base: 4e72a50de45e7c789e7b8b697143edb426ec1a42
+    head: 787c0d412a501d2066f9da919ce5394a9619dd26
+    expected_findings: []
+    source: control for pr-7404
+  - name: pr-6427
+    base: 0bc3eba7f2851f3948a19b2c4f5c04d4539f8e43
+    head: a7ba5d5f8c2a851ea16b5f4149ad92c026163434
+    expected_findings:
+      - file: scripts/deploy_tools/narrow_lib/order_only_tables.py
+        line: 125
+        severity: important
+        summary: "name_method names a bound method by its function only and never records `__self__`, so two bound methods of different instances read as the same entry and a swap between them reads as an order-only change."
+        failure_scenario: "filters[0] changes from h1.filter to h2.filter. The change reads as order-only and is discharged unseen."
+    source: "commit 613452b9f5, issue 6433"
+  - name: pr-5568
+    base: 5c78f91fe0278982b358a686561c42c45a01a523
+    head: ee05f01b833735fabb77cc055913ac528e00043b
+    expected_findings: []
+    source: control for pr-6427
+  - name: pr-5426
+    base: 4462b25403fff080568d6ee3d14dfdf8193e9b02
+    head: 0203086a3b100653cec66fbe509c178d6affb6c9
+    expected_findings:
+      - file: scripts/deploy_tools/promote_lib/wait.py
+        line: 411
+        severity: important
+        summary: "The change raises land_wait's deadline to the soak deadline, but the existing cap_s still ends the wait at LAND_DEADLINE minus time spent minus 600s. A healthy flux-tag promotion run from the lander units ends deferred."
+        failure_scenario: "A Renovate bump of a flux-owned tag gets a 2700s cap but needs about 4290s, so it always ends deferred."
+    source: "PR 5430, issue 5427"
+  - name: pr-4016
+    base: 29984b67ef0acae3bcc1102d58b7c4f14ff69c28
+    head: 3286ea88566ed9f80696a0a200675c2a48b34f67
+    expected_findings: []
+    source: control for pr-5426
+  - name: pr-5303
+    base: f87e442aa58424bc050060483928fb5981cb1723
+    head: b0f52895388a8f5bf0d9ee1be06aff4c680bc465
+    expected_findings:
+      - file: scripts/validate/cluster_pins.py
+        line: 207
+        severity: important
+        summary: "code_part cuts a comment at `#` after any str.isspace() character, which includes U+00A0 and U+3000. YAML reads those as part of a plain scalar, so a pin override later on such a line is hidden and the gate passes."
+        failure_scenario: "A no-break space precedes `#note` on a line that also sets the Longhorn pin. The override is cut off and the gate passes."
+    source: "PR 10420, issue 10406"
+  - name: pr-4913
+    base: b5b5f32a20ad16af8d526c0b70ba634fcd9fd31d
+    head: 3131378af4aac711e7a170e45bcfab1475a30de1
+    expected_findings: []
+    source: control for pr-5303
