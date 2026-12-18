@@ -59,8 +59,9 @@ per play by week for 2026, read from the new store.
    `sports-db-callers`, admits `airflow-task` and observability's Grafana to 5432. The
    role's `CLAUDE.md` holds the caller census and the claim's sizing. The Postgres shape
    is `scripts/renderer/builders/postgres.py:manifests`, which airflow's warehouse shares.
-   The render refuses the role until the operator runs `cluster_vars.py write` on its
-   branch ([#12545](https://github.com/DanielH2018/server/issues/12545)).
+   The role's three passwords reach the render through `secrets/cluster-vars.source`,
+   which only the operator's `cluster_vars.py write` fills, because it decrypts
+   ([#12545](https://github.com/DanielH2018/server/issues/12545)).
 2. **PR B, the datasource**
    ([#12546](https://github.com/DanielH2018/server/issues/12546)). The observability role
    gains a read-only "Sports" Grafana datasource that logs in as `sports_reader`.
