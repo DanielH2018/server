@@ -107,9 +107,9 @@ code_server_k8s_extensions:
   # Platform-specific (`?targetPlatform=linux-x64`); keep the version equal to the
   # `@anthropic-ai/claude-code` CLI the Dockerfile installs.
   - name: Anthropic.claude-code
-    version: 2.1.325
-    url: https://marketplace.visualstudio.com/_apis/public/gallery/publishers/Anthropic/vsextensions/claude-code/2.1.325/vspackage?targetPlatform=linux-x64
-    sha256: 1d64c4dd161af8196c6e1d81acdf15e67eaa0fa39e9e8d05e6de7498ffbffbad
+    version: 2.1.346
+    url: https://marketplace.visualstudio.com/_apis/public/gallery/publishers/Anthropic/vsextensions/claude-code/2.1.346/vspackage?targetPlatform=linux-x64
+    sha256: c7221d61d155b024be038131f753fb8df2ff606f1c4081bdd224e9978c4a6c03
 
 # Node.js, installed from the official linux-x64 tarball rather than NodeSource's `setup_22.x`
 # script piped to bash, which resolves whatever NodeSource serves on build day. The
@@ -120,7 +120,7 @@ code_server_k8s_extensions:
 # renovate: datasource=node-version depName=node
 code_server_k8s_node_version: "24.24.0"
 code_server_k8s_node_url: "https://nodejs.org/dist/v{{ code_server_k8s_node_version }}/node-v{{ code_server_k8s_node_version }}-linux-x64.tar.xz"
-code_server_k8s_node_sha256: 4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb
+code_server_k8s_node_sha256: e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
 
 # Rust, installed from the official standalone installers rather than rustup (the Dockerfile's
 # step 3 says why). Two tarballs render from the one version: the toolchain, and rust-src, which
@@ -131,9 +131,9 @@ code_server_k8s_node_sha256: 4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35
 # renovate: datasource=github-releases depName=rust-lang/rust
 code_server_k8s_rust_version: "1.100.1"
 code_server_k8s_rust_url: "https://static.rust-lang.org/dist/rust-{{ code_server_k8s_rust_version }}-x86_64-unknown-linux-gnu.tar.xz"
-code_server_k8s_rust_sha256: 98ee6bec240e1cfe944f17e7092412dc5ef6e008484bb668c6936d35a7d15acd
+code_server_k8s_rust_sha256: cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea
 code_server_k8s_rust_src_url: "https://static.rust-lang.org/dist/rust-src-{{ code_server_k8s_rust_version }}.tar.xz"
-code_server_k8s_rust_src_sha256: 107afa7819b500c573b21a160b08f1a20bc2dfd99550717e1ffbbdb09da7ec6e
+code_server_k8s_rust_src_sha256: 7fa2b6310c255785f6567c5745b38a7c75070703f777d0c8c53a867019b31128
 
 # The claims the renderer emits for this role. The code-server Kustomization applies them after
 # the code-server-snapshot Job, which snapshots both (k8s_autodeploy_snapshot_pvcs above).
