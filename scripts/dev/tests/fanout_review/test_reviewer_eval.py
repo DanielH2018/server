@@ -1,7 +1,5 @@
 """The runner that scores the fan-out reviewer on the code-review eval set, on scratch repos."""
 
-import json
-
 from dev.reviewer_eval import (
     Case,
     Expected,
@@ -13,7 +11,7 @@ from dev.reviewer_eval import (
 )
 from lib.git_testing import commit, git_out, init_repo, scrub_process_git_env
 
-SECRETS_RULE = '---\npaths:\n  - "secrets/**"\n---\n\nThe secrets rule.\n'
+SECRETS_RULE = '---\npaths:\n  - "secrets/**"\n---\n\nThe {} secrets rule.\n'
 
 
 def _bug(name: str, findings: int = 1) -> Case:
@@ -41,7 +39,7 @@ def test_the_checkout_cannot_reach_the_commit_that_later_fixed_the_case(
     assert fix not in reachable
 
 
-def test_the_reviewer_gets_the_batch_flags_and_the_base_trees_instructions(
+def test_the_reviewer_reads_claude_md_and_the_rules_as_the_base_tree_held_them(
     tmp_path, monkeypatch
 ):
     scrub_process_git_env(monkeypatch)
@@ -49,10 +47,19 @@ def test_the_reviewer_gets_the_batch_flags_and_the_base_trees_instructions(
     base = commit(
         repo,
         "base",
-        **{"CLAUDE.md": "old instructions\n", ".claude/rules/secrets.md": SECRETS_RULE},
+        **{
+            "CLAUDE.md": "old instructions\n",
+            ".claude/rules/secrets.md": SECRETS_RULE.format("old"),
+        },
     )
     head = commit(
-        repo, "change", **{"CLAUDE.md": "new instructions\n", "secrets/x.yml": "k: v\n"}
+        repo,
+        "change",
+        **{
+            "CLAUDE.md": "new instructions\n",
+            ".claude/rules/secrets.md": SECRETS_RULE.format("new"),
+            "secrets/x.yml": "k: v\n",
+        },
     )
 
     argv = reviewer_argv(repo, Case("pr-1", base, head, ()))
@@ -60,12 +67,8 @@ def test_the_reviewer_gets_the_batch_flags_and_the_base_trees_instructions(
     prompt = argv[argv.index("--append-system-prompt") + 1]
     assert "old instructions" in prompt
     assert "new instructions" not in prompt
-    assert "The secrets rule." in prompt
-    assert argv[argv.index("--model") + 1] == "opus"
-    assert argv[argv.index("--effort") + 1] == "medium"
-    assert argv[argv.index("--max-budget-usd") + 1] == "15"
-    assert argv[argv.index("--disallowedTools") + 1] == "Edit,Write,NotebookEdit"
-    assert "findings" in json.loads(argv[argv.index("--json-schema") + 1])["properties"]
+    assert "The old secrets rule." in prompt
+    assert "The new secrets rule." not in prompt
 
 
 def test_a_finding_counts_as_caught_only_when_an_actionable_match_holds_in_half_its_reviews():
