@@ -99,9 +99,11 @@ tell is the age of the merge base, not the age of the PR**. Two shapes occur:
   ledger row is appended.
 
 A `manual —` PR is the exception: a stale base is expected there. Its rule lets Renovate push to
-it only in the Monday window, never to rebase on a master move (`rebaseWhen: "conflicted"`,
-`updateNotScheduled: false`). Each push reruns a CI run that stays red until a person
-pushes the manual half. So a manual PR can also sit a few releases behind upstream until Monday.
+it only in its rule's weekly window, never to rebase on a master move (`rebaseWhen: "conflicted"`,
+`updateNotScheduled: false`). Each rule's window is one `before 6am on <weekday>`, Monday to
+Friday, and the rule's `schedule` in `renovate.json` names the day. Each push reruns a CI run
+that stays red until a person pushes the manual half. So a manual PR can also sit a few
+releases behind upstream until its window comes round again.
 Do not tick its box during triage. A tick forces an update outside the window too. A PR with a half to finish gets its refresh
 from §4, whose finisher rebases the branch onto master first. A manual PR with nothing to finish
 (an image pin, ansible-core, k3s) still gets §5's tick right before it lands, which costs one
@@ -149,10 +151,10 @@ The unattended run leaves a `k8s_autodeploy: false` PR to a person because a fai
 authelia, traefik or crowdsec is one `probe.py health` cannot see.
 
 **A denied role's image bumps arrive as one batched PR.** `k8s images (manual — …)` holds
-every denied role's image bumps from one Monday window, and `k8s base images (manual — …)`
+every denied role's image bumps from one Wednesday window, and `k8s base images (manual — …)`
 holds their Dockerfile base images. Land each through one `land.sh` run, which gates every
 tag the PR changes. If one image in the batch fails its gate, revert the merge. Renovate
-raises the batch again in the next Monday window, so hold the failing image out of it first
+raises the batch again in the next Wednesday window, so hold the failing image out of it first
 with a `matchPackageNames` rule carrying `enabled: false`. The edge and DNS images (traefik, authelia, crowdsec, Pi-hole,
 unbound) stay one PR each as `k8s image <image> (manual — …)`, because a failure there takes
 down every route or LAN DNS.
