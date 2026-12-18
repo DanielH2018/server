@@ -83,9 +83,8 @@ import sys
 from pathlib import Path
 from typing import IO
 
-from _hook_common import HookEvent, read_payload, tagged
+from _hook_common import BATCH_MARKER, HookEvent, read_payload, tagged
 
-MARKER = Path(".fanout") / "brief.md"
 COUNTER = Path(".fanout") / "stop-blocks"
 PHASE = Path(".fanout") / "phase"
 MAX_BLOCKS = 3
@@ -142,7 +141,7 @@ def fanout_root(cwd: str) -> Path | None:
     """The fan-out worktree at or above `cwd`, or None outside one."""
     start = Path(cwd)
     for directory in (start, *start.parents):
-        if (directory / MARKER).is_file():
+        if (directory / BATCH_MARKER).is_file():
             return directory
     return None
 
@@ -210,7 +209,7 @@ def owes_a_landing(root: Path) -> bool:
     if (root / PHASE).exists():
         return False
     try:
-        brief = (root / MARKER).read_text(errors="replace")
+        brief = (root / BATCH_MARKER).read_text(errors="replace")
     except OSError:
         return False
     own_sections, _, _ = brief.partition(ISSUES_HEADING)

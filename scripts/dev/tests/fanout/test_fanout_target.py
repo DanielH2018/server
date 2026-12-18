@@ -146,6 +146,8 @@ def _push_guard_verdict(tmp_path, command: str) -> str:
     tree = init_repo(
         tmp_path / "chezmoi/.claude/worktrees/fanout-763", branch="worktree-fanout-763"
     )
+    (tree / ".fanout").mkdir()
+    (tree / ".fanout" / "brief.md").write_text("brief\n")
     payload = {
         "hook_event_name": "PreToolUse",
         "tool_name": "Bash",

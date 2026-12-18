@@ -340,6 +340,9 @@ def repo_root(start: Path) -> Path | None:
     return None
 
 
+# `launch.py` writes the brief into every batch worktree before the batch's session starts.
+BATCH_MARKER = Path(".fanout") / "brief.md"
+
 # A batch id is issue numbers joined by `-` (`fanout_lib.claims`), so a worktree named
 # `fanout-ssh-connection-reuse` is a session's own, not a batch.
 _BATCH_TREE = re.compile(
@@ -364,12 +367,16 @@ def batch_tree(*paths: str | None) -> BatchTree | None:
     """The fan-out batch worktree the first of `paths` inside one lies in, or None.
 
     A batch worktree is `.claude/worktrees/fanout-<batch>`, optionally with a `claude+` prefix
-    and another repo's name before the batch (`fanout-dotfiles-763`).
+    and another repo's name before the batch (`fanout-dotfiles-763`), that holds
+    `BATCH_MARKER`. The name alone does not make a batch: a desktop-app session can name its
+    worktree `fanout-actions-issues-794399`.
     """
     for path in paths:
         found = _BATCH_TREE.search(path) if path else None
         if path and found:
-            return BatchTree(Path(path[: found.end()]), found.group(1))
+            root = Path(path[: found.end()])
+            if (root / BATCH_MARKER).is_file():
+                return BatchTree(root, found.group(1))
     return None
 
 
