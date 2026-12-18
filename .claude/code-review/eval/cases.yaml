@@ -1,0 +1,147 @@
+cases:
+  - name: pr-6537
+    base: 59298e1c55ee9c82a0adaf7977b72b989c4a011f
+    head: fb72888e6c28ebccb9740363f51e0b54d185e37e
+    expected_findings:
+      - file: ansible/roles/k8s/registry/templates/dockerhub-mirror.yaml.j2
+        line: 50
+        severity: important
+        summary: "The container port is named `dockerhub-mirror`, which is 16 characters. Kubernetes limits a port name to 15 characters, so the API server refuses the Deployment, and the Service's targetPort names the same port."
+        failure_scenario: "The rendered Deployment names its port `dockerhub-mirror`. Flux's dry run refuses it with \"must be no more than 15 characters\", and the promotion holds."
+    source: PR 6542
+  - name: pr-6756
+    base: 791d29245c10deb71b6bf7e9bae5304fe651dd99
+    head: 1334a0f19e820d5258ec9b18ba2a8800df71e3e9
+    expected_findings: []
+    source: control for pr-6537
+  - name: pr-10309
+    base: cab8719d44903404042efa8cf0dbcd7b8daa625a
+    head: eb71ec22849ec5e41f702be28251e41315116420
+    expected_findings:
+      - file: scripts/renderer/renderer_lib/key_models.py
+        line: 38
+        severity: important
+        summary: "key_errors keeps only pydantic's `missing` and `extra_forbidden` errors. Pydantic reports a key that is not a string as `invalid_key`, so a key YAML reads as a bool or a number passes with no refusal, where the frozenset checks this replaces refused it."
+        failure_scenario: "A component.yml carries `on: true` where `\"on\"` was meant. key_errors returns no unknown key, and the render accepts the entry silently."
+    source: "PR 10385, issues 10316 10317"
+  - name: pr-8550
+    base: 4650744ed886bc555dc95cc5be07750614f7a8c8
+    head: 19031ec8d1ed8fdfe26ccb47e3255447a6f12dc6
+    expected_findings: []
+    source: control for pr-10309
+  - name: pr-5067
+    base: c9e20fb8ceec09f43abc423b5f0fddedd5e56f5b
+    head: ad6ac9ed841b3185f2ebbc702a53998b070cec7a
+    expected_findings:
+      - file: .github/workflows/ci.yml
+        line: 902
+        severity: important
+        summary: "`host_packages.py job-changed` runs in a command substitution inside `[ ... ]`, where `set -e` does not abort. If the command crashes it prints nothing, the test reads false, and the container cases are skipped: the check fails open."
+        failure_scenario: "A refactor makes `job-changed` raise an ImportError. `[ \"\" = true ]` is false, `cases=false` is written, and a PR that broke the job's invocation merges green."
+    source: "PR 5086, issue 5071"
+  - name: pr-6064
+    base: c7cac61154d2efb75291116507b0014e8637a1c5
+    head: c3bf7d9717af58f1ff3b1ced4f992e1968a74afa
+    expected_findings: []
+    source: control for pr-5067
+
+  - name: pr-5046
+    base: da6300cdcfed3d40b167b2609bb1bd0ebd4a68a6
+    head: b7d8f0ef5bc4f2e415e948eec158d141b7c37f7b
+    expected_findings:
+      - file: ansible/roles/setup/homelab_builder/files/host_package_builder.py
+        line: 319
+        severity: important
+        summary: "Builder.verdict reads `check-runs?per_page=100` once and never compares the result with `total_count`. A failing required check on a later page is never seen, so a red commit grades `pass`, that verdict is cached for good, and host packages are built and published from the red commit."
+        failure_scenario: "A commit has 130 check runs and the failing required `pytest` run is on page 2. verdict caches `pass`, and the packages ship from the red commit."
+    source: "PR 6003, issue 5991"
+  - name: pr-3767
+    base: bf7a87a47a3391044894b18eeaa930a5404edd1f
+    head: 703c1e7beabd5c0648ce29c70ce61862f40c2069
+    expected_findings: []
+    source: control for pr-5046
+  - name: pr-4859
+    base: 0eb3b9a79e5f2eafbcf8af912fe309f4647dd71b
+    head: 7c9c9d974da65599ce4c5012b918bdaf33659075
+    expected_findings:
+      - file: ansible/roles/setup/gitops_deploy/files/deployer_lib/deploy_handlers.py
+        line: 244
+        severity: important
+        summary: "handle_broad writes the receipt's `deferred` entry even when `deferred_owed` returns an empty set. An empty entry counts 0 owed at once, so a plane nothing ran reads as applied and the landing settles."
+        failure_scenario: "host_vars is unreadable, so `owed` is empty. The receipt records `deferred: {deploy.yml: []}`, and land.sh reports the plane applied."
+      - file: ansible/roles/setup/gitops_deploy/files/deployer_lib/deploy_handlers.py
+        line: 244
+        severity: important
+        summary: "The `deferred` receipt entry is written in the plans loop, before apply_broad_k8s records the `k8s_unapplied` ledger lines. A landing that reads the receipt in that window counts 0 owed and ends settled."
+        failure_scenario: "A tick watch reads the marker during the bump deploy, before the ledger lines exist. It counts 0 owed and ends settled while the plane is still unapplied."
+    source: "PR 4882, issues 4865 4866"
+  - name: pr-5369
+    base: 3ef888712a77389d61e2f522a0d8b959f697bb64
+    head: 2226b7b6169ff010ad3dd5b29efa65344acbebf8
+    expected_findings: []
+    source: control for pr-4859
+  - name: pr-6334
+    base: 382df818e1453548856a35b074bb02000141d11c
+    head: 4a1f8caa904cc63fb1219ba364924188146b4162
+    expected_findings:
+      - file: scripts/diagnostics/probe_lib/flux.py
+        line: 341
+        severity: important
+        summary: "Without `--revision`, readiness accepts an applied commit that descends from the one the source serves. After master is reset to an older commit, the stale applied commit still descends from it, so the wait reports ready before Flux applies the reset."
+        failure_scenario: "Master moves from commit B back to commit A by a revert promotion while Flux still has B applied. B descends from A, so `cc-wait flux` ends ready."
+      - file: scripts/diagnostics/probe_lib/flux.py
+        line: 78
+        severity: important
+        summary: "DependencyNotReady is in the pending set, so a Kustomization whose dependency is at HealthCheckFailed prints under PENDING and the probe exits 0. The dependent stays blocked for good behind an OK verdict."
+        failure_scenario: "sonarr is at HealthCheckFailed and configarr depends on it. configarr prints PENDING, and `probe.py flux` exits 0."
+    source: "PR 6352, issues 6336 6340"
+  - name: pr-5929
+    base: 9e324a77eb63e79b455b49d4862c6df49d038cd0
+    head: da61ca29f2fbca8de57e960c3c8fba186f2a6a80
+    expected_findings: []
+    source: control for pr-6334
+  - name: pr-6640
+    base: 4690d8c994428026bcfd0876083873cfca134b08
+    head: b500bcfa574b6a9ec5f44bb515d4b341600e8cb4
+    expected_findings:
+      - file: ansible/roles/k8s/observability/files/rules/scrape-targets.yaml
+        line: 362
+        severity: important
+        summary: "The ScrapeTargetFlapping rules require `resets(up[30m]) >= 2`, and a long outage counts as one of the two resets. A single missed scrape soon after recovery then pages the same outage a second time as a flap."
+        failure_scenario: A target is down for 20 minutes and recovers. One scrape is missed 5 minutes later. Two resets fall inside 30 minutes and ScrapeTargetFlapping fires for the same outage.
+    source: "PR 6660, issue 6642"
+  - name: pr-4728
+    base: bc12abdb8cbe85af24c2b18008f67ac662641262
+    head: fe293668f9b7bea2f66b2d67957290937953d64a
+    expected_findings: []
+    source: control for pr-6640
+  - name: pr-5292
+    base: 6595ea6873d33f8f9bd8a6a89243ccd7637e5857
+    head: 4a1699f49175f59f1aad577990a912c3fcf42b67
+    expected_findings:
+      - file: scripts/validate/cluster_pins.py
+        line: 179
+        severity: important
+        summary: "COMMENT treats any `#` after whitespace as a comment, including one inside a quoted value. A line that overrides a pin beside such a value is cut short, overrides() returns nothing, and the check passes while the pin moves."
+        failure_scenario: "A vars file holds `vars: {note: \"see #1\", k3s_longhorn_version: v1.11.0}`. overrides() returns [] and the check exits 0."
+    source: "PR 5303, issue 5294"
+  - name: pr-8030
+    base: 84b2e73977d33c22543cd78eb54b181df98b681d
+    head: 9447135c902711d3e7a19688d4f79c765757bb71
+    expected_findings: []
+    source: control for pr-5292
+  - name: pr-7524
+    base: c10ad8e7cb3386e2bc21364c07426fbbf5791c81
+    head: c1ebbb28c517a1c0fce6cd0719e1c27585176f8d
+    expected_findings:
+      - file: scripts/backup/seed_volume_backup.py
+        line: 233
+        severity: important
+        summary: "The Backup wait in Seed.create lets one failed kubectl read raise KubectlFailed and end the run while Longhorn may still be uploading. The playbook this replaces retried that read until its limit, and the exit omits that the Backup CR is still present."
+        failure_scenario: "The API server times out once during the upload. The run exits with only the kubectl error, and the Backup completes three minutes later."
+    source: "commit 492e928606, issue 7529"
+  - name: pr-7444
+    base: 258b777e933048f88db4d29e684b3837a4c98911
+    head: 9ad29bbd73673016899d25cb88f211ec499aaa51
+    expected_findings: []
+    source: control for pr-7524
