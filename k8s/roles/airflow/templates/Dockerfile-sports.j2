@@ -8,13 +8,15 @@ USER root
 COPY . /opt/build-context/
 RUN python -m venv /opt/dbt \
     && PIP_USER=false /opt/dbt/bin/pip install --no-cache-dir "dbt-core==1.12.8" "dbt-postgres==1.11.0" \
-    && mkdir -p /opt/sports-dbt/models/staging /opt/sports-dbt/models/marts /opt/sports-dbt/macros /opt/sports-dbt/tests \
+    && mkdir -p /opt/sports-dbt/models/staging/baseball /opt/sports-dbt/models/marts/baseball /opt/sports-dbt/macros /opt/sports-dbt/tests \
     && cd /opt/build-context \
     && cp -L dbt_project.yml profiles.yml /opt/sports-dbt/ \
     && cp -L sources.yml staging.yml stg_nfl__plays.sql stg_nfl__player_weeks.sql /opt/sports-dbt/models/staging/ \
+    && cp -L baseball_sources.yml baseball_staging.yml stg_lahman__people.sql stg_chadwick__people.sql /opt/sports-dbt/models/staging/baseball/ \
     && cp -L marts.yml team_week_epa.sql qb_week.sql player_week_usage.sql /opt/sports-dbt/models/marts/ \
+    && cp -L baseball_marts.yml player_ids.sql batting_season.sql pitching_season.sql /opt/sports-dbt/models/marts/baseball/ \
     && cp -L generate_schema_name.sql grant_reader_usage.sql /opt/sports-dbt/macros/ \
-    && cp -L assert_usage_shares_are_fractions.sql /opt/sports-dbt/tests/ \
+    && cp -L assert_usage_shares_are_fractions.sql assert_batting_rates_are_fractions.sql /opt/sports-dbt/tests/ \
     && cd / \
     && rm -rf /opt/build-context \
     && chmod -R a+rX /opt/dbt /opt/sports-dbt

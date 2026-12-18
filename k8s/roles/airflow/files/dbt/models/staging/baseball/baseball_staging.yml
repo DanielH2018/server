@@ -1,0 +1,18 @@
+version: 2
+
+models:
+  - name: stg_lahman__people
+    description: Every Lahman person, with a display name and the season they debuted.
+    columns:
+      - name: player_id
+        data_tests: [unique, not_null]
+
+  - name: stg_chadwick__people
+    description: Every register person holding an MLB-era ID, with each ID named for its source.
+    columns:
+      - name: chadwick_id
+        data_tests: [unique, not_null]
+      - name: bbref_id
+        data_tests: [unique]
+      - name: retro_id
+        data_tests: [unique]

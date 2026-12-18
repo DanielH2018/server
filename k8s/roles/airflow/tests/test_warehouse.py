@@ -16,6 +16,7 @@ from dags.homelab_warehouse.warehouse import (
     record_check,
     replace_partition,
     replace_partitions,
+    replace_tables,
 )
 
 COLUMNS = ("day", "host", "max_c")
@@ -107,6 +108,41 @@ def test_a_failure_in_one_table_keeps_every_tables_old_partition(conn):
 
     assert rows(conn) == [(NOV_17, "daniel-box", 70.0)]
     assert conn.execute("SELECT day, rpm FROM fans").fetchall() == [(NOV_17, 900)]
+
+
+def test_replacing_whole_tables_swaps_every_row_of_each(conn):
+    conn.execute("CREATE TABLE fans (day date NOT NULL, rpm integer NOT NULL)")
+    replace(conn, NOV_17, [(NOV_17, "daniel-box", 70.0)])
+    replace(conn, NOV_18, [(NOV_18, "daniel-box", 72.0)])
+
+    inserted = replace_tables(
+        conn,
+        [
+            ("temps", COLUMNS, [(NOV_18, "daniel-server", 61.0)]),
+            ("fans", ("day", "rpm"), [(NOV_17, 900), (NOV_18, 1200)]),
+        ],
+        placeholder="?",
+    )
+
+    assert inserted == 3
+    assert rows(conn) == [(NOV_18, "daniel-server", 61.0)]
+    assert conn.execute("SELECT count(*) FROM fans").fetchone() == (2,)
+
+
+def test_a_failure_in_one_whole_table_keeps_every_tables_old_rows(conn):
+    replace(conn, NOV_17, [(NOV_17, "daniel-box", 70.0)])
+
+    with pytest.raises(sqlite3.OperationalError, match="no such table: fans"):
+        replace_tables(
+            conn,
+            [
+                ("temps", COLUMNS, [(NOV_18, "daniel-server", 61.0)]),
+                ("fans", ("day", "rpm"), [(NOV_18, 1200)]),
+            ],
+            placeholder="?",
+        )
+
+    assert rows(conn) == [(NOV_17, "daniel-box", 70.0)]
 
 
 def test_a_day_reads_back_as_one_dict_per_row_keyed_by_column(conn):
@@ -254,6 +290,31 @@ def test_a_check_by_season_reads_the_season_and_records_the_day(conn):
     assert judged == [(NOV_18, [{"season": 2026, "week": 1}])]
     assert conn.execute("SELECT dag_id, day FROM meta.check_log").fetchall() == [
         ("nfl_player_week", NOV_18)
+    ]
+
+
+def test_a_check_of_whole_tables_reads_every_row_and_records_the_day(conn):
+    sqlite3.register_adapter(datetime, datetime.isoformat)
+    conn.execute("ATTACH DATABASE ':memory:' AS meta")
+    conn.execute("CREATE TABLE teams (season integer NOT NULL, team_id text NOT NULL)")
+    conn.executemany("INSERT INTO teams VALUES (?, ?)", [(1871, "BS1"), (2025, "ATL")])
+    judged = []
+
+    check_day(
+        Borrowed(conn),
+        "baseball_history",
+        NOV_18,
+        ["teams"],
+        lambda day, teams: judged.append(teams) or [],
+        placeholder="?",
+        whole_tables=True,
+    )
+
+    assert judged == [
+        [{"season": 1871, "team_id": "BS1"}, {"season": 2025, "team_id": "ATL"}]
+    ]
+    assert conn.execute("SELECT dag_id, day FROM meta.check_log").fetchall() == [
+        ("baseball_history", NOV_18)
     ]
 
 
