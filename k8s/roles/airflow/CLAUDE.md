@@ -20,7 +20,11 @@ the catalogue of what each DAG loads.
   (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:replace_partition`). A rerun
   or a backfill is always safe. A source that revises whole seasons, such as
   `nfl_player_week`, partitions by season instead; its `check` reads the season back through
-  `check_day`'s `partition` and still records the day it ran.
+  `check_day`'s `partition` and still records the day it ran. A source published as one
+  snapshot, such as `baseball_history`'s Lahman database, has no partition: its load replaces
+  whole tables through
+  `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:replace_tables`, and its
+  `check` reads them back with `check_day`'s `whole_tables`.
 - **Each load creates its schema through `ensure_schema`**, which takes an advisory lock
   first: concurrent `GRANT`s on one catalog row fail with "tuple concurrently updated". It
   grants the schema to the connected database's `<database>_reader`, so it serves the

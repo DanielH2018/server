@@ -1,0 +1,42 @@
+version: 2
+
+models:
+  - name: player_ids
+    description: >
+      Each Lahman person's ID at MLBAM, Retrosheet, Baseball-Reference and FanGraphs, from
+      the Chadwick register. Joins Lahman history to MLBAM-keyed data such as Statcast.
+    columns:
+      - name: player_id
+        data_tests: [unique, not_null]
+      - name: chadwick_id
+        data_tests: [unique]
+      - name: mlbam_id
+        data_tests: [unique]
+
+  - name: batting_season
+    description: >
+      Each player's batting season summed over their stints, with AVG, OBP and SLG.
+      Grafana's "Baseball career" board reads it.
+    columns:
+      - name: player_season_key
+        data_tests: [unique, not_null]
+      - name: player_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('player_ids')
+                field: player_id
+
+  - name: pitching_season
+    description: >
+      Each pitcher's season summed over their stints, with ERA, WHIP and strikeouts per nine.
+      Grafana's "Baseball career" board reads it.
+    columns:
+      - name: player_season_key
+        data_tests: [unique, not_null]
+      - name: player_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('player_ids')
+                field: player_id

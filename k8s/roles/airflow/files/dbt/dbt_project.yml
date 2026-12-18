@@ -1,5 +1,6 @@
 # Builds the sports marts in sports-db's `sports` database from the raw `nfl` tables the
-# nfl_pbp and nfl_player_week DAGs load. The sports_dbt DAG runs `dbt build` on the `sports`
+# nfl_pbp and nfl_player_week DAGs load, and the `lahman` and `chadwick` tables the
+# baseball_history DAG loads. The sports_dbt DAG runs `dbt build` on the `sports`
 # image, where this project sits at /opt/sports-dbt.
 name: sports
 version: "1.0.0"
@@ -18,9 +19,13 @@ models:
     staging:
       +materialized: view
       +schema: nfl_staging
+      baseball:
+        +schema: baseball_staging
     marts:
       +materialized: table
       +schema: nfl_mart
+      baseball:
+        +schema: baseball_mart
 
 # Default privileges give the reader SELECT on what the writer creates, but not USAGE on a
 # schema, so Grafana could not read a mart without this.

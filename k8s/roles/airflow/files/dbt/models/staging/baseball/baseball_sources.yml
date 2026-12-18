@@ -1,0 +1,30 @@
+version: 2
+
+sources:
+  - name: lahman
+    schema: lahman
+    description: >
+      The SABR Lahman baseball database, which the baseball_history DAG loads whole from
+      SABR's CSV release. CC BY-SA 3.0; credit SABR.
+    tables:
+      - name: people
+        description: One row per person in the database, with their Baseball-Reference and Retrosheet IDs.
+        columns:
+          - name: player_id
+            data_tests: [unique, not_null]
+      - name: batting
+        description: One row per player, season and stint with a team.
+      - name: pitching
+        description: One row per pitcher, season and stint with a team.
+  - name: chadwick
+    schema: chadwick
+    description: >
+      The Chadwick Baseball Bureau register, which the baseball_history DAG loads with every
+      person holding an MLBAM, Retrosheet, Baseball-Reference or FanGraphs ID. ODC-By; credit
+      the Chadwick Baseball Bureau.
+    tables:
+      - name: people
+        description: One row per person, with their ID at each source.
+        columns:
+          - name: key_person
+            data_tests: [unique, not_null]
