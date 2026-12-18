@@ -6,6 +6,10 @@ reloads the current season and backfills the newest seasons from 1999 (D4) that 
 lacks, a few per night, so an empty store fills itself. To reload chosen seasons, the operator
 triggers the DAG with `seasons` set to a list such as `[1999, 2000]`. `check` reads each
 loaded season back and records the run's own UTC day in the warehouse.
+
+Both tasks run with a 1Gi memory limit through their `executor_config`. A task pod idles at
+about 250 MiB, and reading one season of plays back holds about 250 MiB more, which leaves too
+little room under the template's 512Mi.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -15,10 +19,23 @@ from airflow.sdk import Asset, Param, dag, task
 from homelab_warehouse import nfl_plays as pbp
 from homelab_warehouse import nfl_stats as nfl
 from homelab_warehouse.warehouse import check_day, ensure_schema, replace_partition
+from kubernetes.client import models as k8s
 
 SPORTS_CONN = "sports"
 WAREHOUSE_CONN = "warehouse"
 NFL_PLAY = Asset("sports://nfl/play")
+ONE_SEASON_OF_PLAYS = {
+    "pod_override": k8s.V1Pod(
+        spec=k8s.V1PodSpec(
+            containers=[
+                k8s.V1Container(
+                    name="base",
+                    resources=k8s.V1ResourceRequirements(limits={"memory": "1Gi"}),
+                )
+            ]
+        )
+    )
+}
 
 
 @dag(
@@ -32,7 +49,7 @@ NFL_PLAY = Asset("sports://nfl/play")
     tags=["sports"],
 )
 def nfl_pbp() -> None:
-    @task(outlets=[NFL_PLAY])
+    @task(outlets=[NFL_PLAY], executor_config=ONE_SEASON_OF_PLAYS)
     def load(params: dict | None = None) -> list[int]:
         requested = (params or {}).get("seasons") or []
         conn = PostgresHook(postgres_conn_id=SPORTS_CONN).get_conn()
@@ -47,12 +64,7 @@ def nfl_pbp() -> None:
             )
             games = nfl.download(pbp.GAMES_URL)
             for season in seasons:
-                loads = (
-                    (pbp.GAME, pbp.game_rows(season, games)),
-                    (pbp.ROSTER, pbp.roster_rows(nfl.download(pbp.roster_url(season)))),
-                    (pbp.PLAY, pbp.play_rows(nfl.download(pbp.play_url(season)))),
-                )
-                for table, rows in loads:
+                for table, rows in pbp.season_tables(season, games):
                     replace_partition(
                         conn, table.name, "season", season, table.column_names, rows
                     )
@@ -60,7 +72,7 @@ def nfl_pbp() -> None:
             conn.close()
         return seasons
 
-    @task
+    @task(executor_config=ONE_SEASON_OF_PLAYS)
     def check(seasons: list[int]) -> None:
         day = datetime.now(timezone.utc).date()
         for season in seasons:

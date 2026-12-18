@@ -99,6 +99,12 @@ gate refuses a PR that both adds a `dependsOn` edge onto a tag and changes that 
   reload every season with the `seasons` param.
 - **A season counts as loaded once `nfl.play` holds it.** The play-by-play loads last, so a
   scheduled run backfills the newest seasons `nfl.play` lacks, as `nfl_player_week` does.
+- **Its tasks run with a 1Gi memory limit**, through their `executor_config`
+  (`k8s/roles/airflow/files/dags/nfl_pbp.py:ONE_SEASON_OF_PLAYS`). A task pod idles at about
+  250 MiB, and reading one season of plays back holds about 250 MiB more. The load writes
+  each table before it downloads the next
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_plays.py:season_tables`). Every season
+  from 1999 to 2026 parsed and passed the check on 2026-12-18.
 - **It runs at 11:15 UTC**, after `nfl_player_week`. nflverse rebuilds play-by-play beside
   the player stats it derives them from, and on 2026-12-18 the schedule file's newest upload
   was at 02:05 UTC.

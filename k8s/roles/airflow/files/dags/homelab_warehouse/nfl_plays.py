@@ -21,10 +21,11 @@ Typical usage example:
 
     games = nfl.download(GAMES_URL)
     for season in seasons:
-        game_rows(season, games), roster_rows(...), play_rows(nfl.download(play_url(season)))
+        for table, rows in season_tables(season, games):
+            replace_partition(conn, table.name, "season", season, table.column_names, rows)
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -189,6 +190,24 @@ def roster_rows(gzipped_roster: bytes) -> list[tuple]:
 def play_rows(gzipped_plays: bytes) -> list[tuple]:
     """Every `nfl.play` row in one season's play-by-play file."""
     return PLAY.rows(nfl.csv_records(gzipped_plays))
+
+
+def season_tables(
+    season: int, gzipped_games: bytes, download: Callable[[str], bytes] = nfl.download
+) -> Iterator[tuple[Table, list[tuple]]]:
+    """Each table with its rows for one season, in `TABLES` order, so the play-by-play loads last.
+
+    Each table's file is downloaded and parsed only when the caller asks for it, so a caller
+    that writes each table before the next holds one table's rows at a time.
+
+    Args:
+      season: The season loaded.
+      gzipped_games: The schedule file of every season, downloaded once per run.
+      download: Reads a release asset's bytes by its URL.
+    """
+    yield GAME, game_rows(season, gzipped_games)
+    yield ROSTER, roster_rows(download(roster_url(season)))
+    yield PLAY, play_rows(download(play_url(season)))
 
 
 def _week_problems(where: str, row: Mapping) -> list[str]:

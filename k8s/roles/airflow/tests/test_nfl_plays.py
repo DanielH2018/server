@@ -107,6 +107,20 @@ def test_the_downloads_read_each_seasons_release_asset():
     assert pbp.GAMES_URL == f"{base}/schedules/games.csv.gz"
 
 
+def test_a_season_downloads_its_roster_and_plays_and_yields_the_plays_last():
+    files = {
+        pbp.roster_url(2026): (FIXTURES / "roster_2026_2026-12-18.csv.gz").read_bytes(),
+        pbp.play_url(2026): PLAYS,
+    }
+
+    tables = [
+        (table.name, len(rows))
+        for table, rows in pbp.season_tables(2026, GAMES, download=files.__getitem__)
+    ]
+
+    assert tables == [("nfl.game", 16), ("nfl.roster", 4), ("nfl.play", 40)]
+
+
 def test_each_table_is_created_with_its_key_and_a_season_index():
     create, index = pbp.PLAY.ddl
 

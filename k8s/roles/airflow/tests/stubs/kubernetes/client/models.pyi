@@ -9,8 +9,19 @@ class V1EnvVarSource:
 class V1EnvVar:
     def __init__(self, *, name: str, value_from: V1EnvVarSource) -> None: ...
 
+class V1ResourceRequirements:
+    def __init__(
+        self, *, limits: dict[str, str] = ..., requests: dict[str, str] = ...
+    ) -> None: ...
+
 class V1Container:
-    def __init__(self, *, name: str, env: list[V1EnvVar] = ...) -> None: ...
+    def __init__(
+        self,
+        *,
+        name: str,
+        env: list[V1EnvVar] = ...,
+        resources: V1ResourceRequirements = ...,
+    ) -> None: ...
 
 class V1PodSpec:
     def __init__(
