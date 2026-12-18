@@ -361,11 +361,12 @@
     },
     {
       "customType": "regex",
-      "description": "pip pins inside the built Dockerfiles that install from PyPI (#2149, #2150): k8s/roles/code-server, k8s/roles/homelab-mcp and k8s/roles/vault-mcp. ical-proxy is not here, because tests/services/apps/test_ical_proxy_pins_match_uv_lock.py holds its pins to uv.lock. The packageRules below keep every bump manual.",
+      "description": "pip pins inside the built Dockerfiles that install from PyPI (#2149, #2150): k8s/roles/code-server, k8s/roles/homelab-mcp, k8s/roles/vault-mcp and airflow's sports image. ical-proxy is not here, because tests/services/apps/test_ical_proxy_pins_match_uv_lock.py holds its pins to uv.lock. The packageRules below keep every bump manual.",
       "managerFilePatterns": [
         "/(^|/)k8s/roles/code-server/templates/Dockerfile\\.j2$/",
         "/(^|/)k8s/roles/homelab-mcp/templates/Dockerfile\\.j2$/",
-        "/(^|/)k8s/roles/vault-mcp/templates/Dockerfile\\.j2$/"
+        "/(^|/)k8s/roles/vault-mcp/templates/Dockerfile\\.j2$/",
+        "/(^|/)k8s/roles/airflow/templates/Dockerfile-sports\\.j2$/"
       ],
       "matchStrings": [
         "(?<depName>[A-Za-z0-9._-]+)(?:\\[[A-Za-z0-9,._-]+\\])?==(?<currentValue>[0-9][^\\s\"'\\\\]*)"
@@ -1198,6 +1199,26 @@
         "pypi"
       ],
       "groupName": "vault-mcp pip deps (manual — built image; promote rebuilds it after merge; k8s_autodeploy: false)",
+      "rebaseWhen": "conflicted",
+      "schedule": [
+        "before 6am on monday"
+      ],
+      "updateNotScheduled": false,
+      "groupSingleUpdates": true,
+      "automerge": false
+    },
+    {
+      "description": "The sports task image's pip pins: dbt-core and dbt-postgres in its own dbt venv, and polars and nflreadpy in Airflow's environment. No automerge: nflreadpy is marked experimental upstream, and a dbt bump can change how every model compiles, which only the nightly sports_dbt run shows. The group carries `k8s_autodeploy: false` because the airflow role does.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchFileNames": [
+        "k8s/roles/airflow/templates/Dockerfile-sports.j2"
+      ],
+      "matchDatasources": [
+        "pypi"
+      ],
+      "groupName": "airflow sports image pip deps (manual — built image; promote rebuilds it after merge; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on monday"

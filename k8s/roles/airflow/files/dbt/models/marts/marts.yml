@@ -1,0 +1,30 @@
+version: 2
+
+models:
+  - name: team_week_epa
+    description: >
+      Each team's offence and defence per week: plays, EPA summed and EPA per play, over
+      pass and run plays. Grafana's "Team EPA per play by week" panel reads it.
+    columns:
+      - name: team_week_key
+        data_tests: [unique, not_null]
+      - name: team
+        data_tests: [not_null]
+      - name: season_type
+        data_tests: [not_null]
+
+  - name: qb_week
+    description: Each passer's week, with QB EPA per dropback and mean CPOE.
+    columns:
+      - name: qb_week_key
+        data_tests: [unique, not_null]
+      - name: dropbacks
+        data_tests: [not_null]
+
+  - name: player_week_usage
+    description: Each player's target share and carry share of the team in one week.
+    columns:
+      - name: player_week_key
+        data_tests: [unique, not_null]
+      - name: team
+        data_tests: [not_null]

@@ -8,8 +8,8 @@ the catalogue of what each DAG loads.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=airflow` gates the rollout
-- **Images:** `ghcr.io/danielh2018/airflow` (`airflow_k8s_image`), `postgres`
-  (`airflow_k8s_postgres_image`)
+- **Images:** `ghcr.io/danielh2018/airflow` (`airflow_k8s_image`), `ghcr.io/danielh2018/sports`
+  (`airflow_k8s_sports_image`), `postgres` (`airflow_k8s_postgres_image`)
 - **Route:** `airflow.<domain>` · `airflow.local.<domain>`, Authelia two_factor
 - **Claim:** `airflow-postgres-data` (daily -> R2)
 <!-- /generated_from -->
@@ -88,6 +88,25 @@ the catalogue of what each DAG loads.
   image is the scheduler's, `airflow_k8s_image`, written into the ConfigMap's text.
   `tests/services/apps/test_airflow_task_image.py::test_the_task_pod_template_names_the_schedulers_image_at_ghcr`
   holds the two equal.
+- **A task that needs more than the stdlib runs on the `sports` image.** The role builds it
+  from `k8s/roles/airflow/templates/Dockerfile-sports.j2`, which includes Airflow's Dockerfile
+  and adds polars, a pinned nflreadpy, and dbt in its own venv at `/opt/dbt`. It includes the
+  Dockerfile rather than naming Airflow's GHCR tag in a `FROM`, because a pull request builds
+  its images unpushed, so a new Airflow tag is not yet there to pull. Both images therefore bake
+  the same DAGs
+  (`tests/services/apps/test_airflow_task_image.py::test_the_sports_image_bakes_every_file_the_airflow_image_does`).
+  A task selects it with an `executor_config` whose `base` container names
+  `os.environ.get("SPORTS_IMAGE")`. `k8s/roles/airflow/builder.py:_env` gives every Airflow
+  container that env from `k8s/roles/airflow/defaults/main.yml:airflow_k8s_sports_image`; the
+  dag-processor reads it when it parses the DAG
+  (`tests/services/apps/test_airflow_task_image.py::test_the_dag_processor_and_task_pods_name_the_sports_image_at_ghcr`).
+  This needs no RBAC, where a KubernetesPodOperator would need a grant to create pods.
+- **The dbt project is `k8s/roles/airflow/files/dbt/`**, which the sports image holds at
+  `/opt/sports-dbt`. Its build context is flat, so a new project file is a key under the
+  `sports` build's `image_builder_context_files` and a `cp` into its directory in
+  `Dockerfile-sports.j2`
+  (`tests/services/apps/test_airflow_task_image.py::test_the_sports_image_copies_every_dbt_project_file_to_its_directory`).
+  The image build runs `dbt parse`, so a model that will not parse fails the build.
 - **Three additive fences.** `networkpolicy.yaml`, which `k8s/roles/airflow/builder.py:manifests`
   writes, admits `airflow-task` and `airflow-dag-processor` to 8080, from the entry's
   `netpol_from`. The same file admits `blackbox-exporter` to the scheduler's health server on 8974, from the entry's

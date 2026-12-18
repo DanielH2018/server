@@ -85,6 +85,10 @@ regex	k8s/roles/traefik-crds/defaults/main.yml	traefik/traefik	github-releases	-
 regex	k8s/roles/vault-mcp/templates/Dockerfile.j2	pyjwt	pypi	-	-
 regex	k8s/vars.yml	crowdsecurity/crowdsec	docker	digest	-
 regex	k8s/roles/airflow/defaults/main.yml	postgres	docker	digest	-
+regex	k8s/roles/airflow/templates/Dockerfile-sports.j2	dbt-core	pypi	-	-
+regex	k8s/roles/airflow/templates/Dockerfile-sports.j2	dbt-postgres	pypi	-	-
+regex	k8s/roles/airflow/templates/Dockerfile-sports.j2	nflreadpy	pypi	-	-
+regex	k8s/roles/airflow/templates/Dockerfile-sports.j2	polars	pypi	-	-
 regex	k8s/roles/artifacts/defaults/main.yml	ghcr.io/danielh2018/artifact-server	docker	digest	-
 regex	k8s/roles/authelia/defaults/main.yml	authelia/authelia	docker	digest	-
 regex	k8s/roles/authelia/defaults/main.yml	redis	docker	digest	-

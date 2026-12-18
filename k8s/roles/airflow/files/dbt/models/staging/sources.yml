@@ -1,0 +1,19 @@
+version: 2
+
+sources:
+  - name: nfl
+    schema: nfl
+    description: The raw nflverse tables the nfl_pbp and nfl_player_week DAGs load.
+    tables:
+      - name: play
+        description: One row per play from nflverse play-by-play, 1999 onward.
+        columns:
+          - name: game_id
+            data_tests: [not_null]
+          - name: play_id
+            data_tests: [not_null]
+      - name: player_week
+        description: One row per player and week from nflverse's weekly player stats.
+        columns:
+          - name: player_id
+            data_tests: [not_null]
