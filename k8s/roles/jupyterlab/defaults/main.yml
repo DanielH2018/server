@@ -39,6 +39,9 @@ image_builder_builds:
     # Raw files, not templates: a notebook's JSON holds braces Jinja would eat.
     image_builder_context_files:
       "{{ role_file('files/notebooks/team_epa.ipynb') }}": team_epa.ipynb
+      "{{ role_file('files/notebooks/win_probability.ipynb') }}": win_probability.ipynb
+      # The model the nfl_win_probability DAG refits, so a notebook fits the same one.
+      "{{ role_file('files/dags/homelab_warehouse/win_probability.py', role='airflow') }}": win_probability.py
 
 manifests_rollout: jupyterlab
 

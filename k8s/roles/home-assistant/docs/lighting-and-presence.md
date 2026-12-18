@@ -186,6 +186,12 @@ and the bedtime/wake routines that drive them.
   because the group ignores an unavailable member. When one bulb comes back, the automation waits
   5 s, then writes the other bulbs' state, brightness and color to that bulb only. It retries for up
   to about 35 s until the bulb matches.
+  - **It reads the peers back first.** A command can reach a bulb while its acknowledgement is lost
+    on a broken return route. Zigbee2MQTT then logs `Delivery failed` and publishes no state, so HA
+    keeps the state from before the command. Before the copy, the automation publishes a `get` to
+    `zigbee2mqtt/<ieee>/get` for each peer and waits 3 s for the bulbs' own reports. On 2026-12-18
+    the peers read `off` in HA while lit, and the sync turned the returning bulb off. A peer whose
+    read-back is also lost still holds its stale state.
   - **When it does nothing.** No other bulb is reachable, the reachable ones disagree, or none of
     them had held its state for 30 s. The 30 s rule covers a Zigbee2MQTT restart: on 2026-12-16 all
     three bulbs returned within about 5 s. Its cost is that a bulb returning within 30 s of a light
