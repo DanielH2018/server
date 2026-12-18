@@ -48,8 +48,8 @@ plan's shared context and what each slice has built. The operator approved the p
   the `seasons` param set to a list, such as `[1999, 2000, 2001]`. Each season reloads
   whole, so a repeat is safe. The DAG has no `catchup`.
 - **Grafana's "NFL season" board**
-  (`k8s/roles/observability/files/dashboards/Sports/nfl-season.json`) plots a chosen
-  player's weekly PPR points for a chosen season.
+  (`k8s/roles/observability/files/dashboards/Sports/nfl-season.json`) gained its first panel
+  here: a chosen player's weekly PPR points for a chosen season. Slice 4 built out the rest.
 
 ## Slice 2: NFL play-by-play and the dedicated store
 
@@ -167,6 +167,32 @@ from a mart rather than from raw SQL.
 - **The "Team EPA per play by week" panel reads `nfl_mart.team_week_epa`.** Its season
   column divides the summed EPA by the summed plays, so it shows the same values the raw
   query did.
+
+## Slice 4: the "NFL season" board
+
+Slice 4 is done when the operator has used the board for one weekend of games.
+
+- **The board reads the slice 3 marts for one chosen season.** The `season` variable picks
+  the season, and the `player` variable picks a player in it.
+- **"Marts last built" reads the warehouse, not the store.** It shows the hours since
+  `sports_dbt` last recorded a passed check in `meta.check_log`, through the "Warehouse"
+  datasource. The stat turns red at 27 hours. The loads run at 11:00 and 11:15 UTC every day,
+  in season and out, and the three hours past one day cover the loads and their retries.
+- **"Team EPA tiers" is an XY chart over the regular season.** Offensive EPA per play runs
+  across and the negated defensive EPA per play runs up, so the best teams sit top right.
+  Each value is summed EPA over summed plays from `nfl_mart.team_week_epa`.
+- **"QB leaderboard" ranks passers by QB EPA per pass play** from `nfl_mart.qb_week`. A
+  passer qualifies with 10 pass plays per week the regular season has played. CPOE is
+  weighted by the throws nflverse scores.
+- **"Weekly target and carry share"** plots the chosen player's shares by week from
+  `nfl_mart.player_week_usage`.
+- **A QB's name in the leaderboard links to the same board** with the `player` variable set
+  to that passer, so one click shows the QB's weekly trend.
+- **"Marts last built" reads red "never built"** when `meta.check_log` holds no pass for
+  `sports_dbt`.
+- **D3: the gap Grafana leaves.** The XY chart cannot label a point with its team, so the
+  tooltip names it. That gap does not need a BI tool. Metabase is the candidate if a gap
+  does.
 
 ## Slice 5: the notebook environment
 
@@ -292,7 +318,7 @@ The operator ruled on 2026-12-17 to take every recommendation
 |---|---|---|---|
 | D1 | Store for bulk data | Decided: a dedicated Postgres on a no-backup claim | Slice 2 |
 | D2 | How code that needs more than the stdlib runs | Decided: a `sports` image built FROM the Airflow image, with dbt in its own venv, chosen per task by `executor_config`; this needs no new RBAC, while a KubernetesPodOperator would need a pod-create grant | Slice 3 |
-| D3 | A BI tool beyond Grafana | Decided: none until slice 4 shows a gap; Metabase if one appears | After slice 4 |
+| D3 | A BI tool beyond Grafana | Decided: none until slice 4 shows a gap; Metabase if one appears. Slice 4's section names the gaps it found | After slice 4 |
 | D4 | How far back to backfill NFL play-by-play | Decided: 1999 onward | Slice 2 |
 | D5 | How far back to backfill Statcast | Decided: the last three seasons, pulled slowly | Slice 8 |
 | D6 | Where notebooks live | Decided: Git | Slice 5 |
