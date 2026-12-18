@@ -2,8 +2,11 @@
 
 Every load DAG writes through `replace_partition`, so a rerun or a backfill of any day, or of
 any season for a source keyed by season, is safe: the partition's old rows and the new ones
-never coexist. Its check task is `check_day`, which reads
-the day back through `read_partition`. Both work on any DB-API connection and use no driver-specific cursor; the
+never coexist. A source published as one whole snapshot, such as the Lahman database, writes
+through `replace_tables` instead, which swaps every row of its tables at once. The functions
+serve both stores: the `warehouse` database, and sports-db's `sports` database, which the
+sports DAGs load. Its check task is `check_day`, which reads the day back through
+`read_partition`, or a snapshot's tables through `read_table`. They all work on any DB-API connection and use no driver-specific cursor; the
 DAGs pass the Postgres hook's connection, which is psycopg 3 or psycopg2 by what is installed.
 
 Typical usage example:
@@ -11,11 +14,12 @@ Typical usage example:
     replace_partition(conn, "prom.cpu_temp_daily", "day", day, ["day", "host", "max_c"], rows)
 """
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import date, datetime, timezone
 
-# The init script creates this role with no grants; `ensure_schema` grants it each schema.
-READER_ROLE = "warehouse_reader"
+# Each store's init script creates its read-only role as `<database>_reader` with no grants;
+# `ensure_schema` grants it each schema.
+READER_ROLE_SUFFIX = "_reader"
 # Concurrent GRANTs on one catalog row fail ("tuple concurrently updated"), so every load's DDL
 # takes this lock.
 DDL_LOCK_KEY = 74_657_201
@@ -32,20 +36,24 @@ CHECK_DDL = (
 def ensure_schema(cursor, schema: str, ddl: Iterable[str]) -> None:
     """Create a source's schema and tables if missing, and let the reader role read them.
 
-    Holds a transaction-scoped advisory lock until the caller commits, so concurrent loads
-    run their DDL one at a time.
+    The reader role is the connected database's: `warehouse_reader` in the warehouse,
+    `sports_reader` in the sports store. Holds a transaction-scoped advisory lock until the
+    caller commits, so concurrent loads run their DDL one at a time.
 
     Args:
-      cursor: A DB-API cursor on the warehouse database, inside a transaction.
+      cursor: A DB-API cursor on the warehouse or the sports database, inside a transaction.
       schema: The source's schema name, such as `prom`.
       ddl: `CREATE TABLE IF NOT EXISTS` statements for the schema's tables.
     """
     cursor.execute(f"SELECT pg_advisory_xact_lock({DDL_LOCK_KEY})")
+    cursor.execute("SELECT current_database()")
+    (database,) = cursor.fetchone()
+    reader = f"{database}{READER_ROLE_SUFFIX}"
     cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
     for statement in ddl:
         cursor.execute(statement)
-    cursor.execute(f"GRANT USAGE ON SCHEMA {schema} TO {READER_ROLE}")
-    cursor.execute(f"GRANT SELECT ON ALL TABLES IN SCHEMA {schema} TO {READER_ROLE}")
+    cursor.execute(f"GRANT USAGE ON SCHEMA {schema} TO {reader}")
+    cursor.execute(f"GRANT SELECT ON ALL TABLES IN SCHEMA {schema} TO {reader}")
 
 
 def replace_partition(
@@ -78,31 +86,116 @@ def replace_partition(
       ValueError: A row's key is not `key`, which would put it in another partition and
         survive that partition's next replace.
     """
-    rows = [tuple(row) for row in rows]
-    key_index = list(columns).index(key_column)
-    for row in rows:
-        if row[key_index] != key:
-            raise ValueError(
-                f"{table}: a row for {row[key_index]} in the {key} partition"
-            )
-    insert = (
-        f"INSERT INTO {table} ({', '.join(columns)}) "
-        f"VALUES ({', '.join([placeholder] * len(columns))})"
+    return replace_partitions(
+        conn, key_column, key, [(table, columns, rows)], placeholder
     )
+
+
+def replace_partitions(
+    conn,
+    key_column: str,
+    key: date | int,
+    tables: Iterable[tuple[str, Sequence[str], Iterable[Sequence]]],
+    placeholder: str = "%s",
+) -> int:
+    """Replace the `key` partition of several tables in one transaction.
+
+    A reader never sees one table's new partition beside another's old one, and a failure
+    in any table keeps every table's old rows. Each table's rows are written before the next
+    table is taken from `tables`, so a generator can hold one table's rows at a time.
+
+    Args:
+      conn: A DB-API connection. It is committed once after the last table, and rolled back
+        on any error.
+      key_column: The column holding each row's partition key in every table.
+      key: The partition being replaced.
+      tables: Each table's name, its column names, and its partition's rows, as
+        `replace_partition` takes them.
+      placeholder: The driver's parameter marker; `%s` for psycopg2.
+
+    Returns:
+      The number of rows inserted across every table.
+
+    Raises:
+      ValueError: A row's key is not `key`.
+    """
+
+    def keyed() -> Iterator[tuple[str, Sequence[str], list[tuple]]]:
+        for table, columns, rows in tables:
+            rows = [tuple(row) for row in rows]
+            key_index = list(columns).index(key_column)
+            for row in rows:
+                if row[key_index] != key:
+                    raise ValueError(
+                        f"{table}: a row for {row[key_index]} in the {key} partition"
+                    )
+            yield table, columns, rows
+
+    return _rewrite(
+        conn, keyed(), f" WHERE {key_column} = {placeholder}", (key,), placeholder
+    )
+
+
+def replace_tables(
+    conn,
+    tables: Iterable[tuple[str, Sequence[str], Iterable[Sequence]]],
+    placeholder: str = "%s",
+) -> int:
+    """Replace every row of several tables in one transaction.
+
+    For a source published as a whole snapshot, such as the Lahman database, whose next
+    release can revise any season. A reader never sees one table's new rows beside another's
+    old ones, and a failure in any table keeps every table's old rows. Each table's rows are
+    written before the next table is taken from `tables`, so a generator can hold one table's
+    rows at a time.
+
+    Args:
+      conn: A DB-API connection. It is committed once after the last table, and rolled back
+        on any error.
+      tables: Each table's name, its column names, and all its rows.
+      placeholder: The driver's parameter marker; `%s` for psycopg2.
+
+    Returns:
+      The number of rows inserted across every table.
+    """
+    return _rewrite(
+        conn,
+        (
+            (table, columns, [tuple(row) for row in rows])
+            for table, columns, rows in tables
+        ),
+        "",
+        (),
+        placeholder,
+    )
+
+
+def _rewrite(
+    conn,
+    tables: Iterable[tuple[str, Sequence[str], list[tuple]]],
+    where: str,
+    params: tuple,
+    placeholder: str,
+) -> int:
     cursor = conn.cursor()
+    inserted = 0
     try:
-        cursor.execute(
-            f"DELETE FROM {table} WHERE {key_column} = {placeholder}", (key,)
-        )
-        if rows:
-            cursor.executemany(insert, rows)
+        for table, columns, rows in tables:
+            cursor.execute(f"DELETE FROM {table}{where}", params)
+            if rows:
+                cursor.executemany(
+                    f"INSERT INTO {table} ({', '.join(columns)}) "
+                    f"VALUES ({', '.join([placeholder] * len(columns))})",
+                    rows,
+                )
+            inserted += len(rows)
         conn.commit()
     except Exception:
         conn.rollback()
         raise
     finally:
         cursor.close()
-    return len(rows)
+    return inserted
 
 
 def read_partition(
@@ -117,11 +210,20 @@ def read_partition(
       key: The partition read.
       placeholder: The driver's parameter marker; `%s` for psycopg.
     """
+    return _select(
+        conn, f"SELECT * FROM {table} WHERE {key_column} = {placeholder}", (key,)
+    )
+
+
+def read_table(conn, table: str) -> list[dict]:
+    """Every row of `table`, each a dict keyed by column name."""
+    return _select(conn, f"SELECT * FROM {table}", ())
+
+
+def _select(conn, sql: str, params: tuple) -> list[dict]:
     cursor = conn.cursor()
     try:
-        cursor.execute(
-            f"SELECT * FROM {table} WHERE {key_column} = {placeholder}", (key,)
-        )
+        cursor.execute(sql, params)
         names = [column[0] for column in cursor.description]
         return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
     finally:
@@ -171,6 +273,8 @@ def check_day(
     problems_of: Callable[..., Sequence[str]],
     placeholder: str = "%s",
     partition: tuple[str, int] | None = None,
+    record_in: Callable | None = None,
+    whole_tables: bool = False,
 ) -> None:
     """Run a check task: read the day back, fail on any problem, or record that it passed.
 
@@ -178,8 +282,8 @@ def check_day(
     this reads as a missing day.
 
     Args:
-      connect: Opens a DB-API connection to the warehouse, such as a Postgres hook's
-        `get_conn`. It is called once to read, and again only when the day passed.
+      connect: Opens a DB-API connection to the database the DAG loads, such as a Postgres
+        hook's `get_conn`. It is called once to read.
       dag_id: The checked DAG.
       day: The checked day.
       tables: The tables the DAG loads, each with its day in a `day` column unless
@@ -191,6 +295,11 @@ def check_day(
       partition: The column and key each table is read back by, for a table partitioned by
         something other than its day, such as `("season", 2026)`. The record still names
         `day`, the day the load ran for.
+      record_in: Opens a connection to the warehouse, for a DAG that loads the sports store;
+        `connect` when None. It is called only when the day passed, because
+        `warehouse_freshness` reads the warehouse's `meta.check_log` alone.
+      whole_tables: Read every row of each table, for a source `replace_tables` loads; the
+        record still names `day`. `partition` is then unused.
 
     Raises:
       ValueError: `problems_of` found a problem.
@@ -199,7 +308,9 @@ def check_day(
     conn = connect()
     try:
         partitions = [
-            read_partition(conn, table, key_column, key, placeholder)
+            read_table(conn, table)
+            if whole_tables
+            else read_partition(conn, table, key_column, key, placeholder)
             for table in tables
         ]
     finally:
@@ -207,7 +318,9 @@ def check_day(
     problems = problems_of(day, *partitions)
     if problems:
         raise ValueError("quality check failed:\n" + "\n".join(problems))
-    conn = connect()
+    # DECIDED: a sports DAG records its pass in the warehouse, so the one ledger survives a lost
+    # store and a store outage names each sports DAG in the freshness /fail ping (2026-12-18).
+    conn = (record_in or connect)()
     try:
         cursor = conn.cursor()
         try:

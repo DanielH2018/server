@@ -23,6 +23,11 @@
 # check failure is the verdict this script exists to deliver, so each check runs once and its
 # exit code is final.
 #
+# WHY AN UNSUPPORTED NODE STOPS AT THE INSTALL. Renovate refuses a Node outside its
+# `engines.node` range, and that range moves with `latest`. `--engine-strict` makes npm refuse
+# the install instead, and npm's EBADENGINE error names the required and the actual Node. That
+# is not a publish window, so the script stops at once without retrying.
+#
 # WHY `renovate@latest` AND NOT A PIN. The validator must match the hosted Mend app that
 # actually consumes the config, which tracks latest; the reasoning is on the `renovate-config`
 # job in .github/workflows/ci.yml. Pinning here would silently defeat that canary.
@@ -54,8 +59,18 @@ for check in "${checks[@]}"; do
   esac
 done
 
+mkdir -p "$tmp"
+install_log="$tmp/renovate-install.log"
 attempt=1
-until npm install --prefix "$prefix" --no-save --no-package-lock --no-audit --no-fund renovate@latest; do
+until npm install --prefix "$prefix" --engine-strict --no-save --no-package-lock --no-audit \
+  --no-fund renovate@latest >"$install_log" 2>&1; do
+  cat "$install_log" >&2
+  if grep -q EBADENGINE "$install_log"; then
+    echo "::error::renovate@latest does not support Node $(node --version); npm's 'Required'" \
+      "line above names the Node it needs. With fnm, run:" \
+      "fnm exec --using=<version> -- scripts/validate/renovate_config.sh ${checks[*]}" >&2
+    exit 1
+  fi
   if [ "$attempt" -ge "$attempts" ]; then
     echo "::error::renovate@latest did not install after $attempt attempts" >&2
     exit 1
@@ -65,6 +80,7 @@ until npm install --prefix "$prefix" --no-save --no-package-lock --no-audit --no
     "A tarball 404 minutes after a Renovate publish is npm's replication window, not a config problem."
   sleep "$backoff"
 done
+cat "$install_log"
 
 status=0
 for check in "${checks[@]}"; do

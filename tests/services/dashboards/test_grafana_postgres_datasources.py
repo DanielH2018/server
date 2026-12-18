@@ -5,9 +5,15 @@ provisioning file inside names a host, a database, a user and a password, and ea
 what another role renders: the store's Service, the `CREATE ROLE` and `CREATE DATABASE` lines
 of its init script, and the Secret value its Deployment injects for that role's password. A
 mismatch renders and deploys green, and the datasource fails only when a panel queries it.
+
+Airflow's task pods log in to the same two stores as their writers, through the
+`AIRFLOW_CONN_<NAME>` URLs of the pod template, and are held to the same check.
 """
 
 import re
+from urllib.parse import urlsplit
+
+import pytest
 
 from lib import yaml_fast
 from lib.json_types import JsonObject, as_object, as_object_list
@@ -127,3 +133,44 @@ def test_a_datasource_carrying_the_writers_password_is_flagged():
     assert datasource_problems(entry, docs) == [
         "the password of sports_reader is not the one sports-db's init script sets"
     ]
+
+
+def _task_pod_connection(name: str) -> dict:
+    """Airflow's task pod connection `name`, shaped as a datasource entry with its password."""
+    docs = [doc for _role, _tpl, doc in rendered_role_docs("airflow")]
+    template = next(
+        doc
+        for doc in docs
+        if doc.get("kind") == "ConfigMap"
+        and doc["metadata"]["name"] == "airflow-pod-template"
+    )
+    pod = as_object(
+        yaml_fast.safe_load(template["data"]["pod-template.yaml"]), "pod-template.yaml"
+    )
+    spec = as_object(pod["spec"], "spec")
+    (base,) = as_object_list(spec["containers"], "containers")
+    env = {str(entry["name"]): entry for entry in as_object_list(base["env"], "env")}
+    url = urlsplit(str(env[f"AIRFLOW_CONN_{name.upper()}"]["value"]))
+    variable = re.fullmatch(r"\$\((\w+)\)", url.password or "")
+    assert variable, f"AIRFLOW_CONN_{name.upper()} carries no $(VAR) password"
+    source = as_object(env[variable.group(1)]["valueFrom"], "valueFrom")
+    ref = as_object(source["secretKeyRef"], "secretKeyRef")
+    secret = next(
+        doc.get("stringData") or {}
+        for doc in docs
+        if doc.get("kind") == "Secret" and doc["metadata"]["name"] == ref["name"]
+    )
+    return {
+        "url": url.netloc.rpartition("@")[2],
+        "user": url.username,
+        "jsonData": {"database": url.path.lstrip("/")},
+        "secureJsonData": {"password": secret.get(ref["key"])},
+    }
+
+
+@pytest.mark.parametrize("name", sorted(STORE_ROLES))
+def test_each_task_pod_connection_reaches_a_login_its_store_creates(name):
+    connection = _task_pod_connection(name)
+
+    assert connection["user"] == f"{name}_writer"
+    assert datasource_problems(connection, _store_docs(name)) == []

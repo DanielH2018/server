@@ -1,0 +1,49 @@
+---
+# Built from templates/Dockerfile.j2: JupyterLab, plus the sports stack airflow's `sports` image
+# installs from the shared k8s/templates/Dockerfile-sports-python.j2. CI's `images` job pushes it to GHCR
+# under its content tag, which a notebook added under files/notebooks/ moves.
+jupyterlab_k8s_image: "{{ k8s_ghcr_pull_host }}/jupyterlab:{{ k8s_built_image_tags.get('jupyterlab', 'latest') }}"
+
+# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
+k8s_autodeploy: false
+k8s_autodeploy_reason: "in-cluster-built registry image with no upstream version scheme, so Renovate never opens a PR that bumps this ref"
+
+# Preferred, not required, beside sports-db: a down daniel-server moves the pod to daniel-box.
+jupyterlab_k8s_node: daniel-server
+
+# A kernel holds a whole query result in memory; one season of team-weeks is small, but a
+# season of plays read back is about 250 MiB.
+jupyterlab_k8s_cpu_limit: "2"
+jupyterlab_k8s_mem_limit: 2048Mi
+jupyterlab_k8s_cpu_request: "50m"
+jupyterlab_k8s_mem_request: 256Mi
+
+# The image's notebook user, which owns /home/notebook/work.
+jupyterlab_k8s_uid: 1000
+
+# Scratch work only: the notebooks that matter live in Git under files/notebooks/. Backed up
+# weekly to B2 (the entry's `weekly_backup_claims`), because scratch work cannot be re-derived.
+# The size is not free headroom: an empty ext4 volume's journal and inode table scale with the
+# device and Longhorn backs them up. The `longhorn` class expands in place.
+jupyterlab_k8s_claim: jupyterlab-work
+jupyterlab_k8s_size: 1Gi
+
+k8s_claims:
+  - name: "{{ jupyterlab_k8s_claim }}"
+    storage_class: longhorn
+    size: "{{ jupyterlab_k8s_size }}"
+
+image_builder_builds:
+  - image_builder_name: jupyterlab
+    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
+    # Raw files, not templates: a notebook's JSON holds braces Jinja would eat.
+    image_builder_context_files:
+      "{{ role_file('files/notebooks/team_epa.ipynb') }}": team_epa.ipynb
+
+manifests_rollout: jupyterlab
+
+render_secrets:
+  - name: jupyterlab
+    string_data:
+      # sports-db's read-only `sports_reader`, the role Grafana's "Sports" datasource reads with.
+      PGPASSWORD: sports_db_reader_password

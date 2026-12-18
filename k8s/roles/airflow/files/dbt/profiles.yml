@@ -1,0 +1,14 @@
+# The sports_dbt DAG sets each value from Airflow's `sports` connection
+# (homelab_warehouse/sports_marts.py:profile_env).
+sports:
+  target: store
+  outputs:
+    store:
+      type: postgres
+      host: "{{ env_var('SPORTS_DB_HOST') }}"
+      port: "{{ env_var('SPORTS_DB_PORT') | as_number }}"
+      user: "{{ env_var('SPORTS_DB_USER') }}"
+      password: "{{ env_var('SPORTS_DB_PASSWORD') }}"
+      dbname: "{{ env_var('SPORTS_DB_NAME') }}"
+      schema: nfl
+      threads: 2

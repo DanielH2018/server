@@ -1,22 +1,32 @@
 """`replace_partition` and `read_partition` against sqlite, which shares the DB-API semantics they rely on."""
 
+import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
 from dags.homelab_warehouse.warehouse import (
     CHECK_DDL,
     check_day,
+    ensure_schema,
     interval_day,
     read_partition,
     record_check,
     replace_partition,
+    replace_partitions,
+    replace_tables,
 )
 
 COLUMNS = ("day", "host", "max_c")
 NOV_17 = date(2026, 11, 17)
 NOV_18 = date(2026, 11, 18)
+ROLES = Path(__file__).parents[2]
+INIT_SCRIPTS = (
+    ROLES / "airflow/files/postgres-init/10-warehouse.sh",
+    ROLES / "sports-db/files/postgres-init/10-sports.sh",
+)
 
 
 @pytest.fixture
@@ -24,6 +34,7 @@ def conn():
     sqlite3.register_adapter(date, date.isoformat)
     sqlite3.register_converter("date", lambda raw: date.fromisoformat(raw.decode()))
     db = sqlite3.connect(":memory:", detect_types=sqlite3.PARSE_DECLTYPES)
+    db.create_function("current_database", 0, lambda: "warehouse")
     db.execute(
         "CREATE TABLE temps (day date NOT NULL, host text NOT NULL, max_c real NOT NULL, PRIMARY KEY (day, host))"
     )
@@ -73,6 +84,63 @@ def test_a_row_for_another_day_is_refused_before_anything_is_written(conn):
         ValueError, match="a row for 2026-11-18 in the 2026-11-17 partition"
     ):
         replace(conn, NOV_17, [(NOV_18, "daniel-box", 72.0)])
+
+    assert rows(conn) == [(NOV_17, "daniel-box", 70.0)]
+
+
+def test_a_failure_in_one_table_keeps_every_tables_old_partition(conn):
+    conn.execute("CREATE TABLE fans (day date NOT NULL, rpm integer NOT NULL)")
+    replace(conn, NOV_17, [(NOV_17, "daniel-box", 70.0)])
+    conn.execute("INSERT INTO fans VALUES (?, 900)", (NOV_17,))
+    conn.commit()
+
+    with pytest.raises(ValueError, match="fans: a row for 2026-11-18"):
+        replace_partitions(
+            conn,
+            "day",
+            NOV_17,
+            [
+                ("temps", COLUMNS, [(NOV_17, "daniel-box", 99.0)]),
+                ("fans", ("day", "rpm"), [(NOV_18, 1200)]),
+            ],
+            placeholder="?",
+        )
+
+    assert rows(conn) == [(NOV_17, "daniel-box", 70.0)]
+    assert conn.execute("SELECT day, rpm FROM fans").fetchall() == [(NOV_17, 900)]
+
+
+def test_replacing_whole_tables_swaps_every_row_of_each(conn):
+    conn.execute("CREATE TABLE fans (day date NOT NULL, rpm integer NOT NULL)")
+    replace(conn, NOV_17, [(NOV_17, "daniel-box", 70.0)])
+    replace(conn, NOV_18, [(NOV_18, "daniel-box", 72.0)])
+
+    inserted = replace_tables(
+        conn,
+        [
+            ("temps", COLUMNS, [(NOV_18, "daniel-server", 61.0)]),
+            ("fans", ("day", "rpm"), [(NOV_17, 900), (NOV_18, 1200)]),
+        ],
+        placeholder="?",
+    )
+
+    assert inserted == 3
+    assert rows(conn) == [(NOV_18, "daniel-server", 61.0)]
+    assert conn.execute("SELECT count(*) FROM fans").fetchone() == (2,)
+
+
+def test_a_failure_in_one_whole_table_keeps_every_tables_old_rows(conn):
+    replace(conn, NOV_17, [(NOV_17, "daniel-box", 70.0)])
+
+    with pytest.raises(sqlite3.OperationalError, match="no such table: fans"):
+        replace_tables(
+            conn,
+            [
+                ("temps", COLUMNS, [(NOV_18, "daniel-server", 61.0)]),
+                ("fans", ("day", "rpm"), [(NOV_18, 1200)]),
+            ],
+            placeholder="?",
+        )
 
     assert rows(conn) == [(NOV_17, "daniel-box", 70.0)]
 
@@ -223,3 +291,94 @@ def test_a_check_by_season_reads_the_season_and_records_the_day(conn):
     assert conn.execute("SELECT dag_id, day FROM meta.check_log").fetchall() == [
         ("nfl_player_week", NOV_18)
     ]
+
+
+def test_a_check_of_whole_tables_reads_every_row_and_records_the_day(conn):
+    sqlite3.register_adapter(datetime, datetime.isoformat)
+    conn.execute("ATTACH DATABASE ':memory:' AS meta")
+    conn.execute("CREATE TABLE teams (season integer NOT NULL, team_id text NOT NULL)")
+    conn.executemany("INSERT INTO teams VALUES (?, ?)", [(1871, "BS1"), (2025, "ATL")])
+    judged = []
+
+    check_day(
+        Borrowed(conn),
+        "baseball_history",
+        NOV_18,
+        ["teams"],
+        lambda day, teams: judged.append(teams) or [],
+        placeholder="?",
+        whole_tables=True,
+    )
+
+    assert judged == [
+        [{"season": 1871, "team_id": "BS1"}, {"season": 2025, "team_id": "ATL"}]
+    ]
+    assert conn.execute("SELECT dag_id, day FROM meta.check_log").fetchall() == [
+        ("baseball_history", NOV_18)
+    ]
+
+
+class Recording:
+    """A cursor that records each statement and answers `current_database()` with `database`."""
+
+    def __init__(self, database: str):
+        self.database = database
+        self.statements: list[str] = []
+
+    def execute(self, sql, *params):
+        self.statements.append(sql)
+
+    def fetchone(self):
+        return (self.database,)
+
+
+def test_a_schema_is_granted_to_the_reader_of_the_database_it_is_created_in():
+    cursor = Recording("sports")
+
+    ensure_schema(
+        cursor, "nfl", ["CREATE TABLE IF NOT EXISTS nfl.play (season integer)"]
+    )
+
+    assert [s for s in cursor.statements if s.startswith("GRANT")] == [
+        "GRANT USAGE ON SCHEMA nfl TO sports_reader",
+        "GRANT SELECT ON ALL TABLES IN SCHEMA nfl TO sports_reader",
+    ]
+
+
+def test_each_stores_init_script_creates_its_reader_as_database_reader():
+    # fact: k8s/roles/sports-db/CLAUDE.md#One `sports` database, a writer and a read-only role
+    databases = {}
+    for script in INIT_SCRIPTS:
+        text = script.read_text()
+        for database in re.findall(r"CREATE DATABASE (\w+)", text):
+            databases[database] = bool(
+                re.search(rf"CREATE ROLE {database}_reader LOGIN", text)
+            )
+
+    assert databases == {"warehouse": True, "sports": True}
+
+
+def test_a_check_on_the_sports_store_records_its_pass_in_the_warehouse(conn):
+    sqlite3.register_adapter(datetime, datetime.isoformat)
+    store = sqlite3.connect(":memory:")
+    store.execute("CREATE TABLE plays (season integer NOT NULL, epa real)")
+    store.execute("INSERT INTO plays VALUES (2026, 0.25)")
+    conn.execute("ATTACH DATABASE ':memory:' AS meta")
+    read, record = Borrowed(store), Borrowed(conn)
+
+    check_day(
+        read,
+        "nfl_pbp",
+        NOV_18,
+        ["plays"],
+        lambda day, plays: [],
+        placeholder="?",
+        partition=("season", 2026),
+        record_in=record,
+    )
+
+    assert (read.opened, record.opened) == (1, 1)
+    assert conn.execute("SELECT dag_id, day FROM meta.check_log").fetchall() == [
+        ("nfl_pbp", NOV_18)
+    ]
+    store.close()

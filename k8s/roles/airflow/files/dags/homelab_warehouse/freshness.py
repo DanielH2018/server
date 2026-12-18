@@ -24,16 +24,19 @@ from .warehouse import CHECK_TABLE
 # Every DAG that runs its check through `warehouse.check_day`.
 WAREHOUSE_DAGS = (
     "backup_spend_rollup",
+    "baseball_history",
     "claude_decisions_rollup",
     "claude_usage_rollup",
     "dns_daily_rollup",
     "edge_daily_rollup",
     "github_daily_rollup",
     "ha_daily_rollup",
+    "nfl_pbp",
     "nfl_player_week",
     "prom_daily_rollup",
     "prom_series_rollup",
     "smart_daily_rollup",
+    "sports_dbt",
 )
 HC_SLUG = "airflow-warehouse-fresh"
 # The DAG's cron, UTC; monitor-bridge's console expectation for HC_SLUG is held to it.

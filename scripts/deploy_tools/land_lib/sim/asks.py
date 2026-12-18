@@ -53,6 +53,38 @@ def _replays_yield(
     return in_span and _serial_lock_steps_out(kind)
 
 
+def green_runs(landings: Sequence[Landing]) -> frozenset[float]:
+    """The asks whose record shows their batch's run green, each keyed by its `Ask.tested`.
+
+    Each such ask merged a member in Merged. A member its holder merges moves from Queued
+    into Merged, an ask that never held the turn and never went on without it. Its process
+    records the move at its first poll after the holder's answer, so the move falls in the
+    holder's time in Merged or at most one of the member's polls past it. A member asked
+    before its holder took the turn, which stacked it. A move inside one holder's time in
+    Merged is that holder's; any other goes to the last holder whose time it follows.
+    """
+    holders = [
+        (a.asked + a.queued, a.asked + a.queued + a.held, a.merging_members, a.tested)
+        for la in landings
+        for a in la.asks
+        if a.held is not None and a.merging_members
+    ]
+    green = set()
+    for la in landings:
+        for a in la.asks:
+            if not a.merged or a.past_wait is not None:
+                continue
+            at = a.asked + a.queued
+            near = [
+                (at - merged <= merging, merged, tested)
+                for taken, merged, merging, tested in holders
+                if a.asked < taken and 0 <= at - merged <= merging + la.poll_s
+            ]
+            if near:
+                green.add(max(near)[2])
+    return frozenset(green)
+
+
 def replayed_asks(
     landing: Landing, serial_spans: Sequence[tuple[float, float]]
 ) -> tuple[Ask, ...]:

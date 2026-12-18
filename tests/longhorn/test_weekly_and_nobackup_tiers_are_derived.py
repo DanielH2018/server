@@ -40,6 +40,7 @@ _REPLACED_WEEKLY = {
     "homelab/livesync-data": 0,
     "homelab/maintainerr-data": 1,
     "homelab/qui-config": 4,
+    "homelab/jupyterlab-work": 1,
 }
 
 _REPLACED_NOBACKUP = frozenset(

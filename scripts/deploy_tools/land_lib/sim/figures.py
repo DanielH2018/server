@@ -1,7 +1,7 @@
 """The figures that compare replayed policies over one window, and the check of a replay.
 
-`recorded` reads the window as its records show it, and `figures` sums what a
-`simulator.Day` came to. `check` holds the replay of the policy that ran against the
+`recorded` reads the window as its records show it, and `figures` sums what a `Day`,
+recorded or replayed by `simulator.replay`, came to. `check` holds the replay of the policy that ran against the
 `turn_wait` the window's ledger lines recorded.
 """
 
@@ -11,12 +11,42 @@ from dataclasses import dataclass
 
 from deploy_tools.land_lib.sim.records import Landing
 from deploy_tools.land_lib.sim.jobs import RUN_JOBS, jobs_at
-from deploy_tools.land_lib.sim.simulator import Day, Take
 from deploy_tools.land_lib.sim.waiters import counted
 
 # How far the replayed turn wait may fall from the ledger's `turn_wait`, under the policy that
 # ran, before the replay reads as not reproducing its window.
 TOLERANCE = 0.10
+
+
+@dataclass(frozen=True)
+class Take:
+    """One take of the turn: who took it, when it asked, and the drafts it stacked."""
+
+    pr: str
+    asked: float
+    taken: float
+    released: float
+    stacked: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Day:
+    """What a window of landings came to, recorded or replayed.
+
+    Attributes:
+        takes: Every take of the turn, in the order taken.
+        waits: The turn wait of each landing that asked for the turn, in seconds of whole polls,
+            in the order of the landings.
+        merged: For each landing that merged its PR, when it first asked for the turn and when
+            the PR merged.
+        runs: The start and end of each CI run, in the turn and outside it.
+    """
+
+    name: str
+    takes: tuple[Take, ...]
+    waits: tuple[int, ...]
+    merged: tuple[tuple[float, float], ...]
+    runs: tuple[tuple[float, float], ...]
 
 
 def peak_jobs(runs: Sequence[tuple[float, float]]) -> int:

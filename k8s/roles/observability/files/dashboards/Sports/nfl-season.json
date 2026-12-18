@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "NFL player-week stats from nflverse (https://github.com/nflverse/nflverse-data), which Airflow's nfl_player_week DAG reloads each day for the current season (docs/services/sports-analytics.md).",
+  "description": "One NFL season from the sports-db store: team EPA tiers, a QB leaderboard, a player's weekly usage and PPR points, and team EPA by week. The sports_dbt DAG rebuilds the nfl_mart tables after Airflow's nightly nfl_player_week and nfl_pbp loads from nflverse (https://github.com/nflverse/nflverse-data); docs/services/sports-analytics.md. Play-by-play: nflverse, CC BY 4.0.",
   "editable": true,
   "id": null,
   "panels": [
@@ -10,6 +10,328 @@
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
+      },
+      "description": "Hours since the sports_dbt DAG last rebuilt the NFL marts and its check passed, read from the warehouse's meta.check_log. nfl_player_week loads at 11:00 UTC and nfl_pbp at 11:15 UTC every day, in season and out, and sports_dbt builds once both have loaded, so a healthy board reads under 24 hours by early afternoon UTC. It turns red at 27 hours: one day of cadence plus three hours for the loads and their retries. Red means every panel below shows the marts as they stood at the last good build. A DAG with no recorded pass reads red \"never built\".",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 1,
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "red",
+                  "index": 0,
+                  "text": "never built"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "never built",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 27
+              }
+            ]
+          },
+          "unit": "h"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "warehouse"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT extract(epoch FROM now() - max(checked_at)) / 3600 AS \"Hours since the marts built\"\nFROM meta.check_log\nWHERE dag_id = 'sports_dbt'",
+          "refId": "A"
+        }
+      ],
+      "title": "Marts last built",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "Each team's regular season of the chosen year: offensive EPA per pass or run play across, defensive EPA per play prevented up, so the best teams sit top right. Defence is the negated EPA the team allowed. Both are summed EPA over summed plays, from nfl_mart.team_week_epa. Hover a point for its team. Play-by-play: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
+          "custom": {
+            "axisPlacement": "auto",
+            "pointShape": "circle",
+            "pointSize": {
+              "fixed": 8
+            },
+            "show": "points"
+          },
+          "decimals": 3,
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 14,
+        "w": 12,
+        "x": 0,
+        "y": 5
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "mapping": "manual",
+        "series": [
+          {
+            "frame": {
+              "matcher": {
+                "id": "byIndex",
+                "options": 0
+              }
+            },
+            "x": {
+              "matcher": {
+                "id": "byName",
+                "options": "Offence EPA per play"
+              }
+            },
+            "y": {
+              "matcher": {
+                "id": "byName",
+                "options": "Defence EPA per play prevented"
+              }
+            }
+          }
+        ],
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT team AS \"Team\",\n  round((sum(off_epa) / nullif(sum(off_plays), 0))::numeric, 3) AS \"Offence EPA per play\",\n  round((-sum(def_epa) / nullif(sum(def_plays), 0))::numeric, 3) AS \"Defence EPA per play prevented\"\nFROM nfl_mart.team_week_epa\nWHERE season = $season AND season_type = 'REG'\nGROUP BY team\nORDER BY team",
+          "refId": "A"
+        }
+      ],
+      "title": "Team EPA tiers",
+      "type": "xychart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "Every passer's regular season of the chosen year, best QB EPA per dropback first. A passer qualifies with at least 10 dropbacks per week the season has played, so a backup with one good week stays off. CPOE is weighted by the throws nflverse scores, so it is the mean over the season's throws, not a mean of weekly means. Read from nfl_mart.qb_week. Play-by-play: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0. Click a QB's name to set the Player variable to them.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "EPA per dropback"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-RdYlGr"
+                }
+              },
+              {
+                "id": "min",
+                "value": -0.2
+              },
+              {
+                "id": "max",
+                "value": 0.3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "passer_id"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "QB"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Show this QB's weekly trend",
+                    "url": "/d/nfl-season/nfl-season?var-player=${__data.fields.passer_id}&${season:queryparam}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 14,
+        "w": 12,
+        "x": 12,
+        "y": 5
+      },
+      "id": 5,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT passer_id,\n  (array_agg(passer_name ORDER BY week DESC))[1] AS \"QB\",\n  string_agg(DISTINCT team, '/') AS \"Team\",\n  sum(dropbacks) AS \"Dropbacks\",\n  round((sum(qb_epa) / sum(dropbacks))::numeric, 3) AS \"EPA per dropback\",\n  round(sum(qb_epa)::numeric, 1) AS \"Total EPA\",\n  round((sum(cpoe * cpoe_throws) / nullif(sum(cpoe_throws), 0))::numeric, 1) AS \"CPOE\"\nFROM nfl_mart.qb_week\nWHERE season = $season AND season_type = 'REG'\nGROUP BY passer_id\nHAVING sum(dropbacks) >= 10 * (SELECT count(DISTINCT week) FROM nfl_mart.qb_week WHERE season = $season AND season_type = 'REG')\nORDER BY \"EPA per dropback\" DESC",
+          "refId": "A"
+        }
+      ],
+      "title": "QB leaderboard",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "The chosen player's share of the team's targets and of its carries in each week they had either, regular season then playoffs. Read from nfl_mart.player_week_usage. A week with no point is a bye, a missed game or a week with no target or carry.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "pointSize": 6,
+            "showPoints": "always",
+            "spanNulls": false
+          },
+          "decimals": 0,
+          "max": 1,
+          "min": 0,
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 19
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "week"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT week, target_share AS \"Target share\", carry_share AS \"Carry share\"\nFROM nfl_mart.player_week_usage\nWHERE season = $season AND player_id = '$player'\nORDER BY week",
+          "refId": "A"
+        }
+      ],
+      "title": "Weekly target and carry share",
+      "type": "trend"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
       },
       "description": "The player's PPR fantasy points in each week they played, regular season then playoffs. A week with no row is a bye or a missed game.",
       "fieldConfig": {
@@ -23,7 +345,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 0
+        "y": 29
       },
       "id": 1,
       "options": {
@@ -45,7 +367,7 @@
         {
           "datasource": {
             "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
+            "uid": "sports"
           },
           "editorMode": "code",
           "format": "table",
@@ -56,21 +378,90 @@
       ],
       "title": "Weekly PPR points",
       "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "Each offence's mean EPA (expected points added) per pass or run play in each week of the season, regular season then playoffs, and over the whole season. A blank week is a bye or a week not yet played. It reads the nfl_mart.team_week_epa table, which the sports_dbt DAG rebuilds with dbt after each night's load. Play-by-play: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-RdYlGr"
+          },
+          "custom": {
+            "align": "center",
+            "cellOptions": {
+              "type": "color-background"
+            }
+          },
+          "decimals": 2,
+          "max": 0.4,
+          "min": -0.4,
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Team"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto"
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "left"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 18,
+        "w": 24,
+        "x": 0,
+        "y": 39
+      },
+      "id": 2,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT team AS \"Team\",\n  round((sum(off_epa) / sum(off_plays))::numeric, 2) AS \"Season\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 1)::numeric, 2) AS \"1\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 2)::numeric, 2) AS \"2\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 3)::numeric, 2) AS \"3\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 4)::numeric, 2) AS \"4\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 5)::numeric, 2) AS \"5\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 6)::numeric, 2) AS \"6\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 7)::numeric, 2) AS \"7\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 8)::numeric, 2) AS \"8\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 9)::numeric, 2) AS \"9\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 10)::numeric, 2) AS \"10\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 11)::numeric, 2) AS \"11\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 12)::numeric, 2) AS \"12\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 13)::numeric, 2) AS \"13\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 14)::numeric, 2) AS \"14\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 15)::numeric, 2) AS \"15\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 16)::numeric, 2) AS \"16\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 17)::numeric, 2) AS \"17\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 18)::numeric, 2) AS \"18\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 19)::numeric, 2) AS \"19\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 20)::numeric, 2) AS \"20\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 21)::numeric, 2) AS \"21\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 22)::numeric, 2) AS \"22\"\nFROM nfl_mart.team_week_epa\nWHERE season = $season AND off_plays > 0\nGROUP BY team\nORDER BY \"Season\" DESC",
+          "refId": "A"
+        }
+      ],
+      "title": "Team EPA per play by week",
+      "type": "table"
     }
   ],
   "refresh": "",
   "schemaVersion": 39,
   "tags": [
     "sports",
-    "nfl",
-    "warehouse"
+    "nfl"
   ],
   "templating": {
     "list": [
       {
         "datasource": {
           "type": "grafana-postgresql-datasource",
-          "uid": "warehouse"
+          "uid": "sports"
         },
         "definition": "SELECT DISTINCT season FROM nfl.player_week ORDER BY season DESC",
         "label": "Season",
@@ -83,7 +474,7 @@
       {
         "datasource": {
           "type": "grafana-postgresql-datasource",
-          "uid": "warehouse"
+          "uid": "sports"
         },
         "definition": "SELECT player_name AS __text, player_id AS __value FROM nfl.player_week WHERE season = $season GROUP BY player_id, player_name ORDER BY sum(fantasy_points_ppr) DESC NULLS LAST",
         "label": "Player",

@@ -1,0 +1,152 @@
+"""The play-by-play, schedule and roster parses and their check, against nflverse's recorded files.
+
+Each fixture is an nflverse-data release asset as downloaded on 2026-12-18, cut to a few rows
+with every column kept: `play_by_play_2026-12-18.csv.gz` holds the first 40 plays of
+2026_01_ATL_PIT, `games_2026-12-18.csv.gz` week 1 of 1999 and of 2026 from the all-seasons
+schedule, and the two roster files Pittsburgh's quarterbacks of 1999 and 2026.
+"""
+
+import csv
+import gzip
+import io
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from dags.homelab_warehouse import nfl_plays as pbp
+from dags.homelab_warehouse.sports_tables import Table
+
+FIXTURES = Path(__file__).parent / "fixtures"
+PLAYS = (FIXTURES / "play_by_play_2026-12-18.csv.gz").read_bytes()
+GAMES = (FIXTURES / "games_2026-12-18.csv.gz").read_bytes()
+DAY = date(2026, 12, 18)
+
+
+def as_dicts(table: Table, rows) -> list[dict]:
+    return [dict(zip(table.column_names, row, strict=True)) for row in rows]
+
+
+def without(gzipped: bytes, column: str) -> bytes:
+    """`gzipped` with `column` dropped from its header and every row."""
+    reader = csv.DictReader(io.StringIO(gzip.decompress(gzipped).decode()))
+    names = [name for name in reader.fieldnames or [] if name != column]
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=names, extrasaction="ignore")
+    writer.writeheader()
+    writer.writerows(reader)
+    return gzip.compress(out.getvalue().encode())
+
+
+def test_a_play_by_play_file_gives_one_typed_row_per_play():
+    plays = as_dicts(pbp.PLAY, pbp.play_rows(PLAYS))
+
+    assert len(plays) == 40
+    play = next(p for p in plays if p["play_id"] == 68)
+    assert play == play | {
+        "season": 2026,
+        "week": 1,
+        "season_type": "REG",
+        "game_id": "2026_01_ATL_PIT",
+        "game_date": date(2026, 9, 13),
+        "posteam": "PIT",
+        "defteam": "ATL",
+        "play_type": "pass",
+        "pass": 1,
+        "rush": 0,
+        "down": 1,
+        "description": "(14:54) (Shotgun) 8-A.Rodgers pass incomplete short right.",
+        "passer_player_name": "A.Rodgers",
+        "epa": pytest.approx(-0.4058, abs=1e-4),
+    }
+    assert plays[0]["posteam"] is None  # the game's opening row names no offence
+
+
+def test_a_season_of_games_is_picked_from_the_file_of_every_season():
+    games = as_dicts(pbp.GAME, pbp.game_rows(1999, GAMES))
+
+    assert len(games) == 15
+    assert {g["season"] for g in games} == {1999}
+    assert games[0] == games[0] | {
+        "game_id": "1999_01_MIN_ATL",
+        "gameday": date(1999, 9, 12),
+        "away_score": 17,
+        "home_score": 14,
+        "spread_line": -4.0,
+        "temp": None,
+    }
+    assert len(pbp.game_rows(2026, GAMES)) == 16
+
+
+def test_a_1999_roster_lacks_three_columns_which_load_as_null():
+    old = as_dicts(
+        pbp.ROSTER,
+        pbp.roster_rows((FIXTURES / "roster_1999_2026-12-18.csv.gz").read_bytes()),
+    )
+    new = as_dicts(
+        pbp.ROSTER,
+        pbp.roster_rows((FIXTURES / "roster_2026_2026-12-18.csv.gz").read_bytes()),
+    )
+
+    stewart = next(r for r in old if r["full_name"] == "Kordell Stewart")
+    assert stewart == stewart | {"jersey_number": 10, "height": 73, "week": None}
+    assert stewart["draft_number"] is None and stewart["game_type"] is None
+    rodgers = next(r for r in new if r["full_name"] == "Aaron Rodgers")
+    assert rodgers == rodgers | {"draft_number": 24, "week": 12, "game_type": "REG"}
+
+
+def test_a_file_missing_a_column_that_is_not_optional_is_refused():
+    with pytest.raises(KeyError, match="epa"):
+        pbp.play_rows(without(PLAYS, "epa"))
+
+
+def test_the_downloads_read_each_seasons_release_asset():
+    base = "https://github.com/nflverse/nflverse-data/releases/download"
+
+    assert pbp.play_url(2026) == f"{base}/pbp/play_by_play_2026.csv.gz"
+    assert pbp.roster_url(1999) == f"{base}/rosters/roster_1999.csv.gz"
+    assert pbp.GAMES_URL == f"{base}/schedules/games.csv.gz"
+
+
+def test_a_season_downloads_its_roster_and_plays_and_yields_the_plays_last():
+    files = {
+        pbp.roster_url(2026): (FIXTURES / "roster_2026_2026-12-18.csv.gz").read_bytes(),
+        pbp.play_url(2026): PLAYS,
+    }
+
+    tables = [
+        (table.name, len(rows))
+        for table, rows in pbp.season_tables(2026, GAMES, download=files.__getitem__)
+    ]
+
+    assert tables == [("nfl.game", 16), ("nfl.roster", 4), ("nfl.play", 40)]
+
+
+def test_each_table_is_created_with_its_key_and_a_season_index():
+    create, index = pbp.PLAY.ddl
+
+    assert create.startswith(
+        "CREATE TABLE IF NOT EXISTS nfl.play (season integer NOT NULL"
+    )
+    assert "description text" in create
+    assert create.endswith("PRIMARY KEY (game_id, play_id))")
+    assert index == "CREATE INDEX IF NOT EXISTS play_season ON nfl.play (season)"
+    assert "PRIMARY KEY" not in pbp.ROSTER.ddl[0]
+
+
+def test_a_loaded_season_passes_its_check_and_an_empty_or_odd_one_fails():
+    games = as_dicts(pbp.GAME, pbp.game_rows(2026, GAMES))
+    rosters = as_dicts(
+        pbp.ROSTER,
+        pbp.roster_rows((FIXTURES / "roster_2026_2026-12-18.csv.gz").read_bytes()),
+    )
+    plays = as_dicts(pbp.PLAY, pbp.play_rows(PLAYS))
+    odd = dict(plays[2], week=23, season_type="PRE", epa=31.5)
+
+    assert pbp.quality_problems(DAY, games, rosters, plays) == []
+    assert pbp.quality_problems(DAY, games, [], [odd]) == [
+        "2026-12-18: nfl.roster loaded no rows for the season",
+        "2026-12-18: play 2026_01_ATL_PIT 68: week 23 outside 1-22",
+        "2026-12-18: play 2026_01_ATL_PIT 68: season type PRE",
+        "2026-12-18: play 2026_01_ATL_PIT 68: EPA 31.5",
+    ]

@@ -8,8 +8,8 @@ the catalogue of what each DAG loads.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=airflow` gates the rollout
-- **Images:** `ghcr.io/danielh2018/airflow` (`airflow_k8s_image`), `postgres`
-  (`airflow_k8s_postgres_image`)
+- **Images:** `ghcr.io/danielh2018/airflow` (`airflow_k8s_image`), `ghcr.io/danielh2018/sports`
+  (`airflow_k8s_sports_image`), `postgres` (`airflow_k8s_postgres_image`)
 - **Route:** `airflow.<domain>` · `airflow.local.<domain>`, Authelia two_factor
 - **Claim:** `airflow-postgres-data` (daily -> R2)
 <!-- /generated_from -->
@@ -20,9 +20,15 @@ the catalogue of what each DAG loads.
   (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:replace_partition`). A rerun
   or a backfill is always safe. A source that revises whole seasons, such as
   `nfl_player_week`, partitions by season instead; its `check` reads the season back through
-  `check_day`'s `partition` and still records the day it ran.
+  `check_day`'s `partition` and still records the day it ran. A source published as one
+  snapshot, such as `baseball_history`'s Lahman database, has no partition: its load replaces
+  whole tables through
+  `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:replace_tables`, and its
+  `check` reads them back with `check_day`'s `whole_tables`.
 - **Each load creates its schema through `ensure_schema`**, which takes an advisory lock
-  first: concurrent `GRANT`s on one catalog row fail with "tuple concurrently updated".
+  first: concurrent `GRANT`s on one catalog row fail with "tuple concurrently updated". It
+  grants the schema to the connected database's `<database>_reader`, so it serves the
+  warehouse and the sports-db store alike.
 - **A `check` task after each `load` reads the day back.** It fails the run on a missing key,
   an hour-long gap or a value out of bounds.
 - **A day the source no longer wholly holds is skipped, not loaded.** Prometheus' 7GB size
@@ -79,12 +85,36 @@ the catalogue of what each DAG loads.
   `Recreate`, so two migrators never run at once.
 - **Task pods hold no metadata credential.** The `airflow` Postgres role is the image's
   superuser, so only the api-server, scheduler and dag-processor hold its password.
-  `k8s/roles/airflow/builder.py:pod_template_configmap` gives task pods the execution-API URL
-  and the `warehouse` connection as `warehouse_writer`, which owns that database alone and
-  cannot connect to `airflow`. Their image is the scheduler's, `airflow_k8s_image`, written
-  into the ConfigMap's text.
+  `k8s/roles/airflow/builder.py:pod_template_configmap` gives task pods the execution-API URL,
+  the `warehouse` connection as `warehouse_writer`, which owns that database alone and
+  cannot connect to `airflow`, and the `sports` connection to sports-db as `sports_writer`.
+  The airflow Secret carries `sports_db_writer_password` as `SPORTS_WRITER_PASSWORD`. Their
+  image is the scheduler's, `airflow_k8s_image`, written into the ConfigMap's text.
   `tests/services/apps/test_airflow_task_image.py::test_the_task_pod_template_names_the_schedulers_image_at_ghcr`
   holds the two equal.
+- **A task that needs more than the stdlib runs on the `sports` image.** The role builds it
+  from `k8s/roles/airflow/templates/Dockerfile-sports.j2`, which includes Airflow's Dockerfile
+  and adds dbt in its own venv at `/opt/dbt`. Polars and a pinned nflreadpy come from
+  `k8s/templates/Dockerfile-sports-python.j2`, which the jupyterlab role's image includes too, so a
+  notebook imports the versions a DAG does
+  (`tests/services/apps/test_jupyterlab.py::test_the_notebook_image_installs_the_sports_stack_the_task_image_does`).
+  It includes the
+  Dockerfile rather than naming Airflow's GHCR tag in a `FROM`, because a pull request builds
+  its images unpushed, so a new Airflow tag is not yet there to pull. Both images therefore bake
+  the same DAGs
+  (`tests/services/apps/test_airflow_task_image.py::test_the_sports_image_bakes_every_file_the_airflow_image_does`).
+  A task selects it with an `executor_config` whose `base` container names
+  `os.environ.get("SPORTS_IMAGE")`. `k8s/roles/airflow/builder.py:_env` gives every Airflow
+  container that env from `k8s/roles/airflow/defaults/main.yml:airflow_k8s_sports_image`; the
+  dag-processor reads it when it parses the DAG
+  (`tests/services/apps/test_airflow_task_image.py::test_the_dag_processor_and_task_pods_name_the_sports_image_at_ghcr`).
+  This needs no RBAC, where a KubernetesPodOperator would need a grant to create pods.
+- **The dbt project is `k8s/roles/airflow/files/dbt/`**, which the sports image holds at
+  `/opt/sports-dbt`. Its build context is flat, so a new project file is a key under the
+  `sports` build's `image_builder_context_files` and a `cp` into its directory in
+  `Dockerfile-sports.j2`
+  (`tests/services/apps/test_airflow_task_image.py::test_the_sports_image_copies_every_dbt_project_file_to_its_directory`).
+  The image build runs `dbt parse`, so a model that will not parse fails the build.
 - **Three additive fences.** `networkpolicy.yaml`, which `k8s/roles/airflow/builder.py:manifests`
   writes, admits `airflow-task` and `airflow-dag-processor` to 8080, from the entry's
   `netpol_from`. The same file admits `blackbox-exporter` to the scheduler's health server on 8974, from the entry's
@@ -158,10 +188,14 @@ the catalogue of what each DAG loads.
 
 - **A warehouse DAG that misses a day pages through Healthchecks.io.** Each DAG's `check`
   is `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:check_day`, which reads
-  the day back, or the season for `nfl_player_week`, then fails the task on a problem or
+  the day back, the season for `nfl_player_week`, or whole tables for `baseball_history`, then fails the task on a problem or
   records the passed day in `meta.check_log`. A DAG keyed by season records the day it ran,
-  so it needs a run every day, in season and out. At 06:00 UTC `warehouse_freshness` pings the `airflow-warehouse-fresh` check, or its `/fail` naming each
-  DAG with no passed record for yesterday, and Healthchecks.io also alerts when no ping
+  so it needs a run every day, in season and out. A DAG that loads the sports-db store, such
+  as `nfl_pbp`, reads the store back and records its pass in the warehouse through
+  `check_day`'s `record_in`, so the one ledger survives a lost store, and a store outage names
+  each sports DAG in the `/fail` ping. At 06:00 UTC `warehouse_freshness` pings the
+  `airflow-warehouse-fresh` check, or its `/fail` naming each DAG with no passed record for
+  yesterday, and Healthchecks.io also alerts when no ping
   comes. A new warehouse DAG joins
   `k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py:WAREHOUSE_DAGS`;
   `k8s/roles/airflow/tests/test_freshness.py::test_every_dag_that_records_its_check_is_watched`

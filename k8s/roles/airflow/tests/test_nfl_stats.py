@@ -82,7 +82,7 @@ def test_the_download_reads_the_seasons_release_asset():
         opened.append(url)
         return io.BytesIO(FIXTURE)
 
-    assert nfl.download(2026, opener=opener) == FIXTURE
+    assert nfl.download(nfl.season_url(2026), opener=opener) == FIXTURE
     assert opened == [
         "https://github.com/nflverse/nflverse-data/releases/download/stats_player/"
         "stats_player_week_2026.csv.gz"
@@ -104,13 +104,21 @@ def test_the_current_season_starts_the_monday_after_kickoff(today, season):
     assert nfl.current_season(today) == season
 
 
-def test_a_run_loads_the_seasons_asked_for_or_else_the_current_one():
+def test_a_run_loads_the_seasons_asked_for_whatever_the_store_holds():
     today = date(2026, 12, 17)
 
-    assert nfl.seasons_to_load([], today) == [2026]
-    assert nfl.seasons_to_load([2000, 1999, 2000], today) == [1999, 2000]
+    assert nfl.seasons_to_load([2000, 1999, 2000], {1999}, today) == [1999, 2000]
     with pytest.raises(ValueError, match=r"\[1998, 2027\] are outside 1999-2026"):
-        nfl.seasons_to_load([1998, 2026, 2027], today)
+        nfl.seasons_to_load([1998, 2026, 2027], set(), today)
+
+
+def test_a_scheduled_run_loads_the_current_season_then_the_newest_missing_ones():
+    today = date(2026, 12, 17)
+    full = set(range(1999, 2027))
+
+    assert nfl.seasons_to_load([], full, today) == [2026]
+    assert nfl.seasons_to_load([], full - {2001, 2010}, today) == [2026, 2010, 2001]
+    assert nfl.seasons_to_load([], set(), today) == [2026, *range(2025, 2017, -1)]
 
 
 def test_a_loaded_season_passes_its_check_and_an_empty_or_odd_one_fails():

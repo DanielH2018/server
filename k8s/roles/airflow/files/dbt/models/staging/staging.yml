@@ -1,0 +1,23 @@
+version: 2
+
+models:
+  - name: stg_nfl__plays
+    description: Every play, with booleans for its flags and scramblers counted as passers.
+    columns:
+      - name: play_key
+        data_tests: [unique, not_null]
+      - name: season
+        data_tests: [not_null]
+      - name: week
+        data_tests: [not_null]
+      - name: season_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["REG", "POST"]
+
+  - name: stg_nfl__player_weeks
+    description: Every player's week, with blank counts as zeros.
+    columns:
+      - name: player_week_key
+        data_tests: [unique, not_null]

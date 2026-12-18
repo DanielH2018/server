@@ -7,6 +7,10 @@
 # Renovate cannot track this var (a local registry ref); the Dockerfile's FROM line is what moves,
 # and Renovate's dockerfile manager watches it.
 airflow_k8s_image: "{{ k8s_ghcr_pull_host }}/airflow:{{ k8s_built_image_tags.get('airflow', 'latest') }}"
+# The task pod image of a task that needs more than the stdlib: Airflow's image plus polars,
+# nflreadpy and dbt (templates/Dockerfile-sports.j2). A task selects it through its
+# `executor_config`, which reads it from the `SPORTS_IMAGE` env.
+airflow_k8s_sports_image: "{{ k8s_ghcr_pull_host }}/sports:{{ k8s_built_image_tags.get('sports', 'latest') }}"
 
 # Renovate's k8s-defaults manager tracks this pin.
 airflow_k8s_postgres_image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
@@ -73,7 +77,7 @@ image_builder_builds:
   - image_builder_name: airflow
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
     # Raw files, not templates: the DAGs embed PromQL whose {{...}} braces Jinja would eat.
-    image_builder_context_files:
+    image_builder_context_files: &airflow_context
       "{{ role_file('files/dags/prom_daily_rollup.py') }}": prom_daily_rollup.py
       "{{ role_file('files/dags/homelab_warehouse/warehouse.py') }}": warehouse.py
       "{{ role_file('files/dags/homelab_warehouse/prom_rollup.py') }}": prom_rollup.py
@@ -97,10 +101,45 @@ image_builder_builds:
       "{{ role_file('files/dags/homelab_warehouse/github_history.py') }}": github_history.py
       "{{ role_file('files/dags/nfl_player_week.py') }}": nfl_player_week.py
       "{{ role_file('files/dags/homelab_warehouse/nfl_stats.py') }}": nfl_stats.py
+      "{{ role_file('files/dags/nfl_pbp.py') }}": nfl_pbp.py
+      "{{ role_file('files/dags/homelab_warehouse/nfl_plays.py') }}": nfl_plays.py
+      "{{ role_file('files/dags/sports_dbt.py') }}": sports_dbt.py
+      "{{ role_file('files/dags/homelab_warehouse/sports_marts.py') }}": sports_marts.py
+      "{{ role_file('files/dags/homelab_warehouse/sports_tables.py') }}": sports_tables.py
+      "{{ role_file('files/dags/baseball_history.py') }}": baseball_history.py
+      "{{ role_file('files/dags/homelab_warehouse/baseball_sources.py') }}": baseball_sources.py
       "{{ role_file('files/dags/warehouse_freshness.py') }}": warehouse_freshness.py
       "{{ role_file('files/dags/homelab_warehouse/freshness.py') }}": freshness.py
       "{{ role_file('files/dags/.airflowignore') }}": airflowignore
       "{{ role_file('files/check_dags.py') }}": check_dags.py
+  # Airflow's image with polars, nflreadpy and dbt added. Its Dockerfile includes Airflow's, so
+  # it bakes the same DAGs and the scheduler's tasks parse the same code on either image.
+  - image_builder_name: sports
+    image_builder_dockerfile: "{{ role_file('templates/Dockerfile-sports.j2') }}"
+    image_builder_context_files:
+      <<: *airflow_context
+      "{{ role_file('files/dbt/dbt_project.yml') }}": dbt_project.yml
+      "{{ role_file('files/dbt/profiles.yml') }}": profiles.yml
+      "{{ role_file('files/dbt/models/staging/sources.yml') }}": sources.yml
+      "{{ role_file('files/dbt/models/staging/staging.yml') }}": staging.yml
+      "{{ role_file('files/dbt/models/staging/stg_nfl__plays.sql') }}": stg_nfl__plays.sql
+      "{{ role_file('files/dbt/models/staging/stg_nfl__player_weeks.sql') }}": stg_nfl__player_weeks.sql
+      "{{ role_file('files/dbt/models/marts/marts.yml') }}": marts.yml
+      "{{ role_file('files/dbt/models/marts/team_week_epa.sql') }}": team_week_epa.sql
+      "{{ role_file('files/dbt/models/marts/qb_week.sql') }}": qb_week.sql
+      "{{ role_file('files/dbt/models/marts/player_week_usage.sql') }}": player_week_usage.sql
+      "{{ role_file('files/dbt/models/staging/baseball/baseball_sources.yml') }}": baseball_sources.yml
+      "{{ role_file('files/dbt/models/staging/baseball/baseball_staging.yml') }}": baseball_staging.yml
+      "{{ role_file('files/dbt/models/staging/baseball/stg_lahman__people.sql') }}": stg_lahman__people.sql
+      "{{ role_file('files/dbt/models/staging/baseball/stg_chadwick__people.sql') }}": stg_chadwick__people.sql
+      "{{ role_file('files/dbt/models/marts/baseball/baseball_marts.yml') }}": baseball_marts.yml
+      "{{ role_file('files/dbt/models/marts/baseball/player_ids.sql') }}": player_ids.sql
+      "{{ role_file('files/dbt/models/marts/baseball/batting_season.sql') }}": batting_season.sql
+      "{{ role_file('files/dbt/models/marts/baseball/pitching_season.sql') }}": pitching_season.sql
+      "{{ role_file('files/dbt/macros/generate_schema_name.sql') }}": generate_schema_name.sql
+      "{{ role_file('files/dbt/macros/grant_reader_usage.sql') }}": grant_reader_usage.sql
+      "{{ role_file('files/dbt/tests/assert_usage_shares_are_fractions.sql') }}": assert_usage_shares_are_fractions.sql
+      "{{ role_file('files/dbt/tests/assert_batting_rates_are_fractions.sql') }}": assert_batting_rates_are_fractions.sql
 
 # The routed Deployment is the api-server; the three below run beside it.
 manifests_rollout: airflow
@@ -120,6 +159,8 @@ render_secrets:
       WAREHOUSE_WRITER_PASSWORD: airflow_warehouse_writer_password
       # Read once, by the Postgres init script on an empty data directory.
       WAREHOUSE_READER_PASSWORD: airflow_warehouse_reader_password
+      # sports-db's `sports_writer`, which owns the `sports` database. Task pods load it with it.
+      SPORTS_WRITER_PASSWORD: sports_db_writer_password
       # Every component must share one value, or every task fails its first API call with a 403.
       AIRFLOW__API_AUTH__JWT_SECRET: airflow_api_jwt_secret
       # A Home Assistant long-lived access token, made in HA's UI under the operator's

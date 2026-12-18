@@ -24,9 +24,9 @@ plan's shared context and what each slice has built. The operator approved the p
 ## Slice 1: NFL player-week stats
 
 - **`nfl_player_week`** (`k8s/roles/airflow/files/dags/nfl_player_week.py`) loads
-  `nfl.player_week` in the `warehouse` database: one row per season, season type, week and
-  player, with passing, rushing and receiving counts and standard and PPR fantasy points.
-  Slice 2 moves the table to the dedicated store.
+  `nfl.player_week`: one row per season, season type, week and player, with passing,
+  rushing and receiving counts and standard and PPR fantasy points. Slice 2 moved the table
+  from the `warehouse` database to sports-db's `sports` database.
 - **The source is nflverse-data's `stats_player` release.** The DAG reads
   `stats_player_week_<season>.csv.gz` by its direct release-asset URL with no token, so it
   spends none of the GitHub API quota `github_daily_rollup` uses. The older `player_stats`
@@ -40,12 +40,16 @@ plan's shared context and what each slice has built. The operator approved the p
   (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:current_season`).
 - **The check records the run's own UTC day.** `warehouse_freshness` then finds yesterday's
   record at 06:00 UTC in season and out.
-- **To backfill**, trigger the DAG in the Airflow UI with the `seasons` param set to a list,
-  such as `[1999, 2000, 2001]`. Each season reloads whole, so a repeat is safe. The DAG has
-  no `catchup`.
+- **A scheduled run also backfills.** After the current season it loads the newest
+  `k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:BACKFILL_PER_RUN` seasons
+  from 1999 that the store lacks
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:seasons_to_load`), so an empty store fills
+  itself over a few nights. To reload chosen seasons, trigger the DAG in the Airflow UI with
+  the `seasons` param set to a list, such as `[1999, 2000, 2001]`. Each season reloads
+  whole, so a repeat is safe. The DAG has no `catchup`.
 - **Grafana's "NFL season" board**
-  (`k8s/roles/observability/files/dashboards/Sports/nfl-season.json`) plots a chosen
-  player's weekly PPR points for a chosen season.
+  (`k8s/roles/observability/files/dashboards/Sports/nfl-season.json`) gained its first panel
+  here: a chosen player's weekly PPR points for a chosen season. Slice 4 built out the rest.
 
 ## Slice 2: NFL play-by-play and the dedicated store
 
@@ -74,16 +78,204 @@ per play by week for 2026, read from the new store.
    play-by-play, schedules and rosters, one season per transaction, from 1999 onward (D4).
    `nfl.player_week` moves into the store, and `nfl_player_week` switches its connection,
    because dbt cannot join across Postgres databases. The airflow role's task pod template
-   gains the store's connection.
+   gains the store's connection as `AIRFLOW_CONN_SPORTS`.
 
 B and C land after A, because each connects to the Service and the roles that A creates. A
 role that declares `depends_on: [sports-db]` must land after A in any case: the render-diff
 gate refuses a PR that both adds a `dependsOn` edge onto a tag and changes that tag's render.
 
+### What `nfl_pbp` loads
+
+- **Three tables, whose season is replaced in one transaction**
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:replace_partitions`), so a
+  failed download leaves the season as it was. `nfl.game` holds one row per game
+  from nflverse-data's `schedules` release, whose one `games.csv.gz` covers every season.
+  `nfl.roster` holds one row per player and team from the `rosters` release's
+  `roster_<season>.csv.gz`. It has no key, because a season roster names some players twice
+  and some with no `gsis_id`. `nfl.play` holds one row per play from the `pbp` release's
+  `play_by_play_<season>.csv.gz`, keyed by game and play.
+- **Each table keeps a typed subset of its file.** A play-by-play row has 372 columns, and
+  `nfl.play` keeps the game state, the outcome, the main players and nflverse's model values
+  (EP, EPA, WP, CPOE). `k8s/roles/airflow/files/dags/homelab_warehouse/nfl_plays.py:PLAY`
+  lists them. To add a column, add it to its table there, run `ALTER TABLE` in the store, and
+  reload every season with the `seasons` param.
+- **A season counts as loaded once `nfl.play` holds it.** The play-by-play loads last, so a
+  scheduled run backfills the newest seasons `nfl.play` lacks, as `nfl_player_week` does.
+- **Its tasks run with a 1Gi memory limit**, through their `executor_config`
+  (`k8s/roles/airflow/files/dags/nfl_pbp.py:ONE_SEASON_OF_PLAYS`). A task pod idles at about
+  250 MiB, and reading one season of plays back holds about 250 MiB more. The load writes
+  each table before it downloads the next
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_plays.py:season_tables`). Every season
+  from 1999 to 2026 parsed and passed the check on 2026-12-18.
+- **It runs at 11:15 UTC**, after `nfl_player_week`. nflverse rebuilds play-by-play beside
+  the player stats it derives them from, and on 2026-12-18 the schedule file's newest upload
+  was at 02:05 UTC.
+- **Grafana's "NFL season" board reads the store.** Its "Team EPA per play by week" panel
+  lists each offence's mean EPA per pass or run play in each week of the chosen season, and
+  credits nflverse, because play-by-play is CC BY 4.0.
+
+### Freshness: the store's DAGs record their check in the warehouse
+
 `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:check_day` reads a season back
-and records its pass through one connection. `warehouse_freshness` reads only the
-warehouse's `meta.check_log`, so PR C either records a sports DAG's pass in the warehouse or
-teaches `warehouse_freshness` to read the store too.
+from the store, and its `record_in` connection records the pass in the warehouse's
+`meta.check_log`, which `warehouse_freshness` reads. The choice is
+`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:DECIDED: a sports DAG records its pass in the warehouse`.
+The ledger stays on the backed-up warehouse when the store's volume is lost. A store outage
+fails each sports DAG's check, so the `/fail` ping names those DAGs, where a freshness DAG
+that read the store would fail itself and leave Healthchecks.io to alert on silence.
+
+### After PR C deploys
+
+The warehouse still holds slice 1's copy of `nfl.player_week`, which nothing reads. The
+operator drops it with `DROP TABLE nfl.player_week` in the `warehouse` database once the
+store's copy holds every season.
+
+## Slice 3: the dbt project and the sports image
+
+Slice 3 is done when the dbt run's tests pass in the nightly DAG, and the slice 2 panel reads
+from a mart rather than from raw SQL.
+
+- **The `sports` image (D2).** The airflow role builds it from
+  `k8s/roles/airflow/templates/Dockerfile-sports.j2`. It includes Airflow's Dockerfile, so it
+  bakes the same DAGs, and adds `polars`, `nflreadpy` and dbt. dbt-core and dbt-postgres sit in
+  their own venv at `/opt/dbt`, so their pins never move Airflow's. `polars` and `nflreadpy` go
+  into Airflow's environment with every package already there held at its version. A task
+  selects the image through its `executor_config`, which reads the ref from the
+  `SPORTS_IMAGE` env. `k8s/roles/airflow/CLAUDE.md` has the mechanics.
+- **The dbt project is `k8s/roles/airflow/files/dbt/` (D7).** The issue named a
+  `sports-analytics` role, but the airflow role owns the build that bakes the project, and a
+  directory under `k8s/roles/` is a role to every census. The project can move into its own
+  role when a later slice gives it a workload.
+- **Staging views in `nfl_staging`.** `stg_nfl__plays` names each play's offence and defence,
+  turns the 0/1 flags into booleans, and counts a scrambling quarterback as the passer, as
+  nflfastR does. `stg_nfl__player_weeks` reads blank counts as zeros. It keeps the few rows
+  nflverse gives no team, such as one 1999 week of Steve Bono's, and `player_week_usage`
+  leaves them out, because a share needs a team.
+- **Mart tables in `nfl_mart`.** `team_week_epa` holds each team's offensive and defensive
+  plays and EPA per week. `qb_week` holds each passer's pass plays, QB EPA per pass play and mean
+  CPOE. `player_week_usage` holds each player's target share and carry share of the team.
+- **dbt's tests** check the staging and mart keys for uniqueness and nulls, the season type,
+  and that every usage share lies between 0 and 1. A scratch `dbt build` over the 1999, 2017
+  and 2025 seasons passed every test on 2026-12-18.
+- **The reader can read the marts.** The project's `on-run-end` hook grants
+  `sports_reader` USAGE on each schema the run built. The store's default privileges already
+  give it SELECT on every table and view `sports_writer` creates.
+- **The `sports_dbt` DAG** (`k8s/roles/airflow/files/dags/sports_dbt.py`) runs `dbt build` over the NFL models
+  once both `nfl_player_week` and `nfl_pbp` have loaded since its last run. Its `check` reads
+  the current season back from `nfl_mart.team_week_epa` and records the pass in the
+  warehouse, so `warehouse_freshness` names it when a night's build fails.
+- **The "Team EPA per play by week" panel reads `nfl_mart.team_week_epa`.** Its season
+  column divides the summed EPA by the summed plays, so it shows the same values the raw
+  query did.
+
+## Slice 4: the "NFL season" board
+
+Slice 4 is done when the operator has used the board for one weekend of games.
+
+- **The board reads the slice 3 marts for one chosen season.** The `season` variable picks
+  the season, and the `player` variable picks a player in it.
+- **"Marts last built" reads the warehouse, not the store.** It shows the hours since
+  `sports_dbt` last recorded a passed check in `meta.check_log`, through the "Warehouse"
+  datasource. The stat turns red at 27 hours. The loads run at 11:00 and 11:15 UTC every day,
+  in season and out, and the three hours past one day cover the loads and their retries.
+- **"Team EPA tiers" is an XY chart over the regular season.** Offensive EPA per play runs
+  across and the negated defensive EPA per play runs up, so the best teams sit top right.
+  Each value is summed EPA over summed plays from `nfl_mart.team_week_epa`.
+- **"QB leaderboard" ranks passers by QB EPA per pass play** from `nfl_mart.qb_week`. A
+  passer qualifies with 10 pass plays per week the regular season has played. CPOE is
+  weighted by the throws nflverse scores.
+- **"Weekly target and carry share"** plots the chosen player's shares by week from
+  `nfl_mart.player_week_usage`.
+- **A QB's name in the leaderboard links to the same board** with the `player` variable set
+  to that passer, so one click shows the QB's weekly trend.
+- **"Marts last built" reads red "never built"** when `meta.check_log` holds no pass for
+  `sports_dbt`.
+- **D3: the gap Grafana leaves.** The XY chart cannot label a point with its team, so the
+  tooltip names it. That gap does not need a BI tool. Metabase is the candidate if a gap
+  does.
+
+## Slice 5: the notebook environment
+
+Slice 5 is done when a notebook opens from a browser and plots a mart with `polars`.
+
+- **The `jupyterlab` role** (`k8s/roles/jupyterlab/`) runs JupyterLab, preferring
+  daniel-server, at `jupyter.local.<domain>` behind Authelia two_factor. It has no public
+  route. After Authelia's login, Jupyter asks for its own token, which the pod makes once and
+  keeps on its claim. The role's `CLAUDE.md` says how to read it.
+- **Notebooks live in Git (D6).** A notebook worth keeping is a file under
+  `k8s/roles/jupyterlab/files/notebooks/`, which the image holds read-only at
+  `/home/notebook/git`. Scratch work goes on the `jupyterlab-work` claim at
+  `/home/notebook/work`, backed up weekly to B2, because scratch work cannot be re-derived.
+  To keep a scratch notebook, download it and commit it under `files/notebooks/`.
+- **A notebook reads the store as `sports_reader`**, the read-only role Grafana's "Sports"
+  datasource reads with. The role reads the raw schemas as well as the marts. The pod's
+  `PG*` environment names the store, so `psycopg.connect()` needs no arguments, and
+  `sports-db-callers` admits the pod.
+- **A notebook and a DAG import the same `polars` and `nflreadpy`.** Both the `sports` task image
+  and the `jupyterlab` image include `k8s/templates/Dockerfile-sports-python.j2`. A role's defaults see
+  only the images the role builds, so the `jupyterlab` role builds its own image on the slim Python base,
+  with JupyterLab, Altair for the `polars` `DataFrame.plot`, and `psycopg`.
+- **`team_epa.ipynb`** reads each team's regular season from `nfl_mart.team_week_epa` with
+  `polars`, plots offensive against defensive EPA per play, and credits nflverse.
+
+## Slice 7: the Lahman database and the Chadwick register
+
+Slice 7 is done when a Grafana panel plots a career trajectory for a player picked from a
+variable.
+
+- **The `baseball_history` DAG** (`k8s/roles/airflow/files/dags/baseball_history.py`) runs
+  daily at 10:30 UTC. `load_lahman` loads `lahman.people`, `lahman.teams`, `lahman.batting`
+  and `lahman.pitching`, every season from 1871. `load_register` loads `chadwick.people`,
+  the register's people who hold an MLBAM, Retrosheet, Baseball-Reference or FanGraphs ID:
+  about 139,000 of its 528,000 rows. The other Lahman files, such as fielding and awards,
+  are not loaded.
+- **Each load replaces its tables whole, in one transaction**
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:replace_tables`). Each
+  source publishes one snapshot, and a Lahman release can revise any season, so neither
+  has a partition to replace. Both sources change rarely, and the DAG runs daily only so
+  that `warehouse_freshness` sees its record for yesterday.
+- **The Lahman files come from SABR's Box share.** Box serves a file by an ID that changes
+  whenever SABR uploads the file again, so `load_lahman` reads each file's ID by its name
+  from the share's two pages first
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/baseball_sources.py:lahman_file_ids`).
+  `People.csv` and `Teams.csv` open with a byte-order mark, which the parse drops.
+- **The 2027 restructure fails the load, by design.** A release that renames a field fails
+  `load_lahman` with a `KeyError` naming it, and a share that drops a file fails with the
+  list of files it holds. Either way the old snapshot stays loaded, and the freshness ping
+  names `baseball_history` until the tables in
+  `k8s/roles/airflow/files/dags/homelab_warehouse/baseball_sources.py:LAHMAN` match the
+  new schema.
+- **The check** reads back the teams, the Lahman people and the register
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/baseball_sources.py:quality_problems`).
+  It fails on a season from 1871 with no teams, on a newest season more than two years old,
+  and when fewer than 90% of Lahman people reach the register. On the 2025 release 96.6%
+  did.
+- **dbt models in `baseball_staging` and `baseball_mart`.** `stg_lahman__people` adds a
+  display name and the debut season, and `stg_chadwick__people` names each ID for its
+  source. The `player_ids` mart is the crosswalk: each Lahman person's MLBAM, Retrosheet,
+  Baseball-Reference and FanGraphs IDs. It joins the register on the Lahman person's
+  `bbrefID`, then on `retroID` when that finds no one. `batting_season` and
+  `pitching_season` sum each player's stints into one row per season, with AVG, OBP and SLG,
+  and ERA, WHIP and strikeouts per nine. dbt's tests check the keys, that each season row
+  names a person in `player_ids`, and that AVG and OBP lie between 0 and 1. No scratch
+  `dbt build` of these models has run against Postgres: the image build's `dbt parse` is
+  their only check before the first nightly run.
+- **`baseball_history` builds the baseball marts itself.** Its `build` task runs
+  `dbt build --select tag:baseball` on the `sports` image after both loads, and `sports_dbt`
+  runs `--exclude tag:baseball`
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/sports_marts.py:BASEBALL_BUILD`).
+  `dbt build` exits non-zero when any node fails, so one invocation over both sports
+  would let a baseball failure, such as a source table not yet created, fail `sports_dbt`
+  and drop its freshness record though the NFL marts built. `dbt_project.yml` tags both
+  `baseball` model directories, and the baseball sources carry no tests, because a source
+  node takes no tag and the NFL build would still run them. A failed baseball build fails
+  `baseball_history` before its `check`, so the freshness ping names that DAG.
+- **Grafana's "Baseball career" board**
+  (`k8s/roles/observability/files/dashboards/Sports/baseball-career.json`) plots one
+  player's AVG, OBP, SLG and OPS, home runs, and ERA, WHIP and strikeouts per nine, by
+  season. Its player variable lists everyone with 1,000 career plate appearances or 300
+  career innings, named with their debut season. The board credits SABR and the Chadwick
+  Baseball Bureau.
 
 ## Data sources and terms
 
@@ -100,8 +292,22 @@ teaches `warehouse_freshness` to read the store too.
   board or notebook that shows play-by-play credits nflverse. Checked on 2026-12-17.
 - MLB Advanced Media owns the Statcast and MLB Stats API data. Its terms allow individual,
   non-commercial, non-bulk use, and the exact text is unverified.
-- Lahman (SABR) is free to download, and its formal licence is unverified.
-- Retrosheet requires its attribution notice. The Chadwick register is ODC-By.
+- **The Lahman database is CC BY-SA 3.0.** The 2025 release's README, dated 2025-12-10,
+  licenses the work under Creative Commons Attribution-ShareAlike 3.0 in its copyright
+  notice, and SABR holds the copyright. SABR's landing page,
+  [the Lahman database page](https://sabr.org/lahman-database/), states no terms of its
+  own. CC BY-SA
+  requires credit to SABR, and a work built from the data carries the same licence. The
+  Negro Leagues data in it is licensed to SABR from Seamheads.com. Checked on 2026-12-18.
+- **SABR restructures Lahman in early 2027.** SABR's announcement of 2026-09-28 says the
+  release covering the 2026 season standardises field names across the tables, uses
+  `franchID` on the statistical tables, and folds postseason and All-Star stats into shared
+  batting, pitching and fielding tables. On 2026-12-18 the current release was still the
+  2025 one, which SABR released on 2026-01-02, in the old schema. Slice 7 loads that
+  schema.
+- Retrosheet requires its attribution notice.
+- **The Chadwick register is ODC-By 1.0** by its repository's `README.md`, so a board that
+  shows it credits the Chadwick Baseball Bureau. The repository is updated about weekly.
 
 ## Decisions
 
@@ -112,7 +318,7 @@ The operator ruled on 2026-12-17 to take every recommendation
 |---|---|---|---|
 | D1 | Store for bulk data | Decided: a dedicated Postgres on a no-backup claim | Slice 2 |
 | D2 | How code that needs more than the stdlib runs | Decided: a `sports` image built FROM the Airflow image, with dbt in its own venv, chosen per task by `executor_config`; this needs no new RBAC, while a KubernetesPodOperator would need a pod-create grant | Slice 3 |
-| D3 | A BI tool beyond Grafana | Decided: none until slice 4 shows a gap; Metabase if one appears | After slice 4 |
+| D3 | A BI tool beyond Grafana | Decided: none until slice 4 shows a gap; Metabase if one appears. Slice 4's section names the gaps it found | After slice 4 |
 | D4 | How far back to backfill NFL play-by-play | Decided: 1999 onward | Slice 2 |
 | D5 | How far back to backfill Statcast | Decided: the last three seasons, pulled slowly | Slice 8 |
 | D6 | Where notebooks live | Decided: Git | Slice 5 |

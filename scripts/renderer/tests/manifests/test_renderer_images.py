@@ -25,7 +25,7 @@ from renderer.renderer_lib import cluster, images, placeholders
 from renderer.renderer_lib.environment import RenderError
 from renderer.shadow_diff import stub_file_text
 
-# The images k8s/image-builder builds; n8n builds two.
+# The images k8s/image-builder builds; n8n and airflow build two each.
 BUILT_IMAGES = frozenset(
     {
         "airflow",
@@ -34,6 +34,7 @@ BUILT_IMAGES = frozenset(
         "home-assistant",
         "homelab-mcp",
         "ical-proxy",
+        "jupyterlab",
         "karakeep",
         "lidarr",
         "n8n",
@@ -43,6 +44,7 @@ BUILT_IMAGES = frozenset(
         "qbittorrent",
         "radarr",
         "sonarr",
+        "sports",
         "valheim",
         "vault-mcp",
     }
