@@ -11,6 +11,10 @@ its verdict. A holder whose batch split carries the seconds from its first run i
 its move out of Split. A landing's poll lasts the sleep between two polls and the work of a
 stand, its time in the line past its sleeps spread over every stand, one more for each ask
 than its ledger counts. A landing whose ledger counts too few polls to fit polls at the sleep.
+An ask reads red exactly when it ended the landing with its own run red. A hold spans each
+sign of it, a landing's read of it or a refusal in the turn of a PR it bars inside the merge
+budgets that exits as a rule's refusal does, and no pass of the merge rules by such a PR; a
+record with no sign holds no hold.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_records_properties.py
@@ -25,9 +29,14 @@ from hypothesis import strategies as st
 from deploy_tools.land_lib.core.landing_state import IN_TURN
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.ledger import Ledger, annotation_line
-from deploy_tools.land_lib.options import MERGE_POLL_S
+from deploy_tools.land_lib.options import CI_TIMEOUT_S, MERGE_POLL_S
+from deploy_tools.land_lib.outcome import Verdict
 from deploy_tools.land_lib.sim import records
-from deploy_tools.land_lib.transitions import serial_released_line, transition_line
+from deploy_tools.land_lib.transitions import (
+    hold_read,
+    serial_released_line,
+    transition_line,
+)
 
 # Landings' paths as the record shows them, each ending at its verdict.
 PATHS = (
@@ -206,3 +215,73 @@ def test_a_landings_poll_is_the_sleep_and_its_time_past_its_sleeps_over_every_st
     fitted = polls >= records.FIT_POLLS
     spacing = MERGE_POLL_S + max(work, 0.0) if fitted else MERGE_POLL_S
     assert landing.poll_s == pytest.approx(spacing)
+
+
+@given(st.sampled_from(list(Verdict)), st.lists(st.integers(4, 600), min_size=5))
+def test_an_ask_reads_red_exactly_when_it_ended_the_landing_with_its_own_run_red(
+    verdict, gaps
+):
+    path = ("armed", "queued", "holding", "testing", "verdict")
+    times = [sum(gaps[: index + 1]) for index in range(len(path))]
+    lines = [_line(*step) for step in zip(("", *path), path, times, strict=False)]
+    lines[-1] = lines[-1].removesuffix("verdict=") + f"verdict={verdict}"
+    (landing,) = records.landings(lines, -10, 10**6)
+    (ask,) = landing.asks
+    assert ask.red == (verdict == Verdict.PR_CI_RED)
+
+
+# What a hold leaves in the record: a sign of it, a pass of the merge rules, or neither.
+_HOLD_EVENTS = (
+    "refused",
+    "read",
+    "passed",
+    "other-refused",
+    "late-refused",
+    "failed-refused",
+)
+
+
+def _hold_event(what: str, pr: str, at: float) -> list[str]:
+    """The lines of one landing, or one hold read, that leaves `what` in the record at `at`.
+
+    A refusal ends with the ledger line of `slots.refuse_before_run`'s, exit 75 with no
+    cause, except a `failed-refused` one, which exits 1 as a landing that fails does.
+    """
+    prefix = f"{at:.6f} daniel-box landing-annotation[1]: "
+    if what == "read":
+        logged = []
+        hold_read(logged.append, pr, at, "DEPLOY_HOLD holds 'x'")
+        return [prefix + logged[0]]
+    kind = Kind.OTHER if what == "other-refused" else Kind.K8S
+    started = at - 3 - (2 * CI_TIMEOUT_S if what == "late-refused" else 0)
+    last = ("testing", "") if what == "passed" else ("verdict", Verdict.REFUSED)
+    steps = [("", "armed", started, ""), ("armed", "queued", at - 2, "")]
+    steps += [("queued", "holding", at - 1, ""), ("holding", *last[:1], at, last[1])]
+    lines = [
+        f"{when:.6f} daniel-box landing-annotation[1]: "
+        + transition_line(
+            pr, before, after, when, verdict, kind if after == "queued" else None
+        )
+        for before, after, when, verdict in steps
+    ]
+    if what == "passed":
+        return lines
+    ledger = Ledger(pr=pr, t_start=0.0, verdict=Verdict.REFUSED)
+    rc = 1 if what == "failed-refused" else 75
+    return [*lines, prefix + annotation_line(ledger, rc, 10.0)]
+
+
+@given(st.lists(st.tuples(st.sampled_from(_HOLD_EVENTS), st.integers(5, 900))))
+@example([("passed", 10), ("refused", 100), ("refused", 50), ("passed", 300)])
+@example([("read", 10)])
+def test_a_hold_spans_each_sign_of_it_and_no_pass_of_the_rules_it_bars(events):
+    lines, at, seen = [], 0.0, {what: [] for what in _HOLD_EVENTS}
+    for index, (what, gap) in enumerate(events):
+        at += gap
+        seen[what].append(at)
+        lines += _hold_event(what, str(10300 + index), at)
+    spans = records.holds(lines)
+    signs = seen["refused"] + seen["read"]
+    assert all(any(start <= t < end for start, end in spans) for t in signs)
+    assert not any(start < p < end for p in seen["passed"] for start, end in spans)
+    assert bool(spans) == bool(signs)

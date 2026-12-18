@@ -14,7 +14,7 @@ from deploy_tools import land_replay
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.ledger import Ledger, annotation_line
-from deploy_tools.land_lib.sim import figures, jobs, records, simulator
+from deploy_tools.land_lib.sim import figures, jobs, records, simulator, waiters
 from deploy_tools.land_lib.transitions import transition_line
 from lib.exit_codes import FAILED, OK, TEMP_FAIL
 
@@ -122,7 +122,7 @@ LEDGERED = [
 
 
 def _takes(
-    lines: list[str], policy: simulator.Policy
+    lines: list[str], policy: waiters.Policy
 ) -> list[tuple[str, float, tuple[str, ...]]]:
     day = simulator.replay(records.landings(lines, -10, 10_000), policy)
     return [(t.pr, t.taken, t.stacked) for t in day.takes]
@@ -161,7 +161,7 @@ TWO_DRAFTS = [*_draft("10001", 0, 0, 300), *_draft("10002", 20, 320, 620)]
 
 def _held_from(
     lines: list[str],
-    policy: simulator.Policy,
+    policy: waiters.Policy,
     actions: tuple[jobs.ActionsRun, ...] = (),
 ) -> list[tuple]:
     day = simulator.replay(records.landings(lines, -10, 10_000), policy, actions)
@@ -398,7 +398,7 @@ DRAFTS = [
 
 
 def test_a_holder_stacks_the_waiting_drafts_up_to_the_policys_batch():
-    two = simulator.Policy("tickets-2", max_stacked=2)
+    two = waiters.Policy("tickets-2", max_stacked=2)
     assert _takes(DRAFTS, TICKETS)[1] == ("10011", 100, ("10012", "10013"))
     assert _takes(DRAFTS, two)[1:] == [("10011", 100, ("10012",)), ("10013", 420, ())]
 

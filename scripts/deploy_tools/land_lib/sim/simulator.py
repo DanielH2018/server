@@ -39,18 +39,21 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   holds it for the median of the window's draft holds when the replay leaves it to hold the
   turn itself, and an ask that never held and never merged gives the turn back at once.
 - A batch is green when every PR in it merged in the record. A red batch splits, as
-  `batch_stack._test` splits it: its members go back to the line to land alone, and the
-  tip the holder publishes names its own PR alone. The members keep their tickets, so a
-  member older than a draft that asks for the `next` grant withholds it. The batch splits
-  where the record shows its holder's move out of Split (`records.Ask.split`). Where the
-  record shows none, a holder whose PR merged splits at the end of its recorded hold and
-  runs its own draft once more, and any other holder's batch splits as the holder gives
-  the turn back.
+  `batch_stack._test` splits it: its members go back to the line, where no holder stacks
+  them, and the tip the holder publishes names its own PR alone. The members keep their
+  tickets, so a member older than a draft that asks for the `next` grant withholds it. The
+  batch splits where the record shows its holder's move out of Split (`records.Ask.split`).
+  Where the record shows none, a holder whose PR merged splits at the end of its recorded
+  hold and runs its own draft once more, and any other holder's batch splits as the holder
+  gives the turn back. As the holder gives the turn back, it answers the members still in
+  the line as `batch._settle` does: they stand there as drafts again when its own run was
+  red (`records.Ask.red`), and land alone otherwise.
 - A green holder keeps the turn past its own merge while it merges the batch's members,
   for `member_merge_s` per member, the window's recorded time in Merged
   (`records.Ask.merging_members`) over its recorded members.
 - Each landing has the `Kind` its records name (`records.Landing.kind`). A landing that
-  takes the turn asks `schedule` for its merge, with no hold and no no-promotion window.
+  takes the turn asks `schedule` for its merge, with no hold and no no-promotion window,
+  since whether a hold refused it is in its record's ask.
   The serial lock is the replay's own: a serial landing takes it with the turn and holds it
   past its replayed merge for as long as its record held it from its merge, past its verdict
   (`records.Landing.past_merge`). It answers whether the serial lock is another's.
@@ -69,12 +72,13 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   stacks drafts always publishes, as `batch_stack._test` does. A landing under the `next`
   grant whose holder's batch is red runs again from its first poll after that holder's
   release, and publishes its tip only once that run has started.
-- Neither the `next` grant nor a holder's stack asks the rules a draft must pass to join a
-  batch (`slots.bar_member`), because the record logs no bar that refused one. A landing
-  starts no run under the grant while such a bar holds, and a holder leaves the draft out.
-  On 2026-12-10 one barred every k8s PR from after 15:32:45 to before 16:00:31 UTC, and no
-  log names it: a `DEPLOY_HOLD`, or a failed read of it. The replay gives PR 11754 the
-  `next` grant under PR 11753 at 15:55:38 there, where the record shows none.
+- The `next` grant and a holder's stack each ask `schedule` the rules a draft must pass to
+  join a batch, as `slots.bar_member` asks them, with the hold the record shows
+  (`records.holds`) and no no-promotion window: a landing starts no run under the grant
+  while one bars its draft, and a holder leaves such a draft out. A holder the hold bars
+  stacks no draft. The landing withholds
+  the grant only after `queue_machine.START_TRIES` failed starts and until the holder
+  publishes another tip, where the replay grants it once the bar clears.
 - A landing that started before the window (`records.Landing.context`) takes part in the
   replay, so its turn, its serial lock and its span past its merge bar the window's
   landings. Its takes, waits and merges count in none of the `Day`'s figures.
@@ -86,6 +90,9 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   that the record shows inside a serial landing's span past its merge.
   Out of the turn, a landing polls on the grid of the time its record shows it asked again,
   since real polls drift, and their phase decides which landing rejoins first.
+- A landing that waits again after a step out of the turn, one the replay decides or one its
+  record shows ended its ask in Yielded, asks for no `next` grant in that wait, as
+  `turn.held` waits again with `batch.forming`'s ask for the grant cleared.
 - A landing whose wait for the turn reaches `merge_timeout` goes on without the turn, as
   `turn._wait` does. The poll at the timeout still tries for the turn first. A draft a
   holder stacked times out too, and leaves the batch. The landing asks no more. It merges
@@ -138,30 +145,14 @@ from deploy_tools.land_lib.sim.jobs import (
     in_turn,
     replayed,
 )
-from deploy_tools.land_lib.sim.records import Ask, Landing
-
-# Added to a serial PR's ticket under `serial-last`: more milliseconds than any epoch holds.
-_BEHIND = 10**15
-
-
-@dataclass(frozen=True)
-class Policy:
-    """One way of serving the turn: what a landing reads, how a grant reaches it, the batch.
-
-    Attributes:
-        depth: How many landings may have a batch's run in flight at once: the turn's
-            holder, and past 1 the landing that holds the `next` grant.
-        capped: Whether the `next` grant counts the jobs in flight against the job cap.
-        serial_last: Whether a serial PR's ticket stands behind every other place's.
-    """
-
-    name: str
-    tickets: bool = True
-    pushed: bool = False
-    max_stacked: int = queue_machine.MAX_STACKED
-    depth: int = 1
-    capped: bool = False
-    serial_last: bool = False
+from deploy_tools.land_lib.sim.records import Landing
+from deploy_tools.land_lib.sim.waiters import (
+    Batch,
+    Policy,
+    Waiter,
+    counted,
+    first_poll,
+)
 
 
 POLICIES = (
@@ -206,72 +197,9 @@ class Day:
     runs: tuple[tuple[float, float], ...]
 
 
-def counted(seconds: float, poll_s: float) -> int:
-    """`seconds` of waiting as `turn._wait` counts them: `MERGE_POLL_S` for each whole poll of `poll_s`."""
-    return MERGE_POLL_S * int((seconds + 0.001) // poll_s)
-
-
-def first_poll(asked: float, at: float, poll_s: float) -> float:
-    """The first poll at or after `at` of a landing that asked at `asked` and polls every `poll_s`."""
-    return asked + poll_s * math.ceil((at - asked - 0.001) / poll_s)
-
-
 # A release or a split at the same moment as a poll goes first, so the poll sees it.
 # A poll at `merge_timeout` tries for the turn before the landing goes on without it.
 _ORDER = dict(release=0, split=0, ask=1, rejoin=1, poll=2, timeout=3, lapse=3)
-
-
-@dataclass(eq=False)
-class _Waiter:
-    """One landing as the replay moves it: the ask it is in and what it has waited."""
-
-    landing: Landing
-    ticket: int
-    asks: tuple[Ask, ...] = ()
-    index: int = 0
-    asked: float = 0.0
-    waited: int = 0
-    draft: bool = False
-    batch: "_Batch | None" = None
-
-    @property
-    def ask(self) -> Ask:
-        return self.asks[self.index]
-
-    @property
-    def timeout_s(self) -> float:
-        """The seconds from its ask to its poll at `merge_timeout`, which `turn._wait` counts in polls."""
-        return math.ceil(CI_TIMEOUT_S / MERGE_POLL_S) * self.landing.poll_s
-
-    def place(self, policy: Policy) -> Place:
-        head = self.landing.pr if self.draft else ""
-        ticket = self.ticket if policy.tickets else 0
-        if policy.serial_last and self.landing.kind is Kind.SERIAL:
-            ticket += _BEHIND
-        return Place(self.landing.pr, head, ticket, self.landing.kind)
-
-
-@dataclass(eq=False)
-class _Batch:
-    """The drafts one holder stacked, when it gives the turn back, and whether it has.
-
-    Attributes:
-        tip_at: When the holder publishes the tip its run tests: once the run has started
-            and the holder holds the turn. Never, for a holder that starts no run, or that
-            stacks no draft and whose record shows it published no tip (`records.Ask.tip`).
-        refused: Whether the holder's landing ended at `released` with its PR unmerged,
-            because its wait in the turn for the verdicts passed `queue_machine.DRAIN_S`.
-        split_at: When a red batch splits, and its members go back to the line to land
-            alone while the holder tests its own PR. Never, for a batch that does not split.
-    """
-
-    members: list[_Waiter]
-    green: bool
-    released: float = 0.0
-    settled: bool = False
-    tip_at: float = math.inf
-    refused: bool = False
-    split_at: float = math.inf
 
 
 @dataclass
@@ -284,6 +212,7 @@ class _Replay:
             beside the runs the replay starts.
         recorded: The recorded CI run of each ask that ran one in the turn, keyed by
             `Ask.tested`, whose jobs the run the replay starts in its place keeps.
+        holds: When a `DEPLOY_HOLD` held, as `records.holds` reads the spans.
         serial_owner: The serial landing that last took the replayed serial lock.
         serial_until: When that landing gives the serial lock up.
         past_merge: Each replayed merge's span to its verdict, with the landing it is of.
@@ -296,19 +225,20 @@ class _Replay:
     member_merge_s: float
     actions: tuple[ActionsRun, ...]
     recorded: dict[float, ActionsRun]
-    serial_owner: _Waiter | None = None
+    holds: tuple[tuple[float, float], ...] = ()
+    serial_owner: Waiter | None = None
     serial_until: float = -math.inf
-    events: list[tuple[float, int, int, str, _Waiter]] = field(default_factory=list)
-    line: list[_Waiter] = field(default_factory=list)
-    holders: list[_Waiter] = field(default_factory=list)
+    events: list[tuple[float, int, int, str, Waiter]] = field(default_factory=list)
+    line: list[Waiter] = field(default_factory=list)
+    holders: list[Waiter] = field(default_factory=list)
     takes: list[Take] = field(default_factory=list)
     merged: list[tuple[float, float]] = field(default_factory=list)
     runs: list[ActionsRun] = field(default_factory=list)
     window_runs: list[tuple[float, float]] = field(default_factory=list)
-    past_merge: list[tuple[float, float, _Waiter]] = field(default_factory=list)
+    past_merge: list[tuple[float, float, Waiter]] = field(default_factory=list)
     _seq: itertools.count = field(default_factory=itertools.count)
 
-    def at(self, when: float, what: str, waiter: _Waiter) -> None:
+    def at(self, when: float, what: str, waiter: Waiter) -> None:
         heapq.heappush(self.events, (when, _ORDER[what], next(self._seq), what, waiter))
 
     def run(self) -> None:
@@ -325,7 +255,7 @@ class _Replay:
             }
             handle[what](when, waiter)
 
-    def _on_ask(self, now: float, waiter: _Waiter) -> None:
+    def _on_ask(self, now: float, waiter: Waiter) -> None:
         waiter.asked = now
         waiter.draft = waiter.ask.draft or waiter.ask.past_wait is None
         self.line.append(waiter)
@@ -335,7 +265,7 @@ class _Replay:
         else:
             self._on_poll(now, waiter)
 
-    def _on_poll(self, now: float, waiter: _Waiter) -> None:
+    def _on_poll(self, now: float, waiter: Waiter) -> None:
         if self._heard(now, waiter):
             return
         if self._free() and waiter.batch is None and self._granted(now, waiter):
@@ -345,15 +275,15 @@ class _Replay:
         else:
             self.at(now + waiter.landing.poll_s, "poll", waiter)
 
-    def _on_timeout(self, now: float, waiter: _Waiter) -> None:
+    def _on_timeout(self, now: float, waiter: Waiter) -> None:
         if waiter in self.line and self._timed_out(now, waiter):
             self._go_without_turn(now, waiter)
 
-    def _timed_out(self, now: float, waiter: _Waiter) -> bool:
+    def _timed_out(self, now: float, waiter: Waiter) -> bool:
         """Whether the waiter's wait in the line has reached `merge_timeout`."""
         return now - waiter.asked + 0.001 >= waiter.timeout_s
 
-    def _go_without_turn(self, now: float, waiter: _Waiter) -> None:
+    def _go_without_turn(self, now: float, waiter: Waiter) -> None:
         """Leave the line without the turn, as `turn._wait` does at `merge_timeout`.
 
         A draft a holder stacked leaves its batch too.
@@ -364,7 +294,7 @@ class _Replay:
             waiter.batch = None
         self._merge_without_turn(now, waiter)
 
-    def _merge_without_turn(self, now: float, waiter: _Waiter) -> None:
+    def _merge_without_turn(self, now: float, waiter: Waiter) -> None:
         """Count the merge of a landing that went on without the turn at `now`, if it merges.
 
         The landing asks no more. It merges its PR when the ask's record shows it merged,
@@ -375,12 +305,12 @@ class _Replay:
             after = self.hold_for_stacked if alone is None else alone
             self._count_merges(now + after, [waiter])
 
-    def _serial_live(self, now: float, waiter: _Waiter) -> bool:
+    def _serial_live(self, now: float, waiter: Waiter) -> bool:
         """Whether a serial landing other than `waiter` holds the replayed serial lock."""
         owner = self.serial_owner
         return owner is not None and owner is not waiter and now < self.serial_until
 
-    def _past_merge_ends(self, now: float, waiter: _Waiter) -> list[float]:
+    def _past_merge_ends(self, now: float, waiter: Waiter) -> list[float]:
         """When each landing other than `waiter` that is past its merge at `now` reaches its verdict."""
         return [
             end
@@ -388,10 +318,17 @@ class _Replay:
             if other is not waiter and start <= now < end
         ]
 
-    def _merge_bar(self, now: float, waiter: _Waiter) -> Barred | None:
+    def _merge_bar(
+        self, now: float, waiter: Waiter, stacked: bool = False
+    ) -> Barred | None:
         """What `schedule` bars the waiter's merge with, from the facts the replay holds.
 
         A serial holder of the turn holds the serial lock, which it took with the turn.
+
+        Args:
+            stacked: Whether the waiter's draft would join a batch, as `slots.bar_member` asks.
+                Only such a draft meets the hold: the record's ask says whether a landing's
+                own merge was refused.
         """
         spent = now - waiter.landing.asks[0].asked
         live = self._serial_live(now, waiter)
@@ -400,8 +337,9 @@ class _Replay:
             waiter.place(self.policy),
             Asks.MERGE,
             places=self._others(waiter),
-            hold="",
+            hold="held" if stacked and self._held(now) else "",
             in_window=False,
+            stacked=stacked,
             first_budget_left=int(CI_TIMEOUT_S - spent),
             serial_lock=SerialLock.MINE if mine else None,
             past_merge=bool(self._past_merge_ends(now, waiter)),
@@ -417,58 +355,63 @@ class _Replay:
             else:
                 return grant if isinstance(grant, Barred) else None
 
-    def _steps_out(self, now: float, waiter: _Waiter) -> bool:
+    def _held(self, now: float) -> bool:
+        return any(start <= now < end for start, end in self.holds)
+
+    def _steps_out(self, now: float, waiter: Waiter) -> bool:
         """Whether `schedule` bars the waiter's merge to wait with the turn given back."""
         bar = self._merge_bar(now, waiter)
         return bar is not None and bar.clears in OUT_OF_TURN
 
-    def _take_or_yield(self, now: float, waiter: _Waiter) -> bool:
+    def _take_or_yield(self, now: float, waiter: Waiter) -> bool:
         """Take the turn, or leave the line when the merge is barred out of the turn."""
         if self._steps_out(now, waiter):
             self._leave(now, waiter)
+            waiter.stepped_out = True
             rejoin = first_poll(waiter.ask.asked, now + MERGE_POLL_S, MERGE_POLL_S)
             self.at(rejoin, "rejoin", waiter)
             return False
         self._take(now, waiter)
         return True
 
-    def _on_rejoin(self, now: float, waiter: _Waiter) -> None:
+    def _on_rejoin(self, now: float, waiter: Waiter) -> None:
         if self._steps_out(now, waiter):
             rejoin = first_poll(waiter.ask.asked, now + MERGE_POLL_S, MERGE_POLL_S)
             self.at(rejoin, "rejoin", waiter)
         else:
             self._on_ask(now, waiter)
 
-    def _heard(self, now: float, waiter: _Waiter) -> bool:
-        """Whether the waiter's batch has settled: it then leaves merged, or lands alone."""
+    def _heard(self, now: float, waiter: Waiter) -> bool:
+        """Whether the waiter's batch has settled, which leaves it merged.
+
+        The holder of a batch that was not green answers its members as it gives the turn
+        back (`_answer`), so a settled batch a member still stands in is green.
+        """
         batch = waiter.batch
         if batch is None or not batch.settled:
             return False
         waiter.batch = None
-        if not batch.green:
-            waiter.draft = False
-            return False
         self._leave(now, waiter)
         return True
 
-    def _others(self, waiter: _Waiter) -> tuple[Place, ...]:
+    def _others(self, waiter: Waiter) -> tuple[Place, ...]:
         return tuple(
             w.place(self.policy)
             for w in self.line
             if w is not waiter and not (w.batch and w.batch.settled and w.batch.green)
         )
 
-    def _first(self, waiter: _Waiter) -> bool:
+    def _first(self, waiter: Waiter) -> bool:
         others = self._others(waiter) if self.policy.tickets else ()
         state = QueueState(waiter.place(self.policy), Asks.TURN, others)
         return any(isinstance(g, Turn) for g in queue_machine.schedule(state))
 
-    def _granted(self, now: float, waiter: _Waiter) -> bool:
+    def _granted(self, now: float, waiter: Waiter) -> bool:
         """Whether `waiter` may take the turn, or the `next` grant while a holder has it."""
         if not self.holders:
             return self._first(waiter)
         ahead = self.holders[-1].batch
-        if ahead is None or now < ahead.tip_at:
+        if waiter.stepped_out or ahead is None or now < ahead.tip_at:
             return False
         prs = (self.holders[-1].landing.pr, *(m.landing.pr for m in ahead.members))
         jobs = actions_jobs((*self.runs, *self.actions), now)
@@ -479,7 +422,10 @@ class _Replay:
             ahead=prs,
             jobs=jobs if self.policy.capped else 0,
         )
-        return queue_machine.schedule(state) == [Next()]
+        return (
+            queue_machine.schedule(state) == [Next()]
+            and self._merge_bar(now, waiter, stacked=True) is None
+        )
 
     def _free(self) -> bool:
         return len(self.holders) < self.policy.depth
@@ -497,7 +443,7 @@ class _Replay:
             ):
                 return
 
-    def _leave(self, now: float, waiter: _Waiter) -> None:
+    def _leave(self, now: float, waiter: Waiter) -> None:
         self.line.remove(waiter)
         waiter.waited += (
             int(now - waiter.asked)
@@ -505,7 +451,7 @@ class _Replay:
             else counted(now - waiter.asked, waiter.landing.poll_s)
         )
 
-    def _take(self, now: float, waiter: _Waiter) -> None:
+    def _take(self, now: float, waiter: Waiter) -> None:
         ahead = self.holders[-1].batch if self.holders else None
         # Under the `next` grant the landing waits on in Ahead until its first poll after the release.
         poll_s = waiter.landing.poll_s
@@ -525,11 +471,11 @@ class _Replay:
             lead, testing = 0.0, hold
         elif drains:
             hold -= ask.drain_wait
-        members = self._stack(waiter) if waiter.draft else []
+        members = self._stack(now, waiter) if waiter.draft else []
         red_ahead = ahead is not None and not ahead.green
         if testing:
             self._start_run(waiter, now + lead, testing, typical=red_ahead)
-        batch = _Batch(members, ask.merged and all(m.ask.merged for m in members))
+        batch = Batch(members, ask.merged and all(m.ask.merged for m in members))
         red = bool(members) and not batch.green
         rerun = red and ask.split is None and ask.merged
         if rerun:
@@ -583,17 +529,29 @@ class _Replay:
             self.at(batch.split_at, "split", waiter)
         self.at(batch.released, "release", waiter)
 
-    def _on_split(self, _now: float, holder: _Waiter) -> None:
-        """Send the members of the holder's red batch back to the line, to land alone."""
+    def _on_split(self, _now: float, holder: Waiter) -> None:
+        """Send the members of the holder's red batch back to the line, where no holder stacks them."""
         batch = holder.batch
         if batch is None:
             return
         for member in batch.members:
             member.batch = None
             member.draft = False
-        batch.members.clear()
+        batch.parted, batch.members = batch.members, []
 
-    def _run_ahead_until_timeout(self, now: float, waiter: _Waiter) -> None:
+    def _answer(self, batch: Batch, red: bool) -> None:
+        """Answer the members of a batch that was not green, by its holder's own run.
+
+        As `batch._settle` answers them, those still in the line stand there as drafts again
+        when the holder's own run was red, and land alone otherwise.
+        """
+        for member in batch.parted:
+            if member in self.line and member.batch is None:
+                member.draft = red
+        for member in batch.members:
+            member.batch, member.draft = None, red
+
+    def _run_ahead_until_timeout(self, now: float, waiter: Waiter) -> None:
         """Hold the `next` grant and run the batch until `merge_timeout`, which comes first.
 
         The holder ahead gives the turn back after this landing's timeout, so `turn._wait`
@@ -611,12 +569,12 @@ class _Replay:
             self._start_run(waiter, start, min(testing, timeout - start))
         self.at(timeout, "lapse", waiter)
 
-    def _on_lapse(self, now: float, waiter: _Waiter) -> None:
+    def _on_lapse(self, now: float, waiter: Waiter) -> None:
         self.holders.remove(waiter)
         self._merge_without_turn(now, waiter)
 
     def _start_run(
-        self, waiter: _Waiter, start: float, length: float, typical: bool = False
+        self, waiter: Waiter, start: float, length: float, typical: bool = False
     ) -> None:
         """Start a CI run for `waiter`'s ask.
 
@@ -630,7 +588,7 @@ class _Replay:
         if not waiter.landing.context:
             self.window_runs.append((start, start + length))
 
-    def _drained(self, merge_at: float, waiter: _Waiter) -> float | None:
+    def _drained(self, merge_at: float, waiter: Waiter) -> float | None:
         """When the holder merges, waiting in the turn for any `Clears.VERDICTS` bar at `merge_at`.
 
         Returns:
@@ -644,8 +602,22 @@ class _Replay:
         last = max(self._past_merge_ends(merge_at, waiter))
         return last if last - merge_at <= queue_machine.DRAIN_S else None
 
-    def _stack(self, holder: _Waiter) -> list[_Waiter]:
-        drafts = {w.landing.pr: w for w in self.line if w.draft and w.batch is None}
+    def _stack(self, now: float, holder: Waiter) -> list[Waiter]:
+        """The drafts the holder stacks: those `schedule` grants, of the drafts no rule bars.
+
+        A holder a bar no wait clears bars stacks none, as `slots.refuse_before_run` refuses
+        it before its batch forms.
+        """
+        bar = self._merge_bar(now, holder, stacked=True)
+        if bar is not None and bar.clears is Clears.NEVER:
+            return []
+        drafts = {
+            w.landing.pr: w
+            for w in self.line
+            if w.draft
+            and w.batch is None
+            and self._merge_bar(now, w, stacked=True) is None
+        }
         state = QueueState(
             holder.place(self.policy),
             Asks.MEMBERS,
@@ -654,7 +626,7 @@ class _Replay:
         grants = queue_machine.schedule(state, max_stacked=self.policy.max_stacked)
         return [drafts[g.place.pr] for g in grants if isinstance(g, Stack)]
 
-    def _on_release(self, now: float, waiter: _Waiter) -> None:
+    def _on_release(self, now: float, waiter: Waiter) -> None:
         self.holders.remove(waiter)
         batch = waiter.batch
         waiter.batch = None
@@ -662,16 +634,19 @@ class _Replay:
             batch.settled = True
             if batch.green:
                 self._count_merges(now, batch.members)
+            else:
+                self._answer(batch, waiter.ask.red)
         if waiter.ask.merged:
             if batch is None or not batch.refused:
                 self._count_merges(now, [waiter])
         elif waiter.index + 1 < len(waiter.asks):
+            waiter.stepped_out = waiter.ask.yielded
             waiter.index += 1
             self.at(now + waiter.ask.gap, "ask", waiter)
         if self.policy.pushed:
             self._push(now)
 
-    def _count_merges(self, now: float, waiters: list[_Waiter]) -> None:
+    def _count_merges(self, now: float, waiters: list[Waiter]) -> None:
         self.merged.extend(
             (w.landing.asks[0].asked, now) for w in waiters if not w.landing.context
         )
@@ -683,7 +658,10 @@ def _median(values: list[float]) -> float:
 
 
 def replay(
-    landings: list[Landing], policy: Policy, actions: Sequence[ActionsRun] = ()
+    landings: list[Landing],
+    policy: Policy,
+    actions: Sequence[ActionsRun] = (),
+    holds: Sequence[tuple[float, float]] = (),
 ) -> Day:
     """The window's landings served by `policy`, from their recorded asks.
 
@@ -693,21 +671,28 @@ def replay(
         actions: The window's Actions runs on every branch, the landings' own runs among
             them. The replay starts each holder's run in the turn itself, so
             `jobs.in_turn` takes those runs out, and each replayed run keeps its recorded jobs.
+        holds: When a `DEPLOY_HOLD` held, as `records.holds` reads the spans.
     """
     asks = [a for la in landings for a in la.asks]
-    holds = [a.held for a in asks if a.draft and a.held is not None]
+    draft_holds = [a.held for a in asks if a.draft and a.held is not None]
     own_runs = tuple(run for la in landings if not la.context for run in la.own_runs)
     spans = [la.past_merge for la in landings if la.kind is Kind.SERIAL]
     serial_spans = [span for span in spans if span]
     members = sum(1 for a in asks if a.merged and a.held is None)
     member_merge_s = sum(a.merging_members for a in asks) / members if members else 0.0
-    sim = _Replay(policy, _median(holds), member_merge_s, *in_turn(actions, asks))
+    sim = _Replay(
+        policy,
+        _median(draft_holds),
+        member_merge_s,
+        *in_turn(actions, asks),
+        tuple(holds),
+    )
     waiters = []
     for landing in landings:
         if not landing.asks:
             continue
         asks = replayed_asks(landing, serial_spans)
-        waiter = _Waiter(landing, int(landing.asks[0].asked * 1000), asks)
+        waiter = Waiter(landing, int(landing.asks[0].asked * 1000), asks)
         waiters.append(waiter)
         sim.at(landing.asks[0].asked, "ask", waiter)
     sim.run()

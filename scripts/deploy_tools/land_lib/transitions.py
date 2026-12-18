@@ -44,6 +44,12 @@ and `serial_released` then logs one more line through `Tools.logger`:
 `event=land_serial_released pr=<n> at=<epoch seconds>`. The lock bars other landings' merges
 until then, so the replay simulator ends the landing's span past its merge at that line.
 
+A landing that reads a `DEPLOY_HOLD` that bars k8s and serial PRs (`slots`, for its own PR or
+a draft it would stack) logs `event=land_hold pr=<n> at=<epoch seconds> hold=<why>`, at
+each such read. That bar refuses a landing in its turn, withholds the `next` grant and leaves
+a draft out of a batch, and neither a transition line nor the state record names it, so the
+replay simulator reads it from this line.
+
 `progress` rewrites the state record alone, and only when the triple changes.
 
 Neither write ever fails a landing. The first state record that fails to write stops the
@@ -70,6 +76,7 @@ from host_lib import logfmt
 
 EVENT = "land_transition"
 SERIAL_RELEASED = "land_serial_released"
+HOLD_READ = "land_hold"
 # What a count of progress counts: a CI read's check-runs, `land_wait`'s Kustomizations.
 CHECKS = "checks finished"
 KUSTOMIZATIONS = "Kustomizations ready"
@@ -115,6 +122,18 @@ def transition_line(
 def serial_released_line(pr: str, at: float) -> str:
     """The logfmt line for a landing of `pr` that gave the serial lock up at `at` epoch seconds."""
     return logfmt({"event": SERIAL_RELEASED, "pr": pr or "unknown", "at": f"{at:.3f}"})
+
+
+def hold_read(logger: Callable[[str], None], pr: str, at: float, hold: str) -> None:
+    """Log through `logger` that a landing of `pr` read at `at` the hold `hold`.
+
+    The hold bars k8s and serial PRs. A failed send is ignored, as for every other line.
+    """
+    text = logfmt(
+        {"event": HOLD_READ, "pr": pr or "unknown", "at": f"{at:.3f}", "hold": hold}
+    )
+    with contextlib.suppress(Exception):
+        logger(text)
 
 
 @dataclass(frozen=True)

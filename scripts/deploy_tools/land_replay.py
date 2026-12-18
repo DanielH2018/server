@@ -3,8 +3,8 @@
 
 Run: uv run python scripts/deploy_tools/land_replay.py [--since T] [--until T] [--ran P] [--json]
 
-It reads the window's transition records, serial lock release lines and Landings ledger lines
-from Loki, both hosts' in one query, and the window's GitHub Actions runs, an hour at a time
+It reads the window's transition records, serial lock release lines, hold lines and Landings
+ledger lines from Loki, both hosts' in one query, and the window's GitHub Actions runs, an hour at a time
 from `ACTIONS_LEAD_S` before it. For each CI run that ran past `queue_machine.RUN_FANOUT_S` it reads the run's jobs,
 one call each: 188 calls for the window of 2026-12-10, against GitHub's 5000 an hour. It
 replays them under every policy in `land_lib/sim/simulator.py:POLICIES`. A policy that counts
@@ -59,10 +59,10 @@ from lib.json_types import (
     text_or,
 )
 
-# The transition, release and Landings ledger lines, which their writers log under one tag.
+# The transition, release, hold and Landings ledger lines, which their writers log under one tag.
 LOGQL = (
     '{job="syslog", program="landing-annotation"} '
-    '|~ "event=(land_transition|land_serial_released|landing) "'
+    '|~ "event=(land_transition|land_serial_released|land_hold|landing) "'
 )
 # A day of both hosts' landings writes about 700 lines; Loki caps a query at 5000.
 LIMIT = 5000
@@ -279,9 +279,8 @@ def main(
     args = parser.parse_args(argv)
     until = args.until or args.since + timedelta(days=1)
     ran = args.ran or served(args.since)
-    landings = records.landings(
-        read_lines(args.since, until, query), args.since.timestamp(), until.timestamp()
-    )
+    lines = read_lines(args.since, until, query)
+    landings = records.landings(lines, args.since.timestamp(), until.timestamp())
     window = [la for la in landings if not la.context]
     if not window:
         print(
@@ -289,7 +288,8 @@ def main(
         )
         return FAILED
     runs = read_actions(args.since, until, actions)
-    days = [simulator.replay(landings, p, runs) for p in simulator.POLICIES]
+    holds = records.holds(lines)
+    days = [simulator.replay(landings, p, runs, holds) for p in simulator.POLICIES]
     held = figures.check(landings, next(d for d in days if d.name == ran))
     rows = [figures.figures(d) for d in [figures.recorded(landings), *days]]
     ok = held.reproduces

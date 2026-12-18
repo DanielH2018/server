@@ -1420,6 +1420,15 @@ simulator ends that landing's span past its merge there, because the lock bars o
 landings' merges until then. A record from before the line existed has none, so the replay
 takes the release as 0.5 s past the verdict (`land_lib/sim/records.py:UNLOGGED_RELEASE_S`).
 
+A landing that reads a `DEPLOY_HOLD` barring k8s and serial PRs writes
+`event=land_hold pr=<n> at=<epoch seconds> hold=<why>` at each such read, for its own PR or
+for a draft it would stack. No transition line names that bar, though it refuses a landing
+in its turn, withholds the `next` grant and leaves a draft out of a batch. The replay
+simulator reads the line as a sign of the hold. A record from before the line existed shows
+a hold only through a k8s or serial landing refused as it took the turn, inside its merge
+budgets, whose ledger line names exit 75 and no cause
+(`scripts/deploy_tools/land_lib/sim/records.py:holds`).
+
 A usage error annotates nothing. argparse raises before a `Landing` or a `Ledger` exists, so the
 only line it could write is `pr=unknown verdict=aborted` — a row meaning "you typed the command
 wrong" in the stream the board counts. The bash original annotated it because its EXIT trap was

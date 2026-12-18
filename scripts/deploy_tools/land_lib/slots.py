@@ -47,7 +47,14 @@ from pathlib import Path
 from typing import NoReturn
 
 
-from deploy_tools.land_lib import gh_read, line, live_limit, pin_gate, turn
+from deploy_tools.land_lib import (
+    gh_read,
+    line,
+    live_limit,
+    pin_gate,
+    transitions,
+    turn,
+)
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
@@ -369,6 +376,8 @@ def _read(ln: Landing, lock: Locker, asked: QueueState, fact: Fact) -> QueueStat
             hold = live_limit.fail_open(
                 lambda: pin_gate.hold_problem(ln.tools.flux.pins.hold())
             )
+            if hold:
+                transitions.hold_read(ln.tools.logger, ln.opts.pr, ln.tools.now(), hold)
             return replace(asked, hold=hold or "")
         case Fact.WINDOW:
             in_window = live_limit.fail_open(ln.tools.in_reboot_window)
