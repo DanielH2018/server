@@ -133,7 +133,8 @@ this decision stands.
   (#9394) is the option that reaches it.
 
 ADR-0038's `design` category met its own revisit trigger: 10 of 313 `design` findings reached
-the fix round over about 993 batches. #12649 holds that evidence.
+the fix round over about 993 batches. #12649 holds that evidence, and
+[ADR-0051](0051-a-design-finding-is-graded-by-what-leaving-it-costs.md) records the ruling.
 
 ## Governs
 

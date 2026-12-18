@@ -6,8 +6,8 @@ Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_stats.py
 import json
 from dataclasses import asdict
 
-from dev.fanout_lib.review.review_record import Record
-from dev.fanout_lib.review_stats import by_rung, load, main, summarize
+from dev.fanout_lib.review.review_record import Record, actionable
+from dev.fanout_lib.review_stats import by_rung, load, main, render, summarize
 from dev.fanout_lib.sizing import Rung
 
 
@@ -66,6 +66,7 @@ def test_the_measures_are_summed_across_directories(tmp_path):
         "base": {"batches": 1, "new": 3, "passing": 1},
         "verdicts": {"not-run": 3},
         "test_findings": {"vacuous": 1, "missing-coverage": 1},
+        "design_findings": {"raised": 0, "acted_on": 0},
     }
 
 
@@ -80,6 +81,24 @@ def test_since_drops_older_records_and_json_prints_the_measures(tmp_path, capsys
         "  outcomes: needs-input 1, pr 2\n"
         "  new tests passing without the fix: 1 of 3 in 1 batches\n"
         "  test findings at confidence 0.5+: missing-coverage 1, vacuous 1\n"
+        "  design findings: 0 raised, 0 reached the fix round\n"
+    )
+
+
+def test_the_design_line_counts_every_design_finding_and_those_the_fix_round_took():
+    acted = {"category": "design", "severity": "medium", "confidence": 0.8}
+    graded_low = {"category": "design", "severity": "low", "confidence": 0.9}
+    unsure = {"category": "design", "severity": "medium", "confidence": 0.2}
+    other = {"category": "correctness", "severity": "high", "confidence": 0.9}
+    found = [acted, graded_low, unsure, other]
+    rows = [
+        asdict(Record("1", findings=found, actionable=actionable(found))),
+        asdict(Record("2", findings=[graded_low])),
+    ]
+    measures = summarize(rows)
+    assert measures["design_findings"] == {"raised": 4, "acted_on": 1}
+    assert "  design findings: 4 raised, 1 reached the fix round (25%)" in (
+        render(measures).splitlines()
     )
 
 

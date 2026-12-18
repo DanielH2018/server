@@ -38,6 +38,16 @@ change added, so do not report one whose fix adds a layer, an option or a test. 
 change needs and lacks is a `correctness` or `test` finding. Judge only what the diff adds:
 the same shape in code the change did not touch is not a finding.
 
+Grade a `design` finding's severity by what leaving the code costs, not by whether it is a
+defect. Confidence says how sure you are, and severity says how much it matters. Only a
+finding graded `medium` or worse reaches the fix round, and one graded `low` is never acted on.
+
+- Grade it `medium` when other code will build on what the finding would remove: a second
+  implementation, a new module, class or check, an option on an interface other code calls, or
+  a mechanism the change grows one case at a time. Later changes copy that shape or extend it.
+- Grade it `low` only when the cost stays inside the change: a few lines in one function, or a
+  parameter or helper that nothing outside the change calls or will copy.
+
 Give every `test` finding a `subkind`:
 
 - `vacuous`: the test passes while checking nothing, as the anti-patterns below describe.

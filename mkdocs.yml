@@ -266,6 +266,7 @@ nav:
           - "ADR-0038 Design is checked where code is written": adr/0038-design-is-checked-where-code-is-written.md
           - "ADR-0039 scripts/ is installed in place": adr/0039-scripts-is-installed-in-place.md
           - "ADR-0040 Dead names, copied tests and unused parameters are gated": adr/0040-dead-names-copied-tests-and-unused-parameters-are-gated.md
+          - "ADR-0051 A design finding is graded by what leaving it costs": adr/0051-a-design-finding-is-graded-by-what-leaving-it-costs.md
       - Docs and Facts:
           - "ADR-0001 MkDocs site with generated reference": adr/0001-mkdocs-site-with-generated-reference.md
           - "ADR-0015 D2 for hand-authored diagrams": adr/0015-d2-for-hand-authored-diagrams.md

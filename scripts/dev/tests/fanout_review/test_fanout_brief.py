@@ -27,7 +27,8 @@ from dev.fanout_lib.brief import (
     render_brief,
 )
 from dev.fanout_lib.review.review import issues_section
-from dev.fanout_lib.review.review_prompts import system_prompt
+from dev.fanout_lib.review.review_prompts import FINDINGS_SCHEMA, system_prompt
+from dev.fanout_lib.review.review_record import ACTIONABLE_SEVERITIES
 from dev.fanout_lib.target import SERVER_TARGET, Target
 from dev.findings_lib.issue_model import Comment, Issue, IssueState
 
@@ -332,6 +333,17 @@ def test_the_reviewer_gets_the_briefs_list_and_a_schema_for_every_kind_it_is_tol
     told_of = set(re.findall(r"`(\w+)` finding", system_prompt(SERVER_TARGET)))
     assert "design" in told_of
     assert told_of <= {*finding["category"]["enum"], *finding["subkind"]["enum"]}
+
+
+def test_the_design_severity_rule_names_the_lowest_grade_the_fix_round_takes():
+    """The rubric would send nothing to the fix round if the threshold moved under it."""
+    schema = json.loads(json.dumps(FINDINGS_SCHEMA))
+    grades = schema["properties"]["findings"]["items"]["properties"]["severity"]["enum"]
+    lowest = max(ACTIONABLE_SEVERITIES, key=grades.index)
+    below = grades[grades.index(lowest) + 1]
+    prompt = system_prompt(SERVER_TARGET)
+    assert f"Grade it `{lowest}` when" in prompt
+    assert f"Grade it `{below}` only when" in prompt
 
 
 def test_the_brief_and_the_reviewer_read_one_property_test_rule_per_repo():

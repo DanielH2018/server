@@ -18,6 +18,7 @@ from dev.fanout_lib.sizing import DEFAULT, REVIEWER, Rung
 from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.status import BLOCKER
 
+# DECIDED: a design finding keeps the medium floor, and the reviewer's prompt says when to grade one medium (ADR-0051)
 ACTIONABLE_SEVERITIES = frozenset({"critical", "high", "medium"})
 # DECIDED: 0.5, not 0.6 (#3675). Judged against 86 batches' records, 5 of the 6 medium findings
 # at 0.5-0.55 were material defects the fix round never saw; at 0.45 it was 3 of 7.

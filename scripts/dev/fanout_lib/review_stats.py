@@ -4,6 +4,9 @@
 - `base`: the PR's new tests that pass with its code changes taken out
   (`fanout_lib.review.base_check`).
 - `test_findings`: the reviewer's `test` findings at the confidence floor or more, by subkind.
+- `design_findings`: the reviewer's `design` findings at any confidence (`raised`), and those
+  the fix round took from the record's `actionable` list (`acted_on`). ADR-0038 revisits the
+  category while under one in five is acted on.
 - `verdicts`: the token of the batch's last landing `VERDICT:` line; `none` for a landing that
   printed none, `not-run` for a batch that ran no landing.
 - `spend` and `median_cost`: a batch's cost is its first record's plus its resumed units'.
@@ -25,7 +28,7 @@ import json
 import re
 import statistics
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 
@@ -85,6 +88,10 @@ def _measures(batches: list[list[dict]], orphans: list[dict]) -> dict:
         and float(f.get("confidence") or 0) >= CONFIDENCE_FLOOR
     )
     firsts = [batch[0] for batch in batches]
+    design = {
+        "raised": _design(r.get("findings") for r in rows),
+        "acted_on": _design(r.get("actionable") for r in rows),
+    }
     return {
         "batches": len(batches),
         "outcomes": dict(Counter(r.get("outcome") or "unknown" for r in firsts)),
@@ -100,7 +107,14 @@ def _measures(batches: list[list[dict]], orphans: list[dict]) -> dict:
         },
         "verdicts": dict(Counter(_verdict(batch) for batch in batches)),
         "test_findings": dict(findings),
+        "design_findings": design,
     }
+
+
+def _design(lists: Iterable[list[dict] | None]) -> int:
+    return sum(
+        1 for found in lists for f in found or [] if f.get("category") == "design"
+    )
 
 
 def _batches(rows: list[dict]) -> tuple[list[list[dict]], list[dict]]:
@@ -156,8 +170,14 @@ def render(m: dict) -> str:
             f"in {base['batches']} batches",
             f"  test findings at confidence {CONFIDENCE_FLOOR}+: "
             f"{_counts(m['test_findings'])}",
+            f"  design findings: {_acted_on(**m['design_findings'])}",
         ]
     )
+
+
+def _acted_on(raised: int, acted_on: int) -> str:
+    share = f" ({acted_on / raised:.0%})" if raised else ""
+    return f"{raised} raised, {acted_on} reached the fix round{share}"
 
 
 def render_rungs(rungs: dict[str, dict]) -> str:

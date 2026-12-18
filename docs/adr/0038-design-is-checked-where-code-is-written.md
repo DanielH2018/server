@@ -12,6 +12,8 @@ governs: []
 
 Accepted. ADR-0040 records the gates that followed the same day, from the options this
 record's *Consequences* section sets aside.
+[ADR-0051](0051-a-design-finding-is-graded-by-what-leaving-it-costs.md) is the revisit
+that *Consequences* asks for: it tells the reviewer how to grade a `design` finding's severity.
 
 ## Context
 
