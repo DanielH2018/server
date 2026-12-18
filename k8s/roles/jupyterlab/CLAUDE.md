@@ -51,24 +51,29 @@ shared conventions, and `docs/services/sports-analytics.md`, *Slice 5*, for the 
   A role's image reads only the templates of its own role and `k8s/templates/`, and a role's
   defaults see only the images the role builds, so the role builds its own image rather than
   running airflow's.
-- **The base is `python:3.15-slim`, not Airflow's image.** The notebook needs no Airflow, and
+- **The base is the slim Python image, not Airflow's.** The notebook needs no Airflow, and
   the repo's Python pin group moves the `FROM` with every other Python pin. The sports task
   image runs Airflow's Python 3.12, so the two images share package versions, not the
   interpreter.
 
 ## The route is LAN-only and two_factor
 
-- **Authelia's two_factor gate is the only login.** Jupyter's own token is off
-  (`--IdentityProvider.token=` in `k8s/roles/jupyterlab/builder.py:deployment`), because a
-  kernel and a terminal run code as the notebook user. The entry's `public_route: false`
-  keeps the page off the public name, as the milestone keeps every page
+- **Two logins: Authelia's two_factor gate, then Jupyter's own token**, as code-server keeps
+  its own password behind Authelia. A kernel and a terminal run code as the notebook user. The
+  entry's `public_route: false` keeps the page off the public name, as the milestone keeps
+  every page
   (`tests/services/apps/test_jupyterlab.py::test_every_route_is_the_lan_name_behind_authelia`).
-- **Authelia guards only the route, not the pod.** netpol-baseline's `baseline-ingress` admits
-  Traefik, Prometheus and each node's CNI gateway address to every port of a fenced pod, so a
-  process on daniel-box or daniel-server reaches port 8888 without a login. From there it runs
-  code as the notebook user and reads `PGPASSWORD`, which grants read access to the sports data
-  alone.
-- **The probes read `/api`**, which Jupyter answers without a session.
+- **The pod makes its token once and keeps it on the claim**, at
+  `/home/notebook/work/.jupyter/token` with mode 600
+  (`k8s/roles/jupyterlab/builder.py:start_script`). The script hands it to Jupyter as
+  `JUPYTER_TOKEN`, because a token Jupyter makes itself is printed to the log
+  (`tests/services/apps/test_jupyterlab.py::test_the_pod_makes_its_jupyter_token_once_and_passes_it_by_env`).
+  No SOPS key holds it, so no step outside the pod creates or rotates it.
+- **To log in the first time**, the operator reads the token with
+  `kubectl exec -n homelab deploy/jupyterlab -- cat /home/notebook/work/.jupyter/token` and
+  enters it on the login page, which keeps it as a cookie. To rotate it, delete the file and
+  restart the pod.
+- **The probes read `/api`**, which Jupyter answers without a token.
 - **A chart needs the browser to reach jsDelivr.** Altair's default renderer writes HTML that
   loads Vega from `cdn.jsdelivr.net`, because JupyterLab's own Vega renderer reads Vega-Lite
   v5 and Altair 6 writes v6.

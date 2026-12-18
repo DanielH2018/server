@@ -174,7 +174,8 @@ Slice 5 is done when a notebook opens from a browser and plots a mart with `pola
 
 - **The `jupyterlab` role** (`k8s/roles/jupyterlab/`) runs JupyterLab, preferring
   daniel-server, at `jupyter.local.<domain>` behind Authelia two_factor. It has no public
-  route, and the Jupyter token is off, so Authelia is the only login.
+  route. After Authelia's login, Jupyter asks for its own token, which the pod makes once and
+  keeps on its claim. The role's `CLAUDE.md` says how to read it.
 - **Notebooks live in Git (D6).** A notebook worth keeping is a file under
   `k8s/roles/jupyterlab/files/notebooks/`, which the image holds read-only at
   `/home/notebook/git`. Scratch work goes on the `jupyterlab-work` claim at
@@ -186,7 +187,7 @@ Slice 5 is done when a notebook opens from a browser and plots a mart with `pola
   `sports-db-callers` admits the pod.
 - **A notebook and a DAG import the same `polars` and `nflreadpy`.** Both the `sports` task image
   and the `jupyterlab` image include `k8s/templates/Dockerfile-sports-python.j2`. A role's defaults see
-  only the images the role builds, so the `jupyterlab` role builds its own image on `python:3.15-slim`,
+  only the images the role builds, so the `jupyterlab` role builds its own image on the slim Python base,
   with JupyterLab, Altair for the `polars` `DataFrame.plot`, and `psycopg`.
 - **`team_epa.ipynb`** reads each team's regular season from `nfl_mart.team_week_epa` with
   `polars`, plots offensive against defensive EPA per play, and credits nflverse.

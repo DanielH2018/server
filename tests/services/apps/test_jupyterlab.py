@@ -5,8 +5,13 @@ Run: uv run pytest tests/services/apps/test_jupyterlab.py
 
 import ast
 import json
+import os
+import stat
+import sys
+from pathlib import Path
 
 from _k8s_render import pod_spec, rendered_role_docs
+from lib.proc_testing import fake_bin, run
 from lib.repo_paths import K8S_ROLES, SHARED_TPL
 from renderer.renderer_lib.environment import renderer_env
 from renderer.renderer_lib.images import render_images
@@ -47,6 +52,42 @@ def test_the_pod_reads_the_store_as_sports_reader():
     }
     assert secret["metadata"]["name"] == "jupyterlab"
     assert set(secret["stringData"]) == {"PGPASSWORD"}
+
+
+def _start(script: str, root: Path, stub_bin: Path) -> str:
+    """Runs the pod's start script under `root`, and returns the token `jupyter` received."""
+    received = root / "received"
+    run(
+        ["/bin/sh", "-c", script.replace("/home/notebook", str(root))],
+        env={**os.environ, "OUT": str(received)},
+        stub_bin=stub_bin,
+        check=True,
+    )
+    return received.read_text()
+
+
+def test_the_pod_makes_its_jupyter_token_once_and_passes_it_by_env(tmp_path):
+    # fact: k8s/roles/jupyterlab/CLAUDE.md#The route is LAN-only and two_factor
+    [deployment] = _docs("Deployment")
+    [container] = pod_spec(deployment)["containers"]
+    shell, flag, script = container["command"]
+    stub_bin = fake_bin(
+        tmp_path / "bin",
+        python=f'#!/bin/sh\nexec {sys.executable} "$@"\n',
+        jupyter='#!/bin/sh\nprintf %s "$JUPYTER_TOKEN" > "$OUT"\n',
+    )
+    root = tmp_path / "notebook"
+    (root / "work").mkdir(parents=True)
+
+    first = _start(script, root, stub_bin)
+    second = _start(script, root, stub_bin)
+    token = root / "work" / ".jupyter" / "token"
+
+    assert (shell, flag) == ("/bin/sh", "-c")
+    assert len(first) == 64
+    assert second == first == token.read_text().strip()
+    assert stat.S_IMODE(token.stat().st_mode) == 0o600
+    assert first not in script
 
 
 def test_the_notebook_image_installs_the_sports_stack_the_task_image_does():

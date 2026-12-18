@@ -9,6 +9,24 @@ TMP = "jupyterlab-tmp"
 # The image's notebook tree: `git/` holds the notebooks from files/notebooks/, read-only in the
 # image, and `work/` is the claim.
 ROOT = "/home/notebook"
+# Jupyter's login token, made once and kept on the claim. It reaches Jupyter only through
+# JUPYTER_TOKEN: a token Jupyter generates itself is printed to the log.
+TOKEN = f"{ROOT}/work/.jupyter/token"
+
+
+def start_script(port: int) -> str:
+    return f"""\
+set -eu
+umask 077
+if [ ! -s {TOKEN} ]; then
+  mkdir -p {ROOT}/work/.jupyter
+  python -c 'import secrets; print(secrets.token_hex(32))' > {TOKEN}
+fi
+JUPYTER_TOKEN="$(cat {TOKEN})"
+export JUPYTER_TOKEN
+exec jupyter lab --ip=0.0.0.0 --port={port} --no-browser \\
+  --ServerApp.root_dir={ROOT} --ServerApp.allow_remote_access=True
+"""
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
@@ -28,17 +46,7 @@ def deployment(ctx: Context) -> Manifest:
         "name": NAME,
         "image": ctx["jupyterlab_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
-        # Authelia's two_factor route is the only gate, so Jupyter's own token is off.
-        "command": [
-            "jupyter",
-            "lab",
-            "--ip=0.0.0.0",
-            f"--port={port}",
-            "--no-browser",
-            f"--ServerApp.root_dir={ROOT}",
-            "--IdentityProvider.token=",
-            "--ServerApp.allow_remote_access=True",
-        ],
+        "command": ["/bin/sh", "-c", start_script(port)],
         "ports": [{"containerPort": port}],
         "env": [
             # Jupyter's settings, workspaces and the kernel's history live on the claim.
