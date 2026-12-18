@@ -75,7 +75,7 @@ _OUTSIDE_SECRETS = (
     "hosts/daniel-pi.sops.yaml",
     "k8s/roles/traefik/defaults/main.yml",
 )
-_CHECKOUT_ROOTS = ("/checkout", "/home/ubuntu/sports-db-secrets")
+_CHECKOUT_ROOTS = ("/checkout", "/srv/x-secrets")
 
 
 def _as_sops_sees(root: str, repo_path: str) -> str:
