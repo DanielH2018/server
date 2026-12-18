@@ -82,7 +82,7 @@ wrong is worth more than the record of one that did not.
 | [0035](0035-skeptic-and-implementer-carry-no-maxturns.md) | The skeptic and implementer agents carry no turn cap | Accepted | 2026-11-14 |
 | [0036](0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md) | A selected pull-request run proves its tree, and a nightly sweep is the net for a stale row | Accepted | 2026-11-19 |
 | [0037](0037-the-renderer-keeps-jinja-after-ansible.md) | The renderer keeps Jinja after Ansible, and sheds the Ansible model instead | Superseded by ADR-0046 | 2026-11-19 |
-| [0038](0038-design-is-checked-where-code-is-written.md) | Design is checked where code is written, and a design finding only takes code out | Accepted | 2026-11-19 |
+| [0038](0038-design-is-checked-where-code-is-written.md) | Design is checked where code is written, and a design finding only takes code out | Accepted, refined in part by ADR-0051 | 2026-11-19 |
 | [0039](0039-scripts-is-installed-in-place.md) | scripts/ is installed in place as the one import root, and each tree's own root goes first | Accepted | 2026-11-19 |
 | [0040](0040-dead-names-copied-tests-and-unused-parameters-are-gated.md) | Dead names, copied tests and unused parameters are gated, and blind excepts are not | Accepted | 2026-11-19 |
 | [0041](0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) | The B2 weekly bucket and the R2 etcd snapshots are locked, and the R2 daily tier is not | Accepted | 2026-11-20 |
@@ -95,6 +95,7 @@ wrong is worth more than the record of one that did not.
 | [0048](0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md) | zot replaces the three registry:3 processes and registry-gc, and a tagger holds the keep set | Accepted | 2026-12-04 |
 | [0049](0049-the-vault-connector-may-replace-a-section-and-move-a-note.md) | The vault connector may replace a section and move a note, but not delete or overwrite a whole note | Accepted | 2026-12-07 |
 | [0050](0050-the-vault-connector-route-admits-only-anthropics-egress.md) | The vault connector's public route admits only Anthropic's egress | Accepted | 2026-12-10 |
+| [0051](0051-a-design-finding-is-graded-by-what-leaving-it-costs.md) | A design finding is graded by what leaving the code costs, and keeps the medium floor | Accepted | 2026-12-18 |
 
 ## The long-form behind a record
 
