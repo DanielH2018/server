@@ -583,6 +583,7 @@
       "schedule": [
         "before 6am on monday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "automerge": false
     },
@@ -698,8 +699,9 @@
       "groupName": "k8s images (manual — k8s_autodeploy: false, so a person merges it through land.sh)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on wednesday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -723,8 +725,9 @@
       "groupName": "k8s base images (manual — k8s_autodeploy: false, so a person merges it through land.sh; promote rebuilds it)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on wednesday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -754,8 +757,9 @@
       "groupName": "k8s image {{depName}} (manual — k8s_autodeploy: false, so a person merges it through land.sh)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on thursday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -789,8 +793,9 @@
       ],
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on wednesday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -873,14 +878,15 @@
       "groupName": "{{depName}} (manual — finish any paired digest: asset_pins.py --refresh {{depName}})",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on tuesday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
     },
     {
-      "description": "The agent user's Node (`claude_code_agent_node_version`) opens ahead of the rest of the Monday queue. The Monday window holds one Renovate run, and `prHourlyLimit` lets it open two PRs, while about thirty branches wait for it; Renovate orders that queue by prPriority, then digests and patches before minors, so this pin never opened and fell below the Node renovate@latest requires. Only this pin is raised, because the agent runs renovate itself under it. The rest of the queue, code-server's Node included, stays starved until the operator rules on #12613: draining it needs more PRs per window, and each PR spends CI runs the repo does not buy. The cost of this rule is one of the two Monday slots in a week this pin has an update. ENFORCED by the `agent-node-` and `code-server-node-` rows of scripts/tests/_renovate_rule_rows.py.",
+      "description": "The agent user's Node (`claude_code_agent_node_version`) opens ahead of the other manual groups in its weekday window. Each `manual —` rule opens in one `before 6am on <weekday>` window, spread Monday to Friday, and carries prPriority 1, so it opens ahead of the daily digests and patches that otherwise fill both `prHourlyLimit` slots of every run (#12613). With every manual group on Monday, about thirty branches waited for one run and two PRs, and this pin never opened before it fell below the Node renovate@latest requires. This pin sits above the other manual groups, because the agent runs renovate itself under it. The cost of this rule is one of the two slots of a Tuesday run in a week this pin has an update. ENFORCED by the `agent-node-` and `code-server-node-` rows of scripts/tests/_renovate_rule_rows.py.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -906,8 +912,9 @@
       "groupName": "node_exporter (manual — lockstep: cluster image + homelab-tools node-exporter pin; the Pi installs it with its next package version)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on wednesday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "automerge": false
     },
@@ -922,8 +929,9 @@
       "groupName": "meilisearch (manual upgrade \u2014 DB format migration; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on thursday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -955,8 +963,9 @@
       "groupName": "influxdb (manual — read the release notes for a storage-engine change; scrutiny's DB has no backup; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on thursday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -972,8 +981,9 @@
       "groupName": "crowdsec bouncer plugin (manual \u2014 needs traefik redeploy; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on friday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -990,8 +1000,9 @@
       "groupName": "flux (manual \u2014 regenerate files/gotk-components.yaml; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on tuesday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -1015,6 +1026,7 @@
       "schedule": [
         "before 6am on monday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "automerge": false
     },
@@ -1029,8 +1041,9 @@
       "groupName": "k3s control plane (manual — merging is the upgrade: docs/recovery/upgrades/k3s-upgrade.md; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on tuesday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -1048,6 +1061,7 @@
       "schedule": [
         "before 6am on monday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -1063,8 +1077,9 @@
       "groupName": "Longhorn (manual — merging is the upgrade: land it through land.sh, which runs the longhorn-upgrade gates; one minor per PR; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on wednesday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -1119,8 +1134,9 @@
       "groupName": "system-upgrade-controller (manual — refresh the vendored manifests and the image digest in the same PR; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on friday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -1150,8 +1166,9 @@
       "groupName": "karakeep time-tagger pip deps (manual \u2014 track the pinned app; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on friday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -1174,8 +1191,9 @@
       "groupName": "code-server build pins (manual — built image, move Anthropic.claude-code with the CLI, finish code_server_k8s_node_sha256 on a node bump and asset_pins.py --refresh rust-lang/rust on a rust bump; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on tuesday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "prBodyNotes": [
         "If this PR bumps `@anthropic-ai/claude-code`, finish the `Anthropic.claude-code` entry of `code_server_k8s_extensions` in `k8s/roles/code-server/defaults/main.yml` in the same PR: set its version and both version strings in its `linux-x64` URL, then run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[Anthropic.claude-code]'`, which rewrites the sha256 of the decoded VSIX. Renovate has no datasource for the extension, so `test_the_cli_is_pinned_to_the_extension_release` stays red until both move together.",
@@ -1201,6 +1219,7 @@
       "schedule": [
         "before 6am on monday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "automerge": false
     },
@@ -1220,6 +1239,7 @@
       "schedule": [
         "before 6am on monday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -1242,6 +1262,7 @@
       "schedule": [
         "before 6am on monday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -1260,6 +1281,7 @@
       "schedule": [
         "before 6am on monday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -1280,6 +1302,7 @@
       "schedule": [
         "before 6am on monday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -1338,8 +1361,9 @@
       "groupSingleUpdates": true,
       "automerge": false,
       "schedule": [
-        "before 6am on monday"
+        "before 6am on friday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "rebaseWhen": "conflicted"
     },
@@ -1362,8 +1386,9 @@
       "groupSingleUpdates": true,
       "automerge": false,
       "schedule": [
-        "before 6am on monday"
+        "before 6am on friday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "rebaseWhen": "conflicted"
     },
@@ -1386,8 +1411,9 @@
       "groupName": "airflow (manual — lockstep: the apache/airflow base tag, apache-airflow and the constraints URL; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on friday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -1405,6 +1431,7 @@
       "schedule": [
         "before 6am on monday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -1420,8 +1447,9 @@
       "groupName": "jellyfin-ani-sync (manual — finish the targetAbi + MD5, raise jellyfin with it)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on wednesday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "automerge": false
     },
@@ -1436,8 +1464,9 @@
       "groupName": "intro-skipper (manual — finish the sha256 + targetAbi, check the Jellyfin line)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on thursday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "automerge": false
     },
@@ -1452,8 +1481,9 @@
       "groupName": "jellyfin webhook (manual — finish the targetAbi + MD5, check the Jellyfin line)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on friday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "automerge": false
     },
@@ -1468,8 +1498,9 @@
       "groupName": "jellyfin merge-versions (manual — finish the sha256 + targetAbi, check the Jellyfin line)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on friday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "automerge": false
     },
@@ -1503,8 +1534,9 @@
       "pinDigests": false,
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on tuesday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
@@ -1520,8 +1552,9 @@
       "groupName": "headlamp plugins (manual — record the new sha256)",
       "automerge": false,
       "schedule": [
-        "before 6am on monday"
+        "before 6am on friday"
       ],
+      "prPriority": 1,
       "updateNotScheduled": false,
       "rebaseWhen": "conflicted"
     },

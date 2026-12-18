@@ -475,7 +475,7 @@ DASHBOARD_UNPARSEABLE_MSG = (
 
 # Renovate closes a PR whose branch it no longer wants and appends this to the title.
 AUTOCLOSED_SUFFIX = " - autoclosed"
-# One weekly schedule window ("before 6am on monday") plus a day of slack. Renovate reuses a
+# One weekly schedule window (a manual rule's "before 6am on <weekday>") plus a day of slack. Renovate reuses a
 # branch name for the next update of the same dependency, so an older autoclose on a branch
 # that is legitimately awaiting its schedule again would otherwise page forever.
 AUTOCLOSED_LOOKBACK_DAYS = 8
