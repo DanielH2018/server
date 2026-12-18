@@ -1,4 +1,4 @@
-"""Properties of `nfl_stats.seasons_to_load` over any store contents and any day."""
+"""Properties of `nfl_stats.seasons_to_load` and `nfl_stats.missing_seasons` over any store and day."""
 
 from datetime import date
 
@@ -21,6 +21,18 @@ def test_a_scheduled_run_loads_the_current_season_and_every_missing_past_one(
 
     missing = set(range(nfl.FIRST_SEASON, current)) - loaded
     assert seasons == [current, *sorted(missing, reverse=True)]
+
+
+@given(LOADED, DAYS)
+def test_the_drop_waits_until_the_store_holds_every_season_through_the_current_one(
+    loaded, today
+):
+    every = set(range(nfl.FIRST_SEASON, nfl.current_season(today) + 1))
+
+    missing = nfl.missing_seasons(loaded, today)
+
+    assert missing == sorted(every - loaded)
+    assert (missing == []) == every.issubset(loaded)
 
 
 @given(DAYS)
