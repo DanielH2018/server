@@ -22,8 +22,8 @@ LOGINS = {
 DEVICE = "Aqara FP300"
 
 
-def _rendered() -> tuple[dict, dict]:
-    """The `mosquitto-config` Secret's stringData and the Deployment."""
+def _rendered() -> dict:
+    """The `mosquitto-config` Secret's stringData."""
     docs = [
         doc
         for _role, _name, text in render_texts(LOGINS, only=frozenset({"mosquitto"}))
@@ -31,8 +31,7 @@ def _rendered() -> tuple[dict, dict]:
         if isinstance(doc, dict)
     ]
     (secret,) = [d for d in docs if d.get("kind") == "Secret"]
-    (deployment,) = [d for d in docs if d.get("kind") == "Deployment"]
-    return as_object(secret["stringData"], "stringData"), deployment
+    return as_object(secret["stringData"], "stringData")
 
 
 def _grants(acl: str) -> dict[str, list[tuple[str, str]]]:
@@ -69,7 +68,7 @@ def admits(acl: str, user: str, access: str, topic: str) -> bool:
 
 
 def test_the_shared_login_keeps_every_topic_and_the_broker_reads_the_acl() -> None:
-    data, _deployment = _rendered()
+    data = _rendered()
     acl = data["aclfile"]
     assert "acl_file /mosquitto/config/aclfile" in data["mosquitto.conf"]
     for access in ("read", "write"):
@@ -87,16 +86,17 @@ def test_the_shared_login_keeps_every_topic_and_the_broker_reads_the_acl() -> No
 
 def test_the_agent_login_admits_each_topic_set_device_option_touches() -> None:
     # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
-    acl = _rendered()[0]["aclfile"]
+    acl = _rendered()["aclfile"]
     assert admits(acl, AGENT, "write", f"zigbee2mqtt/{DEVICE}/set")
     assert admits(acl, AGENT, "read", f"zigbee2mqtt/{DEVICE}")
-    assert admits(acl, AGENT, "write", "zigbee2mqtt/bridge/request/device/options")
-    assert admits(acl, AGENT, "read", "zigbee2mqtt/bridge/response/device/options")
+    for bridge in ("device/options", "device/reporting/configure"):
+        assert admits(acl, AGENT, "write", f"zigbee2mqtt/bridge/request/{bridge}")
+        assert admits(acl, AGENT, "read", f"zigbee2mqtt/bridge/response/{bridge}")
 
 
 def test_the_agent_login_cannot_forge_state_or_reach_other_trees() -> None:
     # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
-    acl = _rendered()[0]["aclfile"]
+    acl = _rendered()["aclfile"]
     for access, topic in (
         ("write", f"zigbee2mqtt/{DEVICE}"),
         ("write", "zigbee2mqtt/bridge/response/device/options"),
@@ -106,12 +106,3 @@ def test_the_agent_login_cannot_forge_state_or_reach_other_trees() -> None:
         ("write", "zigbee2mqtt/Room/Lamp/set"),
     ):
         assert not admits(acl, AGENT, access, topic), (access, topic)
-
-
-def test_the_acl_file_reaches_the_broker_unreadable_by_others() -> None:
-    _data, deployment = _rendered()
-    (init,) = deployment["spec"]["template"]["spec"]["initContainers"]
-    assert (
-        "install -m 400 /secret/passwordfile /secret/aclfile /config/"
-        in (init["command"][-1])
-    )

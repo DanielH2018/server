@@ -27,7 +27,7 @@ A Claude session runs the script itself, whether it runs as the agent user `clau
 - **The script decrypts nothing.** The claude-code host component renders the login into
   `/etc/homelab/mqtt-agent.json`, owned by `claude` and readable by group `ubuntu`, on
   daniel-box and daniel-server
-  (`hosts/tests/claude_code/test_agent_mqtt_login.py::test_the_login_is_readable_by_the_agent_and_ubuntu_and_nobody_else`,
+  (`hosts/lib/tests/host_baselines/test_claude_code_on_daniel_box.py::test_the_mqtt_login_ships_to_both_hosts_readable_by_claude_and_ubuntu_alone`,
   `scripts/z2m/tests/test_set_device_option.py::test_the_scoped_login_from_the_login_file_reaches_both_clients`).
 - **Exit 64 with "cannot read the broker login"** means the host package has not rendered
   the file

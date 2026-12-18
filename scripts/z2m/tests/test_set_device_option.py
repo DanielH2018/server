@@ -142,6 +142,30 @@ def test_fewer_than_three_arguments_is_a_usage_error(tmp_path, args):
     assert recorded == []
 
 
+def test_the_scoped_login_from_the_login_file_reaches_both_clients(tmp_path):
+    # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
+    result, recorded = _run(
+        tmp_path,
+        ["Aqara FP300", "motion_sensitivity", "high"],
+        state=json.dumps({"motion_sensitivity": "high"}),
+    )
+    assert result.returncode == 0, result.stderr
+    split = recorded.index("--subscribed")
+    for client in (recorded[:split], recorded[split + 1 :]):
+        assert client[client.index("-u") + 1] == "agent-user"
+        assert client[client.index("-P") + 1] == "agent-pass"
+
+
+def test_an_unreadable_login_is_a_usage_error_and_publishes_nothing(tmp_path):
+    # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
+    result, recorded = _run(
+        tmp_path, ["Aqara FP300", "motion_sensitivity", "high"], state="", login=None
+    )
+    assert result.returncode == 64
+    assert "cannot read the broker login" in result.stderr
+    assert recorded == []
+
+
 def test_options_mode_sets_a_device_option_through_the_bridge(tmp_path):
     # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
     reply = {
@@ -178,27 +202,3 @@ def test_options_mode_reports_the_bridge_error(tmp_path):
     )
     assert result.returncode == 1, result.stderr
     assert "does not exist" in result.stderr
-
-
-def test_the_scoped_login_from_the_login_file_reaches_both_clients(tmp_path):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
-    result, recorded = _run(
-        tmp_path,
-        ["Aqara FP300", "motion_sensitivity", "high"],
-        state=json.dumps({"motion_sensitivity": "high"}),
-    )
-    assert result.returncode == 0, result.stderr
-    split = recorded.index("--subscribed")
-    for client in (recorded[:split], recorded[split + 1 :]):
-        assert client[client.index("-u") + 1] == "agent-user"
-        assert client[client.index("-P") + 1] == "agent-pass"
-
-
-def test_an_unreadable_login_is_a_usage_error_and_publishes_nothing(tmp_path):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
-    result, recorded = _run(
-        tmp_path, ["Aqara FP300", "motion_sensitivity", "high"], state="", login=None
-    )
-    assert result.returncode == 64
-    assert "cannot read the broker login" in result.stderr
-    assert recorded == []

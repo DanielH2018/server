@@ -28,18 +28,6 @@ def _output() -> dict:
     return output
 
 
-def test_the_login_is_readable_by_the_agent_and_ubuntu_and_nobody_else() -> None:
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
-    output = _output()
-    assert (output["owner"], output["group"], output["mode"]) == (
-        "claude",
-        "ubuntu",
-        "0640",
-    )
-    assert output["keys"] == ["mqtt_agent_username", "mqtt_agent_password"]
-    assert output["persist"] is False and output["format"] == "json"
-
-
 def test_the_script_reads_the_path_the_package_links() -> None:
     assert f"Z2M_MQTT_LOGIN:-{_output()['path']}" in SCRIPT.read_text()
 
