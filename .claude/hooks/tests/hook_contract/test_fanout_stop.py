@@ -12,6 +12,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -43,10 +44,17 @@ LANDING_BRIEF = "# Fan-out batch\n./scripts/deploy_tools/land.sh --pr 1 --arm-me
 LANDED = FINISHED + "\nVERDICT: settled"
 
 
-def _fanout_tree(tmp_path, brief="# Fan-out batch\n"):
-    (tmp_path / ".fanout").mkdir(parents=True)
-    (tmp_path / ".fanout" / "brief.md").write_text(brief)
-    return tmp_path
+def _fanout_tree(checkout, brief="# Fan-out batch\n", name="fanout-1"):
+    root = checkout / ".claude" / "worktrees" / name
+    (root / ".fanout").mkdir(parents=True)
+    (root / ".fanout" / "brief.md").write_text(brief)
+    return root
+
+
+def _lock(root, reason):
+    admin = root.parent.parent.parent / ".git" / "worktrees" / root.name
+    admin.mkdir(parents=True)
+    (admin / "locked").write_text(f"{reason}\n")
 
 
 def _stop(cwd, message):
@@ -88,6 +96,27 @@ def test_it_blocks_three_times_then_lets_the_session_stop(tmp_path):
     reasons = [_stop(root, PROGRESS) for _ in range(5)]
     assert [r is not None for r in reasons] == [True, True, True, False, False]
     assert (root / ".fanout" / "stop-blocks").read_text().strip() == "3"
+
+
+def test_a_batch_that_deleted_its_fanout_dir_is_still_blocked_while_launch_holds_its_lock(
+    tmp_path,
+):
+    root = _fanout_tree(tmp_path, name="fanout-12640")
+    _lock(root, "fanout-12640")
+    shutil.rmtree(root / ".fanout")
+    assert _stop(root, PROGRESS) is not None
+    assert (root / ".fanout" / "stop-blocks").read_text().strip() == "1"
+
+
+@pytest.mark.parametrize("reason", [None, "coordinator: project Backlog fan-out"])
+def test_a_fanout_named_session_with_no_brief_and_no_launch_lock_is_not_blocked(
+    tmp_path, reason
+):
+    root = _fanout_tree(tmp_path, name="fanout-actions-issues-794399")
+    if reason:
+        _lock(root, reason)
+    (root / ".fanout" / "brief.md").unlink()
+    assert _stop(root, PROGRESS) is None
 
 
 def test_a_cwd_below_the_worktree_root_still_finds_the_marker(tmp_path):
