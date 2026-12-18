@@ -117,9 +117,10 @@ UI and round-trip with `scripts/grafana/export_grafana_dashboards.py`, then depl
 editing rules each otherwise leave a green deploy behind a blank board: a board in an unlisted
 folder is provisioned nowhere; a hand-edited board must stay in the writers' form; every
 datasource ref must resolve to a uid that a template in
-`scripts/validate/grafana_dashboard_uids.py:DATASOURCES_TEMPLATES` declares. The `Warehouse`
-datasource (uid `warehouse`) is declared in `templates/config/grafana-warehouse-datasource.yaml.j2`,
-not in `templates/config/grafana-datasources.yaml.j2`. Three tests and the
+`scripts/validate/grafana_dashboard_uids.py:DATASOURCES_TEMPLATES` declares. The two Postgres
+datasources are not in `templates/config/grafana-datasources.yaml.j2`. `Warehouse` (uid
+`warehouse`) is declared in `templates/config/grafana-warehouse-datasource.yaml.j2`, and
+`Sports` (uid `sports`) in `templates/config/grafana-sports-datasource.yaml.j2`. Three tests and the
 `validate-grafana-dashboards` prek hook enforce them. Read the dashboards page first.
 
 **The dashboard ConfigMaps are a render.** `builder_lib/grafana.py:dashboards` renders one
@@ -143,11 +144,13 @@ names without putting their bytes in the annotation. The role's defaults list it
 `manifests_self_rollouts`, from
 `k8s/roles/observability/defaults/main.yml:observability_stabilise_workloads`. Each
 Secret reader names the rendered files its pod reads in `restart_secrets`:
-`secret-prometheus-scrape-credentials.yaml` for prometheus, `secret-grafana-admin.yaml` and
-`grafana-warehouse-datasource-secret.yaml` for grafana, and `alertmanager-secret.yaml` for
-alertmanager. The first two render from the role's `render_secrets` entries. Grafana mounts
-the warehouse datasource Secret as a projected volume source, beside its provisioning
-ConfigMap.
+`secret-prometheus-scrape-credentials.yaml` for prometheus, `secret-grafana-admin.yaml`,
+`grafana-sports-datasource-secret.yaml` and `grafana-warehouse-datasource-secret.yaml` for
+grafana, and `alertmanager-secret.yaml` for alertmanager. The first two render from the role's
+`render_secrets` entries. Each name in
+`k8s/roles/observability/builder_lib/grafana.py:POSTGRES_DATASOURCES` renders one
+`grafana-<name>-datasource` Secret, which Grafana mounts as a projected volume source beside
+its provisioning ConfigMap.
 `tests/services/scraping/test_observability_config_rolls_one_workload.py` holds that
 declaration equal to the Secrets each pod reads. One Secret edit then rolls its readers alone.
 An Alertmanager config edit rolls Alertmanager alone.
