@@ -28,6 +28,11 @@ FAKE_NPM = """#!/usr/bin/env bash
 set -euo pipefail
 echo "npm $*" >> "$CALL_LOG"
 count=$(grep -c '^npm ' "$CALL_LOG")
+if [ -n "${NODE_RANGE:-}" ]; then
+  echo "npm error code EBADENGINE" >&2
+  echo "npm error notsup Required: node $NODE_RANGE" >&2
+  exit 1
+fi
 if [ "$count" -le "${NPM_FAILURES:-0}" ]; then
   echo "npm error 404 Not Found - GET https://registry.npmjs.org/renovate/-/renovate-0.0.0.tgz" >&2
   exit 1
@@ -71,6 +76,7 @@ def run(
     validator_exit: int = 0,
     renovate_exit: int = 0,
     attempts: int = 6,
+    node_range: str = "",
 ):
     env = dict(os.environ)
     env["PATH"] = path_with(sandbox / "bin", env=env)
@@ -78,6 +84,7 @@ def run(
     env["NPM_FAILURES"] = str(npm_failures)
     env["VALIDATOR_EXIT"] = str(validator_exit)
     env["RENOVATE_EXIT"] = str(renovate_exit)
+    env["NODE_RANGE"] = node_range
     env["RENOVATE_INSTALL_ATTEMPTS"] = str(attempts)
     env["RENOVATE_INSTALL_BACKOFF"] = "0"
     env["RUNNER_TEMP"] = str(sandbox / "tmp")
@@ -107,6 +114,18 @@ def test_an_install_that_never_succeeds_stops_at_the_attempt_cap(sandbox):
     assert sum(c.startswith("npm ") for c in recorded) == 3
     assert not any(c.startswith("validator ") for c in recorded)
     assert "did not install after 3 attempts" in result.stderr
+
+
+def test_an_unsupported_node_stops_the_install_at_once_and_names_the_range(sandbox):
+    result = run(sandbox, "extract", node_range="^24.22.3 || ^26.13.1")
+    assert result.returncode == 1
+    recorded = calls(sandbox)
+    assert len(recorded) == 1 and "--engine-strict" in recorded[0]
+    assert "Required: node ^24.22.3 || ^26.13.1" in result.stderr
+    assert (
+        "fnm exec --using=<version> -- scripts/validate/renovate_config.sh extract"
+        in (result.stderr)
+    )
 
 
 def test_a_validation_failure_is_final_and_never_retried(sandbox):
