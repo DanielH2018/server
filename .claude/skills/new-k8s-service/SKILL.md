@@ -36,7 +36,10 @@ The script refuses an `--image` that lacks a tag or a digest, because the
 `scripts/validate/renovate_expected_deps.tsv` lists every dep the new defaults pin. The failure
 prints the missing rows and the `scripts/validate/renovate_extract.py` `write` command that
 regenerates the table from the report. To check before pushing, run
-`scripts/validate/renovate_config.sh extract` from the repository root.
+`scripts/validate/renovate_config.sh extract` from the repository root. When the script stops
+on `EBADENGINE`, the Node on `PATH` is older than Renovate supports. Rerun it under a Node
+inside npm's `Required` range, such as
+`fnm exec --using=<version> -- scripts/validate/renovate_config.sh extract`.
 
 **Do not copy a sibling.** A sibling's files carry its narration, and that narration goes
 stale. Read the generated files before you extend them; the TODOs in the CLAUDE.md are the
