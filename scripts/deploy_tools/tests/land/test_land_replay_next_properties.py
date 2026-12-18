@@ -9,6 +9,9 @@ draft takes the `next` grant while a member of that batch stands in the line bef
 A landing that waits again after a step out of the turn, one its record shows or one the
 replay decides, takes no `next` grant. While a hold holds, no PR it bars joins a batch,
 takes the `next` grant, or stacks a batch of its own as it takes the turn.
+A landing under the `next` grant whose holder's batch splits gives the grant up, and takes
+the turn by its ticket, after the older members of that batch. A draft whose start a rule
+refused `queue_machine.START_TRIES` times on one holder's tip takes no `next` grant on it.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_next_properties.py
@@ -295,3 +298,82 @@ def test_no_pr_a_hold_bars_joins_a_batch_or_starts_one_while_the_hold_holds(
         assert not any(
             o.taken <= take.taken < o.released for o in day.takes if o is not take
         )
+
+
+@given(
+    split=st.integers(30, 500),
+    asked_after=st.integers(0, 1000),
+    recorded=st.booleans(),
+)
+@example(split=300, asked_after=60, recorded=True)
+@example(split=300, asked_after=60, recorded=False)
+def test_a_landing_under_next_whose_holders_batch_splits_takes_the_turn_by_ticket(
+    split, asked_after, recorded
+):
+    # 10131 takes the turn at 125, stacks the older draft 10132, which never merges, and
+    # publishes its tip at 130. Its batch splits where its record shows, or at the end of
+    # its recorded hold. 10133 asks for the `next` grant between the tip and the split.
+    hold = float(split) + 500.0 if recorded else float(split)
+    holder = Ask(
+        5.0,
+        120.0,
+        held=hold,
+        draft=True,
+        merged=True,
+        lead=5.0,
+        testing=hold - 10.0,
+        split=float(split) if recorded else None,
+    )
+    split_at = 125.0 + (5.0 + split if recorded else hold)
+    asked = 131.0 + asked_after % (split_at - 131.0)
+    landings = [
+        Landing("daniel-box", "10130", (Ask(0.0, 0.0, held=100.0),)),
+        Landing("daniel-box", "10131", (holder,)),
+        Landing("daniel-box", "10132", (Ask(10.0, 0.0, draft=True),)),
+        Landing(
+            "daniel-box",
+            "10133",
+            (Ask(asked, 0.0, held=300.0, draft=True, merged=True, testing=290.0),),
+        ),
+    ]
+    takes = {t.pr: t for t in simulator.replay(landings, _PIPELINED).takes}
+    assert takes["10131"].stacked == ("10132",)
+    assert takes["10133"].taken >= takes["10132"].taken >= takes["10131"].released
+
+
+@given(
+    start=st.integers(0, 300),
+    length=st.integers((queue_machine.START_TRIES + 1) * MERGE_POLL_S, 250),
+)
+@example(start=20, length=100)
+def test_a_draft_refused_start_tries_starts_on_one_tip_takes_no_next_grant_on_it(
+    start, length
+):
+    # 10140 holds the turn from 0 to 600 with its draft's run and publishes its tip at 5.
+    # The k8s draft 10141 asks just after a hold begins and polls for the `next` grant
+    # every MERGE_POLL_S. The hold bars its start on START_TRIES polls, then clears.
+    landings = [
+        Landing(
+            "daniel-box",
+            pr,
+            (
+                Ask(
+                    at,
+                    0.0,
+                    held=held,
+                    draft=True,
+                    merged=True,
+                    lead=5.0,
+                    testing=held - 10,
+                ),
+            ),
+            kind=kind,
+        )
+        for pr, at, held, kind in [
+            ("10140", 0.0, 600.0, Kind.OTHER),
+            ("10141", start + 1.0, 300.0, Kind.K8S),
+        ]
+    ]
+    hold = (float(start), float(start + length))
+    holder, draft = simulator.replay(landings, _PIPELINED, holds=[hold]).takes
+    assert draft.taken >= holder.released
