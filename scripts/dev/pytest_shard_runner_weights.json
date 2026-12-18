@@ -368,7 +368,6 @@
  "hosts/tests/repo_crons/test_worktree_holders_install.py": 2.91,
  "hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py": 2.02,
  "k8s/roles/airflow/tests/test_backup_spend.py": 0.01,
- "k8s/roles/airflow/tests/test_baseball_sources.py": 0.01,
  "k8s/roles/airflow/tests/test_claude_decisions.py": 0.43,
  "k8s/roles/airflow/tests/test_claude_decisions_properties.py": 0.8,
  "k8s/roles/airflow/tests/test_claude_usage.py": 0.03,
