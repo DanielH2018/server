@@ -1,4 +1,4 @@
-"""observability's Grafana: the server, its dashboard ConfigMaps and the warehouse datasource."""
+"""observability's Grafana: the server, its dashboard ConfigMaps and its Postgres datasources."""
 
 from renderer.builders import edge, workload
 from renderer.builders.payload import payload, role_file
@@ -41,23 +41,33 @@ def dashboards(ctx: Context) -> list[Manifest]:
     ]
 
 
-def warehouse_datasource(ctx: Context) -> Manifest:
-    """Grafana's read-only view of Airflow's warehouse database.
+# Each Postgres Grafana reads, mapped to the `templates/config/` file that declares it.
+POSTGRES_DATASOURCES = {
+    "sports": "grafana-sports-datasource.yaml.j2",
+    "warehouse": "grafana-warehouse-datasource.yaml.j2",
+}
+
+
+def postgres_datasource(ctx: Context, name: str) -> Manifest:
+    """The Secret `grafana-<name>-datasource`: Grafana's read-only view of one Postgres.
 
     A provisioning file in a Secret, not in the `grafana-provisioning` ConfigMap, because it
-    carries the reader's password. Grafana's projected datasources volume mounts it beside
-    `datasources.yaml`. `warehouse_reader` holds SELECT on the warehouse's source schemas
-    and nothing else (k8s/roles/airflow/files/postgres-init/10-warehouse.sh), and
-    `airflow-postgres-callers` admits Grafana on 5432
+    carries the reader's password. Grafana's projected datasources volume mounts its
+    `<name>.yaml` beside `datasources.yaml`.
+
+    Each reader holds SELECT and nothing else: `warehouse_reader` on the warehouse's source
+    schemas (k8s/roles/airflow/files/postgres-init/10-warehouse.sh), and `sports_reader` on
+    the `sports` database's tables (k8s/roles/sports-db/files/postgres-init/10-sports.sh).
+    Each store's `<store>-callers` fence admits Grafana on 5432
     (scripts/renderer/builders/postgres.py:callers_networkpolicy).
     """
-    template = "config/grafana-warehouse-datasource.yaml.j2"
+    template = f"config/{POSTGRES_DATASOURCES[name]}"
     return {
         "apiVersion": "v1",
         "kind": "Secret",
-        "metadata": _metadata(ctx, "grafana-warehouse-datasource"),
+        "metadata": _metadata(ctx, f"grafana-{name}-datasource"),
         "type": "Opaque",
-        "stringData": {"warehouse.yaml": payload(ctx, template)},
+        "stringData": {f"{name}.yaml": payload(ctx, template)},
     }
 
 
@@ -226,12 +236,15 @@ def grafana(ctx: Context) -> list[Manifest]:
                                 "items": item("datasources.yaml"),
                             }
                         },
-                        {
-                            "secret": {
-                                "name": "grafana-warehouse-datasource",
-                                "items": item("warehouse.yaml"),
+                        *(
+                            {
+                                "secret": {
+                                    "name": f"grafana-{name}-datasource",
+                                    "items": item(f"{name}.yaml"),
+                                }
                             }
-                        },
+                            for name in POSTGRES_DATASOURCES
+                        ),
                     ]
                 },
             },

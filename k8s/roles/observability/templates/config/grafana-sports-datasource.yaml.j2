@@ -1,0 +1,15 @@
+apiVersion: 1
+datasources:
+  - name: Sports
+    uid: sports
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: sports-db.{{ k8s_namespace }}.svc.cluster.local:5432
+    user: sports_reader
+    jsonData:
+      database: sports
+      sslmode: disable
+      postgresVersion: 1700
+      timescaledb: false
+    secureJsonData:
+      password: {{ sports_db_reader_password }}

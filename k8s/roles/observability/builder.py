@@ -18,7 +18,12 @@ from renderer.renderer_lib.digest_job import (
     script_container,
 )
 
-from .builder_lib.grafana import dashboards, grafana, warehouse_datasource
+from .builder_lib.grafana import (
+    POSTGRES_DATASOURCES,
+    dashboards,
+    grafana,
+    postgres_datasource,
+)
 from .builder_lib.metrics import (
     alertmanager,
     alertmanager_read_route,
@@ -42,7 +47,10 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "alertmanager.yaml": alertmanager(ctx),
         "collector.yaml": collector(ctx),
         "grafana-dashboards.yaml": dashboards(ctx),
-        "grafana-warehouse-datasource-secret.yaml": [warehouse_datasource(ctx)],
+        **{
+            f"grafana-{name}-datasource-secret.yaml": [postgres_datasource(ctx, name)]
+            for name in POSTGRES_DATASOURCES
+        },
         "grafana.yaml": grafana(ctx),
         # The Service is `grafana`, not the entry's `observability`.
         "ingressroute.yaml": edge.ingressroutes(

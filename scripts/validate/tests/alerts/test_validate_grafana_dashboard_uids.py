@@ -154,6 +154,9 @@ def test_main_prints_each_error_as_a_fail_line_on_stderr(tmp_path):
     (role / "templates/config/grafana-datasources.yaml.j2").write_text(
         "datasources:\n  - name: Prometheus\n    uid: prometheus\n"
     )
+    (role / "templates/config/grafana-sports-datasource.yaml.j2").write_text(
+        "datasources:\n  - name: Sports\n    uid: sports\n"
+    )
     (role / "templates/config/grafana-warehouse-datasource.yaml.j2").write_text(
         "datasources:\n  - name: Warehouse\n    uid: warehouse\n"
     )
