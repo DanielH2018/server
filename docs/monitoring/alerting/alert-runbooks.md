@@ -975,10 +975,10 @@ events first. Most causes are real: a full node, a taint, or a node selector no 
 
 The case this section covers is a phantom CPU reservation. The scheduler refuses a small pod
 on `Insufficient cpu`, while `kubectl describe node` shows requests well under allocatable.
-It happened on daniel-box after a reboot on 2026-12-06
-([#11536](https://github.com/DanielH2018/server/issues/11536)). A k3s restart cleared it, but
-the kubelet's start-up admission then refused about 25 running pods with `OutOfcpu`. Capture
-the state below while it is live, before anyone restarts k3s.
+It happened on daniel-box after a reboot on 2026-12-06. A k3s restart cleared it, but the
+kubelet's start-up admission then refused about 25 running pods with `OutOfcpu`. No recovery
+short of a k3s restart is known. Capture the state below while it is live, before anyone
+restarts k3s.
 
 1. Read the scheduler cache against the API. The scheduler runs inside k3s, and its
    `scheduler_*` series reach Prometheus through the `kubernetes-kubelet` job on daniel-box.
@@ -1048,8 +1048,7 @@ order, so a pod that comes after a large pre-reboot set can be refused.
     about 1.8, and the excess is unexplained.
 
 Only a capture at the next occurrence can prove the cause. History cannot, because the
-k3s journal and the audit log both have a gap from 20:20 to 20:45 on 2026-12-06. The
-verify-by is in [#11536](https://github.com/DanielH2018/server/issues/11536).
+k3s journal and the audit log both have a gap from 20:20 to 20:45 on 2026-12-06.
 
 ## Image pulls through zot
 
