@@ -183,6 +183,13 @@ CROWDSEC_PLUGIN = _annotated(
     "k8s/roles/traefik/defaults/main.yml",
 )
 ANNOTATED_RULE = "Every `# renovate:` annotated pin"
+# The agent's Node opens ahead of the Monday queue; code-server's Node keeps its own group.
+AGENT_NODE = Dep(
+    "node", "hosts/components/claude-code/component.yml", "node-version", ANNOTATED
+)
+CODE_SERVER_NODE = Dep(
+    "node", "k8s/roles/code-server/defaults/main.yml", "node-version", ANNOTATED
+)
 NODE_EXPORTER_IMAGE = k8s_image("prom/node-exporter", "node-exporter")
 NODE_EXPORTER_PI = Dep("prometheus/node_exporter", HOMELAB_TOOLS, GRA)
 NODE_EXPORTER_RULE = "node_exporter is pinned twice"
@@ -313,6 +320,14 @@ HOST_ROWS = [
         Has("asset_pins.py --refresh {{depName}}"),
     ),
     Row("annotated-pin-never-automerges", VENDOR_TOOL, "minor", "automerge", False),
+    *(
+        Row(f"{name}-node-{u}-priority", dep, u, "prPriority", value)
+        for name, dep, value in (
+            ("agent", AGENT_NODE, 5),
+            ("code-server", CODE_SERVER_NODE, None),
+        )
+        for u in ("major", "minor", "patch")
+    ),
     Row(
         "crowdsec-plugin-keeps-the-denylist-marker",
         CROWDSEC_PLUGIN,
