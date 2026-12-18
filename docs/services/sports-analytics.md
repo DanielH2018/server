@@ -52,20 +52,24 @@ plan's shared context and what each slice has built. The operator approved the p
 Slice 2 lands as three PRs, in this order. It is done when a Grafana panel shows team EPA
 per play by week for 2026, read from the new store.
 
-1. **PR A, the store.** A `sports-db` role on daniel-server runs Postgres on a claim under
-   `no_backup_claims`, with the reason `re-derives from nflverse and Savant`. Its init script
-   creates one `sports` database with a writer role and a read-only role. The role's own
-   fence admits `airflow-task` and observability's Grafana to 5432, as
-   `k8s/roles/airflow/builder.py:postgres_networkpolicy` does for the warehouse. The
-   callers fence `edge.networkpolicy` writes admits same-namespace peers only, and Grafana
-   calls from the observability namespace. The role reads three new secrets, which only
-   the operator can add ([#12519](https://github.com/DanielH2018/server/issues/12519)).
-2. **PR B, the datasource.** The observability role gains a read-only "Sports" Grafana
-   datasource that logs in as the read-only role.
-3. **PR C, the load.** The `nfl_pbp` DAG loads play-by-play, schedules and rosters, one
-   season per transaction, from 1999 onward (D4). `nfl.player_week` moves into the store,
-   and `nfl_player_week` switches its connection, because dbt cannot join across Postgres
-   databases. The airflow role's task pod template gains the store's connection.
+1. **PR A, the store.** The `sports-db` role (`k8s/roles/sports-db/`) runs Postgres on
+   daniel-server, on the `sports-db-data` claim under `no_backup_claims`, with the reason
+   `re-derives from nflverse and Savant`. Its init script creates one `sports` database
+   owned by `sports_writer`, and a read-only `sports_reader`. The role's own fence,
+   `sports-db-callers`, admits `airflow-task` and observability's Grafana to 5432. The
+   role's `CLAUDE.md` holds the caller census and the claim's sizing. The Postgres shape
+   is `scripts/renderer/builders/postgres.py:manifests`, which airflow's warehouse shares.
+   The render refuses the role until the operator runs `cluster_vars.py write` on its
+   branch ([#12545](https://github.com/DanielH2018/server/issues/12545)).
+2. **PR B, the datasource**
+   ([#12546](https://github.com/DanielH2018/server/issues/12546)). The observability role
+   gains a read-only "Sports" Grafana datasource that logs in as `sports_reader`.
+3. **PR C, the load**
+   ([#12547](https://github.com/DanielH2018/server/issues/12547)). The `nfl_pbp` DAG loads
+   play-by-play, schedules and rosters, one season per transaction, from 1999 onward (D4).
+   `nfl.player_week` moves into the store, and `nfl_player_week` switches its connection,
+   because dbt cannot join across Postgres databases. The airflow role's task pod template
+   gains the store's connection.
 
 B and C land after A, because each connects to the Service and the roles that A creates. A
 role that declares `depends_on: [sports-db]` must land after A in any case: the render-diff

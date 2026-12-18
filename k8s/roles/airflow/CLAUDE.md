@@ -90,7 +90,7 @@ the catalogue of what each DAG loads.
   `netpol_from`. The same file admits `blackbox-exporter` to the scheduler's health server on 8974, from the entry's
   `airflow-scheduler` item under `netpol_fences`; that port also sets the containerPort, the
   `airflow-scheduler` Service and the server's own port.
-  `k8s/roles/airflow/builder.py:postgres_networkpolicy` admits the four Airflow apps,
+  `airflow-postgres-callers` (`scripts/renderer/builders/postgres.py:callers_networkpolicy`) admits the four Airflow apps,
   the `airflow-db-clean` CronJob's pods and observability's Grafana to 5432. A source a DAG reads needs an allow for
   `app: airflow-task` in its own fence, after a caller census (ADR 0009). Prometheus's is
   netpol-baseline's `prometheus-callers`. A grant for a source in another role is a PR of its

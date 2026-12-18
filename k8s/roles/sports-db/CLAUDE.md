@@ -1,0 +1,49 @@
+# sports-db — the Postgres that holds the sports analytics data
+
+See repo-root `CLAUDE.md` for shared conventions, and `docs/services/sports-analytics.md` for
+the milestone's plan and the decisions behind this store.
+
+## At a glance
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+- **Applied by:** Flux, through `promote`; `land.sh --tags=sports-db` gates the rollout
+- **Image:** `postgres` (`sports_db_k8s_image`)
+- **Route:** none (its builder writes no `ingressroute.yaml`)
+- **Claim:** `sports-db-data` (no backup (listed in k3s_longhorn_nobackup_volumes))
+<!-- /generated_from -->
+
+## One `sports` database, a writer and a read-only role
+
+- **Every sports table shares the `sports` database.** dbt cannot join across Postgres
+  databases, so NFL, MLB and the marts built on them live side by side here.
+- **`k8s/roles/sports-db/files/postgres-init/10-sports.sh` creates two login roles.**
+  `sports_writer` owns the database, and Airflow's task pods load with it. `sports_reader`
+  gets SELECT on every table the writer creates, through default privileges, and Grafana's
+  "Sports" datasource reads with it. The default privileges grant no schema access, so a
+  loader that creates a schema must grant `sports_reader` USAGE on it.
+  `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:ensure_schema` grants it to
+  `warehouse_reader` alone.
+- **The init script runs only on an empty data directory.** To rotate
+  `sports_db_writer_password` or `sports_db_reader_password`, the operator runs
+  `ALTER ROLE … PASSWORD` in the pod after the new value deploys. The superuser is the
+  image's `postgres`, whose password is `sports_db_postgres_password`.
+- **The passwords are hex.** A task pod reads the writer's inside a `postgresql://` URL,
+  where `/` and `+` break the parse.
+
+## The claim is never backed up
+
+- **`sports-db-data` is under `no_backup_claims`.** Every row re-derives from nflverse and
+  Baseball Savant, so a lost volume costs a backfill, not data. Each DAG reloads a whole
+  season in one transaction, so the backfill is a trigger with a `seasons` list.
+- **The claim is 20Gi** (`k8s/roles/sports-db/defaults/main.yml:sports_db_k8s_size`).
+  Play-by-play from 1999 holds about 1.3 million rows of about 370 columns, roughly 4 GiB in
+  Postgres, and three Statcast seasons about 3 GiB more. A Longhorn volume expands in place.
+
+## Two callers, one fence
+
+- **`sports-db-callers` admits `airflow-task` and observability's Grafana to 5432**
+  (`scripts/renderer/builders/postgres.py:callers_networkpolicy`). The caller census on
+  2026-12-17 found no other: the store has no route, and only the slice 2 DAGs and the
+  "Sports" datasource connect to it. A new caller is an `app` in the role's `builder.py`.
+- **The Postgres shape is shared with airflow's warehouse.**
+  `scripts/renderer/builders/postgres.py:manifests` writes the init-script ConfigMap, the
+  Service and the `Recreate` Deployment for both, so a fix to one reaches the other.
