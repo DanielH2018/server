@@ -148,12 +148,15 @@ from a mart rather than from raw SQL.
   role when a later slice gives it a workload.
 - **Staging views in `nfl_staging`.** `stg_nfl__plays` names each play's offence and defence,
   turns the 0/1 flags into booleans, and counts a scrambling quarterback as the passer, as
-  nflfastR does. `stg_nfl__player_weeks` reads blank counts as zeros.
+  nflfastR does. `stg_nfl__player_weeks` reads blank counts as zeros. It keeps the few rows
+  nflverse gives no team, such as one 1999 week of Steve Bono's, and `player_week_usage`
+  leaves them out, because a share needs a team.
 - **Mart tables in `nfl_mart`.** `team_week_epa` holds each team's offensive and defensive
   plays and EPA per week. `qb_week` holds each passer's pass plays, QB EPA per pass play and mean
   CPOE. `player_week_usage` holds each player's target share and carry share of the team.
 - **dbt's tests** check the staging and mart keys for uniqueness and nulls, the season type,
-  and that every usage share lies between 0 and 1.
+  and that every usage share lies between 0 and 1. A scratch `dbt build` over the 1999, 2017
+  and 2025 seasons passed every test on 2026-12-18.
 - **The reader can read the marts.** The project's `on-run-end` hook grants
   `sports_reader` USAGE on each schema the run built. The store's default privileges already
   give it SELECT on every table and view `sports_writer` creates.

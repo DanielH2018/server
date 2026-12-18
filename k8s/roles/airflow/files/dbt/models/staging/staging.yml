@@ -21,5 +21,3 @@ models:
     columns:
       - name: player_week_key
         data_tests: [unique, not_null]
-      - name: team
-        data_tests: [not_null]

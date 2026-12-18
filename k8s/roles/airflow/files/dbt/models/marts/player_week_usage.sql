@@ -1,8 +1,11 @@
 -- Each player's share of the team's targets and carries in one week, for every player with
 -- either. The team totals sum the same file, so a week's shares add to one.
+-- nflverse leaves a few rows with no team, such as 1999's week 9 for Steve Bono, and a share
+-- needs one.
 with players as (
     select *
     from {{ ref('stg_nfl__player_weeks') }}
+    where team is not null
 ),
 
 teams as (

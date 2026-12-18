@@ -44,8 +44,10 @@ the milestone's plan and the decisions behind this store.
 
 - **`sports-db-callers` admits `airflow-task` and observability's Grafana to 5432**
   (`scripts/renderer/builders/postgres.py:callers_networkpolicy`). The caller census on
-  2026-12-17 found no other: the store has no route, and only the slice 2 DAGs and the
-  "Sports" datasource connect to it. A new caller is an `app` in the role's `builder.py`.
+  2026-12-17 found no other: the store has no route, and only the sports DAGs and the
+  "Sports" datasource connect to it. The `sports_dbt` DAG's tasks run on the `sports` image
+  but carry the same `app: airflow-task` label, so the fence admits them unchanged. A new
+  caller is an `app` in the role's `builder.py`.
 - **The Postgres shape is shared with airflow's warehouse.**
   `scripts/renderer/builders/postgres.py:manifests` writes the init-script ConfigMap, the
   Service and the `Recreate` Deployment for both, so a fix to one reaches the other.
