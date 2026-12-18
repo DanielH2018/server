@@ -65,7 +65,7 @@ defaults:
   # Same release as the operator's homelab-ui on daniel-box; Chromium is the revision this
   # playwright pins.
   # renovate: datasource=npm depName=@playwright/mcp
-  claude_code_agent_playwright_mcp_version: "0.0.85"
+  claude_code_agent_playwright_mcp_version: "0.0.87"
 depends:
   - acl
   # claude-agent-browser reads and writes the agent's MCP registration as JSON.
