@@ -442,11 +442,17 @@ def _continuing(pr: OpenPr, branch: str, target: Target) -> str:
         if drafts_pr(target) and not pr.draft
         else ""
     )
+    base_update = (
+        "`land.sh` updates a stale base itself\n"
+        "(`scripts/deploy_tools/land_lib/stale_base.py:update_branch`)"
+        if target.is_server
+        else "the orchestrator lands the PR"
+    )
     return f"""{CONTINUING_HEADING}
 An earlier launch of this batch opened {pr.url} and did not finish it. Your branch is that
 PR's head, and it tracks `origin/{branch}`. Finish that PR: read its diff, its comments and its
-checks (`gh pr view {number} --comments`, `gh pr checks {number}`), bring the branch up to
-`{target.base}` with `git merge {target.base}`, and fix what fails. Compare the PR with the
+checks (`gh pr view {number} --comments`, `gh pr checks {number}`), and fix what fails. Do not
+merge `{target.base}` into the branch, which claude-guard refuses here: {base_update}. Compare the PR with the
 operator comments under each issue below: one posted after the PR opened is scope it does not
 cover yet, so implement it on this branch. Push with a plain `git push` and never force-push, except where the review pipeline's conflict phase asks for
 `--force-with-lease` after its rebase. Do not open another PR: wherever this brief says
