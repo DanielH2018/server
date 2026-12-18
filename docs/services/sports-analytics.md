@@ -24,9 +24,9 @@ plan's shared context and what each slice has built. The operator approved the p
 ## Slice 1: NFL player-week stats
 
 - **`nfl_player_week`** (`k8s/roles/airflow/files/dags/nfl_player_week.py`) loads
-  `nfl.player_week` in the `warehouse` database: one row per season, season type, week and
-  player, with passing, rushing and receiving counts and standard and PPR fantasy points.
-  Slice 2 moves the table to the dedicated store.
+  `nfl.player_week`: one row per season, season type, week and player, with passing,
+  rushing and receiving counts and standard and PPR fantasy points. Slice 2 moved the table
+  from the `warehouse` database to sports-db's `sports` database.
 - **The source is nflverse-data's `stats_player` release.** The DAG reads
   `stats_player_week_<season>.csv.gz` by its direct release-asset URL with no token, so it
   spends none of the GitHub API quota `github_daily_rollup` uses. The older `player_stats`
@@ -40,9 +40,13 @@ plan's shared context and what each slice has built. The operator approved the p
   (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:current_season`).
 - **The check records the run's own UTC day.** `warehouse_freshness` then finds yesterday's
   record at 06:00 UTC in season and out.
-- **To backfill**, trigger the DAG in the Airflow UI with the `seasons` param set to a list,
-  such as `[1999, 2000, 2001]`. Each season reloads whole, so a repeat is safe. The DAG has
-  no `catchup`.
+- **A scheduled run also backfills.** After the current season it loads the newest
+  `k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:BACKFILL_PER_RUN` seasons
+  from 1999 that the store lacks
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:seasons_to_load`), so an empty store fills
+  itself over a few nights. To reload chosen seasons, trigger the DAG in the Airflow UI with
+  the `seasons` param set to a list, such as `[1999, 2000, 2001]`. Each season reloads
+  whole, so a repeat is safe. The DAG has no `catchup`.
 - **Grafana's "NFL season" board**
   (`k8s/roles/observability/files/dashboards/Sports/nfl-season.json`) plots a chosen
   player's weekly PPR points for a chosen season.
@@ -74,16 +78,57 @@ per play by week for 2026, read from the new store.
    play-by-play, schedules and rosters, one season per transaction, from 1999 onward (D4).
    `nfl.player_week` moves into the store, and `nfl_player_week` switches its connection,
    because dbt cannot join across Postgres databases. The airflow role's task pod template
-   gains the store's connection.
+   gains the store's connection as `AIRFLOW_CONN_SPORTS`.
 
 B and C land after A, because each connects to the Service and the roles that A creates. A
 role that declares `depends_on: [sports-db]` must land after A in any case: the render-diff
 gate refuses a PR that both adds a `dependsOn` edge onto a tag and changes that tag's render.
 
+### What `nfl_pbp` loads
+
+- **Three tables, whose season is replaced in one transaction**
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:replace_partitions`), so a
+  failed download leaves the season as it was. `nfl.game` holds one row per game
+  from nflverse-data's `schedules` release, whose one `games.csv.gz` covers every season.
+  `nfl.roster` holds one row per player and team from the `rosters` release's
+  `roster_<season>.csv.gz`. It has no key, because a season roster names some players twice
+  and some with no `gsis_id`. `nfl.play` holds one row per play from the `pbp` release's
+  `play_by_play_<season>.csv.gz`, keyed by game and play.
+- **Each table keeps a typed subset of its file.** A play-by-play row has 372 columns, and
+  `nfl.play` keeps the game state, the outcome, the main players and nflverse's model values
+  (EP, EPA, WP, CPOE). `k8s/roles/airflow/files/dags/homelab_warehouse/nfl_plays.py:PLAY`
+  lists them. To add a column, add it to its table there, run `ALTER TABLE` in the store, and
+  reload every season with the `seasons` param.
+- **A season counts as loaded once `nfl.play` holds it.** The play-by-play loads last, so a
+  scheduled run backfills the newest seasons `nfl.play` lacks, as `nfl_player_week` does.
+- **Its tasks run with a 1Gi memory limit**, through their `executor_config`
+  (`k8s/roles/airflow/files/dags/nfl_pbp.py:ONE_SEASON_OF_PLAYS`). A task pod idles at about
+  250 MiB, and reading one season of plays back holds about 250 MiB more. The load writes
+  each table before it downloads the next
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_plays.py:season_tables`). Every season
+  from 1999 to 2026 parsed and passed the check on 2026-12-18.
+- **It runs at 11:15 UTC**, after `nfl_player_week`. nflverse rebuilds play-by-play beside
+  the player stats it derives them from, and on 2026-12-18 the schedule file's newest upload
+  was at 02:05 UTC.
+- **Grafana's "NFL season" board reads the store.** Its "Team EPA per play by week" panel
+  lists each offence's mean EPA per pass or run play in each week of the chosen season, and
+  credits nflverse, because play-by-play is CC BY 4.0.
+
+### Freshness: the store's DAGs record their check in the warehouse
+
 `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:check_day` reads a season back
-and records its pass through one connection. `warehouse_freshness` reads only the
-warehouse's `meta.check_log`, so PR C either records a sports DAG's pass in the warehouse or
-teaches `warehouse_freshness` to read the store too.
+from the store, and its `record_in` connection records the pass in the warehouse's
+`meta.check_log`, which `warehouse_freshness` reads. The choice is
+`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:DECIDED: a sports DAG records its pass in the warehouse`.
+The ledger stays on the backed-up warehouse when the store's volume is lost. A store outage
+fails each sports DAG's check, so the `/fail` ping names those DAGs, where a freshness DAG
+that read the store would fail itself and leave Healthchecks.io to alert on silence.
+
+### After PR C deploys
+
+The warehouse still holds slice 1's copy of `nfl.player_week`, which nothing reads. The
+operator drops it with `DROP TABLE nfl.player_week` in the `warehouse` database once the
+store's copy holds every season.
 
 ## Data sources and terms
 

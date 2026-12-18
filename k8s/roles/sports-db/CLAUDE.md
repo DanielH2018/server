@@ -20,8 +20,8 @@ the milestone's plan and the decisions behind this store.
   gets SELECT on every table the writer creates, through default privileges, and Grafana's
   "Sports" datasource reads with it. The default privileges grant no schema access, so a
   loader that creates a schema must grant `sports_reader` USAGE on it.
-  `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:ensure_schema` grants it to
-  `warehouse_reader` alone.
+  `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:ensure_schema` grants it to the
+  connected database's `<database>_reader`, so the reader's name must stay `sports_reader`.
 - **The init script runs only on an empty data directory.** To rotate
   `sports_db_writer_password` or `sports_db_reader_password`, the operator runs
   `ALTER ROLE … PASSWORD` in the pod after the new value deploys. The superuser is the
@@ -33,7 +33,9 @@ the milestone's plan and the decisions behind this store.
 
 - **`sports-db-data` is under `no_backup_claims`.** Every row re-derives from nflverse and
   Baseball Savant, so a lost volume costs a backfill, not data. Each DAG reloads a whole
-  season in one transaction, so the backfill is a trigger with a `seasons` list.
+  season in one transaction, and each NFL DAG's scheduled run backfills the newest
+  `k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:BACKFILL_PER_RUN` seasons it
+  lacks, so an empty store refills itself over a few nights.
 - **The claim is 20Gi** (`k8s/roles/sports-db/defaults/main.yml:sports_db_k8s_size`).
   Play-by-play from 1999 holds about 1.3 million rows of about 370 columns, roughly 4 GiB in
   Postgres, and three Statcast seasons about 3 GiB more. A Longhorn volume expands in place.

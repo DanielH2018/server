@@ -72,7 +72,7 @@ def _env(ctx: Context, platform: bool) -> list[Manifest]:
     """The env every Airflow container shares, then the credentials of its kind.
 
     A `platform` container gets the metadata database and the JWT secret. A task pod gets
-    the warehouse connection and the source credentials.
+    the warehouse and sports-db connections and the source credentials.
     """
     namespace = ctx["k8s_namespace"]
     entry = ctx["container_item"]
@@ -110,10 +110,16 @@ def _env(ctx: Context, platform: bool) -> list[Manifest]:
             _secret_env("AIRFLOW__API_AUTH__JWT_SECRET"),
         ]
     conn = f"postgresql://warehouse_writer:$(WAREHOUSE_WRITER_PASSWORD)@{postgres_host}/warehouse"
+    sports_host = f"sports-db.{namespace}.svc.cluster.local:5432"
+    sports = (
+        f"postgresql://sports_writer:$(SPORTS_WRITER_PASSWORD)@{sports_host}/sports"
+    )
     return [
         *shared,
         _secret_env("WAREHOUSE_WRITER_PASSWORD"),
         *_values({"AIRFLOW_CONN_WAREHOUSE": conn}),
+        _secret_env("SPORTS_WRITER_PASSWORD"),
+        *_values({"AIRFLOW_CONN_SPORTS": sports}),
         _secret_env("HA_TOKEN"),
     ]
 

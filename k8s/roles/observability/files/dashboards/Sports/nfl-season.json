@@ -2,14 +2,14 @@
   "annotations": {
     "list": []
   },
-  "description": "NFL player-week stats from nflverse (https://github.com/nflverse/nflverse-data), which Airflow's nfl_player_week DAG reloads each day for the current season (docs/services/sports-analytics.md).",
+  "description": "NFL player-week stats and play-by-play from nflverse (https://github.com/nflverse/nflverse-data), which Airflow's nfl_player_week and nfl_pbp DAGs reload each day for the current season into the sports-db store (docs/services/sports-analytics.md). Play-by-play: nflverse, CC BY 4.0.",
   "editable": true,
   "id": null,
   "panels": [
     {
       "datasource": {
         "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
+        "uid": "sports"
       },
       "description": "The player's PPR fantasy points in each week they played, regular season then playoffs. A week with no row is a bye or a missed game.",
       "fieldConfig": {
@@ -45,7 +45,7 @@
         {
           "datasource": {
             "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
+            "uid": "sports"
           },
           "editorMode": "code",
           "format": "table",
@@ -56,21 +56,90 @@
       ],
       "title": "Weekly PPR points",
       "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "Each offence's mean EPA (expected points added) per pass or run play in each week of the season, regular season then playoffs, and over the whole season. A blank week is a bye or a week not yet played. Play-by-play: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-RdYlGr"
+          },
+          "custom": {
+            "align": "center",
+            "cellOptions": {
+              "type": "color-background"
+            }
+          },
+          "decimals": 2,
+          "max": 0.4,
+          "min": -0.4,
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Team"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto"
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "left"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 18,
+        "w": 24,
+        "x": 0,
+        "y": 10
+      },
+      "id": 2,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT posteam AS \"Team\",\n  round(avg(epa)::numeric, 2) AS \"Season\",\n  round(avg(epa) FILTER (WHERE week = 1)::numeric, 2) AS \"1\",\n  round(avg(epa) FILTER (WHERE week = 2)::numeric, 2) AS \"2\",\n  round(avg(epa) FILTER (WHERE week = 3)::numeric, 2) AS \"3\",\n  round(avg(epa) FILTER (WHERE week = 4)::numeric, 2) AS \"4\",\n  round(avg(epa) FILTER (WHERE week = 5)::numeric, 2) AS \"5\",\n  round(avg(epa) FILTER (WHERE week = 6)::numeric, 2) AS \"6\",\n  round(avg(epa) FILTER (WHERE week = 7)::numeric, 2) AS \"7\",\n  round(avg(epa) FILTER (WHERE week = 8)::numeric, 2) AS \"8\",\n  round(avg(epa) FILTER (WHERE week = 9)::numeric, 2) AS \"9\",\n  round(avg(epa) FILTER (WHERE week = 10)::numeric, 2) AS \"10\",\n  round(avg(epa) FILTER (WHERE week = 11)::numeric, 2) AS \"11\",\n  round(avg(epa) FILTER (WHERE week = 12)::numeric, 2) AS \"12\",\n  round(avg(epa) FILTER (WHERE week = 13)::numeric, 2) AS \"13\",\n  round(avg(epa) FILTER (WHERE week = 14)::numeric, 2) AS \"14\",\n  round(avg(epa) FILTER (WHERE week = 15)::numeric, 2) AS \"15\",\n  round(avg(epa) FILTER (WHERE week = 16)::numeric, 2) AS \"16\",\n  round(avg(epa) FILTER (WHERE week = 17)::numeric, 2) AS \"17\",\n  round(avg(epa) FILTER (WHERE week = 18)::numeric, 2) AS \"18\",\n  round(avg(epa) FILTER (WHERE week = 19)::numeric, 2) AS \"19\",\n  round(avg(epa) FILTER (WHERE week = 20)::numeric, 2) AS \"20\",\n  round(avg(epa) FILTER (WHERE week = 21)::numeric, 2) AS \"21\",\n  round(avg(epa) FILTER (WHERE week = 22)::numeric, 2) AS \"22\"\nFROM nfl.play\nWHERE season = $season AND (pass = 1 OR rush = 1) AND epa IS NOT NULL AND posteam IS NOT NULL\nGROUP BY posteam\nORDER BY \"Season\" DESC",
+          "refId": "A"
+        }
+      ],
+      "title": "Team EPA per play by week",
+      "type": "table"
     }
   ],
   "refresh": "",
   "schemaVersion": 39,
   "tags": [
     "sports",
-    "nfl",
-    "warehouse"
+    "nfl"
   ],
   "templating": {
     "list": [
       {
         "datasource": {
           "type": "grafana-postgresql-datasource",
-          "uid": "warehouse"
+          "uid": "sports"
         },
         "definition": "SELECT DISTINCT season FROM nfl.player_week ORDER BY season DESC",
         "label": "Season",
@@ -83,7 +152,7 @@
       {
         "datasource": {
           "type": "grafana-postgresql-datasource",
-          "uid": "warehouse"
+          "uid": "sports"
         },
         "definition": "SELECT player_name AS __text, player_id AS __value FROM nfl.player_week WHERE season = $season GROUP BY player_id, player_name ORDER BY sum(fantasy_points_ppr) DESC NULLS LAST",
         "label": "Player",
