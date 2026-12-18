@@ -211,17 +211,21 @@ def _describe(
 def place(
     batches: Sequence[str],
     readings: Sequence[HostReading],
-    pin: str | None = None,
+    pins: Mapping[str, str] | None = None,
     reservation: int = RESERVATION_BYTES,
     slots: Mapping[str, int] | None = None,
 ) -> list[tuple[str, str]]:
     """Assign each batch a host, most headroom first, spending one reservation per placement.
 
+    Pinned batches are placed before the rest, so a free batch listed first cannot spend the
+    reservation or slot the pinned host had left for a batch that may run nowhere else.
+
     Args:
         batches: the batch names to place, in order.
         readings: the current headroom reading for every candidate host.
-        pin: when given, place every batch on this host and refuse rather than fall back
-            when it runs out of headroom.
+        pins: the host each pinned batch must run on, keyed by batch. A pinned batch is
+            refused rather than sent elsewhere when its host runs out of headroom. A batch
+            absent from the mapping goes to whichever host has the most room.
         reservation: bytes reserved per placed batch (default RESERVATION_BYTES).
         slots: how many more batches each host may take before its live-batch cap, keyed by
             host. A host at zero is skipped, so a batch falls back to the host with the next
@@ -235,10 +239,12 @@ def place(
         NoHeadroom: no candidate host (the pinned one, or any host, per `pin`) has room
             left for a batch.
     """
+    pins = pins or {}
     used = {r.host: 0 for r in readings}
     placed_on = {r.host: 0 for r in readings}
-    placed = []
-    for batch in batches:
+    placed = {}
+    for batch in sorted(batches, key=lambda b: b not in pins):
+        pin = pins.get(batch)
         candidates = []
         for r in readings:
             if pin and r.host != pin:
@@ -253,11 +259,15 @@ def place(
                 candidates.append((room, r.host))
         if not candidates:
             raise NoHeadroom(
-                "no headroom for batch %s — %s"
-                % (batch, _describe(readings, used, reservation))
+                "no headroom for batch %s%s — %s"
+                % (
+                    batch,
+                    f" on {pin}, the host it is pinned to" if pin else "",
+                    _describe(readings, used, reservation),
+                )
             )
         _, host = max(candidates)
         used[host] += reservation
         placed_on[host] += 1
-        placed.append((batch, host))
-    return placed
+        placed[batch] = host
+    return [(batch, placed[batch]) for batch in batches]

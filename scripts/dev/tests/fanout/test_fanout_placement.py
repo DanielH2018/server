@@ -164,9 +164,30 @@ def test_a_pin_wins_while_it_has_headroom_and_refuses_when_it_does_not():
         _r("daniel-box", 12 * GIB, 9 * GIB),
         _r("daniel-server", 10 * GIB, 1 * GIB),
     ]
-    assert place(["a"], readings, pin="daniel-box") == [("a", "daniel-box")]
+    box = {"a": "daniel-box"}
+    assert place(["a"], readings, pins=box) == [("a", "daniel-box")]
     with pytest.raises(NoHeadroom):
-        place(["a"], [_r("daniel-box", 12 * GIB, 11 * GIB)], pin="daniel-box")
+        place(["a"], [_r("daniel-box", 12 * GIB, 11 * GIB)], pins=box)
+
+
+def test_a_pinned_batch_goes_to_its_host_beside_an_unpinned_one_that_goes_elsewhere():
+    readings = [
+        _r("daniel-box", 12 * GIB, 9 * GIB),
+        _r("daniel-server", 10 * GIB, 1 * GIB),
+    ]
+    placed = place(["free", "keyed"], readings, pins={"keyed": "daniel-box"})
+    assert placed == [("free", "daniel-server"), ("keyed", "daniel-box")]
+
+
+def test_a_pinned_batch_takes_its_hosts_last_slot_before_a_free_batch_listed_first():
+    readings = [_r("daniel-box", 20 * GIB, 1), _r("daniel-server", 10 * GIB, 1)]
+    placed = place(
+        ["free", "keyed"],
+        readings,
+        pins={"keyed": "daniel-box"},
+        slots={"daniel-box": 1, "daniel-server": 6},
+    )
+    assert placed == [("free", "daniel-server"), ("keyed", "daniel-box")]
 
 
 def test_a_host_with_no_batch_slots_left_is_skipped_for_the_next_host():
@@ -266,7 +287,7 @@ def test_daniel_box_is_refused_when_mem_available_could_not_be_read():
     ]
     assert place(["a"], readings) == [("a", "daniel-server")]
     with pytest.raises(NoHeadroom) as exc:
-        place(["a"], readings, pin="daniel-box")
+        place(["a"], readings, pins={"a": "daniel-box"})
     assert "MemAvailable unreadable" in str(exc.value)
 
 
