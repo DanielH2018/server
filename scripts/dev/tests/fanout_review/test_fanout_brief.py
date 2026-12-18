@@ -398,9 +398,19 @@ def test_a_brief_that_continues_an_open_pr_names_it_and_its_failing_checks():
     assert "checked out from `origin/worktree-fanout-9349`" in brief
     assert "fresh from" not in brief
     assert CONTINUED.url in brief and CONTINUED.failing[0] in brief
-    assert "Do not open another PR" in brief and "git merge origin/master" in brief
+    assert "Do not open another PR" in brief
     assert "gh pr ready 9736 --undo" in brief
     assert "one posted after the PR opened is scope it does not" in brief
+
+
+def test_a_continued_brief_leaves_the_stale_base_to_land_sh():
+    brief = render_brief(
+        ISSUES, "daniel-box", "9349", [], review=True, continues=CONTINUED
+    )
+    section = brief.split(CONTINUING_HEADING, 1)[1]
+    assert "git merge origin/master" not in brief
+    assert "merge `origin/master` into the branch" in section
+    assert "stale_base.py:update_branch" in section
 
 
 def test_a_brief_for_a_new_branch_carries_no_continuation():
