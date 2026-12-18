@@ -1,8 +1,8 @@
 """NFL player-week stats from nflverse, one season replaced per load, in the sports store.
 
 Runs daily at 11:00 UTC, after nflverse's 10:00 UTC daily rebuild, which follows its 05:30 UTC
-rebuild after a night of games. A scheduled run reloads the current season and backfills the
-newest seasons from 1999 that the store lacks, a few per night. To reload chosen seasons, the
+rebuild after a night of games. A scheduled run reloads the current season and backfills
+every season from 1999 that the store lacks. To reload chosen seasons, the
 operator triggers the DAG with `seasons` set to a list such as `[1999, 2000]`; never a
 `catchup` from 1999. `check` reads each loaded season back and records the run's own UTC day
 in the warehouse, so the 06:00 UTC freshness ping sees yesterday's record in season and out.

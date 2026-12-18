@@ -8,8 +8,9 @@ plan's shared context and what each slice has built. The operator approved the p
 ## Goals
 
 - Learn data engineering and ML, and build dashboards for fun.
-- Cover the NFL and MLB: a historical backfill plus nightly updates, with no live in-game
-  data.
+- Cover the NFL: a historical backfill plus nightly updates, with no live in-game
+  data. The operator dropped MLB from the plan on 2026-12-18 ("drop the MLB stats from the
+  plan entirely"), and slices 8 and 9 are closed.
 - Use Python, dbt and SQL. Fantasy tooling is optional and comes last.
 
 ## Architecture
@@ -40,11 +41,10 @@ plan's shared context and what each slice has built. The operator approved the p
   (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:current_season`).
 - **The check records the run's own UTC day.** `warehouse_freshness` then finds yesterday's
   record at 06:00 UTC in season and out.
-- **A scheduled run also backfills.** After the current season it loads the newest
-  `k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:BACKFILL_PER_RUN` seasons
-  from 1999 that the store lacks
-  (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:seasons_to_load`), so an empty store fills
-  itself over a few nights. To reload chosen seasons, trigger the DAG in the Airflow UI with
+- **A scheduled run also backfills.** After the current season it loads every
+  season from 1999 that the store lacks, newest first
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:seasons_to_load`), so one
+  scheduled run fills an empty store. To reload chosen seasons, trigger the DAG in the Airflow UI with
   the `seasons` param set to a list, such as `[1999, 2000, 2001]`. Each season reloads
   whole, so a repeat is safe. The DAG has no `catchup`.
 - **Grafana's "NFL season" board**
@@ -100,7 +100,7 @@ gate refuses a PR that both adds a `dependsOn` edge onto a tag and changes that 
   lists them. To add a column, add it to its table there, run `ALTER TABLE` in the store, and
   reload every season with the `seasons` param.
 - **A season counts as loaded once `nfl.play` holds it.** The play-by-play loads last, so a
-  scheduled run backfills the newest seasons `nfl.play` lacks, as `nfl_player_week` does.
+  scheduled run backfills every season `nfl.play` lacks, as `nfl_player_week` does.
 - **Its tasks run with a 1Gi memory limit**, through their `executor_config`
   (`k8s/roles/airflow/files/dags/nfl_pbp.py:ONE_SEASON_OF_PLAYS`). A task pod idles at about
   250 MiB, and reading one season of plays back holds about 250 MiB more. The load writes
@@ -128,7 +128,8 @@ that read the store would fail itself and leave Healthchecks.io to alert on sile
 
 The warehouse still holds slice 1's copy of `nfl.player_week`, which nothing reads. The
 operator drops it with `DROP TABLE nfl.player_week` in the `warehouse` database once the
-store's copy holds every season.
+store's copy holds every season, which the first scheduled run after PR C deploys
+loads.
 
 ## Slice 3: the dbt project and the sports image
 

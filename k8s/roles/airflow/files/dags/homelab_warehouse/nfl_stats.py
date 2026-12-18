@@ -3,7 +3,7 @@
 nflverse publishes one `stats_player_week_<season>.csv.gz` per season, 1999 onward, as assets
 of the `stats_player` release of `nflverse/nflverse-data`, and rebuilds whole seasons when it
 corrects a stat. So a load replaces one season in one transaction, and the nightly run reloads
-the current season and backfills the newest seasons the store lacks. The file is read by its
+the current season and backfills every season the store lacks. The file is read by its
 direct release-asset URL with no token, so it spends none of the GitHub API quota
 `github_daily_rollup` shares.
 
@@ -33,9 +33,6 @@ RELEASE_URL = f"{RELEASES}/stats_player"
 FIRST_SEASON = 1999
 # Days from the season's Thursday kickoff to the Monday when week 1's Sunday games are published.
 ROLLOVER_DAYS = 4
-# Past seasons a scheduled run backfills beside the current one, newest first. A play-by-play
-# season takes about a minute to load, so 1999-2025 fills in four nights.
-BACKFILL_PER_RUN = 8
 SEASON_TYPES = ("REG", "POST")
 # The regular season's 18 weeks plus four playoff rounds, numbered on from it.
 LAST_WEEK = 22
@@ -105,9 +102,9 @@ def seasons_to_load(
 ) -> list[int]:
     """The seasons a run loads: each one `requested`, or else the current season and a backfill.
 
-    A scheduled run passes no seasons. It reloads the current season, then the
-    `BACKFILL_PER_RUN` newest past seasons from `FIRST_SEASON` that `loaded` lacks, so an empty
-    store fills itself over a few nights and a full one reloads only the current season.
+    A scheduled run passes no seasons. It reloads the current season, then every past season
+    from `FIRST_SEASON` that `loaded` lacks, newest first, so one run fills an empty store and
+    a full store reloads only the current season.
 
     Raises:
       ValueError: A requested season is before `FIRST_SEASON` or after the current one.
@@ -121,7 +118,7 @@ def seasons_to_load(
     if requested:
         return sorted(set(requested))
     missing = sorted(set(range(FIRST_SEASON, current)) - set(loaded), reverse=True)
-    return [current, *missing[:BACKFILL_PER_RUN]]
+    return [current, *missing]
 
 
 def loaded_seasons(conn, table: str) -> set[int]:

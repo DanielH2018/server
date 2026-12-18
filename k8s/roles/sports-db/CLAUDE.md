@@ -36,9 +36,9 @@ the milestone's plan and the decisions behind this store.
   source: nflverse, SABR's Lahman database, the Chadwick register, and later Baseball Savant.
   A lost volume costs a backfill, not data. `baseball_history` reloads both of its sources
   whole on its next daily run. Each NFL DAG reloads a whole
-  season in one transaction, and each NFL DAG's scheduled run backfills the newest
-  `k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:BACKFILL_PER_RUN` seasons it
-  lacks, so an empty store refills itself over a few nights.
+  season in one transaction, and each NFL DAG's scheduled run backfills every season it
+  lacks (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:seasons_to_load`), so
+  one run refills an empty store.
 - **The claim is 20Gi** (`k8s/roles/sports-db/defaults/main.yml:sports_db_k8s_size`).
   Play-by-play from 1999 holds about 1.3 million rows of about 370 columns, roughly 4 GiB in
   Postgres, and three Statcast seasons about 3 GiB more. A Longhorn volume expands in place.
