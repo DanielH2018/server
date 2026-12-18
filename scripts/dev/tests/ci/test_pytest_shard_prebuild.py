@@ -118,17 +118,39 @@ PUBLISHED_READERS = (
 
 def test_the_published_render_s_readers_are_charged_it_beside_the_k8s_render():
     """Both readers build the published render on a worker of their own, so a leg holding
-    them waits the longer of it and the k8s render, not the sum."""
+    them waits the published render and a share of the k8s render, not the sum."""
     readers = PUBLISHED_READERS
     for reader in readers:
         assert "published" in shard_prebuild.prebuild_kinds(reader), reader
     assert shard_prebuild.prebuild_seconds(list(readers)) == (
-        max(
-            shard_prebuild.K8S_RENDER_WALL_SECONDS,
-            shard_prebuild.PUBLISHED_RENDER_WALL_SECONDS,
-        )
+        shard_prebuild.prebuild_wall(frozenset({"k8s", "published"}))
         * shard_prebuild.CI_WORKERS
     )
+
+
+# The median `prebuilt` minus `collected` of each prebuild-kind group with five or more green CI
+# legs.
+MEASURED_LEG_WAITS = {
+    frozenset({"k8s"}): 12.9,
+    frozenset({"fleet", "k8s"}): 14.1,
+    frozenset({"k8s", "published"}): 22.2,
+    frozenset({"fleet", "k8s", "published"}): 31.4,
+    frozenset({"census", "k8s"}): 31.2,
+}
+MEASURED_TOLERANCE_SECONDS = 3.0
+
+
+def test_the_prebuild_wall_matches_the_measured_wait_of_each_leg_shape():
+    """The longest render alone undercharged a fleet, k8s and published leg by 9s."""
+    modelled = {
+        kinds: shard_prebuild.prebuild_wall(kinds) for kinds in MEASURED_LEG_WAITS
+    }
+    off = {
+        tuple(sorted(kinds)): (modelled[kinds], measured)
+        for kinds, measured in MEASURED_LEG_WAITS.items()
+        if abs(modelled[kinds] - measured) > MEASURED_TOLERANCE_SECONDS
+    }
+    assert not off, off
 
 
 def test_the_census_files_share_one_leg_so_the_census_pass_runs_once():
