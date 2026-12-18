@@ -15,7 +15,8 @@ from _findings_fakes import Fakes, facts, make_issue, typed
 from dev import findings
 from lib.exit_codes import FINDINGS_BAD_ARGS
 from dev.findings_lib.gh_calls import blocker_hints
-from dev.findings_lib.issue_model import pickable, waited_on, waiting
+from dev.findings_lib.body_refs import waited_on
+from dev.findings_lib.issue_model import pickable, waiting
 from dev.findings_lib.plans import ClaimRefused, plan_block, plan_claim
 
 TODAY = date(2026, 11, 9)

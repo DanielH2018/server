@@ -19,6 +19,11 @@ Read what is free:
 uv run python scripts/dev/findings.py next --json
 ```
 
+The pool holds the operator's issues and the scheduled workflows' reports, which github-actions
+opens with the `workflow-report` label: a red nightly sweep, a red scheduled run, a stopped
+schedule or idle branches. A report ranks as high severity, and its later red runs' failing
+lists are comments on it (`docs/claude/sessions/issue-claiming-and-fanout.md`).
+
 `launch` runs `findings.py reap` itself, after every placement gate and before its first
 claim. `reap` releases every claim whose worktree no longer holds work: a session that died
 after its PR landed, or a worktree somebody pruned. The weekly sweep timer on

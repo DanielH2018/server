@@ -205,7 +205,8 @@ uv run python scripts/dev/backprop.py all --file-findings
 ```
 
 `findings.py` reads only issues opened by `REGISTER_AUTHOR`
-(`scripts/dev/findings_lib/issue_model.py:74`). A run under the agent's
+(`scripts/dev/findings_lib/issue_model.py:Issue.admitted`), plus the scheduled workflows'
+reports. A run under the agent's
 `claudemachineacct1` token files findings that `next` never lists.
 
 ## What it does not read

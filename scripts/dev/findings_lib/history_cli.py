@@ -26,13 +26,12 @@ import sys
 from dev.findings_lib.boundaries import FindingsTools
 from dev.findings_lib.cli import Subcommand, example_command
 from dev.findings_lib.gh_calls import HISTORY_FIELDS, search_register
+from dev.findings_lib.body_refs import _TRAILER_RE, cited_paths
 from dev.findings_lib.issue_model import (
     _LINE_SUFFIX,
     PR_REPO,
-    _TRAILER_RE,
     Comment,
     Issue,
-    cited_paths,
     close_outcome,
     parse_issue,
     settled_reason,

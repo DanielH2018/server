@@ -29,7 +29,7 @@ from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.status import BatchStatus, parse_status
 from dev.fanout_lib.target import SERVER
 from dev.fanout_lib.transport import Tools, error_text, read_host
-from dev.findings_lib.issue_model import cited_paths
+from dev.findings_lib.body_refs import cited_paths
 from dev.findings_lib.solo_only import solo_only_reasons
 from lib.inventory_lists import LANDING_HOST
 from lib.cli_help import error, warn

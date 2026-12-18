@@ -15,13 +15,13 @@ from dev.fanout_lib.target import (
     Target,
     branch_name,
 )
+from dev.findings_lib.body_refs import cited_paths
 from dev.findings_lib.issue_model import (
     _CLAIM_RE,
     _RELEASE_RE,
     _REOBSERVED,
     Comment,
     Issue,
-    cited_paths,
     ordered_comments,
 )
 from lib.inventory_lists import LANDING_HOST

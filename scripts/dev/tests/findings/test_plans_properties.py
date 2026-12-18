@@ -332,7 +332,7 @@ _LABEL_PLANS = {
 def test_a_label_plan_flips_only_its_own_label_and_then_refuses(name, labels, data):
     label, args, plan = _LABEL_PLANS[name]
     kwargs = data.draw(args, label="kwargs")
-    issue = _issue(labels | {"claude"})
+    issue = _issue(labels | {"claude", label})
     first = _plan(issue, plan, kwargs)
     assume(first is not None)
     once = _apply(issue, first or [])

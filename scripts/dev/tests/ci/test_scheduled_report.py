@@ -6,6 +6,12 @@ from lib import yaml_fast
 from lib.proc_testing import run
 from lib.json_types import as_object, as_object_list
 from lib.repo_paths import REPO as ROOT
+from dev.findings_lib.issue_model import (
+    Issue,
+    IssueState,
+    find_by_fingerprint,
+    fingerprint,
+)
 from dev.scheduled_report import (
     REPORTS,
     WORKFLOWS,
@@ -48,6 +54,21 @@ def test_the_first_red_sweep_opens_an_issue_naming_the_failed_modules():
     assert [c[:2] for c in calls] == [("issue", "create")]
     body = calls[0][calls[0].index("--body") + 1]
     assert "`tests/a/test_x.py`" in body and RUN in body
+
+
+def test_an_opened_issue_carries_the_labels_and_fingerprint_the_register_reads():
+    argv = _report("failure", [])[0]
+    labels = frozenset(argv[i + 1] for i, a in enumerate(argv) if a == "--label")
+    issue = Issue(
+        number=1,
+        title=SWEEP,
+        state=IssueState.OPEN,
+        body=argv[argv.index("--body") + 1],
+        labels=labels,
+        author="app/github-actions",
+    )
+    assert "claude" in labels and issue.admitted
+    assert find_by_fingerprint([issue], fingerprint(SWEEP, None)) is issue
 
 
 def test_a_sweep_that_stays_red_comments_on_the_open_issue():
