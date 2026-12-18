@@ -160,7 +160,7 @@ from a mart rather than from raw SQL.
 - **The reader can read the marts.** The project's `on-run-end` hook grants
   `sports_reader` USAGE on each schema the run built. The store's default privileges already
   give it SELECT on every table and view `sports_writer` creates.
-- **The `sports_dbt` DAG** (`k8s/roles/airflow/files/dags/sports_dbt.py`) runs `dbt build`
+- **The `sports_dbt` DAG** (`k8s/roles/airflow/files/dags/sports_dbt.py`) runs `dbt build` over the NFL models
   once both `nfl_player_week` and `nfl_pbp` have loaded since its last run. Its `check` reads
   the current season back from `nfl_mart.team_week_epa` and records the pass in the
   warehouse, so `warehouse_freshness` names it when a night's build fails.
@@ -210,11 +210,16 @@ variable.
   names a person in `player_ids`, and that AVG and OBP lie between 0 and 1. No scratch
   `dbt build` of these models has run against Postgres: the image build's `dbt parse` is
   their only check before the first nightly run.
-- **`sports_dbt` builds the baseball marts after the NFL loads**, not after
-  `baseball_history`. The baseball tables load at 10:30 UTC, before the 11:00 UTC NFL run,
-  and the NFL DAGs run daily all year. A failed baseball load keeps its old tables, so the
-  build goes on; gating the build on the baseball load would leave the NFL marts stale
-  through a Box outage or the 2027 restructure.
+- **`baseball_history` builds the baseball marts itself.** Its `build` task runs
+  `dbt build --select tag:baseball` on the `sports` image after both loads, and `sports_dbt`
+  runs `--exclude tag:baseball`
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/sports_marts.py:BASEBALL_BUILD`).
+  `dbt build` exits non-zero when any node fails, so one invocation over both sports
+  would let a baseball failure, such as a source table not yet created, fail `sports_dbt`
+  and drop its freshness record though the NFL marts built. `dbt_project.yml` tags both
+  `baseball` model directories, and the baseball sources carry no tests, because a source
+  node takes no tag and the NFL build would still run them. A failed baseball build fails
+  `baseball_history` before its `check`, so the freshness ping names that DAG.
 - **Grafana's "Baseball career" board**
   (`k8s/roles/observability/files/dashboards/Sports/baseball-career.json`) plots one
   player's AVG, OBP, SLG and OPS, home runs, and ERA, WHIP and strikeouts per nine, by
