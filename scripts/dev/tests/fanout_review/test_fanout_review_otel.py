@@ -9,7 +9,7 @@ import shlex
 from _review_fakes import PR, _finding, _pipeline, _report
 
 from dev.fanout_lib import telemetry
-from dev.fanout_lib.launch import systemd_run_command
+from dev.fanout_lib.launch import TELEMETRY_SCRIPT, systemd_run_command
 
 
 def _raw_claude_calls(tmp_path, reports, monkeypatch, inherited=None, settings=None):
@@ -92,9 +92,26 @@ def test_a_user_settings_value_cannot_displace_the_batch_labels(tmp_path, monkey
     assert settings["env"]["OTEL_RESOURCE_ATTRIBUTES"] == wanted
 
 
-def test_a_plain_unit_labels_its_telemetry_as_a_fanout_batch_in_env_and_settings():
-    argv = shlex.split(systemd_run_command("5651-5654"))
-    wanted = "session.kind=fanout-batch,fanout.batch=5651-5654"
-    assert f"OTEL_RESOURCE_ATTRIBUTES={wanted}" in argv
+def test_a_plain_unit_runs_claude_under_the_batch_labels_merged_with_the_users(
+    tmp_path, monkeypatch
+):
+    """The placing host cannot read the unit user's settings, so the unit merges at start."""
+    (tmp_path / "settings.json").write_text(
+        json.dumps({"env": {"OTEL_RESOURCE_ATTRIBUTES": "process.owner=claude"}})
+    )
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.delenv("OTEL_RESOURCE_ATTRIBUTES", raising=False)
+    unit = shlex.split(systemd_run_command("5651-5654"))
+    script = next(i for i, a in enumerate(unit) if a.endswith(TELEMETRY_SCRIPT))
+    execs = []
+
+    telemetry.main(
+        unit[script + 1 : unit.index(";", script)],
+        execvp=lambda file, argv: execs.append(argv),
+    )
+
+    wanted = "process.owner=claude,session.kind=fanout-batch,fanout.batch=5651-5654"
+    (argv,) = execs
+    assert argv[:3] == ["env", f"OTEL_RESOURCE_ATTRIBUTES={wanted}", "claude"]
     settings = json.loads(argv[argv.index("--settings") + 1])
     assert settings["env"]["OTEL_RESOURCE_ATTRIBUTES"] == wanted
