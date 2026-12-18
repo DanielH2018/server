@@ -2,8 +2,8 @@
 
 Runs daily at 11:15 UTC, after `nfl_player_week`: nflverse rebuilds play-by-play beside the
 player stats it derives them from, and the schedule file after each game day. A scheduled run
-reloads the current season and backfills the newest seasons from 1999 (D4) that `nfl.play`
-lacks, a few per night, so an empty store fills itself. To reload chosen seasons, the operator
+reloads the current season and backfills every season from 1999 (D4) that `nfl.play`
+lacks, so one run fills an empty store. To reload chosen seasons, the operator
 triggers the DAG with `seasons` set to a list such as `[1999, 2000]`. A season's game,
 roster and play rows replace the old ones in one transaction, so a failed download leaves the
 whole season as it was. `check` reads each loaded season back and records the run's own UTC

@@ -12,29 +12,22 @@ LOADED = st.sets(st.integers(min_value=1990, max_value=2110))
 
 
 @given(LOADED, DAYS)
-def test_a_scheduled_run_loads_the_current_season_and_only_missing_past_ones(
+def test_a_scheduled_run_loads_the_current_season_and_every_missing_past_one(
     loaded, today
 ):
     current = nfl.current_season(today)
 
     seasons = nfl.seasons_to_load([], loaded, today)
 
-    assert seasons[0] == current
-    assert len(seasons) == len(set(seasons)) <= 1 + nfl.BACKFILL_PER_RUN
-    assert all(nfl.FIRST_SEASON <= s < current and s not in loaded for s in seasons[1:])
-    skipped = set(range(nfl.FIRST_SEASON, current)) - loaded - set(seasons)
-    assert all(s < min(seasons[1:]) for s in skipped)
-
-
-@given(LOADED, DAYS)
-def test_scheduled_runs_fill_every_season_from_1999_within_their_share_of_nights(
-    loaded, today
-):
-    current = nfl.current_season(today)
     missing = set(range(nfl.FIRST_SEASON, current)) - loaded
-    nights = max(1, -(-len(missing) // nfl.BACKFILL_PER_RUN))
+    assert seasons == [current, *sorted(missing, reverse=True)]
 
-    for _ in range(nights):
-        loaded = loaded | set(nfl.seasons_to_load([], loaded, today))
 
-    assert set(range(nfl.FIRST_SEASON, current + 1)) <= loaded
+@given(DAYS)
+def test_a_scheduled_run_on_an_empty_store_loads_every_season(today):
+    current = nfl.current_season(today)
+
+    seasons = nfl.seasons_to_load([], set(), today)
+
+    assert set(seasons) == set(range(nfl.FIRST_SEASON, current + 1))
+    assert len(seasons) == current - nfl.FIRST_SEASON + 1

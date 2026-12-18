@@ -112,13 +112,13 @@ def test_a_run_loads_the_seasons_asked_for_whatever_the_store_holds():
         nfl.seasons_to_load([1998, 2026, 2027], set(), today)
 
 
-def test_a_scheduled_run_loads_the_current_season_then_the_newest_missing_ones():
+def test_a_scheduled_run_loads_the_current_season_then_every_missing_one_newest_first():
     today = date(2026, 12, 17)
     full = set(range(1999, 2027))
 
     assert nfl.seasons_to_load([], full, today) == [2026]
     assert nfl.seasons_to_load([], full - {2001, 2010}, today) == [2026, 2010, 2001]
-    assert nfl.seasons_to_load([], set(), today) == [2026, *range(2025, 2017, -1)]
+    assert nfl.seasons_to_load([], set(), today) == [2026, *range(2025, 1998, -1)]
 
 
 def test_a_loaded_season_passes_its_check_and_an_empty_or_odd_one_fails():
