@@ -448,6 +448,268 @@
       ],
       "title": "Team EPA per play by week",
       "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "The home team's chance of winning each game of the chosen season's next week with an unplayed game, from nfl_model.predictions. The nfl_win_probability DAG fits a logistic regression on the home spread and the teams' rest over every loaded season before this one, so the prediction never saw this season's results. Play-by-play and schedules: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Home win %"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-RdYlGr"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 9,
+        "x": 0,
+        "y": 57
+      },
+      "id": 7,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT gameday AS \"Date\", away_team || ' @ ' || home_team AS \"Game\",\n  spread_line AS \"Home spread\",\n  round((100 * home_win_probability)::numeric, 1) AS \"Home win %\"\nFROM nfl_model.predictions\nWHERE season = $season AND week = (SELECT min(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NULL)\nORDER BY gameday, game_id",
+          "refId": "A"
+        }
+      ],
+      "title": "Win probability: this week",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "The week before this week's, or the season's last played week once no game is left: each game's prediction beside its score, and nflverse's vegas_wp at the game's first play, from the home side. The model is right when the team it gave 50% or more won. Play-by-play and schedules: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Home win %"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-RdYlGr"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "nflverse vegas_wp %"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-RdYlGr"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 9,
+        "x": 9,
+        "y": 57
+      },
+      "id": 8,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT gameday AS \"Date\", away_team || ' @ ' || home_team AS \"Game\",\n  away_score || '-' || home_score AS \"Score\",\n  round((100 * home_win_probability)::numeric, 1) AS \"Home win %\",\n  round((100 * nflverse_home_vegas_wp)::numeric, 1) AS \"nflverse vegas_wp %\",\n  CASE WHEN home_won IS NULL THEN 'tie'\n       WHEN (home_win_probability >= 0.5) = (home_won = 1) THEN 'yes' ELSE 'no' END AS \"Model right\"\nFROM nfl_model.predictions\nWHERE season = $season AND home_score IS NOT NULL AND week = coalesce((SELECT min(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NULL) - 1, (SELECT max(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NOT NULL))\nORDER BY gameday, game_id",
+          "refId": "A"
+        }
+      ],
+      "title": "Win probability: last week's results",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "Brier score over the chosen season's decided games that nflverse also scored: the mean squared gap between the home win probability and the result. Lower is better, and a coin flip scores 0.25. nflverse's vegas_wp uses the spread as the model does; its wp does not. Both are read at each game's first play. Play-by-play and schedules: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.25
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Games"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "text",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 6,
+        "x": 18,
+        "y": 57
+      },
+      "id": 9,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT avg((home_win_probability - home_won) ^ 2) AS \"Model\",\n  avg((nflverse_home_vegas_wp - home_won) ^ 2) AS \"nflverse vegas_wp\",\n  avg((nflverse_home_wp - home_won) ^ 2) AS \"nflverse wp\",\n  count(*) AS \"Games\"\nFROM nfl_model.predictions\nWHERE season = $season AND home_won IS NOT NULL AND nflverse_home_wp IS NOT NULL",
+          "refId": "A"
+        }
+      ],
+      "title": "Brier score, season",
+      "type": "stat"
     }
   ],
   "refresh": "",
