@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-18 06:17 UTC
-generated_sha: 8bcc49f69
+generated_at: 2026-12-18 18:17 UTC
+generated_sha: 585c1e20a
 ---
 
 !!! warning "Generated file — do not edit"
@@ -17,9 +17,12 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | # | Severity | Kind | Domain | Finding | First seen | Re-observed | Claim | Verify-by |
 |---|---|---|---|---|---|---|---|---|
 | [#11731](https://github.com/DanielH2018/server/issues/11731) | high | gap | backup-observability | daniel-pi's morning unattended upgrade thrashes swap for hours and nothing bounds it | 2026-12-10 | 1 | claude/backlog-fanout-1216-370289 | ✓ |
+| [#12628](https://github.com/DanielH2018/server/issues/12628) | high | - | - | Nightly pytest sweep is red | 2026-12-18 | 0 | - | - |
+| [#12629](https://github.com/DanielH2018/server/issues/12629) | high | - | - | Nightly sweep's kit stamp or duplicated-block check is red | 2026-12-18 | 0 | - | - |
 | [#10157](https://github.com/DanielH2018/server/issues/10157) | medium | improvement | security | AIDE and rkhunter took 13 repairs in a month and still alert on benign changes — *no vetted remediation* | 2026-11-25 | 1 | - | ✓ |
-| [#11666](https://github.com/DanielH2018/server/issues/11666) | medium | gap | backup-observability | kube-scheduler is not scraped, so a phantom CPU reservation cannot be traced to its cache | 2026-12-10 | 0 | claude/backlog-fanout-1216-370289 | - |
 | [#12382](https://github.com/DanielH2018/server/issues/12382) | medium | improvement | - | The fan-out reviewer is not measured against bugs that shipped: build an eval set with eval-builder — *no vetted remediation* | 2026-12-17 | 0 | - | ✓ |
+| [#12582](https://github.com/DanielH2018/server/issues/12582) | medium | improvement | - | Move baseball_history to the restructured 2027 Lahman release | 2026-12-18 | 0 | - | ✓ |
+| [#12597](https://github.com/DanielH2018/server/issues/12597) | medium | gap | home-assistant | The bedroom Hue bulbs' return routes to the Zigbee coordinator keep failing, so HA holds states the bulbs do not — *no vetted remediation* | 2026-12-18 | 0 | claude/backlog-fanout-1216-370289 | ✓ |
 | [#8938](https://github.com/DanielH2018/server/issues/8938) | low | gap | cicd | The fan-out worktree sweep misses runs an agent-user orchestrator launched | 2026-11-15 | 0 | - | ✓ |
 | [#9390](https://github.com/DanielH2018/server/issues/9390) | low | improvement | cicd | Re-measure the share of rework that removes wrong-shape code, 30 days after the 2026-11-19 gates | 2026-11-19 | 0 | - | ✓ |
 | [#10114](https://github.com/DanielH2018/server/issues/10114) | low | improvement | security | Move every in-cluster secret to native SOPS manifests, hardest three first | 2026-11-25 | 0 | - | ✓ |
@@ -27,18 +30,18 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11494](https://github.com/DanielH2018/server/issues/11494) | low | gap | container | Switch Maintainerr's collections from Do nothing to delete once one holds a title | 2026-12-05 | 0 | - | ✓ |
 | [#11532](https://github.com/DanielH2018/server/issues/11532) | low | gap | container | Lidarr re-grabs a blocklisted torrent because 3.1.6 compares info hashes case-sensitively | 2026-12-06 | 0 | - | - |
 | [#11610](https://github.com/DanielH2018/server/issues/11610) | low | improvement | backup-observability | Run the dotfiles-mirror, config-render and weekly-summary checks once their triggers fire | 2026-12-09 | 0 | - | ✓ |
-| [#11663](https://github.com/DanielH2018/server/issues/11663) | low | improvement | docs | Decide whether the pyright LSP pilot on daniel-box stays, spreads or goes | 2026-12-10 | 0 | claude/backlog-fanout-1216-370289 | ✓ |
 | [#11736](https://github.com/DanielH2018/server/issues/11736) | low | feature | - | Sports analytics slice 4: NFL season Grafana board | 2026-12-10 | 0 | - | - |
-| [#11737](https://github.com/DanielH2018/server/issues/11737) | low | feature | - | Sports analytics slice 5: notebook environment | 2026-12-10 | 0 | claude/sports-analytics-ba554a | - |
-| [#11738](https://github.com/DanielH2018/server/issues/11738) | low | feature | - | Sports analytics slice 7: Lahman database and Chadwick register | 2026-12-10 | 0 | claude/sports-analytics-ba554a | - |
-| [#11739](https://github.com/DanielH2018/server/issues/11739) | low | feature | - | Sports analytics slice 6: first model, NFL win probability or player-week projection | 2026-12-10 | 0 | - | - |
 | [#11740](https://github.com/DanielH2018/server/issues/11740) | low | feature | - | Sports analytics slice 8: Statcast nightly in season | 2026-12-10 | 0 | - | - |
 | [#11742](https://github.com/DanielH2018/server/issues/11742) | low | feature | - | Sports analytics slice 9: MLB Grafana board | 2026-12-10 | 0 | - | - |
 | [#12121](https://github.com/DanielH2018/server/issues/12121) | low | gap | container | metaDL, N%, running N.Nh, no data for N.Nh (autofix-bridge) drives autofix-bridge blocklisting past its weekly budget | 2026-12-14 | 0 | - | ✓ |
 | [#12406](https://github.com/DanielH2018/server/issues/12406) | low | gap | container | Confirm on the live zot that GC removes the 2026-12-17 busybox burst's three oldest untagged manifests once they pass retention.delay | 2026-12-17 | 0 | - | ✓ |
-| [#12483](https://github.com/DanielH2018/server/issues/12483) | low | feature | - | Backfill nfl.player_week 1999-2025 and record its size for decision D1 | 2026-12-17 | 0 | claude/sports-analytics-ba554a | - |
 | [#12577](https://github.com/DanielH2018/server/issues/12577) | low | improvement | backup-observability | Drop the warehouse's stale nfl.player_week once sports-db holds every season | 2026-12-18 | 0 | - | ✓ |
 | [#12579](https://github.com/DanielH2018/server/issues/12579) | low | gap | backup-observability | The warehouse still holds the old nfl.player_week, 109 MB in every R2 backup | 2026-12-18 | 0 | - | - |
+| [#12621](https://github.com/DanielH2018/server/issues/12621) | low | gap | backup-observability | Check the win-probability and baseball career panels after their first runs on 2026-12-19 | 2026-12-18 | 0 | - | - |
+| [#12623](https://github.com/DanielH2018/server/issues/12623) | low | gap | backup-observability | bg-resume's session.kind label would be displaced for an agent user, and claude respawn takes no --settings | 2026-12-18 | 0 | - | ✓ |
+| [#12631](https://github.com/DanielH2018/server/issues/12631) | low | improvement | cicd | Confirm the manual Renovate groups' Awaiting Schedule backlog drained after spreading them over the weekdays | 2026-12-18 | 0 | - | ✓ |
+| [#12640](https://github.com/DanielH2018/server/issues/12640) | low | gap | security | A fan-out batch can switch off its own guards by deleting .fanout/brief.md | 2026-12-18 | 0 | - | ✓ |
+| [#12592](https://github.com/DanielH2018/server/issues/12592) | - | - | - | Build the T2 boundary, the managed settings file and the remaining GitHub-side controls from dotfiles#967 | 2026-12-18 | 0 | - | - |
 
 ## Deferred, by date
 
@@ -46,19 +49,23 @@ Open findings carrying a Not Before date, soonest first. `findings.py next` with
 
 | Not before | State | # | Finding |
 |---|---|---|---|
-| 2026-12-14 | date passed | [#11666](https://github.com/DanielH2018/server/issues/11666) | kube-scheduler is not scraped, so a phantom CPU reservation cannot be traced to its cache |
-| 2026-12-17 | date passed | [#11663](https://github.com/DanielH2018/server/issues/11663) | Decide whether the pyright LSP pilot on daniel-box stays, spreads or goes |
 | 2026-12-19 | withheld | [#9390](https://github.com/DanielH2018/server/issues/9390) | Re-measure the share of rework that removes wrong-shape code, 30 days after the 2026-11-19 gates |
 | 2026-12-19 | withheld | [#12406](https://github.com/DanielH2018/server/issues/12406) | Confirm on the live zot that GC removes the 2026-12-17 busybox burst's three oldest untagged manifests once they pass retention.delay |
+| 2026-12-19 | withheld | [#12621](https://github.com/DanielH2018/server/issues/12621) | Check the win-probability and baseball career panels after their first runs on 2026-12-19 |
+| 2026-12-19 | withheld | [#12628](https://github.com/DanielH2018/server/issues/12628) | Nightly pytest sweep is red |
 | 2026-12-21 | withheld | [#10157](https://github.com/DanielH2018/server/issues/10157) | AIDE and rkhunter took 13 repairs in a month and still alert on benign changes |
+| 2026-12-22 | withheld | [#11736](https://github.com/DanielH2018/server/issues/11736) | Sports analytics slice 4: NFL season Grafana board |
 | 2026-12-22 | withheld | [#12579](https://github.com/DanielH2018/server/issues/12579) | The warehouse still holds the old nfl.player_week, 109 MB in every R2 backup |
 | 2026-12-23 | withheld | [#11610](https://github.com/DanielH2018/server/issues/11610) | Run the dotfiles-mirror, config-render and weekly-summary checks once their triggers fire |
 | 2026-12-23 | withheld | [#12577](https://github.com/DanielH2018/server/issues/12577) | Drop the warehouse's stale nfl.player_week once sports-db holds every season |
 | 2026-12-24 | withheld | [#12382](https://github.com/DanielH2018/server/issues/12382) | The fan-out reviewer is not measured against bugs that shipped: build an eval set with eval-builder |
+| 2027-01-01 | withheld | [#12582](https://github.com/DanielH2018/server/issues/12582) | Move baseball_history to the restructured 2027 Lahman release |
 | 2027-01-02 | withheld | [#10593](https://github.com/DanielH2018/server/issues/10593) | A stopped landing does not record who sent the signal |
 | 2027-01-04 | withheld | [#10114](https://github.com/DanielH2018/server/issues/10114) | Move every in-cluster secret to native SOPS manifests, hardest three first |
 | 2027-01-06 | withheld | [#11532](https://github.com/DanielH2018/server/issues/11532) | Lidarr re-grabs a blocklisted torrent because 3.1.6 compares info hashes case-sensitively |
+| 2027-01-08 | withheld | [#12631](https://github.com/DanielH2018/server/issues/12631) | Confirm the manual Renovate groups' Awaiting Schedule backlog drained after spreading them over the weekdays |
 | 2027-01-20 | withheld | [#8938](https://github.com/DanielH2018/server/issues/8938) | The fan-out worktree sweep misses runs an agent-user orchestrator launched |
+| 2027-02-01 | withheld | [#12623](https://github.com/DanielH2018/server/issues/12623) | bg-resume's session.kind label would be displaced for an agent user, and claude respawn takes no --settings |
 | 2027-03-01 | withheld | [#11740](https://github.com/DanielH2018/server/issues/11740) | Sports analytics slice 8: Statcast nightly in season |
 | 2027-04-01 | withheld | [#11494](https://github.com/DanielH2018/server/issues/11494) | Switch Maintainerr's collections from Do nothing to delete once one holds a title |
 
@@ -68,8 +75,6 @@ Open findings with an open "blocked by" issue. `findings.py next` withholds each
 
 | # | Blocked by | Finding |
 |---|---|---|
-| [#11739](https://github.com/DanielH2018/server/issues/11739) | #11737 | Sports analytics slice 6: first model, NFL win probability or player-week projection |
-| [#11740](https://github.com/DanielH2018/server/issues/11740) | #11738 | Sports analytics slice 8: Statcast nightly in season |
 | [#11742](https://github.com/DanielH2018/server/issues/11742) | #11740 | Sports analytics slice 9: MLB Grafana board |
 | [#12121](https://github.com/DanielH2018/server/issues/12121) | #11532 | metaDL, N%, running N.Nh, no data for N.Nh (autofix-bridge) drives autofix-bridge blocklisting past its weekly budget |
 
@@ -108,6 +113,7 @@ Findings closed with `findings.py close --accepted` (true, and the operator chos
 | [#8325](https://github.com/DanielH2018/server/issues/8325) | accepted | The 2026-08-23 wg-easy-config seed backup is reapable by the next seeds sweep | Operator ruling 2026-11-15: let the next seeds sweep retire the 2026-08-23 wg-easy-config seed; it is not kept as a restore point |
 | [#8589](https://github.com/DanielH2018/server/issues/8589) | accepted | The off-site recovery kit's bundle and register export are still made by hand | The operator ruled on 2026-11-20 not to automate the kit refresh, after seeing the options: a daniel-box timer writing about 88 MB a week to a second provider (AWS S3 or Google Cloud Storage) with a write-only credential, and a weekly PR for the stamp. The operator gave no reason. The bundle and the register export stay a manual refresh, and RecoveryKitStale still fires when the stamp passes 90 days. |
 | [#9983](https://github.com/DanielH2018/server/issues/9983) | refuted | wg-easy's probe still fails under Pi load at its 30s cap, and sometimes in 4 ms | No wg-easy alert came from Pi load at the 30s cap: the episodes were the operator's 26.04 upgrade (swap thrash, manual reboot at 00:36 UTC) and a LAN drop filed as #10006. The 29.5s samples were single minutes that cannot fire the 2m alert. |
+| [#11666](https://github.com/DanielH2018/server/issues/11666) | accepted | kube-scheduler is not scraped, so a phantom CPU reservation cannot be traced to its cache | The operator ruled "Close" on 2026-12-18. PR #12591 moved the next-occurrence capture steps into the K8sPodUnschedulable runbook, which also records that no recovery short of a k3s restart is known. |
 | [#11799](https://github.com/DanielH2018/server/issues/11799) | accepted | Check that the operator's workstation exports Claude Code telemetry | Operator ruling 2026-12-17: close as not planned; the workstation otel-sweep check will not be done. |
 
 ### cicd
@@ -277,6 +283,8 @@ Findings closed with `findings.py close --accepted` (true, and the operator chos
 | [#4618](https://github.com/DanielH2018/server/issues/4618) | accepted | Nothing detects an expired login on the Remote Control host | Operator decision 2026-10-12: accept the gap. A login that expires while claude-rc is registered pages nothing, but the weekly try-restart caps the blind spot at seven days, and a login dead at start already pages through OnFailure= (PR #4677). |
 | [#4660](https://github.com/DanielH2018/server/issues/4660) | accepted | Workflow subagent run length has no measured outcome, so their cap stays undecided | Operator ruling 2026-11-13 on #8339: accepted. The finding was closed as not planned without a ruling; the operator accepts the closure as it stands. |
 | [#11906](https://github.com/DanielH2018/server/issues/11906) | accepted | Comment-only edit rolls gpu-exporter, against the issue's explicit Fix | Operator ruled option (b) on PR #11900: the comment-only PR closed unlanded, so no workload restarts; #11790 holds the two docstrings to fold into the next change touching each file. |
+| [#12611](https://github.com/DanielH2018/server/issues/12611) | accepted | The agent user gets no language servers, so its Claude Code sessions run without LSP | The operator ruled "drop it and remove them please" on 2026-12-18. Nothing on daniel-box or daniel-server uses a language server: no LSP plugin is enabled in Claude Code and no language-server process runs. The npm language servers were left over from the Neovim removal, and the dotfiles fan-out removes the operator's own globals. |
+| [#12625](https://github.com/DanielH2018/server/issues/12625) | accepted | prPriority 1 on every manual group moves the daily automerge queue behind manual groups on five days a week | Operator ruling, verbatim: "Accept it" (2026-12-18), after the trade-off was explained. While the ~30-branch manual Renovate backlog drains (~3 weeks), weekday PR slots go to manual groups first and the daily automerge queue gets fewer slots (review estimate ~4/week, PR estimate 8-15/week). Afterwards it gets nearly all slots back. #12631 re-checks the drain on 2027-01-08. |
 
 ## Closed without a ruling
 
