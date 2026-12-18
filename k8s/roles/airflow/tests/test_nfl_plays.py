@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from dags.homelab_warehouse import nfl_plays as pbp
+from dags.homelab_warehouse.sports_tables import Table
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PLAYS = (FIXTURES / "play_by_play_2026-12-18.csv.gz").read_bytes()
@@ -22,7 +23,7 @@ GAMES = (FIXTURES / "games_2026-12-18.csv.gz").read_bytes()
 DAY = date(2026, 12, 18)
 
 
-def as_dicts(table: pbp.Table, rows) -> list[dict]:
+def as_dicts(table: Table, rows) -> list[dict]:
     return [dict(zip(table.column_names, row, strict=True)) for row in rows]
 
 

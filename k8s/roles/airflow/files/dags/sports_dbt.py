@@ -1,15 +1,15 @@
 """Builds the sports marts with dbt after the nightly NFL loads, in the sports store.
 
 A run starts once both `nfl_player_week` and `nfl_pbp` have loaded since the last one, so it
-follows their 11:00 and 11:15 UTC runs. `build` runs `dbt build`: the staging views, the mart
-tables and every dbt test, in one invocation, so a failed test fails the task. dbt is only in
+follows their 11:00 and 11:15 UTC runs. `build` runs `dbt build` over every model but the
+baseball ones, which `baseball_history` builds: the staging views, the mart tables and every
+dbt test, in one invocation, so a failed test fails the task. dbt is only in
 the `sports` image, so `build` runs there through its `executor_config`, which reads the
 image's ref from `SPORTS_IMAGE`. `check` then reads the current season's team weeks back and
 records the run's UTC day in the warehouse.
 """
 
 import os
-import subprocess
 from datetime import datetime, timedelta, timezone
 
 from airflow.providers.postgres.hooks.postgres import PostgresHook
@@ -52,11 +52,7 @@ ON_SPORTS_IMAGE = {
 def sports_dbt() -> None:
     @task(executor_config=ON_SPORTS_IMAGE)
     def build() -> None:
-        conn = PostgresHook.get_connection(SPORTS_CONN)
-        profile = marts.profile_env(
-            conn.host, conn.port, conn.login, conn.password, conn.schema
-        )
-        subprocess.run(marts.BUILD, env={**os.environ, **profile}, check=True)
+        marts.build(marts.NFL_BUILD, PostgresHook.get_connection(SPORTS_CONN))
 
     @task
     def check() -> None:

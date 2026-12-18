@@ -24,6 +24,7 @@ from .warehouse import CHECK_TABLE
 # Every DAG that runs its check through `warehouse.check_day`.
 WAREHOUSE_DAGS = (
     "backup_spend_rollup",
+    "baseball_history",
     "claude_decisions_rollup",
     "claude_usage_rollup",
     "dns_daily_rollup",

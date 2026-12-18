@@ -31,8 +31,10 @@ the milestone's plan and the decisions behind this store.
 
 ## The claim is never backed up
 
-- **`sports-db-data` is under `no_backup_claims`.** Every row re-derives from nflverse and
-  Baseball Savant, so a lost volume costs a backfill, not data. Each DAG reloads a whole
+- **`sports-db-data` is under `no_backup_claims`.** Every row re-derives from a public
+  source: nflverse, SABR's Lahman database, the Chadwick register, and later Baseball Savant.
+  A lost volume costs a backfill, not data. `baseball_history` reloads both of its sources
+  whole on its next daily run. Each NFL DAG reloads a whole
   season in one transaction, and each NFL DAG's scheduled run backfills the newest
   `k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:BACKFILL_PER_RUN` seasons it
   lacks, so an empty store refills itself over a few nights.
@@ -45,7 +47,7 @@ the milestone's plan and the decisions behind this store.
 - **`sports-db-callers` admits `airflow-task` and observability's Grafana to 5432**
   (`scripts/renderer/builders/postgres.py:callers_networkpolicy`). The caller census on
   2026-12-17 found no other: the store has no route, and only the sports DAGs and the
-  "Sports" datasource connect to it. The `sports_dbt` DAG's tasks run on the `sports` image
+  "Sports" datasource connect to it. The dbt tasks of `sports_dbt` and `baseball_history` run on the `sports` image
   but carry the same `app: airflow-task` label, so the fence admits them unchanged. A new
   caller is an `app` in the role's `builder.py`.
 - **The Postgres shape is shared with airflow's warehouse.**
