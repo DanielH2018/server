@@ -10,6 +10,7 @@ BROKER_CONFIG = """\
 listener 1883
 allow_anonymous false
 password_file /mosquitto/config/passwordfile
+acl_file /mosquitto/config/aclfile
 persistence true
 persistence_location /mosquitto/data/
 log_dest stdout
@@ -27,23 +28,39 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     }
 
 
+def acl(ctx: Context) -> str:
+    """The broker's ACL: the shared user reads and writes every topic, the agent user only Z2M's.
+
+    With an `acl_file`, Mosquitto denies every topic a user's block does not name, so the
+    shared user's `#` line is what keeps zigbee2mqtt and Home Assistant working.
+    """
+    return (
+        f"user {ctx['mqtt_username']}\n"
+        "topic readwrite #\n"
+        "\n"
+        f"user {ctx['mqtt_agent_username']}\n"
+        "topic write zigbee2mqtt/+/set\n"
+        "topic write zigbee2mqtt/bridge/request/#\n"
+        "topic read zigbee2mqtt/+\n"
+        "topic read zigbee2mqtt/bridge/response/#\n"
+    )
+
+
 def config_secret(ctx: Context) -> Manifest:
-    # DECIDED: one shared MQTT user and no `acl_file`, so every holder can publish to
-    # `zigbee2mqtt/bridge/request/*` (joins, device removal, OTA). Each client needs part of
-    # that tree anyway: scripts/z2m/set_device_option.sh writes `device/options`, HA's
-    # `switch.zigbee2mqtt_bridge_permit_join` writes `permit_join`, and zigbee2mqtt owns all
-    # of it. A separate HA user with an ACL would only withhold `device/remove` and OTA from
-    # a client that already drives every device through `zigbee2mqtt/<device>/set`. That
-    # costs new SOPS user/hash pairs and an operator UI re-configuration of HA's MQTT
-    # integration, and a wrong HA ACL silently drops every Zigbee entity.
-    # A script-only user, restricted to `device/options`, buys nothing:
-    # set_device_option.sh decrypts it from secrets/secrets.yml, and any shell that can do
-    # that can decrypt the shared one too.
+    # DECIDED: two MQTT users. The shared `mqtt_username` serves zigbee2mqtt and Home
+    # Assistant with every topic, because HA's `switch.zigbee2mqtt_bridge_permit_join` writes
+    # `zigbee2mqtt/bridge/request/permit_join` and zigbee2mqtt owns the whole tree; an HA ACL
+    # would cost an operator UI re-configuration, and a wrong one silently drops every Zigbee
+    # entity. `mqtt_agent_username` serves scripts/z2m/set_device_option.sh: it may publish only
+    # a device `/set` or a bridge request, and read only device state and bridge responses.
+    # Its password reaches Claude sessions as a host-package output
+    # (hosts/components/claude-code/component.yml), so no session decrypts secrets/secrets.yml
+    # for the shared one (operator ruling on #12602, 2026-12-18).
     # The exposure bound is the fence in netpol-baseline's builder.py:mosquitto:
     # the zigbee2mqtt, home-assistant and blackbox-exporter pods, plus anything from a node's
     # cni0 gateway (any host process or hostNetwork pod). With `netpol_baseline_enforced`
     # false the fence is allow-all, and the mosquitto-lan VIP exposes 1883 to the LAN.
-    # Reopen on a fourth MQTT client, a listener the fence does not cover, or the fence
+    # Reopen on another MQTT client, a listener the fence does not cover, or the fence
     # running unenforced past a rollback.
     return {
         "apiVersion": "v1",
@@ -53,8 +70,12 @@ def config_secret(ctx: Context) -> Manifest:
         # A Secret, not a ConfigMap, because the password file rides along.
         "stringData": {
             "mosquitto.conf": BROKER_CONFIG,
-            # The stored hash carries no `user:` prefix, so the line is the two keys joined.
-            "passwordfile": f"{ctx['mqtt_username']}:{ctx['mqtt_password_hash']}\n",
+            # Each stored hash carries no `user:` prefix, so each line is the two keys joined.
+            "passwordfile": (
+                f"{ctx['mqtt_username']}:{ctx['mqtt_password_hash']}\n"
+                f"{ctx['mqtt_agent_username']}:{ctx['mqtt_agent_password_hash']}\n"
+            ),
+            "aclfile": acl(ctx),
         },
     }
 
@@ -91,10 +112,10 @@ def deployment(ctx: Context) -> Manifest:
         "command": [
             "sh",
             "-c",
-            # install -m 400: mosquitto refuses a world-readable password file, and cp would
-            # create one.
+            # install -m 400: mosquitto refuses a world-readable password or ACL file, and cp
+            # would create one.
             "install -m 444 /secret/mosquitto.conf /config/ && "
-            "install -m 400 /secret/passwordfile /config/",
+            "install -m 400 /secret/passwordfile /secret/aclfile /config/",
         ],
         "securityContext": workload.hardened_security_context(non_root=True),
         "volumeMounts": [

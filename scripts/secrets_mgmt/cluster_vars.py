@@ -107,6 +107,8 @@ ARGON2_DIGEST = re.compile(
     )
     + r"\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}"
 )
+# The mosquitto builder prepends each user's name, so each hash is stored without one.
+MOSQUITTO_HASHES = ("mqtt_password_hash", "mqtt_agent_password_hash")
 
 
 class SopsFailed(RuntimeError):
@@ -377,11 +379,12 @@ def successor_refusals(values: dict, placed: frozenset[str]) -> list[str]:
                 f"{key}: holds the same digest as {', '.join(same)}, so the users share "
                 "one password"
             )
-    if ":" in held.get("mqtt_password_hash", ""):
-        out.append(
-            "mqtt_password_hash: holds a `:`, so it is a whole mosquitto_passwd line; store "
-            "only the part after the first `:`"
-        )
+    for key in MOSQUITTO_HASHES:
+        if ":" in held.get(key, ""):
+            out.append(
+                f"{key}: holds a `:`, so it is a whole mosquitto_passwd line; store "
+                "only the part after the first `:`"
+            )
     return out
 
 

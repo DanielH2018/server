@@ -35,6 +35,8 @@ _KEYS = (
     "claude_code_agent_gh_token: x\n"
     "claude_code_triage_claude_oauth_token: x\n"
     "authelia_agent_password: x\n"
+    "mqtt_agent_username: x\n"
+    "mqtt_agent_password: x\n"
     "healthchecks_ping_key: x\n"
     "games_panel_token: x\n"
     "r2_access_key_id: x\n"

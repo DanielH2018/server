@@ -287,9 +287,12 @@ before deciding what is due. Examples:
   can return it, and the H5.8 PR body records the operator's approval of that exposure
   (`h5-pi-compose.md`, *Open questions* 6). No redeploy step exists: the recreate follows from
   the environment change.
-- `mqtt_password_hash`: `mosquitto_passwd` writes a `username:hash` line. Store only the part
-  after the first `:`, because the template prepends `mqtt_username` itself. The mosquitto
-  deploy refuses a stored hash that holds a colon, before the apply.
+- `mqtt_password_hash` and `mqtt_agent_password_hash`: `mosquitto_passwd` writes a
+  `username:hash` line. Store only the part after the first `:`, because the builder prepends
+  the username itself. `cluster_vars.py write` refuses either hash when it holds a colon,
+  before the value reaches the cluster file. A rotation of `mqtt_agent_password` also needs
+  `host_secrets.py sync daniel-box` and `sync daniel-server` (**operator-only**), because the
+  claude-code host component renders it into `/etc/homelab/mqtt-agent.json` on both hosts.
 - **CrowdSec bouncer keys** (`crowdsec_k8s_bouncer_api_key`, the cluster edge's — the only
   bouncer since E7 retired the Docker edge and its `dockertraefik` key) and the agent password
   (`crowdsec_k8s_agent_password`, shared by all four agents and the `crowdsec-verify` machine).

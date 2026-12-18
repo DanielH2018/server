@@ -34,15 +34,30 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
 - **Persists:** `mosquitto-data` (`longhorn-nobackup`, 1Gi) â€” retained messages and QoS session
   state only, which the three known clients republish on reconnect; nothing worth a B2
   transaction.
-- **Secrets:** `mqtt_username`/`mqtt_password_hash` (SOPS keys), rendered into a password file
-  alongside the broker config in one Secret. **The stored hash carries no `user:` prefix.** The
-  builder writes `mqtt_username:mqtt_password_hash` with no transform on the hash, so a stored
-  `mosquitto_passwd` line would render `user:user:$7$...` and fail every client's auth.
-  `scripts/secrets_mgmt/cluster_vars.py:successor_refusals` refuses a hash that holds any colon, so `write` stops before the
-  value reaches the cluster file, and names the key without the value.
+- **Secrets:** two logins, each a username and a hash in SOPS: `mqtt_username` with
+  `mqtt_password_hash`, and `mqtt_agent_username` with `mqtt_agent_password_hash`. The builder
+  renders both into a password file, beside the broker config and the ACL, in one Secret.
+  **A stored hash carries no `user:` prefix.** The builder writes each line as the username,
+  a colon and the hash, with no transform on the hash, so a stored `mosquitto_passwd` line
+  would render `user:user:$7$...` and fail that login.
+  `scripts/secrets_mgmt/cluster_vars.py:successor_refusals` refuses either hash when it holds
+  a colon, so `write` stops before the value reaches the cluster file, and names the key
+  without the value.
+- **The ACL denies every topic a user's block does not name.**
+  `k8s/roles/mosquitto/builder.py:acl` gives the shared login `readwrite #`, which
+  zigbee2mqtt and Home Assistant use. It gives the agent login only what
+  `scripts/z2m/set_device_option.sh` needs: write to a device's `/set` and to
+  `zigbee2mqtt/bridge/request/#`, and read of device state and
+  `zigbee2mqtt/bridge/response/#`. A new MQTT client needs its own block, or the broker
+  drops its traffic while every pod stays Ready
+  (`k8s/roles/mosquitto/tests/test_mosquitto_acl.py::test_the_shared_login_keeps_every_topic_and_the_broker_reads_the_acl`).
+  The claude-code host component renders the agent's password into
+  `/etc/homelab/mqtt-agent.json` on daniel-box and daniel-server, so a Claude session runs the
+  script without decrypting `secrets/secrets.yml`.
 - **Why `Recreate` + its own PVC matters for the denylist:** a bad image swap can migrate
   broker state before the gate observes a fault.
 
 ## Editing
 
-- Broker/password config: `k8s/roles/mosquitto/builder.py:config_secret`.
+- Broker/password config: `k8s/roles/mosquitto/builder.py:config_secret`. Each login's topics:
+  `k8s/roles/mosquitto/builder.py:acl`.

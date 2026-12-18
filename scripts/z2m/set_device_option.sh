@@ -13,7 +13,7 @@
 #       '{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":10}'
 #
 # The four steps of a device setting, in one place: read
-# the broker credentials out of SOPS, subscribe to the device's state topic, publish
+# the broker login, subscribe to the device's state topic, publish
 # `{"<key>": <value>}` to `zigbee2mqtt/<device>/set`, and compare the state Z2M republishes
 # against what was asked. The subscribe starts BEFORE the publish so a fast republish is not
 # missed, which subscribing afterwards would risk.
@@ -43,14 +43,20 @@
 #   2   no state message within Z2M_READBACK_TIMEOUT seconds (default 20) — a battery device
 #       applies on its next check-in, so this is "unconfirmed", not "rejected"; with --options,
 #       no bridge reply, so Z2M or the broker is not answering
-#   64  usage
+#   64  usage, a missing client, or an unreadable broker login
+#
+# The login is the broker's scoped `mqtt_agent_username`, which may publish only a device
+# `/set` or a bridge request and read only device state and bridge replies
+# (k8s/roles/mosquitto/builder.py:acl). The claude-code host component renders it into
+# /etc/homelab/mqtt-agent.json, readable by the agent user `claude` and the operator `ubuntu`,
+# so the script decrypts nothing. A user who cannot read the file gets exit 64.
 #
 # Environment (each has a default; the tests override them):
 #   Z2M_MQTT_HOST         broker address (default: mqtt_k8s_vip from k8s/vars.yml)
-#   Z2M_SECRETS_FILE      SOPS file holding mqtt_username / mqtt_password
+#   Z2M_MQTT_LOGIN        JSON file holding the login's username / password
 #   Z2M_READBACK_TIMEOUT  seconds to wait for the republished state
 #
-# Credentials never sit in the command literal; they are decrypted into variables. `-P` is
+# Credentials never sit in the command literal; they are read into variables. `-P` is
 # visible in `ps` for the instant each client runs — single-user hosts, accepted, and the
 # recipe the repo has documented since the Docker days.
 
@@ -79,7 +85,7 @@ raw_value=$3
 [[ -n "$device" && -n "$key" ]] || usage
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-secrets_file=${Z2M_SECRETS_FILE:-$repo_root/secrets/secrets.yml}
+login_file=${Z2M_MQTT_LOGIN:-/etc/homelab/mqtt-agent.json}
 timeout_s=${Z2M_READBACK_TIMEOUT:-20}
 
 if [[ -z "${Z2M_MQTT_HOST:-}" ]]; then
@@ -87,7 +93,7 @@ if [[ -z "${Z2M_MQTT_HOST:-}" ]]; then
 fi
 [[ -n "$Z2M_MQTT_HOST" ]] || { echo "set_device_option: no broker address (Z2M_MQTT_HOST unset, mqtt_k8s_vip not in group_vars)" >&2; exit 64; }
 
-for bin in sops jq mosquitto_pub mosquitto_sub; do
+for bin in jq mosquitto_pub mosquitto_sub; do
   command -v "$bin" >/dev/null || { echo "set_device_option: $bin not on PATH (mosquitto-clients host package?)" >&2; exit 64; }
 done
 
@@ -121,8 +127,9 @@ else
   silent_hint="a battery device applies on its next check-in"
 fi
 
-u=$(sops -d --extract '["mqtt_username"]' "$secrets_file")
-p=$(sops -d --extract '["mqtt_password"]' "$secrets_file")
+[[ -r "$login_file" ]] || { echo "set_device_option: cannot read the broker login $login_file (the claude-code host package renders it for the users claude and ubuntu)" >&2; exit 64; }
+u=$(jq -er .username "$login_file")
+p=$(jq -er .password "$login_file")
 
 state_file=$(mktemp)
 trap 'rm -f "$state_file"' EXIT

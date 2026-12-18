@@ -45,6 +45,7 @@ GOOD = {
     "authelia_claude_password_argon2": CLAUDE,
     "authelia_agent_password_argon2": AGENT,
     "mqtt_password_hash": "$7$abc",
+    "mqtt_agent_password_hash": "$7$def",
 }
 PLACED = replace(EXPECTED, keys=EXPECTED.keys | set(GOOD))
 NOT_A_DIGEST = "not an argon2id digest"
@@ -75,6 +76,7 @@ def test_a_distinct_well_formed_set_and_a_bare_mosquitto_hash_are_clean(tmp_path
         ("authelia_agent_password_argon2", "fixture-plain-password-q4", NOT_A_DIGEST),
         ("authelia_agent_password_argon2", ADMIN, "the same digest as"),
         ("mqtt_password_hash", "user:$7$abc", "holds a `:`"),
+        ("mqtt_agent_password_hash", "claude-agent:$7$def", "holds a `:`"),
     ],
     ids=[
         "t=2",
@@ -83,6 +85,7 @@ def test_a_distinct_well_formed_set_and_a_bare_mosquitto_hash_are_clean(tmp_path
         "plaintext",
         "equal",
         "mqtt-colon",
+        "mqtt-agent-colon",
     ],
 )
 def test_a_refused_value_changes_no_file_and_names_only_the_key(
