@@ -22,7 +22,9 @@ the catalogue of what each DAG loads.
   `nfl_player_week`, partitions by season instead; its `check` reads the season back through
   `check_day`'s `partition` and still records the day it ran.
 - **Each load creates its schema through `ensure_schema`**, which takes an advisory lock
-  first: concurrent `GRANT`s on one catalog row fail with "tuple concurrently updated".
+  first: concurrent `GRANT`s on one catalog row fail with "tuple concurrently updated". It
+  grants the schema to the connected database's `<database>_reader`, so it serves the
+  warehouse and the sports-db store alike.
 - **A `check` task after each `load` reads the day back.** It fails the run on a missing key,
   an hour-long gap or a value out of bounds.
 - **A day the source no longer wholly holds is skipped, not loaded.** Prometheus' 7GB size
@@ -79,10 +81,11 @@ the catalogue of what each DAG loads.
   `Recreate`, so two migrators never run at once.
 - **Task pods hold no metadata credential.** The `airflow` Postgres role is the image's
   superuser, so only the api-server, scheduler and dag-processor hold its password.
-  `k8s/roles/airflow/builder.py:pod_template_configmap` gives task pods the execution-API URL
-  and the `warehouse` connection as `warehouse_writer`, which owns that database alone and
-  cannot connect to `airflow`. Their image is the scheduler's, `airflow_k8s_image`, written
-  into the ConfigMap's text.
+  `k8s/roles/airflow/builder.py:pod_template_configmap` gives task pods the execution-API URL,
+  the `warehouse` connection as `warehouse_writer`, which owns that database alone and
+  cannot connect to `airflow`, and the `sports` connection to sports-db as `sports_writer`.
+  The airflow Secret carries `sports_db_writer_password` as `SPORTS_WRITER_PASSWORD`. Their
+  image is the scheduler's, `airflow_k8s_image`, written into the ConfigMap's text.
   `tests/services/apps/test_airflow_task_image.py::test_the_task_pod_template_names_the_schedulers_image_at_ghcr`
   holds the two equal.
 - **Three additive fences.** `networkpolicy.yaml`, which `k8s/roles/airflow/builder.py:manifests`
@@ -160,8 +163,12 @@ the catalogue of what each DAG loads.
   is `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:check_day`, which reads
   the day back, or the season for `nfl_player_week`, then fails the task on a problem or
   records the passed day in `meta.check_log`. A DAG keyed by season records the day it ran,
-  so it needs a run every day, in season and out. At 06:00 UTC `warehouse_freshness` pings the `airflow-warehouse-fresh` check, or its `/fail` naming each
-  DAG with no passed record for yesterday, and Healthchecks.io also alerts when no ping
+  so it needs a run every day, in season and out. A DAG that loads the sports-db store, such
+  as `nfl_pbp`, reads the store back and records its pass in the warehouse through
+  `check_day`'s `record_in`, so the one ledger survives a lost store, and a store outage names
+  each sports DAG in the `/fail` ping. At 06:00 UTC `warehouse_freshness` pings the
+  `airflow-warehouse-fresh` check, or its `/fail` naming each DAG with no passed record for
+  yesterday, and Healthchecks.io also alerts when no ping
   comes. A new warehouse DAG joins
   `k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py:WAREHOUSE_DAGS`;
   `k8s/roles/airflow/tests/test_freshness.py::test_every_dag_that_records_its_check_is_watched`

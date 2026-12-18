@@ -3,31 +3,39 @@
 nflverse publishes one `stats_player_week_<season>.csv.gz` per season, 1999 onward, as assets
 of the `stats_player` release of `nflverse/nflverse-data`, and rebuilds whole seasons when it
 corrects a stat. So a load replaces one season in one transaction, and the nightly run reloads
-the current season. The file is read by its direct release-asset URL with no token, so it
-spends none of the GitHub API quota `github_daily_rollup` shares.
+the current season and backfills the newest seasons the store lacks. The file is read by its
+direct release-asset URL with no token, so it spends none of the GitHub API quota
+`github_daily_rollup` shares.
 
 The table keeps the columns the fantasy and box-score questions read; every other column in
 the file is dropped. Data: nflverse (https://github.com/nflverse/nflverse-data).
+
+The season plan, the download and the CSV reader serve every nflverse DAG; `nfl_pbp` holds the
+play-by-play, schedule and roster parses.
 
 Stdlib only, so the repo's tests import it without Airflow.
 
 Typical usage example:
 
-    for season in seasons_to_load(requested, today):
-        rows = player_rows(season, download(season))
+    for season in seasons_to_load(requested, loaded_seasons(conn, TABLE), today):
+        rows = player_rows(season, download(season_url(season)))
 """
 
 import csv
 import gzip
 import io
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from datetime import date, timedelta
 
-RELEASE_URL = "https://github.com/nflverse/nflverse-data/releases/download/stats_player"
+RELEASES = "https://github.com/nflverse/nflverse-data/releases/download"
+RELEASE_URL = f"{RELEASES}/stats_player"
 FIRST_SEASON = 1999
 # Days from the season's Thursday kickoff to the Monday when week 1's Sunday games are published.
 ROLLOVER_DAYS = 4
+# Past seasons a scheduled run backfills beside the current one, newest first. A play-by-play
+# season takes about a minute to load, so 1999-2025 fills in four nights.
+BACKFILL_PER_RUN = 8
 SEASON_TYPES = ("REG", "POST")
 # The regular season's 18 weeks plus four playoff rounds, numbered on from it.
 LAST_WEEK = 22
@@ -92,8 +100,14 @@ def current_season(today: date) -> int:
     return today.year - 1
 
 
-def seasons_to_load(requested: Sequence[int], today: date) -> list[int]:
-    """The seasons a run loads: each one `requested`, or the current season when none is.
+def seasons_to_load(
+    requested: Sequence[int], loaded: Collection[int], today: date
+) -> list[int]:
+    """The seasons a run loads: each one `requested`, or else the current season and a backfill.
+
+    A scheduled run passes no seasons. It reloads the current season, then the
+    `BACKFILL_PER_RUN` newest past seasons from `FIRST_SEASON` that `loaded` lacks, so an empty
+    store fills itself over a few nights and a full one reloads only the current season.
 
     Raises:
       ValueError: A requested season is before `FIRST_SEASON` or after the current one.
@@ -104,7 +118,20 @@ def seasons_to_load(requested: Sequence[int], today: date) -> list[int]:
         raise ValueError(
             f"seasons {outside} are outside {FIRST_SEASON}-{current}, the seasons nflverse holds"
         )
-    return sorted(set(requested)) or [current]
+    if requested:
+        return sorted(set(requested))
+    missing = sorted(set(range(FIRST_SEASON, current)) - set(loaded), reverse=True)
+    return [current, *missing[:BACKFILL_PER_RUN]]
+
+
+def loaded_seasons(conn, table: str) -> set[int]:
+    """The seasons `table` holds at least one row of."""
+    cursor = conn.cursor()
+    try:
+        cursor.execute(f"SELECT DISTINCT season FROM {table}")
+        return {season for (season,) in cursor.fetchall()}
+    finally:
+        cursor.close()
 
 
 def season_url(season: int) -> str:
@@ -112,21 +139,33 @@ def season_url(season: int) -> str:
     return f"{RELEASE_URL}/stats_player_week_{season}.csv.gz"
 
 
-def download(season: int, opener: Callable = urllib.request.urlopen) -> bytes:
-    """One season's gzipped CSV, as nflverse publishes it."""
-    with opener(season_url(season), timeout=120) as response:
+def download(url: str, opener: Callable = urllib.request.urlopen) -> bytes:
+    """One nflverse release asset's bytes, as nflverse publishes them."""
+    with opener(url, timeout=120) as response:
         return response.read()
 
 
-def _text(value: str) -> str | None:
+def csv_records(gzipped_csv: bytes) -> Iterator[dict[str, str]]:
+    """Each record of a gzipped CSV, decompressed as it is read.
+
+    A play-by-play season is about 100 MB of text, so the text is never held whole.
+    """
+    with gzip.GzipFile(fileobj=io.BytesIO(gzipped_csv)) as raw:
+        yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8", newline=""))
+
+
+def as_text(value: str) -> str | None:
+    """A CSV field as text, or NULL for an empty one."""
     return value or None
 
 
-def _count(value: str) -> int | None:
+def as_integer(value: str) -> int | None:
+    """A CSV field as an integer, or NULL for an empty one."""
     return int(value) if value else None
 
 
-def _points(value: str) -> float | None:
+def as_real(value: str) -> float | None:
+    """A CSV field as a float, or NULL for an empty one."""
     return float(value) if value else None
 
 
@@ -137,10 +176,10 @@ def _row(season: int, record: Mapping[str, str]) -> tuple:
         )
     return (
         (season, int(record["week"]), record["season_type"], record["player_id"])
-        + (_text(record["player_display_name"]) or _text(record["player_name"]),)
-        + tuple(_text(record[column]) for column in TEXT_COLUMNS[2:])
-        + tuple(_count(record[column]) for column in COUNT_COLUMNS)
-        + tuple(_points(record[column]) for column in POINT_COLUMNS)
+        + (as_text(record["player_display_name"]) or as_text(record["player_name"]),)
+        + tuple(as_text(record[column]) for column in TEXT_COLUMNS[2:])
+        + tuple(as_integer(record[column]) for column in COUNT_COLUMNS)
+        + tuple(as_real(record[column]) for column in POINT_COLUMNS)
     )
 
 
@@ -154,8 +193,7 @@ def player_rows(season: int, gzipped_csv: bytes) -> list[tuple]:
       ValueError: A row names another season.
       KeyError: The file lacks a column the table keeps.
     """
-    text = gzip.decompress(gzipped_csv).decode("utf-8")
-    return [_row(season, record) for record in csv.DictReader(io.StringIO(text))]
+    return [_row(season, record) for record in csv_records(gzipped_csv)]
 
 
 def quality_problems(day: date, rows: Sequence[Mapping]) -> list[str]:
