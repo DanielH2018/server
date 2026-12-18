@@ -34,6 +34,8 @@ FEATURES = ("intercept", "spread_line", "rest_weeks")
 MIN_TRAINING_SEASONS = 3
 # A weak ridge penalty, so a feature that never varies, such as rest in a toy sample, still fits.
 RIDGE = 1e-3
+# Newton's method converges in under ten steps on real schedules; this bounds a degenerate sample.
+MAX_NEWTON_STEPS = 50
 # A coin flip scores 0.25; a season scored on fewer decided games is not judged.
 COIN_FLIP_BRIER = 0.25
 MIN_JUDGED_GAMES = 100
@@ -231,7 +233,7 @@ def _solve(matrix: list[list[float]], vector: list[float]) -> list[float]:
     return solution
 
 
-def fit(games: Iterable[Game], iterations: int = 50) -> tuple[float, ...]:
+def fit(games: Iterable[Game]) -> tuple[float, ...]:
     """Fit the coefficients, in `FEATURES` order, on every decided game with a spread.
 
     Newton's method on the ridge-penalised log-likelihood, halving a step that would lower
@@ -250,7 +252,7 @@ def fit(games: Iterable[Game], iterations: int = 50) -> tuple[float, ...]:
     size = len(FEATURES)
     coefficients = [0.0] * size
     current = _penalised_log_likelihood(coefficients, samples)
-    for _ in range(iterations):
+    for _ in range(MAX_NEWTON_STEPS):
         gradient = [-RIDGE * c for c in coefficients]
         hessian = [[RIDGE if i == j else 0.0 for j in range(size)] for i in range(size)]
         for x, y in samples:

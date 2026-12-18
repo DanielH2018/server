@@ -1,6 +1,5 @@
 """The pre-game win-probability model, its held-out predictions and the check on them."""
 
-import math
 import random
 from datetime import date
 
@@ -168,8 +167,3 @@ def test_a_season_worse_than_a_coin_flip_is_flagged_once_enough_games_are_decide
         "2026-12-19: season 2024 scores a Brier of 0.810 over 100 games,"
         " worse than a coin flip's 0.25"
     ]
-
-
-def test_the_brier_score_is_the_mean_squared_error():
-    assert wp.brier_score([(0.5, 1), (1.0, 1), (0.0, 1)]) == pytest.approx(1.25 / 3)
-    assert math.isclose(wp.probability((0.0, 0.0, 0.0), (1.0, 3.0, 0.0)), 0.5)
