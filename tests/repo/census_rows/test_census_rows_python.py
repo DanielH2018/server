@@ -456,7 +456,7 @@ ROWS = (
         must_find=frozenset({"k8s/roles/autofix-bridge/files/autofix.py"}),
         allow={
             "scripts/dev/fanout_lib/review/batch_run.py": _CHILD_ARGV,
-            "scripts/dev/fanout_lib/review/held_hooks.py": _CHILD_ARGV,
+            "scripts/dev/fanout_lib/telemetry.py": _CHILD_ARGV,
             "scripts/lib/cli_help.py": "reads a probe's argv before that probe's parser runs",
         },
     ),

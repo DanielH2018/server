@@ -20,7 +20,6 @@ from dev.fanout_lib.notify import stop_post
 from dev.fanout_lib.placement import RESERVATION_BYTES
 from dev.fanout_lib.prompt_tool import prompt_tool_flags, shim_guarded
 from dev.fanout_lib.hook_settings import batch_hook_settings
-from dev.fanout_lib.telemetry import batch_attributes
 from dev.fanout_lib.sizing import DEFAULT, Rung
 from dev.fanout_lib.target import (
     HEADLESS_PYTHON,
@@ -79,6 +78,8 @@ BATCH_SWAP_MAX = "512M"
 BATCH_TASKS_MAX = 1024
 # The script a `--review` unit runs as `<it> review`, relative to a checkout; see `review_script`.
 REVIEW_SCRIPT = "scripts/dev/fanout.py"
+# The script a plain unit runs `claude -p` through, relative to a checkout; see `claude_args`.
+TELEMETRY_SCRIPT = "scripts/dev/fanout_lib/telemetry.py"
 # Another repo's batch runs this repo's code from a snapshot of `origin/master` under `.fanout/`,
 # never from the primary checkout, which can lag. `exclude_fanout_command` keeps it out of git, so
 # `clean` reads the tree as clean and removes the snapshot with it. It holds the uv project files so
@@ -370,21 +371,35 @@ def claude_args(
     snapshot of this repo (`snapshot_root`). Another repo's batch also gets the
     `batch_hook_settings` hooks through `--settings`, because its worktree carries no
     `.claude/settings.json` to register them. This repo's batch gets none there: a second
-    `fanout-stop` would fire twice per stop and spend its block cap at double speed. Every batch carries `batch_attributes` in both its environment and its
-    `--settings` env, which `held_hooks.labelled` explains, and `fanout_lib.prompt_tool`'s
-    flags for the user at `home`.
+    `fanout-stop` would fire twice per stop and spend its block cap at double speed. Every
+    batch carries `fanout_lib.prompt_tool`'s flags for the user at `home`.
+
+    The unit runs `claude -p` through `TELEMETRY_SCRIPT`, from the same tree as the prompt. It
+    adds the batch's OTEL labels at unit start, merged with the unit user's own, which the
+    placing host cannot read (`telemetry.merged_attributes`).
     """
-    attributes = batch_attributes(batch)
-    settings: dict = {"env": {"OTEL_RESOURCE_ATTRIBUTES": attributes}}
+    wt = worktree_path(batch, target)
+    tree = wt if target.is_server else snapshot_root(wt)
+    settings: dict = {}
     prompt = SYSTEM_PROMPT_FILE
     if not target.is_server:
-        root = snapshot_root(worktree_path(batch, target))
-        prompt = f"{root}/{SYSTEM_PROMPT_FILE}"
-        settings |= batch_hook_settings(root, target)
+        prompt = f"{tree}/{SYSTEM_PROMPT_FILE}"
+        settings = batch_hook_settings(tree, target)
     return (
-        f"env {shlex.quote(f'OTEL_RESOURCE_ATTRIBUTES={attributes}')} "
+        f"{unit_python(f'{tree}/scripts', f'{tree}/{TELEMETRY_SCRIPT}')} {batch} "
         f"{claude_prefix(rung, prompt)} --settings {shlex.quote(json.dumps(settings))} "
         f"{prompt_tool_flags(home)}"
+    )
+
+
+def unit_python(scripts: str, script: str) -> str:
+    """The unit command that runs `script` on `HEADLESS_PYTHON`, importing from `scripts`.
+
+    `PYTHONPATH` supplies the import root a no-venv run lacks.
+    """
+    return (
+        f"env PYTHONPATH={scripts} "
+        f"uv run --no-project --no-python-downloads --python {HEADLESS_PYTHON} {script}"
     )
 
 
@@ -418,16 +433,14 @@ def review_command(
 ) -> str:
     """The unit's command for a `--review` batch: `fanout.py review` in place of `claude -p`.
 
-    `PYTHONPATH` supplies the import root a no-venv run lacks: the `scripts/` of the copy
-    `review_script` names. `resume` adds `RESUME_FLAG`, for the unit `resume.resume_command` starts.
+    It imports from the `scripts/` of the copy `review_script` names. `resume` adds
+    `RESUME_FLAG`, for the unit `resume.resume_command` starts.
     """
     wt = worktree_path(batch, target)
     own_tree = target.is_server and not resume
     root = f"{wt if own_tree else snapshot_root(wt)}/scripts"
     return (
-        f"env PYTHONPATH={root} "
-        f"uv run --no-project --no-python-downloads --python {HEADLESS_PYTHON} "
-        f"{review_script(batch, target, resume)} review --batch {batch}"
+        f"{unit_python(root, review_script(batch, target, resume))} review --batch {batch}"
         f" --repo {target.repo} --rung {rung.name}"
         + (f" {RESUME_FLAG}" if resume else "")
     )
