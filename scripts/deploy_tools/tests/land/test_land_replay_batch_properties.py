@@ -1,6 +1,7 @@
 """Properties of how the replay merges a batch's members, over generated records.
 
 A holder whose record shows its batch's run green, because it merged a member in Merged,
+whose move into Merged its own poll may record up to one poll after the holder left Merged,
 merges the members up to the first whose ask did not merge and runs no draft again. That
 member and the members after it land alone once the holder gives the turn back.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
@@ -22,14 +23,17 @@ from deploy_tools.land_lib.sim.records import Ask, Landing
     stopped=st.integers(1, 2),
     hold=st.integers(60, 900),
     merging=st.integers(10, 300),
+    moved=st.floats(0.0, 1.0),
 )
-@example(merged=1, stopped=3, hold=745, merging=99)
+@example(merged=1, stopped=3, hold=745, merging=99, moved=0.66)
+@example(merged=2, stopped=1, hold=300, merging=20, moved=1.0)
 def test_a_green_run_merges_its_members_up_to_the_first_that_did_not_merge(
-    merged, stopped, hold, merging
+    merged, stopped, hold, merging, moved
 ):
     # 10150 holds the turn until 100 while the drafts ask; 10151 takes it at 125 and stacks
-    # them all. Its record shows it merged the first `merged` of them in Merged.
-    in_merged = 125.0 + hold + 1.0
+    # them all. Its record shows it merged the first `merged` of them, each recording its
+    # move into Merged up to one of its polls after 10151 left Merged.
+    in_merged = 125.0 + hold + moved * (merging + MERGE_POLL_S)
     members = [
         Landing(
             "daniel-box",
