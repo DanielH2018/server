@@ -72,7 +72,10 @@ def test_the_notebook_image_carries_every_notebook_in_git():
 
 
 def test_every_notebook_in_git_holds_python_that_parses():
-    for path in NOTEBOOKS.glob("*.ipynb"):
+    notebooks = sorted(NOTEBOOKS.glob("*.ipynb"))
+
+    assert notebooks
+    for path in notebooks:
         notebook = json.loads(path.read_text())
         assert notebook["nbformat"] == 4, path.name
         for cell in notebook["cells"]:
