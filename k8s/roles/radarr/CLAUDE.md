@@ -54,8 +54,8 @@ when both paths share one mount.
 
 ## Notable
 
-- **The rollout waits 660s, above the shared default.** It was sized for a first boot that
-  installed DOCKER_MODS, which the built image no longer does at start.
+- **The rollout waits 360s, below the shared default.** It is sized from boots measured on
+  2026-12-17, with a margin for a migration boot; the comment beside the value has the sum.
   `k8s/roles/radarr/defaults/main.yml:manifests_rollout_timeout` is the one place
   that budget is written, as a literal role default because the renderer reads Flux's
   `timeout` only from one. The Deployment's

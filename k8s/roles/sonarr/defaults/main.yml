@@ -30,7 +30,12 @@ k8s_autodeploy_unreverted_claims: [media-data]
 # Read as Flux's health-check timeout and by progressDeadlineSeconds, so the two cannot drift.
 # A literal `manifests_rollout_timeout`: the renderer reads a Flux timeout only from a literal role
 # default.
-manifests_rollout_timeout: 660s
+# 360s, sized from boots measured once the image carried its mods: 21-31 s from pod start to
+# Ready, none of them after an image bump. The budget is the 180s
+# startupProbe window in scripts/renderer/builders/servarr.py:deployment plus 180s for what
+# precedes the container: Recreate's 30s termination grace, Longhorn detaching and reattaching
+# the RWO claim, and a cold pull of the rebuilt image after a bump.
+manifests_rollout_timeout: 360s
 sonarr_k8s_rollout_timeout: "{{ manifests_rollout_timeout }}"
 
 # ── the config database ─────────────────────────────────────────────────────────────────────
