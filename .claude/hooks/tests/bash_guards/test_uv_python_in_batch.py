@@ -6,8 +6,8 @@ session runs it, so a batch that ran `.claude/hooks/tests` saw the dispatcher te
 by the batch arm rather than measuring the rewrite.
 
 The suite runs in a subprocess so the batch marker reaches it the way a batch session's
-environment does. `CLAUDE_PROJECT_DIR` names a batch worktree that need not exist: the arm
-matches the path, so this reproduces a batch on any checkout, CI's included.
+environment does. `CLAUDE_PROJECT_DIR` names a batch worktree built under `tmp_path` with
+only the brief the arm keys on, so this reproduces a batch on any checkout, CI's included.
 """
 
 import os
@@ -20,8 +20,11 @@ _SUITE = os.path.join(HOOKS, "tests", "bash_guards", "test_uv_python.py")
 
 
 def test_the_uv_python_suite_passes_inside_a_fanout_batch(tmp_path):
+    batch = tmp_path / ".claude" / "worktrees" / "fanout-6146"
+    (batch / ".fanout").mkdir(parents=True)
+    (batch / ".fanout" / "brief.md").write_text("brief\n")
     env = dict(os.environ)
-    env["CLAUDE_PROJECT_DIR"] = str(tmp_path / ".claude" / "worktrees" / "fanout-6146")
+    env["CLAUDE_PROJECT_DIR"] = str(batch)
     run = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", _SUITE],
         cwd=_REPO,

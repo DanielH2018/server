@@ -21,11 +21,18 @@ arm = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(arm)
 
 
+def _launched(root):
+    """`root` with the brief `launch` writes into every batch worktree."""
+    (root / ".fanout").mkdir(parents=True)
+    (root / ".fanout" / "brief.md").write_text("brief\n")
+    return root
+
+
 @pytest.fixture
 def batch(tmp_path, monkeypatch):
     """A fan-out batch worktree with one small and one large test directory in it."""
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
-    root = tmp_path / ".claude" / "worktrees" / "fanout-5667"
+    root = _launched(tmp_path / ".claude" / "worktrees" / "fanout-5667")
     for name, count in (("small/tests", 3), ("big/tests", arm.MAX_MODULES + 1)):
         directory = root / name
         directory.mkdir(parents=True)
@@ -104,14 +111,19 @@ def test_a_session_worktree_whose_name_starts_with_fanout_is_not_a_batch(
 )
 def test_every_batch_name_shape_is_a_batch(tmp_path, monkeypatch, name):
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
-    tree = tmp_path / ".claude" / "worktrees" / name
-    tree.mkdir(parents=True)
+    tree = _launched(tmp_path / ".claude" / "worktrees" / name)
     assert _decide("uv run pytest -q", tree) is not None
 
 
+def test_a_batch_shaped_name_without_a_brief_is_not_a_batch(tmp_path, monkeypatch):
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    tree = tmp_path / ".claude" / "worktrees" / "fanout-actions-issues-794399"
+    tree.mkdir(parents=True)
+    assert _decide("uv run pytest -q", tree) is None
+
+
 def test_the_agent_users_batch_and_the_project_dir_both_count(tmp_path, monkeypatch):
-    agent = tmp_path / ".claude" / "worktrees" / "claude+fanout-12"
-    agent.mkdir(parents=True)
+    agent = _launched(tmp_path / ".claude" / "worktrees" / "claude+fanout-12")
     assert _decide("uv run pytest", agent) is not None
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(agent))
     assert _decide("uv run pytest", tmp_path) is not None

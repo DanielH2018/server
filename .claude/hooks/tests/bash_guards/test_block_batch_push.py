@@ -38,7 +38,8 @@ def batch(tmp_path, monkeypatch):
     for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
         monkeypatch.delenv(name, raising=False)
     root = tmp_path / ".claude" / "worktrees" / "fanout-11914"
-    root.mkdir(parents=True)
+    (root / ".fanout").mkdir(parents=True)
+    (root / ".fanout" / "brief.md").write_text("brief\n")
     _git(root, "init", "-q", "-b", OWN)
     return root
 
@@ -118,6 +119,37 @@ def test_a_bare_push_from_another_checked_out_branch_is_flagged(batch):
     _git(batch, "checkout", "-q", "-b", "side")
     verdict = _decide("git push -u origin HEAD", batch)
     assert verdict is not None and "`side`" in verdict[1]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push -u origin worktree-fanout-11914",
+        "gh pr create --draft --head worktree-fanout-11914",
+    ],
+)
+def test_naming_the_batchs_branch_from_another_branch_names_the_rename(batch, command):
+    _git(batch, "checkout", "-q", "-b", "claude/fanout-11914")
+    verdict = _decide(command, batch)
+    assert verdict is not None
+    assert "`git branch -m claude/fanout-11914 worktree-fanout-11914`" in verdict[1]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push -u origin HEAD",
+        "gh pr create --head claude/fanout-actions-issues-794399",
+    ],
+)
+def test_a_fanout_named_desktop_session_without_a_brief_is_not_a_batch(
+    tmp_path, monkeypatch, command
+):
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    session = tmp_path / ".claude" / "worktrees" / "fanout-actions-issues-794399"
+    session.mkdir(parents=True)
+    _git(session, "init", "-q", "-b", "claude/fanout-actions-issues-794399")
+    assert _decide(command, session) is None
 
 
 def test_outside_a_batch_any_destination_is_clean(tmp_path, monkeypatch):

@@ -20,7 +20,9 @@ checked-out one, when its name is a branch name of this batch. The arm denies:
 - a `git push` with no refspec, or a `gh pr create` with no `--head`, when its destination is
   not the batch's branch: another branch is checked out, or the branch's configured upstream
   (`branch.<name>.merge`) names another;
-- a `gh pr create` (or `gh pr new`) whose `--head` names another branch.
+- a `gh pr create` (or `gh pr new`) whose `--head` names another branch;
+- every push and PR while a branch that is not the batch's is checked out, even one naming
+  the batch's branch. The refusal then names `git branch -m` as the way through.
 
 A `--dry-run` push is allowed. Only top-level stages are read, so a push inside `bash -c` or a
 `$(...)`, and a destination set through `remote.<name>.push`, are not judged; `place status`
@@ -181,21 +183,26 @@ def gh_head(args: list[str]) -> str | None:
 
 
 def _refusal(destination: str, current: str, batch: str) -> str:
+    """Why a push or PR to `destination` from checked-out branch `current` is refused."""
+    own = f"`worktree-fanout-{batch}` (or `worktree-<prefix>+fanout-{batch}` for the agent user)"
+    opening = f"This is fan-out batch {batch}, and its push and PR go only to its own branch, {own}. "
     if not current:
-        target = (
-            "a branch this hook cannot tell, because git could not read the checked-out "
-            "branch; name the destination explicitly"
+        return (
+            f"{opening}This command targets a branch this hook cannot tell, because git "
+            "could not read the checked-out branch; check out the batch's branch first."
         )
-    elif destination == current:
-        target = f"`{current}`, the checked-out branch, which is not this batch's"
-    else:
-        target = f"`{destination}`"
+    if own_branch(batch, current) is None:
+        return (
+            f"{opening}The checked-out branch is `{current}`, which is not this batch's, so "
+            "every push and PR from it is refused, even one naming the batch's branch. "
+            f"Rename it first with `git branch -m {current} worktree-fanout-{batch}`, then "
+            f"push with `git push -u origin worktree-fanout-{batch}` and open the PR with "
+            f"`gh pr create --head worktree-fanout-{batch}`."
+        )
     return (
-        f"This is fan-out batch {batch}, and its push and PR go only to its own branch, "
-        f"`worktree-fanout-{batch}` (or `worktree-<prefix>+fanout-{batch}` for the agent "
-        f"user). This command targets {target}. A PR on another branch skips the batch's "
-        "review and landing. Push with `git push -u origin <your branch>` and open the PR "
-        "with `gh pr create --head <your branch>`."
+        f"{opening}This command targets `{destination}`. A PR on another branch skips the "
+        f"batch's review and landing. Push with `git push -u origin {current}` and open the "
+        f"PR with `gh pr create --head {current}`."
     )
 
 

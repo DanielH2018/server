@@ -343,7 +343,8 @@ def test_accept_a_whole_suite_run_in_a_batch_is_denied(
     sandbox, monkeypatch, capsys, tmp_path
 ):
     batch = tmp_path / ".claude" / "worktrees" / "fanout-5667"
-    batch.mkdir(parents=True)
+    (batch / ".fanout").mkdir(parents=True)
+    (batch / ".fanout" / "brief.md").write_text("brief\n")
     out = dispatch("uv run pytest -q", sandbox, monkeypatch, capsys, cwd=str(batch))
     assert out["permissionDecision"] == "deny"
     assert out["permissionDecisionReason"].startswith("[block-batch-full-suite] ")
