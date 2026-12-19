@@ -8,7 +8,7 @@ sports_db_k8s_postgres19_image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8be
 # Where the move from postgres 17 to 19 stands, from scripts/renderer/builders/postgres.py:
 # `off` serves 17 alone, `migrate` also restores 17 into a second instance on the `-19` claim,
 # and `cutover` serves from 19 with the 17 claim kept unmounted as the rollback point.
-sports_db_k8s_postgres_phase: migrate
+sports_db_k8s_postgres_phase: cutover
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
@@ -40,8 +40,6 @@ k8s_claims: >-
   + ([dict(name=sports_db_k8s_claim_19, storage_class='longhorn', size=sports_db_k8s_size)]
   if sports_db_k8s_postgres_phase != 'off' else []) }}
 
-# The migrate phase waits for the 19 instance to restore about 2 GB and count every table.
-flux_timeout: 45m
 manifests_rollout: sports-db
 # In migrate the 19 instance reads the role's Secret and the rollout waits for its restore.
 manifests_extra_rollouts: >-
