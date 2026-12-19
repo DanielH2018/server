@@ -74,4 +74,9 @@ the milestone's plan and the decisions behind this store.
   it moves the next image into `sports_db_k8s_image`, the next claim into `sports_db_k8s_claim`,
   sets the phase back to `off`, removes the old claim from `k8s/services.yml` and the next keys
   from the defaults, and carries a `Removes-Object:` line in a commit message for the old PVC.
+  The renderer labels every claim `kustomize.toolkit.fluxcd.io/prune: disabled`, so the merge
+  leaves the old PVC and its volume in place. Once that PR settles, the operator deletes the
+  claim with `sudo k3s kubectl -n homelab delete pvc <old claim>`, and the StorageClass's
+  `Delete` policy removes the volume. Do it before the next 03:30 UTC `daily-backup`: a claim
+  that left its tier list joins the `default` group, which that job backs up even detached.
 - **A change that leaves `off` also lists the next claim under `no_backup_claims` in `k8s/services.yml`.** A `longhorn` claim in no tier list backs up daily to B2.

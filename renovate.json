@@ -48,18 +48,6 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Reads the release version in each `fetched_url` of the system-upgrade role's vendored manifests (H6.1b), which the annotation on `system_upgrade_controller_version` leaves behind. Same depName as the annotation, so one PR moves both and `vendor_manifest.py --check` names the refresh still owed.",
-      "managerFilePatterns": [
-        "/(^|/)k8s/roles/system-upgrade/defaults/main\\.yml$/"
-      ],
-      "matchStrings": [
-        "fetched_url:[ \\t]*\"https://github\\.com/rancher/system-upgrade-controller/releases/download/(?<currentValue>v\\d+\\.\\d+\\.\\d+)/[A-Za-z0-9.-]+\""
-      ],
-      "depNameTemplate": "rancher/system-upgrade-controller",
-      "datasourceTemplate": "github-releases"
-    },
-    {
-      "customType": "regex",
       "description": "Pinned hook revisions in prek.toml. Renovate's built-in pre-commit manager reads only .pre-commit-config.yaml, so these pins would age silently.",
       "managerFilePatterns": [
         "/(^|/)prek\\.toml$/"
@@ -1444,17 +1432,24 @@
       "automerge": false
     },
     {
-      "description": "The traefik CRDs' vendored copy follows `traefik_crds_k8s_version`. A bump owes a refresh of the copy (`scripts/dev/vendor_manifest.py traefik-crds`), which `vendor_manifest.py --check` names until it is done; tests/k8s/edge/test_traefik_crds.py holds its minor to traefik's image. The `k8s_autodeploy: false` marker keeps the unattended agent off it, because traefik-crds is a denied role.",
+      "description": "traefik's image and the CRD copy's version move in one PR, because tests/k8s/edge/test_traefik_crds.py holds them to one minor and two groups in two windows left each bump red alone (#12731). The copy follows `traefik_crds_k8s_version`, and a bump owes a refresh of it (`scripts/dev/vendor_manifest.py traefik-crds`), which `vendor_manifest.py --check` names until it is done. Digest bumps of the image stay in the edge rule's `{{depName}}` group, since they change no CRD. POSITION: after the edge rule, which it overrides for version bumps. The `k8s_autodeploy: false` marker keeps the unattended agent off it, because both roles are denied.",
       "matchFileNames": [
+        "k8s/roles/traefik/defaults/main.yml",
         "k8s/roles/traefik-crds/defaults/main.yml"
       ],
       "matchPackageNames": [
+        "traefik",
         "traefik/traefik"
       ],
-      "groupName": "traefik CRDs (manual — refresh the vendored copy: vendor_manifest.py traefik-crds; k8s_autodeploy: false)",
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "groupName": "traefik image and CRDs (manual — refresh the vendored copy: vendor_manifest.py traefik-crds; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
-        "before 6am on monday"
+        "before 6am on thursday"
       ],
       "prPriority": 1,
       "updateNotScheduled": false,

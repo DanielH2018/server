@@ -5,6 +5,7 @@ the decision behind each property.
 """
 
 import copy
+import re
 
 from _row_table import Subject, tracked
 from _workflow_rows import (
@@ -26,7 +27,6 @@ RELEASE_FETCH = {
     "cosign": "sigstore/cosign/releases/download/$COSIGN_VERSION/",
 }
 PINNED_TOOL = "$/.github/actions/pinned-tool"
-COSIGN_RELEASE = "v3.1.6"
 
 RESET_JOBS = ("reset-check", "reset-move")
 # The job that fails a run started by an account off the starter list.
@@ -312,3 +312,11 @@ def move_build_before_ancestry(wf: Workflow) -> None:
     build = step_by(wf, "render", id="build")
     render.remove(build)
     render.insert(1, build)
+
+
+def cosign_release_problems(wf: Workflow) -> list[str]:
+    """Empty when COSIGN_VERSION is one vX.Y.Z release in the workflow's env."""
+    pin = (wf.get("env") or {}).get("COSIGN_VERSION")
+    if re.fullmatch(r"v\d+\.\d+\.\d+", str(pin)):
+        return []
+    return [f"COSIGN_VERSION: cosign {pin!r} is not a pinned vX.Y.Z release in the env"]

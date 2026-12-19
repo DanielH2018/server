@@ -10,7 +10,6 @@ import copy
 
 from _promote_workflow import (
     CONCURRENCY,
-    COSIGN_RELEASE,
     JOBS,
     NEEDS,
     PERMISSIONS,
@@ -24,6 +23,7 @@ from _promote_workflow import (
     add_checkout,
     ancestry_problems,
     checkout_problems,
+    cosign_release_problems,
     drop_steps,
     fetches,
     flux_version,
@@ -385,21 +385,15 @@ PROMOTE_ROWS = (
             name="promote-cosign-is-the-pinned-release",
             reason=(
                 "The signature `publish` writes and the check `promote` makes come from one "
-                "pinned cosign release."
+                "pinned cosign release, set once at the workflow level."
             ),
-            offence=judge(
-                lambda wf: (
-                    []
-                    if (wf.get("env") or {}).get("COSIGN_VERSION") == COSIGN_RELEASE
-                    else [
-                        f"COSIGN_VERSION: cosign {(wf.get('env') or {}).get('COSIGN_VERSION')!r} "
-                        f"differs from {COSIGN_RELEASE!r}"
-                    ]
-                )
-            ),
+            offence=judge(cosign_release_problems),
             red=mutants(
                 PROMOTE,
                 cosign_without_its_release=lambda wf: wf["env"].pop("COSIGN_VERSION"),
+                cosign_on_an_unpinned_release=lambda wf: wf["env"].update(
+                    COSIGN_VERSION="latest"
+                ),
             ),
         )
     ),
