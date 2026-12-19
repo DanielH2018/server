@@ -31,6 +31,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
                     "airflow-task",
                     "airflow-db-clean",
                 ],
+                _upgrade(ctx),
             )
         ],
         # The execution API that task pods call, and the scheduler's health server. The
@@ -433,6 +434,16 @@ def _postgres(ctx: Context) -> list[Manifest]:
         init_scripts={"10-warehouse.sh": init},
         resources=_resources(ctx, "postgres"),
         node=ctx["airflow_k8s_node"],
+        upgrade=_upgrade(ctx),
+    )
+
+
+def _upgrade(ctx: Context) -> postgres.Upgrade:
+    """Where the move of `airflow-postgres` to the next Postgres major stands."""
+    return postgres.Upgrade(
+        ctx["airflow_k8s_postgres_phase"],
+        ctx["airflow_k8s_postgres19_image"],
+        ctx["airflow_k8s_postgres_claim_19"],
     )
 
 

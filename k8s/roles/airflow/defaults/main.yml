@@ -14,6 +14,13 @@ airflow_k8s_sports_image: "{{ k8s_ghcr_pull_host }}/sports:{{ k8s_built_image_ta
 
 # Renovate's k8s-defaults manager tracks this pin.
 airflow_k8s_postgres_image: postgres:17.12-alpine3.24@sha256:b1a82bbd00d3a590fa07ae000cf6043af30b41589fe4d1bfc758239d5ea610d7
+# The major that the dump-and-restore move runs on.
+airflow_k8s_postgres19_image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8bedc75f350272ce9614808adb0891aeed17ddcc7178b210cb4
+
+# Where the move from postgres 17 to 19 stands, from scripts/renderer/builders/postgres.py:
+# `off` serves 17 alone, `migrate` also restores 17 into a second instance on the `-19` claim,
+# and `cutover` serves from 19 with the 17 claim kept unmounted as the rollback point.
+airflow_k8s_postgres_phase: "off"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
@@ -67,10 +74,14 @@ airflow_k8s_postgres_claim: airflow-postgres-data
 airflow_k8s_postgres_storage_class: longhorn
 airflow_k8s_postgres_size: 5Gi
 
-k8s_claims:
-  - name: "{{ airflow_k8s_postgres_claim }}"
-    storage_class: "{{ airflow_k8s_postgres_storage_class }}"
-    size: "{{ airflow_k8s_postgres_size }}"
+airflow_k8s_postgres_claim_19: airflow-postgres-data-19
+
+# An expression so the phase gates the 19 claim; dict(...), not a brace literal, because offline
+# renders keep a whole-value expression's type only when it holds no brace.
+k8s_claims: >-
+  {{ [dict(name=airflow_k8s_postgres_claim, storage_class=airflow_k8s_postgres_storage_class, size=airflow_k8s_postgres_size)]
+  + ([dict(name=airflow_k8s_postgres_claim_19, storage_class=airflow_k8s_postgres_storage_class, size=airflow_k8s_postgres_size)]
+  if airflow_k8s_postgres_phase != 'off' else []) }}
 
 # A cold pull of the ~600 MB base is slow, and the Recreate workloads stop before it starts without
 # the prepull Job.

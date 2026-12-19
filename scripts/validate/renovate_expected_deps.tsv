@@ -86,6 +86,7 @@ regex	k8s/roles/traefik-crds/defaults/main.yml	traefik/traefik	github-releases	-
 regex	k8s/roles/vault-mcp/templates/Dockerfile.j2	pyjwt	pypi	-	-
 regex	k8s/vars.yml	crowdsecurity/crowdsec	docker	digest	-
 regex	k8s/roles/airflow/defaults/main.yml	postgres	docker	digest	-
+regex	k8s/roles/airflow/defaults/main.yml	postgres	docker	digest	-
 regex	k8s/roles/airflow/templates/Dockerfile-sports.j2	dbt-core	pypi	-	-
 regex	k8s/roles/airflow/templates/Dockerfile-sports.j2	dbt-postgres	pypi	-	-
 regex	k8s/roles/artifacts/defaults/main.yml	ghcr.io/danielh2018/artifact-server	docker	digest	-
@@ -204,6 +205,7 @@ regex	k8s/roles/slskd/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/slskd/defaults/main.yml	slskd/slskd	docker	digest	-
 regex	k8s/roles/sonarr/defaults/main.yml	ghcr.io/onedr0p/exportarr	docker	digest	-
 regex	k8s/roles/speedtest/defaults/main.yml	lscr.io/linuxserver/speedtest-tracker	docker	digest	-
+regex	k8s/roles/sports-db/defaults/main.yml	postgres	docker	digest	-
 regex	k8s/roles/sports-db/defaults/main.yml	postgres	docker	digest	-
 regex	k8s/roles/system-upgrade/defaults/main.yml	k3s-io/k3s	github-releases	-	-
 regex	k8s/roles/system-upgrade/defaults/main.yml	python	docker	digest	-

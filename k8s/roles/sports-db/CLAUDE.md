@@ -6,7 +6,7 @@ the milestone's plan and the decisions behind this store.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=sports-db` gates the rollout
-- **Image:** `postgres` (`sports_db_k8s_image`)
+- **Images:** `postgres` (`sports_db_k8s_image`), `postgres` (`sports_db_k8s_postgres19_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `sports-db-data` (no backup (listed in k3s_longhorn_nobackup_volumes))
 <!-- /generated_from -->
@@ -55,3 +55,16 @@ the milestone's plan and the decisions behind this store.
 - **The Postgres shape is shared with airflow's warehouse.**
   `scripts/renderer/builders/postgres.py:manifests` writes the init-script ConfigMap, the
   Service and the `Recreate` Deployment for both, so a fix to one reaches the other.
+
+## The Postgres 17 to 19 move is a phase default, `sports_db_k8s_postgres_phase`
+
+- **`off` serves 17 alone, `migrate` restores 17 into a second instance, and `cutover` serves from 19.**
+  `scripts/renderer/builders/postgres.py:manifests` renders `sports-db-19` on
+  `sports-db-data-19` in `migrate`. Its one init script, `scripts/renderer/job_files/pg_restore_from_old.sh`,
+  pipes `pg_dumpall` from `sports-db` into the local server, then compares roles, databases,
+  extensions and an exact `count(*)` per table. It leaves `$PGDATA/RESTORE_INCOMPLETE` until
+  every step passes, and the 19 pod stays unready while that file exists
+  (`tests/services/apps/test_postgres_upgrade.py::test_a_19_instance_is_unready_while_the_restore_marker_exists`).
+- **The `sports-db-data-19` claim renders only outside `off`.** In `cutover` the `sports-db-data`
+  claim stays declared and unmounted, as the rollback point.
+- **A change that leaves `off` also lists the 19 claim under `no_backup_claims` in `k8s/services.yml`.** A `longhorn` claim in no tier list backs up daily to B2.
