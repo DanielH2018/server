@@ -8,8 +8,7 @@ the milestone's plan and the decisions behind this store.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=sports-db` gates the rollout
 - **Images:** `postgres` (`sports_db_k8s_image`), `postgres` (`sports_db_k8s_postgres19_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
-- **Claims:** `sports-db-data` (no backup (listed in k3s_longhorn_nobackup_volumes)),
-  `sports-db-data-19` (no backup (listed in k3s_longhorn_nobackup_volumes))
+- **Claim:** `sports-db-data-19` (no backup (listed in k3s_longhorn_nobackup_volumes))
 <!-- /generated_from -->
 
 ## One `sports` database, a writer and a read-only role
