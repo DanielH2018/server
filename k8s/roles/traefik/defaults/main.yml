@@ -120,7 +120,7 @@ traefik_k8s_mem_request: 192Mi
 # The static config reads the plugin version from this var, so the annotation below is the
 # only place Renovate learns it.
 # renovate: datasource=github-releases depName=maxlerebourg/crowdsec-bouncer-traefik-plugin
-traefik_k8s_bouncer_plugin_version: v1.8.2
+traefik_k8s_bouncer_plugin_version: v1.8.4
 
 # In-repo local plugin, no version to pin. The name and module must agree with the manifest's
 # `import`; tests/k8s/edge/test_traefik_cloudflare_realip.py checks all four.
