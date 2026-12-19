@@ -88,7 +88,8 @@ def test_the_embedded_k3s_pin_equals_the_system_upgrade_defaults():
 
 
 def test_a_k3s_bump_the_script_did_not_follow_is_flagged():
-    bumped = DEFAULTS.replace("k3s_version: v1.37.2+k3s1", "k3s_version: v1.37.3+k3s1")
+    live = k3s_pins(DEFAULTS)[0]
+    bumped = DEFAULTS.replace(f"k3s_version: {live}", f"k3s_version: {live}.next")
 
     assert script_k3s(SCRIPT) != k3s_pins(bumped)
 
