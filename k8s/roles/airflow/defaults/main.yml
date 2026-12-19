@@ -13,7 +13,7 @@ airflow_k8s_image: "{{ k8s_ghcr_pull_host }}/airflow:{{ k8s_built_image_tags.get
 airflow_k8s_sports_image: "{{ k8s_ghcr_pull_host }}/sports:{{ k8s_built_image_tags.get('sports', 'latest') }}"
 
 # Renovate's k8s-defaults manager tracks this pin.
-airflow_k8s_postgres_image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+airflow_k8s_postgres_image: postgres:17.12-alpine3.24@sha256:b1a82bbd00d3a590fa07ae000cf6043af30b41589fe4d1bfc758239d5ea610d7
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
