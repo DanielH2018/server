@@ -97,8 +97,12 @@ def test_a_faithful_copy_is_clean(tmp_path):
 def test_a_minor_image_bump_without_a_refresh_is_flagged(tmp_path):
     crds, traefik = _fixture(tmp_path)
     defaults = traefik / "defaults" / "main.yml"
+    tag = image_tag(load_defaults(traefik)["traefik_k8s_image"])
+    major, minor = _minor(tag).split(".")
     defaults.write_text(
-        defaults.read_text().replace("image: traefik:v3.7.", "image: traefik:v3.8.", 1)
+        defaults.read_text().replace(
+            f"traefik:{tag}", f"traefik:v{major}.{int(minor) + 1}.0", 1
+        )
     )
     [problem] = crd_pin_problems(crds, traefik)
     assert "refresh the copy" in problem
@@ -109,7 +113,7 @@ def test_a_patch_image_bump_is_clean(tmp_path):
     defaults = traefik / "defaults" / "main.yml"
     tag = image_tag(load_defaults(traefik)["traefik_k8s_image"])
     defaults.write_text(
-        defaults.read_text().replace(f"traefik:{tag}", "traefik:v3.7.99", 1)
+        defaults.read_text().replace(f"traefik:{tag}", f"traefik:v{_minor(tag)}.99", 1)
     )
     assert crd_pin_problems(crds, traefik) == []
 

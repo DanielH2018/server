@@ -2,12 +2,12 @@
 # In-tree copy, byte for byte what `url` serves: no render fetches a URL. Refresh with
 # scripts/dev/vendor_manifest.py traefik-crds; the version's minor must equal traefik_k8s_image's.
 # renovate: datasource=github-releases depName=traefik/traefik
-traefik_crds_k8s_version: v3.7.13
+traefik_crds_k8s_version: v3.8.1
 traefik_crds_vendored_manifests:
   - name: kubernetes-crd-definition-v1.yml
     url: "https://raw.githubusercontent.com/traefik/traefik/{{ traefik_crds_k8s_version }}/docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml"
-    fetched_url: "https://raw.githubusercontent.com/traefik/traefik/v3.7.13/docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml"
-    sha256: "1d5e8558803804562238b0d4a57174aadd6d87c36e3c4c55199ebcc356a9406c"
+    fetched_url: "https://raw.githubusercontent.com/traefik/traefik/v3.8.1/docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml"
+    sha256: "bd5d1fe7fd51d2c16c03fb102b13c83f6e0286d76ab5d0d6d097445c4133a483"
 
 # DECIDED: never pruned. A render that dropped a CRD would make Flux delete it, and the API
 # server then deletes every IngressRoute or Middleware of that kind: the whole edge goes down.

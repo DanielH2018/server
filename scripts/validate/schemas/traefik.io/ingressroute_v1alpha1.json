@@ -92,6 +92,45 @@
                 "maximum": 9223372036854775000,
                 "type": "integer"
               },
+              "respondingTimeouts": {
+                "properties": {
+                  "readTimeout": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "pattern": "^([0-9]+(ns|us|\u00b5s|ms|s|m|h)?)+$",
+                    "x-kubernetes-int-or-string": true
+                  },
+                  "writeTimeout": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "pattern": "^([0-9]+(ns|us|\u00b5s|ms|s|m|h)?)+$",
+                    "x-kubernetes-int-or-string": true
+                  }
+                },
+                "type": "object",
+                "x-kubernetes-validations": [
+                  {
+                    "message": "RespondingTimeouts must define at least one of ReadTimeout or WriteTimeout.",
+                    "rule": "has(self.readTimeout) || has(self.writeTimeout)"
+                  },
+                  {
+                    "message": "ReadTimeout must be lower than or equal to WriteTimeout when both are set and non-zero.",
+                    "rule": "!has(self.readTimeout) || !has(self.writeTimeout) || [[self.readTimeout, self.writeTimeout].map(t, string(t).matches('^[0-9]+$') ? duration(string(t) + 's') : duration(string(t)))].all(d, d[0] == duration('0s') || d[1] == duration('0s') || d[0] <= d[1])"
+                  }
+                ]
+              },
               "services": {
                 "items": {
                   "properties": {
@@ -316,6 +355,7 @@
             ],
             "type": "object"
           },
+          "maxItems": 100000,
           "type": "array"
         },
         "tls": {
