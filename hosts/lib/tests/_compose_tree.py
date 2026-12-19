@@ -302,6 +302,7 @@ def bind_problems(project, listed):
                     resolved.startswith(f"{COMPOSE}/")
                     or resolved in listed
                     or resolved == "/var/run/docker.sock"
+                    or (resolved == "/lib/modules" and volume.get("read_only") is True)
                 )
                 if resolved.startswith("/run/homelab-secrets/") or not allowed:
                     problems.append(f"{name}: bind source {resolved} is not allowed")

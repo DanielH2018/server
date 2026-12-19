@@ -146,6 +146,16 @@ def test_a_bind_source_under_the_secrets_directory_is_flagged(tree):
     assert binds == ["alloy: bind source /run/homelab-secrets/x is not allowed"]
 
 
+def test_a_writable_host_modules_bind_is_flagged(tree):
+    tree.edit(
+        "alloy",
+        "compose.yaml.j2",
+        ALLOY.replace("source: ./data", "source: /lib/modules"),
+    )
+    _, binds, _ = problems(tree)
+    assert binds == ["alloy: bind source /lib/modules is not allowed"]
+
+
 def test_a_bind_without_create_host_path_false_is_flagged(tree):
     tree.edit(
         "alloy",
