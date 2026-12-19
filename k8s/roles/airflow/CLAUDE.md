@@ -9,7 +9,8 @@ the catalogue of what each DAG loads.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=airflow` gates the rollout
 - **Images:** `ghcr.io/danielh2018/airflow` (`airflow_k8s_image`), `ghcr.io/danielh2018/sports`
-  (`airflow_k8s_sports_image`), `postgres` (`airflow_k8s_postgres_image`)
+  (`airflow_k8s_sports_image`), `postgres` (`airflow_k8s_postgres_image`), `postgres`
+  (`airflow_k8s_postgres19_image`)
 - **Route:** `airflow.<domain>` · `airflow.local.<domain>`, Authelia two_factor
 - **Claim:** `airflow-postgres-data` (daily -> R2)
 <!-- /generated_from -->
@@ -131,6 +132,19 @@ the catalogue of what each DAG loads.
   beside the home-critical volumes. The warehouse holds daily history its sources discard:
   Scrutiny keeps about six days and Home Assistant's recorder seven, so a week-old restore
   would lose days no backfill can re-derive. ADR 0007 records the exception.
+
+## The Postgres 17 to 19 move is a phase default, `airflow_k8s_postgres_phase`
+
+- **`off` serves 17 alone, `migrate` restores 17 into a second instance, and `cutover` serves from 19.**
+  `scripts/renderer/builders/postgres.py:manifests` renders `airflow-postgres-19` on
+  `airflow-postgres-data-19` in `migrate`. Its one init script, `scripts/renderer/job_files/pg_restore_from_old.sh`,
+  pipes `pg_dumpall` from `airflow-postgres` into the local server, then compares roles, databases,
+  extensions and an exact `count(*)` per table. It leaves `$PGDATA/RESTORE_INCOMPLETE` until
+  every step passes, and the 19 pod stays unready while that file exists
+  (`tests/services/apps/test_postgres_upgrade.py::test_a_19_instance_is_unready_while_the_restore_marker_exists`).
+- **The `airflow-postgres-data-19` claim renders only outside `off`.** In `cutover` the `airflow-postgres-data`
+  claim stays declared and unmounted, as the rollback point.
+- **A change that leaves `off` also lists the 19 claim under `r2_backup_claims` in `k8s/services.yml`.** A `longhorn` claim in no tier list backs up daily to B2.
 
 ## Read a task's state from Airflow and its log from Loki
 

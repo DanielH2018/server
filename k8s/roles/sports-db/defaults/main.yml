@@ -2,6 +2,13 @@
 # Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside the digest
 # (`repo:tag@sha256:...`): a bare `repo@sha256:...` freezes the image with no update signal.
 sports_db_k8s_image: postgres:17.12-alpine3.24@sha256:b1a82bbd00d3a590fa07ae000cf6043af30b41589fe4d1bfc758239d5ea610d7
+# The major that the dump-and-restore move runs on.
+sports_db_k8s_postgres19_image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8bedc75f350272ce9614808adb0891aeed17ddcc7178b210cb4
+
+# Where the move from postgres 17 to 19 stands, from scripts/renderer/builders/postgres.py:
+# `off` serves 17 alone, `migrate` also restores 17 into a second instance on the `-19` claim,
+# and `cutover` serves from 19 with the 17 claim kept unmounted as the rollback point.
+sports_db_k8s_postgres_phase: "off"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
@@ -24,10 +31,14 @@ sports_db_k8s_uid: 70
 sports_db_k8s_claim: sports-db-data
 sports_db_k8s_size: 20Gi
 
-k8s_claims:
-  - name: "{{ sports_db_k8s_claim }}"
-    storage_class: longhorn
-    size: "{{ sports_db_k8s_size }}"
+sports_db_k8s_claim_19: sports-db-data-19
+
+# An expression so the phase gates the 19 claim; dict(...), not a brace literal, because offline
+# renders keep a whole-value expression's type only when it holds no brace.
+k8s_claims: >-
+  {{ [dict(name=sports_db_k8s_claim, storage_class='longhorn', size=sports_db_k8s_size)]
+  + ([dict(name=sports_db_k8s_claim_19, storage_class='longhorn', size=sports_db_k8s_size)]
+  if sports_db_k8s_postgres_phase != 'off' else []) }}
 
 manifests_rollout: sports-db
 

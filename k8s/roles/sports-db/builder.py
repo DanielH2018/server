@@ -15,11 +15,18 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         mem_request=ctx["sports_db_k8s_mem_request"],
     )
     init = role_file(ctx, "files/postgres-init/10-sports.sh")
+    upgrade = postgres.Upgrade(
+        ctx["sports_db_k8s_postgres_phase"],
+        ctx["sports_db_k8s_postgres19_image"],
+        ctx["sports_db_k8s_claim_19"],
+    )
     return {
         "networkpolicy.yaml": [
             # airflow's task pods load the store; Grafana's "Sports" datasource and the
             # jupyterlab notebooks read it.
-            postgres.callers_networkpolicy(ctx, NAME, ["airflow-task", "jupyterlab"])
+            postgres.callers_networkpolicy(
+                ctx, NAME, ["airflow-task", "jupyterlab"], upgrade
+            )
         ],
         "postgres.yaml": postgres.manifests(
             ctx,
@@ -37,5 +44,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             init_scripts={"10-sports.sh": init},
             resources=resources,
             node=ctx["sports_db_k8s_node"],
+            upgrade=upgrade,
         ),
     }
