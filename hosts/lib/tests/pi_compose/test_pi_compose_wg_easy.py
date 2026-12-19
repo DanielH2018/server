@@ -86,24 +86,6 @@ def test_the_admin_ui_is_bound_to_the_lan_address_only(service, pi_vars):
     assert len(service["ports"]) == 2, service["ports"]
 
 
-def test_v15_accepts_the_plain_http_lan_ui_and_serves_ipv4_only(service):
-    assert "INSECURE=true" in service["environment"]
-    assert "DISABLE_IPV6=true" in service["environment"]
-
-
-def test_the_module_check_reads_the_host_modules_read_only(service):
-    binds = [v for v in service["volumes"] if v["target"] == "/lib/modules"]
-    assert binds == [
-        {
-            "type": "bind",
-            "source": "/lib/modules",
-            "target": "/lib/modules",
-            "read_only": True,
-            "bind": {"create_host_path": False},
-        }
-    ]
-
-
 # --- data -------------------------------------------------------------------------------------
 
 

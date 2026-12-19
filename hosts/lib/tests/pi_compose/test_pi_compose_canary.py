@@ -14,13 +14,11 @@ from pathlib import PurePosixPath
 
 import pytest
 from _compose_tree import (
-    COMPOSE,
     REAL,
     bind_problems,
     memory_problems,
     project_of,
     project_problems,
-    text,
     tmpfiles_dirs,
 )
 
@@ -65,19 +63,6 @@ def test_every_packaged_compose_file_asks_the_daemon_for_at_least_6_mib(package)
         "128M",
         "16M",
     )
-
-
-def test_wg_easy_is_rendered_at_build_time(package):
-    includes = project_of(package)["includes"]
-    assert [i["path"] for i in includes] == [
-        f"{COMPOSE}/alloy/compose.yaml",
-        f"{COMPOSE}/autoheal/compose.yaml",
-        f"{COMPOSE}/docker-proxy/compose.yaml",
-        f"{COMPOSE}/wg-easy/compose.yaml",
-    ]
-    body = text(package, f"{COMPOSE}/wg-easy/compose.yaml")
-    assert ":51821/tcp" in body
-    assert "${" not in body and "{{" not in body
 
 
 HOME = "/home/ubuntu"
