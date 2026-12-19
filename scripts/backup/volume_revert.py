@@ -6,8 +6,9 @@ real run would revert to, and it changes nothing. Every apply is operator-only, 
 of *The revert runbook* in docs/recovery/drills/volume-snapshot-drills.md, which starts from the stateful hold's
 Discord post. The post prints this command once per claim namespace.
 
-WHAT IT LEAVES BEHIND. It scales the Deployment to zero and does not scale it back. The
-runbook's resume of `<tag>` applies `last-good`'s spec, which restores the replicas.
+WHAT IT LEAVES BEHIND. It scales every Deployment that mounts a named claim to zero and does
+not scale them back. The runbook's resume of `<tag>` applies `last-good`'s spec, which restores
+the replicas.
 
 THE ORDER. Every claim's snapshot is found before anything moves, so a missing snapshot on any
 claim leaves the service up. Then, per claim: wait for `detached`, attach with
@@ -220,6 +221,32 @@ class Revert:
             )
         return volume, snapshot
 
+    def mounters(self, namespace: str, claims: list[str]) -> list[str]:
+        """The Deployments in `namespace` whose pod template mounts any of `claims`, sorted.
+
+        Raises:
+            RevertError: no Deployment mounts them, so scaling to zero would not free a volume.
+        """
+        items = json.loads(
+            self.kubectl("-n", namespace, "get", "deployment", "-o", "json")
+        )["items"]
+        wanted = set(claims)
+        names = sorted(
+            d["metadata"]["name"]
+            for d in items
+            if wanted
+            & {
+                (v.get("persistentVolumeClaim") or {}).get("claimName")
+                for v in d["spec"]["template"]["spec"].get("volumes") or []
+            }
+        )
+        if not names:
+            raise RevertError(
+                f"no Deployment in {namespace} mounts {', '.join(claims)}, so there is nothing "
+                "to scale down before the revert. Nothing has been changed."
+            )
+        return names
+
     def wait_for_state(self, volume: str, state: VolumeState) -> dict:
         """Poll until `volume` reads `state`, and return the volume.
 
@@ -286,22 +313,29 @@ class Revert:
         """
         base = self.api_base(node)
         found = [(c, *self.find(namespace, service, sha, c)) for c in claims]
+        deployments = self.mounters(namespace, claims)
         for claim, volume, snapshot in found:
             print(f"{claim}: volume {volume}, snapshot {snapshot}")
+        down = ", ".join(f"deployment/{d}" for d in deployments)
         if not apply:
-            print(f"dry run: nothing changed. Re-run with --apply to revert {service}.")
+            print(
+                f"dry run: nothing changed. --apply scales {down} to zero and reverts."
+            )
             return
-        self.kubectl("-n", namespace, "scale", f"deployment/{service}", "--replicas=0")
+        for deployment in deployments:
+            self.kubectl(
+                "-n", namespace, "scale", f"deployment/{deployment}", "--replicas=0"
+            )
         for claim, volume, snapshot in found:
             try:
                 self.revert_volume(base, node, volume, snapshot)
             except (RevertError, KubectlFailed) as err:
                 raise RevertError(
-                    f"{claim}: {err} {service} is at zero replicas, and a claim before this "
+                    f"{claim}: {err} {down} is at zero replicas, and a claim before this "
                     "one may already be reverted."
                 ) from err
             print(f"{claim}: reverted to {snapshot}")
-        print(f"{service} stays at zero replicas until the runbook resumes it.")
+        print(f"{down} stays at zero replicas until the runbook resumes {service}.")
 
 
 def main(
@@ -330,10 +364,10 @@ def main(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
     parser.add_argument(
-        "--service", required=True, help="the tag, also the Deployment name"
+        "--service", required=True, help="the tag whose snapshot Job took the snapshots"
     )
     parser.add_argument(
-        "--namespace", default="homelab", help="the claims' and Deployment's namespace"
+        "--namespace", default="homelab", help="the claims' and Deployments' namespace"
     )
     parser.add_argument(
         "--sha", required=True, help="the digest8 the hold post prints, used verbatim"
