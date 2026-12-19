@@ -6,7 +6,7 @@ the milestone's plan and the decisions behind this store.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=sports-db` gates the rollout
-- **Images:** `postgres` (`sports_db_k8s_image`), `postgres` (`sports_db_k8s_postgres19_image`)
+- **Image:** `postgres` (`sports_db_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `sports-db-data-19` (no backup (listed in k3s_longhorn_nobackup_volumes))
 <!-- /generated_from -->
@@ -32,7 +32,7 @@ the milestone's plan and the decisions behind this store.
 
 ## The claim is never backed up
 
-- **`sports-db-data` is under `no_backup_claims`.** Every row re-derives from a public
+- **`sports-db-data-19` is under `no_backup_claims`.** Every row re-derives from a public
   source, nflverse. A lost volume costs a backfill, not data. Each NFL DAG reloads a whole
   season in one transaction, and each NFL DAG's scheduled run backfills every season it
   lacks (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:seasons_to_load`), so
@@ -56,15 +56,22 @@ the milestone's plan and the decisions behind this store.
   `scripts/renderer/builders/postgres.py:manifests` writes the init-script ConfigMap, the
   Service and the `Recreate` Deployment for both, so a fix to one reaches the other.
 
-## The Postgres 17 to 19 move is a phase default, `sports_db_k8s_postgres_phase`
+## A move to the next Postgres major is a phase default, `sports_db_k8s_postgres_phase`
 
-- **`off` serves 17 alone, `migrate` restores 17 into a second instance, and `cutover` serves from 19.**
-  `scripts/renderer/builders/postgres.py:manifests` renders `sports-db-19` on
-  `sports-db-data-19` in `migrate`. Its one init script, `scripts/renderer/job_files/pg_restore_from_old.sh`,
+- **`off` serves one instance, `migrate` restores it into a second instance, and `cutover` serves from the next major.**
+  While the phase is `off`, the role declares no next image and no next claim. To start a move,
+  set the phase to `migrate` and add `sports_db_k8s_postgres_next_image` and
+  `sports_db_k8s_postgres_next_claim`, the next major's pin and a new claim name.
+  `scripts/renderer/builders/postgres.py:upgrade` reads them only outside `off`.
+  `scripts/renderer/builders/postgres.py:manifests` renders `sports-db-next` on the next claim in
+  `migrate`. Its one init script, `scripts/renderer/job_files/pg_restore_from_old.sh`,
   pipes `pg_dumpall` from `sports-db` into the local server, then compares roles, databases,
   extensions and an exact `count(*)` per table. It leaves `$PGDATA/RESTORE_INCOMPLETE` until
-  every step passes, and the 19 pod stays unready while that file exists
-  (`tests/services/apps/test_postgres_upgrade.py::test_a_19_instance_is_unready_while_the_restore_marker_exists`).
-- **The `sports-db-data-19` claim renders only outside `off`.** In `cutover` the `sports-db-data`
-  claim stays declared and unmounted, as the rollback point.
-- **A change that leaves `off` also lists the 19 claim under `no_backup_claims` in `k8s/services.yml`.** A `longhorn` claim in no tier list backs up daily to B2.
+  every step passes, and the next pod stays unready while that file exists
+  (`tests/services/apps/test_postgres_upgrade.py::test_a_next_major_instance_is_unready_while_the_restore_marker_exists`).
+- **`cutover` keeps the old claim as the rollback point.** `sports-db` serves from the next
+  image and claim, and the old claim stays declared and unmounted. A later PR ends the move:
+  it moves the next image into `sports_db_k8s_image`, the next claim into `sports_db_k8s_claim`,
+  sets the phase back to `off`, removes the old claim from `k8s/services.yml` and the next keys
+  from the defaults, and carries a `Removes-Object:` line in a commit message for the old PVC.
+- **A change that leaves `off` also lists the next claim under `no_backup_claims` in `k8s/services.yml`.** A `longhorn` claim in no tier list backs up daily to B2.

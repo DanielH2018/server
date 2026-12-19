@@ -28,9 +28,9 @@ def test_the_fence_admits_airflow_tasks_notebooks_and_grafana_on_5432_only():
     own, grafana = rule["from"]
 
     callers = ["airflow-task", "jupyterlab"]
-    # In the migrate phase the 19 instance dials 17 to restore it.
+    # In the migrate phase the next instance dials this one to restore it.
     if _defaults()["sports_db_k8s_postgres_phase"] == "migrate":
-        callers.append("sports-db-19")
+        callers.append("sports-db-next")
     assert own["podSelector"]["matchExpressions"] == [
         {"key": "app", "operator": "In", "values": callers}
     ]

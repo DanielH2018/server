@@ -15,11 +15,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         mem_request=ctx["sports_db_k8s_mem_request"],
     )
     init = role_file(ctx, "files/postgres-init/10-sports.sh")
-    upgrade = postgres.Upgrade(
-        ctx["sports_db_k8s_postgres_phase"],
-        ctx["sports_db_k8s_postgres19_image"],
-        ctx["sports_db_k8s_claim_19"],
-    )
+    upgrade = postgres.upgrade(ctx, "sports_db_k8s")
     return {
         "networkpolicy.yaml": [
             # airflow's task pods load the store; Grafana's "Sports" datasource and the

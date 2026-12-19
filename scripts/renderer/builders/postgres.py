@@ -15,7 +15,7 @@ PORT = 5432
 OFF, MIGRATE, CUTOVER = "off", "migrate", "cutover"
 PHASES = (OFF, MIGRATE, CUTOVER)
 RESTORE_SCRIPT = "scripts/renderer/job_files/pg_restore_from_old.sh"
-RESTORE_INIT = "00-restore-from-17.sh"
+RESTORE_INIT = "00-restore-from-previous.sh"
 # The file the restore script leaves in PGDATA until the restore and its comparison pass.
 RESTORE_MARKER = "RESTORE_INCOMPLETE"
 
@@ -24,24 +24,48 @@ RESTORE_MARKER = "RESTORE_INCOMPLETE"
 class Upgrade:
     """Where a role stands in its dump-and-restore move to the next Postgres major.
 
-    `off` renders the one instance on the old image. `migrate` adds `<name>-19`, which
-    restores the old instance into `claim` as it first starts. `cutover` serves `<name>`
-    from the new image and `claim`.
+    `off` renders the one instance. `migrate` adds `<name>-next`, which restores the
+    current instance into `claim` as it first starts. `cutover` serves `<name>` from
+    `image` and `claim`.
 
     Attributes:
         phase: One of `PHASES`.
-        image: The new major's image pin.
-        claim: The new major's data claim, which the role declares in `k8s_claims` while
-            the phase is not `off`.
+        image: The next major's image pin. Empty while the phase is `off`.
+        claim: The next major's data claim, which the role declares in `k8s_claims`
+            while the phase is not `off`. Empty while the phase is `off`.
     """
 
     phase: str
-    image: str
-    claim: str
+    image: str = ""
+    claim: str = ""
 
     def __post_init__(self) -> None:
         if self.phase not in PHASES:
             raise ValueError(f"postgres phase {self.phase!r} is not one of {PHASES}")
+        if self.phase != OFF and not (self.image and self.claim):
+            raise ValueError(
+                f"postgres phase {self.phase!r} needs a next image and a next claim"
+            )
+
+
+def upgrade(ctx: Context, prefix: str) -> Upgrade:
+    """The role's upgrade, read from `<prefix>_postgres_phase` and its `next` keys.
+
+    The role declares `<prefix>_postgres_next_image` and `<prefix>_postgres_next_claim`
+    only while the phase is not `off`, so they are read only then.
+
+    Args:
+        ctx: The role's render context.
+        prefix: The role's default-key prefix, such as `sports_db_k8s`.
+    """
+    phase = ctx[f"{prefix}_postgres_phase"]
+    if phase == OFF:
+        return Upgrade(OFF)
+    return Upgrade(
+        phase,
+        ctx[f"{prefix}_postgres_next_image"],
+        ctx[f"{prefix}_postgres_next_claim"],
+    )
 
 
 def manifests(
@@ -65,8 +89,8 @@ def manifests(
     the init scripts only on an empty data directory, so a password rotation after the
     first start is an `ALTER ROLE` by hand.
 
-    In `migrate` the successor `<name>-19` mounts one init script that restores `name` into
-    it. In `cutover` `name` itself runs on the new image and claim. A new-major instance is
+    In `migrate` the successor `<name>-next` mounts one init script that restores `name` into
+    it. In `cutover` `name` itself runs on the next image and claim. A next-major instance is
     ready only once the restore's marker file is gone.
 
     Args:
@@ -82,7 +106,7 @@ def manifests(
         init_scripts: Each init script's file name, mapped to its text.
         resources: The container's `resources`.
         node: The node the pod prefers; a down node moves it, and Longhorn follows.
-        upgrade: The role's phase, and the new major's image and claim.
+        upgrade: The role's phase, and the next major's image and claim.
     """
     build = partial(
         _instance,
@@ -106,7 +130,7 @@ def manifests(
     if upgrade.phase == OFF:
         return current
     successor = build(
-        f"{name}-19",
+        f"{name}-next",
         image=upgrade.image,
         claim=upgrade.claim,
         init_scripts={RESTORE_INIT: repo_file(ctx, RESTORE_SCRIPT)},
@@ -247,14 +271,14 @@ def callers_networkpolicy(
 ) -> Manifest:
     """The fence `<name>-callers`: `apps` of the role's namespace and observability's Grafana.
 
-    In `migrate` it also admits `<name>-19`, which dials `name` while its init script
-    restores it. Nothing else dials `<name>-19`, so the namespace's default-deny ingress
+    In `migrate` it also admits `<name>-next`, which dials `name` while its init script
+    restores it. Nothing else dials `<name>-next`, so the namespace's default-deny ingress
     fences it with no policy of its own.
     """
     # DECIDED: a Postgres callers fence stays bespoke, because Grafana reads it from the
     # observability namespace, and the callers fence (edge.networkpolicy)
     # admits same-namespace `app:` peers only.
-    admitted = [*apps, f"{name}-19"] if upgrade.phase == MIGRATE else list(apps)
+    admitted = [*apps, f"{name}-next"] if upgrade.phase == MIGRATE else list(apps)
     own = {"matchExpressions": [{"key": "app", "operator": "In", "values": admitted}]}
     observability = {"kubernetes.io/metadata.name": ctx["k8s_observability_namespace"]}
     # One list item, so the two selectors AND: grafana, and only inside observability.
