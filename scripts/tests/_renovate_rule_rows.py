@@ -228,12 +228,10 @@ AIRFLOW_BASE = k8s_base_image("apache/airflow", "airflow")
 AIRFLOW_CORE = Dep("apache-airflow", AIRFLOW_DOCKERFILE, "pypi")
 AIRFLOW_GROUP = Has("airflow (manual", "k8s_autodeploy: false")
 
-TRAEFIK_CRDS = Dep(
-    "traefik/traefik",
-    "k8s/roles/traefik-crds/defaults/main.yml",
-    "github-releases",
-    "annotated-pin",
-)
+TRAEFIK_IMAGE = k8s_image("traefik", "traefik")
+TRAEFIK_GROUP = "traefik image and CRDs (manual — refresh the vendored copy"
+EDGE_GROUP = "k8s image {{depName}} (manual"
+TRAEFIK_CRDS = _annotated("traefik/traefik", "k8s/roles/traefik-crds/defaults/main.yml")
 
 
 def _drop_file(path: str) -> Callable[[dict], None]:
@@ -475,11 +473,12 @@ HOST_ROWS = [
         Has("regex:^slim-"),
     ),
     Row("airflow-core-never-automerges", AIRFLOW_CORE, "patch", "automerge", False),
-    Row(
-        "traefik-crds-patch-group",
-        TRAEFIK_CRDS,
-        "patch",
-        "groupName",
-        Has("traefik CRDs (manual", "vendor_manifest.py traefik-crds"),
+    *(
+        Row(f"traefik-{name}", dep, update, "groupName", Has(group))
+        for name, dep, update, group in (
+            ("image-minor-joins-the-crds", TRAEFIK_IMAGE, "minor", TRAEFIK_GROUP),
+            ("crds-minor-joins-the-image", TRAEFIK_CRDS, "minor", TRAEFIK_GROUP),
+            ("image-digest-keeps-its-edge-group", TRAEFIK_IMAGE, "digest", EDGE_GROUP),
+        )
     ),
 ]

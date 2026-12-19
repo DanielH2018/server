@@ -104,6 +104,8 @@ _ANNOTATION_LINE = re.compile(r"(?m)^[ \t]*(?P<pin>#[ \t]*renovate:.*?)[ \t]*$")
 _RELEASE_URL = re.compile(r"releases/download/v([\d.]+)/")
 # `#` to end of line, at line start or after a space, so a `#` fragment in a URL is not one.
 _COMMENT = re.compile(r"(?m)(?:(?<=^)|(?<=\s))#[^\n]*")
+# A vendored pin's record of its last fetch, which vendor_manifest.py rewrites and Renovate must not.
+_FETCHED_URL = re.compile(r"(?m)^[ \t]*fetched_url:[^\n]*")
 
 
 class Row(NamedTuple):
@@ -448,6 +450,7 @@ def _release_url_pins(
             continue
         text = read(path)
         code = _COMMENT.sub(lambda m: " " * len(m.group()), text)
+        code = _FETCHED_URL.sub(lambda m: " " * len(m.group()), code)
         versions = {m.group(1) for m in _RELEASE_URL.finditer(code)}
         if versions:
             yield path, text, code, versions
@@ -468,7 +471,9 @@ def release_url_problems(
     repeats the tag (`download/v3.18.0/vale_3.18.0_Linux_64-bit.tar.gz`), and a manager that
     rewrites only the tag leaves a 404. Comments are blanked first, since no manager rewrites
     prose. The version matches as a free substring on purpose, so `4.1` inside the
-    `4.1.0.0` of jellyfin's plugin must be covered too.
+    `4.1.0.0` of jellyfin's plugin must be covered too. A vendored pin's `fetched_url` is
+    blanked too: it records the last fetch, and a bump that rewrote it would hide the refresh
+    `vendor_manifest.py --check` owes.
     """
     package_files = {d.file for d in deps}
     problems = []

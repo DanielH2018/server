@@ -344,6 +344,23 @@ def test_a_version_named_in_a_comment_is_clean() -> None:
     )
 
 
+VENDORED = (
+    '    url: "https://github.com/x/y/releases/download/{{ y_version }}/y.yaml"\n'
+    '    fetched_url: "https://github.com/x/y/releases/download/v0.21.1/y.yaml"\n'
+)
+
+
+def test_a_vendored_pins_fetched_url_is_clean() -> None:
+    assert _release(VENDORED, ["y_version: v0.21.1"]) == []
+
+
+def test_the_same_release_url_outside_fetched_url_is_flagged() -> None:
+    text = VENDORED.replace("fetched_url:", "source_url:")
+    assert _release(text, ["y_version: v0.21.1"]) == [
+        "ci.yml:2: release version 0.21.1 outside every manager's span"
+    ]
+
+
 def test_a_release_url_in_a_file_no_manager_reads_is_flagged() -> None:
     problems = release_url_problems(["vars.yml"], [], {"vars.yml": VALE}.__getitem__)
     assert problems == ["vars.yml: a release-download URL no manager extracts from"]
