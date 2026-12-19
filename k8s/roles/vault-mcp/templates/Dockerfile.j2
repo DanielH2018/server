@@ -1,6 +1,6 @@
 # DIGEST-PINNED — see k8s/roles/ical-proxy/templates/Dockerfile.j2 for why a version tag alone is
 # not a pin. Same base and digest as homelab-mcp and ical-proxy.
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 WORKDIR /app
 # Every package is pinned exact, because a range re-resolves to the newest release on every
 # rebuild.

@@ -3,7 +3,7 @@
 # orders that form). The digest beside it makes the build reproducible from a commit, because
 # linuxserver rebuilds a tag in place. Renovate bumps both together. See Dockerfile.j2 in
 # k8s/roles/n8n for the full reasoning behind pinning a built image's base.
-FROM lscr.io/linuxserver/code-server:4.146.0-ls379@sha256:c92acedc80d6d313c55ec90940bd0075e12f0fb05c794707e047cd7d09bfeeb3
+FROM lscr.io/linuxserver/code-server:4.151.0-ls385@sha256:29477bc4db901c7067c13a028a484475bfda765058bc955c054c68ac5ae85eb1
 
 # 0. The estate's uid and gid for abc, set at build time. The pod runs on a read-only root, where
 #    the init's init-adduser skips its usermod, so PUID and PGID no longer reach /etc/passwd at
