@@ -32,11 +32,11 @@ system_upgrade_vendored_manifests:
   - name: system-upgrade-controller.yaml
     url: "https://github.com/rancher/system-upgrade-controller/releases/download/{{ system_upgrade_controller_version }}/system-upgrade-controller.yaml"
     fetched_url: "https://github.com/rancher/system-upgrade-controller/releases/download/v0.21.1/system-upgrade-controller.yaml"
-    sha256: "fd474b662d1f2b74ab150d95b6482869e1fd1f27ceee54b13e94b92292097969"
+    sha256: "5b46172058b198f8297c9966aacdcd9da2604f740254f0beae74e61b1ad84eac"
   - name: crd.yaml
     url: "https://github.com/rancher/system-upgrade-controller/releases/download/{{ system_upgrade_controller_version }}/crd.yaml"
     fetched_url: "https://github.com/rancher/system-upgrade-controller/releases/download/v0.21.1/crd.yaml"
-    sha256: "1fb061e0d8bf9534da0145e614a9e03ca376cd5d1adcca17d13cfa12e211c48c"
+    sha256: "1393ba034e7691273fc519b721a7f72a0cdbef8c7b051c9e408be96090b8478d"
 
 # The controller's image, by digest. The vendored Deployment names it by tag, so
 # files/patches/system-upgrade-controller.yaml sets this reference instead. A kustomize patch is
@@ -44,7 +44,7 @@ system_upgrade_vendored_manifests:
 # k8s/roles/system-upgrade/tests/test_system_upgrade_role.py::test_the_controller_patch_holds_the_image_pin
 # holds the patch equal to this key. Renovate does not bump it alone: renovate.json disables the
 # image rule, because the tag must equal the vendored manifest's version above.
-system_upgrade_controller_image: rancher/system-upgrade-controller:v0.20.2@sha256:61b68d4372baf7ae90fb0f879feea1c082381a8b7547cc5ec85d393c497b11cb
+system_upgrade_controller_image: rancher/system-upgrade-controller:v0.21.1@sha256:14636476f2801b9b6556dd4942f3e2371e8ac9e2b33986d5a59b742bc35f5152
 
 # The image of each Plan's `prepare` container, which runs the gate script from the host's
 # /usr/lib/homelab/. The same python:3.15-alpine digest the other stdlib-only Jobs run,
