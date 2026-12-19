@@ -2,7 +2,7 @@
 # Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
 # (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
 # with no update signal at all.
-maintainerr_k8s_image: ghcr.io/maintainerr/maintainerr:3.33.0@sha256:124b53cfec9c17dae03a69243b0a2e7b6de740150112b5210b784ce8fa0a2852
+maintainerr_k8s_image: ghcr.io/maintainerr/maintainerr:3.34.0@sha256:89dc965ed21a531b30580219ba3b9903bcc201427f8abf2efc5ff2b2ffec4e2f
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Maintainerr deletes real media through Sonarr and Radarr, and its release notes regularly change

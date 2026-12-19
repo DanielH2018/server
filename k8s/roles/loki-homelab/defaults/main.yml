@@ -1,6 +1,6 @@
 ---
 # Pinned like the observability Loki (Renovate-tracked).
-loki_homelab_k8s_image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
+loki_homelab_k8s_image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
 # The cluster log shipper.
 loki_homelab_k8s_alloy_image: grafana/alloy:v1.22.1@sha256:74a1164f67d9ca7aa08e2d83cbe757bfcc1347376f89b90ac41ab1b668881ee9
 
