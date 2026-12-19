@@ -176,7 +176,7 @@ def test_a_publish_that_cannot_tell_whether_the_tag_exists_pushes_nothing(
     assert "503" in result.stderr
 
 
-_ARCH = {"ubuntu-26.04": "amd64", "ubuntu-24.04-arm": "arm64"}
+_ARCH = {"ubuntu-26.04": "amd64", "ubuntu-26.04-arm": "arm64"}
 # A site joins in the PR that copies its first digest into image.pins.
 PUBLISHED = frozenset({"26.04-amd64", "26.04-arm64"})
 
@@ -279,7 +279,7 @@ def _build_sites(workflow: Path) -> set[tuple[str, str]]:
 
 def test_the_publisher_covers_every_build_site_on_its_own_runner() -> None:
     sites = _build_sites(CI_WORKFLOW)
-    named = {("ubuntu-26.04", "26.04"), ("ubuntu-24.04-arm", "26.04")}
+    named = {("ubuntu-26.04", "26.04"), ("ubuntu-26.04-arm", "26.04")}
     assert named <= sites, f"the census lost {sorted(named - sites)}"
     assert _build_sites(PUBLISHER) == sites
 
