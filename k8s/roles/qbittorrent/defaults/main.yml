@@ -10,7 +10,7 @@ image_builder_builds:
 # A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
 # title. A `:latest@sha256:` pin turns a major release into a bare digest bump. renovate.json
 # carries a versioning rule for this tag shape, and one for the Dockerfile's qBittorrent base.
-qbittorrent_k8s_wireguard_image: lscr.io/linuxserver/wireguard:1.0.20260223-r0-ls131@sha256:30fcd4e2d5793935e3e3d913e3e874ecee27bc2bf01b2cb824a5cb01e02a1043
+qbittorrent_k8s_wireguard_image: lscr.io/linuxserver/wireguard:1.0.20260223-r0-ls134@sha256:8788ed1dbd7987b8bd2bf099bc0b5fe575d6ed3182001ffd9f8bd04b99911f0b
 
 qbittorrent_k8s_verify_egress_url: https://api.ipify.org
 

@@ -3,9 +3,9 @@
 # settings template).
 
 # Pinned, Renovate-tracked.
-observability_k8s_collector_image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
-observability_k8s_loki_image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
-observability_k8s_prometheus_image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+observability_k8s_collector_image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
+observability_k8s_loki_image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+observability_k8s_prometheus_image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
 # scripts/validate/alert_tools.sh reads this tag, as it reads the Prometheus one above, to
 # provision amtool for the validate-alert-rules hook, so the Alertmanager this role runs and the
 # amtool CI checks its config with move in one Renovate bump.
@@ -17,7 +17,7 @@ observability_k8s_alertmanager_image: prom/alertmanager:v0.35.1@sha256:4e3d029e6
 # dashboards and datasources are provisioned from git.
 # Grafana's schema migrations are one-way, which is tolerable because of that: the DB holds
 # only preferences, version history and annotations. Recovery is deleting the PVC.
-observability_k8s_grafana_image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+observability_k8s_grafana_image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
 
 # The budget of the observability-prepull Kustomization, whose Job pulls Grafana's image onto
 # its node before the observability Kustomization applies
@@ -31,7 +31,7 @@ flux_prepull_timeout: 600s
 flux_prepull_workloads: [grafana]
 # Distinct from k3s's bundled metrics-server: this exports kube_pod_status_ready and
 # kube_deployment_status_*.
-observability_k8s_kube_state_metrics_image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.20.0@sha256:42cfe3723a5f058171c627537fb57a3ea0f26e4380fa18555a95cb1a1b4cfc5b
+observability_k8s_kube_state_metrics_image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.21.0@sha256:f087de8d12aa88c73469aaec9e72371c299bab95ee662144ba7a31ce848b0b47
 
 # kube-state-metrics' custom-resource-state config for the Flux kinds. It produces
 # gotk_resource_info, one series per Kustomization and OCIRepository, which the Flux
@@ -244,7 +244,7 @@ observability_prometheus_retention_size: 7GB
 
 # Tempo 3.0 refuses vParquet3 and earlier blocks, so the instance must already write vParquet4 (read
 # /status/config).
-observability_k8s_tempo_image: grafana/tempo:3.1.1@sha256:64e2fbd56d9c2b3412a4b430a58ea59e91a670b1e75f920a0c702213ad145044
+observability_k8s_tempo_image: grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
 observability_tempo_storage: 5Gi
 # Own variable: spans are bulky, so this is the value most likely to need cutting first if the PVC
 # fills.
