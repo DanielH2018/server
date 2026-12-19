@@ -4,7 +4,7 @@
 # line but cannot run `flux install`. tests/k8s/workloads/test_flux_role.py fails a bump whose
 # vendored header still names the old release.
 # renovate: datasource=github-releases depName=fluxcd/flux2
-flux_version: v2.9.6
+flux_version: v2.10.2
 
 # prune: false: a controller upgrade dropping a CRD would delete that CRD and every object of its
 # kind; `deletionPolicy: Orphan` covers only deleting the Kustomization.
