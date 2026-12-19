@@ -4,7 +4,7 @@
 # with no update signal at all.
 zot_k8s_image: ghcr.io/project-zot/zot:v2.1.24@sha256:d8e106547699efc16c0267d7ff29efd7b17d93ecfc8c3b4d76437c2a690d9030
 # The zot-htpasswd init container's `htpasswd`, which hashes the writer's password with bcrypt.
-zot_k8s_htpasswd_image: httpd:2.4-alpine@sha256:32bd0639bcc4917ef1fd9363a1d9dd2dd9c498565118b062a10d51e43a5c3a24
+zot_k8s_htpasswd_image: httpd:2.4-alpine@sha256:5f1037c652aeef1cba075073b478cccb3427c3926acf939f838f3eba33425b34
 # The one user that may write: the tagger and a break-glass push. Its password is the SOPS key
 # `zot_writer_password`. Everyone else may only read.
 zot_k8s_writer_user: homelab-writer
