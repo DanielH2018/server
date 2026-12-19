@@ -63,7 +63,7 @@ dns_k8s_vip: 10.0.0.243
 dns_k8s_cluster_ip: 10.43.252.187
 jellyfin_k8s_lan_ip: 10.0.0.241
 # Global: shared by the crowdsec and traefik roles, which cannot see each other's defaults.
-crowdsec_k8s_image: crowdsecurity/crowdsec:v1.8.2@sha256:65b74942f7e7ed5c60fde4ac15fc4ba715904c398c8b16dd451f4907d90347d4
+crowdsec_k8s_image: crowdsecurity/crowdsec:v1.8.3@sha256:37c8e8120838a18e1e27e1cd175764018143121972f3934ae801129fcc3c3c42
 # Four readers derive from this map: sidecar username, machine registration, scrape jobs, netpol
 # :6060.
 crowdsec_k8s_sidecar_agents:
