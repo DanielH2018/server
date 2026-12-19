@@ -12,7 +12,10 @@
       automerges.
     - **v15 keeps its settings in a SQLite database under `./config`**, not in the environment:
       the admin login, the endpoint host `wireguard.<domain>`, the UDP port 51822 and the
-      keepalive are set through the setup wizard and the Admin Panel. The wizard is the only
+      keepalive are set through the setup wizard and the Admin Panel. The wizard sets only the
+      port clients dial. The interface's listen port defaults to 51820 and must be set to 51822
+      under Admin Panel → Interface, because the publish below maps 51822 straight through.
+      Until then no peer can handshake. The wizard is the only
       import path for v14's `wg0.json`, and the `INIT_*` variables skip the import and mint a
       fresh server keypair, which invalidates every client config. A rebuild from an empty
       `./config` is therefore a manual step (`k8s/roles/wg-easy/defaults/main.yml`).
