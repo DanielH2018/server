@@ -118,7 +118,7 @@ code_server_k8s_extensions:
 # finish on its PR (`asset_pins.py --refresh node`). The URL sits beside the digest so
 # `scripts/validate/asset_pins.py` pairs the two and fetches it.
 # renovate: datasource=node-version depName=node
-code_server_k8s_node_version: "24.24.0"
+code_server_k8s_node_version: "26.15.1"
 code_server_k8s_node_url: "https://nodejs.org/dist/v{{ code_server_k8s_node_version }}/node-v{{ code_server_k8s_node_version }}-linux-x64.tar.xz"
 code_server_k8s_node_sha256: e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
 
