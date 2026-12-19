@@ -962,6 +962,19 @@
       "enabled": false
     },
     {
+      "description": "DECIDED: no Renovate PR for a postgres major (operator ruling, 2026-12-19). Postgres refuses a data directory from another major, so a merged major bump crashloops airflow-postgres and sports-db until a person runs a dump and restore. airflow-postgres holds warehouse rollups no source can rebuild. A person runs the major upgrade by hand; minor and digest bumps within a major keep the on-disk format and still arrive.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
       "description": "influxdb minor bumps (2.9 to 2.10) as a manual PR: a person reads the release notes for a storage-engine change before landing, because scrutiny's DB has no backup to restore from. Scrutiny is a denied role, so the group carries the marker.",
       "matchDatasources": [
         "docker"
