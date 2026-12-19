@@ -39,3 +39,4 @@
 | `vault-mcp-vault` | None | — | — |
 | `vault-mcp-db` | None | — | — |
 | `sports-db-data` | None | — | — |
+| `sports-db-data-19` | None | — | — |
