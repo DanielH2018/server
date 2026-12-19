@@ -9,7 +9,7 @@
 # pod restart into a server that comes up vanilla, with the pod reporting Ready either way. The
 # versions and checksums live in defaults/main.yml, so a mod bump is a reviewed repo change that
 # rebuilds this image — the same posture terraria's build has.
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS fetch
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS fetch
 # DECIDED: apk packages resolve at build time — an `=version` pin 404s once the branch
 # supersedes it and nothing bumps it; the base digest is the pin.
 RUN apk add --no-cache curl unzip
@@ -31,5 +31,5 @@ RUN curl -sfSL -o "{{ mod.name }}.zip" "{{ mod.url }}" \
 RUN test "$(find /out -name '*.dll' | wc -l)" -ge {{ valheim_k8s_mods | length }} \
     || { echo "expected at least {{ valheim_k8s_mods | length }} plugin DLLs in /out"; ls -l /out; exit 1; }
 
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 COPY --from=fetch /out/ /mods/

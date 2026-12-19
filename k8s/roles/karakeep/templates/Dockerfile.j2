@@ -9,6 +9,6 @@
 # denylist-marker rule lists this file — a person merges a bump, and promote's `images` job then
 # builds the moved content tag. The tag's Python minor is the one `.python-version` names, which
 # tests/repo/ci_workflows/test_python_version_consistency.py holds; uv publishes 3.15 on trixie only.
-FROM ghcr.io/astral-sh/uv:python3.15-trixie-slim@sha256:4293845b089f4edea0dec16e1293ca170c53525b22c159b5d01f851109dbf8c8
+FROM ghcr.io/astral-sh/uv:python3.15-trixie-slim@sha256:864fec3566dc96fed76c6cc5aeb3b7d4f508f857b9ab976f418afcc502baafcf
 
 RUN uv pip install --system --no-cache --compile-bytecode {{ karakeep_k8s_tagger_packages | join(' ') }}
