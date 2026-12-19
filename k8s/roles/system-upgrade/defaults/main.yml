@@ -13,7 +13,7 @@
 # The `+k3sN` suffix is semver build metadata, which Renovate ignores when comparing: an
 # upstream bump (v1.36.2 -> v1.37.0) is offered, a same-version re-tag (+k3s1 -> +k3s2) is not.
 # renovate: datasource=github-releases depName=k3s-io/k3s
-k3s_version: v1.37.2+k3s1
+k3s_version: v1.37.3+k3s1
 # The installer script at that same tag, and its hash. get.k3s.io serves master's copy, which
 # can differ from the tag's and moves with no signal, and the script runs as root on both
 # nodes. Renovate bumps k3s_version through the annotation above; the sha256 is a MANUAL
