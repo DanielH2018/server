@@ -8,6 +8,7 @@
 | `n8n-export` | Daily | R2 | every day |
 | `vaultwarden-data` | Daily | R2 | every day |
 | `airflow-postgres-data` | Daily | R2 | every day |
+| `airflow-postgres-data-19` | Daily | R2 | every day |
 | `code-server-workspace` | Weekly | B2 | Sunday |
 | `livesync-data` | Weekly | B2 | Sunday |
 | `n8n-data` | Weekly | B2 | Sunday |

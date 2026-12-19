@@ -12,7 +12,7 @@ the catalogue of what each DAG loads.
   (`airflow_k8s_sports_image`), `postgres` (`airflow_k8s_postgres_image`), `postgres`
   (`airflow_k8s_postgres19_image`)
 - **Route:** `airflow.<domain>` · `airflow.local.<domain>`, Authelia two_factor
-- **Claim:** `airflow-postgres-data` (daily -> R2)
+- **Claims:** `airflow-postgres-data` (daily -> R2), `airflow-postgres-data-19` (daily -> R2)
 <!-- /generated_from -->
 
 ## Every DAG follows these rules

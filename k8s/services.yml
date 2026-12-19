@@ -505,7 +505,7 @@ containers_list:
     public_route: false
   - name: airflow
     # Holds daily history that its sources discard within a week.
-    r2_backup_claims: [airflow-postgres-data]
+    r2_backup_claims: [airflow-postgres-data, airflow-postgres-data-19]
     hostname: "airflow"
     port: 8080
     auth_tier: two_factor  # the UI can clear and backfill runs, which write to the warehouse
