@@ -21,17 +21,17 @@ from lib.repo_paths import K8S_ROLES, SYSTEM_UPGRADE_DEFAULTS
 
 _COREDNS_DEFAULTS = K8S_ROLES / "coredns" / "defaults" / "main.yml"
 
-_EXCERPT_K3S_VERSION = "v1.37.2+k3s1"
+_EXCERPT_K3S_VERSION = "v1.37.3+k3s1"
 _EXCERPT = """\
       containers:
       - name: coredns
-        image: "%{SYSTEM_DEFAULT_REGISTRY}%rancher/mirrored-coredns-coredns:1.14.7"
+        image: "%{SYSTEM_DEFAULT_REGISTRY}%rancher/mirrored-coredns-coredns:1.15.0"
         imagePullPolicy: IfNotPresent
 """
 
 # Keyed by image, so an excerpt naming a new tag fails until its digest is recorded.
 _DIGESTS = {
-    "rancher/mirrored-coredns-coredns:1.14.7": "sha256:7efd3c635b03efd68c4e8398fc45f0d993d0e9ab016f72c1cefb0fd6d01aa286",
+    "rancher/mirrored-coredns-coredns:1.15.0": "sha256:0a9d8c8ddf34347eb59aad9a8784f0710de88d6d112726d11d271f9bc6daca26",
 }
 
 _IMAGE_LINE = re.compile(r'image:\s*"?([^"\s]*coredns[^"\s]*)"?')
@@ -131,9 +131,9 @@ def test_the_bundled_tag_without_a_digest_is_flagged():
 
 def test_an_excerpt_tag_with_no_recorded_digest_is_flagged():
     # The RED case for a k3s bump that moved the excerpt and the pin's tag, not the digest.
-    excerpt = _EXCERPT.replace("1.14.7", "1.14.8")
+    excerpt = _EXCERPT.replace("1.15.0", "1.15.1")
     pin = (
-        f"rancher/mirrored-coredns-coredns:1.14.8@{_DIGESTS[_bundled_image(_EXCERPT)]}"
+        f"rancher/mirrored-coredns-coredns:1.15.1@{_DIGESTS[_bundled_image(_EXCERPT)]}"
     )
     got = problems("v", "v", excerpt, pin, pin)
     assert any("no digest is recorded" in p for p in got)
@@ -152,4 +152,4 @@ def test_a_rendered_image_that_differs_from_the_pin_is_flagged():
 
 
 def test_the_registry_placeholder_is_stripped_as_k3s_stages_it():
-    assert _bundled_image(_EXCERPT) == "rancher/mirrored-coredns-coredns:1.14.7"
+    assert _bundled_image(_EXCERPT) == "rancher/mirrored-coredns-coredns:1.15.0"

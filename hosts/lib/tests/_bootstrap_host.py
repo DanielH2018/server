@@ -67,7 +67,8 @@ case "$mode" in
     agent) : > "$HOMELAB_ROOT/etc/systemd/system/k3s-agent.service" ;;
 esac
 """
-K3S_BINARY = "#!/bin/sh\necho 'k3s version v1.37.2+k3s1'\n"
+K3S_VERSION = re.findall(r"^K3S_VERSION=(\S+)$", SCRIPT.read_text(), re.MULTILINE)[0]
+K3S_BINARY = f"#!/bin/sh\necho 'k3s version {K3S_VERSION}'\n"
 # ANCHOR_EXIT is the anchor call's exit; the first VENV_FAILURES `python --version` calls fail;
 # `fetch-tools` lists its cache in tools-cache.listing.
 UV_STUB = """#!/bin/sh

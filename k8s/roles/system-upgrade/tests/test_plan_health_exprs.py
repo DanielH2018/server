@@ -19,9 +19,15 @@ from _mini_cel import CelError, evaluate
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES, role_defaults
+from lib.repo_paths import SYSTEM_UPGRADE_DEFAULTS
 
-PIN = "v1.37.2+k3s1"
-STORED = "v1.37.2-k3s1"
+PIN = str(
+    as_object(
+        yaml_fast.safe_load(SYSTEM_UPGRADE_DEFAULTS.read_text()),
+        "system-upgrade defaults",
+    )["k3s_version"]
+)
+STORED = PIN.replace("+", "-")
 STALE = "v1.36.9-k3s1"
 
 
@@ -115,11 +121,11 @@ def test_the_literal_follows_the_pin(tmp_path):
     text = defaults.read_text()
     assert f"k3s_version: {PIN}" in text
     defaults.write_text(
-        text.replace(f"k3s_version: {PIN}", "k3s_version: v1.37.3+k3s1")
+        text.replace(f"k3s_version: {PIN}", "k3s_version: v1.99.0+k3s1")
     )
     check = _exprs(roles)
-    assert "v1.37.3-k3s1" in check["current"] and STORED not in check["current"]
-    assert _state(check, _plan("v1.37.3-k3s1", [COMPLETE_TRUE])) == "Current"
+    assert "v1.99.0-k3s1" in check["current"] and STORED not in check["current"]
+    assert _state(check, _plan("v1.99.0-k3s1", [COMPLETE_TRUE])) == "Current"
     assert _state(check, _plan(STORED, [COMPLETE_TRUE])) == "InProgress"
 
 
