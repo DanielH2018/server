@@ -18,6 +18,9 @@ airflow_k8s_postgres_image: postgres:17.12-alpine3.24@sha256:b1a82bbd00d3a590fa0
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "migrating state: an Airflow base bump runs `airflow db migrate` against the metadata database on the airflow-postgres-data claim, and a Postgres major bump cannot start on the old data directory at all, so both land by hand"
+# A base bump migrates the metadata schema in place, and the warehouse rollups exist nowhere
+# else, so Flux's airflow-snapshot Job snapshots the claim before each revision applies.
+k8s_autodeploy_snapshot_pvcs: [airflow-postgres-data]
 
 # Preferred, not required: a down daniel-server moves the stack to daniel-box.
 airflow_k8s_node: daniel-server
