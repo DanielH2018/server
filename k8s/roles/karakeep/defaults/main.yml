@@ -23,7 +23,7 @@ karakeep_k8s_rollout_timeout: "{{ manifests_rollout_timeout }}"
 # applies karakeep on a later retry. Only Flux reads it: the renderer adds the Kustomization
 # for a published tag alone, so an Ansible deploy ignores it.
 flux_prepull_timeout: 4500s
-karakeep_k8s_meili_image: getmeili/meilisearch:v1.55.0@sha256:ff546679970126f8822e15d1b6a06bfbff1f2ce2e43f810cfb5258012f92de5c
+karakeep_k8s_meili_image: getmeili/meilisearch:v1.60.1@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3
 # Built in-cluster. The base-image pin (uv `python3.15-trixie-slim` digest) lives in
 # `templates/Dockerfile.j2`'s `FROM` line, where Renovate's dockerfile manager reads it.
 #
