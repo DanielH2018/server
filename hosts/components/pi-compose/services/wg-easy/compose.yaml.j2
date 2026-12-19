@@ -59,7 +59,7 @@ services:
   wg-easy:
     # Pinned to the v14 tag + digest: MUST NOT float to :latest (v15), which drops PASSWORD_HASH for
     # an interactive setup wizard.
-    image: ghcr.io/wg-easy/wg-easy:14@sha256:5f26407fd2ede54df76d63304ef184576a6c1bb73f934a58a11abdd852fab549
+    image: ghcr.io/wg-easy/wg-easy:15@sha256:071f79a639e9361123a5e57733107320207b844ddbbd92dfa6962f541fe8aac8
     container_name: wg-easy
     # NET_ADMIN creates the wg interface and rules; NET_RAW because iptables opens a raw socket to
     # init the 'nat' table.
