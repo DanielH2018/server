@@ -96,6 +96,10 @@ SPLIT_LSIO_RULES = {
 }
 OPTIONAL = "timestamp-optional"
 INFLUXDB = k8s_image("influxdb", "scrutiny")
+POSTGRES_PINS = {
+    role: k8s_image("postgres", role, tag="17.12-alpine3.24")
+    for role in ("airflow", "sports-db")
+}
 
 # The branches that chased master, with the update type each carried.
 CHASED = [
@@ -276,6 +280,11 @@ IMAGE_ROWS = [
         Has("influxdb (manual", "k8s_autodeploy: false"),
     ),
     Row("influxdb-minor-automerge", INFLUXDB, "minor", "automerge", False),
+    *(
+        Row(f"postgres-{role}-{u}-enabled", d, u, "enabled", value)
+        for role, d in POSTGRES_PINS.items()
+        for u, value in (("major", False), ("minor", None))
+    ),
 ]
 
 # The dotfiles commit is pinned in CI's pytest-tools action and in pyproject's uv source.
