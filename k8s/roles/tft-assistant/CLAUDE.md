@@ -81,9 +81,12 @@ See repo-root `CLAUDE.md` for shared conventions.
   `k8s/roles/tft-assistant/builder.py:DECIDED: pinned to the node with memory to spare`
   holds the reason, and
   `k8s/roles/tft-assistant/defaults/main.yml:tft_assistant_k8s_node` names the node.
-- **A new patch needs a release of the image.** The image carries each set's patch calendar.
-  The image's repository publishes on a version tag, and Renovate offers the bump to the pin
-  in `k8s/roles/tft-assistant/defaults/main.yml`, key `tft_assistant_k8s_image`.
+- **A new set needs a release of the image, and a new patch does not.** The image carries
+  each set's first patch. The crawler adds each later patch from Riot's published patch
+  notes, read at most once in six hours, and the page names it within that time of Riot
+  publishing the notes. A failed read keeps the last copy. The image's repository publishes
+  on a version tag, and Renovate offers the bump to the pin in
+  `k8s/roles/tft-assistant/defaults/main.yml`, key `tft_assistant_k8s_image`.
 
 ## Autonomous-role contract
 
@@ -102,7 +105,9 @@ keep a later edit from widening it.
   `ddragon.leagueoflegends.com` for a set Community Dragon does not describe. It stays under the
   key's rate limit of 100 requests per two minutes per routing host. It also
   reads one page of `tftacademy.com`, the comp tier list, at most once in six hours, for the
-  augments and the advice of each comp's guide. A failed read keeps the last copy.
+  augments and the advice of each comp's guide. It reads the list of game updates on
+  `teamfighttactics.leagueoflegends.com` at most once in six hours, for the patches after the
+  set's first. A failed read keeps the last copy.
 - **Reads.** One Secret key, `RIOT_API_KEY`.
 
 ## Seeing a page change before a release
