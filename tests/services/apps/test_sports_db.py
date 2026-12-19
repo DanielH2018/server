@@ -4,6 +4,14 @@ Run: uv run pytest tests/services/apps/test_sports_db.py
 """
 
 from _k8s_render import pod_spec, rendered_role_docs
+from lib import yaml_fast
+from lib.json_types import as_object
+from lib.k8s_roles import K8S_ROLES
+
+
+def _defaults() -> dict:
+    path = K8S_ROLES / "sports-db" / "defaults" / "main.yml"
+    return as_object(yaml_fast.safe_load(path.read_text()), "sports-db defaults")
 
 
 def _doc(kind: str, name: str) -> dict:
@@ -19,8 +27,12 @@ def test_the_fence_admits_airflow_tasks_notebooks_and_grafana_on_5432_only():
     [rule] = _doc("NetworkPolicy", "sports-db-callers")["spec"]["ingress"]
     own, grafana = rule["from"]
 
+    callers = ["airflow-task", "jupyterlab"]
+    # In the migrate phase the 19 instance dials 17 to restore it.
+    if _defaults()["sports_db_k8s_postgres_phase"] == "migrate":
+        callers.append("sports-db-19")
     assert own["podSelector"]["matchExpressions"] == [
-        {"key": "app", "operator": "In", "values": ["airflow-task", "jupyterlab"]}
+        {"key": "app", "operator": "In", "values": callers}
     ]
     assert grafana == {
         "namespaceSelector": {
