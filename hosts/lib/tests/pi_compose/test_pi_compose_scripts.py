@@ -158,6 +158,26 @@ def test_a_run_with_one_image_absent_pulls_that_image_only(pi):
     ]
 
 
+def test_a_pull_that_fails_once_is_retried_and_the_run_comes_up(pi):
+    pi.service("docker-proxy", image="tecnativa/docker-socket-proxy:latest")
+    pi.images = {*pi.images, PROXY_IMAGE}
+    pi.fail("pull-once")
+
+    assert pi.run().returncode == 0
+    assert [line for line in pi.log if line.startswith("pull")] == [
+        f"pull --quiet {PROXY_IMAGE}"
+    ] * 2
+
+
+def test_a_pull_that_keeps_failing_stops_after_three_attempts(pi):
+    pi.service("docker-proxy", image="tecnativa/docker-socket-proxy:latest")
+    pi.images = {*pi.images, PROXY_IMAGE}
+    pi.fail("pull")
+
+    assert pi.run().returncode != 0
+    assert sum(line.startswith("pull") for line in pi.log) == 3
+
+
 def test_an_escaped_dollar_adds_no_key_to_the_checked_set(pi):
     (pi.compose / "alloy" / "compose.yaml").write_text(
         "services:\n  alloy:\n    command: echo $${literal} ${domain}\n"

@@ -31,7 +31,9 @@ case "$*" in
   *"config -q"*) [ ! -e "$STUB/fail-config" ] ;;
   "compose -f "*" up -d"*) [ ! -e "$STUB/fail-up" ] ;;
   "image inspect "*) grep -qxF "$3" "$STUB/present" ;;
-  "pull "*) [ ! -e "$STUB/fail-pull" ] ;;
+  "pull "*)
+    if [ -e "$STUB/fail-pull-once" ]; then rm "$STUB/fail-pull-once"; exit 1; fi
+    [ ! -e "$STUB/fail-pull" ] ;;
   "ps -a "*)
     name=${4#name=^/}
     grep "^${name%\$}	" "$STUB/containers" || true ;;
@@ -106,6 +108,7 @@ class Pi:
             "TEXTFILE_DIR": str(self.textfiles),
             "STUB": str(self.stub),
             "HOMELAB_COMPOSE_WAIT_TIMEOUT": "730",
+            "HOMELAB_COMPOSE_PULL_PAUSE": "0",
         }
         return subprocess.run(
             [str(script), *args],

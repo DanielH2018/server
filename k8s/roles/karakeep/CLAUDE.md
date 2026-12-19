@@ -100,6 +100,18 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
   chrome mid-crawl. The `extra-rollouts-restart-as-declared` row of
   `tests/repo/census_rows/test_census_rows_roles.py` pins both.
 
+## Meilisearch recovers by a reindex that only the operator can start
+
+- **`karakeep-meili` has no backup and no snapshot; the index rebuilds from `karakeep-data`.**
+  The operator ruled that a failed meilisearch migration, or a lost index volume, recovers by
+  a reindex, not a restore.
+- **The reindex is an admin action in the app.** Sign in as a karakeep admin, open Admin
+  Settings, then Background Jobs, and run *Reindex All Bookmarks*. Only the operator holds an
+  admin login. No session has one, and no Job or CronJob starts the reindex, so a session that
+  finds search empty after a meilisearch bump reports it and stops.
+- Search returns results again once the job's queue drains. The queue is the search-indexing
+  count on the same page.
+
 ## Revert covers `karakeep-data` only; chromium write paths and `/run` need emptyDirs
 
 - Reverting `karakeep-data` alone desyncs the search index until a manual reindex.
