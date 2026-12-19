@@ -67,14 +67,14 @@ tools:
   flux:
     amd64:
       # renovate: datasource=github-release-attachments depName=fluxcd/flux2
-      version: v2.9.6
-      sha256: b4d22673e9246cbd628881f1a9ef3b090085dced291e42d804555cee8e8d42c5
+      version: v2.10.2
+      sha256: bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
       url: https://github.com/fluxcd/flux2/releases/download/{version}/flux_{bare}_linux_amd64.tar.gz
       member: flux
     arm64:
       # renovate: datasource=github-release-attachments depName=fluxcd/flux2
-      version: v2.9.6
-      sha256: 6663c154755b732f43dc993d72321f71c2fc1ff0bcb94b2696e0a8638fa562b4
+      version: v2.10.2
+      sha256: 08465ab8689552fa14cf595e83ce643f2a8576eb8b01251d7d7e5604302a82c6
       url: https://github.com/fluxcd/flux2/releases/download/{version}/flux_{bare}_linux_arm64.tar.gz
       member: flux
   # The Vale the prek hook runs, at the version CI installs

@@ -733,8 +733,8 @@ jobs:
       # Equal to flux_version in k8s/roles/flux and the amd64 pin in homelab-tools/package.yml; env
       # so the cache key reads it.
       # renovate: datasource=github-release-attachments depName=fluxcd/flux2
-      FLUX_VERSION: v2.9.6
-      FLUX_SHA256: b4d22673e9246cbd628881f1a9ef3b090085dced291e42d804555cee8e8d42c5
+      FLUX_VERSION: v2.10.2
+      FLUX_SHA256: bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -860,8 +860,8 @@ jobs:
       # Equal to flux_version in k8s/roles/flux and the amd64 pin in homelab-tools/package.yml; env
       # so the cache key reads it.
       # renovate: datasource=github-release-attachments depName=fluxcd/flux2
-      FLUX_VERSION: v2.9.6
-      FLUX_SHA256: b4d22673e9246cbd628881f1a9ef3b090085dced291e42d804555cee8e8d42c5
+      FLUX_VERSION: v2.10.2
+      FLUX_SHA256: bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
     steps:
       - uses: actions/checkout@v7.0.1
         with:
