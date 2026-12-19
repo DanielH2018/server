@@ -6,12 +6,15 @@ commit's template reaches the stage, not chezmoi's template language.
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
 import claude_config_render as cr
 import claude_config_lock
 import pytest
+from _setup_render import render_component_text
+from lib.estate import shared_vars
 from lib.proc_testing import write_exec
 
 COMPONENTS = Path(__file__).resolve().parents[2]
@@ -235,3 +238,36 @@ def test_an_overlay_may_not_set_auto_mode(host):
 
     with pytest.raises(cr.Refused, match="may not carry autoMode"):
         cr.publish(stage, **paths)
+
+
+def _unit() -> str:
+    unit = render_component_text(
+        "claude-code", "../units/homelab-claude-config-render.service.j2"
+    )
+    return re.sub(r"\\\n\s*", " ", unit)
+
+
+def _uninstalled_pins(unit: str) -> set[str]:
+    """The interpreter pins a unit runs with `--python` and installs in no root ExecStartPre."""
+    run = set(re.findall(r"^ExecStart\w*=.*--python (\S+)", unit, re.M))
+    installed = set(
+        re.findall(
+            r"^ExecStartPre=\+.*uv python install --no-bin (\S+?)'?$", unit, re.M
+        )
+    )
+    return run - installed
+
+
+def test_the_unit_installs_the_interpreter_it_runs_as_root_before_the_sandboxed_render():
+    """A pin bump must not fail the render until the mirror's next run (#12675)."""
+    unit = _unit()
+    assert _uninstalled_pins(unit) == set()
+    (install,) = re.findall(r"^ExecStartPre=.*$", unit, re.M)
+    assert install.startswith("ExecStartPre=+/bin/sh -c 'umask 022 && ")
+    assert "UV_PYTHON_DOWNLOADS=automatic" in install
+    assert "PrivateNetwork=yes" in unit
+
+
+def test_a_unit_that_runs_a_pin_it_never_installs_is_flagged():
+    stripped = re.sub(r"^ExecStartPre=.*\n", "", _unit(), flags=re.M)
+    assert _uninstalled_pins(stripped) == {shared_vars()["host_python_version"]}

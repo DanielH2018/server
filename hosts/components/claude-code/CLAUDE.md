@@ -484,7 +484,10 @@ two steps of one unit.
   overlay is `hosts/components/renovate-agent/files/claude-settings-overlay.json`. Each overlay
   carries its hooks, the `sudo` and self-edit denies, and bypass mode off. The result goes to
   `/var/lib/homelab-claude-config/current/<overlay>.json`, which each session passes with
-  `--settings`.
+  `--settings`. The render user cannot download, so a root `ExecStartPre=+` step installs the
+  `host_python_version` pin into the mirror's interpreter directory before each run, and a pin
+  bump does not wait for the mirror's next run
+  (`hosts/components/claude-code/tests/test_claude_config_render.py::test_the_unit_installs_the_interpreter_it_runs_as_root_before_the_sandboxed_render`).
 - **Fail closed:** a session refuses to start without its published file
   (`hosts/components/claude-code/tests/test_claude_triage_session.py::test_no_session_starts_without_the_published_settings`,
   `hosts/lib/claude_config_lock.py:hold_settings`).

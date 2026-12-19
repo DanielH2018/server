@@ -19,7 +19,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_next_propert
 
 from dataclasses import replace
 
-from hypothesis import example, given
+from hypothesis import assume, example, given
 from hypothesis import strategies as st
 
 from deploy_tools.land_lib.core import queue_machine
@@ -193,6 +193,10 @@ def test_no_younger_draft_takes_next_while_a_member_of_a_split_batch_stands_befo
     assert takes["10103"].taken >= takes["10102"].taken
 
 
+# 10112 asks behind 10111's older ticket, and first polls a free turn one poll later.
+_HOLDER_ASKS = 110.0
+
+
 def _steps_out(decided: bool, gap: int, held: int) -> list[Landing]:
     """10111 steps out of the turn, and waits again while the draft 10112 holds it.
 
@@ -220,7 +224,7 @@ def _steps_out(decided: bool, gap: int, held: int) -> list[Landing]:
                 kind=Kind.K8S,
             ),
         ]
-        asked = 110.0
+        asked = _HOLDER_ASKS
     else:
         first = Ask(0.0, 0.0, held=5.0, draft=True, yielded=True)
         stepping = [
@@ -249,10 +253,13 @@ def _steps_out(decided: bool, gap: int, held: int) -> list[Landing]:
     held=st.integers(700, 1500),
 )
 @example(decided=True, gap=200, held=900)
+@example(decided=True, gap=41, held=700)
 @example(decided=False, gap=60, held=900)
 def test_a_landing_that_waits_again_after_a_step_out_takes_no_next_grant(
     decided, gap, held
 ):
+    # A re-ask on 10112's first poll stands beside it in the free turn, and its older ticket takes it.
+    assume(not decided or 100 + gap != _HOLDER_ASKS + MERGE_POLL_S)
     takes = simulator.replay(_steps_out(decided, gap, held), _PIPELINED).takes
     holder = next(t for t in takes if t.pr == "10112")
     again = [t for t in takes if t.pr == "10111" and t.taken > holder.taken]
