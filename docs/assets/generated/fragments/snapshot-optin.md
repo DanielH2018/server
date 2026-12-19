@@ -3,7 +3,7 @@
 
 | Role | Claims snapshotted before an apply |
 |---|---|
-| `airflow` | `airflow-postgres-data` |
+| `airflow` | `airflow-postgres-data-19` |
 | `bazarr` | `bazarr-config` |
 | `code-server` | `code-server-config`, `code-server-workspace` |
 | `freshrss` | `freshrss-config` |
