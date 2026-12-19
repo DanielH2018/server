@@ -1,14 +1,14 @@
 ---
 # Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside the digest
 # (`repo:tag@sha256:...`): a bare `repo@sha256:...` freezes the image with no update signal.
-sports_db_k8s_image: postgres:17.12-alpine3.24@sha256:b1a82bbd00d3a590fa07ae000cf6043af30b41589fe4d1bfc758239d5ea610d7
-# The major that the dump-and-restore move runs on.
-sports_db_k8s_postgres19_image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8bedc75f350272ce9614808adb0891aeed17ddcc7178b210cb4
+sports_db_k8s_image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8bedc75f350272ce9614808adb0891aeed17ddcc7178b210cb4
 
-# Where the move from postgres 17 to 19 stands, from scripts/renderer/builders/postgres.py:
-# `off` serves 17 alone, `migrate` also restores 17 into a second instance on the `-19` claim,
-# and `cutover` serves from 19 with the 17 claim kept unmounted as the rollback point.
-sports_db_k8s_postgres_phase: cutover
+# Where a dump-and-restore move to the next Postgres major stands, from
+# scripts/renderer/builders/postgres.py: `off` serves one instance, `migrate` also restores it
+# into a `-next` instance on the next claim, and `cutover` serves from the next image and claim.
+# To move to the next major, set the phase to `migrate` and add `sports_db_k8s_postgres_next_image`
+# and `sports_db_k8s_postgres_next_claim`; declare neither while the phase is `off`.
+sports_db_k8s_postgres_phase: "off"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
@@ -28,22 +28,20 @@ sports_db_k8s_uid: 70
 # Holds the `sports` database. About 4 GiB of play-by-play from 1999 (D4), and room for
 # dbt's marts and their indexes beside it.
 # A Longhorn volume expands in place, so this grows with the data.
-sports_db_k8s_claim: sports-db-data
+sports_db_k8s_claim: sports-db-data-19
 sports_db_k8s_size: 20Gi
 
-sports_db_k8s_claim_19: sports-db-data-19
-
-# An expression so the phase gates the 19 claim; dict(...), not a brace literal, because offline
+# An expression so the phase gates the next claim; dict(...), not a brace literal, because offline
 # renders keep a whole-value expression's type only when it holds no brace.
 k8s_claims: >-
   {{ [dict(name=sports_db_k8s_claim, storage_class='longhorn', size=sports_db_k8s_size)]
-  + ([dict(name=sports_db_k8s_claim_19, storage_class='longhorn', size=sports_db_k8s_size)]
+  + ([dict(name=sports_db_k8s_postgres_next_claim, storage_class='longhorn', size=sports_db_k8s_size)]
   if sports_db_k8s_postgres_phase != 'off' else []) }}
 
 manifests_rollout: sports-db
-# In migrate the 19 instance reads the role's Secret and the rollout waits for its restore.
+# In migrate the next instance reads the role's Secret and the rollout waits for its restore.
 manifests_extra_rollouts: >-
-  {{ [{'name': 'sports-db-19', 'restart_on': ['secret']}]
+  {{ [{'name': 'sports-db-next', 'restart_on': ['secret']}]
      if sports_db_k8s_postgres_phase == 'migrate' else [] }}
 
 # Each entry becomes a Secret through scripts/renderer/builders/role.py:declared_secret.

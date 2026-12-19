@@ -7,7 +7,6 @@
 | `home-assistant-config` | Daily | R2 | every day |
 | `n8n-export` | Daily | R2 | every day |
 | `vaultwarden-data` | Daily | R2 | every day |
-| `airflow-postgres-data` | Daily | R2 | every day |
 | `airflow-postgres-data-19` | Daily | R2 | every day |
 | `code-server-workspace` | Weekly | B2 | Sunday |
 | `livesync-data` | Weekly | B2 | Sunday |
@@ -39,5 +38,4 @@
 | `slskd-config` | None | — | — |
 | `vault-mcp-vault` | None | — | — |
 | `vault-mcp-db` | None | — | — |
-| `sports-db-data` | None | — | — |
 | `sports-db-data-19` | None | — | — |

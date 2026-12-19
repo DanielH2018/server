@@ -96,7 +96,7 @@ SPLIT_LSIO_RULES = {
 }
 OPTIONAL = "timestamp-optional"
 INFLUXDB = k8s_image("influxdb", "scrutiny")
-POSTGRES = k8s_image("postgres", "airflow", tag="17.12-alpine3.24")
+POSTGRES = k8s_image("postgres", "airflow", tag="19.0-alpine3.24")
 
 # The branches that chased master, with the update type each carried.
 CHASED = [

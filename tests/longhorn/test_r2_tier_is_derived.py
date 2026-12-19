@@ -33,7 +33,6 @@ _REPLACED_HAND_LIST = frozenset(
 # The `r2_backup_claims` of untiered entries. ADR 0007 names each and why.
 _DECLARED_R2 = frozenset(
     {
-        "homelab/airflow-postgres-data",
         "homelab/airflow-postgres-data-19",
         "homelab/n8n-export",
         "homelab/vaultwarden-data",

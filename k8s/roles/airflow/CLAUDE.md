@@ -9,8 +9,7 @@ the catalogue of what each DAG loads.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=airflow` gates the rollout
 - **Images:** `ghcr.io/danielh2018/airflow` (`airflow_k8s_image`), `ghcr.io/danielh2018/sports`
-  (`airflow_k8s_sports_image`), `postgres` (`airflow_k8s_postgres_image`), `postgres`
-  (`airflow_k8s_postgres19_image`)
+  (`airflow_k8s_sports_image`), `postgres` (`airflow_k8s_postgres_image`)
 - **Route:** `airflow.<domain>` · `airflow.local.<domain>`, Authelia two_factor
 - **Claim:** `airflow-postgres-data-19` (daily -> R2)
 <!-- /generated_from -->
@@ -72,7 +71,7 @@ the catalogue of what each DAG loads.
 - **Four Deployments.** `airflow` is the api-server: the UI behind Authelia two_factor, and
   the execution API every task pod reports to. `airflow-scheduler` launches one pod per task.
   `airflow-dag-processor` parses the DAGs. `airflow-postgres` holds both databases on
-  `airflow-postgres-data`. Each prefers daniel-server
+  `airflow-postgres-data-19`. Each prefers daniel-server
   (`k8s/roles/airflow/defaults/main.yml:airflow_k8s_node`).
 - **The DAGs are baked into the image.** `k8s/roles/airflow/templates/Dockerfile.j2` copies
   `files/dags/` to `/opt/dags` and runs `k8s/roles/airflow/files/check_dags.py`, so a DAG that
@@ -133,22 +132,35 @@ the catalogue of what each DAG loads.
   Scrutiny keeps about six days and Home Assistant's recorder seven, so a week-old restore
   would lose days no backfill can re-derive. ADR 0007 records the exception.
 
-## The Postgres 17 to 19 move is a phase default, `airflow_k8s_postgres_phase`
+## A move to the next Postgres major is a phase default, `airflow_k8s_postgres_phase`
 
-- **`off` serves 17 alone, `migrate` restores 17 into a second instance, and `cutover` serves from 19.**
-  `scripts/renderer/builders/postgres.py:manifests` renders `airflow-postgres-19` on
-  `airflow-postgres-data-19` in `migrate`. Its one init script, `scripts/renderer/job_files/pg_restore_from_old.sh`,
+- **`off` serves one instance, `migrate` restores it into a second instance, and `cutover` serves from the next major.**
+  While the phase is `off`, the role declares no next image and no next claim. To start a move,
+  set the phase to `migrate` and add `airflow_k8s_postgres_next_image` and
+  `airflow_k8s_postgres_next_claim`, the next major's pin and a new claim name.
+  `scripts/renderer/builders/postgres.py:upgrade` reads them only outside `off`.
+  `scripts/renderer/builders/postgres.py:manifests` renders `airflow-postgres-next` on the next claim in
+  `migrate`. Its one init script, `scripts/renderer/job_files/pg_restore_from_old.sh`,
   pipes `pg_dumpall` from `airflow-postgres` into the local server, then compares roles, databases,
   extensions and an exact `count(*)` per table. It leaves `$PGDATA/RESTORE_INCOMPLETE` until
-  every step passes, and the 19 pod stays unready while that file exists
-  (`tests/services/apps/test_postgres_upgrade.py::test_a_19_instance_is_unready_while_the_restore_marker_exists`).
-- **The `airflow-postgres-data-19` claim renders only outside `off`.** In `cutover` the `airflow-postgres-data`
-  claim stays declared and unmounted, as the rollback point.
+  every step passes, and the next pod stays unready while that file exists
+  (`tests/services/apps/test_postgres_upgrade.py::test_a_next_major_instance_is_unready_while_the_restore_marker_exists`).
+- **`cutover` keeps the old claim as the rollback point.** `airflow-postgres` serves from the next
+  image and claim, and the old claim stays declared and unmounted. A later PR ends the move:
+  it moves the next image into `airflow_k8s_postgres_image`, the next claim into
+  `airflow_k8s_postgres_claim`, sets the phase back to `off`, removes the old claim from
+  `k8s/services.yml`, repoints `k8s_autodeploy_snapshot_pvcs` and removes the next keys from the
+  defaults, and carries a `Removes-Object:` line in a commit message for the old PVC.
+  The renderer labels every claim `kustomize.toolkit.fluxcd.io/prune: disabled`, so the merge
+  leaves the old PVC and its volume in place. Once that PR settles, the operator deletes the
+  claim with `sudo k3s kubectl -n homelab delete pvc <old claim>`, and the StorageClass's
+  `Delete` policy removes the volume. Do it before the next 03:30 UTC `daily-backup`: a claim
+  that left its tier list joins the `default` group, which that job backs up even detached.
 - **A `migrate` landing reads `VERDICT: unhealthy` by design.** `migrate` scales the scheduler
   to 0, so the blackbox probe of `airflow-scheduler:8974/health` fails the alert plane of
   `probe.py health airflow` while every workload is healthy. Before `cutover`, check that the
-  probe is the only failing input and that the 19 pod is Ready.
-- **A change that leaves `off` also lists the 19 claim under `r2_backup_claims` in `k8s/services.yml`.** A `longhorn` claim in no tier list backs up daily to B2.
+  probe is the only failing input and that the `airflow-postgres-next` pod is Ready.
+- **A change that leaves `off` also lists the next claim under `r2_backup_claims` in `k8s/services.yml`.** A `longhorn` claim in no tier list backs up daily to B2.
 
 ## Read a task's state from Airflow and its log from Loki
 

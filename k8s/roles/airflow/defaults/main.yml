@@ -13,18 +13,18 @@ airflow_k8s_image: "{{ k8s_ghcr_pull_host }}/airflow:{{ k8s_built_image_tags.get
 airflow_k8s_sports_image: "{{ k8s_ghcr_pull_host }}/sports:{{ k8s_built_image_tags.get('sports', 'latest') }}"
 
 # Renovate's k8s-defaults manager tracks this pin.
-airflow_k8s_postgres_image: postgres:17.12-alpine3.24@sha256:b1a82bbd00d3a590fa07ae000cf6043af30b41589fe4d1bfc758239d5ea610d7
-# The major that the dump-and-restore move runs on.
-airflow_k8s_postgres19_image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8bedc75f350272ce9614808adb0891aeed17ddcc7178b210cb4
+airflow_k8s_postgres_image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8bedc75f350272ce9614808adb0891aeed17ddcc7178b210cb4
 
-# Where the move from postgres 17 to 19 stands, from scripts/renderer/builders/postgres.py:
-# `off` serves 17 alone, `migrate` also restores 17 into a second instance on the `-19` claim,
-# and `cutover` serves from 19 with the 17 claim kept unmounted as the rollback point.
-airflow_k8s_postgres_phase: cutover
+# Where a dump-and-restore move to the next Postgres major stands, from
+# scripts/renderer/builders/postgres.py: `off` serves one instance, `migrate` also restores it
+# into a `-next` instance on the next claim, and `cutover` serves from the next image and claim.
+# To move to the next major, set the phase to `migrate` and add `airflow_k8s_postgres_next_image`
+# and `airflow_k8s_postgres_next_claim`; declare neither while the phase is `off`.
+airflow_k8s_postgres_phase: "off"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
-k8s_autodeploy_reason: "migrating state: an Airflow base bump runs `airflow db migrate` against the metadata database on the airflow-postgres-data claim, and a Postgres major bump cannot start on the old data directory at all, so both land by hand"
+k8s_autodeploy_reason: "migrating state: an Airflow base bump runs `airflow db migrate` against the metadata database on the airflow-postgres-data-19 claim, and a Postgres major bump cannot start on the old data directory at all, so both land by hand"
 # A base bump migrates the metadata schema in place, and the warehouse rollups exist nowhere
 # else, so Flux's airflow-snapshot Job snapshots the claim before each revision applies.
 k8s_autodeploy_snapshot_pvcs: [airflow-postgres-data-19]
@@ -70,17 +70,15 @@ airflow_k8s_db_clean_schedule: "0 4 1 * *"
 
 # Holds both databases: `airflow` (metadata, rebuildable) and `warehouse` (the rollups, the
 # only copy of history the sources have dropped).
-airflow_k8s_postgres_claim: airflow-postgres-data
+airflow_k8s_postgres_claim: airflow-postgres-data-19
 airflow_k8s_postgres_storage_class: longhorn
 airflow_k8s_postgres_size: 5Gi
 
-airflow_k8s_postgres_claim_19: airflow-postgres-data-19
-
-# An expression so the phase gates the 19 claim; dict(...), not a brace literal, because offline
+# An expression so the phase gates the next claim; dict(...), not a brace literal, because offline
 # renders keep a whole-value expression's type only when it holds no brace.
 k8s_claims: >-
   {{ [dict(name=airflow_k8s_postgres_claim, storage_class=airflow_k8s_postgres_storage_class, size=airflow_k8s_postgres_size)]
-  + ([dict(name=airflow_k8s_postgres_claim_19, storage_class=airflow_k8s_postgres_storage_class, size=airflow_k8s_postgres_size)]
+  + ([dict(name=airflow_k8s_postgres_next_claim, storage_class=airflow_k8s_postgres_storage_class, size=airflow_k8s_postgres_size)]
   if airflow_k8s_postgres_phase != 'off' else []) }}
 
 # A cold pull of the ~600 MB base is slow, and the Recreate workloads stop before it starts without
@@ -148,12 +146,12 @@ image_builder_builds:
 
 # The routed Deployment is the api-server; the three below run beside it.
 manifests_rollout: airflow
-# In migrate the 19 instance reads the role's Secret and the rollout waits for its restore.
+# In migrate the next instance reads the role's Secret and the rollout waits for its restore.
 manifests_extra_rollouts: >-
   {{ [{'name': 'airflow-scheduler', 'image': 'airflow'},
       {'name': 'airflow-dag-processor', 'image': 'airflow'},
       {'name': 'airflow-postgres'}]
-     + ([{'name': 'airflow-postgres-19', 'restart_on': ['secret']}]
+     + ([{'name': 'airflow-postgres-next', 'restart_on': ['secret']}]
         if airflow_k8s_postgres_phase == 'migrate' else []) }}
 
 # Each entry becomes a Secret through scripts/renderer/builders/role.py:declared_secret.
