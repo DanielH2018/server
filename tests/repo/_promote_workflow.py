@@ -26,7 +26,7 @@ RELEASE_FETCH = {
     "cosign": "sigstore/cosign/releases/download/$COSIGN_VERSION/",
 }
 PINNED_TOOL = "$/.github/actions/pinned-tool"
-COSIGN_RELEASE = "v3.1.4"
+COSIGN_RELEASE = "v3.1.6"
 
 RESET_JOBS = ("reset-check", "reset-move")
 # The job that fails a run started by an account off the starter list.
