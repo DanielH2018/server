@@ -223,8 +223,9 @@ def _deployment(
     uid: int,
     pod: Manifest,
     service_account: str | None = None,
+    replicas: int = 1,
 ) -> Manifest:
-    """A one-replica Deployment `name` that prefers the role's node and runs as `uid`.
+    """A Deployment `name` that prefers the role's node and runs as `uid`.
 
     `pod` holds the containers and volumes. A `service_account` mounts its token.
     """
@@ -236,7 +237,7 @@ def _deployment(
         "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
         "spec": {
             **workload.spec_shell(strategy),
-            "replicas": 1,
+            "replicas": replicas,
             "selector": {"matchLabels": {"app": name}},
             "template": {
                 "metadata": {"labels": {"app": name, "netpol-baseline": "enforced"}},
@@ -253,10 +254,16 @@ def _platform_deployment(
     container: Manifest,
     service_account: str | None = None,
 ) -> Manifest:
-    """The Deployment of one Airflow component, named for `container`."""
+    """The Deployment of one Airflow component, named for `container`.
+
+    It runs no replica while Postgres migrates, so nothing writes to 17 during the dump.
+    """
     pod = {"initContainers": [init], "containers": [container], "volumes": _volumes()}
     uid = ctx["airflow_k8s_uid"]
-    return _deployment(ctx, container["name"], strategy, uid, pod, service_account)
+    replicas = 0 if _postgres_migrating(ctx) else 1
+    return _deployment(
+        ctx, container["name"], strategy, uid, pod, service_account, replicas
+    )
 
 
 def api_deployment(ctx: Context) -> Manifest:
@@ -342,11 +349,13 @@ def db_clean_cronjob(ctx: Context) -> Manifest:
         "containers": [container],
         "volumes": _volumes(),
     }
+    suspend = {"suspend": True} if _postgres_migrating(ctx) else {}
     return {
         "apiVersion": "batch/v1",
         "kind": "CronJob",
         "metadata": {"name": "airflow-db-clean", "namespace": ctx["k8s_namespace"]},
         "spec": {
+            **suspend,
             "schedule": ctx["airflow_k8s_db_clean_schedule"],
             "timeZone": "UTC",
             "concurrencyPolicy": "Forbid",
@@ -413,6 +422,10 @@ def pod_template_configmap(ctx: Context) -> Manifest:
     }
     data = {"pod-template.yaml": dump_manifests([pod])}
     return _configmap(ctx, TEMPLATE, data)
+
+
+def _postgres_migrating(ctx: Context) -> bool:
+    return ctx["airflow_k8s_postgres_phase"] == postgres.MIGRATE
 
 
 def _postgres(ctx: Context) -> list[Manifest]:

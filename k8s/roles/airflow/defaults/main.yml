@@ -20,7 +20,7 @@ airflow_k8s_postgres19_image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8bedc
 # Where the move from postgres 17 to 19 stands, from scripts/renderer/builders/postgres.py:
 # `off` serves 17 alone, `migrate` also restores 17 into a second instance on the `-19` claim,
 # and `cutover` serves from 19 with the 17 claim kept unmounted as the rollback point.
-airflow_k8s_postgres_phase: "off"
+airflow_k8s_postgres_phase: migrate
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
@@ -148,12 +148,13 @@ image_builder_builds:
 
 # The routed Deployment is the api-server; the three below run beside it.
 manifests_rollout: airflow
-manifests_extra_rollouts:
-  - name: airflow-scheduler
-    image: airflow
-  - name: airflow-dag-processor
-    image: airflow
-  - name: airflow-postgres
+# In migrate the 19 instance reads the role's Secret and the rollout waits for its restore.
+manifests_extra_rollouts: >-
+  {{ [{'name': 'airflow-scheduler', 'image': 'airflow'},
+      {'name': 'airflow-dag-processor', 'image': 'airflow'},
+      {'name': 'airflow-postgres'}]
+     + ([{'name': 'airflow-postgres-19', 'restart_on': ['secret']}]
+        if airflow_k8s_postgres_phase == 'migrate' else []) }}
 
 # Each entry becomes a Secret through scripts/renderer/builders/role.py:declared_secret.
 render_secrets:

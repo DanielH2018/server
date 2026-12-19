@@ -205,3 +205,26 @@ def test_the_old_instances_readiness_probe_ignores_the_marker(role):
 def test_an_unknown_phase_is_refused():
     with pytest.raises(ValueError, match="migarte"):
         postgres.Upgrade("migarte", "postgres:19", "claim-19")
+
+
+AIRFLOW = ROLES[1]
+AIRFLOW_WRITERS = ("airflow", "airflow-scheduler", "airflow-dag-processor")
+
+
+def test_airflow_runs_no_writer_while_its_postgres_migrates():
+    docs = _docs(AIRFLOW, "migrate")
+
+    assert {
+        name: docs[("Deployment", name)]["spec"]["replicas"] for name in AIRFLOW_WRITERS
+    } == dict.fromkeys(AIRFLOW_WRITERS, 0)
+    assert docs[("CronJob", "airflow-db-clean")]["spec"]["suspend"] is True
+
+
+@pytest.mark.parametrize("phase", ["off", "cutover"])
+def test_airflow_runs_its_writers_outside_the_migrate_phase(phase):
+    docs = _docs(AIRFLOW, phase)
+
+    assert {
+        name: docs[("Deployment", name)]["spec"]["replicas"] for name in AIRFLOW_WRITERS
+    } == dict.fromkeys(AIRFLOW_WRITERS, 1)
+    assert "suspend" not in docs[("CronJob", "airflow-db-clean")]["spec"]
