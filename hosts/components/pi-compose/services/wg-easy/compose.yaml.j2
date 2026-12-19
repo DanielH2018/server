@@ -25,6 +25,11 @@
       chain. The Pi carries a hand-added 51822 allow that nothing declares, and reconcile's ufw
       arm leaves it alone on purpose (the `ufw:` section of `hosts/daniel-pi/package.yml`,
       and `docs/hosts/host-baseline-record.md`).
+    - **A failed release check at start leaves the UI on its loading screen.** v15 asks GitHub
+      for its latest release when it starts. If that request fails, `/api/information` returns
+      500 "Failed to fetch latest release" until the container restarts. WireGuard keeps
+      serving and the healthcheck stays green, so autoheal never acts. The remedy is
+      `docker restart wg-easy` once the Pi reaches GitHub again.
     - **The UI asks for v15's own admin login**, created in the setup wizard and reset with
       `cli db:admin:reset` inside the container. The UI binds the LAN IP, not 0.0.0.0 and not
       the tunnel, and serves plain HTTP, so `INSECURE=true` lets v15 accept it.

@@ -6,7 +6,8 @@
 # an Ansible-era container only in a run that can create its replacement at once.
 #   1 key check    every ${key} the installed compose files read has a non-empty value in compose.env
 #   2 model check  `config -q` validates the merged project
-#   3 pull         `docker pull` for an image the host lacks. Every image is digest-pinned.
+#   3 pull         `docker pull` for an image the host lacks. Every image is digest-pinned. A pull
+#                  gets three attempts, because one reset mid-download would otherwise park the host.
 #   4 adoption     compose-adopt
 #   5 start        `up -d --remove-orphans --wait`
 #   6 metric       homelab_compose.prom in node_exporter's textfile directory, whatever the outcome
@@ -53,12 +54,23 @@ check_keys() {
   done
 }
 
+pull_image() {
+  pause=${HOMELAB_COMPOSE_PULL_PAUSE:-15}
+  attempt=1
+  until docker pull --quiet "$1" >/dev/null; do
+    [ "$attempt" -ge 3 ] && return 1
+    say "pull of $1 failed (attempt $attempt of 3); retrying in ${pause}s"
+    sleep "$pause"
+    attempt=$((attempt + 1))
+  done
+}
+
 pull_missing_images() {
   images=$(docker compose -f "$project_file" config --images) || return 1
   for image in $images; do
     docker image inspect "$image" >/dev/null 2>&1 && continue
     say "pulling $image"
-    docker pull --quiet "$image" >/dev/null || return 1
+    pull_image "$image" || return 1
   done
 }
 

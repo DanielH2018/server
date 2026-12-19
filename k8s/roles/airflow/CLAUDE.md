@@ -144,6 +144,10 @@ the catalogue of what each DAG loads.
   (`tests/services/apps/test_postgres_upgrade.py::test_a_19_instance_is_unready_while_the_restore_marker_exists`).
 - **The `airflow-postgres-data-19` claim renders only outside `off`.** In `cutover` the `airflow-postgres-data`
   claim stays declared and unmounted, as the rollback point.
+- **A `migrate` landing reads `VERDICT: unhealthy` by design.** `migrate` scales the scheduler
+  to 0, so the blackbox probe of `airflow-scheduler:8974/health` fails the alert plane of
+  `probe.py health airflow` while every workload is healthy. Before `cutover`, check that the
+  probe is the only failing input and that the 19 pod is Ready.
 - **A change that leaves `off` also lists the 19 claim under `r2_backup_claims` in `k8s/services.yml`.** A `longhorn` claim in no tier list backs up daily to B2.
 
 ## Read a task's state from Airflow and its log from Loki
