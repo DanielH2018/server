@@ -130,14 +130,14 @@ tools:
   nfpm:
     amd64:
       # renovate: datasource=github-release-attachments depName=goreleaser/nfpm
-      version: v2.49.1
-      sha256: 381db5efc5b65219f14b91aae0493577191ac399d1108abd5d1387a6ff900dd6
+      version: v2.49.2
+      sha256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
       url: https://github.com/goreleaser/nfpm/releases/download/{version}/nfpm_{bare}_Linux_x86_64.tar.gz
       member: nfpm
     arm64:
       # renovate: datasource=github-release-attachments depName=goreleaser/nfpm
-      version: v2.49.1
-      sha256: c28f963b7fca909f4cd26d2b3b0103bd091dcf528850e82bda9beb6ffd610a6d
+      version: v2.49.2
+      sha256: c8fbda66464c76d0dff238ac6edbca5d818c14b333a10611f7dd9a492b7cefde
       url: https://github.com/goreleaser/nfpm/releases/download/{version}/nfpm_{bare}_Linux_arm64.tar.gz
       member: nfpm
   # uv ships tarballs only, with the binary one directory down; digests come from the release's
