@@ -26,7 +26,7 @@ cloudflare_ips:
 
 # Exact patch: uv resolves a bare minor to whatever it has. Must track .python-version.
 # Bump the dotfiles `python` pin and chezmoi apply on both hosts first, or units find no Python.
-host_python_version: "3.15.2"
+host_python_version: "3.15.3"
 
 domain: daniel-hunter.com
 
