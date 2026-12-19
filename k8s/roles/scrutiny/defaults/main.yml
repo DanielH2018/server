@@ -16,6 +16,9 @@ scrutiny_k8s_influxdb_image: influxdb:2.9@sha256:6682b6e798b7a5ca8688af3bba576f1
 # manual-upgrade policy, on top of the pinned influxdb engine holding the SMART trend history.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "stateful / manual-upgrade — rolling branch tag on a stateful monitor, deliberately manual. ALSO Recreate + RWO PVC (migrating-state shape) — two independent reasons"
+# The SMART history has no backup, and an influxdb bump can rewrite its storage engine, so
+# Flux's scrutiny-snapshot Job snapshots the claim before each revision applies.
+k8s_autodeploy_snapshot_pvcs: [scrutiny-influxdb-data]
 
 # SMART history is trend data and the whole point of the tool — backed-up class.
 # It measures 3.1 MB; 2Gi leaves influxdb compaction headroom.
