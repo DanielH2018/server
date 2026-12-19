@@ -1,8 +1,8 @@
 ---
 # Renovate-managed pin.
-pihole_k8s_image: pihole/pihole:2026.09.0@sha256:5b9c8cf51de7d6d3f2240dbe72baf5f06e1fd39cb4d77a99fab4fa13e23bd1be
+pihole_k8s_image: pihole/pihole:2026.11.0@sha256:66c798d79a95c2691f280329c3611dba1746117c61c9f331907ca35a06a52778
 # Pinned (Renovate k8s-defaults manager). v-prefixed tags track upstream unbound releases.
-pihole_k8s_unbound_image: klutchell/unbound:1.26.2@sha256:de8e624f84337bdb2d16540c0b203d5df2a981180421cb50ab4212b67542d8b4
+pihole_k8s_unbound_image: klutchell/unbound:v1.26.3@sha256:327a63933b64ec218b1e5908904ea84ba49995a04fff3b867f7c17e6bc754856
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Platform: the LAN's DNS resolver. A failed deploy breaks name resolution fleet-wide, and
