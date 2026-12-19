@@ -259,7 +259,8 @@ def test_a_tag_only_image_is_what_the_digest_check_flags():
         for d in _upstream("system-upgrade-controller.yaml")
         if d["kind"] == "Deployment"
     ]
-    assert unpinned_images(vendored) == ["rancher/system-upgrade-controller:v0.20.2"]
+    version = DEFAULTS["system_upgrade_controller_version"]
+    assert unpinned_images(vendored) == [f"rancher/system-upgrade-controller:{version}"]
     plan = _rendered(PLANS[0])[0]
     plan["spec"]["prepare"]["image"] = "python:3.14-alpine"
     assert unpinned_images([plan]) == ["python:3.14-alpine"]
