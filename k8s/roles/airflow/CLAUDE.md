@@ -232,7 +232,7 @@ loop (`k8s/roles/airflow/builder.py:db_clean_cronjob`).
   `k8s/roles/airflow/defaults/main.yml:airflow_k8s_db_clean_keep_days` back. Airflow keeps each DAG's newest run, so `catchup`
   queues nothing again. It never connects to the `warehouse` database. A run older than the
   cutoff can no longer be cleared from the UI; its warehouse rows stay.
-- **Mode and arming.** Always armed. To stop it, remove `cronjob-db-clean.yaml` from the builder. It has no per-revision gate Job: the role has Deployments, so the census does
+- **Mode and arming.** Armed in every Postgres phase except `migrate`, which renders it suspended so nothing writes during the dump. To stop it otherwise, remove `cronjob-db-clean.yaml` from the builder. It has no per-revision gate Job: the role has Deployments, so the census does
   not require one, and its first scheduled run is the evidence.
 - **Abort valves.** `activeDeadlineSeconds` (1800) bounds a hung run, and `backoffLimit: 0`
   stops a failed one from retrying.
