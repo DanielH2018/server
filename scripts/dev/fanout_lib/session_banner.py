@@ -15,7 +15,7 @@ from dev.fanout_lib.transport import REPO, Tools
 HEALTH_CMD = (
     f'cd {REPO} && printf \'{{"source":"startup"}}\' | '
     f"PYTHONPATH={REPO}/scripts "
-    "uv run --no-project --no-python-downloads --python 3.15.2 .claude/hooks/session-health.py"
+    "uv run --no-project --no-python-downloads --python 3.15.3 .claude/hooks/session-health.py"
 )
 
 

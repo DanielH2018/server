@@ -486,7 +486,7 @@ def test_a_dotfiles_clean_fetches_main_and_runs_this_repos_copy_with_repo():
     assert (
         "cd /home/ubuntu/.local/share/chezmoi && RUN_HOOK_PROJECT_DIR=/home/ubuntu/server "
         'PYTHONPATH="$snap"/server/scripts '
-        "uv run --no-project --no-python-downloads --python 3.15.2 python "
+        "uv run --no-project --no-python-downloads --python 3.15.3 python "
         f'"$snap"/server/scripts/dev/fanout.py place clean-one {wt} '
         "worktree-fanout-763 --repo DanielH2018/dotfiles; " in cmd
     )

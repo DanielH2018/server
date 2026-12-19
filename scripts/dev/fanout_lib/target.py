@@ -23,7 +23,7 @@ REGISTER_CHECKOUTS: dict[str, str | None] = {
     "DanielH2018/dotfiles": str(Path.home() / ".local/share/chezmoi"),
 }
 # The interpreter a unit runs repo Python with; `fanout_lib.session_banner.HEALTH_CMD` pins the same one.
-HEADLESS_PYTHON = "3.15.2"
+HEADLESS_PYTHON = "3.15.3"
 # The agent user cannot read /home/ubuntu; its login profile points RUN_HOOK_PROJECT_DIR at its own
 # clone, which .claude/hooks/run-hook.sh reads too. Unset, the checkout is the one this module lives
 # under.
