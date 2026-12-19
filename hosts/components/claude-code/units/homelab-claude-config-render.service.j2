@@ -34,10 +34,17 @@ CapabilityBoundingSet=
 TimeoutStartSec=10min
 SyslogLevel=notice
 SyslogIdentifier=claude-config-render
-# The interpreter the dotfiles mirror installs (0755): this unit has no network to install one.
-# Each step keeps its own uv cache, so root never writes where the render user can.
+# The render user has no network, so the `+` step below installs the pin as root, outside the
+# sandbox, into the mirror's interpreter directory (0755) before each run. Each step keeps its own
+# uv cache, so root never writes where the render user can.
 Environment=UV_PYTHON_INSTALL_DIR=/var/lib/homelab-claude-dotfiles-mirror/python
 Environment=UV_PYTHON_DOWNLOADS=never
+# `+` keeps the network and the writable path on root, never on the render user. The `env`
+# override beats the `never` above for this step, and `umask 022` beats UMask=0077 so the render
+# user can read what it installs.
+ExecStartPre=+/bin/sh -c 'umask 022 && exec /usr/bin/env UV_PYTHON_DOWNLOADS=automatic \
+  UV_CACHE_DIR=/var/cache/homelab-claude-config-publish \
+  /usr/lib/homelab/bin/uv python install --no-bin {{ host_python_version }}'
 ExecStart=/usr/bin/env UV_CACHE_DIR=/run/homelab-claude-config-render/uv-cache \
   /usr/lib/homelab/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} \
   /usr/lib/homelab/claude-config-render/claude_config_render.py render
