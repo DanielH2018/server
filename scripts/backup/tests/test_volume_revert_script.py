@@ -42,16 +42,34 @@ def snapshot(name: str, created: str, volume: str = "pvc-1", removed: bool = Fal
 NEWEST = f"autodeploy-app-{SHA}-config-20261023144142"
 
 
+def deployment(name: str, *claims: str) -> dict:
+    volumes = [{"name": c, "persistentVolumeClaim": {"claimName": c}} for c in claims]
+    return {
+        "metadata": {"name": name},
+        "spec": {"template": {"spec": {"volumes": [*volumes, {"name": "tmp"}]}}},
+    }
+
+
+APP = deployment("app", "app-config")
+
+
 class Cluster:
     """A cluster whose volume moves through the states the script's own calls cause."""
 
-    def __init__(self, snapshots=None, pods=(READY_POD,), frontend_off=True):
+    def __init__(
+        self,
+        snapshots=None,
+        pods=(READY_POD,),
+        frontend_off=True,
+        deployments=(APP,),
+    ):
         self.snapshots = (
             [snapshot(NEWEST, "2026-10-23T14:41:42Z")]
             if snapshots is None
             else snapshots
         )
         self.pods = list(pods)
+        self.deployments = list(deployments)
         self.frontend_off = frontend_off
         self.state = "attached"
         self.calls = []
@@ -65,6 +83,8 @@ class Cluster:
         kind = args[3]
         if kind == "pod":
             return json.dumps({"items": self.pods})
+        if kind == "deployment":
+            return json.dumps({"items": self.deployments})
         if kind == "pvc":
             return {"app-config": "pvc-1", "app-data": "pvc-2"}.get(args[4], "")
         if kind == "snapshots.longhorn.io":
@@ -113,6 +133,22 @@ def test_an_apply_runs_the_measured_sequence_in_order():
         ("detach", base, "pvc-1", {}),
         ("read", "detached"),
     ]
+
+
+def test_the_deployment_that_mounts_the_claim_is_scaled_whatever_its_name():
+    cluster = Cluster(
+        deployments=[deployment("app-db", "app-config"), deployment("app-web")]
+    )
+    assert run(cluster, [*ARGS, "--apply"]) == OK
+    scaled = [call[1][3] for call in cluster.calls if call[0] == "scale"]
+    assert scaled == ["deployment/app-db"]
+
+
+def test_no_deployment_mounting_the_claim_stops_before_the_scale_down(capsys):
+    cluster = Cluster(deployments=[deployment("app", "other-claim")])
+    assert run(cluster, [*ARGS, "--apply"]) == FAILED
+    assert cluster.calls == []
+    assert "no Deployment in apps mounts app-config" in capsys.readouterr().err
 
 
 def test_a_dry_run_names_the_snapshot_and_changes_nothing(capsys):
