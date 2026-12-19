@@ -1,16 +1,16 @@
 {# Slim Airflow, not the full image: the full one ships ~80 providers this stack never loads and
    doubles the pull. A version tag with its digest beside it, so Renovate's dockerfile manager
    reads the version it bumps. #}
-FROM apache/airflow:slim-3.3.2-python3.12@sha256:a54e7bd6c4d7a17e55cd14b0ead257877b8f8111680d2692cbdba2ff32bd3ff3
+FROM apache/airflow:slim-3.4.1-python3.12@sha256:905da62be50f8121ff4ee61efd567bf196ac575dd86f5fce487fdb53ef06f4f8
 
 {# The constraints file pins every provider; pinning apache-airflow stops pip moving the core.
    Both versions equal the base tag's. #}
 RUN pip install --no-cache-dir \
-      "apache-airflow==3.3.2" \
+      "apache-airflow==3.4.1" \
       "apache-airflow-providers-cncf-kubernetes" \
       "apache-airflow-providers-postgres" \
       "apache-airflow-providers-standard" \
-      --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-3.3.2/constraints-3.12.txt"
+      --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.12.txt"
 
 {# The context's files are symlinks and a multi-file COPY drops all but the first, so COPY the whole
    snapshot and place each file with `cp -L`. #}
