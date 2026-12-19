@@ -120,7 +120,7 @@ code_server_k8s_extensions:
 # renovate: datasource=node-version depName=node
 code_server_k8s_node_version: "26.15.1"
 code_server_k8s_node_url: "https://nodejs.org/dist/v{{ code_server_k8s_node_version }}/node-v{{ code_server_k8s_node_version }}-linux-x64.tar.xz"
-code_server_k8s_node_sha256: e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
+code_server_k8s_node_sha256: 382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
 
 # Rust, installed from the official standalone installers rather than rustup (the Dockerfile's
 # step 3 says why). Two tarballs render from the one version: the toolchain, and rust-src, which
