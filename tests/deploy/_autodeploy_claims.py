@@ -107,7 +107,15 @@ def _rendered_pvc_claims(role: Path) -> tuple[set[str], list[str]]:
     for t in sorted(tdir.glob("*.j2")) if tdir.is_dir() else []:
         raw.extend(_pvc_names(t.read_text()))
 
-    for claim in defaults.get("k8s_claims") or []:
+    claims = defaults.get("k8s_claims")
+    if isinstance(claims, str):
+        # A Jinja expression resolves only in the renderer, so read its claims off the render.
+        raw.extend(
+            doc["metadata"]["name"]
+            for doc in _role_docs(role)
+            if doc.get("kind") == "PersistentVolumeClaim"
+        )
+    for claim in claims if isinstance(claims, list) else []:
         if isinstance(claim, dict) and isinstance(claim.get("name"), str):
             raw.append(claim["name"])
 
