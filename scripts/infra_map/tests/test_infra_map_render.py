@@ -85,6 +85,13 @@ def test_render_html_names_an_unreachable_host_in_the_page():
     assert "ssh timed out" in g.render_html(model)
 
 
+def test_the_pi_panel_says_when_its_containers_were_read():
+    """The Pi is read at most weekly, so its panel names the read time, not the page's."""
+    pi = {**live_ok({"sonarr": container()}), "collected_at": "2026-12-14 09:15 UTC"}
+    page = g.render_html(model_for({"daniel-pi": pi}))
+    assert "containers read 2026-12-14 09:15 UTC" in page
+
+
 def test_the_diagram_is_well_formed_svg():
     """Hand-authored markup — one stray tag would break the whole page."""
     from xml.etree import ElementTree

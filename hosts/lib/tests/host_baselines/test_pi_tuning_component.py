@@ -464,6 +464,32 @@ def test_the_tmpfiles_line_is_m3s_owner_contract(package):
     ]
 
 
+@pytest.mark.skipif(
+    not shutil.which("systemd-tmpfiles"), reason="needs systemd-tmpfiles"
+)
+def test_the_sys_user_lingers_so_a_logout_never_stops_its_user_manager(
+    package, tmp_path
+):
+    user = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)["sys_user"]
+    dst = "/usr/lib/tmpfiles.d/homelab-pi-linger.conf"
+    config = tmp_path / "homelab-pi-linger.conf"
+    root = tmp_path / "root"
+    root.mkdir()
+    # Unprivileged run: `--root` resolves owner names in the root's passwd, so pass numbers.
+    config.write_text(
+        _text(package, dst).replace("root root", f"{os.getuid()} {os.getgid()}")
+    )
+    subprocess.run(
+        ["systemd-tmpfiles", "--create", f"--root={root}", str(config)],
+        check=True,
+        capture_output=True,
+        timeout=60,
+    )
+
+    assert (root / "var/lib/systemd/linger" / user).is_file()
+    assert package.activations[dst] == "tmpfiles"
+
+
 def test_the_component_directories_hold_only_files_the_specs_ship():
     """A vendored upstream file is the one thing a component directory holds and never ships."""
     shipped = set()

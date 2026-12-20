@@ -108,6 +108,7 @@ files:
   # vm.swappiness above 100 is valid on kernel 5.8+: compressing idle anon pages beats re-reading
   # file pages. vm.page-cluster=0 disables swap readahead.
   - {src: templates/90-homelab-pi-tuning.conf, dst: /etc/sysctl.d/90-homelab-pi-tuning.conf, activate: sysctl}
+  - {src: templates/homelab-pi-linger.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-pi-linger.conf, activate: tmpfiles}
 lines:
   - {path: /boot/firmware/config.txt, line: "gpu_mem=16", regexp: '^gpu_mem=', activate: reboot}
   - {path: /boot/firmware/config.txt, line: "dtparam=watchdog=on", regexp: '^dtparam=watchdog=', activate: reboot}
