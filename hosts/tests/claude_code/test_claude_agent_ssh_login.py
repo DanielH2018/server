@@ -50,7 +50,7 @@ def test_a_key_that_was_not_read_as_one_ed25519_line_is_refused(tmp_path) -> Non
         tmp_path, claude_agent_ssh_login_enabled=True, claude_agent_peer_public_key=KEY
     )
     assert '"$(wc -l < "$templates/' in setup and '" -ne 1' in setup
-    assert "grep -Eq '^restrict ssh-ed25519 '" in setup
+    assert "grep -Eq '^from=\"[0-9.]+\",restrict ssh-ed25519 '" in setup
 
 
 def test_the_agent_user_lingers_after_it_exists(tmp_path) -> None:

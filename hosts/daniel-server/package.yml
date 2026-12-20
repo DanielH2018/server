@@ -65,6 +65,13 @@ component: claude-code
 users:
   # The homelab band 900-949 sits below the uids Ubuntu hands out from 999 down.
   - {name: claude, uid: 900, gid: 900, home: /var/lib/claude, shell: /bin/bash, comment: Claude agent}
+# daniel-box's machine key, usable only from daniel-box. The regexp matches the key itself, so the
+# arm rewrites the line already there instead of adding a second, unpinned one.
+lines:
+  - path: "/home/{{ sys_user }}/.ssh/authorized_keys"
+    line: 'from="{{ hosts["daniel-box"].server_ip }}" {{ hosts["daniel-box"].ssh_machine_key }} daniel-box-machine'
+    regexp: '{{ hosts["daniel-box"].ssh_machine_key.split()[1] | replace("+", "[+]") }}'
+    mode: "0600"
 components: [reconcile, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, hypervisor, fail2ban, integrity-scans, aide-scan, postfix, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, loki-route-witness, pi-ssh-name, tmp-quota]
 units:
   k3s-agent.service: {policy: windowed}

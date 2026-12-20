@@ -167,6 +167,7 @@ _HOSTS_KEYS = (
     "compose_services",
     "claude_agent_ssh_login_enabled",
     "ssh_host_ed25519_key",
+    "ssh_machine_key",
     "render_gid",
     "claude_code_triage_enabled",
 )

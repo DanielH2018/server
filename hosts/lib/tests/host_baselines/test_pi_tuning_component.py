@@ -395,7 +395,10 @@ def test_the_profile_exports_the_sops_age_key_path(package):
 def test_the_key_pins_the_directory_the_cronjob_pulls(package):
     user = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)["sys_user"]
     (edit,) = [
-        e for e in package.lines if e["path"].endswith("/.ssh/authorized_" + "keys")
+        e
+        for e in package.lines
+        if e["path"].endswith("/.ssh/authorized_" + "keys")
+        and e["regexp"] == "pi-peer-backup-cronjob"
     ]
     defaults: dict = as_object(
         yaml_fast.safe_load(

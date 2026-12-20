@@ -107,7 +107,11 @@ def test_a_rejection_is_logged_through_the_stub(fake_sudo, logger_calls):
 
 def test_the_key_is_pinned_to_the_wrapper_the_package_installs():
     package = host_mode.render_host("daniel-pi")
-    (edit,) = [e for e in package.lines if e["path"] == KEY_FILE]
+    (edit,) = [
+        e
+        for e in package.lines
+        if e["path"] == KEY_FILE and e["regexp"] == "pi-peer-backup-cronjob"
+    ]
     dest = "/usr/local/bin/pi-peer-backup-shell"
     assert package.files[dest] == (WRAPPER.read_bytes(), 0o755)
     # A rotated key replaces the line, because the anchor is the key comment and not the key.

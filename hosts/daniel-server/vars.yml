@@ -7,6 +7,9 @@ k3s_node_static_link: enp88s0
 # The installer's wifi file joins it first; the k3s-agent fallback netplan merges on top.
 k3s_node_wifi_link: wlo1
 ssh_config_path: /etc/ssh/sshd_config
+# Public half of the ubuntu user's id_ed25519, which land.sh reaches daniel-box's turn lock with. A
+# peer's package pins it to server_ip with `from=`, so a copy taken off this host logs in nowhere.
+ssh_machine_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINLm/Wigk9BPb5s+SAPzJFnOzOhyKEWcBf3WbeCqfndo
 # Intel XE iGPU present — ships /etc/modprobe.d/i915.conf. Jellyfin gets the device from the
 # dri-device-plugin role and render_gid on k8s_primary_node, not from this flag.
 has_igpu: true
