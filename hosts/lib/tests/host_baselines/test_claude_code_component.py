@@ -277,7 +277,11 @@ def test_a_rotated_peer_key_replaces_the_old_one_in_authorized_keys(tmp_path):
         claude_agent_ssh_login_enabled=True,
         claude_agent_peer_public_key=NEW_KEY,
     )
-    assert package.files[AUTHORIZED_KEYS][0].decode() == f"restrict {NEW_KEY}\n"
+    # Pinned to the key host's address, so a copy of the key works from nowhere else.
+    assert (
+        package.files[AUTHORIZED_KEYS][0].decode()
+        == f'from="10.0.0.215",restrict {NEW_KEY}\n'
+    )
     setup = text(package, SETUP)
     assert INSTALL in setup
     assert REMOVAL not in setup

@@ -63,6 +63,13 @@ users:
   # Renders the triage and Renovate sessions' Claude Code config from the verified dotfiles tag
   # It is no session's user, so no session reaches its stage.
   - {name: claude-triage-render, uid: 908, gid: 908, home: /run/homelab-claude-config-render, shell: /usr/sbin/nologin, comment: T2 config render}
+# daniel-server's machine key, usable only from daniel-server. The regexp matches the key itself,
+# so the arm rewrites the line already there instead of adding a second, unpinned one.
+lines:
+  - path: "/home/{{ sys_user }}/.ssh/authorized_keys"
+    line: 'from="{{ hosts["daniel-server"].server_ip }}" {{ hosts["daniel-server"].ssh_machine_key }} daniel-server-machine'
+    regexp: '{{ hosts["daniel-server"].ssh_machine_key.split()[1] | replace("+", "[+]") }}'
+    mode: "0600"
 components:
   - reconcile
   - secrets-unit

@@ -51,6 +51,17 @@ description: daniel-pi's homelab host package
 components: [reconcile, secrets-unit, pi-heartbeats, pi-updater-poll, crowdsec-probe, pi-compose, unattended-upgrades, sshd, host-tuning, apt-docker, pi-tuning, pi-node-exporter, pi-resolver, pi-peer-backup-target, pi-docker, sops, fail2ban, integrity-scans, postfix, accounting, host-maintenance, ssh-firewall, host-hardening]
 credentials:
   - healthchecks_ping_key
+# The two nodes' machine keys, each usable only from its own node. The regexp matches the key
+# itself, so the arm rewrites the line already there instead of adding a second, unpinned one.
+lines:
+  - path: "/home/{{ sys_user }}/.ssh/authorized_keys"
+    line: 'from="{{ hosts["daniel-box"].server_ip }}" {{ hosts["daniel-box"].ssh_machine_key }} daniel-box-machine'
+    regexp: '{{ hosts["daniel-box"].ssh_machine_key.split()[1] | replace("+", "[+]") }}'
+    mode: "0600"
+  - path: "/home/{{ sys_user }}/.ssh/authorized_keys"
+    line: 'from="{{ hosts["daniel-server"].server_ip }}" {{ hosts["daniel-server"].ssh_machine_key }} daniel-server-machine'
+    regexp: '{{ hosts["daniel-server"].ssh_machine_key.split()[1] | replace("+", "[+]") }}'
+    mode: "0600"
 # An unversioned Depends already satisfied never upgrades the dependency, so updater steps 4 and 5
 # cover every installed homelab-* package.
 depends:

@@ -457,7 +457,8 @@ a clone, `uv`, Claude Code, a GitHub identity and a signing key.
   minus the lander, `claude-rc.service`, the memory copy and the homelab-ui browser and login.
   `claude_agent_ssh_login_enabled: true` adds `ssh-users` to the agent's exact group list
   and `claude-agent-setup` writes a root-owned `authorized_keys` holding daniel-box's agent key
-  with `restrict`. The host carries that key's public half as `claude_agent_peer_public_key`.
+  with `restrict` and a `from=` pin to daniel-box's address, so a copy of the key logs in from
+  no other host. The host carries that key's public half as `claude_agent_peer_public_key`.
   `claude_code_agent_dotfiles`, true by default, gives the agent the operator's dotfiles.
   A batch needs them: every headless launch names claude-guard's prompt server, and refuses to
   start when the agent has no `claude-guard` shim (#6117).

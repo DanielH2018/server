@@ -382,6 +382,14 @@ before deciding what is due. Examples:
   the key comment `pi-peer-backup-cronjob` in the Pi user's `authorized_keys` and never
   removes a line, so the old key is gone as soon as the new version installs. The nightly run
   after the install is the proof.
+- The machine keys, the `ubuntu` user's `id_ed25519` on daniel-box and on daniel-server, are
+  not in SOPS. To rotate one, generate the new keypair on its node and commit the public half
+  as that node's `ssh_machine_key` in `hosts/<node>/vars.yml`. Each host the key logs in to
+  pins it with `from=` through a `lines:` entry in its own `package.yml`, anchored on the key
+  itself. A new key therefore adds a new line and leaves the old one, which you remove from
+  each host's `authorized_keys` by hand once the new version installs.
+  `hosts/tests/host_config/test_ssh_machine_keys_pinned.py` names the hosts each key logs in
+  to.
 - `authelia_oidc_rsa_key_content`: generate a new RSA private key in PEM form, such as with
   `openssl genrsa 4096`, and store it with `sops set`. The value is multi-line, so it has a
   Secret of its own, `authelia-oidc-jwk`, rendered from

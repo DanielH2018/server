@@ -1,1 +1,1 @@
-restrict {{ claude_agent_peer_public_key | trim }}
+from="{{ hosts[claude_agent_ssh_key_host].server_ip }}",restrict {{ claude_agent_peer_public_key | trim }}
