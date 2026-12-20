@@ -59,6 +59,8 @@ def host_panel(host: dict) -> str:
             scope += f" &middot; {node['pods']} pods"
     else:
         scope = f"{host['declared_count']} declared"
+        if host["reachable"] and host.get("collected_at"):
+            scope += f" &middot; containers read {e(host['collected_at'])}"
     warn = ""
     if not host["reachable"]:
         warn = (

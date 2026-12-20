@@ -149,8 +149,13 @@ def collect_live(
     live: dict[str, dict] = {}
     for host in HOSTS:
         if HOST_PLANE[host] == "docker":
-            ok, data, err = collect_docker(host, local_hostname)
-            live[host] = {"ok": ok, "data": data, "error": err}
+            ok, data, err, collected_at = collect_docker(host, local_hostname)
+            live[host] = {
+                "ok": ok,
+                "data": data,
+                "error": err,
+                "collected_at": collected_at.strftime("%Y-%m-%d %H:%M UTC"),
+            }
             continue
         node = cluster["nodes"].get(host)
         if not deployments_ok:

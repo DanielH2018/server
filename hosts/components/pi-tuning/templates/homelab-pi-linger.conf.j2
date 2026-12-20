@@ -1,0 +1,6 @@
+# {{ sys_user }} lingers, so logind keeps its user manager running between ssh logins. Without it,
+# each last logout stops the manager, and on this swap-bound host that stop overruns the 5 s
+# TimeoutStopSec in systemd's packaged user@.service.d/timeout.conf, failing the unit.
+# logind reads the marker each time it decides whether to stop a user, so no restart is needed.
+#Type Path                                   Mode User Group Age
+f /var/lib/systemd/linger/{{ sys_user }}    0644 root root  -

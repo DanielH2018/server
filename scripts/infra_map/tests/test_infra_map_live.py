@@ -11,9 +11,12 @@ Run: uv run pytest scripts/infra_map/tests/test_infra_map_live.py
 
 import json
 import subprocess
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from lib import kubectl as kubectl_lib
+from lib.proc_testing import fake_bin, path_with
 
 from infra_map import gen_infra_map as g
 from infra_map import live
@@ -146,10 +149,49 @@ def test_collect_k8s_raises_rather_than_reporting_a_clean_empty_result(fake_clus
         g.collect_k8s("daniel-box", "daniel-box", tools)
 
 
-def test_collect_docker_raises_when_ssh_is_absent(monkeypatch):
+def test_collect_docker_raises_when_ssh_is_absent(monkeypatch, tmp_path):
     monkeypatch.setattr(live, "find_tool", lambda name: None)
     with pytest.raises(g.MissingToolError):
-        g.collect_docker("daniel-server", "daniel-box")
+        g.collect_docker("daniel-server", "daniel-box", cache_dir=tmp_path)
+
+
+def _fake_ssh(monkeypatch, tmp_path, script: str) -> Path:
+    """Put an `ssh` running *script* first on PATH; returns the file it logs each login to."""
+    logins = tmp_path / "logins"
+    bin_dir = fake_bin(tmp_path / "bin", ssh=f'echo "$@" >> {logins}\n{script}\n')
+    monkeypatch.setenv("PATH", path_with(bin_dir))
+    return logins
+
+
+@pytest.mark.parametrize(
+    ("age", "logs_in"),
+    [(timedelta(days=6, hours=23), False), (timedelta(days=7), True)],
+    ids=["within-a-week-reads-the-cache", "a-week-old-logs-in-again"],
+)
+def test_the_pi_is_logged_into_at_most_once_a_week(monkeypatch, tmp_path, age, logs_in):
+    logins = _fake_ssh(
+        monkeypatch, tmp_path, r"printf 'wg-easy\trunning\tUp 1 day (healthy)\timg:1\n'"
+    )
+    cache = tmp_path / "cache"
+    first = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    g.collect_docker("daniel-pi", "daniel-box", cache_dir=cache, now=first)
+    ok, containers, err, collected_at = g.collect_docker(
+        "daniel-pi", "daniel-box", cache_dir=cache, now=first + age
+    )
+
+    assert len(logins.read_text().splitlines()) == (2 if logs_in else 1)
+    assert (ok, err) == (True, "")
+    assert containers["wg-easy"]["healthy"] is True
+    assert collected_at == (first + age if logs_in else first)
+
+
+def test_a_failed_login_leaves_no_cache_behind(monkeypatch, tmp_path):
+    _fake_ssh(monkeypatch, tmp_path, "echo 'Connection timed out' >&2; exit 255")
+    cache = tmp_path / "cache"
+    ok, _, err, _ = g.collect_docker("daniel-pi", "daniel-box", cache_dir=cache)
+
+    assert (ok, err) == (False, "Connection timed out")
+    assert not cache.exists()
 
 
 def test_collect_k8s_raises_when_no_kubeconfig_is_readable(fake_cluster):

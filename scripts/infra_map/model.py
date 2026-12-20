@@ -289,6 +289,7 @@ def build_model(
                 "node": ({**node, "pods": pods_by_node.get(host, 0)} if node else None),
                 "reachable": info["ok"],
                 "error": info.get("error", ""),
+                "collected_at": info.get("collected_at", ""),
                 "declared_count": len(declared),
             }
         )
