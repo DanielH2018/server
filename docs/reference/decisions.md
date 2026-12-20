@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-19 18:17 UTC
-generated_sha: 5954fc794
+generated_at: 2026-12-20 06:17 UTC
+generated_sha: df56b59fd
 ---
 
 !!! warning "Generated file — do not edit"
@@ -592,7 +592,7 @@ generated_sha: 5954fc794
 | a hold without a reset (H1.1b) leaves `prod` on the failed T while `last-good` stays behind, and that difference outlives the operator's clear of DEPLOY_HOLD. So `settle` tags T's digest `held` when it leaves `prod` there, and a `prod` that names the `held` digest is settled, not in flight. `prod` never returns to that digest once it moves on: it moves only forward, or back to `last-good`, which T never became. Without the tag, every run after the clear would wait IN_FLIGHT_WAIT_S and end `current`. | `scripts/deploy_tools/promote_lib/verify_promotion.py` | 2026-10-16 |
 | the deadline moves while that verification is in flight, rather than LAND_WAIT_TIMEOUT_S rising by IN_FLIGHT_WAIT_S. The constant would cover the same worst case, but every stuck landing would then take about 6.7 hours to give up, where this costs only the time a verification is actually in flight. | `scripts/deploy_tools/promote_lib/wait.py` | 2026-10-16 |
 | once per wait. wait never meets a second one; adding on every poll would count the window again each time. | `scripts/deploy_tools/promote_lib/wait.py` | 2026-10-22 |
-| the clamp stands although the published bundle's all-changed chain is past it (#5868: 45594s with 135 Kustomizations, soak included, against 19800s). `verify`'s own wait is the same `promote_timeout`, so it stops at this cap too. Lifting only the soak's rendered wait would let the soak outlast a `verify` that has already written `failed=<names>`, and would pass no promotion. The soak's wait cannot shrink to the chain of what changed either: the render cannot know R's changed set (renderer_lib/soak.py). A narrow revision stays well under the cap. A revision that changes every tag at once, such as a renderer change, can fail at the cap, and the hold names the Kustomizations that had not settled. The remedy is a `verify` that re-enters rather than holding one runner, which is d4-ordering.md's Open question 14. | `scripts/deploy_tools/promotion_window.py` | 2026-12-04 |
+| the clamp stands although the published bundle's all-changed chain is past it (#5868: 46014s with 135 Kustomizations, soak included, against 19800s). `verify`'s own wait is the same `promote_timeout`, so it stops at this cap too. Lifting only the soak's rendered wait would let the soak outlast a `verify` that has already written `failed=<names>`, and would pass no promotion. The soak's wait cannot shrink to the chain of what changed either: the render cannot know R's changed set (renderer_lib/soak.py). A narrow revision stays well under the cap. A revision that changes every tag at once, such as a renderer change, can fail at the cap, and the hold names the Kustomizations that had not settled. The remedy is a `verify` that re-enters rather than holding one runner, which is d4-ordering.md's Open question 14. | `scripts/deploy_tools/promotion_window.py` | 2026-12-04 |
 | a row is compared with the pull request's own diff, not with every change since the | `scripts/dev/affected_lib/table.py` | 2026-11-16 |
 | a held promotion is not counted. stands, so one hold read as five failures in a week, and the failure that set it (a soak, a reconcile) is counted on its own landing. A refusal for a missing approval or a closed PR describes the PR, like MERGE_CONFLICT above. | `scripts/dev/backprop_lib/landing_signal.py` | 2026-12-03 |
 | a daniel-server that cannot be read is a logged line and exit 0, not a failure. | `scripts/dev/fanout_lib/autoland.py` | 2026-10-18 |

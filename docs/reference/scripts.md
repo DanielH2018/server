@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-18 18:46 UTC
-generated_sha: f8d70d1a3
+generated_at: 2026-12-20 06:17 UTC
+generated_sha: df56b59fd
 ---
 
 !!! warning "Generated file — do not edit"
@@ -416,7 +416,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/docs/catalog_lib/package_timers.py` | docs | The timers the host packages ship, read from each package as the renderer builds it. | imported by crons.py, state.py | `test_package_timers.py` | — |
 | `scripts/lib/path_kinds.py` | lib | Which changed paths are documentation or test-suite material that no host receives. | imported by branch_adds.py, classify.py, cluster_pins.py, deploy.py, live_limit.py | `test_path_kinds.py` | — |
 | `scripts/dev/affected_lib/pathspec.py` | dev | Which tracked paths a git command that read the index could have listed. | imported by record.py, table.py | — | — |
-| `scripts/renderer/builders/payload.py` | renderer | A text payload a builder embeds: a config file or a script the role keeps as text. | imported by airflow's builder | — | — |
+| `scripts/renderer/builders/payload.py` | renderer | A text payload a builder embeds: a config file or a script the role keeps as text. | imported by postgres.py | — | — |
 | `scripts/dev/findings_lib/peer_trees.py` | dev | The worktrees the other host's checkout registers, read over ssh. | imported by boundaries.py | `test_findings_peer_trees.py` | — |
 | `scripts/validate/validate_lib/pi_host_seed.py` | validate | Host state the real Pi has and the systemd test container lacks (H7.27, H7.25). | imported by node_package_case.py, secrets_case.py | `test_pi_host_seed.py` | — |
 | `scripts/diagnostics/probe_lib/pi_plane.py` | diagnostics | `probe.py targets [--pi]` and `probe.py pi containers` — scrape targets and daniel-pi triage. | imported by alerts.py, subcommands.py | `test_probe_pi_plane.py` | — |
