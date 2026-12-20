@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-20 06:17 UTC
-generated_sha: df56b59fd
+generated_at: 2026-12-20 18:17 UTC
+generated_sha: 13a9506da
 ---
 
 !!! warning "Generated file — do not edit"
@@ -19,6 +19,7 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11731](https://github.com/DanielH2018/server/issues/11731) | high | gap | backup-observability | daniel-pi's morning unattended upgrade thrashes swap for hours and nothing bounds it | 2026-12-10 | 1 | - | ✓ |
 | [#12382](https://github.com/DanielH2018/server/issues/12382) | medium | improvement | - | The fan-out reviewer is not measured against bugs that shipped: build an eval set with eval-builder — *no vetted remediation* | 2026-12-17 | 0 | - | ✓ |
 | [#12671](https://github.com/DanielH2018/server/issues/12671) | medium | gap | cicd | Code-review eval results live only in the worktree that ran them, so archiving the session loses them | 2026-12-18 | 0 | - | ✓ |
+| [#12751](https://github.com/DanielH2018/server/issues/12751) | medium | gap | container | daniel-pi runs swap-bound, with about 20% full I/O pressure, which slows its units past their timeouts | 2026-12-20 | 0 | - | - |
 | [#10114](https://github.com/DanielH2018/server/issues/10114) | low | improvement | security | Move every in-cluster secret to native SOPS manifests, hardest three first | 2026-11-25 | 0 | - | ✓ |
 
 ## Deferred, by date

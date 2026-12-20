@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-20 06:17 UTC
-generated_sha: df56b59fd
+generated_at: 2026-12-20 18:17 UTC
+generated_sha: 13a9506da
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: df56b59fd
 
 # Decision markers
 
-735 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+737 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -671,6 +671,8 @@ generated_sha: df56b59fd
 | module-level and one-way in practice, not deferred — checks are a pure function of the model, so this edge is the real dependency, not an artifact of split order. The reverse edge (ha_state_model.py:520, `main()`'s `check` subcommand calling check_errors) is the deferred one; see the DECIDED marker there for why it isn't worth a third module. | `scripts/home_assistant/ha_state_checks.py` | 2026-09-05 |
 | deferred, the reverse edge of probe_lib/ha.py:581's `run_ha_state`. function needs build_model() to render `ha state`; `refresh` here needs core/ha's live-HTTP helpers (ha_base/ha_resolve/ha_token/ha_get_json) to snapshot external entities. Both edges stay inside the one function that needs them, so neither runs at import time. Fixing it means carving the HA HTTP client out of probe_lib.ha into a module neither side owns — real restructuring, so it is pinned in ALLOWED_CYCLES instead. | `scripts/home_assistant/ha_state_model.py` | 2026-09-05 |
 | deferred, the reverse edge of ha_state_checks.py:34's module-level import of this module's build_model/DERIVED_YAML/etc. That import is real and load-bearing (the checks are a pure function of the model), so it cannot move here instead. This one is deferred only because it exists to serve the CLI's `check` subcommand — every other subcommand (generate/refresh) never touches ha_state_checks at all. Moving the CLI dispatch itself into a third module would break the cycle but turns a working two-module split into three for one subcommand; pinned in ALLOWED_CYCLES instead. | `scripts/home_assistant/ha_state_model.py` | 2026-09-05 |
+| a remote host's `docker ps` is re-read at most weekly. starts and stops its user manager on a swap-bound host, and the map is a reference page. | `scripts/infra_map/live.py` | 2026-12-20 |
+| a failed read is retried a day later, not at the next run, so a Pi too slow to answer is not logged into every 15 minutes. | `scripts/infra_map/live.py` | 2026-12-20 |
 | no fallback to a stale local copy when the deploy is missing or old. The same reasoning as `.claude/hooks/_claude_guard.py`: a private fallback keeps serving a verdict that looks current but was pinned at whatever the copy last held, and nobody sees it fall behind. Here the verdicts decide what to DELETE, and every importer's dangerous action — `findings.py reap`, `fanout.py place clean` — is a removal, so an ImportError is the KEEP direction: with the package absent nothing is reported and nothing is removed. The SessionStart banner is the one importer that must not crash, and `session-health.py` already catches the ImportError and prints it. CI gets the real module the way a host does: the `pytest` job in `.github/workflows/ci.yml` checks out the dotfiles repo at a pinned SHA and links the package into `~/.local/share/`. | `scripts/lib/_claude_worktree.py` | 2026-11-20 |
 | a routed entry is gated unless it records why not. | `scripts/lib/container_entry.py` | 2026-12-02 |
 | probe.py prints that same shape under its OWN prefix rather than under `VERDICT:`. A landing's logfile can carry its lines ABOVE its verdict -- and `grep -m1 '^VERDICT:'` takes the FIRST match, which would report its line as the landing's on every landing, with nothing failing. One format, a prefix per entry point, one renderer. | `scripts/lib/exit_messages.py` | 2026-11-12 |
