@@ -185,13 +185,28 @@ def test_the_pi_is_logged_into_at_most_once_a_week(monkeypatch, tmp_path, age, l
     assert collected_at == (first + age if logs_in else first)
 
 
-def test_a_failed_login_leaves_no_cache_behind(monkeypatch, tmp_path):
-    _fake_ssh(monkeypatch, tmp_path, "echo 'Connection timed out' >&2; exit 255")
+@pytest.mark.parametrize(
+    ("age", "logs_in"),
+    [(timedelta(hours=23, minutes=59), False), (timedelta(days=1), True)],
+    ids=["within-a-day-reports-the-failure", "a-day-later-logs-in-again"],
+)
+def test_a_failed_read_is_retried_a_day_later(monkeypatch, tmp_path, age, logs_in):
+    logins = _fake_ssh(
+        monkeypatch, tmp_path, "echo 'Connection timed out' >&2; exit 255"
+    )
     cache = tmp_path / "cache"
-    ok, _, err, _ = g.collect_docker("daniel-pi", "daniel-box", cache_dir=cache)
+    first = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    g.collect_docker("daniel-pi", "daniel-box", cache_dir=cache, now=first)
+    ok, containers, err, read_at = g.collect_docker(
+        "daniel-pi", "daniel-box", cache_dir=cache, now=first + age
+    )
 
-    assert (ok, err) == (False, "Connection timed out")
-    assert not cache.exists()
+    assert len(logins.read_text().splitlines()) == (2 if logs_in else 1)
+    assert (ok, containers) == (False, {})
+    assert err.startswith("Connection timed out")
+    if not logs_in:
+        assert read_at == first
+        assert "next attempt after 2026-12-02 12:00 UTC" in err
 
 
 def test_collect_k8s_raises_when_no_kubeconfig_is_readable(fake_cluster):
