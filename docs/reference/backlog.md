@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-19 18:17 UTC
-generated_sha: 5954fc794
+generated_at: 2026-12-20 06:17 UTC
+generated_sha: df56b59fd
 ---
 
 !!! warning "Generated file — do not edit"
@@ -17,13 +17,9 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | # | Severity | Kind | Domain | Finding | First seen | Re-observed | Claim | Verify-by |
 |---|---|---|---|---|---|---|---|---|
 | [#11731](https://github.com/DanielH2018/server/issues/11731) | high | gap | backup-observability | daniel-pi's morning unattended upgrade thrashes swap for hours and nothing bounds it | 2026-12-10 | 1 | - | ✓ |
-| [#12716](https://github.com/DanielH2018/server/issues/12716) | high | - | - | Nightly pytest sweep is red | 2026-12-19 | 0 | - | - |
 | [#12382](https://github.com/DanielH2018/server/issues/12382) | medium | improvement | - | The fan-out reviewer is not measured against bugs that shipped: build an eval set with eval-builder — *no vetted remediation* | 2026-12-17 | 0 | - | ✓ |
 | [#12671](https://github.com/DanielH2018/server/issues/12671) | medium | gap | cicd | Code-review eval results live only in the worktree that ran them, so archiving the session loses them | 2026-12-18 | 0 | - | ✓ |
 | [#10114](https://github.com/DanielH2018/server/issues/10114) | low | improvement | security | Move every in-cluster secret to native SOPS manifests, hardest three first | 2026-11-25 | 0 | - | ✓ |
-| [#12631](https://github.com/DanielH2018/server/issues/12631) | low | improvement | cicd | Confirm the manual Renovate groups' Awaiting Schedule backlog drained after spreading them over the weekdays | 2026-12-18 | 0 | - | ✓ |
-| [#12675](https://github.com/DanielH2018/server/issues/12675) | low | gap | cicd | claude-config-render fails after each Python pin bump until the dotfiles mirror installs the new interpreter | 2026-12-19 | 0 | - | ✓ |
-| [#12681](https://github.com/DanielH2018/server/issues/12681) | low | improvement | container | Upgrade airflow-postgres and sports-db from postgres 17 to 19 by dump and restore | 2026-12-19 | 0 | claude/postgres-19-plan | ✓ |
 
 ## Deferred, by date
 
@@ -34,7 +30,6 @@ Open findings carrying a Not Before date, soonest first. `findings.py next` with
 | 2026-12-24 | withheld | [#11731](https://github.com/DanielH2018/server/issues/11731) | daniel-pi's morning unattended upgrade thrashes swap for hours and nothing bounds it |
 | 2026-12-24 | withheld | [#12382](https://github.com/DanielH2018/server/issues/12382) | The fan-out reviewer is not measured against bugs that shipped: build an eval set with eval-builder |
 | 2027-01-04 | withheld | [#10114](https://github.com/DanielH2018/server/issues/10114) | Move every in-cluster secret to native SOPS manifests, hardest three first |
-| 2027-01-08 | withheld | [#12631](https://github.com/DanielH2018/server/issues/12631) | Confirm the manual Renovate groups' Awaiting Schedule backlog drained after spreading them over the weekdays |
 
 ## Blocked on other issues
 
