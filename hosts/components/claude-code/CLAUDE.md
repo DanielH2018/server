@@ -18,7 +18,7 @@
   - `claude-weekly-summary`: one post per ISO week; a week already posted posts nothing, and a failed post records nothing.
   - `sync-artifacts`: only on the artifacts node, one run at a time, deleting only what the peer already deleted.
   - `claude-memory-sync`: one-way and read-only at the target, skipped while the source `MEMORY.md` is empty.
-  - `claude-triage@`: only the operator arms the poll mode past its pinned value, and `claude-triage-pins.j2` pins the cost, turn, time and daily-run caps.
+  - `claude-triage@`: only the operator changes the poll mode from its pinned value, and `claude-triage-pins.j2` pins the cost, turn, time and daily-run caps.
   - `homelab-claude-restart@`: its per-workload and daily restart caps are pins no inventory value moves, and only the operator touches `/etc/claude-restart/hold`.
   - `claude-clone-sync` and `claude-dotfiles-sync`: the clone sync skips unless the clone is a clean `master`; the dotfiles sync refuses a source without the agent variant.
   - `claude-worktree-sweep`: a host that lists this component lists `worktree-sweep` too, or the unit fails.
@@ -302,8 +302,7 @@ What it does not restore:
 `claude-triage@<episode>.service` runs as `claude-triage-ctl` and leaves a report of one
 unattended, diagnose-only session that runs as `claude-triage` (shipped off behind `claude_code_triage_enabled`, and in daniel-box's package).
 It starts the session in `homelab-claude-triage-session.service` and waits for it.
-`homelab-claude-triage-poll.timer` starts one when an alert starts firing, and ships in `shadow`
-mode, which only logs. The templates, runner and poller are on the lander's approval list, and the caps and the poll mode are pinned in `templates/claude-triage-pins.j2`. `docs/claude/sessions/claude-agent-user.md`,
+`homelab-claude-triage-poll.timer` starts one when an alert that `poll_routes` names starts firing. The templates, runner and poller are on the lander's approval list, and the caps and the poll mode are pinned in `templates/claude-triage-pins.j2`. `docs/claude/sessions/claude-agent-user.md`,
 *Alert-triggered triage*, has the design.
 
 `claude_code_user` (default `sys_user`) is the account `homelab-claude-rc.service` runs as; its home and
@@ -648,15 +647,17 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
 - **Mode:** `hosts/components/claude-code/defaults/main.yml:claude_code_triage_enabled`, false
   by default; false stops the poller, then removes
   the rule, the units, the code and the config, and keeps the records.
-  `claude_code_triage_poll_mode` is `off`, `shadow` or `armed`, pinned at `shadow` in
-  `hosts/components/claude-code/templates/claude-triage-pins.j2`, so arming the trigger needs
+  `claude_code_triage_poll_mode` is `off`, `shadow` or `armed`, pinned at `armed` in
+  `hosts/components/claude-code/templates/claude-triage-pins.j2`, so a change of mode needs
   the operator's approval
   (`hosts/tests/claude_code/test_claude_triage.py::test_the_template_pins_equal_the_defaults`).
+  To disarm the trigger, land `shadow` there and in the default. To stop it before that lands,
+  run `sudo systemctl stop homelab-claude-triage-poll.timer` (**operator-only**).
 - **Authoritative sources:** the poller reads Prometheus's firing `ALERTS` and its
   `process_start_time_seconds`, never Alertmanager. The runner reads the episode file the
   poller queued and the broker's verdict file, and treats the session's result as untrusted
   data.
-- **Abort valves:** `$10`, 60 turns and a 30-minute wall clock per run, and six runs a UTC day,
+- **Abort valves:** `$3`, 60 turns and a 30-minute wall clock per run, and six runs a UTC day,
   all pinned in `hosts/components/claude-code/templates/claude-triage-pins.j2`, plus a lock that holds runs to one at a time. The runner
   enforces the daily cap, because polkit lets the controller start a run without the poller
   (`hosts/components/claude-code/tests/test_claude_triage_run.py::test_the_daily_cap_stops_a_run_before_any_session_starts`). The
@@ -687,6 +688,10 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   copies it to node_exporter through the builder component's `publish-textfile`
   (`hosts/components/claude-code/tests/test_claude_triage_poll_unrouted.py::test_an_unlisted_fall_is_counted_in_shadow_and_armed_mode`).
   `backprop.py triage` files an alert that keeps falling unrouted as a gap in the table.
+  Each poll also publishes `homelab_triage_undiagnosed_runs`, the newest runs in a row that ended
+  without a diagnosis
+  (`hosts/components/claude-code/tests/test_claude_triage_poll_undiagnosed.py::test_the_count_is_the_newest_runs_in_a_row_without_a_diagnosis`).
+  `ClaudeTriageNotDiagnosing` reads it, because a run that finds nothing still exits 0.
 - **Next-run review:** before widening the scope or a cap, read the last week's records for
   what the runs diagnosed and what they cost.
 
