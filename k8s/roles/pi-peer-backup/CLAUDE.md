@@ -15,11 +15,8 @@ weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
 - **Claim:** `pi-peer-backup-data` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand. A merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle. Its Kustomization
-  renders `decryption`, because the
-  private key arrives as the SOPS manifest `pi-peer-backup.ssh-key-secret.sops.yaml`.
+- Its Kustomization renders `decryption`, because the private key arrives as the SOPS manifest
+  `pi-peer-backup.ssh-key-secret.sops.yaml`.
 - **Shape:** CronJob 23:00 (America/Chicago), built image (alpine + rsync/ssh/curl + the
   script), any node. The promote workflow's `images` job builds the image and pushes
   `ghcr.io/danielh2018/pi-peer-backup` under its content tag. The defaults name it through

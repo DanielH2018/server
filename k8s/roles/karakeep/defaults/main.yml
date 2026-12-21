@@ -20,15 +20,13 @@ karakeep_k8s_rollout_timeout: "{{ manifests_rollout_timeout }}"
 # about 3840s. 4500s
 # covers that down to 0.213 MB/s, and the app image alone down to 0.114 MB/s. The Job has no
 # deadline, so a slower pull costs that revision its verdict, the Job keeps pulling, and Flux
-# applies karakeep on a later retry. Only Flux reads it: the renderer adds the Kustomization
-# for a published tag alone, so an Ansible deploy ignores it.
+# applies karakeep on a later retry.
 flux_prepull_timeout: 4500s
 karakeep_k8s_meili_image: getmeili/meilisearch:v1.60.1@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3
 # Built in-cluster. The base-image pin (uv `python3.15-trixie-slim` digest) lives in
 # `templates/Dockerfile.j2`'s `FROM` line, where Renovate's dockerfile manager reads it.
 #
-# `k8s_built_image_tags` is a play-scoped fact k8s/image-builder publishes, so the `.get` fallback
-# is what a deploy that skipped the build renders — see that role's CLAUDE.md.
+# The renderer supplies `k8s_built_image_tags`; the `.get` fallback is what a render without it gets.
 karakeep_k8s_tagger_image: "{{ k8s_ghcr_pull_host }}/karakeep:{{ k8s_built_image_tags.get('karakeep', 'latest') }}"
 # The time-tagger script's runtime packages, which `templates/Dockerfile.j2` installs into the
 # image, so a bump moves the content tag and rebuilds it. Each must resolve wheel-only under the

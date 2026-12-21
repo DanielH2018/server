@@ -22,7 +22,7 @@
 # the fence at once, and every session then refuses to start until the next start or reload of
 # homelab-t2-egress.service loads it again. The squid drop-in and config ship whenever the
 # component is listed, because the component installs squid: with the flag off, squid stays bound
-# to loopback. Removing t2_egress_proxy from host_vars takes the proxy out of both session units,
+# to loopback. Removing t2_egress_proxy from the host's vars.yml takes the proxy out of both session units,
 # so with the fence still loaded their every connection is refused.
 #
 # needrestart may restart squid.service on a library upgrade, which drops a session's open
@@ -41,5 +41,5 @@ enable:
   homelab-t2-egress.service: multi-user.target
 defaults:
   t2_egress_enabled: false
-  # squid's bind when host_vars leave t2_egress_proxy out, which also leaves the sessions off it.
+  # squid's bind when the host's vars.yml leaves t2_egress_proxy out, which also leaves the sessions off it.
   t2_egress_proxy: "127.0.0.2:3128"

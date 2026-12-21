@@ -87,8 +87,7 @@ gh pr list --author app/renovate --state open --limit 50 \
 ```
 
 Any PR whose `baseRefOid` is not that SHA is triaged as stale: tick its rebase checkbox (§5)
-and read the diff only after Renovate has refreshed the branch. Two of six open Renovate PRs
-failed this in one batch, and both were raised within seven minutes of each other, so **the
+and read the diff only after Renovate has refreshed the branch. **The
 tell is the age of the merge base, not the age of the PR**. Two shapes occur:
 
 - The body table shows a bump, and the branch writes the version master already holds. Merged
@@ -221,8 +220,7 @@ the commit, so it hands the PR over in its digest.
 
 It renders the URL from `defaults/` (including `{{ version }}` references), requires a 200,
 hashes the download and compares it to the pinned `_sha256`/`_md5`; a failure names which of
-the three broke. `--list` needs no network; without `--only` it fetches every pin in the tree,
-and `--skip hypervisor_staging_vm_image` leaves out the 600 MB cloud image.
+the three broke. `--list` needs no network; without `--only` it fetches every pin in the tree.
 
 Take the URL and checksum from the **publisher's own manifest** where one exists, not by
 editing the string Renovate produced.

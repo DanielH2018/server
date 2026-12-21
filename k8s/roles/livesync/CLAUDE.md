@@ -18,11 +18,8 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
 - **No Authelia because** CouchDB enforces its own auth (`require_valid_user = true`); the
   LiveSync client uses basic auth and can't pass Authelia 2FA
 - **Depends on:** traefik
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when
-  `promote` publishes and verifies the next bundle. traefik is flux-owned too, so the
-  Kustomization lists it in `dependsOn`, and Flux applies this tag only after its Kustomization is
-  Ready. The Deployment is `Recreate`, so a change that rolls it takes sync down briefly.
+- Flux applies this tag only after the traefik Kustomization is Ready. The Deployment is
+  `Recreate`, so a change that rolls it takes sync down briefly.
 - **`k8s_autodeploy: false` still stops Renovate automerging the image bump.** The flag
   gates no apply: Flux applies every merged change. The denial reason above is about the
   revert, not the snapshot.

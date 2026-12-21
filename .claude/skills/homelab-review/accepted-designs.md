@@ -1,7 +1,6 @@
 # Accepted designs the reviewer agents must not re-flag
 
-The design facts each reviewer agent used to carry inline, in one place. Three agents held
-their own copy and the copies drifted (#2169). A reviewer reads its domain's section here
+The design facts the reviewer agents share, in one place. A reviewer reads its domain's section here
 before it flags anything, alongside the *Settled findings* register in
 `docs/reference/backlog.md`, which the docs-refresh cron renders from `findings.py`'s
 `--accepted` and `--refuted` closes.
@@ -50,7 +49,7 @@ that makes the trade-off. When an entry moves there, delete it here.
   textfile check's `<Check>NotReporting` rule, `HostCheckOverdue` as the catch-all, and
   `BridgeCheckStale` for a monitor-bridge row (ADR 0026). Do not propose a separate uptime
   monitor. A unit that fails, rather than stops reporting, pages through `SystemdUnitsFailed`,
-  which counts every failed system unit on each host (#8219).
+  which counts every failed system unit on each host.
 - The Pi is monitored through Prometheus: `PiHostDown` and `PiPortDead` in
   `extra-probes.yaml`, and the Pi pressure rules in `hosts.yaml`, all reading the `node-pi`
   and `blackbox-pi-ports` jobs. The disk and memory rules in `hosts.yaml` name daniel-box and

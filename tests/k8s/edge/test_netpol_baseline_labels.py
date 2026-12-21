@@ -127,7 +127,7 @@ SLICE_45A_WORKLOADS = {
 
 SLICE_45A_ROLES = {role for role, _name in SLICE_45A_WORKLOADS}
 
-# Slice 4.5 stage B: the standalone apps, named per workload like stage A's.
+# The standalone apps, named per workload like the set above.
 SLICE_45B_WORKLOADS = {
     ("homepage", "homepage"),
     ("homelab-mcp", "homelab-mcp"),

@@ -479,8 +479,7 @@ def host_context(
     except ContainerEntryError as exc:
         raise RenderRefused(str(exc)) from exc
     except UnresolvedVarsError as exc:
-        # Not raised: group_vars may hold values only a play can expand, and a render fails
-        # only for a template that reads one.
+        # Not raised: a render fails only for a template that reads the value.
         reasons |= {
             key: f"its inventory value does not expand in host mode ({reason})"
             for key, reason in exc.keys.items()

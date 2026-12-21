@@ -46,7 +46,7 @@ from lib.json_types import JsonObject, JsonValue, object_or_empty
 # Node names rather than an API-server address: the staging VM's k3s serves the same
 # `https://127.0.0.1:6443` its production counterpart does, so the address discriminates
 # nothing. Named rather than derived from the inventory at runtime — probe.py must answer
-# without parsing Ansible — and pinned to it by
+# without a render — and pinned to it by
 # scripts/diagnostics/tests/probe_health/test_probe_health_cluster.py, which fails if a name here stops
 # naming a host with a hosts/<host>/vars.yml.
 #

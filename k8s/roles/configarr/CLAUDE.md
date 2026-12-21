@@ -125,9 +125,6 @@ x265 re-encode instead, which made Jellyfin buffer and seek slowly.
 
 ## How the role runs: a nightly CronJob, a gate Job per revision, and the alert rules that judge the sync
 
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand. A merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle.
 - **Host: daniel-box (k8s CronJob).** This role renders `templates/config/config.yml.j2` into
   the `configarr-config` Secret. Edit the config HERE.
 - **No web UI** or Authelia; it targets the cluster sonarr/radarr

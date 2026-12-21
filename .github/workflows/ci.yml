@@ -1059,7 +1059,7 @@ jobs:
 
   # Target slice H3's host packages (docs/archive/host/h3-pi-pilot.md, *CI (builds,
   # never signs)*), in two jobs. `host_packages_build` renders every package at the head and at
-  # the merge base on every run, with no path filter, because a group_vars edit can change a
+  # the merge base on every run, with no path filter, because a vars.yml edit can change a
   # render. When no rendered tree differs, its build and lint steps skip and it ends green.
   # Otherwise it builds both renders with the pinned nfpm, lints them, and hands the build on:
   # the arm64 homelab-tools .deb to `host_tools_arm64`, and the render, the debs, nfpm and the
