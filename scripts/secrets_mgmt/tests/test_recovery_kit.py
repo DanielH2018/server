@@ -171,6 +171,17 @@ def test_record_refuses_a_date_after_today(tmp_path):
     assert not stamp.exists()
 
 
+def test_record_refuses_a_stamp_that_does_not_parse(tmp_path):
+    stamp = tmp_path / "recovery_kit.yml"
+    original = "refreshed: '2026-10-01'\nvault-export: [unclosed\n"
+    stamp.write_text(original)
+
+    rc = main(["record", "--vault-export"], stamp=stamp, today=TODAY)
+
+    assert rc == RECOVERY_KIT_BAD_ARGS
+    assert stamp.read_text() == original
+
+
 def test_recording_the_kit_keeps_the_fields_it_does_not_own(tmp_path):
     stamp = tmp_path / "recovery_kit.yml"
     stamp.write_text("vault-export: '2026-11-01'\nnote: kept\n")

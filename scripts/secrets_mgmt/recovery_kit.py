@@ -82,13 +82,27 @@ VAULT_EXPORT = Dated(
 CHECKED = (KIT, VAULT_EXPORT)
 
 
+class UnreadableStamp(Exception):
+    """The stamp exists but holds no YAML mapping, so rewriting it would lose its fields."""
+
+
 def _load(stamp: Path) -> dict:
-    """The stamp's mapping, or an empty one when the file is missing or holds no mapping."""
+    """The stamp's mapping, or an empty one when the file is missing or empty.
+
+    Raises:
+      UnreadableStamp: the file cannot be read, does not parse, or holds no mapping.
+    """
+    if not stamp.exists():
+        return {}
     try:
         data = yaml_fast.safe_load(stamp.read_text())
-    except OSError, yaml.YAMLError:
+    except (OSError, yaml.YAMLError) as e:
+        raise UnreadableStamp(f"{stamp} does not parse as YAML: {e}") from e
+    if data is None:
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        raise UnreadableStamp(f"{stamp} holds a {type(data).__name__}, not a mapping")
+    return data
 
 
 def _as_date(value: object) -> dt.date | None:
@@ -102,7 +116,10 @@ def _as_date(value: object) -> dt.date | None:
 
 def read_dates(stamp: Path) -> dict[Dated, dt.date | None]:
     """Each checked date the stamp records, None where it is missing or holds no date."""
-    data = _load(stamp)
+    try:
+        data = _load(stamp)
+    except UnreadableStamp:
+        data = {}
     return {dated: _as_date(data.get(dated.key)) for dated in CHECKED}
 
 
@@ -152,7 +169,13 @@ def cmd_record(stamp: Path, dated: Dated, recorded: dt.date, today: dt.date) -> 
     if recorded > today:
         error(f"{recorded} is after today ({today})")
         return RECOVERY_KIT_BAD_ARGS
-    data = _load(stamp)
+    try:
+        data = _load(stamp)
+    except UnreadableStamp as e:
+        error(
+            f"{e}; fix the file by hand so no recorded date is lost, then record again"
+        )
+        return RECOVERY_KIT_BAD_ARGS
     data[dated.key] = recorded.isoformat()
     body = yaml.safe_dump(data, sort_keys=False, default_flow_style=False)
     stamp.write_text(HEADER + body)
