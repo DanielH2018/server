@@ -26,7 +26,8 @@ incidents behind them.
   host's updater installs it ([Host packages](host-packages.md)). `land.sh` waits for that host.
 - **A host's setup or a new host's bring-up:** H7.55 deleted the setup roles and the bring-up
   playbooks. A host's setup ships in its host package, as the bullet above says, and
-  `hosts/bootstrap-host.sh` brings up a new host.
+  `hosts/bootstrap-host.sh` brings up a new host. [Host packages](host-packages.md) orders the
+  steps for daniel-box and daniel-server, and [Break glass](../recovery/break-glass.md) for the Pi.
 
 Flux follows the promoted artifact and applies every service's render, so no local command
 deploys a workload. [The Flux deploy plane](flux-deploy-plane.md) has what it runs and what it
@@ -72,8 +73,19 @@ primary checkout.
 
 ## Checking a k8s change before it merges
 
-The `deploy` skill (`.claude/skills/deploy/SKILL.md`) owns the table of what `prek run --all-files`,
-the renderer and CI's render-diff gates each catch.
+Each check catches something the others miss, so pick by the question.
+
+| Check | What sees the manifests | Catches |
+|---|---|---|
+| `prek run --all-files` | nothing (renders locally, then parses and schema-checks) | Jinja indent bugs, invalid YAML, duplicate keys, **undefined fields and wrong types** (`scripts/validate/validate_lib/k8s_schema.py:schema_error`), CRD objects included, except a CRD kind with no schema vendored under `scripts/validate/schemas/` (`scripts/validate/validate_lib/k8s_schema.py:crd_schema_error`) |
+| `uv run python scripts/renderer/homelab_render.py cluster --out <dir> --role <tag>` | nothing — it reads the git tree alone (`scripts/renderer/homelab_render.py:cluster`) | what Flux would receive for the tag, the secret rules and what the renderer refuses; read the files under `<dir>/cluster/<tag>/` |
+| `uv run python scripts/validate/render_diff_gates.py --base origin/master`, which CI's `pr_gates` job runs, and CI's flux round trip job, `flux_roundtrip` (both in `.github/workflows/ci.yml`) | nothing — the gates compare commits, so **commit first**: an uncommitted edit is invisible to them (`scripts/validate/render_diff_gates.py:render_side`) | a removed object with no `Removes-Object:` line (`scripts/validate/render_diff_gates.py:removal_problems`), and a render `flux build` cannot build |
+| CI's `flux_roundtrip` job, steps `Render the cluster bundle as promote does` and `Scan the cluster bundle for secrets` (the `ci-bundle-scan-matches-promote` row of `tests/repo/census_rows/test_census_rows_workflows.py` holds them to promote's render job) | nothing — it renders the bundle the way promote's render job does | a secret gitleaks finds in the rendered bundle, which promote's `Scan the bundle for secrets` step would refuse after the merge. A template's `# gitleaks:allow` does not exempt a line, because the renderer drops YAML comments |
+| CI's `flux_roundtrip` job, last step, `scripts/deploy_tools/ci_images.py:build` over that bundle, on a pull request only | nothing — it builds, without pushing, each image context whose content tag the base commit (`HEAD^1` of the merge ref) does not also render | a context that cannot build, such as a broken Dockerfile or a base digest that cannot be pulled, which promote's `images` job would fail on after the merge, stopping every promotion |
+| `takeover-check` on daniel-box (operator's account, `hosts/components/claude-code/defaults/main.yml:claude_code_takeover_check_users`) | the **live API server**, through a server-side dry run (`hosts/components/claude-code/files/homelab-takeover-check.sh`) | CRD schemas, admission rejections and field conflicts, for the tags it names |
+
+No check here covers scheduling, PVC binding, probe or rollout behaviour. Those show only after
+Flux applies the tag.
 
 ## Verify twice
 
@@ -97,6 +109,25 @@ ingress probes (`docs/claude/claude-tooling.md` has the selector).
   migrations and zero errors.
 
 So exercise the thing you actually changed as well.
+
+When the health gate fails, read the failing workload before you report:
+
+```bash
+kubectl -n <namespace> rollout status deployment/<service> --timeout=120s
+kubectl -n <namespace> get pods -l app=<service>
+kubectl -n <namespace> describe pod <pod>
+kubectl -n <namespace> logs <pod> --tail=50
+```
+
+- **A pod that stays `Running` but never becomes ready has a failing probe**, not a failed
+  deploy. `describe` shows it under Events.
+- **A ConfigMap or Secret change that seems to have no effect:** the renderer stamps
+  `checksum/restart` on the pod template of each workload that reads one
+  (`scripts/renderer/renderer_lib/restart.py`), so check that the annotation moved. For a stale
+  Secret key, see `.claude/rules/k8s-templates.md`, *Removing a key from a Secret*.
+- **A Pi container:** run `uv run python scripts/diagnostics/probe.py health <service> --docker`
+  from daniel-box. It reaches the Pi's Docker daemon over ssh. daniel-box and daniel-server have
+  no Docker.
 
 ## Working alongside other sessions
 
