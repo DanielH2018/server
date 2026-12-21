@@ -1375,8 +1375,9 @@ steps rely on.
 Three facts from that protocol shape the skill:
 
 - **Every issue of a batch is claimed before that batch's agent starts.** `launch` takes the
-  claims itself, under the orchestrator's worktree name, because a subagent's worktree name is
-  unknown until it starts and a claim naming a worktree that does not exist yet reads as stale.
+  claims itself, under the orchestrator's worktree name, because it names the batch from the
+  issues it could claim, and a claim naming a worktree that does not exist yet reads as stale
+  (`scripts/dev/fanout_lib/batch_holds.py:DECIDED: a server batch stays claimed`).
 - **A landing takes no tree lock.** No local script applies a k8s workload: `promote` and Flux
   do, and `land.sh` only waits on them
   ([ADR-0017](../../adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md)). So two agents landing

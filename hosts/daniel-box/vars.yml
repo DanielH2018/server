@@ -7,6 +7,9 @@ k3s_node_static_link: eno1
 k3s_node_wifi_link: wlp4s0
 # Cloud-init image: the drop-in is sshd's real config; the bare path is never loaded.
 ssh_config_path: /etc/ssh/sshd_config.d/50-cloud-init.conf
+# Public half of the ubuntu user's id_ed25519, which unattended units log in to the peers with. A
+# peer's package pins it to server_ip with `from=`, so a copy taken off this host logs in nowhere.
+ssh_machine_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAININFnXfrEYt6NHTnBAUg8I38Mr7IcE6irEBYRFSVcN4
 has_fwupd: true
 # live = grab a genuine replacement, verify, delete the fake + import. off/shadow also available.
 autofix_fake_remux_replace_mode: live

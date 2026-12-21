@@ -165,13 +165,16 @@ every placement gate has passed and before that batch's agent starts
 HEAD or `master` before reading any host, because neither names a worktree a claim can live
 under (`scripts/dev/tests/fanout/test_fanout_claim.py::test_a_detached_head_or_the_base_branch_is_refused_before_any_call`).
 
-**Why the orchestrator's name, not the agent's.** A fanned-out agent cannot own a worktree the
+**Why the orchestrator's name, not the agent's.** `launch` knows each batch's branch, but it
+names the batch from the issues it could claim, so the claims come before the branch and its
+tree exist. A claim under a branch with no tree reads as stale immediately
+(`scripts/dev/fanout_lib/batch_holds.py:DECIDED: a server batch stays claimed`). On the
+`place claim` path the name is unknown too. An `Agent` subagent cannot own a worktree the
 orchestrator names — `EnterWorktree` with `name:` is refused from a subagent with a cwd
 override, and `path:` is accepted only for every later command to be refused by the isolation
 guard. The Agent tool exposes no `cwd` parameter, so the orchestrator cannot know an agent's
-worktree name before spawning it either. Claiming under a name that doesn't exist yet would
-read as stale immediately. The orchestrator's own worktree is live for the whole fan-out, so a
-claim under it stays live for the whole fan-out.
+worktree name before spawning it either. The orchestrator's own worktree is live for the whole
+fan-out, so a claim under it is too.
 
 If the orchestrator's session dies, its worktree reads stale, but its claims do not: `next`,
 `claim` and `reap` hold any claim on an issue that a still-running batch in a run manifest names.

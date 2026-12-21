@@ -395,7 +395,10 @@ def test_the_profile_exports_the_sops_age_key_path(package):
 def test_the_key_pins_the_directory_the_cronjob_pulls(package):
     user = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)["sys_user"]
     (edit,) = [
-        e for e in package.lines if e["path"].endswith("/.ssh/authorized_" + "keys")
+        e
+        for e in package.lines
+        if e["path"].endswith("/.ssh/authorized_" + "keys")
+        and e["regexp"] == "pi-peer-backup-cronjob"
     ]
     defaults: dict = as_object(
         yaml_fast.safe_load(
@@ -462,6 +465,32 @@ def test_the_tmpfiles_line_is_m3s_owner_contract(package):
     assert lines == [
         ["d", "/var/lib/node-exporter-textfile", "2775", "root", user, "-"]
     ]
+
+
+@pytest.mark.skipif(
+    not shutil.which("systemd-tmpfiles"), reason="needs systemd-tmpfiles"
+)
+def test_the_sys_user_lingers_so_a_logout_never_stops_its_user_manager(
+    package, tmp_path
+):
+    user = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)["sys_user"]
+    dst = "/usr/lib/tmpfiles.d/homelab-pi-linger.conf"
+    config = tmp_path / "homelab-pi-linger.conf"
+    root = tmp_path / "root"
+    root.mkdir()
+    # Unprivileged run: `--root` resolves owner names in the root's passwd, so pass numbers.
+    config.write_text(
+        _text(package, dst).replace("root root", f"{os.getuid()} {os.getgid()}")
+    )
+    subprocess.run(
+        ["systemd-tmpfiles", "--create", f"--root={root}", str(config)],
+        check=True,
+        capture_output=True,
+        timeout=60,
+    )
+
+    assert (root / "var/lib/systemd/linger" / user).is_file()
+    assert package.activations[dst] == "tmpfiles"
 
 
 def test_the_component_directories_hold_only_files_the_specs_ship():

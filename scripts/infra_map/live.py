@@ -6,7 +6,10 @@ the declared skeleton this is overlaid onto.
 """
 
 import json
+import os
 import subprocess
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from infra_map.constants import HOST_PLANE, LOCAL_TIMEOUT, SSH_TIMEOUT
 
@@ -82,8 +85,72 @@ def parse_docker_ps(output: str) -> dict[str, dict]:
     return containers
 
 
-def collect_docker(host: str, local_hostname: str) -> tuple[bool, dict[str, dict], str]:
-    """Collect Docker state for *host*, locally or over a single ssh call."""
+DOCKER_CACHE_DIR = Path.home() / ".cache" / "homelab-infra-map"
+# DECIDED: a remote host's `docker ps` is re-read at most weekly. Each ssh login on daniel-pi
+# starts and stops its user manager on a swap-bound host, and the map is a reference page.
+DOCKER_CACHE_MAX_AGE = timedelta(days=7)
+# DECIDED: a failed read is retried a day later, not at the next run, so a Pi too slow to answer
+# is not logged into every 15 minutes.
+DOCKER_RETRY_AFTER_FAILURE = timedelta(days=1)
+
+
+def _last_read(
+    path: Path, now: datetime
+) -> tuple[bool, dict[str, dict], str, datetime] | None:
+    """The last read as ``collect_docker`` returns it, or None once it no longer stands.
+
+    A success stands for ``DOCKER_CACHE_MAX_AGE`` and a failure for
+    ``DOCKER_RETRY_AFTER_FAILURE``. An absent or unreadable record never stands.
+    """
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        read_at = datetime.fromisoformat(record["read_at"])
+        containers = record.get("containers")
+        error = str(record.get("error", ""))
+    except OSError, ValueError, KeyError, TypeError, AttributeError:
+        return None
+    ok = isinstance(containers, dict)
+    if not ok and not error:
+        return None
+    window = DOCKER_CACHE_MAX_AGE if ok else DOCKER_RETRY_AFTER_FAILURE
+    if not timedelta(0) <= now - read_at < window:
+        return None
+    if not ok:
+        retry_at = read_at + DOCKER_RETRY_AFTER_FAILURE
+        error = f"{error} (next attempt after {retry_at:%Y-%m-%d %H:%M} UTC)"
+    return ok, containers if ok else {}, error, read_at
+
+
+def _record_read(
+    path: Path, now: datetime, containers: dict[str, dict] | None, error: str
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record: dict = {"read_at": now.isoformat()}
+    if containers is None:
+        record["error"] = error
+    else:
+        record["containers"] = containers
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(record), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def collect_docker(
+    host: str,
+    local_hostname: str,
+    cache_dir: Path = DOCKER_CACHE_DIR,
+    now: datetime | None = None,
+) -> tuple[bool, dict[str, dict], str, datetime]:
+    """Collect Docker state for *host*: ``(ok, containers, error, collected_at)``.
+
+    The local host is read on every call. A remote host is read over one ssh call, and its
+    result is recorded in *cache_dir* with the time of the read. A success comes back from the
+    record for ``DOCKER_CACHE_MAX_AGE``, and a failure for ``DOCKER_RETRY_AFTER_FAILURE``.
+    """
+    now = now or datetime.now(timezone.utc)
+    cache = cache_dir / f"{host}-docker.json"
+    if host != local_hostname and (last := _last_read(cache, now)):
+        return last
     if host == local_hostname:
         docker = find_tool("docker")
         if docker is None:
@@ -107,9 +174,12 @@ def collect_docker(host: str, local_hostname: str) -> tuple[bool, dict[str, dict
         ]
         timeout = SSH_TIMEOUT + 10
     ok, out = _run(cmd, timeout)
-    if not ok:
-        return False, {}, out
-    return True, parse_docker_ps(out), ""
+    containers = parse_docker_ps(out) if ok else None
+    if host != local_hostname:
+        _record_read(cache, now, containers, out)
+    if containers is None:
+        return False, {}, out, now
+    return True, containers, "", now
 
 
 # A DaemonSet has no spec.replicas; its desired count is only in the status, so reading
