@@ -30,6 +30,6 @@
     "homelab/zot/zot": 224,
     "observability/alertmanager/alertmanager": 64,
     "observability/prometheus/prometheus": 2160,
-    "system-upgrade/system-upgrade-controller/system-upgrade-controller": 64
+    "system-upgrade/system-upgrade-controller/system-upgrade-controller": 32
   }
 }

@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-20 18:17 UTC
-generated_sha: 13a9506da
+generated_at: 2026-12-21 06:17 UTC
+generated_sha: b837fffdb
 ---
 
 !!! warning "Generated file — do not edit"
@@ -19,8 +19,19 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11731](https://github.com/DanielH2018/server/issues/11731) | high | gap | backup-observability | daniel-pi's morning unattended upgrade thrashes swap for hours and nothing bounds it | 2026-12-10 | 1 | - | ✓ |
 | [#12382](https://github.com/DanielH2018/server/issues/12382) | medium | improvement | - | The fan-out reviewer is not measured against bugs that shipped: build an eval set with eval-builder — *no vetted remediation* | 2026-12-17 | 0 | - | ✓ |
 | [#12671](https://github.com/DanielH2018/server/issues/12671) | medium | gap | cicd | Code-review eval results live only in the worktree that ran them, so archiving the session loses them | 2026-12-18 | 0 | - | ✓ |
-| [#12751](https://github.com/DanielH2018/server/issues/12751) | medium | gap | container | daniel-pi runs swap-bound, with about 20% full I/O pressure, which slows its units past their timeouts | 2026-12-20 | 0 | - | - |
+| [#12751](https://github.com/DanielH2018/server/issues/12751) | medium | gap | container | daniel-pi runs swap-bound, with about 20% full I/O pressure, which slows its units past their timeouts | 2026-12-20 | 1 | - | - |
+| [#12756](https://github.com/DanielH2018/server/issues/12756) | medium | gap | backup-observability | After an FSD nothing makes the UPS cycle its outlets, so a power return before battery end leaves both nodes off | 2026-12-20 | 0 | - | ✓ |
+| [#12757](https://github.com/DanielH2018/server/issues/12757) | medium | improvement | backup-observability | The seven R2 daily-tier volumes have one unlocked off-site copy the cluster key can delete, and nothing tracks the vault export | 2026-12-20 | 0 | - | ✓ |
+| [#12758](https://github.com/DanielH2018/server/issues/12758) | medium | gap | backup-observability | A new weekly-shard volume has no off-site copy for up to about seven days while backup health reads up | 2026-12-20 | 0 | - | ✓ |
+| [#12759](https://github.com/DanielH2018/server/issues/12759) | medium | gap | network | No drill proves an etcd restore past the object graph: agent rejoin and the replacement-host path are unverified | 2026-12-20 | 0 | - | ✓ |
+| [#12760](https://github.com/DanielH2018/server/issues/12760) | medium | improvement | network | CoreDNS runs one replica on daniel-box, so every roll or reboot is a cluster-wide DNS gap | 2026-12-20 | 0 | - | ✓ |
 | [#10114](https://github.com/DanielH2018/server/issues/10114) | low | improvement | security | Move every in-cluster secret to native SOPS manifests, hardest three first | 2026-11-25 | 0 | - | ✓ |
+| [#12761](https://github.com/DanielH2018/server/issues/12761) | low | improvement | cicd | A red master pages only as HostPackageBuilderStalled, whose runbook sends the operator to look for a renamed CI job | 2026-12-20 | 0 | - | ✓ |
+| [#12762](https://github.com/DanielH2018/server/issues/12762) | low | gap | docs | break-glass's documented-vs-drilled rows contradict the record on the FSD drill, the 2026-12-15 cut and ADR 0041's status | 2026-12-20 | 0 | - | ✓ |
+| [#12763](https://github.com/DanielH2018/server/issues/12763) | low | improvement | backup-observability | Prometheus keeps 22.4 days under its size cap and no rule pages if the look-back shrinks | 2026-12-20 | 0 | - | ✓ |
+| [#12764](https://github.com/DanielH2018/server/issues/12764) | low | gap | container | The media library shares daniel-box's root filesystem with Longhorn's replicas and has no ceiling | 2026-12-20 | 0 | - | ✓ |
+| [#12765](https://github.com/DanielH2018/server/issues/12765) | low | improvement | docs | No generated page states each service's node placement, so what dies with daniel-box is re-derived from kubectl | 2026-12-20 | 0 | - | ✓ |
+| [#12766](https://github.com/DanielH2018/server/issues/12766) | low | improvement | container | Five non-critical workloads request well under their live memory, so the scheduler's headroom is not real | 2026-12-20 | 0 | - | ✓ |
 
 ## Deferred, by date
 
