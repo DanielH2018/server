@@ -17,10 +17,6 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
   difference between the two is never the image.
 - **Port:** 8080
 - **No PVC** — `/config` and `/app/config` are `emptyDir`, seeded at boot.
-- **Flux applies it.** Its
-  `containers_list` entry is in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when `promote` publishes and
-  verifies the next bundle. Its image-bump PRs therefore draw no `land-wait` and no
-  `probe.py health` run.
 - **Secrets:** `peanut_username`, `peanut_password` (web UI login), `nut_ha_password`
   (upsd's read-only login, shared with Home Assistant, which PeaNUT uses to poll `upsd`) —
   see `k8s/roles/peanut/builder.py:secret`. The published render holds a `${<key>}` placeholder for

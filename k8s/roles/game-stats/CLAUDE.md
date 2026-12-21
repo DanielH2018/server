@@ -17,13 +17,9 @@ netpol-baseline Loki policy and the claim.
 - **Claim:** `valheim-stats-data` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle. The
-  Deployment is `Recreate` over
-  an RWO claim, so a roll stops the old pod before the new one starts and the exporter's
-  metrics gap for that interval. `k8s_autodeploy: false` gates no
-  apply. It stops Renovate automerging the image bump.
+- The Deployment is `Recreate` over an RWO claim, so a roll stops the old pod before the new one
+  starts and the exporter's metrics gap for that interval. `k8s_autodeploy: false` gates no apply.
+  It stops Renovate automerging the image bump.
 - **Its rollout.** The Kustomization's `wait` holds the rollout. The restart checksum the
   renderer stamps on the Deployment rolls the pod. `defaults/main.yml` names `valheim-stats` as
   the rollout.
