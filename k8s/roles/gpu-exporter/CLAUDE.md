@@ -5,7 +5,7 @@ its `containers_list` entry, which the `gpu` scrape job's pod filter reads too
 (`scripts/renderer/template_filters/scrape_jobs.py:entry_port`). It reads
 `/sys/class/drm/card*` and turns what the kernel exposes into series
 (`k8s/roles/gpu-exporter/files/gpu_exporter.py:discover_cards`). No Service, no route, no
-secret, no volume (`k8s/roles/gpu-exporter/defaults/main.yml:manifests_exclude_files`). See repo-root `CLAUDE.md` for shared conventions.
+secret, no volume (`k8s/roles/gpu-exporter/builder.py:OMITTED_DEFAULTS`). See repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -22,8 +22,7 @@ secret, no volume (`k8s/roles/gpu-exporter/defaults/main.yml:manifests_exclude_f
 - **Its rollout.** The Kustomization's `wait` holds the rollout.
   `k8s_autodeploy` gates no apply: Flux applies every merged change. It still
   decides whether Renovate automerges the image bump.
-- **The render honours the role's `manifests_exclude_files`,** so the bundle holds no
-  Service.
+- **The builder omits `service.yaml`** (`OMITTED_DEFAULTS`), so the bundle holds no Service.
 
 ## The two nodes have different GPUs, so the exporter follows the pods
 

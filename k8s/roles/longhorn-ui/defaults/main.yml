@@ -11,7 +11,3 @@ k8s_autodeploy: false
 k8s_autodeploy_reason: "renders no Deployment — route-only (IngressRoute + middlewares) in front of the Longhorn UI, which has no auth of its own; a bad route change risks exposing the storage control plane"
 
 manifests_rollout: ''
-
-# The entry's `port` is the upstream longhorn-frontend Service's, which the `longhorn`
-# role's vendored `files/upstream/longhorn.yaml` installs.
-manifests_exclude_files: [service.yaml]

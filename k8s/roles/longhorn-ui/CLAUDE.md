@@ -3,7 +3,7 @@
 Route-only role. Longhorn itself (namespace, Deployments, Services) is the `longhorn` role's
 vendored upstream manifest (`k8s/roles/longhorn/files/upstream/longhorn.yaml`), which
 Flux applies — this role adds only the IngressRoute and the middlewares it references, nothing
-else (`k8s/roles/longhorn-ui/defaults/main.yml:manifests_exclude_files`).
+else (`k8s/roles/longhorn-ui/builder.py:OMITTED_DEFAULTS`).
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -22,7 +22,7 @@ else (`k8s/roles/longhorn-ui/defaults/main.yml:manifests_exclude_files`).
     follows its own inventory, not a namespace.
   - `manifests_rollout: ''` names no Deployment, because the role has none to roll. The
     Kustomization's `wait` checks only that the route and middlewares applied.
-  - The render honours `manifests_exclude_files: [service.yaml]`, so the bundle holds no
+  - The builder lists `service.yaml` in `OMITTED_DEFAULTS`, so the bundle holds no
     Service. The route targets the upstream `longhorn-frontend` Service.
 - **A bad route change** (auth dropped, wrong Service targeted) is a platform-class exposure
   risk even though this role has no workload to roll back. Flux applies every merged change

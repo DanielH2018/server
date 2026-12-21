@@ -3,7 +3,7 @@
 Three levers choose the files. `authelia_k8s_redis_sessions` adds the four redis files,
 `authelia_k8s_manage_oidc` the signing-key Secret and `authelia_k8s_manage_crowdsec` the
 agent's Secret. A lever turned off stops rendering its files and deletes nothing live,
-because the role leaves `manifests_prune` off.
+because `PRUNE_LABEL` is off.
 """
 
 from lib.guard_jinja_env import ansible_bool
@@ -19,6 +19,12 @@ REDIS_AUTH = {
     "name": "REDISCLI_AUTH",
     "valueFrom": {"secretKeyRef": {"name": "authelia-redis", "key": "REDISCLI_AUTH"}},
 }
+
+
+# DECIDED: authelia renders no `homelab/role` label (#3388, operator decision 2026-10-05). An
+# armed prune deletes what a lever here drops, so turning `authelia_k8s_redis_sessions` off
+# would delete the live redis Deployment, Service and NetworkPolicy the lever exists to keep.
+PRUNE_LABEL = False
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:

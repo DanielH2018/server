@@ -346,9 +346,6 @@ observability_stabilise_workloads:
     restart_on: []
     restart_secrets: [alertmanager-secret.yaml]
 
-# The entry's `port` is Grafana's, whose Service grafana.yaml renders itself.
-manifests_exclude_files: [service.yaml]
-
 # The shared role waits on ONE Deployment in the homelab namespace; this role has several,
 # elsewhere.
 manifests_rollout: ''

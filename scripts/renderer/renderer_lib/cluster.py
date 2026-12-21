@@ -8,9 +8,8 @@ The file rules (ADR-0046):
 - A role's builder writes its manifests (`renderer.builders.role`), and its claims and
   declared Secrets. The files it must write are `resolved_manifest_files`: `service.yaml`
   and `ingressroute.yaml` when its entry earns them.
-- A prune-armed role stamps `homelab/role` on each of those documents.
-- The builder writes the role's `manifests_deferred_files` too, unlabelled, into
-  `DIR/cluster/<tag>-deferred/`.
+- A role that keeps the prune label stamps `homelab/role` on each of those documents.
+- The builder's `deferred(ctx)` writes unlabelled into `DIR/cluster/<tag>-deferred/`.
 - A role with no builder renders no manifest, so its tag holds only its vendored files.
 
 One rule is the renderer's alone: a builder's `verify(ctx)` writes unlabelled into
@@ -44,7 +43,7 @@ from lib.json_types import as_object
 from lib.guard_jinja_env import ansible_bool
 from lib.estate import REPO_INVENTORY, Inventory, shared_vars
 from lib.k8s_roles import (
-    MANIFESTS_PRUNE_DEFAULT,
+    carries_prune_label,
     k8s_tags,
     resolved_manifest_files,
     role_defaults,
@@ -64,7 +63,7 @@ from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.key_models import key_errors, keys_model
 from renderer.renderer_lib.ordering import Ordering, ships_jobs
 from renderer.renderer_lib.suspension import SYNC_SUSPEND_KEY, sync_suspend_refusal
-from renderer.renderer_lib.task_inputs import derived_facts, render_defaults
+from renderer.renderer_lib.task_inputs import derived_facts
 
 
 from renderer.template_filters.toposort import K8S_APPLIES_LAST, build_k8s_dep_map
@@ -76,15 +75,6 @@ FLUX_JOB_VERIFY = JOB_FILES / "flux_job_verify.py"
 # Each group variable naming a namespace that a role creates, mapped to that role. A deferred
 # document in that namespace gives `<tag>-deferred` an edge to the role (D4.2).
 NAMESPACE_ROLE_VARS = {"k8s_observability_namespace": "observability"}
-# The render keys that decide what a role renders and where.
-INCLUDE_KEYS = frozenset(
-    {
-        "manifests_files",
-        "manifests_deferred_files",
-        "manifests_deferred_dir_name",
-        "manifests_prune",
-    }
-)
 
 
 class RenderRefused(ValueError):
@@ -99,9 +89,9 @@ class RenderedTag:
         tag: The deploy tag, and the directory's name under `DIR/cluster/`.
         files: Each file's name mapped to its rendered text, `kustomization.yaml` included.
         kinds: The same for each per-tag kind's `DIR/cluster/<tag><suffix>/`. A kind the tag
-            renders nothing for maps to nothing or to an empty dict. `-deferred` holds the
-            role's `manifests_deferred_files`, `-verify` and `-precheck` the Jobs its
-            builder's `verify(ctx)` and `precheck(ctx)` write (D5.1a1).
+            renders nothing for maps to nothing or to an empty dict. `-deferred`,
+            `-verify` and `-precheck` hold what its builder's `deferred(ctx)`, `verify(ctx)`
+            and `precheck(ctx)` write (D5.1a1).
             `snapshot.attach_snapshots` adds `-snapshot` last, for a published tag with
             snapshot claims (D5.2a), and `prepull.attach_prepulls` adds `-prepull`, for a
             published tag whose role sets `flux_prepull_timeout`.
@@ -241,8 +231,8 @@ def role_context(
     built: dict[str, str] | None = None,
     roles: Path = K8S_ROLES,
     inventory: Inventory = REPO_INVENTORY,
-) -> tuple[dict, dict]:
-    """The variables `tag`'s templates render with, and the include vars that decide its files.
+) -> dict:
+    """The variables `tag`'s builder and templates render with.
 
     Args:
         tag: The deploy tag.
@@ -251,9 +241,6 @@ def role_context(
             them here.
         roles: The role tree `tag`'s role is read from.
         inventory: Where the inventory files live.
-
-    Returns:
-        The context, then the resolved `INCLUDE_KEYS` of the role's defaults.
 
     Raises:
         RenderError: A layer will not resolve, or a role task's expression fails.
@@ -269,13 +256,7 @@ def role_context(
         ctx = tag_context(role_dir, tag, {**facts, **stubs}, inventory)
     except (ValueError, jinja2.TemplateError) as exc:
         raise RenderError(f"{tag}: {exc}") from exc
-    # The strict context leaves a value that will not resolve undefined, which a render key
-    # must not be: an undefined file list would fall back to the derived one unseen.
-    unresolved = sorted((INCLUDE_KEYS & render_defaults(role_dir).keys()) - ctx.keys())
-    if unresolved:
-        raise RenderError(f"{tag}: its render keys {unresolved} do not resolve")
-    include = {k: ctx[k] for k in INCLUDE_KEYS if k in ctx}
-    return {**ctx, "manifests_service": tag}, include
+    return {**ctx, "manifests_service": tag}
 
 
 def render_tag(
@@ -305,31 +286,24 @@ def render_tag(
             manifest, a claim or a Secret.
     """
     role_dir = roles / tag
-    ctx, include = role_context(tag, stubs, built, roles, inventory)
+    ctx = role_context(tag, stubs, built, roles, inventory)
     entry = ctx["container_item"]
     refusal = sync_suspend_refusal(tag, ansible_bool(ctx.get(SYNC_SUSPEND_KEY, False)))
     if refusal:
         raise RenderError(refusal)
     files = resolved_manifest_files(tag, roles, entry=entry)
-    if "manifests_files" in include:
-        files = set(include["manifests_files"])
-    deferred = set(include.get("manifests_deferred_files") or [])
-    # Through `bool`, as the render tasks read it: an include's quoted "false" is False.
-    prune = ansible_bool(include.get("manifests_prune", MANIFESTS_PRUNE_DEFAULT))
     secrets = secret_entries(tag, ctx.get("render_secrets"), stubs)
     if has_builder(role_dir):
-        listed = "manifests_files" in include
-        rendered, documents = builder.tag_files(
-            tag, role_dir, ctx, files, deferred, listed, prune, secrets
+        rendered, later, documents = builder.tag_files(
+            tag, role_dir, ctx, files, carries_prune_label(role_dir), secrets
         )
-    elif files or deferred or ctx.get("k8s_claims") or secrets:
+    elif files or ctx.get("k8s_claims") or secrets:
         raise RenderError(
             f"{tag}: declares manifests and has no {BUILDER_FILE}. A role renders its "
             "manifests, claims and declared Secrets through its builder (ADR-0046)"
         )
     else:
-        rendered, documents = {}, {}
-    later = {name: rendered.pop(name) for name in sorted(deferred)}
+        rendered, later, documents = {}, {}, {}
     rendered[KUSTOMIZATION] = kustomization_text(list(rendered))
     if later:
         later[KUSTOMIZATION] = kustomization_text(list(later))

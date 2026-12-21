@@ -32,12 +32,11 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   pass a quiescent-state verification.
 - **The two Deployments render in separate Kustomizations on purpose.** Instance 1 is
   `deployment.yaml` in `pihole`, and instance 2 is `deployment-2.yaml` in `pihole-deferred`,
-  both from `builder.py:deployment`. With
+  both from `builder.py:deployment`. `builder.py:deferred` writes instance 2's. With
   both in one directory an image-pin bump changes both pod templates in the same second and the
   controller Recreate-cycles both instances: 52s of LAN DNS downtime, with both replacement
   pods failing their image pull against the resolver they had just replaced.
-  `manifests_deferred_files: [deployment-2.yaml]` with `manifests_deferred_dir_name:
-  pihole-instance-2` is the contract. `docs/edge/pihole-dns-continuity-record.md` records
+  `docs/edge/pihole-dns-continuity-record.md` records
   why the two instances must roll in sequence.
 - **LAN reverse-DNS is forwarded to the router, with `server=` rather than `rev-server=`.**
   `templates/config/pihole-dnsmasq.conf.j2` forwards the zone `lan_subnet` implies to

@@ -5,6 +5,11 @@ from renderer.builders.role import Context, Manifest
 from renderer.builders.route_copies import route_copies
 
 
+# The entry's `port` is the upstream longhorn-frontend Service's, which the `longhorn` role's
+# vendored `files/upstream/longhorn.yaml` installs.
+OMITTED_DEFAULTS = ["service.yaml"]
+
+
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     entry = ctx["container_item"]
     return {
