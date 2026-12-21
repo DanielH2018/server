@@ -7,7 +7,8 @@
 #
 # The modules are oneshots' imports, so a changed module needs no activation: each run imports
 # the installed bytes. hosts/lib/tests/components/test_host_lib_component.py holds that every
-# shipped importer finds the module in its own package.
+# shipped importer finds the module in its own package, and that no directory but deploy-ui's
+# holds a copy.
 files:
   - {lib: host_lib.py, dst: /usr/lib/homelab/host_lib.py}
   - {lib: ci_verdict.py, dst: /usr/lib/homelab/ci_verdict.py}

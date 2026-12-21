@@ -146,7 +146,7 @@ Two rows of `tests/repo/census_rows/test_census_rows_layout.py` hold the rule.
 `no-sys-path-change-under-scripts` refuses a `sys.path` change in any module under
 `scripts/`, tests included. Its `SYS_PATH_WRITERS` allow-list names each one that remains
 and why: `lib.host_modules` for `hosts/lib`, the `longhorn_lib` modules a host package copies
-beside `host_lib.py`, and the dev tools that reach the repo's `tests/` or the dotfiles
+into the backup-health reader's install directory, and the dev tools that reach the repo's `tests/` or the dotfiles
 checkout, or set `sys.path[0]` for the pytest run they trace. `scripts-import-their-siblings-dotted` refuses a bare import of a sibling
 module or package. Outside `scripts/`, a module under `tests/` has pytest as its only
 invoker, and `scripts/tests/test_test_module_bootstraps_present.py` refuses an insert there

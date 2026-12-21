@@ -4,7 +4,8 @@ A script imports a module from beside it or from /usr/lib/homelab, where the `ho
 component installs the shared ones. The stdlib census stages every component at once, so it
 cannot see a host package that lists an importer and leaves out `host-lib`. It also runs only
 `uv run --no-project` commands, so it never runs the signer under /usr/bin/python3; the append
-check below covers every entry script instead.
+check below covers every entry script instead. A copy of a shared module beside a script would
+win over the shared one, so only the directories `KEPT_COPIES` names may hold one.
 
 Run: uv run pytest hosts/lib/tests/components/test_host_lib_component.py
 """
@@ -17,11 +18,31 @@ import pytest
 from _checkout_package import render_daniel_box
 from _reconcile_size import imported_modules
 
+from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
 HOSTS_LIB_MODULES = frozenset(p.stem for p in (REPO / "hosts" / "lib").glob("*.py"))
 SHARED_DIR = PurePosixPath("/usr/lib/homelab")
+SHARED_MODULES = frozenset(
+    str(entry["lib"])
+    for entry in as_object_list(
+        as_object(
+            yaml_fast.safe_load(
+                (REPO / "hosts/components/host-lib/component.yml").read_text()
+            ),
+            "host-lib component.yml",
+        ).get("files"),
+        "files",
+    )
+)
+# Each directory that keeps its own copy of the shared modules, and why.
+KEPT_COPIES = {
+    PurePosixPath("/usr/lib/homelab/deploy-ui"): (
+        "its lib: entries restart deploy-ui.service, which daniel-server lacks"
+    ),
+}
 
 Files = Mapping[str, tuple[bytes, int]]
 
@@ -88,11 +109,40 @@ def without_append(files: Files) -> set[str]:
     return found
 
 
+def stray_copies(files: Files) -> set[str]:
+    """Each installed copy of a `host-lib` module outside /usr/lib/homelab and `KEPT_COPIES`."""
+    allowed = {SHARED_DIR, *KEPT_COPIES}
+    return {
+        dst
+        for dst in files
+        if PurePosixPath(dst).name in SHARED_MODULES
+        and PurePosixPath(dst).parent not in allowed
+    }
+
+
 @pytest.mark.parametrize("host", ["daniel-box", "daniel-server", "daniel-pi"])
 def test_each_host_package_ships_what_its_scripts_import_is_clean(host):
     files = host_mode.render_host(host).files
     assert unresolved(files) == set()
     assert without_append(files) == set()
+    assert stray_copies(files) == set()
+
+
+def test_host_lib_names_the_modules_it_installs():
+    assert {"host_lib.py", "ci_verdict.py"} <= SHARED_MODULES
+
+
+def test_a_copy_of_a_shared_module_beside_a_script_is_flagged():
+    files = {
+        "/usr/lib/homelab/host_lib.py": (b"", 0o644),
+        "/usr/lib/homelab/deploy-ui/host_lib.py": (b"", 0o644),
+        "/usr/lib/homelab/foo/host_lib.py": (b"", 0o644),
+        "/opt/foo/ci_verdict.py": (b"", 0o644),
+    }
+    assert stray_copies(files) == {
+        "/usr/lib/homelab/foo/host_lib.py",
+        "/opt/foo/ci_verdict.py",
+    }
 
 
 def test_the_census_reads_the_host_lib_importers():
