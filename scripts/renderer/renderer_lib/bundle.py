@@ -102,7 +102,7 @@ CONTENT_DIGEST = "homelab/content-digest"
 # copy's path.
 CLUSTER_VARS = "cluster-vars"
 CLUSTER_VARS_FILE = "cluster-vars.sops.env"
-# The Secret in `flux-system` that holds the cluster's age key (D3.0, operator-only).
+# The Secret in `flux-system` that holds the cluster's age key (operator-only).
 SOPS_AGE_SECRET = "sops-age"
 DECRYPTION = {"provider": "sops", "secretRef": {"name": SOPS_AGE_SECRET}}
 # kustomize-controller substitutes nothing in a resource carrying this annotation as
