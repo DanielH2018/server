@@ -294,7 +294,7 @@ claude_code_triage_enabled: false
 claude_code_triage_state_dir: /var/lib/claude-triage-ctl/state
 claude_code_triage_model: opus
 # The budget to diagnose, in USD.
-claude_code_triage_budget_usd: 10
+claude_code_triage_budget_usd: 3
 claude_code_triage_max_turns: 60
 # The script's wall clock. The unit's TimeoutStartSec sits 10 minutes above it.
 claude_code_triage_run_timeout_s: 1800
@@ -302,7 +302,7 @@ claude_code_triage_run_timeout_s: 1800
 # poller.
 claude_code_triage_daily_cap: 6
 # `off` reads nothing, `shadow` logs would-be runs to <state_dir>/shadow.jsonl, `armed` starts them.
-claude_code_triage_poll_mode: shadow
+claude_code_triage_poll_mode: armed
 # A fall the table does not route is logged as skipped and opens no run.
 # The seed is the down class (`warning`, bar the `*Critical` twins): a `critical` floor misses down
 # services.
