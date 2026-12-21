@@ -114,6 +114,9 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
 
 ## Revert covers `karakeep-data` only; chromium write paths and `/run` need emptyDirs
 
+- **chrome opens public pages only.** The `karakeep-chrome-egress` policy leaves out every
+  private range, so a bookmark of a LAN page has no snapshot
+  (`tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
 - Reverting `karakeep-data` alone desyncs the search index until a manual reindex.
 - **Every path headless chromium writes needs its own emptyDir**, because `karakeep-chrome`
   runs on a read-only root. Add a path to `CHROME_WRITABLE_PATHS` in
