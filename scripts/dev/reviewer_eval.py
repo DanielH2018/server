@@ -7,7 +7,9 @@ when an actionable finding (`review_record.actionable`) matches it in at least h
 reviews, and as a nit when only findings below the action filter match it.
 
 The set's held-out test cases are the ones `code-review eval show --json` leaves out. The report
-gives them as totals only, and per-case files go under `--out` for the tuning cases alone.
+gives them as totals only. Each case's reviews are saved under `--out`, and a later run with the
+same `--out` keeps the completed ones, so a stopped run resumes. Opening a test case's file there
+spoils it as a fair check.
 
 Typical usage example:
 
@@ -22,7 +24,7 @@ import tempfile
 import threading
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from dev.fanout_lib.brief import ISSUE_PREAMBLE, ISSUES_HEADING, fence_for
@@ -71,6 +73,10 @@ JUDGE_SCHEMA = {
     },
     "required": ["matches"],
 }
+
+
+class JudgeFailed(Exception):
+    """The judge returned no verdict, so the review it was given has no score."""
 
 
 @dataclass(frozen=True)
@@ -282,7 +288,9 @@ def judge(
         input=prompt, capture_output=True, text=True, cwd=cwd,
     )  # fmt: skip
     report = _report(proc)
-    out = report.get("structured_output") or {}
+    out = report.get("structured_output")
+    if report.get("is_error") or not isinstance(out, dict):
+        raise JudgeFailed(str(report.get("subtype") or "no structured matches"))
     pairs = [
         (m["expected"], m["finding"])
         for m in out.get("matches") or ()
@@ -309,7 +317,11 @@ def review(
         return result
     result.findings = [f for f in out.get("findings") or () if isinstance(f, dict)]
     if case.expected and result.findings:
-        pairs, cost = judge(case, result.findings, root, run=run)
+        try:
+            pairs, cost = judge(case, result.findings, root, run=run)
+        except JudgeFailed as e:
+            result.error = f"judge: {e}"
+            return result
         result.cost += cost
         acted = {id(f) for f in actionable(result.findings)}
         for exp, found in pairs:
@@ -390,13 +402,25 @@ def report(
     return lines
 
 
-def _save(out: Path, case: Case, reviews: Sequence[Review]) -> None:
+def save(out: Path, case: Case, reviews: Sequence[Review]) -> None:
+    """Write `case`'s reviews under `out`, where `completed` reads them back."""
     rows = [
-        {"findings": r.findings, "caught": sorted(r.caught), "nit": sorted(r.nit),
-         "cost": r.cost, "error": r.error}
-        for r in reviews
-    ]  # fmt: skip
+        {**asdict(r), "caught": sorted(r.caught), "nit": sorted(r.nit)} for r in reviews
+    ]
     (out / f"{case.name}.json").write_text(json.dumps(rows, indent=1))
+
+
+def completed(out: Path, case: Case) -> list[Review]:
+    """The reviews `save` wrote for `case`, without the failed ones, which run again."""
+    path = out / f"{case.name}.json"
+    if not path.exists():
+        return []
+    rows = json.loads(path.read_text())
+    return [
+        Review(r["findings"], set(r["caught"]), set(r["nit"]), r["cost"])
+        for r in rows
+        if not r["error"]
+    ]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -419,7 +443,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="stop starting reviews past this many dollars",
     )
     parser.add_argument(
-        "--out", type=Path, default=Path.home() / ".cache" / "reviewer-eval"
+        "--out",
+        type=Path,
+        default=Path.home() / ".cache" / "reviewer-eval" / "fanout",
+        help="where each case's reviews are saved; a rerun keeps the completed ones",
     )
     args = parser.parse_args(argv)
 
@@ -434,23 +461,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     trees = Path(tempfile.mkdtemp(prefix="reviewer-eval-"))
     spent = 0.0
     lock = threading.Lock()
-    results: dict[str, list[Review]] = {}
+    results = {c.name: done for c in cases if (done := completed(args.out, c))}
 
     def one(case: Case) -> None:
         nonlocal spent
-        for _ in range(args.reps):
+        for _ in range(args.reps - len(results.get(case.name, []))):
             with lock:
                 if spent >= args.max_cost:
                     return
             try:
                 result = review(case, trees)
-            except (subprocess.CalledProcessError, KeyError, TypeError) as e:
+            except (
+                subprocess.CalledProcessError,
+                KeyError,
+                TypeError,
+            ) as e:
                 result = Review(error=type(e).__name__)
             with lock:
                 spent += result.cost
                 results.setdefault(case.name, []).append(result)
-                if case.name in tuning:
-                    _save(args.out, case, results[case.name])
+                save(args.out, case, results[case.name])
 
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(one, cases))
