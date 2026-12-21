@@ -88,6 +88,7 @@ def _built_page_hosts(role_dir: Path) -> tuple[str, ...]:
 
 
 @functools.cache
+@functools.cache
 def built_manifest_texts(role_dir: Path) -> tuple[str, ...]:
     """Each file a builder role's `manifests` writes, as its stub-mode text.
 

@@ -3,14 +3,14 @@
 
 THE PROBLEM. ~60 services are declared across two files
 (k8s/services.yml and hosts/daniel-pi/vars.yml), and the only way to
-answer "what runs here, on which host, behind which auth, backed up how" is to read
+answer "what runs here, on which node, behind which auth, backed up how" is to read
 through 62 Ansible roles by hand. Every fact already lives in the repo — nothing
 assembles them into one place, so the answer drifts out of date the moment someone
 reads it instead of the current tree.
 
 WHAT THIS DOES. Statically parses containers_list, the per-role IngressRoute macro
-call and the k3s role's Longhorn backup-tier volume lists, then renders one self-contained HTML table — grouped by
-host, one row per service. A fact this cannot derive prints "unknown" (or a more
+call and the k3s role's Longhorn backup-tier volume lists, then renders one self-contained HTML table, one row
+per service. A fact this cannot derive prints "unknown" (or a more
 specific reason) rather than a guess or a silently missing row: see FIELD NOTES below
 for exactly which facts that is, and why.
 
@@ -44,6 +44,12 @@ FIELD NOTES (what is genuinely undecidable from the repo alone, and why):
     reference, but a claim referenced with neither form (e.g. hardcoded past a
     yet-undiscovered third pattern) would still read as "no PVC (stateless)". A claim named
     by a shell variable (`${DRILL}`, in a script's own manifest) reads as no declared tier.
+  - Node. Read from the role's stub-mode render: a `kubernetes.io/hostname` nodeSelector or
+    required node affinity pins a pod, a claim bound to a PersistentVolume with a required node
+    affinity (media-volume's `media-data`) pins every pod that mounts it, a DaemonSet runs on
+    every node, and a preferred node affinity only prefers. A pod constrained by any other
+    node label or affinity reads unknown. A claim a node-local dynamic provisioner would bind
+    at run time is not in the render, so such a claim would read as free.
   - owner. A k8s entry is not Ansible's to deploy, so its Auto-deploy cell names what applies
     it (`catalog_backup.owner_stance`): Flux through `promote`, gated by `land.sh`.
 
@@ -59,12 +65,16 @@ from docs.catalog_lib.catalog_backup import (
     load_longhorn_tier_lists,
     owner_stance,
 )
-from docs.catalog_lib.catalog_facts import auth_tier, k8s_route
+from docs.catalog_lib.catalog_facts import (
+    auth_tier,
+    k8s_route,
+    local_pv_nodes,
+    node_placement,
+)
 from docs.catalog_lib.catalog_model import K3S_DEFAULTS, K8S_ROLES, ServiceRow
 from docs.catalog_lib.catalog_render import render_html, render_markdown
 from lib.cli_help import ArgumentParser
 from lib.estate import REPO_INVENTORY, Estate, Inventory
-from lib.inventory_lists import K8S_HOST
 from lib.repo_paths import K8S_SERVICES
 
 
@@ -76,7 +86,7 @@ def build_rows(
     k8s_roles: Path = K8S_ROLES,
     k3s_defaults: Path = K3S_DEFAULTS,
 ) -> list[ServiceRow]:
-    """Build one `ServiceRow` per k8s service, each on the k8s host.
+    """Build one `ServiceRow` per k8s service.
 
     Args:
         inventory: The inventory: its group variables and k8s service list.
@@ -92,6 +102,7 @@ def build_rows(
     )
     claim_classes = claim_index(k8s_roles)
     k8s_namespace = estate.group_vars.get("k8s_namespace", "homelab")
+    pv_nodes = local_pv_nodes(k8s_roles / entry["name"] for entry in estate.services)
 
     rows: list[ServiceRow] = []
     autodeploy = f"n/a: applied by {owner_stance()}"
@@ -99,7 +110,7 @@ def build_rows(
         rows.append(
             ServiceRow(
                 name=entry["name"],
-                host=K8S_HOST,
+                node=node_placement(k8s_roles / entry["name"], pv_nodes),
                 route=k8s_route(entry, k8s_roles),
                 auth_tier=auth_tier(entry),
                 backup_tier=backup_tier(

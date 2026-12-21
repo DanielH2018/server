@@ -101,7 +101,8 @@ def _pod_specs(files: Mapping[str, str]) -> list[tuple[str, dict]]:
     ]
 
 
-def _hostnames(terms: Iterable[Mapping]) -> list[str]:
+def hostnames(terms: Iterable[Mapping]) -> list[str]:
+    """The node names `nodeSelectorTerms` match by `kubernetes.io/hostname In`, in order."""
     return [
         str(value)
         for term in terms
@@ -111,10 +112,10 @@ def _hostnames(terms: Iterable[Mapping]) -> list[str]:
     ]
 
 
-def nodes(spec: Mapping) -> list[str]:
-    """The node names a pod spec selects or prefers by `kubernetes.io/hostname`, in order.
+def required_nodes(spec: Mapping) -> list[str]:
+    """The node names a pod spec requires by `kubernetes.io/hostname`, in order.
 
-    It reads `nodeSelector`, then the required node affinity, then the preferred one.
+    It reads `nodeSelector`, then the required node affinity.
     """
     found = []
     selector = (spec.get("nodeSelector") or {}).get(HOSTNAME)
@@ -122,10 +123,20 @@ def nodes(spec: Mapping) -> list[str]:
         found.append(str(selector))
     affinity = (spec.get("affinity") or {}).get("nodeAffinity") or {}
     required = affinity.get("requiredDuringSchedulingIgnoredDuringExecution") or {}
-    found += _hostnames(required.get("nodeSelectorTerms") or [])
-    preferred = affinity.get("preferredDuringSchedulingIgnoredDuringExecution") or []
-    found += _hostnames(p.get("preference") or {} for p in preferred)
+    found += hostnames(required.get("nodeSelectorTerms") or [])
     return list(dict.fromkeys(found))
+
+
+def preferred_nodes(spec: Mapping) -> list[str]:
+    """The node names a pod spec's preferred node affinity names by `kubernetes.io/hostname`."""
+    affinity = (spec.get("affinity") or {}).get("nodeAffinity") or {}
+    preferred = affinity.get("preferredDuringSchedulingIgnoredDuringExecution") or []
+    return list(dict.fromkeys(hostnames(p.get("preference") or {} for p in preferred)))
+
+
+def nodes(spec: Mapping) -> list[str]:
+    """The node names a pod spec selects or prefers by `kubernetes.io/hostname`, in order."""
+    return list(dict.fromkeys(required_nodes(spec) + preferred_nodes(spec)))
 
 
 def images(spec: Mapping) -> list[str]:
