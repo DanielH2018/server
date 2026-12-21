@@ -8,12 +8,13 @@
 #   `sudo rsync --server --sender` of the pinned directory from SSH_ORIGINAL_COMMAND and refuses
 #   everything else.
 # - The key joins the Pi user's authorized_keys through the line arm, anchored on the key comment
-#   `pi-peer-backup-cronjob`. `restrict` drops pty, port,
-#   agent and X11 forwarding and user-rc; `command=` replaces whatever the client asked for. The
-#   arm keeps the file's owner and mode when it rewrites it, and creates a missing file 0600,
-#   because sshd's StrictModes rejects a key file with the wrong ones, and the same file holds the
-#   operator's own login key. The arm never removes a line, so a rotated key's old line stays
-#   until an operator removes it by hand (docs/deploy/secret-rotation.md).
+#   `pi-peer-backup-cronjob`. `from=` names the two nodes, because a pod's traffic leaves with
+#   its node's address. `restrict` drops pty, port, agent and X11 forwarding and user-rc;
+#   `command=` replaces whatever the client asked for. The arm keeps the file's owner and mode
+#   when it rewrites it, and creates a missing file 0600, because sshd's StrictModes rejects a
+#   key file with the wrong ones, and the same file holds the operator's own login key. The arm
+#   never removes a line, so a rotated key's old line stays until an operator removes it by hand
+#   (docs/deploy/secret-rotation.md).
 #
 # The key is the tracked public half in pi-peer-backup.pub, so the package carries no secret. A
 # rotated `pi_peer_backup_ssh_key` reaches the Pi as a new homelab-daniel-pi version: the operator
@@ -27,6 +28,6 @@ files:
   - {src: pi-peer-backup-shell.sh, dst: /usr/local/bin/pi-peer-backup-shell, mode: "0755"}
 lines:
   - path: "/home/{{ sys_user }}/.ssh/authorized_keys"
-    line: 'restrict,command="/usr/local/bin/pi-peer-backup-shell /home/{{ sys_user }}/server/containers/wg-easy/config/" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK63nnFWIHuAWTJKouRHt2mQWHcyGomXtRmStS5K4/IV pi-peer-backup-cronjob'
+    line: 'from="{{ hosts["daniel-box"].server_ip }},{{ hosts["daniel-server"].server_ip }}",restrict,command="/usr/local/bin/pi-peer-backup-shell /home/{{ sys_user }}/server/containers/wg-easy/config/" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK63nnFWIHuAWTJKouRHt2mQWHcyGomXtRmStS5K4/IV pi-peer-backup-cronjob'
     regexp: 'pi-peer-backup-cronjob'
     mode: "0600"

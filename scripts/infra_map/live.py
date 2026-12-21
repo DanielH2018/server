@@ -18,6 +18,7 @@ from infra_map.constants import HOST_PLANE, LOCAL_TIMEOUT, SSH_TIMEOUT
 from lib import kubectl as kubectl_lib
 from lib.k8s_conditions import ConditionStatus, parse_conditions
 from lib.kubectl import MissingKubectl, WrongCluster, cluster_for_host, find_tool
+from lib.ssh import ssh_argv
 
 
 class MissingToolError(Exception):
@@ -158,20 +159,11 @@ def collect_docker(
         cmd = [docker, "ps", "-a", "--format", DOCKER_PS_FORMAT]
         timeout = LOCAL_TIMEOUT
     else:
-        ssh = find_tool("ssh")
-        if ssh is None:
+        if find_tool("ssh") is None:
             raise MissingToolError("ssh not found on this host")
         # One ssh invocation: `ufw limit ssh` rejects 6+ connections per 30s.
         remote = "docker ps -a --format '%s'" % DOCKER_PS_FORMAT
-        cmd = [
-            ssh,
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            f"ConnectTimeout={SSH_TIMEOUT}",
-            host,
-            remote,
-        ]
+        cmd = ssh_argv(host, remote, here=local_hostname, connect_timeout_s=SSH_TIMEOUT)
         timeout = SSH_TIMEOUT + 10
     ok, out = _run(cmd, timeout)
     containers = parse_docker_ps(out) if ok else None
