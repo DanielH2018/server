@@ -60,6 +60,22 @@ def routed_alerts() -> list[str]:
     return sorted({key.split(":", 1)[0] for key in pins()["poll_routes"]})
 
 
+@pytest.mark.parametrize(
+    "monitor, service, profile",
+    [
+        ("ExtraProbeFailed", "wg-easy", "none"),
+        ("ExtraProbeFailed", "zigbee2mqtt", "triage"),
+        ("ScrapeTargetDown", "daniel-pi", "none"),
+        ("ScrapeTargetDown", "crowdsec", "triage"),
+    ],
+)
+def test_the_table_drops_the_pis_flapping_alerts_and_no_other_services(
+    monitor, service, profile
+) -> None:
+    routes = pins()["poll_routes"]
+    assert routes.get(f"{monitor}:{service}", routes[monitor]) == profile
+
+
 @pytest.mark.parametrize("alert", routed_alerts())
 def test_no_routed_alert_counts_log_lines_a_session_can_write(alert) -> None:
     rules = [(ruler, expr) for name, ruler, expr in alert_rules() if name == alert]

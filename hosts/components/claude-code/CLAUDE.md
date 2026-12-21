@@ -688,6 +688,10 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   copies it to node_exporter through the builder component's `publish-textfile`
   (`hosts/components/claude-code/tests/test_claude_triage_poll_unrouted.py::test_an_unlisted_fall_is_counted_in_shadow_and_armed_mode`).
   `backprop.py triage` files an alert that keeps falling unrouted as a gap in the table.
+  Each poll also publishes `homelab_triage_undiagnosed_runs`, the newest runs in a row that ended
+  without a diagnosis
+  (`hosts/components/claude-code/tests/test_claude_triage_poll_undiagnosed.py::test_the_count_is_the_newest_runs_in_a_row_without_a_diagnosis`).
+  `ClaudeTriageNotDiagnosing` reads it, because a run that finds nothing still exits 0.
 - **Next-run review:** before widening the scope or a cap, read the last week's records for
   what the runs diagnosed and what they cost.
 
