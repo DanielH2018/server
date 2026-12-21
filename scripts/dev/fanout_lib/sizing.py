@@ -55,8 +55,9 @@ DEFAULT = LADDER[1]
 # A batch carrying this label reruns work whose last fix round did not finish it.
 LEFTOVER_LABEL = "review-leftover"
 LEFTOVER_FLOOR = LADDER[2]
-# The reviewer, whatever the batch's rung.
-REVIEWER = Rung("opus", "medium", 15)
+# The reviewer, whatever the batch's rung. A full ID, so that a `claude` update cannot move it.
+# TODO: https://github.com/DanielH2018/server/issues/12382 - name the model that eval settles on.
+REVIEWER = Rung("claude-opus-5-5", "medium", 15)
 SIZE_HELP = (
     f"run this batch's implementer at RUNG, one of {', '.join(r.name for r in LADDER)};"
     f" repeatable. A batch named by none runs at {DEFAULT.name}, and a {LEFTOVER_LABEL}"
