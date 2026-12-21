@@ -54,7 +54,7 @@ def test_the_deployed_segmenter_is_present():
     )
 
 
-# --- the bug: `;` must split like `&&` does -----------------------------------------------
+# The bug: `;` must split like `&&` does
 
 
 def test_semicolon_splits_into_two_stages():
@@ -81,7 +81,7 @@ def test_the_live_incident_shape_splits_into_three_stages():
     ]
 
 
-# --- the near miss: a quoted `;` must NOT split -----------------------------------------
+# The near miss: a quoted `;` must NOT split
 
 
 def test_a_semicolon_inside_single_quotes_does_not_split():
@@ -96,9 +96,6 @@ def test_a_backslash_escaped_semicolon_does_not_split():
     assert split_stages("echo hi\\; there") == [["echo", "hi;", "there"]]
 
 
-# --- the case-statement terminators named in the issue ----------------------------------
-
-
 def test_double_semicolon_collapses_to_one_boundary():
     """`;;` must not leave a stray leading `;` glued to the next stage."""
     assert split_stages("cmd1;;cmd2") == [["cmd1"], ["cmd2"]]
@@ -107,9 +104,6 @@ def test_double_semicolon_collapses_to_one_boundary():
 def test_semicolon_ampersand_collapses_to_one_boundary():
     """`;&` must not leave a stray leading `&` glued to the next stage."""
     assert split_stages("cmd1;&cmd2") == [["cmd1"], ["cmd2"]]
-
-
-# --- existing behavior must survive ------------------------------------------------------
 
 
 def test_double_ampersand_still_splits():
@@ -130,9 +124,6 @@ def test_a_plain_command_is_one_stage():
     assert split_stages("git stash pop") == [["git", "stash", "pop"]]
 
 
-# --- what the hand-rolled splitter never did ---------------------------------------------
-
-
 def test_a_newline_splits_like_a_semicolon():
     """`shlex.split` read a newline as whitespace, so `git fetch\ngh run watch` was ONE stage
     whose first word was `git` — and no rule keyed on `gh` ever saw it."""
@@ -148,9 +139,6 @@ def test_a_heredoc_body_is_not_a_stage():
         ["python3", "-", "<<EOF"],
         ["ls"],
     ]
-
-
-# --- a command that cannot be read is a refusal, never an empty answer -------------------
 
 
 def test_unbalanced_quotes_are_refused():
@@ -174,9 +162,6 @@ def test_a_missing_segmenter_is_refused_as_missing():
         split_stages("git stash pop", parse=None)
     assert caught.value.missing
     assert caught.value.status == "segmenter-missing"
-
-
-# --- the helpers the hook entry points share ---------------------------------------------
 
 
 @pytest.mark.parametrize(

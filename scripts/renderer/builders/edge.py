@@ -1,9 +1,20 @@
 """The Services, IngressRoutes and caller fences of a role."""
 
 from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 from typing import Any
 
 from renderer.builders.role import Context, Manifest
+
+# RFC 1918, carrier-grade NAT and link-local: every range a home network or a cloud's
+# metadata service answers on.
+PRIVATE_RANGES = [
+    "10.0.0.0/8",
+    "100.64.0.0/10",
+    "169.254.0.0/16",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+]
 
 
 def service(
@@ -130,6 +141,55 @@ def networkpolicy(
                     ],
                     "ports": [{"protocol": "TCP", "port": port}],
                 }
+            ],
+        },
+    }
+
+
+def internet_only_egress(
+    ctx: Context, name: str, to_apps: Mapping[str, int] = MappingProxyType({})
+) -> Manifest:
+    """An outbound policy: pods labelled `app: <name>` reach the public internet and DNS.
+
+    The policy leaves out every private range, so the LAN, the nodes, the pods and the
+    Services are out of reach, except each app of `to_apps` on its TCP port. It is separate
+    from the pod's caller fence, because policies add up. kube-router starts to enforce it a
+    few seconds after the pod starts (docs/adr/0009-networkpolicy-default-deny-ingress.md).
+
+    Args:
+        ctx: The role's render context.
+        name: The `app` label of the pods, which also names the policy.
+        to_apps: The pod port of each in-namespace app the pods dial, by `app` label.
+    """
+    dns = {
+        "namespaceSelector": {
+            "matchLabels": {"kubernetes.io/metadata.name": "kube-system"}
+        },
+        "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}},
+    }
+    return {
+        "apiVersion": "networking.k8s.io/v1",
+        "kind": "NetworkPolicy",
+        "metadata": {"name": f"{name}-egress", "namespace": ctx["k8s_namespace"]},
+        "spec": {
+            "podSelector": {"matchLabels": {"app": name}},
+            "policyTypes": ["Egress"],
+            "egress": [
+                {
+                    "to": [dns],
+                    "ports": [
+                        {"protocol": protocol, "port": 53}
+                        for protocol in ("UDP", "TCP")
+                    ],
+                },
+                *(
+                    {
+                        "to": [{"podSelector": {"matchLabels": {"app": app}}}],
+                        "ports": [{"protocol": "TCP", "port": port}],
+                    }
+                    for app, port in to_apps.items()
+                ),
+                {"to": [{"ipBlock": {"cidr": "0.0.0.0/0", "except": PRIVATE_RANGES}}]},
             ],
         },
     }

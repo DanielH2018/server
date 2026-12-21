@@ -53,6 +53,18 @@ def _non_blank_lines(text: str) -> list[str]:
     return [line for line in text.splitlines() if line.strip()]
 
 
+def _restates_the_apply_path(text: str) -> bool:
+    """True if hand-written prose repeats the generated **Applied by** line.
+
+    `scripts/docs/gen_role_glance.py` writes that line into every role doc, so the same fact in
+    prose is a second copy that nothing regenerates.
+    """
+    flat = " ".join(text.split())
+    return "nothing applies it by hand, and a merged change" in flat or (
+        "publishes and verifies the next bundle" in flat
+    )
+
+
 def _mentions_deploy_tag(role_name: str, text: str) -> bool:
     """True if some line names both the role and a literal `--tags` flag.
 
@@ -87,10 +99,11 @@ def _doc_problems(role_dir: Path, plane: Plane) -> list[str]:
         problems.append(
             f"{role_dir.name}: CLAUDE.md doesn't mention the role's deploy tag"
         )
+    if _restates_the_apply_path(text):
+        problems.append(
+            f"{role_dir.name}: CLAUDE.md restates its generated **Applied by** line; delete it"
+        )
     return problems
-
-
-# ── The live tree, one row at a time ──────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
@@ -118,8 +131,6 @@ def test_every_role_has_an_adequate_claude_md(plane):
     ]
     assert not problems, "\n".join(problems)
 
-
-# ── Fixture pairs, run against every row ──────────────────────────────────────────────
 
 _TAG_LINE = 'Deploy: `--tags "widget"`.\n'
 _LONG_ENOUGH = "# widget\n\n" + "".join(f"- line {i}\n" for i in range(8)) + _TAG_LINE
@@ -166,12 +177,20 @@ def test_fixture_role_with_no_tag_mention_is_flagged_only_where_the_row_asks(
     assert _doc_problems(role, plane) == expected
 
 
+@pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
+def test_fixture_role_that_restates_its_apply_path_is_flagged(tmp_path, plane):
+    copy = (
+        "- A merged change reaches the cluster when `promote`\n"
+        "  publishes and verifies the next bundle.\n"
+    )
+    assert _doc_problems(_fixture_role(tmp_path, _LONG_ENOUGH + copy), plane) == [
+        "widget: CLAUDE.md restates its generated **Applied by** line; delete it"
+    ]
+
+
 def test_fixture_tree_with_no_roles_is_subject_gone(tmp_path):
     """The red half of `test_census_finds_its_named_members`: an empty tree yields no roles."""
     assert role_dirs(tmp_path, skip_dotted=True) == []
-
-
-# ── The planes against the tracked tree ───────────────────────────────────────────────
 
 
 def _tracked_role_docs() -> list[str]:

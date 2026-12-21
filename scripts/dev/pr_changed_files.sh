@@ -3,8 +3,7 @@
 #
 # Every scoped job in .github/workflows/ci.yml calls this from its `id: changed` step, then
 # makes its own decision from what it writes. The jobs differ only in that decision: the
-# `hooks` job fails a PR whose merge changes nothing, and `ansible_lint` filters the list to
-# ansible YAML. The fetch, the diff and the full-sweep rule are the same for every job, so they
+# `hooks` job fails a PR whose merge changes nothing. The fetch, the diff and the full-sweep rule are the same for every job, so they
 # live here once.
 #
 # One caller uses only the fetch: image-smoke.yml's collect step diffs its own pathspec after

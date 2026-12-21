@@ -15,7 +15,7 @@ mosquitto_k8s_mem_limit: 64Mi
 mosquitto_k8s_cpu_request: "25m"
 mosquitto_k8s_mem_request: 16Mi
 
-# Raw TCP with its own auth, so no HTTP ingress; the value is in group_vars because other roles
+# Raw TCP with its own auth, so no HTTP ingress; the value is in k8s/vars.yml because other roles
 # render it.
 mosquitto_k8s_lan_ip: "{{ mqtt_k8s_vip }}"
 

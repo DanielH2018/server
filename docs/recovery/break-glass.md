@@ -552,9 +552,10 @@ What happens without any action:
 - **Stateless pods reschedule on their own.** The node controller marks daniel-server
   unreachable after about 50 s, and each pod's default `node.kubernetes.io/unreachable`
   toleration expires 300 s later. The pods then start on daniel-box.
-- **CoreDNS is one of those, and it has one replica.** In-cluster name resolution fails for
-  about six minutes, until the replacement pod is Ready. Pods with a cached answer or an IP
-  keep working. Do not chase DNS errors in that window.
+- **CoreDNS keeps serving.** It runs two replicas, one per node. The daniel-box replica
+  answers while daniel-server is down. The replacement for the lost pod stays Pending, because
+  the hostname spread (`DoNotSchedule`) allows one replica per node. It starts when
+  daniel-server returns. DNS errors in this window are not expected, so investigate them.
 - **Pods with a Longhorn RWO volume stay Terminating.** Longhorn's
   `node-down-pod-deletion-policy` is `do-nothing`, and the `DECIDED:` comment on
   `k3s_longhorn_node_down_pod_deletion_policy` in `k8s/roles/longhorn/defaults/main.yml`
@@ -901,7 +902,9 @@ Pausing those checks is the operator's choice, and this page has not tested it.
    takes up to that lock's length to stop. **Unverified:** the weekly reboot proves a
    simultaneous `shutdown -r` every week, never a power-off. The UPS chain's drill,
    `sudo k3s kubectl -n homelab exec deploy/nut -- upsmon -c fsd`, reaches the same end
-   through `upsmon`, and no doc records a run of it either.
+   through `upsmon`. It ran once, on 2026-11-08
+   ([#7415](https://github.com/DanielH2018/server/issues/7415)): both hosts powered off,
+   and neither returned until #7628's firmware change, which no run has re-proved.
 4. daniel-pi is not a k3s node, and the UPS chain does not arm it. This scenario leaves it
    running, and its wg-easy stays a way in from outside the LAN while the cluster is off.
 5. When the power comes back, follow the next scenario. Its last step clears the hold.
@@ -1391,9 +1394,9 @@ what each source records — not what "should" have happened.
 | daniel-pi rebuild from a blank SD card (*daniel-pi must be rebuilt from a blank SD card*) | **No, and waived.** The operator ruled on 2026-11-08 not to run the rebuild at the Pi's console ([#7505](https://github.com/DanielH2018/server/issues/7505)). CI's bootstrap cases run the script in a container against stub or simulated installs, so they cover neither the console steps nor the WireGuard restore. | `scripts/validate/validate_lib/bootstrap_repo_case.py` |
 | Break-glass promotion (*GitHub, GHCR or Sigstore is unreachable*) | **Partly.** `flux-deletion-drill` verifies a bundle signed with a throwaway key through the flux role's break-glass source form on a kind cluster, and refuses one signed with another key. Its `fresh-cluster` case, added on 2026-11-08 (#7669), is written to run the fresh-cluster steps on a second kind cluster that resolves no name outside the cluster, on the node or in a pod: the controllers and zot run from image archives, and the zot role's render serves the bundle at `flux_break_glass_url`. Every case pushes to zot with a throwaway writer password and reads it anonymously, and the drill fails if zot takes a push with no credential. Read its `case=fresh-cluster` line in the latest run before you count it as drilled. Not drilled: the runbook on production, the `sops` decrypt of `zot_writer_password`, source-controller's fetch through zot's NetworkPolicy, k3s's image import directory, and the way back from the hostPath PV to Longhorn. | `.github/workflows/flux-deletion-drill.yml`, cases `break-glass`, `break-glass-red` and `fresh-cluster` |
 | Rebuilding a cluster node on the package path (`docs/deploy/host-packages.md`) | **No.** Its guest drill is **operator-only** and waits for the k3s upgrade. CI runs `bootstrap-host.sh` only as far as a simulated install. | `docs/archive/host/h7-delete-ansible.md`, *The proofs* |
-| Planned shutdown of the whole lab (*a planned shutdown of the whole lab*) | **No.** The weekly reboot restarts both nodes together every week, which proves a simultaneous `shutdown -r` and the cold return after it, never a power-off. No doc records a run of the UPS chain's `upsmon -c fsd` drill. | `hosts/components/host-maintenance/templates/homelab-reboot.j2`; `k8s/roles/nut/CLAUDE.md` |
-| The return after a power cut, and the damaged-image fix (*power returns after both nodes went down*) | **Partly, once, unplanned.** On 2026-12-15 both nodes lost power, and daniel-box was down from 15:39 to 20:12 UTC. The operator deleted the four failing pods and ran `crictl rmi` for their images on daniel-box, and every replacement recovered. The replacements ran on daniel-server, so a fresh pull on the node that held the damaged image is untested. | [#12157](https://github.com/DanielH2018/server/issues/12157) |
-| Recovery from a deleted or emptied backup store (*a backup store was deleted or emptied*) | **No.** The locks it depends on are not yet confirmed: ADR-0041 is Proposed until its scratch-bucket step passes. No run has un-hidden B2 versions or restored from them. | [ADR-0041](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md); [#9699](https://github.com/DanielH2018/server/issues/9699) |
+| Planned shutdown of the whole lab (*a planned shutdown of the whole lab*) | **Partly, once.** The weekly reboot restarts both nodes together every week, which proves a simultaneous `shutdown -r` and the cold return after it, never a power-off. The UPS chain's `upsmon -c fsd` drill ran once, on 2026-11-08 (FSD at 12:58:23): both hosts powered off, and neither returned until #7628's firmware change, which no run has re-proved. | `hosts/components/host-maintenance/templates/homelab-reboot.j2`; `k8s/roles/nut/CLAUDE.md`; [#7415](https://github.com/DanielH2018/server/issues/7415) |
+| The return after a power cut, and the damaged-image fix (*power returns after both nodes went down*) | **Partly, once.** On 2026-12-15 the operator powered both servers off by hand, a planned shutdown that cut power hard, and daniel-box was down from 15:39 to 20:12 UTC. The operator deleted the four failing pods and ran `crictl rmi` for their images on daniel-box, and every replacement recovered. The replacements ran on daniel-server, so a fresh pull on the node that held the damaged image is untested. | [#12157](https://github.com/DanielH2018/server/issues/12157) |
+| Recovery from a deleted or emptied backup store (*a backup store was deleted or emptied*) | **No.** ADR-0041 is Accepted, and its scratch-bucket step 1 passed on 2026-11-21 ([#9699 comment](https://github.com/DanielH2018/server/issues/9699#issuecomment-7065073692)). No run has un-hidden B2 versions or restored from them. | [ADR-0041](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md); [#9699](https://github.com/DanielH2018/server/issues/9699) |
 | Full total-loss sequence end to end (etcd + Longhorn + redeploy, in order, on hardware with nothing pre-existing) | **No.** Each piece above has partial or full drill coverage on its own; the sequence has not been run together. | inferred from the above — no doc claims otherwise |
 
 ## Annual drill

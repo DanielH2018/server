@@ -106,11 +106,7 @@ rules below.
   which `scripts/validate/renovate_extract.py:IMAGE_LINE` exempts. A merged change to a build
   input moves the content tag, the `images` job pushes it, and `promote` rolls the pod.
 - **Host:** daniel-box (k3s), pinned by a required node affinity · **Port:** 8443
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand, and a merged
-  change reaches the cluster when `promote` publishes and verifies the next bundle. `k8s_autodeploy:
-  false` still stops Renovate's
-  automerge of a base-image or build-pin bump.
+- `k8s_autodeploy: false` stops Renovate's automerge of a base-image or build-pin bump.
 - **The password Secret substitutes from `homelab-cluster-vars`.** `code_server_password` is a
   `${<key>}` placeholder in the published render. Flux
   substitutes the value from the `homelab-cluster-vars` Secret, which it decrypts from the

@@ -17,7 +17,6 @@ def test_the_map_names_the_live_readers_and_no_unread_file():
         "authelia",
         "traefik",
     }
-    # uptime-kuma looked the table up until M6 batch A6's Cutover-2 deleted its bridge tiles.
     assert CHECK_TABLE not in lookups
 
 

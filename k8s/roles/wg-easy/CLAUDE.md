@@ -28,14 +28,11 @@ instances' UDP ports, and the Pi's is the backup way in
 - **Pinned `:15@sha256:…`** — `:15` keeps Renovate tracking the major so a v16 arrives as a
   deliberate PR; the digest keeps it immutable within v15.x.
 - **`udp_port: 51820`** on the `containers_list` entry.
-- **Flux applies it.** Its
-  `containers_list` entry is in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when `promote` publishes and
-  verifies the next bundle. The Deployment is `Recreate` and the role declares no snapshot claim, so
-  the tag renders no
-  `-snapshot` Job. A change that rolls the pod cuts every WireGuard peer until the new pod is
-  up, and this is the sole remote-access path, so a roll that fails starts the recovery from the
-  LAN: revert the change that rolled the pod and land the revert. The operator must not be
-  connected through wg-easy when it rolls.
+- The Deployment is `Recreate` and the role declares no snapshot claim, so the tag renders no
+  `-snapshot` Job. A change that rolls the pod cuts every WireGuard peer until the new pod is up,
+  and this is the sole remote-access path, so a roll that fails starts the recovery from the LAN:
+  revert the change that rolled the pod and land the revert. The operator must not be connected
+  through wg-easy when it rolls.
 - **Its rollout.** The Kustomization's `wait` holds the `wg-easy` rollout.
 
 ## The traps, all of which are written out at their own lines in the role

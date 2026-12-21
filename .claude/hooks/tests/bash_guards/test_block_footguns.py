@@ -30,9 +30,6 @@ _spec.loader.exec_module(_mod)
 from _hook_common import Unsplittable  # noqa: E402  (after the path insert)
 
 
-# --- 3. kubectl rollout restart ------------------------------------------------------------------
-
-
 def test_rollout_restart_is_denied():
     assert "read-only ServiceAccount" in _mod.problem(
         "kubectl rollout restart deployment/sonarr -n homelab"
@@ -46,9 +43,6 @@ def test_rollout_status_is_clean():
 
 def test_kubectl_get_is_clean():
     assert _mod.problem("kubectl get pods -n homelab") is None
-
-
-# --- 4. remote git with no cd ---------------------------------------------------------------------
 
 
 def test_remote_git_without_cd_is_denied():
@@ -91,9 +85,6 @@ def test_a_local_git_command_is_clean():
     assert _mod.problem("git status") is None
 
 
-# --- the decision it emits -------------------------------------------------------------------
-
-
 def _run(monkeypatch, capsys, command):
     payload = {
         "session_id": "s",
@@ -122,9 +113,6 @@ def test_malformed_payload_is_ignored(monkeypatch, capsys):
     monkeypatch.setattr(_mod.sys, "stdin", io.StringIO("{nope"))
     assert _mod.main() == 0
     assert capsys.readouterr().out == ""
-
-
-# --- a command the splitter cannot read --------------------------------------------------------
 
 
 def test_an_unreadable_command_naming_a_rule_binary_asks():
@@ -209,9 +197,6 @@ def test_a_semicolon_joined_later_stage_is_still_judged():
     )
 
 
-# --- 5. a load generator aimed at the public hostname ------------------------------------------
-
-
 def test_a_burst_against_the_public_name_is_denied():
     assert (
         _mod.problem("ab -n 120 -c 12 https://n8n.daniel-hunter.com/webhook/burst")
@@ -285,9 +270,6 @@ def test_a_burst_against_an_unrelated_host_is_clean():
     assert _mod.problem("ab -n 100 https://example.com/") is None
 
 
-# --- the shared keyword stripper ---------------------------------------------------------------
-
-
 def test_leading_keywords_are_stripped_but_later_ones_are_not():
     from _hook_common import strip_shell_keywords
 
@@ -307,9 +289,6 @@ def test_stripping_a_stage_that_is_all_keywords_is_empty_not_an_error():
     from _hook_common import strip_shell_keywords
 
     assert strip_shell_keywords(["until", "!"]) == []
-
-
-# --- 8. gh issue create by hand ------------------------------------------------------------------
 
 
 def test_a_hand_gh_issue_create_is_denied():
@@ -385,9 +364,6 @@ def test_a_keyword_in_argument_position_is_not_stripped():
     `command` stays an argument. Stripping one mid-stage would shift every later position."""
     assert _mod.problem("grep -rn time .") is None
     assert _mod.problem("kubectl get pods command") is None
-
-
-# --- 6. gh workflow run ci.yml aimed at master ---------------------------------------------------
 
 
 @pytest.mark.parametrize(

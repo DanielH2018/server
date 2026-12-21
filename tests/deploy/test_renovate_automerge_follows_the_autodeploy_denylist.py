@@ -326,7 +326,7 @@ def test_the_manual_rule_is_scoped_to_container_images() -> None:
     assert rule.get("matchManagers") == ["custom.regex"]
 
 
-# --- the red-proof pair: the checker must accept a matching rule and reject a drifted one ---
+# The red-proof pair: the checker must accept a matching rule and reject a drifted one
 
 _DENYLIST = {"authelia", "traefik"}
 

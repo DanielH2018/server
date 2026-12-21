@@ -245,7 +245,7 @@ PAGING = {
         ingress_set("IngressProbeFailedCritical"),
         ["discord", "email"],
     ),
-    # The exporter pager since M6's batch A3 Cutover-b: critical, so both channels.
+    # Critical, so both channels.
     "blackbox-exporter-down": (
         ingress_set("BlackboxExporterDown"),
         ["discord", "email"],
@@ -473,6 +473,8 @@ def test_loki_sets_name_every_m5_rule():
         "HostLogErrors",
         "HostOutOfMemoryKill",
         "HostFilesystemRemountedReadOnly",
+        "KubernetesPodSessionOpened",
+        "KubernetesRbacChangedOutsideFlux",
         "LokiHostLogsSilent",
         "LokiPodLogsSilent",
         "LokiPiLogsSilent",
@@ -487,7 +489,6 @@ def test_loki_sets_name_every_m5_rule():
         "ConfigarrSyncLoggedError",
         "TftAssistantCrawlFailing",
     }
-    # A7's Cutover-b dropped `shadow` from WorkloadLogErrors, B7's Cutover-1b from its two rules.
     assert loki_sets(shadow=True) == {}
     assert "LokiHomelabDown" not in loki_sets(shadow=True) | loki_sets(shadow=False)
 

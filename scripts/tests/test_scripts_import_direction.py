@@ -222,9 +222,6 @@ def _cycles(graph: dict[str, set[str]]) -> set[frozenset[str]]:
     return found
 
 
-# --- The live tree ---------------------------------------------------------------------------
-
-
 def test_the_census_finds_every_scripts_module():
     """Non-vacuity for the walk itself: an empty census makes every rule below pass."""
     names = set(_module_names())
@@ -248,8 +245,6 @@ def test_every_allowed_cycle_still_names_modules_that_exist():
             f"ALLOWED_CYCLES names missing modules: {sorted(cycle - names)}"
         )
 
-
-# --- Proof the guard can go red ---------------------------------------------------------------
 
 _KNOWN = {
     "secrets_mgmt.secret_rotation",
@@ -314,9 +309,6 @@ def test_the_cycle_detector_finds_a_two_module_cycle():
 def test_the_cycle_detector_clears_a_diamond():
     """The accept half: a shared leaf reached by two paths is not a cycle."""
     assert _cycles({"a": {"b", "c"}, "b": {"d"}, "c": {"d"}, "d": set()}) == set()
-
-
-# --- The import contracts ---------------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")

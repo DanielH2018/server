@@ -82,9 +82,6 @@ SNAPSHOTS_ARGS = ("-n", LONGHORN_NS, "get", "snapshots.longhorn.io", "-o", "json
 DEPLOYMENT_ARGS = ("-n", WORKLOAD[0], "get", "deployment", WORKLOAD[1], "-o", "json")
 
 
-# ── the gates, as pure verdicts over what the registry, the cluster and the shell answered ──
-
-
 def not_pinned(registry: Registry, secret: str = SECRET) -> list[str]:
     """Why the registry row would let a bare `sops set` reach this secret, else nothing."""
     entry = registry.entries.get(secret)
@@ -167,9 +164,6 @@ def wrong_shell(environ: Mapping[str, str], server_kubeconfig: _Path) -> list[st
             "here is transcribed — run the commands from a plain shell"
         )
     return found
-
-
-# ── the runner ──────────────────────────────────────────────────────────────────────────────
 
 
 @dataclass(frozen=True)

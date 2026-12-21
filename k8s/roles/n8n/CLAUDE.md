@@ -3,8 +3,8 @@
 n8n with an external task runner in its own Deployment
 (`runners_deployment` in `k8s/roles/n8n/builder.py`). See repo-root `CLAUDE.md`.
 
-Flux applies it through `promote`, and nothing applies it by hand. Its two images are built
-from `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfile-runners.j2` and
+Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
+`k8s/roles/n8n/templates/Dockerfile-runners.j2` and
 `k8s/roles/n8n/templates/config/n8n-task-runners.json.j2`.
 
 ## At a glance
@@ -17,11 +17,7 @@ from `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfil
   `n8n-files` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand. A merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle. `k8s_autodeploy: false`
-  still stops Renovate's
-  automerge of a base-digest bump.
+- `k8s_autodeploy: false` stops Renovate's automerge of a base-digest bump.
 - **Built by CI.** The promote workflow's `images` job builds both images and pushes
   `ghcr.io/danielh2018/n8n` and `ghcr.io/danielh2018/n8n-runners` under their content tags. A
   changed build input moves the `sha-…` tag, so the pod template changes and Flux rolls the
@@ -55,6 +51,11 @@ from `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfil
   verifies both fences after every apply; Flux runs it in the `n8n-verify` Kustomization once
   `n8n` reads Ready. `n8n_runner_auth_token` is the second layer, not the only one.
   `verify_job`'s docstring carries the Job's caller census.
+- **A Code node reaches the internet and the broker, and nothing on the LAN or in the cluster.**
+  The `n8n-runners-egress` policy sets that. An HTTP Request node runs in the `n8n` pod, which
+  has no outbound limit, so a workflow that calls a LAN service uses one.
+  `tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`
+  holds the ranges.
 - **Config in:** `defaults/main.yml` — images, sizing, claims and the automerge stance. The
   `containers_list` entry in `k8s/services.yml` selects the role, and
   carries deploy metadata only.

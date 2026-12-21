@@ -14,7 +14,7 @@ import pytest
 from test_promote_settle import T, _functions, _run, _step
 from test_promote_settle import jobs as jobs
 
-# -- settle and reconcile: the dispatch of a run for a newer green commit -------------------
+# settle and reconcile: the dispatch of a run for a newer green commit
 
 NEWER, OLDER = "b" * 40, "c" * 40
 DISPATCH = (

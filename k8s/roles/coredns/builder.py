@@ -3,8 +3,11 @@
 They derive from k3s's `manifests/coredns.yaml` at `k3s_version` (v1.37.2+k3s1), read through
 `gh api` on 2026-10-11, with `%{SYSTEM_DEFAULT_REGISTRY}%` written as the empty string.
 Everything is upstream's except what the fleet guards force. Each difference below reaches the
-cluster at the promote, and the pod-template ones roll the single replica:
+cluster at the promote, and the pod-template ones roll the replicas:
 
+- `replicas` is `2` where upstream sets none, which means one. The hostname spread constraint
+  places the second replica on the other node, so a roll or a daniel-box reboot leaves one
+  resolver serving. It is a spec field, so nothing rolls for it.
 - `spec_shell` writes `revisionHistoryLimit: 3` over upstream's `0`. It is a spec field, so
   nothing rolls for it.
 - `pod_shell` writes `enableServiceLinks: false`, which upstream lacks.
@@ -197,6 +200,7 @@ def deployment(ctx: Context) -> Manifest:
         },
         "spec": {
             **workload.spec_shell("RollingUpdate", max_unavailable=1),
+            "replicas": 2,
             "selector": {"matchLabels": dict(SELECTOR)},
             "template": {
                 "metadata": {"labels": dict(SELECTOR)},

@@ -78,11 +78,7 @@ the pod's default route.
 - **What "state coupled outside the volume" means:** a snapshot revert of `qbittorrent-config`
   cannot undo what the tracker and the `/data/torrents` tree already saw. `media-data` is the
   shared claim — mounted here, owned elsewhere.
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand. A merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle. `k8s_autodeploy: false`
-  still stops Renovate's
-  automerge of a pin bump.
+- `k8s_autodeploy: false` stops Renovate's automerge of a pin bump.
 - **The Mullvad account reaches the pod through a SOPS manifest.** `mullvad_account` is all
   digits, which no Flux placeholder can carry as a string, so `render_sops_manifests` ships
   `mullvad-account-secret.yaml` as a SOPS-encrypted copy, and the `qbittorrent`

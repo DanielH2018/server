@@ -67,7 +67,7 @@ def _decide(world, monkeypatch, capsys, bundle_dir):
     return code, outputs
 
 
-# -- decide: which revisions are stateful ----------------------------------------------------
+# decide: which revisions are stateful
 
 
 def test_a_revision_that_changes_a_snapshot_roles_own_digest_is_stateful(
@@ -130,8 +130,6 @@ def test_an_unreadable_snapshot_job_is_an_error_and_moves_nothing(
     code, outputs = _decide(world, monkeypatch, capsys, tmp_path / "handoff")
     assert (code, outputs["verdict"]) == (1, "error")
 
-
-# -- the post ---------------------------------------------------------------------------------
 
 T = "a" * 40
 DIGEST = "sha256:" + "d" * 64

@@ -96,9 +96,6 @@ def test_a_worktree_reading_subcommand_refuses_a_repo_with_no_known_checkout(cap
     assert "no local checkout" in capsys.readouterr().err
 
 
-# --- the worktree read against another checkout's default branch ---------------------------
-
-
 def _repo_on_main(tmp_path: Path, *, symref: bool) -> Path:
     """A scratch repo whose default branch is `main`, as the dotfiles repo's is, with one
     worktree whose branch sits at main's tip."""

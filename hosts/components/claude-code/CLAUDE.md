@@ -40,8 +40,6 @@ server-batch lander, the pipeline timeline, the weekly runs summary, the memory 
 the homelab-ui browser toolchain, and the artifacts node's peer sync and OTLP-door heartbeat.
 The operator's own Claude Code install is the dotfiles repo's.
 
-- **The component renders its own `templates/` and copies its own `files/`.** An edit here
-  changes both hosts' next package version.
 - **The packaged units are named `homelab-*`**, such as `homelab-claude-rc.service` and
   `homelab-claude-clone-sync.timer`. A template that names a sibling unit reads the name from a
   variable. `defaults/main.yml` gives the packaged names of the Remote Control host and the
@@ -65,8 +63,6 @@ The operator's own Claude Code install is the dotfiles repo's.
   back means removing its entries from `component.yml`. The agent user is the one
   exception: the users arm takes no `when:`, so switching the agent off means deleting the
   host's `users:` entry, which the arm then expires. A test holds the two together.
-- **A toggle takes a packaged subject back through the package, not an apply.** Set it false in
-  the host's `hosts/<host>/vars.yml`, and the next package version drops the subject.
 - **The Remote Control host ships without an enable link** while `claude_code_rc_enabled` is
   false, and reconcile never restarts it (`policy: manual`).
 - **The peer login follows `claude_agent_ssh_login_enabled`.** The package cannot read
@@ -131,8 +127,7 @@ The operator's own Claude Code install is the dotfiles repo's.
   ENFORCED: `hosts/tests/claude_code/test_claude_tmp_age.py`. A git worktree there costs about
   0.65 GiB with its `.venv`, so `block-footguns` refuses a `git worktree add` onto a tmpfs.
   ENFORCED: `.claude/hooks/tests/bash_guards/test_block_footguns_tmpfs_worktree.py`.
-- **Not packaged:** the operator's own Claude Code install, which the dotfiles repo owns.
-  ENFORCED: `hosts/lib/tests/host_baselines/test_claude_code_component.py`,
+- ENFORCED: `hosts/lib/tests/host_baselines/test_claude_code_component.py`,
   `hosts/lib/tests/host_baselines/test_claude_code_on_daniel_box.py`,
   `hosts/lib/tests/host_baselines/test_claude_agent_browser.py`.
 
@@ -146,7 +141,7 @@ shell** spawns sessions **on demand** up to `--capacity`, so only it lets the ph
 `claude_code_rc_enabled: true` enables and starts the host; back to `false` stops **and** disables
 it and its restart timer, which is the rollback. `hosts/tests/claude_code/test_claude_rc_unit.py` pins both directions.
 
-One prerequisite Ansible cannot check, the trust dialog, is in `docs/claude/sessions/claude-code-rc-caps.md`. **Re-run that check after a Claude Code upgrade or spawn-mode change.**
+One prerequisite the host package cannot check, the trust dialog, is in `docs/claude/sessions/claude-code-rc-caps.md`. **Re-run that check after a Claude Code upgrade or spawn-mode change.**
 
 **Stop any hand-run host before deploying**: it and the service compete for one account and
 directory.
@@ -567,8 +562,6 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
 - **Next-run review:** read each week's post for an unreadable count or a harness problem.
   Either one names a source or a session to fix before the next week's post repeats it.
 
-Applying it: a new version of daniel-box's host package, which its updater installs.
-
 ## Autonomous-role contract (`sync-artifacts`, a mirror of another host's tree)
 
 - **Scope:** `rsync --delete` of each `claude_code_artifacts_peer_sources` entry's `path` into
@@ -766,8 +759,6 @@ Applying it: a new version of daniel-box's host package, which its updater insta
 - **Next-run review:** before listing another workload, read `log.jsonl` for what the restarts
   of `docs` did.
 
-Applying it: a new version of daniel-box's host package, which its updater installs.
-
 ## Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
 
 - **Scope:** per agent: a `--ff-only` pull of its clone
@@ -940,8 +931,6 @@ nobody ran the joiner was lost. This timer runs it daily as `ubuntu`.
 - **Next-run review:** after a failed run, read the journal summary before the window runs
   out. A run must succeed within `claude_code_pipeline_timeline_days` minus one days, or the
   rows of the days between are lost.
-
-Applying it: a new version of daniel-box's host package, which its updater installs.
 
 ## The root helpers: read `docs/claude/claude-tooling.md` before you change a helper, its allowlist or its grant
 

@@ -101,9 +101,6 @@ def rendered_config(raw_config):
     return parsed
 
 
-# --- the rule, as a predicate -------------------------------------------------------
-
-
 def _walk(error):
     """Every error in the tree, including those nested under a `oneOf`/`anyOf` branch."""
     yield error
@@ -119,9 +116,6 @@ def unknown_config_keys(document, validator):
             if sub.validator == "additionalProperties":
                 found.append(("/".join(str(p) for p in sub.absolute_path), sub.message))
     return found
-
-
-# --- the red proof ------------------------------------------------------------------
 
 
 def test_a_config_with_no_unknown_keys_is_clean(rendered_config, validator):
@@ -153,8 +147,6 @@ def test_an_unknown_top_level_key_is_flagged(rendered_config, validator):
     bad["not_a_real_authelia_section"] = {}
     assert unknown_config_keys(bad, validator)
 
-
-# --- the password block, where values are asserted too ------------------------------
 
 PASSWORD_PATH = ("authentication_backend", "file", "password")
 
@@ -278,9 +270,6 @@ def test_the_schema_constrains_the_algorithm_to_an_enum(schema):
         "the schema now accepts the legacy argon2id spelling, so the check that keeps it out "
         "of the rendered config passes vacuously"
     )
-
-
-# --- the schema is capable of saying no ---------------------------------------------
 
 
 def test_the_vendored_schema_declares_the_sections_this_guard_reads(schema):

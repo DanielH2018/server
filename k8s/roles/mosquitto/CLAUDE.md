@@ -11,12 +11,9 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
 - **Claim:** `mosquitto-data` (no backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
 
-- **Flux applies it.** Its
-  `containers_list` entry is in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when `promote` publishes and
-  verifies the next bundle. zigbee2mqtt is Flux-owned too and depends on it. The Deployment is
-  `Recreate`, so a change
-  that rolls it drops every MQTT client briefly. `mosquitto-data` is on `longhorn-nobackup`,
-  and the role declares no snapshot claim, so the tag renders no `-snapshot` Job.
+- The zigbee2mqtt Kustomization depends on this one. The Deployment is `Recreate`, so a change that
+  rolls it drops every MQTT client briefly. `mosquitto-data` is on `longhorn-nobackup`, and the
+  role declares no snapshot claim, so the tag renders no `-snapshot` Job.
 - **Its checks.** `cluster_vars.py write` refuses a hash that holds a colon (below).
   Observability's `MosquittoLanAddressNotPinned` rule, which the soak reads, checks the LAN
   address. The Kustomization's `wait` holds the rollout.

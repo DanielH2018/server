@@ -141,9 +141,6 @@ def header(sources: list[str]) -> str:
     )
 
 
-# --- the fragment set --------------------------------------------------------------------
-
-
 def _longhorn() -> tuple[str, list[str]]:
     estate = Estate()
     merged = {

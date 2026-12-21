@@ -87,6 +87,16 @@ def _host_states(
     return states
 
 
+# DECIDED: a server batch stays claimed under the orchestrator's branch, and this read of the run
+# manifests stays (#12774). A claim under the batch's own branch would drop the read and lose this:
+# - Release. `findings_lib.claim._peer_reason` holds a peer host's worktree on registration alone,
+#   so an issue whose batch finished there would stay withheld until its tree is removed. A local
+#   batch's lock reads live for a day. The unit's state frees the issue once the unit ends.
+# - Order. `claims.claim_batch` drops a refused issue and names the batch, so its branch, from the
+#   rest. A claim before the tree exists is stale at birth, and one after it splits
+#   `launch.launch_command`, the one ssh call a batch spends.
+# - Filing. `claim` files an issue under the milestone of the branch it claims for, which for a
+#   batch's branch is none.
 def running_batch_holds(
     repo: str | None,
     issues: Collection[int],

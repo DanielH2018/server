@@ -198,8 +198,6 @@ def test_a_soak_job_the_next_revision_drops_is_a_loss():
     assert undeclared_losses(prod, target, frozenset()) == [job]
 
 
-# -- a prune-disabled object is no loss ---------------------------------------------
-
 PRUNE_KEY = "kustomize.toolkit.fluxcd.io/prune"
 CLAIM = "PersistentVolumeClaim/homelab/bento-pdf-data"
 

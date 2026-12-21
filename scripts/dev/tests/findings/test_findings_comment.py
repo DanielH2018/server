@@ -13,9 +13,6 @@ from dev.findings_lib.plans import ClaimRefused, plan_comment
 _NOTE = "The gate in the body is too early: the census still lists 146 items."
 
 
-# --- the planner ------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("state", ["OPEN", "CLOSED"])
 def test_comment_posts_the_body_and_nothing_else(state):
     assert plan_comment(typed(make_issue(6643, state=state)), _NOTE) == [
@@ -57,9 +54,6 @@ def test_comment_carrying_a_fold_marker_is_refused(body, marker):
     with pytest.raises(ClaimRefused) as exc:
         plan_comment(typed(make_issue(6643)), body)
     assert marker in exc.value.reason
-
-
-# --- the CLI ----------------------------------------------------------------------------------
 
 
 @pytest.fixture

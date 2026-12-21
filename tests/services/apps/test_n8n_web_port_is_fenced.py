@@ -23,9 +23,6 @@ BROKER_PORT = 5679
 WEB_PEERS = frozenset({"traefik", "monitor-bridge"})
 
 
-# --- the rules, as predicates -------------------------------------------------------
-
-
 def peers_admitted_on(policy: dict, port: int) -> set[str] | None:
     """The `app` labels a policy admits on `port`, or None when a rule on it has no `from:`.
 
@@ -47,9 +44,6 @@ def peers_admitted_on(policy: dict, port: int) -> set[str] | None:
 
 def web_port_is_fenced(policy: dict) -> bool:
     return peers_admitted_on(policy, WEB_PORT) == set(WEB_PEERS)
-
-
-# --- red proofs -----------------------------------------------------------------------
 
 
 def _policy(rules):
@@ -87,9 +81,6 @@ def test_the_fenced_shape_is_clean():
 )
 def test_the_open_shapes_are_flagged(rules):
     assert not web_port_is_fenced(_policy(rules))
-
-
-# --- applied to the rendered manifests -------------------------------------------------
 
 
 def _n8n_doc(kind: str, name: str) -> dict:

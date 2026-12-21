@@ -325,9 +325,6 @@ def test_the_repository_listens_on_the_hosts_address(package):
     assert exec_start.endswith("--directory /var/lib/homelab-signer/repo")
 
 
-# --- the fingerprint script ------------------------------------------------------------------
-
-
 def gpg(home: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         [
@@ -421,9 +418,6 @@ def test_a_home_with_two_keys_fails_and_keeps_the_file(tmp_path, signer_home):
     result = fingerprint(tmp_path, signer_home, out)
     assert result.returncode == 1
     assert out.read_text() == "KEEP\n"
-
-
-# --- publish-textfile ------------------------------------------------------------------------
 
 
 def publish(tmp_path: Path, source: Path, *, textfile: Path | None = None):

@@ -3,9 +3,9 @@
 `serial_landing` is the one read of that state. `cc-wait landing-clear` and `probe.py landing`
 both call it, and `landing_blockers.blockers` words its answer for both.
 
-`cc-wait landing-clear` runs outside the project venv, so this module imports the stdlib alone.
-It owns the names that locate the landing locks (`TURN_HOST`, `LOCK_DIR`, `TURN_DIR_ENV`), which
-`turn.py` and `slots.py` import from here.
+`cc-wait landing-clear` runs outside the project venv, so this module imports only the stdlib and
+`lib` modules that do the same. It owns the names that locate the landing locks (`TURN_HOST`,
+`LOCK_DIR`, `TURN_DIR_ENV`), which `turn.py` and `slots.py` import from here.
 """
 
 import inspect
@@ -13,6 +13,8 @@ import os
 import shlex
 import subprocess
 from pathlib import Path
+
+from lib.ssh import ssh_argv
 
 LOCK_DIR = Path("/run/lock")
 # The host whose files are the landing locks. The lander units run there.
@@ -143,15 +145,7 @@ def _on_turn_host(script: str, args: list[str]) -> str:
     """
     try:
         proc = subprocess.run(
-            [
-                "ssh",
-                "-o",
-                "BatchMode=yes",
-                "-o",
-                "ConnectTimeout=10",
-                TURN_HOST,
-                shlex.join(["python3", "-c", script, *args]),
-            ],  # fmt: skip
+            ssh_argv(TURN_HOST, shlex.join(["python3", "-c", script, *args])),
             capture_output=True,
             text=True,
             timeout=30,

@@ -48,9 +48,6 @@ def test_the_enum_still_has_the_members_the_help_line_is_measured_against():
     )
 
 
-# -- the parser's own red proof -----------------------------------------------------------
-
-
 def test_a_help_line_naming_a_verdict_the_enum_lacks_is_flagged():
     docstring = "Usage.\n\nVerdicts printed on stdout: settled | ci-purple.\n\nMore."
     found = _help_verdicts(docstring)

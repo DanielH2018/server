@@ -27,7 +27,7 @@ CENSUS_IMPORTER = (
 
 # A test id each module must still collect, so a fix that drops the parametrize, or a run that
 # collected nothing, cannot pass on speed alone. The census needs its entry-point names at
-# collection, and `deploy.sh` is the entry point whose answer the census was written for.
+# collection.
 MUST_COLLECT = {
     CENSUS: f"{CENSUS}::test_the_entry_point_answers_help_with_exit_zero[land.sh]",
     CENSUS_IMPORTER: (
