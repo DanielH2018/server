@@ -27,7 +27,7 @@ so each row names the section that holds its rules.
 | 5 | The homelab-ui login, the agent's browser, and a fan-out agent on daniel-server | [The fan-out agent on daniel-server](#the-fan-out-agent-on-daniel-server), [The homelab-ui login](#the-homelab-ui-login), [The agent's own browser](#the-agents-own-browser) | Built. Peer users were dropped. |
 | 6 | Retire Claude sessions as `ubuntu` | [Sessions that start as `claude`](#sessions-that-start-as-claude) | Plain `claude` in `~/server` starts as `claude` (dotfiles #853), and the caps render for both users. Background jobs and fan-out still start as `ubuntu`. |
 | 7 | A pre-merge dry run without secrets | [A pre-merge dry run](#a-pre-merge-dry-run) | Built. daniel-box's host package writes the agent's dry-run kubeconfig. |
-| Triage | A monitor alert starts an unattended run that diagnoses, fixes, lands and reports | [Alert-triggered triage](#alert-triggered-triage) | Slices 1 and 2 built: a run started by hand works on daniel-box, and the poller runs in shadow mode. |
+| Triage | A monitor alert starts an unattended run that diagnoses, fixes, lands and reports | [Alert-triggered triage](#alert-triggered-triage) | Slices 1 and 2 built: a run started by hand works on daniel-box, and the poller starts one when a routed alert fires. |
 
 Each part ends in a check that can be run and a variable that turns it back off.
 [Checking and rolling back](#checking-and-rolling-back) lists both.
@@ -604,7 +604,7 @@ restarting, and leaves a report to read later. The four rulings:
   `/a/daniel-box-claude-triage/`. A JSON record in `/var/lib/claude-triage-ctl/state/runs/` sits
   beside it, and a Discord page links the report. It is not a GitHub issue, because the repo is public. The page
   prunes after 30 days, and the record stays.
-- **The budget** is 6 runs a day, $10 to diagnose and $25 to fix. One run goes at a time, and a
+- **The budget** is 6 runs a day, $3 to diagnose and $25 to fix. One run goes at a time, and a
   storm of monitors going down together gets one run.
 
 `hosts/components/claude-code/CLAUDE.md` holds the operating contracts for `claude-triage@` and
@@ -620,7 +620,7 @@ The build runs in slices, and each slice is exercised before the next starts:
 | Slice | Delivers | State |
 |---|---|---|
 | 1 | `claude-triage@<episode>.service`, one diagnose-only run started by hand | Built, and running on daniel-box; see [The triage run](#the-triage-run) |
-| 2 | The polling timer, first in a shadow mode that only logs what it would start | Built, in shadow mode; see [The poller](#the-poller) |
+| 2 | The polling timer, first in a shadow mode that only logs what it would start | Built, and armed; see [The poller](#the-poller) |
 | 3 | The `claude-restart@` broker and its allowlist | Built. The allowlist holds `docs`, and a triage run asks for a restart through its result, which the runner hands to the broker; see [The restart allowlist](#the-restart-allowlist). |
 | 4 | A fix phase that opens a PR and lands it through `homelab-claude-land@` | Planned. It needs a visible agent account (#5126). |
 | 5 | A weekly summary | Planned. The Kuma alive push it also planned is dropped, because M6 retired Kuma and `ClaudeTriagePollNotReporting` already pages a poller that stopped. |
@@ -664,7 +664,7 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
   session's memory and tasks, and turns auto memory off.
 - **The session** is `claude -p`. Edit, Write, a landing and a push are denied, and
   `--permission-prompts none` denies anything that would wait on an answer. The session has a
-  $10 budget, 60 turns and a 30-minute wall clock, the session unit's `TimeoutStartSec`, and it
+  $3 budget, 60 turns and a 30-minute wall clock, the session unit's `TimeoutStartSec`, and it
   returns a diagnosis in a fixed JSON schema. The runner reads `Result=timeout` as a timed-out
   run. `--settings` loads `/var/lib/homelab-claude-config/current/triage.json`, root-owned:
   the shared guard hooks and the deny floor the Renovate session carries, with the hooks run
@@ -794,18 +794,19 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
 
 - `off` reads nothing.
 - `shadow` logs `would queue <episode>` to the journal and appends the episode to
-  `/var/lib/claude-triage-ctl/state/shadow.jsonl`, with each unrouted fall beside them. It ships in
-  this mode.
+  `/var/lib/claude-triage-ctl/state/shadow.jsonl`, with each unrouted fall beside them.
 - `armed` queues the episode in the inbox. Each poll starts the oldest queued episode when no
   run holds the runner's lock, so episodes run one after another. A queued episode whose run
-  the poller already started is not started again: its run crashed and paged.
+  the poller already started is not started again: its run crashed and paged. It ships in this
+  mode, which the operator approved on 2026-12-21 after a drill named the cause of a real past
+  fault for $0.97.
 
 A poller failure pages through `homelab-claude-triage-poll-alert.service`, at most once an
 hour.
 
-The mode is a literal in `templates/claude-triage-pins.j2`, on the approval floor. To arm the poller, the
-operator reads a week of `shadow.jsonl`, changes the literal and its default to `armed`, and
-lands that PR.
+The mode is a literal in `templates/claude-triage-pins.j2`, on the approval floor. To change it, the
+operator approves a PR that sets the literal and its default. Before arming it again after a
+spell in `shadow`, read a week of `shadow.jsonl` and drill it on a real past fault.
 
 ### The restart allowlist
 
