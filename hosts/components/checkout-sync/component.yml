@@ -10,8 +10,8 @@
 # (k8s/roles/observability/files/rule-tables/host-checks.yaml, one copy per listing host). A crashed run pages through
 # `homelab-alert@` (the `failure-alert` component).
 #
-# A host that lists this component lists `secrets-unit`, `failure-alert` and `uv` (for /usr/bin/uv)
-# too, and has `sys_user`, `server_git_tree_lock`, `host_python_version`,
+# A host that lists this component lists `secrets-unit`, `failure-alert`, `host-lib` and `uv` (for
+# /usr/bin/uv) too, and has `sys_user`, `server_git_tree_lock`, `host_python_version`,
 # `ci_required_contexts` and `ci_ancestor_walk_max` in its inventory.
 defaults:
   checkout_sync_github_repo: DanielH2018/server
@@ -21,9 +21,7 @@ credentials:
   - homelab_builder_github_token
 files:
   - {lib: checkout_sync.py, dst: /usr/lib/homelab/checkout-sync/checkout_sync.py, mode: "0755"}
-  - {lib: ci_verdict.py, dst: /usr/lib/homelab/checkout-sync/ci_verdict.py, mode: "0644"}
   - {lib: builder_ci_grade.py, dst: /usr/lib/homelab/checkout-sync/builder_ci_grade.py, mode: "0644"}
-  - {lib: host_lib.py, dst: /usr/lib/homelab/checkout-sync/host_lib.py, mode: "0644"}
   - {lib: github_rest.py, dst: /usr/lib/homelab/checkout-sync/github_rest.py, mode: "0644"}
   - {src: units/homelab-checkout-sync.service.j2, dst: /usr/lib/systemd/system/homelab-checkout-sync.service}
   - {src: units/homelab-checkout-sync.timer, dst: /usr/lib/systemd/system/homelab-checkout-sync.timer}

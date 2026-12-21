@@ -27,6 +27,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.append("/usr/lib/homelab")
 import renovate_identity
 from builder_ci_grade import read_check_pages
 from ci_verdict import checks_verdict, parse_check_runs, parse_rollup

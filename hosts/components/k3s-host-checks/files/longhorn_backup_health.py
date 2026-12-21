@@ -47,6 +47,7 @@ if __name__ == "__main__":
         sys.exit(0)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.append("/usr/lib/homelab")
 import host_lib
 from lib.longhorn_lib import longhorn_backup_health_logic as logic
 from lib.longhorn_lib import longhorn_backups as backups
