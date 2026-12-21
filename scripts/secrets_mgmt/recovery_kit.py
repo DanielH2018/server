@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""The off-site recovery kit's refresh date: record it, and check its age.
+"""The off-site recovery kit's refresh date and the offline vault export's date: record, check.
 
 The kit (`docs/recovery/break-glass.md`, item 8) is the only copy of the repo and the issue register
-outside GitHub, and the operator refreshes it by hand. Nothing else in the tree can date a
-refresh, so the operator records each one in `secrets/recovery_kit.yml`:
+outside GitHub, and the operator refreshes it by hand. The offline vault export
+(`docs/recovery/break-glass.md`, The offline vault export) is the only copy of the password vault
+outside R2, and the operator exports it by hand. Nothing else in the tree can date either, so the
+operator records each one in `secrets/recovery_kit.yml`:
 
-  record — write the refresh date (today, or --date) to the stamp. Commit the file through a
-           PR like any other change.
-  check  — print the kit's age and exit 0, or print one reason and exit 1 when the stamp is
-           missing, unreadable, dated in the future, or older than MAX_AGE_DAYS. The daily
+  record — write the kit's refresh date (today, or --date) to the stamp. With --vault-export,
+           write the vault export's date instead. Each keeps every other field in the stamp.
+           Commit the file through a PR like any other change.
+  check  — print each date's age and exit 0, or print every reason on one line and exit 1
+           when a date is missing, unreadable, dated in the future, or older than its limit:
+           MAX_AGE_DAYS for the kit, VAULT_EXPORT_MAX_AGE_DAYS for the export. The daily
            secret-rotation audit on daniel-box runs it and writes the verdict to its own
            `recovery-kit` check, which RecoveryKitStale reads.
 
@@ -20,6 +24,7 @@ import argparse
 import datetime as dt
 import sys
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -36,22 +41,57 @@ STAMP = REPO / "secrets" / "recovery_kit.yml"
 # cannot serve that runbook.
 MAX_AGE_DAYS = 90
 
+# homelab-secret-rotation-audit.timer runs `check` once a day.
+AUDIT_PERIOD_DAYS = 1
+VAULT_EXPORT_CADENCE_DAYS = 14
+# The stamp holds a date, so an export made on its due day after that day's audit reaches the
+# checkout (PR landing, then checkout-sync's 10-minute pull) only before the next audit.
+VAULT_EXPORT_GRACE_DAYS = AUDIT_PERIOD_DAYS
+VAULT_EXPORT_MAX_AGE_DAYS = VAULT_EXPORT_CADENCE_DAYS + VAULT_EXPORT_GRACE_DAYS
+
 RECORD_COMMAND = "uv run python scripts/secrets_mgmt/recovery_kit.py record"
 
 HEADER = (
-    "# The off-site recovery kit's last refresh — MANAGED by scripts/secrets_mgmt/recovery_kit.py.\n"
-    "# Run `recovery_kit.py record` after each refresh and commit this file. The daily\n"
-    "# secret-rotation audit reads it (docs/recovery/longhorn-disaster-recovery.md, The off-site recovery kit).\n"
+    "# The off-site recovery kit's last refresh and the offline vault export's last date —\n"
+    "# MANAGED by scripts/secrets_mgmt/recovery_kit.py. Run `recovery_kit.py record` after each\n"
+    "# kit refresh, `recovery_kit.py record --vault-export` after each vault export, and commit\n"
+    "# this file. The daily secret-rotation audit reads it (docs/recovery/longhorn-disaster-recovery.md,\n"
+    "# The off-site recovery kit).\n"
 )
 
 
-def read_refreshed(stamp: Path) -> dt.date | None:
-    """The date the stamp records, or None when it is missing or holds no `refreshed:` date."""
+@dataclass(frozen=True)
+class Dated:
+    """One date the stamp records: its YAML key, what it dates, and its age limit."""
+
+    key: str
+    subject: str
+    max_age_days: int
+    record_command: str
+
+
+KIT = Dated(
+    "refreshed", "the off-site recovery kit refresh", MAX_AGE_DAYS, RECORD_COMMAND
+)
+VAULT_EXPORT = Dated(
+    "vault-export",
+    "the offline vault export",
+    VAULT_EXPORT_MAX_AGE_DAYS,
+    f"{RECORD_COMMAND} --vault-export",
+)
+CHECKED = (KIT, VAULT_EXPORT)
+
+
+def _load(stamp: Path) -> dict:
+    """The stamp's mapping, or an empty one when the file is missing or holds no mapping."""
     try:
         data = yaml_fast.safe_load(stamp.read_text())
     except OSError, yaml.YAMLError:
-        return None
-    value = data.get("refreshed") if isinstance(data, dict) else None
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _as_date(value: object) -> dt.date | None:
     if isinstance(value, dt.date):
         return value
     try:
@@ -60,43 +100,63 @@ def read_refreshed(stamp: Path) -> dt.date | None:
         return None
 
 
-def stale_reason(refreshed: dt.date | None, today: dt.date) -> str | None:
-    """Why the kit needs a refresh, or None when it is within MAX_AGE_DAYS."""
-    if refreshed is None:
+def read_dates(stamp: Path) -> dict[Dated, dt.date | None]:
+    """Each checked date the stamp records, None where it is missing or holds no date."""
+    data = _load(stamp)
+    return {dated: _as_date(data.get(dated.key)) for dated in CHECKED}
+
+
+def stale_reason(dated: Dated, recorded: dt.date | None, today: dt.date) -> str | None:
+    """Why `dated` needs doing again, or None when it is within its age limit."""
+    if recorded is None:
         return (
-            "no off-site recovery kit refresh is recorded in secrets/recovery_kit.yml; "
-            f"refresh the kit, run `{RECORD_COMMAND}` and commit the file"
+            f"no date for {dated.subject} is recorded in secrets/recovery_kit.yml "
+            f"(`{dated.key}:`); do it, run `{dated.record_command} --date YYYY-MM-DD` "
+            "and commit the file"
         )
-    if refreshed > today:
+    if recorded > today:
         return (
-            f"secrets/recovery_kit.yml records a refresh on {refreshed}, after today "
-            f"({today}); record the real date with `{RECORD_COMMAND} --date YYYY-MM-DD`"
+            f"secrets/recovery_kit.yml dates {dated.subject} {recorded}, after today "
+            f"({today}); record the real date with `{dated.record_command} --date YYYY-MM-DD`"
         )
-    age = (today - refreshed).days
-    if age > MAX_AGE_DAYS:
+    age = (today - recorded).days
+    if age > dated.max_age_days:
         return (
-            f"the off-site recovery kit was last refreshed {refreshed}, {age} days ago, past "
-            f"the {MAX_AGE_DAYS}-day limit; refresh it and run `{RECORD_COMMAND}`"
+            f"{dated.subject} was last done {recorded}, {age} days ago, past the "
+            f"{dated.max_age_days}-day limit; do it again and run `{dated.record_command}`"
         )
     return None
 
 
 def cmd_check(stamp: Path, today: dt.date) -> int:
-    refreshed = read_refreshed(stamp)
-    reason = stale_reason(refreshed, today)
-    if reason is not None or refreshed is None:
-        print(reason)
+    dates = read_dates(stamp)
+    reasons = [
+        reason
+        for dated, recorded in dates.items()
+        if (reason := stale_reason(dated, recorded, today)) is not None
+    ]
+    if reasons:
+        print("; ".join(reasons))
         return RECOVERY_KIT_STALE
-    print(f"recovery kit refreshed {refreshed}, {(today - refreshed).days} days ago")
+    print(
+        "; ".join(
+            f"{dated.subject} {recorded}, {(today - recorded).days} days ago"
+            for dated, recorded in dates.items()
+            if recorded is not None
+        )
+    )
     return RECOVERY_KIT_OK
 
 
-def cmd_record(stamp: Path, refreshed: dt.date, today: dt.date) -> int:
-    if refreshed > today:
-        error(f"{refreshed} is after today ({today})")
+def cmd_record(stamp: Path, dated: Dated, recorded: dt.date, today: dt.date) -> int:
+    if recorded > today:
+        error(f"{recorded} is after today ({today})")
         return RECOVERY_KIT_BAD_ARGS
-    stamp.write_text(f"{HEADER}refreshed: '{refreshed.isoformat()}'\n")
-    print(f"record: recovery kit refreshed {refreshed}; commit {stamp}")
+    data = _load(stamp)
+    data[dated.key] = recorded.isoformat()
+    body = yaml.safe_dump(data, sort_keys=False, default_flow_style=False)
+    stamp.write_text(HEADER + body)
+    print(f"record: {dated.subject} on {recorded}; commit {stamp}")
     return RECOVERY_KIT_OK
 
 
@@ -105,14 +165,23 @@ def build_parser() -> ArgumentParser:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sub = p.add_subparsers(dest="cmd", required=True)
-    record = sub.add_parser("record", help="record a recovery-kit refresh")
+    record = sub.add_parser(
+        "record", help="record a recovery-kit refresh, or a vault export"
+    )
     record.add_argument(
         "--date",
         type=dt.date.fromisoformat,
-        help="the refresh date, YYYY-MM-DD (default: today)",
+        help="the date, YYYY-MM-DD (default: today)",
+    )
+    record.add_argument(
+        "--vault-export",
+        action="store_true",
+        help="record the offline vault export instead of a kit refresh",
     )
     sub.add_parser(
-        "check", help=f"exit 1 when the kit is older than {MAX_AGE_DAYS} days"
+        "check",
+        help=f"exit 1 when the kit is older than {MAX_AGE_DAYS} days or the vault "
+        f"export older than {VAULT_EXPORT_MAX_AGE_DAYS} days",
     )
     return p
 
@@ -123,7 +192,8 @@ def main(
     args = build_parser().parse_args(argv)
     today = today or dt.datetime.now(dt.UTC).date()
     if args.cmd == "record":
-        return cmd_record(stamp, args.date or today, today)
+        dated = VAULT_EXPORT if args.vault_export else KIT
+        return cmd_record(stamp, dated, args.date or today, today)
     return cmd_check(stamp, today)
 
 

@@ -454,12 +454,12 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
         _c(
             RECOVERY_KIT_OK,
             "RECOVERY_KIT_OK",
-            "the kit is within its age limit, or `record` wrote the stamp.",
+            "the kit and the vault export are within their age limits, or `record` wrote the stamp.",
         ),
         _c(
             RECOVERY_KIT_STALE,
             "RECOVERY_KIT_STALE",
-            "`check` found the stamp missing, unreadable, in the future or past the age limit.",
+            "`check` found the kit's or the vault export's date missing, unreadable, in the future or past its age limit.",
         ),
         _c(
             RECOVERY_KIT_BAD_ARGS,
