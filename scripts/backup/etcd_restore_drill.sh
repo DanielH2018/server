@@ -22,7 +22,7 @@
 # WHY IT CANNOT COLLIDE WITH PRODUCTION:
 #   --data-dir      a fresh directory under /var/tmp; the real one is never opened
 #   --disable-agent no kubelet, no CNI, no iptables rules, no pods scheduled
-#   --https-listen-port / --supervisor-port  alternate ports, bound to 127.0.0.1
+#   --https-listen-port / --supervisor-port  alternate ports, bound to 127.0.0.1 unless --await-agent
 #   --disable       every packaged component off; this serves objects, it does not run them
 #   --disable-scheduler  no restored pod is ever bound to a node, so an agent that joins runs none
 # The script refuses outright if the resolved data-dir is the live one.
@@ -133,6 +133,9 @@ READY_TIMEOUT=180
 AWAIT_AGENT=""
 # The agent starts before the scratch server and retries, so this covers the server's own start too.
 AGENT_TIMEOUT=300
+# The DaemonSet controller makes a new node's pods a moment after it registers, so the bound-pod
+# check reads again after this long.
+AGENT_SETTLE=30
 # Two modes stamp separately and must not be conflated: `list-only` proves the off-box leg, `full`
 # also proves the object graph.
 STAMP_DIR="${ETCD_DRILL_STAMP_DIR:-/var/lib/etcd-restore-drill}"
@@ -249,11 +252,12 @@ verify_agent_node() {
     (( SECONDS < deadline )) || die "no agent registered node $AWAIT_AGENT in ${AGENT_TIMEOUT}s"
     sleep 5
   done
+  sleep "$AGENT_SETTLE"
   # A failed list must not read as zero pods.
   pods=$("${KUBECTL[@]}" get pods -A --field-selector "spec.nodeName=$AWAIT_AGENT" --no-headers 2>&1) \
     || die "could not list the pods bound to $AWAIT_AGENT: $pods"
   pods=$(grep -c . <<<"$pods" || true)
-  echo "agent node    : $AWAIT_AGENT registered, kubelet $kubelet, $pods pod(s) bound"
+  echo "agent node    : $AWAIT_AGENT registered, kubelet $kubelet, $pods pod(s) bound after ${AGENT_SETTLE}s"
   [[ "$pods" -eq 0 ]] || die "$pods restored pod(s) are bound to $AWAIT_AGENT, so its kubelet would run them with real credentials"
 }
 
@@ -275,7 +279,9 @@ ISOLATION_ARGS=(--data-dir "$SCRATCH"
                 --secrets-encryption
                 # The restored APIServices point at nonexistent pod IPs; the default egress selector
                 # would hang each call to a timeout.
-                --egress-selector-mode=disabled)
+                --egress-selector-mode=disabled
+                # The reset stage runs a control plane too, and an agent may join during it.
+                --disable-scheduler)
 # Loopback unless --await-agent, which serves the agent on this host's routable address.
 LISTEN_ARGS=(--bind-address 127.0.0.1 --advertise-address 127.0.0.1)
 
@@ -450,7 +456,6 @@ k3s server \
   --write-kubeconfig="$SCRATCH/drill.kubeconfig" \
   --write-kubeconfig-mode=600 \
   --disable=traefik,servicelb,metrics-server,local-storage \
-  --disable-scheduler \
   --disable-cloud-controller \
   --disable-network-policy \
   --flannel-backend=none >"$SCRATCH/server.log" 2>&1 &

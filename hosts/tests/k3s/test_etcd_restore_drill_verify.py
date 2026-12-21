@@ -172,7 +172,8 @@ def _run_agent_check(
     """Source the drill script and call verify_agent_node() against a stub kubectl.
 
     The stub reports the agent's Node only when `registered`, and lists `bound` pods on it, or
-    fails the pod list when `list_fails`. AGENT_TIMEOUT=0 makes a missing Node fail at once.
+    fails the pod list when `list_fails`. AGENT_TIMEOUT=0 makes a missing Node fail at once, and
+    AGENT_SETTLE=0 skips the wait before the pod list.
     """
     node = "echo v1.37.3+k3s1" if registered else "return 1"
     pods = "return 1" if list_fails else f'seq {bound} | sed "s/^/kube-system pod-/"'
@@ -187,6 +188,7 @@ def _run_agent_check(
     KUBECTL=(k3s kubectl --kubeconfig /tmp/does-not-matter.kubeconfig)
     AWAIT_AGENT=etcd-drill-agent
     AGENT_TIMEOUT=0
+    AGENT_SETTLE=0
     verify_agent_node
     echo AGENT_OK
     """
@@ -199,7 +201,7 @@ def test_an_agent_that_registered_with_no_pod_bound_passes():
     assert result.returncode == 0, result.stderr
     assert "AGENT_OK" in result.stdout
     assert (
-        "etcd-drill-agent registered, kubelet v1.37.3+k3s1, 0 pod(s) bound"
+        "etcd-drill-agent registered, kubelet v1.37.3+k3s1, 0 pod(s) bound after 0s"
         in result.stdout
     )
 
@@ -228,11 +230,10 @@ def test_a_failed_pod_list_is_refused_rather_than_read_as_none_bound():
     assert "could not list the pods bound to etcd-drill-agent" in result.stderr
 
 
-def test_the_scratch_server_binds_no_pod_to_a_node():
-    """With no scheduler, no restored pod is bound to the agent's node after it joins."""
-    script = _SCRIPT.read_text()
-    serve = script[script.index('"${LISTEN_ARGS[@]}" \\\n  --write-kubeconfig') :]
-    assert "--disable-scheduler" in serve[: serve.index("&\n")]
+def test_both_k3s_stages_run_without_a_scheduler():
+    """The agent can join during the reset stage too, and a scheduler there binds DaemonSet pods
+    to its node, which its kubelet then starts with their real credentials."""
+    assert "--disable-scheduler" in _array("ISOLATION_ARGS")
 
 
 def test_sourcing_the_script_runs_no_live_side_effects():

@@ -54,9 +54,9 @@ and `homelab-etcd-restore-drill.timer` runs it as root on `etcd_drill_full_cron`
    S3 mode for either half: `k3s etcd-snapshot list` lists through a running k3s server's
    supervisor API (since k3s 1.29) and there is no server in the guest, and the S3 path
    doubling (see the script header) makes the local-file form the working one for the restore.
-   After the object graph passes, the drill waits up to 300 seconds for Node
-   `etcd-drill-agent` to register, and fails if any restored pod is bound to it. The scratch
-   server runs with `--disable-scheduler`, so none is;
+   After the object graph passes, the drill waits for Node `etcd-drill-agent` to register,
+   and fails if any restored pod is bound to it. Both k3s stages run with
+   `--disable-scheduler`, so none is;
 5. pulls the drill's stdout, `restore.log`, `server.log` and the agent's journal (`agent.log`)
    out to `/var/log/etcd-restore-drill/<run-id>/` on daniel-server (pruned after 400 days),
    then destroys both guests and deletes their disks — pass or fail, so no restored etcd

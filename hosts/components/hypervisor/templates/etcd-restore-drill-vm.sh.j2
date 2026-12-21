@@ -362,9 +362,8 @@ fence_dial_guest() {
   printf '%s\n' "${script[@]}" | timeout "$FENCE_DEADLINE" "${argv[@]}" bash -s
 }
 
-# fence_check [IP...]: dials from each guest address, the drill guest's unless named, and reports one
-# verdict for them all. Fatal on a leak or lost control target, through `fail` so the EXIT trap
-# still destroys the guests.
+# fence_check IP...: dials from each guest address and reports one verdict for them all. Fatal on a
+# leak or lost control target, through `fail` so the EXIT trap still destroys the guests.
 fence_check() {
   local fence_log="$LOG_DIR/egress-fence.log" table
   table="$(fence_targets)"
@@ -373,7 +372,7 @@ fence_check() {
   local -a leaked=() unproven=() silent=()
   local guest label code probe control state
   : >"$fence_log"
-  for guest in "${@:-$GUEST_IP}"; do
+  for guest in "$@"; do
     dialled=()
     while read -r label code; do
       [[ -n "$label" ]] && dialled["$label"]="$code"
@@ -737,10 +736,11 @@ main() {
   [[ -x "$GUEST_RUN_SCRIPT" ]] || fail "guest-side script $GUEST_RUN_SCRIPT missing"
   command -v k3s >/dev/null    || fail "k3s not on PATH"
   command -v qemu-img >/dev/null || fail "qemu-img not on PATH"
-  # The port the drill serves the agent on is the drill script's own.
+  # The port the drill serves the agent on is the drill script's own; sourcing it runs nothing.
   local drill_port
-  drill_port="$(sed -n 's/^PORT=\([0-9][0-9]*\)$/\1/p' "$DRILL_SCRIPT")"
-  [[ -n "$drill_port" ]] || fail "no PORT= line in $DRILL_SCRIPT to serve the agent on"
+  # shellcheck disable=SC2016
+  drill_port="$(bash -c 'source "$1"; printf %s "$PORT"' _ "$DRILL_SCRIPT")"
+  [[ "$drill_port" =~ ^[0-9]+$ ]] || fail "$DRILL_SCRIPT sets no numeric PORT to serve the agent on"
 
   local k3s_version
   k3s_version="$(k3s --version | head -1)"
@@ -780,10 +780,12 @@ main() {
 
   # Started first: the agent retries until the drill's scratch server answers. The node name is one
   # the snapshot does not hold, and --disable-apiserver-lb keeps the agent on the scratch server
-  # rather than the daniel-box address in the restored `kubernetes` endpoints.
+  # rather than the daniel-box address in the restored `kubernetes` endpoints. The properties are the
+  # k3s installer unit's: the kubelet needs a delegated cgroup, and a stop must not kill containers.
   log "starting the k3s agent in guest $AGENT_NAME against https://${GUEST_IP}:${drill_port}"
   ssh_agent sudo systemd-run --unit=etcd-drill-agent -p EnvironmentFile=/etc/etcd-drill-agent.env \
-    -p Restart=always -p RestartSec=5 \
+    -p Restart=always -p RestartSec=5 -p Delegate=yes -p KillMode=process -p TasksMax=infinity \
+    -p LimitNOFILE=1048576 -p LimitNPROC=infinity -p LimitCORE=infinity \
     k3s agent --server "https://${GUEST_IP}:${drill_port}" --node-name "$AGENT_NAME" \
     --disable-apiserver-lb >/dev/null \
     || fail "could not start the k3s agent in guest $AGENT_NAME"

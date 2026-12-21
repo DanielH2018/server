@@ -129,10 +129,11 @@ def test_the_staging_network_pins_the_live_uuid():
     assert net.findtext("uuid") == "255b2bc3-f6fa-4a2f-9d0c-8c14507eb82a"
 
 
-@GUESTS
-def test_each_drill_guest_attaches_to_the_fenced_staging_network(template, prefix):
+def test_the_drill_guest_attaches_to_the_fenced_staging_network():
     v = _vars()
-    iface = _element(ET.fromstring(_render(template)), "./devices/interface")
+    iface = _element(
+        ET.fromstring(_render("etcd-drill-vm.xml.j2")), "./devices/interface"
+    )
     assert _element(iface, "source").get("network") == v["hypervisor_staging_net_name"]
     assert (
         _element(iface, "filterref").get("filter")

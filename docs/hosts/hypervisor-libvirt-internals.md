@@ -173,10 +173,10 @@ disk.
   production if the fence leaked.
 - **What runs.** `k3s agent --server https://<drill guest>:<PORT> --node-name etcd-drill-agent
   --disable-apiserver-lb`, as the transient unit `etcd-drill-agent`. The port is the drill
-  script's own `PORT=` line. `--disable-apiserver-lb` keeps the agent on the scratch server,
+  script's own `PORT`, read by sourcing it. `--disable-apiserver-lb` keeps the agent on the scratch server,
   because the restored `kubernetes` endpoints still name daniel-box.
 - **What keeps restored workloads off it.** A kubelet runs every pod bound to its node. The
-  node name is one the snapshot does not hold, and the scratch server runs with
+  node name is one the snapshot does not hold, and both k3s stages of the drill run with
   `--disable-scheduler`, so nothing new is bound. The drill fails if a restored pod is bound to
   the node anyway. A restored pod carries real credentials, and the guest has internet egress.
 - **What it proves.** An agent holding the cluster token trusts the restored CA through the

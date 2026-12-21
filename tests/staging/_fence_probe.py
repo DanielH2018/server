@@ -94,7 +94,7 @@ NAME=etcd-drill
 fail() { printf 'FAIL %s\\n' "$*" >"$VERDICT"; exit 1; }
 report() { :; }
 ssh_argv() { printf '%s\\n' "$STUBS/guest-ssh" "${1:-$GUEST_IP}"; }
-if [[ -n "$AGENT_REACHABLE" ]]; then fence_check "$GUEST_IP" "$STUB_AGENT_IP"; else fence_check; fi
+if [[ -n "$AGENT_REACHABLE" ]]; then fence_check "$GUEST_IP" "$STUB_AGENT_IP"; else fence_check "$GUEST_IP"; fi
 printf 'VERDICT %s\\n' "$FENCE_VERDICT" >"$VERDICT"
 """
 
