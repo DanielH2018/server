@@ -89,8 +89,6 @@ def test_a_query_through_src_is_clean():
     )
 
 
-# --- the live Sources reaches the endpoint each method names ---------------------------------
-
 _VECTOR = {
     "status": "success",
     "data": {"result": [{"metric": {"job": "node"}, "value": [0, "2"]}]},

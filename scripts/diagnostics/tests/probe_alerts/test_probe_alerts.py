@@ -160,7 +160,7 @@ def test_run_query_serves_metric_which_has_no_since_flag():
     assert "/api/v1/query?" in seen[0]
 
 
-# ── `probe.py alerts`: firing history from ALERTS ─────────────────────────────────────────
+# `probe.py alerts`: firing history from ALERTS
 
 NOW = 1_780_000_000.0
 

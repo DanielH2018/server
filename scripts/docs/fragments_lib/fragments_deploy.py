@@ -39,7 +39,7 @@ def _code_list(items: list[str]) -> str:
     return ", ".join(f"`{item}`" for item in items)
 
 
-# --- land.sh verdicts and exit codes ----------------------------------------------------
+# land.sh verdicts and exit codes
 
 
 def enum_values(path: _Path, class_name: str) -> list[str]:
@@ -106,7 +106,7 @@ def _land_verdicts() -> tuple[str, list[str]]:
     ), [EXIT_CODES, LAND_OUTCOME]
 
 
-# --- who holds the git-tree lock --------------------------------------------------------
+# Who holds the git-tree lock
 
 
 def tree_lock_holders(repo: _Path = REPO) -> list[dict[str, str]]:
@@ -152,7 +152,7 @@ def _tree_lock_holders() -> tuple[str, list[str]]:
     return render_tree_lock_holders(holders), sorted({h["source"] for h in holders})
 
 
-# --- the findings CLI -------------------------------------------------------------------
+# The findings CLI
 
 
 def _text(node: ast.expr, env: dict[str, str]) -> str:

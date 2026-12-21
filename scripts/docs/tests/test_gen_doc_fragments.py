@@ -34,7 +34,7 @@ def _includes() -> dict[str, list[Path]]:
     return found
 
 
-# --- wiring: both directions ---------------------------------------------------------------
+# Wiring: both directions
 
 
 def test_every_include_names_a_fragment_this_script_emits():
@@ -64,9 +64,6 @@ def test_every_committed_fragment_matches_what_the_generator_writes_now(tmp_path
         ).read_text(), f"{name}.md is stale or hand-edited: run {g.SELF}"
 
 
-# --- the header is what the edit hook keys on ------------------------------------------------
-
-
 def test_the_header_carries_the_provenance_marker_the_hook_reads():
     # block-protected-edits.py exempts a .md under docs/assets/generated that LACKS
     # `generated_from:`, so a fragment without it would be silently hand-editable.
@@ -79,9 +76,6 @@ def test_the_header_is_one_line_with_no_frontmatter():
     line = g.header(["a", "b"])
     assert line.count("\n") == 1
     assert "---" not in line
-
-
-# --- readers against the real tree ---------------------------------------------------------
 
 
 def test_module_constant_reads_a_mapping_without_importing():
@@ -101,7 +95,7 @@ def test_every_record_key_has_a_mechanism_bullet_and_no_other_key_does():
     assert bullets == record_names(load_registry(g.SECRET_REGISTRY))
 
 
-# --- renderers: pure, and they can go red ----------------------------------------------------
+# Renderers: pure, and they can go red
 
 _DEFAULTS = {
     "k3s_longhorn_r2_volumes": ["homelab/a", "homelab/b"],
@@ -186,15 +180,10 @@ def test_record_keys_names_each_key_and_the_count():
     assert "1 key `source" in renderers.render_record_keys(["a_password"])
 
 
-# --- write policy ----------------------------------------------------------------------------
-
-
 def test_a_second_run_writes_nothing(tmp_path):
     assert g.write_fragments(tmp_path) == list(g.FRAGMENTS)
     assert g.write_fragments(tmp_path) == []
 
-
-# --- fail2ban, deadman cadences, LAN addresses ---------------------------------------------
 
 _CONF = """\
 [DEFAULT]

@@ -73,9 +73,6 @@ def _names(calls) -> list[str]:
     return [c[0] for c in calls]
 
 
-# ── the merge path ──────────────────────────────────────────────────────────────────────────
-
-
 def test_a_pr_that_bumps_no_pin_merges_with_no_gate_and_no_status(landing):
     calls = _merge(landing, pins={})
     assert _gh_urls(calls) == [MERGE_URL]
@@ -208,9 +205,6 @@ def test_a_hold_set_during_the_retry_wait_refuses_the_retried_merge(landing):
     assert _gh_urls(calls) == [STATUS_URL, MERGE_URL]
 
 
-# ── the status description ──────────────────────────────────────────────────────────────────
-
-
 def test_the_description_names_who_ran_which_set_and_the_last_line():
     text = pin_gate.description(
         "longhorn-upgrade",
@@ -224,9 +218,6 @@ def test_a_long_description_is_cut_to_what_github_accepts():
     text = pin_gate.description("longhorn-upgrade", "x" * 400, "land.sh as u@h")
     assert len(text) == pin_gate.DESCRIPTION_MAX
     assert text.endswith("…")
-
-
-# ── --regate ────────────────────────────────────────────────────────────────────────────────
 
 
 def _merged() -> dict:
@@ -267,8 +258,6 @@ def test_land_sh_regate_exits_0_and_runs_no_landing(land_run):
     assert logline == ""
     assert "VERDICT" not in out
 
-
-# ── the land rule over a real repository ────────────────────────────────────────────────────
 
 K3S = "k8s/roles/system-upgrade/defaults/main.yml"
 

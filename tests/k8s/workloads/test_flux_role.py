@@ -54,9 +54,6 @@ def _flux_version() -> str:
     return load_defaults(FLUX)["flux_version"]
 
 
-# --- The header names the version -------------------------------------------------------
-
-
 def header_names_version(text: str, version: str) -> bool:
     """Whether the vendored file was generated at `version`, by every mark it carries.
 
@@ -94,9 +91,6 @@ def test_header_names_version_is_flagged_on_a_hand_edited_pipeline_line():
     assert not header_names_version(edited, "v99.0.0")
 
 
-# --- The images are pinned by digest ----------------------------------------------------
-
-
 def unpinned_images(docs: list[dict]) -> dict[str, list[str]]:
     """{Deployment name: [image]} for each container image not pinned as `<repo>:<tag>@<digest>`."""
     found = {}
@@ -127,9 +121,6 @@ def test_unpinned_images_is_flagged_on_a_tag_only_image():
     container = deployment["spec"]["template"]["spec"]["containers"][0]
     container["image"] = container["image"].split("@", 1)[0]
     assert unpinned_images(docs)["kustomize-controller"] == [container["image"]]
-
-
-# --- No policy in flux-system admits every namespace ------------------------------------
 
 
 def all_namespace_peers(docs: list[dict], namespace: str) -> list[str]:
@@ -196,11 +187,6 @@ def test_all_namespace_peers_is_flagged_on_the_unfiltered_install():
     ]
 
 
-# --- A changed Secret render rolls no controller ----------------------------------------
-
-
-# --- The filter refuses what it cannot fit ----------------------------------------------
-
 _DEPLOYMENT = """
 apiVersion: apps/v1
 kind: Deployment
@@ -242,9 +228,6 @@ def test_the_volume_name_guard_reads_the_renamed_volumes():
         "volumes": {"source-controller-cache"},
         "volumeMounts": {"source-controller-cache"},
     }, out
-
-
-# --- kustomize-controller runs as wide as the rollout batch -----------------------------
 
 
 def _manager_args(docs: list[dict], deployment: str) -> list[str]:
@@ -335,9 +318,6 @@ def test_resources_for_a_deployment_the_install_lacks_are_refused():
         )
 
 
-# --- source-controller's TUF cache does not survive a reboot ------------------------------
-
-
 def volume_backing(pod: dict, path: str) -> dict:
     """The volume of the first container's mount whose `mountPath` is the longest prefix of `path`."""
     container = pod["containers"][0]
@@ -390,9 +370,6 @@ def test_a_tuf_root_under_a_disk_volume_is_mounted_from_memory():
         {"name": "TUF_ROOT", "value": "/cache/.sigstore"},
         {"name": "SIGSTORE_NO_CACHE", "value": "true"},
     ]
-
-
-# --- This PR's Secrets roll no controller -------------------------------------------------
 
 
 def pod_secret_refs(docs: list[dict]) -> dict[str, set[str]]:

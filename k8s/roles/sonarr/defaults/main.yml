@@ -38,7 +38,7 @@ k8s_autodeploy_unreverted_claims: [media-data]
 manifests_rollout_timeout: 360s
 sonarr_k8s_rollout_timeout: "{{ manifests_rollout_timeout }}"
 
-# ── the config database ─────────────────────────────────────────────────────────────────────
+# The config database
 # 85 M / 221 files. `longhorn`, not longhorn-nobackup: sonarr.db holds the library and the
 # absolute root-folder paths — it is exactly the state worth snapshotting.
 sonarr_k8s_claim: sonarr-config
@@ -72,7 +72,7 @@ k8s_claims:
     storage_class: "{{ sonarr_k8s_storage_class }}"
     size: "{{ sonarr_k8s_size }}"
 
-# ── the air-date Release Profile (k8s/roles/sonarr/builder.py:verify) ──────────────────
+# The air-date Release Profile (k8s/roles/sonarr/builder.py:verify)
 # The profile's name, which the seed Job finds it by.
 sonarr_k8s_air_date_profile_name: Reject early releases
 # Hours, negative: a release published up to 24 hours before its episode airs still passes.

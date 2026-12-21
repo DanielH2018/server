@@ -38,9 +38,6 @@ BACKENDS = {
 CONSUMER = "karakeep"
 
 
-# --- the rules, as predicates -------------------------------------------------------
-
-
 def the_policy_ships_with_the_workload(deployment_role, policy_role):
     """True when one role renders both the backend Deployment and the policy admitting karakeep."""
     return (
@@ -108,9 +105,6 @@ def test_a_policy_admitting_someone_else_is_flagged():
     )
 
 
-# --- applied to the tree ------------------------------------------------------------
-
-
 @pytest.fixture(scope="module")
 def backend_docs():
     """Per backend: the role rendering its Deployment, and the role plus doc of its policy."""
@@ -125,7 +119,8 @@ def backend_docs():
             selected = ((doc.get("spec") or {}).get("podSelector") or {}).get(
                 "matchLabels"
             ) or {}
-            if selected.get("app") in found:
+            admits = "Ingress" in doc["spec"]["policyTypes"]
+            if admits and selected.get("app") in found:
                 found[selected["app"]]["policy_role"] = role
                 found[selected["app"]]["policy"] = doc
     for name in BACKENDS:

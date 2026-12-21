@@ -41,7 +41,7 @@ from pathlib import Path
 from lib.inventory_lists import K8S_NODES
 from lib.json_types import JsonObject, JsonValue, object_or_empty
 
-# ── which cluster a kubectl serves ──────────────────────────────────────────────────────────
+# Which cluster a kubectl serves
 #
 # Node names rather than an API-server address: the staging VM's k3s serves the same
 # `https://127.0.0.1:6443` its production counterpart does, so the address discriminates
@@ -131,8 +131,6 @@ def cluster_refusal(requested: str, served: str | None) -> str | None:
     )
 
 
-# ── discovery ───────────────────────────────────────────────────────────────────────────────
-
 # cron runs with PATH=/usr/bin:/bin, which omits /usr/local/bin, where kubectl is a symlink to k3s.
 TOOL_DIRS = ("/usr/local/bin", "/usr/bin", "/bin", "/usr/local/sbin", "/snap/bin")
 
@@ -185,9 +183,6 @@ class MissingKubectl(RuntimeError):
     """
 
 
-# ── argv ────────────────────────────────────────────────────────────────────────────────────
-
-
 def kubectl_argv(
     *args: str,
     binary: str = "kubectl",
@@ -210,9 +205,6 @@ def kubectl_argv(
 def nodes_args() -> list[str]:
     """The arguments of the cluster-identity read."""
     return ["get", "nodes", "-o", "json"]
-
-
-# ── runners ─────────────────────────────────────────────────────────────────────────────────
 
 
 def _run(argv: list[str], timeout: float | None) -> subprocess.CompletedProcess[str]:

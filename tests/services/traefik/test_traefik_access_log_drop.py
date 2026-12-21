@@ -132,7 +132,7 @@ def _drops(config: str, line: str) -> bool:
     return any(re.search(e, line) for e in _drop_expressions(config))
 
 
-# ── routine traffic: must be dropped ────────────────────────────────────────────────────
+# Routine traffic: must be dropped
 
 
 def test_a_fast_200_is_dropped(alloy_config):
@@ -149,7 +149,7 @@ def test_a_fast_204_is_dropped(alloy_config):
     assert _drops(alloy_config, _line(204, 500_000))
 
 
-# ── everything worth keeping: must survive ──────────────────────────────────────────────
+# Everything worth keeping: must survive
 
 
 def test_a_401_is_kept(alloy_config):
@@ -197,9 +197,6 @@ def test_a_slow_200_is_kept(alloy_config):
 
 def test_a_very_slow_304_is_kept(alloy_config):
     assert not _drops(alloy_config, _line(304, 8_400_000_000))
-
-
-# ── the scope itself, which is what keeps CrowdSec's input intact ───────────────────────
 
 
 def test_the_drop_is_scoped_to_the_access_log_sidecar_only(alloy_config):

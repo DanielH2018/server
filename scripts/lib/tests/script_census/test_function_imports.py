@@ -46,9 +46,6 @@ def _keys(findings) -> set[tuple[str, str, str, str]]:
     return {(f.file, f.function, f.module, f.kind) for f in findings}
 
 
-# -- the function-local import resolves, its own top-level import does not ---
-
-
 def _issue_674_tree(tmp_path: Path, *, fixed: bool) -> Path:
     """The `ha_state_model` layout under names no real module shares, so no caller PYTHONPATH can mask it.
 
@@ -134,9 +131,6 @@ def test_a_break_two_hops_below_a_resolvable_import_is_flagged(tmp_path):
     assert check(entry, scripts_root=scripts, exemptions={}) == []
 
 
-# -- a bare sibling import, which only the module's own directory would resolve ---
-
-
 def _sibling_tree(tmp_path: Path, *, function: str = "run", pad: int = 0) -> Path:
     """`fx_pkg/fx_mod.py` imports its sibling bare inside `function`.
 
@@ -170,7 +164,7 @@ def test_a_bare_sibling_import_is_flagged_though_a_by_path_run_would_resolve_it(
     }
 
 
-# -- exemptions: keyed by file, function and module, and refused once stale ----------------
+# Exemptions: keyed by file, function and module, and refused once stale
 
 
 def test_an_exemption_survives_lines_inserted_above_the_import(tmp_path):
@@ -197,8 +191,6 @@ def test_an_exemption_whose_import_left_its_function_is_reported_stale(tmp_path)
         ("scripts/fx_pkg/fx_mod.py", "run_moved", "fx_sibling", "broken"),
     }
 
-
-# -- the real tree -------------------------------------------------------------------------
 
 # Non-vacuity: `ha_state_model.py` is the #674 module and the classifier calls it a library
 # so a census borrowed from `--help` would lose it.

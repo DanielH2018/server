@@ -228,8 +228,6 @@ def test_a_cluster_that_does_not_manage_the_agent_user_renders_no_such_account()
     assert agent not in users and len(users) == 2, sorted(users)
 
 
-# ── the TOTP seed (target slice D5, step 26) ────────────────────────────────────────────────
-
 _TOTP_KEY = "authelia_claude_totp_secret"
 
 

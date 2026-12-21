@@ -150,8 +150,6 @@ def pattern_mismatches(config_argon2: dict, pattern: str) -> list[str]:
     return out
 
 
-# --- the predicates, each with a passing and a rejecting input -----------------------
-
 GOOD_CONFIG = {
     "variant": "argon2id",
     "iterations": 3,
@@ -225,9 +223,6 @@ def test_a_changed_pattern_length_is_flagged():
 
 def test_a_changed_key_length_is_flagged_against_the_pattern():
     assert pattern_mismatches({**GOOD_CONFIG, "key_length": 64}, GOOD_PATTERN)
-
-
-# --- applied to the real rendered manifest and the real doc --------------------
 
 
 @pytest.fixture(scope="module")

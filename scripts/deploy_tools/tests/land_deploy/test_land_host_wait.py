@@ -61,9 +61,6 @@ def _git(
     return git
 
 
-# -- host_targets ------------------------------------------------------------------------
-
-
 def _snapshots(
     tmp_path: Path, hosts: dict[str, list[str]], failed: str = "", packages=()
 ):
@@ -289,9 +286,6 @@ def test_the_git_fallback_finds_the_pi_at_head():
     assert HostTarget("daniel-pi") in hosts
 
 
-# -- the transport -----------------------------------------------------------------------
-
-
 def _prom(
     series: dict[str, list[dict]] | None = None,
     loopback: Exception | None = None,
@@ -348,9 +342,6 @@ def test_both_refused_is_prometheus_unreachable(tmp_path):
         host_prometheus.query("up", HostReads(fetch=fetch))
 
 
-# -- the settle rule ---------------------------------------------------------------------
-
-
 def test_the_merge_sha_with_reconcile_at_one_is_settled():
     state = HostState(applied=[MERGE[:12]], reconcile_ok=1)
     assert host_wait.settled(_pi(), state, MERGE, Path("/p"), HostReads(git=_git()))
@@ -391,9 +382,6 @@ def test_a_label_that_is_not_lowercase_hex_is_not_settled_and_git_is_never_calle
     reads = HostReads(git=recording_git)
     assert not host_wait.settled(_pi(), state, MERGE, Path("/p"), reads)
     assert calls == []
-
-
-# -- wait_for_hosts ----------------------------------------------------------------------
 
 
 def _series(sha: str = MERGE[:12], ok: str = "1", success: str = "1760700000"):

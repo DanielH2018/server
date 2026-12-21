@@ -91,7 +91,7 @@ jellyfin_k8s_dri_resource: devic.es/dri
 # What the server advertises to clients as its own address — the LAN VIP above.
 jellyfin_k8s_published_url: "http://{{ jellyfin_k8s_lan_ip }}:8096"
 
-# ── jellyfin-ani-sync (AniList watch-status sync) ───────────────────────────────────────────
+# jellyfin-ani-sync (AniList watch-status sync)
 # The plugin pushes watch status and episode progress to AniList. It sends no score — its
 # AniList client calls SaveMediaListEntry(mediaId, status, progress, ...) and the word `score`
 # appears nowhere in it — so it cannot overwrite a rating set by hand on AniList. That is what

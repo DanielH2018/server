@@ -46,7 +46,7 @@ flux_verify_after:
   - radarr
   - sonarr
 
-# ── the app-keys seed (builder.py:app_keys) ─────────────────────────────────────────────────
+# The app-keys seed (builder.py:app_keys)
 # The same python:3.15-alpine digest flux_job_image pins; Renovate moves both in one PR.
 prowlarr_k8s_app_keys_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
 # Hourly: Prowlarr pages (ApplicationLongTermStatusCheck) only after 6h of failed syncs, so a stale
@@ -62,7 +62,7 @@ flux_cronjob_gates:
     kind: mutation
     rerun_safe: k8s/roles/prowlarr/tests/test_seed_prowlarr_app_keys.py::test_a_second_run_writes_nothing
 
-# ── flaresolverr ────────────────────────────────────────────────────────────────────────────
+# FlareSolverr
 # Solves Cloudflare challenges for the indexers, which means it RENDERS ATTACKER-SUPPLIED PAGES
 # in a headless browser. It is reachable by prowlarr and nothing else — a deliberate
 # isolation, not an accident of layout.

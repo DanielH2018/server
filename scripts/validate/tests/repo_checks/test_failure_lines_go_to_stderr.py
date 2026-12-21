@@ -65,9 +65,6 @@ def _lines_beyond_fail_lines(err: str) -> list[str]:
     ]
 
 
-# ── grafana_dashboard_uids.py ───────────────────────────────────────────────────────────────
-
-
 @pytest.fixture(scope="module")
 def grafana_failure(tmp_path_factory) -> subprocess.CompletedProcess[str]:
     """One run over a tree holding one board whose panel names an unprovisioned uid."""
@@ -99,9 +96,6 @@ def test_grafana_dashboards_prints_its_summary_on_stderr(grafana_failure):
     assert _lines_beyond_fail_lines(grafana_failure.stderr), (
         grafana_failure.stdout + grafana_failure.stderr
     )
-
-
-# ── asset_pins.py ───────────────────────────────────────────────────────────────────────────
 
 
 @dataclass(frozen=True)
@@ -191,7 +185,7 @@ def test_asset_pins_prints_its_refusal_on_stderr(asset_pins_refusal):
         assert refusal.names in run.stderr, run.stdout + run.stderr
 
 
-# ── asset_pins.py: lines printed before the run knows it fails ──────────────────────────────
+# asset_pins.py: lines printed before the run knows it fails
 
 SERVED_URL = "https://example.invalid/served"
 MISSING_URL = "https://example.invalid/missing"

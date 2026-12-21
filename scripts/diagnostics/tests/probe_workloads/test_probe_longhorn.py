@@ -383,9 +383,6 @@ def test_backup_target_url_is_empty_when_disarmed_or_unreadable():
     assert longhorn_cluster.backup_target_url(_run=_target_run(0, blank)) == ""
 
 
-# ── the bucket name is read from inventory, not SOPS ────────────────────────────────
-
-
 def _inventory_bucket():
     """The `k3s_longhorn_b2_bucket` value the repo's shared vars hold, or None if they hold none."""
     from lib.estate import shared_vars

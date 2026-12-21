@@ -75,9 +75,6 @@ def test_the_counter_ignores_blanks_comments_and_docstrings():
     assert source_lines(text) == 5
 
 
-# ── red proofs ──────────────────────────────────────────────────────────────────────────
-
-
 def _lib(tmp_path: Path, files: dict[str, str]) -> Path:
     for name, text in files.items():
         path = tmp_path / name

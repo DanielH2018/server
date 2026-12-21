@@ -227,7 +227,7 @@ def test_the_per_package_census_finds_the_known_denied_groups() -> None:
     )
 
 
-# --- the pin-owner census: the role whose file the extract reads a dep from owns it ---
+# The pin-owner census: the role whose file the extract reads a dep from owns it
 
 
 def _dep(
@@ -298,7 +298,7 @@ def test_a_dep_in_another_datasource_does_not_own_the_pin() -> None:
     }
 
 
-# --- the red-proof pair: the checker must accept an agreeing rule and reject a drifted one ---
+# The red-proof pair: the checker must accept an agreeing rule and reject a drifted one
 
 _DENYLIST = {"authelia", "traefik"}
 
@@ -378,8 +378,6 @@ def test_a_promoted_owner_whose_rule_still_carries_the_marker_is_flagged() -> No
     )
     assert len(problems) == 1 and "drop the marker" in problems[0], problems
 
-
-# --- a rule's matchFileNames narrows the files its pin is read from ---
 
 _WG_EASY = "ghcr.io/wg-easy/wg-easy"
 _WG_EASY_ROLE_FILES = ["k8s/roles/wg-easy/defaults/main.yml"]

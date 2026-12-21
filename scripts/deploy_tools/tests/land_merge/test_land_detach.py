@@ -382,9 +382,6 @@ def test_stopping_the_callers_unit_leaves_the_landing_running_to_its_verdict(tmp
                 )
 
 
-# -- land_lib/detach.py's own rules ---------------------------------------------------------
-
-
 def test_the_log_name_leads_with_the_pr_number(tmp_path):
     """`fanout_lib/status.py` globs `land*.log` to find a batch's landing."""
     path = detach.log_path("2853", log_dir=tmp_path)

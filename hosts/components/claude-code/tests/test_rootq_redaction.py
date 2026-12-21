@@ -26,7 +26,7 @@ def shown(text: str, verb: str | None = None) -> str:
         return ""
 
 
-# ── Must redact: each leak measured on 70f8b7c65, with the substring that must not print ──
+# Must redact: each leak measured on 70f8b7c65, with the substring that must not print
 # Split so the fixture does not read as a real credential to gitleaks.
 WG_PSK = "yAnz5TF+lXXJte14" + "tji3zlMNq+hd2rYUIgJBgB3fBmk="
 MUST_REDACT = [
@@ -56,7 +56,7 @@ def test_a_measured_leak_is_redacted(text, secret) -> None:
     assert secret not in shown(text + "\n")
 
 
-# ── Property: random tokens in every value position ──────────────────────────────────────
+# Property: random tokens in every value position
 CREDENTIAL_KEYS = [
     "password",
     "PIN",
@@ -132,7 +132,7 @@ def test_no_random_token_prints_in_structured_output(verb, template) -> None:
         assert token not in out, (verb, template, token, out)
 
 
-# ── Must pass: real output stays readable ────────────────────────────────────────────────
+# Must pass: real output stays readable
 SSHD = """port 22
 addressfamily any
 listenaddress [::]:22

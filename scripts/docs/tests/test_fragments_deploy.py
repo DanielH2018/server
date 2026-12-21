@@ -12,9 +12,6 @@ from docs.fragments_lib import fragments_deploy as fd
 from lib.repo_paths import REPO
 
 
-# --- land.sh verdicts and exit codes -------------------------------------------------------
-
-
 def test_land_verdicts_renders_the_codes_and_vocabularies_it_is_given():
     out = fd.render_land_verdicts(
         [(0, "LAND_SETTLED", "done."), (75, "LAND_GAVE_UP", "gave up | tried.")],
@@ -50,9 +47,6 @@ def test_land_exit_codes_include_every_code_land_sh_can_exit_with():
         64: "LAND_BAD_ARGS",
         75: "LAND_GAVE_UP",
     }
-
-
-# --- the git-tree lock holders -------------------------------------------------------------
 
 
 def _lock_tree(root: Path, *, unit_exec: str) -> Path:

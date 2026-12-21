@@ -57,9 +57,6 @@ def _calls(subject: Subject, name: str) -> int:
     return sum(_callee(n) == name for n in ast.walk(tree))
 
 
-# ── A builder's LSIO env comes from workload.lsio_env ────────────────────────────────────
-
-
 def _lsio_literals(subject: Subject) -> list[str]:
     return [
         f"line {d.lineno}: `{name.value}` written out instead of workload.lsio_env()"
@@ -96,8 +93,6 @@ _LSIO = Census(
         {"k8s/roles/code-server/builder.py", "k8s/roles/freshrss/builder.py"}
     ),
 )
-
-# ── A builder's container securityContext comes from workload.hardened_security_context ──
 
 
 def _is_root(context: ast.Dict) -> bool:
@@ -163,8 +158,6 @@ _SECURITY_CONTEXT = Census(
     ),
 )
 
-# ── A builder's container resources come from workload.container_resources ─────────────
-
 
 def _resources_literals(subject: Subject) -> list[str]:
     return [
@@ -222,8 +215,6 @@ _RESOURCES = Census(
         {"k8s/roles/karma/builder.py", "scripts/renderer/builders/crowdsec.py"}
     ),
 )
-
-# ── A builder's Deployment and DaemonSet shell comes from workload.spec_shell/pod_shell ──
 
 _SPEC_OWNED = frozenset({"revisionHistoryLimit", "strategy"})
 _POD_OWNED = frozenset(

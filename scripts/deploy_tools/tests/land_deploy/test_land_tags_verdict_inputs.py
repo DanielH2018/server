@@ -33,7 +33,7 @@ from secrets_mgmt.stale_copies import unapplied_keys
 RETIRED_TAGS: frozenset[str] = frozenset()
 
 
-# ── service_tags_at: which tags exist AT A REF, not in the working tree ──
+# service_tags_at: which tags exist AT A REF, not in the working tree
 
 
 @pytest.fixture
@@ -141,7 +141,7 @@ def test_a_secrets_rotation_sends_every_k8s_reader_through_cluster_vars(files):
     assert "this landing waits on that apply" not in note
 
 
-# ── plane_note with the PR's range: only the keys the landing leaves stale ──
+# plane_note with the PR's range: only the keys the landing leaves stale
 
 
 def test_a_rotation_that_refreshed_every_copy_owes_no_hand():
@@ -165,7 +165,7 @@ def test_a_range_git_cannot_read_keeps_the_blanket_note():
     assert note == land_tags.plane_note(["secrets/secrets.yml"])
 
 
-# ── plane_note over a real range: an added key nobody reads owes nothing ──
+# plane_note over a real range: an added key nobody reads owes nothing
 
 # Stand-in ciphertexts: nothing here decrypts, so only whether a string changed matters.
 _OLD, _NEW = "ENC[AES256_GCM,data:old,type:str]", "ENC[AES256_GCM,data:new,type:str]"

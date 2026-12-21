@@ -35,9 +35,6 @@ def _secret_data(docs, role, name):
     return {}
 
 
-# --- authelia ---------------------------------------------------------------------
-
-
 def startup_check_is_disabled_at_the_notifier_level(notifier):
     """True when `disable_startup_check` is a direct child of `notifier` and is off.
 
@@ -108,9 +105,6 @@ def test_filesystem_notifier_is_flagged():
     assert not smtp_notifier_is_wired(
         {"filesystem": {"filename": "/config/notification.txt"}}
     )
-
-
-# --- applied to the real rendered manifests ----------------------------------------
 
 
 @pytest.fixture(scope="module")

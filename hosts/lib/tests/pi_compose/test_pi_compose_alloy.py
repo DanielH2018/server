@@ -96,9 +96,6 @@ def _env(service: dict) -> dict[str, str]:
     return dict(item.partition("=")[::2] for item in service["environment"])
 
 
-# --- labels -----------------------------------------------------------------------------------
-
-
 def fragment_problems(config: str) -> list[str]:
     """Each Jinja delimiter left in the rendered `config`, then each fragment it lacks.
 
@@ -166,8 +163,6 @@ def test_the_journal_is_not_shipped(config):
     assert "loki.source.journal" not in re.sub(r"//[^\n]*", "", config)
 
 
-# --- the docker-proxy request drop ------------------------------------------------------------
-
 _PROXY_LINE = (
     "::ffff:172.18.0.4:56040 [19/Nov/2026:13:56:51.699] proxy docker/socket 0/0/0/5/5 {status} "
     '8371 - - ---- 7/7/5/5/0 0/0 "GET /v1.55/containers/6533eef1daba/json HTTP/1.1"'
@@ -196,9 +191,6 @@ def test_a_proxy_denial_or_dead_socket_line_still_ships(config, status):
 
 def test_the_container_streams_pass_through_the_drop(config):
     assert re.search(r"forward_to\s*=\s*\[loki\.process\.pi\.receiver\]", config)
-
-
-# --- storage and resolver ---------------------------------------------------------------------
 
 
 def test_storage_path_is_not_under_the_images_own_var_lib_alloy(compose, service):
@@ -245,9 +237,6 @@ def test_resolver_attempts_reads_the_real_value_and_defaults_without_it():
     assert _resolver_attempts("    volumes:\n      - ./data:/data\n") == 1
     # A commented-out block is not a setting.
     assert _resolver_attempts("    # dns_opt:\n    #   - attempts:3\n") == 1
-
-
-# --- HTTP surface -----------------------------------------------------------------------------
 
 
 def compose_gaps(body: str) -> list[str]:
@@ -326,9 +315,6 @@ def test_a_config_whose_password_is_blank_is_flagged(config):
     assert config_gaps(blanked) == ["password from the environment"]
 
 
-# --- the secret --------------------------------------------------------------------------------
-
-
 def test_the_password_reaches_alloy_through_the_compose_env_file_key(
     package, config, service
 ):
@@ -354,9 +340,6 @@ def test_a_config_edit_recreates_alloy_through_its_label(package, service):
 def test_alloy_waits_for_the_read_only_proxy_it_discovers_through(service):
     assert "docker-proxy" in list(service["depends_on"])
     assert service["networks"] == ["proxy"]
-
-
-# --- GOMEMLIMIT --------------------------------------------------------------------------------
 
 
 def _mib(quantity: str) -> int:
