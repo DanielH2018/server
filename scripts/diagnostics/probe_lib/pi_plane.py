@@ -28,7 +28,6 @@ from diagnostics.probe_lib.cli_parser import Subcommand, exits, flag
 from diagnostics.probe_lib import core
 from lib import observability
 from lib.inventory_lists import PI_HOST
-from diagnostics.probe_lib.core import pi_ssh_argv
 from lib.observability import prom_endpoint
 from lib.obs_api import prom_targets_url
 
@@ -36,6 +35,7 @@ from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, as_object_list, object_or_empty
 from lib.kubectl import DEFAULT_CLUSTER, MissingKubectl, WrongCluster, kubectl_json
 from lib.repo_paths import REPO
+from lib.ssh import ssh_argv
 
 PROMETHEUS_TEMPLATE_PATH = (
     REPO / "k8s/roles/observability/templates/config/prometheus.yml.j2"
@@ -221,7 +221,7 @@ PI_CONTAINERS_TIMEOUT = 45
 
 
 def pi_containers_argv(hostname: str | None = None) -> list[str]:
-    return pi_ssh_argv("docker inspect $(docker ps -aq)", hostname)
+    return ssh_argv(PI_HOST, "docker inspect $(docker ps -aq)", here=hostname)
 
 
 def format_pi_containers(containers: Sequence[JsonObject]) -> tuple[str, int]:
