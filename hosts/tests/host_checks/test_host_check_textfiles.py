@@ -61,7 +61,7 @@ def _logged(tmp_path) -> str:
     return logged.read_text() if logged.exists() else ""
 
 
-# --- docs-refresh and eval-run: the on_exit trap, lifted out of the render -----------------
+# docs-refresh and eval-run: the on_exit trap, lifted out of the render
 
 
 def _on_exit(script: str, name: str) -> tuple[str, int]:
@@ -122,7 +122,7 @@ def test_a_down_exit_writes_success_zero_and_logs_its_status_line(tmp_path, chec
     assert "status=down a message" in _logged(tmp_path)
 
 
-# --- secret-rotation-audit: the audit's exit code is the verdict ------------------------------
+# secret-rotation-audit: the audit's exit code is the verdict
 
 
 def _run_audit(tmp_path, audit_rc=0, kit_rc=0):

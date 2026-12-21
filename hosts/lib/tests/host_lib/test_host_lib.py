@@ -290,7 +290,7 @@ def test_rfc3339_to_epoch_rejects_empty_string():
     assert host_lib.rfc3339_to_epoch("") is None
 
 
-# ── journal_reader: a cron's `logger` line is only evidence once something reads it back ──────
+# journal_reader: a cron's `logger` line is only evidence once something reads it back
 
 
 def test_journal_reader_returns_the_windows_messages_one_per_line():
@@ -309,7 +309,7 @@ def test_journal_reader_returns_none_when_the_read_itself_failed():
     assert host_lib.journal_reader("/nonexistent/journalctl", 26, 10)("x") is None
 
 
-# ── file_mtime: "the file is gone" and "I could not look" are different answers ────────────
+# file_mtime: "the file is gone" and "I could not look" are different answers
 
 
 def test_file_mtime_reads_an_existing_files_install_time(tmp_path):

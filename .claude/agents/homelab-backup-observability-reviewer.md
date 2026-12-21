@@ -24,7 +24,7 @@ operator's time).
   volume's `spec.backupTargetName` to learn its target; never infer its tier.
   **Kopia is retired**, so a missing Kopia check is intended; do not propose Kopia changes.
   Per-volume tiers (daily / weekly / **no-backup**) and
-  the reasoning inherited from the old `.kopiaignore` are in `docs/adr/background/longhorn-backup-tiering.md`;
+  their reasoning are in `docs/adr/background/longhorn-backup-tiering.md`;
   recovery is `docs/recovery/longhorn-disaster-recovery.md`. Volumes deliberately NOT backed up include
   the TSDBs (prometheus, loki, tempo, scrutiny-influxdb) and crowdsec-db.
   The Pi's data is covered separately by the `k8s/roles/pi-peer-backup/` CronJob.

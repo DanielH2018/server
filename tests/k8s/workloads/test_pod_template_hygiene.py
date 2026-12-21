@@ -89,7 +89,7 @@ def _pod_templates(kinds: set[str]):
         yield role, tpl, label, pod_spec(doc)
 
 
-# ── the predicate: None for a clean spec, a one-line reason otherwise ────────────────────
+# The predicate: None for a clean spec, a one-line reason otherwise
 
 
 def priority_offence(
@@ -105,7 +105,7 @@ def priority_offence(
     return f"names {name!r}, which is not one of {sorted(tiers)}"
 
 
-# ── red proof: the specs the predicate accepts and the ones it rejects ────────────────────
+# Red proof: the specs the predicate accepts and the ones it rejects
 
 
 def test_priority_offence_is_clean_on_a_homelab_tier():
@@ -137,9 +137,6 @@ def test_priority_offence_is_clean_on_an_allowlisted_system_class():
 )
 def test_priority_offence_is_flagged(pod):
     assert priority_offence(pod, _homelab_tiers()) is not None
-
-
-# ── the census ────────────────────────────────────────────────────────────────────────────
 
 
 def _assert_not_vacuous(seen_roles: set[str], count: int, floor: int):

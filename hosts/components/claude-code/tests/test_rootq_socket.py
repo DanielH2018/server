@@ -91,9 +91,6 @@ def asked(scratch: Path, line: str) -> dict:
     return exchange(line.encode() + b"\n", real_script(), seam(scratch))
 
 
-# ── Must refuse ───────────────────────────────────────────────────────────────────────────
-
-
 def test_a_path_outside_the_allowlist_is_refused_with_rootqs_own_text(scratch) -> None:
     for line in ("cat /etc/shadow", "stat /etc/shadow", "sha256 /etc/shadow"):
         answer = asked(scratch, line)
@@ -196,9 +193,6 @@ def test_a_client_sending_a_byte_at_a_time_gets_one_deadline_for_the_whole_line(
         assert "no request line within" in json.loads(mine.recv(65536))["stderr"]
 
 
-# ── Must run ──────────────────────────────────────────────────────────────────────────────
-
-
 def test_a_listed_verb_on_a_listed_path_is_answered(scratch) -> None:
     path = f"{scratch}/etc/netplan/a.yaml"
     hashed = asked(scratch, f"sha256 {path}")
@@ -229,9 +223,6 @@ def test_help_is_the_one_flag_the_helper_passes_on(scratch) -> None:
     assert "/etc/netplan/*.yaml" in answer["stdout"]
     assert exchange(b"--help --version\n")["exit"] == 2
     assert exchange(b"-h\n")["exit"] == 2
-
-
-# ── How the helper starts rootq ───────────────────────────────────────────────────────────
 
 
 def test_the_helper_starts_rootq_by_absolute_path_with_no_shell() -> None:
@@ -268,9 +259,6 @@ def test_the_helper_runs_only_from_a_socket_on_stdin(capsys) -> None:
     assert helper.main(["homelab-rootq-socket", "extra"]) == helper.USAGE_ERROR
     assert helper.main(["homelab-rootq-socket"], fd=987654) == helper.USAGE_ERROR
     assert "runs only from homelab-rootq.socket" in capsys.readouterr().err
-
-
-# ── The client ────────────────────────────────────────────────────────────────────────────
 
 
 def serve_once(listener: socket.socket, serve) -> threading.Thread:

@@ -33,8 +33,6 @@ from _promote_fakes import GHCR_404_TRACE, GHCR_404_TRACE_TEXT, FakeTransport, d
 
 SUNDAY = datetime(2026, 10, 18, tzinfo=UTC)
 
-# -- the timeout against a substituting bundle --------------------------------------
-
 
 def test_the_land_wait_timeout_covers_a_substituting_promotion_plus_the_publish_pipeline():
     """Against the default `land.sh` reaches through `run_land_wait`."""
@@ -106,9 +104,6 @@ def test_a_promotion_verify_still_counts_on_time_settles_only_with_the_soak_dead
     result = sim.wait()
     expected = "settled" if listed else "gave-up"
     assert result.verdict == expected, result.detail
-
-
-# -- an earlier commit's verification in flight -------------------------------------
 
 
 def _polls_until(seconds: int) -> int:

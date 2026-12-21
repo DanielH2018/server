@@ -17,7 +17,6 @@ import getpass
 import os
 import re
 import shlex
-import socket
 import subprocess
 from datetime import datetime
 from urllib.parse import unquote
@@ -26,10 +25,10 @@ from zoneinfo import ZoneInfo
 import sys as _sys
 
 from lib import estate, observability
-from lib.inventory_lists import LANDING_HOST, PI_HOST
 from lib.prom_duration import UNIT_SECONDS
 from lib.exit_codes import PROBE_USAGE_ERROR
 from lib.repo_paths import REPO
+from lib.ssh import ssh_argv
 
 
 # Local time: the operator reads these windows next to `journalctl`.
@@ -65,23 +64,6 @@ def longhorn_b2_bucket() -> str:
     The bucket name grants nothing without the B2 key pair, so reading it needs no age key.
     """
     return estate.group_var("k3s_longhorn_b2_bucket")
-
-
-def pi_ssh_argv(remote: str, hostname: str | None = None) -> list[str]:
-    """The argv that runs the shell command `remote` on daniel-pi from this host.
-
-    Only `LANDING_HOST` holds a key daniel-pi accepts, so from any other host the command
-    runs through an ssh session on `LANDING_HOST`. `remote` is parsed by the Pi's
-    shell either way.
-
-    Args:
-        remote: The command line daniel-pi's shell runs.
-        hostname: This host's name, qualified or not. None reads it from the system.
-    """
-    here = (hostname or socket.gethostname()).split(".")[0]
-    if here == LANDING_HOST:
-        return ["ssh", PI_HOST, remote]
-    return ["ssh", LANDING_HOST, shlex.join(["ssh", PI_HOST, remote])]
 
 
 # A `{service_name="claude-code"}` query against the wrong store returns an empty result that looks
@@ -448,15 +430,7 @@ def config_get(
     """
     argv = ha_curl_argv(url, timeout=timeout, resolve=resolve)
     if host:
-        argv = [
-            "ssh",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=10",
-            host,
-            shlex.join(argv),
-        ]
+        argv = ssh_argv(host, shlex.join(argv))
     out = subprocess.run(
         argv,
         input=config_body,

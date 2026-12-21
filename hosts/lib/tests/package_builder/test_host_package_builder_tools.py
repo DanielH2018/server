@@ -216,9 +216,6 @@ def test_the_pin_file_name_and_bin_dir_equal_the_renderers():
     assert tf.TOOLS_BIN == f"root{host_tools.BIN_DIR}"
 
 
-# ── download_tool, tool_bytes and install_tools, each as an accept/reject pair ───────────
-
-
 class fake:
     """`urlopen` answering every request with `body`, recording the URLs asked."""
 

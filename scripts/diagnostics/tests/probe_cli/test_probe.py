@@ -285,7 +285,7 @@ def test_arr_subcommand_rejects_unknown_app():
         subcommands.build_parser().parse_args(["arr", "readarr", "health"])
 
 
-# ── core.get_status: the (status, body) curl GET postflight judges its checks by ─────────
+# core.get_status: the (status, body) curl GET postflight judges its checks by
 
 
 def stub_curl(monkeypatch, run):

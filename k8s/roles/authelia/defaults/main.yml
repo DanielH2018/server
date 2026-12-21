@@ -87,7 +87,7 @@ authelia_k8s_mem_request: 144Mi
 # Raise with `-e authelia_k8s_log_level=debug`: per-provider startup failures surface only at debug.
 authelia_k8s_log_level: info
 
-# The machine NAME is crowdsec_k8s_sidecar_agents.authelia in group_vars, which the crowdsec role
+# The machine NAME is crowdsec_k8s_sidecar_agents.authelia in k8s/vars.yml, which the crowdsec role
 # registers.
 authelia_k8s_agent_collections: LePresidente/authelia
 authelia_k8s_agent_cpu_limit: "0.5"
@@ -141,9 +141,9 @@ authelia_claude_totp_secret: ''
 # The agent user's own identity for the homelab-ui MCP server (docs/claude/sessions/claude-agent-user.md).
 # The Unix user `claude` logs in to the LAN portal as this account instead of
 # borrowing the operator's login. The username is plaintext on purpose, like the one above, and
-# the claude_code role mirrors it in `claude_code_homelab_ui_username`; a test holds the two
-# equal. Its password, `authelia_agent_password`, is a SOPS value that Ansible decrypts as the
-# operator, so the agent never holds the age key. This role reads only its digest,
+# the claude-code component mirrors it in `claude_code_homelab_ui_username`; a test holds the two
+# equal. Its password, `authelia_agent_password`, is a SOPS value the host decrypts as root, so
+# the agent never holds the age key. This role reads only its digest,
 # `authelia_agent_password_argon2`, as it does for claude-ui.
 #
 # DECIDED: no groups, unlike claude-ui, which copies the operator's two. The two groups carry

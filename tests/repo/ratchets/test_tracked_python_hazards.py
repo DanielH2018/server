@@ -76,7 +76,7 @@ def test_the_scan_finds_tracked_python_files():
     assert len(_tracked_python()) >= 100
 
 
-# ---- rule 1: no root-anchored rglob
+# Rule 1: no root-anchored rglob
 
 # Case-sensitive to the repo-root variable names this repo uses.
 ROOT_ANCHORED_RGLOB = re.compile(r"\b(REPO|REPO_ROOT|repo_root|repo)\.rglob\(")
@@ -112,7 +112,7 @@ def test_the_pattern_rejects_a_root_anchored_rglob_and_accepts_a_scoped_one():
     )
 
 
-# ---- rule 2: no live clock in a test
+# Rule 2: no live clock in a test
 
 # An entry needs a reason the `runpy` shim in `_reap_entrypoint_harness.py` does not cover.
 SUBPROCESS_DRIVEN: frozenset[str] = frozenset(
@@ -276,7 +276,7 @@ def test_a_bare_datetime_time_constructor_is_clean():
     assert clock_reads(BARE_CONSTRUCTOR) == []
 
 
-# ---- rule 3: no bare main() over an argparse entry point
+# Rule 3: no bare main() over an argparse entry point
 
 KNOWN_ARGV_READERS = frozenset({"postflight"})
 

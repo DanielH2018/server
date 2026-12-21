@@ -303,7 +303,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   its `native_lb` sends a route to the Service's cluster IP.
   `scripts/renderer/builders/edge.py:ingressroutes` writes the
   host routes to a Service the entry does not name, in a namespace the caller gives, as the
-  `longhorn-ui` builder does for the upstream `longhorn-frontend` Service.
+  `observability` builder does for Grafana.
   `scripts/renderer/builders/edge.py:route_tls` writes the `tls` block of a route that a
   builder writes whole, as the `vaultwarden` builder does for its probe route and the
   `observability` builder for its two LAN doors.

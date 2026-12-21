@@ -89,9 +89,6 @@ def test_render_empty_says_so_instead_of_an_empty_table():
     assert "No open findings" in md and "|---|" not in md
 
 
-# --- the deferred dates -----------------------------------------------------------------
-
-
 def _deferred_lines(md):
     section = md.split("## Deferred, by date", 1)[1].split("\n## ", 1)[0]
     return [line for line in section.splitlines() if line.startswith("| 20")]
@@ -134,9 +131,6 @@ def test_render_lists_blocked_findings_with_their_blockers():
 def test_render_says_so_when_nothing_is_blocked():
     md = g.render_markdown([_row(1)], today=date(2026, 10, 31))
     assert "No blocked findings." in md
-
-
-# --- the settled register ---------------------------------------------------------------
 
 
 def _settled(
@@ -233,9 +227,6 @@ def test_help_carries_the_docstring_summary(capsys):
         g.main(["--help"])
     plain = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", capsys.readouterr().out).split())
     assert "the findings Claude filed as GitHub Issues" in plain
-
-
-# --- closed without a ruling ------------------------------------------------------------
 
 
 def _unruled(number, **kw):

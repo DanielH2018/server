@@ -69,3 +69,5 @@
 3.5.5	n8nio/runners	sha256:038620afaeea4b88e15c08b8a3f936f7745bfa6c43cfdbddb867f357acaf6bbf	stable promoted 3.5.5, the 3.x major the operator chose to adopt on 2026-12-09; resolved from the image version label (Renovate #11538 proposed 3.4.4)
 3.5.6	n8nio/n8n	sha256:9a233a6b05e1265c17b6969e4e8514529981cb2b9711c8b8e3d5be2b6b44eb03	stable promoted 3.5.6; resolved from the image version label (Renovate #12114, raised 2026-12-14)
 3.5.6	n8nio/runners	sha256:258b1716a0df2e9ce59feff8fcfda20e6a8079fad846d5a326883e9b4f602200	stable promoted 3.5.6; resolved from the image version label (Renovate #12114, raised 2026-12-14)
+3.6.8	n8nio/n8n	sha256:e58f2e66fe8f22ddc13445a3eb7bdbb9417e68fb24565fd680b1db87767ede04	stable promoted 3.6.8; resolved from the image version label (Renovate #12767, raised 2026-12-21)
+3.6.8	n8nio/runners	sha256:3f488271af6a37565b7d67a25636fd8141e61b25a57a5dd073fa6e35092cdc8b	stable promoted 3.6.8; resolved from the image version label (Renovate #12767, raised 2026-12-21)

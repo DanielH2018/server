@@ -26,7 +26,7 @@ from _k8s_render import rendered_docs
 
 # Adding an entry means a deploy of this service has a downtime gap.
 _RECREATE = {
-    # ── sqlite / embedded DB / local config store ──
+    # SQLite / embedded DB / local config store
     (
         "sonarr",
         "sonarr",
@@ -79,7 +79,7 @@ _RECREATE = {
     ("observability", "grafana"): "sqlite DB on a ReadWriteOnce PVC",
     ("scrutiny", "scrutiny-web"): "local config store",
     ("karakeep", "karakeep"): "sqlite DB on the data PVC",
-    # ── single-writer TSDB / index ──
+    # Single-writer TSDB / index
     (
         "observability",
         "prometheus",
@@ -101,7 +101,7 @@ _RECREATE = {
         "scrutiny-influxdb",
     ): "influxdb holds an exclusive lock on its data directory",
     ("karakeep", "karakeep-meilisearch"): "meilisearch holds an exclusive LMDB lock",
-    # ── single-writer datastore / world save ──
+    # Single-writer datastore / world save
     ("livesync", "livesync"): "couchdb single-writer data directory",
     (
         "vault-mcp",
@@ -109,21 +109,21 @@ _RECREATE = {
     ): "livesync-cli allows one process per database directory",
     ("mosquitto", "mosquitto"): "single-writer persistence DB",
     ("valheim", "valheim"): "two servers writing one world save is worse than the gap",
-    # ── node-exclusive hardware or network namespace ──
+    # Node-exclusive hardware or network namespace
     ("nut", "nut"): "raw USB device plus a loopback hostPort, both node-exclusive",
     ("zigbee2mqtt", "zigbee2mqtt"): "the SLZB coordinator accepts exactly one client",
     ("wg-easy", "wg-easy"): "owns a wireguard interface",
     ("qbittorrent", "qbittorrent"): "VPN killswitch iptables live in the pod netns",
     ("slskd", "slskd"): "VPN killswitch iptables live in the pod netns",
     ("zot", "zot"): "hostPort is node-exclusive",
-    # ── in-process state ──
+    # In-process state
     (
         "monitor-bridge",
         "monitor-bridge",
     ): "grace-cycle and hysteresis streaks are in-process",
     ("autofix-bridge", "autofix-bridge"): "candidate-grace streaks are in-process",
     ("game-stats", "valheim-stats"): "in-process aggregation state on an RWO PVC",
-    # ── ingress / DNS topology ──
+    # Ingress / DNS topology
     ("traefik", "traefik"): (
         "acme.json is RWO and two Traefiks racing to write it corrupt the account "
         "registration; externalTrafficPolicy: Local plus a MetalLB VIP means a second pod "
@@ -137,7 +137,7 @@ _RECREATE = {
         "pihole",
         "pihole-2",
     ): "owns the LAN DNS VIP; redundancy is a second instance, not a replica",
-    # ── workspace ──
+    # Workspace
     ("code-server", "code-server"): "live workspace on an RWO PVC",
 }
 

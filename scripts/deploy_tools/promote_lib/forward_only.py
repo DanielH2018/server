@@ -58,9 +58,6 @@ GATE_STATUS_CONTEXT = "homelab/upgrade-gates"
 GATE_STATUS_MAX_AGE = timedelta(hours=6)
 
 
-# -- the hold without a reset ----------------------------------------------------------------
-
-
 def changed_tags(target: object, base: object) -> frozenset[str] | None:
     """The tags whose footprint differs between two parsed `digests.json`, or None for unknown.
 
@@ -115,9 +112,6 @@ def no_reset_names(
             roles here too.
     """
     return forward_only if changed is None else changed & forward_only
-
-
-# -- the gate and the backstop ---------------------------------------------------------------
 
 
 class GateReads(Protocol):

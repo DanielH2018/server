@@ -96,7 +96,7 @@ def test_arr_queue_msg_is_sanitized(cfg):
     assert "(at)everyone" in msg
 
 
-# ── the config's own __repr__ must not carry a credential ───────────────────────────────────
+# The config's own __repr__ must not carry a credential
 #
 # `Config` is a dataclass, so it gets an auto-generated __repr__ over EVERY field. A bare
 # `print(cfg)`, an f-string in a log line, or a traceback rendering locals would otherwise put

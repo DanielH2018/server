@@ -236,9 +236,6 @@ class HostReads:
 REAL_READS = HostReads()
 
 
-# -- host_targets ------------------------------------------------------------------------
-
-
 def host_targets(
     primary: Path, merge: str, reads: HostReads = REAL_READS
 ) -> list[HostTarget]:
@@ -390,9 +387,6 @@ def _links(tree: HostTree, unit: str) -> bool:
     )
 
 
-# -- the settle rule ---------------------------------------------------------------------
-
-
 @dataclass
 class HostState:
     """What Prometheus reports for one host.
@@ -480,9 +474,6 @@ def settled(
         any(covers(sha, merge, primary, reads) for sha in state.installed.get(name, []))
         for name in target.via
     )
-
-
-# -- wait_for_hosts ----------------------------------------------------------------------
 
 
 def wait_for_hosts(

@@ -27,11 +27,10 @@ from lib.repo_paths import HOST_VARS
 LANDING_HOST = "daniel-box"
 # The one Docker host; its host package ships the engine and its compose services.
 PI_HOST = "daniel-pi"
-# The host whose host_vars every k8s role renders with, the group_vars `k8s_primary_node`. The
-# same host as LANDING_HOST, but a different fact: moving the landing host would not move the
+# The host whose vars.yml every k8s role renders with, `k8s_primary_node` in k8s/vars.yml. The same host as LANDING_HOST, but a different fact: moving the landing host would not move the
 # cluster's primary node.
 K8S_HOST = "daniel-box"
-# The production k3s nodes: the hosts whose host_vars set `k3s_node_static_link`.
+# The production k3s nodes: the hosts whose vars.yml sets `k3s_node_static_link`.
 K8S_NODES = ("daniel-box", "daniel-server")
 
 

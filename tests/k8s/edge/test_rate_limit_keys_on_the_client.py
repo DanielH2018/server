@@ -49,7 +49,6 @@ REQUIRED_LIMITERS = frozenset(
         "traefik/rate-limit-tft-assistant-proxied",
         "observability/rate-limit",
         "observability/rate-limit-proxied",
-        "longhorn-ui/rate-limit",
     }
 )
 REQUIRED_PUBLIC_ROUTERS = frozenset(

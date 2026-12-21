@@ -12,8 +12,6 @@ def _real(rel: str) -> str:
     return (REPO / rel).read_text(errors="replace")
 
 
-# ── The observability rules ───────────────────────────────────────────────────────────
-
 _RULES = "k8s/roles/observability/files/rules"
 _DEPLOY_RULES = f"{_RULES}/deploy-pipeline.yaml"
 _FLUX_RULES = f"{_RULES}/flux.yaml"

@@ -225,8 +225,6 @@ def test_the_allowed_package_imports_are_found_in_promote():
     } <= ALLOWED_DEPLOYER_LIB
 
 
-# -- request count -------------------------------------------------------------------------
-
 TAGS_PUBLISHED = 3000
 
 

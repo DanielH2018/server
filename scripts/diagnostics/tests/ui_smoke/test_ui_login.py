@@ -37,7 +37,7 @@ def test_cookie_name_matches_the_authelia_role_default():
     assert ui_login.COOKIE_NAME == match.group(1)
 
 
-# --- parse_set_cookie: a successful login vs. a rejected one -------------------------
+# parse_set_cookie: a successful login vs. a rejected one
 
 
 def test_session_cookie_is_extracted():
@@ -83,7 +83,7 @@ def test_a_refused_app_login_yields_no_cookie_and_authelias_is_not_copied():
     assert ui_login.app_cookies(headers, "lidarr.local.example.com", 99) == []
 
 
-# --- classify_response: the backend vs. the portal -----------------------------------
+# classify_response: the backend vs. the portal
 
 
 def test_backend_reached_is_accepted():
@@ -118,7 +118,7 @@ def test_server_error_is_flagged():
     assert "502" in detail
 
 
-# --- classify_state: does Authelia still honour the cookie ---------------------------
+# classify_state: does Authelia still honour the cookie
 
 
 def _state(level, status="OK"):
@@ -194,7 +194,7 @@ def test_unparseable_body_is_flagged():
     assert ui_login.classify_state(None)[0] is False
 
 
-# --- local_state_problem: the cheap pre-filter, not the verdict ----------------------
+# local_state_problem: the cheap pre-filter, not the verdict
 
 
 def test_a_dated_session_file_has_no_local_problem():
@@ -226,9 +226,6 @@ def test_local_check_cannot_see_a_revoked_cookie():
     assert ui_login.classify_state(_state(0))[0] is False
 
 
-# --- build_storage_state -------------------------------------------------------------
-
-
 def test_storage_state_is_playwright_shaped():
     state = ui_login.build_storage_state("tok", "example.com", 1900000000)
     assert state["origins"] == []
@@ -255,7 +252,7 @@ def test_portal_host_is_the_authelia_url_of_the_lan_cookie():
     assert ui_login.portal_host("example.com") == "auth.local.example.com"
 
 
-# --- derive_totp: the RFC's own vectors, and the parameters both sides must agree on ---
+# derive_totp: the RFC's own vectors, and the parameters both sides must agree on
 
 # RFC 6238 Appendix B. Its SHA1 vectors use the ASCII seed "12345678901234567890"; encoding
 # it here rather than pasting the base32 keeps the provenance visible, and keeps gitleaks from
@@ -329,9 +326,6 @@ def test_totp_parameters_match_the_seed_init_container():
     assert ui_login.TOTP_ALGORITHM().name == "sha1"
 
 
-# --- the remint hints must name the unattended path ----------------------------------
-
-
 def test_the_two_factor_hint_names_the_unattended_flag():
     assert ui_login.mint_hint(two_factor=True) == "--two-factor"
 
@@ -349,7 +343,7 @@ def test_an_insufficient_session_is_not_told_to_type_a_code():
     assert "--two-factor" in detail
 
 
-# --- the agent user's login file: the account with no age key ------------------------
+# The agent user's login file: the account with no age key
 
 CLAUDE_CODE_DEFAULTS = os.path.join(
     REPO_ROOT, "hosts", "components", "claude-code", "defaults", "main.yml"

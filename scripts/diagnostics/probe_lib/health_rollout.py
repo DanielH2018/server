@@ -17,8 +17,8 @@ from datetime import datetime
 from lib.k8s_conditions import Condition
 from lib.k8s_objects import K8sObject
 
-# The probe takes one sample, so it reads how long ago the last restart was; wider than the 60s
-# Ansible soak since a sample can land anywhere in a crash cycle.
+# The probe takes one sample, so it reads how long ago the last restart was; wide
+# because a sample can land anywhere in a crash cycle.
 RECENT_RESTART_SECONDS = 180
 
 

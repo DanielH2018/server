@@ -75,7 +75,7 @@ ARCHIVE_FINGERPRINT=83B57416B342DDE1CBA0752D435D139ADFD6F016
 AGE_KEY=/etc/homelab/age.key
 HOSTS="daniel-box daniel-server daniel-pi"
 GITHUB_REPO=DanielH2018/server
-# sys_user in estate/vars.yml, and pi_swapfile_path and pi_swapfile_size in the Pi's host_vars
+# sys_user in estate/vars.yml, and pi_swapfile_path and pi_swapfile_size in hosts/daniel-pi/vars.yml
 # (hosts/lib/tests/bootstrap/test_bootstrap_host_pins.py).
 SYS_USER=ubuntu
 PI_SWAPFILE=/swapfile
@@ -386,7 +386,7 @@ public=$(age-keygen -y "$ROOT$AGE_KEY") || die "cannot read a public key from $A
 echo "bootstrap-host: age public key for $host: $public"
 stop_after 3
 
-# --- helpers for steps 4 and 5 ---------------------------------------------------------------
+# Helpers for steps 4 and 5
 
 # A release outage outlasts curl's own --retry, whose backoff totals 7 seconds.
 retry() {

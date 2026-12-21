@@ -208,9 +208,6 @@ def test_an_unknown_name_in_the_env_filter_exits_two_without_running_anything():
     assert ran == []
 
 
-# ── bridge/common.py and bridge/config.py must never raise at import ────────────────────────
-
-
 def test_a_malformed_number_is_recorded_rather_than_raised():
     """Building the config with a garbage numeric must succeed and record one problem.
 

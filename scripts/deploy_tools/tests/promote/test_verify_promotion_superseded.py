@@ -169,9 +169,6 @@ def test_superseded_exits_0_and_writes_the_verdict(tmp_path):
     assert "verdict=superseded" in out.read_text()
 
 
-# -- land-wait --------------------------------------------------------------------------------
-
-
 def test_a_soak_failure_on_r_with_homelab_still_at_r_is_soak_failed_is_clean():
     sim = _soak_sim(soak={M: ["failure"]})
     result = sim.wait()
@@ -183,9 +180,6 @@ def test_a_soak_failure_on_r_after_homelab_moved_past_r_keeps_waiting_is_flagged
     sim.polls = [at(M, "bento-pdf"), at(D, "bento-pdf")]
     result = sim.wait()
     assert result.verdict == "settled" and result.revision == D
-
-
-# -- who a hold points at -------------------------------------------------------------
 
 
 def test_a_hold_naming_another_prs_service_says_so_is_flagged():

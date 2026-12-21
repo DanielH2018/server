@@ -26,9 +26,6 @@ def _rev(*, keep_pvcs: bool) -> dict[str, str]:
     return drill.bundle(tags, IMAGE, keep_pvcs=keep_pvcs)
 
 
-# --- The bundles ---------------------------------------------------------------------
-
-
 def test_revision_1_holds_all_three_tags_with_the_marker_on_every_claim_but_two():
     files = _rev(keep_pvcs=True)
     assert {p for p in files if p.startswith("flux/")} == {
@@ -111,9 +108,6 @@ def test_strip_marker_removes_the_marker_and_keeps_the_other_label():
     assert stripped["metadata"]["labels"] == {"app": "data"}
 
 
-# --- The break-glass documents, from the flux role's own templates --------------------
-
-
 def test_the_break_glass_source_verifies_against_the_secret_and_follows_the_registry():
     source, secret = drill.break_glass_documents("kind-registry:5000", "bg", FAKE_KEY)
     spec = source["spec"]
@@ -146,9 +140,6 @@ def test_the_drill_source_has_no_verify_and_reads_plain_http():
     spec = drill.drill_source("kind-registry:5000")["spec"]
     assert "verify" not in spec
     assert spec["insecure"] is True
-
-
-# --- The verdicts --------------------------------------------------------------------
 
 
 def _meta(name, namespace=None, **extra):
