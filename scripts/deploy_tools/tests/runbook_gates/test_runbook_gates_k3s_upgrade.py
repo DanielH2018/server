@@ -87,9 +87,6 @@ def _run(read_hold=_no_hold, **docs) -> tuple[int, str]:
     return code, out.getvalue()
 
 
-# ── the four verdicts ───────────────────────────────────────────────────────────────────────
-
-
 def test_a_healthy_or_idle_volume_is_clean():
     assert gates.unsafe_volumes(_volumes(HEALTHY_VOLUMES)) == []
 
@@ -158,7 +155,7 @@ def test_a_state_this_file_has_not_heard_of_is_flagged():
     ) == ["b (Finalizing)"]
 
 
-# ── the runner: order, stop, exit code ──────────────────────────────────────────────────────
+# The runner: order, stop, exit code
 
 
 def test_all_gates_passing_exits_zero():
@@ -239,9 +236,6 @@ def test_the_exit_codes_are_the_gate_positions():
     # The runbook cites "gate 1" by number; a reorder would silently renumber the exit codes.
     assert [g.number for g in gates.GATES] == [1, 2, 3, 4]
     assert gates.GATES[2].check is gates._gate_hold
-
-
-# ── the runbook names the script ────────────────────────────────────────────────────────────
 
 
 def test_the_runbook_calls_the_script_and_it_runs():

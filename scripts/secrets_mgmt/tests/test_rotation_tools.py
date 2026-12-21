@@ -103,7 +103,7 @@ def test_the_default_tier_table_is_the_one_secret_rotation_assigns():
     assert RotationTools().tier_days == sr.TIER_DAYS
 
 
-# ── sops_io.sops_set: the one write to a SOPS file ─────────────────────────
+# sops_io.sops_set: the one write to a SOPS file
 def test_sops_set_bounds_its_subprocess_with_a_timeout():
     """A `sops` that never returns must not hang `cluster_vars.py write`, its caller.
 

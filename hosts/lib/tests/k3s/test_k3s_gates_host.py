@@ -37,9 +37,6 @@ def _round(mode, routes, root, version: str | None = VERSION, guard=False, notes
     return k3s_gates.run_round(checks)
 
 
-# ── the restart marker ──────────────────────────────────────────────────────────────────────
-
-
 def test_the_marker_directory_is_refused_and_its_absence_is_clean(root):
     assert k3s_gates.check_restart_marker(str(root)) == []
     (root / "run/homelab-k3s-restart").mkdir()
@@ -57,9 +54,6 @@ def test_the_marker_refuses_both_prepare_modes_and_its_absence_passes(mode, root
 def test_host_mode_passes_with_the_marker_present(root):
     (root / "run/homelab-k3s-restart").mkdir()
     assert _round("host", healthy(), root, guard=True) == []
-
-
-# ── the modes ───────────────────────────────────────────────────────────────────────────────
 
 
 def _names(mode, guard=False):

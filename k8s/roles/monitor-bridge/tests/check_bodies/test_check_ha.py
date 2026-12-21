@@ -15,7 +15,7 @@ import checks.service
 from _fake_sources import FakeSources
 
 
-# ── HA automation-engine heartbeat (input_datetime stamped by a 1-min automation) ──
+# HA automation-engine heartbeat (input_datetime stamped by a 1-min automation)
 # ha_heartbeat_fresh reads last_changed off the /api/states/input_datetime.ha_heartbeat
 # payload: fresh => the scheduler ran recently; stale/missing => wedged or never ran.
 HB_NOW = datetime(2026, 6, 6, 12, 0, 0, tzinfo=timezone.utc)
@@ -56,7 +56,7 @@ def test_ha_heartbeat_fresh(state, ok, must_contain):
         assert s in msg
 
 
-# ── check_ha_heartbeat hysteresis (rides out the ~120s deploy/restart) ──────
+# check_ha_heartbeat hysteresis (rides out the ~120s deploy/restart)
 # A redeploy makes the HTTP API briefly unreachable AND leaves the automation
 # scheduler a beat behind, so a single cycle can read unreachable OR stale. Like
 # CPU_CONSECUTIVE, only HA_CONSECUTIVE straight down-cycles page; a single blip

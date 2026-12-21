@@ -355,7 +355,7 @@ def test_a_crashing_arm_raises_rather_than_reading_no_change():
         _cases_changed(_arms("README.md\n", False, crash, []))
 
 
-# ── fetch-tools: the pins of every rendered homelab-tools tree, fetched and verified ─────
+# fetch-tools: the pins of every rendered homelab-tools tree, fetched and verified
 
 
 def _tools_render(tmp_path: Path, body: bytes) -> Path:

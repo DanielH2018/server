@@ -58,9 +58,6 @@ def _assert_refused(result, verdict: str, reason: str) -> None:
     assert reason in result.stderr
 
 
-# -- promoted ------------------------------------------------------------------------------
-
-
 def test_a_none_hold_is_promoted(world, monkeypatch, capsys):
     _, c1, c2, tip = world.commits
     world.set_prod(c1)
@@ -102,9 +99,6 @@ def test_a_tip_whose_tag_is_not_published_is_skipped_and_the_next_is_promoted(
         if method == "HEAD" and "/sha-" in path
     ]
     assert [path.rsplit("/", 1)[1] for path in heads] == [f"sha-{tip}", f"sha-{c2}"]
-
-
-# -- refused -------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

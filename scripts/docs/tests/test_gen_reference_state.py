@@ -20,7 +20,7 @@ from lib import kubectl
 NOW = dt.datetime(2026, 9, 3, 12, 0, 0, tzinfo=dt.timezone.utc)
 
 
-# --- status_for(): the four statuses, each with an input that must land there -------------
+# status_for(): the four statuses, each with an input that must land there
 
 
 def test_a_fresh_marker_is_ok(tmp_path):
@@ -62,7 +62,7 @@ def test_unknown_cadence_reads_ok_when_it_has_ever_run():
     assert g.status_for(run, cadence=None, now=NOW) == "ok"
 
 
-# --- renovate_notify_run(): notified vs. checked-and-quiet ----------------------------------
+# renovate_notify_run(): notified vs. checked-and-quiet
 
 
 def test_renovate_notify_with_no_fingerprint_reads_checked(tmp_path):
@@ -76,7 +76,7 @@ def test_renovate_notify_with_a_fingerprint_reads_notified(tmp_path):
     assert g.renovate_notify_run(tmp_path).outcome == "notified"
 
 
-# --- docs_refresh_run(): build-info.json ----------------------------------------------------
+# docs_refresh_run(): build-info.json
 
 
 def test_docs_refresh_reads_built_at_and_generators(tmp_path):
@@ -99,7 +99,7 @@ def test_docs_refresh_malformed_json_is_unreadable(tmp_path):
     assert run.unreadable
 
 
-# --- etcd_restore_drill_run(): the key=value stamp format ------------------------------------
+# etcd_restore_drill_run(): the key=value stamp format
 
 
 def test_etcd_drill_parses_the_key_value_stamp(tmp_path):
@@ -118,7 +118,7 @@ def test_etcd_drill_parses_the_key_value_stamp(tmp_path):
     assert "offbox-daniel-box-1788144302.zip" in run.outcome
 
 
-# --- longhorn_restore_drill_run(): the stamp ConfigMap -------------------------------------
+# longhorn_restore_drill_run(): the stamp ConfigMap
 
 _CM_ARGS = ("-n", "homelab", *g.drill_stamps.CONFIGMAP_GET_ARGS)
 _NODES = {"items": [{"metadata": {"name": "daniel-box"}}]}
@@ -175,7 +175,7 @@ def test_longhorn_drill_with_a_failed_read_is_unreadable():
     assert _drill(kubectl.Tools(find_tool=lambda name: None)).unreadable
 
 
-# --- cadence_minutes(): reused from crons.py, not duplicated --------------------------------
+# cadence_minutes(): reused from crons.py, not duplicated
 
 
 def test_cadence_twice_daily_from_a_comma_hour_list():
@@ -212,7 +212,7 @@ def test_cadence_unknown_for_all_wildcards():
     assert crons.cadence_minutes("* * * * *") is None
 
 
-# --- non-vacuity: the real cron jobs state.py matches by name must still exist -------------
+# Non-vacuity: the real cron jobs state.py matches by name must still exist
 
 
 def test_live_defaults_still_carry_the_drill_cron_vars():
@@ -242,9 +242,6 @@ def test_build_rows_reads_the_longhorn_drill_through_the_tools_it_is_given():
     rows = g.build_rows(now=NOW, tools=_kubectl(_stamps(fresh)))
     drill = next(r for r in rows if r["name"] == "longhorn-restore-drill")
     assert (drill["status"], drill["outcome"]) == ("ok", "PVC restore proven")
-
-
-# --- rendering --------------------------------------------------------------------------
 
 
 def test_markdown_opens_with_the_provenance_banner():

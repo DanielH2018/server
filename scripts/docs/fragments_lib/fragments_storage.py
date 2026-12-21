@@ -40,7 +40,7 @@ def _code_list(items: list[str]) -> str:
     return ", ".join(f"`{item}`" for item in items)
 
 
-# --- snapshot-optin -------------------------------------------------------------------------
+# snapshot-optin
 
 
 def snapshot_optin(roles_dir: _Path = K8S_ROLES) -> dict[str, list[str]]:
@@ -81,7 +81,7 @@ def _snapshot_optin() -> tuple[str, list[str]]:
     return render_snapshot_optin(snapshot_optin()), ["k8s/roles/*/defaults/main.yml"]
 
 
-# --- longhorn-volume-shards -----------------------------------------------------------------
+# longhorn-volume-shards
 
 
 def render_volume_shards(
@@ -131,7 +131,7 @@ def _volume_shards() -> tuple[str, list[str]]:
     ]
 
 
-# --- deadman-graces -------------------------------------------------------------------------
+# deadman-graces
 
 
 def format_grace(seconds: int) -> str:

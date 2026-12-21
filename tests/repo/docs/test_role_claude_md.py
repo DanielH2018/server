@@ -90,9 +90,6 @@ def _doc_problems(role_dir: Path, plane: Plane) -> list[str]:
     return problems
 
 
-# ── The live tree, one row at a time ──────────────────────────────────────────────────
-
-
 @pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
 def test_census_finds_its_named_members(plane):
     """Non-vacuity, per python-layout.md's "a named member it must find" rule."""
@@ -118,8 +115,6 @@ def test_every_role_has_an_adequate_claude_md(plane):
     ]
     assert not problems, "\n".join(problems)
 
-
-# ── Fixture pairs, run against every row ──────────────────────────────────────────────
 
 _TAG_LINE = 'Deploy: `--tags "widget"`.\n'
 _LONG_ENOUGH = "# widget\n\n" + "".join(f"- line {i}\n" for i in range(8)) + _TAG_LINE
@@ -169,9 +164,6 @@ def test_fixture_role_with_no_tag_mention_is_flagged_only_where_the_row_asks(
 def test_fixture_tree_with_no_roles_is_subject_gone(tmp_path):
     """The red half of `test_census_finds_its_named_members`: an empty tree yields no roles."""
     assert role_dirs(tmp_path, skip_dotted=True) == []
-
-
-# ── The planes against the tracked tree ───────────────────────────────────────────────
 
 
 def _tracked_role_docs() -> list[str]:

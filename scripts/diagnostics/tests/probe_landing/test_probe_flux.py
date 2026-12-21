@@ -233,9 +233,6 @@ def test_run_flux_exits_unreadable_on_a_failed_read(capsys):
     assert "flux:" in capsys.readouterr().err
 
 
-# -- the cc-wait source -------------------------------------------------------------------
-
-
 def test_wait_is_ready_at_the_commit_the_source_serves():
     state = flux.wait_state([_source(), _ks("sonarr")], "sonarr", None)
     assert state.state == flux.WaitState.READY

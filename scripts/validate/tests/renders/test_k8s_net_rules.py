@@ -16,9 +16,6 @@ from validate.validate_lib.k8s_net_rules import (
 )
 
 
-# --- an https IngressRoute must declare spec.tls ---------------------------------------------
-
-
 def _route(entrypoints, tls=None):
     doc = {
         "kind": "IngressRoute",
@@ -56,8 +53,6 @@ def test_a_non_https_route_without_tls_is_clean():
 def test_a_non_ingressroute_is_clean():
     assert https_route_without_tls({"kind": "Service", "spec": {}}) is None
 
-
-# --- a NetworkPolicy port is the container's, not the Service's -------------------------------
 
 _WORKLOAD = {
     "kind": "Deployment",

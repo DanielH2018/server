@@ -38,9 +38,6 @@ def _names(calls):
     return [c[0] for c in calls]
 
 
-# -- the candidate at resolve --------------------------------------------------------------
-
-
 def test_a_host_input_path_makes_the_pr_a_candidate_without_running_a_renderer(
     land_run,
 ):
@@ -69,9 +66,6 @@ def test_a_hosts_only_pr_does_not_finish_before_ci(land_run):
     assert "await_ci" in _names(calls)
 
 
-# -- the render after CI -------------------------------------------------------------------
-
-
 def test_paths_that_only_looked_like_host_inputs_end_nothing_to_deploy(land_run):
     """No host differs, and the promotion's changed set names no tag (D6.12)."""
     rc, out, _, calls, _ = land_run([], _hosts_only(host_targets=[]))
@@ -85,9 +79,6 @@ def test_a_red_master_ci_never_renders(land_run):
     rc, _, _, calls, _ = land_run([], _hosts_only(await_ci=[(1, "red")]))
     assert rc == 1
     assert "host_targets" not in _names(calls)
-
-
-# -- the routes through deploy_phase -------------------------------------------------------
 
 
 def test_a_hosts_only_landing_deploys_nothing_and_waits_for_the_host(land_run):
@@ -129,9 +120,6 @@ def test_a_tag_and_a_host_wait_on_the_promotion_then_the_host(land_run):
     assert "services deployed" not in out
 
 
-# -- the step list -------------------------------------------------------------------------
-
-
 def test_the_host_wait_sits_between_the_deploy_phase_and_the_verdict():
     from deploy_tools.land_lib import pipeline
 
@@ -141,9 +129,6 @@ def test_the_host_wait_sits_between_the_deploy_phase_and_the_verdict():
         == labels.index("waiting on the promotion") + 1
     )
     assert labels[-1] == "health verdict"
-
-
-# -- the verdict wording -------------------------------------------------------------------
 
 
 def _deployed(landing, tags, targets, **fakes):

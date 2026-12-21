@@ -9,8 +9,6 @@ import re
 
 from _row_table import Census, Subject, lines_matching, tracked
 
-# ── A writable root filesystem renders only beside its reason ───────────────────────────
-
 _ROOT_FILESYSTEM = re.compile(r"readOnlyRootFilesystem[\"']?\s*:")
 _LITERAL_WRITABLE_ROOT = re.compile(
     r"readOnlyRootFilesystem[\"']?\s*:\s*(false|False)\b"

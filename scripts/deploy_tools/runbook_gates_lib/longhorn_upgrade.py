@@ -91,9 +91,6 @@ ENGINE_IMAGES_ARGS = (
 )
 
 
-# ── the gates, as pure verdicts over what the cluster or the tree answered ──────────────────
-
-
 def restore_drill_max_age_s(defaults_file: _Path = K3S_HOST_CHECKS_DEFAULTS) -> float:
     """The drill's freshness window in seconds, read from the k3s role's defaults."""
     defaults = as_object(
@@ -201,9 +198,6 @@ def lagging_engine_images(images: Sequence[EngineImage]) -> list[str]:
     if len(referenced) > 1:
         found.extend(referenced)
     return found
-
-
-# ── the runner ──────────────────────────────────────────────────────────────────────────────
 
 
 @dataclass(frozen=True)

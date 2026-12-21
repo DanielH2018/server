@@ -57,8 +57,6 @@ def _code(subject: Subject) -> list[tuple[int, str]]:
     ]
 
 
-# ── No role ships a pytest file or a markdown file ──────────────────────────────────────
-
 # Jinja `{# #}` comments name test files freely, so a `.py` on any other line is not a ship.
 _PY_SHIP_LINE = re.compile(
     r"""\b(?:src|dest|loop)\s*:|lookup\(\s*['"]file['"]|\brole_file\("""

@@ -221,8 +221,6 @@ def test_rule_census():
     assert WARN_RULES == frozenset({"one-way-test", "version-as-fact"})
 
 
-# ── retired-host ─────────────────────────────────────────────────────────────────────────
-
 # Two sentences that described daniel-stage after it was retired. Both sections graded IN, because no atom they cite had moved.
 _K3S_PRE_FIX = """# `setup/k3s` — the host plane
 
@@ -297,8 +295,6 @@ def test_retired_host_in_a_history_bullet_is_clean(tmp_path):
     )
     assert _host_findings(tmp_path, **{"CLAUDE.md": doc}) == set()
 
-
-# ── version-as-fact ──────────────────────────────────────────────────────────────────────
 
 _ZOT = "k8s/roles/zot"
 _ALLOY_COMPOSE = "hosts/components/pi-compose/services/alloy/compose.yaml.j2"

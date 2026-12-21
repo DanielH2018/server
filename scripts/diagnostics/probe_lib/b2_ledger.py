@@ -131,7 +131,7 @@ def read_b2_ledger(day: str | None = None) -> dict[str, dict[str, int]]:
         return {}
 
 
-# --- b2-spend: measured backup spend ----------------------------------------------------------
+# b2-spend: measured backup spend
 
 
 def run_b2_spend(ns: argparse.Namespace) -> int:
@@ -171,7 +171,7 @@ def run_b2_spend(ns: argparse.Namespace) -> int:
     return 0
 
 
-# --- b2-deletions: charge a deletion that already happened -------------------------------------
+# b2-deletions: charge a deletion that already happened
 
 # Anchor on Complete, never Start: counting both doubles every deletion, and Complete is the line
 # that spent the transactions.

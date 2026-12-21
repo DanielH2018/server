@@ -17,7 +17,7 @@ import datetime
 from _reap_entrypoint_harness import NOW, SNAPSHOTS_ENTRY, _run, _snapshot, _volume
 
 
-# ── snapshots: dry run emits no delete ──────────────────────────────────────────────────
+# Snapshots: dry run emits no delete
 
 
 def test_snapshots_dry_run_emits_no_delete_call(tmp_path):

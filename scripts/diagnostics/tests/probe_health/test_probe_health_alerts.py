@@ -113,9 +113,6 @@ def run(
     return health_alerts.gate(TAG, reference, probe_reference, has_route, fake.tools())
 
 
-# --- Alerts ------------------------------------------------------------------------------
-
-
 def test_a_critical_alert_active_after_the_apply_that_still_fires_is_flagged():
     code, lines = run(FakeProm(alert(APPLIED + 5) + START))
     assert code == 1
@@ -190,9 +187,6 @@ def test_an_alert_activated_long_after_prometheus_start_is_not_called_age_unknow
     assert not any("age is unknown" in line for line in lines)
 
 
-# --- The flux reference ------------------------------------------------------------------
-
-
 def test_a_flux_tag_alert_before_its_kustomization_revision_is_clean():
     fake = FakeProm(flux_first_report=APPLIED)
     reference = health_alerts.flux_reference("peanut", fake.query)
@@ -229,9 +223,6 @@ def test_a_flux_reference_matches_on_content_only_when_the_series_carries_it(
 def test_a_flux_reference_without_a_series_is_none():
     fake = FakeProm()
     assert health_alerts.flux_reference("peanut", fake.query) is None
-
-
-# --- Probes ------------------------------------------------------------------------------
 
 
 def test_a_probe_reading_0_after_the_rollout_is_flagged():
@@ -338,9 +329,6 @@ def test_an_entry_without_a_hostname_or_with_probe_off_has_no_ingress_route():
     assert not health_alerts.has_ingress_route(None)
 
 
-# --- Folded into run_health --------------------------------------------------------------
-
-
 def _netpol_baseline(fake):
     return health.run_health(
         "netpol-baseline",
@@ -366,8 +354,6 @@ def test_a_quiet_alert_plane_on_a_no_workload_role_exits_the_skip_code(capsys):
     assert code == PROBE_NOT_APPLICABLE
     assert "declares no rollout-checkable workload" in first
 
-
-# --- The Deployment path, and a failed read ----------------------------------------------
 
 _FLUX_TAG = "peanut"
 _READY = APPLIED + 120

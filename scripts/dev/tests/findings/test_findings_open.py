@@ -39,9 +39,6 @@ def _open_argv(body):
     ]
 
 
-# --- the planner ------------------------------------------------------------------------------
-
-
 def test_open_with_no_match_plans_a_create_with_every_label():
     outcome, code, plans = plan_open(
         None, title="T", body="B", labels=_LABELS, fp="f" * 12, source="s"
@@ -134,9 +131,6 @@ def test_open_without_verify_by_stores_no_section():
     )
     body = plans[0][plans[0].index("--body") + 1]
     assert parse_verify_by(body) is None
-
-
-# --- the CLI ----------------------------------------------------------------------------------
 
 
 def test_open_cli_exits_3_on_refuted(tmp_path, issue, make_tools):
@@ -290,9 +284,6 @@ def test_open_cli_prints_the_created_number(tmp_path, capsys, make_tools):
     assert "#42 created" in capsys.readouterr().out
 
 
-# --- the kind is the issue type -------------------------------------------------------------
-
-
 def _mutations(calls) -> list[str]:
     return [
         c[3]
@@ -364,7 +355,7 @@ def test_open_cli_leaves_a_matched_issue_that_holds_both_alone(tmp_path, make_to
     assert _mutations(calls) == []
 
 
-# --- --repo: filing into another repo's register ----------------------------------------
+# --repo: filing into another repo's register
 
 _OTHER = "DanielH2018/dotfiles"
 
@@ -432,18 +423,12 @@ def test_open_cli_dry_run_with_repo_prints_the_repo(tmp_path, capsys, make_tools
     assert not calls.gh
 
 
-# --- a failed create fails the command --------------------------------------------------------
-
-
 def test_open_propagates_a_create_failure(tmp_path, make_tools):
     body = tmp_path / "b.md"
     body.write_text("B")
     other = subprocess.CalledProcessError(1, "gh", stderr="HTTP 422: label not found")
     tools, _ = make_tools(Fakes(gh_errors={"issue create": other}))
     assert findings.main(_open_argv(body), tools) == 1
-
-
-# --- open creates the labels it is about to use -----------------------------------------------
 
 
 def test_open_creates_a_missing_label_before_the_issue(tmp_path, make_tools):
@@ -461,9 +446,6 @@ def test_open_with_every_label_present_creates_none(tmp_path, make_tools):
     tools, calls = make_tools()
     assert findings.main(_open_argv(body), tools) == 0
     assert all(argv[:2] != ["label", "create"] for argv in calls.gh)
-
-
-# --- documented exits instead of tracebacks ----------------------------------------------------
 
 
 def test_open_with_a_missing_body_file_exits_64_without_calling_gh(
@@ -487,9 +469,6 @@ def test_a_gh_timeout_exits_1(tmp_path, capsys, make_tools):
         ["label", "list"],
         ["issue", "list"],
     ]
-
-
-# --- a closed issue's date and state -----------------------------------------------------------
 
 
 def test_open_on_a_refuted_issue_with_a_null_closed_at(

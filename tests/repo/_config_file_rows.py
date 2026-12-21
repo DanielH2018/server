@@ -40,8 +40,6 @@ def _yaml(subject: Subject) -> dict:
     return as_object(yaml_fast.safe_load(subject.text), subject.rel)
 
 
-# ── The Alert History board ────────────────────────────────────────────────────────────
-
 BOARD = "k8s/roles/observability/files/dashboards/Infrastructure/alert-history.json"
 _PANELS = frozenset(
     {
@@ -123,8 +121,6 @@ def _service_variable_drift(subject: Subject) -> list[str]:
 
 _LOKI_QUERY = 'sum by (name) (count_over_time({container="monitor-bridge"} |~ `^DOWN ` [$__range]))'
 
-# ── blackbox.yml ───────────────────────────────────────────────────────────────────────
-
 BLACKBOX = "k8s/roles/blackbox-exporter/files/blackbox.yml"
 _INGRESS_MODULES = frozenset(
     {"http_2xx", "http_sso_302", "http_401", "http_body_OK", "http_body_ok"}
@@ -172,8 +168,6 @@ def _http_2xx_not_ipv4(subject: Subject) -> list[str]:
         else [f"http_2xx prefers {http.get('preferred_ip_protocol')}"]
     )
 
-
-# ── the jellyfin role's defaults ───────────────────────────────────────────────────────
 
 JELLYFIN_DEFAULTS = "k8s/roles/jellyfin/defaults/main.yml"
 _ABI_VAR = re.compile(r"^jellyfin_k8s_(?P<plugin>[a-z0-9]+)_target_abi$")

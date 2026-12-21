@@ -310,8 +310,6 @@ def discover_pins(
     return pins, unpaired
 
 
-# ── the fetch ───────────────────────────────────────────────────────────────────────────────
-
 Fetcher = Callable[[str], tuple[int, Iterator[bytes]]]
 
 
@@ -431,9 +429,6 @@ def check_pins(
             print(f"FAIL  {pin.name}  {pin.url}", file=out)
             print(f"[FAIL] {pin.source}: {pin.name}: {reason}", file=sys.stderr)
     return failures
-
-
-# ── cli ─────────────────────────────────────────────────────────────────────────────────────
 
 
 def _name_set(value: str | None) -> set[str]:

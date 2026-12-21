@@ -87,9 +87,6 @@ def test_head_sha_reads_the_real_repo():
     assert len(sha) >= 7
 
 
-# ── write_if_body_changed ──────────────────────────────────────────────────────────────
-
-
 def _page(body: str, stamp: str) -> str:
     return f"---\ngenerated_at: {stamp}\n---\n\n{body}"
 

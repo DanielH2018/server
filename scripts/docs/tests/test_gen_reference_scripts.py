@@ -166,7 +166,7 @@ def test_the_real_scripts_directory_yields_the_known_shape(live_verdicts):
     assert len(rows) >= 30
 
 
-# --- classify(): how each script is run ------------------------------------------------
+# classify(): how each script is run
 
 
 def _repo(tmp_path):

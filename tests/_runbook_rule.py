@@ -62,7 +62,7 @@ def normalised(text: str) -> str:
     return " ".join(text.split())
 
 
-# ── Units: how a rule splits its section ─────────────────────────────────────────────
+# Units: how a rule splits its section
 
 Unit = Callable[[str], list[str]]
 
@@ -169,7 +169,7 @@ def BLOCKS(text: str) -> list[str]:
     return blocks
 
 
-# ── Red fixtures: edits of the rule's own section ────────────────────────────────────
+# Red fixtures: edits of the rule's own section
 
 Red = Callable[[str], str]
 
@@ -226,9 +226,6 @@ def move_line_after(moved: re.Pattern[str], anchor: re.Pattern[str]) -> Red:
         return "\n".join(lines)
 
     return red
-
-
-# ── The row ──────────────────────────────────────────────────────────────────────────
 
 
 @dataclass(frozen=True)
