@@ -29,13 +29,13 @@ from lib import yaml_fast
 STRIP = {"X-Forwarded-Host": "", "X-Forwarded-Uri": "", "X-Forwarded-Method": ""}
 
 # Subset, not equality: a fourth namespace must not fail, a dropped one must.
-REQUIRED_NAMESPACES = frozenset({"homelab", "longhorn-system", "observability"})
+REQUIRED_NAMESPACES = frozenset({"homelab", "observability"})
 REQUIRED_ROUTERS = frozenset(
     {
         "homelab/homepage",
         "homelab/homepage-public",
         "homelab/traefik-dashboard",
-        "longhorn-system/longhorn-frontend",
+        "homelab/longhorn-ui",
         "observability/grafana",
         "observability/grafana-public",
         "file/livesync-utils-public",

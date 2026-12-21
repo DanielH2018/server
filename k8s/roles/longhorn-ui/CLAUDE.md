@@ -2,8 +2,8 @@
 
 Route-only role. Longhorn itself (namespace, Deployments, Services) is the `longhorn` role's
 vendored upstream manifest (`k8s/roles/longhorn/files/upstream/longhorn.yaml`), which
-Flux applies — this role adds only the IngressRoute and the middlewares it references, nothing
-else (`k8s/roles/longhorn-ui/defaults/main.yml:manifests_exclude_files`).
+Flux applies — this role adds only the IngressRoute and an `ExternalName` Service that names the
+upstream `longhorn-frontend` Service (`k8s/roles/longhorn-ui/builder.py:manifests`).
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -15,15 +15,15 @@ else (`k8s/roles/longhorn-ui/defaults/main.yml:manifests_exclude_files`).
 - **Flux applies it.** Its `containers_list` entry
   is in `k8s/services.yml`, so nothing applies it by hand, and a
   merged change reaches the cluster when `promote` publishes and verifies the next bundle.
-- **Its render.** Three settings shape it:
-  - The builder writes every object into `k8s_longhorn_namespace`, and
-    kustomize-controller applies them there. Its `cluster-reconciler-flux-system` binding
-    grants `cluster-admin` (`k8s/roles/flux/files/gotk-components.yaml`). Flux's prune
-    follows its own inventory, not a namespace.
+- **Its render.** Three facts shape it:
+  - Both objects live in `k8s_namespace`, where the route finds the Middlewares and the
+    TLSOption the traefik and authelia roles write. Traefik does not watch
+    `k8s_longhorn_namespace`, so a route written there answers 404.
+  - Traefik follows the alias because its static config sets
+    `allowExternalNameServices`
+    (`tests/services/traefik/test_traefik_watched_namespaces.py::test_the_longhorn_ui_alias_is_followed`).
   - `manifests_rollout: ''` names no Deployment, because the role has none to roll. The
-    Kustomization's `wait` checks only that the route and middlewares applied.
-  - The render honours `manifests_exclude_files: [service.yaml]`, so the bundle holds no
-    Service. The route targets the upstream `longhorn-frontend` Service.
+    Kustomization's `wait` checks only that the route and the Service applied.
 - **A bad route change** (auth dropped, wrong Service targeted) is a platform-class exposure
   risk even though this role has no workload to roll back. Flux applies every merged change
   on the next promotion, so review is the gate. `k8s_autodeploy: false` stays in
@@ -32,5 +32,5 @@ else (`k8s/roles/longhorn-ui/defaults/main.yml:manifests_exclude_files`).
 
 ## Editing
 
-- Route and middlewares: `k8s/roles/longhorn-ui/builder.py` (`docs/deploy/homelab-render.md`,
+- Route and Service: `k8s/roles/longhorn-ui/builder.py` (`docs/deploy/homelab-render.md`,
   *A role's builder*).
