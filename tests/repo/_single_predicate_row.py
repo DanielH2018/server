@@ -110,7 +110,7 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
     name="a-single-predicate-check-is-a-row",
     reason=(
         "A one-selector, one-predicate check is a row, not a file "
-        "(.claude/rules/python-layout.md). A row fails `subject gone: delete this row` "
+        "(.claude/rules/test-layout.md). A row fails `subject gone: delete this row` "
         "once its selector matches nothing, so it retires with its subject; a file "
         "passes over an empty census until someone notices. Write the check as a "
         "`Census` row, a row of the workflow table, a rendered-property row or a "
