@@ -97,9 +97,6 @@ _NAMES = re.compile(r"[a-z0-9-]+(?:,[a-z0-9-]+)*")
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
-# -- what `decide` computes ------------------------------------------------------------------
-
-
 def _jobs(raw: bytes) -> list[dict]:
     return [
         doc
@@ -308,9 +305,6 @@ def read(directory: Path) -> StatefulRecord:
         soak_job=found["soak_job"],
         widened=widened,
     )
-
-
-# -- the post --------------------------------------------------------------------------------
 
 
 def _patch(name: str, suspend: bool) -> str:

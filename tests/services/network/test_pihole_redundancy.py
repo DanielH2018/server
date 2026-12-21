@@ -137,9 +137,6 @@ def test_only_the_web_service_is_pinned_to_one_instance():
     )
 
 
-# ── the APPLY is sequenced, not only the restart ─────────────────────────────────────────────
-
-
 def _deployment_source() -> dict[str, str]:
     """Deployment name -> the file it is rendered into."""
     return {

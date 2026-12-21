@@ -32,14 +32,8 @@ def _field_writes(calls) -> list[str]:
     ]
 
 
-# --- the reader -------------------------------------------------------------------------------
-
-
 def test_an_unparseable_date_counts_as_no_deferral():
     assert typed(_deferred(1288, "soon")).not_before is None
-
-
-# --- the planner ------------------------------------------------------------------------------
 
 
 def test_defer_clear_on_an_undeferred_issue_is_refused():
@@ -52,9 +46,6 @@ def test_defer_on_a_closed_issue_is_refused():
     with pytest.raises(ClaimRefused) as exc:
         plan_defer(typed(make_issue(1288, state="CLOSED")), until=date(2026, 9, 12))
     assert "closed" in exc.value.reason
-
-
-# --- the CLI ----------------------------------------------------------------------------------
 
 
 def test_defer_cli_sets_the_field_and_comments(capsys, make_tools):

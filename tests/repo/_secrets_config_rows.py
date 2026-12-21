@@ -12,8 +12,6 @@ from _row_table import Census, Subject
 from lib import yaml_fast
 from lib.json_types import as_object
 
-# ── .gitleaks.toml ─────────────────────────────────────────────────────────────────────
-
 GITLEAKS = ".gitleaks.toml"
 _ANCHORED = (r"^secrets/secrets\.yml$", r"^secrets/cluster-vars\.sops\.env$")
 _HOST_FILE = "secrets/hosts/daniel-server.sops.yaml"
@@ -62,8 +60,6 @@ def _exempts_only(marker: str, exempt: tuple[str, ...], refuse: tuple[str, ...])
 
     return offence
 
-
-# ── secrets/.sops.yaml ─────────────────────────────────────────────────────────────────
 
 SOPS_CONFIG = "secrets/.sops.yaml"
 _SECRETS, _CLUSTER_FILE = "secrets.yml", "cluster-vars.sops.env"

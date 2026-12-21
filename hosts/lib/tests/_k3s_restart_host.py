@@ -57,8 +57,6 @@ class Box:
             self.mod, "cluster_client_factory", lambda *a, **k: self._get
         )
 
-    # ── the host ────────────────────────────────────────────────────────────────────────────
-
     def write_config(self, text: str) -> None:
         target = self.root / CONFIG.lstrip("/")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -90,8 +88,6 @@ class Box:
             for line in text.splitlines()
         }
 
-    # ── the stubs ───────────────────────────────────────────────────────────────────────────
-
     def _sleep(self, seconds: float) -> None:
         self.now += seconds
 
@@ -115,8 +111,6 @@ class Box:
             doc["status"]["conditions"][0]["lastHeartbeatTime"] = stamp(beat)
             return doc
         return fake_get(self.routes)(path)
-
-    # ── a run ───────────────────────────────────────────────────────────────────────────────
 
     def run(self, *flags: str) -> int:
         argv = [

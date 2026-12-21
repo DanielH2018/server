@@ -18,13 +18,8 @@ conventions.
 
 - **`sonarr-config`** (2Gi, `longhorn`, backed up) holds the library DB and absolute
   root-folder paths; `media-data` is the shared claim (mounted, not owned).
-- **Flux applies it.** Its
-  `containers_list` entry is in `k8s/services.yml`, so nothing applies it by hand, and a merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle. Its image-bump PRs
-  therefore draw no `land-wait` and no `probe.py health` run. authelia, media-volume and traefik
-  are flux-owned too, so the Kustomization lists them in `dependsOn`, and Flux applies this tag
-  only after their Kustomizations are Ready. The Deployment is `Recreate`, so a change that rolls
-  it takes the service down briefly.
+- Flux applies this tag only after the authelia, media-volume and traefik Kustomizations are
+  Ready. The Deployment is `Recreate`, so a change that rolls it takes the service down briefly.
 - **The `sonarr-snapshot` Job snapshots `sonarr-config` before each revision applies**.
   The sonarr Kustomization depends on `sonarr-snapshot`, so a revision applies only
   after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. A failed

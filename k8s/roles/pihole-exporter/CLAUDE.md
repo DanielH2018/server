@@ -12,10 +12,6 @@ secret of its own (`k8s/roles/pihole-exporter/defaults/main.yml:manifests_outsid
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle. Its
-  image-bump PRs therefore draw no `land-wait` and no `probe.py health` run.
 - **Its rollout.** The Kustomization's `wait` holds the rollout.
   `k8s_autodeploy` gates no apply: Flux applies every merged change. It still
   decides whether Renovate automerges the image bump.

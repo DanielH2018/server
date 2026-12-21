@@ -62,9 +62,6 @@ def cluster(tmp_path):
     return _FakeCluster(cfg)
 
 
-# ── the pure pieces ─────────────────────────────────────────────────────────────────────────
-
-
 def test_argv_is_the_bare_binary_and_the_arguments():
     assert kubectl_lib.kubectl_argv("get", "pods") == ["kubectl", "get", "pods"]
 
@@ -117,9 +114,6 @@ def test_an_unreadable_node_list_is_flagged():
     """Fails closed: a kubectl that cannot say who its nodes are supports no claim at all."""
     refusal = kubectl_lib.cluster_refusal("prod", None)
     assert refusal and "cannot confirm" in refusal
-
-
-# ── the runner ──────────────────────────────────────────────────────────────────────────────
 
 
 def test_a_call_naming_the_served_cluster_runs(cluster):
@@ -226,9 +220,6 @@ def test_check_raises_with_stderr_attached(cluster):
     assert excinfo.value.stderr == "boom"
 
 
-# ── discovery ───────────────────────────────────────────────────────────────────────────────
-
-
 def test_find_tool_looks_beyond_an_impoverished_path(monkeypatch):
     """cron's PATH omits /usr/local/bin, where kubectl lives on the cluster nodes."""
     binary = Path("/usr/local/bin/kubectl")
@@ -266,8 +257,6 @@ def test_find_kubeconfig_skips_an_unreadable_candidate(monkeypatch, tmp_path):
     unreadable.chmod(0o000)
     assert kubectl_lib.find_kubeconfig(user=unreadable, k3s=readable) == readable
 
-
-# ── the census ──────────────────────────────────────────────────────────────────────────────
 
 SCRIPTS = REPO / "scripts"
 

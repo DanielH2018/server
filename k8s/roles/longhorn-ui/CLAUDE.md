@@ -12,9 +12,6 @@ upstream `longhorn-frontend` Service (`k8s/roles/longhorn-ui/builder.py:manifest
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle.
 - **Its render.** Three facts shape it:
   - Both objects live in `k8s_namespace`, where the route finds the Middlewares and the
     TLSOption the traefik and authelia roles write. Traefik does not watch

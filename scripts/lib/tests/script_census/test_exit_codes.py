@@ -48,9 +48,6 @@ def test_the_importers_take_their_values_from_here():
     assert outcome.LAND_GAVE_UP is ec.LAND_GAVE_UP
 
 
-# -- the sysexits spine --------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("name", "spine"),
     [
@@ -77,9 +74,6 @@ def test_each_family_takes_its_usage_and_temp_fail_from_the_spine(name, spine):
 def test_the_spine_holds_the_sysexits_values():
     """A rename inside the module must not silently renumber every family at once."""
     assert (ec.OK, ec.FAILED, ec.USAGE_ERROR, ec.TEMP_FAIL) == (0, 1, 64, 75)
-
-
-# -- CONTRACTS, the one renderable copy ----------------------------------------------------
 
 
 def _declared_values(prefix):
@@ -164,9 +158,6 @@ def test_the_place_docstring_lists_every_code_its_contract_declares():
     assert missing == []
 
 
-# -- die ------------------------------------------------------------------------------------
-
-
 def test_die_prints_the_detail_and_the_codes_meaning_then_exits_with_it(capsys):
     with pytest.raises(SystemExit) as exc:
         exit_messages.die(
@@ -185,7 +176,7 @@ def test_die_prints_no_meaning_for_a_code_outside_the_contract(capsys):
     assert capsys.readouterr().err == "nothing.py: error: boom\n"
 
 
-# -- the census: argparse's 2 and bare 2s stay out of entry points -------------------------
+# The census: argparse's 2 and bare 2s stay out of entry points
 
 
 def _is_two(args) -> bool:

@@ -171,8 +171,6 @@ def link_paths(page_html: str, resolve: Callable[[str], str | None]) -> str:
     return "".join(pieces)
 
 
-# --- MkDocs events -------------------------------------------------------------------------
-
 _state: dict[str, Any] = {}
 
 

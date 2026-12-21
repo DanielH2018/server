@@ -13,8 +13,6 @@ from lib.repo_paths import REPO
 CHECKS_PAGE = REPO / "docs" / "monitoring/observability/monitor-bridge-checks.md"
 INTERNALS_PAGE = REPO / "docs" / "monitoring/observability/monitor-bridge-internals.md"
 
-# --- renderers, against literals ------------------------------------------------------------
-
 ROWS = [
     {
         "name": "disk",
@@ -74,7 +72,7 @@ def test_thresholds_renders_key_and_value():
     ]
 
 
-# --- readers: what counts as a tunable ------------------------------------------------------
+# Readers: what counts as a tunable
 
 TEMPLATE = """\
 ---
@@ -106,9 +104,6 @@ def test_tunables_never_carry_a_value_built_from_a_variable():
     assert not keys & {"BUILDER_MAX_LAG_S", "LOG_ERROR_MAX", "TZ"}
 
 
-# --- the fragments against the real tree ----------------------------------------------------
-
-
 def test_every_check_row_reaches_the_checks_fragment():
     rows = fb.read_check_rows(fb.CHECK_TABLE.read_text())
     body = fb.render_bridge_checks(rows)
@@ -134,8 +129,6 @@ def test_thresholds_fragment_finds_the_template_tunables():
     assert found["INTERVAL"] == "300"
     assert "GRACE_CYCLES" not in found
 
-
-# --- *Live checks* titles against CHECKS ----------------------------------------------------
 
 _TITLE = re.compile(r"^- \*\*(.+?)\*\*(.*)$")
 _ARM = "not a monitor of its own"
@@ -205,8 +198,6 @@ def test_every_live_check_has_a_bullet_and_every_bullet_a_live_check():
     assert {"arr_queue", "b2_storage"} <= set(titles)
     assert title_drift(page, names) == (set(), set())
 
-
-# --- the internals module table against files/ ----------------------------------------------
 
 _CODE_PY = re.compile(r"`([\w.]+\.py)`")
 

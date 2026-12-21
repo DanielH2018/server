@@ -32,8 +32,6 @@ from _row_table import (
 )
 from lib.script_classify import _has_main_guard
 
-# ── Flat module families ──────────────────────────────────────────────────────────────
-
 FAMILY_SIZE = 3
 
 
@@ -170,9 +168,6 @@ _TYPE_CHECKING = (
 )
 _ARG_CALLS = 'import sys\n\nfrom foo import main\n\nif __name__ == "__main__":\n    sys.exit(main(sum([1])))\n'
 
-
-# ── scripts/ writes nothing to sys.path and imports nothing bare ─────────────────────
-
 _SYS_PATH = {"sys.path", "_sys.path"}
 _REACHES_TESTS = "reaches the repo's tests/, which is outside the scripts/ import root"
 _SHARED_LONGHORN = (
@@ -257,8 +252,6 @@ def _bare_sibling_offence(subject: Subject) -> list[str]:
                 hits.append(f"line {node.lineno}: {ast.unparse(node)}")
     return hits
 
-
-# ── Test modules grouped by subject ──────────────────────────────────────────────────
 
 SUITE_CAP = 40
 

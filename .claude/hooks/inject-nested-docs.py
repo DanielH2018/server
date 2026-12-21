@@ -167,9 +167,6 @@ def _load_written_paths() -> Callable[[str], list[str]]:
 written_paths = _load_written_paths()
 
 
-# ── which paths the command names ────────────────────────────────────────────────────
-
-
 def path_tokens(command: str) -> list[str]:
     """Every token of `command` that could be a path: carries a `/`, is not a flag.
 
@@ -256,9 +253,6 @@ def _is_pointer_rule(doc: str) -> bool:
     return _rule_name(doc) in POINTER_RULES
 
 
-# ── which docs the harness would have loaded for them ────────────────────────────────
-
-
 def docs_for(root: str, rel: str) -> list[str]:
     """Repo-relative docs the harness loads for `rel` under `root`, in a stable order.
 
@@ -287,9 +281,6 @@ def docs_for(root: str, rel: str) -> list[str]:
             if any(target.full_match(g) for g in globs):
                 docs.append(os.path.join(".claude", "rules", name))
     return docs
-
-
-# ── once per session ─────────────────────────────────────────────────────────────────
 
 
 def context_key(session_id: str, agent_id: str | None = None) -> str:
@@ -411,9 +402,6 @@ def loaded_by_harness(
         except OSError:
             continue
     return False
-
-
-# ── the payload ──────────────────────────────────────────────────────────────────────
 
 
 def _outline(lines: list[str]) -> list[str]:

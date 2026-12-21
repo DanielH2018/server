@@ -16,9 +16,6 @@ from dev.findings_lib.plans import ClaimRefused, plan_hold, plan_lift
 _HOLDER = "worktree-issue-2978"
 
 
-# --- the planner ------------------------------------------------------------------------------
-
-
 def test_assist_adds_the_label_and_posts_the_ask():
     plans = plan_hold(typed(make_issue(2978)), "operator-assist", ask="Keep lynis?")
     assert plans[0] == ["issue", "edit", "2978", "--add-label", "operator-assist"]
@@ -84,9 +81,6 @@ def test_a_lift_refuses_what_it_may_not_lift(labels, label, answer, reason):
     assert reason in exc.value.reason
 
 
-# --- the CLI ----------------------------------------------------------------------------------
-
-
 def test_reserve_cli_releases_a_claim_the_issue_carries(capsys, make_tools):
     """`reap` skips held issues, so a claim not released here would never be cleared."""
     held = make_issue(2978, comments=[claim_comment(_HOLDER, None, "t")])
@@ -142,9 +136,6 @@ def test_open_cli_with_reserve_holds_an_issue_the_dedup_matched(tmp_path, make_t
     tools, calls = make_tools(Fakes(issues=[match]))
     assert findings.main(_open_argv(tmp_path), tools) == 0
     assert ["issue", "edit", "3", "--add-label", "operator-only"] in calls.gh
-
-
-# --- what `next` prints for held issues -------------------------------------------------------
 
 
 def _held_issues():

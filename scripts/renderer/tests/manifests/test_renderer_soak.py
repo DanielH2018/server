@@ -52,9 +52,6 @@ def _doc(files: dict[str, str], path: str) -> dict:
     return as_object(yaml_fast.safe_load(files[path]), path)
 
 
-# -- the footprint ---------------------------------------------------------------------------
-
-
 def test_two_commits_that_differ_only_in_docs_give_an_empty_changed_set(tmp_path):
     """A docs-only commit renders the same tags at a new SHA; `soak` must not move."""
     old, new = _bundle(R1, tmp_path), _bundle(R2, tmp_path)
@@ -79,9 +76,6 @@ def test_a_digest_over_the_raw_render_puts_soak_in_the_set(tmp_path):
 
     old, new = raw(_bundle(R1, tmp_path)), raw(_bundle(R2, tmp_path))
     assert changed_set(new, old, {"soak": []}).names == {"soak"}
-
-
-# -- W, from the rules -----------------------------------------------------------------------
 
 
 def _rules(tmp_path, *rules: dict):
@@ -265,9 +259,6 @@ def test_bundle_files_sizes_the_wait_from_a_roles_rollout_timeout(
     assert (_budget(files)[0] > 3000) is long
 
 
-# -- the Job's wiring ------------------------------------------------------------------------
-
-
 def test_the_job_judges_r_from_a_pod_prometheus_admits(tmp_path):
     files = soak.soak_files(R1, TAGS, DIRECTORIES, rules=tmp_path)
     pod = _doc(files, "cluster/soak/job.yaml")["spec"]["template"]
@@ -354,9 +345,6 @@ def test_a_role_in_a_tags_namespace_is_what_the_check_refuses():
     assert _namespaced_outside_flux_system(files) == ["Role/media"]
 
 
-# -- drift against what the Job reads --------------------------------------------------------
-
-
 def test_scrape_seconds_matches_the_kube_state_metrics_job():
     text = (K8S_ROLES / "observability/templates/config/prometheus.yml.j2").read_text()
     match = re.search(r"job_name: kube-state-metrics\n\s+scrape_interval: (\S+)", text)
@@ -368,9 +356,6 @@ def test_scrape_and_eval_seconds_matches_the_job_script():
     text = soak.SCRIPT.read_text()
     found = re.search(r"^SCRAPE_AND_EVAL_SECONDS = (\d+)$", text, re.MULTILINE)
     assert found and int(found.group(1)) == soak.SCRAPE_AND_EVAL_SECONDS
-
-
-# -- R's SHA ---------------------------------------------------------------------------------
 
 
 def test_the_revision_defaults_to_the_checkouts_head():

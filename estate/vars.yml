@@ -113,7 +113,7 @@ weekly_reboot_mute_recovery_minutes: 40
 # card for up to 35 minutes, so the lead must exceed that by the margin before the reboot.
 pi_kernel_upgrade_lead_minutes: 90
 
-# --- The CI gate every deploy path grades by ---
+# The CI gate every deploy path grades by
 #
 # Check-run names that must be green on a master commit before anything deploys it. These are
 # GitHub's check-run NAMES, which are also the strings branch protection calls contexts, so they

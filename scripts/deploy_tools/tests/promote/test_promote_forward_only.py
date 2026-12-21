@@ -68,7 +68,7 @@ def _decide(world, monkeypatch, capsys):
     return world.decide(monkeypatch, capsys, trigger=world.commits[-1])
 
 
-# -- the hold without a reset: what `decide` names ------------------------------------------
+# The hold without a reset: what `decide` names
 
 
 def test_a_revision_that_changes_longhorn_is_named_for_a_hold_without_reset(
@@ -113,9 +113,6 @@ def test_a_revision_that_drops_metallb_is_named_though_t_has_no_metallb_role(
 def test_unreadable_digests_count_every_forward_only_tag_as_changed():
     flagged = frozenset({"longhorn", "metallb"})
     assert forward_only.no_reset_names(None, flagged) == flagged
-
-
-# -- the gate ---------------------------------------------------------------------------------
 
 
 def _assert_held(world, result, reason: str) -> None:
@@ -217,9 +214,6 @@ def test_a_failed_gate_status_holds(world, monkeypatch, capsys):
     _assert_held(world, _decide(world, monkeypatch, capsys), f"{GATES}=failure")
 
 
-# -- the backstop -----------------------------------------------------------------------------
-
-
 def test_two_gated_bumps_of_one_pin_in_prod_to_t_hold(world, monkeypatch, capsys):
     _settled_at(world, _base(world))
     first = world.commit_files("bump 1", {PINS: _pins(longhorn="v1.13.0")})
@@ -270,9 +264,6 @@ def test_an_ungated_bump_between_last_good_and_prod_holds(world, monkeypatch, ca
     world.publish(world.commit("another session's PR"))
     result = _decide(world, monkeypatch, capsys)
     _assert_held(world, result, f"{bump[:9]} changes k3s_longhorn_version")
-
-
-# -- the in-flight wait ----------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

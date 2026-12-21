@@ -65,9 +65,6 @@ def test_master_s_empty_bundle_is_clean(tmp_path, inputs):
     assert _gates(tmp_path, inputs, files, published=()) == []
 
 
-# -- source ----------------------------------------------------------------------------------
-
-
 def test_a_shell_reference_in_a_tag_without_post_build_is_clean(tmp_path, inputs):
     extra = {"configmap.yaml": CONFIGMAP.format(value='"${HOME}/x and $${email}"')}
     assert _gates(tmp_path, inputs, _bento(extra)) == []
@@ -193,9 +190,6 @@ def test_a_published_tag_the_source_gate_cannot_examine_is_flagged(tmp_path, inp
     ]
 
 
-# -- host ------------------------------------------------------------------------------------
-
-
 def test_a_route_that_ends_in_the_inventory_domain_is_clean(tmp_path, inputs):
     out = tmp_path / "out"
     write_bundle(_bento(), out)
@@ -231,9 +225,6 @@ def test_a_published_bento_pdf_with_no_local_route_is_flagged(tmp_path, inputs):
         "host: IngressRoute/homelab/bento-pdf, the gate's named member while bento-pdf is "
         f"published, holds no Host rule ending in .local.{DOMAIN}"
     ]
-
-
-# -- no-stub ---------------------------------------------------------------------------------
 
 
 def test_a_value_that_only_starts_like_a_stub_is_clean(tmp_path, inputs):

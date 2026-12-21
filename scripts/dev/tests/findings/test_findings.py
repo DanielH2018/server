@@ -30,8 +30,6 @@ from dev.findings_lib.issue_model import (
 )
 from dev.findings_lib.plans import plan_close, plan_sync_labels, plan_touch
 
-# --- fingerprint -----------------------------------------------------------------------
-
 
 def test_fingerprint_ignores_line_numbers():
     a = fingerprint("Probe skips a role", "scripts/diagnostics/probe.py:120")
@@ -51,9 +49,6 @@ def test_fingerprint_changes_with_the_file():
 
 def test_fingerprint_without_a_file_is_stable():
     assert fingerprint("t", None) == fingerprint("t", "")
-
-
-# --- lookup ----------------------------------------------------------------------------
 
 
 def test_find_by_fingerprint_matches_the_trailer_only(issue):
@@ -76,9 +71,6 @@ def test_reobservations_counts_only_reobserved_comments(issue):
         ),
     )
     assert reobservations(typed(one)) == 2
-
-
-# --- rows and order ---------------------------------------------------------------------
 
 
 def test_issue_rows_reads_the_issue_fields_and_type(issue):
@@ -136,9 +128,6 @@ def test_issue_rows_reads_a_labelless_not_planned_close_as_unruled(issue):
     assert rows[1]["closed_on"] == "2026-10-03"
 
 
-# --- sync-labels -------------------------------------------------------------------------
-
-
 def test_sync_labels_with_everything_present_plans_nothing():
     assert plan_sync_labels(set(LABELS)) == []
 
@@ -149,9 +138,6 @@ def test_sync_labels_plans_exactly_the_missing_label():
     assert len(plans) == 1
     assert plans[0][:3] == ["label", "create", "operator-only"]
     assert "--force" not in plans[0]
-
-
-# --- run and dry-run ----------------------------------------------------------------------
 
 
 def test_run_dry_prints_and_does_not_call_gh(capsys, make_tools):
@@ -165,9 +151,6 @@ def test_run_wet_calls_gh_in_order(make_tools):
     tools, calls = make_tools()
     run([["a"], ["b"]], False, tools)
     assert calls.gh == [["a"], ["b"]]
-
-
-# --- list CLI -------------------------------------------------------------------------------
 
 
 def test_list_json_emits_rows(capsys, issue, make_tools):
@@ -215,9 +198,6 @@ def test_list_reads_only_the_open_register(make_tools):
     assert "--label" not in argv and "--search" not in argv
 
 
-# --- --dry-run parses on either side of the subcommand -----------------------------------
-
-
 def test_dry_run_is_accepted_after_the_subcommand(make_tools):
     tools, calls = make_tools()
     assert findings.main(["sync-labels", "--dry-run"], tools) == 0
@@ -228,9 +208,6 @@ def test_dry_run_is_accepted_before_the_subcommand(make_tools):
     tools, calls = make_tools()
     assert findings.main(["--dry-run", "sync-labels"], tools) == 0
     assert not calls.gh
-
-
-# --- touch -----------------------------------------------------------------------------------
 
 
 def test_touch_second_sighting_does_not_escalate(issue):
@@ -287,9 +264,6 @@ def test_touch_refuses_a_closed_issue(capsys, issue, make_tools):
     assert findings.main(["touch", "12"], tools) == 3
     assert "closed (refuted)" in capsys.readouterr().err
     assert not calls.gh
-
-
-# --- close -----------------------------------------------------------------------------------
 
 
 def test_close_fixed_with_pr_names_the_pr():
@@ -435,8 +409,6 @@ def test_close_fixed_creates_no_label(make_tools, issue):
     assert all(p[:2] != ["label", "create"] for p in calls.gh)
 
 
-# --- the fingerprint trailer across line endings -----------------------------------------------
-
 _CRLF_BODY = "details\r\n\r\n---\r\nFingerprint: `abc123def456`\r\nSource: s\r\n"
 
 
@@ -452,12 +424,6 @@ def test_find_by_fingerprint_rejects_a_different_id_in_a_crlf_body(issue):
     crlf = issue(7)
     crlf["body"] = _CRLF_BODY
     assert find_by_fingerprint([typed(crlf)], "0123456789ab") is None
-
-
-# --- label prefixes resolve deterministically ---------------------------------------------------
-
-
-# --- the injected seam is required, not defaulted --------------------------------------------
 
 
 def test_main_requires_the_tools_seam():
@@ -565,9 +531,6 @@ def test_cited_paths_keeps_a_span_with_one_path_or_without_commas():
         "scripts/dev/c.py",
         "scripts/dev/d.py",
     ]
-
-
-# --- the list cap ---------------------------------------------------------------------------
 
 
 def test_load_issues_warns_when_gh_returns_exactly_its_list_cap(

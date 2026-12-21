@@ -107,7 +107,7 @@ def _run(
     return code, out.getvalue()
 
 
-# ── gate 1: the backup target ───────────────────────────────────────────────────────────────
+# Gate 1: the backup target
 
 
 def test_an_armed_available_target_is_clean():
@@ -144,7 +144,7 @@ def test_a_disarmed_target_the_runbook_does_not_need_is_clean():
     assert gates.unreachable_targets(_targets(doc), gates.REQUIRED_TARGETS) == []
 
 
-# ── gate 2: the restore drill ───────────────────────────────────────────────────────────────
+# Gate 2: the restore drill
 
 
 def test_a_fresh_drill_stamp_is_clean():
@@ -178,7 +178,7 @@ def test_the_window_is_the_k3s_roles_own_number():
     assert gates.restore_drill_max_age_s() == defaults[gates.MAX_AGE_KEY] * DAY > 0
 
 
-# ── gate 3: every volume accounted for ──────────────────────────────────────────────────────
+# Gate 3: every volume accounted for
 
 
 def test_settled_healthy_volumes_are_clean():
@@ -198,7 +198,7 @@ def test_a_mid_flight_or_degraded_volume_is_flagged():
     ]
 
 
-# ── gate 4: the engine images ───────────────────────────────────────────────────────────────
+# Gate 4: the engine images
 
 
 def test_one_deployed_engine_image_is_clean():
@@ -219,7 +219,7 @@ def test_a_second_referenced_image_or_an_undeployed_one_is_flagged():
     ]
 
 
-# ── the runner: order, stop, exit code ──────────────────────────────────────────────────────
+# The runner: order, stop, exit code
 
 
 def test_all_gates_passing_exits_zero():
@@ -286,9 +286,6 @@ def test_a_list_that_returns_nothing_is_unavailable_not_a_failed_gate():
 def test_the_exit_codes_are_the_gate_positions():
     assert [g.number for g in gates.GATES] == [1, 2, 3, 4]
     assert gates.GATES[1].check is gates._gate_drill
-
-
-# ── the runbook names the script ────────────────────────────────────────────────────────────
 
 
 def test_the_runbook_calls_the_script_and_it_runs():

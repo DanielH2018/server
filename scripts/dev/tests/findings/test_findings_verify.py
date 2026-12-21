@@ -19,8 +19,6 @@ LIVE_PROSE = (
     "container log shows a fresh download attempt on the second and third restart"
 )
 
-# --- the body round-trip -------------------------------------------------------------------
-
 PARSER_CASES = {
     "unfenced prose, written by the current open": (
         "details" + verify_by_section("Run the drill and read the summary."),
@@ -100,9 +98,6 @@ def test_verification_instructions_reads_the_issue_body(issue):
     assert verification_instructions(typed(one)) == LIVE_PROSE
 
 
-# --- the report ------------------------------------------------------------------------------
-
-
 def test_report_prints_the_instructions_for_a_finding_that_has_them(issue):
     one = issue(1, title="Traefik startupProbe has no live red-proof")
     one["body"] += verify_by_section(LIVE_PROSE)
@@ -153,9 +148,6 @@ def test_report_keeps_the_break_between_two_paragraphs(issue):
     first = lines.index("    First do this.")
     assert lines[first + 1] == ""
     assert lines[first + 2] == "    Then check that."
-
-
-# --- the CLI -----------------------------------------------------------------------------------
 
 
 def test_verify_rejects_neither_all_nor_numbers(make_tools):

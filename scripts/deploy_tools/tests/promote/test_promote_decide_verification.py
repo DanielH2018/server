@@ -79,9 +79,6 @@ def _reads(world, clock: Clock | None = None) -> promote.Reads:
     return dataclasses.replace(reads, sleep=clock.sleep, clock=clock)
 
 
-# -- the pulls and the seed ------------------------------------------------------------------
-
-
 def test_a_promotion_hands_both_bundles_to_verify(world, monkeypatch, capsys):
     c0, *_, tip = world.commits
     world.set_prod(c0, files=_digests(bento_pdf="a"))
@@ -160,9 +157,6 @@ def test_verify_waits_on_t_not_on_the_triggering_commit(world, monkeypatch, caps
     assert vp.verify(reads, t, c0, expected).verdict == "failed"
     world.transport.statuses[t] = {f"flux/{n}": "success" for n in expected.names}
     assert vp.verify(reads, t, c0, expected).verdict == "good"
-
-
-# -- the wait on a verification in flight ----------------------------------------------------
 
 
 def test_decide_waits_until_prod_and_last_good_agree_then_promotes(world):
@@ -300,9 +294,6 @@ def test_a_5xx_reading_the_superseding_digest_mid_wait_is_retried(world):
     assert (decision.verdict, decision.target) == ("promote", tip), decision.reason
 
 
-# -- the revert rule -------------------------------------------------------------------------
-
-
 def _held_world(world, revert_files: dict[str, bytes]) -> tuple[str, str]:
     """T failed on bento-pdf and `prod` was reset to `last-good`; U is the revert after T."""
     good, _, t, u = world.commits
@@ -412,8 +403,6 @@ def test_a_status_read_that_answers_500_is_a_forge_error(world):
     with pytest.raises(forge.ForgeError, match="HTTP 500"):
         world.clients().github.statuses(t)
 
-
-# -- statuses an earlier promotion left on T -------------------------------------------------
 
 MOVED_AT = datetime(2026, 10, 15, 1, 0, tzinfo=UTC)
 

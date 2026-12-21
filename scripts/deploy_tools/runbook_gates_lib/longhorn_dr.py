@@ -78,9 +78,6 @@ BACKUP_VOLUMES_ARGS = (
 )
 
 
-# ── the gates, as pure verdicts over what the cluster answered ──────────────────────────────
-
-
 @dataclass(frozen=True)
 class BackupVolume:
     """One `backupvolumes.longhorn.io` object.
@@ -154,9 +151,6 @@ def provisioned_empty(
             f"a deploy ran before the restore (backup volume {backup_volume})"
         )
     return found
-
-
-# ── the runner ──────────────────────────────────────────────────────────────────────────────
 
 
 def _backup_volumes(tools: Tools) -> list[BackupVolume]:

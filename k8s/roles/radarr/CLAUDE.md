@@ -28,13 +28,8 @@ when both paths share one mount.
 - **The root filesystem is read-only, and the image sets abc's uid** to the estate's, so
   radarr can import into the estate-owned movie folders. `k8s/roles/sonarr/CLAUDE.md` has the
   detail, since the Deployment shape is shared.
-- **Flux applies it.** Its
-  `containers_list` entry is in `k8s/services.yml`, so nothing applies it by hand, and a merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle. Its image-bump PRs
-  therefore draw no `land-wait` and no `probe.py health` run. authelia, media-volume and traefik
-  are flux-owned too, so the Kustomization lists them in `dependsOn`, and Flux applies this tag
-  only after their Kustomizations are Ready. The Deployment is `Recreate`, so a change that rolls
-  it takes the service down briefly.
+- Flux applies this tag only after the authelia, media-volume and traefik Kustomizations are
+  Ready. The Deployment is `Recreate`, so a change that rolls it takes the service down briefly.
 - **The `radarr-snapshot` Job snapshots `radarr-config` before each revision applies**.
   The radarr Kustomization depends on `radarr-snapshot`, so a revision applies only
   after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. A failed

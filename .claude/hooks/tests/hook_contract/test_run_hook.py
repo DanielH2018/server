@@ -92,7 +92,7 @@ def _run(
     )
 
 
-# --- REJECT: the invocation cannot reach the `.py` ----------------------------------------
+# REJECT: the invocation cannot reach the `.py`
 
 
 @pytest.mark.parametrize("flags", sorted(VARIANTS), ids=sorted(VARIANTS))
@@ -190,7 +190,7 @@ def test_reject_an_unusable_command_line_says_so_and_exits_zero(args, expected):
     assert proc.stdout == ""
 
 
-# --- ACCEPT: the invocation reaches the `.py` ---------------------------------------------
+# ACCEPT: the invocation reaches the `.py`
 
 
 def test_accept_the_quiet_variant_runs_its_hook_and_stays_silent(tmp_path):

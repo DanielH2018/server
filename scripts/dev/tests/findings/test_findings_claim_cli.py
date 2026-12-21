@@ -282,9 +282,6 @@ def test_closing_a_claimed_issue_as_refuted_releases_before_it_closes():
     assert released < add_refuted < closed
 
 
-# --- the stale-at-birth guard ---------------------------------
-
-
 def test_claim_is_clean_when_the_worktree_is_live():
     """The accepting half. `WT` is checked out and held, so the claim will read live."""
     issue = make_issue(1132)
@@ -404,9 +401,6 @@ def test_claim_proceeds_when_the_worktree_read_fails(capsys):
     assert any(f"Claim: `{WT}`" in a for c in calls.gh for a in c)
 
 
-# --- every path that closes or reopens releases the claim ---------------------------
-
-
 def test_close_releases_the_claim_it_closes():
     """A close ends the work, so it releases whoever holds the issue — not just the caller.
 
@@ -445,9 +439,6 @@ def test_close_writes_no_release_for_an_unclaimed_issue():
     assert main(["close", "1132", "--fixed"], tools) == 0
     assert not any("Released: `" in a for c in calls.gh for a in c)
     assert any(c[:2] == ["issue", "close"] for c in calls.gh)
-
-
-# --- the CLI half of the hardening -------------------------------------------------
 
 
 def test_claim_refuses_a_worktree_name_the_trailer_cannot_carry(capsys):
