@@ -1219,10 +1219,12 @@ rather than the store wording. `cc-wait land` reports that deferral as `gave-up`
 ### What the gate catches that promote's verdict and the soak do not
 
 The gate stays a separate step after `promote.py land-wait`, because it reads three things the
-soak never reads. Its probe half requires a fresh `probe_success` of 1 for each ingress route.
-Its `--docker` path grades the Pi's Compose services, which Flux does not deploy. It reads a
-CronJob's last run. The soak reads pod restarts and gated alerts in the services R changed, and
-nothing else (`scripts/renderer/job_files/flux_soak.py`).
+soak never reads. Its probe half requires a fresh `probe_success` of 1 for each ingress route,
+and the soak sees only a home-critical route's probe, once `IngressProbeFailedCritical` fires.
+A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores. The gate's
+`--docker` path grades the Pi's Compose services, which Flux does not deploy. The gate also
+reads a CronJob's last run. The soak reads pod restarts, and critical or `verify="true"` alerts,
+in the services R changed (`scripts/renderer/job_files/flux_soak.py:judge_alerts`).
 
 A measurement over 2026-11-21 to 2026-12-21 decided it (#12775). The source is the `landing`
 annotations both k3s hosts write to Loki, which cover both hosts for the whole window. Each
@@ -1233,7 +1235,8 @@ ran those landings.
 - **The gate read `unhealthy` after `land-wait` settled 6 times**, all on daniel-box.
   - 1 was a defect the PR introduced. #10249's vaultwarden allowlist answered the ingress
     prober 403, and #10271 fixed it. `homelab/promote-verdict` and `flux/soak` both read
-    `success` on that revision.
+    `success` on that revision. Vaultwarden's route is warning-tier, so the soak never read its
+    probe.
   - 2 were real faults on a tag the PR did not change: wg-easy on an overloaded Pi (#10201),
     and Longhorn's `PVCFull` on slskd's claim (#10793).
   - 1 was a CronJob run that passed on its next run: configarr's health check (#10215).

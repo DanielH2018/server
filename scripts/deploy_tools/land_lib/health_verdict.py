@@ -163,8 +163,8 @@ def health(ln: Landing) -> NoReturn:
         )
 
     # DECIDED: the gate stays a step of its own after land-wait, not reads folded into the soak,
-    # because it grades ingress probes, the Pi's Compose services and CronJob runs that the soak
-    # never reads (docs/deploy/landing/landing.md, *What the gate catches that promote's
+    # because it grades warning-tier ingress probes, a fresh probe_success sample, the Pi's
+    # Compose services and CronJob runs, none of which the soak reads (docs/deploy/landing/landing.md, *What the gate catches that promote's
     # verdict and the soak do not*).
     result = _gate_until_readable(ln)
     for line in result.lines:
