@@ -42,6 +42,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+# AIDE pages on a cache file rewritten with no package run since its baseline.
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
+
 from lib.k8s_conditions import (
     NO_CONDITION,
     Condition,

@@ -92,6 +92,11 @@ def test_the_service_carries_the_marker_the_timeout_and_the_stop_hook(package):
     assert re.search(r"^ExecStopPost=.* --stop-post ", unit, re.M)
 
 
+def test_the_service_writes_no_bytecode_beside_the_scripts_aide_watches(package):
+    unit = text(package, SERVICE).splitlines()
+    assert "Environment=PYTHONDONTWRITEBYTECODE=1" in unit
+
+
 def test_daniel_box_skips_the_server_restart_guard_and_the_retired_deploy_lock(package):
     [start] = re.findall(r"^ExecStart=(.*)$", text(package, SERVICE), re.M)
     assert start.startswith("/usr/lib/homelab/homelab-k3s-restart ")
