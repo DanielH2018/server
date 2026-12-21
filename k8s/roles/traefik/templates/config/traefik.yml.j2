@@ -149,6 +149,8 @@ providers:
 {% for ns in traefik_k8s_watched_namespaces %}
       - {{ ns }}
 {% endfor %}
+    # For k8s/roles/longhorn-ui's alias of a Service in a namespace not listed above.
+    allowExternalNameServices: true
     # DECIDED: keep a router whose Service has no ready endpoints (#2747, #2758). With
     # this off, v3.7.13's CRD provider logs `no servers found for <ns>/<svc>` and drops
     # the whole router, so its host briefly maps to no TLS options. A handshake in that

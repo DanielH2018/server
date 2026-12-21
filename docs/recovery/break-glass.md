@@ -552,9 +552,10 @@ What happens without any action:
 - **Stateless pods reschedule on their own.** The node controller marks daniel-server
   unreachable after about 50 s, and each pod's default `node.kubernetes.io/unreachable`
   toleration expires 300 s later. The pods then start on daniel-box.
-- **CoreDNS is one of those, and it has one replica.** In-cluster name resolution fails for
-  about six minutes, until the replacement pod is Ready. Pods with a cached answer or an IP
-  keep working. Do not chase DNS errors in that window.
+- **CoreDNS keeps serving.** It runs two replicas, one per node. The daniel-box replica
+  answers while daniel-server is down. The replacement for the lost pod stays Pending, because
+  the hostname spread (`DoNotSchedule`) allows one replica per node. It starts when
+  daniel-server returns. DNS errors in this window are not expected, so investigate them.
 - **Pods with a Longhorn RWO volume stay Terminating.** Longhorn's
   `node-down-pod-deletion-policy` is `do-nothing`, and the `DECIDED:` comment on
   `k3s_longhorn_node_down_pod_deletion_policy` in `k8s/roles/longhorn/defaults/main.yml`
