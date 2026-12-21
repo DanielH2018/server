@@ -11,7 +11,7 @@ Run: uv run pytest k8s/roles/coredns/tests/test_coredns_render.py
 
 import re
 
-from _k8s_render import host_context, render_role_template
+from _k8s_render import host_context, render_role_template, rendered_role_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
@@ -68,6 +68,16 @@ def test_the_configmap_carries_only_the_corefile_key():
     assert list(cm["data"]) == ["Corefile"], (
         "NodeHosts is written by k3s's node controller, so Flux must never declare it"
     )
+
+
+def test_the_deployment_runs_two_replicas():
+    # fact: k8s/roles/coredns/CLAUDE.md#coredns — cluster DNS, derived from k3s's bundled addon
+    deployments = [
+        doc
+        for _, _, doc in rendered_role_docs("coredns")
+        if doc["kind"] == "Deployment"
+    ]
+    assert [d["spec"]["replicas"] for d in deployments] == [2]
 
 
 def test_the_rendered_corefile_keeps_pihole_first_and_its_anchors():
