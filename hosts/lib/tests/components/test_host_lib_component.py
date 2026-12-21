@@ -32,16 +32,18 @@ def _imported(body: bytes) -> set[str]:
 
 
 def unresolved(package: host_mode.Package) -> set[tuple[str, str]]:
-    """Each (shipped `.py`, `hosts/lib/` module it imports) the package installs nowhere it looks."""
+    """Each (shipped `.py`, `hosts/lib/` module it imports) the package installs nowhere it looks.
+
+    A module in a sub-package resolves through its entry script's directory, so every ancestor
+    directory counts, as does /usr/lib/homelab.
+    """
     found = set()
     for dst, (body, _mode) in package.files.items():
         if not dst.endswith(".py"):
             continue
-        own = PurePosixPath(dst).parent
+        dirs = {*PurePosixPath(dst).parents, SHARED_DIR}
         for module in _imported(body):
-            if not {str(own / f"{module}.py"), str(SHARED_DIR / f"{module}.py")} & set(
-                package.files
-            ):
+            if not {str(d / f"{module}.py") for d in dirs} & package.files.keys():
                 found.add((dst, module))
     return found
 
