@@ -14,10 +14,10 @@ A bad apply here detaches volumes under every stateful service while host probes
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`. A rebuilt cluster
-  gets it from the `longhorn` Kustomization at step 6 of `docs/deploy/flux-deploy-plane.md`'s
-  *Bootstrapping Flux on a rebuilt cluster*. The `longhorn-backup` Kustomization depends on it and
-  creates the backup targets once it reads `Ready`.
+- A rebuilt cluster gets it from the `longhorn` Kustomization at step 6 of
+  `docs/deploy/flux-deploy-plane.md`'s *Bootstrapping Flux on a rebuilt cluster*. The
+  `longhorn-backup` Kustomization depends on it and creates the backup targets once it reads
+  `Ready`.
 - **The workloads are `files/upstream/longhorn.yaml`**, upstream's file byte for byte, pinned by
   `k3s_longhorn_version` and the `longhorn_vendored_manifests` item in `defaults/main.yml`.
   `scripts/dev/vendor_manifest.py` checks the pin and refreshes the copy. The refresh command

@@ -18,8 +18,7 @@ Secret holds.
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`.
-  A rebuilt cluster applies it by hand before it installs Flux, as step 2 of
+- A rebuilt cluster applies it by hand before it installs Flux, as step 2 of
   `docs/recovery/longhorn-disaster-recovery.md`'s *Procedure (fresh host, total loss)*.
 - **The tag renders `prune: false`** (`flux_prune: false`, with the `DECIDED:` marker beside it
   in `defaults/main.yml`). A render that drops a PriorityClass or the identity leaves it serving.

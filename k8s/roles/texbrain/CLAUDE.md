@@ -15,10 +15,6 @@ the File System Access API. See repo-root `CLAUDE.md` for shared conventions.
 - **Digest-pinned `:latest`**, built by the fork below
 - **Host:** daniel-box or daniel-server (k8s), preference only
 - **State:** none. No Secret, no PVC, no backup job — the pod serves files and holds nothing
-- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`,
-  so nothing applies it by hand, and a merged change reaches
-  the cluster when `promote` publishes and verifies the next bundle. Its digest-bump PRs
-  therefore draw no `land-wait` and no `probe.py health` run.
 
 ## The image comes from a fork, and why
 

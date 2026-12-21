@@ -12,9 +12,8 @@ namespace that runs a ReplicaSet. See repo-root `CLAUDE.md` for shared conventio
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`. Each revision
-  runs both CronJobs once as gate Jobs (`flux_cronjob_gates`), which fail the revision on a
-  list or a delete that errors.
+- Each revision runs both CronJobs once as gate Jobs (`flux_cronjob_gates`), which fail the
+  revision on a list or a delete that errors.
 
 ## Notable
 

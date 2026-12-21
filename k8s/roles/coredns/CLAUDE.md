@@ -13,11 +13,9 @@ the bundle from GHCR. A bad apply here stops name resolution, and host probes st
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`.
-  The `.skip` marker that stops k3s reconciling its addon is the
-  `homelab-daniel-box` package's (`hosts/components/k3s-server/`). On a rebuilt
-  cluster the marker goes back only once Deployment `coredns` exists: `docs/deploy/host-packages.md`,
-  *Rebuilding daniel-box*, has that step.
+- The `.skip` marker that stops k3s reconciling its addon is the `homelab-daniel-box` package's
+  (`hosts/components/k3s-server/`). On a rebuilt cluster the marker goes back only once Deployment
+  `coredns` exists: `docs/deploy/host-packages.md`, *Rebuilding daniel-box*, has that step.
 - **The builder is derived, not vendored.** `builder.py` comes from k3s's `manifests/coredns.yaml`
   at `k3s_version`, with each `%{...}%` placeholder written as the value k3s substitutes here.
   That file is not YAML until k3s substitutes it, so no byte-for-byte copy can render and no
