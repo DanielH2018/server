@@ -65,6 +65,7 @@ from pathlib import Path
 
 from deploy_tools.land_lib.core import queue_state
 from deploy_tools.land_lib.serial_lock import TURN_DIR_ENV, TURN_HOST, is_turn_host
+from lib.ssh import ssh_argv
 
 # Beside the turn's lock file, on the same tmpfs.
 DIR = Path("/run/lock/homelab-land-line")
@@ -386,15 +387,7 @@ def over_ssh(host: str, directory: Path = DIR) -> Line:
         words = ("python3", "-c", _REMOTE, str(directory), op, *args)
         try:
             done = subprocess.run(
-                [
-                    "ssh",
-                    "-o",
-                    "BatchMode=yes",
-                    "-o",
-                    "ConnectTimeout=10",
-                    host,
-                    " ".join(shlex.quote(word) for word in words),
-                ],
+                ssh_argv(host, shlex.join(words)),
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
