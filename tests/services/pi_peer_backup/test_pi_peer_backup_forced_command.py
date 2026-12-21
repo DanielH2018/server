@@ -120,8 +120,13 @@ def test_the_key_is_pinned_to_the_wrapper_the_package_installs():
     assert f"ssh-ed25519 {key}" == public
     assert re.search(edit["regexp"], edit["line"])
     assert edit["mode"] == "0600"
-    assert options.startswith("restrict,")
-    pinned = re.fullmatch(rf'restrict,command="{re.escape(dest)} (\S+)"', options)
+    nodes = ",".join(
+        host_vars(host)["server_ip"] for host in ("daniel-box", "daniel-server")
+    )
+    pinned = re.fullmatch(
+        rf'from="{re.escape(nodes)}",restrict,command="{re.escape(dest)} (\S+)"',
+        options,
+    )
     assert pinned, options
     # All three agree at the value a deploy renders, not at a variable name.
     env = next(

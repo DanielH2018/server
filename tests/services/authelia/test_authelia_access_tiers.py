@@ -13,6 +13,7 @@ entries would pass that loop vacuously, so KNOWN_SSO names a set it must contain
 
 import ipaddress
 import random
+import re
 
 import pytest
 from lib import yaml_fast
@@ -118,28 +119,41 @@ def test_an_sso_entry_without_a_hostname_is_flagged():
 # --- applied to the real render ----------------------------------------------------------
 
 
-def _rendered_rules():
+def _rendered_config():
     for role, _name, doc in rendered_docs():
         if role != "authelia" or doc.get("kind") != "Secret":
             continue
         raw = (doc.get("stringData") or {}).get("configuration.yml")
         if raw:
             config: dict = as_object(yaml_fast.safe_load(raw), "configuration.yml")
-            return config["access_control"]["rules"]
+            return config
     raise AssertionError("authelia configuration.yml not found in the render")
 
 
-def _matches(rule, host, source, groups=()):
+def _rendered_rules():
+    return _rendered_config()["access_control"]["rules"]
+
+
+def _domains(rule):
+    """The rule's `domain` as a list, empty for a rule that names a `domain_regex`."""
+    domain = rule.get("domain", [])
+    return [domain] if isinstance(domain, str) else domain
+
+
+def _matches(rule, host, source, groups=(), user=None):
     """Authelia's first-match test for a UI request to `/`, so a path-scoped bypass never
     matches: `*.x` matches any host ending in `.x`, `networks` scopes by source, and a
-    `group:` subject matches only a user in one of the named groups.
+    `group:` or `user:` subject matches only a user in one of the named groups or by name.
 
     The wildcard is a suffix match here. Every host the
     tests below resolve is either named exactly by a generated rule or is one label under
     the wildcard, so no verdict depends on whether Authelia matches deeper labels."""
-    domains = rule["domain"] if isinstance(rule["domain"], list) else [rule["domain"]]
-    if not any(
-        host == d or (d.startswith("*.") and host.endswith(d[1:])) for d in domains
+    if "domain_regex" in rule:
+        if not re.search(rule["domain_regex"], host):
+            return False
+    elif not any(
+        host == d or (d.startswith("*.") and host.endswith(d[1:]))
+        for d in _domains(rule)
     ):
         return False
     networks = rule.get("networks") or []
@@ -150,14 +164,16 @@ def _matches(rule, host, source, groups=()):
     subjects = rule.get("subject") or []
     if isinstance(subjects, str):
         subjects = [subjects]
-    if subjects and not any(s in {f"group:{g}" for g in groups} for s in subjects):
+    identity = {f"user:{user}", *(f"group:{g}" for g in groups)}
+    if subjects and identity.isdisjoint(subjects):
         return False
     return "resources" not in rule
 
 
-def _policy(rules, host, source, groups=()):
+def _policy(rules, host, source, groups=(), user=None):
     return next(
-        (r["policy"] for r in rules if _matches(r, host, source, groups)), "deny"
+        (r["policy"] for r in rules if _matches(r, host, source, groups, user)),
+        "deny",
     )
 
 
@@ -172,12 +188,9 @@ def test_every_sso_entry_resolves_to_its_declared_tier():
     missing = KNOWN_SSO - names
     assert not missing, f"census lost {sorted(missing)}"
     assert len(entries) >= 24, len(entries)
-    domain = next(
-        d
-        for r in rules
-        for d in ([r["domain"]] if isinstance(r["domain"], str) else r["domain"])
-        if d.startswith("*.local.")
-    )[len("*.local.") :]
+    domain = next(d for r in rules for d in _domains(r) if d.startswith("*.local."))[
+        len("*.local.") :
+    ]
     for entry in entries:
         host = f"{entry['hostname']}.local.{domain}"
         # As an `admins` member, so karma's subject-scoped rule yields its declared tier.
@@ -198,10 +211,7 @@ def test_the_wildcards_are_the_last_two_rules():
     rules = _rendered_rules()
     tail = [r["domain"] for r in rules[-2:]]
     assert all(isinstance(d, str) and d.startswith("*.") for d in tail), tail
-    assert not any(
-        isinstance(r["domain"], str) and r["domain"].startswith("*.")
-        for r in rules[:-2]
-    )
+    assert not any(any(d.startswith("*.") for d in _domains(r)) for r in rules[:-2])
 
 
 def test_the_one_factor_rule_is_scoped_like_the_wildcard_it_replaces():
@@ -209,21 +219,21 @@ def test_the_one_factor_rule_is_scoped_like_the_wildcard_it_replaces():
     RFC1918 `networks` list, so a non-LAN source still falls through to two_factor."""
     rules = _rendered_rules()
     wildcard = next(
-        r for r in rules if r["domain"] == f"*.local.{host_context()['domain']}"
+        r for r in rules if _domains(r) == [f"*.local.{host_context()['domain']}"]
     )
     generated = next(
         r
         for r in rules
-        if r["policy"] == "one_factor" and isinstance(r["domain"], list)
+        if r["policy"] == "one_factor" and isinstance(r.get("domain"), list)
     )
     assert generated["networks"] == wildcard["networks"]
     assert wildcard["networks"] == RFC1918
 
 
 def _karma_host(rules):
-    domain = next(
-        r["domain"] for r in rules if str(r["domain"]).startswith("*.local.")
-    )[len("*.local.") :]
+    domain = next(d for r in rules for d in _domains(r) if d.startswith("*.local."))[
+        len("*.local.") :
+    ]
     return f"karma.local.{domain}"
 
 
@@ -255,3 +265,25 @@ def test_the_public_silence_ui_admits_admins_only_from_any_source():
     assert _policy(rules, host, "1.2.3.4", groups=("admins",)) == "two_factor"
     assert _policy(rules, host, "1.2.3.4", groups=("dev",)) == "deny"
     assert _policy(rules, host, "1.2.3.4") == "deny"
+
+
+def test_the_ui_test_user_signs_in_on_lan_names_only():
+    """Every public name refuses claude-ui, Karma's included, whose rule admits `admins`."""
+    rules = _rendered_rules()
+    domain = host_context()["domain"]
+    admins = ("admins", "dev")
+    for host in (domain, f"karma.{domain}", f"code-server.{domain}"):
+        assert _policy(rules, host, "1.2.3.4", admins, "claude-ui") == "deny", host
+    for name, tier in (("code-server", "two_factor"), ("sonarr", "one_factor")):
+        host = f"{name}.local.{domain}"
+        assert _policy(rules, host, "10.0.0.5", admins, "claude-ui") == tier, host
+
+
+def test_the_lan_one_factor_oidc_policy_asks_for_two_factors_elsewhere():
+    """Grafana's and Headlamp's sign-in has the tier of the route it leads to."""
+    oidc = _rendered_config()["identity_providers"]["oidc"]
+    clients = {c["client_id"]: c["authorization_policy"] for c in oidc["clients"]}
+    assert clients["grafana"] == clients["headlamp"] == "lan_one_factor"
+    policy = oidc["authorization_policies"]["lan_one_factor"]
+    assert policy["default_policy"] == "two_factor"
+    assert policy["rules"] == [{"policy": "one_factor", "networks": RFC1918}]
