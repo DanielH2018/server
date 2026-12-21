@@ -21,9 +21,11 @@ import pytest
 from _condition_status_row import CONDITION_STATUS_IS_PARSED
 from _future_annotations_row import NO_FUTURE_ANNOTATIONS
 from _helpers import REPO
+from _host_membership_row import NO_HOST_SHAPED_MEMBERSHIP
 from _pass_through_row import NO_PASS_THROUGH_FUNCTIONS
 from _printed_json_row import PRINTED_JSON_IS_COMPACT
 from _rfc3339_replace_row import NO_Z_REPLACEMENT
+from _ssh_argv_row import SSH_COMMANDS_COME_FROM_LIB
 from _tag_kind_suffix_row import TAG_KIND_SUFFIXES_ARE_OWNED
 from _rendered_documents_row import RENDERED_OBJECTS_ARE_PARSED
 from _row_table import (
@@ -45,25 +47,6 @@ def _parse(subject: Subject) -> ast.AST | None:
         return ast.parse(subject.text)
     except SyntaxError:
         return None
-
-
-# Close to what CodeQL matches, not to what a valid hostname is.
-HOST_SHAPED = re.compile(
-    r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*\.(io|com|net|org|local|dev|lan)$"
-)
-
-
-def _host_membership_offence(subject: Subject) -> list[str]:
-    tree = _parse(subject)
-    return [
-        f"line {node.lineno}"
-        for node in (ast.walk(tree) if tree else ())
-        if isinstance(node, ast.Compare)
-        and isinstance(node.left, ast.Constant)
-        and isinstance(node.left.value, str)
-        and HOST_SHAPED.match(node.left.value)
-        and any(isinstance(op, (ast.In, ast.NotIn)) for op in node.ops)
-    ]
 
 
 _BANNED_YAML = frozenset({"safe_load", "safe_load_all"})
@@ -201,29 +184,7 @@ _ARGV_FLAG_TEST = re.compile(r"""["']-[\w-]+["']\s+(?:not\s+)?in\s+(?:sys\.)?arg
 
 ROWS = (
     NO_FUTURE_ANNOTATIONS,
-    Census(
-        name="no-host-shaped-membership-literal",
-        reason=(
-            'CodeQL\'s py/incomplete-url-substring-sanitization fires on `"<host>.<tld>" in x` '
-            "and cannot tell a substring check on a URL from exact membership in a collection, "
-            'which is what this repo writes. On a collection write `any(x == "<host>" for x in '
-            "seq)`; on a URL, parse it and compare the host. On rendered text `in` is right: "
-            "match a surrounding anchor with a regex, or add the file to `allow` with the reason."
-        ),
-        files=lambda: tracked("*.py"),
-        offence=_host_membership_offence,
-        red=(
-            Subject("a.py", 'assert "backups.longhorn.io" in calls\n'),
-            Subject("b.py", 'assert "www.local.example.com" not in fqdns\n'),
-        ),
-        green=(
-            Subject("a.py", 'assert any(c == "backups.longhorn.io" for c in calls)\n'),
-            Subject("b.py", 'assert "delete" in argv\n'),
-            Subject("c.py", 'assert host in {"a.longhorn.io"}\n'),
-        ),
-        min_matches=100,
-        must_find=frozenset({"tests/_helpers.py"}),
-    ),
+    NO_HOST_SHAPED_MEMBERSHIP,
     Census(
         name="yaml-parses-through-libyaml",
         reason=(
@@ -450,6 +411,7 @@ ROWS = (
     ),
     NO_PASS_THROUGH_FUNCTIONS,
     NO_Z_REPLACEMENT,
+    SSH_COMMANDS_COME_FROM_LIB,
     TAG_KIND_SUFFIXES_ARE_OWNED,
 )
 _IDS = [row.name for row in ROWS]

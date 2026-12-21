@@ -97,15 +97,15 @@ def test_the_keys_directory_is_the_bind_pi_peer_backup_pulls(service):
     assert backup_src == f"{PROJECT_DIR}/config/"
 
 
-def test_the_project_and_config_directories_have_tmpfiles_lines_with_the_live_modes():
-    """755 ubuntu for the project directory and 755 root for ./config, read from the live Pi."""
+def test_the_project_and_config_directories_have_tmpfiles_lines():
+    """The project directory is ubuntu's, and ./config is closed to every user but root."""
     lines = [
         line.split()
         for line in TMPFILES.read_text().splitlines()
         if line.startswith("d ")
     ]
     assert ["d", PROJECT_DIR, "0755", "ubuntu", "ubuntu", "-"] in lines
-    assert ["d", f"{PROJECT_DIR}/config", "0755", "root", "root", "-"] in lines
+    assert ["d", f"{PROJECT_DIR}/config", "0700", "root", "root", "-"] in lines
 
 
 def test_the_package_points_the_include_at_the_project_directory(package):

@@ -57,7 +57,6 @@ from diagnostics.probe_lib.cli_parser import Subcommand, flag
 from diagnostics.probe_lib import core
 from lib import observability
 from lib.inventory_lists import PI_HOST
-from diagnostics.probe_lib.core import pi_ssh_argv
 from diagnostics.probe_lib import health_alerts, health_checkout, health_plumbing
 from diagnostics.probe_lib import health_backup_targets, health_cronjob
 from diagnostics.probe_lib.health_render import entries as _entries
@@ -107,6 +106,7 @@ from lib.kubectl import (
     served_cluster,
 )
 from lib.repo_paths import K8S_ROLES
+from lib.ssh import ssh_argv
 
 
 def _role_kind_targets(
@@ -449,7 +449,7 @@ def run_health(
         # A failed ssh or unparseable inspect is a read that did not happen, not an absent
         # container:
         # reporting `[]` printed MISSING for an unreachable Pi.
-        argv = pi_ssh_argv(shlex.join(inspect_argv(container)))
+        argv = ssh_argv(PI_HOST, shlex.join(inspect_argv(container)))
         out = subprocess.run(argv, capture_output=True, text=True)
         if out.returncode != 0:
             print(

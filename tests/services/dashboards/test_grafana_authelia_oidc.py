@@ -183,13 +183,13 @@ def test_grafana_groups_claim_reaches_the_id_token(live):
 
 
 def test_grafana_client_policy_matches_the_route_it_fronts(live):
-    """one_factor, the tier the `*.local.<domain>` access_control rule already applies.
+    """one_factor on the LAN, the tier the `*.local.<domain>` access_control rule applies.
 
     two_factor here would demand a TOTP the headless `-m ui` browser cannot answer, while
     every repo-side check stayed green.
     """
     client, _env, _provider = live
-    assert client["authorization_policy"] == "one_factor"
+    assert client["authorization_policy"] == "lan_one_factor"
 
 
 def test_grafana_callback_is_registered_for_the_root_url(live):
