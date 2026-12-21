@@ -1457,11 +1457,18 @@ publishes nothing (`scripts/deploy_tools/bundle_census.py:PUBLISH_FLOOR`).
 The build step passes each published tag to the renderer with `--role` and no
 `--secret-stubs`. No `--secret-stubs` is what selects placeholder mode, the only mode that
 publishes (`docs/deploy/homelab-render.md`, *Placeholder mode*). With no published tag the step runs
-`homelab_render.py cluster --out out --shared-only --all-images` instead, because `cluster`
+`homelab_render.py cluster` with `--shared-only --all-images` instead, because `cluster`
 without `--role` renders every tag. That bundle holds the shared kinds and a root listing them,
 and no tag, so the first decryption of the cluster file gets a revision of its own. Both
-branches pass `--all-images`, because the `images` job refuses a render without
-`images/tags.json` and `publish` needs that job (#5593).
+branches pass `--all-images`, so the bundle's `images/digests.json` records every built image.
+
+Three jobs run before `publish`, in this order:
+
+1. `contexts` renders the image contexts, and `promote.py known-digests` reads the image digests
+   out of the newest published bundle that cosign verifies.
+1. `images` reuses each digest that bundle records, and builds and pushes every other image.
+1. `render` renders the bundle with each ref pinned at its digest (`--image-digests`), then
+   checks and scans it.
 The `promote-render-no-tag-branch-renders-the-shared-kinds` row of
 `tests/repo/census_rows/test_census_rows_workflows.py` fails a no-tag branch without
 `--shared-only` or `--all-images`.

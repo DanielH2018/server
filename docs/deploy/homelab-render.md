@@ -136,8 +136,13 @@ file. A consumer's ref reads its tag
 from the same computation, never from `render_guard.py:BUILT_IMAGE_TAG_STUBS`. No
 Kustomization's path reaches `DIR/images/`, and the bundle's footprints leave it out. A stub
 render writes no image context, and `--shared-only` writes one only beside `--all-images`. `scripts/renderer/renderer_lib/images.py`
-holds the writer and the checks. No job builds the contexts yet. D5.4a2 adds the `images`
-job that builds and pushes them, and D5.4b points the flux-owned consumers at GHCR.
+holds the writer and the checks. promote's `images` job builds and pushes the contexts.
+
+`--image-digests FILE` pins each built image's ref at the digest `FILE` names, as
+`<content tag>@sha256:<hex>`, and writes the map to `DIR/images/digests.json`. The publish job
+passes the file its `images` job wrote. The render fails when `FILE` names no digest for an
+image it builds, or when a ref carries none. Without the flag a ref carries its content tag
+alone.
 
 Every render, in either mode, stamps `checksum/restart` on the pod template of each restart
 target of a flux-owned tag that names a ConfigMap or Secret. Every `manifests_self_rollouts`
