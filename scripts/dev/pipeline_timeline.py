@@ -83,6 +83,7 @@ three-day window covers a missed day.
 
 import json
 import re
+import shlex
 import statistics
 import subprocess
 import sys as _sys
@@ -100,6 +101,7 @@ from dev.fanout_lib.review.api import RECORD_NAME, SAVED_FORMAT
 from dev.fanout_lib.stops import load_stops, stop_lines
 from lib.cli_help import ArgumentParser, answer_help
 from lib.gh import gh_json
+from lib.ssh import ssh_command
 
 from lib import host_modules
 from ci_verdict import WorkflowRun
@@ -521,7 +523,7 @@ def pull_reviews(host: str, dest: Path) -> str:
     dest.mkdir(parents=True, exist_ok=True)
     cmd = [
         "rsync", "-a", "--include=*.json", "--exclude=*",
-        "-e", "ssh -o BatchMode=yes -o ConnectTimeout=10",
+        "-e", shlex.join(ssh_command()),
         f"{host}:{REMOTE_REVIEWS}", f"{dest}/",
     ]  # fmt: skip
     try:

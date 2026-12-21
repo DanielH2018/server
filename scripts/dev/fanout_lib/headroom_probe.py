@@ -43,7 +43,7 @@ cc-wait retries it.
 A FRESH READ EVERY TIME. Each read spends one HTTP GET to deploy-ui, one ssh connection to
 daniel-server and one `gh api` call, at a 120s interval. The source does not declare `remote`, so cc-wait never answers a
 wait from another wait's reading. The ssh connection goes through the transport's
-control socket (`transport.mux_opts`), which a `launch` started within `MUX_PERSIST_S` reuses
+control socket (`lib.ssh.control_dir`), which a `launch` started within `MUX_PERSIST_S` reuses
 rather than opening another against `ufw limit ssh`.
 """
 
