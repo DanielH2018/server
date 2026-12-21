@@ -101,7 +101,8 @@ def _pod_specs(files: Mapping[str, str]) -> list[tuple[str, dict]]:
     ]
 
 
-def _hostnames(terms: Iterable[Mapping]) -> list[str]:
+def hostnames(terms: Iterable[Mapping]) -> list[str]:
+    """The node names `nodeSelectorTerms` match by `kubernetes.io/hostname In`, in order."""
     return [
         str(value)
         for term in terms
@@ -111,21 +112,20 @@ def _hostnames(terms: Iterable[Mapping]) -> list[str]:
     ]
 
 
-def nodes(spec: Mapping) -> list[str]:
-    """The node names a pod spec selects or prefers by `kubernetes.io/hostname`, in order.
-
-    It reads `nodeSelector`, then the required node affinity, then the preferred one.
-    """
-    found = []
+def required_nodes(spec: Mapping) -> list[str]:
+    """The node names a pod spec's `nodeSelector`, then its required node affinity, demand."""
     selector = (spec.get("nodeSelector") or {}).get(HOSTNAME)
-    if selector:
-        found.append(str(selector))
     affinity = (spec.get("affinity") or {}).get("nodeAffinity") or {}
     required = affinity.get("requiredDuringSchedulingIgnoredDuringExecution") or {}
-    found += _hostnames(required.get("nodeSelectorTerms") or [])
+    found = hostnames(required.get("nodeSelectorTerms") or [])
+    return list(dict.fromkeys([str(selector), *found] if selector else found))
+
+
+def preferred_nodes(spec: Mapping) -> list[str]:
+    """The node names a pod spec's preferred node affinity names by `kubernetes.io/hostname`."""
+    affinity = (spec.get("affinity") or {}).get("nodeAffinity") or {}
     preferred = affinity.get("preferredDuringSchedulingIgnoredDuringExecution") or []
-    found += _hostnames(p.get("preference") or {} for p in preferred)
-    return list(dict.fromkeys(found))
+    return list(dict.fromkeys(hostnames(p.get("preference") or {} for p in preferred)))
 
 
 def images(spec: Mapping) -> list[str]:
@@ -182,7 +182,7 @@ def targets(
             )
         named = [(name, spec) for name, spec in named if name in wanted]
     specs = [spec for _, spec in named]
-    if not all(nodes(s) for s in specs):
+    if not all(required_nodes(s) or preferred_nodes(s) for s in specs):
         raise RenderError(
             f"{tag} sets flux_prepull_timeout, and a workload in its render names no node by "
             f"{HOSTNAME}, so the pre-pull cannot tell where the pod will run"

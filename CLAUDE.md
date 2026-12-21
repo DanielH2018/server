@@ -3,8 +3,8 @@
 ## Project Overview
 
 A k3s homelab across three hosts, managed as code from this repo. `docs/reference/services.md`
-holds the per-service host/route/auth/backup/auto-deploy facts; the `docs-refresh` cron
-regenerates it.
+holds the per-service node/route/auth/backup/auto-deploy facts. Its Node column says which
+services stop when a node goes down, and the `docs-refresh` cron regenerates it.
 
 - `daniel-box` — k3s server / control-plane node: Traefik edge, Authelia+OIDC, Pi-hole DNS,
   Longhorn storage, most workloads.

@@ -23,9 +23,11 @@ UNKNOWN = "unknown"
 
 @dataclass
 class ServiceRow:
-    """One row of the service catalog: a single service's derived facts, host-scoped.
+    """One row of the service catalog: a single service's derived facts.
 
     Attributes:
+        node: Where the service's pods run: pinned to a node, preferring one, on every node,
+            free, or no pods in the role's render.
         route: The IngressRoute/Traefik reachability derivation, or an `UNKNOWN` explanation.
         auth_tier: Whether the route sits behind Authelia, read from `gated`, and
             the policy its entry declares (`auth_tier`) when it does.
@@ -34,7 +36,7 @@ class ServiceRow:
     """
 
     name: str
-    host: str
+    node: str
     route: str
     auth_tier: str
     backup_tier: str
