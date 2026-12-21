@@ -355,5 +355,6 @@ nav:
       - Review:
           - Failure classes: claude/review/failure-classes.md
           - Harness articles (2026-12-09): claude/review/harness-articles-2026-12-09.md
+          - Opus 5.6 article (2026-12-21): claude/review/opus-5-6-article-2026-12-21.md
           - Production backprop: claude/review/production-backprop.md
           - Reviewer eval: claude/review/reviewer-eval.md
