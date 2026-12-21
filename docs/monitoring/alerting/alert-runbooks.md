@@ -766,6 +766,23 @@ monitor triage poll has not completed a clean run.
   homelab-claude-triage-poll` on daniel-box.
 - If `claude_code_triage_enabled` is false on purpose, delete this rule.
 
+### `ClaudeTriageNotDiagnosing`
+
+The newest three or more triage runs in a row ended without a diagnosis, so an alert opens a run
+that tells you nothing.
+
+- Read the newest reports under `https://artifacts.daniel-hunter.com/a/daniel-box-claude-triage/`.
+  Each gives the run's state and, when a session ran, why it stopped.
+- `failed` means the session returned an error or nothing. A spent Claude limit and a lapsed
+  login both end this way, and the report quotes the session's own words.
+- `timeout` means the session ran past its wall clock. `inconclusive` means it reached its budget
+  or turn cap, or named a cause with low confidence.
+- `capped` means the daily cap was reached, so no session ran. Look for an alert that keeps
+  falling, and route it to `none` in
+  `hosts/components/claude-code/templates/claude-triage-pins.j2` if triage cannot help with it.
+- To clear the alert, start a drill (*Alert-triggered triage* in
+  `docs/claude/sessions/claude-agent-user.md`). One run that ends `diagnosed` resets the count.
+
 ### `ClaudeFanoutLanderNotReporting`
 
 No `claude-fanout-server-lander` verdict newer than 3300 seconds reached Prometheus, so the
