@@ -16,6 +16,7 @@ Run: uv run pytest tests/staging/test_staging_egress_fence_fires.py
 """
 
 from _fence_probe import (
+    AGENT_IP,
     CONTROL,
     POD_IP,
     _all_vars,
@@ -211,4 +212,36 @@ def test_a_leak_alarms_on_the_fence_check_before_it_aborts_the_run(tmp_path):
 
     assert [status for status, _ in made] == ["down"], made
     assert "BROKEN" in made[0][1] and "WGEASY" in made[0][1], made
+    assert fence_textfile_success(tmp_path) == "0"
+
+
+def test_a_fence_that_holds_for_both_guests_records_each_guests_dials(tmp_path):
+    """ACCEPT: the agent guest is dialled from too, and its refusals are evidence of their own."""
+    verdict, lines = run_fence(
+        tmp_path,
+        guest_reachable=[CONTROL],
+        host_reachable=host_reaches(),
+        agent_reachable=[CONTROL],
+    )
+
+    assert verdict == "VERDICT hold", verdict
+    assert len([l for l in lines if l.endswith(f"from {AGENT_IP}")]) == 6, lines
+    assert fence_reports(tmp_path) and fence_reports(tmp_path)[0][0] == "up"
+
+
+def test_a_leak_from_the_agent_guest_alone_aborts_the_run(tmp_path):
+    """REJECT: the agent guest is handed the cluster token too, so a leak from it alone is fatal.
+
+    The drill guest's own dials all hold, so only the agent guest's measurement can catch it.
+    """
+    pi = _load_host_vars("daniel-pi")["server_ip"]
+    verdict, _ = run_fence(
+        tmp_path,
+        guest_reachable=[CONTROL],
+        host_reachable=host_reaches(),
+        agent_reachable=[CONTROL, f"http://{pi}:51821"],
+    )
+
+    assert verdict.startswith("FAIL egress fence BROKEN"), verdict
+    assert f"WGEASY@{AGENT_IP}" in verdict, verdict
     assert fence_textfile_success(tmp_path) == "0"

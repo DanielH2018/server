@@ -48,19 +48,24 @@ def _load_host_vars(host: str):
     return host_vars(host)
 
 
-# `$BASH` is an absolute path, so the guest's PATH can be narrowed to the stub directory.
+# `$BASH` is an absolute path, so the guest's PATH can be narrowed to the stub directory. The first
+# argument is the guest's address, as ssh_argv's stub passes it.
 GUEST_SSH_STUB = """\
 #!/bin/bash
-export FENCE_SIDE=guest PATH="$GUEST_STUBS"
-exec "$BASH" "${@:2}"
+export FENCE_SIDE=guest FENCE_GUEST="$1" PATH="$GUEST_STUBS"
+exec "$BASH" "${@:3}"
 """
 
-# A target can be reachable from daniel-server and refused from the guest.
+# A target can be reachable from daniel-server and refused from the guest. The agent guest reads
+# its own list when the test gives it one.
 DIAL_STUB = """\
 #!/bin/bash
 target="${@: -1}"
 list="$HOST_REACHABLE"
-[[ "${FENCE_SIDE:-host}" == guest ]] && list="$GUEST_REACHABLE"
+if [[ "${FENCE_SIDE:-host}" == guest ]]; then
+  list="$GUEST_REACHABLE"
+  [[ "$FENCE_GUEST" == "$STUB_AGENT_IP" ]] && list="$AGENT_REACHABLE"
+fi
 while read -r line; do [[ "$line" == "$target" ]] && exit 0; done < "$list"
 exit 7
 """
@@ -88,12 +93,14 @@ LOG_DIR="$EVIDENCE"
 NAME=etcd-drill
 fail() { printf 'FAIL %s\\n' "$*" >"$VERDICT"; exit 1; }
 report() { :; }
-ssh_argv() { printf '%s\\n' "$STUBS/guest-ssh"; }
-fence_check
+ssh_argv() { printf '%s\\n' "$STUBS/guest-ssh" "${1:-$GUEST_IP}"; }
+if [[ -n "$AGENT_REACHABLE" ]]; then fence_check "$GUEST_IP" "$STUB_AGENT_IP"; else fence_check; fi
 printf 'VERDICT %s\\n' "$FENCE_VERDICT" >"$VERDICT"
 """
 
 CONTROL = "https://1.1.1.1"
+# The agent guest's address, which the real run reads from its DHCP lease.
+AGENT_IP = "192.168.140.57"
 # The pod IP the `ip neigh` stub answers with, inside k3s_pod_cidr.
 POD_IP = "10.42.1.216"
 
@@ -166,11 +173,13 @@ def run_fence(
     host_reachable=(),
     guest_tools=("curl", "ping"),
     pod_ip=POD_IP,
+    agent_reachable=None,
 ):
     """Render the orchestrator, run its fence leg alone, and return (verdict, evidence lines).
 
     The verdict is `VERDICT hold`, `VERDICT hold,unproven=<labels>`, or the `FAIL <message>` the
-    leg exits with.
+    leg exits with. With `agent_reachable`, the leg dials from the agent guest at AGENT_IP too,
+    which reaches those targets.
     """
     body = rendered_orchestrator()
     assert body.rstrip().endswith(ENTRYPOINT), (
@@ -203,6 +212,9 @@ def run_fence(
     guest_list, host_list = tmp_path / "guest-reachable", tmp_path / "host-reachable"
     guest_list.write_text("".join(f"{t}\n" for t in guest_reachable))
     host_list.write_text("".join(f"{t}\n" for t in host_reachable))
+    agent_list = tmp_path / "agent-reachable"
+    if agent_reachable is not None:
+        agent_list.write_text("".join(f"{t}\n" for t in agent_reachable))
     evidence, verdict = tmp_path / "evidence", tmp_path / "verdict"
     evidence.mkdir()
 
@@ -217,6 +229,8 @@ def run_fence(
             "GUEST_STUBS": str(guest_stubs),
             "GUEST_REACHABLE": str(guest_list),
             "HOST_REACHABLE": str(host_list),
+            "AGENT_REACHABLE": str(agent_list) if agent_reachable is not None else "",
+            "STUB_AGENT_IP": AGENT_IP,
             "EVIDENCE": str(evidence),
             "VERDICT": str(verdict),
             "STUB_POD_IP": pod_ip,

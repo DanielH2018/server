@@ -13,51 +13,76 @@ A weekly `--list-only` drill on daniel-box (`k3s_etcd_restore_drill_cron`, armed
 `EtcdRestoreDrillListOnlyNotReporting` pages when no run has reported for 8 days.
 The monthly drill reports through `EtcdRestoreDrillFailed` and `EtcdRestoreDrillNotReporting`.
 
-No drill exercises the steps after the object graph comes back: the agent rejoin, the Longhorn
-reattach, and the restore onto a replacement host rather than into a scratch data-dir. Those
-steps are unverified.
+The monthly drill also exercises the agent handshake against a restored server. A second
+throwaway guest joins the restored scratch server as a k3s agent, under a node name the snapshot
+does not hold. The drill passes only once that Node registers.
+
+No drill exercises the other steps after the object graph comes back: daniel-server rejoining
+under its own node name and node password, the Longhorn reattach, and the restore onto a
+replacement host rather than into a scratch data-dir. Those steps are unverified until a real
+restore runs ([#12780](https://github.com/DanielH2018/server/issues/12780)).
 
 A scratch restore alongside the running k3s does not work: `k3s server --cluster-reset`
 assumes it is the only k3s on the host. The header of `scripts/backup/etcd_restore_drill.sh`
 records the five obstacles found, including how k3s reads `--cluster-reset-restore-path` and
 the port layout of the isolation flags. The full drill therefore runs in a throwaway guest
-(below). A real restore on daniel-box under a scheduled outage would also prove the agent
-rejoin and the Longhorn reattach, and it has never been done.
+(below). A real restore on daniel-box under a scheduled outage would also prove daniel-server's
+own rejoin and the Longhorn reattach, and it has never been done.
 
 ## The full drill runs monthly in a throwaway guest
 
 `hosts/components/hypervisor` ships `etcd-restore-drill-vm` on daniel-server,
 and `homelab-etcd-restore-drill.timer` runs it as root on `etcd_drill_full_cron` (`hosts/vars.yml`: the first day of each month, 11:20 UTC). One run:
 
-1. builds a transient libvirt guest (`etcd-drill`, 2 GiB / 2 vCPU / 20 G) from the same pinned
-   cloud image as the staging guest, on the staging network and behind its egress fence — the
-   guest reaches R2 and nothing on the LAN;
-2. copies in daniel-server's own `k3s` binary, the cluster token (daniel-server's `K3S_TOKEN`,
-   which is the server token — k3s writes the same value to `token` and `node-token` when no
-   `--agent-token` is set) and the R2 env file, at the paths `etcd_restore_drill.sh` reads;
-3. lists the bucket with a SigV4 `ListObjectsV2` to name the newest `offbox-*` snapshot,
+1. builds two transient libvirt guests (2 GiB / 2 vCPU / 20 G each) from the same pinned cloud
+   image as the staging guest, on the staging network and behind its egress fence. `etcd-drill`
+   runs the restore. `etcd-drill-agent` joins it as a k3s agent, and it takes a dynamic DHCP
+   lease that the orchestrator reads back from libvirt. The fence leg dials from each guest
+   before either holds a credential, so each reaches R2 and nothing on the LAN;
+2. copies into `etcd-drill` daniel-server's own `k3s` binary, the cluster token (daniel-server's
+   `K3S_TOKEN`, which is the server token — k3s writes the same value to `token` and
+   `node-token` when no `--agent-token` is set) and the R2 env file, at the paths
+   `etcd_restore_drill.sh` reads. `etcd-drill-agent` gets the binary and the token, as a systemd
+   environment file, and no R2 credential;
+3. starts `k3s agent` in `etcd-drill-agent` against the drill guest's scratch server, with
+   `--node-name etcd-drill-agent` and `--disable-apiserver-lb`. The agent retries until the
+   scratch server answers, and the second flag keeps it off the daniel-box address that the
+   restored `kubernetes` endpoints still name;
+4. lists the bucket with a SigV4 `ListObjectsV2` to name the newest `offbox-*` snapshot,
    downloads that object with a SigV4 GET, and runs the drill against it with
-   `--local-snapshot`. The guest cannot use the drill's own S3 mode for either half:
-   `k3s etcd-snapshot list` lists through a running k3s server's supervisor API (since k3s
-   1.29) and there is no server in the guest, and the S3 path doubling (see the script
-   header) makes the local-file form the working one for the restore;
-4. pulls the drill's stdout, `restore.log` and `server.log` out to
-   `/var/log/etcd-restore-drill/<run-id>/` on daniel-server (pruned after 400 days), then
-   destroys the guest and deletes its disk — pass or fail, so no restored etcd database, token
-   copy or credential outlives a run;
-5. stamps `/var/lib/etcd-restore-drill/last-success-full` on daniel-server and writes the verdict
+   `--local-snapshot` and `--await-agent etcd-drill-agent`. The guest cannot use the drill's own
+   S3 mode for either half: `k3s etcd-snapshot list` lists through a running k3s server's
+   supervisor API (since k3s 1.29) and there is no server in the guest, and the S3 path
+   doubling (see the script header) makes the local-file form the working one for the restore.
+   After the object graph passes, the drill waits up to 300 seconds for Node
+   `etcd-drill-agent` to register, and fails if any restored pod is bound to it. The scratch
+   server runs with `--disable-scheduler`, so none is;
+5. pulls the drill's stdout, `restore.log`, `server.log` and the agent's journal (`agent.log`)
+   out to `/var/log/etcd-restore-drill/<run-id>/` on daniel-server (pruned after 400 days),
+   then destroys both guests and deletes their disks — pass or fail, so no restored etcd
+   database, token copy or credential outlives a run;
+6. stamps `/var/lib/etcd-restore-drill/last-success-full` on daniel-server and writes the verdict
    to the `etcd-restore-drill-vm` textfile. `EtcdRestoreDrillFailed` (critical) reads the verdict,
    and `EtcdRestoreDrillNotReporting` reads the file against a deadline
    (`etcd_drill_full_deadline_s`, 35 days) that derives from the timer's period.
 
 To run it by hand on daniel-server: `sudo systemctl start homelab-etcd-restore-drill.service`, and
 read it with `journalctl -u homelab-etcd-restore-drill`. It takes a lock,
-so a run that overlaps the timer refuses rather than building a second guest.
+so a run that overlaps the timer refuses rather than building a second pair of guests.
 
-What this proves and does not: everything the script header says — the off-box snapshot is
-complete, readable by this k3s version, and its object graph comes back. It does not exercise the
-agent rejoin or the Longhorn reattach; only a real restore (*Restoring* below) does. The weekly
-`--list-only` drill on daniel-box and its textfile verdict are unchanged.
+What this proves: everything the script header says. The off-box snapshot is complete and
+readable by this k3s version, and its object graph comes back. An agent holding the cluster
+token also joins the restored server: it trusts the restored CA through the token's hash, and
+the restored server issues its certificates.
+
+What it does not prove: daniel-server rejoining under its own name, which is the path the
+*Restoring* section takes. That rejoin also checks the node password that the restored
+`daniel-server.node-password.k3s` Secret holds, and it needs the stale client certificates
+removed. The drill's agent cannot take that name: its kubelet would start every restored pod
+bound to daniel-server, with real credentials and internet egress. The drill does not prove
+the Longhorn reattach or a restore onto a replacement host either. Only a real restore
+(*Restoring* below) does. The weekly `--list-only` drill on daniel-box and its textfile verdict
+are unchanged.
 
 The stamp `/var/lib/etcd-restore-drill/last-success-full` on daniel-server records the latest
 pass, and each run's logs sit under `/var/log/etcd-restore-drill/<run-id>/`.

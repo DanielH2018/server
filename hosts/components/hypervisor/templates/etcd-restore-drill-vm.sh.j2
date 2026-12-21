@@ -18,20 +18,28 @@
 # server node whose k3s is stopped — the binary, the cluster token and the R2 env file placed at
 # the paths the drill already reads. The drill runs there unmodified.
 #
+# A second guest, the agent guest, joins the restored scratch server as a k3s agent under a node
+# name the snapshot does not hold. The drill passes only once that node registers, which proves the
+# agent handshake against a restored server: the token's CA hash matches the restored CA, and the
+# restored server issues the agent's certificates. It does not prove daniel-server's own rejoin,
+# a Longhorn reattach, or a restore onto a replacement host.
+#
 # LIFECYCLE, and why every step is where it is:
-#   1. lock, prune old evidence, preflight      — fail fast, and never two guests
+#   1. lock, prune old evidence, preflight      — fail fast, and never two runs
 #   2. destroy any guest a previous run left    — an aborted run must not block the next
-#   3. fresh disk from the base image, `virsh create` (transient: never a defined domain)
-#   4. wait for ssh against the PINNED host key — the staging guest shares this bridge
-#   5. probe the egress fence FROM the guest     — before it is handed any credential, and write
+#   3. fresh disks from the base image, `virsh create` both guests (transient: never defined)
+#   4. wait for ssh against the PINNED host key — the agent guest's address comes from its lease
+#   5. probe the egress fence FROM each guest   — before either is handed any credential, and write
 #                                                  that verdict to its OWN check
-#   6. stage binary + token + env + scripts in one tar over ssh, then delete the staging dir
-#   7. run the guest-side script; pull restore.log / server.log out as evidence
-#   8. destroy the guest and delete its disk    — also from the EXIT trap, pass or fail
+#   6. stage binary + token + env + scripts in one tar per guest over ssh, then delete the staging
+#      dir; the agent guest gets no R2 credential
+#   7. start the agent, run the guest-side script; pull restore.log, server.log and the agent's
+#      journal out as evidence
+#   8. destroy the guests and delete their disks — also from the EXIT trap, pass or fail
 #   9. stamp on success, write the verdict, log it unconditionally
-# Evidence (the drill's stdout, k3s's two logs and the fence leg's report) is the only thing that
+# Evidence (the drill's stdout, k3s's logs and the fence leg's report) is the only thing that
 # outlives a run, under LOG_ROOT/<utc-run-id>/, and it is pruned at LOG_RETENTION_DAYS. The
-# restored etcd database, the token copy and the R2 credentials live on the guest's disk, which
+# restored etcd database, the token copies and the R2 credentials live on the guests' disks, which
 # step 8 deletes.
 #
 # Exit 0 = the drill passed. Non-zero = it did not, or this script could not get as far as running
@@ -96,6 +104,12 @@ SEED="{{ hypervisor_etcd_drill_vm_seed }}"
 GUEST_IP="{{ hypervisor_etcd_drill_vm_ip }}"
 GUEST_USER="{{ sys_user }}"
 GUEST_HOSTKEY_PUB="{{ hypervisor_etcd_drill_vm_hostkey }}.pub"
+# The agent guest joins the restored server as a k3s agent. It has no DHCP reservation, so
+# agent_address reads its address from libvirt's lease once it boots.
+AGENT_NAME="{{ hypervisor_etcd_drill_agent_hostname }}"
+AGENT_XML="{{ hypervisor_etcd_drill_agent_xml }}"
+AGENT_DISK="{{ hypervisor_etcd_drill_agent_disk }}"
+AGENT_IP=""
 # The guest's only authorised key is this host's own (etcd-drill-user-data.j2); root reads it here.
 IDENTITY="/home/{{ sys_user }}/.ssh/id_ed25519"
 BOOT_TIMEOUT="{{ hypervisor_etcd_drill_vm_boot_timeout }}"
@@ -191,18 +205,24 @@ fence_fail() {
   fail "$1"
 }
 
+# guest_running [NAME]: the drill guest unless another domain is named.
 guest_running() {
-  grep -q running < <("${VIRSH[@]}" domstate "$NAME" 2>/dev/null)
+  grep -q running < <("${VIRSH[@]}" domstate "${1:-$NAME}" 2>/dev/null)
 }
 
 # Idempotent, also called from the EXIT trap. Destroy before deleting the disk, or qemu keeps the
 # deleted inode open and the space is not returned.
 teardown() {
-  if guest_running; then
-    log "destroying guest $NAME"
-    "${VIRSH[@]}" destroy "$NAME" >/dev/null 2>&1 || true
-  fi
-  [[ -e "$DISK" ]] && { rm -f "$DISK"; log "deleted $DISK"; }
+  local guest disk
+  for guest in "$NAME" "$AGENT_NAME"; do
+    if guest_running "$guest"; then
+      log "destroying guest $guest"
+      "${VIRSH[@]}" destroy "$guest" >/dev/null 2>&1 || true
+    fi
+  done
+  for disk in "$DISK" "$AGENT_DISK"; do
+    if [[ -e "$disk" ]]; then rm -f "$disk"; log "deleted $disk"; fi
+  done
   [[ -n "$WORK" && -d "$WORK" ]] && rm -rf "$WORK"
   [[ -n "$KNOWN_HOSTS" && -f "$KNOWN_HOSTS" ]] && rm -f "$KNOWN_HOSTS"
   # Evidence stays readable by the deploy user however the run ended; the EXIT trap calls teardown.
@@ -224,19 +244,25 @@ prune_old_evidence() {
     -exec rm -rf {} + 2>/dev/null || true
 }
 
-# One argv for every ssh to the guest: `timeout` execs a program and cannot run a shell function.
-# KNOWN_HOSTS is set before first use.
+# One argv for every ssh to a guest: `timeout` execs a program and cannot run a shell function.
+# The drill guest's address unless another is named. KNOWN_HOSTS is set before first use.
 ssh_argv() {
   printf '%s\n' ssh -i "$IDENTITY" -o IdentitiesOnly=yes \
       -o UserKnownHostsFile="$KNOWN_HOSTS" -o StrictHostKeyChecking=yes \
       -o HostKeyAlgorithms=ssh-ed25519 \
       -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR \
-      "${GUEST_USER}@${GUEST_IP}"
+      "${GUEST_USER}@${1:-$GUEST_IP}"
 }
 
 ssh_guest() {
   local -a argv
   mapfile -t argv < <(ssh_argv)
+  "${argv[@]}" "$@"
+}
+
+ssh_agent() {
+  local -a argv
+  mapfile -t argv < <(ssh_argv "$AGENT_IP")
   "${argv[@]}" "$@"
 }
 
@@ -320,7 +346,7 @@ fence_targets() {
 # tool, which must never read as `refused`.
 fence_dial_guest() {
   local -a argv script
-  mapfile -t argv < <(ssh_argv)
+  mapfile -t argv < <(ssh_argv "$1")
   # Single-quoted on purpose: every expansion in here belongs to the guest's shell, not this
   # one, so the text has to travel unexpanded.
   # shellcheck disable=SC2016
@@ -336,59 +362,64 @@ fence_dial_guest() {
   printf '%s\n' "${script[@]}" | timeout "$FENCE_DEADLINE" "${argv[@]}" bash -s
 }
 
-# Fatal on a leak or lost control target, through `fail` so the EXIT trap still destroys the guest.
+# fence_check [IP...]: dials from each guest address, the drill guest's unless named, and reports one
+# verdict for them all. Fatal on a leak or lost control target, through `fail` so the EXIT trap
+# still destroys the guests.
 fence_check() {
   local fence_log="$LOG_DIR/egress-fence.log" table
   table="$(fence_targets)"
 
   local -A dialled=()
-  local label code
-  while read -r label code; do
-    [[ -n "$label" ]] && dialled["$label"]="$code"
-  done < <(printf '%s\n' "$table" | fence_dial_guest)
-
-  local -a leaked=() unproven=()
-  local probe control state
+  local -a leaked=() unproven=() silent=()
+  local guest label code probe control state
   : >"$fence_log"
-  while IFS='|' read -r label probe control; do
-    [[ -n "$label" ]] || continue
-    code="${dialled[$label]-}"
-    if [[ "$probe" == SKIP:* ]]; then
-      state="UNPROVEN (${probe#SKIP: })"
-    else
-      case "$code" in
-        0)  state=REACHABLE ;;
-        "") state="UNPROVEN (the guest reported no result for this target)" ;;
-        na) state="UNPROVEN (the dial needs a tool the guest does not have)" ;;
-        127) state="UNPROVEN (the dial exited 127: it could not be run in the guest)" ;;
-        *)  state="refused (exit $code)" ;;
-      esac
-      if [[ -n "$control" && "$code" != 0 ]] \
-        && ! timeout $((FENCE_PROBE_TIMEOUT + 4)) bash -c "$control" >/dev/null 2>&1; then
-        state="UNPROVEN (stale: answered from neither the guest nor this host)"
-      fi
-    fi
-    printf '%-12s %-58s %s\n' "$label" "$state" "$probe" >>"$fence_log"
-    case "$state" in
-      REACHABLE) [[ "$label" == INTERNET ]] || leaked+=("$label") ;;
-      UNPROVEN*) unproven+=("$label") ;;
-    esac
-  done <<<"$table"
+  for guest in "${@:-$GUEST_IP}"; do
+    dialled=()
+    while read -r label code; do
+      [[ -n "$label" ]] && dialled["$label"]="$code"
+    done < <(printf '%s\n' "$table" | fence_dial_guest "$guest")
+    [[ "${dialled[INTERNET]-}" == 0 ]] || silent+=("$guest")
 
-  log "egress fence, dialled from inside the guest:"
+    while IFS='|' read -r label probe control; do
+      [[ -n "$label" ]] || continue
+      code="${dialled[$label]-}"
+      if [[ "$probe" == SKIP:* ]]; then
+        state="UNPROVEN (${probe#SKIP: })"
+      else
+        case "$code" in
+          0)  state=REACHABLE ;;
+          "") state="UNPROVEN (the guest reported no result for this target)" ;;
+          na) state="UNPROVEN (the dial needs a tool the guest does not have)" ;;
+          127) state="UNPROVEN (the dial exited 127: it could not be run in the guest)" ;;
+          *)  state="refused (exit $code)" ;;
+        esac
+        if [[ -n "$control" && "$code" != 0 ]] \
+          && ! timeout $((FENCE_PROBE_TIMEOUT + 4)) bash -c "$control" >/dev/null 2>&1; then
+          state="UNPROVEN (stale: answered from neither the guest nor this host)"
+        fi
+      fi
+      printf '%-12s %-58s %s from %s\n' "$label" "$state" "$probe" "$guest" >>"$fence_log"
+      case "$state" in
+        REACHABLE) [[ "$label" == INTERNET ]] || leaked+=("$label@$guest") ;;
+        UNPROVEN*) [[ " ${unproven[*]} " == *" $label "* ]] || unproven+=("$label") ;;
+      esac
+    done <<<"$table"
+  done
+
+  log "egress fence, dialled from inside each guest:"
   cat "$fence_log"
 
-  [[ "${dialled[INTERNET]-}" == 0 ]] || fence_fail "egress fence UNPROVEN: the internet control target did \
-not answer from the guest, so every production target refused below did so only because nothing \
-can leave at all. That is a broken fence, not a working one; nothing was staged into the guest. \
-See $fence_log"
   # Test emptiness with -z, not the array-length form: a literal dollar-brace-hash in a .j2 opens a
   # Jinja comment.
-  [[ -z "${leaked[*]}" ]] || fence_fail "egress fence BROKEN: ${leaked[*]} answered from inside guest \
-$NAME, which is about to be handed the cluster token and the R2 write credentials. Nothing was \
-staged. Traffic arrives at production SNATed as daniel-server, so source-IP controls do not see \
-the guest as foreign. Check the LIVE tap device carries the filter — a defined-but-unreferenced \
-filter reads identical from the host: virsh -c qemu:///system dumpxml $NAME | grep -A2 filterref. \
+  [[ -z "${silent[*]}" ]] || fence_fail "egress fence UNPROVEN: the internet control target did \
+not answer from the guest at ${silent[*]}, so every production target refused below did so only \
+because nothing can leave at all. That is a broken fence, not a working one; nothing was staged \
+into the guests. See $fence_log"
+  [[ -z "${leaked[*]}" ]] || fence_fail "egress fence BROKEN: ${leaked[*]} answered from inside a \
+drill guest, which is about to be handed the cluster token. Nothing was staged. Traffic arrives \
+at production SNATed as daniel-server, so source-IP controls do not see the guest as foreign. \
+Check the LIVE tap device carries the filter — a defined-but-unreferenced filter reads identical \
+from the host: virsh -c qemu:///system dumpxml $NAME | grep -A2 filterref (and $AGENT_NAME). \
 See $fence_log"
 
   if [[ -n "${unproven[*]}" ]]; then
@@ -404,37 +435,68 @@ URL, or a pod on this host's cni0 bridge) in $fence_log, then correct it in \
 hosts/components/hypervisor."
   else
     FENCE_VERDICT=hold
-    report_fence up "egress fence holds: every fenced range refused from inside guest $NAME, \
+    report_fence up "egress fence holds: every fenced range refused from inside each drill guest, \
 with the internet control target reachable. See $fence_log"
   fi
 }
 
-# Drill and rehearsal share it, so both reach the same point before a credential or bundle is handed
-# over.
-boot_guest() {
-  log "creating $DISK from $BASE_IMAGE"
-  qemu-img convert -O qcow2 "$BASE_IMAGE" "$DISK" || fail "qemu-img convert failed"
-  qemu-img resize "$DISK" "$DISK_SIZE" >/dev/null || fail "qemu-img resize failed"
+# start_guest NAME XML DISK: a fresh disk from the base image, and a transient domain on it.
+start_guest() {
+  local name="$1" xml="$2" disk="$3"
+  log "creating $disk from $BASE_IMAGE"
+  qemu-img convert -O qcow2 "$BASE_IMAGE" "$disk" || fail "qemu-img convert failed"
+  qemu-img resize "$disk" "$DISK_SIZE" >/dev/null || fail "qemu-img resize failed"
 
-  log "starting transient guest $NAME"
-  "${VIRSH[@]}" create "$XML" >/dev/null || fail "virsh create $XML failed"
+  log "starting transient guest $name"
+  "${VIRSH[@]}" create "$xml" >/dev/null || fail "virsh create $xml failed"
+}
 
-  # Anything else answering at GUEST_IP is refused: that is the point of pinning.
-  KNOWN_HOSTS="$(mktemp)"
-  printf '%s %s\n' "$GUEST_IP" "$(cut -d' ' -f1,2 < "$GUEST_HOSTKEY_PUB")" > "$KNOWN_HOSTS"
+# await_ssh NAME IP: pins the guests' shared host key at IP, then waits for ssh to answer there.
+await_ssh() {
+  local name="$1" ip="$2" deadline=$((SECONDS + BOOT_TIMEOUT))
+  local -a argv
+  # Anything else answering at IP is refused: that is the point of pinning.
+  printf '%s %s\n' "$ip" "$(cut -d' ' -f1,2 < "$GUEST_HOSTKEY_PUB")" >> "$KNOWN_HOSTS"
+  mapfile -t argv < <(ssh_argv "$ip")
 
-  log "waiting up to ${BOOT_TIMEOUT}s for ssh at $GUEST_IP"
-  local deadline=$((SECONDS + BOOT_TIMEOUT))
-  until ssh_guest true 2>/dev/null; do
-    guest_running || fail "guest exited during boot"
-    (( SECONDS < deadline )) || fail "guest never answered on ssh in ${BOOT_TIMEOUT}s"
+  log "waiting up to ${BOOT_TIMEOUT}s for ssh at $ip"
+  until "${argv[@]}" true 2>/dev/null; do
+    guest_running "$name" || fail "guest $name exited during boot"
+    (( SECONDS < deadline )) || fail "guest $name never answered on ssh in ${BOOT_TIMEOUT}s"
     sleep 5
   done
-  log "guest is up"
+  log "guest $name is up"
+}
 
-  # Before the token and R2 credentials go in: the last point where the guest holds nothing to reach
+# Sets AGENT_IP from the DHCP lease libvirt gave the agent guest.
+agent_address() {
+  local deadline=$((SECONDS + BOOT_TIMEOUT))
+  until [[ -n "$AGENT_IP" ]]; do
+    guest_running "$AGENT_NAME" || fail "guest $AGENT_NAME exited during boot"
+    (( SECONDS < deadline )) || fail "guest $AGENT_NAME took no DHCP lease in ${BOOT_TIMEOUT}s"
+    sleep 5
+    AGENT_IP="$("${VIRSH[@]}" domifaddr "$AGENT_NAME" --source lease 2>/dev/null \
+      | awk '$3 == "ipv4" {sub(/\/.*/, "", $4); print $4; exit}')"
+  done
+}
+
+# boot_guests [--with-agent]: the drill guest, and the agent guest beside it when asked. Drill and
+# rehearsals share it, so each reaches the same point before a credential or bundle is handed over.
+boot_guests() {
+  local -a ips=("$GUEST_IP")
+  KNOWN_HOSTS="$(mktemp)"
+  start_guest "$NAME" "$XML" "$DISK"
+  [[ "${1:-}" == --with-agent ]] && start_guest "$AGENT_NAME" "$AGENT_XML" "$AGENT_DISK"
+  await_ssh "$NAME" "$GUEST_IP"
+  if [[ "${1:-}" == --with-agent ]]; then
+    agent_address
+    await_ssh "$AGENT_NAME" "$AGENT_IP"
+    ips+=("$AGENT_IP")
+  fi
+
+  # Before the token and R2 credentials go in: the last point where a guest holds nothing to reach
   # production with.
-  fence_check
+  fence_check "${ips[@]}"
 }
 
 # `timeout` execs a program and cannot run ssh_guest, so it takes the argv ssh_guest takes.
@@ -490,7 +552,7 @@ rehearse_suc() {
   fi
   log "rehearsing Plan $RH_PLAN (expect $RH_EXPECT): guest k3s $from, Plan version $target"
 
-  boot_guest
+  boot_guests
   ssh_guest 'sudo tee /usr/local/bin/suc-rehearsal-guest-run >/dev/null && sudo chmod 755 /usr/local/bin/suc-rehearsal-guest-run' \
     <"$SUC_GUEST_SCRIPT" || fail "could not ship the guest-side script"
   tar -C "$WORK/stage" -cf - . \
@@ -557,7 +619,7 @@ bd_run() {
   deadline=$((SECONDS + BD_STEP_DEADLINE))
   # Poll before judging the deadline: SECONDS is whole seconds, so a short budget can read as spent.
   while :; do
-    guest_running || { rc=guest-exited; break; }
+    guest_running || { rc='guest-exited'; break; }
     sleep "$RH_POLL"
     rc="$(BD_STEP_TIMEOUT=60 bd rc "$step" 2>/dev/null)" || rc=""
     [[ -n "$rc" ]] && break
@@ -602,7 +664,7 @@ rehearse_bootstrap() {
   cp "$WORK/stage/masks" "$LOG_DIR/masks.txt"
   log "bootstrap drill of daniel-box at $sha, masking $(wc -l <"$WORK/stage/masks") units"
 
-  boot_guest
+  boot_guests
   ssh_guest 'sudo tee /usr/local/bin/bootstrap-drill-guest-run >/dev/null && sudo chmod 755 /usr/local/bin/bootstrap-drill-guest-run' \
     <"$BD_GUEST_SCRIPT" || fail "could not ship the guest-side script"
   tar -C "$WORK/stage" -cf - . \
@@ -664,6 +726,7 @@ main() {
   # Everything the guest will be handed must exist HERE first, so a gap fails before a guest is
   # built.
   [[ -r "$XML" ]]              || fail "guest definition $XML missing — run initial_setup --tags hypervisor"
+  [[ -r "$AGENT_XML" ]]        || fail "agent guest definition $AGENT_XML missing"
   [[ -r "$BASE_IMAGE" ]]       || fail "base image $BASE_IMAGE missing"
   [[ -r "$SEED" ]]             || fail "seed ISO $SEED missing"
   [[ -r "$GUEST_HOSTKEY_PUB" ]] || fail "pinned guest host key $GUEST_HOSTKEY_PUB missing"
@@ -674,6 +737,10 @@ main() {
   [[ -x "$GUEST_RUN_SCRIPT" ]] || fail "guest-side script $GUEST_RUN_SCRIPT missing"
   command -v k3s >/dev/null    || fail "k3s not on PATH"
   command -v qemu-img >/dev/null || fail "qemu-img not on PATH"
+  # The port the drill serves the agent on is the drill script's own.
+  local drill_port
+  drill_port="$(sed -n 's/^PORT=\([0-9][0-9]*\)$/\1/p' "$DRILL_SCRIPT")"
+  [[ -n "$drill_port" ]] || fail "no PORT= line in $DRILL_SCRIPT to serve the agent on"
 
   local k3s_version
   k3s_version="$(k3s --version | head -1)"
@@ -682,7 +749,7 @@ main() {
   # A previous run that died between create and destroy leaves a running guest and its disk.
   teardown
 
-  boot_guest
+  boot_guests --with-agent
 
   # Stage everything the drill reads as one root-owned tar. The token is written only inside this
   # 0700 dir, deleted once the tar is sent.
@@ -698,15 +765,33 @@ main() {
   install -D -m 600 "$S3_ENV" "$WORK/root/etc/rancher/k3s/etcd-s3.env"
   install -D -m 755 "$DRILL_SCRIPT" "$WORK/root/usr/local/bin/etcd-restore-drill"
   install -D -m 755 "$GUEST_RUN_SCRIPT" "$WORK/root/usr/local/bin/etcd-drill-guest-run"
+  # The agent guest gets k3s and the token as a systemd environment file, never argv, and no R2
+  # credential.
+  install -D -m 755 "$(command -v k3s)" "$WORK/agent/usr/local/bin/k3s"
+  install -d -m 755 "$WORK/agent/etc"
+  (umask 077; printf 'K3S_TOKEN=%s\n' "$K3S_TOKEN" > "$WORK/agent/etc/etcd-drill-agent.env")
 
   log "staging k3s, token, R2 env and the drill into the guest"
   tar -C "$WORK/root" -cf - . | ssh_guest sudo tar -C / --warning=no-timestamp -xpf - || fail "staging into the guest failed"
+  log "staging k3s and the token into guest $AGENT_NAME"
+  tar -C "$WORK/agent" -cf - . | ssh_agent sudo tar -C / --warning=no-timestamp -xpf - \
+    || fail "staging into guest $AGENT_NAME failed"
   rm -rf "$WORK"; WORK=""
+
+  # Started first: the agent retries until the drill's scratch server answers. The node name is one
+  # the snapshot does not hold, and --disable-apiserver-lb keeps the agent on the scratch server
+  # rather than the daniel-box address in the restored `kubernetes` endpoints.
+  log "starting the k3s agent in guest $AGENT_NAME against https://${GUEST_IP}:${drill_port}"
+  ssh_agent sudo systemd-run --unit=etcd-drill-agent -p EnvironmentFile=/etc/etcd-drill-agent.env \
+    -p Restart=always -p RestartSec=5 \
+    k3s agent --server "https://${GUEST_IP}:${drill_port}" --node-name "$AGENT_NAME" \
+    --disable-apiserver-lb >/dev/null \
+    || fail "could not start the k3s agent in guest $AGENT_NAME"
 
   # Detached: a held ssh session can hang while the guest still answers a fresh one.
   # The exit code survives in a file, and drill.out is pulled whatever happened.
   log "starting the drill in the guest (log: $LOG_DIR/drill.out)"
-  ssh_guest sudo /usr/local/bin/etcd-drill-guest-run --detached \
+  ssh_guest sudo /usr/local/bin/etcd-drill-guest-run --detached --await-agent "$AGENT_NAME" \
     || fail "could not start the drill in the guest"
 
   local rc="" deadline=$((SECONDS + RUN_TIMEOUT))
@@ -732,12 +817,13 @@ main() {
   for f in restore.log server.log; do
     ssh_guest "sudo sh -c 'cat /var/tmp/etcd-restore-drill.*/$f'" >"$LOG_DIR/$f" 2>/dev/null || true
   done
+  ssh_agent sudo journalctl -u etcd-drill-agent --no-pager >"$LOG_DIR/agent.log" 2>/dev/null || true
 
   teardown
 
   local snapshot counts
   snapshot="$(sed -n 's/.*drilling snapshot: //p' "$LOG_DIR/drill.out" | head -1)"
-  counts="$(grep -E '^(namespaces|deployments|PVCs|CRDs) ' "$LOG_DIR/drill.out" | tr -s ' ' | paste -sd, -)"
+  counts="$(grep -E '^(namespaces|deployments|PVCs|CRDs|agent node) ' "$LOG_DIR/drill.out" | tr -s ' ' | paste -sd, -)"
 
   if [[ $rc -eq 0 ]]; then
     install -d -m 755 "$STAMP_DIR"

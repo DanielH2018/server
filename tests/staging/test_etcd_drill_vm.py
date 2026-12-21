@@ -22,6 +22,7 @@ import xml.etree.ElementTree as ET
 
 import os
 from pathlib import Path
+import pytest
 
 from lib.estate import shared_vars
 from lib import yaml_fast
@@ -54,6 +55,8 @@ def _vars() -> dict:
     for key in (
         "hypervisor_etcd_drill_vm_disk",
         "hypervisor_etcd_drill_vm_xml",
+        "hypervisor_etcd_drill_agent_disk",
+        "hypervisor_etcd_drill_agent_xml",
         "hypervisor_etcd_drill_vm_seed_dir",
         "hypervisor_etcd_drill_vm_seed",
         "hypervisor_etcd_drill_vm_hostkey",
@@ -64,8 +67,18 @@ def _vars() -> dict:
 
 
 def _render(name: str) -> str:
-    env = template_env(ROLE / "templates", undefined_cls=Undefined)
-    return env.get_template(name).render(**_vars())
+    env = template_env(ROLE, undefined_cls=Undefined)
+    return env.get_template(f"templates/{name}").render(**_vars())
+
+
+# Each drill guest's domain template and the defaults prefix that names its own values.
+GUESTS = pytest.mark.parametrize(
+    "template, prefix",
+    [
+        ("etcd-drill-vm.xml.j2", "hypervisor_etcd_drill_vm"),
+        ("etcd-drill-agent-vm.xml.j2", "hypervisor_etcd_drill_agent"),
+    ],
+)
 
 
 def _element(parent: ET.Element, path: str) -> ET.Element:
@@ -75,19 +88,23 @@ def _element(parent: ET.Element, path: str) -> ET.Element:
     return found
 
 
-def test_the_drill_guest_renders_as_a_kvm_domain_with_its_own_disks():
+@GUESTS
+def test_each_drill_guest_renders_as_a_kvm_domain_with_its_own_disks(template, prefix):
     v = _vars()
-    root = ET.fromstring(_render("etcd-drill-vm.xml.j2"))
+    root = ET.fromstring(_render(template))
     assert root.tag == "domain" and root.get("type") == "kvm"
-    assert root.findtext("name") == v["hypervisor_etcd_drill_vm_hostname"]
+    assert root.findtext("name") == v[f"{prefix}_hostname"]
+    assert (
+        _element(root, "./devices/interface/mac").get("address") == v[f"{prefix}_mac"]
+    )
     sources = {
         _element(d, "source").get("file") for d in root.findall("./devices/disk")
     }
     assert sources == {
-        v["hypervisor_etcd_drill_vm_disk"],
+        v[f"{prefix}_disk"],
         v["hypervisor_etcd_drill_vm_seed"],
     }
-    assert v["hypervisor_etcd_drill_vm_disk"] != v["hypervisor_base_image_path"], (
+    assert v[f"{prefix}_disk"] != v["hypervisor_base_image_path"], (
         "the drill guest must not boot the shared base image directly — the orchestrator "
         "deletes its disk on every exit, which would destroy the pinned download"
     )
@@ -112,11 +129,10 @@ def test_the_staging_network_pins_the_live_uuid():
     assert net.findtext("uuid") == "255b2bc3-f6fa-4a2f-9d0c-8c14507eb82a"
 
 
-def test_the_drill_guest_attaches_to_the_fenced_staging_network():
+@GUESTS
+def test_each_drill_guest_attaches_to_the_fenced_staging_network(template, prefix):
     v = _vars()
-    iface = _element(
-        ET.fromstring(_render("etcd-drill-vm.xml.j2")), "./devices/interface"
-    )
+    iface = _element(ET.fromstring(_render(template)), "./devices/interface")
     assert _element(iface, "source").get("network") == v["hypervisor_staging_net_name"]
     assert (
         _element(iface, "filterref").get("filter")
@@ -348,6 +364,7 @@ def test_every_path_the_scripts_read_is_a_path_the_package_installs():
             "hypervisor_etcd_drill_script_path",
             "hypervisor_etcd_drill_guest_script_path",
             "hypervisor_etcd_drill_vm_xml",
+            "hypervisor_etcd_drill_agent_xml",
             "hypervisor_suc_rehearsal_helper_path",
             "hypervisor_suc_rehearsal_guest_script_path",
             "hypervisor_bootstrap_drill_guest_script_path",

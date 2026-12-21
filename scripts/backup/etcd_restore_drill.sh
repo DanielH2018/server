@@ -24,6 +24,7 @@
 #   --disable-agent no kubelet, no CNI, no iptables rules, no pods scheduled
 #   --https-listen-port / --supervisor-port  alternate ports, bound to 127.0.0.1
 #   --disable       every packaged component off; this serves objects, it does not run them
+#   --disable-scheduler  no restored pod is ever bound to a node, so an agent that joins runs none
 # The script refuses outright if the resolved data-dir is the live one.
 #
 # WHAT IT PROVES, AND WHAT IT CANNOT. It proves the snapshot is complete, readable by this k3s
@@ -34,6 +35,16 @@
 # blob carried — which is the path a rebuilt host takes. The drill still reports Secret COUNT
 # (presence) and deliberately never decodes one. Run beside a live k3s it would prove less,
 # because the local key would be in place already.
+#
+# With --await-agent NAME it also proves the agent handshake. The scratch server then listens on
+# this host's routable address, and the drill waits for a k3s agent on a second host, started with
+# the cluster token, to register Node NAME. The agent trusts the restored CA through the token's
+# hash and gets its client certificates from the restored server. The monthly guest drill runs the
+# agent in a second throwaway guest. NAME must be a node the snapshot does not hold, and the drill
+# fails if any restored pod is bound to it: a kubelet runs every pod bound to its node, and a
+# restored pod carries real credentials. It does not prove that daniel-server rejoins under its own
+# name and node password, that Longhorn reattaches, or that a restore works onto a replacement
+# host.
 #
 # The encryption key IS in the snapshot: the contents of encryption-config.json ride inside the
 # snapshot's /bootstrap blob (verified against k3s v1.36.3+k3s1), encrypted with the cluster
@@ -86,6 +97,7 @@
 #   sudo ./scripts/backup/etcd_restore_drill.sh                 # newest off-box snapshot in R2
 #   sudo ./scripts/backup/etcd_restore_drill.sh --snapshot NAME # a specific one from the S3 listing
 #   sudo ./scripts/backup/etcd_restore_drill.sh --keep          # leave the scratch dir for poking at
+#   sudo ./scripts/backup/etcd_restore_drill.sh --await-agent NAME  # also wait for an agent to join
 #   sudo ./scripts/backup/etcd_restore_drill.sh --clean         # remove every kept scratch dir, now
 #
 # A failed run always keeps its scratch dir — the logs are the evidence — and every run sweeps
@@ -118,6 +130,9 @@ LIST_ONLY=0
 SNAPSHOT=""
 LOCAL_SNAPSHOT=""
 READY_TIMEOUT=180
+AWAIT_AGENT=""
+# The agent starts before the scratch server and retries, so this covers the server's own start too.
+AGENT_TIMEOUT=300
 # Two modes stamp separately and must not be conflated: `list-only` proves the off-box leg, `full`
 # also proves the object graph.
 STAMP_DIR="${ETCD_DRILL_STAMP_DIR:-/var/lib/etcd-restore-drill}"
@@ -225,6 +240,23 @@ verify_restored_objects() {
   [[ "$pvcs" -ge 1 ]]    || die "no PVCs in the restored set — a rebuild would have nothing to reattach"
 }
 
+# Waits for an agent to register Node AWAIT_AGENT, then refuses any restored pod bound to it.
+verify_agent_node() {
+  local deadline=$((SECONDS + AGENT_TIMEOUT)) kubelet="" pods
+  log "waiting up to ${AGENT_TIMEOUT}s for an agent to register node $AWAIT_AGENT"
+  until kubelet=$("${KUBECTL[@]}" get node "$AWAIT_AGENT" \
+                    -o jsonpath='{.status.nodeInfo.kubeletVersion}' 2>/dev/null) && [[ -n "$kubelet" ]]; do
+    (( SECONDS < deadline )) || die "no agent registered node $AWAIT_AGENT in ${AGENT_TIMEOUT}s"
+    sleep 5
+  done
+  # A failed list must not read as zero pods.
+  pods=$("${KUBECTL[@]}" get pods -A --field-selector "spec.nodeName=$AWAIT_AGENT" --no-headers 2>&1) \
+    || die "could not list the pods bound to $AWAIT_AGENT: $pods"
+  pods=$(grep -c . <<<"$pods" || true)
+  echo "agent node    : $AWAIT_AGENT registered, kubelet $kubelet, $pods pod(s) bound"
+  [[ "$pods" -eq 0 ]] || die "$pods restored pod(s) are bound to $AWAIT_AGENT, so its kubelet would run them with real credentials"
+}
+
 # Every isolation port and path goes to BOTH k3s invocations: `--cluster-reset` also brings up the
 # apiserver LB and would bind the live 6444.
 ISOLATION_ARGS=(--data-dir "$SCRATCH"
@@ -234,8 +266,6 @@ ISOLATION_ARGS=(--data-dir "$SCRATCH"
                 # A third listener: the supervisor client LB binds 127.0.0.1:6444 and
                 # `--disable-agent` does not stop it.
                 --lb-server-port "$LB_PORT"
-                --bind-address 127.0.0.1
-                --advertise-address 127.0.0.1
                 # A loopback advertise address needs the endpoint reconciler off: the API server
                 # refuses to start with one, and only `none` accepts any address.
                 --kube-apiserver-arg=endpoint-reconciler-type=none
@@ -246,6 +276,8 @@ ISOLATION_ARGS=(--data-dir "$SCRATCH"
                 # The restored APIServices point at nonexistent pod IPs; the default egress selector
                 # would hang each call to a timeout.
                 --egress-selector-mode=disabled)
+# Loopback unless --await-agent, which serves the agent on this host's routable address.
+LISTEN_ARGS=(--bind-address 127.0.0.1 --advertise-address 127.0.0.1)
 
 # Sourced by the tests, so the array sits above this guard; everything below does real work.
 if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
@@ -259,6 +291,7 @@ while [[ $# -gt 0 ]]; do
     # snapshots dir a second time and fails.
     --local-snapshot) LOCAL_SNAPSHOT="${2:?--local-snapshot needs a path}"; shift 2 ;;
     --keep)     KEEP=1; shift ;;
+    --await-agent) AWAIT_AGENT="${2:?--await-agent needs a node name}"; shift 2 ;;
     --list-only) LIST_ONLY=1; shift ;;
     --clean)    CLEAN_ONLY=1; shift ;;
     -h|--help)  awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;;
@@ -285,6 +318,13 @@ fi
 [[ -r "$S3_ENV" ]] || die "cannot read $S3_ENV — this host does not hold the R2 credentials"
 [[ -r "$LIVE_TOKEN" ]] || die "cannot read $LIVE_TOKEN — run this on the k3s server node"
 command -v k3s >/dev/null || die "k3s not on PATH"
+
+if [[ -n "$AWAIT_AGENT" ]]; then
+  listen=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}')
+  [[ -n "$listen" ]] || die "--await-agent: this host has no routable IPv4 address to serve an agent on"
+  LISTEN_ARGS=(--bind-address "$listen" --advertise-address "$listen" --tls-san "$listen")
+  log "serving the agent on $listen:$PORT"
+fi
 
 # The one irreversible step is opening the live data-dir with --cluster-reset.
 case "$SCRATCH" in
@@ -391,6 +431,7 @@ if ! timeout --signal=TERM --kill-after=30 "$RESTORE_TIMEOUT" \
       --cluster-reset \
       --cluster-reset-restore-path="$SNAPSHOT" \
       "${ISOLATION_ARGS[@]}" \
+      "${LISTEN_ARGS[@]}" \
       ${RESTORE_S3_ARGS[@]+"${RESTORE_S3_ARGS[@]}"} >"$SCRATCH/restore.log" 2>&1; then
   rc=$?
   tail -20 "$SCRATCH/restore.log" >&2
@@ -405,9 +446,11 @@ log "restore stage completed"
 log "starting a scratch API server on 127.0.0.1:$PORT"
 k3s server \
   "${ISOLATION_ARGS[@]}" \
+  "${LISTEN_ARGS[@]}" \
   --write-kubeconfig="$SCRATCH/drill.kubeconfig" \
   --write-kubeconfig-mode=600 \
   --disable=traefik,servicelb,metrics-server,local-storage \
+  --disable-scheduler \
   --disable-cloud-controller \
   --disable-network-policy \
   --flannel-backend=none >"$SCRATCH/server.log" 2>&1 &
@@ -428,6 +471,7 @@ done
 log "scratch API server is serving the restored objects"
 
 verify_restored_objects
+[[ -z "$AWAIT_AGENT" ]] || verify_agent_node
 
 stamp_success full
 log "DRILL PASSED — this snapshot restores and serves its objects"

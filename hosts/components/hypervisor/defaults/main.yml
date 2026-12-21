@@ -58,8 +58,8 @@ hypervisor_base_image_path: /var/lib/libvirt/images/resolute-server-cloudimg-amd
 # the drill's stdout plus k3s's restore.log and server.log, none of which carry a credential —
 # pruned at hypervisor_etcd_drill_log_retention_days.
 #
-# Sizing: the drill runs one API server against one restored etcd (~8 MB compressed snapshot) and
-# nothing else — no kubelet, no CNI, no pods. 2 GiB / 2 vCPU / 20 G is generous; the cloud image
+# Sizing: the drill guest runs one API server against one restored etcd (~8 MB compressed snapshot)
+# and nothing else — no kubelet, no CNI, no pods. The agent guest runs a kubelet with no pods. 2 GiB / 2 vCPU / 20 G is generous; the cloud image
 # itself needs ~2.5 G.
 hypervisor_etcd_drill_armed: true
 # The drill's files, under a directory the package owns.
@@ -87,6 +87,16 @@ hypervisor_etcd_drill_vm_ssh_key: "@OPERATOR_PUBLIC_KEY@"
 hypervisor_etcd_drill_vm_hostkey_private: "@GUEST_HOST_KEY_PRIVATE@"
 hypervisor_etcd_drill_vm_hostkey_public: "@GUEST_HOST_KEY_PUBLIC@"
 hypervisor_etcd_drill_vm_boot_timeout: 300
+
+# The drill's agent guest: the drill guest's image, seed, sizing and fence, under its own name, MAC
+# and disk. It joins the restored scratch server as a k3s agent. Its MAC has no DHCP reservation,
+# so it takes a dynamic lease that the orchestrator reads back from libvirt. Its name is also the
+# Node it registers, and it must be one the snapshot does not hold: a kubelet runs every pod bound
+# to its node name, and a restored pod carries real credentials.
+hypervisor_etcd_drill_agent_hostname: etcd-drill-agent
+hypervisor_etcd_drill_agent_mac: "52:54:00:5a:11:e2"
+hypervisor_etcd_drill_agent_disk: /var/lib/libvirt/images/{{ hypervisor_etcd_drill_agent_hostname }}.qcow2
+hypervisor_etcd_drill_agent_xml: "{{ hypervisor_etcd_drill_share_dir }}/{{ hypervisor_etcd_drill_agent_hostname }}.xml"
 
 # Where the orchestrator lives and what it writes.
 hypervisor_etcd_drill_runner_path: /usr/lib/homelab/etcd-restore-drill-vm

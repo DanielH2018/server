@@ -563,8 +563,8 @@ tests:
             exp_annotations:
               summary: 'daniel-server: the monthly etcd restore drill failed.'
               description: 'etcd-restore-drill-vm on daniel-server ended with status=down: a preflight
-                failed, the egress fence leaked, or the restore in the throwaway guest did not pass. Read
-                the newest run directory under /var/log/etcd-restore-drill; the `etcd-restore-drill-vm`
+                failed, the egress fence leaked, or the restore or the agent join in the throwaway
+                guests did not pass. Read the newest run directory under /var/log/etcd-restore-drill; the `etcd-restore-drill-vm`
                 syslog tag holds the message.'
               runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/#the-full-drill-runs-monthly-in-a-throwaway-guest
   - interval: 1h
