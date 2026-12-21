@@ -38,7 +38,7 @@ Typical usage example:
 
 import dataclasses
 
-# -- the spine every family below reuses ------------------------------------------------
+# The spine every family below reuses
 # sysexits.h's EX_USAGE and EX_TEMPFAIL, plus the two verdict codes. A family names these
 # rather than the integer, so "64 is a usage error" holds for every entry point in the repo.
 OK = 0
@@ -46,7 +46,7 @@ FAILED = 1
 USAGE_ERROR = 64
 TEMP_FAIL = 75
 
-# -- scripts/deploy_tools/await_ci.py ---------------------------------------------------
+# scripts/deploy_tools/await_ci.py
 # `land_lib.tools.await_ci_verdict` maps await_ci's own CLI contract onto these.
 CI_GREEN = OK
 CI_RED = FAILED
@@ -54,7 +54,7 @@ CI_DISARMED = 2
 CI_UNPROVEN = 4
 CI_PENDING = TEMP_FAIL
 
-# -- scripts/deploy_tools/land.sh -------------------------------------------------------
+# scripts/deploy_tools/land.sh
 # Documented in land.py's module docstring, which is what `--help` prints.
 # LAND_BAD_ARGS is the spine's 64. argparse's own SystemExit(2) would leave a caller unable
 # to tell "you typed the command wrong" from `CI_DISARMED` arriving
@@ -65,14 +65,14 @@ LAND_FAILED = FAILED
 LAND_BAD_ARGS = USAGE_ERROR
 LAND_GAVE_UP = TEMP_FAIL
 
-# -- scripts/deploy_tools/publish_pr.py, `publish` --------------------------------------
+# scripts/deploy_tools/publish_pr.py, `publish`
 # What state the tree is in afterwards. 1 promises the commit is still local and there is
 # nothing to clean up on origin; 2 promises the opposite.
 PUBLISH_PUBLISHED = OK
 PUBLISH_STILL_LOCAL = FAILED
 PUBLISH_PUSHED_NO_PR = 2
 
-# -- scripts/deploy_tools/publish_pr.py, `unlanded` -------------------------------------
+# scripts/deploy_tools/publish_pr.py, `unlanded`
 # A different question, and deliberately a different vocabulary over the same integers.
 UNLANDED_NOTHING = OK
 UNLANDED_ORIGIN_UNREADABLE = FAILED
@@ -80,7 +80,7 @@ UNLANDED_PR_OPEN = 2
 UNLANDED_NO_PR = 3
 UNLANDED_PR_RED = 4
 
-# -- scripts/diagnostics/probe.py -------------------------------------------------------
+# scripts/diagnostics/probe.py
 # Every verdict subcommand: 0 and 1 are what the probe observed, and 75 means it observed
 # nothing because it could not read its source (a curl, an ssh or a kubectl read that failed,
 # or a read that came back empty). A caller retries on 75 and investigates on 1. 64 is
@@ -93,7 +93,7 @@ PROBE_NOT_APPLICABLE = 3
 PROBE_USAGE_ERROR = USAGE_ERROR
 PROBE_UNREADABLE = TEMP_FAIL
 
-# -- scripts/dev/fanout_lib/place.py (`fanout.py place`) --------------------------------
+# scripts/dev/fanout_lib/place.py (`fanout.py place`)
 # `launch` and `status` share one vocabulary. 3 is "nothing was placed" and nothing else, so a
 # launch that started batches while dropping a refused claim exits 7 instead. A
 # `status` read that timed out is 75, but only when no batch reports something worse: a failed
@@ -109,7 +109,7 @@ FANOUT_PLACE_LOCK_TIMEOUT = 8
 FANOUT_PLACE_BAD_ARGS = USAGE_ERROR
 FANOUT_PLACE_UNREAD = TEMP_FAIL
 
-# -- scripts/docs/build_docs.py ---------------------------------------------------------
+# scripts/docs/build_docs.py
 # 2 and 3 name which half failed, because `docs-refresh.sh` answers them oppositely: stale
 # pages behind a fresh site against a stale site. 1 is an uncaught crash.
 BUILD_DOCS_OK = OK
@@ -118,7 +118,7 @@ BUILD_DOCS_GENERATOR_FAILED = 2
 BUILD_DOCS_SITE_FAILED = 3
 BUILD_DOCS_BAD_ARGS = USAGE_ERROR
 
-# -- scripts/dev/findings.py ------------------------------------------------------------
+# scripts/dev/findings.py
 # 3 is the register refusing the write, which `fanout_lib.abandon` reads as "the claim was
 # already gone".
 FINDINGS_OK = OK
@@ -126,13 +126,13 @@ FINDINGS_FAILED = FAILED
 FINDINGS_REFUSED = 3
 FINDINGS_BAD_ARGS = USAGE_ERROR
 
-# -- scripts/dev/fact_status.py ---------------------------------------------------------
+# scripts/dev/fact_status.py
 FACT_STATUS_OK = OK
 FACT_STATUS_LINT_FAILED = FAILED
 FACT_STATUS_BAD_ARGS = USAGE_ERROR
 FACT_STATUS_BAD_REF = 2
 
-# -- scripts/deploy_tools/runbook_gates.py ----------------------------------------------
+# scripts/deploy_tools/runbook_gates.py
 # A failed gate exits its own number, 1..N, which each runbook's `--help` lists; those are per
 # runbook and so are not rows here. 69 is sysexits' EX_UNAVAILABLE: the cluster could not be
 # asked, so no gate graded anything.
@@ -140,18 +140,18 @@ RUNBOOK_GATES_OK = OK
 RUNBOOK_GATES_BAD_ARGS = USAGE_ERROR
 RUNBOOK_GATES_UNAVAILABLE = 69
 
-# -- scripts/secrets_mgmt/secret_rotation.py --------------------------------------------
+# scripts/secrets_mgmt/secret_rotation.py
 # A refused argument (a future date for `record`, a key the registry lacks) is usage.
 SECRET_ROTATION_OK = OK
 SECRET_ROTATION_FAILED = FAILED
 SECRET_ROTATION_BAD_ARGS = USAGE_ERROR
 
-# -- scripts/secrets_mgmt/recovery_kit.py -----------------------------------------------
+# scripts/secrets_mgmt/recovery_kit.py
 RECOVERY_KIT_OK = OK
 RECOVERY_KIT_STALE = FAILED
 RECOVERY_KIT_BAD_ARGS = USAGE_ERROR
 
-# -- scripts/backup/b2_drain.py ---------------------------------------------------------
+# scripts/backup/b2_drain.py
 # `prune_backups.py` syncs the target only on 0 and 1, so a refused volume reports while a
 # usage error or a mid-run B2 failure stops the run.
 B2_DRAIN_OK = OK
@@ -159,24 +159,24 @@ B2_DRAIN_REFUSED = FAILED
 B2_DRAIN_ERRORED = 2
 B2_DRAIN_BAD_ARGS = USAGE_ERROR
 
-# -- scripts/infra_map/gen_infra_map.py -------------------------------------------------
+# scripts/infra_map/gen_infra_map.py
 INFRA_MAP_OK = OK
 INFRA_MAP_LIVE_UNREADABLE = 2
 INFRA_MAP_BAD_ARGS = USAGE_ERROR
 
-# -- scripts/dev/renovate_rebase.py -----------------------------------------------------
+# scripts/dev/renovate_rebase.py
 RENOVATE_REBASE_OK = OK
 RENOVATE_REBASE_NO_CHECKBOX = FAILED
 RENOVATE_REBASE_GH_FAILED = 2
 RENOVATE_REBASE_SOAKING = 3
 RENOVATE_REBASE_BAD_ARGS = USAGE_ERROR
 
-# -- scripts/dev/renovate_branch_sweep.py -----------------------------------------------
+# scripts/dev/renovate_branch_sweep.py
 RENOVATE_SWEEP_OK = OK
 RENOVATE_SWEEP_GH_FAILED = 2
 RENOVATE_SWEEP_BAD_ARGS = USAGE_ERROR
 
-# -- scripts/renderer/homelab_render.py -------------------------------------------------
+# scripts/renderer/homelab_render.py
 # C1 in docs/archive/contracts.md fixes 2 for a render refused before it writes.
 # The parser exits 64 on a usage error, so 2 always means that refusal.
 RENDER_OK = OK
@@ -184,14 +184,14 @@ RENDER_FAILED = FAILED
 RENDER_REFUSED = 2
 RENDER_BAD_ARGS = USAGE_ERROR
 
-# -- scripts/renderer/shadow_diff.py ----------------------------------------------------
+# scripts/renderer/shadow_diff.py
 SHADOW_OK = OK
 SHADOW_DIFFERENT = FAILED
 SHADOW_REFUSED = 2
 SHADOW_BAD_ARGS = USAGE_ERROR
 
 
-# -- the renderable copy ----------------------------------------------------------------
+# The renderable copy
 
 
 @dataclasses.dataclass(frozen=True)

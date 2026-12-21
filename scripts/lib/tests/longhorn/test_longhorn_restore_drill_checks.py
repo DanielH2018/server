@@ -15,7 +15,7 @@ DAY = 86400.0
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z-ish; fixed so every test is deterministic.
 
 
-# ── check 7: restore-drill freshness ─────────────────────────────────────────────────────────
+# Check 7: restore-drill freshness
 
 
 def test_restore_drill_is_clean_when_recent():
@@ -60,7 +60,7 @@ def test_restore_drill_pages_below_backup_failure_severity():
         assert problem is not None and problem[0] == 3
 
 
-# ── check 8: restore-drill rotation coverage ─────────────────────────────────────────────────
+# Check 8: restore-drill rotation coverage
 
 
 def test_restore_coverage_is_clean_with_no_candidates():

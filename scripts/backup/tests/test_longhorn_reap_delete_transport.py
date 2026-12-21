@@ -48,7 +48,7 @@ def _record_subprocess_run(monkeypatch, calls, result=None):
     monkeypatch.setattr(host_lib.subprocess, "run", fake_run)
 
 
-# ── backups: bounded on both sides ──────────────────────────────────────────────────────
+# Backups: bounded on both sides
 
 
 DEFAULTS = logic.parse_reap_config({})
@@ -84,7 +84,7 @@ def test_backups_delete_timeout_expired_reports_kubectl_timed_out(monkeypatch):
     assert "timed out" in out
 
 
-# ── snapshots: the same seconds knob ────────────────────────────────────────────────────
+# Snapshots: the same seconds knob
 
 
 def test_snapshots_delete_reads_the_same_seconds_knob_as_backups(monkeypatch):
@@ -108,7 +108,7 @@ def test_snapshots_delete_timeout_expired_reports_kubectl_timed_out(monkeypatch)
     assert "timed out" in out
 
 
-# ── snapshots: manager-pod readiness ────────────────────────────────────────────────────
+# Snapshots: manager-pod readiness
 
 
 def _pod(container_statuses=None):
@@ -154,7 +154,7 @@ def test_purge_reports_no_ready_pod_when_none_matches():
     assert snapshots_mod._purge(_kubectl_returning(), "this-node", {"vol-a"}) == 1
 
 
-# ── snapshots: a rejected purge POST is counted ─────────────────────────────────────────
+# Snapshots: a rejected purge POST is counted
 
 
 def test_purge_returns_zero_when_every_post_is_accepted(monkeypatch):

@@ -60,7 +60,7 @@ LANDERS = {
     ),
 }
 BEFORE_IMAGES = {"claude-land": 10800, "renovate-agent-land": 10800}
-# What each unit set before D5.16 handed code-server to Flux with a 4500s pre-pull.
+# What each unit set before Flux ran code-server's 4500s pre-pull.
 BEFORE_CODE_SERVER = {"claude-land": 18000, "renovate-agent-land": 18000}
 BEFORE_KARAKEEP = {"claude-land": 25200, "renovate-agent-land": 25200}
 # The promote jobs a promotion waits on, each counted at its `timeout-minutes`.

@@ -85,9 +85,6 @@ def test_the_nobackup_set_is_the_list_it_replaced():
     assert set(derived) == _REPLACED_NOBACKUP
 
 
-# ── error shape ─────────────────────────────────────────────────────────────────────
-
-
 @pytest.mark.parametrize(
     ("name", "args"),
     [

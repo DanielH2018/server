@@ -38,7 +38,6 @@ def _reg(*entries):
     )
 
 
-# ── staggered seeding ───────────────────────────────────────────────────────
 def test_seed_is_deterministic():
     today = dt.date(2026, 6, 11)
     assert seed_last_rotated("x_push_token", "assisted", today) == seed_last_rotated(
@@ -127,7 +126,6 @@ def test_stagger_only_ever_pulls_a_due_date_earlier():
             assert naive - dt.timedelta(days=stagger_span(cadence)) <= d <= naive
 
 
-# ── audit ───────────────────────────────────────────────────────────────────
 def test_audit_flags_overdue():
     today = dt.date(2026, 6, 11)
     reg = _reg(
@@ -164,7 +162,6 @@ def test_due_date_is_none_for_a_tier_without_a_cadence():
     assert due_date("authelia_user", entry) is None
 
 
-# ── sync ────────────────────────────────────────────────────────────────────
 def test_sync_adds_missing_and_preserves_existing():
     today = dt.date(2026, 6, 11)
     reg = _reg(("kept_push_token", "assisted", "2026-05-05"))
@@ -202,7 +199,6 @@ def test_sync_preserves_a_manual_tier_override():
     assert reg.entries["special_push_token"].tier == "ignore"
 
 
-# ── registry drift (the `audit --check` CI gate) ─────────────────────────────
 def test_registry_drift_detects_missing_and_stale():
     missing, stale = registry_drift({"a", "b"}, {"b", "c"})
     assert missing == ["c"]  # in secrets.yml, not the registry (forgot `sync`)
@@ -213,7 +209,7 @@ def test_registry_drift_clean_when_in_sync():
     assert registry_drift({"a", "b"}, {"a", "b"}) == ([], [])
 
 
-# ── `source: record` ──────────────────────────────────────────
+# `source: record`
 
 
 def test_sync_preserves_the_record_source_field():

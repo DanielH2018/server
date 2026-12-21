@@ -75,7 +75,7 @@ def rotate(repo: Path, key: str, tag: str, keys=("tok_a", "tok_b")) -> str:
     return commit(repo, f"rotate {key}", **{SECRETS: sops_file(**values)})
 
 
-# ── check: the accept / reject pairs ────────────────────────────────────────
+# check: the accept / reject pairs
 def test_a_host_file_synced_after_secrets_is_clean(repo):
     seed(repo)
     assert hs.check(repo, tools_for(repo)) == []
@@ -235,7 +235,6 @@ def test_the_live_tree_holds_exactly_the_named_host_files_and_checks_clean():
     assert hs.check(REPO, RotationTools()) == []
 
 
-# ── tree_keys ───────────────────────────────────────────────────────────────
 def test_tree_keys_reads_credentials_and_output_keys_from_package_and_components(
     tmp_path,
 ):
@@ -251,7 +250,6 @@ def test_tree_keys_reads_credentials_and_output_keys_from_package_and_components
     assert hs.tree_keys(tmp_path, "nobody") == frozenset()
 
 
-# ── main ────────────────────────────────────────────────────────────────────
 def test_main_check_exits_one_on_a_stale_copy_and_zero_on_a_clean_one(repo, capsys):
     seed(repo)
     assert hs.main(["check"], repo, tools_for(repo)) == 0
@@ -260,7 +258,6 @@ def test_main_check_exits_one_on_a_stale_copy_and_zero_on_a_clean_one(repo, caps
     assert "tok_a" in capsys.readouterr().err
 
 
-# ── sync, against a stub sops ───────────────────────────────────────────────
 SECRET_VALUES = {"tok_a": "plain-a", "tok_b": "plain-b", "unrelated": "plain-u"}
 
 

@@ -124,9 +124,6 @@ def stub_file_text(secrets: Path = SECRETS) -> str:
     return _HEADER + body
 
 
-# -- the CLI ------------------------------------------------------------------------------
-
-
 def _refused(command: str, reason: str) -> int:
     print(f"shadow_diff {command}: refused: {reason}", file=sys.stderr)
     return SHADOW_REFUSED

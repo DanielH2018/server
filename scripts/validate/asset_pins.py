@@ -44,7 +44,6 @@ Usage:
     uv run python scripts/validate/asset_pins.py               # fetch and check every pin
     uv run python scripts/validate/asset_pins.py --list        # census only, no network
     uv run python scripts/validate/asset_pins.py --only jellyfin_k8s_anisync,k3s_install_script
-    uv run python scripts/validate/asset_pins.py --skip hypervisor_staging_vm_image  # 600 MB
     uv run python scripts/validate/asset_pins.py --refresh twpayne/chezmoi  # rewrite its digest
 
 Exit codes: 0 every checked pin matched, or every refreshed pin was rewritten or already
@@ -310,8 +309,6 @@ def discover_pins(
     return pins, unpaired
 
 
-# ── the fetch ───────────────────────────────────────────────────────────────────────────────
-
 Fetcher = Callable[[str], tuple[int, Iterator[bytes]]]
 
 
@@ -431,9 +428,6 @@ def check_pins(
             print(f"FAIL  {pin.name}  {pin.url}", file=out)
             print(f"[FAIL] {pin.source}: {pin.name}: {reason}", file=sys.stderr)
     return failures
-
-
-# ── cli ─────────────────────────────────────────────────────────────────────────────────────
 
 
 def _name_set(value: str | None) -> set[str]:

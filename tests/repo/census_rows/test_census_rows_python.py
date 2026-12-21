@@ -49,8 +49,6 @@ def _parse(subject: Subject) -> ast.AST | None:
         return None
 
 
-# ── yaml.safe_load ────────────────────────────────────────────────────────────────────
-
 _BANNED_YAML = frozenset({"safe_load", "safe_load_all"})
 
 # Modules the census must find parsing YAML through the helper.
@@ -80,15 +78,10 @@ def _pyyaml_offence(subject: Subject) -> list[str]:
     ]
 
 
-# ── Path(__file__).resolve().parents[N] ───────────────────────────────────────────────
-
 # `parents[0]` is the file's own directory, a local fact, so the pattern starts at 1.
 _ANCHOR = re.compile(
     r"(?:_?Path|pathlib\.Path)\(__file__\)\.resolve\(\)(?:\.parents\[[1-9]\d*\]|(?:\.parent){2,})"
 )
-
-
-# ── subprocess.run(["git", ...]) or subprocess.Popen(["git", ...]) under scripts/ ─────
 
 _ROUTED = frozenset({"git", "gh", "kubectl"})
 # A long-lived `git cat-file --batch` needs the same GIT_*-free environment as a one-shot call;
@@ -127,9 +120,6 @@ def _raw_call_offence(subject: Subject) -> list[str]:
                 f"line {node.lineno}: raw subprocess.{node.func.attr} of {first.value}"
             )
     return hits
-
-
-# ── Top-level module basenames across import roots ───────────────────────────────────
 
 
 def pythonpath_roots() -> list[str]:

@@ -148,9 +148,6 @@ def test_the_defaults_name_the_inspectors_script_and_shim() -> None:
     assert defaults["claude_code_rootq_users"] == ["{{ sys_user }}"]
 
 
-# ── The agent user's socket ───────────────────────────────────────────────────────
-
-
 def directives(template: str) -> dict[str, str]:
     """`Key=Value` for every directive line of a rendered unit. A repeated key keeps its last."""
     found = {}

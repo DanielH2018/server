@@ -23,7 +23,7 @@ def _issue(*bodies):
     return typed(make_issue(1, comments=bodies))
 
 
-# --- who may write a claim trailer: this repo is PUBLIC -----------------------------
+# Who may write a claim trailer: this repo is PUBLIC
 
 
 def test_a_comment_with_no_author_metadata_holds_nothing():
@@ -72,7 +72,7 @@ def test_an_ordinary_comment_is_not_a_claim():
     assert issue.holder is None
 
 
-# --- one body carrying BOTH trailers: the claim wins --------------------------------
+# One body carrying BOTH trailers: the claim wins
 
 _BOTH = f"Claim: `{WT}`\n\nReleased: `{WT}`\n"
 
@@ -108,9 +108,6 @@ def test_a_body_carrying_both_trailers_ages_the_claim_from_the_comment_that_open
     assert issue.holder == WT
     assert issue.claim is not None
     assert issue.claim.age_days() is not None
-
-
-# --- the trailer's parsing and its writes, hardened against their own inputs --------
 
 
 def test_a_release_reason_cannot_turn_a_release_into_a_claim():

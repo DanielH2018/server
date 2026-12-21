@@ -111,9 +111,6 @@ renamed route fails there rather than exempting nothing.
 
 ## Flux applies it, Traefik depends on it, and `crowdsec-prepull` pulls the engine images first
 
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand. A merged
-  change reaches the cluster when `promote` publishes and verifies the next bundle.
 - **Traefik's entry declares `depends_on: [crowdsec]`**, so the LAPI is up before the bouncer
   that needs its credential.
 - **The LAPI has no Traefik route.** Every agent and bouncer dials the `crowdsec` Service

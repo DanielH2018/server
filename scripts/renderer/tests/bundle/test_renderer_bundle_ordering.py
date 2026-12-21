@@ -168,9 +168,6 @@ def test_the_live_ordering_reads_the_dep_map_and_its_rules():
     assert ordering.namespace_roles == {"observability": "observability"}
 
 
-# -- the reserved names ----------------------------------------------------------------------
-
-
 def test_a_tag_named_homelab_is_flagged():
     with pytest.raises(cluster_mod.RenderRefused, match=r"\['homelab'\]"):
         cluster_mod.select_tags(["homelab"])
@@ -223,9 +220,6 @@ def test_the_render_refuses_a_reserved_tag_and_writes_nothing(
         in capsys.readouterr().err
     )
     assert list(out.iterdir()) == []
-
-
-# -- the per-tag kinds (D5.1a1) --------------------------------------------------------------
 
 
 def _every_kind() -> dict:

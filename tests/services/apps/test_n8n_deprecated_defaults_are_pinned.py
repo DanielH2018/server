@@ -32,18 +32,12 @@ RUNNER_VARS = frozenset(
 )
 
 
-# --- the rule, as a predicate ---------------------------------------------------------
-
-
 def unpinned_runner_vars(config: dict, launcher_env: set[str]) -> set[str]:
     """The runner timeout variables that are missing from a runner's `allowed-env` or unset."""
     missing = set(RUNNER_VARS - launcher_env)
     for runner in config["task-runners"]:
         missing |= RUNNER_VARS - set(runner.get("allowed-env", []))
     return missing
-
-
-# --- red proofs -----------------------------------------------------------------------
 
 
 def _config(*allowed_lists):
@@ -70,9 +64,6 @@ def test_an_allowed_variable_the_launcher_does_not_hold_is_flagged():
     assert unpinned_runner_vars(config, {"N8N_RUNNERS_TASK_TIMEOUT"}) == {
         "N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT"
     }
-
-
-# --- applied to the real templates -----------------------------------------------------
 
 
 def _env(name: str) -> dict[str, str]:

@@ -22,7 +22,7 @@ from _reap_entrypoint_harness import (
 )
 
 
-# ── backups: dry run emits no delete ────────────────────────────────────────────────────
+# Backups: dry run emits no delete
 
 
 def test_backups_dry_run_emits_no_delete_call(tmp_path):
@@ -244,7 +244,7 @@ def test_backups_apply_deleted_volumes_never_runs_after_a_failed_apply(tmp_path)
     ]  # the "stray" delete failed; "orphan" was never attempted
 
 
-# ── backups: the deletion cap ───────────────────────────────────────────────────────────
+# Backups: the deletion cap
 
 
 def _three_candidates_and_one_orphan():

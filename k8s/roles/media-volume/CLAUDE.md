@@ -15,11 +15,8 @@ and slskd mounts it read-only too. No route — infra role, no Deployment of its
 - **Claim:** `media-data` (not Longhorn (media-local))
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand. A merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle. The claim carries
-  `kustomize.toolkit.fluxcd.io/prune: disabled`, so neither a revert nor a removal from the
-  bundle can delete it.
+- The claim carries `kustomize.toolkit.fluxcd.io/prune: disabled`, so neither a revert nor a
+  removal from the bundle can delete it.
 - **Must run before any role that mounts `media-data`** — the eight mounters (`sonarr`,
   `qbittorrent`, `radarr`, `bazarr`, `jellyfin`, `navidrome`, `lidarr`, `slskd`) each carry
   `depends_on: [media-volume]` on their `containers_list` entry, and every pair is pinned by

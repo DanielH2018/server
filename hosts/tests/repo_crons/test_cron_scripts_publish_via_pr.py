@@ -138,7 +138,7 @@ def test_the_regressed_suffix_strip_matches_what_the_publisher_prints():
     )
 
 
-# --- Every variable a cron reads is one it can see ------------------------------------------
+# Every variable a cron reads is one it can see
 #
 # All three scripts run under `set -uo pipefail`, so reading an unset variable aborts at that
 # line, and only on the branch that reads it, such as the DEGRADED-run branch.

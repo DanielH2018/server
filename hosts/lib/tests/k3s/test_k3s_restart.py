@@ -24,9 +24,6 @@ def owed(box: Box) -> Box:
     return box
 
 
-# ── no restart without a changed hash ───────────────────────────────────────────────────────
-
-
 def test_the_first_run_records_the_hash_and_restarts_nothing(box):
     assert box.run() == 0
     assert box.state("applied.sha256") == box.hash()
@@ -66,9 +63,6 @@ def test_a_shipped_file_that_is_missing_stops_the_run(box):
     (box.root / "etc/rancher/k3s/config.yaml.d/50-homelab.yaml").unlink()
     assert box.run() == 1
     assert box.restarts() == 0
-
-
-# ── the gates ───────────────────────────────────────────────────────────────────────────────
 
 
 def changed(box: Box) -> Box:
@@ -148,9 +142,6 @@ def test_the_guard_runs_only_when_asked(box):
     box.routes[k3s_gates.LEASE_PATH] = lease(acquired_s=300)
     assert box.run() == 0
     assert box.restarts() == 1
-
-
-# ── the restart itself ──────────────────────────────────────────────────────────────────────
 
 
 def test_a_stale_ready_heartbeat_is_not_a_success(box):
@@ -257,9 +248,6 @@ def test_a_refusing_run_writes_all_three_series(box):
     box.routes[k3s_gates.JOBS_PATH] = listing()
     box.run()
     assert set(box.metrics()) == {"pending", "failed", "last_success_timestamp_seconds"}
-
-
-# ── the script's own rules ──────────────────────────────────────────────────────────────────
 
 
 def test_the_script_names_the_marker_prepare_reads():

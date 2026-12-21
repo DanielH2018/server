@@ -88,9 +88,6 @@ def _subparser(path):
     return help_text, parser
 
 
-# ── the renderer ────────────────────────────────────────────────────────────────────────────
-
-
 @pytest.mark.parametrize("rc", [OK, FAILED, TEMP_FAIL])
 def test_verdict_line_renders_a_probe_verdict_for_each_probe_code(rc):
     line = verdict_line(PROBE, rc, "detail")
@@ -106,9 +103,6 @@ def test_health_not_applicable_renders_a_skip_verdict():
 def test_the_probe_verdicts_for_ok_fail_and_unreadable_are_distinct():
     tokens = {_verdict_for(rc) for rc in (OK, FAILED, TEMP_FAIL)}
     assert len(tokens) == 3 and "" not in tokens
-
-
-# ── each subcommand's last line ─────────────────────────────────────────────────────────────
 
 
 def _alerts(*alertnames, url=""):
@@ -185,9 +179,6 @@ def test_pi_containers_ends_with_its_verdict(monkeypatch, capsys):
     rc = _exit_code(lambda: probe.main(["pi", "containers"]))
     assert rc == OK
     _assert_ends_with_verdict(capsys.readouterr().out, rc)
-
-
-# ── each subcommand's help ──────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize("path", VERDICT_SUBCOMMANDS, ids=" ".join)

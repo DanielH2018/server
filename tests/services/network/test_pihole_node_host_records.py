@@ -105,9 +105,6 @@ def records_at_inventory_addresses() -> dict[str, str]:
     return rendered_records()
 
 
-# --- the parser, with one input it must accept and one it must reject -----------------
-
-
 def test_a_record_line_maps_every_name_before_the_address():
     assert host_records("host-record=daniel-box.lan,daniel-box,10.0.0.215\n") == {
         "daniel-box.lan": "10.0.0.215",
@@ -118,9 +115,6 @@ def test_a_record_line_maps_every_name_before_the_address():
 def test_a_line_that_is_not_a_host_record_is_ignored():
     """`server=` and `address=` lines sit in the same file and carry the same comma shape."""
     assert host_records("server=/lan/10.0.0.1\naddress=/foo.lan/10.0.0.2\n") == {}
-
-
-# --- applied to the rendered config ---------------------------------------------------
 
 
 def test_both_cluster_nodes_answer_under_their_bare_hostname():

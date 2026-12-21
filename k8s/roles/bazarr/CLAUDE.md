@@ -17,13 +17,9 @@ shared conventions.
 - **Storage:** `bazarr-config` PVC (`longhorn`, 1Gi) holds the database and subtitle paths.
   Also mounts the shared `media-data` claim (read/write, via subPath) for the files
   themselves.
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when
-  `promote` publishes and verifies the next bundle. A Renovate automerge of its image bump runs no
-  `land.sh`, so `promote`'s verify is its only gate. authelia, media-volume and traefik are flux-owned too,
-  so the Kustomization lists them in `dependsOn`, and Flux applies this tag only after their
-  Kustomizations are Ready. The Deployment is `Recreate`, so a change that rolls it takes the
-  service down briefly.
+- A Renovate automerge of its image bump runs no `land.sh`, so `promote`'s verify is its only
+  gate.Flux applies this tag only after the authelia, media-volume and traefik Kustomizations are
+  Ready. The Deployment is `Recreate`, so a change that rolls it takes the service down briefly.
 - **The `bazarr-snapshot` Job snapshots `bazarr-config` before each revision applies**.
   The bazarr Kustomization depends on `bazarr-snapshot`, so a revision applies only
   after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. A failed

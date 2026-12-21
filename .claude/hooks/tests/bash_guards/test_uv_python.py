@@ -65,7 +65,7 @@ def rewrite(command, tool_name="Bash"):
     return arm.rewrite(call) if call else None
 
 
-# --- the fail-open posture ----------------------------------------------------------------
+# The fail-open posture
 #
 # The old shell hook asserted its three bail-outs by grepping its own text. The arm is Python,
 # so each is measured instead: a refusal is a None return, and None means the command stands.
@@ -84,9 +84,6 @@ def test_an_unterminated_quote_yields_no_command_starts():
     than not rewriting. The pair: a balanced command does yield starts."""
     assert arm.command_starts("python3 -c 'unterminated && pytest") is None
     assert arm.command_starts("pytest; pytest") == [0, 7]
-
-
-# --- the programs that must be routed -----------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -134,9 +131,6 @@ def test_a_py_valued_assignment_is_left_alone():
     assert rewrite('P=path/to/x.py; sed -n 1p "$P"') is None
 
 
-# --- what must be left alone --------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     "command",
     [
@@ -164,7 +158,7 @@ def test_non_bash_tools_are_ignored():
     assert rewrite("pytest", tool_name="Edit") is None
 
 
-# --- quoting: the splice this arm must not perform -----------------------------------------
+# Quoting: the splice this arm must not perform
 
 
 def test_quoted_program_text_is_never_spliced():
@@ -285,7 +279,7 @@ def test_a_body_apostrophe_no_longer_decides_the_outcome():
     assert rewrite(command) is None
 
 
-# --- through the dispatcher ---------------------------------------------------------------
+# Through the dispatcher
 #
 # Everything above drives the arm directly. These two cover the half only the dispatcher can
 # get wrong: that the rewrite reaches the emitted `hookSpecificOutput` at all, and that it

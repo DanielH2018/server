@@ -87,8 +87,6 @@ def pvc_names(
     }
 
 
-# --- which BackupTarget is B2 -----------------------------------------------------------------
-
 # Only `default` is B2 (`r2` is Cloudflare, with vast monthly caps). The deletion line names the
 # URL, not the target, so map via the CRs and never infer from the region.
 B2_BACKUP_TARGET_NAME = longhorn_backups.B2_TARGET

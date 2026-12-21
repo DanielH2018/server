@@ -18,11 +18,7 @@ loop to auto-tag bookmarks
   (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand. A merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle. `k8s_autodeploy: false`
-  still stops Renovate's
-  automerge of a pin bump.
+- `k8s_autodeploy: false` stops Renovate's automerge of a pin bump.
 
 ## The Authelia bypass: public API paths only, `/api/auth/*` stays behind it
 
@@ -114,6 +110,9 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
 
 ## Revert covers `karakeep-data` only; chromium write paths and `/run` need emptyDirs
 
+- **chrome opens public pages only.** The `karakeep-chrome-egress` policy leaves out every
+  private range, so a bookmark of a LAN page has no snapshot
+  (`tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
 - Reverting `karakeep-data` alone desyncs the search index until a manual reindex.
 - **Every path headless chromium writes needs its own emptyDir**, because `karakeep-chrome`
   runs on a read-only root. Add a path to `CHROME_WRITABLE_PATHS` in

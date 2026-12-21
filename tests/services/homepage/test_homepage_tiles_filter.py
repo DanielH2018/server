@@ -188,9 +188,6 @@ def test_caller_fences_skip_what_a_role_renders_itself():
     ]
 
 
-# ── error shape ─────────────────────────────────────────────────────────────────────
-
-
 @pytest.mark.parametrize(
     ("name", "args"),
     [

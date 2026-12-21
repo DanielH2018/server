@@ -17,9 +17,6 @@ TRACKED = {
 }
 
 
-# --- parse_change_dates ---------------------------------------------------------------
-
-
 def test_the_first_date_a_path_appears_under_is_its_latest():
     log = textwrap.dedent("""\
         2026-09-02
@@ -42,9 +39,6 @@ def test_an_empty_log_dates_nothing():
     assert f.parse_change_dates("") == {}
 
 
-# --- named_paths -----------------------------------------------------------------------
-
-
 def test_a_path_inside_a_command_span_is_found_with_its_suffix_dropped():
     text = "run `./scripts/deploy.sh --tags x`, see `deploy_logic.py:458` and `t.py::test_a`"
     assert f.named_paths(text) == ["scripts/deploy.sh", "deploy_logic.py", "t.py"]
@@ -61,9 +55,6 @@ def test_a_host_port_pair_is_not_a_path():
 
 def test_prose_outside_code_is_ignored():
     assert f.named_paths("edit scripts/deploy.sh by hand") == []
-
-
-# --- resolve ---------------------------------------------------------------------------
 
 
 def test_a_doc_relative_name_resolves_first():
@@ -96,7 +87,7 @@ def test_a_name_nothing_tracks_resolves_to_nothing():
     assert f.resolve("scripts/gone.py", "docs/deploy/deploying.md", TRACKED) is None
 
 
-# --- page_freshness: the moved rule ---------------------------------------------------
+# page_freshness: the moved rule
 
 
 def test_a_source_changed_after_the_page_is_moved():
@@ -142,9 +133,6 @@ def test_a_source_git_has_no_date_for_is_never_moved():
     assert got.moved == []
 
 
-# --- is_hand_written -------------------------------------------------------------------
-
-
 def test_a_generated_page_is_told_by_its_frontmatter():
     text = "---\ngenerated_from: scripts/docs/x.py\n---\n\n# X\n"
     assert not f.is_hand_written("docs/reference/x.md", text)
@@ -166,9 +154,6 @@ def test_the_archive_the_assets_and_the_template_are_skipped():
 def test_a_non_doc_is_never_hand_written():
     assert not f.is_hand_written("CLAUDE.md", "# x")
     assert not f.is_hand_written("docs/assets/extra.css", "body {}")
-
-
-# --- survey, against a scratch repository ----------------------------------------------------
 
 
 def test_the_survey_resolves_a_doc_relative_a_repo_relative_and_a_suffix_name(tmp_path):
@@ -195,9 +180,6 @@ def test_the_survey_resolves_a_doc_relative_a_repo_relative_and_a_suffix_name(tm
 
 def test_change_dates_for_no_path_run_no_log(tmp_path):
     assert f.last_change_dates(tmp_path / "not-a-repo", []) == {}
-
-
-# --- against the real tree -----------------------------------------------------------------
 
 
 def test_the_survey_finds_the_live_pages():

@@ -76,9 +76,6 @@ def _build(repo, command, session="sess-a"):
     return context, [(doc, trigger) for doc, trigger, _ in chosen]
 
 
-# ── the red-proof pair the issue asks for ────────────────────────────────────────────
-
-
 def test_first_command_naming_a_role_file_is_flagged(repo):
     context, chosen = _build(repo, "cat k8s/roles/foo/templates/deployment.yaml.j2")
     assert [d for d, _ in chosen] == ["k8s/roles/foo/CLAUDE.md"]
@@ -97,9 +94,6 @@ def test_a_different_session_is_flagged_again(repo):
     _build(repo, "cat k8s/roles/foo/templates/deployment.yaml.j2", session="s1")
     _, chosen = _build(repo, "cat k8s/roles/foo/templates/deployment.yaml.j2", "s2")
     assert [d for d, _ in chosen] == ["k8s/roles/foo/CLAUDE.md"]
-
-
-# ── an editing rule waits for a write; a reading rule does not ───────────────
 
 
 def test_a_write_to_a_rule_scoped_path_is_flagged_with_its_rule(repo):
@@ -128,9 +122,6 @@ def test_an_inline_interpreter_counts_as_a_write(repo):
         "python3 -c 'import sys' k8s/roles/foo/templates/deployment.yaml.j2",
     )
     assert ".claude/rules/ansible.md" in [d for d, _ in chosen]
-
-
-# ── what selects a doc ───────────────────────────────────────────────────────────────
 
 
 def test_a_command_naming_no_path_is_clean(repo):
@@ -224,7 +215,7 @@ def test_another_sessions_log_row_does_not_suppress(repo, tmp_path):
     assert "k8s/roles/foo/CLAUDE.md" in [d for d, _ in chosen]
 
 
-# ── subagents: same session id, empty context ────────────────────────────────
+# Subagents: same session id, empty context
 
 
 def test_a_subagent_is_flagged_for_a_doc_its_parent_already_got(repo):
@@ -274,9 +265,6 @@ def test_a_subagents_log_row_does_not_suppress_the_parent(repo, tmp_path, monkey
     assert "k8s/roles/foo/CLAUDE.md" in [d for d, _ in chosen]
 
 
-# ── the payload budget ───────────────────────────────────────────────────────────────
-
-
 def test_a_doc_that_fits_alone_but_not_the_remaining_budget_is_deferred(repo):
     """Outlining it would be final; deferring it lets the next command inline it.
 
@@ -313,9 +301,6 @@ def test_the_budget_is_the_numbers_this_repo_was_measured_against():
 def test_a_doc_under_the_budget_is_inlined(repo):
     context, _ = _build(repo, "cat k8s/roles/foo/templates/deployment.yaml.j2")
     assert "Deploy it with care." in context
-
-
-# ── the log row and the emitted JSON ─────────────────────────────────────────────────
 
 
 def test_main_emits_additional_context_and_logs_bash_path_match(
@@ -355,9 +340,6 @@ def test_main_is_silent_for_a_non_bash_tool(repo, monkeypatch, capsys):
     assert capsys.readouterr().out == ""
 
 
-# ── frontmatter parsing ──────────────────────────────────────────────────────────────
-
-
 def test_rule_globs_reads_the_block_list_form():
     assert _mod.rule_globs(RULE) == ["k8s/**/*.j2", "secrets/**"]
 
@@ -372,8 +354,6 @@ def test_rule_globs_reads_the_flow_form():
 def test_rule_globs_without_frontmatter_is_empty():
     assert _mod.rule_globs("# no frontmatter\n") == []
 
-
-# ── non-vacuity against the real tree ────────────────────────────────────────────────
 
 KNOWN_ROLE = "k8s/roles/monitor-bridge"
 
@@ -402,8 +382,6 @@ def test_the_real_rules_globs_match_their_own_examples():
         root, "k8s/roles/maintainerr/templates/deployment.yaml.j2"
     )
 
-
-# ── the real entry point ─────────────────────────────────────────────────────────────
 
 # The shim execs this exact interpreter path after `cd /home/ubuntu/server`, so it only runs
 # end to end on a deployed host. Keying the skip on `uv` being on PATH would run it in CI,

@@ -16,12 +16,8 @@ conventions.
 - **Version-and-digest-pinned image**: the digest pins, and the version tag puts the version
   in a Renovate PR's title.
 - **Secret** (a SOPS key, not a value): `cloudflare_dns_token`.
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle. Both
-  Deployments are `RollingUpdate`
-  with one replica and no readinessProbe, so the Kustomization's `wait` reads a pod Ready as
-  soon as its container starts.
+- Both Deployments are `RollingUpdate` with one replica and no readinessProbe, so the
+  Kustomization's `wait` reads a pod Ready as soon as its container starts.
 - **The Secret substitutes from `homelab-cluster-vars`.** The key above is a `${<key>}`
   placeholder in the published render. Flux substitutes the values from the
   `homelab-cluster-vars` Secret, which it decrypts from `secrets/cluster-vars.sops.env`.

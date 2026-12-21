@@ -64,8 +64,7 @@ the builder embeds in the `authelia-config` Secret.
 - **`authelia-config` is on the daily R2 tier.** Sessions live in redis, not on the claim.
 - **Routes name the `authelia` Middleware, which is a chain, not the forwardAuth.** Its first member
   clears X-Forwarded-Host/-Uri/-Method so forwardAuth rebuilds them, and no route names
-  `authelia-forwardauth` directly; the same unit is copied into the longhorn-ui and observability
-  namespaces. ENFORCED: `tests/k8s/edge/test_forwardauth_rebuilds_request_target.py`.
+  `authelia-forwardauth` directly; the same unit is copied into the observability namespace. ENFORCED: `tests/k8s/edge/test_forwardauth_rebuilds_request_target.py`.
 
 ## A service's tier is `auth_tier` on its `containers_list` entry, and an entry without one fails the render
 
@@ -204,12 +203,8 @@ the container in `builder.py`. ENFORCED:
   ENFORCED: `scripts/secrets_mgmt/tests/test_cluster_vars_write_refusals.py`, and `scripts/secrets_mgmt/tests/test_cluster_vars_write.py` for the `{{` refusal. A digest checks
   only when the placeholder render places it, which
   `tests/services/authelia/test_authelia_claude_ui_user.py` holds to the manage flags.
-- **Flux applies authelia.** Its `containers_list`
-  entry is in `k8s/services.yml`, so nothing applies it by hand, and
-  a merged change reaches the cluster when `promote` publishes and verifies the next bundle.
-  A rotation
-  lands without `--tags`, as
-  step 4 of *Authelia user passwords* in `docs/deploy/secret-rotation.md` describes.
+- A rotation lands without `--tags`, as step 4 of *Authelia user passwords* in
+  `docs/deploy/secret-rotation.md` describes.
 - **The hashing block must render the nested form with `variant: argon2id`** — the legacy flat form
   multiplied `memory` by 1024 and passed validation silently. ENFORCED:
   `tests/services/authelia/test_authelia_config_schema.py`.
