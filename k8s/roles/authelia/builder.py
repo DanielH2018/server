@@ -438,8 +438,7 @@ def crowdsec_secret(ctx: Context) -> Manifest:
 def forwardauth_middlewares(ctx: Context) -> list[Manifest]:
     """The `authelia` chain every protected route names, after its two members.
 
-    k8s/roles/longhorn-ui/builder.py and the observability role copy the same three into their
-    namespaces, and
+    The observability role copies the same three into its namespace, and
     tests/k8s/edge/test_forwardauth_rebuilds_request_target.py holds the copies equal. The
     members come first because an apply walks the file top to bottom.
     """

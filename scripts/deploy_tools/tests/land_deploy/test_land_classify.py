@@ -100,8 +100,6 @@ def test_classify_records_the_derived_tags(landing):
     assert ln.tags_csv == "sonarr,radarr"
 
 
-# ── a role this PR registers is not a role somebody forgot to register ──
-
 _NEW_ROLE_PR = {
     "files": [
         {"path": "k8s/roles/pihole-exporter/tasks/main.yml"},

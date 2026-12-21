@@ -15,12 +15,8 @@ how that sync behaves.
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle. The
-  Deployment is `RollingUpdate`
-  with one replica, so a roll keeps one pod serving. The host directories it mounts are the
-  setup plane's (below), so Flux creates none of them.
+- The Deployment is `RollingUpdate` with one replica, so a roll keeps one pod serving. The host
+  directories it mounts are the setup plane's (below), so Flux creates none of them.
 - **Its rollout.** The Kustomization's `wait` holds the rollout. The restart checksum the
   renderer stamps on the Deployment rolls the pod, so a ConfigMap edit reaches it.
 

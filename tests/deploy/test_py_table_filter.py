@@ -45,6 +45,3 @@ def test_a_positional_argument_is_flagged():
 def test_an_element_that_is_not_a_call_is_flagged():
     with pytest.raises(ValueError, match=r"T\[1\] is not a call"):
         py_table("T = (Row(a=1), {'a': 2})\n", "T")
-
-
-# ── error shape ─────────────────────────────────────────────────────────────────────

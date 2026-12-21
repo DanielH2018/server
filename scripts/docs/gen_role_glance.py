@@ -268,9 +268,6 @@ def render_block(lines: list[str], begin: str = BEGIN) -> str:
     return "\n".join([begin, *wrapped, END]) + "\n"
 
 
-# --- the in-place writer -------------------------------------------------------------------
-
-
 def render_doc(text: str, block: str) -> str:
     """`text` with `block` as the first thing under the heading, replacing an older block.
 

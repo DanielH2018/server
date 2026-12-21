@@ -82,9 +82,6 @@ def test_scrutiny_no_devices_is_down():
     assert "no devices" in msg
 
 
-# ── scrutiny SMART health (device_status != 0 = a failing drive; freshness alone can't see it) ──
-
-
 def test_scrutiny_passing_device_is_healthy():
     s = _summary(_dev("w1", "nvme0", device_status=0))
     ok, msg = checks.host_thermal.scrutiny_health(s)
@@ -131,9 +128,6 @@ def test_scrutiny_temp_ceiling_flags_only_when_enabled():
     ok, msg = checks.host_thermal.scrutiny_health(s, temp_max=60)
     assert not ok
     assert "70" in msg and "60" in msg
-
-
-# ── scrutiny NVMe wear (percentage_used ships with thresh=100, so device_status can't warn) ──
 
 
 def _details(attrs=None, results=True):
@@ -233,6 +227,3 @@ def test_scrutiny_wear_devices_skips_archived_and_labels_by_model(cfg):
     devices = checks.host_thermal.scrutiny_wear_devices(cfg, src, summary)
     assert devices == [("nvme0 (SHPP41-500GM)", 7)]
     assert src.queries("get_json") == ["http://scrutiny:8080/api/device/w1/details"]
-
-
-# ── ups (battery health via HA's Prometheus-scraped UPS sensors) ─────────────

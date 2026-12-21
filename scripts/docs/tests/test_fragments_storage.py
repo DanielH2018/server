@@ -19,9 +19,6 @@ def _role(roles_dir, name, defaults=None):
         (role / "defaults" / "main.yml").write_text(defaults)
 
 
-# --- snapshot-optin -------------------------------------------------------------------------
-
-
 def test_a_role_declaring_the_key_is_counted(tmp_path):
     _role(tmp_path, "sonarr", "k8s_autodeploy_snapshot_pvcs: [sonarr-config]\n")
     assert s.snapshot_optin(tmp_path) == {"sonarr": ["sonarr-config"]}
@@ -52,9 +49,6 @@ def test_the_opt_in_table_counts_its_rows():
         "| `bazarr` | `b` |\n"
         "| `tdarr` | `tdarr-a`, `tdarr-b` |\n"
     )
-
-
-# --- longhorn-volume-shards -----------------------------------------------------------------
 
 
 def test_the_volume_table_maps_each_tier_and_names_the_weekday():
@@ -88,9 +82,6 @@ def test_the_volume_fragment_names_the_reconcile_defaults_as_its_tier_source():
     # The tier lists moved to longhorn-reconcile in H1.7a.
     _, sources = FRAGMENTS["longhorn-volume-shards"]()
     assert "k8s/roles/longhorn-reconcile/defaults/main.yml" in sources
-
-
-# --- deadman-graces -------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

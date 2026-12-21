@@ -29,15 +29,11 @@
   `valheim_k8s_server_update_transient_bytes` (3 GiB) free, whatever its percentage reads.
 - **Auth:** none possible — a raw UDP game protocol reaches no Traefik, Authelia or CrowdSec
   chain, so the join password is the only access control.
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand, and a merged
-  change reaches the cluster when `promote` publishes and verifies the next bundle. `k8s_autodeploy:
-  false` still stops Renovate's
-  automerge of the wrapper bump. The Deployment is `Recreate`, so a change that rolls it takes
-  the server down until the replacement pod passes its startup probe: about 2m16s from pod start
-  to Ready, with the install claim already populated. Every roll restarts the
-  console that game-stats' `valheim-stats` tails, which closes each open session at the
-  restart line.
+- `k8s_autodeploy: false` stops Renovate's automerge of the wrapper bump. The Deployment is
+  `Recreate`, so a change that rolls it takes the server down until the replacement pod passes its
+  startup probe: about 2m16s from pod start to Ready, with the install claim already populated.
+  Every roll restarts the console that game-stats' `valheim-stats` tails, which closes each open
+  session at the restart line.
 - **Started and stopped from deploy.local's Games panel** (ADR-0033). The Deployment renders no
   `replicas:`, so Flux never resets the count; the panel scales this Deployment and game-stats'
   `valheim-stats` together. The PVCs stay while it is stopped. The first start after a long gap
@@ -122,4 +118,3 @@ deployment sets no `PRE_BEPINEX_CONFIG_HOOK`, and the three log lines that look 
 ## Editing
 
 - Manifests: `k8s/roles/valheim/builder.py` · Defaults: `k8s/roles/valheim/defaults/main.yml`
-- Deploy: merge, and `promote` applies it. Nothing applies it by hand.

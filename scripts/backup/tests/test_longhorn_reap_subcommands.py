@@ -45,9 +45,6 @@ def _tracked(prefix: str) -> list[pathlib.PurePosixPath]:
     return [pathlib.PurePosixPath(line) for line in out.splitlines() if line]
 
 
-# ── --help, from the repo root and from elsewhere ───────────────────────────────────────
-
-
 @pytest.mark.parametrize("subcommand", ["backups", "snapshots"])
 @pytest.mark.parametrize("where", ["repo-root", "elsewhere"])
 @pytest.mark.parametrize("help_flag", ["--help", "-h"])
@@ -62,9 +59,6 @@ def test_subcommand_help_exits_zero(subcommand, where, help_flag, tmp_path):
     )
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip(), "--help printed nothing"
-
-
-# ── every old flag still parses ─────────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize("flags", BACKUPS_FLAG_SETS, ids=" ".join)
@@ -87,9 +81,6 @@ def test_snapshots_subcommand_accepts_apply(tmp_path):
     assert any(arg == "recurringjobs.longhorn.io" for c in calls for arg in c), (
         proc.stderr
     )
-
-
-# ── behaviour reaches the operator through the subcommand ───────────────────────────────
 
 
 def test_backups_subcommand_keeps_the_null_body_abort(tmp_path):
@@ -126,9 +117,6 @@ def test_apply_refusal_names_the_new_entrypoint_and_subcommand(subcommand, tmp_p
     assert proc.returncode == 1, out
     assert "sudo %s -B %s %s --apply" % (sys.executable, REAP_ENTRY, subcommand) in out
     assert calls == []
-
-
-# ── layout census ───────────────────────────────────────────────────────────────────────
 
 
 def test_libraries_live_in_a_namespace_package_without_an_init():

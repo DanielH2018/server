@@ -6,7 +6,7 @@
 # gh_quota_cli.py, which imports that module from /usr/lib/homelab.
 #
 # /etc/gh-quota.conf carries the mode. To stop recording on one host, set `gh_quota_mode: "off"`
-# in its host_vars: the module returns at once from that host's next package version on, and
+# in its vars.yml: the module returns at once from that host's next package version on, and
 # `gh-quota mode` prints which it is.
 #
 # /var/lib/gh-quota is world-writable with the sticky bit, because each user that calls GitHub

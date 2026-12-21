@@ -27,9 +27,6 @@ from lib import kubectl as lib_kubectl
 from lib import syslog_socket
 
 
-# -- the three outcomes ----------------------------------------------------------------------
-
-
 def test_a_promotion_at_the_merge_commit_settles():
     result = Sim().wait()
     assert result.verdict == "settled" and result.revision == M
@@ -246,9 +243,6 @@ def test_an_unreadable_flux_soak_is_no_verdict_and_the_next_success_settles():
     assert result.verdict == "settled" and sim.sleeps == 1
 
 
-# -- the changed set -------------------------------------------------------------------------
-
-
 def _changed_set_sim(**kwargs: object) -> Sim:
     """bento-pdf's footprint moved between P and M; sonarr's did not and is not Ready."""
     polls = [[*at(M, "bento-pdf"), kustomization("sonarr", f"master@sha1:{P}", False)]]
@@ -294,9 +288,6 @@ def test_a_merge_not_yet_published_waits_on_every_name_until_it_is():
     assert sim.sleeps == 2
 
 
-# -- the revision read -----------------------------------------------------------------------
-
-
 def test_an_origin_revision_descending_from_the_merge_settles():
     assert Sim(polls=[at(D)]).wait().revision == D
 
@@ -321,9 +312,6 @@ def test_an_origin_revision_the_checkout_has_not_fetched_keeps_waiting():
 )
 def test_only_a_master_sha1_origin_revision_names_a_commit(revision):
     assert promote_wait.origin_commit(kustomization("homelab", revision)) is None
-
-
-# -- the annotation --------------------------------------------------------------------------
 
 
 def test_settled_writes_one_promote_annotation_naming_the_published_tags():
@@ -370,9 +358,6 @@ def test_a_verdict_outside_the_set_is_refused_where_the_result_is_built():
     """A misspelt verdict would otherwise reach `wait_on_promotion` and end the wrong way."""
     with pytest.raises(ValueError, match="setled"):
         promote_wait.WaitResult("setled")  # ty: ignore[invalid-argument-type]  # pyright: ignore[reportArgumentType]
-
-
-# -- the forge reads -------------------------------------------------------------------------
 
 
 def _bundle(files: dict[str, bytes]) -> bytes:

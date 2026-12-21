@@ -125,9 +125,6 @@ def installed(tmp_path):
     return _install(tmp_path / "host")
 
 
-# --- layout ---------------------------------------------------------------------------------
-
-
 def _lib_file_defining(func: str):
     """The module file under fake_remux_lib/ that defines `func` at top level, or None."""
     if not LIB.is_dir():
@@ -154,9 +151,6 @@ def test_replacement_library_imports_when_run_directly_from_another_directory(tm
     assert path is not None, "no fake_remux_lib module defines adopt_in_flight()"
     proc = _run([str(path)], tmp_path, _isolated_env(tmp_path))
     assert proc.returncode == 0, proc.stderr[-2000:]
-
-
-# --- the component and its timers -----------------------------------------------------------
 
 
 @pytest.mark.parametrize("service", sorted(SERVICE_SUBCOMMANDS))

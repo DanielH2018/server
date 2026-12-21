@@ -69,6 +69,11 @@ ALLOWLIST: list[tuple[str, str]] = [
         r"^k8s/roles/monitor-bridge/files/bridge/config\.py$",
         "shipped runtime file (runs in-pod); no repo-side loader is reachable from there",
     ),
+    (
+        r"^k8s/roles/longhorn/files/patches/longhorn-instance-manager-policy\.yaml$",
+        "a kustomize patch is copied verbatim and cannot read a variable; "
+        "tests/longhorn/test_longhorn_instance_manager_policy.py holds it to k3s_cni0_gateways",
+    ),
     (r"^docs/reference/hosts\.md$", "generated page; hook-enforced, no hand edits"),
     (
         r"^docs/assets/generated/fragments/lan-addresses\.md$",
@@ -169,9 +174,6 @@ def flagged(files: dict[str, str]) -> list[str]:
     return problems
 
 
-# --- red-proof pair for the pure core -------------------------------------------------------
-
-
 def test_a_variable_reference_is_clean():
     files = {"k8s/roles/foo/templates/x.yaml.j2": "cidr: {{ k3s_cni0_gateways }}\n"}
     assert flagged(files) == []
@@ -192,15 +194,12 @@ def test_an_allowlisted_path_is_not_flagged_even_with_a_bare_literal():
     assert flagged(files) == []
 
 
-# --- the real guard --------------------------------------------------------------------------
-
-
 def test_no_lan_fact_literal_sits_outside_the_allowlist():
     problems = flagged(_scan_files(REPO))
     assert not problems, "\n".join(problems)
 
 
-# --- non-vacuity: the walk must actually visit the files this change touched -----------------
+# Non-vacuity: the walk must actually visit the files this change touched
 
 CONVERTED_FILES = frozenset(
     {
@@ -223,7 +222,7 @@ def test_the_census_actually_scanned_the_files_this_change_touched():
     assert not missing, f"walk did not visit: {missing}"
 
 
-# --- hosts/bootstrap-host.sh: the one file under hosts/ that types the repository's address -----
+# hosts/bootstrap-host.sh: the one file under hosts/ that types the repository's address
 
 BOOTSTRAP = REPO / "hosts" / "bootstrap-host.sh"
 ARCHIVE_KEYRING = REPO / "hosts" / "keys" / "homelab-archive-keyring.gpg"

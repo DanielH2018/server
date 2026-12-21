@@ -14,10 +14,10 @@ A bad apply here detaches volumes under every stateful service while host probes
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`. A rebuilt cluster
-  gets it from the `longhorn` Kustomization at step 6 of `docs/deploy/flux-deploy-plane.md`'s
-  *Bootstrapping Flux on a rebuilt cluster*. The `longhorn-backup` Kustomization depends on it and
-  creates the backup targets once it reads `Ready`.
+- A rebuilt cluster gets it from the `longhorn` Kustomization at step 6 of
+  `docs/deploy/flux-deploy-plane.md`'s *Bootstrapping Flux on a rebuilt cluster*. The
+  `longhorn-backup` Kustomization depends on it and creates the backup targets once it reads
+  `Ready`.
 - **The workloads are `files/upstream/longhorn.yaml`**, upstream's file byte for byte, pinned by
   `k3s_longhorn_version` and the `longhorn_vendored_manifests` item in `defaults/main.yml`.
   `scripts/dev/vendor_manifest.py` checks the pin and refreshes the copy. The refresh command
@@ -59,7 +59,7 @@ A bad apply here detaches volumes under every stateful service while host probes
 
 ## Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
 
-- **Nine patches change upstream objects**, all under `files/patches/`. The renderer lists them
+- **Ten patches change upstream objects**, all under `files/patches/`. The renderer lists them
   as the Kustomization's `patches:`, and each names its target by kind, name and namespace.
   - `longhorn-manager.yaml` adds a memory request and no limit to the manager container.
     A kustomize patch is copied verbatim and cannot read a variable, so
@@ -94,6 +94,11 @@ A bad apply here detaches volumes under every stateful service while host probes
     setting. `tests/longhorn/test_longhorn_storageclass.py::test_the_class_differs_from_upstreams_only_by_the_replica_count`
     holds the class equal to upstream's minus that one parameter, so a release that adds a
     parameter fails until the patch carries it.
+  - `longhorn-instance-manager-policy.yaml` names the nodes as the callers of the instance
+    manager's iSCSI port. It replaces `ingress` whole, so
+    `tests/longhorn/test_longhorn_instance_manager_policy.py::test_the_patch_is_upstreams_rules_with_the_nodes_named`
+    holds it equal to upstream's rules plus `k3s_cni0_gateways`. A third node needs its cni0
+    address in both, or no volume attaches there.
   - `longhorn-csi-secret-bind.yaml` and `longhorn-csi-secret-role.yaml` are `$patch: delete`
     patches. They drop upstream's ClusterRoleBinding and ClusterRole that give
     `longhorn-csi-service-account` cluster-wide `get` on every Secret. Upstream needs that

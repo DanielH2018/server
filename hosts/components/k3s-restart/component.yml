@@ -5,7 +5,7 @@
 # /run/homelab-k3s-restart/ exists, and this unit refuses while a Plan is applying or a SUC Job runs.
 #
 # A host that lists this component sets `k3s_restart_window` (an OnCalendar value) in its
-# `host_vars`, and the component has no default for it, so a host without one fails the render. It
+# `vars.yml`, and the component has no default for it, so a host without one fails the render. It
 # must also list `secrets-unit` and declare `k3s_readonly_token` under
 # `credentials:`, because the unit loads that credential through `LoadCredential=`. It also lists
 # `k3s-gates`, which ships `/usr/lib/homelab/k3s_gates.py`: the unit imports that script from its

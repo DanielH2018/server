@@ -17,13 +17,9 @@ FreshRSS with a small nginx feed-cache Deployment beside it
   `files/nginx-feed-cache.conf`. Edit the cache conf / extensions HERE, then merge; `promote`
   applies it.
 - **Port:** 80
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when
-  `promote` publishes and verifies the next bundle. Its image-bump PRs therefore draw no
-  `land-wait` and no `probe.py health` run. authelia and traefik are flux-owned too, so the
-  Kustomization lists them in `dependsOn`, and Flux applies this tag only after their
-  Kustomizations are Ready. The FreshRSS Deployment is `Recreate`, so a change that rolls it takes
-  the service down briefly. The feed cache is a one-replica `RollingUpdate`.
+- Flux applies this tag only after the authelia and traefik Kustomizations are Ready. The FreshRSS
+  Deployment is `Recreate`, so a change that rolls it takes the service down briefly. The feed
+  cache is a one-replica `RollingUpdate`.
 - **The `freshrss-snapshot` Job snapshots `freshrss-config` before each revision applies**.
   The freshrss Kustomization depends on `freshrss-snapshot`, so a revision applies
   only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. A

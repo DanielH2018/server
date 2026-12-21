@@ -44,8 +44,28 @@ shipped a bug, each paired with a healthy PR of like size.
 ## The set
 
 The cases live in `.claude/code-review/eval/cases.yaml`, and the run settings in
-`.claude/code-review/eval/config.yaml`. Run results stay local: the folder's `.gitignore`
-keeps `results/` out of git.
+`.claude/code-review/eval/config.yaml`.
+
+## Keeping run results
+
+`code-review eval run` writes each run under `.claude/code-review/eval/results/` in the
+worktree it runs in. The folder's `.gitignore` keeps `results/` out of git, because this repo
+is public. Archiving a session removes its worktree, and the results go with it. Two paid runs
+were lost that way on 2026-12-18. `code-review eval` has no flag for its results folder, only
+`--eval-dir` for the whole set.
+
+`scripts/dev/review_eval_results.py` copies the results to
+`~/.local/state/code-review-eval/results/` on the host that ran them, and back:
+
+- To keep a run, run `uv run python scripts/dev/review_eval_results.py save` after every
+  `eval run` and every `eval label`. Do not archive a session until it has run `save`.
+- To compare against earlier runs in a fresh worktree, run `restore` first, then
+  `code-review eval show --compare` or `--history`.
+- To see which runs the host holds, run `list`.
+
+Each direction copies only the files the other side lacks or holds an older copy of, and
+deletes nothing. The store is per host and per user, so `restore` finds runs saved on the
+same host only.
 
 - **Size.** 20 bug PRs and 20 healthy PRs. The first run at 20 marked 14 of the 40 cases as
   held-out test cases, drawn by chance, and the draw is committed.

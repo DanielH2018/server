@@ -72,7 +72,7 @@ def _audit_policy() -> dict:
     )
 
 
-# ── G1: secrets encryption ──────────────────────────────────────────────────────────────
+# G1: secrets encryption
 
 
 def test_secrets_encryption_is_armed():
@@ -82,7 +82,7 @@ def test_secrets_encryption_is_armed():
     )
 
 
-# ── G3: audit logging ───────────────────────────────────────────────────────────────────
+# G3: audit logging
 
 
 def test_audit_flags_are_armed():
@@ -343,7 +343,7 @@ def test_audit_log_vars_are_visible_to_both_roles():
         )
 
 
-# ── G2: Pod Security Admission ──────────────────────────────────────────────────────────
+# G2: Pod Security Admission
 
 
 def test_psa_labels_warn_and_audit():

@@ -41,9 +41,6 @@ def _rel(path: _Path) -> str:
     return path.relative_to(REPO).as_posix()
 
 
-# --- readers --------------------------------------------------------------------------------
-
-
 def read_check_rows(source: str) -> list[dict]:
     """The literal keyword arguments of every `PushCheck` in `CHECKS`, in registry order."""
     return py_table(source, "CHECKS")
@@ -67,9 +64,6 @@ def read_env_tunables(template: str) -> list[tuple[str, str]]:
             continue
         tunables.append((key, value))
     return tunables
-
-
-# --- renderers ------------------------------------------------------------------------------
 
 
 def render_bridge_checks(rows: list[dict]) -> str:
@@ -152,9 +146,6 @@ def render_bridge_thresholds(tunables: list[tuple[str, str]]) -> str:
     lines = ["| Env key | Value |", "|---|---|"]
     lines.extend(f"| `{key}` | `{value}` |" for key, value in tunables)
     return "\n".join(lines) + "\n"
-
-
-# --- builders -------------------------------------------------------------------------------
 
 
 def _bridge_checks() -> tuple[str, list[str]]:

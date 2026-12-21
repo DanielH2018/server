@@ -143,9 +143,6 @@ def test_the_allow_lists_equal_the_shared_definitions():
     assert set(k3s_gates.NODES) == CLUSTER_NODES["prod"]
 
 
-# ── where the script is deliberately stricter than the runbook ─────────────────────────────
-
-
 def test_zero_volumes_is_refused_by_the_script_and_passed_by_the_runbook():
     """The runbook reads an empty list as no unsafe volume. A pod that sees none is blind."""
     empty = listing()

@@ -99,9 +99,6 @@ def test_the_status_map_keeps_flux_contexts_by_name_and_drops_an_unknown_state()
     assert flux_states(raw) == {"sonarr": StatusState.FAILURE}
 
 
-# -- the verdict -----------------------------------------------------------------------------
-
-
 def test_every_expected_status_success_is_good():
     expected = vp.expected_set(CHANGED, PROD)
     statuses = {T: ok("homelab", "bento-pdf", "bento-pdf-deferred")}
@@ -158,9 +155,6 @@ def test_a_failed_status_read_is_retried_rather_than_read_as_good():
 
     verdict = vp.verify(vp.StatusReads(statuses, clock.sleep, clock), T, "", expected)
     assert verdict == vp.Verdict(vp.VerifyVerdict.GOOD) and clock.sleeps == 1
-
-
-# -- what it expects -------------------------------------------------------------------------
 
 
 def test_a_changed_tag_expects_itself_its_deferred_dependent_and_homelab():
@@ -458,9 +452,6 @@ def test_a_missing_deferred_status_keeps_waiting_and_a_failure_holds():
     states = {**ok("homelab", "bento-pdf"), "flux/bento-pdf-deferred": "failure"}
     held = vp.verify(reads({T: states}), T, "", expected)
     assert held == vp.Verdict(vp.VerifyVerdict.FAILED, ("bento-pdf-deferred",))
-
-
-# -- the CLI ---------------------------------------------------------------------------------
 
 
 def test_verify_without_a_handoff_exits_1_with_no_verdict(tmp_path, capsys):

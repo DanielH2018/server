@@ -337,9 +337,6 @@ def test_live_tree_excludes_its_own_generator_and_test_file():
     assert "scripts/docs/tests/test_gen_reference_decisions.py" not in paths
 
 
-# ── Pointer resolution ───────────────────────────────────────────────────────────────────
-
-
 def test_this_roles_claude_md_pointer_is_flagged_when_the_file_is_missing(tmp_path):
     """A role's markers said "this role's CLAUDE.md"
     while the role had no `CLAUDE.md`.

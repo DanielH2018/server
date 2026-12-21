@@ -9,8 +9,6 @@ from docs.fragments_lib import fragments_hosts as h
 from lib.estate import Estate
 from lib.repo_paths import K8S_ROLES
 
-# --- renderers, against literals -------------------------------------------------------------
-
 
 def test_cni0_gateways_render_one_bullet_per_cidr():
     assert h.render_cni0_gateways(["10.1.0.1/32", "10.1.1.1/32"]) == (
@@ -86,9 +84,6 @@ def test_jellyfin_plugins_strip_the_image_digest_and_dash_a_missing_abi():
     assert "| P | `9` | — |" in body
 
 
-# --- readers, against crafted text (accept, then reject) -------------------------------------
-
-
 def test_an_audit_watch_line_is_parsed():
     text = "      -w /etc/x -p wa -k kx\n      -a always,exit -S execve\n"
     assert h.parse_audit_watches(text) == [("/etc/x", "wa", "kx")]
@@ -116,9 +111,6 @@ def test_a_plugin_is_found_by_its_version_var_with_its_abi():
     assert h.read_jellyfin_plugins(d) == [
         {"name": "Intro Skipper", "version": "1.0", "target_abi": "10.11.0.0"}
     ]
-
-
-# --- readers, against the real tree, naming members they must find ---------------------------
 
 
 def test_the_tree_scan_finds_every_known_loadbalancer():

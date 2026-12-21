@@ -20,10 +20,8 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
 - **No Traefik route** (`k8s/roles/ical-proxy/builder.py:DECIDED: no Traefik route`).
   The feeds are private and unauthenticated, and Homepage and the blackbox probe read the
   Service in-cluster, where the NetworkPolicy names each caller.
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when
-  `promote` publishes and verifies the next bundle. The Deployment is `RollingUpdate` with one replica. The default surge starts the new pod
-  before the old one stops, so a roll keeps one pod serving.
+- The Deployment is `RollingUpdate` with one replica. The default surge starts the new pod before
+  the old one stops, so a roll keeps one pod serving.
 - **`promote` builds the image, not `k8s/image-builder`.** The renderer writes the build
   context to `DIR/images/ical-proxy/` and its content tag to `DIR/images/tags.json`, and the
   Deployment's ref reads the same tag. promote's `images` job pushes that tag to GHCR when GHCR

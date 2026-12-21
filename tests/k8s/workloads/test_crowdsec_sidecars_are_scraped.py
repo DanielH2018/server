@@ -42,9 +42,6 @@ SIDECAR_PODS = (
 )
 
 
-# --- the rules, as predicates -------------------------------------------------------
-
-
 def the_job_keeps_the_pod_on_its_metrics_port(job, app):
     """True when the job's relabel chain keeps `app: <app>` pods on the metrics port."""
     if job is None:
@@ -83,9 +80,6 @@ def the_policy_admits_prometheus_on(policy, port):
         if "prometheus" in sources and port in ports:
             return True
     return False
-
-
-# --- the rejecting halves -----------------------------------------------------------
 
 
 def test_a_job_pointed_at_another_pod_is_flagged():
@@ -162,9 +156,6 @@ def test_a_port_appended_to_someone_elses_rule_is_flagged():
         }
     }
     assert not the_policy_admits_prometheus_on(wrong, METRICS_PORT)
-
-
-# --- the accepting halves, against the real tree ------------------------------------
 
 
 def _rendered():

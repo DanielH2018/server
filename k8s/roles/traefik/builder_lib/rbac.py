@@ -20,7 +20,7 @@ def cluster_role() -> Manifest:
     # DECIDED: (2026-08-24) split upstream's single ClusterRole into a cluster-scoped role holding
     # only what is genuinely cluster-scoped, plus one namespaced Role per watched namespace.
     # Upstream ships one ClusterRole because it must work for any deployment, including one
-    # watching all namespaces. This deployment watches exactly three
+    # watching all namespaces. This deployment watches exactly two
     # (static-config `providers.kubernetesCRD.namespaces`, `allowCrossNamespace` off), so
     # the cluster-wide grant buys nothing here and costs a great deal.
     #
@@ -52,9 +52,9 @@ def cluster_role() -> Manifest:
     # the traefik.io CRDs, then Services + EndpointSlices + ConfigMaps, then Secrets in their own
     # factory. So Nodes is the only rule that genuinely needs cluster scope.
     #
-    # Blast-radius REDUCTION, not elimination: Traefik still reads every Secret in the three
-    # watched namespaces, which includes `authelia-config` and Longhorn's B2 credentials. What it
-    # loses is kube-system and every other namespace.
+    # Blast-radius REDUCTION, not elimination: Traefik still reads every Secret in the two
+    # watched namespaces, which includes `authelia-config`. What it loses is kube-system and
+    # every other namespace.
     return {
         "apiVersion": RBAC,
         "kind": "ClusterRole",

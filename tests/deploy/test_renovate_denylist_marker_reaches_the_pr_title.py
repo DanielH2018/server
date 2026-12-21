@@ -93,7 +93,7 @@ def test_every_marker_rule_carries_the_title_marker_field() -> None:
     assert not problems, "\n".join(problems)
 
 
-# --- the red-proof pair: the checker must accept a rule with the field and reject one without ---
+# The red-proof pair: the checker must accept a rule with the field and reject one without
 
 _RULE = {
     "groupName": "meilisearch (manual upgrade — DB format migration; k8s_autodeploy: false)"

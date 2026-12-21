@@ -53,9 +53,6 @@ MUST_FIND = frozenset(PINS)
 DOWNGRADE_MARKER = "downgrade-ok:"
 
 
-# --- the rules, as predicates -------------------------------------------------------
-
-
 def version_tuple(version: str) -> tuple[int, ...] | None:
     """`(0, 5, 2)` for a dotted-integer version, `None` for anything else.
 
@@ -146,9 +143,6 @@ def test_an_undeclared_downgrade_is_not_recognised():
         "        run: pip install prek==0.5.0  # pinned for a reproducible toolchain",
         PINS["prek"][1],
     )
-
-
-# --- applied to the tree ------------------------------------------------------------
 
 
 def _git(*args: str) -> subprocess.CompletedProcess[str]:

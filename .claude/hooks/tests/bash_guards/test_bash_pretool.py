@@ -101,7 +101,7 @@ def test_the_arm_census_is_the_hooks_that_were_merged():
         assert os.path.exists(os.path.join(_HOOKS, f"{name}.py")), name
 
 
-# ── arm 2: block-protected-bash ──────────────────────────────────────────────────────
+# Arm 2: block-protected-bash
 
 
 def test_accept_a_write_to_a_sops_file_asks(sandbox, monkeypatch, capsys):
@@ -116,7 +116,7 @@ def test_reject_a_write_to_an_ordinary_file_is_not_asked(sandbox, monkeypatch, c
     assert out is None
 
 
-# ── arm 3: block-footguns ────────────────────────────────────────────────────────────
+# Arm 3: block-footguns
 
 
 def test_accept_a_rollout_restart_is_denied(sandbox, monkeypatch, capsys):
@@ -131,7 +131,7 @@ def test_reject_a_rollout_status_is_not_denied(sandbox, monkeypatch, capsys):
     assert out is None or out["permissionDecision"] != "deny"
 
 
-# ── arm 4: inject-nested-docs ────────────────────────────────────────────────────────
+# Arm 4: inject-nested-docs
 
 
 def test_accept_a_command_naming_a_role_file_injects_its_docs(
@@ -149,9 +149,6 @@ def test_accept_a_command_naming_a_role_file_injects_its_docs(
 def test_reject_a_command_naming_no_path_injects_nothing(sandbox, monkeypatch, capsys):
     out = dispatch("git status", sandbox, monkeypatch, capsys)
     assert out is None or "additionalContext" not in out
-
-
-# ── the merge ────────────────────────────────────────────────────────────────────────
 
 
 def test_the_earliest_arm_at_the_winning_level_keeps_the_reason():
@@ -180,9 +177,6 @@ def test_a_deny_still_carries_the_context_arm_s_injection(sandbox, monkeypatch, 
     )
     assert out["permissionDecision"] == "deny"
     assert "k8s/roles/home-assistant/CLAUDE.md" in out["additionalContext"]
-
-
-# ── the rewrite ──────────────────────────────────────────────────────────────────────
 
 
 def test_accept_a_rewrite_keeps_the_rest_of_the_tool_input(
@@ -291,9 +285,6 @@ def test_auto_mode_the_named_command_passes_on_its_retry(sandbox, monkeypatch, c
     )
 
 
-# ── one arm failing ──────────────────────────────────────────────────────────────────
-
-
 def test_an_arm_that_raises_loses_only_its_own_verdict(sandbox, monkeypatch, capsys):
     """The failure this file is most able to hide: clean verdicts and one dead arm."""
 
@@ -336,7 +327,7 @@ def test_an_arm_that_raises_is_named_to_the_model_in_one_line(
     )
 
 
-# ── arm 4: block-batch-full-suite ────────────────────────────────────────────────────
+# Arm 4: block-batch-full-suite
 
 
 def test_accept_a_whole_suite_run_in_a_batch_is_denied(

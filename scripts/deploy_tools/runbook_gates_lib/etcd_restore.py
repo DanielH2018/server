@@ -84,9 +84,6 @@ HOMELAB_STATE_DIR = "/var/lib/homelab"
 TOKEN_STAMP = "etcd-token.sha256"
 
 
-# ── the gates, as pure verdicts over what the stamps answered ───────────────────────────────
-
-
 def parse_drill_stamp(body: str) -> dict[str, str]:
     """The `key=value` lines of a drill stamp, as the drill script writes them."""
     fields = {}
@@ -226,9 +223,6 @@ def snapshot_not_restorable(
             + (f": {record.error}" if record.error else "")
         ]
     return []
-
-
-# ── the runner ──────────────────────────────────────────────────────────────────────────────
 
 
 def _gate_listing(

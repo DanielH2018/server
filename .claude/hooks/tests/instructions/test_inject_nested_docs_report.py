@@ -57,8 +57,6 @@ def test_one_char_over_gives_a_char_margin_of_minus_one_and_does_not_fit():
     assert not _mod._fits_inline(text, HEADER)
 
 
-# ── the --report mode ────────────────────────────────────────────────────────────────
-
 HOOK = os.path.join(base._HERE, "inject-nested-docs.py")
 
 

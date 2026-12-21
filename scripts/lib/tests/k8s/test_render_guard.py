@@ -30,8 +30,7 @@ from lib import yaml_fast
 from lib.container_entry import ContainerEntryError
 from lib.git_testing import commit, init_repo
 
-# One commit declaring a service, and one adding a second. `deploy.sh --at <sha>` validates
-# its tags against the commit it renders, so the answer must move with the ref.
+# One commit declaring a service, and one adding a second: the answer must move with the ref.
 _WITHOUT = "containers_list:\n  - name: sonarr\n"
 _WITH = _WITHOUT + "  - name: newsvc\n"
 

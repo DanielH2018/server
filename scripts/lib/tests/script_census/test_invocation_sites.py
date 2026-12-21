@@ -27,9 +27,6 @@ def _stage(repo):
     git("add", ".", cwd=repo)
 
 
-# --- prek.toml ---------------------------------------------------------------------------
-
-
 def test_prek_hook_entries_finds_a_real_entry(tmp_path):
     _write(
         tmp_path / "prek.toml",
@@ -56,9 +53,6 @@ def test_prek_hook_entries_skips_a_hook_with_no_entry(tmp_path):
         """,
     )
     assert prek_hook_entries(tmp_path) == []
-
-
-# --- GitHub Actions workflows --------------------------------------------------------------
 
 
 def test_workflow_run_steps_finds_a_run_field(tmp_path):
@@ -93,9 +87,6 @@ def test_workflow_run_steps_skips_a_step_with_no_run_field(tmp_path):
     assert workflow_run_steps(tmp_path) == []
 
 
-# --- .claude/hooks wrappers ------------------------------------------------------------------
-
-
 def test_claude_hook_files_finds_a_wrapper(tmp_path):
     _write(tmp_path / ".claude" / "hooks" / "block-thing.py", "print('hi')\n")
     found = claude_hook_files(tmp_path)
@@ -105,9 +96,6 @@ def test_claude_hook_files_finds_a_wrapper(tmp_path):
 def test_claude_hook_files_skips_a_test_file(tmp_path):
     _write(tmp_path / ".claude" / "hooks" / "test_block_thing.py", "print('hi')\n")
     assert claude_hook_files(tmp_path) == []
-
-
-# --- systemd units -----------------------------------------------------------------------
 
 
 def test_systemd_exec_lines_finds_an_execstart_line(tmp_path):
@@ -136,9 +124,6 @@ def test_systemd_exec_lines_skips_a_non_execstart_line(tmp_path):
     )
     _stage(tmp_path)
     assert systemd_exec_lines(tmp_path) == []
-
-
-# --- .claude/settings*.json permissions -----------------------------------------------------
 
 
 def test_claude_settings_entries_finds_an_allow_entry(tmp_path):

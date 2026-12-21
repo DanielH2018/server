@@ -100,7 +100,7 @@ def test_storage_is_gated_by_b2_reachable():
     assert gates["b2_storage"] == "b2_reachable"
 
 
-# ── the pagination cursor ─────────────────────────────────────────────────────────────────────
+# The pagination cursor
 # b2_list_versions fails in the dangerous direction: `truncated` is set True ONLY by
 # exhausting B2_STORAGE_MAX_PAGES, so ANY early stop — a renamed cursor field, a page carrying
 # files but neither nextFileName nor nextFileId — returns (pages, False) and b2_storage_verdict

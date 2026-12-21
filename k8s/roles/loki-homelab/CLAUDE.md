@@ -106,14 +106,10 @@ rolls Loki alone.
   (`k8s/roles/monitor-bridge/files/checks/service.py:with_ha_ban`). A broken apply blinds
   the LogQL check without paging. The host crons'
   `status=` lines land here too, as the local record of each verdict.
-- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`, so nothing
-  applies it by hand, and a merged change reaches the cluster when `promote`
-  publishes and verifies the next bundle. Its image-bump PRs therefore draw no `land-wait` and no
-  `probe.py health` run. traefik is flux-owned too, so the Kustomization lists it in `dependsOn`
-  (`scripts/renderer/template_filters/toposort.py:_entry_is_routed`),
-  and Flux applies this tag only after its Kustomization is Ready. The Loki Deployment is
-  `Recreate` (`k8s/roles/loki-homelab/builder.py:deployment`), so a change that rolls
-  it takes log queries, pushes and the ruler down briefly.
+- Flux applies this tag only after the traefik Kustomization is Ready
+  (`scripts/renderer/template_filters/toposort.py:_entry_is_routed`). The Loki Deployment is
+  `Recreate` (`k8s/roles/loki-homelab/builder.py:deployment`), so a change that rolls it takes log
+  queries, pushes and the ruler down briefly.
 - **Its rollout.** Its default `manifests_rollout: loki-homelab` and the `alloy` entry in
   `manifests_extra_rollouts` name the two workloads the renderer stamps with the restart
   checksum (`k8s/roles/loki-homelab/defaults/main.yml:manifests_rollout`,

@@ -20,7 +20,7 @@ from typing import NoReturn
 from lib.exit_codes import contract
 
 
-# -- the verdict line an entry point ends with ------------------------------------------
+# The verdict line an entry point ends with
 #
 # `land.sh` prints `VERDICT: <verdict> (<detail>)` as its last line. `fanout_status.py` and the
 # `land-after-merge` wait both find a landing's outcome by grepping `^VERDICT:`.

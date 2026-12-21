@@ -27,9 +27,6 @@ class End(StrEnum):
     TIMEOUT = "timeout"
 
 
-# -- actions --------------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class StartRun:
     """`merge._start_run`: give a head with no CI run its one run, in the turn. -> `RunStarted`."""
@@ -262,9 +259,6 @@ type Action = (
     | Die
     | Merged
 )
-
-
-# -- answers --------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True, kw_only=True)
