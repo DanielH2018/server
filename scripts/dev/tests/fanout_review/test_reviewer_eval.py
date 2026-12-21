@@ -1,13 +1,21 @@
 """The runner that scores the fan-out reviewer on the code-review eval set, on scratch repos."""
 
+import json
+import subprocess
+
+import pytest
 from dev.reviewer_eval import (
     Case,
     Expected,
+    JudgeFailed,
     Review,
     Totals,
     checkout,
+    completed,
+    judge,
     report,
     reviewer_argv,
+    save,
 )
 from lib.git_testing import commit, git_out, init_repo, scrub_process_git_env
 
@@ -101,3 +109,23 @@ def test_a_test_case_is_reported_only_in_totals():
         "2.0 findings per review of a healthy PR, 1.0 of them actionable" in test_part
     )
     assert "Tuning cases with a finding never caught: pr-1" in text
+
+
+def test_a_rerun_keeps_completed_reviews_and_repeats_failed_ones(tmp_path):
+    done = Review(findings=[{"title": "x"}], caught={0}, nit={1}, cost=1.5)
+    save(tmp_path, _bug("pr-1"), [done, Review(error="error_max_budget_usd")])
+
+    assert completed(tmp_path, _bug("pr-1")) == [done]
+    assert completed(tmp_path, _bug("pr-2")) == []
+
+
+def test_a_failed_judge_is_an_error_not_a_miss(tmp_path):
+    failed = json.dumps({"is_error": True, "subtype": "usage_limit"})
+
+    with pytest.raises(JudgeFailed, match="usage_limit"):
+        judge(
+            _bug("pr-1"),
+            [{"title": "x"}],
+            tmp_path,
+            run=lambda *a, **k: subprocess.CompletedProcess(a, 1, failed, ""),
+        )
