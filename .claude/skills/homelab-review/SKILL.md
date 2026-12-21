@@ -149,8 +149,8 @@ Issue every dispatch in a single message so they run concurrently (one agent per
 4–6 parallel reviewers is normal here). Each agent prompt
 must include:
 - its **scope** (the area's surface);
-- the **repo conventions** — nearly every service is a k3s workload, so cite the
-  `k8s/roles/<svc>/templates/` source; for the Pi's Docker services cite
+- the **repo conventions** — nearly every service is a k3s workload, so cite the role's
+  `k8s/roles/<svc>/builder.py`, or `templates/config/` for a payload; for the Pi's Docker services cite
   `hosts/components/pi-compose/services/<svc>/compose.yaml.j2`, never the rendered project
   (which is untracked and exists only on the Pi);
 - its **domain don't-re-flag list** (from step 2) + the verify-first discipline;
@@ -230,7 +230,7 @@ finding, and for each `NEEDS VALIDATION` lead from step 4, dispatch one **`skept
 in one parallel message. A lead's brief names the exact fact to resolve and the owner-observed
 check the reviewer proposed; the skeptic runs that check against live state and returns
 CONFIRMED (with the tier the resolved fact supports), REFUTED, or UNCERTAIN. That agent carries the whole
-refutation contract — where to look (role CLAUDE.md, tasks/templates, `check.py` + crons,
+refutation contract — where to look (role CLAUDE.md, `builder.py`, `templates/config/`, `check.py` + crons,
 don't-re-flag memories, `git log`/`git blame`, `gh pr list`, `probe.py`/`kubectl` for live state),
 the rule that a comment or a reassuring name is not evidence, and the three verdicts. Do not restate
 it in the brief; give the skeptic the finding, its `file:line`, and which reviewer raised it.

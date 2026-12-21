@@ -105,7 +105,7 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
 
 ## Method
 
-1. **Restate the task** and read the relevant part of the role `CLAUDE.md` + the matching
+1. **Read** the relevant part of the role `CLAUDE.md` + the matching
    `docs/*.md` topic — the bedroom suite is dense and interdependent (presence ↔ lux gate ↔
    sleep mode ↔ fan caps). `state/STATE.md` tells you who already writes the actuator you're
    about to touch.
