@@ -1,9 +1,6 @@
 ---
-code_server_k8s_image: "{{ k8s_ghcr_pull_host }}/code-server:{{ k8s_built_image_tags.get('code-server', 'latest') }}"
-
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# `code_server_k8s_image` above names a content tag computed from the build inputs, with no
-# upstream version scheme, so Renovate's k8s-defaults manager has nothing to bump. Flux
+# The image's content tag is computed from the build inputs, with no upstream version scheme, so Renovate's k8s-defaults manager has nothing to bump. Flux
 # applies this role, so the flag's live reader is Renovate's automerge denylist.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "in-cluster-built registry image with no upstream version scheme — Renovate can never generate an update PR for it, so there is no bump event to auto-deploy regardless of the migrating-state PVC shape below"
@@ -162,8 +159,6 @@ image_builder_builds:
     # The one file the Dockerfile COPYs (flat — ConfigMap keys cannot contain '/').
     image_builder_context:
       "{{ role_file('files/extensions.sh') }}": extensions.sh
-
-manifests_rollout: code-server
 
 render_secrets:
   - name: code-server-env

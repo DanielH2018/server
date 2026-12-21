@@ -1,7 +1,7 @@
 """Airflow's task pods run the scheduler's image, or the sports image a task selects, at GHCR.
 
 The pod template is ConfigMap text, so the role writes the ref into it
-(`k8s/roles/airflow/defaults/main.yml:airflow_k8s_image`). A task that needs dbt selects the
+(`k8s/roles/airflow/builder.py:pod_template_configmap`). A task that needs dbt selects the
 sports image through its `executor_config`, which reads the ref from `SPORTS_IMAGE`.
 """
 

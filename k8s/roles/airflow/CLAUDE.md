@@ -8,8 +8,8 @@ the catalogue of what each DAG loads.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=airflow` gates the rollout
-- **Images:** `ghcr.io/danielh2018/airflow` (`airflow_k8s_image`), `ghcr.io/danielh2018/sports`
-  (`airflow_k8s_sports_image`), `postgres` (`airflow_k8s_postgres_image`)
+- **Images:** `ghcr.io/danielh2018/airflow` (built here), `ghcr.io/danielh2018/sports` (built
+  here), `postgres` (`airflow_k8s_postgres_image`)
 - **Route:** `airflow.<domain>` · `airflow.local.<domain>`, Authelia two_factor
 - **Claim:** `airflow-postgres-data-19` (daily -> R2)
 <!-- /generated_from -->
@@ -89,7 +89,7 @@ the catalogue of what each DAG loads.
   the `warehouse` connection as `warehouse_writer`, which owns that database alone and
   cannot connect to `airflow`, and the `sports` connection to sports-db as `sports_writer`.
   The airflow Secret carries `sports_db_writer_password` as `SPORTS_WRITER_PASSWORD`. Their
-  image is the scheduler's, `airflow_k8s_image`, written into the ConfigMap's text.
+  image is the scheduler's, written into the ConfigMap's text.
   `tests/services/apps/test_airflow_task_image.py::test_the_task_pod_template_names_the_schedulers_image_at_ghcr`
   holds the two equal.
 - **A task that needs more than the stdlib runs on the `sports` image.** The role builds it
@@ -105,7 +105,7 @@ the catalogue of what each DAG loads.
   (`tests/services/apps/test_airflow_task_image.py::test_the_sports_image_bakes_every_file_the_airflow_image_does`).
   A task selects it with an `executor_config` whose `base` container names
   `os.environ.get("SPORTS_IMAGE")`. `k8s/roles/airflow/builder.py:_env` gives every Airflow
-  container that env from `k8s/roles/airflow/defaults/main.yml:airflow_k8s_sports_image`; the
+  container that env; the
   dag-processor reads it when it parses the DAG
   (`tests/services/apps/test_airflow_task_image.py::test_the_dag_processor_and_task_pods_name_the_sports_image_at_ghcr`).
   This needs no RBAC, where a KubernetesPodOperator would need a grant to create pods.
@@ -139,7 +139,7 @@ the catalogue of what each DAG loads.
   set the phase to `migrate` and add `airflow_k8s_postgres_next_image` and
   `airflow_k8s_postgres_next_claim`, the next major's pin and a new claim name.
   `scripts/renderer/builders/postgres.py:upgrade` reads them only outside `off`.
-  `scripts/renderer/builders/postgres.py:manifests` renders `airflow-postgres-next` on the next claim in
+  `scripts/renderer/builders/postgres.py:manifests` renders the successor, `<name>-next`, on the next claim in
   `migrate`. Its one init script, `scripts/renderer/job_files/pg_restore_from_old.sh`,
   pipes `pg_dumpall` from `airflow-postgres` into the local server, then compares roles, databases,
   extensions and an exact `count(*)` per table. It leaves `$PGDATA/RESTORE_INCOMPLETE` until
@@ -159,7 +159,7 @@ the catalogue of what each DAG loads.
 - **A `migrate` landing reads `VERDICT: unhealthy` by design.** `migrate` scales the scheduler
   to 0, so the blackbox probe of `airflow-scheduler:8974/health` fails the alert plane of
   `probe.py health airflow` while every workload is healthy. Before `cutover`, check that the
-  probe is the only failing input and that the `airflow-postgres-next` pod is Ready.
+  probe is the only failing input and that the successor's pod is Ready.
 - **A change that leaves `off` also lists the next claim under `r2_backup_claims` in `k8s/services.yml`.** A `longhorn` claim in no tier list backs up daily to B2.
 
 ## Read a task's state from Airflow and its log from Loki

@@ -64,7 +64,7 @@ def deployment(ctx: Context) -> Manifest:
     api = {"path": "/api", "port": port}
     container = {
         "name": NAME,
-        "image": ctx["jupyterlab_k8s_image"],
+        "image": workload.built_image(ctx, "jupyterlab"),
         "imagePullPolicy": "IfNotPresent",
         "command": ["/bin/sh", "-c", start_script(port)],
         "ports": [{"containerPort": port}],
