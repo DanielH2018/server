@@ -52,6 +52,11 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "cronjob-export.yaml": [export_cronjob(ctx)],
         "deployment-runners.yaml": [runners_deployment(ctx)],
+        "networkpolicy-runners.yaml": [
+            edge.internet_only_egress(
+                ctx, "n8n-runners", {"n8n": ctx["n8n_k8s_broker_port"]}
+            )
+        ],
         "deployment.yaml": [deployment(ctx)],
         # The entry's `bridge_bypass_prefixes` gives /webhook/ its public route with no
         # Authelia. DECIDED: the UI keeps its public name despite near-zero traffic, by

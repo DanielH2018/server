@@ -125,7 +125,8 @@ def backend_docs():
             selected = ((doc.get("spec") or {}).get("podSelector") or {}).get(
                 "matchLabels"
             ) or {}
-            if selected.get("app") in found:
+            admits = "Ingress" in doc["spec"]["policyTypes"]
+            if admits and selected.get("app") in found:
                 found[selected["app"]]["policy_role"] = role
                 found[selected["app"]]["policy"] = doc
     for name in BACKENDS:
