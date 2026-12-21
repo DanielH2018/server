@@ -310,8 +310,7 @@ observability_expected_hosts:
 # (scripts/renderer/renderer_lib/restart.py), so a Secret or ConfigMap change rolls the
 # workload that reads it.
 #
-# `restart_on` is the Ansible release record's field, and the renderer ignores it for a
-# self-rollout entry (restart.py). Every entry is `[]`: a `secret` trigger would hold a reader
+# The renderer ignores `restart_on` for a self-rollout entry (restart.py). Every entry is `[]`: a `secret` trigger would hold a reader
 # to a roll that another Secret file's edit never made. A ConfigMap is hashed into its own pod
 # template (`checksum/config`), so the apply moves the pod template and rolls the pod by
 # itself; kube-state-metrics renders no ConfigMap at all, and every input it does have already

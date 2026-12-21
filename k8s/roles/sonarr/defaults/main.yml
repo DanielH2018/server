@@ -59,9 +59,9 @@ sonarr_k8s_log_level: info
 sonarr_k8s_log_rotate: "10"
 
 # The exportarr metrics sidecar (servarr.exportarr). Pinned HERE, in the role's own
-# defaults, rather than once in group_vars: Renovate's k8s-images manager matches
-# `k8s/roles/*/defaults` and `_image:` keys only, so a shared var one directory up is invisible
-# to it and to the coverage test — the escape `crowdsec_k8s_image` made from group_vars.
+# defaults, rather than once in k8s/vars.yml: Renovate's k8s-images manager matches
+# `k8s/roles/*/defaults` and `_image:` keys only, so a shared var there is invisible
+# to it and to the coverage test.
 # radarr and prowlarr carry the same pin for the same reason, and
 # tests/services/scraping/test_exportarr_sidecars.py::test_the_image_pins_stay_in_lockstep
 # fails if the three drift apart.

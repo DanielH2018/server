@@ -2,7 +2,7 @@
 # file), the unit and its two scripts, and the per-service trees.
 #
 # `compose:` names the directory of per-service trees (host_compose.py), and the services come from
-# `compose_services` in the Pi's host_vars.
+# `compose_services` in hosts/daniel-pi/vars.yml.
 #
 # The networks. Every shared network stays `external: true`, so Compose never recreates one the
 # live Pi holds, which would stop every attached container. The unit's `ExecStartPre=`
@@ -36,7 +36,7 @@ outputs:
 enable:
   homelab-compose.service: multi-user.target
 defaults:
-  # The unit's wait timeout uses the Pi's healthcheck variables from host_vars; these are the
+  # The unit's wait timeout uses the Pi's healthcheck variables from its vars.yml; these are the
   # docker-proxy template's own defaults for a host-less render.
   container_healthcheck_interval: 10s
   container_healthcheck_timeout: 5s
