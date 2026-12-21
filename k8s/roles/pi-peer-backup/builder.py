@@ -25,7 +25,7 @@ def cronjob(ctx: Context) -> Manifest:
     pi = ctx["hosts"]["daniel-pi"]["server_ip"]
     container = {
         "name": NAME,
-        "image": ctx["pi_peer_backup_k8s_image"],
+        "image": workload.built_image(ctx, "pi-peer-backup"),
         "imagePullPolicy": "IfNotPresent",
         "env": [
             {
