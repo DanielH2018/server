@@ -21,7 +21,11 @@ from _shimmed_path_row import PREPENDED_PATHS, RESET_PATHS, SHIMMED_PATHS
 from _test_script_bodies_row import TEST_SCRIPT_BODIES
 from _component_contract_row import COMPONENT_TIMERS_CARRY_A_CONTRACT
 from _agent_tools_key_row import AGENTS_LIMIT_TOOLS_WITH_THE_TOOLS_KEY
-from _comment_provenance_rows import COMMENTS_CARRY_NO_DATE, COMMENTS_CITE_NO_TICKET
+from _comment_provenance_rows import (
+    COMMENTS_CARRY_NO_DATE,
+    COMMENTS_CITE_NO_TICKET,
+    COMMENTS_DRAW_NO_RULER,
+)
 from _etcd_snapshot_flags_row import ETCD_SNAPSHOT_LONG_FLAGS
 from _runbook_k3s_sudo_row import RUNBOOK_K3S_COMMANDS_CARRY_SUDO
 from _group_vars_host_reader_row import HOST_KEYS_IN_GROUP_VARS_HAVE_A_READER
@@ -50,9 +54,6 @@ from _row_table import (
     proof_problems,
     tracked,
 )
-
-
-# ── Shared macros named in the docs ───────────────────────────────────────────────────
 
 # The generated register's rows are issue titles.
 GENERATED_REGISTER = "docs/reference/backlog.md"
@@ -91,9 +92,6 @@ def _missing_macro_offence(subject: Subject) -> list[str]:
     ]
 
 
-# ── Other selectors and predicates ────────────────────────────────────────────────────
-
-
 # `.items()` anywhere on a line, unless that line also sorts.
 UNSORTED_ITEMS = re.compile(r"\.items\(\)(?![^\n]*\bsort\b)")
 
@@ -110,9 +108,6 @@ PRIMED_SURFACES = frozenset(
         ".claude/skills/ha-review/SKILL.md",
     }
 )
-
-
-# ── Units the host packages ship ─────────────────────────────────────────────────────
 
 
 def _namespace_dir_files() -> list[str]:
@@ -376,6 +371,7 @@ ROWS += (
     READ_ONLY_REVIEW_SKILLS_WRITE_NO_TRACKED_FILE,
     COMMENTS_CITE_NO_TICKET,
     COMMENTS_CARRY_NO_DATE,
+    COMMENTS_DRAW_NO_RULER,
     SHIPPED_FILES_CITE_NO_TARGET_ARCHITECTURE_STUB,
     RENDERER_LIB_WRITES_YAML_THROUGH_MANIFEST_YAML,
     HOST_KEYS_IN_GROUP_VARS_HAVE_A_READER,

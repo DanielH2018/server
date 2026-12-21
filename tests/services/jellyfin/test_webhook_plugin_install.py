@@ -184,7 +184,7 @@ def test_every_plugin_installer_is_still_present():
     )
 
 
-# ── Renovate coverage ───────────────────────────────────────────────────────────────────────
+# Renovate coverage
 # The pin has no update signal without a dedicated manager: renovate.json's k8s-images
 # manager keys on `_image:`, so a plugin version, its URL and its MD5 are invisible to every
 # other manager and age silently — which reads exactly like a plugin with no updates available.

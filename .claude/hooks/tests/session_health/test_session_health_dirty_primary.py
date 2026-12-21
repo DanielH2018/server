@@ -37,7 +37,7 @@ def _problems(porcelain=""):
     )
 
 
-# ── the red-proof pair: a dirty primary is flagged, a clean one is not ──
+# The red-proof pair: a dirty primary is flagged, a clean one is not
 
 
 def test_dirty_primary_checkout_is_flagged():

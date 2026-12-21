@@ -50,9 +50,6 @@ def _entry(name, **overrides):
     return entry
 
 
-# --- the filter --------------------------------------------------------------------------
-
-
 def test_tiers_group_into_two_sorted_rules_is_clean():
     rules = authelia_service_rules(
         [
@@ -113,9 +110,6 @@ def test_an_sso_entry_without_a_hostname_is_flagged():
     del entry["hostname"]
     with pytest.raises(ValueError, match=r"'sonarr'.*no hostname"):
         authelia_service_rules([entry], DOMAIN, RFC1918)
-
-
-# --- applied to the real render ----------------------------------------------------------
 
 
 def _rendered_rules():

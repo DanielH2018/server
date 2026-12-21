@@ -44,7 +44,6 @@ qbittorrent_k8s_torrents_subpath: torrents
 qbittorrent_k8s_webui_port: 8080
 qbittorrent_k8s_torrenting_port: 6881
 
-# ── the tunnel ──────────────────────────────────────────────────────────────────────────────
 qbittorrent_k8s_mullvad_location: us-qas
 qbittorrent_k8s_mullvad_mod: linuxserver/mods:wireguard-mullvad
 

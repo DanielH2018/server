@@ -38,9 +38,6 @@ BACKENDS = {
 CONSUMER = "karakeep"
 
 
-# --- the rules, as predicates -------------------------------------------------------
-
-
 def the_policy_ships_with_the_workload(deployment_role, policy_role):
     """True when one role renders both the backend Deployment and the policy admitting karakeep."""
     return (
@@ -106,9 +103,6 @@ def test_a_policy_admitting_someone_else_is_flagged():
     assert not the_policy_admits_the_consumer_on_the_backend_port(
         GOOD_POLICY, "karakeep-time-tagger", 7700
     )
-
-
-# --- applied to the tree ------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")

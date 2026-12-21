@@ -93,7 +93,7 @@ def _run(targets=BOTH_ARMED, backup_volumes=SYNCED, volumes=NO_VOLUMES):
     return code, out.getvalue()
 
 
-# ── gate 1: both targets ────────────────────────────────────────────────────────────────────
+# Gate 1: both targets
 
 
 def test_both_targets_armed_and_available_is_clean():
@@ -118,7 +118,7 @@ def test_a_b2_only_bring_up_is_flagged():
     ]
 
 
-# ── gate 2: the sync ────────────────────────────────────────────────────────────────────────
+# Gate 2: the sync
 
 
 def test_a_backup_volume_on_every_target_is_clean():
@@ -132,7 +132,7 @@ def test_a_target_with_no_backup_volume_is_flagged():
     assert len(gates.unsynced_targets(_backup_volumes({"items": []}))) == 2
 
 
-# ── gate 3: nothing provisioned empty ───────────────────────────────────────────────────────
+# Gate 3: nothing provisioned empty
 
 
 def test_no_live_volume_or_a_restored_one_is_clean():
@@ -181,7 +181,7 @@ def test_a_backup_volume_without_a_pvc_label_has_no_name_to_collide_with():
     )
 
 
-# ── the runner: order, stop, exit code ──────────────────────────────────────────────────────
+# The runner: order, stop, exit code
 
 
 def test_all_gates_passing_exits_zero():
@@ -215,9 +215,6 @@ def test_the_exit_code_is_the_first_failing_gate(number, docs):
 def test_the_exit_codes_are_the_gate_positions():
     assert [g.number for g in gates.GATES] == [1, 2, 3]
     assert gates.GATES[2].check is gates._gate_not_provisioned
-
-
-# ── the runbook names the script ────────────────────────────────────────────────────────────
 
 
 def test_the_runbook_calls_the_script_and_it_runs():

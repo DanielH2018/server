@@ -70,9 +70,6 @@ def _env(tmp_path, check, stubs=None):
     return textfile_dir, env
 
 
-# --- ups-secondary-health.sh -----------------------------------------------------------------
-
-
 PACKAGED_UPSMON = "/var/lib/homelab-secrets/etc/nut/upsmon.conf"
 
 
@@ -120,8 +117,6 @@ def test_a_down_ups_verdict_writes_zero_and_logs_its_status_line(tmp_path):
     assert "status=down nut-monitor is inactive" in _logged(tmp_path)
 
 
-# --- fake-remux-health.sh --------------------------------------------------------------------
-
 FAKE_REMUX_CHECKS = ["fake-remux-scan", "fake-remux-replace", "mkv-attachment-repair"]
 # One line per state file, in argument order: scan up, replace down, mkv repair up.
 STATE_PUSH = "printf 'up\\tscan ok\\ndown\\treplace failed\\nup\\tmkv ok\\n'\n"
@@ -162,7 +157,7 @@ def test_each_fake_remux_state_file_gets_its_own_verdict_and_status_line(tmp_pat
     assert "status=down fake-remux replace: replace failed" in _logged(tmp_path)
 
 
-# --- etcd-restore-drill-vm.sh: the two report functions --------------------------------------
+# etcd-restore-drill-vm.sh: the two report functions
 
 
 def _run_drill_reports(tmp_path):
@@ -221,8 +216,6 @@ def test_the_drill_and_its_fence_leg_write_separate_verdicts(tmp_path):
         ) == str(EPOCH)
 
 
-# --- the list-only drill unit's ExecStopPost --------------------------------------------------
-
 LIST_ONLY_UNIT = "/usr/lib/systemd/system/homelab-etcd-restore-drill.service"
 
 
@@ -259,9 +252,6 @@ def test_the_list_only_drill_unit_writes_its_result_as_the_verdict(
     ) == str(EPOCH)
     # One weekly cadence plus a day.
     assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "691200"
-
-
-# --- etcd-restore-drill-seed.sh ------------------------------------------------------------
 
 
 def _run_seed(tmp_path, stamp=None):
@@ -315,8 +305,6 @@ def test_the_seed_writes_nothing_when_no_pass_was_stamped(tmp_path):
     assert not list(textfile_dir.iterdir())
     assert "no list-only pass stamped" in _logged(tmp_path)
 
-
-# --- the renovate units' ExecStartPost -------------------------------------------------------
 
 UNITS = {
     "renovate-notify": ("renovate-notify", "homelab-renovate-notify.service.j2", {}),

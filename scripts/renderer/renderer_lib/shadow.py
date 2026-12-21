@@ -35,9 +35,6 @@ def _files_under(directory: Path) -> list[Path]:
     return sorted(p for p in directory.rglob("*") if p.is_file())
 
 
-# -- stub tokens --------------------------------------------------------------------------
-
-
 def _secret_data_values(text: str) -> Iterable[str]:
     """The decoded `data` values of each `kind: Secret` document in `text`.
 
@@ -67,9 +64,6 @@ def stub_tokens(data: bytes) -> Counter[str]:
     for value in _secret_data_values(text):
         tokens.update(STUB_TOKEN.findall(value))
     return tokens
-
-
-# -- digest -------------------------------------------------------------------------------
 
 
 def files_digest(base: Path) -> str:

@@ -14,7 +14,7 @@ from pathlib import Path
 import checks.b2
 
 
-# ── the B2 storage line is a dashboard contract, not just a message ────────────────────────────
+# The B2 storage line is a dashboard contract, not just a message
 #
 # B2 exposes no usage API, so `b2_storage`'s own log line is the ONLY record of stored bytes.
 # The "B2 (off-site) — storage runway" panels on the Longhorn — Storage board parse it with a

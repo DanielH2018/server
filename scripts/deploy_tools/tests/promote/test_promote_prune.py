@@ -197,9 +197,6 @@ def test_a_signature_is_deleted_after_the_version_it_signs():
     ]
 
 
-# -- the CLI ---------------------------------------------------------------------------------
-
-
 def _stamp(days: int) -> str:
     return (NOW - timedelta(days=days)).isoformat()
 

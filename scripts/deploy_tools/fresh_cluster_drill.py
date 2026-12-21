@@ -73,9 +73,6 @@ CONTAINERD_NAME = "io.containerd.image.name"
 IMAGE_LINE = re.compile(r"^\s+image: (\S+)$", re.MULTILINE)
 
 
-# --- The images the kit holds ---------------------------------------------------------
-
-
 def kit_images() -> list[str]:
     """The three controller images `gotk-components.yaml` pins, then the zot pod's two images."""
     controllers = IMAGE_LINE.findall(COMPONENTS.read_text())
@@ -141,9 +138,6 @@ def archive(layout: Path, ref: str, out: Path) -> None:
     with tarfile.open(out, "w") as tar:
         for path in sorted(layout.rglob("*")):
             tar.add(path, arcname=str(path.relative_to(layout)), recursive=False)
-
-
-# --- What the case applies ------------------------------------------------------------
 
 
 def kind_config() -> dict:
@@ -363,9 +357,6 @@ def build(out: Path, pubkey: str) -> None:
             "root.yaml": dump(production_root(), sort_keys=False),
         },
     )
-
-
-# --- Judging the cluster --------------------------------------------------------------
 
 
 def fresh_cluster_problems(items: list[dict], url: str, tag: str) -> list[str]:

@@ -115,8 +115,6 @@ def groups_reach_the_id_token(provider, client, env):
     return bool(policy) and "groups" in (policy.get("id_token") or [])
 
 
-# --- the predicates can go red -------------------------------------------------------------
-
 _CLIENT = {"require_pkce": True, "scopes": ["openid", "groups"]}
 _ENV = {
     "GF_AUTH_GENERIC_OAUTH_USE_PKCE": {"name": "x", "value": "true"},
@@ -152,9 +150,6 @@ def test_id_token_groups_is_clean():
 def test_id_token_groups_is_flagged():
     """The exact live defect: scope granted, no claims policy, everyone lands Viewer."""
     assert not groups_reach_the_id_token(_PROVIDER, _CLIENT, _ENV)
-
-
-# --- and the real manifests satisfy them ---------------------------------------------------
 
 
 @pytest.fixture(scope="module")

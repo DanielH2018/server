@@ -19,9 +19,6 @@ FAKE_KEY = "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"
 URL = "oci://zot.homelab.svc.cluster.local:5006/homelab-manifests"
 
 
-# --- The images -----------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("ref", "name"),
     [
@@ -95,9 +92,6 @@ def test_an_archive_names_the_pinned_index_for_containerd(tmp_path):
 def test_a_layout_is_flagged_unless_it_holds_only_the_pinned_digest(tmp_path, digests):
     with pytest.raises(ValueError, match="not the pinned"):
         fresh.name_layout(_layout(tmp_path, *digests), f"registry:3.1.2@{DIGEST}")
-
-
-# --- What the case applies ------------------------------------------------------------
 
 
 def _docs(files) -> list[dict]:
@@ -266,9 +260,6 @@ def test_the_bundle_publishes_only_the_fresh_tag_with_its_marker():
     }
     assert "Deployment" not in kinds
     assert any(d["metadata"]["name"] == fresh.FRESH_MARKER for d in _docs(files))
-
-
-# --- The verdict ----------------------------------------------------------------------
 
 
 def _items(

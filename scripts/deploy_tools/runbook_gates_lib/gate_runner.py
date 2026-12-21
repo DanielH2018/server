@@ -92,9 +92,6 @@ def stamp_dir_missing(state_dir: str | os.PathLike, host_hint: str) -> list[str]
     return [f"<{state_dir} is not a directory — run this on {host_hint}>"]
 
 
-# ── the runner ──────────────────────────────────────────────────────────────────────────────
-
-
 @dataclass(frozen=True)
 class Gate:
     number: int

@@ -331,8 +331,6 @@ def test_a_refused_snapshot_read_fails_at_once_naming_the_status(world):
     assert world.methods("DELETE") == []
 
 
-# -- the rendered RBAC covers every call the script makes -----------------------------------
-
 _VERBS = {"POST": "create", "DELETE": "delete"}
 
 

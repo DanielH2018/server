@@ -15,14 +15,8 @@ from backup.longhorn_reap_lib import logic
 from _reap_entrypoint_harness import _backup, _lh_volume, _snapshot
 
 
-# ── helpers ──────────────────────────────────────────────────────────────────────────────
-
-
 def _recurringjob(name, groups):
     return {"metadata": {"name": name}, "spec": {"groups": groups}}
-
-
-# ── backup_owner_map / existing_volume_set ──────────────────────────────────────────────
 
 
 def test_backup_owner_map_reads_the_group_from_the_label_keys():
@@ -36,9 +30,6 @@ def test_backup_owner_map_is_empty_for_a_volume_with_no_group_label():
 
 def test_existing_volume_set_lists_every_volume_by_name():
     assert logic.existing_volume_set([_lh_volume("a"), _lh_volume("b")]) == {"a", "b"}
-
-
-# ── abort_reason ─────────────────────────────────────────────────────────────────────────
 
 
 def test_abort_reason_is_none_when_ownership_resolves():
@@ -120,9 +111,6 @@ def test_volumes_with_group_label_counts_only_labelled_volumes():
     assert logic.volumes_with_group_label(volumes) == 1
 
 
-# ── resolve_kubeconfig ───────────────────────────────────────────────────────────────────
-
-
 def test_resolve_kubeconfig_uses_readonly_when_no_delete_is_requested():
     path, err = logic.resolve_kubeconfig(
         needs_admin=False,
@@ -161,7 +149,7 @@ def test_resolve_kubeconfig_uses_admin_when_readable_and_needed():
     assert path == "/etc/rancher/k3s/k3s.yaml"
 
 
-# ── classify_backups: FLOOR 1 (current tier has produced nothing) ──────────────────────────
+# classify_backups: FLOOR 1 (current tier has produced nothing)
 
 
 def test_floor1_is_flagged_when_current_tier_has_produced_backups_past_the_floor():
@@ -338,8 +326,6 @@ def test_creation_order_decides_the_floor_not_listing_order():
         == ["stray-1"]
     )
 
-
-# ── classify_snapshots ───────────────────────────────────────────────────────────────────
 
 _now = logic.parse_rfc3339_epoch("2026-08-20T00:00:00Z")
 assert _now is not None

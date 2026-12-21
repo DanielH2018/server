@@ -286,9 +286,6 @@ def test_backup_health_reader_failure_is_logged_on_stderr(tmp_path):
     _assert_pings_carry_only_the_fixture_key(curl_calls)
 
 
-# ── STATUS must be the reader's "up"/"down" vocabulary ───────────────────────────────────────
-
-
 def test_backup_health_a_recognized_down_status_reaches_the_textfile_unchanged(
     tmp_path,
 ):
@@ -335,9 +332,6 @@ def test_backup_health_a_verdict_split_across_lines_still_names_its_cause(tmp_pa
     assert "unrecognized status" not in pushed
 
 
-# ── an unchecked mktemp must not go unexplained ──────────────────────────────────────────────
-
-
 def test_backup_health_a_failing_mktemp_is_named_in_the_pushed_message(tmp_path):
     """A full or read-only /tmp must be reported as ITSELF, not as an opaque reader failure with
     no clue why. `mktemp` is stubbed to fail — the same PATH seam `curl` already uses.
@@ -352,9 +346,6 @@ def test_backup_health_a_failing_mktemp_is_named_in_the_pushed_message(tmp_path)
     lines = proc.stderr.splitlines()
     assert any("mktemp" in line for line in lines), lines
     _assert_pings_carry_only_the_fixture_key(curl_calls)
-
-
-# ── the uptime-kuma-alive ping is gone ───────────────────────────────────────────────────────
 
 
 def test_backup_health_pings_only_its_own_healthchecks_slug(tmp_path):

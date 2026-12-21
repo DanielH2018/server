@@ -386,7 +386,7 @@ public=$(age-keygen -y "$ROOT$AGE_KEY") || die "cannot read a public key from $A
 echo "bootstrap-host: age public key for $host: $public"
 stop_after 3
 
-# --- helpers for steps 4 and 5 ---------------------------------------------------------------
+# Helpers for steps 4 and 5
 
 # A release outage outlasts curl's own --retry, whose backoff totals 7 seconds.
 retry() {

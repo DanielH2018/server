@@ -128,9 +128,6 @@ def test_every_script_that_runs_the_suite_carries_a_ruling():
     )
 
 
-# --- red-proof pair for the pure core --------------------------------------------------
-
-
 def test_a_suite_run_is_found():
     source = 'import subprocess\nsubprocess.run(["uv", "run", "pytest", "-q"])\n'
     assert suite_run_lines(source) == [2]

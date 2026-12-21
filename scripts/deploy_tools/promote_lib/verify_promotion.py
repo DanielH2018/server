@@ -181,9 +181,6 @@ _FAILED_HOLD = re.compile(r"([0-9a-f]{40}) failed=([a-z0-9-]+(?:,[a-z0-9-]+)*)")
 SOAK = "soak"
 
 
-# -- the bundles -----------------------------------------------------------------------------
-
-
 def bundle_digests(files: dict[str, bytes] | None) -> object | None:
     """A bundle's parsed `digests.json`, or None when the bundle has none or it is not JSON."""
     raw = (files or {}).get(DIGESTS_FILE)
@@ -302,9 +299,6 @@ def prior_statuses(
         return {}
     states = flux_states(read())
     return {name: states[name] for name in sorted(found.names) if name in states}
-
-
-# -- the wait --------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -557,9 +551,6 @@ def run(
         digest=args.digest,
     )
     return report(args.target, verdict, github_output)
-
-
-# -- what `decide` calls ---------------------------------------------------------------------
 
 
 def revertible(hold: str, enabled: bool) -> tuple[str, frozenset[str]] | None:

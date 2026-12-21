@@ -316,7 +316,7 @@ def test_an_in_process_main_ignores_the_host_processes_help_flag(
     )
 
 
-# -- cc-wait's repo probes: the one exit that is not 0 ------------------------------------
+# cc-wait's repo probes: the one exit that is not 0
 
 WAIT_SOURCES = REPO / ".claude" / "wait-sources"
 PROBES = sorted(path.name for path in WAIT_SOURCES.iterdir() if path.is_file())
@@ -363,9 +363,6 @@ def test_a_probe_still_answers_help_without_describe(name):
     r = _probe(name, "--help")
     assert r.returncode == 0, r.stderr[-400:]
     assert r.stdout.startswith("usage:"), r.stdout[:400]
-
-
-# -- the helper's own rules ----------------------------------------------------------------
 
 
 @pytest.mark.parametrize("flag", HELP_FLAGS)

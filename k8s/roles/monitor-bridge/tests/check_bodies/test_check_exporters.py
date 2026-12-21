@@ -69,7 +69,7 @@ def test_exporter_dependent_names_real_prometheus_gated_checks_and_is_not_empty(
     assert {"host_packages"} <= dependents <= gated
 
 
-# ── EXPORTER_DEPENDENT's KEYS, the axis the test above cannot cover ─────────────────────────
+# EXPORTER_DEPENDENT's KEYS, the axis the test above cannot cover
 # A map carrying only `node` while daniel-pi scrapes under `node-pi` would leave the Pi's
 # exporter death suppressing nothing and double-paging. A value guard structurally cannot see a
 # missing key. Derived from the scrape config rather than transcribed, so a renamed job cannot
@@ -130,9 +130,6 @@ def test_every_node_exporter_job_is_mapped_in_exporter_dependent():
 def test_the_exempt_jobs_are_still_scraped_and_unmapped():
     assert JOBS_WITH_NO_BRIDGE_DEPENDENTS <= _node_exporter_jobs()
     assert not JOBS_WITH_NO_BRIDGE_DEPENDENTS & set(check.EXPORTER_DEPENDENT)
-
-
-# ── run_once ─────────────────────────────────────────────────────────────────────────────────
 
 
 def _cycle(cfg, up_vector, *, host_packages=None):

@@ -51,9 +51,6 @@ DECLARED = register("#   event: Stop\n#   timeout: 5\n#   order: 10")
 LIBRARY = "#!/usr/bin/env python3\n# gen-hooks: library\n#   reason: run by x.sh\n"
 
 
-# --- parse_hook_file ---------------------------------------------------------------------
-
-
 def test_register_block_derives_the_command_and_stops_at_the_first_prose_line():
     text = register(
         "#   event: SessionStart\n#   matcher: startup|resume\n#   timeout: 5\n"
@@ -202,9 +199,6 @@ def test_a_malformed_block_is_flagged(label, text, message):
         g.parse_hook_file("bad.sh", text)
 
 
-# --- the grammar fixture shared with dotfiles' bin/gen-hooks-lib.js ------------------
-
-
 def _dotfiles_root() -> Path | None:
     """The dotfiles checkout holding `tests/fixtures/gen-hooks-grammar.json`, or None.
 
@@ -284,7 +278,7 @@ def test_a_file_with_no_block_parses_to_nothing():
     assert parsed.registrations == [] and parsed.library_reason is None
 
 
-# --- census: the verdict the generator exists for ----------------------------------------
+# Census: the verdict the generator exists for
 
 
 def test_census_flags_a_file_that_declares_nothing_by_name():
@@ -312,9 +306,6 @@ def test_hook_files_reads_sh_and_py_one_level_only_regardless_of_the_exec_bit(
     (tmp_path / "hooklib").mkdir()
     (tmp_path / "hooklib" / "d.py").write_text("x = 1\n")
     assert set(g.hook_files(tmp_path)) == {"a.sh", "forgot-chmod.sh", "_helper.py"}
-
-
-# --- render ------------------------------------------------------------------------------
 
 
 def _reg(file: str, event: str, order: int, matcher: str | None = "Bash"):
@@ -357,9 +348,6 @@ def test_render_settings_replaces_only_the_hooks_key():
     assert data["permissions"] == {"allow": ["Bash(ls *)"]}
     assert data["hooks"]["PreToolUse"][0]["hooks"][0]["command"].endswith("/a.sh")
     assert after.endswith("}\n")
-
-
-# --- the live tree -----------------------------------------------------------------------
 
 
 def test_live_census_names_the_known_members():
