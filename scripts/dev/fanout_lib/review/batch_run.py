@@ -169,6 +169,8 @@ class BatchRun:
             self.session_cost = max(self.session_cost, phase.cost)
         record = self.record
         record.costs[name] = record.costs.get(name, 0) + cost
+        if phase.model:
+            record.models[name] = phase.model
         record.durations[name] = round(
             record.durations.get(name, 0) + self.clock() - started, 1
         )

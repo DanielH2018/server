@@ -8,6 +8,8 @@ would move with the next settings edit. The reviewer's own effort test sits in
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_effort.py
 """
 
+import json
+
 import pytest
 
 from dev.findings_lib.issue_model import Issue, IssueState
@@ -16,7 +18,7 @@ from dev.fanout_lib import review_unit
 from dev.fanout_lib.place import main
 from dev.fanout_lib.sizing import LADDER, by_name, size
 from _fanout_fakes import HOST_KEY, fake_tools, ok
-from _review_fakes import _pipeline
+from _review_fakes import PR, _pipeline, _report
 
 HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 TOP = by_name("fable-xhigh")
@@ -54,11 +56,25 @@ def test_every_implementer_phase_runs_at_the_rung_and_resume_keeps_its_model(tmp
         assert _flag(argv, "--max-budget-usd") == str(TOP.budget_usd)
 
 
-def test_the_reviewer_stays_on_opus_medium_whatever_the_rung(tmp_path):
+def test_the_reviewer_stays_on_its_pinned_version_whatever_the_rung(tmp_path):
     pipeline, _ = _pipeline(tmp_path, [])
     pipeline.record.implementer = TOP
     argv = pipeline._reviewer()
-    assert (_flag(argv, "--model"), _flag(argv, "--effort")) == ("opus", "medium")
+    pinned = ("claude-opus-5-5", "medium")
+    assert (_flag(argv, "--model"), _flag(argv, "--effort")) == pinned
+
+
+def test_a_record_names_the_model_that_did_most_of_each_phase(tmp_path):
+    implemented = _report(f"Opened {PR}")
+    implemented["modelUsage"] = {
+        "claude-haiku-5-5": {"costUSD": 0.1},
+        "claude-opus-5-6": {"costUSD": 4.0},
+    }
+    reviewed = _report(structured={"summary": "sound", "findings": []})
+    pipeline, _ = _pipeline(tmp_path, [implemented, reviewed])
+    pipeline.run_all()
+    (saved,) = (tmp_path / "state").glob("*.json")
+    assert json.loads(saved.read_text())["models"] == {"implement": "claude-opus-5-6"}
 
 
 def test_the_review_unit_builds_its_pipeline_at_the_rung_it_was_launched_with(
