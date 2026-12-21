@@ -14,6 +14,8 @@ TimeoutStartSec=7min
 RuntimeDirectory=homelab-k3s-restart
 # journald stores notice and above on these hosts (MaxLevelStore=notice).
 SyslogLevel=notice
+# AIDE pages on a cache file rewritten with no package run since its baseline.
+Environment=PYTHONDONTWRITEBYTECODE=1
 LoadCredential=k3s_readonly_token:/run/credstore/k3s_readonly_token
 ExecStart=/usr/lib/homelab/homelab-k3s-restart --host {{ inventory_hostname }} --unit {{ k3s_restart_unit }} --server {{ k3s_restart_server }} --ca-file {{ k3s_restart_ca_file }}{% if k3s_restart_guard_server_restart %} --guard-server-restart{% endif %}
 

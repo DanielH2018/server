@@ -61,7 +61,8 @@ def test_the_shipped_gates_import_from_the_package_layout_alone(server, tmp_path
             target.write_bytes(body)
     # `-S` drops the venv's `.pth`, so only the files the package installs beside the script resolve
     # its imports.
-    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    unset = {"PYTHONPATH", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX"}
+    env = {k: v for k, v in os.environ.items() if k not in unset}
     proc = subprocess.run(
         [sys.executable, "-S", str(tmp_path / "k3s_gates.py"), "--help"],
         cwd=tmp_path,
@@ -71,3 +72,5 @@ def test_the_shipped_gates_import_from_the_package_layout_alone(server, tmp_path
         timeout=60,
     )
     assert proc.returncode == 0, proc.stderr
+    # aide-check pages on a cache file the script writes into the package's tree.
+    assert not list(tmp_path.rglob("__pycache__"))
