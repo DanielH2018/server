@@ -11,9 +11,9 @@ Source: [Getting the most out of Opus 5.6](https://claude.dev/blog/getting-the-m
 | Desktop app sessions | Your pick in the app, on build 2.1.354 | Opus 5.6 where you picked it |
 | Fan-out batches on daniel-box | `--model opus`, resolved by the `claude` on `PATH`, 2.1.332 | **Opus 5.5** |
 | Fan-out batches on daniel-server | The same, on 2.1.325 | **Opus 5.5** |
-| Fan-out reviewer | `REVIEWER`, also the alias `opus` (`scripts/dev/fanout_lib/sizing.py:59`) | **Opus 5.5** |
+| Fan-out reviewer | `REVIEWER`, also the alias `opus` (`scripts/dev/fanout_lib/sizing.py:REVIEWER`) | **Opus 5.5** |
 | Renovate agent and alert triage | The alias `opus`. Their setup step runs `claude update` before every run | Opus 5.6 from the first run after the release, unless the update fails |
-| New sessions that read `settings.json` | The full ID `claude-opus-5-5` (`settings.base.json:349`) | **Opus 5.5**, on any build |
+| New sessions that read `settings.json` | The full ID `claude-opus-5-5` (dotfiles settings template) | **Opus 5.5**, on any build |
 
 - I ran one prompt through each build on daniel-box. `--model opus` reported `claude-opus-5-5` on 2.1.332 and `claude-opus-5-6` on 2.1.354. The daniel-server row rests on its telemetry: every Opus call from 2.1.325 in the last day was 5.5.
 - The changelog adds Opus 5.6 and Sonnet 5.6 in 2.1.354, and the docs say to use that version or later.
@@ -26,11 +26,11 @@ Source: [Getting the most out of Opus 5.6](https://claude.dev/blog/getting-the-m
 
 **The article says.** For "a prompt that's already working well on Opus 5.5": "Run both. Compare the time and cost on your own tasks before switching" (*Compare Opus 5.6 with Fable 5.2*). It also says "The levels don't map across models, so whatever you ended up using with Opus 5.5 should be retested" (*Tell it how closely to review*).
 
-**The setup does.** `LADDER`, `DEFAULT` and `REVIEWER` name aliases (`scripts/dev/fanout_lib/sizing.py:46-59`), so updating `claude` moves the implementer, the reviewer and the Sonnet rung at once. A review record keeps the alias and not the model (`review_record.py:64`), so `fanout.py stats --by-rung` would add 5.5 and 5.6 batches together.
+**The setup does.** `LADDER`, `DEFAULT` and `REVIEWER` name aliases (`scripts/dev/fanout_lib/sizing.py:LADDER`), so updating `claude` moves the implementer, the reviewer and the Sonnet rung at once. A review record keeps the alias and not the model (`scripts/dev/fanout_lib/review/review_record.py:Record`), so `fanout.py stats --by-rung` would add 5.5 and 5.6 batches together.
 
 **The change.**
 
-1. In `batch_run.py:171`, where a phase's cost is saved, also save the model names from the report's `modelUsage`. `stats --by-rung` then groups by model as well as rung.
+1. In `scripts/dev/fanout_lib/review/batch_run.py`, where a phase's cost is saved, also save the model names from the report's `modelUsage`. `stats --by-rung` then groups by model as well as rung.
 2. Set `REVIEWER` to `claude-opus-5-5` until [server#12382](https://github.com/DanielH2018/server/issues/12382) reports. This keeps your wait on the reviewer, and it judges both implementer models with the same reviewer. The PR that acts on #12382 removes the pin.
 3. Run `claude update` on daniel-box, then daniel-server. Run one batch first, then the rest.
 
@@ -44,7 +44,7 @@ Source: [Getting the most out of Opus 5.6](https://claude.dev/blog/getting-the-m
 
 40 batches take about nine days at that rate. The limits are my proposal, set wide enough that chance alone should rarely cross them.
 
-**Cost and risk.** It adds one field to the record, one grouping in `stats`, and one temporary constant. List prices are the same for 5.5 and 5.6. The update also brings 22 to 29 patch versions of other Claude Code changes, which is why one batch goes first. To go back, set `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5`, which the docs describe and I have not tried. Two migration risks look clear. The reviewer's and triage's output schemas use only standard keywords. A review that returns no structured output is already recorded as an error (`review_record.py:187`).
+**Cost and risk.** It adds one field to the record, one grouping in `stats`, and one temporary constant. List prices are the same for 5.5 and 5.6. The update also brings 22 to 29 patch versions of other Claude Code changes, which is why one batch goes first. To go back, set `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5`. That worked on 2.1.354. Two migration risks look clear. The reviewer's and triage's output schemas use only standard keywords. A review that returns no structured output is already recorded as an error.
 
 **Overlaps.** The reviewer eval session, whose build and prompt this leaves alone.
 
@@ -52,7 +52,7 @@ Source: [Getting the most out of Opus 5.6](https://claude.dev/blog/getting-the-m
 
 **The article says.** Start "Common features and bug fixes" on "Opus 5.6 at medium" (*Compare Opus 5.6 with Fable 5.2*).
 
-**The setup does.** `settings.base.json:349` pins `claude-opus-5-5`. The changelog says model IDs in settings stay where they are, so this pin never moves by itself. `fallbackModel` (line 390) is `claude-sonnet-5`, two releases old. `availableModels` (line 427) lists nine entries.
+**The setup does.** The dotfiles settings template pins `claude-opus-5-5`. The changelog says model IDs in settings stay where they are, so this pin never moves by itself. `fallbackModel` is `claude-sonnet-5`, two releases old. `availableModels` lists nine entries.
 
 That list has a trap. The docs say an entry that names a version switches off the family name beside it. So the `opus` entry does nothing, and 5.6 is allowed only because the old `claude-opus-5` entry matches every 5.x version. Deleting that entry as out of date would hold every session on 5.5.
 
@@ -82,12 +82,12 @@ The comments that explain the version entries go too. Effort stays at `medium`, 
 
 **The article says.** "Check your CLAUDE.md for old writing rules, too. A rule like 'sacrifice grammar' can make Opus 5.6's replies hard to read… `/doctor prompt-audit` can find rules like that for you" (*Tell it how closely to review*).
 
-**The setup does.** The last audit ran on 2026-12-09 with 2.1.332. Version 2.1.354 adds two checks: saved memories, and writing-style rules. `scaffolding-delete-pass` says to run at a model upgrade, and this is one. Its command calls the bare `claude` (`SKILL.md:51`), which is the old build until proposal 1 lands.
+**The setup does.** The last audit ran on 2026-12-09 with 2.1.332. Version 2.1.354 adds two checks: saved memories, and writing-style rules. `scaffolding-delete-pass` says to run at a model upgrade, and this is one. Its command calls the bare `claude` in its step 0, which is the old build until proposal 1 lands.
 
 I found no rule here that drops grammar. The user `CLAUDE.md` says the opposite: terse means no padding, not dropped words. Two lines are worth a look:
 
-- `daniel-voice.md:9`, the words "Be terse" may go. The prompting guide says 5.6 already writes more concisely than 5.5.
-- `orchestrating-subagents/SKILL.md:28` says `low` measures close to `medium` on the current Opus. That clause was written for 5.5, so delete it.
+- The `daniel-voice` output style, the words "Be terse" may go. The prompting guide says 5.6 already writes more concisely than 5.5.
+- The `orchestrating-subagents` skill says `low` measures close to `medium` on the current Opus. That clause was written for 5.5, so delete it.
 
 **The change.** After proposal 1 updates the binary and the simplification pass has landed, run `/doctor prompt-audit` in both repos. Bring you the proposed deletions, then land one PR per repo.
 
@@ -113,7 +113,7 @@ I found no rule here that drops grammar. The user `CLAUDE.md` says the opposite:
 |---|---|
 | Give the goal and a way to check it, and leave the steps open | Every finding carries a `Verify-by` line, and the fan-out brief has a completion condition |
 | Say what is judged, and that nobody answers questions | `brief.py` tells the implementer what the reviewer checks, and `headless_system_prompt.md` says nobody can answer |
-| Say what you plan before starting, and report changes of plan | `daniel-voice.md:11` |
+| Say what you plan before starting, and report changes of plan | The `daniel-voice` output style |
 | List other work and leave it alone | "Review & Findings" in the repo `CLAUDE.md`: file it with `findings.py open` |
 | Put key rules in `CLAUDE.md`, not in messages between agents | Rules live in `CLAUDE.md` and `.claude/rules`, and every batch loads them |
 | Start at medium effort | `effortLevel: medium`, `DEFAULT` is `opus-medium`, and the reviewer runs at medium |
@@ -131,7 +131,7 @@ I found no rule here that drops grammar. The user `CLAUDE.md` says the opposite:
 
 - Whether 5.6 does better on this repo's work. Proposal 1 measures that.
 - Which build triage and Renovate last ran. Their directories are closed to me, so that row rests on their setup scripts.
-- The trimmed `availableModels` list. I read the rule in the docs and did not test it.
+- Whether a fan-out batch behaves the same on the newer build. One batch goes first for that reason.
 
 Earlier reviews read first, so that nothing settled is proposed again: `docs/claude/review/harness-articles-2026-12-09.md`, the 2026-12-17 ambition and eval review, the 2026-12-20 best-practices comparison, [dotfiles#1634](https://github.com/DanielH2018/dotfiles/issues/1634), [server#11654](https://github.com/DanielH2018/server/issues/11654), `docs/reference/decisions.md`, and the titles of closed `accepted` and `refuted` issues in both repos.
 
@@ -142,3 +142,5 @@ All three proposals were approved. The five rows under *Considered, and I recomm
 - **Proposal 1:** the PR that lands this page records each phase's model and pins the reviewer. The `claude` update on daniel-box and daniel-server follows it.
 - **Proposal 2:** a dotfiles PR.
 - **Proposal 3:** waits for the simplification pass to land in both repos.
+
+Four runs on 2.1.354 on 2026-12-21 checked proposal 2. With the four family names, `opus` ran on 5.6 and `--model claude-opus-5-5` still ran on 5.5. With `claude-opus-5-5` listed beside the family names, `opus` ran on 5.5, which confirms the trap. `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5` held `opus` on 5.5.
