@@ -119,10 +119,8 @@ groups:
           description: >-
             `recovery_kit.py check` on daniel-box found the kit's or the vault export's date in
             secrets/recovery_kit.yml missing, unreadable, future-dated or past its limit; rerun it
-            to read which. Refresh the kit (docs/recovery/longhorn-disaster-recovery.md, The
-            off-site recovery kit) or export the vault (docs/recovery/break-glass.md, The offline
-            vault export), then run the `recovery_kit.py record` command it names and commit the
-            stamp.
+            to read which. Refresh the kit or export the vault, then run the `record` command it
+            names and commit the stamp.
           runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
       - alert: LokiReadRouteFailed
         expr: homelab_check_success{check="loki-read-route-health",origin="daniel-box"} == 0
