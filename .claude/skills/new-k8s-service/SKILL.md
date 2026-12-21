@@ -208,7 +208,7 @@ what gates the apply. Limits specific to a *brand-new* service:
   carries the entry applies both tags. A gate run before Prometheus loads the target skips the
   probe half with a note, so re-run the gate once `observability` reads Ready.
 
-The `deploy` skill has what each check before a merge catches.
+`docs/deploy/deploying.md` has what each check before a merge catches.
 
 **A role declaring `k8s_autodeploy: false` needs no step of its own.** renovate.json's rule is
 held to the derived list by a test, so a new denied role adds its paths there, and the Renovate
