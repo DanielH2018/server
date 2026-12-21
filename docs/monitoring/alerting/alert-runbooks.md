@@ -899,6 +899,25 @@ iSCSI volume, and its workload cannot write until the volume detaches and reatta
 - Scale the workload to 0, wait for the volume to read `detached`, and scale back. A rollout
   restart does not detach the volume, so it does not clear the mount.
 
+### `KubernetesPodSessionOpened`
+
+The API server accepted an exec, attach, port-forward or debug-container request. Automation here
+opens none, so the usual cause is a hand-run `kubectl exec`.
+
+- Read `{job="k8s-audit"} |~ "\"subresource\":\"(exec|attach|portforward|ephemeralcontainers)\""`
+  in `loki-homelab`. `user.username` names who asked, `objectRef` names the pod, and
+  `requestURI` holds the command.
+- The alert clears 15 minutes after the last request.
+
+### `KubernetesRbacChangedOutsideFlux`
+
+A user other than Flux or k3s wrote a Role, a ClusterRole or a binding. The usual cause is an
+operator's `kubectl delete` of an object Flux does not prune.
+
+- Read `{job="k8s-audit"} |= "\"apiGroup\":\"rbac.authorization.k8s.io\"" != "kustomize-controller"`
+  in `loki-homelab` for the user, the verb and the object.
+- Flux puts back an object it owns at its next reconcile. Delete one it does not own by hand.
+
 ### `KubeletCSIMountReadOnly`
 
 A CSI mount went read-only after an iSCSI stall, behind a Longhorn volume that still reads

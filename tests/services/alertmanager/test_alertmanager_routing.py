@@ -473,6 +473,8 @@ def test_loki_sets_name_every_m5_rule():
         "HostLogErrors",
         "HostOutOfMemoryKill",
         "HostFilesystemRemountedReadOnly",
+        "KubernetesPodSessionOpened",
+        "KubernetesRbacChangedOutsideFlux",
         "LokiHostLogsSilent",
         "LokiPodLogsSilent",
         "LokiPiLogsSilent",
