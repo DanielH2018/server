@@ -6,6 +6,7 @@ Reachability itself comes from ``route_facts`` so this page and
 what each cell says, including when no rule applies.
 """
 
+import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ from docs.catalog_lib.route_facts import (
     reachability,
     route_cell,
 )
+from renderer.renderer_lib.bundle import PATCHES_DIR
 from renderer.renderer_lib.documents import parse_documents
 from renderer.renderer_lib.prepull import (
     HOSTNAME,
@@ -30,6 +32,7 @@ from renderer.renderer_lib.prepull import (
     required_nodes,
 )
 from renderer.renderer_lib.restart import any_pod_template
+from renderer.renderer_lib.targets import vendored_paths
 
 __all__ = [
     "NO_PODS",
@@ -48,6 +51,27 @@ NO_PODS = "no pods in its render"
 _UNIVERSAL_LABELS = frozenset({HOSTNAME, "kubernetes.io/os", "kubernetes.io/arch"})
 
 
+_PLACEMENT_KEY_RE = re.compile(r"\b(nodeSelector|affinity|nodeName)\s*:")
+
+
+def _rendered_texts(role_dir: Path) -> tuple[str, ...]:
+    """What a role ships to Flux: its builder's stub-mode render, then its upstream files."""
+    built = built_manifest_texts(role_dir) if has_builder(role_dir) else ()
+    upstream = tuple(
+        path.read_text() for sub, path in vendored_paths(role_dir) if sub != PATCHES_DIR
+    )
+    return built + upstream
+
+
+def _placement_patches(role_dir: Path) -> list[str]:
+    """The role's Kustomize patches that set a pod's node placement, which no cell applies."""
+    return [
+        path.name
+        for sub, path in vendored_paths(role_dir)
+        if sub == PATCHES_DIR and _PLACEMENT_KEY_RE.search(path.read_text())
+    ]
+
+
 def local_pv_nodes(role_dirs: Iterable[Path]) -> dict[str, tuple[str, ...]]:
     """The nodes each pre-bound PersistentVolume's required node affinity names, by claim.
 
@@ -56,9 +80,7 @@ def local_pv_nodes(role_dirs: Iterable[Path]) -> dict[str, tuple[str, ...]]:
     """
     found: dict[str, tuple[str, ...]] = {}
     for role_dir in role_dirs:
-        if not has_builder(role_dir):
-            continue
-        for obj, _ in parse_documents(built_manifest_texts(role_dir)):
+        for obj, _ in parse_documents(_rendered_texts(role_dir)):
             if obj.kind != "PersistentVolume":
                 continue
             required = (obj.spec.get("nodeAffinity") or {}).get("required") or {}
@@ -101,19 +123,21 @@ def pod_placement(
 
 
 def node_placement(role_dir: Path, pv_nodes: Mapping[str, tuple[str, ...]]) -> str:
-    """The node cell of a k8s role: where each pod its render runs can be scheduled.
+    """The node cell of a k8s role: where each pod its render and upstream files run can go.
 
     One placement shared by every pod is the cell. Mixed placements each name their pods, in
-    render order, and a role that renders no pod reads `NO_PODS`.
+    render order, and a role that ships no pod reads `NO_PODS`. A role with a patch that sets
+    placement reads `UNKNOWN`, because the cell is read from the unpatched documents.
 
     Args:
         role_dir: The role's directory.
         pv_nodes: `local_pv_nodes` over every role.
     """
-    if not has_builder(role_dir):
-        return NO_PODS
+    patches = _placement_patches(role_dir)
+    if patches:
+        return f"{UNKNOWN} (placement set by the patch {', '.join(patches)})"
     cells: dict[str, list[str]] = {}
-    for obj, _ in parse_documents(built_manifest_texts(role_dir)):
+    for obj, _ in parse_documents(_rendered_texts(role_dir)):
         template = any_pod_template(obj)
         if template is not None:
             cell = pod_placement(obj, template.get("spec") or {}, pv_nodes)

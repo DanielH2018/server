@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/service_catalog.py
-generated_at: 2026-12-21 21:20 UTC
-generated_sha: 04b9b9ccf
+generated_at: 2026-12-21 23:01 UTC
+generated_sha: a3cbf6f7d
 ---
 
 !!! warning "Generated file — do not edit"
@@ -50,14 +50,14 @@ generated_sha: 04b9b9ccf
 | littlelink | prefers daniel-server | <span class="fqdn" data-host="www">www.&lt;domain&gt;</span> · <span class="fqdn" data-host="www.local">www.local.&lt;domain&gt;</span> | none (public/no-auth) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | livesync | prefers daniel-server | no route (infra role) | none (public/no-auth) | weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | loki-homelab | every node: alloy; prefers daniel-server: loki-homelab | no browser page (LAN only) | none (public/no-auth) | no backup (StorageClass longhorn-nobackup) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| longhorn | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
+| longhorn | every node: longhorn-manager; free: longhorn-driver-deployer, longhorn-global-manager, longhorn-ui | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | longhorn-backup | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | longhorn-reconcile | free | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | longhorn-restore-drill | free | no route (infra role) | none (no route) | no declared tier (runtime claim named by a shell variable) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | longhorn-ui | no pods in its render | <span class="fqdn" data-host="longhorn.local">longhorn.local.&lt;domain&gt;</span> (LAN only) | Authelia two_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | maintainerr | prefers daniel-server | <span class="fqdn" data-host="maintainerr">maintainerr.&lt;domain&gt;</span> · <span class="fqdn" data-host="maintainerr.local">maintainerr.local.&lt;domain&gt;</span> | Authelia two_factor | weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | media-volume | no pods in its render | no route (infra role) | none (no route) | not Longhorn (media-local) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| metallb | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
+| metallb | free: controller; every node: speaker | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | monitor-bridge | pinned daniel-box | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | mosquitto | pinned daniel-box | no route (infra role) | none (no route) | no backup (StorageClass longhorn-nobackup) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | n8n | free: n8n-export; prefers daniel-box: n8n-runners, n8n | <span class="fqdn" data-host="n8n">n8n.&lt;domain&gt;</span> · <span class="fqdn" data-host="n8n.local">n8n.local.&lt;domain&gt;</span> | Authelia two_factor | weekly -> B2 (default target); daily -> R2 | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
@@ -80,7 +80,7 @@ generated_sha: 04b9b9ccf
 | sonarr | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="sonarr">sonarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="sonarr.local">sonarr.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | speedtest | prefers daniel-server | <span class="fqdn" data-host="speedtest.local">speedtest.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no backup (StorageClass longhorn-nobackup) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | sports-db | prefers daniel-server | no route (infra role) | none (no route) | no backup (listed in k3s_longhorn_nobackup_volumes) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| system-upgrade | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
+| system-upgrade | unknown (required node affinity not on kubernetes.io/hostname) | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | texbrain | prefers daniel-server | <span class="fqdn" data-host="texbrain">texbrain.&lt;domain&gt;</span> · <span class="fqdn" data-host="texbrain.local">texbrain.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | tft-assistant | pinned daniel-server | <span class="fqdn" data-host="tft">tft.&lt;domain&gt;</span> · <span class="fqdn" data-host="tft.local">tft.local.&lt;domain&gt;</span> | Authelia one_factor | no backup (StorageClass longhorn-nobackup); weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | tft-dev | no pods in its render | <span class="fqdn" data-host="tft-dev.local">tft-dev.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
@@ -95,4 +95,4 @@ generated_sha: 04b9b9ccf
 
 ## Underivable facts
 
-0 field(s) read `unknown`. A fact with no machine-readable source prints its reason rather than a guess — see the FIELD NOTES section of `scripts/docs/service_catalog.py` for which facts those are and why.
+1 field(s) read `unknown`. A fact with no machine-readable source prints its reason rather than a guess — see the FIELD NOTES section of `scripts/docs/service_catalog.py` for which facts those are and why.

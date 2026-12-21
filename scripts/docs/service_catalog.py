@@ -44,8 +44,9 @@ FIELD NOTES (what is genuinely undecidable from the repo alone, and why):
     reference, but a claim referenced with neither form (e.g. hardcoded past a
     yet-undiscovered third pattern) would still read as "no PVC (stateless)". A claim named
     by a shell variable (`${DRILL}`, in a script's own manifest) reads as no declared tier.
-  - Node. Read from the role's stub-mode render: a `kubernetes.io/hostname` nodeSelector or
-    required node affinity pins a pod, a claim bound to a PersistentVolume with a required node
+  - Node. Read from the role's stub-mode render and its vendored `files/upstream/` manifests.
+    A role whose `files/patches/` sets placement reads unknown, because no patch is applied.
+    A `kubernetes.io/hostname` nodeSelector or required node affinity pins a pod, a claim bound to a PersistentVolume with a required node
     affinity (media-volume's `media-data`) pins every pod that mounts it, a DaemonSet runs on
     every node, and a preferred node affinity only prefers. A pod constrained by any other
     node label or affinity reads unknown. A claim a node-local dynamic provisioner would bind

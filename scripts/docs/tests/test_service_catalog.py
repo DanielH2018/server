@@ -252,6 +252,41 @@ def test_build_rows_pins_a_role_by_a_local_pv_another_role_declares(tmp_path):
     assert by_name["authelia"].node == NO_PODS
 
 
+_UPSTREAM_DAEMONSET = """\
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: speaker
+spec:
+  template:
+    spec:
+      containers: [{name: c, image: busybox}]
+"""
+
+
+def test_a_vendored_upstream_workload_has_a_placement(tmp_path):
+    paths = make_repo(tmp_path)
+    write(paths["k8s_roles"] / "authelia/files/upstream/up.yaml", _UPSTREAM_DAEMONSET)
+    by_name = {r.name: r for r in service_catalog.build_rows(**catalog_args(paths))}
+    assert by_name["authelia"].node == "every node"
+
+
+def test_a_patch_that_sets_placement_reads_unknown(tmp_path):
+    paths = make_repo(tmp_path)
+    role = paths["k8s_roles"] / "authelia"
+    write(role / "files/upstream/up.yaml", _UPSTREAM_DAEMONSET)
+    write(
+        role / "files/patches/speaker.yaml",
+        _UPSTREAM_DAEMONSET.replace(
+            "containers:", "nodeSelector: {disk: ssd}\n      containers:"
+        ),
+    )
+    by_name = {r.name: r for r in service_catalog.build_rows(**catalog_args(paths))}
+    assert (
+        by_name["authelia"].node == "unknown (placement set by the patch speaker.yaml)"
+    )
+
+
 def test_render_html_is_self_contained_and_lists_every_service(tmp_path):
     paths = make_repo(tmp_path)
     rows = service_catalog.build_rows(**catalog_args(paths))
