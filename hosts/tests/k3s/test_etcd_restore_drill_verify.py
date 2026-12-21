@@ -172,11 +172,17 @@ def _run_agent_check(
     """Source the drill script and call verify_agent_node() against a stub kubectl.
 
     The stub reports the agent's Node only when `registered`, and lists `bound` pods on it, or
-    fails the pod list when `list_fails`. AGENT_TIMEOUT=0 makes a missing Node fail at once, and
+    fails the pod list when `list_fails`. An empty list prints what kubectl prints: nothing on
+    stdout, `No resources found` on stderr, exit 0. AGENT_TIMEOUT=0 makes a missing Node fail at once, and
     AGENT_SETTLE=0 skips the wait before the pod list.
     """
     node = "echo v1.37.3+k3s1" if registered else "return 1"
-    pods = "return 1" if list_fails else f'seq {bound} | sed "s/^/kube-system pod-/"'
+    if list_fails:
+        pods = "echo 'error: the server is unavailable' >&2; return 1"
+    elif bound:
+        pods = f'seq {bound} | sed "s|^|pod/pod-|"'
+    else:
+        pods = "echo 'No resources found' >&2"
     script = f"""
     source "{_SCRIPT}"
     k3s() {{

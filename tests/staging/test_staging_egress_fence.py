@@ -37,6 +37,7 @@ import pytest
 from lib.estate import host_vars, shared_vars
 from lib import yaml_fast
 from lib.json_types import as_object
+from lib.proc_testing import run
 
 from _fence_probe import (
     CONTROL,
@@ -255,16 +256,28 @@ def test_fencing_the_clusters_own_ranges_assumes_no_pod_network_between_the_gues
     the /16 drop would break it, and the fence would need a source- or interface-scoped
     exception.
     """
-    text = DRILL_SCRIPT.read_text()
-    for flag, why in (
-        ("--disable-agent", "the scratch server would host pods of its own"),
+    for array, flag, why in (
         (
+            "ISOLATION_ARGS",
+            "--disable-agent",
+            "the scratch server would host pods of its own",
+        ),
+        (
+            "SERVE_ARGS",
             "--flannel-backend=none",
             "flannel would carry pod traffic between the guests",
         ),
     ):
-        assert flag in text, (
-            f"{DRILL_SCRIPT} no longer passes {flag}, so {why}. Pod traffic between the two "
+        argv = run(
+            [
+                "bash",
+                "-c",
+                f'source "{DRILL_SCRIPT}"; printf "%s\\0" "${{{array}[@]}}"',
+            ],
+            check=True,
+        ).stdout.split("\0")
+        assert flag in argv, (
+            f"{DRILL_SCRIPT}'s {array} no longer passes {flag}, so {why}. Pod traffic between the two "
             f"drill guests crosses the tap device the fence attaches to, and the "
             f"{POD_CIDR_VAR}/{SERVICE_CIDR_VAR} drop rules in {NWFILTER_TEMPLATE} will break "
             f"it. Scope those rules first."

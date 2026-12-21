@@ -253,9 +253,10 @@ verify_agent_node() {
     sleep 5
   done
   sleep "$AGENT_SETTLE"
-  # A failed list must not read as zero pods.
-  pods=$("${KUBECTL[@]}" get pods -A --field-selector "spec.nodeName=$AWAIT_AGENT" --no-headers 2>&1) \
-    || die "could not list the pods bound to $AWAIT_AGENT: $pods"
+  # `-o name` prints nothing for an empty list: kubectl's "No resources found" goes to stderr, which
+  # must stay out of the count. A failed list must not read as zero pods.
+  pods=$("${KUBECTL[@]}" get pods -A --field-selector "spec.nodeName=$AWAIT_AGENT" -o name 2>/dev/null) \
+    || die "could not list the pods bound to $AWAIT_AGENT; server.log in the scratch dir says why"
   pods=$(grep -c . <<<"$pods" || true)
   echo "agent node    : $AWAIT_AGENT registered, kubelet $kubelet, $pods pod(s) bound after ${AGENT_SETTLE}s"
   [[ "$pods" -eq 0 ]] || die "$pods restored pod(s) are bound to $AWAIT_AGENT, so its kubelet would run them with real credentials"
@@ -284,6 +285,14 @@ ISOLATION_ARGS=(--data-dir "$SCRATCH"
                 --disable-scheduler)
 # Loopback unless --await-agent, which serves the agent on this host's routable address.
 LISTEN_ARGS=(--bind-address 127.0.0.1 --advertise-address 127.0.0.1)
+# The serving stage alone. With no agent of its own and no flannel, the scratch server puts no pod
+# traffic between the drill's guests, which the staging fence's pod-CIDR drop depends on.
+SERVE_ARGS=(--write-kubeconfig="$SCRATCH/drill.kubeconfig"
+            --write-kubeconfig-mode=600
+            "--disable=traefik,servicelb,metrics-server,local-storage"
+            --disable-cloud-controller
+            --disable-network-policy
+            --flannel-backend=none)
 
 # Sourced by the tests, so the array sits above this guard; everything below does real work.
 if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
@@ -450,15 +459,7 @@ fi
 log "restore stage completed"
 
 log "starting a scratch API server on 127.0.0.1:$PORT"
-k3s server \
-  "${ISOLATION_ARGS[@]}" \
-  "${LISTEN_ARGS[@]}" \
-  --write-kubeconfig="$SCRATCH/drill.kubeconfig" \
-  --write-kubeconfig-mode=600 \
-  --disable=traefik,servicelb,metrics-server,local-storage \
-  --disable-cloud-controller \
-  --disable-network-policy \
-  --flannel-backend=none >"$SCRATCH/server.log" 2>&1 &
+k3s server "${ISOLATION_ARGS[@]}" "${LISTEN_ARGS[@]}" "${SERVE_ARGS[@]}" >"$SCRATCH/server.log" 2>&1 &
 SERVER_PID=$!
 
 KUBECTL=(k3s kubectl --kubeconfig "$SCRATCH/drill.kubeconfig")
