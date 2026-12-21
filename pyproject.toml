@@ -440,6 +440,8 @@ ignore_names = [
   "FALSE", "CREATING", "ATTACHING", "DETACHING", "DELETING",
   # Class attributes a stdlib base class or jinja2.Environment reads.
   "server_version", "protocol_version", "daemon_threads", "keep_trailing_newline",
+  # The `sys` flag the interpreter reads before it writes a .pyc.
+  "dont_write_bytecode",
   # The importlib.abc.InspectLoader override whose exec_module runs the code it returns.
   "get_code",
   # A BaseHTTPRequestHandler override and the attribute its log methods read.
