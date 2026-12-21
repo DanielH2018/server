@@ -29,10 +29,8 @@ to its web UI and to Subsonic clients.
   so `k8s_autodeploy: true` lets Renovate automerge an image bump that migrates the
   index. A failed revision writes the stateful hold, and the operator reverts the claim
   through `docs/recovery/drills/volume-snapshot-drills.md`.
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when
-  `promote` publishes and verifies the next bundle. The Kustomization lists its dependencies
-  (authelia, traefik, media-volume) in `dependsOn`, and its `wait` replaces the rollout wait.
+- The Kustomization lists its dependencies (authelia, traefik, media-volume) in `dependsOn`, and
+  its `wait` replaces the rollout wait.
 
 ## Notable
 

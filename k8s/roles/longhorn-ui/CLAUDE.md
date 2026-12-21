@@ -12,9 +12,6 @@ else (`k8s/roles/longhorn-ui/defaults/main.yml:manifests_exclude_files`).
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle.
 - **Its render.** Three settings shape it:
   - The builder writes every object into `k8s_longhorn_namespace`, and
     kustomize-controller applies them there. Its `cluster-reconciler-flux-system` binding
