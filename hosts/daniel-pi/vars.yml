@@ -59,11 +59,8 @@ compose_services:
   - name: wg-easy
     port: 51821
     udp_port: 51822
-    # DECIDED: no Authelia and no PASSWORD_HASH on the Pi's wg-easy UI (accepted risk
-    # 2026-06-23); the UI binds the LAN IP. See hosts/components/pi-compose/services/wg-easy/compose.yaml.j2.
-    # LAN-only host, so the admin UI is open to anyone on the Pi's LAN (it's bound to the LAN
-    # IP, never internet-exposed or on the tunnel). To gate it, add a PASSWORD_HASH env from
-    # SOPS.
+    # DECIDED: no Authelia in front of the Pi's wg-easy UI, which binds the LAN IP and asks for
+    # wg-easy's own admin login. See hosts/components/pi-compose/services/wg-easy/compose.yaml.j2.
     use_authelia: false
     networks:
       - proxy
