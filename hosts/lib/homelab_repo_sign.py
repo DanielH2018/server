@@ -45,7 +45,7 @@ the set's chosen SHA), `key`, `index`, `sign`, `staged` (it is not a plain direc
 `io`, a filesystem or tool error.
 
 It runs under the host's `/usr/bin/python3` with the standard library only. It imports
-`host_lib.py`, which the builder component installs beside it.
+`/usr/lib/homelab/host_lib.py`, which the host-lib component installs.
 
 Run: /usr/bin/python3 homelab_repo_sign.py
 `--help` prints this text and exits 0.
@@ -67,6 +67,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+sys.path.append("/usr/lib/homelab")
 from host_lib import ERR, write_textfile
 from host_lib import log as host_log
 
