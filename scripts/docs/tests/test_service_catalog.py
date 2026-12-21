@@ -142,9 +142,6 @@ def test_autodeploy_of_a_k8s_entry_names_flux(tmp_path):
     assert "`land.sh`" in row.autodeploy
 
 
-# ── Node placement ─────────────────────────────────────────────────────────────────────
-
-
 def _placement(pod, kind="Deployment"):
     obj = K8sObject.from_item({"kind": kind, "metadata": {"name": "w"}})
     return pod_placement(obj, pod, {})
