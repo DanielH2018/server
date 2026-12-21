@@ -8,7 +8,7 @@ issue cites, and both have a tool that already gives them.
 - The deploy plane comes from `land.sh`'s own path mappers: `role_paths.role_for` and
   `land_tags.plane_note`. Neither needs git or the network. For a k8s path this reads no
   artifact, so it says who applies the change rather than which tags move.
-- The tests come from the `tests/` sibling rule in `.claude/rules/python-layout.md`, checked
+- The tests come from the `tests/` sibling rule in `.claude/rules/test-layout.md`, checked
   against the files that exist.
 
 Both are predictions from the cited paths. A change that touches other paths deploys
