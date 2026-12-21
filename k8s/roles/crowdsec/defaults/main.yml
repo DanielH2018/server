@@ -64,8 +64,7 @@ crowdsec_k8s_jobs_kubectl_image: alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337
 # crowdsec_k8s_image's 169.3 MB and python's 20.4 MB, 510.5 MB in all, every one from Docker
 # Hub. 600s covers the set down to 0.85 MB/s. The Job has no deadline, so a pull
 # slower still costs that revision its verdict, the Job keeps pulling, and Flux applies crowdsec
-# on a later retry. Only Flux reads it: the renderer adds the Kustomization for a published tag
-# alone, so an Ansible deploy ignores it.
+# on a later retry.
 flux_prepull_timeout: 600s
 
 # Sized from peak RSS (python 12 MB, cscli 61-63 MB, kubectl 136 MB): the allowlist and AppSec

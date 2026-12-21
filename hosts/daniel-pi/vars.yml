@@ -1,6 +1,6 @@
 ---
 server_ip: 10.0.0.139
-# The Pi's one address literal. group_vars' k8s_pi_client_ip reads it through hosts.
+# The Pi's one address literal. k8s_pi_client_ip in k8s/vars.yml reads it through hosts.
 # The Pi's sshd host key, a public key, which the pi-ssh-name component pins on both k3s nodes
 # and pi-peer-backup pins in its CronJob's known_hosts. A reflash changes
 # it, and trusting the changed key is the operator's decision: on the Pi,

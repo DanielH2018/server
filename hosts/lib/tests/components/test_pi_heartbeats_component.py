@@ -20,7 +20,6 @@ from renderer.renderer_lib import host as host_mode
 
 UNITS = "/usr/lib/systemd/system"
 LIB = "/usr/lib/homelab"
-# The two units whose scripts pushed to Kuma until M6 batch B5's Cutover-2, and their scripts.
 TOKEN_SERVICES = {
     "homelab-pi-sd-health.service": "pi-sd-health",
     "homelab-pi-recovery.service": "pi-recovery-health",
