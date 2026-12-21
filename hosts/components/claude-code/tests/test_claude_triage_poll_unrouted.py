@@ -11,30 +11,26 @@ from _setup_render import render_component_text
 T0 = datetime(2026, 10, 15, 18, 30, tzinfo=UTC).timestamp()
 
 
-@pytest.mark.parametrize(
-    "file, metric",
-    [
-        (poll.UNROUTED_FILE, poll.UNROUTED_METRIC),
-        (poll.UNDIAGNOSED_FILE, poll.UNDIAGNOSED_METRIC),
-    ],
-)
-def test_the_unit_publishes_each_file_and_series_the_poller_writes(
-    file, metric
-) -> None:
+def test_the_unit_publishes_the_file_and_series_the_poller_writes() -> None:
     config = render_component_text("claude-code", "claude-triage-config.env.j2")
     state_dir = dict(line.split("=", 1) for line in config.splitlines() if "=" in line)[
         "STATE_DIR"
     ]
     unit = render_component_text("claude-code", "claude-triage-poll.service.j2")
+    (post,) = [
+        line.split("=", 1)[1]
+        for line in unit.splitlines()
+        if line.startswith("ExecStopPost=")
+    ]
     # publish-textfile copies the series named with its prefix to `${prefix%_}.prom`.
-    stem = file.removesuffix(".prom")
-    assert (
-        f"ExecStopPost=-+/bin/sh /usr/lib/homelab/publish-textfile {stem}_ "
-        f"{state_dir}/{file}"
-    ) in unit.splitlines()
-    assert metric.startswith(f"{stem}_")
+    stem = poll.UNROUTED_FILE.removesuffix(".prom")
+    assert post == (
+        f"-+/bin/sh /usr/lib/homelab/publish-textfile {stem}_ "
+        f"{state_dir}/{poll.UNROUTED_FILE}"
+    )
+    assert poll.UNROUTED_METRIC.startswith(f"{stem}_")
     component = Path(poll.__file__).parents[1] / "component.yml"
-    published = f"path: /var/lib/node-exporter-textfile/{file}"
+    published = f"path: /var/lib/node-exporter-textfile/{poll.UNROUTED_FILE}"
     assert published in component.read_text()
 
 

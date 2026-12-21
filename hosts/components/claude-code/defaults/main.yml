@@ -317,9 +317,6 @@ claude_code_triage_poll_routes:
   K8sContainerCrashLooping: triage
   ScrapeTargetDown: triage
   SystemdUnitsFailed: none
-  ClaudeTriageNotDiagnosing: none
-  "ExtraProbeFailed:wg-easy": none
-  "ScrapeTargetDown:daniel-pi": none
   "HostCheckOverdue:daniel-pi": none
   "PiRecoveryNotReporting:daniel-pi": none
   "UcfDistNotReporting:daniel-pi": none

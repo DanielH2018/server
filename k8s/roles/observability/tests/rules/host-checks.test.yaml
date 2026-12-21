@@ -2942,34 +2942,3 @@ tests:
                 row is missing. As the user after the `@`, run `journalctl --user -u
                 otel-savings-rollup.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsavingsrollupfailed
-  # The triage poller's count of newest runs in a row without a diagnosis: two stays quiet, the
-  # third fires, and the first run that finds a cause clears it.
-  - interval: 1m
-    input_series:
-      - series: 'homelab_triage_undiagnosed_runs{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '2 3 0'
-    alert_rule_test:
-      - eval_time: 0m
-        alertname: ClaudeTriageNotDiagnosing
-        exp_alerts: []
-      - eval_time: 1m
-        alertname: ClaudeTriageNotDiagnosing
-        exp_alerts:
-          - exp_labels:
-              escalate: "false"
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the last triage runs ended without a diagnosis.'
-              description: >-
-                The newest 3 triage runs in a row found no cause. Each run's report gives its
-                state and why it stopped, such as a spent Claude limit, a failed login or the
-                daily cap. Fix that, then start a drill: a run that ends in a diagnosis clears
-                this.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetriagenotdiagnosing
-      - eval_time: 2m
-        alertname: ClaudeTriageNotDiagnosing
-        exp_alerts: []
