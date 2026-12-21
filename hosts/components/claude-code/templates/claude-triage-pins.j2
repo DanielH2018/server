@@ -30,18 +30,20 @@ session's numeric uid, which hosts/daniel-box/package.yml declares. -#}
 {%- set clone_dir = "/var/lib/claude-triage-clone" -%}
 {%- set kubeconfig = "/etc/claude-triage/kubeconfig" -%}
 {%- set model = "opus" -%}
-{%- set budget_usd = 10 -%}
+{%- set budget_usd = 3 -%}
 {%- set max_turns = 60 -%}
 {%- set run_timeout_s = 1800 -%}
 {%- set daily_cap = 6 -%}
 {#- Arming the poller is an operator decision too. -#}
-{%- set poll_mode = "shadow" -%}
+{%- set poll_mode = "armed" -%}
 {#- Key: an alert name, or `<alert>:<service>`, which wins; `none` or an unnamed alert opens nothing.
    A routed alert's rule must not select on log text a session controls (a test enforces it).
    SystemdUnitsFailed routes to `none`: a failed claude-triage@ or session unit raises it, so a
    route would let one run open the next, and homelab-alert@ already pages the failed unit.
-   The daniel-pi check deadmen route to `none`: they fall with every Pi scrape flap, which
-   ScrapeTargetDown already routes, and the restart broker reaches no Pi unit. -#}
+   The daniel-pi keys and wg-easy's probe route to `none`: they fall together whenever the Pi
+   runs out of memory, neither the session nor the restart broker reaches the Pi, and one bad
+   morning opens enough episodes to spend the daily cap.
+   ClaudeTriageNotDiagnosing routes to `none`, because triage cannot diagnose its own failure. -#}
 {%- set poll_routes = {
   "ExtraProbeFailed": "triage",
   "ExtraProbeFailedCritical": "triage",
@@ -51,6 +53,9 @@ session's numeric uid, which hosts/daniel-box/package.yml declares. -#}
   "K8sContainerCrashLooping": "triage",
   "ScrapeTargetDown": "triage",
   "SystemdUnitsFailed": "none",
+  "ClaudeTriageNotDiagnosing": "none",
+  "ExtraProbeFailed:wg-easy": "none",
+  "ScrapeTargetDown:daniel-pi": "none",
   "HostCheckOverdue:daniel-pi": "none",
   "PiRecoveryNotReporting:daniel-pi": "none",
   "UcfDistNotReporting:daniel-pi": "none",

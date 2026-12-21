@@ -1031,6 +1031,22 @@ groups:
             homelab-claude-triage-poll.timer` and `journalctl -u homelab-claude-triage-poll`. If
             you disabled the timer on purpose, delete this rule.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetriagepollnotreporting
+      # DECIDED: only a later run clears this alert, and a quiet week opens none, so it carries
+      # escalate: "false" and Alertmanager repeats it daily. A triage drill clears it on demand.
+      - alert: ClaudeTriageNotDiagnosing
+        hosts: [daniel-box]
+        expr: homelab_triage_undiagnosed_runs{origin="${host}"} >= 3
+        labels:
+          severity: warning
+          service: ${host}
+          escalate: "false"
+        annotations:
+          summary: '${host}: the last triage runs ended without a diagnosis.'
+          description: >-
+            The newest {{ $value }} triage runs in a row found no cause. Each run's report gives
+            its state and why it stopped, such as a spent Claude limit, a failed login or the
+            daily cap. Fix that, then start a drill: a run that ends in a diagnosis clears this.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetriagenotdiagnosing
       - alert: ClaudeFanoutLanderNotReporting
         hosts: [daniel-box]
         expr: |
