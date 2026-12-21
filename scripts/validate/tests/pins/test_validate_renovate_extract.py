@@ -105,9 +105,6 @@ def _dep(file: str, replace: str, value: str = "1.0", digest: str = "", **kw) ->
     )
 
 
-# ── the table ─────────────────────────────────────────────────────────────────────────────
-
-
 def test_the_committed_table_holds_every_digest_pair_with_its_digest() -> None:
     rows = read_table(TABLE.read_text())
     missing = [p for p in DIGEST_PAIRS if Row(*p, "digest", "-") not in rows]
@@ -182,9 +179,6 @@ def test_a_dep_the_table_lacks_is_flagged() -> None:
     ]
 
 
-# ── the autoReplaceStringTemplate ─────────────────────────────────────────────────────────
-
-
 def test_a_template_reproducing_its_span_is_clean() -> None:
     span = f"_image: a/b:1.0@{DIGEST}"
     assert (
@@ -212,9 +206,6 @@ def test_the_k8s_template_pins_a_digest_onto_a_bare_tag_and_leaves_it_bare_witho
     )
 
 
-# ── a captured value cut short ────────────────────────────────────────────────────────────
-
-
 def test_a_value_captured_whole_is_clean() -> None:
     assert truncated_values([_dep("x", "X_VERSION: 1.2.3", "1.2.3")]) == []
     assert truncated_values([_dep("x", "/download/v1.2/tool_1.2_linux", "1.2")]) == []
@@ -237,8 +228,6 @@ def test_a_jellyfin_plugin_capturing_only_its_release_tag_is_clean() -> None:
     )
     assert truncated_values([dep]) == []
 
-
-# ── pin lines no span covers ──────────────────────────────────────────────────────────────
 
 ROLE = "k8s/roles/x/defaults/main.yml"
 ROLE_TEXT = (
@@ -309,8 +298,6 @@ def test_the_pin_line_census_finds_its_known_members_in_the_tree() -> None:
     assert known <= found, sorted(known - found)
 
 
-# ── release-download URLs ─────────────────────────────────────────────────────────────────
-
 VALE = (
     "  curl -fsSL -o /tmp/vale.tar.gz \\\n"
     "    https://github.com/vale-cli/vale/releases/download/v3.18.0/"
@@ -379,8 +366,6 @@ def test_the_release_url_census_finds_its_known_files_in_the_tree() -> None:
     assert known <= found, sorted(known - found)
 
 
-# ── the Python annotation reader against Renovate's ─────────────────────────────────────
-
 ANNOTATED = (
     "# renovate: datasource=github-releases depName=vendor/tool\n"
     'tool_version: "v1.2.3"\n'
@@ -418,9 +403,6 @@ def test_an_annotation_only_the_python_reader_reads_is_flagged() -> None:
         f"{ROLE}: the Python annotation reader reads vendor/tool (github-releases); "
         "Renovate does not"
     ]
-
-
-# ── which PRs run the extract ─────────────────────────────────────────────────────────────
 
 
 def test_a_pr_touching_a_pinned_file_runs_the_extract() -> None:

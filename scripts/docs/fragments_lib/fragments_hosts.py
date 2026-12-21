@@ -40,7 +40,7 @@ def _table(header: list[str], rows: list[list[str]]) -> str:
     return "\n".join(lines) + "\n"
 
 
-# --- cluster-addresses ---------------------------------------------------------------------
+# cluster-addresses
 
 
 def render_cni0_gateways(gateways: list[str]) -> str:
@@ -59,7 +59,7 @@ def _cluster_addresses() -> tuple[str, list[str]]:
     return render_cni0_gateways(gateways), [_rel(estate.inventory.k8s_vars)]
 
 
-# --- loadbalancer-services -----------------------------------------------------------------
+# loadbalancer-services
 
 
 def built_loadbalancers(role_dir: _Path) -> list[dict[str, str]]:
@@ -118,7 +118,7 @@ def _loadbalancers() -> tuple[str, list[str]]:
     ]
 
 
-# --- auditd-watches ------------------------------------------------------------------------
+# auditd-watches
 
 _WATCH = re.compile(r"^\s*-w (\S+) -p (\S+) -k (\S+)\s*$", re.M)
 
@@ -153,7 +153,7 @@ def _auditd_watches() -> tuple[str, list[str]]:
     ]
 
 
-# --- pi-apt-timers, pi-log2ram -------------------------------------------------------------
+# pi-apt-timers, pi-log2ram
 
 
 def render_pi_apt_timers(timers: list[dict[str, str]]) -> str:
@@ -227,7 +227,7 @@ def _pi_log2ram() -> tuple[str, list[str]]:
     return render_pi_log2ram(values), [_rel(PI_TUNING / "component.yml")]
 
 
-# --- valheim-mods --------------------------------------------------------------------------
+# valheim-mods
 
 _DISABLED_MOD = re.compile(
     r"^[ ]*#[ ]+-[ ]name:[ ]*(\S+)\s*\n[ ]*#[ ]+version:[ ]*(\S+)", re.M
@@ -269,7 +269,7 @@ def _valheim_mods() -> tuple[str, list[str]]:
     ]
 
 
-# --- pr-agent-bounds -----------------------------------------------------------------------
+# pr-agent-bounds
 
 # (bound, var, unit suffix) in the order the page explains them.
 _RENOVATE_BOUNDS = [
@@ -299,7 +299,7 @@ def _renovate_bounds() -> tuple[str, list[str]]:
     ]
 
 
-# --- jellyfin-plugin-pins ------------------------------------------------------------------
+# jellyfin-plugin-pins
 
 _PLUGIN_NAMES = {
     "anisync": "Ani-Sync",

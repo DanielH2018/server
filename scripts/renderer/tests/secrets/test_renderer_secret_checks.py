@@ -23,8 +23,6 @@ from renderer.renderer_lib.secret_checks import (
     var_violations,
 )
 
-# -- the five rules, each over a small fixture --------------------------------------------
-
 KEY, SOPS_KEY = "fixture_key", "pi_peer_backup_ssh_key"
 FIXTURE_KEYS = [KEY, SOPS_KEY, "email", "longhorn_b2_bucket", "r2_bucket"]
 SECRET_DOC = (
@@ -150,7 +148,7 @@ def test_a_sops_manifest_key_absent_from_the_secrets_file_is_flagged():
     ]
 
 
-# -- rule 5: role defaults and inventory ---------------------------------------------------
+# Rule 5: role defaults and inventory
 
 
 def _var_violations(tmp_path, defaults: str) -> list[tuple[str, str, str, str]]:

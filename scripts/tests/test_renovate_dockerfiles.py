@@ -164,7 +164,7 @@ def test_n8n_base_pins_in_lockstep() -> None:
     )
 
 
-# ── the n8n base-pin ledger: a channel pin's version has to appear SOMEWHERE ─────────────
+# The n8n base-pin ledger: a channel pin's version has to appear SOMEWHERE
 #
 # The lockstep guard above compares the two TAGS, and both are `stable`, so it passes equally on
 # a lockstep DOWNGRADE. The ledger (k8s/roles/n8n/base-pin-history.tsv) records the version

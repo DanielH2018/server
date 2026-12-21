@@ -319,7 +319,7 @@ def test_the_timer_is_persistent() -> None:
     assert "Persistent=true" in render(TIMER)
 
 
-# ── the verdict: the unit makes no Kuma push, and its deadline straddles the daily period ──
+# The verdict: the unit makes no Kuma push, and its deadline straddles the daily period
 
 DAY = 86400
 CONFIG_ENV = "config.env.j2"
@@ -358,7 +358,7 @@ def test_the_deadline_straddles_the_daily_period(unit: str) -> None:
     )
 
 
-# ── the denylist exclusion: the prompt must leave a `k8s_autodeploy: false` PR to a person ──
+# The denylist exclusion: the prompt must leave a `k8s_autodeploy: false` PR to a person
 
 RENOVATE = REPO / "renovate.json"
 

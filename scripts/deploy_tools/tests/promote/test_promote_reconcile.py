@@ -134,9 +134,6 @@ def test_the_dispatch_runs_only_after_the_apply_step_moved_last_good(jobs):
     assert dispatch.get("if") == "steps.apply.outputs.moved == 'true'"
 
 
-# -- reconcile -------------------------------------------------------------------------------
-
-
 def test_a_good_status_for_prods_digest_moves_last_good_is_clean(tmp_path, jobs):
     """The lost-settle tags: `prod` names the lost run's digest, which `last-good` does not."""
     result, calls = _reconcile(
@@ -257,9 +254,6 @@ def test_an_absent_prod_writes_nothing_and_fails(tmp_path, jobs):
     assert calls == []
     assert "could not be read" in result.stdout
     assert PROD_404 in result.stderr
-
-
-# -- verdict-status --------------------------------------------------------------------------
 
 
 def _post(tmp_path, jobs, verdict: str, hold_form: str = "reset"):

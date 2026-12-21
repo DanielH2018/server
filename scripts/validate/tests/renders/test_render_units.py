@@ -296,8 +296,6 @@ def test_run_fails_when_node_check_flags_the_rendered_rule(tmp_path, monkeypatch
     assert v.run(print)[1] == 1
 
 
-# ── the host packages under hosts/, rendered by the host renderer ─────────────────────
-
 PI_DROPIN = "[Timer]\nOnBootSec=\nOnUnitActiveSec=\nOnCalendar=*-*-* 03:00:00\n"
 
 

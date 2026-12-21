@@ -11,7 +11,7 @@ from ci_verdict import CI_GATE_NAME, CI_GATE_NEEDS_JOBS
 from _publish_pr_fakes import TIMEOUT, Recorder, cp
 
 
-# --- unlanded: is a previous run's branch still on origin --------------------------------------
+# unlanded: is a previous run's branch still on origin
 
 _HEAD = "9f8e7d6\trefs/heads/docs-refresh/2026-09-03-0600"
 

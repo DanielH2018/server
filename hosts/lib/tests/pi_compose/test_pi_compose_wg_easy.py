@@ -50,9 +50,6 @@ def pi_vars() -> dict:
     return Estate().vars("daniel-pi")
 
 
-# --- healthcheck ------------------------------------------------------------------------------
-
-
 def test_timing_comes_from_the_pi_host_vars(service, pi_vars):
     """ACCEPT: the block reads the same three tunables docker-proxy reads."""
     expected = {k: pi_vars[f"container_healthcheck_{k}"] for k in TIMING_KEYS}
@@ -72,9 +69,6 @@ def test_the_pi_widens_past_dockers_defaults(pi_vars):
     assert int(pi_vars["container_healthcheck_retries"]) > 3
 
 
-# --- reach ------------------------------------------------------------------------------------
-
-
 def test_the_wireguard_port_is_published_on_every_interface_as_udp(service):
     assert f"{UDP_PORT}:{UDP_PORT}/udp" in service["ports"]
 
@@ -84,9 +78,6 @@ def test_the_admin_ui_is_bound_to_the_lan_address_only(service, pi_vars):
     lan = pi_vars["server_ip"]
     assert f"{lan}:{UI_PORT}:51821/tcp" in service["ports"]
     assert len(service["ports"]) == 2, service["ports"]
-
-
-# --- data -------------------------------------------------------------------------------------
 
 
 def test_the_keys_directory_is_the_bind_pi_peer_backup_pulls(service):
@@ -124,18 +115,12 @@ def test_the_package_points_the_include_at_the_project_directory(package):
     assert include["project_directory"] == PROJECT_DIR
 
 
-# --- kernel modules ---------------------------------------------------------------------------
-
-
 def test_the_package_loads_the_legacy_iptables_tables_at_boot(package):
     """wg-easy's PostUp runs legacy `iptables` against nat and filter, which 26.04 boots without."""
     data, mode = package.files["/etc/modules-load.d/wg-easy.conf"]
     assert data.decode() == "ip_tables\niptable_nat\niptable_filter\n"
     assert mode == 0o644
     assert package.activations["/etc/modules-load.d/wg-easy.conf"] == "modules-load"
-
-
-# --- no secret --------------------------------------------------------------------------------
 
 
 def test_wg_easy_reads_no_compose_env_key(package, service):

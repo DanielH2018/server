@@ -127,9 +127,6 @@ def image_tag(ref: str) -> str:
     return ref.split("@", 1)[0].rsplit(":", 1)[-1]
 
 
-# --- the k8s rollout budget, wherever a role spells it ---------------------------------------
-
-
 # A role that moves its number into a variable would silently read as the shared default.
 _SECONDS = re.compile(r"^(\d+)s$")
 _ROLE_VAR = re.compile(r"^\{\{\s*(\w+)\s*\}\}$")

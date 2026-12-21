@@ -153,8 +153,6 @@ def test_a_rendered_precheck_directory_applies_before_its_tag_and_passes_check_b
     assert bundle_census.report(out, [TAG]) == FAILED
 
 
-# -- the ordering (D4.2's rules, applied to this kind) -------------------------------------
-
 TIMEOUT = "600s"
 CONFIGMAP = "kind: ConfigMap\nmetadata:\n  name: x\n  namespace: homelab\n"
 

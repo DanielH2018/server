@@ -32,8 +32,6 @@ def _real(rel: str) -> str:
     return (REPO / rel).read_text(errors="replace")
 
 
-# ── The homelab-review skill still instructs the fix-skeptic pass ─────────────────────
-
 _SKILL = ".claude/skills/homelab-review/SKILL.md"
 _SKEPTIC_MARKERS = ("fix-skeptic", "skeptic", "SAFE", "LAUNDERS", "UNSAFE")
 _MIN_SKILL_CHARS = 1000
@@ -65,9 +63,6 @@ FIX_SKEPTIC_PASS_INSTRUCTED = Census(
     green=(Subject(_SKILL),),
     must_find=frozenset({_SKILL}),
 )
-
-
-# ── Reviewer agents and the shared accepted-designs file ──────────────────────────────
 
 _DESIGNS = ".claude/skills/homelab-review/accepted-designs.md"
 _REGISTER = "docs/reference/backlog.md"
@@ -160,9 +155,6 @@ REVIEWER_AGENTS_POINT_AT_THEIR_DOMAIN = Census(
     green=(Subject(_AGENT, _AGENT_POINTERS),),
     must_find=frozenset(f".claude/agents/{name}" for name in _POINTED_AGENTS),
 )
-
-
-# ── The karakeep time-tagger fork ─────────────────────────────────────────────────────
 
 _TAGGER = "k8s/roles/karakeep/files/karakeep-time-tagger.py"
 _KARAKEEP_DEFAULTS = "k8s/roles/karakeep/defaults/main.yml"

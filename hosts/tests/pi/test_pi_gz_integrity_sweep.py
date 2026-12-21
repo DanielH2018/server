@@ -195,7 +195,7 @@ def test_an_unreadable_gz_reads_down_instead_of_being_skipped(tmp_path):
     assert "unreadable" in detail, detail
 
 
-# -- the half the heartbeat owns: it reads the verdict and pushes it ------------------------
+# The half the heartbeat owns: it reads the verdict and pushes it
 
 
 def _verdict_file(tmp_path, verdict, detail):
@@ -257,9 +257,6 @@ def test_a_stale_verdict_reads_down(tmp_path):
 
     assert status == "down", msg
     assert "older than" in msg, msg
-
-
-# -- the heartbeat's log2ram mount probe ---------------------------------------------
 
 
 @pytest.mark.parametrize("fstype", ["", "ext4"])

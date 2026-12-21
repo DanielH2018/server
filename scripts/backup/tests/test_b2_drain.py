@@ -219,9 +219,6 @@ def test_a_b2_error_exits_2_with_its_message_rather_than_a_traceback(run, capsys
     assert bucket.deleted == []
 
 
-# --- reusing the dry run's listing ------------------------------------------------------------
-
-
 def _dry_run_saving_listing(run, tmp_path, versions):
     """Dry-run against `versions`, returning the saved listing path."""
     listing = tmp_path / "listing.json"

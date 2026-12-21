@@ -11,7 +11,7 @@ import pathlib
 import mkv_attachment_logic as mal
 
 
-# --- is_safe: the exact class ffmpeg 7.1 accepts -------------------------------------------------
+# is_safe: the exact class ffmpeg 7.1 accepts
 
 
 def test_plain_ascii_name_is_clean():
@@ -50,7 +50,7 @@ def test_parens_and_hash_are_flagged():
     assert new == "Font__Bold__1.ttf"
 
 
-# --- sanitize: extension, collisions, degenerate stems -------------------------------------------
+# sanitize: extension, collisions, degenerate stems
 
 
 def test_extension_is_preserved():
@@ -96,7 +96,7 @@ def test_extension_with_illegal_chars_is_sanitized():
     assert new == "font.t_tf"
 
 
-# --- mkvpropedit_args: the option-before-selector ordering ---------------------------------------
+# mkvpropedit_args: the option-before-selector ordering
 
 
 def test_property_option_precedes_its_selector():
@@ -115,7 +115,7 @@ def test_each_rename_gets_its_own_option_selector_pair():
     assert args.index("--attachment-name") < args.index("--update-attachment")
 
 
-# --- verdict: the arm that catches a sweep which stopped seeing files -----------------------------
+# verdict: the arm that catches a sweep which stopped seeing files
 
 
 def test_clean_library_is_up_and_names_the_count():
@@ -143,7 +143,7 @@ def test_a_failure_is_down_even_with_files_scanned():
     assert "x.mkv" in msg
 
 
-# --- iter_targets: a named file is checked, not reported as an empty library ----------------------
+# iter_targets: a named file is checked, not reported as an empty library
 
 
 def test_a_directory_root_is_walked_recursively(tmp_path):

@@ -83,9 +83,6 @@ def _field(payload: JsonValue, name) -> JsonObject:
     return next(f for f in fields if f["name"] == name)
 
 
-# --- one field it must redact -----------------------------------------------------------
-
-
 def test_discord_webhook_url_is_redacted():
     # The reason the API's `privacy` label is not enough on its own: this one says `normal`.
     out = arr.redact_arr_payload(NOTIFICATION)
@@ -110,9 +107,6 @@ def test_plain_dict_key_is_redacted():
         arr.redact_arr_payload({"name": "prowlarr", "apiKey": "TOP-SECRET"}), "out"
     )
     assert out["apiKey"] == arr.REDACTED
-
-
-# --- one field it must print ------------------------------------------------------------
 
 
 def test_non_credential_field_is_printed():
@@ -141,7 +135,7 @@ def test_structure_is_preserved():
     assert [f["name"] for f in fields] == ["webHookUrl", "username"]
 
 
-# --- the wiring: what reaches stdout ----------------------------------------------------
+# The wiring: what reaches stdout
 
 
 BODY = json.dumps(NOTIFICATION)
@@ -173,7 +167,7 @@ def test_non_json_body_is_passed_through():
     assert text.strip() == "<html>404</html>"
 
 
-# --- a credential inside a value: a Prowlarr download URL -----------------------
+# A credential inside a value: a Prowlarr download URL
 
 
 # Shaped like a Radarr `GET /api/v3/history/movie` page: a `grabbed` record's downloadUrl is
@@ -270,9 +264,6 @@ def test_sort_key_query_param_is_clean():
     # `key` is matched as a whole name, so an *arr paging parameter ending in it still prints.
     url = "http://radarr:7878/api/v3/history?sortKey=date&page=1"
     assert _download_url(arr.redact_arr_payload(_history(url))) == url
-
-
-# --- a credential inside a percent-encoded nested URL ----------------------------
 
 
 NESTED_KEY = "NESTED-KEY"

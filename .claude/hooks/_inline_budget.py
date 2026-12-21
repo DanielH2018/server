@@ -95,9 +95,6 @@ def rule_globs(rule_text: str) -> list[str]:
     return globs
 
 
-# ── the --report mode ────────────────────────────────────────────────────────────────
-
-
 class Row(NamedTuple):
     """One instruction file as the report measures it.
 

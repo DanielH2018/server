@@ -37,9 +37,6 @@ REDIS_SERVICE = "authelia-redis"
 AUTHELIA_ROLE = REPO / "k8s/roles/authelia"
 
 
-# --- the rules, as predicates -------------------------------------------------------
-
-
 def sessions_are_stored_in_redis(session):
     """True when the session provider is redis and points at the in-cluster Service."""
     redis = session.get("redis") or {}
@@ -122,9 +119,6 @@ def test_a_redis_pod_reading_the_portal_config_is_flagged():
     assert not redis_reads_only_its_own_secret(
         {("Secret", REDIS_SERVICE), ("Secret", "authelia-config")}
     )
-
-
-# --- applied to the real tree --------------------------------------------------------
 
 
 @pytest.fixture(scope="module")
@@ -288,8 +282,6 @@ def test_the_redis_policy_ships_in_the_role_that_deploys_redis(redis_doc_roles):
         f"Split across roles, `--tags authelia` deploys a portal that cannot start (#1609)"
     )
 
-
-# --- the portal waits for its session store rather than crashlooping ------------------
 
 WAIT_INIT = "wait-for-redis"
 

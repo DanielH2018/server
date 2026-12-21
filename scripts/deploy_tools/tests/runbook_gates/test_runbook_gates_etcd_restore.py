@@ -83,7 +83,7 @@ def _run(drill_dir, homelab_dir, tools, snapshot=SNAPSHOT, now=NOW):
     return code, out.getvalue()
 
 
-# ── gate 1: the listing leg ─────────────────────────────────────────────────────────────────
+# Gate 1: the listing leg
 
 
 def test_a_fresh_list_only_stamp_is_clean(drill_dir):
@@ -118,7 +118,7 @@ def test_an_absent_stamp_or_directory_is_flagged(drill_dir, tmp_path):
     assert len(found) == 1 and "not a directory" in found[0]
 
 
-# ── gate 2: the token baseline ──────────────────────────────────────────────────────────────
+# Gate 2: the token baseline
 
 
 def test_an_existing_token_stamp_is_clean(homelab_dir):
@@ -142,7 +142,7 @@ def test_the_stamp_is_checked_for_existence_not_read(homelab_dir):
         (homelab_dir / gates.TOKEN_STAMP).chmod(0o600)
 
 
-# ── gate 3: the named snapshot ──────────────────────────────────────────────────────────────
+# Gate 3: the named snapshot
 
 
 def test_a_plain_snapshot_name_is_clean():
@@ -186,7 +186,7 @@ def test_a_snapshot_that_is_not_ready_to_use_is_flagged_with_its_error():
     assert "readyToUse=None" in _not_restorable(doc)[0]
 
 
-# ── the runner: order, stop, exit code ──────────────────────────────────────────────────────
+# The runner: order, stop, exit code
 
 
 def test_all_gates_passing_exits_zero(drill_dir, homelab_dir, tools):
@@ -230,9 +230,6 @@ def test_the_exit_codes_are_the_gate_positions():
     assert [g.number for g in gates.GATES] == [1, 2, 3]
     assert gates.GATES[1].check is gates._gate_token
     assert gates.GATES[2].check is gates._gate_snapshot
-
-
-# ── `--gate N`, which is how the weekly drill exercises gate 3 ──────────────────────
 
 
 def _run_only(only, drill_dir, homelab_dir, tools, snapshot=SNAPSHOT, now=NOW):
@@ -303,9 +300,6 @@ def test_the_snapshot_name_is_required():
     assert gates.main([]) == gates.gate_runner.EX_USAGE
     assert gates.main(["--bogus"]) == gates.gate_runner.EX_USAGE
     assert gates.main([SNAPSHOT, "extra"]) == gates.gate_runner.EX_USAGE
-
-
-# ── the runbook names the script ────────────────────────────────────────────────────────────
 
 
 def test_the_runbook_listing_for_a_stopped_k3s_prints_bare_names(tmp_path):

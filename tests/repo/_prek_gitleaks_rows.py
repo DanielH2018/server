@@ -5,9 +5,6 @@ import tomllib
 
 from _row_table import Census, Subject, tracked
 
-
-# ── prek.toml ─────────────────────────────────────────────────────────────────────────
-
 _PREK = "prek.toml"
 _COMMIT_ONLY = ["pre-commit"]
 _NAMED_REMOTE_HOOK = "trailing-whitespace"
@@ -131,9 +128,6 @@ PREK_UV_ENTRIES_ARE_FROZEN = Census(
     green=(Subject(_PREK, _local_hook("uv run --frozen python x.py")),),
     must_find=frozenset({_PREK}),
 )
-
-
-# ── .gitleaks.toml ────────────────────────────────────────────────────────────────────
 
 _GITLEAKS = ".gitleaks.toml"
 _DIGEST = "2678c3451a396ec559a9e8463808ec85c1e6778350f4a4515f1fdfa02d3a83b0"

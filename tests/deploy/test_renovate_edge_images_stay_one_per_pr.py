@@ -85,8 +85,6 @@ def test_the_edge_rule_keeps_its_images_out_of_the_batch() -> None:
     assert not problems, "\n".join(problems)
 
 
-# --- the red-proof pair ---
-
 _MANUAL = {
     "groupName": MANUAL_GROUP_PREFIX + ", so a person merges it)",
     "matchFileNames": [

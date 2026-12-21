@@ -171,8 +171,6 @@ def test_trim_evidence_skips_the_arms_whose_read_failed():
     assert logic.check_trim(_cronjob(), _JOBS, None, _NOW) == []
 
 
-# ── the B2 deletion accounting ─────────────────────────────────────────────────────────────
-
 # The one line a COMPLETED `b2-deletions` run always ends with, copied from
 # `deletions_summary_line` in `scripts/diagnostics/probe_lib/b2_ledger.py` and matched as
 # written.
@@ -209,7 +207,7 @@ def test_cron_evidence_is_silent_when_the_window_holds_nothing():
     assert logic.check_cron_evidence("b2-deletions", [], 26) == []
 
 
-# ── check 10: is the B2 cron still firing at all? ───────────────────────────────────────────
+# Check 10: is the B2 cron still firing at all?
 
 # Older than the 26h window, so a cron installed then has had a full window to fire in.
 _INSTALLED_LONG_AGO = _NOW - 30 * 3600
@@ -357,8 +355,6 @@ def test_cron_liveness_reads_a_body_line_without_a_summary_as_silence():
     assert "b2-deletions has logged nothing in the last 26h" in problems[0][1]
 
 
-# ── checks 9 and 10 for the b2-budget listing ──────────────────────────────────────────────
-
 _BUDGET = _B2._replace(
     tag="b2-budget", path="/usr/lib/systemd/system/homelab-b2-budget-listing.timer"
 )
@@ -399,8 +395,6 @@ def test_budget_check_is_flagged_as_not_reporting_without_a_summary_line():
     assert "b2-budget has logged nothing in the last 26h" in problems[0][1]
     assert "homelab-b2-budget-listing.timer" in problems[0][1]
 
-
-# ── checks 9 and 10 for the b2-retention sweep ─────────────────────────────────────────────
 
 _RETENTION = _B2._replace(
     tag="b2-retention", path="/usr/lib/systemd/system/homelab-b2-retention.timer"

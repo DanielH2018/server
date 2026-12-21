@@ -170,8 +170,6 @@ class Landing:
         """`resolved_tags` as the comma string an argv, a label or a message needs."""
         return ",".join(self.resolved_tags)
 
-    # -- ending the landing -------------------------------------------------------------
-
     def warn(self, text: str) -> None:
         """Report a failure that keeps the verdict: a `== ` line now, the verdict's detail later."""
         # One line, because `handoff._relay` filters by line and `verdict_in` reads only one.
@@ -193,8 +191,6 @@ class Landing:
     ) -> NoReturn:
         """Stop with a VERDICT line and nothing on stderr; `recorded` is `Outcome`'s."""
         raise Outcome(rc, detail, verdict, recorded=recorded)
-
-    # -- shared reads -------------------------------------------------------------------
 
     def read[T](self, call: Callable[[], T], label: str) -> T:
         """`call()`, a gh read retried and waited out as `gh_read.read` does.

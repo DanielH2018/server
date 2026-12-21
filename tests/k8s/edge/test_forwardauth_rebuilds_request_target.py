@@ -143,7 +143,7 @@ def test_every_rendered_forwardauth_sits_behind_the_strip():
     assert REQUIRED_ROUTERS <= routers, sorted(REQUIRED_ROUTERS - routers)
 
 
-# --- Fixtures: one clean unit, then one mutation per rule. ---------------------------------
+# Fixtures: one clean unit, then one mutation per rule.
 
 
 def _mw(name: str, spec: dict, ns: str = "ns") -> dict:

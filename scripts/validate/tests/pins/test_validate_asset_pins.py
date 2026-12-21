@@ -40,9 +40,6 @@ def _pin(
     )
 
 
-# ── the census ──────────────────────────────────────────────────────────────────────────────
-
-
 def test_the_census_finds_every_known_pin():
     """The scanner keys on `_url`/`_sha256`/`_md5` names; a rename must fail here, not vanish."""
     pins, _ = discover_pins()
@@ -142,9 +139,6 @@ def test_a_digest_with_no_url_beside_it_is_listed_as_unpaired():
     assert unpaired == ["exporter_sha256"]
 
 
-# ── the verdict ─────────────────────────────────────────────────────────────────────────────
-
-
 def test_a_matching_download_is_clean():
     assert check_pin(_pin(), _fetcher()) is None
     assert check_pin(_pin("md5", MD5), _fetcher()) is None
@@ -193,9 +187,6 @@ def test_a_fetch_error_is_flagged():
     assert reason and "connection refused" in reason
 
 
-# ── the cli ─────────────────────────────────────────────────────────────────────────────────
-
-
 def _main(argv, pins, known=frozenset({"x"})):
     out = io.StringIO()
     code = asset_pins.main(
@@ -227,8 +218,6 @@ def test_a_matching_pin_prints_only_the_summary_unless_verbose():
 def test_an_unknown_only_name_is_a_usage_error(argv):
     assert _main(argv, [_pin()])[0] == 64
 
-
-# ── --refresh ───────────────────────────────────────────────────────────────────────────────
 
 OLD = "0" * 64
 DEFAULTS_TEXT = f"""\
@@ -318,9 +307,6 @@ def test_an_annotated_depname_with_no_digest_has_nothing_to_refresh():
     )
     assert code == 0
     assert "nothing to refresh: vendor/digestless pins no digest" in out.getvalue()
-
-
-# ── the failure marker ──────────────────────────────────────────────────────────────
 
 
 def _fail_lines(err: str) -> list[str]:

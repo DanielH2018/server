@@ -111,7 +111,7 @@ class Violation(NamedTuple):
         return f"{self.rule}: {self.tag} {self.file} {self.site}: {self.key}"
 
 
-# -- rules 1 to 4: the rendered output ------------------------------------------------------
+# Rules 1 to 4: the rendered output
 
 
 def output_violations(
@@ -222,7 +222,7 @@ def output_members(render: PlaceholderRender, known_keys: Iterable[str]) -> list
     return missing
 
 
-# -- rule 5: the vars files ----------------------------------------------------------------
+# Rule 5: the vars files
 
 
 def var_violations(
@@ -249,9 +249,6 @@ def var_violations(
         )
         for path, key, form in refusals
     ]
-
-
-# -- the check -------------------------------------------------------------------------------
 
 
 @dataclass
