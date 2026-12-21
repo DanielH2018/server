@@ -51,7 +51,7 @@ from lib.json_types import as_object, as_object_list, text_or
 REPO = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO / ".claude" / "code-review" / "eval"
 PARSER = REPO / HOOKS_DIR / GLOB_PARSER
-JUDGE_MODEL = "claude-opus-5-5"
+MODEL = "claude-opus-5-6"
 NON_FANOUT_PRS = frozenset({8397, 6064, 8688, 4913, 6124})
 
 Run = Callable[..., subprocess.CompletedProcess]
@@ -137,7 +137,7 @@ def load_cases(path: Path) -> list[Case]:
 def tuning_names(cli: str, run: Run = subprocess.run) -> frozenset[str]:
     """The case names `code-review eval show --json` lists; every other case is a test case."""
     out = run(
-        [cli, "code-review", "eval", "show", "--json", "--model", JUDGE_MODEL],
+        [cli, "code-review", "eval", "show", "--json", "--model", MODEL],
         capture_output=True,
         text=True,
         check=True,
@@ -228,8 +228,13 @@ def _base_rules(tree: Path, base: str, run: Run = subprocess.run) -> dict:
         return read_rules(root)
 
 
-def reviewer_argv(tree: Path, case: Case, run: Run = subprocess.run) -> list[str]:
-    """`BatchRun._reviewer`'s command, with `CLAUDE.md` and the rules as the base tree held them."""
+def reviewer_argv(
+    tree: Path, case: Case, cli: str = "claude", run: Run = subprocess.run
+) -> list[str]:
+    """`BatchRun._reviewer`'s command on `cli` and `MODEL`, the ones /code-review is scored on.
+
+    `CLAUDE.md` and the rules are read as the base tree held them.
+    """
     prompt = system_prompt(SERVER_TARGET)
     if hygiene := anti_patterns():
         prompt += "\n\n# What a vacuous test looks like\n\n" + hygiene
@@ -241,8 +246,8 @@ def reviewer_argv(tree: Path, case: Case, run: Run = subprocess.run) -> list[str
     changed = _git(tree, "diff", "--name-only", "-z", case.base, case.head, run=run)
     prompt += rules_text(_base_rules(tree, case.base, run=run), changed.split("\0"))
     return [
-        "claude", "--setting-sources", "user",
-        "-p", "--model", REVIEWER.model, "--permission-mode", "auto", *prompt_tool_args(),
+        cli, "--setting-sources", "user",
+        "-p", "--model", MODEL, "--permission-mode", "auto", *prompt_tool_args(),
         "--output-format", "json", "--max-budget-usd", str(REVIEWER.budget_usd),
         "--append-system-prompt", prompt,
         "--disallowedTools", "Edit,Write,NotebookEdit", "--effort", REVIEWER.effort,
@@ -259,7 +264,11 @@ def _report(proc: subprocess.CompletedProcess) -> dict:
 
 
 def judge(
-    case: Case, findings: Sequence[dict], cwd: Path, run: Run = subprocess.run
+    case: Case,
+    findings: Sequence[dict],
+    cwd: Path,
+    cli: str = "claude",
+    run: Run = subprocess.run,
 ) -> tuple[list[tuple[int, int]], float]:
     """The expected findings each reviewer finding makes, as (expected index, finding index)."""
     expected = [
@@ -281,7 +290,7 @@ def judge(
     )
     proc = run(
         [
-            "claude", "-p", "--model", JUDGE_MODEL, "--tools", "",
+            cli, "-p", "--model", MODEL, "--tools", "",
             "--setting-sources", "user", "--output-format", "json",
             "--no-session-persistence", "--json-schema", json.dumps(JUDGE_SCHEMA),
         ],  # fmt: skip
@@ -300,12 +309,16 @@ def judge(
 
 
 def review(
-    case: Case, root: Path, gh: Callable = gh_json, run: Run = subprocess.run
+    case: Case,
+    root: Path,
+    cli: str,
+    gh: Callable = gh_json,
+    run: Run = subprocess.run,
 ) -> Review:
     """One reviewer session on `case`, judged against its expected findings."""
     tree = checkout(case, root, run=run)
     proc = run(
-        reviewer_argv(tree, case, run=run),
+        reviewer_argv(tree, case, cli, run=run),
         input=review_prompt(intent(case, tree, gh=gh), case.base, case.head),
         capture_output=True, text=True, cwd=tree,
     )  # fmt: skip
@@ -318,7 +331,7 @@ def review(
     result.findings = [f for f in out.get("findings") or () if isinstance(f, dict)]
     if case.expected and result.findings:
         try:
-            pairs, cost = judge(case, result.findings, root, run=run)
+            pairs, cost = judge(case, result.findings, root, cli, run=run)
         except JudgeFailed as e:
             result.error = f"judge: {e}"
             return result
@@ -470,7 +483,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if spent >= args.max_cost:
                     return
             try:
-                result = review(case, trees)
+                result = review(case, trees, args.cli)
             except (
                 subprocess.CalledProcessError,
                 KeyError,
