@@ -141,9 +141,6 @@ def guard_differs_from_base() -> bool:
     )
 
 
-# ---------------------------------------------------------------- red-proof pairs
-
-
 def test_a_module_outside_a_tests_directory_gets_the_non_test_cap():
     assert cap_for("scripts/docs/build_docs.py") == NON_TEST_CAP
 
@@ -434,9 +431,6 @@ def test_a_changed_function_body_is_a_changed_guard():
     )
     assert function_differs(_HELPERS_BEFORE, widened, CAP_DECIDER)
     assert function_differs(_HELPERS_BEFORE, "X = 1\n", CAP_DECIDER)
-
-
-# ---------------------------------------------------------------- the live tree
 
 
 def test_the_census_reaches_every_tree_that_holds_python():

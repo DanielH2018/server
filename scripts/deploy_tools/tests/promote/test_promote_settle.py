@@ -157,7 +157,7 @@ RESET_PROD = f"flux tag artifact {REPO_URL}@{RESET} --tag prod"
 RECORD = f"gh variable set PROD_DIGEST --body {RESET} -R DanielH2018/server"
 
 
-# -- settle: a good verdict ------------------------------------------------------------------
+# settle: a good verdict
 
 
 def test_a_good_verdict_moves_last_good_to_ts_digest_and_writes_no_hold(tmp_path, jobs):
@@ -184,7 +184,7 @@ def test_a_malformed_digest_moves_nothing_even_when_prod_is_unreadable(tmp_path,
     assert "is not sha256:<64 hex>" in result.stdout
 
 
-# -- settle: anything else holds, then resets -----------------------------------------------
+# settle: anything else holds, then resets
 
 
 def test_a_failure_writes_the_hold_before_the_reset_then_records_prod_digest(
@@ -354,7 +354,7 @@ def test_a_failed_stateful_hold_write_tags_nothing_and_leaves_no_post(tmp_path, 
     assert "stateful_hold=" not in _outputs(tmp_path)
 
 
-# -- tag: the seed and the move --------------------------------------------------------------
+# tag: the seed and the move
 
 
 def _move(tmp_path, jobs, **env: str):

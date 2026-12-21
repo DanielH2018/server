@@ -766,6 +766,23 @@ monitor triage poll has not completed a clean run.
   homelab-claude-triage-poll` on daniel-box.
 - If `claude_code_triage_enabled` is false on purpose, delete this rule.
 
+### `ClaudeTriageNotDiagnosing`
+
+The newest three or more triage runs in a row ended without a diagnosis, so an alert opens a run
+that tells you nothing.
+
+- Read the newest reports under `https://artifacts.daniel-hunter.com/a/daniel-box-claude-triage/`.
+  Each gives the run's state and, when a session ran, why it stopped.
+- `failed` means the session returned an error or nothing. A spent Claude limit and a lapsed
+  login both end this way, and the report quotes the session's own words.
+- `timeout` means the session ran past its wall clock. `inconclusive` means it reached its budget
+  or turn cap, or named a cause with low confidence.
+- `capped` means the daily cap was reached, so no session ran. Look for an alert that keeps
+  falling, and route it to `none` in
+  `hosts/components/claude-code/templates/claude-triage-pins.j2` if triage cannot help with it.
+- To clear the alert, start a drill (*Alert-triggered triage* in
+  `docs/claude/sessions/claude-agent-user.md`). One run that ends `diagnosed` resets the count.
+
 ### `ClaudeFanoutLanderNotReporting`
 
 No `claude-fanout-server-lander` verdict newer than 3300 seconds reached Prometheus, so the
@@ -881,6 +898,25 @@ iSCSI volume, and its workload cannot write until the volume detaches and reatta
   it.
 - Scale the workload to 0, wait for the volume to read `detached`, and scale back. A rollout
   restart does not detach the volume, so it does not clear the mount.
+
+### `KubernetesPodSessionOpened`
+
+The API server accepted an exec, attach, port-forward or debug-container request. Automation here
+opens none, so the usual cause is a hand-run `kubectl exec`.
+
+- Read `{job="k8s-audit"} |~ "\"subresource\":\"(exec|attach|portforward|ephemeralcontainers)\""`
+  in `loki-homelab`. `user.username` names who asked, `objectRef` names the pod, and
+  `requestURI` holds the command.
+- The alert clears 15 minutes after the last request.
+
+### `KubernetesRbacChangedOutsideFlux`
+
+A user other than Flux or k3s wrote a Role, a ClusterRole or a binding. The usual cause is an
+operator's `kubectl delete` of an object Flux does not prune.
+
+- Read `{job="k8s-audit"} |= "\"apiGroup\":\"rbac.authorization.k8s.io\"" != "kustomize-controller"`
+  in `loki-homelab` for the user, the verb and the object.
+- Flux puts back an object it owns at its next reconcile. Delete one it does not own by hand.
 
 ### `KubeletCSIMountReadOnly`
 

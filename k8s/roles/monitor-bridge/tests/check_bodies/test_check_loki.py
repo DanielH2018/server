@@ -22,7 +22,7 @@ from _loki_streams import (
     _selector_labels,
 )
 
-# ── HA ip_ban arm ───────────────────────────────────────────────────────────────────────────
+# HA ip_ban arm
 # HA's ban middleware keys on the peer address, so a burst of bad /api/ calls can ban the node's
 # pod-network gateway. The probes exec curl to 127.0.0.1 and are immune; this arm is what
 # keeps the ban itself from being silent.

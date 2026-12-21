@@ -81,7 +81,7 @@ def test_an_empty_answer_is_an_absent_configmap_and_garbage_is_a_failed_read():
             stamps.parse_configmap(body)
 
 
-# ── through the reader: checks 7 and 8 read the ConfigMap arm ──────────────────────────────
+# Through the reader: checks 7 and 8 read the ConfigMap arm
 
 
 def _drill_cm(data: dict[str, str]) -> str:

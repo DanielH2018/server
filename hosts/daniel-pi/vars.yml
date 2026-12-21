@@ -1,6 +1,6 @@
 ---
 server_ip: 10.0.0.139
-# The Pi's one address literal. group_vars' k8s_pi_client_ip reads it through hosts.
+# The Pi's one address literal. k8s_pi_client_ip in k8s/vars.yml reads it through hosts.
 # The Pi's sshd host key, a public key, which the pi-ssh-name component pins on both k3s nodes
 # and pi-peer-backup pins in its CronJob's known_hosts. A reflash changes
 # it, and trusting the changed key is the operator's decision: on the Pi,
@@ -59,11 +59,8 @@ compose_services:
   - name: wg-easy
     port: 51821
     udp_port: 51822
-    # DECIDED: no Authelia and no PASSWORD_HASH on the Pi's wg-easy UI (accepted risk
-    # 2026-06-23); the UI binds the LAN IP. See hosts/components/pi-compose/services/wg-easy/compose.yaml.j2.
-    # LAN-only host, so the admin UI is open to anyone on the Pi's LAN (it's bound to the LAN
-    # IP, never internet-exposed or on the tunnel). To gate it, add a PASSWORD_HASH env from
-    # SOPS.
+    # DECIDED: no Authelia in front of the Pi's wg-easy UI, which binds the LAN IP and asks for
+    # wg-easy's own admin login. See hosts/components/pi-compose/services/wg-easy/compose.yaml.j2.
     use_authelia: false
     networks:
       - proxy

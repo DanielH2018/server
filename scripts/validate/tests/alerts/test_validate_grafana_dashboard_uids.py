@@ -20,9 +20,6 @@ from lib import proc_testing
 from validate import grafana_dashboard_uids as vgd
 
 
-# ── duplicate dashboard uids ───────────────────────────────────────────────────────────────────
-
-
 def test_a_uid_claimed_by_two_files_is_flagged():
     """The rejecting half: running the exporter writes slug-named copies beside hand-named
     originals."""
@@ -100,9 +97,6 @@ def test_the_real_tree_resolves_every_datasource_uid():
     assert [e for e in vgd.validate() if "not provisioned" in e] == []
 
 
-# ── the rule reads the real files, not just a hand-built dict ─────────────────────────────────
-
-
 def test_validate_catches_a_duplicate_written_to_disk(tmp_path):
     """Binds duplicate_dashboard_uids() into validate()'s file walk.
 
@@ -131,9 +125,6 @@ def test_validate_passes_two_boards_with_distinct_uids(tmp_path):
             )
         )
     assert [e for e in vgd.validate(dashboards_dir=tmp_path) if "claimed by" in e] == []
-
-
-# ── the failure marker ──────────────────────────────────────────────────────────────
 
 
 def test_main_prints_each_error_as_a_fail_line_on_stderr(tmp_path):

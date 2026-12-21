@@ -33,9 +33,6 @@ CONSUMER = "scrutiny-web"
 INFLUXDB_PORT = 8086
 
 
-# --- the rules, as predicates -------------------------------------------------------
-
-
 def the_policy_ships_with_the_workload(deployment_role, policy_role):
     """True when one role renders both the InfluxDB Deployment and the policy admitting web."""
     return (
@@ -102,9 +99,6 @@ def test_a_policy_admitting_the_collector_instead_is_flagged():
     assert not the_policy_admits_the_consumer_on_the_backend_port(
         GOOD_POLICY, "scrutiny-collector", INFLUXDB_PORT
     )
-
-
-# --- applied to the tree ------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")

@@ -29,9 +29,6 @@ from _fake_sources import FakeExport, FakeSources, as_body, mk
 from bridge.types import Check
 
 
-# ── loop heartbeat (container healthcheck reads this file's mtime) ─────────────
-
-
 def test_touch_heartbeat_writes_and_refreshes(tmp_path, cfg):
     hb = tmp_path / "heartbeat"
     cfg = replace(cfg, HEARTBEAT_FILE=str(hb))
@@ -157,7 +154,7 @@ def test_every_dashboard_parsed_check_is_logged_when_up(cfg, capsys, name, needl
     assert f"OK   {name} - {msg}" in out
 
 
-# ── the registry: gate rows first, each row carrying its gate ───────────────────────────────
+# The registry: gate rows first, each row carrying its gate
 
 
 def test_the_registry_runs_the_gate_rows_first_and_hands_each_row_its_gate():
@@ -171,9 +168,6 @@ def test_the_registry_runs_the_gate_rows_first_and_hands_each_row_its_gate():
     assert by_name["n8n"].gate == "startup_grace"
     assert by_name["arr_queue"].gate is None
     assert all(by_name[g].gate is None for g in gates)
-
-
-# ── a gate row skips the rows that name it ──────────────────────────────────────────────────
 
 
 def _gated_cycle(cfg, gate, result, export=None):
@@ -246,9 +240,6 @@ def test_a_gate_row_exports_its_verdict_and_a_skipped_row_exports_zero(cfg):
             body,
             re.M,
         ), name
-
-
-# ── the sources are an injected value, not a lookup ─────────────────────────────────────────
 
 
 def test_run_once_hands_its_sources_to_every_row_and_probes_no_exporter_without_a_dependent(

@@ -173,9 +173,6 @@ def assert_refused(result: tuple[int, str, str], rig: Rig, reason: str = "") -> 
     assert rig.calls() == []
 
 
-# ── Must refuse ───────────────────────────────────────────────────────────────────────────
-
-
 def test_every_deny_pattern_has_a_case() -> None:
     for pattern in rootq.DENY:
         assert any(
@@ -345,9 +342,6 @@ def test_a_command_whose_output_holds_a_credential_is_withheld_whole(
     assert out == ""
     assert "credential pattern" in err
     assert "sentinel" not in out + err
-
-
-# ── Must pass, with the argv each verb executes pinned ────────────────────────────────────
 
 
 def test_the_verbs_are_exactly_the_fixed_set() -> None:

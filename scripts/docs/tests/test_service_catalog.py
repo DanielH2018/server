@@ -172,8 +172,6 @@ def test_main_writes_output_file(tmp_path):
     assert "Homelab Service Catalog" in out_file.read_text()
 
 
-# ── Markdown renderer (docs/reference/services.md) ─────────────────────────────────────
-
 _ROW = ServiceRow
 
 

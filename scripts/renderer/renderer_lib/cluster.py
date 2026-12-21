@@ -73,7 +73,7 @@ FLUX_JOB_CONNECT = JOB_FILES / "flux_job_connect.py"
 FLUX_JOB_PARSE = JOB_FILES / "flux_job_parse.py"
 FLUX_JOB_VERIFY = JOB_FILES / "flux_job_verify.py"
 # Each group variable naming a namespace that a role creates, mapped to that role. A deferred
-# document in that namespace gives `<tag>-deferred` an edge to the role (D4.2).
+# document in that namespace gives `<tag>-deferred` an edge to the role.
 NAMESPACE_ROLE_VARS = {"k8s_observability_namespace": "observability"}
 
 

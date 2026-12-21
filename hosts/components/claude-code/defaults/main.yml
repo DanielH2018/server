@@ -1,8 +1,7 @@
 ---
 
 # False stops AND disables the host and its restart timer; that is the rollback.
-# Whether a phone-spawned worktree clears the workspace-trust dialog is a prerequisite Ansible
-# cannot check.
+# The host package cannot check that a phone-spawned worktree clears the workspace-trust dialog.
 claude_code_rc_enabled: true
 
 claude_code_rc_unit: homelab-claude-rc.service
@@ -154,7 +153,7 @@ claude_code_watch_uids: []
 
 # Sessions read their own host's ~/.claude store, so this one-way overwriting copy keeps them in
 # step.
-# True only in daniel-box's host_vars; false stops and disables the timer and removes its units.
+# True only in hosts/daniel-box/vars.yml; false drops the timer and its units.
 claude_code_memory_sync_enabled: false
 
 # The ssh destination the store is copied to, as this host's user resolves it.
@@ -179,16 +178,15 @@ claude_code_memory_sync_interval: 15min
 # A dedicated Unix user for the operator's Claude sessions. Each host's package.yml declares it
 # to the users arm, as renovate-agent's component.yml declares that agent's user, and
 # claude-agent-setup builds its home. A session running as
-# {{ sys_user }} reads everything that user can: the age key, which decrypts the become
-# password, the operator's gh token, ssh keys, and the primary checkout. This user
-# reaches none of them. claude-rc.service runs as {{ sys_user }} unless a host's host_vars set
-# claude_code_user to this user (slice 4d).
+# {{ sys_user }} reads everything that user can: the age key, the operator's gh token, ssh keys
+# and the primary checkout. This user reaches none of them. claude-rc.service runs as
+# {{ sys_user }} unless a host's vars.yml sets claude_code_user to this user.
 #
-# To start a session as it, open a login shell, which reads the .profile this role writes, then
+# To start a session as it, open a login shell, which reads the .profile this component writes, then
 # run `claude` in ~/server. The first run needs `/login` and trusting the directory:
 #   sudo machinectl shell claude@ /bin/bash -l
-# Each apply of this role syncs the clone's .venv, which the hooks run in. A pull that changes
-# uv.lock needs `uv sync` in ~/server before the next `claude`, as in any checkout.
+# The clone sync updates the clone's .venv, which the hooks run in, when a pull moves uv.lock. A
+# hand pull that moves it needs `uv sync` in ~/server before the next `claude`.
 #
 # False drops the agent's setup, its syncs, its lander and triage from the next package version.
 # The account itself follows the host's `users:` entry in its package.yml.
@@ -317,6 +315,9 @@ claude_code_triage_poll_routes:
   K8sContainerCrashLooping: triage
   ScrapeTargetDown: triage
   SystemdUnitsFailed: none
+  ClaudeTriageNotDiagnosing: none
+  "ExtraProbeFailed:wg-easy": none
+  "ScrapeTargetDown:daniel-pi": none
   "HostCheckOverdue:daniel-pi": none
   "PiRecoveryNotReporting:daniel-pi": none
   "UcfDistNotReporting:daniel-pi": none
@@ -331,7 +332,7 @@ claude_code_triage_poll_streak: 2
 # More keys than this falling in one poll make one storm episode instead of one per key.
 claude_code_triage_poll_storm_size: 3
 
-# Restarts one allowlisted Deployment as root; true only in daniel-box's host_vars (k3s admin
+# Restarts one allowlisted Deployment as root; true only in hosts/daniel-box/vars.yml (k3s admin
 # kubeconfig).
 # False removes the unit, script and config, and keeps /var/lib/claude-restart.
 claude_code_restart_enabled: false
@@ -482,7 +483,7 @@ claude_code_config_render_enabled: false
 # homelab-claude-weekly-summary.timer runs files/claude_weekly_summary.py as root every Monday
 # at 09:00 UTC. Each run posts to the alerts webhook one summary of the previous ISO week's
 # triage runs and Renovate ticks: counts, cost, denials, and each run that acted or needs a
-# look. It only reads the run records. True only in daniel-box's host_vars, where triage and the
+# look. It only reads the run records. True only in hosts/daniel-box/vars.yml, where triage and the
 # Renovate agent ship. False drops the timer, its units and the config from the next package
 # version, and keeps the posted-week record.
 claude_code_weekly_summary_enabled: false

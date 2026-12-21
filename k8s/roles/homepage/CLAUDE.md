@@ -88,8 +88,7 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
 
 ## Flux prunes the cluster-scoped RBAC, and a rotated config key reaches homepage only through cluster_vars.py write
 
-- **Flux applies it**, through `promote`. Nothing applies it by hand, and `k8s_autodeploy`
-  decides only whether Renovate automerges the image bump.
+- **`k8s_autodeploy` decides only whether Renovate automerges the image bump.**
 - **Dropping the ClusterRole or ClusterRoleBinding from `k8s/roles/homepage/builder.py:rbac`
   deletes it live** at
   the next promotion.

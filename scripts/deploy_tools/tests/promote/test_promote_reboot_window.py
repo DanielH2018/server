@@ -80,9 +80,6 @@ def _settled_world(world) -> str:
     return tip
 
 
-# -- the derivation ------------------------------------------------------------------------
-
-
 def test_the_window_derives_from_the_reboot_variables_is_clean(tmp_path):
     """The red half is the moved hour: code reading a literal 7 still holds 05:10 inside."""
     committed = _schedule(REBOOT_YAML, tmp_path / "committed")
@@ -121,9 +118,6 @@ def test_an_unusable_schedule_is_a_read_error(tmp_path, edit):
         _schedule(REBOOT_YAML.replace(*edit), tmp_path)
 
 
-# -- the cron ------------------------------------------------------------------------------
-
-
 def test_the_workflows_cron_is_the_derived_window_end_is_clean():
     workflow: dict = as_object(
         yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")), WORKFLOW.name
@@ -149,9 +143,6 @@ def test_a_window_that_ends_past_midnight_moves_the_crons_day(tmp_path):
         REBOOT_YAML.replace("weekly_reboot_hour: 7", "weekly_reboot_hour: 23"), tmp_path
     )
     assert promotion_window.end_cron(late) == "15 0 * * 1"
-
-
-# -- decide --------------------------------------------------------------------------------
 
 
 def _no_sleep(seconds: float) -> None:
@@ -234,9 +225,6 @@ def test_a_run_outside_every_window_promotes(world):
     tip = _settled_world(world)
     decision = promote.decide(_reads(world, NOW, Clock()))
     assert (decision.verdict, decision.target) == ("promote", tip)
-
-
-# -- land-wait -----------------------------------------------------------------------------
 
 
 def test_a_merge_inside_the_window_gives_up_from_its_end_not_from_the_merge(capsys):

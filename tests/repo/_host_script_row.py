@@ -16,8 +16,6 @@ _TAKEOVER_CHECK = "hosts/components/claude-code/files/homelab-takeover-check.sh"
 _SUC_REHEARSAL = "hosts/components/hypervisor/files/suc-rehearsal-guest-run.sh"
 _RESTART_BROKER = "hosts/components/claude-code/files/claude_restart.py"
 
-# ── No host script writes a cluster object ────────────────────────────────────────────
-
 _WRITE_VERBS = frozenset(
     {
         "scale",

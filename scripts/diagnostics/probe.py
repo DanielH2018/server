@@ -135,7 +135,9 @@ from lib.exit_codes import (
     PROBE_USAGE_ERROR,
 )
 from lib.exit_messages import verdict_line
+from lib.inventory_lists import PI_HOST
 from lib.kubectl import WrongCluster, kubectl_argv, nodes_args
+from lib.ssh import ssh_argv
 
 
 def verdict_path(ns: argparse.Namespace) -> str | None:
@@ -237,7 +239,9 @@ def _dispatch(
         if ns.dry_run:
             if ns.docker:
                 print(
-                    shlex.join(core.pi_ssh_argv(shlex.join(inspect_argv(ns.container))))
+                    shlex.join(
+                        ssh_argv(PI_HOST, shlex.join(inspect_argv(ns.container)))
+                    )
                 )
             else:
                 ns_name = core.k8s_namespace()

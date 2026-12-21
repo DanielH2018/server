@@ -16,7 +16,7 @@ import verdicts.host
 from _fake_sources import FakeSources
 
 
-# ── speedtest-tracker's newest result row ────────────────────────────────────────────────
+# speedtest-tracker's newest result row
 # speedtest_verdict judges one row of /api/v1/results. The rows below are trimmed copies of
 # real ones (ids 780 and 745) — including `created_at`'s bare, offset-less
 # UTC serialization, which is the detail the age arm turns on.
@@ -231,12 +231,6 @@ def test_speedtest_requests_the_newest_rows_not_the_oldest(cfg):
     assert "sort=-created_at" in seen["url"]
     assert "page%5Bsize%5D=3" in seen["url"]
     assert seen["headers"]["Authorization"] == "Bearer t"
-
-
-# --- a held BROAD apply needs a different remediation than a held service deploy ----------
-
-
-# ── the floor arm's run of RESULTS ───────────────────────────────────────────────
 
 
 def test_speedtest_one_sub_floor_result_holds_up_with_a_streak_note():

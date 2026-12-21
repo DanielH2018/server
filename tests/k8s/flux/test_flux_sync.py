@@ -26,9 +26,6 @@ from renderer.renderer_lib.cluster import render_tag
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.placeholders import placeholder_vars
 
-
-# --- No suspend renders, and the renderer refuses the old lever ---------------------------
-
 _SUSPENDABLE = {
     ("OCIRepository", "homelab"),
     ("OCIRepository", "last-good"),
@@ -111,9 +108,6 @@ def test_the_renderer_refuses_flux_sync_suspend_true_as_an_extra_var():
         render_tag("flux", {**_placeholders(), "flux_sync_suspend": "true"})
 
 
-# --- The verify drill is a lever, and never a Discord source -----------------------------
-
-
 def _names(docs: list[dict], kind: str) -> set[str]:
     return {d["metadata"]["name"] for d in docs if d["kind"] == kind}
 
@@ -141,9 +135,6 @@ def test_deploy_errors_names_no_drill_source():
     )
     sources = {(s["kind"], s["name"]) for s in alert["spec"]["eventSources"]}
     assert sources == {("Kustomization", "*"), ("OCIRepository", "homelab")}, sources
-
-
-# --- The cluster and `promote.py` agree on what counts as signed -------------------------
 
 
 def identity_admits(docs: list[dict], subject: str, issuer: str) -> bool:

@@ -438,9 +438,6 @@ def test_group_services_covers_every_service_exactly_once():
     assert sorted(grouped) == sorted(declared)
 
 
-# ── standalone SVG (docs/assets/generated/infra-map.svg) ───────────────────────────────
-
-
 def test_every_inventory_host_has_a_plane_and_a_role():
     """`HOSTS` is read from host_vars; a host added there must be described here too, or
     the live collector's `HOST_PLANE[host]` raises on it."""

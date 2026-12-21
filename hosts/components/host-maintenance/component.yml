@@ -23,7 +23,7 @@
 #
 # The Docker prune is the pi-docker component's, because only a Docker host runs it.
 #
-# The reboot schedule renders from `weekly_reboot_*` in group_vars, which Alertmanager's reboot
+# The reboot schedule renders from `weekly_reboot_*` in estate/vars.yml, which Alertmanager's reboot
 # mute and the Healthchecks.io cadences fragment also read. The Healthchecks.io key arrives as the
 # credential `healthchecks_ping_key`, so each host package lists that key.
 #

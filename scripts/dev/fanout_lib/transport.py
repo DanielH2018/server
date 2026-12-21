@@ -33,19 +33,14 @@ from dev.fanout_lib.unit_state import appended_command, split_reply
 from dev.findings_lib.issue_model import Issue, parse_issue
 from dev.findings_lib.tracked_paths import tracked_files
 from lib.gh import gh
+from lib.ssh import control_dir, ssh_argv
 
 HOSTS = ("daniel-box", "daniel-server")
 REPO = SERVER_CHECKOUT
 # Resolved from this file, not REPO: the orchestrator runs from its own worktree, whose copy is the
 # one whose `--repo` it just used.
 FINDINGS = str(_Path(__file__).resolve().parents[1] / "findings.py")
-SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
-# `ufw limit ssh` rejects a sixth NEW connection in 30s and counts none that reuse one, so one
-# master connection serves all of a run's reads and launches. ServerAlive bounds a master whose
-# network went away. The master must outlive the longest cc-wait poll, or every poll opens a new
-# sshd login.
-MUX_PERSIST_S = 180
-CONTROL_DIR_NAME = "fanout-ssh"
+CONNECT_TIMEOUT_S = 8
 READ_TIMEOUT_S = 20.0
 GH_TIMEOUT_S = 30.0
 # Above any count of PRs this repo has had open at once; `gh pr list` stops at 30 unasked.
@@ -60,37 +55,6 @@ ISSUE_FIELDS = "number,title,state,body,labels,comments,blockedBy"
 
 def this_host() -> str:
     return socket.gethostname()
-
-
-def mux_opts(control: str) -> list[str]:
-    """The ssh options that share one connection per host through sockets in `control`."""
-    return [
-        "-o", "ControlMaster=auto", "-o", f"ControlPath={control}/%C",
-        "-o", f"ControlPersist={MUX_PERSIST_S}",
-        "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3",
-    ]  # fmt: skip
-
-
-def control_dir(environ: dict[str, str], uid: int) -> str | None:
-    """The private directory for this user's ssh control sockets, creating it, or None.
-
-    It sits in the user's runtime directory, which systemd keeps mode 0700 and empties at
-    logout. A socket there is a live shell on the remote host, so a directory this user does
-    not own, or one other users can enter, is refused rather than used. None, for a refused
-    or missing directory, means ssh opens a connection per call, as before.
-    """
-    runtime = environ.get("XDG_RUNTIME_DIR") or f"/run/user/{uid}"
-    if not os.path.isdir(runtime):
-        return None
-    path = os.path.join(runtime, CONTROL_DIR_NAME)
-    try:
-        os.makedirs(path, mode=0o700, exist_ok=True)
-        info = os.lstat(path)
-    except OSError:
-        return None
-    if info.st_uid != uid or info.st_mode & 0o077 or not os.path.isdir(path):
-        return None
-    return path
 
 
 def ssh_multiplexed() -> bool:
@@ -110,14 +74,17 @@ def _argv(
         control: the control-socket directory, or None for a connection per call.
 
     Returns:
-        `["bash", "-c", command]` when `host == local_host`, else
-        `["ssh", *SSH_OPTS, *mux_opts(control), host, command]`, without the mux
-        options when `control` is None.
+        `["bash", "-c", command]` when `host == local_host`, else `ssh_argv`'s.
     """
     if host == local_host:
         return ["bash", "-c", command]
-    mux = mux_opts(control) if control else []
-    return ["ssh", *SSH_OPTS, *mux, host, command]
+    return ssh_argv(
+        host,
+        command,
+        here=local_host,
+        connect_timeout_s=CONNECT_TIMEOUT_S,
+        control=control,
+    )
 
 
 def local_env(environ: dict[str, str], uid: int) -> dict[str, str]:

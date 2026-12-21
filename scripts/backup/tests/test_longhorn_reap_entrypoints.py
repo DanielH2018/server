@@ -27,9 +27,6 @@ from _reap_entrypoint_harness import (
 )
 
 
-# ── imports resolve when run directly ───────────────────────────────────────────────────────────────────
-
-
 def test_backups_entrypoint_resolves_its_sibling_imports_when_run_directly(tmp_path):
     proc, _calls = _run(BACKUPS_ENTRY, [], {"volumes": []}, tmp_path)
     assert "ModuleNotFoundError" not in proc.stderr, proc.stderr
@@ -38,9 +35,6 @@ def test_backups_entrypoint_resolves_its_sibling_imports_when_run_directly(tmp_p
 def test_snapshots_entrypoint_resolves_its_sibling_imports_when_run_directly(tmp_path):
     proc, _calls = _run(SNAPSHOTS_ENTRY, [], {"volumes": []}, tmp_path)
     assert "ModuleNotFoundError" not in proc.stderr, proc.stderr
-
-
-# ── the dispatcher refuses before either reaper runs ─────────────────────────────────────
 
 
 def test_no_subcommand_exits_64_with_usage_and_no_kubectl_call(tmp_path):
@@ -69,7 +63,7 @@ def test_the_apply_refusal_names_the_dry_runs_own_interpreter(tmp_path):
     assert calls == []
 
 
-# ── null JSON bodies: ABORT, not a traceback ────────────────────────────────────────────
+# Null JSON bodies: ABORT, not a traceback
 
 
 def test_backups_aborts_cleanly_when_the_volume_list_body_is_null(tmp_path):
@@ -151,7 +145,7 @@ def test_snapshots_purge_warns_cleanly_when_the_pod_list_body_is_null(tmp_path):
     assert any("delete" in c for c in calls)
 
 
-# ── non-integral env knobs: a named ABORT, not a traceback ─────────────────────────────
+# Non-integral env knobs: a named ABORT, not a traceback
 
 
 def test_snapshots_aborts_cleanly_on_a_non_integral_min_age_days(tmp_path):

@@ -115,9 +115,6 @@ def nodes_not_ready(
     return found
 
 
-# ── the runner ──────────────────────────────────────────────────────────────────────────────
-
-
 def _gate_volumes(tools: Tools, _read_hold: Callable[[], str | None]) -> list[str]:
     return unsafe_volumes(cluster_items(tools, VOLUMES_ARGS, LonghornVolume.from_item))
 

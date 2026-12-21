@@ -17,13 +17,9 @@ See repo-root `CLAUDE.md` for shared conventions.
   Edit Z2M config HERE, then merge; `promote` applies it.
 - **Port:** 8080 · reaches the coordinator at `tcp://{{ slzb_ip }}:6638`, broker at the
   in-cluster `mosquitto` Service name
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle. mosquitto
-  is Flux-owned too, so the
-  Kustomization depends on it. The Deployment is `Recreate` and the SLZB-06M coordinator
-  accepts one client, so a change that rolls the pod drops every Zigbee device from MQTT until
-  the new pod connects.
+- Its Kustomization depends on mosquitto's. The Deployment is `Recreate`
+  and the SLZB-06M coordinator accepts one client, so a change that rolls the pod drops every
+  Zigbee device from MQTT until the new pod connects.
 - **The `zigbee2mqtt-snapshot` Job snapshots `zigbee2mqtt-data` before each revision applies**.
   The zigbee2mqtt Kustomization depends on `zigbee2mqtt-snapshot`, so a revision
   applies only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks.

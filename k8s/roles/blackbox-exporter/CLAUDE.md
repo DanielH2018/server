@@ -33,12 +33,8 @@ conventions.
   behind this role's readiness. The plan's *No deploy-order edge* has the full reasoning. The
   entry sits above `netpol-baseline` in `containers_list` only because that role must stay
   last.
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle. The
-  Kustomization's `wait` replaces
-  the rollout gate, and the restart checksum the renderer stamps on the Deployment replaces
-  the shared restart.
+- The Kustomization's `wait` replaces the rollout gate, and the restart checksum the renderer
+  stamps on the Deployment replaces the shared restart.
 - **Renovate does not automerge its image bumps** (`k8s_autodeploy: false`), because this role
   is the ingress pager. `/-/healthy` proves the process answers, not that a module still probes correctly.
   The PR is reviewed and merged by hand, and `promote` applies it after the merge.

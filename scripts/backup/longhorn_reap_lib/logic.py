@@ -193,9 +193,6 @@ class ReapAbort(RuntimeError):
     """
 
 
-# ── shared ────────────────────────────────────────────────────────────────────────────────
-
-
 def abort_reason(
     volume_count: int = 0,
     owner_count: int | None = None,
@@ -345,9 +342,6 @@ def newest_first[R: Dated](records: list[R]) -> list[R]:
     return sorted(by_time, key=lambda r: r.volume)
 
 
-# ── backups reaper ───────────────────────────────────────────────────────────────────────
-
-
 def backup_owner_map(volumes: list[LonghornVolume]) -> dict[str, str]:
     """Volume name -> the recurring-job GROUP its label names.
 
@@ -437,9 +431,6 @@ def classify_backups(
         result.candidates.append((name, vol, created, job))
 
     return result
-
-
-# ── snapshots reaper ─────────────────────────────────────────────────────────────────────
 
 
 def recurringjob_group_to_job(recurringjobs: list[dict]) -> dict[str, str]:

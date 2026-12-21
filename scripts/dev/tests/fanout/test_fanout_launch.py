@@ -57,11 +57,11 @@ ISSUES = [
 
 def test_argv_picks_ssh_for_a_remote_host_and_bash_for_the_local_one():
     # Assert on the argv builder: leakguard fails the test if `ssh` is invoked, stubbed or not.
-    from dev.fanout_lib.transport import SSH_OPTS, _argv
+    from dev.fanout_lib.transport import CONNECT_TIMEOUT_S, _argv
+    from lib.ssh import ssh_command
 
     assert _argv("daniel-server", "echo hi", "daniel-box") == [
-        "ssh",
-        *SSH_OPTS,
+        *ssh_command(CONNECT_TIMEOUT_S),
         "daniel-server",
         "echo hi",
     ]

@@ -77,9 +77,6 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 
 ## Flux applies it
 
-- **Flux applies pihole.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle.
 - **Its restart.** `defaults/main.yml` sets `manifests_self_rollouts` because the renderer
   reads it to stamp the restart annotation on both instances.
 - **The gravity reconcile is `k8s/roles/pihole/builder.py:verify`, a mutation Job.** It runs

@@ -4,8 +4,7 @@
 # the promote workflow's `images` job builds both and pushes them to GHCR under their content
 # tags, and the renderer points these refs there with `imagePullPolicy: IfNotPresent`.
 #
-# The `:latest` fallback is what an Ansible render without the `k8s_built_image_tags` fact gets.
-# No task builds them; the `images` job is the only builder.
+# The `:latest` fallback is what a render without `k8s_built_image_tags` gets.
 #
 # Renovate cannot track the two vars below (they are local registry refs, not upstream ones) — the
 # FROM lines in the Dockerfiles are what actually moves, and Renovate's built-in dockerfile manager
@@ -91,9 +90,7 @@ n8n_k8s_broker_port: 5679
 # the other. GHCR served 0.145-0.359 MB/s across both nodes, so the
 # full re-pull takes about 1300s at the fastest and 3205s at the slowest. 3600s covers it
 # down to 0.129 MB/s. The Job has no deadline, so a pull slower still costs that revision its
-# verdict, the Job keeps pulling, and Flux applies n8n on a later retry. Only Flux reads it:
-# the renderer adds the Kustomization for a published tag alone, so an Ansible deploy
-# ignores it.
+# verdict, the Job keeps pulling, and Flux applies n8n on a later retry.
 flux_prepull_timeout: 3600s
 
 n8n_k8s_wait_image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf

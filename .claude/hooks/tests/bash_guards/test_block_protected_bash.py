@@ -37,7 +37,7 @@ def _load(name):
 
 _mod = _load("block-protected-bash")
 
-# ── arm 1: writes to a protected file ────────────────────────────────────────────────
+# Arm 1: writes to a protected file
 
 # Paths that exist in this repo and that classify() rejects. secrets.yml is detected by
 # CONTENT (its SOPS integrity MAC), docs/reference/ by the generated_from: banner.
@@ -131,9 +131,6 @@ def test_a_write_asks_rather_than_denies():
     assert decision == "ask"
 
 
-# ── the payload's `cwd`, and what stands in for it ───────────────────────────────────
-
-
 def _run_main(monkeypatch, capsys, payload):
     monkeypatch.setattr(_mod.sys, "stdin", io.StringIO(json.dumps(payload)))
     assert _mod.main() == 0
@@ -170,8 +167,6 @@ def test_a_payload_with_cwd_does_not_read_the_process_cwd(
     )
     assert out is None
 
-
-# ── arm 1 again, over the shapes a write takes in a real command line ─────────────────
 
 _WRITERS = (
     "sed -i s/a/b/ {}",

@@ -123,9 +123,6 @@ def test_a_near_deadline_shortens_the_read_timeout(server, token):
     assert time.monotonic() - started < CUT_OFF_BY
 
 
-# ── the poll loop ────────────────────────────────────────────────────────────────────────────
-
-
 def _loop(rounds, **kwargs):
     """Run `wait_for_pass` over checks that refuse for the first `rounds` rounds."""
     calls = {"n": 0}
@@ -165,9 +162,6 @@ def test_the_loop_gives_up_at_max_wait_instead_of_polling_forever():
 def test_a_single_pass_refuses_without_sleeping():
     code, slept, _ = _loop(1, once=True, max_wait=None)
     assert (code, slept) == (1, [])
-
-
-# ── the command line ─────────────────────────────────────────────────────────────────────────
 
 
 def test_main_runs_host_mode_against_a_server_and_refuses_when_a_path_is_missing(

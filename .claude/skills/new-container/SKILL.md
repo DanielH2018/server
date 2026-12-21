@@ -10,8 +10,7 @@ allowed-tools: Read, Write, Edit, Glob, Bash, WebFetch, WebSearch
 > new service goes.
 
 The Pi's Docker services are one Compose project, `homelab`, which the `homelab-daniel-pi`
-host package installs and `homelab-compose.service` runs. There is no Ansible role for
-them. The design is
+host package installs and `homelab-compose.service` runs. The design is
 `docs/archive/host/h5-pi-compose.md`, and the package mechanics are
 `docs/deploy/host-packages.md`.
 

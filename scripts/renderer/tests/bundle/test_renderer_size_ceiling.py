@@ -19,7 +19,7 @@ from lib.repo_paths import REPO
 LINE_CEILING = 14386
 BUILDER_CEILINGS = {
     "crowdsec.py": 234,
-    "edge.py": 376,
+    "edge.py": 436,
     "image_context.py": 46,
     "isolation.py": 373,
     "payload.py": 111,

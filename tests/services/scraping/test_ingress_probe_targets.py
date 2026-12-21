@@ -32,9 +32,6 @@ def test_ingress_probe_targets_is_clean_on_probe_false_and_on_no_probe_key():
     ]
 
 
-# ── error shape ─────────────────────────────────────────────────────────────────────
-
-
 def test_a_refusal_is_a_filter_error_named_for_its_filter():
     """A render failure names the filter that refused, through the filter Ansible calls."""
     entries = [{"name": "svc", "hostname": "svc", "probe": "yes"}]

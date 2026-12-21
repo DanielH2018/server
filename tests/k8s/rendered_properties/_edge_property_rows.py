@@ -100,8 +100,6 @@ _TRAEFIK_MUST_FIND = frozenset(
         "Middleware/observability/rate-limit",
         "Middleware/observability/rate-limit-proxied",
         "Middleware/karakeep/csp-karakeep",
-        "Middleware/longhorn-ui/authelia",
-        "Middleware/longhorn-ui/rate-limit",
         "Middleware/traefik/compress",
         "Middleware/traefik/crowdsec",
         "Middleware/traefik/default-headers",

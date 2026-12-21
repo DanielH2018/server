@@ -351,9 +351,6 @@ def test_the_written_digests_json_is_the_shape_land_wait_reads():
     assert moved.names == {"bento-pdf", "soak"} and moved.widened == ""
 
 
-# -- the cluster-vars kind (D3.3a) -----------------------------------------------------------
-
-
 def test_the_cluster_vars_kustomization_decrypts_with_the_cluster_key():
     """With a substituting tag beside it, `cluster-vars` still gets no `postBuild` or edge."""
     files = _bundle(_tag("bento-pdf", sentinel("email")))

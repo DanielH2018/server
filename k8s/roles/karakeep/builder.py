@@ -63,7 +63,11 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         # Chrome renders attacker-supplied pages and is exempt from the baseline, so its
         # fence is the pod's whole policy: karakeep on 9222, and no traefik, prometheus or
         # node bridge on any port.
-        "networkpolicy-chrome.yaml": [fence(ctx, "karakeep-chrome")],
+        "networkpolicy-chrome.yaml": [
+            fence(ctx, "karakeep-chrome"),
+            # It opens whatever page a bookmark names.
+            edge.internet_only_egress(ctx, "karakeep-chrome"),
+        ],
         "networkpolicy-meilisearch.yaml": [fence(ctx, "karakeep-meilisearch")],
         # The names are load-bearing: karakeep dials each by name, and a mismatch fails
         # only at the first search or snapshot.

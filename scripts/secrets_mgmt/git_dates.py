@@ -217,7 +217,7 @@ RETIRED: frozenset[str] = frozenset(
         "rkhunter_daniel_box_push_token",
         "rkhunter_daniel_pi_push_token",
         "rkhunter_daniel_server_push_token",
-        # A6-9: the 20 monitor-bridge push tokens, retired after Cutover-2 stopped the push.
+        # monitor-bridge's push tokens; it exports metrics and pushes nothing.
         "monitor_bridge_arr_queue_push_token",
         "monitor_bridge_b2_reachable_push_token",
         "monitor_bridge_b2_storage_push_token",

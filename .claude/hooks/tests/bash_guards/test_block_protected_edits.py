@@ -168,9 +168,6 @@ def test_repo_root_falls_back_when_no_checkout_encloses_the_file(tmp_path):
     assert find_repo_root(str(stray), "/fallback") == "/fallback"
 
 
-# ── generated documentation pages ──────────────────────────────────────────────────────
-
-
 def test_blocks_edits_under_docs_reference():
     assert classify("docs/reference/services.md", REPO) is not None
 

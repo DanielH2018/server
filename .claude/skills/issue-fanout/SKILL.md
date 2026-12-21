@@ -232,7 +232,7 @@ landings are in flight, read from deploy-ui at no GitHub cost; wait with
 placement refusals: neither host has a
 reservation's worth of headroom; the placement would put more
 than three batches on one remote host in this run (the ssh budget, which binds only when the
-transport cannot share one connection per host, `transport.control_dir`); or it would leave a host
+transport cannot share one connection per host, `scripts/lib/ssh.py:control_dir`); or it would leave a host
 holding more RUNNING batches than its cap, counting every earlier run not yet cleaned (the memory
 cap — a five-minute-old agent still holds its 2 GiB while the headroom read underprices it).
 Placement skips a host that is at that cap, so a batch goes to the next host with memory
@@ -345,7 +345,7 @@ after a launch counts that launch's batches. The source
 is `scripts/dev/fanout.py headroom`, which calls the same two placement functions `launch`
 does, so `room` is not a promise the issue-body gates pass. Launch within three minutes
 of `room`: the probe's ssh connection to daniel-server persists for
-`scripts/dev/fanout_lib/transport.py:MUX_PERSIST_S`, and
+`scripts/lib/ssh.py:MUX_PERSIST_S`, and
 `launch` reuses it rather than spending another against `ufw limit ssh`.
 
 **Waiting for more work once the queue is empty.** When `next --json` lists nothing free,

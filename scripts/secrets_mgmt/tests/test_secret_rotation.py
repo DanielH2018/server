@@ -35,7 +35,6 @@ def _reg(*entries):
     return parse_registry(_plain(*entries))
 
 
-# ── the audit's summary line ────────────────────────────────────────────────
 def test_audit_summary_names_overdue_secrets():
     # The summary line must NAME which secret is overdue, so the journal says what to rotate.
     today = dt.date(2026, 6, 11)
@@ -137,7 +136,7 @@ def test_audit_verdict_reads_down_on_a_row_whose_tier_has_no_cadence():
     assert sr.cmd_audit(_audit_verdict_args(), tools) == 1
 
 
-# ── record: the carry-over ─────────────────────────────────────────────────
+# record: the carry-over
 
 
 def _record_args(key: str, last_rotated: str):
@@ -200,7 +199,7 @@ def test_record_refuses_a_date_after_today(capsys):
     assert "after today" in capsys.readouterr().err
 
 
-# ── sync, then the pre-commit gate: a retirement converges ─────────────────
+# sync, then the pre-commit gate: a retirement converges
 
 
 def test_sync_drops_a_retired_keys_row_and_the_check_then_passes(capsys):
