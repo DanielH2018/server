@@ -53,8 +53,6 @@ traefik_k8s_uid: 65532
 traefik_k8s_watched_namespaces:
   - "{{ k8s_namespace }}"
   - "{{ k8s_observability_namespace }}"
-  # Longhorn's namespace, for the single route k8s/roles/longhorn-ui adds to its UI.
-  - "{{ k8s_longhorn_namespace }}"
 
 traefik_k8s_manage_acme: true
 
