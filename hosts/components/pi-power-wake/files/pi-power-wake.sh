@@ -31,7 +31,8 @@ DEADLINE_S=900
 WRITE_EVERY_S=300
 
 MAX_TICK_GAP_S=180
-OUTAGE_MIN_S=240
+# Four ticks less half a tick, because the timer can fire a few seconds early.
+OUTAGE_MIN_S=210
 OUTAGE_MAX_S=1800
 SIGNAL_STABLE_S=300
 MAX_WAKES=2

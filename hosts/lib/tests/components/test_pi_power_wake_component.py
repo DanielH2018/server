@@ -53,10 +53,14 @@ def test_the_tick_counters_outlive_a_run(package):
 
 
 def test_a_host_still_answers_when_the_outage_is_old_enough_to_count(package):
-    """The script must see the host up at OUTAGE_MIN_S, a tick or two before the UPS shutdown."""
+    """The tick at OUTAGE_MIN_S must see the host up, before the UPS shutdown starts.
+
+    That tick can trail the power cut by the minute before the first silent tick, plus the half
+    tick of slack in OUTAGE_MIN_S.
+    """
     [minimum] = re.findall(r"^OUTAGE_MIN_S=(\d+)$", _text(package, SCRIPT), re.M)
     nut: dict = as_object(
         yaml_fast.safe_load((K8S_ROLES / "nut/defaults/main.yml").read_text()),
         "nut defaults/main.yml",
     )
-    assert int(minimum) + 60 <= nut["nut_onbatt_shutdown_delay"]
+    assert int(minimum) + 60 + 30 <= nut["nut_onbatt_shutdown_delay"]

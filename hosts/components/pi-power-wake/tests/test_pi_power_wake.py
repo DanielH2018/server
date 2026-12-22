@@ -44,6 +44,7 @@ class Lan:
     def __init__(self, tmp_path: Path) -> None:
         self.root = tmp_path / "root"
         self.minute = 60
+        self.tick_s = 60
         self.state = self.root / "var/lib/pi-power-wake"
         self.synchronized = self.root / "run/systemd/timesync/synchronized"
         self.textfiles = tmp_path / "textfile"
@@ -90,9 +91,12 @@ class Lan:
         )
 
     def tick(self, up: frozenset[str]):
-        """Advance the clock a minute and run one tick with `up` answering."""
+        """Advance the clock a minute and run one tick with `up` answering.
+
+        `tick_s` is the seconds the uptime clock moves, which the timer's accuracy varies.
+        """
         self.minute += 1
-        self.uptime += 60
+        self.uptime += self.tick_s
         (self.root / "up").write_text("".join(f"{ip}\n" for ip in up))
         (self.root / "epoch").write_text(f"{EPOCH + self.minute * 60}\n")
         (self.root / "proc/uptime").write_text(f"{self.uptime}.37 1.00\n")
@@ -154,6 +158,16 @@ def test_an_outage_wakes_both_hosts_once_mains_has_held_for_five_minutes(lan):
     lan.run(1, frozenset({SIGNAL}))
 
     assert lan.sent == [(returned + 5, BOX_MAC), (returned + 5, SERVER_MAC)]
+
+
+def test_ticks_that_fire_early_still_see_the_host_up_at_four_minutes(lan):
+    lan.run(2, ALL)
+    lan.tick_s = 59
+    lan.run(5, HOSTS)
+    lan.run(3, frozenset())
+    lan.tick_s = 60
+    lan.run(6, frozenset({SIGNAL}))
+    assert lan.woken == [BOX_MAC, SERVER_MAC]
 
 
 def test_a_host_that_finishes_its_shutdown_after_mains_returns_is_woken(lan):
