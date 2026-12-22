@@ -259,7 +259,8 @@ walks the tree with inheritance.
 
 *Warning escalation*, earlier on this page, covers how `WarningUnresolved` escalates. Shadow
 and drill alerts never escalate, and neither does a rule labelled `escalate: "false"`:
-`DeployHoldActive`, `FluxSuspended`, and the weekly scans' `AideCheckFailed` and
+`DeployHoldActive`, `FluxSuspended`, `PrometheusLookbackShort`, whose look-back regains at most
+one day per day after a fix, and the weekly scans' `AideCheckFailed` and
 `RkhunterScanFailed`, which hold until someone reviews the scan by hand.
 `tests/services/alertmanager/test_warning_escalation_exemptions.py` holds that exempt set to the
 rules, and fails an inhibit on a warning with no copy in

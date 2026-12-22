@@ -253,6 +253,36 @@ tests:
                 localhost:9090 has reported a failed reload for 10 minutes, so it still
                 evaluates the last rule set it loaded. Its log names the file it refused.
 
+  # promtool's clock starts at 0, so an oldest sample at -1123200 is a 13-day look-back that
+  # reaches 14 days at 24h. It fires once it has held 6 hours, and clears at 14 days.
+  - interval: 1m
+    input_series:
+      - series: 'prometheus_tsdb_lowest_timestamp_seconds{job="prometheus", instance="localhost:9090"}'
+        values: '-1123200x1500'
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: PrometheusLookbackShort
+        exp_alerts: []
+      - eval_time: 12h
+        alertname: PrometheusLookbackShort
+        exp_alerts:
+          - exp_labels:
+              job: prometheus
+              instance: localhost:9090
+              severity: warning
+              service: observability
+              escalate: "false"
+            exp_annotations:
+              summary: 'observability: Prometheus holds less than 14 days of history.'
+              description: >-
+                localhost:9090 holds 13.5 days of samples. Unless its volume was rebuilt, the size
+                cap is deleting blocks early. Find the job whose
+                `sum by (job) (scrape_samples_post_metric_relabeling)` grew, and drop what it
+                added. The look-back then regains at most one day per day.
+      - eval_time: 24h
+        alertname: PrometheusLookbackShort
+        exp_alerts: []
+
   - interval: 1m
     input_series:
       - series: 'prometheus_rule_evaluation_failures_total{job="prometheus", instance="localhost:9090", rule_group="/etc/prometheus-rules/workload-service.yaml;workload-service"}'
