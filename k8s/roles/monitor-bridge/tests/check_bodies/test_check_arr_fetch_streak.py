@@ -8,8 +8,7 @@ holds `up` through that.
 The pairs here have to separate the two halves of the check, because a streak over the whole
 thing would pass an accept/reject pair on the fetch while delaying a poisoned release in the
 queue by three cycles. In its own file rather than in test_check_service.py: that module sits
-at its `monkeypatch_allowlist.txt` and `module_length_allowlist.txt` entries, and both ratchets
-only ever fall.
+at its `monkeypatch_allowlist.txt` entry, which only ever falls.
 """
 
 from dataclasses import replace

@@ -14,8 +14,8 @@ output. Only its `duplicate-structure:` entries are read:
 `--output-format json` carries scores, not clone locations, and scb-check exits 1 on any
 finding of any kind, so neither its JSON nor its exit code can grade this check.
 
-The baseline, `duplicate_blocks_baseline.txt` beside this script, takes the module length
-ratchet's shape: `<path> <instances>`, one line per file, sorted. A count is the number of
+The baseline, `duplicate_blocks_baseline.txt` beside this script, takes the allowlist
+ratchets' shape: `<path> <instances>`, one line per file, sorted. A count is the number of
 duplicated-block instances in that file, and a file absent from the list holds none. Line
 numbers are not recorded, because any edit above a block would move them. A file whose count
 rises past its line fails; a file whose count falls is printed as advice, with the line to

@@ -3,8 +3,7 @@
 `promote.py:decide` walks master and picks T. `_promotion` then pulls the bundles `verify`
 reuses, defers inside the reboot window, names the forward-only tags and snapshot roles T
 changes against `last-good`, and records `prod`'s statuses for `verify`'s excuse.
-`hand_off` writes what `verify` and `hold` read under `--bundle-dir`. They moved here from
-`promote.py` when it reached its length cap (slice D7.5), and `promote.py` re-exports
+`hand_off` writes what `verify` and `hold` read under `--bundle-dir`. `promote.py` re-exports
 `Decision` and `hand_off`.
 
 Run: imported only. `uv run pytest scripts/deploy_tools/tests/promote/test_promote_decide_verification.py`

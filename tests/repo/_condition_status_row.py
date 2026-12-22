@@ -1,8 +1,4 @@
-"""The condition-status census row: every shipped module compares a condition's status as an enum.
-
-The row sits in its own module because `test_census_rows_python.py`, which imports it into
-`ROWS`, is at the cap for a test module.
-"""
+"""The condition-status census row: every shipped module compares a condition's status as an enum."""
 
 import re
 

@@ -76,8 +76,7 @@ def test_a_guardless_module_only_a_test_imports_is_a_library(tmp_path):
     """A test importer does not make a library, but a module with no way to run is one.
 
     Its complement is the test below. The pair moved here out of
-    `scripts/docs/tests/test_gen_reference_scripts.py`, which held the first half alone and is
-    at its length cap.
+    `scripts/docs/tests/test_gen_reference_scripts.py`, which held the first half alone.
     """
     repo, scripts = _package(tmp_path, '"""Summary."""\nVALUE = 2\n')
     tests = scripts / "dev" / "pkg" / "tests"

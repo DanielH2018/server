@@ -2,8 +2,7 @@
 """Executing tests for checks 9 and 10 — the trim's and the B2 accounting's evidence plane.
 
 Check 9 reads what each job SAID; check 10 reads whether it ran at all. Both live in
-`longhorn_cron_evidence_logic.py`, split from `longhorn_backup_health_logic.py` when it reached
-its module-length cap.
+`longhorn_cron_evidence_logic.py`.
 
 The trim is Longhorn's `trim` RecurringJob, so its fixtures are a CronJob, Jobs and a pod log.
 The pod-log lines are copied from a live run of longhorn-manager v1.13.0 and matched as written:

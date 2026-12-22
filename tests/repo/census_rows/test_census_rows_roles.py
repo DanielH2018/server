@@ -224,7 +224,7 @@ ROWS = (
             "A per-workload NetworkPolicy of one TCP port admitting same-namespace `app:` "
             "callers belongs on its containers_list entry as `netpol_from`/`netpol_fences`, "
             "where the callers builder renders it. Every hand-written one in netpol-baseline's "
-            "`builder_lib` is of another shape, and a `# DECIDED:` comment in its function says "
+            "`builder.py` is of another shape, and a `# DECIDED:` comment in its function says "
             "which (#3701). A new one either moves onto the entry or carries that marker, so "
             "the next census does not have to re-derive it."
         ),

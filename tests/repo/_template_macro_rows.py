@@ -1,8 +1,7 @@
 """The census row that holds a writable root filesystem to its stated reason.
 
 It reads the templates and the Python builders, the two kinds of source that write the key.
-`test_census_rows_roles.py` runs it with its own rows, from a module of its own so that file
-stays under its module-length cap.
+`test_census_rows_roles.py` runs it with its own rows.
 """
 
 import re

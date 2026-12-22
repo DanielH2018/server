@@ -13,8 +13,7 @@ this module referring to the bare name and let the tests patch here. See core's
 docstring for why that matters.
 
 What stays here is the ledger store plus the two `run_*` entry points. The `b2-spend` report
-itself — the log parse, the per-target split and the rendering — moved to `b2_spend.py` when
-this file reached its 600-line cap.
+itself — the log parse, the per-target split and the rendering — is in `b2_spend.py`.
 """
 
 import argparse
