@@ -1,0 +1,3 @@
+{%- from 'templates/etcd-drill-domain.j2' import domain with context -%}
+{#- The drill's agent guest. Its MAC has no reservation: it takes a dynamic lease. -#}
+{{ domain(hypervisor_etcd_drill_agent_hostname, hypervisor_etcd_drill_agent_mac, hypervisor_etcd_drill_agent_disk) }}

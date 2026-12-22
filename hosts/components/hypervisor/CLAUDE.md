@@ -1,7 +1,7 @@
 # `hosts/components/hypervisor` — KVM/libvirt on daniel-server
 
-Makes daniel-server able to run VMs. What it runs is the monthly etcd restore drill's throwaway
-guest, plus the network and egress fence that guest attaches to.
+Makes daniel-server able to run VMs. What it runs is the monthly etcd restore drill's two
+throwaway guests, plus the network and egress fence they attach to.
 
 This file holds the rules. `docs/hosts/hypervisor-libvirt-internals.md` holds the working-out behind
 them — the staging reap, the subnet census, the inert UFW attempt, the fence's tiles, the UUID
@@ -31,6 +31,11 @@ The drill guest's address is the network's one **DHCP reservation**, on a fixed 
 dynamic range. **The domain's interface MAC must equal that reservation**: drift leaves the
 guest booting on a dynamic address the orchestrator never gets an answer from.
 
+The agent guest, `etcd-drill-agent`, has no reservation. It takes a dynamic lease, and the
+orchestrator reads its address with `virsh domifaddr --source lease`. Adding a reservation
+instead would need a live `net-update` by hand, because the arm's define reaches only the
+persistent config.
+
 ENFORCED by `tests/staging/test_staging_network.py` — nothing else in the repo
 validates libvirt XML.
 
@@ -46,8 +51,13 @@ page has why.
 Three mechanics decide whether a change lands:
 
 - **A filter applies when the interface is CREATED**, so a `<filterref>` added to a domain
-  template leaves a running guest unfenced. The one guest here is transient and always starts
+  template leaves a running guest unfenced. Both drill guests are transient and always start
   fenced.
+- **The CIDR drops assume no pod network between the guests.** The drill guest's scratch server
+  runs `--disable-agent` and the cluster runs `--flannel-backend=none`, so no pod traffic
+  crosses the tap device. Turning flannel on would put it there, where the pod-CIDR drop breaks
+  it. `tests/staging/test_staging_egress_fence.py` fails when either flag leaves the drill
+  script.
 - **Editing a rule inside the filter needs no restart**, because the template pins the filter's
   UUID. `net-define` collides the same way, so `hypervisor_staging_net_uuid` pins the live
   network's. The arm's define reaches only the persistent config, so a changed DHCP
@@ -58,8 +68,8 @@ Three mechanics decide whether a change lands:
 ### Whether it fires is measured during a drill
 
 `fence_check` in the orchestrator dials every fenced range plus an internet control target from
-inside the guest, **before the guest is handed the cluster token or the R2 credentials**. A leak
-aborts the run with nothing staged.
+inside each guest, **before either guest is handed the cluster token or the R2 credentials**. A
+leak from either aborts the run with nothing staged, and the leg writes one verdict for both.
 
 - **The control target is load-bearing**: the two cluster targets (the `kubernetes` Service, a
   pod IP) carry a host-side control leg, and a refusal from BOTH sides means the target moved or
@@ -78,15 +88,18 @@ against stub dials — one test per verdict.
 ## Autonomous-role contract (the monthly drill creates and destroys a guest)
 
 One timer here changes state: `homelab-etcd-restore-drill.timer`, the monthly root job that runs
-the FULL etcd restore drill (long form `docs/recovery/k3s-etcd-restore.md`) in the one
-guest this host builds. `etcd-drill-prepare` prepares that guest, `etcd-drill`, and it is
-**transient, never defined**, so no restored etcd database, token copy or R2 credential outlives
-a run. Its host key is pinned, not accepted on first connect.
+the FULL etcd restore drill (long form `docs/recovery/k3s-etcd-restore.md`) in the
+guests this host builds. `etcd-drill-prepare` prepares the drill guest, `etcd-drill`, whose
+seed the agent guest `etcd-drill-agent` shares. Both are **transient, never defined**, so no
+restored etcd database, token copy or R2 credential outlives a run. Their host key is pinned,
+not accepted on first connect.
 
-- **Scope / exclusions:** `virsh create` the guest from a disk converted from the base image,
-  run `scripts/backup/etcd_restore_drill.sh` in it against the newest off-box snapshot in R2,
-  then `virsh destroy` the guest and delete the disk. **Never** `virsh define`, never the live
-  cluster.
+- **Scope / exclusions:** `virsh create` both guests from disks converted from the base image,
+  run `scripts/backup/etcd_restore_drill.sh` in the drill guest against the newest off-box
+  snapshot in R2, and join the agent guest to its scratch server under a node name the snapshot
+  does not hold. Then `virsh destroy` both guests and delete the disks. **Never** `virsh
+  define`, never the live cluster, and never the name `daniel-server` for the agent: its
+  kubelet would start every restored pod bound there, with real credentials.
 - **Mode (explicit + reversible):** `hypervisor_etcd_drill_armed` (`defaults/main.yml`, `true`)
   gates the timer's enable link; `false` stops it at the next package version. The cadence, `etcd_drill_full_cron` in
   `hosts/vars.yml`, also sizes the textfile verdicts' deadline.
@@ -98,7 +111,8 @@ a run. Its host key is pinned, not accepted on first connect.
   between one timer period and two; the egress-fence leg, which aborts before any credential is
   staged.
 - **Required evidence:** `/var/log/etcd-restore-drill/<run-id>/` — including
-  `egress-fence.log`, the fence leg's per-target verdicts — retained
+  `egress-fence.log`, the fence leg's per-target verdicts from each guest, and `agent.log`, the
+  agent guest's k3s journal — retained
   `hypervisor_etcd_drill_log_retention_days`, and the two textfile verdicts that alarm,
   `etcd-restore-drill-vm.prom` (the drill) and `etcd-restore-drill-egress-fence.prom` (the fence
   leg) in node_exporter's textfile directory, with a deadline from
