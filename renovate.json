@@ -1596,6 +1596,36 @@
       "automerge": false
     },
     {
+      "description": "Python version bumps wait until the release has been on PyPI for the 7 days that `exclude-newer` in pyproject.toml demands, so uv can lock the version Renovate names. `lockFileMaintenance` is left out, because it has no release timestamp to wait on and `exclude-newer` bounds it. ENFORCED: hosts/components/renovate-agent/tests/test_renovate_routine.py.",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "The Python base image that homelab-mcp and ical-proxy share waits out a 3-day soak on a digest bump, as a k8s image digest does. The Renovate agent lands homelab-mcp's half without approval only on the passed soak status this rule makes Renovate post.",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchPackageNames": [
+        "python"
+      ],
+      "matchFileNames": [
+        "k8s/roles/homelab-mcp/templates/Dockerfile.j2",
+        "k8s/roles/ical-proxy/templates/Dockerfile.j2"
+      ],
+      "matchUpdateTypes": [
+        "digest",
+        "pinDigest"
+      ],
+      "minimumReleaseAge": "3 days"
+    },
+    {
       "description": "Turn `pinDigests` back on for the k8s-images and Pi Compose managers' container pins (#3281), because Renovate's regex custom manager ships `pinDigests: false`. groupSlug and group.commitMessageTopic are load-bearing: the built-in `pinDigest` config would put eight services on one branch. POSITION is load-bearing: this rule must stay LAST. It sets neither automerge nor groupName.",
       "matchManagers": [
         "custom.regex"

@@ -57,6 +57,7 @@ def test_a_tree_pinning_another_python_installs_and_renders_on_the_trees_pin(tmp
     i = render_argv.index("--python")
     assert render_argv[i + 1] == "3.15.2"
     assert "--no-python-downloads" in render_argv
+    assert "--no-default-groups" in render_argv
 
 
 def test_a_tree_with_no_pin_renders_on_the_units_python(tmp_path):
