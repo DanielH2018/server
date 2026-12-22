@@ -12,10 +12,7 @@ tests/k8s/rbac/test_rbac_against_rest_script.py, and the render in test_longhorn
 Run: uv run pytest k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile.py
 """
 
-import io
 import json
-import urllib.error
-from email.message import Message
 
 import longhorn_reconcile as lr
 import pytest
@@ -392,46 +389,6 @@ def test_a_tier_document_the_run_cannot_act_on_is_refused(tmp_path, doc, message
 def test_an_unreadable_tier_file_is_refused(tmp_path):
     with pytest.raises(lr.Failed, match="tier file"):
         lr.load_tiers(tmp_path / "absent.json")
-
-
-class _Response(io.BytesIO):
-    status = 200
-
-
-def test_a_patch_carries_the_content_type_it_was_given():
-    sent = []
-
-    def record(request, *, timeout):
-        sent.append(request)
-        return _Response(b"{}")
-
-    kube = lr.Kube("https://api", "token", opener=record)
-    kube.call("PATCH", "/x", {"a": 1}, "application/strategic-merge-patch+json")
-    kube.call("PATCH", "/y", {"a": 1})
-    kube.call("GET", "/z")
-    assert [r.get_header("Content-type") for r in sent] == [
-        "application/strategic-merge-patch+json",
-        "application/merge-patch+json",
-        None,
-    ]
-    assert json.loads(sent[0].data) == {"a": 1}
-    assert sent[2].data is None
-
-
-def test_an_error_status_is_returned_as_an_answer():
-    def refuse(request, *, timeout):
-        raise urllib.error.HTTPError(
-            request.full_url,
-            403,
-            "Forbidden",
-            Message(),
-            io.BytesIO(b'{"message":"no"}'),
-        )
-
-    assert lr.Kube("https://api", "token", opener=refuse).call("GET", "/x") == (
-        403,
-        {"message": "no"},
-    )
 
 
 def test_the_script_answers_help_and_exits_zero(capsys, env):

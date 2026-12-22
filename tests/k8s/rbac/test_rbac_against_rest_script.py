@@ -227,7 +227,7 @@ def _reconcile_calls(monkeypatch, tmp_path) -> list[tuple[str, str]]:
         def __init__(self):
             super().__init__("https://api", "token")
 
-        def call(self, method, path, body=None, content_type=script.MERGE_PATCH):
+        def call(self, method, path, body=None):
             calls.append((method, path))
             if path.endswith("/volumes"):
                 return 200, {"items": [volume]}

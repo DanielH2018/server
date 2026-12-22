@@ -256,7 +256,7 @@ def _granted() -> set[tuple[str, str]]:
 
 def _needs(calls) -> set[tuple[str, str]]:
     needs = set()
-    for method, path, _ in calls:
+    for method, path in calls:
         if method == "GET" and path == VOLUMES:
             needs.add(("volumes", "list"))
         elif method == "GET" and path == "/api/v1/persistentvolumeclaims":

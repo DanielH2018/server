@@ -54,15 +54,14 @@ def test_the_rendered_tiers_pass_the_scripts_own_validation(tmp_path):
     assert set(tiers["weekly"]).isdisjoint(tiers["nobackup"])
 
 
-def test_the_configmap_ships_the_script_and_the_connection_module_byte_for_byte():
+def test_the_configmap_ships_the_script_and_its_modules_byte_for_byte():
     data = _configmap()["data"]
     assert (
         data["longhorn_reconcile.py"]
         == (ROLE / "files/longhorn_reconcile.py").read_text()
     )
-    assert (
-        data["flux_job_connect.py"] == (JOB_FILES / "flux_job_connect.py").read_text()
-    )
+    for name in ("flux_job_connect.py", "flux_job_kube.py"):
+        assert data[name] == (JOB_FILES / name).read_text()
 
 
 def _cronjob() -> dict:
