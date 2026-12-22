@@ -542,6 +542,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Fan speed, and 0 while the fan is off. Home Assistant keeps the last speed on a fan that is off.",
       "fieldConfig": {
         "defaults": {
           "max": 100,
@@ -563,7 +564,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "hass_fan_speed_percent",
+          "expr": "hass_fan_speed_percent * on (entity, friendly_name) hass_fan_state",
           "legendFormat": "{{friendly_name}}",
           "refId": "A"
         }
