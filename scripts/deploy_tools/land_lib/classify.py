@@ -137,6 +137,12 @@ def refuse_stale_code(ln: Landing) -> None:
     A rebase merge of a PR that edits landing code puts its earlier commits in the base and is
     stale too; land.sh squash-merges.
 
+    A re-land, which found the PR merged, also compares the commits master took after the
+    merge, which again leaves the PR's own out. A landing that merges the PR itself skips
+    that comparison: it compared all of master before the merge, and the batch members it
+    merges next may edit landing code. So does a landing a fresh checkout runs (`CHILD_ENV`),
+    or it would re-run each time master moved.
+
     DECIDED: after the merge, a stale checkout hands the grading to a fresh checkout without
     asking. A refusal that named `--fresh` drew that same `--fresh` re-run every time, with
     the PR already merged, and the re-run waited on master CI again.
@@ -147,19 +153,23 @@ def refuse_stale_code(ln: Landing) -> None:
       GradeFresh: the checkout lags master; land.py runs the grading from a fresh checkout.
       Outcome: `refused`, under a lander unit or when git could not compare.
     """
-    base = f"{ln.merge_sha}^1"
+    pre_merge = base = f"{ln.merge_sha}^1"
     stale = ln.tools.stale_code(base)
+    reland = not ln.direct_merge_subject and CHILD_ENV not in os.environ
+    if stale == [] and reland:
+        base = f"origin/{BRANCH}"
+        stale = ln.tools.stale_code(base, after=ln.merge_sha)
     if stale == []:
         return
     what = _stale_code_reason(stale, base)
     if stale and not ln.opts.policy_active:
         raise GradeFresh(
-            grading_argv(ln.opts, ln.opts.since or base),
+            grading_argv(ln.opts, ln.opts.since or pre_merge),
             f"this landing runs from {OWN_CHECKOUT}, and {what}. PR #{ln.opts.pr} is "
             f"merged, so a checkout of origin/{BRANCH} grades it",
         )
     # Quoted: zsh's extendedglob reads the `^` in `<sha>^1` as a glob and refuses the line.
-    since = shlex.quote(ln.opts.since or base)
+    since = shlex.quote(ln.opts.since or pre_merge)
     rerun = f"land.sh --pr {ln.opts.pr} --since {since} {FRESH_FLAG}"
     ln.die(
         f"this landing runs from {OWN_CHECKOUT}, and {what}. PR #{ln.opts.pr} is merged, "

@@ -11,7 +11,8 @@ The code compared is every module this process has loaded from the checkout, plu
 module those import, read from their source: a later phase's function-level import
 (`lib/k8s_roles.py` importing `lib.inventory_lists`) has not run when the refusal does.
 `classify.refuse_stale_code_before_merge` runs the same comparison against origin/master
-before `--arm-merge` merges anything.
+before `--arm-merge` merges anything. A re-land of a merged PR also compares the commits
+master took after that PR.
 """
 
 import ast
@@ -111,15 +112,19 @@ def imported_paths(
     return sorted(found)
 
 
-def stale_paths(git: Git, root: Path, base: str, paths: list[str]) -> list[str] | None:
+def stale_paths(
+    git: Git, root: Path, base: str, paths: list[str], after: str = ""
+) -> list[str] | None:
     """The `paths` whose content in `root`'s HEAD lags `base`; None when git could not say.
 
     A path lags when a commit reachable from `base` and not from HEAD touches it, and HEAD's
     content differs from `base`'s. The content test lets a branch whose own commits carry the
-    same file pass, as after a squash merge.
+    same file pass, as after a squash merge. With `after`, that commit and its ancestors do
+    not count.
     """
+    ignored = [f"^{after}"] if after else []
     touched = git(
-        "log", "--format=", "--name-only", base, "^HEAD", "--", *paths,
+        "log", "--format=", "--name-only", base, "^HEAD", *ignored, "--", *paths,
         cwd=root, check=False,
     )  # fmt: skip
     differs = git(
@@ -146,6 +151,6 @@ def landing_code() -> list[str]:
     return imported_paths(OWN_CHECKOUT, search, loaded)
 
 
-def stale_landing_code(base: str) -> list[str] | None:
+def stale_landing_code(base: str, after: str = "") -> list[str] | None:
     """`stale_paths` for `landing_code()`."""
-    return stale_paths(git, OWN_CHECKOUT, base, landing_code())
+    return stale_paths(git, OWN_CHECKOUT, base, landing_code(), after)

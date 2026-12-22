@@ -192,7 +192,8 @@ def grading_argv(opts: Options, since: str) -> list[str]:
     """`argv` that grades the merged PR `opts` names, with no flag that merges or forks.
 
     Without `--await-merge`, the child's checkout is made after the merge, so it holds the
-    merge commit's parent and cannot find its own code stale again.
+    merge commit's parent, the only base `classify.refuse_stale_code` compares under
+    `CHILD_ENV`. So the child cannot find its own code stale again.
     """
     argv = ["--pr", opts.pr, "--since", since, "--ci-timeout", str(opts.ci_timeout)]
     if opts.tags:
