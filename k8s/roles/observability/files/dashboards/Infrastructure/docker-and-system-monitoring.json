@@ -2126,6 +2126,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Each container's memory limit. A container with no limit has no row.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -2191,7 +2192,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(container_spec_memory_limit_bytes{container!=\"\"}) by (namespace, pod, container) ",
+          "expr": "max by (namespace, pod, container) (container_spec_memory_limit_bytes{container!=\"\"} > 0)",
           "hide": false,
           "intervalFactor": 2,
           "legendFormat": "{{namespace}}/{{pod}}/{{container}}",
@@ -2211,7 +2212,7 @@
           "step": 240
         }
       ],
-      "title": "Limit memory",
+      "title": "Memory limit",
       "transformations": [
         {
           "id": "reduce",
@@ -2334,6 +2335,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "How much of its memory limit each container uses, page cache included. The kernel reclaims cache before it kills a container, so a high share is not by itself close to an OOM kill. A container with no limit has no row.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -2386,7 +2388,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(100 - ((container_spec_memory_limit_bytes{container!=\"\"} - container_memory_usage_bytes{container!=\"\"})  * 100 / container_spec_memory_limit_bytes{container!=\"\"}) ) by (namespace, pod, container) ",
+          "expr": "100 * max by (namespace, pod, container) (container_memory_usage_bytes{container!=\"\"}) / max by (namespace, pod, container) (container_spec_memory_limit_bytes{container!=\"\"} > 0)",
           "intervalFactor": 2,
           "legendFormat": "{{namespace}}/{{pod}}/{{container}}",
           "metric": "",
@@ -2418,7 +2420,7 @@
           "step": 240
         }
       ],
-      "title": "Remaining memory",
+      "title": "Memory used, share of limit",
       "transformations": [
         {
           "id": "reduce",
