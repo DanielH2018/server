@@ -42,6 +42,9 @@
 # publishes a newer homelab-daniel-pi, so the Pi applies a change without waiting for the daily
 # fire. The daily timer below stays the fallback. No file here needs a credential.
 #
+# pi-power-wake is a one-minute timer that wakes both k3s nodes over the LAN once mains is back
+# after a power-loss shutdown. No file here needs a credential.
+#
 # The reconcile timing drop-in copies reconcile's per-action timing lines, and those of its wait
 # unit, to /var/log/pi-health/reconcile.log. pi-log-forwarder ships that file to Loki, because the Pi's
 # journal archives are root-only and last about five days. No file here needs a credential.
@@ -50,7 +53,7 @@
 # core-dump drop-in, the apport drop-in, the login banner and the base packages. No file here needs
 # a credential.
 description: daniel-pi's homelab host package
-components: [reconcile, secrets-unit, pi-heartbeats, pi-updater-poll, crowdsec-probe, pi-compose, pi-log-forwarder, unattended-upgrades, sshd, host-tuning, apt-docker, pi-tuning, pi-node-exporter, pi-resolver, pi-peer-backup-target, pi-docker, sops, fail2ban, integrity-scans, postfix, accounting, host-maintenance, ssh-firewall, host-hardening]
+components: [reconcile, secrets-unit, pi-heartbeats, pi-updater-poll, pi-power-wake, crowdsec-probe, pi-compose, pi-log-forwarder, unattended-upgrades, sshd, host-tuning, apt-docker, pi-tuning, pi-node-exporter, pi-resolver, pi-peer-backup-target, pi-docker, sops, fail2ban, integrity-scans, postfix, accounting, host-maintenance, ssh-firewall, host-hardening]
 credentials:
   - healthchecks_ping_key
 # The two nodes' machine keys, each usable only from its own node. The regexp matches the key

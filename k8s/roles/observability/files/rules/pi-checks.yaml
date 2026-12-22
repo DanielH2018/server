@@ -1,6 +1,7 @@
-# The Pi's checks: the SD-card health heartbeat and the container-recovery heartbeat, plus the watchdog daemon and
-# audit-log heartbeats and the journal-warnings copier's heartbeat. All five ship in the homelab-daniel-pi
-# package (hosts/components/pi-heartbeats/) and write a `homelab_check_*` textfile to the
+# The Pi's checks: the SD-card health heartbeat and the container-recovery heartbeat, plus the
+# watchdog daemon and audit-log heartbeats, the journal-warnings copier's heartbeat and the power
+# waker. All six ship in the homelab-daniel-pi package (hosts/components/pi-heartbeats/ and
+# hosts/components/pi-power-wake/) and write a `homelab_check_*` textfile to the
 # `node-pi` scrape job, so these rules read the metric contract of
 # docs/monitoring/alerting/alert-plane-rules.md, *The producer metric contract*. Plain YAML, never
 # Jinja: builder.py:prometheus_rules carries this file verbatim.
@@ -170,3 +171,46 @@ groups:
             No pi-journal-warnings-health heartbeat newer than 15 minutes reached Prometheus from
             daniel-pi, so the journal's warnings may not reach Loki before a hard reboot erases
             them. Read `systemctl status homelab-pi-journal-warnings.timer` on daniel-pi.
+      # `for` outlasts an address that is not in the Pi's neighbour table yet after an install.
+      - alert: PiPowerWakeFailed
+        expr: homelab_check_success{check="pi-power-wake",origin="daniel-pi"} == 0
+        for: 30m
+        labels:
+          severity: warning
+          service: daniel-pi
+        annotations:
+          summary: 'daniel-pi: a power cut would leave a server switched off.'
+          description: >-
+            pi-power-wake on daniel-pi cannot do its job: it holds no hardware address for a
+            server, or the device that shows mains has not answered for a day. Run
+            `/usr/lib/homelab/pi-power-wake status` on daniel-pi to see which.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipowerwakefailed
+      - alert: PiPowerWakeNotReporting
+        expr: |
+          (
+              time() - homelab_check_last_run_timestamp_seconds{check="pi-power-wake",origin="daniel-pi"} > 900
+            or
+              absent_over_time(homelab_check_last_run_timestamp_seconds{check="pi-power-wake",origin="daniel-pi"}[900s])
+          )
+          unless on (origin) (up{job="node-pi"} == 0)
+        labels:
+          severity: warning
+          service: daniel-pi
+        annotations:
+          summary: 'daniel-pi: the watch that wakes the servers after a power cut has stopped.'
+          description: >-
+            No pi-power-wake verdict newer than 15 minutes reached Prometheus from daniel-pi, so
+            nothing powers the servers on after an outage. Read
+            `systemctl status homelab-pi-power-wake.timer` on daniel-pi.
+      - alert: PiPowerWakeHeld
+        expr: time() - (homelab_power_wake_held_since_timestamp_seconds{origin="daniel-pi"} > 0) > 86400
+        labels:
+          severity: warning
+          service: daniel-pi
+        annotations:
+          summary: 'daniel-pi: waking the servers has been on hold for a day.'
+          description: >-
+            /var/lib/pi-power-wake/do-not-wake was set more than a day ago, so the servers stay off
+            after a power cut. Once the planned work is over, run
+            `/usr/lib/homelab/pi-power-wake release` on daniel-pi.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipowerwakeheld

@@ -582,6 +582,27 @@ is not active, or it is active and `/var/log/audit/audit.log` has had no write f
   Read `df -m /var/log` first, then run `sudo systemctl restart auditd`.
 - The `pi-audit-health` lines in `/var/log/pi-health/health.log` date the stop.
 
+### `PiPowerWakeFailed`
+
+`pi-power-wake` on daniel-pi has failed its check for 30 minutes, so a power cut can leave
+daniel-box or daniel-server switched off after mains returns. Nothing is down yet.
+
+- Run `/usr/lib/homelab/pi-power-wake status` on daniel-pi.
+- **`address unknown` for a host.** The Pi learns the address from its neighbour table while the
+  host answers a ping. Check that a `ping` from the Pi reaches the host.
+- **`signal device: silent`.** The device that shows mains has not answered for a day. It is
+  unplugged, off the Wi-Fi or on another address.
+  `hosts/components/pi-power-wake/component.yml:defaults.pi_power_wake_signal_ip` names the address.
+
+### `PiPowerWakeHeld`
+
+The do-not-wake file on daniel-pi is more than a day old, so the Pi wakes no server after an
+outage.
+
+- Once the planned work is over and both servers are up, run
+  `/usr/lib/homelab/pi-power-wake release` on daniel-pi.
+- A release wakes a server that is still off when an outage took it down less than a day ago.
+
 ### `ClaudeGuardrailAuditFailed`
 
 The `claude-guardrail-audit` check ended with `status=down`, so the auditd watches on Claude

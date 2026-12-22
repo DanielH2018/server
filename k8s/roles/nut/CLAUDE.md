@@ -61,6 +61,12 @@ secondary powers off.
 battery end and lose power mid-write with etcd, the Longhorn primary replicas, Traefik and LAN
 DNS on it.
 
+**The UPS chain only powers off.** When mains returns before the battery is empty, the outlets
+never drop and the hosts stay off. daniel-pi wakes them (`hosts/components/pi-power-wake/`). It
+counts an outage only when a host still answers 4 minutes in, so
+`k8s/roles/nut/defaults/main.yml:nut_onbatt_shutdown_delay` cannot go below 5 minutes
+(`hosts/lib/tests/components/test_pi_power_wake_component.py::test_a_host_still_answers_when_the_outage_is_old_enough_to_count`).
+
 ### Why the two poweroffs are not staggered
 
 The pod's primary upsmon has a `logger` no-op `SHUTDOWNCMD`, so its `HOSTSYNC` gates nothing —
