@@ -9,10 +9,10 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from deploy_tools.land_lib import first_attempt, pr_json
+from deploy_tools.land_lib import pr_json
 from lib.json_types import JsonValue
 
-PR_CONTEXT = f"{first_attempt.CONTEXT}/999"
+PR_CONTEXT = "homelab/landing-attempt/999"
 type Done = subprocess.CompletedProcess[str]
 
 
