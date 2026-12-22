@@ -65,7 +65,6 @@ def test_the_broker_ships_only_behind_its_toggle() -> None:
     entries = shipped()
     assert {e.get("src") or e.get("lib") or e["shared"] for e in entries} == {
         "files/claude_restart.py",
-        "host_lib.py",
         "k8s_conditions.py",
         "weekly_window.py",
         f"templates/{CONFIG}",
@@ -81,14 +80,21 @@ def test_the_broker_ships_only_behind_its_toggle() -> None:
 def test_the_shipped_broker_imports_from_the_package_layout_alone(tmp_path) -> None:
     files = host_mode.render_host("daniel-box").files
     for dst, (body, _mode) in files.items():
-        if dst.startswith("/opt/claude-restart/"):
-            target = tmp_path / dst.removeprefix("/opt/claude-restart/")
+        if dst.startswith(("/opt/claude-restart/", "/usr/lib/homelab/host_lib.py")):
+            target = tmp_path / dst.lstrip("/")
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(body)
-    # `-S` drops the venv's `.pth`, so only the files beside the script resolve its imports.
+    # `-S` drops the venv's `.pth`, so only the package's files resolve the script's imports. The
+    # staged /usr/lib/homelab stands in for the host's, which the script appends after its own.
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    env["PYTHONPATH"] = str(tmp_path / "usr/lib/homelab")
     proc = subprocess.run(
-        [sys.executable, "-S", str(tmp_path / "claude_restart.py"), "--help"],
+        [
+            sys.executable,
+            "-S",
+            str(tmp_path / "opt/claude-restart/claude_restart.py"),
+            "--help",
+        ],
         cwd=tmp_path,
         env=env,
         capture_output=True,

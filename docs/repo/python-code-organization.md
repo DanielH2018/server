@@ -33,8 +33,10 @@ decides what a module may import, so it is the first thing to establish about an
 
 The second row is the constraint that shapes everything else. A role-shipped program cannot
 `from lib.git import git`, because `scripts/lib/` is not on the host. The two cross-role
-shared modules, `host_lib.py` and `bridge/common.py`, are copied beside each consumer by the
-consumer's own tasks, and a test proves each ship list matches the tree.
+shared modules are `host_lib.py` and `bridge/common.py`. A host package installs `host_lib.py`
+once, at `/usr/lib/homelab/`, through the `host-lib` component, and each importing script
+appends that directory to `sys.path`. A role copies `bridge/common.py` beside each consumer, and a
+test proves each ship list matches the tree.
 
 ## Decisions that are settled
 
@@ -144,7 +146,7 @@ Two rows of `tests/repo/census_rows/test_census_rows_layout.py` hold the rule.
 `no-sys-path-change-under-scripts` refuses a `sys.path` change in any module under
 `scripts/`, tests included. Its `SYS_PATH_WRITERS` allow-list names each one that remains
 and why: `lib.host_modules` for `hosts/lib`, the `longhorn_lib` modules a host package copies
-beside `host_lib.py`, and the dev tools that reach the repo's `tests/` or the dotfiles
+into the backup-health reader's install directory, and the dev tools that reach the repo's `tests/` or the dotfiles
 checkout, or set `sys.path[0]` for the pytest run they trace. `scripts-import-their-siblings-dotted` refuses a bare import of a sibling
 module or package. Outside `scripts/`, a module under `tests/` has pytest as its only
 invoker, and `scripts/tests/test_test_module_bootstraps_present.py` refuses an insert there

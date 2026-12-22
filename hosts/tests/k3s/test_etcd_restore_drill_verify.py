@@ -94,12 +94,12 @@ def test_the_isolation_listeners_are_colocated_and_distinct():
     assert not {6443, 6444} & set(listeners.values()), "the live k3s ports"
 
 
-def _isolation_args() -> list[str]:
+def _array(name: str) -> list[str]:
     out = run(
         [
             "bash",
             "-c",
-            f'source "{_SCRIPT}"; printf "%s\\0" "${{ISOLATION_ARGS[@]}}"',
+            f'source "{_SCRIPT}"; printf "%s\\0" "${{{name}[@]}}"',
             "_",
         ],
         check=True,
@@ -110,14 +110,14 @@ def _isolation_args() -> list[str]:
 def test_a_loopback_advertise_address_runs_with_the_endpoint_reconciler_off():
     """From k3s v1.37.1 the API server refuses a loopback advertise address unless the endpoint
     reconciler is `none`, the one reconciler whose ValidateIP accepts any address."""
-    args = _isolation_args()
-    advertise = ipaddress.ip_address(args[args.index("--advertise-address") + 1])
+    listen = _array("LISTEN_ARGS")
+    advertise = ipaddress.ip_address(listen[listen.index("--advertise-address") + 1])
     assert advertise.is_loopback, (
-        "the scratch server must not advertise a routable address"
+        "without --await-agent the scratch server must not advertise a routable address"
     )
-    assert "--kube-apiserver-arg=endpoint-reconciler-type=none" in args, (
-        "a loopback advertise address with the endpoint reconciler on exits at startup"
-    )
+    assert "--kube-apiserver-arg=endpoint-reconciler-type=none" in _array(
+        "ISOLATION_ARGS"
+    ), "a loopback advertise address with the endpoint reconciler on exits at startup"
 
 
 def test_the_restore_stage_hands_k3s_the_token_through_the_environment():
@@ -164,6 +164,82 @@ def test_zero_pvcs_is_refused():
     assert result.returncode == 1
     assert "VERIFY_OK" not in result.stdout
     assert "no PVCs in the restored set" in result.stderr
+
+
+def _run_agent_check(
+    registered: bool, bound: int, list_fails: bool = False
+) -> subprocess.CompletedProcess:
+    """Source the drill script and call verify_agent_node() against a stub kubectl.
+
+    The stub reports the agent's Node only when `registered`, and lists `bound` pods on it, or
+    fails the pod list when `list_fails`. An empty list prints what kubectl prints: nothing on
+    stdout, `No resources found` on stderr, exit 0. AGENT_TIMEOUT=0 makes a missing Node fail at once, and
+    AGENT_SETTLE=0 skips the wait before the pod list.
+    """
+    node = "echo v1.37.3+k3s1" if registered else "return 1"
+    if list_fails:
+        pods = "echo 'error: the server is unavailable' >&2; return 1"
+    elif bound:
+        pods = f'seq {bound} | sed "s|^|pod/pod-|"'
+    else:
+        pods = "echo 'No resources found' >&2"
+    script = f"""
+    source "{_SCRIPT}"
+    k3s() {{
+      case " $* " in
+        *" node "*) {node} ;;
+        *" pods "*) {pods} ;;
+      esac
+    }}
+    KUBECTL=(k3s kubectl --kubeconfig /tmp/does-not-matter.kubeconfig)
+    AWAIT_AGENT=etcd-drill-agent
+    AGENT_TIMEOUT=0
+    AGENT_SETTLE=0
+    verify_agent_node
+    echo AGENT_OK
+    """
+    return run(["bash", "-c", script, "_"])
+
+
+def test_an_agent_that_registered_with_no_pod_bound_passes():
+    # ACCEPT: the Node came back from the agent's kubelet and nothing restored is bound to it.
+    result = _run_agent_check(registered=True, bound=0)
+    assert result.returncode == 0, result.stderr
+    assert "AGENT_OK" in result.stdout
+    assert (
+        "etcd-drill-agent registered, kubelet v1.37.3+k3s1, 0 pod(s) bound after 0s"
+        in result.stdout
+    )
+
+
+def test_an_agent_that_never_registered_is_refused():
+    # REJECT: the handshake failed, so no Node exists.
+    result = _run_agent_check(registered=False, bound=0)
+    assert result.returncode == 1
+    assert "AGENT_OK" not in result.stdout
+    assert "no agent registered node etcd-drill-agent" in result.stderr
+
+
+def test_a_restored_pod_bound_to_the_agent_is_refused():
+    # REJECT: the agent's kubelet would start a restored workload with its real credentials.
+    result = _run_agent_check(registered=True, bound=2)
+    assert result.returncode == 1
+    assert "AGENT_OK" not in result.stdout
+    assert "2 restored pod(s) are bound to etcd-drill-agent" in result.stderr
+
+
+def test_a_failed_pod_list_is_refused_rather_than_read_as_none_bound():
+    # REJECT: an API error must not pass the check that keeps restored pods off the agent.
+    result = _run_agent_check(registered=True, bound=0, list_fails=True)
+    assert result.returncode == 1
+    assert "AGENT_OK" not in result.stdout
+    assert "could not list the pods bound to etcd-drill-agent" in result.stderr
+
+
+def test_both_k3s_stages_run_without_a_scheduler():
+    """The agent can join during the reset stage too, and a scheduler there binds DaemonSet pods
+    to its node, which its kubelet then starts with their real credentials."""
+    assert "--disable-scheduler" in _array("ISOLATION_ARGS")
 
 
 def test_sourcing_the_script_runs_no_live_side_effects():

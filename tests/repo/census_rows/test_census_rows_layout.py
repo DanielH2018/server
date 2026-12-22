@@ -404,7 +404,7 @@ ROWS = (
         reason=(
             f"A directory holding more than {SUITE_CAP} test modules is grouped into subject "
             "directories, and a grouped suite holds no test module beside its groups "
-            "(.claude/rules/python-layout.md). Move the new module into the group for its "
+            "(.claude/rules/test-layout.md). Move the new module into the group for its "
             "subject, or split the directory. Shared `_*.py` helpers and `conftest.py` stay "
             "at the suite's root."
         ),
