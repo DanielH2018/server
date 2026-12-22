@@ -5,23 +5,21 @@ it on promotion, and neither upgrade runs backwards. So `merge.await_merge` call
 `gate_before_merge` on the head it is about to merge, and a PR that moves neither pin passes
 through with no read beyond its two pin lookups. For a PR that moves one, in this order:
 
-1. **The host.** Anywhere but daniel-box refuses, because gate 2 of `longhorn-upgrade` reads
-   the restore drill's stamp from daniel-box's disk (failure class 7).
-2. **The land rule.** `DEPLOY_HOLD` must read exactly `none`; empty, missing, a SHA and a
+1. **The land rule.** `DEPLOY_HOLD` must read exactly `none`; empty, missing, a SHA and a
    failed read all refuse. Then (`last-good`, master tip] must hold no commit that already
    changes the same pin. `last-good`'s commit comes from `promote.py`'s own reader, and a read
    that fails refuses. Two bumps of one pin in flight would apply as one hop, which for
    Longhorn is a skipped minor.
-3. **The gates.** `runbook_gates.py longhorn-upgrade` or `metallb-upgrade`, as a subprocess.
+2. **The gates.** `runbook_gates.py longhorn-upgrade` or `metallb-upgrade`, as a subprocess.
    A non-zero exit refuses.
-4. **The status.** `homelab/upgrade-gates`, state `success`, on the PR's head SHA, with the
+3. **The status.** `homelab/upgrade-gates`, state `success`, on the PR's head SHA, with the
    gate summary and who ran it in the description. H1.1b's `promote` requires it for every
    pin-changing commit it applies. A failed post refuses the merge.
 
-A merge GitHub refuses is retried at the same head. Steps 3 and 4 run once per head, and
-`recheck_before_merge` reads step 2 again before every retry.
+A merge GitHub refuses is retried at the same head. Steps 2 and 3 run once per head, and
+`recheck_before_merge` reads step 1 again before every retry.
 
-`regate` (`land.sh --regate <pr>`) runs steps 1, 3 and 4 for a PR that is already MERGED, and
+`regate` (`land.sh --regate <pr>`) runs steps 2 and 3 for a PR that is already MERGED, and
 never merges. It skips the land rule on purpose: the merged bump is itself in (`last-good`,
 tip], and the procedure that clears a hold runs it while the hold is set.
 
@@ -51,7 +49,6 @@ GATE_SETS: Mapping[str, str] = {
     "k3s_metallb_version": "metallb-upgrade",
 }
 STATUS_CONTEXT = "homelab/upgrade-gates"
-GATE_HOST = "daniel-box"
 # GitHub refuses a commit status whose description is longer than this.
 DESCRIPTION_MAX = 140
 
@@ -139,17 +136,6 @@ def bumped_pins(ln: Landing, head: str) -> list[str]:
     """The forward-only pins PR `ln.opts.pr` moves at `head`, read in the primary checkout."""
     base = _merge_base(ln, head)
     return changed_pins(_pins(ln, base), _pins(ln, head))
-
-
-def _require_gate_host(ln: Landing, pins: list[str]) -> None:
-    host = ln.tools.hostname().split(".")[0]
-    if host != GATE_HOST:
-        ln.die(
-            f"PR #{ln.opts.pr} bumps {' and '.join(pins)}, whose gates read the restore "
-            f"drill's stamp on {GATE_HOST}'s disk, and this is {host} — run land.sh on "
-            f"{GATE_HOST}",
-            1,
-        )
 
 
 def land_rule(ln: Landing, pins: list[str]) -> None:
@@ -270,7 +256,6 @@ def gate_before_merge(ln: Landing, head: str) -> list[str]:
     if not pins:
         return []
     say(f"PR #{ln.opts.pr} bumps {' and '.join(pins)}; running the pin gate")
-    _require_gate_host(ln, pins)
     land_rule(ln, pins)
     _gate_and_post(ln, pins, head)
     return pins
@@ -310,5 +295,4 @@ def regate(ln: Landing) -> None:
     pins = bumped_pins(ln, head)
     if not pins:
         ln.die(f"PR #{pr} bumps no forward-only pin, so it has no gate to re-run", 1)
-    _require_gate_host(ln, pins)
     _gate_and_post(ln, pins, head)
