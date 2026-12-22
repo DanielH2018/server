@@ -140,7 +140,7 @@ rest: !include rest.yaml
 # DECIDED: end the loop from this repo with a second connection, not wait on an upstream
 # pychromecast fix.
 shell_command:
-  bedroom_display_quit_app: /usr/local/bin/python3 /config/cast_quit_app.py 10.0.0.137
+  bedroom_display_quit_app: /usr/local/bin/python3 /config/cast_quit_app.py 10.0.0.136
 
 # Recorder hygiene: history, logbook and energy load the recorder with defaults (SQLite, keep 10
 # days, record everything); this top-level recorder: block customizes it. Trim the
