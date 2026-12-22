@@ -143,22 +143,21 @@ def run_pytest(
         if k not in ("UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV")
     }
     env.update(CI_ENV)
-    argv = [
-        "uv",
-        "run",
-        "--frozen",
-        "python",
-        "-m",
-        "pytest",
-        "-q",
-        "-n",
-        str(WORKERS),
-        "-p",
-        "no:cacheprovider",
-        *modules,
-    ]
     with subprocess.Popen(
-        argv,
+        [
+            "uv",
+            "run",
+            "--frozen",
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "-n",
+            str(WORKERS),
+            "-p",
+            "no:cacheprovider",
+            *modules,
+        ],
         cwd=checkout,
         env=env,
         stdout=subprocess.PIPE,
@@ -172,7 +171,7 @@ def run_pytest(
             # The whole group: killing `uv` alone leaves its pytest queued for a test slot.
             os.killpg(proc.pid, signal.SIGKILL)
             raise
-    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+    return subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
 
 
 def select(checkout: Path) -> affected_table.Selection:
