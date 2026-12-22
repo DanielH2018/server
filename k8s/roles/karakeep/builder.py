@@ -522,11 +522,16 @@ def deployment(ctx: Context) -> Manifest:
         # card falls back to the page's own preview image. The archive pruner drains the
         # ones already stored.
         "CRAWLER_STORE_SCREENSHOT": "false",
-        "OPENAI_BASE_URL": "https://generativelanguage.googleapis.com/v1beta",
-        "INFERENCE_TEXT_MODEL": "gemini-2.5-flash-lite",
-        "INFERENCE_IMAGE_MODEL": "gemini-2.5-flash-lite",
-        "INFERENCE_TAGS_ENABLED": "true",
-        # Tagging is network-bound, so 3 workers. More risk Gemini 429s and silently
+        # The app has only OpenAI and Ollama clients, so it reaches Claude through Anthropic's
+        # OpenAI-compatible endpoint, which refuses INFERENCE_OUTPUT_SCHEMA=json.
+        "OPENAI_BASE_URL": "https://api.anthropic.com/v1",
+        "INFERENCE_TEXT_MODEL": "claude-haiku-5-5",
+        "INFERENCE_IMAGE_MODEL": "claude-haiku-5-5",
+        "INFERENCE_ENABLE_AUTO_TAGGING": "true",
+        # The model's thinking counts toward this cap, and the endpoint ignores
+        # OPENAI_REASONING_EFFORT. The app's default, 2048, can end a reply before its tags.
+        "INFERENCE_MAX_OUTPUT_TOKENS": "8192",
+        # Tagging is network-bound, so 3 workers. More risk 429s and silently
         # dropped jobs.
         "INFERENCE_NUM_WORKERS": "3",
     }
