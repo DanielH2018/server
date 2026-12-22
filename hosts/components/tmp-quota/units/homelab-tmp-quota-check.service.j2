@@ -1,11 +1,14 @@
 # Shipped by the host package's tmp-quota component. Started by homelab-tmp-quota-check.timer.
 [Unit]
-Description=Check that the kernel holds each user to {{ tmp_quota_gib }} GiB of /tmp
+Description=Check that the kernel holds each user to {{ tmp_quota_gib }} GiB of /tmp and of /dev/shm
 # The quota files take effect at a boot, so a run before the reboot they wait for would fail.
 ConditionPathExists=!/run/homelab/reboot-pending
+# Caps a system user added since the last run, who would otherwise read as having no limit.
+Wants=homelab-dev-shm-quota.service
+After=homelab-dev-shm-quota.service
 
 [Service]
 Type=oneshot
 SyslogLevel=notice
 SyslogIdentifier=tmp-quota-check
-ExecStart=/usr/lib/homelab/tmp-quota-check {{ tmp_quota_gib }}
+ExecStart=/usr/lib/homelab/tmp-quota check {{ tmp_quota_gib }}
