@@ -56,7 +56,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "",
+      "description": "Requests over the dashboard's time range, by method and status code.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -70,7 +70,7 @@
             }
           },
           "mappings": [],
-          "unit": "reqps"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -93,7 +93,7 @@
         "pieType": "pie",
         "reduceOptions": {
           "calcs": [
-            "mean"
+            "lastNotNull"
           ],
           "fields": "",
           "values": false
@@ -112,11 +112,12 @@
           },
           "disableTextWrap": false,
           "editorMode": "builder",
-          "expr": "sum by(method, code) (rate(traefik_service_requests_total{protocol=\"http\"}[$__rate_interval])) > 0",
+          "expr": "sum by(method, code) (increase(traefik_service_requests_total{protocol=\"http\"}[$__range])) > 0",
           "fullMetaSearch": false,
           "includeNullMetadata": true,
+          "instant": true,
           "legendFormat": "{{method}}[{{code}}]",
-          "range": true,
+          "range": false,
           "refId": "A",
           "useBackend": false
         }
@@ -129,6 +130,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Requests over the dashboard's time range, by service.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -167,7 +169,7 @@
         "pieType": "pie",
         "reduceOptions": {
           "calcs": [
-            "last"
+            "lastNotNull"
           ],
           "fields": "",
           "values": false
@@ -186,12 +188,13 @@
             "uid": "EGdsQqhVk"
           },
           "editorMode": "code",
-          "expr": "count by(service) (rate(traefik_service_requests_total[$__rate_interval]))",
+          "expr": "sum by(service) (increase(traefik_service_requests_total[$__range])) > 0",
           "format": "time_series",
+          "instant": true,
           "interval": "",
           "intervalFactor": 2,
           "legendFormat": "{{ service }}",
-          "range": true,
+          "range": false,
           "refId": "A"
         }
       ],
