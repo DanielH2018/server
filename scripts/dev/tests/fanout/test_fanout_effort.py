@@ -60,7 +60,7 @@ def test_the_reviewer_stays_on_its_pinned_version_whatever_the_rung(tmp_path):
     pipeline, _ = _pipeline(tmp_path, [])
     pipeline.record.implementer = TOP
     argv = pipeline._reviewer()
-    pinned = ("claude-opus-5-5", "medium")
+    pinned = ("claude-opus-5-6", "medium")
     assert (_flag(argv, "--model"), _flag(argv, "--effort")) == pinned
 
 
