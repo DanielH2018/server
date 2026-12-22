@@ -99,7 +99,7 @@ here must satisfy this summary.
   (`k8s/roles/autofix-bridge/tests/test_autofix.py::test_title_hold_import_blocked_is_not_a_candidate`).
 - **Mode (per actuator, explicit + reversible):** sidecar `DRY_RUN` (live, in
   `k8s/roles/autofix-bridge/builder.py`) and fake-remux
-  `FAKE_REMUX_REPLACE_MODE` (off/shadow/live, run `live` by host_vars:
+  `FAKE_REMUX_REPLACE_MODE` (off/shadow/live, run `live` by
   `hosts/daniel-box/vars.yml:autofix_fake_remux_replace_mode`). Returning either
   plane to report-only is one env flip, merged (the sidecar's reaches the pod through
   `promote`) or deployed (fake-remux's through daniel-box's package) — preserve that.
