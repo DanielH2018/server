@@ -49,8 +49,8 @@ def test_the_real_tree_names_the_image_pins_it_must_find():
     )
     assert (
         "image:",
-        "hosts/components/pi-compose/services/alloy/compose.yaml.j2",
-    ) in {p[1:] for p in pins["grafana/alloy"]}
+        "hosts/components/pi-compose/services/autoheal/compose.yaml.j2",
+    ) in {p[1:] for p in pins["willfarrell/autoheal"]}
     assert not [name for name in pins if "{{" in name or "code-server" in name]
 
 

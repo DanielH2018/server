@@ -60,9 +60,9 @@ global warn level hides them. Each drop names one success shape; Flux's applies 
 an object, its dispatched failure events and CrowdSec's non-2xx LAPI calls still ship.
 `tests/k8s/alloy/test_alloy_drops_routine_success_lines.py` holds each shape both ways, through
 `dropped_by` in `tests/k8s/alloy/_alloy_pods_pipeline.py`. blackbox-exporter, exportarr and
-karakeep run at warn in their own config instead. The Pi's Alloy drops docker-proxy's 2xx
-request lines and keeps its 403s and 503s
-(`hosts/lib/tests/pi_compose/test_pi_compose_alloy.py::test_a_proxy_denial_or_dead_socket_line_still_ships`).
+karakeep run at warn in their own config instead. The Pi's log forwarder drops
+docker-proxy's 2xx request lines and keeps its 403s and 503s
+(`hosts/lib/tests/components/test_pi_log_forwarder_component.py::test_untagged_day_old_and_proxy_success_lines_are_dropped_and_a_denial_ships`).
 
 ## Host lines and the `program` label
 

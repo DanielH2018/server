@@ -24,9 +24,10 @@
 groups:
   - name: log-pipeline
     rules:
-      # Client side: entries Alloy (cluster) or Alloy on the Pi gave up on, over every drop
-      # reason. Ordinary churn tops out near 1020 an hour and the smallest genuine burst measured
-      # was 6261 an hour. The `DECIDED:` marker in test_scrape_target_rule_jobs.py has why 3000.
+      # Client side: entries the cluster's Alloy gave up on, over every drop reason. The Pi's
+      # forwarder exports no counter: it retries until Loki answers, and LokiDiscardingEntries
+      # counts what Loki refuses. Ordinary churn tops out near 1020 an hour and the smallest
+      # genuine burst measured was 6261 an hour. The `DECIDED:` marker in test_scrape_target_rule_jobs.py has why 3000.
       - alert: LogShipperDroppingEntries
         expr: >-
           sum(increase(loki_write_dropped_entries_total[1h])) > 3000

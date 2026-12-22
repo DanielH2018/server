@@ -751,7 +751,7 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   | `SystemdUnitsFailed` | `none` | A host unit. A failed triage unit raises it, and `homelab-alert@` already pages the unit |
   | `ClaudeTriageNotDiagnosing` | `none` | Triage itself, which cannot diagnose its own failure |
   | `ExtraProbeFailed:wg-easy`, `ScrapeTargetDown:daniel-pi` | `none` | The Pi's wg-easy probe and its scrape targets. They fall together when the Pi runs out of memory, and neither the session nor the restart broker reaches the Pi |
-  | `ScrapeTargetDown:alloy`, `ScrapeTargetFlapping:alloy`, `ScrapeTargetFlapping:daniel-pi` | `none` | The Pi's other scrape falls, for the same reason. `alloy` on these alerts is the Pi's `alloy-pi` job alone. The operator ruled on all three on 2026-12-22 |
+  | `ScrapeTargetFlapping:daniel-pi` | `none` | The Pi's scrape flaps, for the same reason. The operator ruled on it on 2026-12-22 |
   | `HostCheckOverdue:daniel-pi`, `PiRecoveryNotReporting:daniel-pi`, `UcfDistNotReporting:daniel-pi` | `none` | A daniel-pi check's deadman, which falls with every Pi scrape flap |
 
   The table replaced a `critical` severity floor (#8242). Every down-class alert is a

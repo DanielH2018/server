@@ -1,10 +1,10 @@
 """loki-homelab's `job` label values have one owner: `loki_streams` in estate/vars.yml.
 
-Both Alloy configs stamp their streams from it, and monitor-bridge's settings render its
-selectors from it. Neither direction is checked by the render alone, so this holds both:
+Both shippers, the cluster's Alloy and the Pi's rsyslog forwarder, stamp their streams from it,
+and monitor-bridge's settings render its selectors from it. Neither direction is checked by the render alone, so this holds both:
 
-- every `job` value the owner lists is one an Alloy config emits, and every value an Alloy config
-  emits is listed. A dead entry such as the `job="traefik"` monitor-bridge once selected on is
+- every `job` value the owner lists is one a shipper emits, and every value a shipper emits is
+  listed. A dead entry such as the `job="traefik"` monitor-bridge once selected on is
   the first half's failure.
 - every `job` value a consumer selects on is one the owner lists. A selector on a value nothing
   emits matches no stream, and a freshness or error arm reads that silence as health.
@@ -17,7 +17,7 @@ against it are out of scope.
 
 The rule files get four more checks, because a `job` check passes a `container`, `machine` or
 `app` matcher unread, and a rule on a selector that matches nothing never fires: each label name
-is one the Alloy streams carry, each `machine` value is one `loki_streams` lists, each
+is one the shipped streams carry, each `machine` value is one `loki_streams` lists, each
 `container` value is a container a rendered template declares, and each silence rule stays on
 its side of the Pi boundary.
 """
@@ -52,12 +52,15 @@ _LOKI_RULES = REPO / "k8s/roles/loki-homelab/files/rules"
 _LOGQL_MODULE_ROOT = REPO / "scripts/diagnostics/probe_lib"
 
 
-def _emitted_jobs(alloy_config: str) -> set[str]:
-    """The `job` values a rendered Alloy config stamps, from file targets and relabel rules."""
-    found = set(re.findall(r'"job"\s*=\s*"([^"]+)"', alloy_config))
+def _emitted_jobs(config: str) -> set[str]:
+    """The `job` values a rendered config stamps.
+
+    Alloy writes them in file targets and relabel rules, and the Pi's forwarder in a JSON object.
+    """
+    found = set(re.findall(r'"job"\s*[=:]\s*"([^"]+)"', config))
     found |= set(
         re.findall(
-            r'target_label\s*=\s*"job"\s*\n\s*replacement\s*=\s*"([^"]+)"', alloy_config
+            r'target_label\s*=\s*"job"\s*\n\s*replacement\s*=\s*"([^"]+)"', config
         )
     )
     return found
@@ -76,16 +79,16 @@ def _selected_jobs(expr: str) -> set[str]:
     return jobs
 
 
-def _pi_alloy_config() -> str:
-    """The config the Pi installs, from the rendered package (H5.8), not a role template."""
+def _pi_forwarder_config() -> str:
+    """The config the Pi installs, from the rendered package, not the template."""
     package = host_mode.render_host("daniel-pi")
-    return package.files["/usr/lib/homelab/compose/alloy/config.alloy"][0].decode()
+    return package.files["/usr/lib/homelab/homelab-log-forwarder.conf"][0].decode()
 
 
-def _alloy_configs() -> dict[str, str]:
+def _shipper_configs() -> dict[str, str]:
     return {
         "loki-homelab": render_role_template("loki-homelab", "config/config.alloy.j2"),
-        "alloy (daniel-pi)": _pi_alloy_config(),
+        "daniel-pi": _pi_forwarder_config(),
     }
 
 
@@ -188,9 +191,9 @@ def test_the_owner_lists_every_stream_role():
     }
 
 
-@pytest.mark.parametrize("name", ["loki-homelab", "alloy (daniel-pi)"])
-def test_each_alloy_config_emits_only_owner_values(name):
-    emitted = _emitted_jobs(_alloy_configs()[name])
+@pytest.mark.parametrize("name", ["loki-homelab", "daniel-pi"])
+def test_each_shipper_emits_only_owner_values(name):
+    emitted = _emitted_jobs(_shipper_configs()[name])
     assert emitted, f"{name}: no `job` value parsed, so the config shape changed"
     assert emitted <= OWNER_JOBS, (
         f"{name} stamps job values loki_streams does not list: {sorted(emitted - OWNER_JOBS)}"
@@ -203,15 +206,15 @@ def _unemitted(owner_jobs: set[str], configs: dict[str, str]) -> set[str]:
 
 
 def test_every_owner_value_is_emitted():
-    dead = _unemitted(OWNER_JOBS, _alloy_configs())
+    dead = _unemitted(OWNER_JOBS, _shipper_configs())
     assert not dead, (
-        "loki_streams lists job values no Alloy config emits, so a selector on them matches "
+        "loki_streams lists job values no shipper emits, so a selector on them matches "
         f"nothing: {sorted(dead)}"
     )
 
 
 def test_an_owner_value_nothing_emits_is_flagged():
-    assert _unemitted(OWNER_JOBS | {"traefik"}, _alloy_configs()) == {"traefik"}
+    assert _unemitted(OWNER_JOBS | {"traefik"}, _shipper_configs()) == {"traefik"}
 
 
 def test_the_consumer_census_finds_its_named_members():
@@ -238,7 +241,7 @@ def test_the_consumer_census_finds_its_named_members():
 def test_every_consumer_selects_only_owner_values():
     unknown = _unknown_jobs(_consumers())
     assert not unknown, (
-        "these consumers select job values no Alloy config emits, so the query matches no "
+        "these consumers select job values no shipper emits, so the query matches no "
         f"stream and reads as silence: {unknown}"
     )
 
@@ -302,7 +305,7 @@ def test_loki_rules_select_on_stream_labels_is_clean():
         f"the rule selectors name only {sorted(named)}, so this check reads too little"
     )
     assert not _unknown_labels(exprs), (
-        "a Loki rule selects on a label the Alloy streams do not carry, so it matches no "
+        "a Loki rule selects on a label no shipped stream carries, so it matches no "
         "stream and its count reads zero forever"
     )
 
@@ -338,7 +341,7 @@ def test_loki_rules_group_by_stream_labels_is_clean():
         "HostLogErrors no longer groups by program, so this check no longer reads it"
     )
     assert not _unknown_grouping(exprs), (
-        "a Loki rule groups by a label the Alloy streams do not carry, so its alert fires "
+        "a Loki rule groups by a label no shipped stream carries, so its alert fires "
         "with that label empty"
     )
 

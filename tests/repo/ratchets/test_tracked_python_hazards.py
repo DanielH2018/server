@@ -126,6 +126,9 @@ SUBPROCESS_DRIVEN: frozenset[str] = frozenset(
         # Its clock-skew test dates tokens against the live clock: the judge is PyJWT's
         # `jwt.decode`, which takes no `now`.
         "k8s/roles/vault-mcp/tests/test_oauth_resource.py",
+        # Its log lines are dated against the live clock: the judge is a real rsyslogd, whose
+        # `$$now` takes no argument.
+        "hosts/lib/tests/components/test_pi_log_forwarder_component.py",
     }
 )
 

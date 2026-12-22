@@ -6,8 +6,8 @@ publishes one, and `PiPortDead` pages a dead port. The job's targets come from d
 `compose_services` — every entry with a `port` — in
 `prometheus.yml.j2`. The derivation is what keeps the set from drifting as containers come and
 go, but a derivation can also silently drop a name it was written to cover, which is the failure
-this pins: `published_ports` returning one name instead of two reads as a narrowing nobody sees,
-and the rule goes blind to whichever container fell out.
+this pins: a list one name short reads as a narrowing nobody sees, and the rule goes blind to
+whichever container fell out.
 
 Asserted against the RENDERED `prometheus.yml`, not against the template's text. The targets
 come from a `{% for %}` loop, so a source scan can only confirm that the Jinja is still spelled
@@ -39,7 +39,7 @@ from lib.json_types import as_object
 JOB = "blackbox-pi-ports"
 
 # The port is pinned with the name because the probe connects to it.
-EXPECTED_PUBLISHERS = {"alloy": 12345, "wg-easy": 51821}
+EXPECTED_PUBLISHERS = {"wg-easy": 51821}
 # These publish no port. A rule that flagged them would page forever.
 EXPECTED_NON_PUBLISHERS = {"docker-proxy", "autoheal", "docker-proxy-lifecycle"}
 # Not watched: the probe is a TCP connect, with no equivalent for UDP.
@@ -118,26 +118,22 @@ def test_the_set_follows_the_inventory_rather_than_a_typed_list():
     Both directions, because they fail differently. A list that cannot grow leaves a new
     container unwatched; one that cannot shrink probes a port nothing listens on any more.
     """
-    added = published(
-        [*_pi_vars()["compose_services"], {"name": "probe-publisher", "port": 65000}]
-    )
+    publisher = {"name": "probe-publisher", "port": 65000}
+    added = published([*_pi_vars()["compose_services"], publisher])
     assert added.get("probe-publisher") == 65000, (
         f"a Pi container with a `port` did not reach {JOB}; the targets are typed in, not "
         f"derived, and the next container added to the Pi goes unwatched. got {added!r}"
     )
-    # The `alloy-pi` scrape job reads alloy's port from the same list.
-    pi = _pi_vars()
     unported = published(
         [
-            {
-                key: value
-                for key, value in e.items()
-                if not (e["name"] == "wg-easy" and key == "port")
-            }
-            for e in pi["compose_services"]
+            publisher,
+            *(
+                {k: v for k, v in e.items() if (e["name"], k) != ("wg-easy", "port")}
+                for e in _pi_vars()["compose_services"]
+            ),
         ],
     )
-    assert unported == {"alloy": 12345}, (
+    assert unported == {"probe-publisher": 65000}, (
         f"{JOB} still names wg-easy after its `port` left the inventory, so it is a typed "
         f"list and the probe connects to a port nothing publishes. got {unported!r}"
     )

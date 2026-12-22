@@ -94,7 +94,7 @@ flowchart TD
     monitoring --- longhorn
 
     subgraph pi["daniel-pi — Docker, LAN-only"]
-      wg[wg-easy] --- alloy[Alloy · autoheal]
+      wg[wg-easy] --- autoheal[autoheal · log forwarder]
     end
 ```
 
@@ -119,7 +119,7 @@ workload by hand.
 
 - **The Pi's containers** are `compose_services` entries that its `homelab-daniel-pi` package
   deploys. No host_vars file carries a `containers_list`. The Pi's ordering, docker-proxy
-  before autoheal and alloy, is each service file's `depends_on`, and
+  before autoheal, is the service file's `depends_on`, and
   `tests/deploy/test_platform_filter_real_inventory.py` pins it.
 
 No playbook brings a host up. `hosts/bootstrap-host.sh` does, and `docs/deploy/host-packages.md`

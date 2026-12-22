@@ -9,12 +9,9 @@
 # directory and one line to /var/log/pi-health/health.log. Starting the service by hand does the
 # same.
 #
-# Nothing else watches the Pi's containers for liveness. autoheal (restarts unhealthy
-# containers) and docker-proxy (read-only socket serving Alloy's container-log discovery) die
-# silently: if autoheal dies, unhealthy Pi containers stop self-recovering; if docker-proxy
-# dies, Alloy's docker_sd finds no targets and this host's container logs stop reaching Loki,
-# while Alloy keeps running with zero targets. docker-proxy-lifecycle has no probe from outside
-# the host.
+# Nothing else watches the Pi's containers for liveness. autoheal (restarts unhealthy containers)
+# dies silently: unhealthy Pi containers then stop self-recovering. docker-proxy and
+# docker-proxy-lifecycle have no probe from outside the host.
 # This heartbeat watches EVERY container the host deploys (every compose_services entry,
 # plus docker-proxy's sub-proxies, which are services inside its compose file rather than list entries)
 # and writes a passing verdict only while all of them run, every 5 min.
@@ -121,7 +118,7 @@ DEADLINE_S=900
 write_check_textfile pi-recovery-health "$([ "$STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
   || echo "textfile write failed (status=${STATUS})" >&2
 
-# A file, not logger: only warning-and-above journal lines ship; Alloy tails this path. Shape is
+# A file, not logger: only warning-and-above journal lines ship; homelab-log-forwarder tails this path. Shape is
 # load-bearing: _SYSLOG_LINE_RE wants two whitespace-free tokens before the tag.
 HEALTH_LOG="/var/log/pi-health/health.log"
 mkdir -p "${HEALTH_LOG%/*}" 2>/dev/null || true

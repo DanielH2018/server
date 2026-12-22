@@ -50,7 +50,7 @@ def test_every_unattended_upgrade_run_syncs_the_log_tmpfs_to_the_card_first(pack
 
 
 def test_the_unattended_upgrade_run_carries_a_memory_ceiling(package):
-    """An unbounded run pushed sshd, alloy and dockerd into swap for over 8 hours."""
+    """An unbounded run pushed sshd, the log shipper and dockerd into swap for over 8 hours."""
     assert re.search(r"^MemoryHigh=\d+M$", _service(package), re.M)
 
 

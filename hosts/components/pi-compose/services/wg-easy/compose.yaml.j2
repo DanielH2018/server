@@ -64,6 +64,10 @@ services:
   wg-easy:
     image: ghcr.io/wg-easy/wg-easy:15@sha256:071f79a639e9361123a5e57733107320207b844ddbbd92dfa6962f541fe8aac8
     container_name: wg-easy
+    # homelab-log-forwarder takes the container's name from this tag and drops an untagged line.
+    logging:
+      driver: json-file
+      options: {tag: wg-easy}
     # NET_ADMIN creates the wg interface and rules; NET_RAW because iptables opens a raw socket to
     # init the 'nat' table.
     # SYS_MODULE is not needed: the host loads wireguard and the legacy iptables tables.
