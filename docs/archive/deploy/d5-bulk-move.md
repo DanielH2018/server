@@ -361,7 +361,7 @@ Related issues:
 - [#4188](https://github.com/DanielH2018/server/issues/4188): the Home Assistant hold and its Recreate downtime, relevant to home-assistant's
   own window (*Waves and windows*).
 
-Depends on: [D3](d3-secrets.md), [D4](d4-ordering.md), [R3](../render/r3-remove-live-reads.md),
+Depends on: [D3](d3-secrets.md), [D4](d4-ordering.md), R3,
 [M1](../monitoring/m1-alertmanager.md), [M2](../monitoring/m2-first-bridge-family.md). Wave D
 also depends on H2's family PRs for six roles, as *Host-side rows* lists, and never on H1.9.
 
