@@ -23,8 +23,9 @@ Riot key.
 ## Notable
 
 - **The unit reads the Service's ClusterIP once, at start.** The host resolves no cluster
-  name, so `ExecStart` asks the read-only `kubectl` for it. A recreated Service gets a new
-  address; restart the unit after one.
+  name, so `ExecStart` asks the read-only `kubectl` for it. A failed lookup fails the start,
+  and systemd retries it, so after a boot the page comes up once the API server answers. A
+  recreated Service gets a new address; restart the unit after one.
 - **No checkout, no unit.** `ConditionPathExists` skips the unit when the checkout is absent,
   so a rebuilt host starts it once the operator clones the repository.
 - **The page shows the checkout's working tree.** A branch checked out there is what the page
