@@ -34,7 +34,7 @@ plan's shared context and what each slice has built. The operator approved the p
   release stopped at the 2024 season in May 2025.
 - **A load replaces one season in one transaction.** nflverse rebuilds whole seasons when it
   corrects a stat, so the table's partition is the season
-  (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:replace_partition`).
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:replace_partitions`).
 - **A scheduled run reloads the current season at 11:00 UTC.** nflverse rebuilds at 05:30 UTC
   after a night of games and again at 10:00 UTC every day. The current season starts the
   Monday after the September kickoff, and the offseason reloads the season just finished

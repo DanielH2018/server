@@ -322,9 +322,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   digest-named Job and its ServiceAccount, and
   `scripts/renderer/renderer_lib/digest8.py:digest8` is the digest a Job's spec carries.
   `scripts/renderer/builders/servarr.py` holds the \*arr Deployment, its exportarr
-  sidecar, the Allowed Hosts env, and the Secret and arguments of arr-notification's seed
-  Job, which the role hands to `digest_job`. The library holds only the arguments a role
-  passes. `tests/repo/_builder_shape_rows.py` holds four census rows that read each
+  sidecar, the Allowed Hosts env, and arr-notification's Secret and seed Job. `tests/repo/_builder_shape_rows.py` holds four census rows that read each
   builder's syntax tree. A container `securityContext`,
   container `resources` or LSIO `PUID`/`PGID` entry written as a literal dict fails its
   row, as does a Deployment or DaemonSet that writes a field `spec_shell` or `pod_shell`
