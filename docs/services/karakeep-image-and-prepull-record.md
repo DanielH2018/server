@@ -109,7 +109,7 @@ The in-cluster time-tagger image is 91.3 MB in six layers. On 2026-10-18 its lar
   errors and serves — so the warrant is the init gate rather than the app, which is the one
   difference from authelia's session store (#1609, where the app exits).
   `tests/services/apps/test_karakeep_backend_policies.py` pins the co-location, the ports and
-  the two files' place in the role's resolved `manifests_files`. Each port and caller list is a `netpol_fences` item with
+  that the role's builder writes both files. Each port and caller list is a `netpol_fences` item with
   `role_owned: true` on this role's `containers_list` entry, and `k8s/roles/karakeep/builder.py` renders each item
   through `scripts/renderer/builders/edge.py`'s `networkpolicy`. The policies carry no `netpol_baseline_enforced` branch: that
   lever is a netpol-baseline role default and role defaults are role-scoped, so it does not

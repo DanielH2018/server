@@ -21,13 +21,13 @@ DEFERRED = "headlamp-deferred"
 FILE = "rbac-observability.yaml"
 
 
-def _rewrite_deferred_file(tree: Path, statement: str) -> None:
-    """Make the builder in `tree` run `statement` on `files`, the files it returns."""
+def _rewrite_deferred_files(tree: Path, statement: str) -> None:
+    """Make `deferred` of the builder in `tree` run `statement` on `files`, what it returns."""
     builder = tree / ROLE / "builder.py"
-    renamed = builder.read_text().replace("def manifests(", "def _built(", 1)
+    renamed = builder.read_text().replace("def deferred(", "def _built(", 1)
     builder.write_text(
         renamed
-        + "\n\ndef manifests(ctx):\n"
+        + "\n\ndef deferred(ctx):\n"
         + f"    files = _built(ctx)\n    {statement}\n    return files\n"
     )
 
@@ -41,7 +41,7 @@ def head_snapshot(tmp_path_factory) -> gate.Snapshot:
 
 def test_a_shortened_deferred_file_keeps_the_kustomization(tmp_path, head_snapshot):
     extract("HEAD", tmp_path, gate.RENDER_TREES, repo=REPO)
-    _rewrite_deferred_file(tmp_path, f"files[{FILE!r}] = files[{FILE!r}][:1]")
+    _rewrite_deferred_files(tmp_path, f"files[{FILE!r}] = files[{FILE!r}][:1]")
     head = gate.snapshot(tmp_path, ROLES)
     assert DEFERRED in head.deferred
     lost = set(head_snapshot.objects["headlamp"]) - set(head.objects["headlamp"])
@@ -52,12 +52,11 @@ def test_a_shortened_deferred_file_keeps_the_kustomization(tmp_path, head_snapsh
     assert len(problems) == len(lost) and all(p.startswith("arm 3:") for p in problems)
 
 
-def test_a_dropped_deferred_file_removes_the_kustomization(
+def test_a_dropped_deferred_function_removes_the_kustomization(
     tmp_path: Path, head_snapshot
 ):
     extract("HEAD", tmp_path, gate.RENDER_TREES, repo=REPO)
-    _rewrite_deferred_file(tmp_path, f"del files[{FILE!r}]")
-    defaults = tmp_path / ROLE / "defaults/main.yml"
-    defaults.write_text(defaults.read_text() + "manifests_deferred_files: []\n")
+    builder = tmp_path / ROLE / "builder.py"
+    builder.write_text(builder.read_text().replace("def deferred(", "def _unused("))
     assert DEFERRED in head_snapshot.deferred
     assert DEFERRED not in gate.snapshot(tmp_path, ROLES).deferred

@@ -1457,11 +1457,18 @@ publishes nothing (`scripts/deploy_tools/bundle_census.py:PUBLISH_FLOOR`).
 The build step passes each published tag to the renderer with `--role` and no
 `--secret-stubs`. No `--secret-stubs` is what selects placeholder mode, the only mode that
 publishes (`docs/deploy/homelab-render.md`, *Placeholder mode*). With no published tag the step runs
-`homelab_render.py cluster --out out --shared-only --all-images` instead, because `cluster`
+`homelab_render.py cluster` with `--shared-only --all-images` instead, because `cluster`
 without `--role` renders every tag. That bundle holds the shared kinds and a root listing them,
 and no tag, so the first decryption of the cluster file gets a revision of its own. Both
-branches pass `--all-images`, because the `images` job refuses a render without
-`images/tags.json` and `publish` needs that job (#5593).
+branches pass `--all-images`, so the bundle's `images/digests.json` records every built image.
+
+Three jobs run before `publish`, in this order:
+
+1. `contexts` renders the image contexts, and `promote.py known-digests` reads the image digests
+   out of the newest published bundle that cosign verifies.
+1. `images` reuses each digest that bundle records, and builds and pushes every other image.
+1. `render` renders the bundle with each ref pinned at its digest (`--image-digests`), then
+   checks and scans it.
 The `promote-render-no-tag-branch-renders-the-shared-kinds` row of
 `tests/repo/census_rows/test_census_rows_workflows.py` fails a no-tag branch without
 `--shared-only` or `--all-images`.
@@ -1765,7 +1772,7 @@ change under `_unclassified` counts as every name changed. D6's *What a footprin
 computes its allowlist from the inventory, `SHARED_KINDS` and the published tags' roles,
 never from the render, so a renderer bug cannot widen it. Each per-tag kind has its input:
 
-- `-deferred` when the role's defaults set a non-empty `manifests_deferred_files`;
+- `-deferred` when the role's builder defines `deferred(ctx)` (`deferring_tags`);
 - `-snapshot` when the role's defaults declare a non-empty `k8s_autodeploy_snapshot_pvcs`;
 - `-verify` when the role's builder defines
   `verify(ctx)` (`verifying_tags`, which reads the same `ships_jobs` the renderer reads), or opts a CronJob into a gate Job with
@@ -1785,8 +1792,8 @@ It fails when:
 - a published tag or a shared kind has no `cluster/<name>/`, or a per-tag kind its inputs
   call for has no `cluster/<name><suffix>/`;
 - a published tag takes a reserved name;
-- a published tag's role cannot be read, or its `manifests_deferred_files` or
-  `k8s_autodeploy_snapshot_pvcs` is not a literal list;
+- a published tag's role cannot be read, or its `k8s_autodeploy_snapshot_pvcs` is not a
+  literal list;
 - `digests.json` is missing or names another set.
 
 ### The tag rule
@@ -2129,7 +2136,7 @@ A flux-owned service retires through its own render, in this order:
 1. **If the tag renders `<tag>-deferred`, `<tag>-verify` or `<tag>-precheck`, a first PR empties
    those templates.** These kinds keep `deletionPolicy: Orphan`, so their objects outlive a
    Kustomization that leaves the bundle. Overwrite each template with an empty file. Keep the
-   file, and keep a deferred file's name in `manifests_deferred_files`, because the renderer
+   file, and keep the builder's `deferred(ctx)`, because the renderer
    writes a directory, and so a Kustomization, only for a kind that still has a file. The
    Kustomization then holds no
    object, and its inventory prune deletes the old ones. Deleting the template instead removes

@@ -79,9 +79,3 @@ manifests_rollout: ''
 manifests_self_rollouts:
   - { name: pihole, kind: deploy }
   - { name: pihole-2, kind: deploy }
-
-# Instance 2's Deployment renders into `pihole-deferred`, which waits on `pihole`.
-manifests_deferred_files:
-  - deployment-2.yaml
-
-manifests_deferred_dir_name: pihole-instance-2
