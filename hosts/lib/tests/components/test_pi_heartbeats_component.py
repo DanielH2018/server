@@ -148,7 +148,7 @@ def _directives(unit: str) -> dict[str, str]:
     )
 
 
-def test_the_journal_warnings_land_in_a_file_alloy_ships(package):
+def test_the_journal_warnings_land_in_a_file_the_log_forwarder_ships(package):
     unit = _directives(_text(package, f"{UNITS}/homelab-pi-journal-warnings.service"))
     argv = unit["ExecStart"].split()
     assert argv[0] == "/usr/bin/journalctl"
@@ -159,10 +159,8 @@ def test_the_journal_warnings_land_in_a_file_alloy_ships(package):
     assert unit["RuntimeDirectoryPreserve"] == "yes"
 
     target = unit["StandardOutput"].removeprefix("append:")
-    alloy = _text(package, "/usr/lib/homelab/compose/alloy/config.alloy")
-    glob = re.search(
-        r'local\.file_match "pi_health".*?"__path__" = "([^"]+)"', alloy, re.S
-    )
+    config = _text(package, "/usr/lib/homelab/homelab-log-forwarder.conf")
+    glob = re.search(r'type="imfile" file="(/var/log/[^"]+)"', config)
     assert glob and fnmatch.fnmatch(target, glob[1]), target
 
 

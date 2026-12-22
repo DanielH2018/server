@@ -355,7 +355,7 @@ scrape_configs:
   # Pi's UFW INPUT chain (see the `ufw:` section of hosts/daniel-pi/package.yml), so no
   # firewall rule is needed and the exporters are LAN-reachable.
   #
-  # `scrape_timeout: 30s` on both Pi jobs, against the 10s global default no other job
+  # `scrape_timeout: 30s` on every Pi job, against the 10s global default no other job
   # overrides. The Pi is a 4-core Zero 2 W whose load5 reaches 2.4-6.6 and whose CPU PSI
   # sits at ~30% `some`, so a scrape that lands in a contended stretch takes seconds
   # rather than the 0.2-0.6s median, and one that crosses 10s reads `up == 0` with a
@@ -367,16 +367,6 @@ scrape_configs:
     scrape_timeout: 30s
     static_configs:
       - targets: ['{{ k8s_pi_client_ip }}:9100']
-        labels:
-          origin: daniel-pi
-          instance: daniel-pi
-  # A log shipper fails quietly (container up, lines stop), so loki_write_*_entries_total expose
-  # it.
-  - job_name: alloy-pi
-    scrape_interval: 1m
-    scrape_timeout: 30s
-    static_configs:
-      - targets: ['{{ k8s_pi_client_ip }}:{{ hosts['daniel-pi'].compose_services | entry_port('alloy') }}']
         labels:
           origin: daniel-pi
           instance: daniel-pi

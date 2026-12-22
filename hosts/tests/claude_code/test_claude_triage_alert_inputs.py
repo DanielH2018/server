@@ -66,10 +66,8 @@ def routed_alerts() -> list[str]:
         ("ExtraProbeFailed", "wg-easy", "none"),
         ("ExtraProbeFailed", "zigbee2mqtt", "triage"),
         ("ScrapeTargetDown", "daniel-pi", "none"),
-        ("ScrapeTargetDown", "alloy", "none"),
         ("ScrapeTargetDown", "loki-homelab", "triage"),
         ("ScrapeTargetFlapping", "daniel-pi", "none"),
-        ("ScrapeTargetFlapping", "alloy", "none"),
         ("ScrapeTargetFlapping", "loki-homelab", None),
     ],
 )

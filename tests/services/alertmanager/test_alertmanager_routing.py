@@ -132,7 +132,7 @@ ROUTED = [
     ),
     ("pods.yaml", 10, {"AutofixBridgeDown", "AutofixBridgeStale"}),
     ("registry.yaml", 8, set()),
-    ("scrape-targets.yaml", 49, set()),
+    ("scrape-targets.yaml", 47, set()),
     (
         "storage.yaml",
         11,

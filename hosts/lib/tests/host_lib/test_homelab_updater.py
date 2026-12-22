@@ -128,7 +128,7 @@ def test_a_held_hosts_line_is_also_appended_to_the_log_file(host):
     assert result.returncode == 0, result.stderr
     earlier, line = log.read_text().splitlines()
     assert earlier == "an earlier line"
-    # A timestamp leads, because Alloy stamps a file line when it reads it, not when it was written.
+    # A timestamp leads, because homelab-log-forwarder takes each line's time from it.
     assert line.startswith(
         "2026-10-13T12:00:00+00:00 daniel-pi homelab-updater: held since"
     )

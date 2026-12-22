@@ -183,7 +183,7 @@ def _pi_push_offence(role: str, route: dict) -> str | None:
     allowed = f"ClientIP(`{_pi_ip()}/32`)"
     if allowed in route.get("match", ""):
         return None
-    return f"match does not admit {allowed}, so the Pi's Alloy cannot push its logs"
+    return f"match does not admit {allowed}, so the Pi's forwarder cannot push its logs"
 
 
 @cache

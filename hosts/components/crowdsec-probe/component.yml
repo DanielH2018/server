@@ -1,9 +1,9 @@
 # crowdsec's edge probe timer on daniel-pi.
 #
-# The evidence half of crowdsec's off-cluster verify: the timer probes the edge VIP once a minute and appends `<UTC time> http=<code>` to
-# /var/log/pi-health/crowdsec-edge-probe.status, which the Pi's Alloy counts by status. The
-# `crowdsec-verify` Job bans the Pi and reads that count. Alloy's config pins the status path, so
-# renaming the file is a change to both.
+# The evidence half of crowdsec's off-cluster verify: the timer probes the edge VIP once a minute
+# and counts the answer by status in crowdsec-edge-probe.prom, in node_exporter's textfile
+# directory. The `crowdsec-verify` Job bans the Pi and reads that count from Prometheus. The probe
+# also appends `<UTC time> http=<code>` to /var/log/pi-health/crowdsec-edge-probe.status.
 #
 # The service runs as sys_user, the user the three pi-heartbeats services run as. systemd re-owns
 # a LogsDirectory= tree to the starting unit's user when the owner differs, so a probe running as

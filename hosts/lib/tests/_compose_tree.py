@@ -78,7 +78,11 @@ ALLOY = f"""services:
         bind: {{create_host_path: false}}
 """
 CONFIG_ALLOY = '// {{ container_item.name }} ships logs\nlogging { level = "info" }\n'
-TMPFILES_LINES = "\nd /home/ubuntu/server/containers/alloy/data 0755 ubuntu ubuntu -\n"
+TMPFILES_LINES = """
+d /var/log/pi-health 0755 ubuntu ubuntu -
+d /home/ubuntu/server/containers/alloy 0755 ubuntu ubuntu -
+d /home/ubuntu/server/containers/alloy/data 0755 ubuntu ubuntu -
+"""
 
 SERVICES = {
     "docker-proxy": {"compose.yaml.j2": PROXY},

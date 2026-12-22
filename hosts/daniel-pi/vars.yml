@@ -47,14 +47,6 @@ compose_services:
     networks:
       # lifecycle-only: reaches docker-proxy-lifecycle (write proxy), not the broad nets
       - lifecycle
-  # Needs `depends_on: docker-proxy` and the `proxy` network: discovery goes through the read-only
-  # proxy.
-  # Cap 128M on a 456 MB board; if RSS nears it, use a syslog forwarder, not a bigger limit.
-  - name: alloy
-    port: 12345
-    use_authelia: false
-    networks:
-      - proxy
   # Peer keys live in ./config, which the pi-peer-backup CronJob pulls nightly.
   - name: wg-easy
     port: 51821

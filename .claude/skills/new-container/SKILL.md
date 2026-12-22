@@ -32,7 +32,7 @@ Gather from the user (or infer from context):
    stop and use `new-k8s-service`.
 
 Then make these changes. `hosts/components/pi-compose/services/docker-proxy/` is the worked
-example of a plain service, and `alloy/` of one with a config file.
+example.
 
 **`hosts/daniel-pi/vars.yml` → `compose_services`**
 - Add `name`, `use_authelia: false`, `networks`, and `port` or `udp_port` if it publishes one.
@@ -53,10 +53,14 @@ example of a plain service, and `alloy/` of one with a config file.
   no Traefik in front of it, so a service carries no routing labels.
 - Include a healthcheck if the image supports one. autoheal restarts any container whose
   healthcheck reports `unhealthy`, so the check must fail only when the service is broken.
+- **Set `logging.options.tag` to the service's name**, as `docker-proxy/` does.
+  homelab-log-forwarder drops a line with no tag, so the service's log never reaches Loki
+  (`hosts/lib/tests/components/test_pi_log_forwarder_component.py::test_every_pi_container_tags_its_log_with_its_name_is_clean`).
 - **A bind-mounted config file needs a hash label.** `up -d` recreates a container only when
   its compose definition changes, and Compose cannot see a mounted file's content. Ship the
-  config as a package file beside the compose file and carry its sha256 in a label, as alloy's
-  `homelab.config-sha256` does; without it an edit sits inert while the install reports green.
+  config as a package file beside the compose file and carry its sha256 in a label,
+  `homelab.config-sha256={{ <name>_<stem>_sha256 }}`
+  (`scripts/renderer/renderer_lib/host_compose.py`); without it an edit sits inert while the install reports green.
 
 **`hosts/components/pi-compose/tmpfiles.d/homelab-compose.conf`**
 - Add one `d` line for the service's project directory, `/home/ubuntu/server/containers/<name>`,

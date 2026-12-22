@@ -132,8 +132,7 @@ def test_seal_pi_rebuilds_the_real_pi_package_and_both_variants_with_the_sealed_
     for directory in built.values():
         shipped = directory / "root/usr/lib/homelab/secrets/daniel-pi.sops.yaml"
         assert shipped.read_text() == (
-            "sealed:['alloy_pi_http_password', 'healthchecks_ping_key', "
-            "'monitor_discord_webhook_url']\n"
+            "sealed:['healthchecks_ping_key', 'monitor_discord_webhook_url']\n"
         )
 
 
@@ -152,4 +151,4 @@ def test_seal_host_seals_the_named_hosts_credentials(tmp_path):
 
     sealed = (seal_dir / "daniel-server.sops.yaml").read_text()
     assert "'nut_monitor_password'" in sealed
-    assert "'alloy_pi_http_password'" not in sealed
+    assert "'monitor_discord_webhook_url'" not in sealed
