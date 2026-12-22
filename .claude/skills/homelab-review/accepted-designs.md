@@ -1,9 +1,8 @@
 # Accepted designs the reviewer agents must not re-flag
 
 The design facts the reviewer agents share, in one place. A reviewer reads its domain's section here
-before it flags anything, alongside the *Settled findings* register in
-`docs/reference/backlog.md`, which the docs-refresh cron renders from `findings.py`'s
-`--accepted` and `--refuted` closes.
+before it flags anything, alongside the settled findings, which
+`findings.py history "label:accepted,refuted" "field.domain:<domain>"` lists from GitHub.
 
 An entry here is a prior, not a verdict: contradict one with new evidence at a cited symbol
 and name the entry you are contradicting. Each entry is also a candidate for the smaller

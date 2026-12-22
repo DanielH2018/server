@@ -41,7 +41,7 @@ uv run --no-sync python .claude/hooks/inject-nested-docs.py --report
 
 In addition, `git grep -n -e _doc_size -e RoleDocNearCeiling -e OVER_CEILING` returns
 nothing outside `docs/archive/`, `docs/reference/` and `docs/target-architecture/`. The
-generated `docs/reference/backlog.md` quotes the closed issue #2584, so it is excluded.
+generated backlog page quotes the closed issue #2584, so it is excluded.
 
 A role doc grown past the report's own budget for it then passes
 `uv run pytest tests/repo`, and the report shows it as `head` with a negative
@@ -129,7 +129,7 @@ worked case in *Verification*.
       at once and force a mass cut of operative rules".
     - The CI ceiling's failure message, in `test_role_claude_md.py:_doc_problems`, cites
       #2126, #2826 and #2920.
-    - #2584 was closed as accepted on 2026-09-25. Its reason in `docs/reference/backlog.md`
+    - #2584 was closed as accepted on 2026-09-25. Its reason in the backlog page
       reads: "Operator decision 2026-09-25: keep the pytest-only surface. ... CI already
       fails hard at MAX_LINES=400, the one threshold that must hold. A census page reaches
       nobody mid-edit". G4 removes the hard CI threshold that reason relies on. The G4
@@ -725,7 +725,7 @@ Each risk is checked against `docs/claude/review/failure-classes.md`.
   trigger", which is the claim a trim needs, and the `near` mark flags the band between the
   two. *Rollback* names the `wc -m` count as the revert's measure instead. Revisit if
   sessions report heads on docs the report lists as `whole`.
-- **How does the ruling reach `docs/reference/backlog.md`?** That page shows #2584 with its
+- **How does the ruling reach the backlog page?** That page shows #2584 with its
   accepted reason, and `scripts/docs/reference/backlog.py` takes the reason from the
   issue's close. A stale reason there would invite a later review to re-flag G4.
   Resolution: in step 0, the operator chooses how the ruling is recorded, and PR 2 checks

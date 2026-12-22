@@ -88,8 +88,8 @@ def test_a_generator_that_exits_with_a_message_is_still_one_failure():
 def test_a_generator_that_overruns_its_timeout_is_one_failure():
     """The reject half of the SIGALRM guard.
 
-    `reference/backlog.py` reaches the network. Without a deadline a hung read holds the
-    git-tree lock the docs cron takes for its whole life.
+    `reference/critical_memory.py` reaches the network. Without a deadline a hung read holds
+    the git-tree lock the docs cron takes for its whole life.
     """
     assert (
         build_docs.guarded("scripts/docs/x.py", lambda: time.sleep(5), timeout=1) == 1
