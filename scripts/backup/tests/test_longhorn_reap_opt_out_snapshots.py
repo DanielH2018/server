@@ -20,7 +20,7 @@ Run: uv run pytest scripts/backup/tests/test_longhorn_reap_opt_out_snapshots.py
 import pytest
 
 from backup.longhorn_reap_lib import logic
-from lib.k8s_objects import LonghornVolume
+from lib.longhorn_lib.longhorn_objects import LonghornVolume
 from lib.longhorn_lib.longhorn_backups import GROUP_LABEL_PREFIX
 
 from test_longhorn_reap_logic import _NOW, _lh_volume, _recurringjob, _snapshot

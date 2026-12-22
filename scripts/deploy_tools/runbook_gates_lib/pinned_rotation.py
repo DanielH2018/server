@@ -57,7 +57,8 @@ from deploy_tools.runbook_gates_lib.gate_runner import (
     cluster_doc,
     cluster_items,
 )
-from lib.k8s_objects import K8sObject, LonghornSnapshot, LonghornVolume
+from lib.k8s_objects import K8sObject
+from lib.longhorn_lib.longhorn_objects import LonghornSnapshot, LonghornVolume
 from lib.kubectl import DEFAULT_TOOLS, K3S_KUBECONFIG, Tools
 from lib.repo_paths import SECRETS
 from secrets_mgmt.rotation_tools import load_registry

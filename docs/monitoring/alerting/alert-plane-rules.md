@@ -21,8 +21,20 @@ carries no `origin` label, and `ScrapeTargetDown` pages a failed scrape.
 An Alertmanager that crash-loops on `invalid state` after a Longhorn fault has a corrupt
 `nflog` or `silences` file, and `docs/monitoring/alerting/healthchecks-io-deadman.md`, *When Alertmanager fails to
 start*, has the recovery.
-The routing tree, the receivers and the rule conventions
-are in `docs/archive/monitoring/m1-alertmanager.md`.
+The routing tree, the receivers and the inhibits are in
+`k8s/roles/observability/templates/config/alertmanager.yml.j2`.
+
+## Rule conventions
+
+The docstring of `scripts/validate/alert_conventions.py` lists the conventions that CI enforces on
+every rule file. Two more need a reader:
+
+- **A threshold that mirrors a value set elsewhere is a literal, and a test pins it to its source.**
+  A rule file is plain YAML that Jinja never renders. A threshold that the rule itself owns carries a
+  `# DECIDED:` comment instead.
+- **An `absent()` arm over a scrape job's series carries `and up == 1`.** `ScrapeTargetDown` pages
+  the failed scrape, so without the clause one fault pages twice. An `absent(up{job="…"})` arm needs
+  no clause, because no other rule sees a job that left the config.
 
 ## Warning escalation
 
@@ -34,8 +46,7 @@ To silence one escalation, match `escalated_from`. Every firing notification end
 link, which `homelab.tmpl` filters to the escalated warning here, because `ALERTS` carries no
 annotations to copy the runbook from. Such a warning repeats daily instead of every 6h.
 
-The rule has no `for:`, because a Prometheus restart resets every alert's activation
-(`docs/archive/monitoring/m6-retire-kuma.md`, Open question 9). It counts the
+The rule has no `for:`, because a Prometheus restart can reset an alert's activation. It counts the
 stored `ALERTS` samples of the last 48 hours against the Watchdog's instead, so a gap of
 about 2 hours does not restart the age. Prometheus cannot see an inhibit, so each inhibit
 whose target is a warning has a copy in `templates/config/alertmanager.yml.j2` that holds
@@ -48,6 +59,64 @@ the escalation.
 `WiredGatewayUnreachable` takes the same nodes and reads the `wired-gateway` check, which pings
 the gateway bound to that link, so a link that keeps carrier with no working path still pages.
 `docs/deploy/host-packages.md` is the runbook for the reconcile and update pages.
+
+## The producer metric contract
+
+A host check reports through one file in `/var/lib/node-exporter-textfile/`, which node_exporter
+serves with `origin` set to the host. A shell check sources
+`hosts/components/check-lib/files/homelab-check-lib.sh` and calls `write_check_textfile`. A Python
+check calls `hosts/lib/host_lib.py:write_check_textfile`.
+
+A *check file* carries a verdict and follows this whole section. A *gauge set*, such as
+`claude_cgroup.prom`, carries measurements only. It writes no `homelab_check_*` series, because the
+rule that reads it owns its absence, and it follows the rules for the write and the directory.
+
+**The series.** Each is labelled `check="<check>"`, with one check name per verdict:
+
+- `homelab_check_success` is 1 when the verdict is up and 0 when it is down.
+- `homelab_check_last_run_timestamp_seconds` is the Unix time the verdict was taken.
+- `homelab_check_deadline_seconds` is the longest legitimate gap between two writes.
+- `homelab_check_duration_seconds` is optional, and no rule reads it.
+
+Every producer writes the same HELP and TYPE lines for these. node_exporter drops a family whose
+lines differ from an earlier file's. Detail gauges may follow, with HELP and TYPE lines of their own.
+
+**The write.** Take the verdict, then the timestamp, then write the file, then send any off-site
+ping, so a slow ping cannot age the timestamp. Write to a temporary file in the same directory
+whose name does not end in `.prom`, set mode 0644, then rename it. The collector runs as uid 65534
+and never reads half a file. The agent user cannot create a file there, so the library rewrites in
+place the file that the host package creates for it. A run that the boot grace skips writes nothing.
+
+**The directory** is root, group `sys_user`, mode 2775. A `tmpfiles.d` line in each component whose
+check runs as `sys_user` sets that. A writer never creates the directory, so a host with no exporter
+fails loudly. A sandboxed unit writes to its own state directory, and `hosts/lib/publish-textfile`
+copies that file as root.
+
+**The exit code.** A run that wrote a DOWN verdict exits 0, unless its unit sets
+`Restart=on-failure` to rerun until the check reads up. Any other non-zero exit leaves the unit
+failed, and `SystemdUnitsFailed` pages the same fault again.
+
+**The deadline.** A check that runs every few minutes uses 2 × its period, plus its longest run,
+plus 300s. That covers one skipped run, the scrape and the rule evaluation. A slower check uses its
+period plus a margin.
+
+**The rules** are a pair, and `DiskHealth*` in `files/rule-tables/host-checks.yaml` is the one to
+copy:
+
+- `<Check>Failed` reads `homelab_check_success == 0`. A unit that writes from `ExecStartPost=` can
+  only write success 1, so it has no `Failed` rule.
+- `<Check>NotReporting` fires on a timestamp older than the deadline, or on `absent_over_time`
+  across the deadline. A bare `absent()` would fire on every failed scrape. It carries the deadline
+  as two literals, which `hosts/tests/host_checks/test_rule_deadline_literals.py` pins to the
+  producer, because a file that lost its deadline series would silently disable a rule that read it.
+
+**What a missing series means:**
+
+- No fresh timestamp: `<Check>NotReporting` pages.
+- No deadline series: the check drops out of `HostCheckOverdue` with no page.
+- No success series: the `Failed` rule stays quiet.
+- No series at all, because the exporter is down: `ScrapeTargetDown` pages alone.
+- `homelab_check_disarmed` at 1: the producer is switched off on purpose, and no rule pages.
 
 ## HostCheckOverdue and the systemd-units check
 
@@ -76,10 +145,8 @@ on the same `origin`, and that rule's `for: 7m` lets the source fire first at ev
 (`tests/services/alertmanager/test_alertmanager_triage_poll_inhibit.py`). A
 pair with a `for:` is pending when `HostCheckOverdue` would fire, so `HostCheckOverdue` skips
 a check whose pair is pending, and fires 2 minutes after the pair, held by it.
-A check that writes a verdict exits 0 on a DOWN, as the weekly scans and `systemd-units` itself
-do, so its unit fails only when no verdict was written and the verdict never pages twice. The
-per-check literals and their pin tests stay, for the reason
-`docs/archive/monitoring/m3-textfile-timer.md` gives under the deadline series.
+A check's unit therefore fails only when no verdict was written (*The producer metric contract*,
+the exit code), so one verdict never pages twice.
 
 `HostRebootOverdue` pages a reboot-class change that has waited 8 days. It ages the
 change from `homelab_host_reboot_pending_since_seconds`, which a later package change never
@@ -187,8 +254,7 @@ The generator renders each host its own copy, as for `host-checks`.
 ## blackbox-ingress
 
 The `blackbox-ingress` probes are the only ones on the ingress names. Each target sets `service`, `module` and `page_tier`, and the `ingress-probes` rules take
-`service` from the target rather than from a literal. `docs/archive/monitoring/m4-blackbox-ingress.md`
-has the design.
+`service` from the target rather than from a literal.
 
 ## Per-workload service label
 

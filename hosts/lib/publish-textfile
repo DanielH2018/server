@@ -12,10 +12,9 @@
 # /bin/sh, never an interpreter under a service user's state directory, which that user could
 # rewrite.
 #
-# The write is M3's rule: mktemp in the directory, chmod 0644, then mv, because a bare mktemp file
-# is 0600 and the exporter's user cannot read it. A missing directory exits 1; this never creates
-# it, so a host whose exporter is not set up fails loudly (h3-pi-pilot.md, *Shared names*,
-# Metrics).
+# The write is the producer metric contract's: mktemp in the directory, chmod 0644, then mv,
+# because a bare mktemp file is 0600 and the exporter's user cannot read it. A missing directory
+# exits 1; this never creates it, so a host whose exporter is not set up fails loudly.
 #
 # TEXTFILE_DIR overrides the directory for the tests; the units never set it. `-h` or `--help`
 # prints this header and exits 0.

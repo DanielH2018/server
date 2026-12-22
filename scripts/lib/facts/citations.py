@@ -338,7 +338,6 @@ def is_fact_doc(path: str) -> bool:
 _NOT_LIVE = (
     "docs/archive/",
     "docs/adr/",
-    "docs/target-architecture/",
     "docs/reference/",
     "docs/assets/",
 )

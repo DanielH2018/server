@@ -1,6 +1,5 @@
 # The cAdvisor arms of the `restarts`, `oom` and `cpu` checks. Plain YAML, never Jinja:
-# builder.py:prometheus_rules carries this file verbatim. The design is M6's batch A2
-# (docs/archive/monitoring/m6-retire-kuma.md, "Phase A") on M2's recipe.
+# builder.py:prometheus_rules carries this file verbatim.
 #
 # THE SELECTOR. Every query selects `container!="", container!="POD"`.
 # DECIDED: cAdvisor metrics are never pinned to an `origin`. `origin` is applied by exactly one

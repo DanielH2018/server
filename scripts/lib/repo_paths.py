@@ -70,8 +70,6 @@ BUILDER_CONSTANTS = frozenset(
     }
 )
 JOB_FILES = SCRIPTS / "renderer" / "job_files"
-# The one copy of longhorn_robustness.py lives here without shipping in the pod; runbook gates
-# import it.
 MONITOR_BRIDGE_FILES = K8S_ROLES / "monitor-bridge" / "files"
 # The longhorn-seed Job's seed_backup.py lives here; the operator's seed script imports it.
 LONGHORN_SEED_FILES = K8S_ROLES / "longhorn-seed" / "files"
@@ -121,7 +119,6 @@ TESTS = REPO / "tests"
 # A script outside the roles importing from a role directory must be listed here, or
 # stdlib_only.py's walk refuses it.
 ROLE_MODULES = {
-    MONITOR_BRIDGE_FILES: ["longhorn_robustness"],
     LONGHORN_SEED_FILES: ["seed_backup"],
 }
 

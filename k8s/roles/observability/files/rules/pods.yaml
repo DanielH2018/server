@@ -1,11 +1,9 @@
-# The B7 pod producers: autofix-bridge, the two cloudflare-ddns Deployments, the pi-peer-backup
+# The pod producers: autofix-bridge, the two cloudflare-ddns Deployments, the pi-peer-backup
 # CronJob, the n8n-export CronJob's freshness, and the karakeep-archive-pruner and longhorn-seed
 # CronJobs' runs.
-# Plain YAML, never Jinja:
-# builder.py:prometheus_rules carries this file verbatim. The design is
-# docs/archive/monitoring/m6-retire-kuma.md, batch B7. A pod exports its verdict through a
-# metrics endpoint rather than a textfile or a Pushgateway.
-# pod-producers.yaml holds B6b's, which this file's CronJob half copies.
+# Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim. A pod exports
+# its verdict through a metrics endpoint rather than a textfile or a Pushgateway. This file's
+# CronJob half copies the shape of pod-producers.yaml.
 #
 # THREE SOURCES.
 # - autofix-bridge serves `homelab_check_*` on the `autofix-bridge` scrape job, the series shape
@@ -13,7 +11,7 @@
 #   one `check` is `arr-autoblock`.
 # - favonia's cloudflare-ddns image serves no metrics, so the Deployments' availability is the
 #   Prometheus half. The update-line half is a LogQL rule in loki-homelab's homelab-logs.yaml,
-#   which never reaches `ALERTS` (M5 open question 1), so nothing here can see it.
+#   which never reaches `ALERTS`, so nothing here can see it.
 # - pi-peer-backup's script patches `homelab/check-verdict` onto a ConfigMap its role renders, and
 #   kube-state-metrics exports the annotation as the label `annotation_homelab_check_verdict` of
 #   `kube_configmap_annotations`. Freshness comes from `kube_cronjob_status_last_successful_time`,
@@ -21,7 +19,7 @@
 #
 # THE LITERALS. The pi-peer-backup age limit is three periods of the CronJob's daily schedule.
 # tests/services/alert_rules/test_pod_producer_rule_literals.py pins it and the ConfigMap name to the
-# role's defaults (M1 convention 1), and the autofix-bridge `check` literal to autofix.py.
+# role's defaults, and the autofix-bridge `check` literal to autofix.py.
 #
 # `service` NAMES THE THING CHECKED (the DECIDED block in bridge-exporter.yaml). The autofix-bridge rules report on the remediation loop itself, so they
 # carry `autofix-bridge`, the deploy tag `probe.py health` gates on.

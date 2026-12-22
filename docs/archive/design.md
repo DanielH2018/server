@@ -388,12 +388,12 @@ a tag that is not flux-owned (M6 Open question 4), so that flip waits on the dri
 | D4 | [Ordering](deploy/d4-ordering.md) | An aborted policies-first change leaves its dependents unapplied |
 | D5 | [Bulk move](deploy/d5-bulk-move.md) | Every role is flux-owned, and `promote` waits on the soak Job's `flux/soak` status |
 | D6 | [Delete the old deploy path](deploy/d6-delete-old-path.md) | The deployer's k8s arms are gone, its host-plane arm stays until H7, and an ADR supersedes ADR-0010 |
-| M1 | [Alertmanager and its watcher](monitoring/m1-alertmanager.md) | Alertmanager scaled to 0 pages through Healthchecks.io |
-| M2 | [One bridge family to rules](monitoring/m2-first-bridge-family.md) | The workload and DaemonSet-floor checks are rules with zero-series tests |
-| M3 | [One host timer to the textfile collector](monitoring/m3-textfile-timer.md) | disk-health alerts on a grace derived from its own schedule |
-| M4 | [blackbox_exporter for the ingress probes](monitoring/m4-blackbox-ingress.md) | Ingress probes run alongside Kuma through one Sunday reboot |
-| M5 | [loki-homelab ruler](monitoring/m5-loki-ruler.md) | Two of the bridge's three Loki checks are ruler rules, each selector matching a stream; `swallowed_verdicts` waits for M6 |
-| M6 | [Switch the readers and retire Kuma](monitoring/m6-retire-kuma.md) | `probe.py health` reads `ALERTS`, and Kuma and the push tokens are gone |
+| M1 | Alertmanager and its watcher | Alertmanager scaled to 0 pages through Healthchecks.io |
+| M2 | One bridge family to rules | The workload and DaemonSet-floor checks are rules with zero-series tests |
+| M3 | One host timer to the textfile collector | disk-health alerts on a grace derived from its own schedule |
+| M4 | blackbox_exporter for the ingress probes | Ingress probes run alongside Kuma through one Sunday reboot |
+| M5 | loki-homelab ruler | Two of the bridge's three Loki checks are ruler rules, each selector matching a stream; `swallowed_verdicts` waits for M6 |
+| M6 | Switch the readers and retire Kuma | `probe.py health` reads `ALERTS`, and Kuma and the push tokens are gone |
 | H1 | [Hand the cluster content to Flux](host/h1-cluster-config-to-flux.md) | A Longhorn bump lands with no hand apply |
 | H2 | [Shrink the host plane](host/h2-shrink-host-plane.md) | The cluster-reading crons are CronJobs or native features, one family per PR |
 | H3 | [Pi pilot](host/h3-pi-pilot.md) | A later version's added `Depends` installs, and a merge's SHA shows on the Pi |
@@ -401,17 +401,17 @@ a tag that is not flux-owned (M6 Open question 4), so that flip waits on the dri
 | H5 | [Pi Compose](host/h5-pi-compose.md) | A Renovate bump lands on the Pi, and a removed service loses its container |
 | H6 | [system-upgrade-controller for k3s](host/h6-k3s-suc.md) | A patch bump upgrades both nodes through Plans |
 | H7 | [Remaining roles, then delete Ansible](host/h7-delete-ansible.md) | A fresh Pi rebuilds from `bootstrap-host.sh` alone |
-| G1 | [Diff notice alongside the lock](../target-architecture/docs-guard/g1-diff-notice.md) | 30 days of notices, counted against the prose edits they caused |
-| G2 | [Retire the lock](../target-architecture/docs-guard/g2-retire-lock.md) | A PR that moves a cited symbol goes green and carries the notice |
-| G3 | [Notice dispatches the freshness reviewer](../target-architecture/docs-guard/g3-freshness-reviewer.md) | Declined on 2026-11-12: the post-G2 yield did not fall far enough to build it |
-| G4 | [Drop the CI size test](../target-architecture/docs-guard/g4-drop-size-test.md) | Size is one read-time budget plus a report |
-| G5 | [Shrink root CLAUDE.md](../target-architecture/docs-guard/g5-shrink-root-claude-md.md) | Mechanism prose sits in `.claude/rules/`, and tool output in `--help` |
-| G6 | [Repair what the facts audit found](../target-architecture/docs-guard/g6-repair-audit-defects.md) | The memory hook lists every citation `origin/master` no longer tracks |
-| G7 | [Removed names fail the PR](../target-architecture/docs-guard/g7-removed-names.md) | Deleting a function that a skill and a comment name fails the hook, which names both lines |
-| G8 | [Memory resolver, checked index, read-only replica](../target-architecture/docs-guard/g8-memory-resolver-and-replica.md) | A memory write on daniel-server fails at once, and the session-start line names the route |
-| G9 | [The notice blocks](../target-architecture/docs-guard/g9-blocking-gate.md) | Stopped on 2026-11-13: 3 of 48 unedited moved rows left a false sentence, under the 20% the gate needed |
-| G10 | [Value rows](../target-architecture/docs-guard/g10-value-rows.md) | A commit that changes a derived value rewrites the number in the doc |
-| G11 | [The binding sweep](../target-architecture/docs-guard/g11-binding-sweep.md) | The five root sections cite content atoms, and the uncited share falls each batch |
+| G1 | Diff notice alongside the lock | 30 days of notices, counted against the prose edits they caused |
+| G2 | Retire the lock | A PR that moves a cited symbol goes green and carries the notice |
+| G3 | Notice dispatches the freshness reviewer | Declined on 2026-11-12: the post-G2 yield did not fall far enough to build it |
+| G4 | Drop the CI size test | Size is one read-time budget plus a report |
+| G5 | Shrink root CLAUDE.md | Mechanism prose sits in `.claude/rules/`, and tool output in `--help` |
+| G6 | Repair what the facts audit found | The memory hook lists every citation `origin/master` no longer tracks |
+| G7 | Removed names fail the PR | Deleting a function that a skill and a comment name fails the hook, which names both lines |
+| G8 | Memory resolver, checked index, read-only replica | A memory write on daniel-server fails at once, and the session-start line names the route |
+| G9 | The notice blocks | Stopped on 2026-11-13: 3 of 48 unedited moved rows left a false sentence, under the 20% the gate needed |
+| G10 | Value rows | A commit that changes a derived value rewrites the number in the doc |
+| G11 | The binding sweep | The five root sections cite content atoms, and the uncited share falls each batch |
 
 ## Open questions
 

@@ -362,7 +362,7 @@ Related issues:
   own window (*Waves and windows*).
 
 Depends on: [D3](d3-secrets.md), [D4](d4-ordering.md), R3,
-[M1](../monitoring/m1-alertmanager.md), [M2](../monitoring/m2-first-bridge-family.md). Wave D
+M1, M2. Wave D
 also depends on H2's family PRs for six roles, as *Host-side rows* lists, and never on H1.9.
 
 - At PR level, D5.1a1 to D5.1d need only D3.3 and D4.
