@@ -378,10 +378,10 @@ a tag that is not flux-owned (M6 Open question 4), so that flip waits on the dri
 
 | ID | Slice | Exit in one line |
 |---|---|---|
-| R1 | [Shadow render with zero diff](render/r1-shadow-render.md) | homelab-render matches `deploy.sh --dry-run`'s render dirs byte for byte, every role |
-| R2 | [Secret placeholders and CI secret checks](render/r2-secret-placeholders.md) | Secrets render as placeholders that CI checks against `secrets.yml` key names |
-| R3 | [Remove the pre-apply live reads](render/r3-remove-live-reads.md) | pi-peer-backup, n8n and authelia render without reading live state |
-| R4 | [Delete the k8s Ansible path](render/r4-delete-k8s-ansible-path.md) | The manifests role's render, apply, prune and drain tasks are gone |
+| R1 | Shadow render with zero diff | homelab-render matches `deploy.sh --dry-run`'s render dirs byte for byte, every role |
+| R2 | Secret placeholders and CI secret checks | Secrets render as placeholders that CI checks against `secrets.yml` key names |
+| R3 | Remove the pre-apply live reads | pi-peer-backup, n8n and authelia render without reading live state |
+| R4 | Delete the k8s Ansible path | The manifests role's render, apply, prune and drain tasks are gone |
 | D1 | [Flux installed, owning nothing](deploy/d1-flux-installed.md) | Flux runs, its memory is measured, and a no-op revision posts a status |
 | D2 | [One stateless leaf end to end on production](deploy/d2-first-leaf.md) | A broken probe on the leaf triggers the rollback and the hold, while the old pod keeps serving |
 | D3 | [Secrets through Flux](deploy/d3-secrets.md) | A dropped secret key disappears from the live Secret |

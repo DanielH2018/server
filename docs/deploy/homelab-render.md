@@ -5,10 +5,7 @@ each secret reference as Flux's `${<key>}`, and stub mode renders each as a stub
 package modes render the host packages (*Render a host package*). The renderer writes only to
 the directory it is given. `promote` and Flux carry a published bundle to the cluster.
 
-The plans are [R1, shadow render with zero diff](../archive/render/r1-shadow-render.md)
-and [R2, secret placeholders](../archive/render/r2-secret-placeholders.md). C1 in
-[the contracts](../archive/contracts.md) defines the interface. Each slice lands in
-steps, and this page describes each piece once its PR has merged.
+C1 in [the contracts](../archive/contracts.md) defines the interface.
 
 ## What is in place
 
@@ -897,10 +894,9 @@ the render places it (`cluster_vars.py:placement_problems`):
   URL.
 
 When `cluster_vars.py write` refuses a key, it writes nothing, so the cluster file and the live
-objects keep their old values. R2's Open question 13 records the operator's ruling of
-2026-10-13: rotate the value to one that stays a string (**operator-only**), or move the key
-into a dedicated SOPS-encrypted Secret, as PR 7b did for `mullvad_account`. Then write the
-cluster file again.
+objects keep their old values. The operator ruled on 2026-10-13 what follows: rotate the
+value to one that stays a string (**operator-only**), or move the key into a dedicated
+SOPS-encrypted Secret, as `mullvad_account` has. Then write the cluster file again.
 
 ## The renderer pins nothing
 
@@ -974,7 +970,8 @@ the printed diff before merging a change to the renderer or to a package it impo
 `renovate.json` disables automerge for `jinja2`, `pyyaml` and `markupsafe`, the dependency
 closure of the renderer, so a bump of one waits for that read.
 `scripts/tests/test_renovate_renderer_closure_no_automerge.py` holds the rule to the imports
-of the renderer and to `uv.lock`. R4 Open question 12 records the ruling.
+of the renderer and to `uv.lock`. The operator ruled on 2026-11-07 that the job stays
+advisory and that these bumps never automerge.
 
 ## The render is deterministic and reads only the repo
 
