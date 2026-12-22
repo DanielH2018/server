@@ -11,12 +11,11 @@ Run: uv run pytest tests/k8s/flux/test_restore_drill_stamps.py
 """
 
 from deploy_tools import bundle_census
-from _helpers import load_defaults
 from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import k8s_tags
-from lib.repo_paths import K3S_HOST_CHECKS, K8S_ROLES, K8S_SERVICES
+from lib.repo_paths import K8S_ROLES, K8S_SERVICES
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import kustomization_text
 
@@ -39,14 +38,6 @@ def test_the_stamp_configmap_renders_empty_with_both_annotations():
         "kustomize.toolkit.fluxcd.io/prune": "disabled",
     }
     assert "data" not in doc and "binaryData" not in doc
-
-
-def test_the_stamp_namespace_equals_the_host_drills():
-    """A mirrored pair: the host drill reads the `k3s-host-checks` key until H2.3f."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#At a glance
-    drill = load_defaults(ROLE)["longhorn_drill_namespace"]
-    host = load_defaults(K3S_HOST_CHECKS)["k3s_longhorn_restore_drill_namespace"]
-    assert drill == host == _stamps()["metadata"]["namespace"]
 
 
 def test_the_tag_is_a_k8s_tag_and_waits_on_longhorn():

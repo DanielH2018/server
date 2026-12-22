@@ -1,8 +1,8 @@
 """The `<tag>-snapshot` directory: one Job that snapshots a role's claims before `<tag>` applies.
 
 For each published tag whose role declares `k8s_autodeploy_snapshot_pvcs` (`role_defaults`),
-the render writes `DIR/cluster/<tag>-snapshot/` (target slice D5, *Snapshots as a Job per role
-revision (D5.2a)*). It holds:
+the render writes `DIR/cluster/<tag>-snapshot/` (`docs/deploy/flux-deploy-plane.md`, *The snapshot
+Job*). It holds:
 
 - the Job `snapshot-<tag>-<spec digest8>` in `flux-system`, which runs
   `scripts/renderer/job_files/flux_snapshot.py`. Its spec carries the role's `digest8`,

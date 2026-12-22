@@ -19,8 +19,7 @@
       unique_id: bedroom_wake_start
       device_class: timestamp
       # `> now() - 2h`, not `> now()`: a bare test rejects a rung alarm the watch still reports, at
-      # elapsed=15. Once the watch moves next_alarm on, bedroom_fallback_wake finishes the ramp and
-      # releases AL from the last_wake stamp.
+      # elapsed=15. Once the watch moves next_alarm on, bedroom_wake_ramp runs off the last_wake stamp.
       availability: >-
         {% set na = states('sensor.pixel_watch_3_next_alarm') %}
         {{ na not in ['unknown', 'unavailable', 'none', ''] and as_datetime(na) > now() - timedelta(hours=2) and 3 <= (as_datetime(na) | as_local).hour < 11 }}

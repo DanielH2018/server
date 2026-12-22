@@ -139,9 +139,9 @@ authelia_claude_totp_secret: ''
 
 # The agent user's own identity for the homelab-ui MCP server (docs/claude/sessions/claude-agent-user.md).
 # Every Claude session logs in to the LAN portal as this account instead of
-# borrowing the operator's login. The username is plaintext on purpose, like the one above, and
-# the claude-code component mirrors it in `claude_code_homelab_ui_username`; a test holds the two
-# equal. Its password, `authelia_agent_password`, is a SOPS value the host decrypts as root, so
+# borrowing the operator's login. The username, `authelia_k8s_agent_user`, is in estate/vars.yml,
+# because the host writes it into the agent's login file. Its password,
+# `authelia_agent_password`, is a SOPS value the host decrypts as root, so
 # the agent never holds the age key. This role reads only its digest,
 # `authelia_agent_password_argon2`, as it does for claude-ui.
 #
@@ -153,7 +153,6 @@ authelia_claude_totp_secret: ''
 # group nothing reads costs it nothing. It reaches a `one_factor` `*.local.<domain>` route from
 # RFC1918 unless the entry's `claude_access` closes it. It has no TOTP registration, so a
 # `two_factor` route refuses it at the second factor, and it has no public name.
-authelia_k8s_agent_user: claude-agent
 authelia_k8s_agent_groups: []
 
 # A user whose password is the empty string must never be rendered.

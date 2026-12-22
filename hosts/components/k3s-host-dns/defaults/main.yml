@@ -36,11 +36,6 @@ k3s_host_dns_max_fails: 2
 # be.
 k3s_host_dns_cache_ttl: 30
 
-# Bind to the node's LAN address, NOT 127.0.0.1: Prometheus scrapes from a pod, where loopback is
-# the pod's own.
-# The UFW allow in component.yml is the other half.
-k3s_host_dns_metrics_port: 9253
-
 # systemd-resolved would also list these links' lease servers: six nameservers against the 3 a pod
 # gets.
 # Only eno1 carries a lease with DNS; the down USB NIC is left alone so the override cannot outlive

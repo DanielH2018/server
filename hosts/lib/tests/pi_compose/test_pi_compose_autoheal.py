@@ -25,14 +25,21 @@ from renderer.renderer_lib import host as host_mode
 
 # Discord's own field name. Named rather than derived: the image's default is the wrong one.
 DISCORD_PAYLOAD_KEY = ("WEBHOOK_JSON_KEY", "content")
+# The slowest restart measured on daniel-pi, and the socket-proxy image's haproxy timeout.
+SLOWEST_RESTART_S = 291
+PROXY_TIMEOUT_S = 600
 # `interval:` counts: with `test:` omitted, Docker runs the image's own HEALTHCHECK at that cadence.
 PROBE_KEYS = ("test", "interval", "timeout", "retries", "start_period")
 
 
 @pytest.fixture(scope="module")
-def autoheal():
-    package = host_mode.render_host("daniel-pi")
-    body = project_of(package)["files"][f"{COMPOSE}/autoheal/compose.yaml"]
+def project():
+    return project_of(host_mode.render_host("daniel-pi"))
+
+
+@pytest.fixture(scope="module")
+def autoheal(project):
+    body = project["files"][f"{COMPOSE}/autoheal/compose.yaml"]
     return body["services"]["autoheal"]
 
 
@@ -110,4 +117,42 @@ def test_autoheal_waits_for_the_sub_proxy_it_restarts_through(autoheal):
     assert _env(autoheal["environment"])["DOCKER_SOCK"] == (
         "tcp://docker-proxy-lifecycle:2375"
     )
-    assert autoheal["networks"] == ["lifecycle"]
+
+
+def test_a_slow_restart_ends_before_autoheal_or_its_proxy_gives_up(autoheal):
+    """A curl that times out first makes autoheal report a restart dockerd completes as failed."""
+    timeout = int(_env(autoheal["environment"])["CURL_TIMEOUT"])
+    assert SLOWEST_RESTART_S < timeout < PROXY_TIMEOUT_S
+
+
+def lifecycle_problems(services: dict[str, dict]) -> list[str]:
+    """Each service that breaks the rule that autoheal alone reaches the write-capable proxy."""
+    pair = {"autoheal", "docker-proxy-lifecycle"}
+    problems = [f"{name} is missing" for name in sorted(pair - set(services))]
+    for name, service in sorted(services.items()):
+        networks = list(service.get("networks") or [])
+        if name in pair and networks != ["lifecycle"]:
+            problems.append(f"{name} joins {networks}, not lifecycle alone")
+        if name not in pair and "lifecycle" in networks:
+            problems.append(f"{name} joins lifecycle")
+    return problems
+
+
+def test_only_autoheal_and_its_proxy_join_the_lifecycle_network_is_clean(project):
+    """The proxy accepts writes, so no other service in the project may reach it."""
+    # fact: .claude/rules/docker.md#Conventions
+    assert "wg-easy" in project["services"]
+    assert lifecycle_problems(project["services"]) == []
+
+
+def test_a_third_lifecycle_member_or_a_widened_proxy_is_flagged():
+    pair = {
+        "autoheal": {"networks": ["lifecycle"]},
+        "docker-proxy-lifecycle": {"networks": ["lifecycle"]},
+    }
+    joined = {**pair, "wg-easy": {"networks": ["proxy", "lifecycle"]}}
+    assert lifecycle_problems(joined) == ["wg-easy joins lifecycle"]
+    widened = {**pair, "docker-proxy-lifecycle": {"networks": ["lifecycle", "proxy"]}}
+    assert lifecycle_problems(widened) == [
+        "docker-proxy-lifecycle joins ['lifecycle', 'proxy'], not lifecycle alone"
+    ]

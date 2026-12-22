@@ -1,10 +1,10 @@
 """The shared kind `soak`: one Job per revision that judges the services the revision changed.
 
-`bundle.bundle_files` renders it into every bundle (D5.3b2, `SHARED_KINDS`). The plan is
-docs/archive/deploy/d5-bulk-move.md, *The soak as a Job (D5.3)*. The bundle gets:
+`bundle.bundle_files` renders it into every bundle (D5.3b2, `SHARED_KINDS`).
+docs/deploy/flux-deploy-plane.md, *The soak Job*, is the operator's view. The bundle gets:
 
-- `flux/soak.yaml`, the Kustomization `soak`. It carries no `dependsOn` edges (D5 Open
-  question 19): the Job waits at run time for each Kustomization in its scope to read Ready at
+- `flux/soak.yaml`, the Kustomization `soak`. It carries no `dependsOn` edges: the
+  Job waits at run time for each Kustomization in its scope to read Ready at
   R. A suspended tag's Kustomizations are listed in `homelab/suspended-deps`, through
   `ordering.drop_suspended`, because they are outside the soak's scope (D5.1b). With no
   edges the Job starts beside the tags, so its wait for them to read Ready at R gets
@@ -310,8 +310,7 @@ def soak_files(
         rules: The Prometheus rule files `longest_for` reads; a test passes a fixture.
         kustomizations: Every other Kustomization in the bundle. The Job's wait for the
             changed ones to read Ready at R is their chained timeout with all of them
-            changed, because the render cannot know which of them R changes (D5, *Its
-            timeout*, under Open question 19).
+            changed, because the render cannot know which of them R changes.
 
     Raises:
         ValueError: a rule's `for:` is not a duration.

@@ -145,7 +145,7 @@ here must satisfy this summary.
    a textfile for the `other-setup-checks` rules. Both run as `sys_user`, never root.
    - **The scan never deletes or re-searches**: it flags a file whose quality claims a Remux
      but whose video stream is a re-encode, and seeds the ledger. It ffprobes the file on the
-     host, under `fake_remux_host_data_root`.
+     host, under `media_volume_host_path`.
    - **The reconcile searches first and deletes last** — it grabs a candidate, waits for the
      download, ffprobes it, and **only then** deletes the fake and lets Sonarr import.
      `FAKE_REMUX_REPLACE_MODE` gates it; the template default is `shadow`, but **daniel-box

@@ -62,18 +62,9 @@ def daniel_box_package(tmp_path):
 def test_daniel_boxs_package_names_the_pinned_clusterip(tmp_path):
     """A cross-node secondary cannot use the pod's loopback hostPort; it names the pinned Service.
 
-    The pin sits in two files, the nut role's defaults and the component's defaults, because
-    the host render cannot read a k8s role. This pins them together, and pins the rendered
-    MONITOR line to the value, so a spelling the extractor misses cannot empty the guard.
+    This pins the rendered Service and the rendered MONITOR line to `nut_k8s_cluster_ip`.
     """
-    defaults: dict = as_object(
-        yaml_fast.safe_load(NUT_DEFAULTS.read_text()), "nut defaults/main.yml"
-    )
-    pin = defaults["nut_k8s_cluster_ip"]
-    component: dict = as_object(
-        yaml_fast.safe_load(NUT_COMPONENT.read_text()), "nut-secondary component.yml"
-    )
-    assert component["defaults"]["nut_host_upsd_clusterip"] == pin
+    pin = shared_vars()["nut_k8s_cluster_ip"]
     service: dict = as_object(
         yaml_fast.safe_load(
             render_role_template(

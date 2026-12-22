@@ -623,12 +623,12 @@ Alloy container on the operator's ruling of 2026-12-21 (#12751).
 
 Nothing outside the Pi reads its Docker state, and `PiPortDead` sees only a container with a
 published port, so a container without one has no liveness monitor outside the Pi. `autoheal`, which restarts unhealthy containers, dies silently: the Pi's
-containers then stop recovering. `docker-proxy` and its sub-proxy publish no port either.
+containers then stop recovering. `docker-proxy-lifecycle` publishes no port either.
 
 `pi-recovery-health.sh.j2` (`homelab-pi-recovery.timer`, every 5 minutes) watches **every container the
-host deploys** — each `compose_services` entry, plus `docker-proxy-lifecycle`, which is a service inside the docker-proxy
-role's compose file rather than a list entry. It reads `docker ps` against the real socket
-through the docker group, so it still reports docker-proxy's own death, and writes its verdict
+host deploys** — each `compose_services` entry, plus `docker-proxy-lifecycle`, which is a service inside autoheal's
+compose file rather than a list entry. It reads `docker ps` against the real socket
+through the docker group, so it still reports docker-proxy-lifecycle's own death, and writes its verdict
 to `pi-recovery-health.prom`. Any one container down is a failing verdict, which
 `PiRecoveryFailed` pages; a dead timer or host trips `PiRecoveryNotReporting` after 900
 seconds. The script pushed to a Kuma monitor until M6 batch B5's Cutover-2, and B5's token PR

@@ -29,7 +29,6 @@ regex	.github/actions/pytest-tools/action.yml	DanielH2018/dotfiles	git-refs	dige
 regex	.github/actions/setup/action.yml	node	node-version	-	-
 regex	.github/actions/setup/action.yml	prek	pypi	-	-
 regex	.github/actions/setup/action.yml	python	python-version	-	-
-regex	.github/workflows/bootstrap-drill.yml	fluxcd/flux2	github-release-attachments	digest	-
 regex	.github/workflows/ci.yml	fluxcd/flux2	github-release-attachments	digest	-
 regex	.github/workflows/ci.yml	fluxcd/flux2	github-release-attachments	digest	-
 regex	.github/workflows/ci.yml	github/gh-actions-lock	github-releases	-	-
@@ -53,9 +52,8 @@ regex	hosts/bootstrap-host.sh	goreleaser/nfpm	github-release-attachments	digest	
 regex	hosts/bootstrap-host.sh	k3s-io/k3s	github-releases	-	-
 regex	hosts/components/claude-code/component.yml	@playwright/mcp	npm	-	-
 regex	hosts/components/claude-code/component.yml	node	node-version	-	-
+regex	hosts/components/pi-compose/services/autoheal/compose.yaml.j2	lscr.io/linuxserver/socket-proxy	docker	digest	-
 regex	hosts/components/pi-compose/services/autoheal/compose.yaml.j2	willfarrell/autoheal	docker	digest	-
-regex	hosts/components/pi-compose/services/docker-proxy/compose.yaml.j2	lscr.io/linuxserver/socket-proxy	docker	digest	-
-regex	hosts/components/pi-compose/services/docker-proxy/compose.yaml.j2	lscr.io/linuxserver/socket-proxy	docker	digest	-
 regex	hosts/components/pi-compose/services/wg-easy/compose.yaml.j2	ghcr.io/wg-easy/wg-easy	docker	digest	-
 regex	hosts/components/pi-docker/component.yml	containerd.io	deb	-	-
 regex	hosts/components/pi-docker/component.yml	docker-buildx-plugin	deb	-	-

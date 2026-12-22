@@ -166,13 +166,12 @@ def test_run_fails_closed_when_shellcheck_missing():
 
 
 def test_role_defaults_reach_the_render_context():
-    # StubUndefined iterates empty, so the gate lints the artifacts sync script (almost all a `{%
-    # for %}` body) only if the component's own defaults are in the context.
+    # The threshold is the component's own default. The sync script is almost all a `{% for %}`
+    # body, which StubUndefined would iterate empty.
     path = v.COMPONENTS / "claude-code" / "templates" / "sync-artifacts.sh.j2"
     ctx = v.template_context(path)
-    assert ctx["claude_code_artifacts_peer_sources"], ctx.get(
-        "claude_code_artifacts_peer_sources"
-    )
+    assert ctx["claude_code_artifacts_sync_alert_after_failures"]
+    assert ctx["artifacts_peer_sources"]
     assert "{{" not in render_shipped_text(path, ctx)
 
 
@@ -210,10 +209,8 @@ def test_a_component_no_package_lists_has_no_host():
 
 def test_an_override_beats_the_role_default():
     path = v.COMPONENTS / "claude-code" / "templates" / "sync-artifacts.sh.j2"
-    ctx = v.template_context(
-        path, overrides={"claude_code_artifacts_peer_dir": "/tmp/peer"}
-    )
-    assert ctx["claude_code_artifacts_peer_dir"] == "/tmp/peer"
+    ctx = v.template_context(path, overrides={"artifacts_peer_dir": "/tmp/peer"})
+    assert ctx["artifacts_peer_dir"] == "/tmp/peer"
 
 
 def _include_joined_component(root, name, partial, body):

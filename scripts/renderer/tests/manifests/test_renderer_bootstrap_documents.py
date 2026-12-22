@@ -19,7 +19,6 @@ import copy
 
 import pytest
 
-from deploy_tools import bootstrap_drill as drill
 from deploy_tools.bundle_census import NAMED_MEMBERS
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
@@ -32,12 +31,24 @@ SYNC = ("cluster", "flux-deferred", "sync.yaml")
 FORBIDDEN_IN_CLOSURE = frozenset({"flux-deferred", "homelab"})
 
 
+def dependson_closure(depends: dict[str, list[str]], start: set[str]) -> set[str]:
+    """Return `start` plus every Kustomization its `dependsOn` chains reach."""
+    seen: set[str] = set()
+    todo = list(start)
+    while todo:
+        name = todo.pop()
+        if name not in seen:
+            seen.add(name)
+            todo.extend(depends.get(name, []))
+    return seen
+
+
 def closure_problems(depends: dict[str, list[str]], plumbing: set[str]) -> list[str]:
     """Name each plumbing tag whose closure reaches `flux-deferred` or the root."""
     return [
         f"{tag}: the dependsOn closure reaches {sorted(hit)}"
         for tag in sorted(plumbing)
-        if (hit := drill.dependson_closure(depends, {tag}) & FORBIDDEN_IN_CLOSURE)
+        if (hit := dependson_closure(depends, {tag}) & FORBIDDEN_IN_CLOSURE)
     ]
 
 
@@ -141,7 +152,7 @@ def test_no_plumbing_closure_reaches_flux_deferred_or_the_root(published_render)
                 names = doc["spec"].get("dependsOn", [])
                 depends[doc["metadata"]["name"]] = [d["name"] for d in names]
     # The floor: traefik's chain is non-empty, so a renderer that dropped dependsOn fails here.
-    assert drill.dependson_closure(depends, {"traefik"}) >= {
+    assert dependson_closure(depends, {"traefik"}) >= {
         "traefik-crds",
         "cluster-vars",
     }

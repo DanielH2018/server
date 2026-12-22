@@ -42,7 +42,6 @@ HOMELAB_TOOLS = "hosts/packages/homelab-tools/package.yml"
 FLUX_PINS = {
     WORKFLOW: 5,
     ".github/workflows/ci.yml": 2,
-    ".github/workflows/bootstrap-drill.yml": 1,
     ".github/workflows/flux-deletion-drill.yml": 1,
 }
 FETCH = re.compile(
