@@ -405,8 +405,8 @@ PR 3:
   `origin` as `owner/name` names the section.
 
 Live check, from a scratch worktree, before PR 2 merges. Create a throwaway branch with
-`git switch -c g3-live-check`. Change the value of
-`scripts/lib/render_guard.py:BUILT_IMAGE_TAG_STUBS` and commit the change. Then run:
+`git switch -c g3-live-check`. Change the body of
+`scripts/renderer/builders/workload.py:built_image` and commit the change. Then run:
 
 ```bash
 printf '%s' '{"tool_name":"Bash","tool_input":{"command":"gh pr create --title x"},"cwd":"'"$PWD"'","session_id":"t"}' \

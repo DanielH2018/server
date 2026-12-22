@@ -1489,9 +1489,9 @@ The bundle holds:
   applied. A tag's `-snapshot` and `-prepull` take the default policy too. `flux` and every
   other Kustomization in the bundle set `deletionPolicy: Orphan`
   (`docs/archive/contracts.md`, *Deletion policy*).
-  A role's `defaults/main.yml` changes two of those fields. `flux_prune: false` renders
-  `prune: false`, and `manifests_rollout_timeout` replaces the default `timeout`. Each must
-  be a literal, and `scripts/lib/k8s_roles.py:role_defaults` refuses a Jinja expression.
+  A role changes two of those fields. `flux_prune: false` in its `defaults/main.yml` renders
+  `prune: false`, and `ROLLOUT_TIMEOUT` in its `builder.py` replaces the default `timeout`.
+  Each must be a literal, and `scripts/lib/k8s_roles.py:role_defaults` refuses anything else.
   It substitutes exactly when the render of its own directory, `cluster/<tag>/`, holds a
   placeholder, as *Which Kustomizations substitute* below says.
 - `flux/cluster-vars.yaml` and `cluster/cluster-vars/`, the `cluster-vars` shared kind,
@@ -1598,18 +1598,17 @@ flux-owned tag, and Kubernetes rolls the pod when the value moves.
 `scripts/renderer/renderer_lib/restart.py` holds the rule.
 
 - **Every workload is a target by default.** A Deployment, DaemonSet or StatefulSet that
-  reads a ConfigMap or Secret of its own render gets the annotation, whether or not the
-  role's defaults name it. A `manifests_extra_rollouts` entry whose `restart_on` names
-  neither `config` nor `secret`, such as Scrutiny's InfluxDB, opts its workload out, and the
-  renderer refuses one without a `reason:`
+  reads a ConfigMap or Secret of its own render gets the annotation, and no role has to name
+  it. pihole's instance 2 gets its annotation in `pihole-deferred`, which waits on `pihole`,
+  so a shared ConfigMap edit rolls instance 2 only after instance 1 is Ready.
+- **A builder opts a workload out with `NO_RESTART`.** The constant maps each workload name to
+  the reason a config change must not roll it, as Scrutiny's InfluxDB does. The renderer
+  refuses an entry without a reason
   (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_an_opt_out_without_a_reason_is_flagged`).
-- **Every `manifests_self_rollouts` entry is a target too** (D5.1e). Such an entry admits both
-  ConfigMaps and Secrets, whatever its `restart_on` names. pihole's instance 2 gets its
-  annotation in `pihole-deferred`, which waits on `pihole`, so a shared ConfigMap edit rolls
-  instance 2 only after instance 1 is Ready.
-- **`restart_on` also narrows the inputs.** `config` admits the workload's ConfigMaps into its
-  value and `secret` its Secrets.
-- **The value is per workload.** It is one SHA-256 over the admitted ConfigMaps and Secrets
+- **A builder lists another role's Secret in `OUTSIDE_SECRETS`.** The constant maps the Secret
+  name to the `secrets/secrets.yml` keys it holds, because the render the value hashes does
+  not include that Secret.
+- **The value is per workload.** It is one SHA-256 over the ConfigMaps and Secrets
   that the workload's own pod template names through `envFrom`, `env[].valueFrom` or
   `volumes`, each re-serialised in canonical form. It also covers the `.source` digest of
   every secret key those objects reference, a ConfigMap's included: traefik's static
@@ -1621,9 +1620,8 @@ flux-owned tag, and Kubernetes rolls the pod when the value moves.
   ciphertext.
 - **A stub render stamps the same value.** It hashes the placeholder-form documents too,
   never its own stub output.
-- **A target that names no ConfigMap or Secret gets no annotation.** bento-pdf is one, so its
-  render does not change.
-- **The render refuses** a target that names no rendered Deployment, DaemonSet or
+- **A workload that names no ConfigMap or Secret gets no annotation.** bento-pdf's is one.
+- **The render refuses** a `NO_RESTART` name that is no rendered Deployment, DaemonSet or
   StatefulSet, and a Secret key that `.source` does not record. Either would leave a workload
   that a rotation never rolls.
 
@@ -1637,12 +1635,9 @@ Two tests keep the annotation honest:
   fails when a flux-owned pod template names a Secret or ConfigMap that its own role does not
   render. The annotation sees only the role's own render, so such a reference would roll
   nothing. peanut is its named member.
-- **The self-rollouts census**, in
-  `scripts/renderer/tests/manifests/test_renderer_self_rollout_restart.py`, renders every role that
-  sets `manifests_self_rollouts` as flux-owned. It fails on an entry whose pod template
-  names a ConfigMap or Secret and carries no `checksum/restart`. observability is its named
-  member. flux's
-  controllers read neither kind, so they pass unstamped.
+- **The restart fleet test**, `scripts/renderer/tests/manifests/test_renderer_self_rollout_restart.py`,
+  renders observability and pihole. It fails when a workload of either that reads a ConfigMap
+  or Secret carries no `checksum/restart`, pihole's deferred instance included.
 
 ### SOPS manifests
 
@@ -2141,9 +2136,9 @@ A flux-owned service retires through its own render, in this order:
    Kustomization then holds no
    object, and its inventory prune deletes the old ones. Deleting the template instead removes
    the Kustomization and leaves its objects behind. The PR carries a `Removes-Object:` line
-   for each object (*Removing an object on purpose*). A `manifests_extra_rollouts` entry that
-   names an emptied workload goes too, because the renderer refuses a restart target with no
-   workload in the render. `promote` must move `prod` to a commit
+   for each object (*Removing an object on purpose*). A `NO_RESTART` entry that
+   names an emptied workload goes too, because the renderer refuses a name with no workload in
+   the render. `promote` must move `prod` to a commit
    that holds this PR, and the objects must read `NotFound`, before the next step.
    `scripts/validate/tests/renders/test_validate_cross_plane_retirement.py` renders both forms.
 1. **The retiring PR removes the `containers_list` entry and the role.** It carries a

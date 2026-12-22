@@ -88,7 +88,7 @@ merges it outside `land.sh`, runs `land.sh --regate <pr>` for it, then clears th
    the gates above, posts `homelab/upgrade-gates`, merges, and follows the merge until `promote`
    has applied it. The `longhorn` Kustomization renders `wait: true`, so Flux waits for every
    object it applies, the manager DaemonSet and the driver deployer among them, within the
-   `manifests_rollout_timeout` in the role's defaults. Then confirm the driver deployer, which
+   `ROLLOUT_TIMEOUT` in the role's `builder.py`. Then confirm the driver deployer, which
    the old play waited on:
    ```bash
    kubectl -n longhorn-system rollout status deploy/longhorn-driver-deployer --timeout=600s

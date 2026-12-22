@@ -9,14 +9,6 @@ slskd_k8s_track_fetch_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec
 k8s_autodeploy: false
 k8s_autodeploy_reason: "VPN-gated pod — a bump that breaks the WireGuard sidecar or slskd's start fails the tunnel gate and holds every promotion; it lands by hand through land.sh, as qbittorrent's does"
 
-# First start: mod install plus up to 5 minutes on the wg0 gate leaves no margin in 600s.
-manifests_rollout_timeout: 900s
-
-# Listing the key hashes its digest into the restart checksum, so a rotation rolls slskd.
-manifests_outside_secrets:
-  - name: qbittorrent-mullvad-account
-    keys: [mullvad_account]
-
 # true shares the music library, read-only, with the Soulseek network; false shares nothing.
 slskd_k8s_share_library: true
 

@@ -62,7 +62,9 @@ BUILDER_ENTRIES = frozenset({"manifests", "deferred", "verify", "precheck"})
 # The literals a reader takes from a role's `builder.py` without running it.
 BUILDER_CONSTANTS = frozenset(
     {
+        "NO_RESTART",
         "OMITTED_DEFAULTS",
+        "OUTSIDE_SECRETS",
         "PRUNE_LABEL",
         "ROLLOUT_TIMEOUT",
     }

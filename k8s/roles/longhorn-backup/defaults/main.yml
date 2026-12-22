@@ -112,5 +112,3 @@ k3s_longhorn_r2_backup_prefix: longhorn
 
 # 0 as for B2: a poll costs a metadata GET per volume per retained backup. Raise deliberately.
 k3s_longhorn_r2_poll_interval: 0
-
-manifests_rollout: ''

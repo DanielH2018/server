@@ -11,6 +11,12 @@ COLLECTOR = "scrutiny-collector"
 CREDENTIALS = "scrutiny-influxdb-credentials"
 # The Services sit in `influxdb.yaml` and `web.yaml`.
 OMITTED_DEFAULTS = ["service.yaml"]
+NO_RESTART = {
+    "scrutiny-influxdb": "InfluxDB reads its credentials only at first-run setup, and it is a "
+    "Recreate Deployment",
+    "scrutiny-collector": "kubelet syncs the collector's ConfigMap directory, and each cron run "
+    "re-reads it",
+}
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:

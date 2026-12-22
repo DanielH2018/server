@@ -27,8 +27,6 @@ steps, and this page describes each piece once its PR has merged.
 - `scripts/renderer/builders/` holds the builder path of
   [ADR-0046](../adr/0046-python-builders-render-the-cluster-manifests.md): a role with a
   `builder.py` renders its manifests through it (*A role's builder*).
-- `scripts/renderer/renderer_lib/task_inputs.py:render_defaults` reads each role's render
-  metadata from its `defaults/main.yml` (*Where render metadata lives*).
 - `scripts/renderer/renderer_lib/derived.py:content_tag` computes each built image's tag
   (*Derived values*), and `scripts/renderer/renderer_lib/targets.py:render_targets` lists the
   tags a host renders.
@@ -133,7 +131,7 @@ contexts alone, and no `DIR/images/` when it names none (#5374). `--all-images` 
 one whatever `--role` names, and the publish job passes it, because its `images` job builds
 every context. Every placeholder render refuses an `--out` whose `images/` already holds a
 file. A consumer's ref reads its tag
-from the same computation, never from `render_guard.py:BUILT_IMAGE_TAG_STUBS`. No
+from the same computation. No
 Kustomization's path reaches `DIR/images/`, and the bundle's footprints leave it out. A stub
 render writes no image context, and `--shared-only` writes one only beside `--all-images`. `scripts/renderer/renderer_lib/images.py`
 holds the writer and the checks. promote's `images` job builds and pushes the contexts.
@@ -144,9 +142,9 @@ passes the file its `images` job wrote. The render fails when `FILE` names no di
 image it builds, or when a ref carries none. Without the flag a ref carries its content tag
 alone.
 
-Every render, in either mode, stamps `checksum/restart` on the pod template of each restart
-target of a flux-owned tag that names a ConfigMap or Secret. Every `manifests_self_rollouts`
-entry is a restart target. Both modes hash the
+Every render, in either mode, stamps `checksum/restart` on the pod template of each workload
+of a flux-owned tag that names a ConfigMap or Secret, less those its builder's `NO_RESTART`
+names. Both modes hash the
 placeholder-form documents and the digests in `secrets/cluster-vars.source`, so they
 stamp the same value. `docs/deploy/flux-deploy-plane.md`'s *Restart triggers* has the rule.
 
@@ -208,8 +206,7 @@ A role's templates render with these variables:
 
 The render is strict. A name that no layer supplies stops the render with an error naming it.
 The render guards under `scripts/validate/` print `STUB` instead, and lay stub values such as
-`k8s_built_image_tags` under every layer. The renderer does neither: it derives
-`k8s_built_image_tags` (*Derived values*). An undefined attribute
+`server_ip` under every layer. The renderer does neither. An undefined attribute
 still takes its `| default(...)`.
 
 The same rule holds one level down. A variable whose value names an undefined variable, such
@@ -284,7 +281,10 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
 - **The constants.** A builder states what a reader needs without a render as a literal at
   its top level, which `scripts/lib/repo_paths.py:builder_constant` reads from the file's
   syntax. `OMITTED_DEFAULTS` lists the shared default files the role does not write, and
-  `PRUNE_LABEL = False` keeps `homelab/role` off its documents. A value that is no literal
+  `PRUNE_LABEL = False` keeps `homelab/role` off its documents. `ROLLOUT_TIMEOUT` is
+  the timeout of its Kustomization, and the builder passes the same value to
+  `progressDeadlineSeconds`. `NO_RESTART` and `OUTSIDE_SECRETS` steer the restart annotation, and
+  `docs/deploy/flux-deploy-plane.md`'s *Restart triggers* has their rule. A value that is no literal
   is refused.
 - **The file list is what the builder returns.** `render_tag` refuses a builder that leaves
   out a `service.yaml` or `ingressroute.yaml` its entry earns, because the docs generators and the
@@ -442,16 +442,11 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
 
 ### Where render metadata lives
 
-A role sets the keys of `scripts/lib/k8s_roles.py:RENDER_KEYS` in its
-`defaults/main.yml`, and `image_builder_builds` lists the images it builds. `render_defaults` and
-`image_builder_sites` read `defaults/main.yml` only, and each raises on a role without that
-file.
+A role's builder holds what the render needs to know about the role, as its entry points and
+constants (*A role's builder*). `image_builder_builds` in `defaults/main.yml` lists the images
+the role builds. `image_builder_sites` reads that file only, and raises on a role without it.
 
 The render reads no role's `tasks/`, and no role under `k8s/roles/` has one.
-
-The keys stay strings until a reader such as `restart.py` resolves them. Role defaults still
-enter the render context, so a builder or a payload template must not name one of these keys
-for any other purpose.
 
 The renderer holds one default as a constant, `scripts/lib/k8s_roles.py:ROLLOUT_TIMEOUT_DEFAULT`.
 
@@ -515,7 +510,7 @@ the renderer renders with.
 
 ### Derived values
 
-One value a template or a role default reads is stated by no file. `k8s_built_image_tags`, which
+One value a builder or a template reads is stated by no file. `k8s_built_image_tags`, which
 `scripts/renderer/renderer_lib/task_inputs.py:derived_facts` returns, maps each built image to
 its content tag:
 
@@ -539,8 +534,9 @@ its content tag:
 - An entry whose `when:` is false adds no tag, as valheim's does without mods. Every role reads
   the map as `{}` when it builds nothing.
 
-A role default that reads the map, such as `nut_k8s_image`, resolves in a second pass of the
-context with the map as an override, the precedence `set_fact` has over every file layer.
+`scripts/renderer/builders/workload.py:built_image` returns the ref of an image the role builds,
+from the map. No role default reads the map, because the context resolves in one pass before
+the map exists (`scripts/renderer/renderer_lib/cluster.py:role_context`).
 
 `scripts/deploy_tools/tests/release/test_ci_images.py` holds one tag as the literal ansible-core
 2.22 computed from the same files.

@@ -200,8 +200,8 @@ def role_cronjob_targets(
     """[(namespace, name)] for every CronJob `role`'s rendered manifests declare.
 
     Consulted by run_health only as a fallback, when role_workload_targets found nothing —
-    a role that deploys both a Deployment and a CronJob is gated on the Deployment, the same
-    way manifests_rollout gates it, not on this. Only two roles are CronJob-only
+    a role that deploys both a Deployment and a CronJob is gated on the Deployment,
+    not on this. Only two roles are CronJob-only
     (configarr, pi-peer-backup), both gated by a Job in `<tag>-verify` at each revision;
     this is the read-only, after-the-fact check for the same claim `probe.py health` already
     makes for a Deployment. Two censuses pin that pair from opposite sides, and both assert

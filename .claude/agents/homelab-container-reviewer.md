@@ -19,7 +19,7 @@ highest-signal findings.
   audit there: `resources:` requests+limits, `readinessProbe` + `livenessProbe`, a
   `securityContext`, pinned image tags via a `<svc>_k8s_image` default, PVCs on Longhorn with a
   backup tier that matches `docs/adr/background/longhorn-backup-tiering.md`, and a reason on
-  any `manifests_extra_rollouts` entry that opts a workload out of a restart. The renderer stamps
+  any workload the builder's `NO_RESTART` opts out of a restart. The renderer stamps
   `checksum/restart` on every other workload that reads a ConfigMap or Secret
   (`scripts/renderer/renderer_lib/restart.py`), so a missing annotation in a builder is no finding.
   `k8s/roles/sonarr/` and

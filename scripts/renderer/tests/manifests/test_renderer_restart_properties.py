@@ -145,11 +145,6 @@ REFS = (
 VIA = ("envFrom", "env", "volume")
 KEYS = ("alpha_token", "beta_token", "gamma_token")
 SOURCE = {key: digit * 64 for key, digit in zip(KEYS, "abc", strict=True)}
-ADMITS = (
-    frozenset({"ConfigMap"}),
-    frozenset({"Secret"}),
-    frozenset({"ConfigMap", "Secret"}),
-)
 
 
 class Placed(NamedTuple):
@@ -167,13 +162,11 @@ class Case(NamedTuple):
         placed: The render's documents, in the order `_directories` lays them out.
         permuted: The same documents in another order.
         reads: Each `(kind, name)` the target's pod template names.
-        admitted: The kinds the target admits into its value.
     """
 
     placed: tuple[Placed, ...]
     permuted: tuple[Placed, ...]
     reads: frozenset[tuple[str, str]]
-    admitted: frozenset[str]
 
 
 def _object(kind: str, name: str, namespace: str, key: str | None, note: str) -> dict:
@@ -244,7 +237,6 @@ def _cases(draw) -> Case:
         placed,
         tuple(draw(st.permutations(placed))),
         frozenset(ref for ref, _ in refs),
-        draw(st.sampled_from(ADMITS)),
     )
 
 
@@ -260,20 +252,16 @@ def _directories(placed) -> dict[str, dict[str, str]]:
     }
 
 
-def _value(placed, admitted, source=SOURCE) -> str | None:
-    values = restart_values(
-        "fixture", _directories(placed), {TARGET: admitted}, KEYS, source
-    )
-    return values.get(TARGET)
+def _value(placed, source=SOURCE) -> str | None:
+    return restart_values("fixture", _directories(placed), KEYS, source).get(TARGET)
 
 
 def _inputs(case: Case) -> list[int]:
-    """The index in `case.placed` of each object the target reads and admits."""
+    """The index in `case.placed` of each object the target reads."""
     return [
         i
         for i, p in enumerate(case.placed)
-        if p.doc["kind"] in case.admitted
-        and p.doc["metadata"]["namespace"] == "home"
+        if p.doc["metadata"]["namespace"] == "home"
         and (p.doc["kind"], p.doc["metadata"]["name"]) in case.reads
         and not reloaded_in_place(p.doc["kind"], p.doc["metadata"]["name"])
     ]
@@ -310,7 +298,6 @@ _SHADOWED = Case(
     placed=(_DEPLOYMENT, _HOME, _OTHER),
     permuted=(_OTHER, _DEPLOYMENT, _HOME),
     reads=frozenset({("ConfigMap", "cfg-a")}),
-    admitted=ADMITS[2],
 )
 
 
@@ -320,19 +307,19 @@ def test_restart_values_does_not_depend_on_the_order_of_directories_files_or_doc
     case,
 ):
     assume(_inputs(case))
-    assert _value(case.placed, case.admitted) == _value(case.permuted, case.admitted)
+    assert _value(case.placed) == _value(case.permuted)
 
 
 @given(_cases())
 @example(_SHADOWED)
 def test_restart_values_moves_with_each_input_and_held_key_and_nothing_else(case):
-    before = _value(case.placed, case.admitted)
+    before = _value(case.placed)
     inputs = _inputs(case)
     held = _held(case, inputs)
 
     for i in range(len(case.placed)):
-        moved = _value(_edited(case.placed, i), case.admitted) != before
+        moved = _value(_edited(case.placed, i)) != before
         assert moved == (i in inputs), case.placed[i].doc["metadata"]
     for key in KEYS:
-        moved = _value(case.placed, case.admitted, {**SOURCE, key: "f" * 64}) != before
+        moved = _value(case.placed, {**SOURCE, key: "f" * 64}) != before
         assert moved == (key in held), key

@@ -1,4 +1,4 @@
-"""Five census rows over role defaults, the inventory and the Longhorn queries in templates.
+"""Four census rows over role defaults, the inventory and the Longhorn queries in templates.
 
 `test_census_rows_roles.py` runs them with its own rows, from a module of their own so that
 file stays under its module-length cap.
@@ -8,9 +8,6 @@ import re
 from pathlib import PurePosixPath
 
 from _row_table import Census, Subject, text_lacks, tracked
-from lib import yaml_fast
-from lib.json_types import as_object
-from renderer.renderer_lib.restart import DEFAULT_TRIGGERS
 
 _ROLE_DEFAULTS = "k8s/roles/*/defaults/main.yml"
 
@@ -45,8 +42,7 @@ _IMAGE_PINS_CARRY_A_DIGEST = Census(
         "The tag stays beside the digest (`repo:tag@sha256:...`): the manager captures "
         "`currentDigest` as an optional group after `currentValue`, so a bare `repo@sha256:` "
         "freezes the pin. The selector is the files that manager reads, so a pin this row "
-        "covers is one Renovate can bump. A built image starts with "
-        "`{{ k8s_ghcr_pull_host }}`, which the pattern cannot match."
+        "covers is one Renovate can bump."
     ),
     files=lambda: tracked(_ROLE_DEFAULTS, "k8s/vars.yml"),
     offence=lambda s: [
@@ -69,65 +65,12 @@ _IMAGE_PINS_CARRY_A_DIGEST = Census(
         ),
         Subject("a.yml", f"authelia_k8s_image: authelia/authelia:4.39.20{_DIGEST}"),
         Subject("a.yml", "# seed_volume_image: alpine:3.24"),
-        Subject(
-            "a.yml",
-            'code_server_k8s_image: "{{ k8s_ghcr_pull_host }}/code-server:latest"',
-        ),
     ),
     count=lambda s: len(_image_pins(s)),
     min_matches=21,
     must_find=frozenset({"k8s/vars.yml", "k8s/roles/traefik/defaults/main.yml"}),
 )
 
-
-def _narrowed_entries(subject: Subject) -> list[tuple[str, list[str]]]:
-    """(workload name, restart_on) for each rollout entry in the defaults that narrows."""
-    defaults: dict = as_object(
-        yaml_fast.safe_load(subject.text) or {}, "defaults/main.yml"
-    )
-    return [
-        (entry["name"], entry["restart_on"])
-        for value in defaults.values()
-        if isinstance(value, list)
-        for entry in value
-        if isinstance(entry, dict) and "name" in entry and "restart_on" in entry
-    ]
-
-
-_RESTART_ON_NAMES_KNOWN_SIGNALS = Census(
-    name="restart-on-names-only-known-signals",
-    reason=(
-        "`restart_on` narrows which change signal stamps a restart on one rollout entry. A "
-        "name that matches no signal in `renderer_lib/restart.py:DEFAULT_TRIGGERS` is never "
-        "restarted, and nothing reports it."
-    ),
-    files=lambda: tracked(_ROLE_DEFAULTS),
-    offence=lambda s: [
-        f"{name} declares restart_on {sorted(unknown)}, which the renderer does not know "
-        f"({sorted(DEFAULT_TRIGGERS)})"
-        for name, triggers in _narrowed_entries(s)
-        if (unknown := set(triggers) - DEFAULT_TRIGGERS)
-    ],
-    red=(
-        Subject(
-            "a.yml",
-            "rollouts:\n  - name: web\n    restart_on: [configmap, no-such-signal]\n",
-        ),
-    ),
-    green=(
-        Subject(
-            "a.yml",
-            f"rollouts:\n  - name: web\n    restart_on: [{min(DEFAULT_TRIGGERS)}]\n",
-        ),
-        Subject("a.yml", "rollouts:\n  - name: web\n"),
-    ),
-    # A defaults file that narrows an entry is a member, so a renamed key fails the floor.
-    count=lambda s: len(_narrowed_entries(s)),
-    min_matches=2,
-    must_find=frozenset(
-        f"k8s/roles/{role}/defaults/main.yml" for role in ("observability", "flux")
-    ),
-)
 
 _OBS_EXEMPT_EMPTY = "netpol_baseline_obs_exempt_workloads: []"
 
@@ -304,7 +247,6 @@ _ONLY_A_BACKUP_QUERY_READS_VOLUMENAME = Census(
 
 DEFAULTS_AND_INVENTORY_ROWS = (
     _IMAGE_PINS_CARRY_A_DIGEST,
-    _RESTART_ON_NAMES_KNOWN_SIGNALS,
     _OBSERVABILITY_EXEMPT_SET_IS_EMPTY,
     _INVENTORY_BLOCK_SCALARS_HAVE_NO_COMMENT_SHAPED_LINE,
     _ONLY_A_BACKUP_QUERY_READS_VOLUMENAME,

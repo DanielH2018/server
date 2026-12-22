@@ -1,20 +1,11 @@
 """`checksum/restart`: the pod annotation that rolls a flux-owned workload (target slice D3.3c).
 
-Ansible's shared `rollout restart` does not exist under Flux, so the renderer stamps
-`checksum/restart` on the pod template of each restart target of a flux-owned tag, and the
-pod rolls when the value moves. Every Deployment, DaemonSet and StatefulSet in the tag's render
-is a target by default, and one that reads a ConfigMap or Secret of that render carries the
-annotation. A `manifests_extra_rollouts` entry narrows its workload's inputs through
-`restart_on`, as it narrows Ansible's restart: `config` admits its ConfigMaps and `secret` its
-Secrets. An entry whose `restart_on` admits neither opts the workload out, and must say why in
-its `reason:` (`restart_targets`).
+The renderer stamps `checksum/restart` on the pod template of every Deployment, DaemonSet and
+StatefulSet of a flux-owned tag that reads a ConfigMap or Secret, and the pod rolls when the
+value moves. A role's builder opts a workload out by naming it in `NO_RESTART`, with the
+reason a change to its config must not roll it (`opted_out`).
 
-Every `manifests_self_rollouts` entry is a target too (D5.1e): pihole and observability
-restart those workloads in their own tasks, which a flux-owned tag never runs. Such an entry
-admits both kinds whatever its `restart_on` says, because there `restart_on` describes the
-Ansible release record (observability declares `[]` on every entry).
-
-A target's value is one SHA-256 over:
+A workload's value is one SHA-256 over:
 
 - each ConfigMap and Secret its pod template names through `envFrom`, `env[].valueFrom` or
   `volumes`, from the tag's own placeholder-form render, re-serialised in canonical form, so a
@@ -24,15 +15,15 @@ A target's value is one SHA-256 over:
   `${key}`, because the placeholder text does not move when the key rotates;
 - for a Secret shipped as a SOPS manifest, the `.source` digest of its key, never its
   ciphertext;
-- for a Secret another role renders, the `.source` digest of each key the tag's
-  `manifests_outside_secrets` entry for it lists (`outside_secrets`). pihole-exporter
+- for a Secret another role renders, the `.source` digest of each key the builder's
+  `OUTSIDE_SECRETS` lists for it (`outside_secrets`). pihole-exporter
   reads `pihole_password` from the pihole role's `pihole-env` this way.
 
 A ConfigMap whose name matches `RELOADED_IN_PLACE` is never an input: its reader re-reads
-the mount by itself, so an edit to it rolls nothing, as it rolled nothing under Ansible.
+the mount by itself, so an edit to it rolls nothing.
 
-A target that names no ConfigMap or Secret of its own render gets no annotation. `stamp` finds
-a workload by name alone, so a target name that two workloads of one render share is refused. Both render
+A workload that names no ConfigMap or Secret of its own render gets no annotation. `stamp` finds
+a workload by name alone, so a name that two workloads of one render share is refused. Both render
 modes hash the placeholder-form documents, never a stub, so a stub render and a placeholder
 render of one tag carry the same value. `stamp` inserts the annotation as text, at the place
 the YAML parser marks, so no other byte of the file moves: a re-serialised document would drop
@@ -43,174 +34,76 @@ test agree on what a pod names. The plan is docs/archive/deploy/d3-secrets.md,
 *Restart triggers (D3.3c)*.
 """
 
-import ast
 import fnmatch
 import hashlib
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from pathlib import Path
 
-import jinja2
 import yaml
 
-from lib.k8s_context import resolve_vars
 from lib.k8s_objects import K8sObject
 from renderer.renderer_lib.documents import parse_documents
-from lib.render_guard import StrictChainableUndefined
-from lib.repo_paths import K8S_ROLES
-from renderer.renderer_lib.environment import RenderError, evaluate, renderer_env
+from lib.repo_paths import K8S_ROLES, builder_constant
+from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.placeholders import Sentinels, references
-from renderer.renderer_lib.task_inputs import render_defaults
 from secrets_mgmt.cluster_vars_check import parse_source
 
 RESTART_ANNOTATION = "checksum/restart"
-# The kinds `kubectl rollout restart` acts on, the only kinds the shared role restarts.
+# The kinds `kubectl rollout restart` acts on.
 WORKLOAD_KINDS = frozenset({"Deployment", "DaemonSet", "StatefulSet"})
-TARGET_KEYS = ("manifests_rollout", "manifests_extra_rollouts")
-SELF_KEY = "manifests_self_rollouts"
-OUTSIDE_KEY = "manifests_outside_secrets"
-# `manifests_restart_triggers_default` in the manifests role's defaults: the signals an entry
-# restarts on when it names no `restart_on`. Only `config` and `secret` move with the render;
-# `image` is a rebuilt image behind a mutable tag, which Flux sees in the render already.
-DEFAULT_TRIGGERS = frozenset({"config", "secret", "image"})
-# Each signal to the kind of input it admits into the value.
-TRIGGER_KINDS = {"config": "ConfigMap", "secret": "Secret"}
-
 # DECIDED: these ConfigMaps never move `checksum/restart`. Their reader re-reads the mount by
 # itself, and a roll of either reader costs an outage, because both are `Recreate`. Grafana's file
 # provisioner re-reads each `grafana-dashboards-<folder>` every `updateIntervalSeconds` (30).
 # Prometheus reloads `prometheus-rules` under `--config.auto-reload` (the `DECIDED: rules reload
-# in place` marker in observability's builder). Under Ansible neither edit rolled its
-# pod. `pod_references` still reports them, for the outside-role reference test.
+# in place` marker in observability's builder). `pod_references` still reports them, for the outside-role reference test.
 RELOADED_IN_PLACE = ("grafana-dashboards-*", "prometheus-rules")
 
 Ref = tuple[str, str]
 
 
-def restart_targets(
-    tag: str, context: Mapping, roles: Path = K8S_ROLES
-) -> dict[str, frozenset[str]]:
-    """Each workload `tag` declares, mapped to the kinds that restart it.
-
-    The kinds are `ConfigMap` and `Secret`, as the target's `restart_on` admits them. An
-    extra-rollouts entry whose `restart_on` names neither, such as `[]`, maps to no kind: it
-    opts its workload out of the default restart (scrutiny's influxdb and collector), and its
-    `reason:` says why. `restart_values` makes every workload this map does not name a target
-    for both kinds.
-
-    A `manifests_self_rollouts` entry admits both kinds, whatever its `restart_on` names
-    (D5.1e).
-
-    Args:
-        tag: The deploy tag, whose role is `roles/<tag>`.
-        context: The template context the role's Jinja values resolve against.
-        roles: The k8s roles directory; a test passes a fixture tree.
+def opted_out(tag: str, roles: Path = K8S_ROLES) -> dict[str, str]:
+    """Each workload `tag`'s builder keeps out of the restart, mapped to the reason.
 
     Raises:
-        RenderError: A target value does not resolve, is not a name or a list of
-            `{name: ...}` entries, or an entry opts out of the restart with no `reason:`.
+        RenderError: `NO_RESTART` is no literal mapping, or an entry gives no reason.
     """
-    raw = render_defaults(roles / tag)
-    read = {k: raw[k] for k in TARGET_KEYS if k in raw}
-    try:
-        values = resolve_vars(
-            read, {**context, **read}, undefined_cls=StrictChainableUndefined
-        )
-    except (ValueError, jinja2.TemplateError) as exc:
-        raise RenderError(f"{tag}: its restart targets do not resolve: {exc}") from exc
-    primary = values.get("manifests_rollout", "")
-    extra = _entries(tag, "manifests_extra_rollouts", values)
-    if not isinstance(primary, str):
-        raise RenderError(f"{tag}: manifests_rollout must be a name")
-    targets = {primary: _kinds(DEFAULT_TRIGGERS)} if primary else {}
-    for entry in extra:
-        kinds = _kinds(entry.get("restart_on", DEFAULT_TRIGGERS))
-        if not kinds and not str(entry.get("reason") or "").strip():
+    found = _constant(tag, "NO_RESTART", roles)
+    for name, reason in found.items():
+        if not isinstance(reason, str) or not reason.strip():
             raise RenderError(
-                f"{tag}: {entry['name']} opts out of the restart with restart_on "
-                f"{entry.get('restart_on')!r}; its manifests_extra_rollouts entry needs a "
-                "`reason:` saying why a change to its config or Secret must not roll it"
+                f"{tag}: NO_RESTART names {name} with no reason a change to its config or "
+                "Secret must not roll it"
             )
-        targets[str(entry["name"])] = kinds
-    for name in self_rollouts(tag, context, roles):
-        targets[name] = frozenset(TRIGGER_KINDS.values())
-    return dict(sorted(targets.items()))
+    return found
 
 
-def self_rollouts(tag: str, context: Mapping, roles: Path = K8S_ROLES) -> list[str]:
-    """The workload names of `tag`'s `manifests_self_rollouts`, empty when it passes none.
-
-    Args:
-        tag: The deploy tag, whose role is `roles/<tag>`.
-        context: The template context the role's Jinja values resolve against.
-        roles: The k8s roles directory; a test passes a fixture tree.
-
-    Raises:
-        RenderError: The value does not resolve, is not a list, or an entry has no name.
-    """
-    value = render_defaults(roles / tag).get(SELF_KEY)
-    if isinstance(value, str):
-        # observability builds its list with `combine`, an Ansible filter `resolve_vars`
-        # lacks, so the value is evaluated in the template environment.
-        env = renderer_env(roles / tag / "templates")
-        try:
-            value = evaluate(env, value.strip(), dict(context))
-        except jinja2.TemplateError as exc:
-            raise RenderError(f"{tag}: {SELF_KEY} does not resolve: {exc}") from exc
-    return [str(e["name"]) for e in _entries(tag, SELF_KEY, {SELF_KEY: value})]
-
-
-def outside_secrets(tag: str, roles: Path = K8S_ROLES) -> dict[str, frozenset[str]]:
+def outside_secrets(tag: str, roles: Path = K8S_ROLES) -> dict[str, list[str]]:
     """Each Secret another role renders that `tag`'s pods read, mapped to the keys it holds.
 
-    The map is `tag`'s `manifests_outside_secrets`, `{name, keys}` per Secret, where `keys`
-    are `secrets/secrets.yml` key names. It is empty for a tag with no role directory,
-    such as a test's fixture tag.
+    The keys are `secrets/secrets.yml` key names.
 
     Raises:
-        RenderError: An entry has no name, or its `keys` is not a non-empty list of names.
+        RenderError: `OUTSIDE_SECRETS` is no literal mapping, or an entry is not a non-empty
+            list of names.
     """
-    if not (roles / tag).is_dir():
-        return {}
-    values = {OUTSIDE_KEY: render_defaults(roles / tag).get(OUTSIDE_KEY)}
-    found = {}
-    for entry in _entries(tag, OUTSIDE_KEY, values):
-        keys = entry.get("keys")
+    found = _constant(tag, "OUTSIDE_SECRETS", roles)
+    for name, keys in found.items():
         if (
             not keys
             or not isinstance(keys, list)
             or not all(isinstance(k, str) for k in keys)
         ):
-            raise RenderError(f"{tag}: {OUTSIDE_KEY} {entry['name']} lists no keys")
-        found[str(entry["name"])] = frozenset(keys)
+            raise RenderError(f"{tag}: OUTSIDE_SECRETS {name} lists no keys")
     return found
 
 
-def _entries(tag: str, key: str, values: Mapping) -> list[dict]:
-    """The `{name: ...}` entries of the list `key` in `values`, empty when it is unset.
-
-    Raises:
-        RenderError: The value is not a list, or an entry has no name.
-    """
-    entries = values.get(key) or []
-    if isinstance(entries, str):
-        # An expression that builds the list inline, as authelia's does, renders as its
-        # text; Ansible turns such text back into the list, and so does this.
-        try:
-            entries = ast.literal_eval(entries.strip() or "[]")
-        except ValueError, SyntaxError:
-            pass
-    if not isinstance(entries, list):
-        raise RenderError(f"{tag}: {key} must be a list")
-    for entry in entries:
-        if not isinstance(entry, dict) or not entry.get("name"):
-            raise RenderError(f"{tag}: a {key} entry has no name: {entry!r}")
-    return entries
-
-
-def _kinds(triggers: Iterable[str]) -> frozenset[str]:
-    """The input kinds `triggers`, a `restart_on` list, admits into a value."""
-    return frozenset(TRIGGER_KINDS[t] for t in triggers if t in TRIGGER_KINDS)
+def _constant(tag: str, name: str, roles: Path) -> dict:
+    none: dict = {}
+    try:
+        return builder_constant(roles / tag, name, none)
+    except ValueError as exc:
+        raise RenderError(str(exc)) from exc
 
 
 def pod_template(obj: K8sObject) -> dict | None:
@@ -291,31 +184,29 @@ def sops_secrets(sops: Mapping[str, str | None], keys: Iterable[str]) -> dict[st
 def restart_values(
     tag: str,
     directories: Mapping[str, Mapping[str, str]],
-    targets: Mapping[str, Iterable[str]],
     keys: Iterable[str],
     source: Mapping[str, str],
     sops: Mapping[str, str | None] | None = None,
     outside: Mapping[str, Iterable[str]] | None = None,
+    quiet: Collection[str] = (),
 ) -> dict[str, str]:
     """Each workload of `tag` that names a ConfigMap or Secret it restarts on, mapped to its value.
-
-    A workload `targets` does not name restarts on both kinds.
 
     Args:
         tag: The deploy tag, named in a refusal.
         directories: The tag's placeholder-form directories, each file name to its text.
-        targets: Each declared workload name mapped to the input kinds it admits, as
-            `restart_targets` returns them; an empty set opts the workload out.
         keys: The key names of `secrets/secrets.yml`.
         source: Each key in `secrets/cluster-vars.source` mapped to its digest.
         sops: The tag's `render_sops_manifests` entries mapped to their sentinel renders.
         outside: Each Secret another role renders mapped to its keys, as `outside_secrets`
             returns them.
+        quiet: The workloads that take no value, as `opted_out` returns them.
 
     Raises:
-        RenderError: A target names no rendered workload or more than one, a ConfigMap or
-            Secret it names references a key that `.source` does not record, so a rotation
-            of it would roll nothing, or an `outside` Secret is one no target reads.
+        RenderError: Two workloads share a name, `quiet` names no rendered workload, a
+            ConfigMap or Secret a workload names references a key that `.source` does not
+            record, so a rotation of it would roll nothing, or no workload reads an
+            `outside` Secret.
     """
     keys = frozenset(keys)
     texts = [text for files in directories.values() for text in files.values()]
@@ -329,23 +220,23 @@ def restart_values(
     outside = outside or {}
     unread = set(outside)
     values = {}
-    every_kind = frozenset(TRIGGER_KINDS.values())
-    for name in sorted(set(targets) | set(workloads)):
-        if name not in workloads:
-            raise RenderError(
-                f"{tag}: restart target {name} is no Deployment, DaemonSet or "
-                "StatefulSet in its render"
-            )
+    if unknown := sorted(set(quiet) - set(workloads)):
+        raise RenderError(
+            f"{tag}: NO_RESTART names {unknown}, which is no Deployment, DaemonSet or "
+            "StatefulSet in its render"
+        )
+    for name in sorted(workloads):
         if len(workloads[name]) > 1:
             raise RenderError(
-                f"{tag}: restart target {name} names {len(workloads[name])} workloads, "
+                f"{tag}: {name} names {len(workloads[name])} workloads, "
                 f"and {RESTART_ANNOTATION} carries one value per name"
             )
+        if name in quiet:
+            continue
         [(namespace, template)] = workloads[name]
         inputs = []
-        admitted = frozenset(targets.get(name, every_kind))
         for kind, ref in sorted(pod_references(template)):
-            if kind not in admitted or reloaded_in_place(kind, ref):
+            if reloaded_in_place(kind, ref):
                 continue
             held = set()
             if (kind, namespace, ref) in own:
@@ -374,7 +265,8 @@ def restart_values(
             values[name] = hashlib.sha256("\n".join(inputs).encode()).hexdigest()
     if unread:
         raise RenderError(
-            f"{tag}: {OUTSIDE_KEY} names {sorted(unread)}, which no restart target reads"
+            f"{tag}: OUTSIDE_SECRETS names {sorted(unread)}, which no restarted workload "
+            "reads"
         )
     return values
 

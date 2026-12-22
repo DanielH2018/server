@@ -3,7 +3,7 @@
 The value's pairs run on fixture directories through `restart_values`. cloudflare-ddns and
 bento-pdf render for real through `homelab_render.cluster`, with a fixture `.source` in
 `tmp_path`. The outside-role test reads a placeholder render of every tag, so this module
-carries a shard weight. D5.1e's self-rolled workloads and their census are in
+carries a shard weight. pihole's and observability's stamps are in
 `test_renderer_self_rollout_restart.py`.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_restart.py
@@ -23,9 +23,9 @@ from renderer.renderer_lib.placeholders import PlaceholderRender, references, se
 from renderer.renderer_lib.restart import (
     RESTART_ANNOTATION,
     any_pod_template,
+    opted_out,
     outside_secrets,
     pod_references,
-    restart_targets,
     restart_values,
     sops_secrets,
     stamp,
@@ -61,12 +61,8 @@ def _two_workloads(comment: str = "") -> dict[str, dict[str, str]]:
     return {"fixture": files}
 
 
-ALL = frozenset({"ConfigMap", "Secret"})
-
-
-def _values(source=SOURCE, comment="", targets=("one", "two", "three"), kinds=ALL):
-    targets = {name: kinds for name in targets}
-    return restart_values("fixture", _two_workloads(comment), targets, KEYS, source)
+def _values(source=SOURCE, comment="", quiet=()):
+    return restart_values("fixture", _two_workloads(comment), KEYS, source, quiet=quiet)
 
 
 def test_the_checksum_moves_when_a_source_digest_moves():
@@ -84,7 +80,7 @@ def test_a_change_to_one_secret_moves_only_the_workloads_that_name_it():
     assert after["two"] != before["two"]
 
 
-def test_a_target_that_names_no_config_map_or_secret_gets_no_value():
+def test_a_workload_that_names_no_config_map_or_secret_gets_no_value():
     assert "three" not in _values()
 
 
@@ -93,23 +89,18 @@ def test_a_key_missing_from_source_is_flagged():
         _values({"beta_token": "b" * 64})
 
 
-def test_a_target_that_names_no_rendered_workload_is_flagged():
-    with pytest.raises(RenderError, match="restart target four"):
-        _values(targets=("four",))
+def test_an_opt_out_that_names_no_rendered_workload_is_flagged():
+    with pytest.raises(RenderError, match=r"NO_RESTART names \['four'\]"):
+        _values(quiet=("four",))
 
 
-def test_a_target_two_workloads_share_is_flagged():
+def test_a_name_two_workloads_share_is_flagged():
     files = _two_workloads()["fixture"]
     files["deploy-c.yaml"] = DEPLOYMENT.format(name="one", secret="b").replace(
         "  name: one\n", "  name: one\n  namespace: other\n"
     )
-    with pytest.raises(RenderError, match="restart target one names 2 workloads"):
-        restart_values("fixture", {"fixture": files}, {"one": ALL}, KEYS, SOURCE)
-
-
-def test_a_target_restarted_only_on_config_ignores_its_secrets():
-    """`restart_on: [config]` admits no Secret, so a Secret-only workload gets no value."""
-    assert _values(kinds=frozenset({"ConfigMap"})) == {}
+    with pytest.raises(RenderError, match="one names 2 workloads"):
+        restart_values("fixture", {"fixture": files}, KEYS, SOURCE)
 
 
 CONFIG_MAP = (
@@ -129,7 +120,7 @@ def test_a_secret_placeholder_in_a_config_map_moves_the_checksum_on_rotation():
     files = {"cm.yaml": CONFIG_MAP, "deploy.yaml": MOUNTS_CONFIG_MAP}
 
     def value(source):
-        return restart_values("f", {"f": files}, {"edge": ALL}, KEYS, source)["edge"]
+        return restart_values("f", {"f": files}, KEYS, source)["edge"]
 
     assert value(SOURCE) != value({**SOURCE, "alpha_token": "c" * 64})
 
@@ -151,7 +142,7 @@ def _reader_value(boards: str, settings: str) -> str:
         f"  name: settings\ndata:\n  s.yaml: '{settings}'\n",
         "deploy.yaml": READER,
     }
-    return restart_values("f", {"f": files}, {"grafana": ALL}, KEYS, SOURCE)["grafana"]
+    return restart_values("f", {"f": files}, KEYS, SOURCE)["grafana"]
 
 
 def test_a_config_map_its_reader_reloads_in_place_moves_nothing():
@@ -160,69 +151,43 @@ def test_a_config_map_its_reader_reloads_in_place_moves_nothing():
     assert _reader_value("{}", "a: 1") != _reader_value("{}", "a: 2")
 
 
-EXPRESSION = """manifests_rollout: ""
-manifests_extra_rollouts: >-
-  {{ [{'name': 'fixture-redis', 'restart_on': ['secret']}] if redis | bool else [] }}
-"""
+def test_an_opted_out_workload_gets_no_value():
+    assert set(_values()) == {"one", "two"}
+    assert set(_values(quiet=("one",))) == {"two"}
 
 
-@pytest.mark.parametrize(
-    "redis, targets",
-    [(True, {"fixture-redis": frozenset({"Secret"})}), (False, {})],
-)
-def test_an_extra_rollouts_list_built_by_an_expression_resolves(
-    tmp_path, redis, targets
-):
-    """authelia builds its list inline, which renders as text before it is a list."""
-    (tmp_path / "fixture" / "defaults").mkdir(parents=True)
-    (tmp_path / "fixture" / "defaults" / "main.yml").write_text(EXPRESSION)
-    assert restart_targets("fixture", {"redis": redis}, roles=tmp_path) == targets
+def _builder(tmp_path, source: str):
+    (tmp_path / "fixture").mkdir()
+    (tmp_path / "fixture" / "builder.py").write_text(source)
 
 
-EXTRA = """manifests_extra_rollouts:
-  - name: waited
-    restart_on: []
-    reason: it reloads its config in place
-  - name: image-only
-    restart_on: [image]
-    reason: only a rebuilt image moves it
-  - name: secret-only
-    restart_on: [secret]
-  - name: default
-"""
-
-
-def test_restart_on_decides_which_entries_are_targets_and_what_they_admit(tmp_path):
-    """A `restart_on` that admits neither kind opts its workload out (scrutiny's influxdb)."""
-    (tmp_path / "fixture" / "defaults").mkdir(parents=True)
-    (tmp_path / "fixture" / "defaults" / "main.yml").write_text(EXTRA)
-    assert restart_targets("fixture", {}, roles=tmp_path) == {
-        "default": ALL,
-        "image-only": frozenset(),
-        "secret-only": frozenset({"Secret"}),
-        "waited": frozenset(),
-    }
+def test_an_opt_out_with_a_reason_is_clean(tmp_path):
+    _builder(tmp_path, 'NO_RESTART = {"waited": "it reloads in place"}\n')
+    assert opted_out("fixture", tmp_path) == {"waited": "it reloads in place"}
 
 
 def test_an_opt_out_without_a_reason_is_flagged(tmp_path):
-    (tmp_path / "fixture" / "defaults").mkdir(parents=True)
-    (tmp_path / "fixture" / "defaults" / "main.yml").write_text(
-        "manifests_extra_rollouts:\n  - name: waited\n    restart_on: []\n"
-    )
-    with pytest.raises(RenderError, match="waited opts out of the restart"):
-        restart_targets("fixture", {}, roles=tmp_path)
+    _builder(tmp_path, 'NO_RESTART = {"waited": ""}\n')
+    with pytest.raises(RenderError, match="NO_RESTART names waited with no reason"):
+        opted_out("fixture", tmp_path)
 
 
-def test_a_workload_no_entry_names_restarts_on_its_own_secret():
-    values = restart_values("fixture", _two_workloads(), {}, KEYS, SOURCE)
-    assert set(values) == {"one", "two"}
+def test_an_outside_secret_with_no_keys_is_flagged(tmp_path):
+    _builder(tmp_path, 'OUTSIDE_SECRETS = {"pihole-env": []}\n')
+    with pytest.raises(RenderError, match="OUTSIDE_SECRETS pihole-env lists no keys"):
+        outside_secrets("fixture", tmp_path)
 
 
-def test_an_opted_out_workload_gets_no_value():
-    values = restart_values(
-        "fixture", _two_workloads(), {"one": frozenset()}, KEYS, SOURCE
-    )
-    assert set(values) == {"two"}
+def test_only_these_workloads_opt_out_of_the_restart():
+    """An opt-out hides a config or Secret change from its pod, so each new one is reviewed.
+
+    scrutiny's InfluxDB is the costly one to lose: a restart takes it down for nothing.
+    """
+    found = {tag: set(opted_out(tag)) for tag in k8s_tags()}
+    assert {tag: names for tag, names in found.items() if names} == {
+        "coredns": {"coredns"},
+        "scrutiny": {"scrutiny-influxdb", "scrutiny-collector"},
+    }
 
 
 def test_a_secret_shipped_as_a_sops_manifest_hashes_its_keys_source_digest():
@@ -235,7 +200,7 @@ def test_a_secret_shipped_as_a_sops_manifest_hashes_its_keys_source_digest():
     }
 
     def value(source):
-        return restart_values("fixture", {"f": files}, {"one": ALL}, KEYS, source, sops)
+        return restart_values("fixture", {"f": files}, KEYS, source, sops)
 
     assert value(SOURCE) != value({**SOURCE, "alpha_token": "c" * 64})
 
@@ -244,9 +209,7 @@ def _outside_value(source, outside=None):
     """The value of a Deployment reading `pihole-env`, a Secret no file of its tag renders."""
     files = {"deploy.yaml": DEPLOYMENT.format(name="one", secret="pihole-env")}
     outside = {"pihole-env": ["alpha_token"]} if outside is None else outside
-    return restart_values(
-        "fixture", {"f": files}, {"one": ALL}, KEYS, source, outside=outside
-    )
+    return restart_values("fixture", {"f": files}, KEYS, source, outside=outside)
 
 
 def test_a_secret_another_role_renders_moves_the_checksum_with_its_declared_key():
@@ -259,8 +222,8 @@ def test_an_undeclared_secret_another_role_renders_moves_nothing():
     assert _outside_value(SOURCE, outside={}) == {}
 
 
-def test_an_outside_secret_no_target_reads_is_flagged():
-    with pytest.raises(RenderError, match="no restart target reads"):
+def test_an_outside_secret_no_workload_reads_is_flagged():
+    with pytest.raises(RenderError, match="no restarted workload reads"):
         _outside_value(SOURCE, outside={"pihole-env": ["alpha_token"], "gone": ["x"]})
 
 
@@ -317,6 +280,7 @@ def _annotations(out, tag: str) -> dict[str, str | None]:
             if template is not None:
                 annotations = (template.get("metadata") or {}).get("annotations") or {}
                 found[obj.name] = annotations.get(RESTART_ANNOTATION)
+    assert found, f"{tag} rendered no workload"
     return found
 
 
@@ -404,7 +368,7 @@ def outside_references(
 
     A pod holds only what its own render puts in the pod's namespace, as `restart_values`
     reads it. A Secret the tag ships as a SOPS manifest counts as its own, and so does one its
-    `manifests_outside_secrets` declares, whose keys `checksum/restart` hashes.
+    `OUTSIDE_SECRETS` declares, whose keys `checksum/restart` hashes.
     """
     found = []
     forms = {t.tag: t for t in render.tags}

@@ -65,8 +65,7 @@ def template_context(
 
     # No BASE_CONTEXT: its stubs would fill in a name no file holds. Under the strict class a
     # variable whose value names an undefined one is left undefined rather than resolved to
-    # STUB or None, so a template that reads it stops the render. Not `strict=True`: a built-image
-    # pin reads `k8s_built_image_tags`, which `task_inputs` derives per role after this layer.
+    # STUB or None, so a template that reads it stops the render.
 
     def resolve(overrides: dict) -> dict:
         return render_context(

@@ -32,7 +32,6 @@ KNOWN_SERVICES = frozenset(
         ),
         ("alpine", "alpine"),
         ("localhost:5000/valheim:latest", "localhost:5000/valheim"),
-        ("{{ k8s_ghcr_pull_host }}/n8n:sha-0123456789ab", "<k8s_ghcr_pull_host>/n8n"),
     ],
 )
 def test_image_repository_drops_the_tag_and_digest(ref, repository):
@@ -49,20 +48,6 @@ def test_image_vars_reads_the_role_defaults_then_a_hoisted_group_var():
         ("crowdsec_k8s_bouncer_image", "b:1"),
         ("crowdsec_k8s_image", "crowdsecurity/crowdsec:v1"),
     ]
-
-
-@pytest.mark.parametrize(
-    ("ref", "repository"),
-    [
-        (
-            "{{ k8s_ghcr_pull_host }}/n8n:sha-0123456789ab",
-            "ghcr.io/danielh2018/n8n",
-        ),
-        ("{{ other_host }}/terraria:sha-0123456789ab", "<other_host>/terraria"),
-    ],
-)
-def test_pulled_repository_resolves_only_the_ghcr_host(ref, repository):
-    assert g.pulled_repository(ref) == repository
 
 
 def test_the_ghcr_prefix_matches_the_renderers():

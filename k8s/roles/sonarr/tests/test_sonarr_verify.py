@@ -393,12 +393,12 @@ def test_a_secret_sonarr_does_not_render_is_flagged(flipped, stubs):
     assert _secret_refs(job) - _secret_keys(stubs) == {("sonarr-api", "key")}
 
 
-def test_a_deployment_change_renames_the_job(stubs, tmp_path):
+def test_a_deployment_change_renames_the_job(stubs):
     """A new sonarr image changes the Deployment, so Flux runs the renamed Job again."""
     names = [
-        _job(_flip(stubs, {"sonarr_k8s_image": image}))["metadata"]["name"]
-        for n, image in enumerate(
-            ("lscr.io/linuxserver/sonarr:4.0.20", "lscr.io/linuxserver/sonarr:4.0.21")
-        )
+        _job(_flip(stubs, {"k8s_built_image_tags": {"sonarr": tag}}))["metadata"][
+            "name"
+        ]
+        for tag in ("sha-000000000000", "sha-111111111111")
     ]
     assert names[0] != names[1]

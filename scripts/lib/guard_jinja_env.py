@@ -209,8 +209,7 @@ def register_ansible_filters(env: Environment) -> Environment:
     ``from_yaml_all`` parses a rendered manifest a verify Job's name digests, so the name moves
     with the objects and not with the template's comments.
     ``combine``: observability's ``manifests_self_rollouts`` adds each workload's namespace
-    with it, and ``homelab-render`` evaluates that list to stamp ``checksum/restart`` on those
-    workloads. ``basename`` and ``dirname`` serve the setup-role task expressions
+    with it. ``basename`` and ``dirname`` serve the setup-role task expressions
     ``probe.py applied`` reads: claude_code's slice-cap prune gates on a ``basename``, and its
     homelab-ui and memory-store directories are a ``dirname``.
 

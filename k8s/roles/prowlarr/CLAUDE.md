@@ -76,7 +76,7 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   `Request for <indexer> failed with exception ... flaresolverr:8191` line in the same second
   names it. On 2026-12-10 and 12-11 every such timeout was 1337x's, not Tokyo Toshokan's.
 - **Move each Deployment's `progressDeadlineSeconds` with the wait.** Both read
-  `k8s/roles/prowlarr/defaults/main.yml:manifests_rollout_timeout`, 780s for a cold pull.
+  `k8s/roles/prowlarr/builder.py:ROLLOUT_TIMEOUT`, 780s for a cold pull.
 - **Size flaresolverr's memory from a burst, not from steady state.** A full deploy hands a
   cold pod prowlarr's whole indexer re-sync at once. Keep
   `k8s/roles/prowlarr/defaults/main.yml:prowlarr_k8s_fs_mem_limit` at the measured burst,

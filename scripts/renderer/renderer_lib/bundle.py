@@ -205,8 +205,8 @@ def tag_kustomization(
         substitutes: Whether the directory's placeholder key set is not empty, which alone
             decides `postBuild` (C1 *The projection*) and the `cluster-vars` edge. The edge
             makes Flux wait for `homelab-cluster-vars` before it substitutes from it (D3.3b).
-        timeout: The role's `manifests_rollout_timeout`, or `manifests_rollout_timeout_default`,
-            the manifests role's rollout timeout (`RoleDefaults.timeout`).
+        timeout: The role's own (`RoleDefaults.timeout`), or
+            `k8s_roles.ROLLOUT_TIMEOUT_DEFAULT`.
         decrypts: Whether the tag's role lists `render_sops_manifests`, which alone decides
             `decryption`. kustomize-controller decrypts nothing without it (D3.3c).
         edges: The generated edges (D4.2). `dependsOn` lists `edges.kept` and the
@@ -522,8 +522,8 @@ def bundle_files(
         key_sets: Each directory name mapped to its placeholder key set, the one source for
             whether it substitutes (C1).
         tags: The published tags, one Kustomization each.
-        timeout: The `timeout` every Kustomization sets, unless its role's defaults set
-            `manifests_rollout_timeout` (`role_defaults`).
+        timeout: The `timeout` every Kustomization sets, unless its role sets one
+            (`role_defaults`).
         cluster_vars: The cluster file's text, which the `cluster-vars` kind copies.
         decrypting: The published tags whose role lists `render_sops_manifests`, each of
             which gets `decryption` (C3 *Per-role fields*).
