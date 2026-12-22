@@ -6,8 +6,7 @@ the writer's field names and the reader's stay one pair.
 
 from datetime import date
 
-from deploy_tools.land_lib.ledger import Ledger, annotation_line
-from deploy_tools.land_lib.sim import records
+from deploy_tools.land_lib.ledger import Ledger, annotation_line, read_annotations
 from diagnostics.probe_lib import queue_wait
 from lib.exit_codes import PROBE_FAILED, PROBE_NOT_APPLICABLE, PROBE_OK
 
@@ -27,8 +26,7 @@ def _line(pr: int, wait_merge: int | None, turn_wait: int | None, batched=None) 
 
 
 def _report(lines: list[str]) -> tuple[list[str], int]:
-    _, ledgered, _, _ = records.read(lines)
-    return queue_wait.report(DAY, queue_wait.measure(ledgered))
+    return queue_wait.report(DAY, queue_wait.measure(read_annotations(lines)))
 
 
 def test_a_day_whose_members_waited_inside_their_batch_run_is_clean():
@@ -71,3 +69,8 @@ def test_the_test_prs_the_landings_board_drops_are_not_counted():
     lines, rc = _report([_line(pr, 600, 100) for pr in range(100)] + tests)
     assert rc == PROBE_OK
     assert lines[0].startswith("2026-12-03 UTC: 100 landing attempts, 100 merged;")
+
+
+def test_the_p90_is_the_nearest_rank_and_0_for_a_day_that_merged_nothing():
+    assert queue_wait.p90(range(10, 0, -1)) == 9
+    assert queue_wait.p90(()) == 0

@@ -9,7 +9,13 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_ledger.py
 
 import pytest
 
-from deploy_tools.land_lib.ledger import Ledger, annotation_line, result_line
+from deploy_tools.land_lib.ledger import (
+    Ledger,
+    LedgerLine,
+    annotation_line,
+    read_annotations,
+    result_line,
+)
 from deploy_tools.land_lib import outcome
 from deploy_tools.land_lib.outcome import CAUSES, Cause, Outcome
 
@@ -100,6 +106,21 @@ def test_a_partial_landing_stamps_the_phases_it_reached_and_no_later_one():
     ledger = Ledger(pr="7", t_start=0.0, t_merged=1.0, t_ci=5.0)
     fields = _fields(annotation_line(ledger, 1, 9.0))
     assert (fields["wait_ci"], fields["deploy"]) == ("4", "")
+
+
+def test_the_annotation_lines_read_back_from_syslog_and_no_other_line_does():
+    at = "2026-12-03T12:00:00Z daniel-box"
+    unreached = annotation_line(Ledger(pr="7", t_start=0.0), 75, 5.0)
+    lines = [
+        f"{at} landing-annotation: {annotation_line(_filled(), 1, 400.0)}",
+        f"{at} landing-annotation: event=land_transition pr=1031 from=queued to=holding",
+        f"{at} another-tag: {unreached}",
+        f"{at} landing-annotation[42]: {unreached}",
+    ]
+    assert read_annotations(lines) == [
+        LedgerLine("1031", turn_wait=420, wait_merge=10, batched=380),
+        LedgerLine("7", turn_wait=None, wait_merge=None, batched=None),
+    ]
 
 
 def test_every_cause_a_phase_writes_is_in_the_vocabulary():

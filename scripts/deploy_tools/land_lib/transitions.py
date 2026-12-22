@@ -26,29 +26,28 @@ Each state change writes two records:
   asks, once the merge wait has read it (`merge.take`). It ends with `draft=true` when the
   landing asks with a draft's head, which a holder may stack (`turn._wait`), and
   `draft=false` when it asks with none. A head an `alone` answer drops later in the same
-  wait writes no new line. The replay simulator reads both.
+  wait writes no new line.
   A line out of the turn, from a state of `landing_state.IN_TURN` to one outside it, ends with
   `drain=<seconds>` when the landing waited in that turn for the verdicts of the landings past
   their merge: the seconds of the ledger's `drain_wait` it counted since it took the turn.
   A line into `testing` ends with `tip=true` when the landing has published a commit for the
   `next` grant to stack on (`next_grant.publish`) since it took the turn, and `tip=false`
-  when it has published none. The replay simulator reads both. A landing takes the turn as
-  it enters `holding`. A landing that adopts a turn handed over to it (`turn._adopt`) enters
-  no `holding`: it holds the turn from its first state, so its first line out of the turn
-  counts from there, past the drain its ledger inherited (`fresh.inherit_ledger`).
+  when it has published none. A landing takes the turn as it enters `holding`. A landing
+  that adopts a turn handed over to it (`turn._adopt`) enters no `holding`: it holds the
+  turn from its first state, so its first line out of the turn counts from there, past the
+  drain its ledger inherited (`fresh.inherit_ledger`).
   The event is not named `landing...`, because the Landings board selects its lines with
   `|= "event=landing"`, which would count each transition as a landing.
 
 A landing that holds the serial lock gives it up after its verdict (`slots.give_up_serial`),
 and `serial_released` then logs one more line through `Tools.logger`:
 `event=land_serial_released pr=<n> at=<epoch seconds>`. The lock bars other landings' merges
-until then, so the replay simulator ends the landing's span past its merge at that line.
+until then.
 
 A landing that reads a `DEPLOY_HOLD` that bars k8s and serial PRs (`slots`, for its own PR or
 a draft it would stack) logs `event=land_hold pr=<n> at=<epoch seconds> hold=<why>`, at
 each such read. That bar refuses a landing in its turn, withholds the `next` grant and leaves
-a draft out of a batch, and neither a transition line nor the state record names it, so the
-replay simulator reads it from this line.
+a draft out of a batch, and neither a transition line nor the state record names it.
 
 `progress` rewrites the state record alone, and only when the triple changes.
 

@@ -17,11 +17,13 @@ attempts, and 75 when Loki cannot be read or returns `LIMIT` lines, which may no
 """
 
 import argparse
+import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 from diagnostics.probe_lib.cli_parser import Subcommand
-from deploy_tools.land_lib.sim import figures, records
+from deploy_tools.land_lib.ledger import LedgerLine, read_annotations
 from diagnostics.probe_lib import core
 from lib import observability
 from lib.obs_api import loki_query_url
@@ -35,6 +37,11 @@ SHARE_BAR = 0.5
 P90_BAR_S = 600
 # The PRs every Landings board panel drops with `pr !~ "^(939|999|999999|unknown)$"`.
 TEST_PRS = frozenset({"939", "999", "999999", "unknown"})
+
+
+def p90(values: Sequence[int]) -> int:
+    """The nearest-rank ninetieth percentile of `values`, 0 for none."""
+    return sorted(values)[math.ceil(0.9 * len(values)) - 1] if values else 0
 
 
 @dataclass(frozen=True)
@@ -57,7 +64,7 @@ class Day:
 
     @property
     def p90_s(self) -> int:
-        return figures.rank(list(self.queue_s), 0.9)
+        return p90(self.queue_s)
 
     def misses(self) -> list[str]:
         """Each part of the bar the day misses, in words; none when it meets the bar."""
@@ -69,12 +76,12 @@ class Day:
         return missed
 
 
-def queue_wait(line: records.Ledgered) -> int:
+def queue_wait(line: LedgerLine) -> int:
     """`turn_wait` less the seconds inside a batch run that tested the landing's own head."""
     return max(0, (line.turn_wait or 0) - (line.batched or 0))
 
 
-def measure(lines: list[records.Ledgered]) -> Day:
+def measure(lines: list[LedgerLine]) -> Day:
     counted = [line for line in lines if line.pr not in TEST_PRS]
     merged = [line for line in counted if line.wait_merge is not None]
     return Day(
@@ -101,7 +108,7 @@ def report(day: date, measured: Day) -> tuple[list[str], int]:
     return [head], PROBE_OK
 
 
-def _ledger_lines(day: date) -> list[records.Ledgered]:
+def _ledger_lines(day: date) -> list[LedgerLine]:
     """The ledger lines both hosts logged on `day`, read from Loki.
 
     Raises:
@@ -126,8 +133,7 @@ def _ledger_lines(day: date) -> list[records.Ledgered]:
         raise observability.Unreadable(
             f"Loki returned {len(rows)} lines, its limit, for {day}"
         )
-    _, ledgered, _, _ = records.read([text for _, text in rows])
-    return ledgered
+    return read_annotations([text for _, text in rows])
 
 
 def run_queue_wait(ns: argparse.Namespace) -> int:

@@ -1,4 +1,4 @@
-"""The call trace a merge wait produces for a scenario, and the actions its driver performs.
+"""Runs a merge-wait scenario, and records what the wait prints, calls and performs.
 
 `trace` runs `merge.await_merge` for a scenario (`_merge_wait_scenarios`) and returns what the
 wait did, as text: every boundary call in order, every printed line, and how the wait ended.
@@ -11,14 +11,12 @@ started from, each action it carried out and each answer it built. `modelled` ru
 import contextlib
 import io
 import json
-import random
 from collections.abc import Generator
-from dataclasses import asdict, dataclass, field
-from pathlib import Path
+from dataclasses import dataclass, field
 from unittest import mock
 
 from _land_fakes import PRIMARY
-from _merge_wait_scenarios import Scenario, TurnBy, arm_member, landing, scenario
+from _merge_wait_scenarios import Scenario, TurnBy, arm_member, landing
 from deploy_tools.land_lib import batch, batch_members, merge, turn
 from deploy_tools.land_lib.core import landing_actions as a
 from deploy_tools.land_lib.core import landing_machine
@@ -26,10 +24,6 @@ from deploy_tools.land_lib.core.landing_state import LandingState
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import Outcome
 
-CORPUS = Path(__file__).with_name("merge_wait_traces.txt")
-_SEED = "# seed "
-# The seeds the corpus records, one scenario each.
-SEEDS = range(200)
 # The PR a batch member's landing lands, beside the holder's.
 MEMBER_PR = "1000"
 
@@ -148,26 +142,3 @@ def modelled(run: Run) -> list[a.Action]:
         s, todo = landing_machine.step(s, run.answers[len(actions) - 1])
         actions += todo
     return actions
-
-
-def record() -> None:
-    """Write the corpus: each seed's scenario and the trace the merge wait produces for it.
-
-    The file holds one block for each seed: a `# seed <n>` line, the scenario as one line of
-    JSON, then one line for each line of the trace.
-    """
-    blocks = []
-    for seed in SEEDS:
-        sc = scenario(random.Random(seed))
-        lines = [f"{_SEED}{seed}", json.dumps(asdict(sc)), *trace(sc)]
-        blocks.append("\n".join(lines))
-    CORPUS.write_text("\n".join(blocks) + "\n")
-
-
-def corpus() -> list[tuple[int, Scenario, list[str]]]:
-    """The recorded seeds, each with its scenario and the trace recorded for it."""
-    rows = []
-    for block in CORPUS.read_text().split(_SEED)[1:]:
-        seed, raw, *lines = block.rstrip("\n").split("\n")
-        rows.append((int(seed), Scenario.parse(json.loads(raw)), lines))
-    return rows
