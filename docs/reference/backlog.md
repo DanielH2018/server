@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-22 06:17 UTC
-generated_sha: b7c9d6ae2
+generated_at: 2026-12-22 18:17 UTC
+generated_sha: 3407f796d
 ---
 
 !!! warning "Generated file — do not edit"
@@ -17,30 +17,33 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | # | Severity | Kind | Domain | Finding | First seen | Re-observed | Claim | Verify-by |
 |---|---|---|---|---|---|---|---|---|
 | [#11731](https://github.com/DanielH2018/server/issues/11731) | high | gap | backup-observability | daniel-pi's morning unattended upgrade thrashes swap for hours and nothing bounds it | 2026-12-10 | 1 | - | ✓ |
-| [#12382](https://github.com/DanielH2018/server/issues/12382) | medium | improvement | - | The fan-out reviewer is not measured against bugs that shipped: build an eval set with eval-builder — *no vetted remediation* | 2026-12-17 | 0 | - | ✓ |
-| [#12751](https://github.com/DanielH2018/server/issues/12751) | medium | gap | container | daniel-pi runs swap-bound, with about 20% full I/O pressure, which slows its units past their timeouts | 2026-12-20 | 1 | - | - |
+| [#12954](https://github.com/DanielH2018/server/issues/12954) | high | - | - | Nightly sweep's duplicated-block check is red | 2026-12-22 | 0 | claude/pool-backlog-1221-0fb97f | - |
+| [#12597](https://github.com/DanielH2018/server/issues/12597) | medium | gap | home-assistant | The bedroom Hue bulbs' return routes to the Zigbee coordinator keep failing, so HA holds states the bulbs do not — *no vetted remediation* | 2026-12-18 | 1 | claude/pool-backlog-1221-0fb97f | ✓ |
 | [#12756](https://github.com/DanielH2018/server/issues/12756) | medium | gap | backup-observability | After an FSD nothing makes the UPS cycle its outlets, so a power return before battery end leaves both nodes off | 2026-12-20 | 0 | - | ✓ |
-| [#12773](https://github.com/DanielH2018/server/issues/12773) | medium | improvement | cicd | Move the manifests_* render keys from role defaults into each role's builder | 2026-12-21 | 0 | claude/laughing-maxwell-a4cfb3-last | ✓ |
-| [#12780](https://github.com/DanielH2018/server/issues/12780) | medium | gap | network | A real etcd restore on daniel-box has never been run: agent rejoin, Longhorn reattach and a replacement host are unproven | 2026-12-21 | 0 | - | ✓ |
-| [#12782](https://github.com/DanielH2018/server/issues/12782) | medium | improvement | backup-observability | The seven R2 daily-tier volumes need a second off-site copy in a locked bucket, written by a key the cluster never holds | 2026-12-21 | 0 | - | ✓ |
-| [#12841](https://github.com/DanielH2018/server/issues/12841) | medium | gap | - | The 4 GiB per-user /tmp cap is not in force on daniel-box: the kernel holds 11 GiB for ubuntu — *no vetted remediation* | 2026-12-22 | 0 | - | ✓ |
 | [#12842](https://github.com/DanielH2018/server/issues/12842) | medium | gap | - | k3s's MemoryLow on daniel-box is sized below its memory: 2560M against a 4.0 GiB 14-day peak — *no vetted remediation* | 2026-12-22 | 0 | - | ✓ |
-| [#12843](https://github.com/DanielH2018/server/issues/12843) | medium | gap | - | The review eval runs suites on daniel-box outside the test slots — *no vetted remediation* | 2026-12-22 | 0 | claude/reviewer-eval-12382-1bf5e2 | ✓ |
-| [#12766](https://github.com/DanielH2018/server/issues/12766) | low | improvement | container | Five non-critical workloads request well under their live memory, so the scheduler's headroom is not real | 2026-12-20 | 0 | claude/pool-backlog-1221-0fb97f | ✓ |
-| [#12786](https://github.com/DanielH2018/server/issues/12786) | low | improvement | cicd | A broad landing's health gate fails the PR on a tag its diff never changed | 2026-12-21 | 0 | - | ✓ |
-| [#12787](https://github.com/DanielH2018/server/issues/12787) | low | improvement | cicd | A PR that stops a workload on purpose has no way to tell the landing's health gate | 2026-12-21 | 0 | - | ✓ |
-| [#12789](https://github.com/DanielH2018/server/issues/12789) | low | gap | cicd | Saving code-review eval results depends on a session remembering to run save before its worktree is removed | 2026-12-21 | 0 | - | ✓ |
-| [#12795](https://github.com/DanielH2018/server/issues/12795) | low | improvement | cicd | Builders name their built images, so the renderer builds each role's context once | 2026-12-21 | 0 | claude/laughing-maxwell-a4cfb3-last | ✓ |
-| [#12797](https://github.com/DanielH2018/server/issues/12797) | low | gap | container | Two ui smoke tests fail on master: sonarr serves its own login page, and the deploy page test finds no in-flight rows — *no vetted remediation* | 2026-12-21 | 0 | - | - |
-| [#12817](https://github.com/DanielH2018/server/issues/12817) | low | improvement | - | Six hosts/lib modules are still copied into each component that imports them | 2026-12-21 | 0 | - | ✓ |
-| [#12846](https://github.com/DanielH2018/server/issues/12846) | low | gap | backup-observability | SystemdUnitsFailed (daniel-pi) fires and clears past its weekly episode budget | 2026-12-22 | 0 | - | ✓ |
-| [#12847](https://github.com/DanielH2018/server/issues/12847) | low | gap | backup-observability | ScrapeTargetFlapping (daniel-pi) fires and clears past its weekly episode budget | 2026-12-22 | 0 | - | ✓ |
-| [#12848](https://github.com/DanielH2018/server/issues/12848) | low | gap | backup-observability | ScrapeTargetFlapping (alloy) fires and clears past its weekly episode budget | 2026-12-22 | 0 | - | ✓ |
-| [#12851](https://github.com/DanielH2018/server/issues/12851) | low | gap | backup-observability | HostTemperatureHot (daniel-box) keeps falling with no triage route | 2026-12-22 | 0 | - | ✓ |
-| [#12854](https://github.com/DanielH2018/server/issues/12854) | low | improvement | docs | The reaper's seeds-mode docstring says a seed carries no RecurringJob label, which is false since seeds carry it | 2026-12-22 | 0 | - | ✓ |
-| [#12856](https://github.com/DanielH2018/server/issues/12856) | low | gap | cicd | A re-land of a merged PR grades with landing code older than master's | 2026-12-22 | 0 | - | ✓ |
-| [#12858](https://github.com/DanielH2018/server/issues/12858) | low | improvement | container | Remove the gateway-api-crd HelmChartConfig once k3s runs v1.37.4 or later | 2026-12-22 | 0 | - | ✓ |
-| [#12881](https://github.com/DanielH2018/server/issues/12881) | low | improvement | cicd | Compare fan-out batches on Opus 5.6 with the Opus 5.5 baseline, and go back if a limit is passed | 2026-12-22 | 0 | - | ✓ |
+| [#12913](https://github.com/DanielH2018/server/issues/12913) | medium | improvement | security | Read the claude-guard core's week of logs, then ask the operator to approve step 6 | 2026-12-22 | 0 | - | ✓ |
+| [#12935](https://github.com/DanielH2018/server/issues/12935) | medium | improvement | cicd | Every k3s bump strands Flux's system-upgrade health check until the operator restarts kustomize-controller — *no vetted remediation* | 2026-12-22 | 0 | claude/pool-backlog-1221-0fb97f | ✓ |
+| [#12936](https://github.com/DanielH2018/server/issues/12936) | medium | improvement | cicd | Check the Renovate agent's first run under the routine-updates rule | 2026-12-22 | 0 | - | ✓ |
+| [#12943](https://github.com/DanielH2018/server/issues/12943) | medium | feature | backup-observability | daniel-pi should wake the two servers when mains returns after a power-loss shutdown | 2026-12-22 | 0 | claude/pool-backlog-1221-0fb97f | ✓ |
+| [#12949](https://github.com/DanielH2018/server/issues/12949) | medium | gap | home-assistant | The bedroom Nest Hub Max has been off the LAN since 2026-12-01, and the Pi's power waker depends on it | 2026-12-22 | 0 | - | ✓ |
+| [#12957](https://github.com/DanielH2018/server/issues/12957) | medium | gap | home-assistant | The bedroom wake light stops at 3% on weekends because the weekday condition also blocks the rest of the ramp | 2026-12-22 | 0 | claude/pool-backlog-1221-0fb97f | ✓ |
+| [#12958](https://github.com/DanielH2018/server/issues/12958) | medium | gap | home-assistant | Adaptive Lighting overrides the bedroom scripts' brightness, the bedtime fade and a hand-set dim after the wake ramp | 2026-12-22 | 0 | - | ✓ |
+| [#12959](https://github.com/DanielH2018/server/issues/12959) | medium | gap | home-assistant | A bedroom threshold alert is lost when the limit is crossed during a Home Assistant restart or a sensor dropout | 2026-12-22 | 0 | - | ✓ |
+| [#12960](https://github.com/DanielH2018/server/issues/12960) | medium | gap | home-assistant | A lost Zigbee reply to a light-off leaves the bedroom group on, and colour tracking relights the room | 2026-12-22 | 0 | - | ✓ |
+| [#12890](https://github.com/DanielH2018/server/issues/12890) | low | improvement | container | daniel-pi's docker-proxy has no reader once the Pi's Alloy is gone | 2026-12-22 | 0 | claude/pool-backlog-1221-0fb97f | - |
+| [#12891](https://github.com/DanielH2018/server/issues/12891) | low | improvement | container | Retire alloy_pi_http_password and the Pi Alloy's leftover directory | 2026-12-22 | 0 | - | - |
+| [#12915](https://github.com/DanielH2018/server/issues/12915) | low | improvement | cicd | Three exact pins skip the 7-day wait of uv's exclude-newer | 2026-12-22 | 0 | - | ✓ |
+| [#12932](https://github.com/DanielH2018/server/issues/12932) | low | improvement | cicd | Land the held lock refresh, PR #12921, once its packages are 7 days old | 2026-12-22 | 0 | - | ✓ |
+| [#12938](https://github.com/DanielH2018/server/issues/12938) | low | gap | container | autoheal reports a slow restart on daniel-pi as failed, because its curl gives up after 30 s | 2026-12-22 | 0 | - | - |
+| [#12939](https://github.com/DanielH2018/server/issues/12939) | low | improvement | container | Clear the last docker-proxy leftovers: a PiPortDead comment and an empty directory on the Pi | 2026-12-22 | 0 | - | - |
+| [#12942](https://github.com/DanielH2018/server/issues/12942) | low | improvement | docs | Three comments name variables the builders replaced | 2026-12-22 | 0 | - | ✓ |
+| [#12955](https://github.com/DanielH2018/server/issues/12955) | low | improvement | cicd | flux_snapshot.py and longhorn_reconcile.py each hold a copy of flux_job_kube's API client — *no vetted remediation* | 2026-12-22 | 0 | - | - |
+| [#12961](https://github.com/DanielH2018/server/issues/12961) | low | gap | home-assistant | The bedroom window reminder pushes a false 'Window's shut again' after the contact sensor returns from an outage | 2026-12-22 | 0 | - | ✓ |
+| [#12962](https://github.com/DanielH2018/server/issues/12962) | low | gap | home-assistant | Five small Home Assistant defects: an inert startup automation, the away fan-off, the bedtime prompt, pollutant names and the CO2 gauge | 2026-12-22 | 0 | - | ✓ |
+| [#12963](https://github.com/DanielH2018/server/issues/12963) | low | improvement | home-assistant | An AirGradient outage freezes the bedroom fan and keeps the purifier from switching off | 2026-12-22 | 0 | - | ✓ |
+| [#12964](https://github.com/DanielH2018/server/issues/12964) | low | gap | home-assistant | Home Assistant's SETUP.md, docs and comments contradict the config: a light group step, offline alerts, button 2 and stale counts | 2026-12-22 | 0 | - | ✓ |
+| [#12965](https://github.com/DanielH2018/server/issues/12965) | low | gap | home-assistant | No alert fires when the bedroom Nest Hub is unavailable to Home Assistant | 2026-12-22 | 0 | - | ✓ |
+| [#12968](https://github.com/DanielH2018/server/issues/12968) | low | gap | home-assistant | The bedroom wake ramp stalls when the watch alarm moves to a later time the same morning — *no vetted remediation* | 2026-12-22 | 0 | - | ✓ |
 
 ## Deferred, by date
 
@@ -48,16 +51,22 @@ Open findings carrying a Not Before date, soonest first. `findings.py next` with
 
 | Not before | State | # | Finding |
 |---|---|---|---|
+| 2026-12-23 | withheld | [#12936](https://github.com/DanielH2018/server/issues/12936) | Check the Renovate agent's first run under the routine-updates rule |
 | 2026-12-24 | withheld | [#11731](https://github.com/DanielH2018/server/issues/11731) | daniel-pi's morning unattended upgrade thrashes swap for hours and nothing bounds it |
-| 2026-12-24 | withheld | [#12382](https://github.com/DanielH2018/server/issues/12382) | The fan-out reviewer is not measured against bugs that shipped: build an eval set with eval-builder |
-| 2026-12-29 | withheld | [#12858](https://github.com/DanielH2018/server/issues/12858) | Remove the gateway-api-crd HelmChartConfig once k3s runs v1.37.4 or later |
-| 2026-12-31 | withheld | [#12881](https://github.com/DanielH2018/server/issues/12881) | Compare fan-out batches on Opus 5.6 with the Opus 5.5 baseline, and go back if a limit is passed |
+| 2026-12-27 | withheld | [#12932](https://github.com/DanielH2018/server/issues/12932) | Land the held lock refresh, PR #12921, once its packages are 7 days old |
+| 2026-12-28 | withheld | [#12915](https://github.com/DanielH2018/server/issues/12915) | Three exact pins skip the 7-day wait of uv's exclude-newer |
+| 2026-12-29 | withheld | [#12913](https://github.com/DanielH2018/server/issues/12913) | Read the claude-guard core's week of logs, then ask the operator to approve step 6 |
+| 2027-01-05 | withheld | [#12842](https://github.com/DanielH2018/server/issues/12842) | k3s's MemoryLow on daniel-box is sized below its memory: 2560M against a 4.0 GiB 14-day peak |
 
 ## Blocked on other issues
 
 Open findings with an open "blocked by" issue. `findings.py next` withholds each one until its last blocker closes, with nothing to clear. Add a blocker with `findings.py block <n> --on <issue>`.
 
-No blocked findings.
+| # | Blocked by | Finding |
+|---|---|---|
+| [#12938](https://github.com/DanielH2018/server/issues/12938) | #12890 | autoheal reports a slow restart on daniel-pi as failed, because its curl gives up after 30 s |
+| [#12939](https://github.com/DanielH2018/server/issues/12939) | #12890 | Clear the last docker-proxy leftovers: a PiPortDead comment and an empty directory on the Pi |
+| [#12965](https://github.com/DanielH2018/server/issues/12965) | #12949 | No alert fires when the bedroom Nest Hub is unavailable to Home Assistant |
 
 ## Settled findings — do not re-flag
 
@@ -328,3 +337,10 @@ Findings closed as not planned that carry neither the `accepted` nor the `refute
 | [#12222](https://github.com/DanielH2018/server/issues/12222) | low | home-assistant | A bedroom bulb that rejoins Zigbee stays out of step with the other two | 2026-12-17 |
 | [#12621](https://github.com/DanielH2018/server/issues/12621) | low | backup-observability | Check the win-probability panels after their first run on 2026-12-19 | 2026-12-18 |
 | [#12623](https://github.com/DanielH2018/server/issues/12623) | low | backup-observability | bg-resume's session.kind label would be displaced for an agent user, and claude respawn takes no --settings | 2026-12-18 |
+| [#12780](https://github.com/DanielH2018/server/issues/12780) | medium | network | A real etcd restore on daniel-box has never been run: agent rejoin, Longhorn reattach and a replacement host are unproven | 2026-12-22 |
+| [#12782](https://github.com/DanielH2018/server/issues/12782) | medium | backup-observability | The seven R2 daily-tier volumes need a second off-site copy in a locked bucket, written by a key the cluster never holds | 2026-12-22 |
+| [#12846](https://github.com/DanielH2018/server/issues/12846) | low | backup-observability | SystemdUnitsFailed (daniel-pi) fires and clears past its weekly episode budget | 2026-12-22 |
+| [#12847](https://github.com/DanielH2018/server/issues/12847) | low | backup-observability | ScrapeTargetFlapping (daniel-pi) fires and clears past its weekly episode budget | 2026-12-22 |
+| [#12848](https://github.com/DanielH2018/server/issues/12848) | low | backup-observability | ScrapeTargetFlapping (alloy) fires and clears past its weekly episode budget | 2026-12-22 |
+| [#12851](https://github.com/DanielH2018/server/issues/12851) | low | backup-observability | HostTemperatureHot (daniel-box) keeps falling with no triage route | 2026-12-22 |
+| [#12881](https://github.com/DanielH2018/server/issues/12881) | low | cicd | Compare fan-out batches on Opus 5.6 with the Opus 5.5 baseline, and go back if a limit is passed | 2026-12-22 |
