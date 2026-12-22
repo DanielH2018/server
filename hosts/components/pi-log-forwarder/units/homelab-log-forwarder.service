@@ -15,8 +15,10 @@ DynamicUser=yes
 # /var/lib/docker is root's, mode 0710, and each container's log is root's, mode 0640.
 AmbientCapabilities=CAP_DAC_READ_SEARCH
 CapabilityBoundingSet=CAP_DAC_READ_SEARCH
-# Ubuntu's rsyslogd profile admits neither this configuration, Docker's logs nor the helper.
-AppArmorProfile=unconfined
+# The capability reads past every file mode, so this profile lists the files the unit may open.
+AppArmorProfile=homelab-log-forwarder
+# Reconcile starts a unit before it runs an `activate:` action, so the unit loads its own profile.
+ExecStartPre=+/usr/sbin/apparmor_parser --replace --skip-cache /etc/apparmor.d/homelab-log-forwarder
 StateDirectory=homelab-log-forwarder
 ExecStart=/usr/sbin/rsyslogd -n -i NONE -f /usr/lib/homelab/homelab-log-forwarder.conf
 Restart=on-failure
@@ -29,7 +31,7 @@ PrivateDevices=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
-# CAP_DAC_READ_SEARCH reads past file modes, so the secrets are hidden by path.
+# Hidden by path as well, because systemd ignores AppArmorProfile= on a kernel without AppArmor.
 InaccessiblePaths=-/etc/homelab -/run/credstore -/run/homelab-secrets -/var/lib/homelab-secrets
 RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
 MemoryMax=48M

@@ -1,0 +1,32 @@
+"""The verdict of the log forwarder's sandbox check, without a container.
+
+CI's `host_packages` job runs the check itself against the installed unit.
+
+Run: uv run pytest scripts/validate/tests/host_cases/test_log_forwarder_check.py
+"""
+
+import pytest
+
+from validate.validate_lib import log_forwarder_check as check
+
+CONFIG, SHADOW = check.OFF_LIMITS
+HELD = {check.LOG: True, CONFIG: False, SHADOW: False}
+
+
+def test_a_confined_forwarder_that_pushed_its_line_is_clean():
+    assert check.problems(check.LINE, f"{check.PROFILE} (enforce)\n", HELD) == []
+
+
+@pytest.mark.parametrize(
+    ("pushed", "label", "opened", "problem"),
+    [
+        ("", check.PROFILE, HELD, "pushed no container line"),
+        (check.LINE, "unconfined\n", HELD, "runs as 'unconfined'"),
+        (check.LINE, check.PROFILE, HELD | {check.LOG: False}, "refuses"),
+        (check.LINE, check.PROFILE, HELD | {CONFIG: True}, "admits"),
+    ],
+    ids=["nothing-pushed", "unconfined", "log-refused", "off-limits-admitted"],
+)
+def test_a_forwarder_outside_its_sandbox_is_flagged(pushed, label, opened, problem):
+    [found] = check.problems(pushed, label, opened)
+    assert problem in found

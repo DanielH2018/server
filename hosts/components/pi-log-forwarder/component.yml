@@ -16,16 +16,21 @@
 # - **The push.** Ubuntu's rsyslog has no HTTP output, so its omprog action hands each batch to
 #   log-forwarder-push, which runs one curl. The door is loki-homelab's push route, which admits
 #   this host's address for a push and nothing else.
+# - **What it may read.** The unit runs as a dynamic user with CAP_DAC_READ_SEARCH, under its own
+#   AppArmor profile, homelab-log-forwarder. A file it needs to open goes in that profile.
 # - **Liveness.** Nothing scrapes it. SystemdUnitsFailed fires when the unit fails, and
 #   LokiPiLogsSilent when no container line reaches Loki in 3 hours.
 #
 # hosts/lib/tests/components/test_pi_log_forwarder_component.py runs the rendered configuration in
-# a real rsyslogd against a stub Loki.
+# a real rsyslogd against a stub Loki. scripts/validate/validate_lib/log_forwarder_check.py runs the
+# installed unit under its sandbox, in CI's container cases.
 depends:
+  - apparmor
   - rsyslog
 files:
   - {src: homelab-log-forwarder.conf.j2, dst: /usr/lib/homelab/homelab-log-forwarder.conf, activate: "try-restart:homelab-log-forwarder.service"}
   - {src: log-forwarder-push.sh, dst: /usr/lib/homelab/log-forwarder-push, mode: "0755", activate: "try-restart:homelab-log-forwarder.service"}
+  - {src: homelab-log-forwarder.apparmor, dst: /etc/apparmor.d/homelab-log-forwarder, activate: "try-restart:homelab-log-forwarder.service"}
   - {src: units/homelab-log-forwarder.service, dst: /usr/lib/systemd/system/homelab-log-forwarder.service}
 enable:
   homelab-log-forwarder.service: multi-user.target

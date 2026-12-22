@@ -25,7 +25,7 @@ import leakguard
 import pytest
 from _compose_tree import COMPOSE, project_of
 
-from lib.proc_testing import write_exec
+from lib.proc_testing import run, write_exec
 from renderer.renderer_lib import host as host_mode
 
 UNITS = "/usr/lib/systemd/system"
@@ -34,6 +34,7 @@ PUSH = "/usr/lib/homelab/log-forwarder-push"
 CONTAINER_LOGS = "/var/lib/docker/containers"
 HOST_LOGS = "/var/log/pi-health"
 RSYSLOGD = shutil.which("rsyslogd", path="/usr/sbin:/sbin:/usr/bin")
+PARSER = shutil.which("apparmor_parser", path="/usr/sbin:/sbin") or ""
 needs_rsyslogd = pytest.mark.skipif(
     RSYSLOGD is None, reason="rsyslogd is not installed"
 )
@@ -287,11 +288,30 @@ def test_the_unit_reads_dockers_logs_without_root_and_ships_enabled(package):
     assert f"ExecStart=/usr/sbin/rsyslogd -n -i NONE -f {CONFIG}\n" in unit
     assert "DynamicUser=yes\n" in unit
     assert "AmbientCapabilities=CAP_DAC_READ_SEARCH\n" in unit
-    # Ubuntu's profile for /usr/sbin/rsyslogd refuses the configuration, so the unit never starts.
-    assert "AppArmorProfile=unconfined\n" in unit
     assert "homelab-log-forwarder.service" in package.enable_links()
     assert package.files[PUSH][1] == 0o755
     assert "rsyslog" in package.depends
+
+
+def test_the_unit_loads_the_profile_it_names_and_the_profile_admits_each_input(package):
+    unit = _text(package, f"{UNITS}/homelab-log-forwarder.service")
+    [name] = re.findall(r"^AppArmorProfile=(\S+)$", unit, re.M)
+    [path] = re.findall(
+        r"^ExecStartPre=\+/usr/sbin/apparmor_parser .* (\S+)$", unit, re.M
+    )
+    profile = _text(package, path)
+    assert f"\nprofile {name} " in profile
+    inputs = re.findall(r'type="imfile" file="([^"]+)"', _text(package, CONFIG))
+    logs = re.findall(r"^  (/\S+\.log) r,$", profile, re.M)
+    assert sorted(logs) == sorted(inputs)
+
+
+@pytest.mark.skipif(not PARSER, reason="needs apparmor_parser")
+def test_the_profile_parses(package, tmp_path):
+    profile = tmp_path / "profile"
+    profile.write_text(_text(package, "/etc/apparmor.d/homelab-log-forwarder"))
+    result = run([PARSER, "--skip-kernel-load", "--skip-cache", str(profile)])
+    assert result.returncode == 0, result.stderr
 
 
 def host_globs(config: str) -> list[str]:
