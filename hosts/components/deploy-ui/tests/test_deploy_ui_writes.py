@@ -3,8 +3,24 @@
 import subprocess
 import threading
 
+import pytest
+
 from deploy_ui_lib import deploy_ui_writes as w
 from _process_waits import wait_for_exit
+
+
+KEY = "route-key-value"
+WRITE = {
+    "X-Deploy-UI": "1",
+    "Content-Type": "application/json",
+    w.KEY_HEADER: KEY,
+}
+
+
+@pytest.fixture
+def creds(tmp_path):
+    (tmp_path / w.PROXY_KEY).write_text(KEY + "\n")
+    return tmp_path
 
 
 def refused(reason: str | None) -> str:
@@ -13,25 +29,37 @@ def refused(reason: str | None) -> str:
     return reason
 
 
-def test_write_allowed_header_and_json_is_clean():
-    assert (
-        w.write_allowed({"X-Deploy-UI": "1", "Content-Type": "application/json"})
-        is None
-    )
+def test_write_allowed_headers_key_and_json_is_clean(creds):
+    assert w.write_allowed(WRITE, creds) is None
 
 
-def test_write_allowed_missing_header_is_flagged():
-    assert "X-Deploy-UI" in refused(
-        w.write_allowed({"Content-Type": "application/json"})
-    )
+def test_write_allowed_missing_header_is_flagged(creds):
+    headers = {k: v for k, v in WRITE.items() if k != "X-Deploy-UI"}
+    assert "X-Deploy-UI" in refused(w.write_allowed(headers, creds))
 
 
-def test_write_allowed_form_body_is_flagged():
-    assert "json" in refused(
-        w.write_allowed(
-            {"X-Deploy-UI": "1", "Content-Type": "application/x-www-form-urlencoded"}
-        )
-    )
+def test_write_allowed_form_body_is_flagged(creds):
+    headers = {**WRITE, "Content-Type": "application/x-www-form-urlencoded"}
+    assert "json" in refused(w.write_allowed(headers, creds))
+
+
+@pytest.mark.parametrize("sent", [None, "another-key", "cl\u00e9"])
+def test_a_write_without_the_routes_key_is_flagged(creds, sent):
+    headers = {k: v for k, v in WRITE.items() if k != w.KEY_HEADER}
+    if sent is not None:
+        headers[w.KEY_HEADER] = sent
+    assert "route" in refused(w.write_allowed(headers, creds))
+
+
+@pytest.mark.parametrize("stored", [None, "\n"])
+def test_a_write_without_a_loaded_key_is_flagged(tmp_path, stored):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Trust
+    if stored is not None:
+        (tmp_path / w.PROXY_KEY).write_text(stored)
+    for sent in (KEY, ""):
+        headers = {**WRITE, w.KEY_HEADER: sent}
+        assert "not loaded" in refused(w.write_allowed(headers, tmp_path))
+    assert "not loaded" in refused(w.write_allowed(WRITE, None))
 
 
 def test_guard_cancel_listed_pid_is_clean():
