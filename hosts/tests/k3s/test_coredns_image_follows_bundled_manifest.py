@@ -21,7 +21,7 @@ from lib.repo_paths import K8S_ROLES, SYSTEM_UPGRADE_DEFAULTS
 
 _COREDNS_DEFAULTS = K8S_ROLES / "coredns" / "defaults" / "main.yml"
 
-_EXCERPT_K3S_VERSION = "v1.37.3+k3s1"
+_EXCERPT_K3S_VERSION = "v1.37.4+k3s1"
 _EXCERPT = """\
       containers:
       - name: coredns
