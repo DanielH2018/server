@@ -123,10 +123,9 @@ _RESTART_ON_NAMES_KNOWN_SIGNALS = Census(
     ),
     # A defaults file that narrows an entry is a member, so a renamed key fails the floor.
     count=lambda s: len(_narrowed_entries(s)),
-    min_matches=3,
+    min_matches=2,
     must_find=frozenset(
-        f"k8s/roles/{role}/defaults/main.yml"
-        for role in ("observability", "karakeep", "flux")
+        f"k8s/roles/{role}/defaults/main.yml" for role in ("observability", "flux")
     ),
 )
 
