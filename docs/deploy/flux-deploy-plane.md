@@ -578,7 +578,7 @@ from the kit alone* in `docs/recovery/break-glass.md` puts the pages in order. E
 drill, `.github/workflows/bootstrap-drill.yml`, rehearses this order on a throwaway kind
 cluster.
 
-**Before step 1**, H1's steps 1 to 3 have run: k3s is installed, `cluster-base` is applied under
+**Before step 1**, three things are in place: k3s is installed, `cluster-base` is applied under
 `kustomize-controller`'s field manager, and the read-only token exists.
 
 ```bash
@@ -738,7 +738,7 @@ root and the `flux_sync_suspend` key set to `true`.
 
 ### Why the root is withheld, not suspended
 
-H1's order applied the root suspended and resumed it after the restores. Here the root comes
+The root comes
 from a hand apply of its render, which carries no `spec.suspend`: the renderer refuses a
 suspended sync render, and it never renders `suspend: false` (D5.1b). A root applied and then
 suspended with the `homelab-operator` patch could reconcile between the two commands and

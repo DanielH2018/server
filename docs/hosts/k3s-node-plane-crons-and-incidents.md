@@ -160,7 +160,9 @@ listing` and the `--list-only` etcd drill read the cluster or the bucket and wri
 either. The Longhorn and disk checks each write
 a textfile metric, such as `disk-health.prom`, that the `host-checks` rules page through
 Alertmanager. The B2 accounting pair
-appends to the local ledger, which is bookkeeping, not state.
+appends to the local ledger, which is bookkeeping, not state. The pair stays on the host because
+`probe.py b2-spend` reads that ledger from daniel-box's disk. It can move into the cluster once the
+ledger has a home that all three share.
 
 Flux's `prune: true` removes an object the
 bundle stops declaring.
