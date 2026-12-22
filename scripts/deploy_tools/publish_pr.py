@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Publish a cron's local commit as a pull request, and start the landing that merges it.
 
-The unattended crons that commit -- docs-refresh and eval-run -- each
-carried this sequence inline, byte for byte, in a template. A repository ruleset rejects every direct write to master, so the only way a cron
-lands anything is: put the commit on a fresh branch, push that, take the commit back off
-the local master so ``homelab-checkout-sync`` can still fast-forward it once the squash lands
-under a new SHA, open the PR, and hand it to a detached ``land.py`` that merges it.
+docs-refresh, the unattended cron that commits, calls it. A repository ruleset rejects every
+direct write to master, so the only way a cron lands anything is: put the commit on a fresh
+branch, push that, take the commit back off the local master so ``homelab-checkout-sync`` can
+still fast-forward it once the squash lands under a new SHA, open the PR, and hand it to a
+detached ``land.py`` that merges it.
 
 WHY A LANDING AND NOT GITHUB'S AUTO-MERGE. When this was written, a ruleset blocked every
 auto-merged PR, because auto-merge never applies a bypass. Ruleset 27167149

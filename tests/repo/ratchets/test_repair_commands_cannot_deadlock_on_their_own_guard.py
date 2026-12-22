@@ -28,9 +28,6 @@ guard reads the pre-repair state. Every other order is safe.
   explicitly and commits, so the run sees the regenerated output. Not deadlocked. A generator
   that FAILS leaves stale output for the fragment guard to reject, which is the guard doing
   its job; the alert names the gate.
-- The eval-run cron (`eval-run.sh.j2`). Writes `evals/history.json`, then runs the suite and
-  commits. No test reads the committed `evals/history.json` (the ones that name it build
-  their own under `tmp_path`). Not deadlocked.
 - `scripts/deploy_tools/land_lib/host_tests.py`. Runs a draft's affected tests in a
   throwaway checkout and writes only a log line outside the repo. It repairs nothing and no
   write waits on its verdict. Not deadlocked.
@@ -58,7 +55,9 @@ RULINGS: dict[str, str] = {
     "scripts/deploy_tools/land_lib/host_tests.py": "writes only a log, gates nothing",
 }
 # One script under each of two roots, which a walk that reads the tree must reach.
-KNOWN_SCRIPTS = frozenset({"scripts/dev/pytest_shard.py", "evals/ablate.py"})
+KNOWN_SCRIPTS = frozenset(
+    {"scripts/dev/pytest_shard.py", "k8s/roles/crowdsec/files/bouncer_prune.py"}
+)
 
 
 def _string_constants(node: ast.AST) -> set[str]:

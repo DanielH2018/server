@@ -54,7 +54,7 @@ from _ratchet import (
 CENSUS_MEMBERS = frozenset(
     {
         ".claude/hooks/_hook_common.py",
-        "evals/trend.py",
+        "evals/tests/test_eval_cases.py",
         "scripts/lib/repo_paths.py",
     }
 )

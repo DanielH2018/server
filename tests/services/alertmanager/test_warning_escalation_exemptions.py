@@ -85,7 +85,7 @@ def test_every_paging_warning_escalates_but_those_that_hold_by_design():
         for r in alert_rules()
         if r["labels"]["severity"] == "warning" and "shadow" not in r["labels"]
     ]
-    assert {"DocsRefreshFailed", "EvalSweepFailed", "HostCheckOverdue"} <= {
+    assert {"DocsRefreshFailed", "SecretRotationAuditFailed", "HostCheckOverdue"} <= {
         r["alert"] for r in warnings if escalates(r)
     }
     assert {r["alert"] for r in warnings if not escalates(r)} == HOLDS_BY_DESIGN

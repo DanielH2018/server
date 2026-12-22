@@ -301,11 +301,12 @@ TIMER_TEXTFILES = {
 }
 
 
-# Retired whatever the toggles say: the GitOps deployer's tick textfile.
+# Retired whatever the toggles say, because the job that wrote each one is deleted.
 ALWAYS_RETIRED = {
     f"{TEXTFILES}/gitops_tick.prom",
     f"{TEXTFILES}/setup-drift-check.prom",
     f"{TEXTFILES}/registry-gc.prom",
+    f"{TEXTFILES}/eval-run.prom",
 }
 
 

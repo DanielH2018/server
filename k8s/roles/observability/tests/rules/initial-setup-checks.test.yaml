@@ -2,7 +2,7 @@
 # `scripts/validate/alert_tools.sh promtool test rules <this file>`; the validate-alert-rules
 # hook runs it on every commit that touches the rules.
 #
-# The longest deadline is 626400s (a week and six hours), so the cases step an hour at a time:
+# The longest deadline is 90000s (25 hours), so the cases step an hour at a time:
 # `evaluation_interval` and every input series use 1h, which puts a sample on each evaluation and
 # keeps the 5m lookback out of the arithmetic. The input series carry the labels the `node`
 # scrape job adds. promtool's `time()` is the evaluation time in seconds from 0, so a frozen
@@ -34,20 +34,6 @@ tests:
                 /var/lib/node-exporter-textfile/docs-refresh.prom on the host.
       - eval_time: 200h
         alertname: DocsRefreshFailed
-        exp_alerts: []
-      - eval_time: 200h
-        alertname: EvalSweepNotReporting
-        exp_alerts:
-          - exp_labels: {check: eval-run, origin: daniel-box, severity: warning, service: daniel-box}
-            exp_annotations:
-              summary: 'daniel-box: the weekly eval sweep has stopped reporting.'
-              description: >-
-                No eval-run verdict newer than 7 days 6 hours reached Prometheus from daniel-box's
-                textfile collector, so nothing confirms the eval sweep is running. Read the
-                `Homelab eval sweep` cron and the `eval-run` syslog tag, then
-                /var/lib/node-exporter-textfile/eval-run.prom on the host.
-      - eval_time: 200h
-        alertname: EvalSweepFailed
         exp_alerts: []
       - eval_time: 200h
         alertname: SecretRotationAuditNotReporting
@@ -108,25 +94,6 @@ tests:
                 shard-weight measurement or the site build failed, a previous run is unlanded or
                 left the tree dirty, or the PR could not be published. The `docs-refresh` syslog
                 tag holds the run's message.
-  - interval: 1h
-    input_series:
-      - series: 'homelab_check_success{check="eval-run", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x3 0x3'
-    alert_rule_test:
-      - eval_time: 2h
-        alertname: EvalSweepFailed
-        exp_alerts: []
-      - eval_time: 4h
-        alertname: EvalSweepFailed
-        exp_alerts:
-          - exp_labels: {check: eval-run, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: daniel-box}
-            exp_annotations:
-              summary: 'daniel-box: the weekly eval sweep reported a failure.'
-              description: >-
-                eval-run.sh on daniel-box ended with status=down: an eval case regressed, or an
-                earlier PR is unlanded for a reason that needs a human. A missing
-                anthropic_api_key skips the sweep and reads up. The `eval-run` syslog tag holds
-                the run's message.
   - interval: 1h
     input_series:
       - series: 'homelab_check_success{check="secret-rotation-audit", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -245,27 +212,6 @@ tests:
                 /var/lib/node-exporter-textfile/docs-refresh.prom on the host.
   - interval: 1h
     input_series:
-      - series: 'homelab_check_last_run_timestamp_seconds{check="eval-run", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x177'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x177'
-    alert_rule_test:
-      - eval_time: 174h
-        alertname: EvalSweepNotReporting
-        exp_alerts: []
-      - eval_time: 175h
-        alertname: EvalSweepNotReporting
-        exp_alerts:
-          - exp_labels: {check: eval-run, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: daniel-box}
-            exp_annotations:
-              summary: 'daniel-box: the weekly eval sweep has stopped reporting.'
-              description: >-
-                No eval-run verdict newer than 7 days 6 hours reached Prometheus from daniel-box's
-                textfile collector, so nothing confirms the eval sweep is running. Read the
-                `Homelab eval sweep` cron and the `eval-run` syslog tag, then
-                /var/lib/node-exporter-textfile/eval-run.prom on the host.
-  - interval: 1h
-    input_series:
       - series: 'homelab_check_last_run_timestamp_seconds{check="secret-rotation-audit", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x28'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
@@ -366,27 +312,6 @@ tests:
                 /var/lib/node-exporter-textfile/docs-refresh.prom on the host.
   - interval: 1h
     input_series:
-      - series: 'homelab_check_last_run_timestamp_seconds{check="eval-run", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+3600x1 stale'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x180'
-    alert_rule_test:
-      - eval_time: 174h
-        alertname: EvalSweepNotReporting
-        exp_alerts: []
-      - eval_time: 178h
-        alertname: EvalSweepNotReporting
-        exp_alerts:
-          - exp_labels: {check: eval-run, origin: daniel-box, severity: warning, service: daniel-box}
-            exp_annotations:
-              summary: 'daniel-box: the weekly eval sweep has stopped reporting.'
-              description: >-
-                No eval-run verdict newer than 7 days 6 hours reached Prometheus from daniel-box's
-                textfile collector, so nothing confirms the eval sweep is running. Read the
-                `Homelab eval sweep` cron and the `eval-run` syslog tag, then
-                /var/lib/node-exporter-textfile/eval-run.prom on the host.
-  - interval: 1h
-    input_series:
       - series: 'homelab_check_last_run_timestamp_seconds{check="secret-rotation-audit", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0+3600x1 stale'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
@@ -466,16 +391,6 @@ tests:
   # every NotReporting rule quiet past the point the control fires.
   - interval: 1h
     input_series:
-      - series: 'homelab_check_last_run_timestamp_seconds{check="eval-run", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+3600x1 stale'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x1 0x180'
-    alert_rule_test:
-      - eval_time: 178h
-        alertname: EvalSweepNotReporting
-        exp_alerts: []
-  - interval: 1h
-    input_series:
       - series: 'homelab_check_last_run_timestamp_seconds{check="loki-read-route-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0+3600x1 stale'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
@@ -494,19 +409,6 @@ tests:
   # A short gap: two stale samples between fresh timestamps, as a node-exporter roll leaves.
   # A bare absent() would fire at each stale hour; the absent_over_time arm still sees the
   # earlier samples and stays quiet.
-  - interval: 1h
-    input_series:
-      - series: 'homelab_check_last_run_timestamp_seconds{check="eval-run", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+3600x3 stale stale 21600+3600x6'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x13'
-    alert_rule_test:
-      - eval_time: 4h
-        alertname: EvalSweepNotReporting
-        exp_alerts: []
-      - eval_time: 10h
-        alertname: EvalSweepNotReporting
-        exp_alerts: []
   - interval: 1h
     input_series:
       - series: 'homelab_check_last_run_timestamp_seconds{check="loki-read-route-health", instance="daniel-box", job="node", origin="daniel-box"}'

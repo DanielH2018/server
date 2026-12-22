@@ -55,7 +55,7 @@ NO_FUTURE_ANNOTATIONS = Census(
         {
             "scripts/renderer/template_filters/toposort.py",
             ".claude/hooks/block-footguns.py",
-            "evals/trend.py",
+            "scripts/lib/repo_paths.py",
             "tests/_helpers.py",
             "hosts/lib/host_lib.py",
             "hosts/components/claude-code/files/homelab_rootq.py",

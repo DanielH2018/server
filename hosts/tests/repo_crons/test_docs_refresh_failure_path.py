@@ -243,6 +243,14 @@ def test_the_suite_failure_branch_pushes_the_summary():
     assert "say_failure " not in branch, branch
 
 
+def test_the_commit_alert_reports_git_s_own_exit_code():
+    """`if ! git commit` makes `$?` the status of the negation, which is always 0."""
+    # Anchored to a statement, because the script names the rejected form in a comment.
+    assert not re.search(r"^\s*if ! git commit", SCRIPT, re.M)
+    assert "COMMIT_RC=$?" in SCRIPT
+    assert "(git exit ${COMMIT_RC})" in SCRIPT
+
+
 def test_the_failure_log_is_kept_outside_the_repo(tmp_path):
     """on_exit deletes the temp log and the suite output never reaches the cron's logger, so this copy is the record.
 
