@@ -29,7 +29,6 @@ KNOWN_LINT_FREE = {
     ("promote.yml", "render"),
     ("render-diff.yml", "render-diff"),
     ("image-leg.yml", "image-leg"),
-    ("bootstrap-drill.yml", "drill"),
     ("flux-deletion-drill.yml", "drill"),
     ("prune-artifacts.yml", "prune"),
 }
