@@ -24,7 +24,7 @@ def _metadata(ctx: Context) -> Manifest:
 
 
 def configmap(ctx: Context) -> Manifest:
-    """The job's inputs: each claim's tier, the script and the module that opens its connections.
+    """The job's inputs: each claim's tier, the script and the API client.
 
     `tiers.json` holds the three tier lists this role's defaults derive from `services`. The
     script reads `r2` for a Volume's `spec.backupTargetName`, and `weekly` and `nobackup`
@@ -35,9 +35,12 @@ def configmap(ctx: Context) -> Manifest:
         "weekly": ctx["k3s_longhorn_weekly_volumes"],
         "nobackup": ctx["k3s_longhorn_nobackup_volumes"],
     }
-    connect = repo_file_path(
-        Path(ctx["role_path"]), "scripts/renderer/job_files/flux_job_connect.py"
-    )
+    shared = {
+        name: repo_file_path(
+            Path(ctx["role_path"]), f"scripts/renderer/job_files/{name}"
+        ).read_text()
+        for name in ("flux_job_connect.py", "flux_job_kube.py")
+    }
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
@@ -46,7 +49,7 @@ def configmap(ctx: Context) -> Manifest:
             "tiers.json": json.dumps(tiers, sort_keys=True),
             "longhorn_reconcile.py": role_file(ctx, "files/longhorn_reconcile.py")
             + "\n",
-            "flux_job_connect.py": connect.read_text().rstrip() + "\n",
+            **shared,
         },
     }
 
