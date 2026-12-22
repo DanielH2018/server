@@ -1,15 +1,15 @@
 """A small CEL evaluator for the subset the `system-upgrade` health expressions use.
 
-The repo has no cel-go or CEL library, and Flux evaluates `healthCheckExprs` inside
-kustomize-controller, so no test here runs Flux's own evaluator. This module evaluates the
-operators and functions the three Plan expressions use and raises on anything else, so an
+Flux evaluates `healthCheckExprs` with cel-go inside kustomize-controller, so no test here runs
+Flux's own evaluator. The repo's CEL library, cel-rust, has no `replace`. This module evaluates
+the operators and functions the three Plan expressions use and raises on anything else, so an
 expression that reaches for another CEL feature fails the test instead of passing unread.
 
 Supported: string, integer and boolean literals, `&&`, `||`, `!`, `==`, `!=`, `>`, parentheses, field
-selection, `has(a.b)`, `size(x)` and the `exists(var, predicate)` macro. A field that is
-absent raises `CelError` (CEL's "no such key") unless it sits inside `has()`, which reads
-false. Both `&&` and `||` short-circuit left to right, as CEL's do for a left operand that
-decides the result.
+selection, `has(a.b)`, `size(x)`, the `exists(var, predicate)` macro and `x.replace(old, new)`,
+which replaces every occurrence. A field that is absent raises `CelError` (CEL's "no such key")
+unless it sits inside `has()`, which reads false. Both `&&` and `||` short-circuit left to
+right, as CEL's do for a left operand that decides the result.
 
 Run: uv run pytest k8s/roles/system-upgrade/tests/test_plan_health_exprs.py
 """
@@ -168,6 +168,9 @@ def _eval(node, env: dict):
             return any(
                 bool(_eval(args[1], {**env, args[0][1]: item})) for item in items
             )
+        if name == "replace" and len(args) == 2:
+            old, new = (_eval(arg, env) for arg in args)
+            return _eval(target, env).replace(old, new)
         raise CelError(f"unsupported method {name!r}")
     raise CelError(f"unsupported node {kind!r}")
 
