@@ -72,9 +72,9 @@ freshrss_k8s_app_config:
       itemUid: "concat(substring('https://hazyresearch.stanford.edu', 1, 33 * not(starts-with(.//h2/a/@href, 'http'))), .//h2/a/@href)"
       itemUri: "concat(substring('https://hazyresearch.stanford.edu', 1, 33 * not(starts-with(.//h2/a/@href, 'http'))), .//h2/a/@href)"
     Baseten:
-      item: "//*[local-name()='url'][contains(*[local-name()='loc'],'/blog/') and not(contains(*[local-name()='loc'],'/blog/category'))]"
+      item: "//*[local-name()='url'][contains(*[local-name()='loc'],'/blog/') and not(contains(*[local-name()='loc'],'/blog/category')) and substring-after(*[local-name()='loc'],'/blog/') != '']"
       itemTimestamp: "string(*[local-name()='lastmod'])"
-      itemTitle: "translate(substring-after(*[local-name()='loc'],'/blog/'),'-',' ')"
+      itemTitle: "translate(substring-after(*[local-name()='loc'],'/blog/'),'-/',' ')"
       itemUid: "string(*[local-name()='loc'])"
       itemUri: "string(*[local-name()='loc'])"
     Uber Engineering:
