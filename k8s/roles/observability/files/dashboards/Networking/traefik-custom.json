@@ -986,7 +986,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "",
+      "description": "Bytes per second clients sent to each router. Responses Size, below, has what the services sent back.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1039,7 +1039,7 @@
               }
             ]
           },
-          "unit": "bps"
+          "unit": "Bps"
         },
         "overrides": []
       },
@@ -1077,10 +1077,10 @@
           },
           "disableTextWrap": false,
           "editorMode": "builder",
-          "expr": "label_replace(sum by(service) (rate(traefik_service_responses_bytes_total[$__rate_interval])), \"service\", \"$1\", \"service\", \"(.*)-[0-9a-f]{16,}@.*\")",
+          "expr": "sum by(router) (rate(traefik_router_requests_bytes_total[$__rate_interval]))",
           "fullMetaSearch": false,
           "includeNullMetadata": true,
-          "legendFormat": "{{service}}",
+          "legendFormat": "__auto",
           "range": true,
           "refId": "A",
           "useBackend": false
