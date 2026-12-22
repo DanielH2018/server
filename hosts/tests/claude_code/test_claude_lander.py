@@ -277,6 +277,8 @@ FLOOR = [
     "hosts/components/renovate-agent/templates/renovate-agent-setup.sh.j2",
     "hosts/components/renovate-agent/templates/homelab-renovate-agent-setup.service.j2",
     "hosts/components/renovate-agent/component.yml",
+    # The modules both components' scripts share.
+    "hosts/components/host-lib/component.yml",
     "scripts/deploy_tools/land",
     "scripts/sitecustomize",
     "scripts/usercustomize",

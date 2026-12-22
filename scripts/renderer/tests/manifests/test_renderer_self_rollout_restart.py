@@ -4,9 +4,8 @@ pihole and observability restart their own workloads in Ansible tasks, which a f
 never runs. The renderer stamps each `manifests_self_rollouts` entry instead. The module
 renders both roles as flux-owned through `homelab_render.cluster`, once as committed and once
 with an Alertmanager Secret edit and a pihole ConfigMap edit, against a fixture `.source` that
-records every secret key. A third render drops `grafana-dashboards.yaml` from observability's
-`manifests_exclude_files`, the flip's edit, and holds grafana and Prometheus still across an
-edit to a ConfigMap each reloads in place. ADR-0020 records the decision.
+records every secret key. It holds grafana and Prometheus still across an edit to a ConfigMap
+each reloads in place. ADR-0020 records the decision.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_self_rollout_restart.py
 """

@@ -40,7 +40,7 @@ the pin is physical and never unwinds (`k8s/roles/nut/builder.py:deployment`).
 - **Its image build and rollout.** Promote's `images` job builds the image, and the
   Deployment's ref reads the GHCR tag. The role's `manifests_rollout: nut` names the
   Deployment the renderer stamps with the restart checksum, and the Kustomization's `wait`
-  holds the rollout. Its `manifests_prune: false` keeps the `homelab/role` label off nut's
+  holds the rollout. Its builder's `PRUNE_LABEL = False` keeps the `homelab/role` label off nut's
   objects in the render. Flux's own `prune: true` tracks them by the Kustomization's inventory,
   so it needs no label.
 - **Exposure:** hostPort `127.0.0.1:3493` (host secondary upsmon) + ClusterIP Service

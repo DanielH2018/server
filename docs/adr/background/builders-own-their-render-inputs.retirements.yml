@@ -1,0 +1,21 @@
+# The `manifests_*` keys of the role defaults, and the readers and cross-checks they needed.
+# Each value moves into the role's `builder.py`, or goes when nothing reads it.
+# `scripts/lib/facts/retirements.py` counts the references left to each.
+milestone: Builders own their render inputs
+landed: false
+landed_by: 12773
+retires:
+  - INCLUDE_KEYS
+  - MANIFESTS_PRUNE_DEFAULT
+  - RENDER_KEYS
+  - render_defaults
+  - manifests_deferred_dir_name
+  - manifests_deferred_files
+  - manifests_exclude_files
+  - manifests_extra_rollouts
+  - manifests_files
+  - manifests_outside_secrets
+  - manifests_prune
+  - manifests_rollout
+  - manifests_rollout_timeout
+  - manifests_self_rollouts

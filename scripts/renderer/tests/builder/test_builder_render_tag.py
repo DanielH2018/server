@@ -60,7 +60,7 @@ def _widget(tmp_path: Path, builder: str, defaults: str = "") -> tuple[Path, Inv
     roles, inventory = write_tree(tmp_path)
     role = roles / "widget"
     (role / "builder.py").write_text(builder)
-    (role / "defaults" / "main.yml").write_text(defaults or "manifests_prune: true\n")
+    (role / "defaults" / "main.yml").write_text(defaults)
     return roles, inventory
 
 
@@ -81,7 +81,7 @@ def test_a_payload_renders_the_roles_own_template_with_a_secret_as_text(tmp_path
     roles, inventory = _widget(tmp_path, PLAIN)
     template = roles / "widget" / "templates" / "config" / "app.conf.j2"
     template.write_text("# kept\ngroup={{ group_only }}\nkey={{ %s }}\n" % SECRET)
-    ctx, _ = role_context(
+    ctx = role_context(
         "widget", {SECRET: "stub-value"}, roles=roles, inventory=inventory
     )
 
@@ -94,7 +94,7 @@ def _public_payload(tmp_path: Path, template_text: str) -> str:
     roles, inventory = _widget(tmp_path, PLAIN)
     template = roles / "widget" / "templates" / "config" / "env.yaml.j2"
     template.write_text(template_text)
-    ctx, _ = role_context(
+    ctx = role_context(
         "widget", {SECRET: "stub-value"}, roles=roles, inventory=inventory
     )
     return public_payload(wrap(ctx, {SECRET}), "config/env.yaml.j2")
@@ -116,7 +116,7 @@ def test_a_binary_role_file_reads_as_the_base64_of_its_bytes(tmp_path):
     icon = roles / "widget" / "files" / "icon.png"
     icon.parent.mkdir()
     icon.write_bytes(b"\x89PNG\r\n\xff\x00 \n")
-    ctx, _ = role_context("widget", {}, roles=roles, inventory=inventory)
+    ctx = role_context("widget", {}, roles=roles, inventory=inventory)
 
     assert role_file_base64(ctx, "files/icon.png") == "iVBORw0K/wAgCg=="
 
@@ -126,13 +126,13 @@ def test_a_repo_file_reads_from_the_repository_root_and_is_not_rendered(tmp_path
     script = tmp_path / "scripts" / "job.py"
     script.parent.mkdir()
     script.write_text('print("{{ kept }}")\n\n')
-    ctx, _ = role_context("widget", {}, roles=roles, inventory=inventory)
+    ctx = role_context("widget", {}, roles=roles, inventory=inventory)
 
     assert repo_file(ctx, "scripts/job.py") == 'print("{{ kept }}")'
 
 
-def test_a_role_that_does_not_arm_the_prune_renders_unlabelled(tmp_path):
-    roles, inventory = _widget(tmp_path, PLAIN, defaults="manifests_prune: false\n")
+def test_a_role_that_turns_the_prune_label_off_renders_unlabelled(tmp_path):
+    roles, inventory = _widget(tmp_path, "PRUNE_LABEL = False\n\n\n" + PLAIN)
     rendered = render_tag("widget", {}, roles=roles, inventory=inventory)
     (doc,) = _docs(rendered.files["configmap.yaml"])
     assert "labels" not in doc["metadata"]
@@ -199,21 +199,22 @@ def test_a_part_that_converts_a_secret_to_text_is_flagged(tmp_path):
         render_tag("widget", {SECRET: "stub-value"}, roles=roles, inventory=inventory)
 
 
-def test_a_part_that_defines_an_entry_function_is_flagged(tmp_path):
+@pytest.mark.parametrize(
+    ("name", "definition"),
+    [
+        ("verify", "def verify(ctx):\n    return {}\n"),
+        ("PRUNE_LABEL", "PRUNE_LABEL = False\n"),
+    ],
+)
+def test_a_part_that_defines_a_name_read_from_the_builder_is_flagged(
+    tmp_path, name, definition
+):
     """A `verify` in a part would ship no verify Job: its readers look in `builder.py` alone."""
-    shapes = "def configmap(ctx):\n    return {}\n\n\ndef verify(ctx):\n    return {}\n"
+    shapes = f"def configmap(ctx):\n    return {{}}\n\n\n{definition}"
     roles, inventory = _split(tmp_path, {"shapes.py": shapes})
     with pytest.raises(
-        RenderError, match=r"defines `verify`, which belongs in builder\.py"
+        RenderError, match=rf"defines `{name}`, which belongs in builder\.py"
     ):
-        render_tag("widget", {}, roles=roles, inventory=inventory)
-
-
-def test_a_builder_beside_a_file_list_is_flagged(tmp_path):
-    roles, inventory = _widget(
-        tmp_path, PLAIN, defaults="manifests_files: [configmap.yaml]\n"
-    )
-    with pytest.raises(RenderError, match="sets manifests_files"):
         render_tag("widget", {}, roles=roles, inventory=inventory)
 
 
@@ -276,20 +277,18 @@ def verify(ctx):
         assert secret["stringData"]["url"] == f"redis://:{value}@redis"
 
 
-TWO_FILES = """\
-def manifests(ctx):
-    return {
-        "configmap.yaml": [{"kind": "ConfigMap", "metadata": {"name": "w"}}],
-        "later.yaml": [{"kind": "Role", "metadata": {"name": "w", "namespace": "other"}}],
-    }
+DEFERRING = (
+    PLAIN
+    + """
+
+def deferred(ctx):
+    return {"later.yaml": [{"kind": "Role", "metadata": {"name": "w", "namespace": "other"}}]}
 """
-DEFERS = "manifests_prune: true\nmanifests_deferred_files: [later.yaml]\n"
+)
 
 
-def test_a_deferred_file_a_builder_writes_renders_unlabelled_in_the_deferred_kind(
-    tmp_path,
-):
-    roles, inventory = _widget(tmp_path, TWO_FILES, defaults=DEFERS)
+def test_a_builders_deferred_files_render_unlabelled_in_the_deferred_kind(tmp_path):
+    roles, inventory = _widget(tmp_path, DEFERRING)
     rendered = render_tag("widget", {}, roles=roles, inventory=inventory)
 
     assert sorted(rendered.files) == ["configmap.yaml", KUSTOMIZATION]
@@ -298,9 +297,33 @@ def test_a_deferred_file_a_builder_writes_renders_unlabelled_in_the_deferred_kin
     assert doc["metadata"] == {"name": "w", "namespace": "other"}
 
 
-def test_a_deferred_file_the_builder_does_not_write_is_flagged(tmp_path):
-    roles, inventory = _widget(tmp_path, PLAIN, defaults=DEFERS)
-    with pytest.raises(RenderError, match=r"lists \['later.yaml'\]"):
+def test_a_builders_verify_reads_its_deferred_documents(tmp_path):
+    roles, inventory = _widget(
+        tmp_path,
+        DEFERRING
+        + """
+
+def verify(ctx):
+    names = sorted(ctx["manifests_documents"])
+    return {"job.yaml": [{"kind": "Job", "metadata": {"name": "w"}, "spec": names}]}
+""",
+    )
+    rendered = render_tag("widget", {}, roles=roles, inventory=inventory)
+    (doc,) = _docs(rendered.kinds[VERIFY]["job.yaml"])
+    assert doc["spec"] == ["configmap.yaml", "later.yaml"]
+
+
+@pytest.mark.parametrize(
+    ("name", "reason"),
+    [("", "`deferred` returns no file"), ("configmap.yaml", "both write")],
+    ids=["no-file", "a-file-manifests-writes"],
+)
+def test_a_deferred_that_writes_no_file_of_its_own_is_flagged(tmp_path, name, reason):
+    files = {name: [{"kind": "Role"}]} if name else {}
+    roles, inventory = _widget(
+        tmp_path, f"{PLAIN}\n\ndef deferred(ctx):\n    return {files!r}\n"
+    )
+    with pytest.raises(RenderError, match=reason):
         render_tag("widget", {}, roles=roles, inventory=inventory)
 
 
@@ -334,7 +357,6 @@ def test_a_builder_without_verify_writes_no_verify_directory(tmp_path):
 
 
 DECLARING = f"""\
-manifests_prune: true
 k8s_claims:
   - {{name: w-data, storage_class: longhorn, size: 1Gi}}
 render_secrets:
@@ -371,10 +393,9 @@ def _builderless(
             f"render_secrets:\n  - name: w-key\n    string_data: {{token: {SECRET}}}\n",
             "",
         ),
-        ("manifests_prune: true\n", "    port: 80\n"),
-        ("manifests_deferred_files: [late.yaml]\n", ""),
+        ("", "    port: 80\n"),
     ],
-    ids=["a-claim", "a-declared-secret", "an-entry-with-a-port", "a-deferred-file"],
+    ids=["a-claim", "a-declared-secret", "an-entry-with-a-port"],
 )
 def test_a_role_without_a_builder_that_declares_manifests_is_flagged(
     tmp_path, defaults, entry
@@ -385,6 +406,6 @@ def test_a_role_without_a_builder_that_declares_manifests_is_flagged(
 
 
 def test_a_role_without_a_builder_or_a_declaration_renders_no_file_is_clean(tmp_path):
-    roles, inventory = _builderless(tmp_path, "manifests_prune: true\n")
+    roles, inventory = _builderless(tmp_path, "")
     rendered = render_tag("widget", STUBS, roles=roles, inventory=inventory)
     assert sorted(rendered.files) == [KUSTOMIZATION]

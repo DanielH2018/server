@@ -219,10 +219,6 @@ inventory value resolves under the strict context, and host mode relies on the r
 withholds the secret keys, so a value that reads one is dropped. A `hosts` entry carries only
 a host's literal values, so none of them can fail to resolve.
 
-A render key is the exception. `cluster.py:role_context` fails the render when one of
-`cluster.py:INCLUDE_KEYS` that the role's defaults set is left undefined, because an undefined
-file list would fall back to the derived one unseen.
-
 ### The file rules
 
 A role's builder writes its manifest files (*A role's builder*). The renderer adds the files
@@ -230,8 +226,8 @@ below to what the builder returns, and checks the builder's list against the rol
 
 - **The file list.** `scripts/lib/k8s_roles.py:resolved_manifest_files` names the files the
   builder must write: `service.yaml` for an entry with a `port` and `ingressroute.yaml` for
-  one with a `hostname`, less the role's `manifests_deferred_files` and its
-  `manifests_exclude_files`. Such a route leaves no string in the role, so
+  one with a `hostname`, less those the builder's `OMITTED_DEFAULTS` lists. Such
+  a route leaves no string in the role, so
   `scripts/renderer/template_filters/toposort.py` derives the traefik edge from the entry's
   `hostname`. An entry's `public_route: false` makes the default route LAN-only: it renders
   the `.local.` name and no public one, whatever `k8s_public_route` says.
@@ -244,12 +240,11 @@ below to what the builder returns, and checks the builder's list against the rol
   refuses any other shape, a value that is no SOPS key, and a file name the role's builder
   already writes. A Secret with a literal field, a conditional field or a payload is written
   by the role's builder.
-- **The prune label.** A role that arms `manifests_prune`, the default, has every document
-  of its files, its claims and its declared Secrets stamped `homelab/role: <tag>` by
-  `scripts/renderer/builders/role.py:texts`. authelia and nut opt out in their defaults.
-- **The deferred files.** The builder writes each file `manifests_deferred_files` lists, and
-  the renderer moves it, unlabelled, into `DIR/cluster/<tag>-deferred/`. pihole, headlamp
-  and netpol-baseline defer files.
+- **The prune label.** Every document of a role's files, its claims and its declared Secrets
+  is stamped `homelab/role: <tag>` by `scripts/renderer/builders/role.py:texts`. authelia and
+  nut opt out with `PRUNE_LABEL = False` in their builders.
+- **The deferred files.** The renderer writes what the builder's `deferred(ctx)` returns,
+  unlabelled, into `DIR/cluster/<tag>-deferred/`.
 
 ### A role's builder
 
@@ -269,8 +264,9 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   `scripts/renderer/builders/isolation.py:run_builder` and writes each file's text.
 - **The parts.** A builder too long for one module splits into parts under
   `k8s/roles/<role>/builder_lib/`, which `builder.py` and each other import relatively, as
-  `k8s/roles/observability/builder.py` does. `manifests`, `verify` and `precheck` stay in
-  `builder.py`, because the readers of a role's Jobs look for them in that file alone, and
+  `k8s/roles/observability/builder.py` does. The functions and constants that
+  `scripts/lib/repo_paths.py:BUILDER_ENTRIES` and `BUILDER_CONSTANTS` name stay in
+  `builder.py`, because their readers look for them in that file alone, and
   `scripts/renderer/builders/isolation.py:run_builder` refuses a part that defines one. A role
   whose directory name is no Python identifier, such as `netpol-baseline`, keeps one
   `builder.py`: ty resolves no relative import inside it. `run_builder` imports the parts in
@@ -285,14 +281,18 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
 - **The claims and declared Secrets.** `k8s_claims` and `render_secrets` stay role defaults.
   `scripts/renderer/builders/role.py:tag_files` writes a builder role's
   `claim-<name>.yaml` and `secret-<name>.yaml`.
-- **The file list is what the builder returns.** A builder role sets no `manifests_files`,
-  and `render_tag` refuses one that does. It also refuses a builder that leaves out a
-  `service.yaml` or `ingressroute.yaml` its entry earns, because the docs generators and the
-  traefik edge read the entry. `manifests_exclude_files` still drops one. A lever that adds
+- **The constants.** A builder states what a reader needs without a render as a literal at
+  its top level, which `scripts/lib/repo_paths.py:builder_constant` reads from the file's
+  syntax. `OMITTED_DEFAULTS` lists the shared default files the role does not write, and
+  `PRUNE_LABEL = False` keeps `homelab/role` off its documents. A value that is no literal
+  is refused.
+- **The file list is what the builder returns.** `render_tag` refuses a builder that leaves
+  out a `service.yaml` or `ingressroute.yaml` its entry earns, because the docs generators and the
+  traefik edge read the entry. `OMITTED_DEFAULTS` drops one. A lever that adds
   or drops a file is a branch in `manifests`, as authelia's three are.
-- **The deferred files.** A builder writes each file its role's `manifests_deferred_files`
-  lists, under the listed name. `render_tag` moves those files to `DIR/cluster/<tag>-deferred/`
-  unlabelled, and refuses a builder that leaves one out. flux, headlamp, pihole and
+- **The deferred files.** A builder that defines `deferred(ctx)` writes the role's
+  `<tag>-deferred` files with it, in the shape `manifests` returns. The render refuses one
+  that returns no file, or a file `manifests` writes too. flux, headlamp, pihole and
   netpol-baseline defer files. A deferred file is the builder's YAML dump, as every other
   file is.
 - **The shared shapes.** `scripts/renderer/builders/workload.py` holds the workload shell,
@@ -411,8 +411,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
 - **A SOPS manifest.** A `render_sops_manifests` entry of a builder role names a file the
   builder writes. `sops-manifest-entries` and rule 4 read the sentinel render, so they hold
   the entry, and rule 4 refuses a payload template that names a `SOPS_MANIFEST_KEYS` key.
-- **The label and the text.** A role that arms `manifests_prune` gets `homelab/role` on each
-  document from `scripts/renderer/template_filters/role_label.py:label_documents`.
+- **The label and the text.** Each document gets `homelab/role` from `scripts/renderer/template_filters/role_label.py:label_documents`.
   `scripts/renderer/renderer_lib/manifest_yaml.py:dump_manifests` writes the text: a
   multi-line string is a `|` block, and no scalar folds. A string such as `8080` or `false`
   is double-quoted (`scripts/renderer/renderer_lib/manifest_yaml.py:represent_str`). A
@@ -444,19 +443,17 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
 ### Where render metadata lives
 
 A role sets the keys of `scripts/lib/k8s_roles.py:RENDER_KEYS` in its
-`defaults/main.yml`, and `image_builder_builds` lists the images it builds. `render_defaults`, `image_builder_sites` and
-`scripts/lib/k8s_roles.py:resolved_manifest_files` read `defaults/main.yml` only, and each raises
-on a role without that file.
+`defaults/main.yml`, and `image_builder_builds` lists the images it builds. `render_defaults` and
+`image_builder_sites` read `defaults/main.yml` only, and each raises on a role without that
+file.
 
 The render reads no role's `tasks/`, and no role under `k8s/roles/` has one.
 
-The renderer resolves only the five keys it renders with: the
-two file lists, the deferred pair and `manifests_prune`. The others stay strings until a
-reader such as `restart.py` resolves them. Role defaults still enter the render context,
-so a builder or a payload template must not name one of these keys for any other purpose.
+The keys stay strings until a reader such as `restart.py` resolves them. Role defaults still
+enter the render context, so a builder or a payload template must not name one of these keys
+for any other purpose.
 
-The renderer holds two defaults as constants:
-`scripts/lib/k8s_roles.py:MANIFESTS_PRUNE_DEFAULT` and `ROLLOUT_TIMEOUT_DEFAULT`.
+The renderer holds one default as a constant, `scripts/lib/k8s_roles.py:ROLLOUT_TIMEOUT_DEFAULT`.
 
 **The test harness reads this render.** `tests/_k8s_render.py:rendered_docs` and
 `rendered_texts` read `render_tag`'s files and deferred files in stub mode, so a fleet guard
@@ -603,8 +600,8 @@ fails the render instead of being left out. The set's last member was `home-assi
 `from_json` parse of `google_assistant_service_account` raised on a sentinel until R2's PR 5
 moved that key into a Secret of its own.
 
-A `<tag>-deferred` directory is a different thing: it holds the files a role lists as
-`manifests_deferred_files`.
+A `<tag>-deferred` directory is a different thing: it holds the files a role's builder
+writes from `deferred(ctx)`.
 
 ### The five secret rules
 

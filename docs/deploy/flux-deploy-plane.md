@@ -1772,7 +1772,7 @@ change under `_unclassified` counts as every name changed. D6's *What a footprin
 computes its allowlist from the inventory, `SHARED_KINDS` and the published tags' roles,
 never from the render, so a renderer bug cannot widen it. Each per-tag kind has its input:
 
-- `-deferred` when the role's defaults set a non-empty `manifests_deferred_files`;
+- `-deferred` when the role's builder defines `deferred(ctx)` (`deferring_tags`);
 - `-snapshot` when the role's defaults declare a non-empty `k8s_autodeploy_snapshot_pvcs`;
 - `-verify` when the role's builder defines
   `verify(ctx)` (`verifying_tags`, which reads the same `ships_jobs` the renderer reads), or opts a CronJob into a gate Job with
@@ -1792,8 +1792,8 @@ It fails when:
 - a published tag or a shared kind has no `cluster/<name>/`, or a per-tag kind its inputs
   call for has no `cluster/<name><suffix>/`;
 - a published tag takes a reserved name;
-- a published tag's role cannot be read, or its `manifests_deferred_files` or
-  `k8s_autodeploy_snapshot_pvcs` is not a literal list;
+- a published tag's role cannot be read, or its `k8s_autodeploy_snapshot_pvcs` is not a
+  literal list;
 - `digests.json` is missing or names another set.
 
 ### The tag rule
@@ -2136,7 +2136,7 @@ A flux-owned service retires through its own render, in this order:
 1. **If the tag renders `<tag>-deferred`, `<tag>-verify` or `<tag>-precheck`, a first PR empties
    those templates.** These kinds keep `deletionPolicy: Orphan`, so their objects outlive a
    Kustomization that leaves the bundle. Overwrite each template with an empty file. Keep the
-   file, and keep a deferred file's name in `manifests_deferred_files`, because the renderer
+   file, and keep the builder's `deferred(ctx)`, because the renderer
    writes a directory, and so a Kustomization, only for a kind that still has a file. The
    Kustomization then holds no
    object, and its inventory prune deletes the old ones. Deleting the template instead removes

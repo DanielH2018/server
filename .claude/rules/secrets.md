@@ -27,6 +27,10 @@ reads a value as `{{ name }}`. Flux decrypts the cluster's SOPS file with the cl
   NOT auto-encrypted and NOT hook-guarded** — a secret pasted into one would be committed in plaintext
   (gitleaks may catch it, but don't rely on that). Keep secrets in `secrets/secrets.yml` and reference
   them from a vars file, never inline them.
+- **Two open PRs that add a secret always conflict.** SOPS keeps one MAC over the whole of
+  `secrets/secrets.yml`, and `cluster_vars.py write` rewrites the cluster-vars files, so git
+  cannot merge two such edits even when their keys differ. Land a PR that adds a secret soon
+  after the operator's `sops` step.
 - Key names stay plaintext in the encrypted file, so `grep -c '^<name>:'` on it checks that a key
   exists, and `grep -c '^<name>: ENC\['` checks that its value is ciphertext. Both print a count,
   never a value.

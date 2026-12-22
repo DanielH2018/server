@@ -42,7 +42,8 @@ See repo-root `CLAUDE.md` for shared conventions.
   `adapter: ember` (Silabs EFR32 EmberZNet). The pod needs no host network and no device mapping.
 - **`configuration.yaml` is templated** (`data/configuration.yaml`) and is the source
   of truth — overwritten on deploy. The **Zigbee network identity is pinned**
-  (`network_key` from SOPS `zigbee_network_key`, `pan_id`/`ext_pan_id` from host_vars) so a
+  (`network_key` from SOPS `zigbee_network_key`, `pan_id`/`ext_pan_id` from
+  `k8s/vars.yml:zigbee_pan_id` and `k8s/vars.yml:zigbee_ext_pan_id`) so a
   redeploy can NEVER regenerate it and un-pair every device. Do not switch these to GENERATE.
 - **Device/pairing state is Z2M-owned, NOT templated:** `data/database.db`,
   `coordinator_backup.json`, `devices.yaml`, `groups.yaml`. All on the `zigbee2mqtt-data`
@@ -52,7 +53,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   the `zigbee2mqtt/bridge/request/device/rename` MQTT request `{"from":"<ieee>","to":"<name>"}`.
   **Per-device settings** (exposed as HA number/select entities) are also Z2M-owned device state —
   e.g. the FP300 presence tuning (`presence_detection_options`/`motion_sensitivity`/`absence_delay_timer`,
-  see the home-assistant role CLAUDE.md). Re-apply via `zigbee2mqtt/<name>/set` after a re-pair.
+  see `k8s/roles/home-assistant/docs/lighting-and-presence.md`). Re-apply via `zigbee2mqtt/<name>/set` after a re-pair.
 - **Renaming a device keeps its HA entity_ids (sticky, IEEE-based unique_id) but MOVES its raw MQTT
   topic** to `zigbee2mqtt/<new name>`. So a rename is zero-cascade for entities
   referenced by `entity_id` (e.g. the bulbs in the `light.bedroom_lights` group, the Tap Dial's
@@ -85,24 +86,14 @@ See repo-root `CLAUDE.md` for shared conventions.
   software-side alert on `binary_sensor.zigbee2mqtt_bridge_connection_state` (the home-assistant role's
   `zigbee_bridge_offline` automation, fed by Z2M's MQTT Last-Will). It triggers on the 2-min
   `binary_sensor.zigbee_bridge_offline` detector, which re-arms at every HA start.
-- **Why the container restarts: three exit classes, read from Loki 2026-10-15 to 2026-11-14.** Loki lines carry pod-local time from the `TZ` env; alerts are UTC.
-  - *Coordinator socket reset.* The SLZB drops the link with `Port Error: read ECONNRESET`, Z2M
-    logs `Adapter disconnected` and exits code 2, and the next start connects within 2 s. The
-    device stays up. 8 events. `Z2M_WATCHDOG` in `k8s/roles/zigbee2mqtt/builder.py` restarts the
-    stack in-process for these, so they do not count as container restarts.
-  - *Coordinator off the network.* `read ETIMEDOUT`, then `connect EHOSTUNREACH` for 11 to 42
-    minutes, and a crash loop behind it (2026-10-18, 2026-10-27 twice, 2026-11-11). The SLZB's
-    own `uptime` (`http://<slzb_ip>/ha_sensors`) reset at the end of the 2026-11-11 outage, so
-    the device lost power or rebooted. Most of the restart count is these loops, and the fix is
-    on the device side: its power and switch port. `ExtraProbeFailed` pages for them.
-  - *Broker not ready at first start.* `MQTT failed to connect` (`ECONNREFUSED` or `connack
-    timeout`) right after a node event, one restart each, 6 events. The watchdog arms only
-    after a successful first start, so it does not cover these. The `mqtt-broker-wait` init
-    container does. It sends mosquitto an anonymous MQTT CONNECT and starts z2m only
-    once a CONNACK comes back. A TCP wait would pass the `connack timeout` cases, where the
-    port accepts before the broker answers. mosquitto refuses the anonymous login, and that
-    refusal is the CONNACK, so the pod spec carries no credential. After 180 s the init
-    container fails, and the pod shows `Init:CrashLoopBackOff`.
+- **Why the container restarts.** `docs/services/zigbee2mqtt-restarts.md` has the evidence.
+  - *Coordinator socket reset.* `Z2M_WATCHDOG` in `k8s/roles/zigbee2mqtt/builder.py` restarts the
+    stack in-process, so it adds no container restart.
+  - *Coordinator off the network.* The pod crash-loops until the device answers, and
+    `ExtraProbeFailed` pages for it. The fix is on the device side: its power and switch port.
+  - *Broker not ready at first start.* The `mqtt-broker-wait` init container starts z2m only once
+    mosquitto answers an anonymous MQTT CONNECT with a CONNACK, so the pod spec carries no
+    credential. After 180 s it fails, and the pod shows `Init:CrashLoopBackOff`.
 - **Pairing is closed by default** (no `permit_join` in 2.x). Enable join from the Z2M UI
   (`zigbee2mqtt.<domain>`) when adding devices, then disable.
 
@@ -221,8 +212,8 @@ If that happens, stop and read the log before trying again.
    bulb and press the Tap Dial. A device that stays offline may need a power cycle, and
    re-pairing it is the last resort.
 
-Nobody has run this procedure onto a spare adapter. The first run should record its date
-here, together with how many devices needed attention.
+Nobody has run this procedure onto a spare adapter. After the first run, record its date and how
+many devices needed attention in a page under `docs/recovery/`, and link it here.
 
 ## Editing
 

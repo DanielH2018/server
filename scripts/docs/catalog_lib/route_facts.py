@@ -101,7 +101,7 @@ def built_manifest_texts(role_dir: Path) -> tuple[str, ...]:
     from renderer.renderer_lib.cluster import role_context
     from renderer.shadow_diff import stub_vars
 
-    ctx, _ = role_context(role_dir.name, stub_vars(), built={}, roles=role_dir.parent)
+    ctx = role_context(role_dir.name, stub_vars(), built={}, roles=role_dir.parent)
     return tuple(builder.texts(builder.build(role_dir, ctx), None).values())
 
 

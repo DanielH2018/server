@@ -83,6 +83,8 @@ hosts/components/renovate-agent/files/claude-settings-overlay.json
 hosts/components/renovate-agent/templates/renovate-agent-setup.sh.j2
 hosts/components/renovate-agent/templates/homelab-renovate-agent-setup.service.j2
 hosts/components/renovate-agent/component.yml
+# The component that ships the Python modules the scripts above share.
+hosts/components/host-lib/component.yml
 # The landing policy and the code that runs it.
 scripts/deploy_tools/land
 # Python imports these from `scripts/` via the package's .pth before any landing check; the import

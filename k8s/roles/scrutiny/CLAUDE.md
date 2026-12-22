@@ -38,8 +38,8 @@ SMART trend history (`k8s/roles/scrutiny/builder.py:web`,
   The Kustomization's `wait` holds its rollout, and the renderer stamps the restart checksum
   on `scrutiny-web`. The two `manifests_extra_rollouts` entries declare `restart_on: []`, and
   the renderer honours it, so neither InfluxDB nor the collector carries the checksum, and
-  neither rolls on a config or Secret change. `manifests_exclude_files: [service.yaml]` keeps
-  the shared default Service out of the render.
+  neither rolls on a config or Secret change. The builder lists `service.yaml` in
+  `OMITTED_DEFAULTS`, because its two Services sit in `influxdb.yaml` and `web.yaml`.
 - **The credentials Secret substitutes from `homelab-cluster-vars`.**
   `scrutiny_influxdb_admin_password` and `scrutiny_influxdb_token` are `${<key>}`
   placeholders in the published render. Flux substitutes the values from the

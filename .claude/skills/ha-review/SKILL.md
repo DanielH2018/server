@@ -59,7 +59,7 @@ each High/Medium finding dispatch one **`skeptic`** agent (`.claude/agents/skept
 parallel message. That agent carries the refutation contract — where to look, the rule that a comment or a reassuring name is not
 evidence, and the three verdicts — so don't restate it; give it the finding, its `file:line`, and
 the HA-specific evidence it would not otherwise know to consult: the home-assistant role's CLAUDE.md
-(accepted trade-offs + verification traps), the role's tasks/templates and `sanctioned_writers.yml`,
+(accepted trade-offs + verification traps), the role's `files/`, `builder.py` and `sanctioned_writers.yml`,
 and live state via `scripts/diagnostics/probe.py ha …` (mind the recorder-stale and alias-slug traps — the
 `ha-edit-automation` skill, step 5, encodes them).
 

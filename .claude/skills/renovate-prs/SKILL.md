@@ -105,7 +105,7 @@ that stays red until a person pushes the manual half. So a manual PR can also si
 releases behind upstream until its window comes round again.
 Do not tick its box during triage. A tick forces an update outside the window too. A PR with a half to finish gets its refresh
 from §4, whose finisher rebases the branch onto master first. A manual PR with nothing to finish
-(an image pin, ansible-core, k3s) still gets §5's tick right before it lands, which costs one
+(an image pin, k3s) still gets §5's tick right before it lands, which costs one
 CI run per landing rather than one per master move.
 
 **A PR whose merge would land nothing is failed by CI, not by this step.** Renovate can reuse

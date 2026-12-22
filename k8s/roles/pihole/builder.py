@@ -24,10 +24,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "configmap.yaml": [configmap(ctx)],
         "deployment.yaml": [deployment(ctx, NAME, ctx["pihole_k8s_claim"])],
-        # A second file, and its own Kustomization, so an image-pin bump does not change both
-        # pod templates in one apply: the controller would Recreate-cycle both instances in the
-        # same second. `pihole-deferred` applies this one after instance 1 is serving again.
-        "deployment-2.yaml": [deployment(ctx, "pihole-2", ctx["pihole_k8s_claim_2"])],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "secret.yaml": [
             opaque_secret(
@@ -37,6 +33,17 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             )
         ],
         "service.yaml": services(ctx),
+    }
+
+
+def deferred(ctx: Context) -> dict[str, list[Manifest]]:
+    """Instance 2's Deployment, which applies after instance 1 is serving again.
+
+    In one apply, an image-pin bump would change both pod templates, and the controller would
+    Recreate-cycle both instances in the same second.
+    """
+    return {
+        "deployment-2.yaml": [deployment(ctx, "pihole-2", ctx["pihole_k8s_claim_2"])]
     }
 
 

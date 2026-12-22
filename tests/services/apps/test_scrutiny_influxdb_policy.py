@@ -19,9 +19,7 @@ rendered manifests behind a non-vacuity assertion:
   compared rather than filenames: the defect is the SPLIT, whatever the two files are called.
 - **The policy's port is InfluxDB's containerPort.** A policy on the wrong port renders, applies,
   and silently drops the request scrutiny-web panics on.
-- **The policy is named in `manifests_files`.** Rendering it is not shipping it — only the names
-  in that list are staged and applied, so a template in the right role but absent from the list
-  is the same failure with the file moved.
+- **The policy is a file the role's builder writes.** Only those files ship.
 
 Run: uv run pytest tests/services/apps/test_scrutiny_influxdb_policy.py
 """
