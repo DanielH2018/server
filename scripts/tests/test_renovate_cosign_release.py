@@ -23,7 +23,7 @@ WORKFLOW = ".github/workflows/promote.yml"
 # Named rather than derived: a workflow that lost its pin fails here instead of shrinking the
 # census.
 COSIGN_PINS = {
-    WORKFLOW: 2,
+    WORKFLOW: 3,
     ".github/workflows/prune-artifacts.yml": 1,
     ".github/workflows/flux-deletion-drill.yml": 1,
 }
