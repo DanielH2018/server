@@ -7,9 +7,9 @@ k8s/roles/pihole/tests/test_pihole_gravity.py checks, and the sibling guard hold
 
   * one instance instead of two: the Service has a single backend and its Recreate gap is
     a LAN-wide DNS outage;
-  * both restarted at once: the shared manifests role fires restarts back to back and defers
-    waiting to the end-of-batch drain, so a reintroduced `manifests_rollout` would take both
-    down within a second of each other and the redundancy would be decorative;
+  * both restarted at once: one Kustomization applies its workloads together, so a shared
+    config edit would take both down within a second of each other and the redundancy would
+    be decorative;
   * both APPLIED at once: `kubectl apply -f <dir>/` applies every file in a directory in one
     request, so with both Deployments rendered into one file a `pihole/pihole` image-pin bump
     changes both pod templates in the same second. The controller Recreate-cycles both instances

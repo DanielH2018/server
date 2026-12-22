@@ -21,11 +21,12 @@ tft_assistant_k8s_cpu_request: "10m"
 tft_assistant_k8s_mem_request: 48Mi
 
 # The crawler container. It idles on Riot's rate limit between builds. A build holds every board
-# of a selection in memory, about 800 MB for 13,600 matches, and the image analyses 20,000 at most.
+# of a selection in memory, and the image analyses 20,000 matches at most, so the request covers a
+# build, not the idle state between two.
 tft_assistant_k8s_crawler_cpu_limit: "1500m"
 tft_assistant_k8s_crawler_mem_limit: 2Gi
 tft_assistant_k8s_crawler_cpu_request: "100m"
-tft_assistant_k8s_crawler_mem_request: 512Mi
+tft_assistant_k8s_crawler_mem_request: 1664Mi
 
 # The node with memory to spare for a build.
 tft_assistant_k8s_node: daniel-server

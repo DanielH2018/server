@@ -5,6 +5,8 @@ from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import metrics_port
 
 NAME = "pihole-exporter"
+# A `pihole_password` rotation rolls this pod.
+OUTSIDE_SECRETS = {"pihole-env": ["pihole_password"]}
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:

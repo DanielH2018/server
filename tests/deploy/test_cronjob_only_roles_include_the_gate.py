@@ -27,6 +27,7 @@ _KNOWN_CRONJOB_ONLY_ROLES = frozenset(
         "configarr",
         "failed-pod-reaper",
         "longhorn-reconcile",
+        "longhorn-seed",
         "pi-peer-backup",
         "longhorn-restore-drill",
     }

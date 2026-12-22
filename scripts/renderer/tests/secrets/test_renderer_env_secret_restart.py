@@ -22,13 +22,11 @@ from lib.k8s_roles import k8s_tags
 from render_share import placeholder_renderer
 from renderer import homelab_render
 from lib.tag_kinds import DEFERRED
-from lib.repo_paths import K8S_ROLES
-from renderer.renderer_lib.cluster import tag_context
 from renderer.renderer_lib.restart import RESTART_ANNOTATION, pod_template
-from renderer.renderer_lib.restart import outside_secrets, restart_targets, sops_secrets
+from renderer.renderer_lib.restart import opted_out, outside_secrets, sops_secrets
 
 # secretKeyRef on an extra rollout, envFrom.secretRef, a DaemonSet, a workload rendered in a
-# deferred directory, and redis, whose `restart_on: []` leaves it unstamped.
+# deferred directory, and authelia's session store.
 MEMBERS = frozenset(
     {
         ("karakeep", "karakeep-time-tagger"),
@@ -187,17 +185,17 @@ def _env_secret_names(template: dict) -> set[str]:
 
 def unhashed_env_secrets(
     template: dict,
-    admitted: Iterable[str],
+    quiet: bool,
     rendered: Iterable[str],
     outside: Iterable[str],
 ) -> set[str]:
     """The Secrets `template` reads through env that its `checksum/restart` does not hash.
 
-    `restart_values` hashes a Secret only when the target's `restart_on` admits the kind, and
-    only when the tag renders it, ships it as a SOPS manifest, or lists it in
-    `manifests_outside_secrets`. `rendered` holds the first two.
+    `restart_values` hashes a Secret only when the tag renders it, ships it as a SOPS
+    manifest, or lists it in `OUTSIDE_SECRETS`. `rendered` holds the first two. A `quiet`
+    workload, one `NO_RESTART` names, takes no checksum.
     """
-    if "Secret" not in set(admitted):
+    if quiet:
         return _env_secret_names(template)
     return _env_secret_names(template) - set(rendered) - set(outside)
 
@@ -211,21 +209,18 @@ def _reads(*secrets: str) -> dict:
 
 
 def test_an_env_secret_the_checksum_admits_is_clean():
-    assert unhashed_env_secrets(_reads("own"), {"Secret"}, {"own"}, set()) == set()
-    assert (
-        unhashed_env_secrets(_reads("theirs"), {"Secret"}, set(), {"theirs"}) == set()
-    )
+    assert unhashed_env_secrets(_reads("own"), False, {"own"}, set()) == set()
+    assert unhashed_env_secrets(_reads("theirs"), False, set(), {"theirs"}) == set()
 
 
-def test_an_env_secret_behind_a_config_only_restart_on_is_flagged():
-    """`restart_on: [config]` stamps a ConfigMap-only value, which a rotation never moves."""
-    assert unhashed_env_secrets(_reads("own"), {"ConfigMap"}, {"own"}, set()) == {"own"}
+def test_an_env_secret_of_an_opted_out_workload_is_flagged():
+    assert unhashed_env_secrets(_reads("own"), True, {"own"}, set()) == {"own"}
 
 
 def test_an_outside_env_secret_missing_from_outside_secrets_is_flagged():
-    assert unhashed_env_secrets(
-        _reads("own", "theirs"), {"ConfigMap", "Secret"}, {"own"}, set()
-    ) == {"theirs"}
+    assert unhashed_env_secrets(_reads("own", "theirs"), False, {"own"}, set()) == {
+        "theirs"
+    }
 
 
 def test_every_env_secret_a_workload_reads_moves_its_checksum_is_clean(
@@ -241,7 +236,7 @@ def test_every_env_secret_a_workload_reads_moves_its_checksum_is_clean(
         }
         if not rendered:
             continue
-        targets = restart_targets(tag, tag_context(K8S_ROLES / tag, tag, {}))
+        quiet = opted_out(tag)
         outside = outside_secrets(tag)
         for _, obj in documents:
             template = pod_template(K8sObject.from_item(obj))
@@ -250,7 +245,7 @@ def test_every_env_secret_a_workload_reads_moves_its_checksum_is_clean(
             name = obj["metadata"]["name"]
             found[(tag, name)] = unhashed_env_secrets(
                 template,
-                targets.get(name, {"ConfigMap", "Secret"}),
+                name in quiet,
                 rendered | shipped.get(tag, set()),
                 outside,
             )

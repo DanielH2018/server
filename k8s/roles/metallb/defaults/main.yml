@@ -47,5 +47,3 @@ flux_forward_only: true
 
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — MetalLB announces every LoadBalancer VIP; a bad apply or a CRD downgrade takes the edge and DNS offline together, and host probes stay green through that outage"
-
-manifests_rollout: ''

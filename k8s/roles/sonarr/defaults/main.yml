@@ -1,8 +1,6 @@
 ---
 # Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
 # content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
-sonarr_k8s_image: "{{ k8s_ghcr_pull_host }}/sonarr:{{ k8s_built_image_tags.get('sonarr', 'latest') }}"
-
 image_builder_builds:
   - image_builder_name: sonarr
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
@@ -27,17 +25,6 @@ k8s_autodeploy_snapshot_pvcs: [sonarr-config]
 # what this role creates can see the coupling.
 k8s_autodeploy_unreverted_claims: [media-data]
 
-# Read as Flux's health-check timeout and by progressDeadlineSeconds, so the two cannot drift.
-# A literal `manifests_rollout_timeout`: the renderer reads a Flux timeout only from a literal role
-# default.
-# 360s, sized from boots measured once the image carried its mods: 21-31 s from pod start to
-# Ready, none of them after an image bump. The budget is the 180s
-# startupProbe window in scripts/renderer/builders/servarr.py:deployment plus 180s for what
-# precedes the container: Recreate's 30s termination grace, Longhorn detaching and reattaching
-# the RWO claim, and a cold pull of the rebuilt image after a bump.
-manifests_rollout_timeout: 360s
-sonarr_k8s_rollout_timeout: "{{ manifests_rollout_timeout }}"
-
 # The config database
 # 85 M / 221 files. `longhorn`, not longhorn-nobackup: sonarr.db holds the library and the
 # absolute root-folder paths — it is exactly the state worth snapshotting.
@@ -52,7 +39,7 @@ sonarr_k8s_media_claim: media-data
 sonarr_k8s_cpu_limit: "1"
 sonarr_k8s_mem_limit: 1024Mi
 sonarr_k8s_cpu_request: "100m"
-sonarr_k8s_mem_request: 128Mi
+sonarr_k8s_mem_request: 384Mi
 
 # Upstream's debug and Rotate 50 churn the logs dir, which inflates Longhorn backups; this cuts it.
 sonarr_k8s_log_level: info

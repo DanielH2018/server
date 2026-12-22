@@ -7,7 +7,9 @@ from renderer.builders.role import Context, Manifest
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "games-rbac.yaml": games_rbac(ctx),
-        "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "ingressroute.yaml": edge.default_ingressroutes(
+            ctx, extra_middlewares=["deploy-ui-key@file"]
+        ),
         "service.yaml": edge.host_service(ctx),
     }
 

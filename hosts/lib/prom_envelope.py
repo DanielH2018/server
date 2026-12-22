@@ -1,7 +1,7 @@
 """The envelope of a Prometheus HTTP API answer, for the host scripts that query Prometheus.
 
-The builder's rollout gate and the triage poller each ship a copy beside their script (a `lib:`
-entry in their `component.yml`) and import it by bare name. Stdlib only.
+The builder's rollout gate and the triage poller import it from /usr/lib/homelab, where the
+`host-lib` component installs it. Stdlib only.
 
 Typical usage example:
 

@@ -20,7 +20,8 @@ Environment=DEPLOY_UI_PROM=https://prometheus.local.{{ domain }}
 Environment=KUBECONFIG=/home/{{ sys_user }}/.kube/config
 # A fan-out orchestrator on daniel-server keeps its run manifests there.
 Environment=DEPLOY_UI_FANOUT_REMOTES=daniel-server
-# A missing token still starts the unit: reads work, only writes refuse.
+# A missing credential still starts the unit: reads work, only writes refuse.
+ImportCredential=deploy_ui_proxy_key
 ImportCredential=games_panel_token
 # --no-python-downloads makes the interpreter pin enforcement rather than a request.
 ExecStart=/usr/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} {{ deploy_ui_dir }}/deploy_ui.py

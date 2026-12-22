@@ -185,7 +185,8 @@ def ci_checks(base: str, changed_py: list[str]) -> tuple[tuple[str, list[str]], 
     Pyright runs over ``changed_py`` alone, and not at all when the branch changed no Python.
     """
     gate = [sys.executable, "scripts/validate/render_diff_gates.py", "--base", base]
-    pyright = [sys.executable, "-m", "pyright", "--level", "error", *changed_py]
+    slot = [sys.executable, "scripts/dev/run_slot.py", "--"]
+    pyright = [*slot, sys.executable, "-m", "pyright", "--level", "error", *changed_py]
     return (("render-diff gate", gate),) + (
         (("pyright", pyright),) if changed_py else ()
     )

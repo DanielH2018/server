@@ -47,7 +47,7 @@ A bad apply here detaches volumes under every stateful service while host probes
   immutable, and no automation deletes the class when its parameters differ. If the manager does not
   replace a class whose ConfigMap changed, the fix is an **operator-only** delete of the class,
   which the manager recreates from the ConfigMap.
-- **`manifests_rollout_timeout` is `10m`** (`defaults/main.yml`). The DaemonSet rolls one
+- **`ROLLOUT_TIMEOUT` is `10m`** (`builder.py`). The DaemonSet rolls one
   pod at a time, so a roll is two pod starts in sequence. Both pods restarting at once with the
   image cached measured 36s on 2026-10-22, which is one pod's start. A version bump also cold-pulls the image on each node in turn,
   and the Kustomization's `wait: true` waits for the driver deployer and both Deployments too.

@@ -5,7 +5,6 @@ file whose top level is a list reaches a ``.get`` several calls later.
 """
 
 import os
-import re
 from pathlib import Path
 
 import pytest
@@ -220,13 +219,3 @@ def test_load_yaml_raises_the_one_parse_failure_for_an_impossible_date(tmp_path)
 
 def test_no_base_stub_shadows_a_group_vars_value():
     assert BASE_CONTEXT.keys() & shared_vars().keys() == set()
-
-
-def test_an_image_no_role_declares_yet_gets_a_content_tag_stub():
-    stubs = render_guard.BUILT_IMAGE_TAG_STUBS
-
-    tag = stubs.get("an-image-added-tomorrow", "latest")
-
-    assert re.fullmatch(r"sha-[0-9a-f]{12}", tag)
-    assert stubs["an-image-added-tomorrow"] == tag
-    assert stubs.get("an-image-added-tomorrow-worker", "latest") != tag

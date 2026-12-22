@@ -164,6 +164,7 @@ regex	k8s/roles/loki-homelab/defaults/main.yml	grafana/loki	docker	digest	-
 regex	k8s/roles/longhorn-reconcile/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/longhorn-restore-drill/defaults/main.yml	alpine/k8s	docker	digest	-
 regex	k8s/roles/longhorn-restore-drill/defaults/main.yml	python	docker	digest	-
+regex	k8s/roles/longhorn-seed/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/longhorn/defaults/main.yml	longhorn/longhorn	github-releases	-	-
 regex	k8s/roles/maintainerr/defaults/main.yml	ghcr.io/maintainerr/maintainerr	docker	digest	-
 regex	k8s/roles/metallb/defaults/main.yml	metallb/metallb	github-releases	-	-

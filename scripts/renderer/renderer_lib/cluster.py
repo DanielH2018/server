@@ -28,7 +28,7 @@ of them, so the fleet guards, except the per-container resources guard, never re
 *Vendored upstream manifests* names the guards that bypasses and why it is accepted.
 
 A value a role task computes, such as a content tag or a script checksum, comes from
-`task_inputs.derived_facts` and goes in as a `set_fact` would, over every file layer.
+`task_inputs.derived_facts`, under every other layer.
 """
 
 from collections.abc import Mapping
@@ -188,7 +188,7 @@ def bundle_ordering(
 
     Raises:
         ValueError: A role's `flux_suspend`, `flux_prune`,
-            `manifests_rollout_timeout` or `flux_verify_after` is not a literal
+            `ROLLOUT_TIMEOUT` or `flux_verify_after` is not a literal
             (`role_defaults`).
     """
     tags = k8s_tags(services)
@@ -248,15 +248,12 @@ def role_context(
     role_dir = roles / tag
     try:
         ctx = tag_context(role_dir, tag, stubs, inventory)
-        # A role default can read a derived fact, as every `*_k8s_image` built here reads
-        # `k8s_built_image_tags`. The first pass leaves such a default undefined, so the facts
-        # go in as the overrides of a second pass, above every file layer.
-        # The stub file's extra vars outrank them in turn.
+        # DECIDED: no role default reads a derived fact, so one pass resolves the context. A
+        # builder names an image its role builds with `workload.built_image`.
         facts = derived_facts(role_dir, ctx, built)
-        ctx = tag_context(role_dir, tag, {**facts, **stubs}, inventory)
     except (ValueError, jinja2.TemplateError) as exc:
         raise RenderError(f"{tag}: {exc}") from exc
-    return {**ctx, "manifests_service": tag}
+    return {**facts, **ctx, "manifests_service": tag}
 
 
 def render_tag(

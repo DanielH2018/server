@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # gen-hooks: library
 #   reason: an arm of bash-pretool.py, which run-hook.sh runs through `uv run python`
-"""PreToolUse(Bash) guard: ten commands that fail silently or cost a second write here.
+"""PreToolUse(Bash) guard: eleven commands that fail silently or cost a second write here.
 
 Usage: `bash-pretool.py` loads this file as an arm on PreToolUse:Bash, and it also runs
 standalone. It reads the hook JSON payload on stdin. It prints a `deny` (or `ask`) decision JSON
@@ -57,6 +57,9 @@ a gate the repo requires, so nothing downstream notices either way.
 
  10. `git worktree add` onto a tmpfs such as `/tmp`. The worktree and the venv `uv run` copies
      into it hold RAM that `MemAvailable` does not count; `_tmpfs_worktree_rule.py`.
+
+ 11. `pyright` without a test slot. A whole-project run holds about 3 GiB, and on daniel-box
+     several at once push k3s out of memory. `scripts/lib/run_slots.py` has the bound.
 
 Rules that key on a host tool or on GitHub rather than on this repo live in
 `claude_guard.footguns`, which every repo's PreToolUse hook runs.
@@ -447,6 +450,32 @@ def pr_draft_problem(stage: list[str], cwd: Path) -> str | None:
     )
 
 
+# The `uv run` options that take the next word as their value.
+_UV_RUN_VALUE_FLAGS = frozenset(
+    {"--group", "--extra", "--with", "--python", "-p", "--project", "--directory"}
+)
+
+
+def pyright_without_slot_problem(stage: list[str]) -> str | None:
+    """A typed `pyright`, which the test slots on daniel-box would not count."""
+    words = strip_shell_keywords(stage)
+    if words[:2] == ["uv", "run"]:
+        words = words[2:]
+        while words and words[0].startswith("-"):
+            words = words[2:] if words[0] in _UV_RUN_VALUE_FLAGS else words[1:]
+    if words and Path(words[0]).name.startswith("python") and "-m" in words[:3]:
+        words = words[words.index("-m") + 1 :]
+    if not words or Path(words[0]).name != "pyright":
+        return None
+    if {"--version", "--help", "-h"} & set(words):
+        return None
+    fixed = " ".join(["uv run python scripts/dev/run_slot.py -- pyright", *words[1:]])
+    return (
+        "A pyright run holds up to 3 GiB, and on daniel-box it has to wait for a test slot so "
+        f"that k3s keeps its memory (scripts/lib/run_slots.py). Run: {fixed}"
+    )
+
+
 _RULES = (
     rollout_restart_problem,
     remote_git_problem,
@@ -454,13 +483,15 @@ _RULES = (
     issue_create_by_hand_problem,
     tag_move_problem,
     ci_dispatch_on_master_problem,
+    pyright_without_slot_problem,
 )
 
 
 # Gate for asking when the splitter cannot read the command: text naming none of these cannot reach
 # a rule.
 _RULE_BINARIES = (
-    frozenset({"kubectl", "ssh", "gh", *(m[0] for m in TAG_MOVES)}) | _BURST_TOOLS
+    frozenset({"kubectl", "ssh", "gh", "pyright", *(m[0] for m in TAG_MOVES)})
+    | _BURST_TOOLS
 )
 _RULE_BINARY_RE = re.compile(
     r"(?<![\w/.-])(" + "|".join(sorted(_RULE_BINARIES)) + r")(?![\w.-])"

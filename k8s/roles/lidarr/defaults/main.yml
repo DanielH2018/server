@@ -1,8 +1,6 @@
 ---
 # Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
 # content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
-lidarr_k8s_image: "{{ k8s_ghcr_pull_host }}/lidarr:{{ k8s_built_image_tags.get('lidarr', 'latest') }}"
-
 image_builder_builds:
   - image_builder_name: lidarr
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
@@ -14,14 +12,6 @@ k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the lidarr-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump. WEIGHED: lidarr also mounts media-data (shared, not reverted); a revert rewinds import history while the files stay, recoverable by a library rescan"
 k8s_autodeploy_snapshot_pvcs: [lidarr-config]
 k8s_autodeploy_unreverted_claims: [media-data]
-
-# 360s, sized from boots measured once the image carried its mods: 21-31 s from pod start to
-# Ready, none of them after an image bump. The budget is the 180s
-# startupProbe window in scripts/renderer/builders/servarr.py:deployment plus 180s for what
-# precedes the container: Recreate's 30s termination grace, Longhorn detaching and reattaching
-# the RWO claim, and a cold pull of the rebuilt image after a bump.
-manifests_rollout_timeout: 360s
-lidarr_k8s_rollout_timeout: "{{ manifests_rollout_timeout }}"
 
 # lidarr.db holds the library and the absolute root-folder path, /data/media/music.
 lidarr_k8s_claim: lidarr-config

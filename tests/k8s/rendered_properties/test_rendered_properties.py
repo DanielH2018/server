@@ -30,7 +30,7 @@ import pytest
 from _arr_auth_property_rows import ARR_AUTH_PROPERTIES
 from _config_property_rows import CONFIG_PROPERTIES
 from _edge_property_rows import EDGE_PROPERTIES
-from _helpers import REPO, manifests_rollout_timeout_s
+from _helpers import REPO, rollout_timeout_s
 from _image_property_rows import IMAGE_PROPERTIES
 from _k8s_render import pod_spec
 from _memory_property_rows import MEMORY_PROPERTIES
@@ -71,7 +71,7 @@ _DEFAULT_DEADLINE_S = 600
 
 
 def _deadline_offence(role: str, spec: dict) -> str | None:
-    budget_s = manifests_rollout_timeout_s(_K8S_ROLES / role)
+    budget_s = rollout_timeout_s(_K8S_ROLES / role)
     deadline = spec.get("progressDeadlineSeconds", _DEFAULT_DEADLINE_S)
     if deadline >= budget_s:
         return None
@@ -231,9 +231,8 @@ PROPERTIES = (
         Property(
             name="progress-deadline-covers-rollout-budget",
             reason=(
-                "A rollout wait runs `kubectl rollout status --timeout=<budget>` "
-                "with the role's manifests_rollout_timeout, and `rollout status` also exits as soon "
-                "as the Deployment is marked ProgressDeadlineExceeded (progressDeadlineSeconds, "
+                "Flux waits for the builder's ROLLOUT_TIMEOUT, and its health check "
+                "also fails as soon as the Deployment is marked ProgressDeadlineExceeded (progressDeadlineSeconds, "
                 "default 600). A pod stuck Pulling makes no progress, so a budget above the deadline "
                 "is unreachable: prowlarr's 780s budget for a flaresolverr cold pull holds only "
                 "because its templates raise the deadline to match."

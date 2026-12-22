@@ -32,9 +32,10 @@ decides what a module may import, so it is the first thing to establish about an
 | Harness hooks | `.claude/hooks/` | Run by Claude Code from the checkout | The repo, after a bootstrap |
 
 The second row is the constraint that shapes everything else. A role-shipped program cannot
-`from lib.git import git`, because `scripts/lib/` is not on the host. The two cross-role
-shared modules are `host_lib.py` and `bridge/common.py`. A host package installs `host_lib.py`
-once, at `/usr/lib/homelab/`, through the `host-lib` component, and each importing script
+`from lib.git import git`, because `scripts/lib/` is not on the host. The cross-role
+shared modules are `bridge/common.py` and the `hosts/lib/` modules that
+`hosts/components/host-lib/component.yml` lists, such as `host_lib.py`. A host package installs
+those once, at `/usr/lib/homelab/`, through the `host-lib` component, and each importing script
 appends that directory to `sys.path`. A role copies `bridge/common.py` beside each consumer, and a
 test proves each ship list matches the tree.
 

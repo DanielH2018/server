@@ -33,6 +33,7 @@ _DENIED = {
     "issue_create_by_hand_problem": "gh issue create --title x",
     "tag_move_problem": "crane tag ghcr.io/o/a:sha-1 prod",
     "ci_dispatch_on_master_problem": "gh workflow run ci.yml --ref master",
+    "pyright_without_slot_problem": "uv run pyright",
 }
 
 _ALLOWED = (
@@ -42,6 +43,7 @@ _ALLOWED = (
     "gh issue list",
     "ab -n 100 https://sonarr.local.daniel-hunter.com/",
     "echo hi",
+    "uv run python scripts/dev/run_slot.py -- pyright",
 )
 
 _WRAPPERS = (

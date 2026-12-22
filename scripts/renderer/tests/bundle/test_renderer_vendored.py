@@ -41,11 +41,13 @@ PATCH = "apiVersion: apps/v1\nkind: DaemonSet\nmetadata:\n  name: speaker\nspec:
 CONFIG = "kind: ConfigMap\nmetadata:\n  name: config\ndata:\n  value: {value}\n"
 
 
-def _role(roles, defaults: str = "", vendors: bool = True):
+def _role(roles, defaults: str = "", vendors: bool = True, builder: str = ""):
     """A fixture role `TAG` under `roles`, vendoring one upstream file and one patch."""
     role = roles / TAG
     (role / "defaults").mkdir(parents=True)
     (role / "defaults" / "main.yml").write_text(defaults or "---\n")
+    if builder:
+        (role / "builder.py").write_text(builder)
     if vendors:
         (role / "files" / "upstream").mkdir(parents=True)
         (role / "files" / "upstream" / "metallb-native.yaml").write_bytes(
@@ -61,9 +63,9 @@ def _rendered(value: str = "plain") -> RenderedTag:
     return RenderedTag(TAG, {**files, KUSTOMIZATION: kustomization_text(files)})
 
 
-def _spec(roles, defaults: str = "", vendors: bool = True) -> dict:
+def _spec(roles, defaults: str = "", vendors: bool = True, builder: str = "") -> dict:
     """The spec of the Kustomization `TAG` that a placeholder render publishes."""
-    _role(roles, defaults, vendors)
+    _role(roles, defaults, vendors, builder)
     result = apply_placeholders([_rendered()], ("email",))
     tags = attach_vendored(result.tags, result.key_sets, roles)
     directories = {n: f for t in tags for n, f in t.directories().items()}
@@ -166,7 +168,7 @@ def prune_split_problems(pair: list[tuple[str, bool, str]]) -> list[str]:
 
 def test_prune_split_problems_is_clean_on_the_tag_and_its_deferred_directory(tmp_path):
     """`flux` renders `prune: false` and `flux-deferred` renders `prune: true` (ADR-0020)."""
-    _role(tmp_path, "flux_prune: false\nmanifests_rollout_timeout: 1200s\n", False)
+    _role(tmp_path, "flux_prune: false\n", False, 'ROLLOUT_TIMEOUT = "1200s"\n')
     assert prune_split_problems(_deferred_pair(tmp_path)) == []
 
 
@@ -184,19 +186,21 @@ def test_a_role_that_sets_neither_field_keeps_prune_and_the_default_timeout(tmp_
 
 
 def test_a_roles_rollout_timeout_renders_as_its_kustomization_timeout(tmp_path):
-    assert _spec(tmp_path, "manifests_rollout_timeout: 1200s\n")["timeout"] == "1200s"
+    spec = _spec(tmp_path, builder='ROLLOUT_TIMEOUT = "1200s"\n')
+    assert spec["timeout"] == "1200s"
 
 
 @pytest.mark.parametrize(
-    "defaults",
+    "defaults, builder",
     [
-        "flux_prune: 'false'\n",
-        'manifests_rollout_timeout: "{{ metallb_timeout }}"\n',
-        "manifests_rollout_timeout: 600\n",
+        ("flux_prune: 'false'\n", ""),
+        ("", "ROLLOUT_TIMEOUT = other()\n"),
+        ("", "ROLLOUT_TIMEOUT = 600\n"),
+        ("", 'ROLLOUT_TIMEOUT = "soon"\n'),
     ],
 )
-def test_a_field_that_is_not_a_literal_is_a_problem(tmp_path, defaults):
-    _role(tmp_path, defaults, vendors=False)
+def test_a_field_that_is_not_a_literal_is_a_problem(tmp_path, defaults, builder):
+    _role(tmp_path, defaults, vendors=False, builder=builder)
     found, problems = role_defaults([TAG], tmp_path)
     assert found == {}
     assert len(problems) == 1 and problems[0].startswith(f"{TAG}'s ")

@@ -9,7 +9,7 @@ conventions.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=sonarr` gates the rollout
-- **Images:** `ghcr.io/danielh2018/sonarr` (`sonarr_k8s_image`), `ghcr.io/onedr0p/exportarr`
+- **Images:** `ghcr.io/danielh2018/sonarr` (built here), `ghcr.io/onedr0p/exportarr`
   (`sonarr_k8s_exportarr_image`)
 - **Route:** `sonarr.<domain>` · `sonarr.local.<domain>`, Authelia one_factor
 - **Claims:** `sonarr-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
@@ -125,10 +125,8 @@ conventions.
     with the air-date reason.
 - **The rollout budget is 360s.** It is sized from boots measured on 2026-12-17, with a
   margin for a migration boot; the comment beside the value has the sum.
-  `k8s/roles/sonarr/defaults/main.yml:manifests_rollout_timeout` is the
-  one place that budget is written, as a literal role default because the renderer reads Flux's
-  `timeout` only from one. The Deployment's `progressDeadlineSeconds` reads it through
-  `sonarr_k8s_rollout_timeout`. The deadline has to move with the budget: a budget above the
+  `k8s/roles/sonarr/builder.py:ROLLOUT_TIMEOUT` is the one place that budget is written. Flux's
+  `timeout` and the Deployment's `progressDeadlineSeconds` both read it. The deadline has to move with the budget: a budget above the
   600s Kubernetes default would otherwise fail at that default whatever the wait allows.
 
 ## Rolling back Sonarr

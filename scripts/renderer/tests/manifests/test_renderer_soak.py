@@ -248,9 +248,8 @@ def test_bundle_files_sizes_the_wait_from_a_roles_rollout_timeout(
     The 1m half is the red one: the same render under 3000s shows that the wait follows the
     role's timeout, rather than clearing 3000s whatever `soak_pair` was handed.
     """
-    defaults = tmp_path / "sonarr" / "defaults"
-    defaults.mkdir(parents=True)
-    (defaults / "main.yml").write_text(f"manifests_rollout_timeout: {rollout}\n")
+    (tmp_path / "sonarr").mkdir()
+    (tmp_path / "sonarr" / "builder.py").write_text(f'ROLLOUT_TIMEOUT = "{rollout}"\n')
     files = _bundle(R1, tmp_path)
     sonarr: dict = as_object(
         next(yaml_fast.safe_load_all(files["flux/sonarr.yaml"])), "sonarr.yaml"

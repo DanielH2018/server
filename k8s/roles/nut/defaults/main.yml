@@ -1,6 +1,4 @@
 ---
-nut_k8s_image: "{{ k8s_ghcr_pull_host }}/nut:{{ k8s_built_image_tags.get('nut', 'latest') }}"
-
 # daniel-box's host package renders the same address into upsmon.conf; a change here changes
 # hosts/components/nut-secondary.
 nut_k8s_cluster_ip: 10.43.171.124
@@ -56,5 +54,3 @@ image_builder_builds:
     image_builder_context_files:
       "{{ role_file('files/entrypoint.sh') }}": entrypoint.sh
       "{{ role_file('files/upssched-cmd') }}": upssched-cmd
-
-manifests_rollout: nut

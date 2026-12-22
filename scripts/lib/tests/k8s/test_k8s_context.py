@@ -72,7 +72,7 @@ def test_resolve_vars_a_whole_value_alias_keeps_the_list_type():
 
 
 def test_resolve_vars_maps_combine_over_a_list():
-    """flux's and observability's `manifests_self_rollouts` are this expression, read as defaults."""
+    """observability's `manifests_self_rollouts` is this expression, read as a default."""
     resolved = resolve_vars(
         {"rollouts": "{{ workloads | map('combine', extra) | list }}"},
         {"workloads": [{"name": "a"}], "extra": {"namespace": "obs"}},

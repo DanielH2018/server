@@ -5,8 +5,8 @@ See repo-root `CLAUDE.md` for shared conventions.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=vault-mcp` gates the rollout
-- **Images:** `ghcr.io/vrtmrz/livesync-cli` (`vault_mcp_k8s_livesync_cli_image`),
-  `ghcr.io/danielh2018/vault-mcp` (`vault_mcp_k8s_image`)
+- **Images:** `ghcr.io/danielh2018/vault-mcp` (built here), `ghcr.io/vrtmrz/livesync-cli`
+  (`vault_mcp_k8s_livesync_cli_image`)
 - **Route:** `vault-mcp.local.<domain>` (no browser page), no Authelia
 - **Claims:** `vault-mcp-db` (no backup (StorageClass longhorn-nobackup)), `vault-mcp-vault`
   (no backup (StorageClass longhorn-nobackup))
@@ -24,7 +24,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   through the `write-settings` init container, because a raw Flux substitution into JSON
   breaks on a `"` in the passphrase.
 - **The pod logs in to CouchDB with livesync's admin password, read from livesync's
-  `livesync` Secret.** `manifests_outside_secrets` in `defaults/main.yml` declares that key,
+  `livesync` Secret.** `OUTSIDE_SECRETS` in the builder declares that key,
   so a `livesync_db_password` rotation rolls this pod too. The entry's
   `depends_on: [livesync]` makes Flux apply livesync first. The passphrase is a SOPS
   manifest of its own (`k8s/roles/vault-mcp/builder.py:passphrase_secret`), because Flux can type

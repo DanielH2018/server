@@ -90,7 +90,6 @@ from renderer.renderer_lib.cluster import (
     bundle_ordering,
     render_tag,
     select_tags,
-    tag_context,
     write_cluster,
 )
 from renderer.renderer_lib.images import TAGS_FILE, check_images, image_files
@@ -98,7 +97,7 @@ from renderer.renderer_lib.prune_label import label_tags
 from renderer.renderer_lib.cronjob_gate import attach_gates
 from renderer.renderer_lib.prepull import attach_prepulls
 from renderer.renderer_lib.snapshot import attach_snapshots
-from renderer.renderer_lib.restart import outside_secrets, restart_targets
+from renderer.renderer_lib.restart import opted_out, outside_secrets
 from renderer.renderer_lib.restart import restart_values, stamp
 from renderer.renderer_lib.restart import source_digests
 from renderer.renderer_lib.context import load_stubs, secret_keys
@@ -194,7 +193,7 @@ def stamp_restarts(
     keys: list[str],
     source: dict[str, str],
 ) -> list[RenderedTag]:
-    """`rendered` with `checksum/restart` stamped on each tag's restart targets.
+    """`rendered` with `checksum/restart` stamped on each workload that takes it.
 
     Args:
         rendered: The tags to stamp, in either render mode.
@@ -204,24 +203,19 @@ def stamp_restarts(
         source: `source_digests`.
 
     Raises:
-        RenderError: A tag's restart targets do not resolve or name no workload, or a
-            Secret a target reads holds a key `.source` does not record.
+        RenderError: `restart_values`, `opted_out` or `outside_secrets` refuses a tag.
     """
     forms = {t.tag: t for t in placeholder.tags}
     stamped = []
     for tag in rendered:
-        try:
-            context = tag_context(K8S_ROLES / tag.tag, tag.tag, {})
-        except ValueError as exc:
-            raise RenderError(f"{tag.tag}: {exc}") from exc
         values = restart_values(
             tag.tag,
             forms[tag.tag].directories(),
-            restart_targets(tag.tag, context),
             keys,
             source,
             placeholder.sops_manifests.get(tag.tag),
             outside_secrets(tag.tag),
+            opted_out(tag.tag),
         )
         dirs = {
             name: {

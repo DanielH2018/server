@@ -1,0 +1,40 @@
+---
+# Auto-deploy stance. Flux applies the tag, so this gates no apply; the stance decides whether
+# Renovate automerges a bump of the python image below.
+# DECIDED: `true`, as longhorn-reconcile's CronJob does. The image carries a stdlib script and
+# no state, and every bump runs the seed once as a gate Job in `longhorn-seed-verify`, which
+# fails the revision on a read or a create that errors. On a cluster where every weekly-shard
+# volume has a backup, the gate run creates nothing.
+k8s_autodeploy: true
+k8s_autodeploy_reason: "CronJob gated on every revision by a gate Job in longhorn-seed-verify, which proves the new image RUNS the seed and fails the revision on a read or a create that errors; the gate Job has no ownerReference, so concurrencyPolicy Forbid cannot keep a scheduled run off it, but an overlapping run picks the same seed name and takes the 409 on its creates as created"
+
+longhorn_seed_k8s_image: python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
+
+# DECIDED: hourly, at minute 47, thirty minutes after longhorn-reconcile's :17 run that moves a
+# volume into its weekly shard. A run on a cluster with nothing to seed costs five list calls.
+longhorn_seed_k8s_schedule: "47 * * * *"
+
+# The lever: `true` stops every scheduled run, and the gate Job still runs once per revision.
+longhorn_seed_k8s_suspend: false
+
+# One Snapshot wait of SNAPSHOT_POLLS * SNAPSHOT_DELAY_S (240s) plus the reads and creates,
+# below the `longhorn-seed-verify` Kustomization's 600s timeout.
+longhorn_seed_k8s_deadline_seconds: 420
+# Two schedule periods, so a failed run clears; it must exceed one period so the newest Job is
+# readable.
+longhorn_seed_k8s_job_ttl_seconds: 7200
+
+# A run missed by more than half an hour is not made up: the next one reads the same state.
+longhorn_seed_k8s_starting_deadline_seconds: 1800
+
+longhorn_seed_k8s_uid: 65534
+
+longhorn_seed_k8s_cpu_limit: 200m
+longhorn_seed_k8s_mem_limit: 128Mi
+longhorn_seed_k8s_cpu_request: 10m
+longhorn_seed_k8s_mem_request: 32Mi
+
+flux_cronjob_gates:
+  longhorn-seed:
+    kind: mutation
+    rerun_safe: k8s/roles/longhorn-seed/tests/test_longhorn_seed.py::test_a_second_run_creates_nothing

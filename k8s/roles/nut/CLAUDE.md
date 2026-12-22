@@ -6,14 +6,13 @@ the pin is physical and never unwinds (`k8s/roles/nut/builder.py:deployment`).
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=nut` gates the rollout
-- **Image:** `ghcr.io/danielh2018/nut` (`nut_k8s_image`)
+- **Image:** `ghcr.io/danielh2018/nut` (built here)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
 - **Flux's render pulls `ghcr.io/danielh2018/nut:<content tag>`**, with `imagePullPolicy:
-  IfNotPresent`, and the *Image* line above names that repository. The role's defaults
-  name it through `k8s_ghcr_pull_host`. The image is built from
+  IfNotPresent`, and the *Image* line above names that repository. The image is built from
   `templates/Dockerfile.j2` (debian:bookworm-slim + nut). Config is **not** baked in, because
   the image is public on GHCR and `upsd.users` carries passwords. It mounts from the
   `nut-config` Secret, and the entrypoint stages it to `/etc/nut`.
@@ -38,9 +37,8 @@ the pin is physical and never unwinds (`k8s/roles/nut/builder.py:deployment`).
   `files/entrypoint.sh`, `files/upssched-cmd` or `templates/Dockerfile.j2` moves the content
   tag, and the next promotion builds the image and rolls the pod.
 - **Its image build and rollout.** Promote's `images` job builds the image, and the
-  Deployment's ref reads the GHCR tag. The role's `manifests_rollout: nut` names the
-  Deployment the renderer stamps with the restart checksum, and the Kustomization's `wait`
-  holds the rollout. Its builder's `PRUNE_LABEL = False` keeps the `homelab/role` label off nut's
+  Deployment's ref reads the GHCR tag. The renderer stamps the restart
+  checksum on the Deployment, and the Kustomization's `wait` holds the rollout. Its builder's `PRUNE_LABEL = False` keeps the `homelab/role` label off nut's
   objects in the render. Flux's own `prune: true` tracks them by the Kustomization's inventory,
   so it needs no label.
 - **Exposure:** hostPort `127.0.0.1:3493` (host secondary upsmon) + ClusterIP Service

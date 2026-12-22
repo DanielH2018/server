@@ -78,16 +78,11 @@ uv run python scripts/secrets_mgmt/recovery_kit.py record   # then commit secret
 ```
 
 `recovery_kit.py record` writes the refresh date to `secrets/recovery_kit.yml`, the only
-record of the kit's age. The same stamp holds the date of the offline vault export
-(`docs/recovery/break-glass.md`, *The offline vault export*), which
-`recovery_kit.py record --vault-export` writes. Each `record` keeps the stamp's other fields.
-The daily secret-rotation audit on daniel-box runs `recovery_kit.py check`. The check reads
-down when either date is missing, or when the kit is older than `MAX_AGE_DAYS` or the export
-older than `VAULT_EXPORT_MAX_AGE_DAYS`, both in `scripts/secrets_mgmt/recovery_kit.py`. The
-export's limit is its 14-day cadence plus one audit period, because the stamp holds a date and
-an export made after its due day's audit lands before the next one.
-`uv run python scripts/secrets_mgmt/recovery_kit.py check` prints every condition that failed,
-on one line: a date that is missing, unreadable, dated after today, or past its limit. The audit writes that verdict to
+record of the kit's age. The daily secret-rotation audit on daniel-box runs
+`recovery_kit.py check`, which reads down when the stamp is missing or older than
+`MAX_AGE_DAYS` in `scripts/secrets_mgmt/recovery_kit.py`.
+`uv run python scripts/secrets_mgmt/recovery_kit.py check` prints which condition failed: a
+stamp that is missing, unreadable, dated after today, or older than `MAX_AGE_DAYS`. The audit writes that verdict to
 its own `recovery-kit` check, and `RecoveryKitStale` fires on it. The kit's verdict stays out
 of `SecretRotationAuditFailed`, so a stale kit cannot hide an overdue secret. A fresh `record`
 clears the alert at the next daily audit run. No CI check reads the stamp's age, so an old
@@ -694,6 +689,8 @@ kubectl get volumes.longhorn.io -n longhorn-system -o json | jq -r '.items[]
 Longhorn writes an empty `lastBackupAt`, not null, on a volume with no backup, and
 `fromdateiso8601` rejects the empty string. The filter therefore tests for it first and prints
 such a volume as `never`.
+A `never` volume needs no hand seed: the `longhorn-seed` CronJob seeds each volume in a weekly
+shard that has no backup, one an hour and four a day (`k8s/roles/longhorn-seed/CLAUDE.md`).
 
 Seed each one, one at a time. Before you seed more than a few, read the budget line in
 `journalctl -t longhorn-backup-health`, as the script's `--help` says:

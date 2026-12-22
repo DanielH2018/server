@@ -121,17 +121,11 @@ class MissingHeading(ValueError):
 
 
 _DIGEST_RE = re.compile(r"@sha256:[0-9a-f]+$")
-_JINJA_VAR_RE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 
 
 def image_repository(ref: str) -> str:
-    """`lscr.io/linuxserver/sonarr:4.0.19@sha256:…` -> `lscr.io/linuxserver/sonarr`.
-
-    A Jinja variable in the ref is kept as `<name>`: `{{ k8s_ghcr_pull_host }}/n8n:sha-…`
-    becomes `<k8s_ghcr_pull_host>/n8n`.
-    """
+    """`lscr.io/linuxserver/sonarr:4.0.19@sha256:…` -> `lscr.io/linuxserver/sonarr`."""
     ref = _DIGEST_RE.sub("", ref.strip())
-    ref = _JINJA_VAR_RE.sub(lambda m: f"<{m.group(1)}>", ref)
     head, sep, tail = ref.rpartition(":")
     # A `:` after the last `/` is a tag; before it, a registry port.
     if sep and "/" not in tail:
@@ -164,26 +158,11 @@ def image_vars(
     return found
 
 
-def pulled_repository(ref: str) -> str:
-    """The repository a render of the role pulls `ref` from.
-
-    A built image's default names its GHCR host through `k8s_ghcr_pull_host`, which this
-    resolves so the line names the repository rather than the variable.
-    """
-    repo = image_repository(ref)
-    host, _, name = repo.partition("/")
-    if host == "<k8s_ghcr_pull_host>":
-        return f"{GHCR}/{name}"
-    return repo
-
-
 def built_images(defaults: dict[str, Any]) -> list[str]:
-    """The name of each image the role builds that no `*_image` default names."""
-    named = {pulled_repository(ref) for _, ref in image_vars("", defaults, {})}
+    """The name of each image the role builds, in the order its defaults list them."""
     return [
-        name
+        str(build["image_builder_name"])
         for build in defaults.get("image_builder_builds") or []
-        if f"{GHCR}/{(name := str(build['image_builder_name']))}" not in named
     ]
 
 
@@ -210,7 +189,7 @@ def glance_lines(
 
     images = [f"`{GHCR}/{built}` (built here)" for built in built_images(defaults)]
     images += [
-        f"`{pulled_repository(ref)}` (`{var}`)"
+        f"`{image_repository(ref)}` (`{var}`)"
         for var, ref in image_vars(name, defaults, group_vars)
     ]
     if images:

@@ -10,8 +10,8 @@ Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=n8n` gates the rollout
-- **Images:** `ghcr.io/danielh2018/n8n` (`n8n_k8s_image`), `ghcr.io/danielh2018/n8n-runners`
-  (`n8n_k8s_runners_image`), `alpine` (`n8n_k8s_wait_image`)
+- **Images:** `ghcr.io/danielh2018/n8n` (built here), `ghcr.io/danielh2018/n8n-runners` (built
+  here), `alpine` (`n8n_k8s_wait_image`)
 - **Route:** `n8n.<domain>` · `n8n.local.<domain>`, Authelia two_factor
 - **Claims:** `n8n-data` (weekly -> B2 (default target)), `n8n-export` (daily -> R2),
   `n8n-files` (weekly -> B2 (default target))
@@ -21,8 +21,7 @@ Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
 - **Built by CI.** The promote workflow's `images` job builds both images and pushes
   `ghcr.io/danielh2018/n8n` and `ghcr.io/danielh2018/n8n-runners` under their content tags. A
   changed build input moves the `sha-…` tag, so the pod template changes and Flux rolls the
-  pod. The defaults name both through `k8s_ghcr_pull_host`, with `imagePullPolicy:
-  IfNotPresent`.
+  pod. Both pull with `imagePullPolicy: IfNotPresent`.
 - **The new images are pulled before the old pod stops.** `n8n` is `Recreate`, and a base
   bump re-pulls about 465 MB from GHCR. GHCR served it at 0.15-0.36 MB/s on 2026-10-17 and at
   44-98 MB/s on 2026-10-24. The budget is sized for the slow rate, so the role sets

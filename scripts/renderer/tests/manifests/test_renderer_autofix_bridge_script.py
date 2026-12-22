@@ -37,13 +37,14 @@ MODULES = {
     "bridge_common.py": K8S_ROLES / "monitor-bridge/files/bridge/common.py",
     "lib_check_exporter.py": SCRIPTS / "lib/check_exporter.py",
 }
-ALL = frozenset({"ConfigMap", "Secret"})
 
 
 def _files(out) -> dict[str, str]:
-    return {
+    files = {
         p.name: p.read_text() for p in sorted((out / "cluster" / TAG).glob("*.yaml"))
     }
+    assert files, "the render wrote no file"
+    return files
 
 
 def _render(out, source_file, cluster_file):
@@ -83,7 +84,7 @@ def _deployment(files: dict[str, str]) -> dict:
 
 def _value(files: dict[str, str], keys) -> str:
     source = {key: "d" * 64 for key in keys}
-    return restart_values(TAG, {TAG: files}, {TAG: ALL}, keys, source)[TAG]
+    return restart_values(TAG, {TAG: files}, keys, source)[TAG]
 
 
 def _edit_a_module(files: dict[str, str]) -> dict[str, str]:

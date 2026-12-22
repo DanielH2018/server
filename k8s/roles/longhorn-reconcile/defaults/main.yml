@@ -59,5 +59,3 @@ flux_cronjob_gates:
   longhorn-reconcile:
     kind: mutation
     rerun_safe: k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile.py::test_a_second_run_changes_nothing
-
-manifests_rollout: ''

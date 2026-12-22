@@ -71,9 +71,8 @@ def test_a_role_without_the_keys_renders_neither(tmp_path):
 
 
 def test_a_flux_timeout_wins_over_the_rollout_timeout(tmp_path):
-    roles = _roles(
-        tmp_path, **{"with": "manifests_rollout_timeout: 5m\nflux_timeout: 9m\n"}
-    )
+    roles = _roles(tmp_path, **{"with": "flux_timeout: 9m\n"})
+    (roles / "with" / "builder.py").write_text('ROLLOUT_TIMEOUT = "5m"\n')
     found, problems = role_defaults(["with"], roles)
     assert problems == [] and found["with"].timeout == "9m"
 

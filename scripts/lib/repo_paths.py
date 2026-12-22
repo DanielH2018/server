@@ -60,11 +60,21 @@ BUILDER_LIB = "builder_lib"
 # The functions a render calls in a role's `builder.py`.
 BUILDER_ENTRIES = frozenset({"manifests", "deferred", "verify", "precheck"})
 # The literals a reader takes from a role's `builder.py` without running it.
-BUILDER_CONSTANTS = frozenset({"OMITTED_DEFAULTS", "PRUNE_LABEL"})
+BUILDER_CONSTANTS = frozenset(
+    {
+        "NO_RESTART",
+        "OMITTED_DEFAULTS",
+        "OUTSIDE_SECRETS",
+        "PRUNE_LABEL",
+        "ROLLOUT_TIMEOUT",
+    }
+)
 JOB_FILES = SCRIPTS / "renderer" / "job_files"
 # The one copy of longhorn_robustness.py lives here without shipping in the pod; runbook gates
 # import it.
 MONITOR_BRIDGE_FILES = K8S_ROLES / "monitor-bridge" / "files"
+# The longhorn-seed Job's seed_backup.py lives here; the operator's seed script imports it.
+LONGHORN_SEED_FILES = K8S_ROLES / "longhorn-seed" / "files"
 # A tool under scripts/ importing host_lib or ci_verdict puts this on sys.path first.
 HOST_LIB_FILES = REPO / "hosts" / "lib"
 # The GitHub spend ledger, `gh_quota.py`, which `lib.gh` records each call into.
@@ -112,6 +122,7 @@ TESTS = REPO / "tests"
 # stdlib_only.py's walk refuses it.
 ROLE_MODULES = {
     MONITOR_BRIDGE_FILES: ["longhorn_robustness"],
+    LONGHORN_SEED_FILES: ["seed_backup"],
 }
 
 

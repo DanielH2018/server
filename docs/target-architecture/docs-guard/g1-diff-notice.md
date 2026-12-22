@@ -828,7 +828,7 @@ the reader:
   tree holds 87 `CLAUDE.md` files.
 
 **Live-tree proof, after PR 3 and before PR 5 merges.** In a scratch branch of a worktree,
-change the value of `scripts/lib/render_guard.py:BUILT_IMAGE_TAG_STUBS`. Do not commit the
+change the body of `scripts/renderer/builders/workload.py:built_image`. Do not commit the
 change. Then run:
 
 ```bash
@@ -836,7 +836,7 @@ uv run python scripts/dev/fact_status.py notice --since origin/master
 ```
 
 The output must list the `k8s/roles/image-builder/CLAUDE.md` section that cites the
-symbol. Discard the change afterwards with `git restore scripts/lib/render_guard.py`.
+symbol. Discard the change afterwards with `git restore scripts/renderer/builders/workload.py`.
 
 The first PR after PR 5 that moves a cited atom must show the table in its run summary and
 the annotations in its `hooks` run. The lock forces such a PR roughly every few days, so no

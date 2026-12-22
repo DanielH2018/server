@@ -50,6 +50,11 @@ from . import longhorn_backups
 # original script too (`GRACE_SLACK_S=$(( 6 * 3600 ))`), not templated.
 GRACE_SLACK_S = 6 * 3600
 
+# The longest a volume with no backup at all is graced, in any tier: a daily volume's longest
+# wait for its first run (24h) plus the slack. The longhorn-seed job seeds a weekly volume well
+# inside it, so a weekly volume that passes it was held back or its seed failed.
+NO_COPY_GRACE_S = 24 * 3600 + GRACE_SLACK_S
+
 _STAMP_RE = re.compile(r"[0-9]+")
 
 # Shared with scripts/backup/longhorn_reap_lib/logic.py in host_lib.py: the two had
@@ -201,12 +206,13 @@ def check_tier(
     `rows` is (volume, creationTimestamp, namespace/pvcName, backupTargetName, tier-since) for
     the volumes this tier's label selector matches. tier-since is the `homelab/tier-since`
     annotation longhorn-reconcile stamps when it moves a volume into a tier, or empty.
-    `coverage_rows` is (volumeName, snapshotCreatedAt, RecurringJob) across every Backup, shared
+    `coverage_rows` is (volumeName, snapshotCreatedAt, RecurringJob) across every Completed Backup, shared
     unfiltered across every tier.
 
     A volume joined its tier at the later of its creation and its tier-since stamp. Until the
     tier job's first run after that, plus GRACE_SLACK_S, a volume with no backup from the job, or
-    only backups older than the join, is graced rather than uncovered.
+    only backups older than the join, is graced rather than uncovered. A volume with no backup
+    from any job is graced for NO_COPY_GRACE_S at most, however far off its tier's run is.
     """
     for vol, created, claim, target, tier_since in rows:
         if not vol:
@@ -233,11 +239,14 @@ def check_tier(
             first_run_s = (
                 first_run_after(joined_s, run_hhmm, dow) if joined_s > 0 else 0
             )
-            if joined_s > 0 and first_run_s > 0 and now_s < first_run_s + GRACE_SLACK_S:
+            has_copy = any(v == vol and ts for (v, ts, _job) in coverage_rows)
+            grace_ends_s = first_run_s + GRACE_SLACK_S
+            if not has_copy:
+                grace_ends_s = min(grace_ends_s, joined_s + NO_COPY_GRACE_S)
+            if joined_s > 0 and first_run_s > 0 and now_s < grace_ends_s:
                 result.graced += 1
                 result.graced_vols.append(claim)
-                any_candidates = [ts for (v, ts, j) in coverage_rows if v == vol and ts]
-                if any_candidates:
+                if has_copy:
                     result.graced_seeded += 1
                     result.graced_seeded_vols.append(claim)
                 else:

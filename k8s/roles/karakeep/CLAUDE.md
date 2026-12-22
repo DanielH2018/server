@@ -10,9 +10,9 @@ loop to auto-tag bookmarks
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=karakeep` gates the rollout
-- **Images:** `ghcr.io/karakeep-app/karakeep` (`karakeep_k8s_image`),
-  `ghcr.io/karakeep-app/karakeep-chrome` (`karakeep_k8s_chrome_image`), `getmeili/meilisearch`
-  (`karakeep_k8s_meili_image`), `ghcr.io/danielh2018/karakeep` (`karakeep_k8s_tagger_image`)
+- **Images:** `ghcr.io/danielh2018/karakeep` (built here), `ghcr.io/karakeep-app/karakeep`
+  (`karakeep_k8s_image`), `ghcr.io/karakeep-app/karakeep-chrome` (`karakeep_k8s_chrome_image`),
+  `getmeili/meilisearch` (`karakeep_k8s_meili_image`)
 - **Route:** `karakeep.<domain>` · `karakeep.local.<domain>`, Authelia one_factor
 - **Claims:** `karakeep-meili` (no backup (StorageClass longhorn-nobackup)), `karakeep-data`
   (weekly -> B2 (default target))
@@ -87,14 +87,13 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
   `karakeep-auth-trusted-origins-are-its-own-names` row in
   `tests/k8s/rendered_properties/_image_property_rows.py` is the guard.
 
-## `manifests_extra_rollouts` rolls meilisearch and the tagger; chrome is exempt
+## A key rotation rolls meilisearch and the tagger; chrome is exempt
 
-- `manifests_extra_rollouts` rolls `karakeep-meilisearch` and `karakeep-time-tagger` on every
-  manifest change. `MEILI_MASTER_KEY` and `KARAKEEP_PYTHON_API_KEY` are env vars read once at
-  container start, so a key rotation that skips these two leaves them on the old value.
-- `karakeep-chrome` is listed with `restart_on: []`, so no karakeep edit restarts
-  chrome mid-crawl. The `extra-rollouts-restart-as-declared` row of
-  `tests/repo/census_rows/test_census_rows_roles.py` pins both.
+- `MEILI_MASTER_KEY` and `KARAKEEP_PYTHON_API_KEY` are env vars read once at container start.
+  The renderer stamps its restart checksum on `karakeep-meilisearch` and
+  `karakeep-time-tagger`, so a rotated key rolls both.
+- `karakeep-chrome` reads no ConfigMap or Secret, so no karakeep config edit restarts chrome
+  mid-crawl. A Secret or ConfigMap added to its pod needs a `NO_RESTART` entry in the builder.
 
 ## Meilisearch recovers by a reindex that only the operator can start
 

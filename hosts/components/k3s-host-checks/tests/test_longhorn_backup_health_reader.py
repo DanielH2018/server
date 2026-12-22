@@ -10,6 +10,7 @@ stubs and the required-env builder are shared with the grace-cron suite in
 Run: uv run pytest hosts/components/k3s-host-checks/tests/test_longhorn_backup_health_reader.py
 """
 
+import json
 import subprocess
 
 import pytest
@@ -17,6 +18,7 @@ import pytest
 from lib.proc_testing import write_exec
 from _longhorn_reader_stubs import (
     NOW,
+    _backup_list_body,
     _green_path_stub_kubectl,
     _reader_env,
     _rfc3339,
@@ -433,6 +435,23 @@ def test_reader_pages_naming_a_volume_the_drill_excluded_for_no_pvc(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.splitlines()[-1].startswith("down\t"), proc.stdout
     assert "no bound PVC" in proc.stdout and "pvc-released" in proc.stdout, proc.stdout
+
+
+def test_reader_does_not_count_an_errored_backup_as_a_copy(tmp_path):
+    recent = _rfc3339(NOW - 60)
+    listing = json.loads(
+        _backup_list_body(
+            ("pvc-web-data", recent, "daily-backup"),
+            ("pvc-weekly-data", recent, "weekly-backup-d4"),
+        )
+    )
+    listing["items"][1]["status"]["state"] = "Error"
+    stub = _green_path_stub_kubectl(tmp_path, recent)
+
+    proc = _run_reader_against(stub, tmp_path, STUB_BACKUPS=json.dumps(listing))
+
+    assert proc.returncode == 0, proc.stderr
+    assert "no offsite copy at all: default/weekly-data" in proc.stdout, proc.stdout
 
 
 def test_reader_pages_naming_a_weekly_volume_its_job_skipped(tmp_path):

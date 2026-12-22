@@ -39,6 +39,8 @@ containers_list:
   - name: longhorn
   - name: longhorn-reconcile
     depends_on: [longhorn]
+  - name: longhorn-seed
+    depends_on: [longhorn]
   - name: longhorn-backup
     depends_on: [longhorn]
   - name: longhorn-restore-drill

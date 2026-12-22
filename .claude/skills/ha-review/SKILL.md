@@ -21,7 +21,7 @@ invoking session. The fork sees no conversation: its only input from the operato
 This is a **mature** setup: a cold agent will re-flag dozens of settled decisions. Before dispatching,
 read the most recent `review-*-state` ledgers the store holds (`ls -1
 "$HOME"/.claude/projects/-*-server/memory/review-*-state.md`; zero is a valid state — the
-homelab-review fold deletes a ledger two runs back) and the HA-relevant accepted-decision
+homelab-review fold archives a ledger two runs back) and the HA-relevant accepted-decision
 ("don't re-flag") memories from the auto-memory index, `review-standing-decisions` above all. Extract the don't-re-flag items **plus** the discipline: *verify a
 candidate finding against the home-assistant role's CLAUDE.md **and its `docs/` split**
 (`k8s/roles/home-assistant/docs/`: platform, lighting-and-presence, alerts-and-notifications,

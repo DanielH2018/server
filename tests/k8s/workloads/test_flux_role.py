@@ -9,8 +9,8 @@ the role's builder fits it to the fleet guards through `flux_components`. Each p
   defaults only;
 - no NetworkPolicy in `flux-system` admits every namespace, which the two dropped upstream
   policies did;
-- a changed Secret render rolls no controller, because each `flux_controllers` entry declares
-  `restart_on: []` and no controller pod reads the notification Secrets;
+- a changed Secret render rolls no controller, because no controller pod reads the notification
+  Secrets;
 - kustomize-controller's `--concurrent` equals `k8s_rollout_batch_width` plus the soak's one
   worker, and the width alone is the figure `chained_timeout.py` derives `verify`'s queueing
   term from;

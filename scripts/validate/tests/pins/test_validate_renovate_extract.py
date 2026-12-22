@@ -232,7 +232,6 @@ def test_a_jellyfin_plugin_capturing_only_its_release_tag_is_clean() -> None:
 ROLE = "k8s/roles/x/defaults/main.yml"
 ROLE_TEXT = (
     f"x_k8s_image: a/b:1.0@{DIGEST}\n"
-    "new_k8s_image: \"{{ k8s_ghcr_pull_host }}/new:{{ k8s_built_image_tags.get('new') }}\"\n"
     "# renovate: datasource=github-releases depName=c/d\n"
     'x_version: "v1.2.3"\n'
 )
@@ -255,7 +254,7 @@ def test_pins_inside_some_span_are_clean() -> None:
 def test_an_unread_annotation_and_an_untracked_image_are_flagged() -> None:
     assert _uncovered(ROLE_TEXT, []) == [
         f"{ROLE}:1: an `_image:` key no manager reads: a/b:1.0@{DIGEST}",
-        f"{ROLE}:3: a `# renovate:` annotation no manager reads: "
+        f"{ROLE}:2: a `# renovate:` annotation no manager reads: "
         "# renovate: datasource=github-releases depName=c/d",
     ]
 

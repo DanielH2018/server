@@ -42,7 +42,6 @@ __all__ = [
     "resolved_manifest_files",
     "role_defaults",
     "role_dirs",
-    "RENDER_KEYS",
 ]
 
 
@@ -210,22 +209,11 @@ def k8s_tags(services: Path = K8S_SERVICES) -> set[str]:
     }
 
 
-# The Flux timeout of a role that sets no `manifests_rollout_timeout` of its own.
+# The Flux timeout of a role that sets no timeout of its own.
 ROLLOUT_TIMEOUT_DEFAULT = "600s"
 
 # The containers_list key that earns a role each default file its builder must write.
 SHARED_DEFAULT_TRIGGERS = {"service.yaml": "port", "ingressroute.yaml": "hostname"}
-
-
-# The render metadata a role sets in its defaults/main.yml.
-RENDER_KEYS = frozenset(
-    {
-        "manifests_extra_rollouts",
-        "manifests_outside_secrets",
-        "manifests_rollout",
-        "manifests_self_rollouts",
-    }
-)
 
 
 def _real_entry(role: str) -> dict:
@@ -279,7 +267,7 @@ class RoleDefaultsError(ValueError):
 
 @dataclasses.dataclass(frozen=True)
 class RoleDefaults:
-    """The fields a role's `defaults/main.yml` sets on its Flux Kustomizations.
+    """The fields a role sets on its Flux Kustomizations, in `defaults/main.yml` but for one.
 
     C3 *Per-role fields* lets a role set them (H1.1a). `flux_files` in
     `renderer_lib/bundle.py` decides which Kustomization each one reaches.
@@ -290,10 +278,11 @@ class RoleDefaults:
             are never pruned*).
         suspend: `flux_suspend`; True renders `suspend: true` on every kind (C3
             *Suspension*, D5.1b), because a suspended role runs none of its Jobs either.
-        timeout: `flux_timeout`, else `manifests_rollout_timeout`, rendered as `timeout` on
-            `<tag>` and `<tag>-deferred`; None takes the bundle's default. The manifests
-            role's own rollout wait reads `manifests_rollout_timeout` too, and `flux_timeout`
-            is for a role whose Kustomization waits longer than its rollout does (H6.1b).
+        timeout: `flux_timeout`, else the builder's `ROLLOUT_TIMEOUT`, rendered as `timeout`
+            on `<tag>` and `<tag>-deferred`; None takes the bundle's default. A builder also
+            reads `ROLLOUT_TIMEOUT` as its Deployments' `progressDeadlineSeconds`, and
+            `flux_timeout` is for a role whose Kustomization waits longer than its rollout
+            does (H6.1b).
         snapshot_pvcs: `k8s_autodeploy_snapshot_pvcs`, sorted: the claims the manifests role
             snapshots before each apply. A non-empty tuple calls for `<tag>-snapshot`
             (D5.2a), so `digests.json`'s `claims` and the publish census
@@ -358,6 +347,15 @@ def _duration(
             "Kustomization timeout cannot be read"
         )
     return value
+
+
+def _rollout_timeout(role_dir: Path) -> str | None:
+    """The builder's `ROLLOUT_TIMEOUT`, None for a role that sets none."""
+    try:
+        value = builder_constant(role_dir, "ROLLOUT_TIMEOUT", "")
+    except (SyntaxError, ValueError) as err:
+        raise RoleDefaultsError(str(err)) from err
+    return _duration({"ROLLOUT_TIMEOUT": value or None}, "ROLLOUT_TIMEOUT", "900s")
 
 
 def _snapshot_pvcs(defaults: JsonObject) -> tuple[str, ...]:
@@ -493,11 +491,10 @@ def _role_defaults(roles: Path, tag: str) -> RoleDefaults:
         raise RoleDefaultsError(f"defaults cannot be read: {err}") from err
     defaults = as_object(loaded or {}, str(path))
     own_timeout = _duration(defaults, "flux_timeout", "100m")
-    rollout_timeout = _duration(defaults, "manifests_rollout_timeout", "900s")
     return RoleDefaults(
         prune=_bool(defaults, "flux_prune", True),
         suspend=_bool(defaults, "flux_suspend", False),
-        timeout=own_timeout or rollout_timeout,
+        timeout=own_timeout or _rollout_timeout(roles / tag),
         snapshot_pvcs=_snapshot_pvcs(defaults),
         health_check_exprs=_health_check_exprs(defaults),
         prepull_timeout=_duration(

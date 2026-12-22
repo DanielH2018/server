@@ -1,5 +1,6 @@
 # The B7 pod producers: autofix-bridge, the two cloudflare-ddns Deployments, the pi-peer-backup
-# CronJob, the n8n-export CronJob's freshness, and the karakeep-archive-pruner CronJob's runs.
+# CronJob, the n8n-export CronJob's freshness, and the karakeep-archive-pruner and longhorn-seed
+# CronJobs' runs.
 # Plain YAML, never Jinja:
 # builder.py:prometheus_rules carries this file verbatim. The design is
 # docs/archive/monitoring/m6-retire-kuma.md, batch B7. A pod exports its verdict through a
@@ -217,3 +218,27 @@ groups:
             The karakeep-archive-pruner CronJob has no successful run newer than 72 hours, so it
             is suspended, gone, not scheduling, or every recent run failed. Read `kubectl -n
             homelab get cronjob karakeep-archive-pruner` and its newest Job's logs.
+      # longhorn-seed gives each new weekly-shard volume its first backup. The 3h hold spans three
+      # hourly runs, so one transient failure the next run clears stays quiet. A volume a
+      # successful run held back, or a suspended job, is LonghornBackupHealthFailed's: the
+      # health check ends the grace of a volume with no backup after NO_COPY_GRACE_S.
+      - alert: LonghornSeedFailed
+        expr: |
+          kube_cronjob_status_last_schedule_time{namespace="longhorn-system", cronjob="longhorn-seed"}
+            >
+          (
+              kube_cronjob_status_last_successful_time{namespace="longhorn-system", cronjob="longhorn-seed"}
+            or
+              kube_cronjob_status_last_schedule_time{namespace="longhorn-system", cronjob="longhorn-seed"} * 0
+          )
+        for: 3h
+        labels:
+          severity: warning
+          service: longhorn-seed
+        annotations:
+          summary: 'longhorn-seed: no seed run has succeeded in three hours.'
+          description: >-
+            The newest scheduled longhorn-seed runs have not succeeded, so a new weekly-shard
+            volume may have no off-site copy until its shard's first run. Read `kubectl -n
+            longhorn-system get jobs` for the newest longhorn-seed Job, then its pod's log in
+            loki-homelab.

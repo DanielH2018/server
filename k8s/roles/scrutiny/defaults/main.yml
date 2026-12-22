@@ -44,24 +44,6 @@ k8s_claims:
 # must not depend on the image's default.
 scrutiny_k8s_collector_cron: "0 0 * * *"
 
-manifests_rollout: scrutiny-web
-
-# The other two workloads, listed so the batch drain WAITS on their rollouts, never so this
-# role restarts them. A Renovate digest bump of `scrutiny_k8s_influxdb_image` or
-# `scrutiny_k8s_collector_image` rolls the workload through the apply, and before these
-# entries nothing waited on that roll. Neither needs a restart: the collector mounts its
-# ConfigMap as a directory, which kubelet syncs and each cron run re-reads, and InfluxDB
-# reads its credentials file only at first-run setup. A restart on every scrutiny manifest
-# change would take InfluxDB, a Recreate Deployment, down for nothing.
-manifests_extra_rollouts:
-  - name: scrutiny-influxdb
-    restart_on: []
-    reason: InfluxDB reads its credentials only at first-run setup, and it is a Recreate Deployment
-  - name: scrutiny-collector
-    kind: daemonset
-    restart_on: []
-    reason: kubelet syncs the collector's ConfigMap directory, and each cron run re-reads it
-
 render_secrets:
   # Mode 0444, not 0400: the files are root-owned and the processes run as non-root.
   - name: scrutiny-influxdb-credentials

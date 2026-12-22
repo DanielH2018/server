@@ -14,8 +14,10 @@ subjects are the ways a Backup CR ends up with no owning job at all:
   migrated-chain  the chain a volume left behind when the block-size migration rebuilt it. Its
                   volume no longer exists, so no job selects it and `retain` -- which is per
                   job, over that job's own backups -- can never reach it.
-  seeds           a backup `scripts/backup/seed_volume_backup.py` made. It carries no RecurringJob
-                  label by construction, so no job's `retain` ever counts it.
+  seeds           a pre-label seed: one `scripts/backup/seed_volume_backup.py` made before it
+                  labelled seeds. No job's `retain` counts it. A seed that carries its job's
+                  RecurringJob label is that job's `retain` to prune, and this mode does not
+                  select it.
   hand-made       a backup triggered by hand, with neither a job label nor the `seed-` prefix.
                   No job's `retain` counts it either, and the strays mode reads it as the
                   current tier's own.

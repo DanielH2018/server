@@ -323,7 +323,7 @@ def wait_for_redis(ctx: Context) -> Manifest:
 def redis_deployment(ctx: Context) -> Manifest:
     """The session store, which only the portal dials.
 
-    The pod names none of the portal's ConfigMaps or Secrets: each one it named would roll
+    DECIDED: the pod names none of the portal's ConfigMaps or Secrets, because each one it named would roll
     the session store, and log everyone out, on a portal config change.
     """
     probe = {"exec": {"command": ["redis-cli", "ping"]}}

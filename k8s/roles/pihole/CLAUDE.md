@@ -47,7 +47,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `host-record=` lines answer for to the router. ENFORCED by
   `tests/services/network/test_pihole_lan_reverse_forwarding.py`.
 - **pihole-exporter reads `pihole_password` from this role's `pihole-env` Secret.** Its
-  `defaults/main.yml` declares the Secret under `manifests_outside_secrets`, so a rotation moves the
+  builder declares the Secret under `OUTSIDE_SECRETS`, so a rotation moves the
   exporter's restart checksum annotation and Flux rolls it with this role's pods. Renaming
   `pihole-env`, or moving the password to another key, needs the same edit in that
   declaration; `k8s/roles/pihole-exporter/CLAUDE.md` names the test that refuses a
@@ -77,8 +77,8 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 
 ## Flux applies it
 
-- **Its restart.** `defaults/main.yml` sets `manifests_self_rollouts` because the renderer
-  reads it to stamp the restart annotation on both instances.
+- **Its restart.** The renderer stamps the restart annotation on both instances, because both
+  read this render's ConfigMaps and Secret.
 - **The gravity reconcile is `k8s/roles/pihole/builder.py:verify`, a mutation Job.** It runs
   `files/pihole_gravity.py` against each FTL's v6 REST API, through the `pihole` and
   `pihole-2-web` Services, with the password from `pihole-env`. So it needs no `pods/exec` and
