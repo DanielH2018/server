@@ -12,3 +12,9 @@
 files:
   - {lib: host_lib.py, dst: /usr/lib/homelab/host_lib.py}
   - {lib: ci_verdict.py, dst: /usr/lib/homelab/ci_verdict.py}
+  - {lib: github_rest.py, dst: /usr/lib/homelab/github_rest.py}
+  - {lib: builder_ci_grade.py, dst: /usr/lib/homelab/builder_ci_grade.py}
+  - {lib: renovate_identity.py, dst: /usr/lib/homelab/renovate_identity.py}
+  - {lib: claude_config_lock.py, dst: /usr/lib/homelab/claude_config_lock.py}
+  - {lib: weekly_window.py, dst: /usr/lib/homelab/weekly_window.py}
+  - {lib: prom_envelope.py, dst: /usr/lib/homelab/prom_envelope.py}

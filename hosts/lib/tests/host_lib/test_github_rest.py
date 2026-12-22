@@ -6,11 +6,10 @@ from pathlib import Path
 import github_rest
 import pytest
 from _checkout_package import render_daniel_box
+from _reconcile_size import imported_modules
 from gh_quota import Ledger
 
-from lib import yaml_fast
-from lib.json_types import as_object, as_object_list
-from lib.repo_paths import REPO
+from renderer.renderer_lib import host as host_mode
 
 
 GH_QUOTA_FILE = Path(__file__).parents[3] / "components/gh-quota/files/gh_quota.py"
@@ -179,20 +178,12 @@ def test_every_sandboxed_unit_that_reads_through_github_rest_can_write_the_ledge
         "checkout-sync": "homelab-checkout-sync.service",
         "renovate-notify": "homelab-renovate-notify.service",
     }
-    shipping = {
-        spec.parent.name
-        for spec in (REPO / "hosts" / "components").glob("*/component.yml")
-        if any(
-            f.get("lib") == "github_rest.py"
-            for f in as_object_list(
-                as_object(yaml_fast.safe_load(spec.read_text()), "component.yml").get(
-                    "files"
-                ),
-                "files",
-            )
-        )
+    importing = {
+        Path(dst).parent.name
+        for dst, (body, _mode) in host_mode.render_host("daniel-box").files.items()
+        if dst.endswith(".py") and "github_rest" in imported_modules(body.decode())
     }
-    assert shipping == reader_units.keys()
+    assert importing == reader_units.keys()
     package = render_daniel_box(tmp_path, "failure-alert", *reader_units)
     missing = []
     for unit in reader_units.values():

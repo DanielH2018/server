@@ -21,8 +21,6 @@ credentials:
   - homelab_builder_github_token
 files:
   - {lib: checkout_sync.py, dst: /usr/lib/homelab/checkout-sync/checkout_sync.py, mode: "0755"}
-  - {lib: builder_ci_grade.py, dst: /usr/lib/homelab/checkout-sync/builder_ci_grade.py, mode: "0644"}
-  - {lib: github_rest.py, dst: /usr/lib/homelab/checkout-sync/github_rest.py, mode: "0644"}
   - {src: units/homelab-checkout-sync.service.j2, dst: /usr/lib/systemd/system/homelab-checkout-sync.service}
   - {src: units/homelab-checkout-sync.timer, dst: /usr/lib/systemd/system/homelab-checkout-sync.timer}
 enable:

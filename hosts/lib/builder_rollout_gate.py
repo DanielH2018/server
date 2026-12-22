@@ -7,7 +7,7 @@ gate is open the builder builds no other host package. The gate closes when the 
 root-owned `release` file names the gate's commit or a descendant, or when Prometheus reports
 the canary at that commit or a descendant with `homelab_host_reconcile_ok` at 1. Prometheus
 unreachable or silent leaves the gate open, which fails closed. Stdlib only, plus the
-`host_lib` the builder already ships beside it.
+`host_lib` and `prom_envelope` modules the `host-lib` component installs.
 """
 
 import json
