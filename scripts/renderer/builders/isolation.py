@@ -120,10 +120,10 @@ def run_builder(
     Raises:
         SyntaxError: A file of the builder does not parse.
         ValueError: A part under `builder_lib/` defines an entry function.
-        BuilderError: The builder raised, defines no `entry`, writes a file with no
-            document, returns a value no JSON holds, its process replied with nothing a
-            file map reads as, or the two builds ship different text. The message of the
-            last names the file and the path of the first difference, never a value.
+        BuilderError: The builder raised, defines no `entry`, returns a value no JSON
+            holds, its process replied with nothing a file map reads as, or the two builds
+            ship different text. The message of the last names the file and the path of the
+            first difference, never a value.
     """
     sources = _parse(role_dir)
     names = sorted(key for key in keys if isinstance(ctx.get(key), str))
@@ -252,8 +252,6 @@ def _built(
     for name, documents in files.items():
         if type(name) is not str or type(documents) is not list:
             raise TypeError(f"`{entry}` maps each file name to a list of documents")
-        if not documents:
-            raise ValueError(f"{name} holds no document")
         built[name] = [plain(document) for document in documents]
     return built
 
@@ -272,7 +270,7 @@ def _reply(data: bytes, code: int) -> Built:
         raise BuilderError(error)
     built = reply.get("built") if type(reply) is dict else None
     if type(built) is not dict or not all(
-        type(docs) is list and docs and all(type(doc) is dict for doc in docs)
+        type(docs) is list and all(type(doc) is dict for doc in docs)
         for docs in built.values()
     ):
         raise BuilderError(
