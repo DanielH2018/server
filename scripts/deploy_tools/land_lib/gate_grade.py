@@ -76,7 +76,8 @@ def grade(
         f for f, inputs in failing.items() if not inputs or not inputs <= set(outages)
     )
     if undeclared:
-        outside = all(f.tag in unreached for f in undeclared) and not result.unreadable
+        # Every failure, so a dependent of a declared outage still counts against the PR.
+        outside = all(f.tag in unreached for f in failing) and not result.unreadable
         cause = Cause.OUTSIDE_DIFF if outside else ""
         return Grade(Verdict.UNHEALTHY, cause, undeclared=undeclared)
     if result.stale:

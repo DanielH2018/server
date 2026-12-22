@@ -17,6 +17,7 @@ from deploy_tools.land_lib import health_gate
 from deploy_tools.land_lib.health_gate import Failure, GateResult
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
 from lib import failing_inputs
+from lib.exit_codes import PROBE_UNREADABLE
 
 PROBE = "http://airflow-scheduler.homelab.svc.cluster.local:8974/health"
 STOPPED = GateResult(
@@ -125,6 +126,34 @@ def test_a_widened_set_names_the_tag_without_clearing_the_pr(land_run):
     assert "named by no path of this PR: wg-easy" in out
     assert "outside-diff" not in logline
     assert "next=fix-and-rerun" in out
+
+
+@pytest.mark.parametrize(
+    ("sonarr_rc", "ends"),
+    [(0, (0, "intended-outage")), (PROBE_UNREADABLE, (75, "deferred"))],
+    ids=["graded", "ungraded"],
+)
+def test_the_probes_failing_line_reaches_the_verdict_through_the_real_gate(
+    land_run, sonarr_rc, ends
+):
+    """An ungraded tag beside the declared outage keeps the landing from ending green."""
+
+    def run(argv, **kwargs):
+        if "airflow" in argv:
+            out = f"airflow: FAILED\n{failing_inputs.render([PROBE])}\n"
+            return subprocess.CompletedProcess(argv, 1, out, "")
+        return subprocess.CompletedProcess(argv, sonarr_rc, "", "sonarr: no answer")
+
+    tools = health_gate.GateTools(run=run, tag_platforms=lambda tag, host_vars: {"k8s"})
+    tags = ("airflow", "sonarr")
+    fakes = _drill(
+        f"Intended-Outage: airflow {PROBE}",
+        k8s_tags={MERGE_SHA: set(tags)},
+        land_wait=[WaitResult(WaitVerdict.SETTLED, tags=tags, moved=("airflow",))],
+        gate=health_gate.gate(list(tags), tools=tools),
+    )
+    rc, out, _, _, _ = land_run([], fakes)
+    assert (rc, _verdict(out)) == ends, out
 
 
 def _check(platforms: set[str], docker_rc: int) -> health_gate.CheckResult:

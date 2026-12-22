@@ -52,13 +52,25 @@ def test_a_landing_is_green_only_when_every_failing_input_is_declared(
 
 
 @given(_results(), _outages, st.sets(_tags))
-def test_outside_diff_means_every_undeclared_failure_is_unreached(
+@example(
+    GateResult(
+        False,
+        [],
+        failures=(
+            Failure("airflow", frozenset({"SchedulerDown"})),
+            Failure("sonarr"),
+        ),
+    ),
+    {Outage("airflow", "SchedulerDown")},
+    {"sonarr"},
+)
+def test_outside_diff_means_the_diff_reached_no_unhealthy_tag(
     result, outages, unreached
 ):
     got = grade(result, outages, unreached)
     if got.cause == Cause.OUTSIDE_DIFF:
         assert got.verdict == Verdict.UNHEALTHY
-        assert got.undeclared and {f.tag for f in got.undeclared} <= unreached
+        assert result.failures and {f.tag for f in result.failures} <= unreached
         assert not result.unreadable
 
 
