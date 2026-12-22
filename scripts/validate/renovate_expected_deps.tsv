@@ -29,7 +29,6 @@ regex	.github/actions/pytest-tools/action.yml	DanielH2018/dotfiles	git-refs	dige
 regex	.github/actions/setup/action.yml	node	node-version	-	-
 regex	.github/actions/setup/action.yml	prek	pypi	-	-
 regex	.github/actions/setup/action.yml	python	python-version	-	-
-regex	.github/workflows/bootstrap-drill.yml	fluxcd/flux2	github-release-attachments	digest	-
 regex	.github/workflows/ci.yml	fluxcd/flux2	github-release-attachments	digest	-
 regex	.github/workflows/ci.yml	fluxcd/flux2	github-release-attachments	digest	-
 regex	.github/workflows/ci.yml	github/gh-actions-lock	github-releases	-	-

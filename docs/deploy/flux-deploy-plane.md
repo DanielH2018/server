@@ -579,9 +579,10 @@ local script installs Flux or applies the flux tag (D5 step 29).
 `docs/recovery/longhorn-disaster-recovery.md`, `docs/recovery/break-glass.md` and `docs/recovery/k3s-etcd-restore.md` link
 here rather than keep an order of their own. The steps before it, from a blank machine to a
 running k3s, are *Rebuilding daniel-box* in `docs/deploy/host-packages.md`, and *Scenario: total loss,
-from the kit alone* in `docs/recovery/break-glass.md` puts the pages in order. Every step is **operator-only**. The bootstrap
-drill, `.github/workflows/bootstrap-drill.yml`, rehearses this order on a throwaway kind
-cluster.
+from the kit alone* in `docs/recovery/break-glass.md` puts the pages in order. Every step is **operator-only**. The
+`fresh-cluster` case of `.github/workflows/flux-deletion-drill.yml` rehearses this order on a throwaway
+kind cluster, with fixture tags and a stand-in for the restores. It creates `sops-age` after step 6
+rather than at step 4, to show that the closure cannot decrypt without it.
 
 **Before step 1**, H1's steps 1 to 3 have run: k3s is installed, `cluster-base` is applied under
 `kustomize-controller`'s field manager, and the read-only token exists.
