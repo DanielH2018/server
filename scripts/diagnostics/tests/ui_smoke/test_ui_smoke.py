@@ -353,14 +353,9 @@ def two_factor_browser(domain):
     on demand. A skip means the mint itself failed — the portal was unreachable, or the
     seeded secret and Authelia's own row disagree.
 
-    **The gate is a real browse, not `/api/state`.** `ui_login.py --check --two-factor` and
-    a real browse can disagree: the check can report the session live while all three
-    navigations land on the portal — three failures where three skips are the truth. Asking
-    the browser to fetch a `two_factor` route is the same question the tests ask, so the
-    guard and the assertions cannot disagree by construction.
-
-    The `--check` call survives as a cheap pre-filter only — it decides whether to mint,
-    not whether to run.
+    A session that lands on the portal fails the tier rather than skipping it. `ui_login.py`
+    has just checked or minted that session, so the portal is a defect in the login or in the
+    route, and a skip would report no failure while testing nothing.
     """
 
     # Through `uv run`, not the shebang: ui_login imports core, which uses PEP 758 syntax Ubuntu's
@@ -389,27 +384,21 @@ def two_factor_browser(domain):
 
     client = McpClient([str(WRAPPER), "--two-factor"])
     try:
-        try:
-            client.call(
-                "initialize",
-                {
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": {},
-                    "clientInfo": {"name": "ui-smoke-2fa", "version": "1"},
-                },
-            )
-        except AssertionError as exc:
-            if "two_factor session" not in str(exc):
-                raise
-            pytest.skip(f"the wrapper found no live two_factor session — {MINT_HINT}")
+        client.call(
+            "initialize",
+            {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "ui-smoke-2fa", "version": "1"},
+            },
+        )
         client.notify("notifications/initialized")
 
         canary = "longhorn"
         report, _ = client.navigate(f"https://{canary}.local.{domain}/")
-        if "auth.local." in report:
-            pytest.skip(
-                f"the two_factor session no longer opens {canary} — {MINT_HINT}"
-            )
+        assert "auth.local." not in report, (
+            f"a two_factor session `ui_login.py` just checked or minted does not open {canary}"
+        )
 
         yield client
     finally:

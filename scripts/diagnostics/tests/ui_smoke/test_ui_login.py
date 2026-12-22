@@ -140,7 +140,6 @@ def test_the_two_tiers_never_share_a_state_file():
     """`ui_mcp.sh` loads a jar unconditionally, so an admin-capable session sharing the
     default path would put two_factor auth behind every ordinary page load."""
     assert ui_login.state_path(two_factor=True) != ui_login.state_path(two_factor=False)
-    assert ui_login.state_path() == ui_login.STATE_PATH
 
 
 def test_an_expired_two_factor_session_reports_minutes_not_days():
@@ -217,6 +216,79 @@ def test_local_check_cannot_see_a_revoked_cookie():
     state = ui_login.build_storage_state("revoked-server-side", "example.com", 2**31)
     assert ui_login.local_state_problem(state, now=0) is None
     assert _classify(_state(0))[0] is False
+
+
+# check and mint on the two_factor tier
+
+
+@pytest.fixture
+def two_factor_jar(tmp_path):
+    """The two_factor state file, holding a session whose own expiry is far off."""
+    jar = tmp_path / ui_login.TWO_FACTOR_STATE_FILE
+    jar.write_text(
+        json.dumps(ui_login.build_storage_state("saved", "example.com", 2**40))
+    )
+    return jar
+
+
+@pytest.mark.parametrize("idle,exit_code", [(True, 1), (False, 0)])
+def test_the_two_factor_check_refuses_only_an_idle_session(
+    monkeypatch, two_factor_jar, idle, exit_code
+):
+    """`/api/state` answers level 2 for an idle session until a page load ends it."""
+    level = 2
+
+    def portal(argv, **_):
+        nonlocal level
+        if argv[-1].endswith(ui_login.STATE_ENDPOINT_PATH):
+            body = json.dumps(_state(level, user=ui_login.CLAUDE_USER))
+        elif idle:
+            level = 0
+            body = "302 https://auth.local.example.com/?rd=x"
+        else:
+            body = "200 "
+        return subprocess.CompletedProcess(argv, 0, stdout=body, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", portal)
+    assert (
+        ui_login.check(two_factor=True, state_dir=str(two_factor_jar.parent))
+        == exit_code
+    )
+
+
+def _portal_answering_the_code_with(status):
+    """A `subprocess.run` that decrypts any secret and answers both login requests."""
+
+    def run(argv, **_):
+        if argv[0] == "sops":
+            return subprocess.CompletedProcess(argv, 0, RFC6238_SECRET, "")
+        if argv[-1].endswith(ui_login.SECOND_FACTOR_PATH):
+            line, value = f"HTTP/2 {status}", "two"
+        else:
+            line, value = "HTTP/2 200", "one"
+        with open(argv[argv.index("-D") + 1], "w") as f:
+            f.write(f"{line}\r\nset-cookie: {ui_login.COOKIE_NAME}={value}\r\n")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    return run
+
+
+def _saved_cookie(jar):
+    return json.loads(jar.read_text())["cookies"][0]["value"]
+
+
+def test_a_refused_code_leaves_the_saved_session_alone(monkeypatch, two_factor_jar):
+    """Authelia answers 403 to a code it has already accepted, and the login stays one_factor."""
+    monkeypatch.setattr(subprocess, "run", _portal_answering_the_code_with(403))
+    with pytest.raises(SystemExit, match="refused claude-ui's TOTP code"):
+        ui_login.mint(two_factor=True, state_dir=str(two_factor_jar.parent))
+    assert _saved_cookie(two_factor_jar) == "saved"
+
+
+def test_an_accepted_code_saves_the_two_factor_session(monkeypatch, two_factor_jar):
+    monkeypatch.setattr(subprocess, "run", _portal_answering_the_code_with(200))
+    ui_login.mint(two_factor=True, state_dir=str(two_factor_jar.parent))
+    assert _saved_cookie(two_factor_jar) == "two"
 
 
 def test_storage_state_is_playwright_shaped():
