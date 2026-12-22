@@ -129,7 +129,7 @@ class _Recorder(hid.Kube):
         self.status = status
         self.calls = []
 
-    def call(self, method, path, body):
+    def call(self, method, path, body=None):
         self.calls.append((method, path, body))
         return self.status, {"message": "forbidden"} if self.status != 200 else {}
 

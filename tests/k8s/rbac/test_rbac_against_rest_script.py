@@ -105,8 +105,8 @@ def _pihole_guard_calls(monkeypatch) -> list[tuple[str, str]]:
         def __init__(self):
             super().__init__("https://api", "token")
 
-        def get(self, path: str) -> tuple[int, dict]:
-            calls.append(("GET", path))
+        def call(self, method: str, path: str, body=None) -> tuple[int, dict]:
+            calls.append((method, path))
             ready = {"conditions": {"ready": True}}
             return 200, {"items": [{"endpoints": [ready]}]}
 

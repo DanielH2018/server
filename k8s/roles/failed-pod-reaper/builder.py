@@ -13,11 +13,8 @@ takes no connection, so it needs no `netpol_from` grant.
 Failed Job pods in the first.
 """
 
-from pathlib import Path
-
-from lib.role_files import repo_file_path
 from renderer.builders import workload
-from renderer.builders.payload import role_file
+from renderer.builders.payload import repo_file, role_file
 from renderer.builders.role import Context, Manifest
 
 NAME = "failed-pod-reaper"
@@ -71,7 +68,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def reaper(
     ctx: Context, name: str, namespace: str, env: dict[str, str], labels: dict[str, str]
 ) -> list[Manifest]:
-    """The ConfigMap that carries the script, then the CronJob `name` that runs it.
+    """The ConfigMap that carries the script and the API client, then the CronJob `name` that runs it.
 
     Args:
         ctx: The role's render context.
@@ -80,9 +77,6 @@ def reaper(
         env: The namespaces the run reaps, as the script's `REAPER_*` variables.
         labels: The pod's labels beside `app`.
     """
-    connect = repo_file_path(
-        Path(ctx["role_path"]), "scripts/renderer/job_files/flux_job_connect.py"
-    )
     container = {
         "name": name,
         "image": ctx["failed_pod_reaper_image"],
@@ -129,7 +123,14 @@ def reaper(
             "data": {
                 "failed_pod_reaper.py": role_file(ctx, "files/failed_pod_reaper.py")
                 + "\n",
-                "flux_job_connect.py": connect.read_text().rstrip() + "\n",
+                "flux_job_connect.py": repo_file(
+                    ctx, "scripts/renderer/job_files/flux_job_connect.py"
+                )
+                + "\n",
+                "flux_job_kube.py": repo_file(
+                    ctx, "scripts/renderer/job_files/flux_job_kube.py"
+                )
+                + "\n",
             },
         },
         {
