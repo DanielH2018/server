@@ -24,7 +24,15 @@ TEMPLATE_SOURCE = ROLE_DIR / "files" / "alertmanager" / "homelab.tmpl"
 RENDER_CASES = ROLE_DIR / "tests" / "alertmanager"
 RENDER_DEFINES = ("homelab.title", "homelab.message", "homelab.email")
 RENDER_FLOOR = frozenset(
-    {"single", "mixed", "shared-description", "resolved", "host-plane", "escalation"}
+    {
+        "single",
+        "mixed",
+        "shared-description",
+        "resolved",
+        "host-plane",
+        "pi-group",
+        "escalation",
+    }
 )
 
 # A tool run: the argv after `alert_tools.sh`, returning (exit code, combined output).
