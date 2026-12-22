@@ -326,10 +326,9 @@ def _kept(name: str, graph: grimp.ImportGraph) -> bool:
 
 def test_the_contracts_read_every_scripts_package():
     """A package left out of the graph hides its imports from every contract."""
+    # CI restores cached `__pycache__` folders, so a deleted package's directory can still exist.
     packages = {
-        p.name
-        for p in SCRIPTS.iterdir()
-        if p.is_dir() and p.name not in ("tests", "__pycache__")
+        p.name for p in SCRIPTS.iterdir() if p.name != "tests" and any(p.rglob("*.py"))
     }
     assert set(IMPORTLINTER["root_packages"]) == packages
 
