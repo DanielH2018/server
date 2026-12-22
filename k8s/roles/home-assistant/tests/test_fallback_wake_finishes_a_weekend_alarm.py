@@ -33,13 +33,15 @@ def _native(rendered: str):
 
 
 def _tick(
-    now: datetime, wake_start: str, last_wake: datetime
+    now: datetime,
+    wake_start: str,
+    last_wake: datetime,
+    released: datetime = SATURDAY - timedelta(days=1),
+    automation_id: str = "bedroom_fallback_wake",
 ) -> tuple[str | None, dict]:
     """Run one per-minute tick: the branch that fires (None for no branch) and its variables."""
     automation = next(
-        a
-        for a in yaml.safe_load(AUTOMATIONS.read_text())
-        if a["id"] == "bedroom_fallback_wake"
+        a for a in yaml.safe_load(AUTOMATIONS.read_text()) if a["id"] == automation_id
     )
     entity_states = {
         "person.daniel": "home",
@@ -52,7 +54,10 @@ def _tick(
             "input_datetime.bedroom_last_wake",
             "timestamp",
         ): last_wake.timestamp(),
-        ("switch.bedroom_adaptive_lighting_bedroom", "manual_control"): ["light.lamp"],
+        (
+            "input_datetime.bedroom_wake_released",
+            "timestamp",
+        ): released.timestamp(),
     }
     context = {
         "states": entity_states.__getitem__,
@@ -77,12 +82,19 @@ def _tick(
     for name, template in variables_step["variables"].items():
         variables[name] = context[name] = _native(render_template(template, **context))
     for branch in choose_step["choose"]:
-        if all(holds(c) for c in branch["conditions"]):
+        conditions = branch["conditions"]
+        if isinstance(conditions, str):
+            conditions = [conditions]
+        if all(holds(c) for c in conditions):
             services = [step["service"] for step in branch["sequence"]]
+            if "adaptive_lighting.apply" in services:
+                assert (
+                    branch["sequence"][-1]["target"]["entity_id"]
+                    == "input_datetime.bedroom_wake_released"
+                ), "the release must end by stamping itself"
+                return "release", variables
             if "input_datetime.set_datetime" in services:
                 return "start", variables
-            if "adaptive_lighting.apply" in services:
-                return "release", variables
             return "ramp", variables
     return None, variables
 
@@ -97,6 +109,28 @@ def test_a_saturday_alarm_ramps_on_and_releases_after_the_watch_moves_on():
     levels = [variables["target"] for branch, variables in ticks if branch == "ramp"]
     assert levels == sorted(levels)
     assert levels[0] < 5 and levels[-1] > 90, levels
+
+
+@pytest.mark.parametrize(
+    ("automation_id", "wake_start"),
+    [
+        ("bedroom_wake_ramp", WAKE_START),
+        ("bedroom_fallback_wake", WAKE_START + timedelta(days=2)),
+    ],
+)
+def test_a_wake_is_released_to_adaptive_lighting_once(automation_id, wake_start):
+    """A second release would take back a level set by hand after the first."""
+    released = WAKE_START - timedelta(days=1)
+    branches = []
+    for minute in range(44, 91):
+        now = WAKE_START + timedelta(minutes=minute)
+        branch, _ = _tick(
+            now, wake_start.isoformat(), WAKE_START, released, automation_id
+        )
+        branches.append(branch)
+        if branch == "release":
+            released = now
+    assert branches == ["ramp", "release"] + [None] * 45
 
 
 @pytest.mark.parametrize("weekday", range(7))

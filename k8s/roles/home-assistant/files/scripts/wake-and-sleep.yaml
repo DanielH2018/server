@@ -75,10 +75,6 @@ bedroom_bedtime:
     - service: input_boolean.turn_on
       target:
         entity_id: input_boolean.bedroom_sleep_mode
-    - service: adaptive_lighting.set_manual_control
-      data:
-        entity_id: switch.bedroom_adaptive_lighting_bedroom
-        manual_control: true
     # The ONLY brightness change: a smooth 30-min fade from the current level to amber 3%. The bulb
     # ramps internally (single Zigbee command, ZCL caps ~6553s), so an HA/Z2M restart mid-fade
     # doesn't abort it. 30 min because a 15-min descent feels too fast.
@@ -94,8 +90,15 @@ bedroom_bedtime:
     # arm ...` markers in files/automations/wake-and-sleep.yaml.
     # Fade only a lit room: the watch's Bedtime mode often fires after the Tap Dial already turned
     # the lights off, and an unconditional scene.turn_on relit the dark room to the nightlight.
+    # The pause is in here too: it outlives the sleep switch below
+    # (reset_manual_control_on_sleep_mode_change), so in a dark room it would keep AL from
+    # lighting a bare turn-on at its sleep level.
     - if: "{{ is_state('light.bedroom_lights', 'on') }}"
       then:
+        - service: adaptive_lighting.set_manual_control
+          data:
+            entity_id: switch.bedroom_adaptive_lighting_bedroom
+            manual_control: true
         - service: scene.turn_on
           target:
             entity_id: scene.bedroom_nightlight

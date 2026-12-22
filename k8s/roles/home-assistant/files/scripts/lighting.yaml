@@ -11,7 +11,8 @@ bedroom_set_natural_brightness:
     Turn the bedroom lights on at a caller-supplied brightness and Adaptive Lighting's CURRENT
     natural color temperature, in a single light.turn_on (no AL turn-on flash). Arms the color
     tracker (input_number.bedroom_light_expected_color_temp) so bedroom_color_track treats this
-    color as "auto". The explicit brightness marks the group manually controlled (AL take_over).
+    color as "auto". The explicit brightness and color mark the group manually controlled (AL
+    take_over), from off as well through adapt_only_on_bare_turn_on, so AL leaves both alone.
   mode: restart
   fields:
     brightness_pct:

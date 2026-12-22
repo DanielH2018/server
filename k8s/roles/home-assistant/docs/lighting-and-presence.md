@@ -160,6 +160,19 @@ and the bedtime/wake routines that drive them.
   `custom_components/adaptive_lighting/` (on the config PVC, not templated — like `dreo`). Install it
   via Marketplace BEFORE deploying, or HA logs "integration not found" and skips the block. The deploy's
   full restart loads a newly added custom component (a YAML "Quick Reload" does not).
+- **AL takes the lights only from a bare turn-on, a wake release or an HA restart.**
+  `adapt_only_on_bare_turn_on: true` makes a turn-on that names a brightness or a color keep it, and
+  marks the bulbs manually controlled. AL then leaves them alone until they turn off or the wake
+  ramp releases them. Without the option, AL replaces both values on every turn-on from off.
+  - **A script or a scene names both brightness and color.** Naming one pauses AL for both, so the
+    bulb keeps its last value for the other. A voice command such as "set the bedroom lights to 50%"
+    from off therefore comes on at 50% in the last color.
+  - **A bare turn-on gets AL's level.** "Turn on the bedroom lights" by voice or from the dashboard
+    gives about 100% by day and 1% while AL's sleep switch is on.
+  - **`bedroom_color_track` writes only while AL is paused for color.** It reads
+    `manual_control_color`, because its own write would pause an AL that is driving the lights.
+  - **After a hand dim, AL is paused for color too.** The color then stays where it was until the
+    lights turn off, unless a script had set it.
 - **Light/fan mediator — single guarded writer (Phase 2, since 2026-06-22).** AUTO/programmatic
   writes of `light.bedroom_lights` go through `script.bedroom_lights_set(reason)` and of
   `fan.tower_fan` through `script.bedroom_fan_set(reason)`. The light gate is the tested
@@ -335,23 +348,24 @@ and the bedtime/wake routines that drive them.
   guard stops an HA-restart group recompute from clearing the override. Symmetric with button 1
   (off→engage, on→clear).
 - **Bedtime / sleep routine (since 2026-06-18).** `script.bedroom_bedtime` (the shared "going to
-  sleep" action) engages `input_boolean.bedroom_sleep_mode` (a quiet fan cap), then — **critically
-  reordered** — calls `adaptive_lighting.set_manual_control: true` BEFORE flipping AL into sleep
-  mode, so AL can't fire its own ~45s pre-dim before the fade begins; then, only if
-  `light.bedroom_lights` is on, fades to `scene.bedroom_nightlight` (amber 3%) over 30 min.
+  sleep" action) engages `input_boolean.bedroom_sleep_mode` (a quiet fan cap). Then, only if
+  `light.bedroom_lights` is on, it pauses AL with `adaptive_lighting.set_manual_control: true` and
+  fades to `scene.bedroom_nightlight` (amber 3%) over 30 min.
   A dark room stays dark: the watch's Bedtime mode usually fires after the Tap Dial has already
-  turned the lights off, and an unconditional fade relit the room to amber. It then enables AL sleep mode (warm/dim target for
-  after morning reset). The fade is a per-call `transition: 1800` on `scene.turn_on` (NOT baked into
+  turned the lights off, and an unconditional fade relit the room to amber. It then turns on AL's
+  sleep switch, so a bare turn-on during the night gets AL's sleep level. The fade is a per-call `transition: 1800` on `scene.turn_on` (NOT baked into
   the scene), so only bedtime ramps — the B2-press and overnight "got up" nightlight stay instant.
   (Lengthened 900 -> 1800 on 2026-06-23 — the 15-min descent felt too fast.)
-  This reorder is what makes the 30-min nightlight fade genuinely gradual: without it, enabling AL
-  sleep mode FIRST caused AL to immediately pre-dim to its sleep_brightness before the fade started.
+  Two settings make the fade gradual. `reset_manual_control_on_sleep_mode_change: false` keeps the
+  pause when AL's sleep switch turns on; with AL's default, the switch clears the pause and AL drops
+  the room to 1% at once, as it did on 2026-12-20. The scene sets its level as `brightness`, because
+  HA drops `brightness_pct` from a scene without an error, and the fade then changes only the color.
   `take_over_control: true` + `detect_non_ha_changes: false` keep AL from re-stomping the group
   mid-fade. The bulb does the
   brightness+color ramp internally (single Zigbee command, ZCL caps ~6553s), so an HA/Z2M restart
   mid-fade doesn't abort it — only a bulb power-cycle would. Triggered by `automation.bedroom_bedtime`
-  off `binary_sensor.pixel_watch_3_bedtime_mode` → on (gated `person.daniel == home`), with **Tap
-  Dial button-2 (Sleep) HOLD** as the manual fallback (`bedroom_tap_dial_control`). **Charging is deliberately
+  off `binary_sensor.pixel_watch_3_bedtime_mode` → on (gated `person.daniel == home`), with a **Tap
+  Dial button-2 (Sleep) press** as the manual fallback (`bedroom_tap_dial_control`). **Charging is deliberately
   NOT a trigger** (operator charges in-room). **Fan stays temperature-responsive, just bounded to a
   seasonal band:** when `bedroom_sleep_mode` is on, `bedroom_apply_fan`/`fan_target_level` apply an
   **outdoor-temp seasonal FLOOR** (L2 winter `< 45°F` / L3 shoulder `45–68°F` / L4 summer `≥ 68°F`,
@@ -372,11 +386,13 @@ and the bedtime/wake routines that drive them.
   gates that must also count a fallback wake read `binary_sensor.bedroom_in_wake_window` instead
   (see *The wake window counts either wake* below). `bedroom_morning_reset` also has a `09:00` `fallback` trigger that clears the
   overnight overrides (sleep mode, AL sleep, manual-off, fan-manual) on no-alarm days; only the
-  `alarm` trigger runs the ramp. The fallback re-applies natural lighting in ONE case — sleep mode
-  was still on and the lights were still on when it fired, meaning the night ran to 09:00 and the
-  bedtime nightlight would otherwise hold the room at amber 3% all day (#2509). It reads both states
+  `alarm` trigger runs the ramp. The fallback re-applies natural lighting in ONE case — the night was
+  still running and the lights were still on when it fired, so the
+  bedtime nightlight would otherwise hold the room at amber 3% all day (#2509). The night counts as
+  running while `bedroom_sleep_mode` or AL's sleep switch is on: a Tap Dial B4 tap clears only the
+  first. It reads the states
   in a `variables:` step BEFORE `script.bedroom_clear_overrides`, because that script is what turns
-  sleep mode off. Any other morning leaves the lights alone, so a scene set after a real wake is
+  both off. Any other morning leaves the lights alone, so a scene set after a real wake is
   never clobbered. **The wake ramp is gated on the GEOFENCE
   (`person.daniel == home`), NOT the FP300 room sensor** (changed 2026-06-19). The room presence
   sensor was the gate originally, but with `motion_sensitivity` reverted to `high` (no setting
@@ -398,6 +414,12 @@ and the bedtime/wake routines that drive them.
   `input_boolean.bedroom_manual_off` holds and clears it, the same way the alarm reset does: a
   night that ended with manual-off on otherwise got no wake at all (#8381). The RAMP and RELEASE
   branches still honour manual-off, so a Tap Dial "off" mid-ramp stops the ramp.
+- **Each wake goes back to Adaptive Lighting once.** At the end of the ramp, `bedroom_wake_ramp` or
+  `bedroom_fallback_wake` releases AL's manual control and stamps
+  `input_datetime.bedroom_wake_released`. The `wake_release_due` macro compares that stamp with the
+  wake anchor, so a light dimmed by hand after the release keeps its level. A tick missed at the
+  ramp's end is made up until 45 min after it. While manual-off is on or nobody is home, no tick
+  counts. Lights turned back on inside those 45 min therefore still go to AL within a minute.
 - **The wake window counts either wake.** `binary_sensor.bedroom_in_wake_window` is on for the
   45 min after the most recent wake anchor at or before now: the alarm's `wake_start` or the
   `last_wake` stamp. The `wake_elapsed` macro picks the anchor. `bedroom_auto_light_allowed`,

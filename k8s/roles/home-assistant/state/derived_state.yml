@@ -34,6 +34,10 @@ cells:
     domain: input_boolean
     entity: input_boolean.bedroom_sleep_mode
     name: Bedroom sleep mode
+  bedroom_wake_released:
+    domain: input_datetime
+    entity: input_datetime.bedroom_wake_released
+    name: Bedroom wake released
   ha_heartbeat:
     domain: input_datetime
     entity: input_datetime.ha_heartbeat
@@ -74,6 +78,9 @@ writes:
   input_datetime.bedroom_last_wake:
     - automation.bedroom_fallback_wake_no_watch_alarm
     - automation.bedroom_morning_reset_and_wake
+  input_datetime.bedroom_wake_released:
+    - automation.bedroom_fallback_wake_no_watch_alarm
+    - automation.bedroom_wake_ramp
   input_datetime.ha_heartbeat:
     - automation.ha_heartbeat
   input_number.bedroom_fan_expected_level:
