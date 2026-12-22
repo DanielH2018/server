@@ -50,6 +50,7 @@ def test_no_reading_drives_the_fan_until_the_startup_reconcile_is_done():
     home = _fan_home("unavailable", "78.0")
     home.set(RECONCILE, "on", {"current": 1})
     home.set(AIRGRADIENT, "80.0")
+    home.set(AIRGRADIENT, "80.1")
     assert home.calls == []
     home.set(RECONCILE, "on", {"current": 0})
     home.set(AIRGRADIENT, "80.2")
