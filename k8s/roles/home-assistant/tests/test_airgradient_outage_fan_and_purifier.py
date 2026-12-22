@@ -11,6 +11,7 @@ PM2_5 = "sensor.bedroom_airgradient_one_pm2_5"
 VOC = "sensor.bedroom_airgradient_one_voc_index"
 PRESENCE = "binary_sensor.aqara_fp300_presence"
 PURIFIER = "switch.air_purifier"
+RECONCILE = "automation.bedroom_fan_startup_reconcile"
 MINUTE = 60
 
 
@@ -43,6 +44,16 @@ def test_the_fan_follows_the_fp300_through_an_outage():
     home.set(AIRGRADIENT, "unavailable")
     home.set(FP300, "80.0")
     assert home.state(FAN_LEVEL) == "8"
+
+
+def test_no_reading_drives_the_fan_until_the_startup_reconcile_is_done():
+    home = _fan_home("unavailable", "78.0")
+    home.set(RECONCILE, "on", {"current": 1})
+    home.set(AIRGRADIENT, "80.0")
+    assert home.calls == []
+    home.set(RECONCILE, "on", {"current": 0})
+    home.set(AIRGRADIENT, "80.2")
+    assert home.state(FAN_LEVEL) == "7"
 
 
 def test_the_fan_is_left_alone_when_neither_sensor_reads():

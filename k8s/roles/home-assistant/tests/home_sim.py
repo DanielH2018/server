@@ -229,10 +229,10 @@ class HomeSim:
         self.advance(STARTUP_SECONDS)
         self._armed = True
 
-    def set(self, entity: str, state: str) -> None:
+    def set(self, entity: str, state: str, attributes: dict | None = None) -> None:
         self._sources[entity] = state
         old = self._states.get(entity)
-        self._write(entity, state, old.attributes if old else {})
+        self._write(entity, state, attributes or (old.attributes if old else {}))
 
     def advance(self, by: float) -> None:
         end = self.now + timedelta(seconds=by)
@@ -266,6 +266,7 @@ class HomeSim:
             "is_state": lambda entity, value: self.state(entity) == value,
             "has_value": lambda e: self.state(e) not in ("unknown", "unavailable"),
             "state_attr": state_attr,
+            "is_state_attr": lambda e, name, value: state_attr(e, name) == value,
             "now": lambda: self.now,
         }
 

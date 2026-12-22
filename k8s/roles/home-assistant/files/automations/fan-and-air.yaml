@@ -130,6 +130,10 @@
         {{ trigger.platform != 'state'
            or (trigger.from_state is not none
                and trigger.from_state.state not in ['unknown', 'unavailable']) }}
+    # Later readings wait too until the reconcile has rebuilt the override. When the FP300 reports
+    # before the AirGradient, the first AirGradient reading already follows a number.
+    - condition: template
+      value_template: "{{ not is_state_attr('automation.bedroom_fan_startup_reconcile', 'current', 1) }}"
   action:
     - service: script.bedroom_apply_fan
 

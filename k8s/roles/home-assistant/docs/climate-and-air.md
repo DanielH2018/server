@@ -43,14 +43,15 @@ advisor.
   `bedroom_fan_temperature` re-applies the auto level on the first post-boot temp report (observed live:
   a hand-set L3 bumped to L5 after a deploy — the documented [[ha-stale-override-restore-on-deploy]]
   trap, in the "lost my change" direction). Two coordinated fixes: (1) `bedroom_fan_temperature` now
-  skips a temp **state** trigger whose `from_state` is `unknown`/`unavailable` (the boot re-report), so
-  the restart can't drive the fan and the reconcile gets a clean window; (2) `bedroom_fan_startup_reconcile`
+  skips a temp **state** trigger whose `from_state` is `unknown`/`unavailable` (the boot re-report), and
+  every trigger while `bedroom_fan_startup_reconcile` runs, so the restart can't drive the fan before the
+  override is rebuilt; (2) `bedroom_fan_startup_reconcile`
   (on `homeassistant` start) captures the fan's restored level FIRST (the DREO cloud keeps the physical
   speed across the restart), then once temp is known compares it to the **hysteresis-free** auto ideal
   (`fan_target_level` with `cur_level=0`) — under auto control the fan tracks within ~1 level of ideal,
   so a fan >1 level off was hand-set: it re-engages the override, re-arms `expected_level`, and
   re-asserts the level. Only when home + fan on + temp known; the `>1` tolerance means a legit auto level
-  never trips it. Does NOT recover a manual speed within 1 level of the auto ideal (accepted).
+  rarely trips it (the FP300 fallback can be 0.9 °F off, about 0.7 of a level). Does NOT recover a manual speed within 1 level of the auto ideal (accepted).
 - **Air purifier.** `automation.bedroom_air_purifier_presence` (`files/automations/fan-and-air.yaml`)
   runs `switch.air_purifier` while the room is occupied, overnight, and while indoor PM2.5 or VOC is
   high. It reads the two thresholds' `_held` sensors, which keep their state while the AirGradient is
