@@ -201,7 +201,6 @@ observability_dashboard_folders:
     - host-jobs.json
     - landings.json
     - longhorn-storage.json
-    - node-exporter-full.json
     - ups-power-battery.json
   Logs:
     - logs.json

@@ -1,6 +1,6 @@
 # Observability dashboards and telemetry record
 
-Evidence and history behind `k8s/roles/observability/CLAUDE.md`, which keeps the rules a session loads on every touch of the role (#2925, #2993). The first half covers the Grafana boards: how the two community boards are seeded, the panel-query traps a 2026-09-10 audit measured, and the B2 usage board that was removed. The second half covers the Grafana OIDC measurements, the four behaviours that make an idle telemetry stack look broken, the commands that exercise the pipeline end to end, and how Claude spend splits by session kind.
+Evidence and history behind `k8s/roles/observability/CLAUDE.md`, which keeps the rules a session loads on every touch of the role (#2925, #2993). The first half covers the Grafana boards: how a board round-trips, the panel-query traps a 2026-09-10 audit measured, and the B2 usage board that was removed. The second half covers the Grafana OIDC measurements, the four behaviours that make an idle telemetry stack look broken, the commands that exercise the pipeline end to end, and how Claude spend splits by session kind.
 
 Nothing tests the board half. `k8s/roles/observability/builder_lib/grafana.py:dashboards`, the board lists in `k8s/roles/observability/defaults/main.yml:observability_dashboard_folders` and the JSON under `k8s/roles/observability/files/` are the authority on what is provisioned; where a paragraph here disagrees with them, the tree is right.
 
@@ -10,22 +10,10 @@ Nothing tests the board half. `k8s/roles/observability/builder_lib/grafana.py:da
 to the JSON in the role. It execs into the `observability/grafana` pod via `sudo k3s kubectl`, so
 expect a sudo prompt.
 
-`scripts/grafana/fetch_grafana_dashboards.py` seeds the two community boards, each pinned to a
-`grafana.com` REVISION in `scripts/grafana/fetch_grafana_dashboards.py:DASHBOARDS` (1860 at
-revision 45, 14282 at revision 1). Until 2026-09-28 it fetched `revisions/latest`, so an
-unrelated re-run could rewrite all 13,746 lines of `node-exporter-full.json`. Bump a revision in
-its own commit and read the diff.
-
-A fresh fetch still differs from the committed boards: both carry hand edits the script does not
-reproduce, and query-variable defaults resolve against the live Prometheus. So it refuses to
-overwrite a differing board and writes nothing (#2912); `--overwrite` takes the upstream form,
-after which re-apply the hand edits.
-
 `Apps/qui-overview.json` is a hand import of upstream's board at
-`https://getqui.com/examples/qui-grafana-dashboard.json`, which `grafana.com` does not host, so
-the fetch script cannot seed it. To refresh it, download that file and apply the fetch script's
-transforms by hand: drop `__inputs` and `__requires`, set `id` to null, replace
-`${DS_PROMETHEUS}` with `EGdsQqhVk`, and write it with `export_grafana_dashboards.py:dump`. The
+`https://getqui.com/examples/qui-grafana-dashboard.json`. To refresh it, download that file, drop
+`__inputs` and `__requires`, set `id` to null, replace `${DS_PROMETHEUS}` with `EGdsQqhVk`, and
+write it with `export_grafana_dashboards.py:dump`. The
 board carries one hand edit. Upstream's *Collection errors (5m)* panel runs `sum_over_time`
 over the `qbittorrent_scrape_errors_total` counter, which sums cumulative values; the committed
 board reads `increase(...[5m])` instead. The four tracker panels can be empty without a fault. On
@@ -46,10 +34,7 @@ returns data. CPU, memory and swap select `container!=""` and group by
 `container!=""` series carries a network counter. The dead `containergroup` variable, which read
 a Docker label no series has, was dropped.
 
-The board stays a board of its own rather than merging into `node-exporter-full.json`. That one
-is a pinned community board the fetch script re-seeds, so panels merged into it would conflict
-with every re-seed. This board is the only compact view of host totals beside per-container
-usage.
+This board is the only compact view of host totals beside per-container usage.
 
 ## Two panels guard against an absent series
 
