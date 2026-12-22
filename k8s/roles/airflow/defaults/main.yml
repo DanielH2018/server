@@ -1,17 +1,4 @@
 ---
-# Built from templates/Dockerfile.j2, which bakes the DAGs under files/dags/ into the image.
-# The promote workflow's `images` job builds it and pushes it to GHCR under its content tag, and
-# the renderer points this ref there with `imagePullPolicy: IfNotPresent`. A DAG edit moves the
-# content tag, so the next promotion rolls every Airflow pod onto the new DAGs.
-#
-# Renovate cannot track this var (a local registry ref); the Dockerfile's FROM line is what moves,
-# and Renovate's dockerfile manager watches it.
-airflow_k8s_image: "{{ k8s_ghcr_pull_host }}/airflow:{{ k8s_built_image_tags.get('airflow', 'latest') }}"
-# The task pod image of a task that needs more than the stdlib: Airflow's image plus polars,
-# nflreadpy and dbt (templates/Dockerfile-sports.j2). A task selects it through its
-# `executor_config`, which reads it from the `SPORTS_IMAGE` env.
-airflow_k8s_sports_image: "{{ k8s_ghcr_pull_host }}/sports:{{ k8s_built_image_tags.get('sports', 'latest') }}"
-
 # Renovate's k8s-defaults manager tracks this pin.
 airflow_k8s_postgres_image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8bedc75f350272ce9614808adb0891aeed17ddcc7178b210cb4
 
@@ -143,16 +130,6 @@ image_builder_builds:
       "{{ role_file('files/dbt/macros/generate_schema_name.sql') }}": generate_schema_name.sql
       "{{ role_file('files/dbt/macros/grant_reader_usage.sql') }}": grant_reader_usage.sql
       "{{ role_file('files/dbt/tests/assert_usage_shares_are_fractions.sql') }}": assert_usage_shares_are_fractions.sql
-
-# The routed Deployment is the api-server; the three below run beside it.
-manifests_rollout: airflow
-# In migrate the next instance reads the role's Secret and the rollout waits for its restore.
-manifests_extra_rollouts: >-
-  {{ [{'name': 'airflow-scheduler', 'image': 'airflow'},
-      {'name': 'airflow-dag-processor', 'image': 'airflow'},
-      {'name': 'airflow-postgres'}]
-     + ([{'name': 'airflow-postgres-next', 'restart_on': ['secret']}]
-        if airflow_k8s_postgres_phase == 'migrate' else []) }}
 
 # Each entry becomes a Secret through scripts/renderer/builders/role.py:declared_secret.
 render_secrets:

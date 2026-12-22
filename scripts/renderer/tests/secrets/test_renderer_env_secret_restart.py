@@ -250,7 +250,7 @@ def test_every_env_secret_a_workload_reads_moves_its_checksum_is_clean(
             name = obj["metadata"]["name"]
             found[(tag, name)] = unhashed_env_secrets(
                 template,
-                targets.get(name, ()),
+                targets.get(name, {"ConfigMap", "Secret"}),
                 rendered | shipped.get(tag, set()),
                 outside,
             )

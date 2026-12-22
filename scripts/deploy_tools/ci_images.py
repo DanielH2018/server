@@ -11,9 +11,10 @@
 - `push OUT`, after `docker login`. `OUT/known-digests.json` names the digest a signed bundle
   recorded for each image (`promote.py known-digests`). An image it names is reused at that
   digest once GHCR serves it. Every other image is built and pushed, whatever its content tag
-  names in the registry, then read back with a token fetched after the build. A build that
-  fails is tried once more. A failed image does not stop the others. `push` writes the digest
-  of every image to `OUT/image-digests.json`, which the render pins each ref by.
+  names in the registry, and settles at the digest its build names once GHCR serves that
+  digest. A build that fails is tried once more. A failed image does not stop the others.
+  `push` writes the digest of every image to `OUT/image-digests.json`, which the render pins
+  each ref by.
 - `build OUT --base BASE`, in CI's `flux_roundtrip` job on a pull request, with no token.
   BASE is the base commit's render. It builds, without pushing, each image whose name and
   content tag BASE does not also hold, so a context that cannot build is red on the pull
@@ -40,7 +41,6 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from pathlib import Path
 
 from lib import image_digests
@@ -145,14 +145,6 @@ def plan(out: Path) -> list[tuple[str, str]]:
     return planned
 
 
-@dataclass(frozen=True)
-class Answer:
-    """The registry's answer for one tag: the HTTP status, and the digest when it is served."""
-
-    status: int
-    digest: str = ""
-
-
 class Registry:
     """Reads GHCR's manifests for this owner's packages with the workflow's own token."""
 
@@ -195,11 +187,11 @@ class Registry:
             )
         return token
 
-    def lookup(self, name: str, reference: str) -> Answer:
-        """The registry's answer for `name` at `reference`, a tag or a digest."""
-        status, headers, _ = self._open(
+    def status(self, name: str, digest: str) -> int:
+        """The HTTP status the registry answers for `name` at `digest`, 200 when it is served."""
+        status, _, _ = self._open(
             urllib.request.Request(
-                f"https://{REGISTRY}/v2/{OWNER}/{name}/manifests/{reference}",
+                f"https://{REGISTRY}/v2/{OWNER}/{name}/manifests/{digest}",
                 method="HEAD",
                 headers={
                     "Authorization": f"Bearer {self._token(name)}",
@@ -207,10 +199,7 @@ class Registry:
                 },
             )
         )
-        lowered = {k.lower(): v for k, v in headers.items()}
-        return Answer(
-            status, lowered.get("docker-content-digest", "") if status == 200 else ""
-        )
+        return status
 
 
 def ref(name: str, tag: str) -> str:
@@ -299,7 +288,7 @@ def _build(
 def push(
     out: Path,
     known: Mapping[str, str],
-    lookup: Callable[[str, str], Answer],
+    status: Callable[[str, str], int],
     build: Callable[[str, str, Path], str | None],
     sleep: Callable[[float], None] = time.sleep,
 ) -> tuple[dict[str, str], list[str]]:
@@ -307,6 +296,7 @@ def push(
 
     Args:
         known: The digest a signed bundle recorded for each `<name>:<content tag>`.
+        status: The HTTP status for a name and a digest, as `Registry.status` reads it.
 
     Returns:
         The digest of each image, and one problem per image that has none.
@@ -319,17 +309,17 @@ def push(
         image = f"{name}:{tag}"
         if image in known:
             try:
-                held = lookup(name, known[image])
+                held = status(name, known[image])
             except (OSError, RuntimeError, ValueError) as exc:
                 problems.append(f"{ref(name, tag)}: the registry read failed: {exc}")
                 continue
-            if held.status == 200:
+            if held == 200:
                 print(f"{ref(name, tag)} is reused at {known[image]}")
                 digests[image] = known[image]
                 continue
-            if held.status != 404:
+            if held != 404:
                 problems.append(
-                    f"{ref(name, tag)}: the registry answered HTTP {held.status} for "
+                    f"{ref(name, tag)}: the registry answered HTTP {held} for "
                     f"{known[image]}, so whether it is served is unknown"
                 )
                 continue
@@ -337,27 +327,24 @@ def push(
         if built is None:
             problems.append(f"{ref(name, tag)}: the build or its push failed")
             continue
+        # DECIDED: the pin is the digest the build names, not the one its tag serves, because a tag
+        # can move after the push. A docker driver that names the config digest fails the read-back.
+        if not DIGEST_RE.fullmatch(built):
+            problems.append(f"{ref(name, tag)}: the build pushed, but names no digest")
+            continue
         try:
-            after = lookup(name, tag)
+            served = status(name, built)
         except (OSError, RuntimeError, ValueError) as exc:
             problems.append(f"{ref(name, tag)}: the read-back failed: {exc}")
             continue
-        # DECIDED: the read-back requires that GHCR serves the tag, not that it serves the
-        # build metadata's digest. The job builds on the runner's default `docker` driver,
-        # whose `containerimage.digest` can be the config digest rather than the manifest
-        # digest GHCR serves. docker/setup-buildx-action would move the build cache out of
-        # reach of the `docker system prune` that lets every build fit on one runner.
-        if after.status != 200 or not DIGEST_RE.fullmatch(after.digest):
+        if served != 200:
             problems.append(
                 f"{ref(name, tag)}: the build pushed, but the registry answers HTTP "
-                f"{after.status} at {after.digest or 'no digest'}"
+                f"{served} for {built}"
             )
             continue
-        print(
-            f"pushed {ref(name, tag)}; the build names {built or 'no digest'}, "
-            f"and GHCR serves {after.digest}"
-        )
-        digests[image] = after.digest
+        print(f"pushed {ref(name, tag)} at {built}")
+        digests[image] = built
     return digests, problems
 
 
@@ -423,7 +410,7 @@ def main(argv: list[str] | None = None) -> int:
             known = image_digests.parse(
                 (args.out / image_digests.KNOWN_FILE).read_text()
             )
-            digests, problems = push(args.out, known, registry.lookup, docker_build)
+            digests, problems = push(args.out, known, registry.status, docker_build)
             if not problems:
                 (args.out / image_digests.PUSHED_FILE).write_text(
                     image_digests.dump(digests)

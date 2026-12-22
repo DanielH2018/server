@@ -33,7 +33,7 @@ def deployment(ctx: Context) -> Manifest:
     ping = {"path": "/ping", "port": port, "httpHeaders": servarr.PROBE_HOST_HEADER}
     container = {
         "name": "bazarr",
-        "image": ctx["bazarr_k8s_image"],
+        "image": workload.built_image(ctx, "bazarr"),
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
         # The s6 privilege-drop set; no NET_BIND_SERVICE, since the port is above 1024.

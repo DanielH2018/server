@@ -18,7 +18,7 @@ def deployment(ctx: Context) -> Manifest:
     port = {"port": 5000}
     container = {
         "name": "ical-proxy",
-        "image": ctx["ical_proxy_k8s_image"],
+        "image": workload.built_image(ctx, "ical-proxy"),
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": 5000}],
         "env": [

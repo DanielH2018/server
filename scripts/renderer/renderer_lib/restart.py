@@ -118,7 +118,7 @@ def restart_targets(
         )
     except (ValueError, jinja2.TemplateError) as exc:
         raise RenderError(f"{tag}: its restart targets do not resolve: {exc}") from exc
-    primary = values.get("manifests_rollout", tag)
+    primary = values.get("manifests_rollout", "")
     extra = _entries(tag, "manifests_extra_rollouts", values)
     if not isinstance(primary, str):
         raise RenderError(f"{tag}: manifests_rollout must be a name")

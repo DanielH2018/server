@@ -177,6 +177,16 @@ def pulled_repository(ref: str) -> str:
     return repo
 
 
+def built_images(defaults: dict[str, Any]) -> list[str]:
+    """The name of each image the role builds that no `*_image` default names."""
+    named = {pulled_repository(ref) for _, ref in image_vars("", defaults, {})}
+    return [
+        name
+        for build in defaults.get("image_builder_builds") or []
+        if f"{GHCR}/{(name := str(build['image_builder_name']))}" not in named
+    ]
+
+
 def glance_lines(
     entry: dict[str, Any],
     role_dir: Path,
@@ -198,11 +208,14 @@ def glance_lines(
     tags = ",".join(entry_tags(entry))
     lines = [f"- **Applied by:** {owner_stance(tags)}"]
 
-    images = image_vars(name, defaults, group_vars)
+    images = [f"`{GHCR}/{built}` (built here)" for built in built_images(defaults)]
+    images += [
+        f"`{pulled_repository(ref)}` (`{var}`)"
+        for var, ref in image_vars(name, defaults, group_vars)
+    ]
     if images:
         label = "Image" if len(images) == 1 else "Images"
-        pins = ", ".join(f"`{pulled_repository(ref)}` (`{var}`)" for var, ref in images)
-        lines.append(f"- **{label}:** {pins}")
+        lines.append(f"- **{label}:** {', '.join(images)}")
 
     route = k8s_route(entry, k8s_roles)
     if route.startswith("no route"):
