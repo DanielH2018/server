@@ -229,7 +229,7 @@ def test_a_file_with_no_document_is_flagged(tmp_path):
     roles, inventory = _widget(
         tmp_path, "def manifests(ctx):\n    return {'empty.yaml': []}\n"
     )
-    with pytest.raises(RenderError, match=r"empty\.yaml holds no document"):
+    with pytest.raises(RenderError, match=r"empty\.yaml.* with no document"):
         render_tag("widget", {}, roles=roles, inventory=inventory)
 
 
@@ -325,6 +325,18 @@ def test_a_deferred_that_writes_no_file_of_its_own_is_flagged(tmp_path, name, re
     )
     with pytest.raises(RenderError, match=reason):
         render_tag("widget", {}, roles=roles, inventory=inventory)
+
+
+@pytest.mark.parametrize("kind", [DEFERRED, VERIFY, PRECHECK], ids=lambda k: k.suffix)
+def test_a_kind_whose_file_holds_no_document_keeps_its_directory(tmp_path, kind):
+    entry = kind.suffix.removeprefix("-")
+    roles, inventory = _widget(
+        tmp_path, f"{PLAIN}\n\ndef {entry}(ctx):\n    return {{'emptied.yaml': []}}\n"
+    )
+    files = render_tag("widget", {}, roles=roles, inventory=inventory).kinds[kind]
+
+    assert sorted(files) == ["emptied.yaml", KUSTOMIZATION]
+    assert _docs(files["emptied.yaml"]) == []
 
 
 VERIFYING = (

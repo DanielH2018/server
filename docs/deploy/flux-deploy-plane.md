@@ -2129,18 +2129,29 @@ checks share one implementation of them, `stem` and `prune_disabled` in
 A flux-owned service retires through its own render, in this order:
 
 1. **If the tag renders `<tag>-deferred`, `<tag>-verify` or `<tag>-precheck`, a first PR empties
-   those templates.** These kinds keep `deletionPolicy: Orphan`, so their objects outlive a
-   Kustomization that leaves the bundle. Overwrite each template with an empty file. Keep the
-   file, and keep the builder's `deferred(ctx)`, because the renderer
-   writes a directory, and so a Kustomization, only for a kind that still has a file. The
-   Kustomization then holds no
-   object, and its inventory prune deletes the old ones. Deleting the template instead removes
-   the Kustomization and leaves its objects behind. The PR carries a `Removes-Object:` line
+   that kind's files.** These kinds keep `deletionPolicy: Orphan`, so their objects outlive a
+   Kustomization that leaves the bundle. The builder's `deferred(ctx)`, `verify(ctx)` or
+   `precheck(ctx)` writes the kind's files. Keep the function and each file name it returns,
+   and map each name to an empty list, such as `return {"rbac-observability.yaml": []}`. The
+   renderer writes a directory, and so a Kustomization, only for a kind that still has a file.
+   The Kustomization then holds no object, and its inventory prune deletes the old ones.
+   Deleting the function instead removes the Kustomization and leaves its objects behind, and
+   so does a `verify` or `precheck` that returns `{}`. The renderer adds a gate Job to
+   `<tag>-verify` for each `flux_cronjob_gates` entry. To remove a gate Job, the PR removes
+   the entry and the CronJob it names together, because
+   `tests/deploy/test_cronjob_only_roles_include_the_gate.py` and
+   `tests/deploy/test_k8s_autodeploy_batch_gates.py` refuse a CronJob that renders with no
+   gate. The CronJob's schedule therefore stops at this PR, before the rest of the service. A
+   role whose only verify Jobs are gates gains a `verify(ctx)` that returns
+   `{"job.yaml": []}`, which keeps the Kustomization. The PR also
+   removes each alert rule, `netpol_from` peer and test entry that names a workload it stops
+   rendering. An alert rule left behind can page once a CronJob's runs stop. The PR carries a `Removes-Object:` line
    for each object (*Removing an object on purpose*). A `NO_RESTART` entry that
    names an emptied workload goes too, because the renderer refuses a name with no workload in
    the render. `promote` must move `prod` to a commit
    that holds this PR, and the objects must read `NotFound`, before the next step.
-   `scripts/validate/tests/renders/test_validate_cross_plane_retirement.py` renders both forms.
+   `scripts/validate/tests/renders/test_validate_cross_plane_retirement.py` renders the
+   emptied form and the deleted function.
 1. **The retiring PR removes the `containers_list` entry and the role.** It carries a
    `Removes-Object:` line for each object with no prune exemption in every directory the tag
    still renders: `cluster/<tag>/` and each suffixed kind, whose objects arm 3 counts for

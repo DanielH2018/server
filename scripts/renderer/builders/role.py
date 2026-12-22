@@ -20,6 +20,11 @@ builder's documents as `ctx["manifests_documents"]`, each secret in them as `${k
 (`tag_files`). The role's claims and declared Secrets come from its defaults (`claim`,
 `declared_secret`).
 
+A file of `deferred`, `verify` or `precheck` may hold an empty list. The kind's Kustomization
+then stays in the bundle without that file's objects, and Flux prunes them, which is how a
+retiring role empties a kind (docs/deploy/flux-deploy-plane.md, *Retiring a flux-owned
+service*). Every file of `manifests` holds at least one document.
+
 A builder may split into parts under `builder_lib/`, imported relatively, with its entry
 functions in `builder.py`. A render writes no bytecode into the role. Each call of `build`
 runs the builder twice in child processes (`isolation.py`), each time with other tokens in
@@ -64,11 +69,12 @@ def build(role_dir: Path, ctx: Context) -> dict[str, list[Manifest]]:
 
     Raises:
         SyntaxError: A file of the builder does not parse.
-        ValueError: A part under `builder_lib/` defines a name only `builder.py` may, or
-            `deferred` returns no file or one that `manifests` writes too.
+        ValueError: A part under `builder_lib/` defines a name only `builder.py` may,
+            `manifests` writes a file with no document, or `deferred` returns no file or
+            one that `manifests` writes too.
         BuilderError: The builder raised in its process, a `KeyError` for a name `ctx`
-            lacks among the causes, defines no `manifests`, writes a file with no document,
-            or ships text that depends on a secret's token (`isolation.run_builder`).
+            lacks among the causes, defines no `manifests`, or ships text that depends on
+            a secret's token (`isolation.run_builder`).
     """
     own, later = _manifests(role_dir, ctx)
     return {**own.built, **later.built}
@@ -77,6 +83,9 @@ def build(role_dir: Path, ctx: Context) -> dict[str, list[Manifest]]:
 def _manifests(role_dir: Path, ctx: Context) -> tuple[Shipped, Shipped]:
     """What `manifests` and `deferred` ship, the second empty for a role that defers none."""
     own = run_builder(role_dir, ctx, secret_keys(), ENTRY)
+    empty = sorted(name for name, documents in own.built.items() if not documents)
+    if empty:
+        raise ValueError(f"`{ENTRY}` writes {empty} with no document")
     if not builder_defines(role_dir, DEFERRED_ENTRY):
         return own, Shipped({}, {})
     later = run_builder(role_dir, ctx, secret_keys(), DEFERRED_ENTRY)
