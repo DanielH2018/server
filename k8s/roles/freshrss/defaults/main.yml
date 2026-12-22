@@ -33,11 +33,6 @@ k8s_claims:
     storage_class: "{{ freshrss_k8s_storage_class }}"
     size: "{{ freshrss_k8s_size }}"
 
-# nginx rereads conf.d only on start or SIGHUP and a ConfigMap update tells it nothing, so an edited
-# cache config would apply, report changed, and never take effect.
-manifests_extra_rollouts:
-  - name: freshrss-feed-cache
-
 # The FreshRSS settings git records, as dotted paths into data/config.php (`system`) and each
 # data/users/<user>/config.php (`user`). The config-check init container prints a key pinned to
 # a value as `drift` when the live value differs, and a key pinned to null with its live value

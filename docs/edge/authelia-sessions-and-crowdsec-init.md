@@ -52,8 +52,7 @@ stored. Three rolls in one day on 2026-09-10 is what surfaced it.
 
 **A roll is cheap here, which is why this matters.** The portal rolls whenever its config
 changes, and with several worktrees editing this role at once that is several times a day.
-`authelia-redis` restarts on its own Secret only: its `manifests_extra_rollouts` entry carries
-`restart_on: ['secret']`, and its pod reads nothing but the `authelia-redis` Secret, so its
+`authelia-redis` restarts on its own Secret only: its pod reads nothing but the `authelia-redis` Secret, so its
 `checksum/restart` never moves with the portal's config.
 `tests/services/authelia/test_authelia_redis_sessions.py` pins that, the redis provider block,
 and the 6379 agreement between the containerPort, the Service and the NetworkPolicy.

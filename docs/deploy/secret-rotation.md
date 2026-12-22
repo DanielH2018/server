@@ -319,8 +319,8 @@ before deciding what is due. Examples:
   five: `k8s-traefik-agent`, `k8s-authelia-agent`, `k8s-node-agent-daniel-box`,
   `k8s-node-agent-daniel-server` and `crowdsec-verify`. The two node agents come from
   `crowdsec_k8s_node_agent_machines` in the role's `defaults/main.yml`; a node joining the
-  cluster adds a name there. The landing restarts the node-agent DaemonSet, because the role
-  names `crowdsec-node-agent` in `manifests_extra_rollouts`, which makes it a restart target.
+  cluster adds a name there. The landing restarts the node-agent DaemonSet, because the
+  renderer stamps a restart checksum on each workload that reads a Secret of its own render.
   That restart is what rotates them: `AGENT_PASSWORD` arrives through a `secretKeyRef`, and
   env resolves once at pod start, so only a new pod reads the new value. Expect the node agents
   to fail their LAPI login from the delete until the new engine pod's `lapi-register` runs.
