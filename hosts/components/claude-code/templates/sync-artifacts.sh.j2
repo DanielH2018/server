@@ -12,6 +12,7 @@
 # default (claude_code_artifacts_sync_minute). Each run logs a `status=<up|down>` line under the
 # `sync-artifacts` tag and writes `sync-artifacts.prom` for node_exporter's textfile collector;
 # Prometheus's ArtifactsSyncFailed and ArtifactsSyncNotReporting rules page from that file.
+# It exits 0 once the verdict is written, up or down, and non-zero when it could not write one.
 # Environment, optional: SYNC_ARTIFACTS_STATE_DIR (default /tmp), which holds
 # the lock and the per-peer failure counters. The peers it pulls from are the
 # claude_code_artifacts_peer_sources entries rendered into this file.
@@ -36,7 +37,6 @@ state_dir="${SYNC_ARTIFACTS_STATE_DIR:-/tmp}"
 exec 9>"${state_dir}/sync-artifacts.lock"
 flock -n 9 || exit 0
 
-status=0
 # Goes down only when a peer's streak reaches the stderr-line threshold, so a briefly-off peer stays
 # up.
 verdict=up
@@ -88,7 +88,6 @@ else
     report="${report:+$report; }{{ peer.name }} failed $fails consecutive run(s), DOWN at \
 {{ claude_code_artifacts_sync_alert_after_failures }}"
   fi
-  status=1
 fi
 {% endfor %}
 
@@ -98,13 +97,8 @@ fi
 # --delete leaves the mirror equal to the peer by construction, so the failure streak covers a
 # broken transport and the NotReporting deadline covers a timer that stopped running at all.
 #
-# A missing library skips the textfile rather than exiting: the sync is the job and the verdict only
-# reports on it. Silence then pages ArtifactsSyncNotReporting at its deadline. The override exists
-# for the tests, which must not write the live textfile directory.
-#
-# set +e first: the sync's own outcome is already in $status, so nothing in the verdict may end
-# the script before `exit "$status"`.
-set +e
+# The library is read this late so a host that lacks it still syncs. The override exists for the
+# tests, which must not write the live textfile directory.
 verdict_ts=$(date +%s)
 
 # The journal line first, on every run, so `journalctl -t sync-artifacts` reads the outcome.
@@ -124,15 +118,16 @@ deadline_s={{ 2 * 60 * (_every_n | int) + 300 }}
 {{ sync_artifacts_cron_minute_not_every_n | mandatory('claude_code_artifacts_sync_minute must be */N for sync-artifacts.sh to derive deadline_s, got ' ~ claude_code_artifacts_sync_minute) }}
 {% endif %}
 check_lib="${SYNC_ARTIFACTS_CHECK_LIB:-/usr/lib/homelab/homelab-check-lib.sh}"
-if [ -r "$check_lib" ]; then
-  # shellcheck source=/dev/null
-  source "$check_lib"
-  success=0
-  [ "$verdict" = up ] && success=1
-  write_check_textfile sync-artifacts "$success" "$verdict_ts" "$deadline_s" \
-    || echo "textfile write failed (verdict=$verdict)" >&2
-else
+if [ ! -r "$check_lib" ]; then
   echo "$check_lib missing, no textfile written; install homelab-daniel-box on this host" >&2
+  exit 1
 fi
-
-exit "$status"
+# shellcheck source=/dev/null
+source "$check_lib"
+success=0
+if [ "$verdict" = up ]; then success=1; fi
+# A failed peer is the verdict, not this unit's failure: exiting 1 would also page SystemdUnitsFailed.
+write_check_textfile sync-artifacts "$success" "$verdict_ts" "$deadline_s" || {
+  echo "textfile write failed (verdict=$verdict)" >&2
+  exit 1
+}

@@ -221,7 +221,7 @@ def test_a_failed_star_push_counts_toward_the_streak(tmp_path):
     """Until the push lands, the peer's prune can delete what was starred, so it is not a success."""
     run = _runner(tmp_path)
     run.stars.write_text(f"{PEER}/plan.html\n")
-    assert run("push-fail").returncode == 1
+    run("push-fail")
     assert f"{PEER} failed (consecutive run 1)" in run.journal.read_text()
 
 
@@ -357,10 +357,17 @@ def test_the_textfile_follows_the_logged_verdict_and_carries_the_derived_deadlin
     """The ArtifactsSync* rules page on this file, so it must say what the journal line says."""
     run = _runner(tmp_path)
     for _ in range(THRESHOLD - 1):
-        run("fail")
+        assert run("fail").returncode == 0
     assert _series(run.prom)['homelab_check_success{check="sync-artifacts"}'] == "1"
-    run("fail")
+    assert run("fail").returncode == 0
     series = _series(run.prom)
     assert series['homelab_check_success{check="sync-artifacts"}'] == "0"
     # */5 renders two periods plus 300s.
     assert series['homelab_check_deadline_seconds{check="sync-artifacts"}'] == "900"
+
+
+@pytest.mark.parametrize("knob", ["TEXTFILE_DIR", "SYNC_ARTIFACTS_CHECK_LIB"])
+def test_a_verdict_that_cannot_be_written_fails_the_run_after_the_sync(tmp_path, knob):
+    run = _runner(tmp_path)
+    assert run("ok", **{knob: str(tmp_path / "absent")}).returncode == 1
+    assert run.last_verdict() == f"up {PEER} synced"
