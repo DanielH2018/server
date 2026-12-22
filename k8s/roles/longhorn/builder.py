@@ -11,6 +11,10 @@ from renderer.builders.role import Context, Manifest
 
 NAMESPACE = "longhorn-system"
 
+# A timeout on a forward-only tag writes DEPLOY_HOLD, so 10m covers a cold-pull version bump
+# across two sequential pods plus driver-deployer, ui and global-manager (`wait: true`).
+ROLLOUT_TIMEOUT = "10m"
+
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {

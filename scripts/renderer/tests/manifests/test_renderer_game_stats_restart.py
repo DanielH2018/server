@@ -34,7 +34,6 @@ LIB = "stats_lib.py"
 GAMES = {
     "valheim-stats": ("valheim-stats-script", "valheim_stats.py"),
 }
-KINDS = frozenset({"ConfigMap", "Secret"})
 # A client-side apply copies the object into an annotation capped at
 # 262144 bytes. Half of it leaves room for the scripts to grow before the apply is refused.
 ANNOTATION_BUDGET = 262144 // 2
@@ -83,8 +82,7 @@ def _pod(obj: dict) -> dict:
 
 
 def _values(files: dict[str, str]) -> dict[str, str]:
-    targets = dict.fromkeys(GAMES, KINDS)
-    return restart_values(TAG, {TAG: files}, targets, (), {})
+    return restart_values(TAG, {TAG: files}, (), {})
 
 
 def _with_edit(files: dict[str, str], key: str) -> dict[str, str]:

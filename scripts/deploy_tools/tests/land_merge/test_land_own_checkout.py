@@ -70,6 +70,23 @@ def test_an_unreadable_base_is_unknown_rather_than_clean(history):
     assert own_checkout.stale_paths(_git, root, "0" * 40, ["reader.py"]) is None
 
 
+def test_a_landing_fix_merged_after_the_pr_is_flagged(history):
+    root = _checkout(history, history["merge"])
+    tip = commit(root, "the landing fix", **{"reader.py": "v3"})
+    _checkout(history, history["merge"])
+    paths = ["reader.py", "other.py"]
+    assert own_checkout.stale_paths(_git, root, f"{history['merge']}^1", paths) == []
+    got = own_checkout.stale_paths(_git, root, tip, paths, after=history["merge"])
+    assert got == ["reader.py"]
+
+
+def test_the_prs_own_change_is_clean_after_the_merge(history):
+    root = _checkout(history, f"{history['merge']}^1")
+    merge = history["merge"]
+    assert own_checkout.stale_paths(_git, root, merge, ["pr.txt"]) == ["pr.txt"]
+    assert own_checkout.stale_paths(_git, root, merge, ["pr.txt"], after=merge) == []
+
+
 def test_loaded_paths_keeps_only_modules_under_the_checkout(tmp_path):
     inside = SimpleNamespace(__file__=str(tmp_path / "scripts" / "a.py"))
     outside = SimpleNamespace(__file__="/usr/lib/python3/json/__init__.py")
@@ -141,6 +158,41 @@ def test_a_stale_checkout_without_since_grades_from_the_merges_parent():
     assert argv[argv.index("--since") + 1] == f"{'m' * 40}^1"
     assert argv[argv.index("--tags") + 1] == "glance"
     assert argv[argv.index("--verdict-file") + 1] == "/v"
+
+
+def test_a_reland_missing_a_later_landing_fix_grades_from_a_fresh_checkout():
+    ln, _ = make_landing(Fakes(stale_after_merge=["scripts/lib/render_guard.py"]))
+    ln.merge_sha = "m" * 40
+    with pytest.raises(fresh.GradeFresh, match="render_guard") as raised:
+        classify.refuse_stale_code(ln)
+    argv = raised.value.argv
+    assert argv[argv.index("--since") + 1] == f"{'m' * 40}^1"
+
+
+def test_a_reland_git_could_not_compare_after_the_merge_refuses():
+    ln, _ = make_landing(Fakes(stale_after_merge=None))
+    ln.merge_sha = "m" * 40
+    with pytest.raises(Outcome, match=r"could not compare .* with origin/master"):
+        classify.refuse_stale_code(ln)
+
+
+def test_a_landing_that_merged_its_pr_ignores_what_master_took_next():
+    """A batch holder merges its members after its own PR, and one may edit landing code."""
+    ln, _ = make_landing(Fakes(stale_after_merge=["a.py"]))
+    ln.merge_sha = "m" * 40
+    with pytest.raises(fresh.GradeFresh):
+        classify.refuse_stale_code(ln)
+    ln.direct_merge_subject = "Own"
+    classify.refuse_stale_code(ln)
+
+
+def test_a_fresh_checkouts_grading_does_not_move_again(monkeypatch):
+    ln, _ = make_landing(Fakes(stale_after_merge=["a.py"]))
+    ln.merge_sha = "m" * 40
+    with pytest.raises(fresh.GradeFresh):
+        classify.refuse_stale_code(ln)
+    monkeypatch.setenv(fresh.CHILD_ENV, "1")
+    classify.refuse_stale_code(ln)
 
 
 def test_a_comparison_git_could_not_make_refuses():

@@ -162,8 +162,7 @@ case. That cost is the intended one, because R4.8 has to reimplement each ansibl
 The refusal binds `renderer_env`, which the cluster render and its build contexts use.
 `strict_env`, which host and package modes render through, has every registered filter, and
 `resolve_vars` resolves variable values in its own environment, so the render refuses none of
-them. The census covers them instead: role defaults and inventory values, each role's render
-metadata for the keys `restart.py:TARGET_KEYS` names among them. H3 owns the host templates' subset.
+them. The census covers them instead: role defaults and inventory values. H3 owns the host templates' subset.
 
 The list holds filters no template names, because the expressions in role defaults use them:
 `combine` and `map` for observability's rollouts, and `reject` and the Longhorn claim filters. A

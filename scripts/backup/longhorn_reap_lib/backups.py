@@ -19,9 +19,10 @@ fixture.
                          it, for one --claim. Needs the claim's replacement volume to hold a
                          Completed backup of its own, and the live-volume list to contain that
                          volume.
-  --mode seeds           the seeds `scripts/backup/seed_volume_backup.py` makes, once the rotation
-                         covers their volume: at least --seed-floor Completed backups carrying a
-                         RecurringJob label. Narrow with --claim to pace the spend.
+  --mode seeds           the pre-label seeds, which `scripts/backup/seed_volume_backup.py` made
+                         before it labelled seeds, once the rotation covers their volume: at
+                         least --seed-floor Completed backups carrying a RecurringJob label.
+                         Narrow with --claim to pace the spend.
   --mode hand-made       backups made by hand, with no job label and no `seed-` prefix, that are
                          older than their volume's oldest labelled backup. Same floor and
                          --claim as the seeds mode.
@@ -35,9 +36,9 @@ be paced. For a weekly-tier (B2) backlog too large to pace, use
 backup-target sync then drops the dangling Backup CRs. the drain cannot reach R2, so a daily-tier
 volume's chain still goes through migrated-chain, one claim at a time.
 
-WHY A SEED NEEDS RETIRING AT ALL. A seed carries no RecurringJob label, so no job's `retain`
-ever counts it and no job ever prunes it. Every seed is stranded by construction, and the strays
-mode leaves it alone too: a backup with no job label reads as the current tier's own. Eleven
+WHY A PRE-LABEL SEED NEEDS RETIRING. It carries no RecurringJob label, so no job's `retain`
+counts it and no job prunes it. The strays mode leaves it alone too: a backup
+with no job label reads as the current tier's own. A labelled seed is its job's to prune. Eleven
 seeds from the 16 MiB migration held 5.4 G nominal against a 10 G B2 storage cap,
 valheim-config's alone 1.76 G. Retiring those eleven came to ~880 blocks, ~1,130 Class C.
 

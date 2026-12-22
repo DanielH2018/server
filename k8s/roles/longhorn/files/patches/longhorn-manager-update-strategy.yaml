@@ -15,7 +15,7 @@
 #     DaemonSet goes on to replace the old one. One pod down at a time cannot deadlock a hop.
 #   - The cost: a roll takes two pod starts in sequence instead of one, and on a version hop
 #     the two versions' webhooks run side by side for one pod's start. The `longhorn` role's
-#     `manifests_rollout_timeout` comment has the budget.
+#     `ROLLOUT_TIMEOUT` comment has the budget.
 # The patch changes `updateStrategy` only, not the pod template, so landing it rolls no pod.
 apiVersion: apps/v1
 kind: DaemonSet

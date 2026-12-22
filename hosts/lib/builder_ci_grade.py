@@ -1,10 +1,9 @@
 """The CI settings and the paged check-runs read that the builder and checkout-sync share.
 
 Split from host_package_builder.py, which imports it. The grading itself is
-`ci_verdict.ci_verdict`, which both components ship beside this module. Stdlib only, because
-the builder ships beside it with nothing else. checkout_sync.py imports `CiSettings`,
-`read_check_pages` and `token_refused`, and the `checkout-sync` component ships it too.
-renovate-notify imports `read_check_pages`, and its component ships it as well.
+`ci_verdict.ci_verdict`. The `host-lib` component installs both modules in /usr/lib/homelab.
+checkout_sync.py imports `CiSettings`, `read_check_pages` and `token_refused`, and
+renovate-notify imports `read_check_pages`. Stdlib only.
 """
 
 import urllib.error

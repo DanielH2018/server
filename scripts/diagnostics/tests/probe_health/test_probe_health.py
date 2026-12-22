@@ -263,7 +263,7 @@ def test_k8s_health_unparseable_restart_timestamp_does_not_fail_open():
 
 
 def test_k8s_health_restart_with_no_laststate_fails_closed():
-    """restartCount > 0 with no terminated state is still an unexplained restart."""
+    """restartCount > 0 with neither an exit record nor a running start fails."""
     text, code = health_rollout.format_k8s_health(
         _deploy(), parse_pods(pods(("app", 2, None))), "freshrss", NOW
     )

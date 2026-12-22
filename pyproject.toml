@@ -105,7 +105,7 @@ lint = [
   # ty's reason. The nodejs extra installs Node as a locked wheel,
   # so the hook downloads no Node at run time.
   "vulture>=2.16",                  # dead-name gate (prek hook); [tool.vulture] holds its ignore list
-  "rumdl==0.4.2",                  # markdownlint's rule set for CLAUDE.md (the `rumdl` prek hook);
+  "rumdl==0.4.3",                  # markdownlint's rule set for CLAUDE.md (the `rumdl` prek hook);
   # [tool.rumdl] holds its config. Pinned exactly for ty's reason: a
   # release can add a rule and turn master red on an unrelated PR.
   "claude-worktree",                # signatures for ty and pyright only; scripts/lib/_claude_worktree.py
@@ -174,6 +174,7 @@ pythonpath = [
   "hosts/components/worktree-holders/files",
   "hosts/components/gh-quota/files",
   "hosts/components/aide-scan/files",
+  "hosts/components/tmp-quota/files",
   # `scripts` is the one import root (docs/adr/0039-scripts-is-installed-in-place.md): every
   # module under it imports dotted, `from lib.git import git`. No subdirectory is listed, because
   # a listed one would let a bare sibling import pass here and fail in the cron or hook that runs
@@ -432,7 +433,7 @@ ignore_names = [
   # The sys.path bootstraps ruff's `allowed-unused-imports` names, imported for their effect.
   "host_modules", "_claude_worktree", "_claude_guard",
   # The names of `lib/repo_paths.py` that a render or a reader looks up in a role's builder.py.
-  "deferred", "OMITTED_DEFAULTS", "PRUNE_LABEL",
+  "deferred", "NO_RESTART", "OMITTED_DEFAULTS", "OUTSIDE_SECRETS", "PRUNE_LABEL", "ROLLOUT_TIMEOUT",
   # Hooks and handlers a framework calls by name.
   "do_*", "on_config", "on_files", "on_page_content", "pytest_*", "_missing_",
   # A Hypothesis state machine's TestCase, which pytest collects by name.
@@ -538,6 +539,7 @@ extra-paths = [
   "hosts/components/worktree-holders/files",
   "hosts/components/gh-quota/files",
   "hosts/components/aide-scan/files",
+  "hosts/components/tmp-quota/files",
   "hosts/lib",
   "hosts/components/deploy-ui/files",
   "k8s/roles/monitor-bridge/files",
@@ -714,6 +716,7 @@ extraPaths = [
   "hosts/components/worktree-holders/files",
   "hosts/components/gh-quota/files",
   "hosts/components/aide-scan/files",
+  "hosts/components/tmp-quota/files",
   "hosts/lib",
   "hosts/components/deploy-ui/files",
   "k8s/roles/monitor-bridge/files",

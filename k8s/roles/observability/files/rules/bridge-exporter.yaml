@@ -330,13 +330,17 @@ groups:
             host-packages: {{ with query
             "homelab_check_detail{job='monitor-bridge',check='host_packages'}" }}the builder is
             stalled: {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{ end }}{{
-            $s.Labels.detail }}{{ end }}.{{ else }}the builder has stopped fetching master or has
-            left a commit unbuilt.{{ end }}
+            if eq $s.Labels.detail "master unbuilt, reason=no-green" }}master CI has had no green
+            commit{{ with query
+            "homelab_builder_unbuilt_since_timestamp_seconds{job='node',reason='no-green'} > 0"
+            }} since {{ . | first | label "sha" }}{{ end }}{{ else }}{{
+            $s.Labels.detail }}{{ end }}{{ end }}.{{ else }}the builder has stopped fetching master
+            or has left a commit unbuilt.{{ end }}
           description: >-
-            The builder fetched master over 30 minutes ago, or a commit has waited over 7200
-            seconds to be built. The monitor-bridge log names the reason and sha, and
-            docs/deploy/host-packages.md has each reason's fix.
-            Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN host_packages '`.
+            For reason=no-green: master CI has had no green commit, or a CI job was renamed. Else
+            the builder's fetch is over 30 minutes old or a commit has waited over 7200 seconds.
+            docs/deploy/host-packages.md has each fix. `kubectl -n homelab logs
+            deploy/monitor-bridge | grep 'DOWN host_packages '`
           runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
       # `for: 10m` is the whole grace: a gauge at 0 for one 300s cycle spans 5-6 samples, so
       # `for: 5m`

@@ -49,7 +49,7 @@ def config_secret(ctx: Context) -> Manifest:
 def deployment(ctx: Context) -> Manifest:
     container = {
         "name": "nut",
-        "image": ctx["nut_k8s_image"],
+        "image": workload.built_image(ctx, "nut"),
         "imagePullPolicy": "IfNotPresent",
         # A loopback publish for the host's secondary upsmon, which runs the real
         # `systemctl poweroff`.
@@ -164,6 +164,6 @@ def ghcr_mirror_probe(ctx: Context) -> Manifest:
         },
         "data": {
             "repository": "danielh2018/nut",
-            "tag": ctx["nut_k8s_image"].split("@")[0].rsplit(":", 1)[1],
+            "tag": ctx["k8s_built_image_tags"]["nut"].split("@")[0],
         },
     }

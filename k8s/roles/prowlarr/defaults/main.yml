@@ -23,23 +23,6 @@ prowlarr_k8s_claim: prowlarr-config
 prowlarr_k8s_storage_class: longhorn
 prowlarr_k8s_size: 2Gi
 
-# The rollout budget for BOTH Deployments, declared once. Read as Flux's health-check
-# `timeout`, by the drain's `rollout status --timeout` and by
-# `progressDeadlineSeconds` in both deployment templates. The deadline has to move with the
-# timeout: at the 600s Kubernetes default, `rollout status` fails on ProgressDeadlineExceeded
-# whatever `--timeout` says (the valheim role measured exactly that).
-# Sized from a cold pull: daniel-server pulls the 292 MB flaresolverr digest in 8m53.87s and
-# prowlarr's own 80 MB image in 3m40.96s, both uncached. The 300s default fails the deploy after
-# its apply while the old flaresolverr pod serves throughout. That pod starts 535s after it is
-# scheduled.
-# DECIDED: 780s, which leaves 245s over the one measured pull. A cached image rolls in seconds,
-# so the budget costs time only on a real hang.
-# The literal is `manifests_rollout_timeout` because the renderer reads a role's Flux
-# Kustomization `timeout` only from a literal role default (`role_defaults` in
-# scripts/lib/k8s_roles.py); as an include var it would render Flux's 600s default.
-manifests_rollout_timeout: 780s
-prowlarr_k8s_rollout_timeout: "{{ manifests_rollout_timeout }}"
-
 # The app-keys seed tests each app with its stored key, so verify waits on these rolled pods.
 flux_verify_after:
   - lidarr
@@ -82,7 +65,7 @@ prowlarr_k8s_flaresolverr_port: 8191
 prowlarr_k8s_cpu_limit: "1"
 prowlarr_k8s_mem_limit: 1024Mi
 prowlarr_k8s_cpu_request: "100m"
-prowlarr_k8s_mem_request: 128Mi
+prowlarr_k8s_mem_request: 320Mi
 
 # Limit 2048Mi: a burst of overlapping solves OOM-kills the pod (137) at 1024Mi. DISABLE_MEDIA saves
 # bandwidth, not memory, and strips stylesheets too; revert by setting it false.
@@ -108,11 +91,6 @@ k8s_claims:
   - name: "{{ prowlarr_k8s_claim }}"
     storage_class: "{{ prowlarr_k8s_storage_class }}"
     size: "{{ prowlarr_k8s_size }}"
-
-# flaresolverr rolls with maxUnavailable: 0: a failed rollout leaves the OLD pod serving unseen.
-# manifests_rollout watches only `prowlarr`, so this entry queues flaresolverr for the drain check.
-manifests_extra_rollouts:
-  - name: flaresolverr
 
 render_secrets:
   # Prowlarr offers no scoped read-only key, so exportarr uses its own API key.

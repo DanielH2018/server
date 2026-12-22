@@ -128,72 +128,19 @@ def image_tag(ref: str) -> str:
     return ref.split("@", 1)[0].rsplit(":", 1)[-1]
 
 
-# A role that moves its number into a variable would silently read as the shared default.
 _SECONDS = re.compile(r"^(\d+)s$")
-_ROLE_VAR = re.compile(r"^\{\{\s*(\w+)\s*\}\}$")
 
 
-# Read from the renderer's constant, not pinned: a pinned copy would drift with every guard green.
-def _manifests_rollout_default_s() -> int:
-    """`ROLLOUT_TIMEOUT_DEFAULT`, the budget of a role with no timeout of its own, in seconds.
+def rollout_timeout_s(role: Path) -> int:
+    """The seconds a role gives its rollout: its builder's `ROLLOUT_TIMEOUT`, else the default.
 
-    RAISES when it is not spelled `<n>s`: a reader that fell back to a literal of its own would
-    re-create the drift this function exists to remove.
+    A budget not spelled `<n>s` RAISES: an unreadable budget must not read as the default.
     """
-    seconds = _SECONDS.match(ROLLOUT_TIMEOUT_DEFAULT.strip())
-    if not seconds:
-        raise AssertionError(
-            f"ROLLOUT_TIMEOUT_DEFAULT must read `<n>s`; read {ROLLOUT_TIMEOUT_DEFAULT!r}. Every "
-            "guard that sizes a role's rollout budget reads it from there."
-        )
-    return int(seconds.group(1))
-
-
-MANIFESTS_ROLLOUT_DEFAULT_S = _manifests_rollout_default_s()
-
-
-def rollout_seconds(value, role: Path) -> int | None:
-    """`"660s"` or `"{{ sonarr_k8s_rollout_timeout }}"` -> 660; None for anything else.
-
-    `role` is the role DIRECTORY, because a `{{ var }}` is resolved against that role's own
-    `defaults/main.yml`. Up to two references are chased, so the alias
-    `sonarr_k8s_rollout_timeout: "{{ manifests_rollout_timeout }}"` resolves; anything
-    else is unresolved, so a guard reading this gets None and says so.
-    """
-    text = str(value).strip().strip("\"'")
-    for _ in range(3):
-        if literal := _SECONDS.match(text):
-            return int(literal.group(1))
-        if not (reference := _ROLE_VAR.match(text)):
-            return None
-        text = str(load_defaults(role).get(reference.group(1), "")).strip()
-    return None
-
-
-_ROLLOUT_KEY = "manifests_rollout_timeout"
-
-
-def manifests_rollout_timeout_s(role: Path) -> int:
-    """The seconds a role declares for its rollout.
-
-    The builder's `ROLLOUT_TIMEOUT`, else the role's `manifests_rollout_timeout` default, else
-    `MANIFESTS_ROLLOUT_DEFAULT_S`. A budget this reader cannot resolve RAISES: the whole point
-    is that an unreadable budget must not read as the default, which is how a 660s service
-    would be sized as a 300s one.
-    """
-    declared = builder_constant(role, "ROLLOUT_TIMEOUT", "") or load_defaults(role).get(
-        _ROLLOUT_KEY
-    )
-    if declared is None:
-        return MANIFESTS_ROLLOUT_DEFAULT_S
-    seconds = rollout_seconds(declared, role)
+    declared = builder_constant(role, "ROLLOUT_TIMEOUT", ROLLOUT_TIMEOUT_DEFAULT)
+    seconds = _SECONDS.match(declared)
     if seconds is None:
-        raise AssertionError(
-            f"{role.name} passes manifests_rollout_timeout: {declared}, which this "
-            "reader cannot resolve to a number of seconds. Spell it as `<n>s` or as a "
-            "`{{ role_var }}` whose defaults/main.yml value is `<n>s`."
-        )
-    return seconds
+        raise AssertionError(f"{role.name}: ROLLOUT_TIMEOUT {declared!r} is not `<n>s`")
+    return int(seconds.group(1))
 
 
 _DOC_EXCLUDED_DIRS = (REPO / "docs" / "archive",)

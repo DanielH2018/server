@@ -131,7 +131,7 @@ def deployment(ctx: Context) -> Manifest:
                         fs_group=uid,
                     ),
                     # DECIDED: pinned to the node with memory to spare. A page build holds a
-                    # selection's boards in memory, near 1 GB once an hour, and the scheduler
+                    # selection's boards in memory, over 1 GB once an hour, and the scheduler
                     # places by requests, not by use.
                     "nodeSelector": {
                         "kubernetes.io/hostname": ctx["tft_assistant_k8s_node"]

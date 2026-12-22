@@ -34,11 +34,8 @@ this role.
   - The hash is taken over the files `context_data` returns. That mapping
     is every byte the build reads, so no second list of inputs can fall out of step with it.
   - The renderer computes `k8s_built_image_tags` (name → tag) for the roles that deploy these
-    images. **Every `*_k8s_image` pin of a built image reads it**
+    images. **`scripts/renderer/builders/workload.py:built_image` puts it in every built image's ref**
     (`tests/k8s/flux/test_built_images_name_the_content_tag.py` requires it).
-  - `scripts/lib/render_guard.py:BUILT_IMAGE_TAG_STUBS` seeds one for every rendered-manifest
-    guard, which would otherwise check `:latest` while production renders the hash. It
-    computes a stub from whatever name a pin reads, so a new built image needs no entry there.
 
 ## Flux-owned roles
 
@@ -48,7 +45,7 @@ this role.
   `scripts/renderer/renderer_lib/derived.py:content_tag` over the same files.
 - **For a flux-owned role, the content tag comes from `DIR/images/tags.json`.** The
   consumer's ref renders from the same computation, and the render refuses a ref that
-  differs. `scripts/lib/render_guard.py:BUILT_IMAGE_TAG_STUBS` stays a stub for guards.
+  differs.
 - **The promote workflow's `images` job settles every image's digest**, and `render`
   needs it. It recomputes each context's content tag from the files under
   `DIR/images/<name>/`, and refuses one that differs from `tags.json`. It reuses the

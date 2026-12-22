@@ -93,7 +93,7 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
   The renderer stamps its restart checksum on `karakeep-meilisearch` and
   `karakeep-time-tagger`, so a rotated key rolls both.
 - `karakeep-chrome` reads no ConfigMap or Secret, so no karakeep config edit restarts chrome
-  mid-crawl.
+  mid-crawl. A Secret or ConfigMap added to its pod needs a `NO_RESTART` entry in the builder.
 
 ## Meilisearch recovers by a reindex that only the operator can start
 

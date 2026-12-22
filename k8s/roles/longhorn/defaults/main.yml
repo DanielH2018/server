@@ -145,11 +145,6 @@ k3s_longhorn_concurrent_engine_upgrade: 3
 # when a third node or a fencing mechanism exists.
 k3s_longhorn_node_down_pod_deletion_policy: do-nothing
 
-# Literal because the renderer reads a role's Flux timeout from `manifests_rollout_timeout`. A
-# timeout on a forward-only tag writes DEPLOY_HOLD, so 10m covers a cold-pull version bump across
-# two sequential pods plus driver-deployer, ui and global-manager (`wait: true`).
-manifests_rollout_timeout: 10m
-
 # DECIDED: never pruned. Under prune: true, a render that dropped the manager DaemonSet or a CRD
 # would make Flux delete it, and deleting a Longhorn CRD deletes every Volume, Engine and Replica
 # CR of its kind: every PVC detaches at once. With prune: false a render that drops an object
@@ -164,5 +159,3 @@ flux_forward_only: true
 
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — Longhorn holds every PVC; a bad apply or a version skip detaches or corrupts the volumes under every stateful service, and host probes stay green through that outage"
-
-manifests_rollout: ''

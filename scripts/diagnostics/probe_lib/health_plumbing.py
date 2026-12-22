@@ -19,7 +19,7 @@ verdict cannot see what those tasks saw, so each check moves here, keyed by depl
 role. `coredns` resolves since H1.4 and `longhorn` since H1.5a, which added their
 `k8s/roles/` roles.
 
-A Corefile edit rolls no CoreDNS pod (the `coredns` role passes `manifests_rollout: ''`), so
+A Corefile edit rolls no CoreDNS pod (its builder's `NO_RESTART` names the Deployment), so
 the rollout verdict passes at once while the running pod still serves the previous Corefile.
 The resolution check therefore waits until `COREFILE_SETTLE_S` after the last write of the
 `Corefile` key before it digs, at most two minutes and only right after a change.

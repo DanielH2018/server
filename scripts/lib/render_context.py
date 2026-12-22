@@ -99,8 +99,8 @@ def render_context(
             changed. Unlike `overrides`, it resolves like the file it replaces: a value
             aliasing another (``x: "{{ sys_user }}"``) arrives expanded, never as braces.
         base: The stubs under every file layer. A guard keeps ``BASE_CONTEXT``, so a name no
-            file holds still renders. ``homelab-render`` passes ``{}``, because a stub such as
-            ``k8s_built_image_tags`` would fill in an input its strict render must refuse.
+            file holds still renders. ``homelab-render`` passes ``{}``, because a stub would
+            fill in an input its strict render must refuse.
         undefined_cls: What an undefined name inside a variable's value becomes. The default
             renders ``STUB``, or None for a whole-value alias. A strict class raises instead,
             and the variable is left undefined, so a template that reads it raises in turn.

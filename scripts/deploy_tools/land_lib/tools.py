@@ -346,7 +346,7 @@ class Tools:
     )
     declared_at: Callable[[str, Path], set[str] | None] = declared_tags_at
     flux: land_flux.FluxReads = field(default_factory=land_flux.FluxReads)
-    stale_code: Callable[[str], list[str] | None] = own_checkout.stale_landing_code
+    stale_code: Callable[..., list[str] | None] = own_checkout.stale_landing_code
     # A third argument, the landing turn's locked descriptor, passes the turn to that landing,
     # and `pr_lock=` the PR lock.
     fresh_landing: Callable[..., int] = fresh.land_fresh

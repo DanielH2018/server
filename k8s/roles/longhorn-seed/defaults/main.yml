@@ -38,5 +38,3 @@ flux_cronjob_gates:
   longhorn-seed:
     kind: mutation
     rerun_safe: k8s/roles/longhorn-seed/tests/test_longhorn_seed.py::test_a_second_run_creates_nothing
-
-manifests_rollout: ''

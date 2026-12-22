@@ -149,13 +149,10 @@ Its egress rule is empty, which admits every destination. Egress is enforced
 **Its checks.** The `flux` Kustomization's `wait: true` health check on the three Deployments
 and the soak hold the rollout.
 
-`manifests_rollout: ''` skips the shared wait, which covers one Deployment, and
-`manifests_self_rollouts` names the three controllers for the release record. Every
-`flux_controllers` entry carries `restart_on: []`, because nothing in this role restarts a
-controller and no controller reads a Secret or ConfigMap through its pod spec; `defaults/main.yml`
-has the full reason. The release record would otherwise owe all three a restart after a
-NetworkPolicy edit, or after a rotation of either Secret in the builder's `secret.yaml` or
-of the SOPS manifest `github-status-secret.yaml`.
+Nothing in this role restarts a controller. No controller reads a Secret or ConfigMap through
+its pod spec, so the renderer stamps no restart annotation on the three. A NetworkPolicy edit,
+or a rotation of either Secret in the builder's `secret.yaml` or of the SOPS manifest
+`github-status-secret.yaml`, therefore rolls nothing.
 
 **kustomize-controller's request covers its full-load peak of about 166 MiB.** A request of 64Mi falls short
 of that peak by 2.3 times, so `flux_controller_resources` (`k8s/roles/flux/defaults/main.yml:flux_controller_resources`)

@@ -150,10 +150,10 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         ),
         Subject(
             "tests/deploy/test_x.py",
-            "from renderer.renderer_lib.restart import DEFAULT_TRIGGERS\n"
-            "def test_every_trigger_is_known():\n"
+            "from renderer.renderer_lib.restart import WORKLOAD_KINDS\n"
+            "def test_every_kind_is_known():\n"
             "    for role in role_dirs():\n"
-            "        assert set(load_defaults(role)['restart_on']) <= DEFAULT_TRIGGERS\n",
+            "        assert set(load_defaults(role)['kinds']) <= WORKLOAD_KINDS\n",
         ),
     ),
     green=(

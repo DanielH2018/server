@@ -98,5 +98,3 @@ flux_health_check_exprs:
 
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — a merged change to a Plan, or to the k3s pin, upgrades the k3s binary on every node in `system_upgrade_nodes`; the gates, deadlines and forward-only hold are the protection"
-
-manifests_rollout: ''

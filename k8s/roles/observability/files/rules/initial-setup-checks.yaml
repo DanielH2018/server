@@ -115,12 +115,11 @@ groups:
           severity: warning
           service: daniel-box
         annotations:
-          summary: 'daniel-box: the off-site recovery kit or the vault export is overdue.'
+          summary: 'daniel-box: the off-site recovery kit is overdue for a refresh.'
           description: >-
-            `recovery_kit.py check` on daniel-box found the kit's or the vault export's date in
-            secrets/recovery_kit.yml missing, unreadable, future-dated or past its limit; rerun it
-            to read which. Refresh the kit or export the vault, then run the `record` command it
-            names and commit the stamp.
+            `recovery_kit.py check` on daniel-box found secrets/recovery_kit.yml missing,
+            unreadable, future-dated or older than MAX_AGE_DAYS; rerun it to read which. Refresh the kit (docs/recovery/longhorn-disaster-recovery.md, The off-site recovery kit), then
+            run `recovery_kit.py record` and commit the stamp.
           runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
       - alert: LokiReadRouteFailed
         expr: homelab_check_success{check="loki-read-route-health",origin="daniel-box"} == 0

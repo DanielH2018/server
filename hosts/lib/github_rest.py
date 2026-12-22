@@ -1,8 +1,8 @@
 """The GitHub token lookup and the REST read every host GitHub reader shares.
 
 Used by checkout_sync.py, the builder, renovate_notify.py and the repo's await_ci.py and forge.
-A host component's package ships a copy beside its script (a ``lib:`` entry in its
-``component.yml``), as it does ``host_lib.py``. Stdlib only.
+The ``host-lib`` component installs it once per host, at /usr/lib/homelab/github_rest.py. Stdlib
+only.
 
 Typical usage example:
 
@@ -20,8 +20,8 @@ from collections.abc import Callable, Mapping
 
 GITHUB_API = "https://api.github.com"
 GITHUB_TIMEOUT_S = 15
-# A component's copy of this module sits in its own directory, where a bare `import gh_quota`
-# fails. `GH_QUOTA_MODULE` in the environment points elsewhere, for a test's own ledger.
+# Loaded by path, so a run from a checkout records in the installed ledger module too.
+# `GH_QUOTA_MODULE` in the environment points elsewhere, for a test's own ledger.
 GH_QUOTA_MODULE = "/usr/lib/homelab/gh_quota.py"
 
 # A copy of scripts/lib/json_types.py's alias: a host package ships this file without scripts/lib.

@@ -5,6 +5,13 @@ from renderer.builders.payload import opaque_secret, payload, role_file
 from renderer.builders.role import Context, Manifest
 
 
+# The first start is a mod install plus up to 5 minutes on the wg0 gate, which leaves no
+# margin in 600s.
+ROLLOUT_TIMEOUT = "900s"
+# A `mullvad_account` rotation rolls this pod.
+OUTSIDE_SECRETS = {"qbittorrent-mullvad-account": ["mullvad_account"]}
+
+
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "configmap-netns-reset.yaml": [
@@ -290,9 +297,7 @@ def deployment(ctx: Context) -> Manifest:
             # The config claim is ReadWriteOnce on single-replica Longhorn.
             **workload.spec_shell("Recreate"),
             "replicas": 1,
-            "progressDeadlineSeconds": int(
-                ctx["manifests_rollout_timeout"].removesuffix("s")
-            ),
+            "progressDeadlineSeconds": int(ROLLOUT_TIMEOUT.removesuffix("s")),
             "selector": {"matchLabels": {"app": "slskd"}},
             "template": {
                 "metadata": {"labels": {"app": "slskd", "netpol-baseline": "enforced"}},

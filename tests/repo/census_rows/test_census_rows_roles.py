@@ -17,7 +17,6 @@ from lib.repo_paths import BUILDER_FILE, BUILDER_LIB
 from _config_file_rows import CONFIG_FILE_ROWS
 from _cross_role_files_row import BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE
 from _defaults_and_inventory_rows import DEFAULTS_AND_INVENTORY_ROWS
-from _extra_rollouts_row import EXTRA_ROLLOUTS_RESTART_AS_DECLARED
 from _flux_ownership_row import K8S_ROLES_ARE_REACHABLE
 from _host_script_row import HOST_SCRIPT_WRITES
 from _manifest_template_row import (
@@ -307,7 +306,6 @@ ROWS = (
     K8S_ROLES_ARE_REACHABLE,
     ROLE_PYTHON_HAS_TESTS,
     DASHBOARDS_IN_EXPORTER_FORM,
-    EXTRA_ROLLOUTS_RESTART_AS_DECLARED,
     *CONFIG_FILE_ROWS,
     *SECRETS_CONFIG_ROWS,
     *DEFAULTS_AND_INVENTORY_ROWS,

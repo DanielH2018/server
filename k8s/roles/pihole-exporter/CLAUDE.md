@@ -2,7 +2,7 @@
 
 `ekofr/pihole-exporter` polling Pi-hole's v6 admin API and serving `pihole_*` on `:9617`. One
 Deployment, one Service (`k8s/roles/pihole-exporter/builder.py`), no volume, no route, no
-secret of its own (`k8s/roles/pihole-exporter/defaults/main.yml:manifests_outside_secrets`).
+secret of its own (`k8s/roles/pihole-exporter/builder.py:OUTSIDE_SECRETS`).
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -64,8 +64,8 @@ to rotate it. That cross-role read is why the `containers_list` entry declares
 
 **A `pihole_password` rotation rolls this pod through Flux.** A Secret change alone does not
 roll a Deployment, and the restart checksum the renderer stamps hashes only the Secrets a tag
-renders itself. `pihole-env` is the pihole role's, so `defaults/main.yml` declares
-it under `manifests_outside_secrets` with its one key, `pihole_password`. The renderer hashes
+renders itself. `pihole-env` is the pihole role's, so the builder declares
+it under `OUTSIDE_SECRETS` with its one key, `pihole_password`. The renderer hashes
 that key's `cluster-vars.source` digest into this Deployment's restart checksum annotation
 (`scripts/renderer/renderer_lib/restart.py:outside_secrets`). The rotation commit moves the
 digest, and Flux rolls the pod when it applies that revision.

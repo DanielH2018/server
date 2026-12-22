@@ -27,7 +27,6 @@ def deployment(
     ctx: Context,
     app: str,
     *,
-    image: str,
     exportarr_image: str,
     rollout_timeout: str,
     log_level: str,
@@ -51,15 +50,14 @@ def deployment(
     loads the library and fails every import.
 
     The root filesystem is read-only, where the LSIO init skips its `PUID` usermod and every
-    `DOCKER_MODS` entry. So `image` must be the role's built image, which bakes the estate's
+    `DOCKER_MODS` entry. So the pod runs the role's built image, which bakes the estate's
     uid and gid into abc and carries any mod's payload.
 
     Args:
         ctx: The role's render context. The port is its entry's.
         app: `sonarr`, `radarr` or `lidarr`. The object's name, both labels, the container,
-            the config volume, the `<APP>__*` env keys and the exportarr subcommand derive
-            from it.
-        image: The app's built image, from the role's `templates/Dockerfile.j2`.
+            the config volume, the `<APP>__*` env keys, the exportarr subcommand and
+            the built image's name derive from it.
         exportarr_image: The sidecar's pin, from the role's own defaults too.
         rollout_timeout: The role's rollout budget, such as `360s`. It becomes
             `progressDeadlineSeconds`, so the deadline moves with Flux's wait.
@@ -125,7 +123,7 @@ def deployment(
             workload.relocate_dir_init(
                 ctx,
                 "relocate-mediacover",
-                image,
+                workload.built_image(ctx, app),
                 f"{app}-config",
                 "/config/MediaCover",
                 "media",
@@ -142,7 +140,7 @@ def deployment(
         )
     container = {
         "name": app,
-        "image": image,
+        "image": workload.built_image(ctx, app),
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
         # The s6 privilege-drop set.

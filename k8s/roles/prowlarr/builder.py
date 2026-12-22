@@ -14,6 +14,13 @@ FS_APP = "flaresolverr-app"
 FS_TMP = "flaresolverr-tmp"
 SYNCED_APPS = ("sonarr", "radarr", "lidarr")
 
+# The budget of both Deployments, sized from a cold pull: daniel-server pulls the 292 MB
+# flaresolverr digest in 8m53.87s and prowlarr's own 80 MB image in 3m40.96s, both uncached.
+# The flaresolverr pod starts 535s after it is scheduled.
+# DECIDED: 780s, which leaves 245s over the one measured pull. A cached image rolls in seconds,
+# so the budget costs time only on a real hang.
+ROLLOUT_TIMEOUT = "780s"
+
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     entry = ctx["container_item"]
@@ -183,7 +190,7 @@ def deployment(ctx: Context) -> Manifest:
             # waits for a volume the old pod has not released.
             **workload.spec_shell("Recreate"),
             "replicas": 1,
-            "progressDeadlineSeconds": _seconds(ctx["prowlarr_k8s_rollout_timeout"]),
+            "progressDeadlineSeconds": _seconds(ROLLOUT_TIMEOUT),
             "selector": {"matchLabels": {"app": "prowlarr"}},
             "template": {
                 "metadata": {
@@ -284,7 +291,7 @@ def flaresolverr(ctx: Context) -> Manifest:
             **workload.spec_shell("RollingUpdate", max_surge=1, max_unavailable=0),
             "replicas": 1,
             # A cold pull of this image takes 8m54s, inside prowlarr's rollout budget.
-            "progressDeadlineSeconds": _seconds(ctx["prowlarr_k8s_rollout_timeout"]),
+            "progressDeadlineSeconds": _seconds(ROLLOUT_TIMEOUT),
             "selector": {"matchLabels": {"app": FLARESOLVERR}},
             "template": {
                 "metadata": {

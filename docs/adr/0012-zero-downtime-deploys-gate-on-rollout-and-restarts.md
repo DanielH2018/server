@@ -84,8 +84,8 @@ a scratch image running an outbound loop has no listener, no shell, and therefor
 `httpGet`, `tcpSocket` or `exec` probe.
 
 **A role's deploy rolls every workload it declares as an extra rollout**, not just the primary
-one. The gate is role-level, so one edited template restarts the primary plus every name in
-`manifests_extra_rollouts` — including stateful ones.
+one. The gate is role-level, so one edited template restarts the primary plus every extra
+rollout — including stateful ones.
 
 **A pod gate cannot see application-level breakage.** Nineteen dead Grafana panels rendered
 nothing for 55 minutes behind a 1/1 pod with clean migrations and zero errors. Verifying a
@@ -114,8 +114,8 @@ statements below, because every k8s `containers_list` entry is Flux-owned and
   change, and the soak Job gates it.
 - *Consequences*, "a role's deploy rolls every workload it declares as an extra rollout": no
   Ansible k8s deploy runs. The render code in `scripts/renderer/renderer_lib/restart.py` stamps
-  the restarts for `manifests_rollout` and for each `manifests_extra_rollouts` entry whose
-  `restart_on` names `config` or `secret`.
+  a restart on each workload that reads a ConfigMap or Secret of its own render, less those its
+  builder's `NO_RESTART` names.
 - *Consequences*, "`--detach` returning is not a verified deploy": `--detach` applies to the
   setup plane and the Pi only, because `deploy.sh` refuses a k8s tag with exit 5.
 - *Governs*, the Ansible gate in the shared rollout tasks: R4.7 deleted those tasks.

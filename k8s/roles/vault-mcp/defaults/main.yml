@@ -3,7 +3,6 @@
 # (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
 # with no update signal at all.
 vault_mcp_k8s_livesync_cli_image: ghcr.io/vrtmrz/livesync-cli:1.0.57-cli@sha256:9830f3cb71fa60b30dcd04031da72f5d926d91b0ece2e576055b5079f8c114f8
-vault_mcp_k8s_image: "{{ k8s_ghcr_pull_host }}/vault-mcp:{{ k8s_built_image_tags.get('vault-mcp', 'latest') }}"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
@@ -83,11 +82,6 @@ vault_mcp_livesync_settings:
   syncOnStart: true
   usePluginSync: false
   isConfigured: true
-
-# Declares the livesync key so a livesync_db_password rotation rolls this pod.
-manifests_outside_secrets:
-  - name: livesync
-    keys: [livesync_db_password]
 
 # SOPS manifest: the passphrase is free text, which a Flux placeholder can type as a non-string.
 render_sops_manifests: [passphrase-secret.yaml]

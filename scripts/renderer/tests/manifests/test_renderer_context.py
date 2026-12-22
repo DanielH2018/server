@@ -66,7 +66,7 @@ def test_an_undefined_attribute_with_a_default_is_clean(ctx):
 
 
 def test_a_name_no_layer_supplies_is_flagged(ctx):
-    # The render guards' BASE_CONTEXT stubs this name, and the renderer's context must not.
+    # `role_context` adds this name after the layers, so no layer may supply it.
     with pytest.raises(jinja2.UndefinedError, match="k8s_built_image_tags"):
         _render(ctx, "{{ k8s_built_image_tags }}")
 

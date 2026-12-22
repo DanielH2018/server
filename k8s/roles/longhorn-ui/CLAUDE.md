@@ -19,8 +19,8 @@ upstream `longhorn-frontend` Service (`k8s/roles/longhorn-ui/builder.py:manifest
   - Traefik follows the alias because its static config sets
     `allowExternalNameServices`
     (`tests/services/traefik/test_traefik_watched_namespaces.py::test_the_longhorn_ui_alias_is_followed`).
-  - `manifests_rollout: ''` names no Deployment, because the role has none to roll. The
-    Kustomization's `wait` checks only that the route and the Service applied.
+  - The role has no Deployment to roll. The Kustomization's `wait` checks only that the route
+    and the Service applied.
 - **A bad route change** (auth dropped, wrong Service targeted) is a platform-class exposure
   risk even though this role has no workload to roll back. Flux applies every merged change
   on the next promotion, so review is the gate. `k8s_autodeploy: false` stays in

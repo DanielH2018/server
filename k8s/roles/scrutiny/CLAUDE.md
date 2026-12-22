@@ -34,10 +34,9 @@ SMART trend history (`k8s/roles/scrutiny/builder.py:web`,
   rolling branch tags on a stateful monitor, and the InfluxDB and web Deployments are
   `Recreate` with RWO claims, so a bump that rolls either takes the UI and API down briefly.
 - Flux applies this tag only after the authelia and traefik Kustomizations are Ready.
-- **Its rollout.** The default `manifests_rollout: scrutiny-web` names the web Deployment.
-  The Kustomization's `wait` holds its rollout, and the renderer stamps the restart checksum
-  on `scrutiny-web`. The two `manifests_extra_rollouts` entries declare `restart_on: []`, and
-  the renderer honours it, so neither InfluxDB nor the collector carries the checksum, and
+- **Its rollout.** The Kustomization's `wait` holds the web Deployment's rollout, and the
+  renderer stamps the restart checksum on `scrutiny-web`. The builder's `NO_RESTART` names the
+  other two workloads, so neither InfluxDB nor the collector carries the checksum, and
   neither rolls on a config or Secret change. The builder lists `service.yaml` in
   `OMITTED_DEFAULTS`, because its two Services sit in `influxdb.yaml` and `web.yaml`.
 - **The credentials Secret substitutes from `homelab-cluster-vars`.**

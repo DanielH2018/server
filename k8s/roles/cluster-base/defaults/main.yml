@@ -60,5 +60,3 @@ flux_prune: false
 # Flux applies the tag, so this gates no apply.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — the PriorityClasses every pod names and the read-only identity every diagnostic runs as; a bad apply stops pod admission or locks out kubectl, and host probes stay green through both"
-
-manifests_rollout: ''
