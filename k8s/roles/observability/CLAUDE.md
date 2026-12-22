@@ -1,4 +1,4 @@
-# observability — the cluster metrics plane plus the Claude Code telemetry stack (k3s, daniel-box)
+# observability — the cluster metrics plane plus the Claude Code telemetry stack (k3s)
 
 This role holds Claude telemetry (the collector, Tempo and the Loki here) and the cluster's
 metrics plane (Prometheus, kube-state-metrics and Grafana). Cluster LOGS are the exception:
