@@ -733,8 +733,6 @@ def issue_rows(issues: list[Issue], tracked: Collection[str] = ()) -> list[dict]
                 "escalated": seen >= ESCALATED_AT,
                 "refuted": "refuted" in names,
                 "accepted": "accepted" in names,
-                "reason": settled_reason(issue),
-                "outcome": close_outcome(issue),
                 "no_vetted_remediation": "no-vetted-remediation" in names,
                 "verify_by": parse_verify_by(issue.body) is not None,
                 "paths": cited_paths(issue.body, tracked),
@@ -744,7 +742,6 @@ def issue_rows(issues: list[Issue], tracked: Collection[str] = ()) -> list[dict]
                 "blocked_by": issue.open_blockers,
                 "claimed": issue.holder,
                 "first_seen": issue.created_at[:10],
-                "closed_on": issue.closed_at[:10] or None,
                 "reobservations": seen,
                 "url": issue.url,
             }

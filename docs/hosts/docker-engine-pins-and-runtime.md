@@ -59,7 +59,7 @@ them: autoheal's shim died (`failed to create TTRPC connection`), ssh refused co
 20 minutes on the 456 MB board, and `docker-proxy` sat `unhealthy` (`haproxy` 503) until a hand
 redeploy recreated it.
 
-The 503 is a stale bind-mount. `docker-proxy` mounts `/var/run/docker.sock` as a FILE, and a
+The 503 is a stale bind-mount. A socket proxy, such as `docker-proxy-lifecycle`, mounts `/var/run/docker.sock` as a FILE, and a
 `docker.socket` restart gives that path a new inode — measured on the Pi afterwards, the socket's
 `ctime` equals `docker.socket`'s `ActiveEnterTimestamp` — which a running container never sees. The
 recovery heartbeat (#1910) restarts a stopped container; it cannot recreate one. That is why
@@ -145,7 +145,7 @@ recreated.
 Both daemons carry `policy: manual`, so the package installs the drop-in and restarts nothing. From
 a LAN session, run `sudo /usr/lib/homelab/docker-engine restart containerd` one day and `sudo
 /usr/lib/homelab/docker-engine restart docker` the next. Each restarts one daemon under the same
-updater interlock the upgrade takes. A dockerd restart gives docker-proxy a stale socket inode, so
+updater interlock the upgrade takes. A dockerd restart gives docker-proxy-lifecycle a stale socket inode, so
 the `docker` form also recreates the project with `--force-recreate`. The same command applies a
 `daemon.json` or containerd block change. Judge each the next day by `rate(node_vmstat_pswpin{job="node-pi"}[1d])` against the
 136–181/s of 2026-09-03 → 09-17, and by the daemon's own `go_gc_duration_seconds_count` rate.

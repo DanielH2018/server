@@ -15,15 +15,19 @@
 {{ 0 <= e < 45 }}
 {%- endmacro -%}
 
-{# Minutes since the most recent wake anchor at or before now, for in_wake_window. Two anchors, both
-   epoch seconds: ws_ts is sensor.bedroom_wake_start (the real alarm), lw_ts is input_datetime.bedroom_last_wake (stamped by both the alarm reset and the
-   05:00 fallback). A missing anchor arrives as none/unparseable and is skipped. The latest PAST anchor
-   wins, never "wake_start if available": on a no-alarm day before an alarm day, wake_start is
-   available but dated tomorrow while the fallback ramp runs off today's last_wake. -1 when neither
-   anchor is in the past. #}
+{# Minutes since the wake anchor, for in_wake_window. Two anchors, both epoch seconds: ws_ts is
+   sensor.bedroom_wake_start (the watch's next alarm), lw_ts is input_datetime.bedroom_last_wake
+   (stamped as a wake starts, by the ramp or the 05:00 fallback). A missing anchor arrives as
+   none/unparseable and is skipped. The latest PAST anchor wins, never "wake_start if available": the
+   watch moves wake_start to the next alarm within seconds of ringing, and lw_ts then carries the ramp
+   on. An alarm that falls inside the ramp lw_ts started belongs to that wake, so it never becomes the
+   anchor and the ramp only brightens. -1 when neither anchor is in the past. #}
 {%- macro wake_elapsed(ws_ts, lw_ts, now_ts) -%}
 {%- set now_s = now_ts | float(0) -%}
-{%- set past = [ws_ts | float(-1), lw_ts | float(-1)] | select('>', 0) | select('<=', now_s) | list -%}
+{%- set ws = ws_ts | float(-1) -%}
+{%- set lw = lw_ts | float(-1) -%}
+{%- set same_wake = lw > 0 and in_wake_window((ws - lw) / 60) | bool -%}
+{%- set past = ([lw] if same_wake else [ws, lw]) | select('>', 0) | select('<=', now_s) | list -%}
 {{ ((now_s - past | max) / 60) if past else -1 }}
 {%- endmacro -%}
 
@@ -130,13 +134,12 @@ default
    the light, so its conditions live in one tested place); `natural`/`wake`/`off` are pass-through
    (their caller keeps its own gate, which also guards its non-light side effects). Bools arrive as
    real booleans from is_state() in the caller; `| bool` coerces defensively (and for the test
-   harness). Returns: natural | wake | wake_fallback | off | noop. (wake_fallback is the 05:00
-   safety-net ramp when the watch alarm lagged — pass-through like wake; the caller pre-gates.) #}
+   harness). Returns: natural | wake | off | noop. #}
 {%- macro light_decision(reason, manual_off, sleep_mode, person_home, presence, lux_allowed, light_on) -%}
 {%- if reason == 'presence' -%}
 {{ 'natural' if (not (manual_off | bool) and not (sleep_mode | bool) and (person_home | bool)
    and (presence | bool) and (lux_allowed | bool) and not (light_on | bool)) else 'noop' }}
-{%- elif reason in ['natural', 'wake', 'wake_fallback', 'off'] -%}
+{%- elif reason in ['natural', 'wake', 'off'] -%}
 {{ reason }}
 {%- else -%}
 noop

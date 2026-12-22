@@ -51,7 +51,7 @@ def pi_vars() -> dict:
 
 
 def test_timing_comes_from_the_pi_host_vars(service, pi_vars):
-    """ACCEPT: the block reads the same three tunables docker-proxy reads."""
+    """ACCEPT: the block reads the same three tunables docker-proxy-lifecycle reads."""
     expected = {k: pi_vars[f"container_healthcheck_{k}"] for k in TIMING_KEYS}
     assert {k: service["healthcheck"][k] for k in TIMING_KEYS} == expected
 

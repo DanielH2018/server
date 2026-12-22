@@ -6,6 +6,10 @@ actuators:
   - light.0x001788010ff4ac53
   - light.bedroom_lights
 cells:
+  bedroom_al_paused_bulbs:
+    domain: input_text
+    entity: input_text.bedroom_al_paused_bulbs
+    name: Bedroom AL paused bulbs
   bedroom_fan_expected_level:
     domain: input_number
     entity: input_number.bedroom_fan_expected_level
@@ -65,6 +69,7 @@ writes:
     - script.bedroom_fan_set
     - script.bedroom_run_scenario
   input_boolean.bedroom_manual_off:
+    - automation.bedroom_lights_off_retry
     - automation.bedroom_manual_light_detect
     - automation.bedroom_tap_dial_control
     - script.bedroom_clear_overrides
@@ -77,9 +82,8 @@ writes:
     - script.bedroom_run_scenario
   input_datetime.bedroom_last_wake:
     - automation.bedroom_fallback_wake_no_watch_alarm
-    - automation.bedroom_morning_reset_and_wake
+    - automation.bedroom_wake_ramp
   input_datetime.bedroom_wake_released:
-    - automation.bedroom_fallback_wake_no_watch_alarm
     - automation.bedroom_wake_ramp
   input_datetime.ha_heartbeat:
     - automation.ha_heartbeat
@@ -92,12 +96,13 @@ writes:
   input_number.bedroom_light_expected_color_temp:
     - automation.bedroom_color_tracking
     - script.bedroom_apply_wake
-    - script.bedroom_lights_set
     - script.bedroom_set_natural_brightness
   input_select.bedroom_test_scenario:
     - script.bedroom_run_scenario
   input_select.bedroom_test_speed:
     - script.bedroom_run_scenario
+  input_text.bedroom_al_paused_bulbs:
+    - automation.bedroom_keep_al_pause_across_restarts
   light.0x001788010ff46108:
     - automation.bedroom_bulb_rejoin_sync
   light.0x001788010ff47ed0:
@@ -107,6 +112,7 @@ writes:
   light.bedroom_lights:
     - automation.bedroom_bulb_rejoin_sync
     - automation.bedroom_color_tracking
+    - automation.bedroom_lights_off_retry
     - automation.bedroom_tap_dial_control
     - script.bedroom_alert_pulse
     - script.bedroom_apply_natural
@@ -132,7 +138,7 @@ writes:
     - automation.bedroom_air_purifier_presence
   switch.bedroom_adaptive_lighting_bedroom:
     - automation.bedroom_bulb_rejoin_sync
-    - automation.bedroom_fallback_wake_no_watch_alarm
+    - automation.bedroom_keep_al_pause_across_restarts
     - automation.bedroom_wake_ramp
     - script.bedroom_bedtime
     - script.bedroom_run_scenario

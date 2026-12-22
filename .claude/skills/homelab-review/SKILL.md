@@ -75,11 +75,11 @@ order:
    rows are folded into the standing list, so an empty match means nothing has shipped since the
    last fold. Say so in the report and prime from item 1 alone.
 3. Any other accepted-decision memory the auto-memory index surfaces for an in-scope area.
-4. **`accepted-designs.md` beside this skill and the *Settled findings* table in
-   `docs/reference/backlog.md`** — the design facts the reviewer agents used to carry inline,
-   one section per domain, and the register `findings.py close --accepted`/`--refuted` writes,
-   rendered by the docs-refresh cron. Each reviewer agent reads its own domain from both
-   before it flags.
+4. **`accepted-designs.md` beside this skill and the settled findings** — the design facts the
+   reviewer agents share, one section per domain, and the issues that
+   `findings.py close --accepted`/`--refuted` closed, each with its reason. Each reviewer agent
+   reads its own domain from both before it flags. To list the settled findings of one domain,
+   run `uv run python scripts/dev/findings.py history "label:accepted,refuted" "field.domain:<domain>" --limit 200`.
 
 **Item 1's file missing from the store stops the run.** End with a final message that names the
 missing slug, and dispatch nothing. A missing file is not an error the harness reports, so a run that skips it proceeds unprimed

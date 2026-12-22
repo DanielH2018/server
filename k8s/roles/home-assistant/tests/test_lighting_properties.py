@@ -41,6 +41,18 @@ def test_ambient_fill_dims_as_the_room_brightens_and_stays_visible(hour, lux, mo
 NOON = 1_800_000_000.0
 
 
+@given(
+    alarm_min=st.integers(0, 24 * 60),
+    now_s=st.integers(0, 24 * 60 * 60),
+)
+def test_an_alarm_moves_the_anchor_only_once_it_rings_after_the_ramp(alarm_min, now_s):
+    """A wake stamped at NOON, with the watch's alarm `alarm_min` later."""
+    alarm, now = NOON + alarm_min * 60, NOON + now_s
+    anchor = alarm if alarm_min >= 45 and alarm <= now else NOON
+    elapsed = float(render_macro(LIGHT, "wake_elapsed", alarm, NOON, now))
+    assert elapsed == (now - anchor) / 60
+
+
 tick = st.tuples(st.booleans(), st.booleans())
 
 

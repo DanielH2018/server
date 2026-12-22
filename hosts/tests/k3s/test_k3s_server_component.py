@@ -15,12 +15,13 @@ import copy
 import shutil
 
 import pytest
-from _helpers import registry_secret_names
+from _helpers import load_yaml, registry_secret_names
 from lib import yaml_fast
 from lib.estate import host_vars
 from lib.json_types import as_object
 from lib.repo_paths import (
     K3S_DEFAULTS,
+    K3S_HOST_CHECKS_DEFAULTS,
     K3S_SERVER,
     K8S_ROLES,
     REPO,
@@ -88,9 +89,9 @@ def component_defaults() -> dict:
     return component["defaults"]
 
 
-def server_config(package) -> dict:
-    """The server's flags as k3s reads them from config.yaml.d."""
-    return as_object(yaml_fast.safe_load(text(package, CONFIG)), "k3s server config")
+def k3s_config(package) -> dict:
+    """A node's flags as k3s reads them from config.yaml.d."""
+    return as_object(yaml_fast.safe_load(text(package, CONFIG)), "k3s config")
 
 
 def file_flag_values(config: dict) -> dict[str, str]:
@@ -98,7 +99,7 @@ def file_flag_values(config: dict) -> dict[str, str]:
 
 
 def test_every_file_a_k3s_flag_names_is_a_file_the_package_ships(package):
-    values = file_flag_values(server_config(package))
+    values = file_flag_values(k3s_config(package))
     assert set(FILE_FLAGS) <= set(values), "the flags this test reads are gone"
     for flag in FILE_FLAGS:
         assert values[flag] in package.files, (
@@ -128,13 +129,52 @@ def test_the_config_drop_in_ships_world_readable_in_a_directory_nfpm_creates(pac
 
 def test_the_drop_in_names_only_the_s3_keys_that_defer_to_the_secret(package):
     """Any other `etcd-s3-*` flag makes k3s ignore `etcd-s3-config-secret` (H2.8a)."""
-    config = server_config(package)
+    config = k3s_config(package)
     assert config["etcd-s3"] is True
     assert config["etcd-s3-config-secret"] == "k3s-etcd-snapshot-s3-config"
     assert sorted(key for key in config if key.startswith("etcd-s3")) == [
         "etcd-s3",
         "etcd-s3-config-secret",
     ]
+
+
+def test_the_admin_kubeconfig_is_closed_to_other_users(package):
+    mode = k3s_config(package)["write-kubeconfig-mode"]
+    assert int(mode, 8) & 0o007 == 0
+
+
+def test_each_kubelet_keeps_its_seccomp_memory_and_image_gc_guards(node_package):
+    """Image GC starts below the disk percentage at which Longhorn stops scheduling replicas."""
+    args = dict(a.partition("=")[::2] for a in k3s_config(node_package)["kubelet-arg"])
+    assert args["seccomp-default"] == "true"
+    # Pods such as Longhorn's instance-manager request no memory.
+    assert "memory=" in args["system-reserved"]
+    checks = as_object(load_yaml(K3S_HOST_CHECKS_DEFAULTS), "k3s-host-checks defaults")
+    low, high = (int(args[f"image-gc-{end}-threshold"]) for end in ("low", "high"))
+    assert low < high < int(str(checks["k3s_disk_max_pct"]))
+
+
+def test_all_five_electors_run_timings_k3s_starts_and_survives_on(package):
+    """One elector that misses its renew deadline takes k3s down with it."""
+    defaults = component_defaults()
+    timings = {
+        name: defaults[f"k3s_leader_{name.replace('-', '_')}"]
+        for name in ("lease-duration", "renew-deadline", "retry-period")
+    }
+    lease, renew, retry = (int(v.removesuffix("s")) for v in timings.values())
+    # An elector refuses to start unless lease > renew > 1.2 x retry.
+    assert lease > renew > 1.2 * retry
+    # The longest gap in k3s's log before a `leaderelection lost` exit was 42 s.
+    assert renew > 42
+    config = k3s_config(package)
+    for component in ("controller-manager", "scheduler", "cloud-controller-manager"):
+        assert config[f"kube-{component}-arg"] == [
+            f"leader-elect-{name}={value}" for name, value in timings.items()
+        ]
+    drop_in = text(package, DROPIN).splitlines()
+    for name, value in timings.items():
+        variable = f"CATTLE_ELECTION_{name.replace('-', '_').upper()}"
+        assert f"Environment={variable}={value}" in drop_in
 
 
 def test_check_12_reads_the_drop_in_the_package_renders(package):

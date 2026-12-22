@@ -99,12 +99,11 @@ def test_bootstrap_imports_the_module_the_env_var_names(tmp_path):
 
 
 def test_the_worktree_library_imports_with_only_scripts_on_the_path(tmp_path):
-    """`backlog.py` and `findings_lib` load the library as `lib.worktrees`.
+    """`findings_lib` loads the library as `lib.worktrees`.
 
     That puts `scripts/` on `sys.path` but not `scripts/lib/`, so a bare sibling import that
     works when the module's own directory is on the path raises here instead. A bare `import
-    _claude_worktree` does exactly that, and the docs-refresh cron's `backlog.py` generator
-    would fail on every run unless it is spelled `from lib import _claude_worktree`.
+    _claude_worktree` does exactly that, so it is spelled `from lib import _claude_worktree`.
     """
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     env["CLAUDE_WORKTREE_HOME"] = str(DEPLOYED.parent)

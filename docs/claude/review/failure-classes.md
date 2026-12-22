@@ -3,7 +3,7 @@
 This page turns the failure patterns the review corpus keeps rediscovering into one
 record: a class, the incidents that named it, an executable detector where one exists, and
 what still needs a human. Classes 1 to 8 come from a 2026-08-27 survey of the whole
-memory store — every entry in `docs/reference/backlog.md`'s sibling ledgers is an instance of
+memory store: every entry in the review ledgers there is an instance of
 one of them. Classes 9 and 10 come from a 2026-12-02 read of 60 days of master history and
 the issue register. Read a class before filing a new finding as novel; if it belongs to one, the
 class's remedy is the thing to reach for, not another memory entry.

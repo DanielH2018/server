@@ -261,11 +261,9 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   `k8s/roles/observability/builder.py` does. The functions and constants that
   `scripts/lib/repo_paths.py:BUILDER_ENTRIES` and `BUILDER_CONSTANTS` name stay in
   `builder.py`, because their readers look for them in that file alone, and
-  `scripts/renderer/builders/isolation.py:run_builder` refuses a part that defines one. A role
-  whose directory name is no Python identifier, such as `netpol-baseline`, keeps one
-  `builder.py`: ty resolves no relative import inside it. `run_builder` imports the parts in
-  a child process, with no bytecode cache. A tool that reads a builder's source reads every
-  file `scripts/lib/repo_paths.py:builder_files` names.
+  `scripts/renderer/builders/isolation.py:run_builder` refuses a part that defines one.
+  `run_builder` imports the parts in a child process, with no bytecode cache. A tool that reads
+  a builder's source reads every file `scripts/lib/repo_paths.py:builder_files` names.
 - **The Jobs.** A builder that defines `verify(ctx)` writes the role's `<tag>-verify` files
   with it, in the shape `manifests` returns, and `precheck(ctx)` writes `<tag>-precheck`.
   The files are unlabelled. `ctx` also carries `flux_job_image`.

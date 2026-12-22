@@ -205,7 +205,7 @@ def test_a_container_line_arrives_with_its_text_name_and_docker_time(pi):
 
 
 @needs_rsyslogd
-def test_untagged_day_old_and_proxy_success_lines_are_dropped_and_a_denial_ships(pi):
+def test_untagged_and_day_old_lines_are_dropped_and_proxy_requests_ship(pi):
     now = datetime.now(UTC)
     stamp = f"{now:%Y-%m-%dT%H:%M:%SZ}"
     old = f"{now - timedelta(days=2):%Y-%m-%dT%H:%M:%SZ}"
@@ -213,19 +213,17 @@ def test_untagged_day_old_and_proxy_success_lines_are_dropped_and_a_denial_ships
         _container_line("untagged\n", None, stamp)
         + _container_line("two days old\n", "autoheal", old)
         + "".join(
-            _container_line(PROXY_LINE.format(status=s), "docker-proxy", stamp)
-            for s in (200, 204, 403, 503)
-        )
-        + _container_line(
-            PROXY_LINE.format(status=200), "docker-proxy-lifecycle", stamp
+            _container_line(
+                PROXY_LINE.format(status=s), "docker-proxy-lifecycle", stamp
+            )
+            for s in (200, 503)
         )
     )
     pi.start()
-    _wait_for(lambda: len(pi.loki.entries) >= 3, "the lines that ship")
+    _wait_for(lambda: len(pi.loki.entries) >= 2, "the lines that ship")
     assert [(e[0]["container"], e[2].split()[5]) for e in pi.loki.entries] == [
-        ("docker-proxy", "403"),
-        ("docker-proxy", "503"),
         ("docker-proxy-lifecycle", "200"),
+        ("docker-proxy-lifecycle", "503"),
     ]
 
 

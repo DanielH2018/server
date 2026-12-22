@@ -125,10 +125,6 @@ GENERATORS: list[tuple[list[str], str]] = [
         "docs/reference/freshness.md",
     ),
     (
-        ["scripts/docs/reference/backlog.py", "--out", "docs/reference/backlog.md"],
-        "docs/reference/backlog.md",
-    ),
-    (
         [
             "scripts/docs/reference/critical_memory.py",
             "--out",

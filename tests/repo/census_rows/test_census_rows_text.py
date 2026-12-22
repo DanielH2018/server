@@ -56,9 +56,6 @@ from _row_table import (
     tracked,
 )
 
-# The generated register's rows are issue titles.
-GENERATED_REGISTER = "docs/reference/backlog.md"
-
 
 @cache
 def _available_macros() -> frozenset[str]:
@@ -67,8 +64,7 @@ def _available_macros() -> frozenset[str]:
 
 def _macro_docs() -> list[str]:
     # The corpus floor is `test_documented_paths_exist.py`'s: one corpus, one floor.
-    docs = (str(d.relative_to(REPO)) for d in discover_docs())
-    return [rel for rel in docs if rel != GENERATED_REGISTER]
+    return [str(d.relative_to(REPO)) for d in discover_docs()]
 
 
 def _missing_macro_offence(subject: Subject) -> list[str]:
@@ -396,11 +392,6 @@ def test_census_row_holds_on_the_tree(row: Census):
 @pytest.mark.parametrize("row", ROWS, ids=_IDS)
 def test_census_row_flags_its_red_subjects_and_passes_its_green_ones(row: Census):
     assert not proof_problems(row)
-
-
-def test_the_macro_corpus_skips_the_generated_register():
-    """The one exclusion; `must_find` above is the positive control that a doc is still read."""
-    assert GENERATED_REGISTER not in _macro_docs()
 
 
 def test_the_kuma_push_census_skips_the_affected_test_table():
