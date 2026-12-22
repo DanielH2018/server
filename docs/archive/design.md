@@ -114,6 +114,9 @@ node_exporter textfile metrics, and monitor-bridge becomes an exporter for what 
 loki-homelab ruler owns log rules. A `Watchdog` rule always fires to Healthchecks.io, so an
 Alertmanager outage pages off-site. C7 holds the labels and the health gate.
 
+Corrected on 2026-12-22: the Home Assistant mobile receiver was never built, and
+[ADR-0026](../adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md) records why.
+
 Much of monitor-bridge (12.2k lines plus 12.8k of tests) reimplements Alertmanager built-ins:
 its gates are `inhibit_rules` for paging, its `STARTUP_GRACE` and the streaks of the rows
 that read Prometheus are `for:` and `keep_firing_for:`, and its `resendInterval` is
