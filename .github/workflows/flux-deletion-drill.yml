@@ -456,6 +456,8 @@ jobs:
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/judge.sh"
+          kubectl -n flux-system create secret generic sops-age \
+            --from-file=age.agekey="$RUNNER_TEMP/age.agekey"
           $APPLY -f "$RUNNER_TEMP/fresh/hand/closure.yaml"
           JUDGE_SCRIPT=scripts/deploy_tools/fresh_cluster_drill.py BUDGET=40 judge no-decrypt
 
