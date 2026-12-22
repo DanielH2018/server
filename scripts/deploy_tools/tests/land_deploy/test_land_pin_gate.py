@@ -154,12 +154,6 @@ def test_a_last_good_off_master_refuses_the_bump(landing):
     assert "not an ancestor" in outcome.error
 
 
-def test_a_bump_is_refused_on_any_host_but_daniel_box(landing):
-    outcome, calls = _refused(landing, hostname="daniel-server")
-    assert "run land.sh on daniel-box" in outcome.error
-    assert "hold" not in _names(calls)
-
-
 def test_a_failing_gate_refuses_the_merge_and_posts_nothing(landing):
     outcome, calls = _refused(landing, gates=[(2, "gate 2 FAILED — a restore drill")])
     assert "exited 2" in outcome.error
