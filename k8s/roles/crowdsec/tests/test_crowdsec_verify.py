@@ -55,7 +55,7 @@ def _series(status: str, value: float) -> dict:
 class World(cv.Http):
     """A fixture LAPI and Prometheus.
 
-    `samples` is the counter's value per read, in order, and `up` is `up{job="alloy-pi"}` per
+    `samples` is the counter's value per read, in order, and `up` is `up{job="node-pi"}` per
     read, a single value for every read; the last of either repeats once the list runs out.
     """
 
@@ -141,11 +141,11 @@ def test_an_edge_that_answers_200_while_banned_fails_naming_the_edge(capsys):
     assert not world.banned
 
 
-def test_a_dead_alloy_pi_scrape_fails_naming_the_channel_before_any_ban(capsys):
+def test_a_dead_node_pi_scrape_fails_naming_the_channel_before_any_ban(capsys):
     world = World([BEFORE], up=0)
     result, message = _run(world, capsys)
     assert (result, message.split(":")[0]) == ("failed", "the evidence channel")
-    assert "stayed below 1 through the 180s grace" in message
+    assert 'up{job="node-pi"} stayed below 1 through the 180s grace' in message
     # Nothing was banned, so nothing needed lifting.
     assert ("POST", "/v1/alerts") not in world.calls
 
@@ -172,7 +172,7 @@ def test_an_outage_past_the_grace_fails_naming_the_channel_and_lifts(capsys):
     result, message = _run(world, capsys)
     assert result == "failed"
     assert message.startswith(
-        'the evidence channel: up{job="alloy-pi"} was below 1 for 180s of the window'
+        'the evidence channel: up{job="node-pi"} was below 1 for 180s of the window'
     )
     assert "delete this Job and clear the hold" in message
     assert not world.banned
@@ -310,7 +310,7 @@ def _env_of(job: dict) -> dict[str, str]:
     return {e["name"]: e.get("value") for e in container["env"]}
 
 
-def test_the_flipped_job_bans_the_pi_and_reads_the_alloy_pi_counter(flipped):
+def test_the_flipped_job_bans_the_pi_and_reads_prometheus(flipped):
     (job,) = [doc for doc in flipped if doc["kind"] == "Job"]
     (container,) = job["spec"]["template"]["spec"]["containers"]
     env = {e["name"]: e.get("value") for e in container["env"]}

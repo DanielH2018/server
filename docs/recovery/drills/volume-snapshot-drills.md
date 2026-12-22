@@ -152,8 +152,9 @@ writes is **operator-only**.
 
 1. **Read the failed Job's log** to confirm the cause was environmental:
    `kubectl -n homelab logs job/<the failed Job>`.
-2. **Wait until the cause has settled.** For `crowdsec-verify`, `up{job="alloy-pi"}` reads 1
-   again in Prometheus.
+2. **Wait until the cause has settled.** For `crowdsec-verify`, the series
+   `CHANNEL_UP` in `k8s/roles/crowdsec/files/crowdsec_verify.py` names reads 1 again in
+   Prometheus.
 3. **Delete the failed Job**, so that Flux creates it again:
 
     ```bash
