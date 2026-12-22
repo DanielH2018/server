@@ -261,8 +261,18 @@
       delay_on: "00:15:00"
       delay_off: "00:00:30"
       state: >-
-        {% set contact = states('binary_sensor.window_sensor_contact') %}
-        {{ contact == 'on' or (contact != 'off' and this.state == 'on') }}
+        {% from 'diagnostics.jinja' import on_or_held %}
+        {{ on_or_held(states('binary_sensor.window_sensor_contact'), this.state == 'on') }}
+
+# On once the FP300 has seen someone for 30 s; it keeps its state while the FP300 is unavailable, so
+# automation.bedroom_unexpected_occupancy also sees a presence that began during an FP300 outage.
+- binary_sensor:
+    - name: "Bedroom presence held"
+      unique_id: bedroom_presence_held
+      delay_on: "00:00:30"
+      state: >-
+        {% from 'diagnostics.jinja' import on_or_held %}
+        {{ on_or_held(states('binary_sensor.aqara_fp300_presence'), this.state == 'on') }}
 
 # Offline detectors for automation.bedroom_sensor_offline_alert, one per watched device, and for
 # automation.zigbee_bridge_offline (system.yaml).

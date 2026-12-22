@@ -167,6 +167,27 @@ class ThresholdSensor:
         }
 
 
+class _States:
+    """HA's `states`: called with an entity id, or read as `states.<domain>.<name>`."""
+
+    def __init__(self, by_entity: dict[str, SimpleNamespace]):
+        self._by_entity = by_entity
+
+    def __call__(self, entity: str) -> str:
+        found = self._by_entity.get(entity)
+        return found.state if found else "unknown"
+
+    def __getattr__(self, domain: str) -> SimpleNamespace:
+        prefix = f"{domain}."
+        return SimpleNamespace(
+            **{
+                entity.removeprefix(prefix): state
+                for entity, state in self._by_entity.items()
+                if entity.startswith(prefix)
+            }
+        )
+
+
 class HomeSim:
     """The named automations, scripts and template sensors, over the entity states a test sets."""
 
@@ -246,7 +267,7 @@ class HomeSim:
         self.advance(seconds)
 
     def state(self, entity: str) -> str:
-        return self._states[entity].state if entity in self._states else "unknown"
+        return _States(self._states)(entity)
 
     def pushes(self, recovery: bool = False) -> list[dict]:
         return [
@@ -262,7 +283,7 @@ class HomeSim:
             return found.attributes.get(name) if found else None
 
         return {
-            "states": self.state,
+            "states": _States(self._states),
             "is_state": lambda entity, value: self.state(entity) == value,
             "has_value": lambda e: self.state(e) not in ("unknown", "unavailable"),
             "state_attr": state_attr,

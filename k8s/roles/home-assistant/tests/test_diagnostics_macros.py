@@ -89,6 +89,20 @@ def test_alarm_overdue_hours_is_zero_without_an_alarm():
 
 
 @pytest.mark.parametrize(
+    ("state", "held", "on"),
+    [
+        ("on", False, True),
+        ("off", True, False),
+        ("unavailable", True, True),
+        ("unavailable", False, False),
+        ("unknown", True, True),
+    ],
+)
+def test_on_or_held_keeps_its_state_only_without_a_reading(state, held, on):
+    assert render_macro(DIAG, "on_or_held", state, held) == str(on)
+
+
+@pytest.mark.parametrize(
     ("crossed", "value", "held", "due"),
     [
         (True, 1101, False, True),

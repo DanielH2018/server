@@ -135,10 +135,14 @@ that reports rather than actuates.
   add `sensor.ups_energy` directly as **Grid consumption**; if a whole-home meter is ever added, put
   THAT on grid and demote the UPS to an individual device.
 - **Unexpected-occupancy tripwire (since 2026-06-18).** `automation.bedroom_unexpected_occupancy` —
-  FP300 presence `off→on` (`for: 30s`) while `person.daniel` is away (not home/unknown/unavailable)
+  `binary_sensor.bedroom_presence_held` turns on, 30 s after the FP300 first sees someone, while
+  `person.daniel` is away (not home/unknown/unavailable)
   **and** has been away >5 min → a security alert via `bedroom_notify` (`watch: true, pierce: true`).
   Edge-triggered so a GPS glitch while you're physically present can't fire it (presence already on);
-  the >5-min guard filters brief away-glitches; the fan is off while away (no airflow false-positive).
+  the held sensor keeps its state through an FP300 outage, so a presence that began during one alarms
+  30 s after the FP300 returns. The >5-min guard filters brief away-glitches. It also keeps the alert
+  quiet for 5 min after a Home Assistant start, because a restart can restore an "away" up to 15 min
+  old and would raise the alarm on someone who just came home; the fan is off while away (no airflow false-positive).
   Pure logic over two trusted sensors — pairs with the home/away work.
 - **Sensor-offline alerts (since 2026-06-18).** `bedroom_sensor_offline_alert` (files/automations/alerts.yaml,
   a structural twin of the threshold engine) fires when a

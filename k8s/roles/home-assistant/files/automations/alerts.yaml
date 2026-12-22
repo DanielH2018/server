@@ -337,6 +337,9 @@
 
 # Triggers on the EDGE so a GPS glitch while present cannot fire it. The away guard requires >5 min
 # not-home, so a brief glitch cannot alarm.
+# HA resets `last_changed` at a start, so a presence first seen in the 5 min after one does not alarm.
+# That is on purpose: HA is killed at every restart and can restore an "away" up to 15 min old, which
+# would raise a break-in alarm on someone who just came home.
 # watch + pierce: a security event reaches you even in DND.
 - id: bedroom_unexpected_occupancy
   alias: Bedroom unexpected occupancy
@@ -344,10 +347,8 @@
   mode: single
   trigger:
     - platform: state
-      entity_id: binary_sensor.aqara_fp300_presence
-      from: "off"
+      entity_id: binary_sensor.bedroom_presence_held
       to: "on"
-      for: "00:00:30"
   condition:
     - condition: template
       value_template: >-
