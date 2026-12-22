@@ -2,7 +2,7 @@
 
 START is the branch that clears manual_off (through script.bedroom_clear_overrides), so a
 top-level manual_off gate made a night that ended with manual_off on a night with no wake at all.
-A mid-ramp "off" still has to stop RAMP and RELEASE.
+A mid-ramp "off" still has to stop RAMP, and to keep RELEASE from handing back a lit room.
 """
 
 from datetime import datetime, timezone
@@ -19,13 +19,12 @@ AUTOMATIONS = (
 )
 MANUAL_OFF = "input_boolean.bedroom_manual_off"
 FRIDAY_0610 = datetime(2026, 11, 13, 6, 10, tzinfo=timezone.utc)
-# Every branch variable set so that only manual_off decides whether a branch runs.
+# Every branch variable set so that only manual_off decides whether START or RAMP runs.
 BRANCH_VARIABLES = {
     "no_real_wake": True,
     "in_start_window": True,
     "wake_today": False,
     "in_window": True,
-    "release_due": True,
 }
 
 
@@ -51,23 +50,20 @@ def _branches() -> dict[str, dict]:
     return by_name
 
 
-def _holds(condition, manual_off: str) -> bool:
-    states = {"person.daniel": "home", MANUAL_OFF: manual_off}
-    if isinstance(condition, dict) and condition["condition"] == "state":
-        return states[condition["entity_id"]] == condition["state"]
-    template = condition if isinstance(condition, str) else condition["value_template"]
-    rendered = render_template(
-        template,
-        is_state=lambda entity_id, state: states[entity_id] == state,
-        now=lambda: FRIDAY_0610,
-        **BRANCH_VARIABLES,
-    )
-    return rendered == "True"
-
-
 def _runs(branch: str, manual_off: str) -> bool:
-    conditions = _fallback_wake()["condition"] + _branches()[branch]["conditions"]
-    return all(_holds(c, manual_off) for c in conditions)
+    states = {"person.daniel": "home", MANUAL_OFF: manual_off}
+    context = {
+        "is_state": lambda entity_id, state: states[entity_id] == state,
+        "now": lambda: FRIDAY_0610,
+        **BRANCH_VARIABLES,
+    }
+    variables = next(s for s in _fallback_wake()["action"] if "variables" in s)
+    may_light = render_template(variables["variables"]["may_light"], **context)
+    context["may_light"] = may_light == "True"
+    return all(
+        render_template(condition, **context) == "True"
+        for condition in _branches()[branch]["conditions"]
+    )
 
 
 def test_start_runs_with_manual_off_on_and_clears_it():
@@ -76,7 +72,6 @@ def test_start_runs_with_manual_off_on_and_clears_it():
     assert "script.bedroom_clear_overrides" in services, services
 
 
-def test_ramp_and_release_stop_on_manual_off():
-    for branch in ("ramp", "release"):
-        assert _runs(branch, manual_off="off"), branch
-        assert not _runs(branch, manual_off="on"), branch
+def test_ramp_stops_on_manual_off():
+    assert _runs("ramp", manual_off="off")
+    assert not _runs("ramp", manual_off="on")

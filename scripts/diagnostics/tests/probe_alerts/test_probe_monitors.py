@@ -33,10 +33,10 @@ def test_a_firing_critical_alert_is_flagged_under_its_severity_and_service():
 
 
 def test_a_shadow_alert_is_listed_and_not_counted():
-    shadow = _alert("EvalSweepFailed", "daniel-box", "warning", shadow="true")
+    shadow = _alert("SecretRotationAuditFailed", "daniel-box", "warning", shadow="true")
     lines, code = monitors.format_alerts(_vector(WATCHDOG, shadow), [])
     assert code == 0
-    assert "  daniel-box: EvalSweepFailed{severity=warning}" in lines
+    assert "  daniel-box: SecretRotationAuditFailed{severity=warning}" in lines
     assert lines[0] == "0 paging alert(s) firing"
 
 

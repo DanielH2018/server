@@ -19,14 +19,14 @@ because the board groups by the field: a value invented at one of the writing si
 becomes a bar on the dashboard, and nothing downstream would reject it.
 """
 
-from dataclasses import dataclass
-
+import re
 import sys
+from dataclasses import dataclass
 
 from deploy_tools.land_lib.outcome import CAUSES, Cause, Ending, Outcome, next_action
 
 from lib import host_modules
-from host_lib import logfmt
+from host_lib import logfmt, parse_logfmt
 
 
 @dataclass
@@ -160,3 +160,46 @@ def annotation_line(ledger: Ledger, rc: int, total: float) -> str:
             "drain_wait": ledger.drain_wait,
         }
     )
+
+
+# A syslog line under the annotation's tag, as Loki stores it.
+_SYSLOG = re.compile(r"^\S+ \S+ landing-annotation(?:\[\d+\])?: (?P<msg>.*)$")
+
+
+@dataclass(frozen=True)
+class LedgerLine:
+    """One landing's annotation line, read back from syslog.
+
+    Attributes:
+        turn_wait, wait_merge, batched: The line's fields of those names, None when empty.
+            `wait_merge` is empty for a landing that merged nothing.
+    """
+
+    pr: str
+    turn_wait: int | None
+    wait_merge: int | None
+    batched: int | None
+
+
+def _seconds(fields: dict[str, str], name: str) -> int | None:
+    value = fields.get(name, "")
+    return int(value) if value.isdigit() else None
+
+
+def read_annotations(lines: list[str]) -> list[LedgerLine]:
+    """The annotation lines among the syslog lines `lines`, in order; any other line is skipped."""
+    found = []
+    for line in lines:
+        m = _SYSLOG.match(line)
+        fields = parse_logfmt(m["msg"]) if m else {}
+        if fields.get("event") != EVENT:
+            continue
+        found.append(
+            LedgerLine(
+                pr=fields.get("pr", ""),
+                turn_wait=_seconds(fields, "turn_wait"),
+                wait_merge=_seconds(fields, "wait_merge"),
+                batched=_seconds(fields, "batched"),
+            )
+        )
+    return found

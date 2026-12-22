@@ -241,10 +241,14 @@ def test_no_episode_renders_an_all_clear_naming_the_window():
 
 
 def test_a_shadow_episode_is_marked():
-    series = _series("EvalSweepFailed", "daniel-box", [NOW], "warning", shadow="true")
+    series = _series(
+        "SecretRotationAuditFailed", "daniel-box", [NOW], "warning", shadow="true"
+    )
     episodes = alerts.alert_episodes([series], 60)
     text = alerts.format_alert_episodes(episodes, 1, 60, NOW, show_all=True)
-    assert text.splitlines()[-1].endswith("daniel-box/EvalSweepFailed  warning shadow")
+    assert text.splitlines()[-1].endswith(
+        "daniel-box/SecretRotationAuditFailed  warning shadow"
+    )
 
 
 def test_episodes_group_by_alert_with_the_still_firing_group_first():

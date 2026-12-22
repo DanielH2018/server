@@ -14,7 +14,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
 
 from _land_batch_fakes import GREEN, OWN, GitHub, head_of, ticket_of
 from _land_fakes import MERGE_SHA, Fakes, make_landing
@@ -86,7 +85,7 @@ class TurnBy(StrEnum):
 
 @dataclass(frozen=True)
 class Scenario:
-    """What every boundary of one merge wait answers, in a shape JSON holds.
+    """What every boundary of one merge wait answers.
 
     Attributes:
         polls: Each poll's `state`, `mergeable` and head, the last repeating.
@@ -140,15 +139,6 @@ class Scenario:
     batch_red: bool = False
     batch_breaks: bool = False
     proving: int = 0
-
-    @classmethod
-    def parse(cls, raw: dict[str, Any]) -> "Scenario":
-        """The scenario `dataclasses.asdict` wrote as JSON."""
-        fields: dict[str, Any] = dict(raw)
-        fields["polls"] = [tuple(p) for p in raw["polls"]]
-        fields["ci"] = [tuple(c) for c in raw["ci"]]
-        fields["turn_by"] = TurnBy(raw["turn_by"])
-        return cls(**fields)
 
 
 def scenario(rng: random.Random) -> Scenario:

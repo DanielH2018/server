@@ -178,7 +178,7 @@ stale the number may be.
 any error rule in any section, except `vanished-identifier`, which needs a range. The
 `facts-lint-changed` prek hook lints the sections the branch edits, and runs
 `vanished-identifier` over every section. It fires on a commit that touches an instruction
-file or any non-Markdown file other than the paths the docs-refresh and eval-run crons commit.
+file or any non-Markdown file other than the generated assets the docs-refresh cron commits.
 `tests/repo/docs/test_every_section_lints_clean.py::test_the_lint_hook_fires_on_exactly_the_instruction_files`
 holds the hook's `files` pattern against `is_fact_doc`.
 `docs/adr/0023-fact-support-is-a-diff-notice.md` records why the notice replaced the stored

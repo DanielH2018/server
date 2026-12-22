@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Schema validation for a rendered k8s object: the core OpenAPI check and the vendored CRDs.
+"""Schema validation for a rendered k8s object: the core OpenAPI check and the CRD check.
 
-Both halves read schemas vendored under ``scripts/validate/schemas/``, which
-``refresh_vendored_schemas.py`` writes. The core half reads Kubernetes' own per-group OpenAPI v3
-files, taken from the ``kubernetes/kubernetes`` tag that ``k3s_version`` names, so a new minor
-is checkable the day k3s ships it rather than when a third-party package republishes it.
-``CRD_SCHEMA_DIR`` is built from ``repo_paths.SCRIPTS`` rather than from this file's own
-``__file__`` for the same reason the refresher writes there: the schemas stay beside the
-validator that reads them.
+The core half reads Kubernetes' own per-group OpenAPI v3 files, which
+``refresh_vendored_schemas.py`` vendors under ``scripts/validate/schemas/`` from the
+``kubernetes/kubernetes`` tag that ``k3s_version`` names, so a new minor is checkable the day k3s
+ships it rather than when a third-party package republishes it.
+
+The CRD half reads each CustomResourceDefinition from the upstream manifest the cluster applies it
+from, so the check validates against the CRD the cluster serves at the pinned release.
 """
 
 import enum
@@ -22,16 +22,15 @@ import jsonschema.exceptions
 import jsonschema.protocols
 import jsonschema.validators
 
-from lib.json_types import JsonValue
-from lib.repo_paths import SCRIPTS
+from lib import yaml_fast
+from lib.json_types import JsonObject, JsonValue, as_list, as_object
+from lib.repo_paths import K8S_ROLES, SCRIPTS
 
 __all__ = [
     "CORE_SCHEMA_DIR",
-    "CRD_SCHEMA_DIR",
     "K8S_SCHEMA_VERSION",
     "NO_SCHEMA",
     "crd_schema_error",
-    "crd_schema_path",
     "core_schema_file",
     "normalise_octal",
     "schema_error",
@@ -81,8 +80,9 @@ def normalise_octal(node: JsonValue) -> JsonValue:
     return node
 
 
-CRD_SCHEMA_DIR = SCRIPTS / "validate" / "schemas"
-CORE_SCHEMA_DIR = CRD_SCHEMA_DIR / "kubernetes.io" / f"v{K8S_SCHEMA_VERSION}"
+CORE_SCHEMA_DIR = (
+    SCRIPTS / "validate" / "schemas" / "kubernetes.io" / f"v{K8S_SCHEMA_VERSION}"
+)
 
 
 def core_schema_file(api_version: str) -> Path:
@@ -170,30 +170,63 @@ def _core_validators(
     return validators
 
 
-def crd_schema_path(doc: dict, schemas: Path | None = None) -> Path | None:
-    """Where a vendored JSON Schema for this object's apiVersion/kind would live, or None.
+@functools.cache
+def _crd_schemas(roles: Path) -> dict[tuple[str, str, str], JsonObject]:
+    """The ``openAPIV3Schema`` of every CRD version under ``roles``, by (group, kind, version).
 
-    The layout is ``<group>/<lowercase kind>_<version>.json``, the one
-    refresh_vendored_schemas.py writes. A core object (apiVersion ``v1``, no group) has no slash
-    and returns None; `schema_error` owns those.
+    The manifests are each role's ``files/upstream/`` files and the generated Flux install.
     """
-    api_version = doc.get("apiVersion")
-    kind = doc.get("kind")
-    if not isinstance(api_version, str) or not isinstance(kind, str):
+    schemas = {}
+    for path in (
+        *sorted(roles.glob("*/files/upstream/*")),
+        *roles.glob("flux/files/gotk-components.yaml"),
+    ):
+        for doc in yaml_fast.safe_load_all(path.read_bytes()):
+            if (
+                not isinstance(doc, dict)
+                or doc.get("kind") != "CustomResourceDefinition"
+            ):
+                continue
+            spec = as_object(doc["spec"], f"{path.name}: spec")
+            kind = str(as_object(spec["names"], "names")["kind"])
+            for item in as_list(spec["versions"], "versions"):
+                version = as_object(item, "version")
+                schemas[(str(spec["group"]), kind, str(version["name"]))] = as_object(
+                    as_object(version["schema"], "schema")["openAPIV3Schema"],
+                    "openAPIV3Schema",
+                )
+    return schemas
+
+
+@functools.cache
+def _crd_validator(
+    roles: Path, gvk: tuple[str, str, str]
+) -> jsonschema.protocols.Validator | None:
+    """A strict validator (`strict_schema`) for one CRD version, or None if no CRD defines it.
+
+    Checking a schema against its metaschema costs about 0.1s, so a validator is built only for
+    a kind something renders, and once.
+
+    Raises:
+      jsonschema.SchemaError: the CRD's schema does not meet its metaschema.
+    """
+    declared = _crd_schemas(roles).get(gvk)
+    if declared is None:
         return None
-    if "/" not in api_version:
-        return None
-    group, _, version = api_version.partition("/")
-    return (schemas or CRD_SCHEMA_DIR) / group / f"{kind.lower()}_{version}.json"
+    schema = strict_schema(declared)
+    assert isinstance(schema, dict)  # strict_schema keeps an object an object
+    validator = jsonschema.validators.validator_for(schema)
+    validator.check_schema(schema)
+    return validator(schema)
 
 
 def crd_schema_error(
-    doc: dict, schemas: Path | None = None
+    doc: dict, roles: Path | None = None
 ) -> str | None | Literal[_NoSchema.NO_SCHEMA]:
-    """Validate one CRD object against its vendored JSON Schema, or NO_SCHEMA if none exists.
+    """Validate one custom resource against its CRD, or NO_SCHEMA if no vendored CRD defines it.
 
     WHAT THIS CATCHES, precisely — it is narrower than it looks and the difference matters.
-    The vendored schema is made strict at load (`strict_schema`), so a misspelled key is
+    The CRD's schema is made strict at load (`strict_schema`), so a misspelled key is
     rejected: ``entrypoints`` for ``entryPoints``, ``middleware`` for ``middlewares``. The CRD
     also requires ``spec.routes`` and each route's ``match``, and it type-checks values. That is
     the same silent class the core check's strictness covers —
@@ -202,22 +235,21 @@ def crd_schema_error(
 
     WHAT IT DOES NOT CATCH: anything semantic. An https IngressRoute with no ``spec.tls`` is a
     valid document and passes here — ``tls`` is optional in the CRD, because plain-HTTP routes
-    are legal. That bug class is `https_route_without_tls` below, and it stays the thing that
-    catches it. Verified against the vendored schema rather than assumed.
+    are legal. That bug class is `https_route_without_tls`, and it stays the thing that
+    catches it.
 
     Args:
       doc: the object.
-      schemas: the directory of vendored schemas, `CRD_SCHEMA_DIR` when omitted.
+      roles: the roles directory whose CRDs apply, `K8S_ROLES` when omitted.
     """
-    path = crd_schema_path(doc, schemas)
-    if path is None or not path.is_file():
-        return NO_SCHEMA
+    group, _, version = str(doc.get("apiVersion")).rpartition("/")
+    kind = str(doc.get("kind"))
     try:
-        validator = _crd_validator(path.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        return f"vendored schema {path.name} is unreadable: {exc}"
+        validator = _crd_validator(roles or K8S_ROLES, (group, kind, version))
     except jsonschema.SchemaError as exc:
-        return f"vendored schema {path.name} is invalid: {exc.message}"
+        return f"the CRD schema for {group}/{version} {kind} is invalid: {exc.message}"
+    if validator is None:
+        return NO_SCHEMA
     error = jsonschema.exceptions.best_match(
         validator.iter_errors(normalise_octal(doc))
     )
@@ -225,26 +257,6 @@ def crd_schema_error(
         return None
     where = ".".join(str(p) for p in error.absolute_path) or "<root>"
     return f"{where}: {error.message}"
-
-
-@functools.cache
-def _crd_validator(text: str) -> jsonschema.protocols.Validator:
-    """A strict validator (`strict_schema`) for one vendored schema, built from the file's text.
-
-    Checking a schema against its metaschema costs about 0.1s, and a run validates over a
-    hundred objects against a handful of schemas, so each distinct text is checked once. The
-    key is the text and not the path, so a schema rewritten on disk is read afresh.
-
-    Raises:
-      json.JSONDecodeError: the text is not JSON.
-      jsonschema.SchemaError: the schema is not a JSON object or does not meet its metaschema.
-    """
-    schema = strict_schema(json.loads(text))
-    if not isinstance(schema, dict):
-        raise jsonschema.SchemaError("a CRD schema is a JSON object")
-    validator = jsonschema.validators.validator_for(schema)
-    validator.check_schema(schema)
-    return validator(schema)
 
 
 def schema_error(doc: dict) -> str | None | Literal[_NoSchema.NO_SCHEMA]:
@@ -258,9 +270,7 @@ def schema_error(doc: dict) -> str | None | Literal[_NoSchema.NO_SCHEMA]:
     server, so the Deployment applies clean and the probe simply never runs.
 
     A CRD has no schema in the upstream OpenAPI spec — it lives in the cluster — so its group
-    has no vendored core file, and it falls through to `crd_schema_error` and the vendored
-    CRD schemas. Before that existed, 60 of this tree's objects (46 IngressRoute,
-    11 Middleware, 3 TLSOption) were counted as skipped and checked by nothing.
+    has no vendored core file, and it falls through to `crd_schema_error`.
 
     This is the check ``--dry-run`` performs against the live API server, done offline and
     without a cluster. Formats (``date-time`` and the like) are not asserted, matching

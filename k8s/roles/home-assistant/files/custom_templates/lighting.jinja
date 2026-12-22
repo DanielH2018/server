@@ -15,9 +15,8 @@
 {{ 0 <= e < 45 }}
 {%- endmacro -%}
 
-{# Minutes since the most recent wake anchor at or before now, for in_wake_window and
-   in_wake_release_window. Two anchors, both epoch seconds: ws_ts is sensor.bedroom_wake_start (the
-   real alarm), lw_ts is input_datetime.bedroom_last_wake (stamped by both the alarm reset and the
+{# Minutes since the most recent wake anchor at or before now, for in_wake_window. Two anchors, both
+   epoch seconds: ws_ts is sensor.bedroom_wake_start (the real alarm), lw_ts is input_datetime.bedroom_last_wake (stamped by both the alarm reset and the
    05:00 fallback). A missing anchor arrives as none/unparseable and is skipped. The latest PAST anchor
    wins, never "wake_start if available": on a no-alarm day before an alarm day, wake_start is
    available but dated tomorrow while the fallback ramp runs off today's last_wake. -1 when neither
@@ -28,17 +27,18 @@
 {{ ((now_s - past | max) / 60) if past else -1 }}
 {%- endmacro -%}
 
-{# Wake-ramp RELEASE catch-up window: [45, 90) minutes since the wake anchor. The hand-off back to
-   Adaptive Lighting (set_manual_control:false + apply at window end) is a 45-min catch-up window,
-   not a single tick (elapsed in [45,46)): an HA restart/deploy or a gated-off minute spanning
-   one tick would strand AL paused for the rest of the day, so a missed release self-heals on a
-   later tick. The caller ALSO gates on AL actually still being paused, so once the
-   release lands, re-running is a no-op (idempotent). Upper bound 90 = 45 min after window end: covers
-   a long deploy/boot yet ends well before any plausible daytime manual control, so the ramp can't
-   stomp a hand-set scene later in the day. Keep the 45 lower bound equal to in_wake_window's end. #}
-{%- macro in_wake_release_window(elapsed_min) -%}
+{# Whether this tick hands the room back to Adaptive Lighting: [45, 90) minutes since the wake anchor,
+   and no release yet for that wake. released_ts is input_datetime.bedroom_wake_released, now_ts is
+   now(), both epoch seconds. The window is 45 min long, not a single tick, so an HA restart or a
+   gated-off minute at the window end only delays the release. The stamp makes it happen once, so a
+   level set by hand or by a script later in the window stays. may_light (someone is home and
+   manual-off is off) gates a lit room only. A dark room holds nothing to hand back, so its release
+   is due whatever may_light says; waiting would take back the lights' next turn-on. Keep the 45
+   lower bound equal to in_wake_window's end. #}
+{%- macro wake_release_due(elapsed_min, released_ts, now_ts, may_light, lights_off) -%}
 {%- set e = elapsed_min | float(-1) -%}
-{{ 45 <= e < 90 }}
+{{ 45 <= e < 90 and released_ts | float(0) < now_ts | float - e * 60
+   and (may_light | bool or lights_off | bool) }}
 {%- endmacro -%}
 
 {# Wake-ramp brightness %: a long gentle dawn that STAYS DIM through the alarm and the ~20 min after,

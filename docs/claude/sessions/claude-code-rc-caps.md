@@ -580,9 +580,8 @@ second only while `MemAvailable` is at least 8 GiB. `scripts/lib/run_slots.py` o
   runs the whole suite twice a day and holds a slot for minutes, so a wait can be longer than that.
 
 A `pyright` typed by hand is refused by `block-footguns`, which prints the `run_slot.py` form.
-A checkout older than the gate takes no slot. The review eval checks out old PRs, so run it on
-daniel-server. `scripts/dev/reviewer_eval.py` refuses to start on daniel-box. Nothing refuses
-`claude code-review eval run`, which is Claude Code's own command.
+A checkout older than the gate takes no slot. `claude code-review eval run` checks out old PRs, so
+run it on daniel-server. Nothing refuses it on daniel-box, because it is Claude Code's own command.
 
 To see who holds the slots:
 

@@ -270,7 +270,6 @@ ROWS = (
     Row(GITOPS, "GitHubInteractionLimitNotReporting", "github-interaction-limit",
         shell("github-checks", "github-interaction-limit.sh.j2"), ON_BOX),
     Row(INITIAL, "DocsRefreshNotReporting", "docs-refresh", shell("docs-refresh", "docs-refresh.sh.j2"), ON_BOX),
-    Row(INITIAL, "EvalSweepNotReporting", "eval-run", shell("eval-sweep", "eval-run.sh.j2"), ON_BOX),
     Row(INITIAL, "SecretRotationAuditNotReporting", "secret-rotation-audit",
         shell("secret-rotation", "secret-rotation-audit.sh.j2"), ON_BOX),
     Row(INITIAL, "LokiReadRouteNotReporting", "loki-read-route-health",

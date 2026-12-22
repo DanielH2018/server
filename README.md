@@ -51,7 +51,7 @@ hosts/            # Host packages and the setup plane each one ships
   bootstrap-host.sh   # One-time bring-up of a new host
 scripts/          # Renderer, landing, diagnostics and docs generators
   renderer/template_filters/  # This repo's own Jinja filters (toposort.py)
-evals/            # Evals of the Claude Code setup
+evals/            # Eval cases for the repo's skills and agents, run by hand
 docs/             # Runbooks, design specs, security notes
   reference/          # Generated reference pages; never hand-edited
   archive/            # Superseded planning docs (incl. the Docker → k3s migration)

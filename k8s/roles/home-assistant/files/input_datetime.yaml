@@ -18,3 +18,10 @@ bedroom_last_wake:
   has_date: true
   has_time: true
   icon: mdi:weather-sunset-up
+# When the last wake's lights went back to Adaptive Lighting. Written by the release branches of
+# bedroom_wake_ramp and bedroom_fallback_wake, which skip a wake this stamp is later than.
+bedroom_wake_released:
+  name: Bedroom wake released
+  has_date: true
+  has_time: true
+  icon: mdi:weather-sunny

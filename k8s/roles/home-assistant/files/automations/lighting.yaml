@@ -334,6 +334,10 @@
     # Only when the bulb is in color-temp mode (a manual RGB pick switches color_mode to xy -> skip).
     - condition: template
       value_template: "{{ state_attr('light.bedroom_lights', 'color_mode') == 'color_temp' }}"
+    # Not while AL drives the color: a write here would mark the color manual and pause AL. The list
+    # holds member bulbs, not the group, so count it.
+    - condition: template
+      value_template: "{{ (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_color') or []) | count > 0 }}"
     # Still "auto": live color within ~150K of what the auto path last set (else a manual color is active).
     - condition: template
       value_template: >-
