@@ -53,3 +53,14 @@
 {%- macro fan_nudge_level(cur_level, delta) -%}
 {{ [[ (cur_level | int(0)) + (delta | int(0)), 0 ] | max, FAN_LEVELS] | min | int }}
 {%- endmacro -%}
+
+{# The temperature (°F) the fan curve runs on: the AirGradient's, or the FP300's plus FP300_OFFSET_F
+   while the AirGradient has none. The curve is tuned to the AirGradient, and the FP300 reads lower.
+   Measured in Prometheus over 18 days to 2026-12-22: median 2.0 °F lower, 5th to 95th percentile
+   1.4 to 2.9 °F, so an uncorrected fallback would run the fan 1.5 levels slow. Used by
+   sensor.bedroom_fan_control_temperature, which is unavailable when neither sensor has a value. #}
+{% set FP300_OFFSET_F = 2.0 %}
+{%- macro fan_control_temperature(airgradient_f, fp300_f) -%}
+{%- set primary = airgradient_f | float(none) -%}
+{{ (primary if primary is not none else (fp300_f | float) + FP300_OFFSET_F) | round(1) }}
+{%- endmacro -%}
