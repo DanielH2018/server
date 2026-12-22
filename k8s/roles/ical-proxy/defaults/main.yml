@@ -1,11 +1,9 @@
 ---
-ical_proxy_k8s_image: "{{ k8s_ghcr_pull_host }}/ical-proxy:{{ k8s_built_image_tags.get('ical-proxy', 'latest') }}"  # Renovate offers no version for this ref — see k8s_autodeploy_reason
-
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Stateless RollingUpdate Deployment, no PVC, readinessProbe. Internal-only (no public route),
 # image is in-cluster-built via image-builder, not an upstream tag Renovate bumps blind.
 k8s_autodeploy: true
-k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessProbe, in-cluster-built image, internal-only route. NOTHING CAN TRIGGER AN AUTOMERGE: ical_proxy_k8s_image is a registry-built <pull-host>/ical-proxy ref, listed in BUILT_IMAGES (scripts/tests/test_renovate_managers.py) — no upstream ref for Renovate to compare against and no version for it to offer. Only templates/Dockerfile.j2's FROM line moves, and every automerge rule in renovate.json is custom.regex-only, so that dockerfile-manager bump never automerges. The stance is correct and harmless, not active"
+k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessProbe, in-cluster-built image, internal-only route. NOTHING CAN TRIGGER AN AUTOMERGE: the role builds its own image, so there is no upstream ref for Renovate to compare against and no version for it to offer. Only templates/Dockerfile.j2's FROM line moves, and every automerge rule in renovate.json is custom.regex-only, so that dockerfile-manager bump never automerges. The stance is correct and harmless, not active"
 
 # Blast-radius caps.
 ical_proxy_k8s_cpu_limit: 500m
@@ -22,8 +20,6 @@ image_builder_builds:
     # homelab-mcp's app.py in a shared pytest session; the image runs it as app.py.
     image_builder_context:
       "{{ role_file('files/ical_proxy.py') }}": app.py
-
-manifests_rollout: ical-proxy
 
 render_secrets:
   # Private calendar URLs: possession of a URL is access to its feed.

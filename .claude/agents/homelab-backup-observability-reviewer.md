@@ -22,7 +22,6 @@ operator's time).
   daily, and every other backed-up volume goes to Backblaze B2 weekly.
   `docs/adr/0007-backup-tiering-r2-daily-b2-weekly.md` owns which volume goes where. Read a
   volume's `spec.backupTargetName` to learn its target; never infer its tier.
-  **Kopia is retired**, so a missing Kopia check is intended; do not propose Kopia changes.
   Per-volume tiers (daily / weekly / **no-backup**) and
   their reasoning are in `docs/adr/background/longhorn-backup-tiering.md`;
   recovery is `docs/recovery/longhorn-disaster-recovery.md`. Volumes deliberately NOT backed up include
@@ -54,7 +53,8 @@ operator's time).
 ## Tools (read-only)
 - `Read`/`Grep` `k8s/roles/{monitor-bridge,observability,loki-homelab,blackbox-exporter,pi-peer-backup}` +
   their CLAUDE.md, the Longhorn config in `k8s/roles/longhorn*`, and the role crons/CronJobs
-  (`git ls-files 'k8s/roles/*/templates/*cronjob*' 'hosts/components/*/units/*.timer'`).
+  (`git ls-files 'hosts/components/*/units/*.timer'` and
+  `git grep -l CronJob -- 'k8s/roles/*/builder*.py' 'k8s/roles/*/builder_lib/'`).
 - `uv run python scripts/diagnostics/probe.py targets` / `metric '<promql>'` / `loki-query '<logql>'` /
   `scrutiny` — live scrape-target, metric, and log state
   (`scripts/diagnostics/probe_lib/subcommands.py:SUBCOMMANDS` lists every subcommand). Never run a command that writes state.

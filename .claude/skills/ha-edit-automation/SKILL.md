@@ -17,7 +17,7 @@ and verify with a rollout and the pod, not a container — see step 5.
 
 All under `k8s/roles/home-assistant/`:
 
-| Change | File (deployed by `copy`, verbatim) |
+| Change | File (shipped verbatim) |
 |---|---|
 | Automation | `files/automations/<topic>.yaml` (lighting, wake-and-sleep, fan-and-air, alerts, presence, display, system); a NEW file also goes in `home_assistant_automation_files` in `defaults/main.yml` |
 | Scene | `files/scenes.yaml` |
@@ -62,7 +62,7 @@ the held-notes digest in `files/automations/alerts.yaml`, which pushes directly 
 
 Files that already exist redeploy automatically — the ConfigMap embeds them, so an edit changes
 the rendered manifest and the renderer's restart stamp rolls the pod
-(`k8s/roles/home-assistant/defaults/main.yml:manifests_rollout`). But a **new** `files/*.yaml` or
+(`scripts/renderer/renderer_lib/restart.py:RESTART_ANNOTATION`). But a **new** `files/*.yaml` or
 `custom_templates/*.jinja` needs its name in its `home_assistant_*_files` list in
 `defaults/main.yml`: `builder.py:configmaps` loops over those lists, and the init container
 installs whatever each ConfigMap holds. `validate_ha_config.py` fails while a list and its

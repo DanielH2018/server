@@ -2,16 +2,14 @@
 """homelab-render: render the k8s manifests and the host packages from the git tree alone.
 
 `cluster` renders each deploy tag into `DIR/cluster/<tag>/`, with a `kustomization.yaml`
-listing its files. It reads the git tree and, in stub mode, the stub file, and never contacts
-a cluster, a host, a registry or a decryption key. Ansible stays the only writer to the cluster.
+listing its files. It reads the git tree and the files its flags name, and never contacts
+a cluster, a host, a registry or a decryption key.
 
 Without `--secret-stubs`, `cluster` renders in placeholder mode (target slice R2): every secret
 reference renders as `${<key>}`, and a directory whose render holds one escapes every other `$`
 Flux would read as syntax. `renderer_lib/placeholders.py` holds the passes and the per-directory
-key sets, and placeholder mode renders every requested tag. Placeholder mode leaves out each role's `render_sops_manifests` files, and the `sops-manifest-entries` check of
-`renderer_lib/sops_entries.py` holds those lists before anything is written. Before it writes
-anything, a placeholder render also runs the five secret rules of
-`renderer_lib/secret_checks.py`.
+key sets. The mode leaves out each role's `render_sops_manifests` files, and runs the checks of
+`sops_entries.py` and `secret_checks.py` before it writes anything.
 
 A placeholder render with `--role` also writes the publish bundle beside `DIR/cluster/`, for
 the k8s tags it names (target slice D2): `DIR/flux/<tag>.yaml`,
@@ -34,11 +32,8 @@ One whose role sets `flux_prepull_timeout` gets its pre-pull Jobs in `DIR/cluste
 (`prepull.py`); one setting `flux_cronjob_gates`, its gate Jobs in `<tag>-verify/` (`cronjob_gate.py`).
 One whose builder defines `precheck` gets those check Jobs in `<tag>-precheck/`, which the
 tag waits on.
-A placeholder render also writes the context of each image its tags' roles build with
-`k8s/image-builder`: `DIR/images/<name>/` and `DIR/images/tags.json`, whose content tags each
-consumer's ref reads in the same render (`renderer_lib/images.py`, D5.4a1). A full render
-writes every one. `--all-images` writes every one whatever `--role` names, or beside `--shared-only`,
-which the publish job passes because its `images` job builds every context.
+A placeholder render also writes the context of each image its tags' roles build, or of every
+image under `--all-images`, and `--image-digests` pins their refs (`renderer_lib/images.py`).
 In both modes, every tag's restart targets get `checksum/restart`, hashed from the
 placeholder-form documents and `secrets/cluster-vars.source`
 (`renderer_lib/restart.py`), and its claims and Namespaces the prune label (`prune_label.py`).
@@ -71,6 +66,7 @@ from functools import partial
 from pathlib import Path
 
 
+from lib import image_digests
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import RENDER_FAILED, RENDER_OK, RENDER_REFUSED
 from lib.repo_paths import CLUSTER_VARS_SOURCE, K8S_ROLES, SECRETS as SECRETS_DIR
@@ -438,7 +434,7 @@ def _shared_cluster(
         bundle = _shared_bundle(out, {}, {}, [], cluster_file, revision=revision)
         check_images([], bundle, built, out)
         written = write_bundle({**bundle, **(image_files(built) if built else {})}, out)
-    except (RenderRefused, RenderError) as exc:
+    except (RenderRefused, RenderError, ValueError) as exc:
         print(f"homelab-render: {exc}. Nothing was written.", file=sys.stderr)
         return RENDER_REFUSED if isinstance(exc, RenderRefused) else RENDER_FAILED
     print(
@@ -505,6 +501,13 @@ def build_parser() -> ArgumentParser:
         "roles build: the publish job's render, whose images job builds every one",
     )
     render.add_argument(
+        "--image-digests",
+        type=image_digests.load,
+        metavar="FILE",
+        help="pin each built image's ref at the digest FILE names, as the publish job does. "
+        "Without it a ref carries its content tag alone",
+    )
+    render.add_argument(
         "--revision",
         metavar="SHA",
         help="the commit the soak Job judges. Default: HEAD",
@@ -559,7 +562,11 @@ def main(argv: list[str] | None = None) -> int:
         args.out,
         args.roles,
         args.secret_stubs,
-        render=partial(render_placeholders, all_images=args.all_images),
+        render=partial(
+            render_placeholders,
+            all_images=args.all_images,
+            digests=args.image_digests,
+        ),
         shared_only=args.shared_only,
         revision=revision,
     )

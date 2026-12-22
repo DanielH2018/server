@@ -62,10 +62,6 @@ manifests_extra_rollouts:
     restart_on: []
     reason: kubelet syncs the collector's ConfigMap directory, and each cron run re-reads it
 
-# Policy ships with this role: scrutiny-web panics when InfluxDB is unreachable.
-# Services live in influxdb.yaml and web.yaml, so the shared default service.yaml is excluded.
-manifests_exclude_files: [service.yaml]
-
 render_secrets:
   # Mode 0444, not 0400: the files are root-owned and the processes run as non-root.
   - name: scrutiny-influxdb-credentials

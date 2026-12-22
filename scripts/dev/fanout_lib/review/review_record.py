@@ -50,6 +50,18 @@ class Phase:
         return float(self.report.get("total_cost_usd") or 0)
 
     @property
+    def model(self) -> str:
+        """The full ID of the model that cost the most in this call, "" when none is reported.
+
+        `--model` takes an alias, and the `claude` build decides which version it means.
+        """
+        spend = {
+            name: float(used.get("costUSD") or 0)
+            for name, used in (self.report.get("modelUsage") or {}).items()
+        }
+        return max(spend, key=lambda name: spend[name], default="")
+
+    @property
     def failed(self) -> bool:
         return bool(self.report.get("is_error"))
 
@@ -63,6 +75,8 @@ class Record:
     review_effort: str = REVIEWER.effort
     implementer: Rung = DEFAULT
     costs: dict[str, float] = field(default_factory=dict)
+    # Per phase: `Phase.model`, which `implementer` holds only as an alias.
+    models: dict[str, str] = field(default_factory=dict)
     review_error: str = ""
     findings: list[dict] = field(default_factory=list)
     actionable: list[dict] = field(default_factory=list)

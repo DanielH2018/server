@@ -21,10 +21,9 @@ k8s/roles/pihole/tests/test_pihole_gravity.py checks, and the sibling guard hold
     node receives nothing, so half the capacity would silently serve no traffic.
 """
 
-from lib.render_guard import load_yaml
-from lib.repo_paths import K8S_ROLES
-
-from _k8s_render import rendered_role_docs, rendered_role_texts
+from _k8s_render import rendered_role_docs
+from renderer.renderer_lib.cluster import render_tag
+from renderer.shadow_diff import stub_vars
 
 
 INSTANCES = {"pihole", "pihole-2"}
@@ -152,7 +151,7 @@ def test_each_instance_is_rendered_from_its_own_file():
     Asserting the mapping rather than just "two distinct files" is deliberate: a change that
     rendered both Deployments back into `deployment.yaml` — the shared-apply shape —
     would satisfy a count-only check on documents while failing this one, and so would swapping
-    which file carries which instance (`manifests_files` names `deployment.yaml`, so the swap
+    which file carries which instance (`deferred` writes `deployment-2.yaml`, so the swap
     would put instance 2 in the shared apply and instance 1 in the sequenced one)."""
     assert _deployment_source() == {
         "pihole": "deployment.yaml",
@@ -161,17 +160,12 @@ def test_each_instance_is_rendered_from_its_own_file():
 
 
 def test_the_shared_apply_carries_instance_one_only():
-    """The shared role applies the directory in one request. Leaving `deployment-2.yaml` out of
-    `manifests_deferred_files` would put both Deployments back in that request and re-open the
-    simultaneous-apply outage with every other guard in this file still green."""
-    deferred = set(
-        load_yaml(K8S_ROLES / "pihole" / "defaults" / "main.yml")[
-            "manifests_deferred_files"
-        ]
-    )
-    files = {name for _role, name, _text in rendered_role_texts("pihole")} - deferred
+    """Flux applies the `pihole` directory in one request. Writing `deployment-2.yaml` from
+    `manifests` rather than `deferred` would put both Deployments back in that request and
+    re-open the simultaneous-apply outage with every other guard in this file still green."""
+    files = render_tag("pihole", stub_vars()).files
     assert "deployment.yaml" in files, files
     assert "deployment-2.yaml" not in files, (
-        "instance 2 must not be staged in the directory the shared role applies — "
-        "`kubectl apply -f <dir>/` would roll both instances in one request again"
+        "instance 2 must not be in the directory the `pihole` Kustomization applies, "
+        "or one request rolls both instances again"
     )

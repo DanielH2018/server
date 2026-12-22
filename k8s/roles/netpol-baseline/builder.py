@@ -1,7 +1,6 @@
 """netpol-baseline's manifests: the namespace baselines and the per-workload fences.
 
-The homelab policies are the top-level files. The four observability policies are the files
-`manifests_deferred_files` lists, which the armed apply's `-n homelab` would refuse.
+`manifests` writes the homelab policies, and `deferred` the four observability ones.
 """
 
 import json
@@ -746,24 +745,30 @@ def prometheus_callers(ctx: Context) -> Manifest:
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
-        "networkpolicy-alertmanager.yaml": [alertmanager_callers(ctx)],
         "networkpolicy-callers.yaml": callers(ctx),
         "networkpolicy-crowdsec-sidecars.yaml": crowdsec_sidecars(ctx),
         "networkpolicy-crowdsec.yaml": [crowdsec(ctx)],
         "networkpolicy-jellyfin.yaml": [jellyfin(ctx)],
         "networkpolicy-loki-homelab.yaml": [loki_homelab(ctx)],
-        "networkpolicy-loki.yaml": [loki_callers(ctx)],
         "networkpolicy-mosquitto.yaml": [mosquitto(ctx)],
         "networkpolicy-netpol-sentinel.yaml": [netpol_sentinel(ctx)],
         "networkpolicy-nut.yaml": [nut(ctx)],
-        "networkpolicy-observability.yaml": [observability_baseline(ctx)],
         "networkpolicy-pihole.yaml": [pihole(ctx)],
-        "networkpolicy-prometheus.yaml": [prometheus_callers(ctx)],
         "networkpolicy-tft-assistant.yaml": [tft_assistant(ctx)],
         "networkpolicy-traefik.yaml": [traefik(ctx)],
         "networkpolicy-valheim.yaml": [valheim(ctx)],
         "networkpolicy-wg-easy.yaml": [wg_easy(ctx)],
         "networkpolicy.yaml": [homelab_baseline(ctx)],
+    }
+
+
+def deferred(ctx: Context) -> dict[str, list[Manifest]]:
+    """The observability namespace's policies, applied after every other tag's Kustomization."""
+    return {
+        "networkpolicy-alertmanager.yaml": [alertmanager_callers(ctx)],
+        "networkpolicy-loki.yaml": [loki_callers(ctx)],
+        "networkpolicy-observability.yaml": [observability_baseline(ctx)],
+        "networkpolicy-prometheus.yaml": [prometheus_callers(ctx)],
     }
 
 
@@ -819,16 +824,8 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
             "flux_job_verify.py": ctx["flux_job_verify"],
         },
     )
-    policies = [
-        *docs["networkpolicy.yaml"],
-        *(
-            doc
-            for file in sorted(docs)
-            if file != "networkpolicy.yaml"
-            for doc in docs[file]
-        ),
-    ]
-    render_digest8 = digest8(policies)
+    order = sorted(docs, key=lambda file: (file != "networkpolicy.yaml", file))
+    render_digest8 = digest8([doc for file in order for doc in docs[file]])
     homelab = enabled(ctx, "netpol_baseline_enforced")
     gate_rows, leg_rows = probe_rows(ctx)
     gate_env = [

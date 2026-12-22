@@ -11,6 +11,9 @@ The context is the role's render context, with each secret value as a `SecretRef
 modules beside this one hold the shapes that roles share. `cluster.render_tag` calls
 `tag_files`, and everything after it reads the text it writes.
 
+A builder that also defines `deferred(ctx)` writes the files of `<tag>-deferred` with it,
+which Flux applies once the role's other files are ready.
+
 A builder that also defines `verify(ctx)` or `precheck(ctx)` writes the role's `<tag>-verify`
 or `<tag>-precheck` Jobs with it, in the same shape (`job_files`). Those functions read the
 builder's documents as `ctx["manifests_documents"]`, each secret in them as `${key}`
@@ -27,7 +30,7 @@ builds ship different text.
 import copy
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from lib.k8s_roles import declared_secret_file
 from lib.repo_paths import BUILDER_FILE, builder_defines
@@ -42,19 +45,18 @@ type Context = Mapping[str, Any]
 type Manifest = dict[str, Any]
 
 ENTRY = "manifests"
+DEFERRED_ENTRY = "deferred"
 
 
-def build(
-    role_dir: Path, ctx: Context, entry: str = ENTRY
-) -> dict[str, list[Manifest]]:
-    """Each file the builder in `role_dir` writes for `ctx`, as its documents.
+def build(role_dir: Path, ctx: Context) -> dict[str, list[Manifest]]:
+    """Each manifest file the builder in `role_dir` writes for `ctx`, as its documents.
+
+    Its Jobs are left out (`job_files`), and its deferred files are not.
 
     Args:
         role_dir: The role's directory, which holds the builder.
         ctx: The role's render context. The builder reads each secret key in it as a
             `SecretRef` that holds a token, never the value.
-        entry: The builder function to call: `manifests`, or a Job kind's `verify` or
-            `precheck`.
 
     Returns:
         The documents as the builder wrote them, with each `SecretRef` as its value and
@@ -62,17 +64,28 @@ def build(
 
     Raises:
         SyntaxError: A file of the builder does not parse.
-        ValueError: A part under `builder_lib/` defines an entry function.
+        ValueError: A part under `builder_lib/` defines a name only `builder.py` may, or
+            `deferred` returns no file or one that `manifests` writes too.
         BuilderError: The builder raised in its process, a `KeyError` for a name `ctx`
-            lacks among the causes, defines no `entry`, writes a file with no document, or
-            ships text that depends on a secret's token (`isolation.run_builder`).
+            lacks among the causes, defines no `manifests`, writes a file with no document,
+            or ships text that depends on a secret's token (`isolation.run_builder`).
     """
-    return _shipped(role_dir, ctx, entry).built
+    own, later = _manifests(role_dir, ctx)
+    return {**own.built, **later.built}
 
 
-def _shipped(role_dir: Path, ctx: Context, entry: str) -> Shipped:
-    """`build`, with the documents in each form `isolation.run_builder` returns."""
-    return run_builder(role_dir, ctx, secret_keys(), entry)
+def _manifests(role_dir: Path, ctx: Context) -> tuple[Shipped, Shipped]:
+    """What `manifests` and `deferred` ship, the second empty for a role that defers none."""
+    own = run_builder(role_dir, ctx, secret_keys(), ENTRY)
+    if not builder_defines(role_dir, DEFERRED_ENTRY):
+        return own, Shipped({}, {})
+    later = run_builder(role_dir, ctx, secret_keys(), DEFERRED_ENTRY)
+    if not later.built:
+        raise ValueError(f"`{DEFERRED_ENTRY}` returns no file")
+    twice = sorted(later.built.keys() & own.built.keys())
+    if twice:
+        raise ValueError(f"`{ENTRY}` and `{DEFERRED_ENTRY}` both write {twice}")
+    return own, later
 
 
 def texts(built: Mapping[str, list[Manifest]], label: str | None) -> dict[str, str]:
@@ -95,24 +108,33 @@ def texts(built: Mapping[str, list[Manifest]], label: str | None) -> dict[str, s
     return written
 
 
+class TagFiles(NamedTuple):
+    """The files of a builder role's own directory and of its `<tag>-deferred`.
+
+    Attributes:
+        files: The text of each file `manifests` writes, then of `claim-<name>.yaml` for
+            each `k8s_claims` entry and `secret-<name>.yaml` for each declared Secret.
+        deferred: The text of each file `deferred` writes, unlabelled.
+        documents: The documents of each file the builder writes, deferred ones included,
+            which `verify(ctx)` and `precheck(ctx)` read as `manifests_documents`. Each
+            secret in them is Flux's `${key}`, so a Job name digested from them is the same
+            in the placeholder render, the stub render and every round-trip pass.
+    """
+
+    files: dict[str, str]
+    deferred: dict[str, str]
+    documents: dict[str, list[Manifest]]
+
+
 def tag_files(
     tag: str,
     role_dir: Path,
     ctx: Context,
     files: set[str],
-    deferred: set[str],
-    listed: bool,
     prune: bool,
     secrets: Sequence[Mapping[str, Any]],
-) -> tuple[dict[str, str], dict[str, list[Manifest]]]:
-    """The files of a builder role's own directory.
-
-    They are the files `tag`'s builder writes, then `claim-<name>.yaml` for each
-    `k8s_claims` entry of `ctx` and `secret-<name>.yaml` for each declared Secret.
-
-    The builder writes the role's deferred files too, under the names
-    `manifests_deferred_files` lists. Their text comes back unlabelled beside the others,
-    and `render_tag` moves them to the tag's deferred directory.
+) -> TagFiles:
+    """What a builder role's `manifests`, `deferred`, claims and declared Secrets render to.
 
     Args:
         tag: The deploy tag.
@@ -120,47 +142,26 @@ def tag_files(
         ctx: The role's render context.
         files: The files the role's entry earns: `service.yaml` and `ingressroute.yaml`
             (`lib.k8s_roles.resolved_manifest_files`).
-        deferred: The role's `manifests_deferred_files`.
-        listed: Whether the role's defaults set `manifests_files`.
-        prune: Whether the role arms the prune, so each document carries `homelab/role`.
+        prune: Whether each document of the tag's own files carries `homelab/role`.
         secrets: The role's `render_secrets` entries, as `cluster.secret_entries` checked
             them.
 
-    Returns:
-        Each file's text, then the documents of each file the builder writes, which
-        `verify(ctx)` and `precheck(ctx)` read as `manifests_documents`. Those are built with
-        each secret as Flux's `${key}`, so a Job name digested from them is the same in the
-        placeholder render, the stub render and every round-trip pass.
-
     Raises:
-        RenderError: The builder fails, the role sets `manifests_files`, the builder leaves
-            out a file its entry earns or a deferred file its defaults list, or it writes a
-            file a declared Secret also writes.
+        RenderError: The builder fails (`build`), `manifests` leaves out a file its entry
+            earns, or it writes a file a declared Secret also writes.
     """
-    if listed:
-        raise RenderError(
-            f"{tag}: sets manifests_files and has a {BUILDER_FILE}, whose `manifests` "
-            "names the role's files. Delete the key"
-        )
     try:
-        built, digested = _shipped(role_dir, ctx, ENTRY)
+        own, later = _manifests(role_dir, ctx)
     # A builder is the role's own code, so any exception it raises is a failed render.
     except Exception as exc:
         raise RenderError(f"{tag}/{BUILDER_FILE}: {_failure(exc)}") from exc
+    built = own.built
     missing = sorted(files - built.keys())
     if missing:
         raise RenderError(
             f"{tag}: its entry earns {missing}, which its {BUILDER_FILE} does not write. "
-            "Write each one, or list it in manifests_exclude_files"
+            "Write each one, or list it in OMITTED_DEFAULTS there"
         )
-    unwritten = sorted(deferred - built.keys())
-    if unwritten:
-        raise RenderError(
-            f"{tag}: manifests_deferred_files lists {unwritten}, which its {BUILDER_FILE} "
-            "does not write"
-        )
-    own = {name: docs for name, docs in built.items() if name not in deferred}
-    later = {name: docs for name, docs in built.items() if name in deferred}
     declared: dict[str, list[Manifest]] = {}
     for entry in ctx.get("k8s_claims") or []:
         declared[f"claim-{entry['name']}.yaml"] = [claim(ctx, entry)]
@@ -173,13 +174,13 @@ def tag_files(
             )
         declared[name] = [declared_secret(ctx, entry)]
     try:
-        written = {
-            **texts({**own, **declared}, tag if prune else None),
-            **texts(later, None),
-        }
+        return TagFiles(
+            texts({**built, **declared}, tag if prune else None),
+            texts(later.built, None),
+            {**own.digested, **later.digested},
+        )
     except Exception as exc:
         raise RenderError(f"{tag}/{BUILDER_FILE}: {_failure(exc)}") from exc
-    return written, digested
 
 
 def job_files(tag: str, role_dir: Path, ctx: Context, kind: TagKind) -> dict[str, str]:
@@ -205,7 +206,7 @@ def job_files(tag: str, role_dir: Path, ctx: Context, kind: TagKind) -> dict[str
     if not builder_defines(role_dir, entry):
         return {}
     try:
-        return texts(build(role_dir, ctx, entry), None)
+        return texts(run_builder(role_dir, ctx, secret_keys(), entry).built, None)
     except Exception as exc:
         raise RenderError(f"{tag}/{BUILDER_FILE} `{entry}`: {_failure(exc)}") from exc
 

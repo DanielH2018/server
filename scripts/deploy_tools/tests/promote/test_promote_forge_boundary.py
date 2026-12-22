@@ -67,6 +67,7 @@ ALLOWED_LIB = frozenset(
         "lib.exit_codes",
         "lib.git",
         "lib.host_modules",
+        "lib.image_digests",
         "lib.progress",
         "lib.removes_object",
         "lib.repo_paths",

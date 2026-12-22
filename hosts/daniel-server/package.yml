@@ -11,7 +11,8 @@
 # maintenance timers (host-maintenance: the weekly reboot, apt autoremove and dpkg purge; this
 # host has no Docker, and no fwupd per the DECIDED marker at its has_fwupd) and ufw
 # (ssh-firewall). check-lib ships the textfile library the scans and the maintenance wrapper
-# source. The scans and the reboot read one more credential, `healthchecks_ping_key`
+# source, and host-lib the Python modules claude-code's and checkout-sync's scripts import. The
+# scans and the reboot read one more credential, `healthchecks_ping_key`
 # (`host_secrets.py sync daniel-server`, operator-only).
 #
 # `k3s-gates` ships alone from the k3s-restart pair: the k3s-agent Plan's `prepare` runs
@@ -72,7 +73,7 @@ lines:
     line: 'from="{{ hosts["daniel-box"].server_ip }}" {{ hosts["daniel-box"].ssh_machine_key }} daniel-box-machine'
     regexp: '{{ hosts["daniel-box"].ssh_machine_key.split()[1] | replace("+", "[+]") }}'
     mode: "0600"
-components: [reconcile, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, hypervisor, fail2ban, integrity-scans, aide-scan, postfix, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, loki-route-witness, pi-ssh-name, tmp-quota]
+components: [reconcile, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, host-lib, hypervisor, fail2ban, integrity-scans, aide-scan, postfix, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, loki-route-witness, pi-ssh-name, tmp-quota]
 units:
   k3s-agent.service: {policy: windowed}
 credentials:

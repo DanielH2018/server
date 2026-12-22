@@ -77,6 +77,8 @@ components:
   - k3s-restart
   - nut-secondary
   - check-lib
+  # host_lib.py and ci_verdict.py at /usr/lib/homelab, which the components below import.
+  - host-lib
   - fail2ban
   - integrity-scans
   - aide-scan

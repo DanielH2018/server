@@ -66,14 +66,18 @@ def routed_alerts() -> list[str]:
         ("ExtraProbeFailed", "wg-easy", "none"),
         ("ExtraProbeFailed", "zigbee2mqtt", "triage"),
         ("ScrapeTargetDown", "daniel-pi", "none"),
-        ("ScrapeTargetDown", "crowdsec", "triage"),
+        ("ScrapeTargetDown", "alloy", "none"),
+        ("ScrapeTargetDown", "loki-homelab", "triage"),
+        ("ScrapeTargetFlapping", "daniel-pi", "none"),
+        ("ScrapeTargetFlapping", "alloy", "none"),
+        ("ScrapeTargetFlapping", "loki-homelab", None),
     ],
 )
 def test_the_table_drops_the_pis_flapping_alerts_and_no_other_services(
     monitor, service, profile
 ) -> None:
     routes = pins()["poll_routes"]
-    assert routes.get(f"{monitor}:{service}", routes[monitor]) == profile
+    assert routes.get(f"{monitor}:{service}", routes.get(monitor)) == profile
 
 
 @pytest.mark.parametrize("alert", routed_alerts())

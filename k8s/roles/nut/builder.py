@@ -17,6 +17,13 @@ CONFIG_FILES = [
 ]
 
 
+# DECIDED: nut renders no `homelab/role` label (#3388, operator decision 2026-10-05). Arming it
+# adds the label to this Deployment and restarts the UPS monitor once, which leaves about a
+# minute without power-cut shutdown coverage. Flux's own prune tracks nut's objects by its
+# inventory, not by that label.
+PRUNE_LABEL = False
+
+
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "config-secret.yaml": [config_secret(ctx)],
@@ -157,6 +164,6 @@ def ghcr_mirror_probe(ctx: Context) -> Manifest:
         },
         "data": {
             "repository": "danielh2018/nut",
-            "tag": ctx["nut_k8s_image"].rsplit(":", 1)[1],
+            "tag": ctx["nut_k8s_image"].split("@")[0].rsplit(":", 1)[1],
         },
     }

@@ -24,7 +24,7 @@ manifests cover one user on one host.
 
 ## Root
 
-The root runs in the primary checkout and stays thin. It does eight things:
+The root runs in the primary checkout and stays thin. It does these things:
 
 - **Start a sub-coordinator per project.** The brief is this skill's name and the project's
   milestone title, with the issue numbers when the operator named them. The app starts a
@@ -40,7 +40,7 @@ The root runs in the primary checkout and stays thin. It does eight things:
 
     | Tier | Starts |
     |---|---|
-    | `sonnet-low` or `sonnet-medium` | a read and report, a drill walk-through, record-keeping, a doc or skill text edit, a fully specified mechanical change, one issue with a vetted remedy and tests beside it |
+    | `sonnet-medium` | a read and report, a drill walk-through, record-keeping, a doc or skill text edit, a fully specified mechanical change, one issue with a vetted remedy and tests beside it |
     | `opus-medium` | a sub-coordinator, which orchestrates and edits nothing; an issue that needs some investigation; a multi-file change inside one module |
     | `opus-high` | an investigation with an unknown cause; a change to landing, CI or fan-out code; a cross-cutting refactor; a review that must find things |
     | your own model | design with a privilege boundary, a guard or permission change, or work where a wrong answer is expensive and hard to see; state the reason |

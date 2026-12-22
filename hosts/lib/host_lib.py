@@ -3,9 +3,11 @@
 
 Used by the host components (checkout_sync.py, the builder, deploy_ui.py, renovate_notify.py,
 the renovate agent, the triage poller and runner, the fake-remux scripts), by the repo's own
-tools (land_lib, promote_lib, longhorn_reap_lib, longhorn_lib). A host component's package ships a copy beside its
-script (a ``lib:`` entry in its ``component.yml``), and the script does a
-``sys.path.insert(0, <own dir>)`` so ``from host_lib import ...`` resolves that copy. Single source of truth for helpers that had drifted between
+tools (land_lib, promote_lib, longhorn_reap_lib, longhorn_lib). A host package installs it once,
+at /usr/lib/homelab/host_lib.py, through the ``host-lib`` component, and each importing script
+does a ``sys.path.append("/usr/lib/homelab")`` after its own directory. deploy-ui keeps a copy
+beside its daemon, because that ``lib:`` entry restarts deploy-ui.service when the file
+changes, and the shared entry cannot name a unit daniel-server lacks. Single source of truth for helpers that had drifted between
 scripts: the Cloudflare-1010 User-Agent on the Discord POST and its length cap, the
 torn-write-safe atomic state write, the config.env parser, the kubectl runner, the RFC3339
 parser, the journal-aware ``log``

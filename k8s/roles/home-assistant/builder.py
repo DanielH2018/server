@@ -157,7 +157,7 @@ def deployment(ctx: Context) -> Manifest:
     }
     container = {
         "name": "home-assistant",
-        "image": ctx["home_assistant_k8s_image"],
+        "image": workload.built_image(ctx, "home-assistant"),
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
         # The s6 privilege-drop set, and no NET_BIND_SERVICE because HA binds 8123. s6 goes

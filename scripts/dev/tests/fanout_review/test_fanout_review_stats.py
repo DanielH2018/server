@@ -174,6 +174,19 @@ def test_by_rung_counts_each_batch_under_its_first_records_rung(tmp_path, capsys
     )
 
 
+def test_by_rung_keeps_two_versions_of_one_rung_apart():
+    records = [
+        asdict(Record("1", models={"implement": "claude-opus-5-5"})),
+        asdict(Record("2", models={"implement": "claude-opus-5-6"})),
+        asdict(Record("3")),
+    ]
+    assert list(by_rung(records)) == [
+        "opus-medium",
+        "opus-medium (claude-opus-5-5)",
+        "opus-medium (claude-opus-5-6)",
+    ]
+
+
 def test_a_landing_that_printed_no_verdict_line_reads_none():
     record = asdict(Record("1", outcome="pr", verdict="none (exit 1)"))
     assert summarize([record])["verdicts"] == {"none": 1}

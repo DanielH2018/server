@@ -28,6 +28,7 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.append("/usr/lib/homelab")
 from host_lib import write_check_textfile, write_textfile
 
 CHECK = "claude-dotfiles-mirror"

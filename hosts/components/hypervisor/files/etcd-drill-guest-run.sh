@@ -20,11 +20,12 @@
 #
 # Exit code is the drill's own: 0 only when the snapshot restored and served its objects.
 #
-# Usage: etcd-drill-guest-run [--detached]
+# Usage: etcd-drill-guest-run [--detached] [--await-agent NODE]
 # Not run by hand. homelab-etcd-restore-drill.service on daniel-server stages it in the guest as
 # /usr/local/bin/etcd-drill-guest-run and calls it over ssh as root. --detached starts the run
 # in the background and returns at once; the output lands in /var/tmp/etcd-drill.out and the
-# exit code in /var/tmp/etcd-drill.rc. It reads /etc/rancher/k3s/etcd-s3.env
+# exit code in /var/tmp/etcd-drill.rc. --await-agent NODE goes to the drill, which then also waits
+# for the agent guest to register NODE. It reads /etc/rancher/k3s/etcd-s3.env
 # (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, ETCD_S3_BUCKET, ETCD_S3_ENDPOINT).
 set -uo pipefail
 
@@ -48,11 +49,19 @@ die() { echo "etcd-drill-guest-run: $*" >&2; exit 1; }
 # --detached: run in the background owning none of the caller's descriptors, and return at once.
 # The orchestrator polls $RC over fresh ssh; a held session can hang after the drill died.
 if [[ "${1:-}" == "--detached" ]]; then
+  shift
   rm -f "$RC" "$OUT"
-  nohup sh -c "$0 >$OUT 2>&1; echo \$? >$RC" >/dev/null 2>&1 </dev/null &
+  OUT="$OUT" RC="$RC" nohup sh -c '"$0" "$@" >"$OUT" 2>&1; echo $? >"$RC"' "$0" "$@" \
+    >/dev/null 2>&1 </dev/null &
   echo "started (pid $!); output in $OUT, exit code in $RC when done"
   exit 0
 fi
+DRILL_ARGS=()
+case "${1:-}" in
+  "") ;;
+  --await-agent) DRILL_ARGS=(--await-agent "${2:?--await-agent needs a node name}") ;;
+  *) die "unknown argument: $1" ;;
+esac
 [[ -x "$DRILL" ]] || die "$DRILL is missing — the orchestrator did not stage it"
 [[ -r "$S3_ENV" ]] || die "$S3_ENV is missing — the orchestrator did not stage it"
 
@@ -84,4 +93,4 @@ echo "== downloaded $(stat -c %s "$DOWNLOAD_DIR/$snapshot") bytes"
 
 echo "== full drill against the downloaded file"
 # --keep leaves restore.log and server.log for the orchestrator to pull as evidence.
-"$DRILL" --local-snapshot "$DOWNLOAD_DIR/$snapshot" --keep
+"$DRILL" --local-snapshot "$DOWNLOAD_DIR/$snapshot" --keep "${DRILL_ARGS[@]}"

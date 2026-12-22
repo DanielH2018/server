@@ -436,7 +436,8 @@ def test_an_install_directory_resolves_only_what_its_role_ships(tmp_path):
     checker = _checker()
     module = tmp_path / "importer.py"
     module.write_text("import notify_logic\nimport host_lib\n", encoding="utf-8")
-    assert checker.walk(module, [_install("/usr/lib/homelab/renovate-notify")]) == []
+    dirs = [_install("/usr/lib/homelab/renovate-notify"), _install("/usr/lib/homelab")]
+    assert checker.walk(module, dirs) == []
     unshipped = tmp_path / "unshipped.py"
     unshipped.write_text("import sonarr_verify\n", encoding="utf-8")
     assert checker.walk(unshipped, [_install("/usr/lib/homelab/renovate-notify")]) == [
@@ -445,11 +446,14 @@ def test_an_install_directory_resolves_only_what_its_role_ships(tmp_path):
 
 
 def test_a_staged_copy_is_checked_against_its_own_install_only():
-    # host_lib.py ships to a dozen install directories; a union would resolve through siblings.
+    # github_rest.py ships to three install directories; a union would resolve through siblings.
     checker = _checker()
-    staged = _install("/usr/lib/homelab/renovate-notify") / "host_lib.py"
+    staged = _install("/usr/lib/homelab/renovate-notify") / "github_rest.py"
     dirs = dict(checker.members())[staged]
-    assert dirs == [_install("/usr/lib/homelab/renovate-notify")]
+    assert dirs == [
+        _install("/usr/lib/homelab/renovate-notify"),
+        _install("/usr/lib/homelab"),
+    ]
 
 
 DEPLOY_UI_UNIT = (

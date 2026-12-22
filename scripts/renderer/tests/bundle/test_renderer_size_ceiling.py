@@ -16,22 +16,22 @@ import subprocess
 
 from lib.repo_paths import REPO
 
-LINE_CEILING = 14413
+LINE_CEILING = 14386
 BUILDER_CEILINGS = {
     "crowdsec.py": 234,
     "edge.py": 436,
     "image_context.py": 46,
-    "isolation.py": 370,
+    "isolation.py": 373,
     "payload.py": 111,
     "postgres.py": 303,
-    "role.py": 262,
+    "role.py": 263,
     "route_copies.py": 145,
     "secret.py": 107,
     "secret_tokens.py": 205,
     "servarr.py": 445,
     "traefik_writers.py": 73,
     "wireguard.py": 185,
-    "workload.py": 332,
+    "workload.py": 345,
 }
 BUILDERS_PREFIX = "scripts/renderer/builders/"
 # Exit 6's command, `git ls-files 'scripts/renderer/*.py' | grep -v /tests/ | xargs cat | wc -l`.

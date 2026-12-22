@@ -674,8 +674,9 @@ verdict that leaves a host apply owed.
 ## 4. Land
 
 Each agent goes through to a verified deploy, per `land-after-merge`. A `land.sh` exit 75
-(`scripts/lib/exit_codes.py:LAND_GAVE_UP`) means its wait ran out of budget with the landing
-still open; it is a retry, never a report.
+(`scripts/lib/exit_codes.py:LAND_GAVE_UP`) means the landing is still open. Follow the `next=`
+token of its `LAND-RESULT:` line: `rerun` is a retry, never a report, and a host `deferred` that
+reads `done` or `operator` re-runs nothing (`land-after-merge`, *Reading the verdict*).
 
 Done when: every agent has either landed (a `VERDICT:` line) or is still queued on the lock, and
 none has been reported failed on a resume-point exit.
@@ -711,7 +712,7 @@ long as that worktree exists, so `reap` never clears one this step leaves behind
 (`scripts/dev/tests/findings/test_findings_claim_cli.py::test_reap_releases_a_stale_claim_and_leaves_a_live_one`).
 
 **Collect every `MANUAL APPLY PENDING` heading.** An agent whose landing ended
-`needs-manual-apply` or `blocked` filed the pending apply as its own issue (step 3). Carry
+`needs-manual-apply` filed the pending apply as its own issue (step 3). Carry
 those issue numbers into this report under one heading of the same name, so the operator reads
 the owed applies in one place instead of per-agent prose.
 

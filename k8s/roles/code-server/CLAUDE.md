@@ -9,7 +9,7 @@ rules below.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=code-server` gates the rollout
-- **Image:** `ghcr.io/danielh2018/code-server` (`code_server_k8s_image`)
+- **Image:** `ghcr.io/danielh2018/code-server` (built here)
 - **Route:** `code-server.<domain>` · `code-server.local.<domain>`, Authelia two_factor
 - **Claims:** `code-server-config` (no backup (listed in k3s_longhorn_nobackup_volumes)),
   `code-server-workspace` (weekly -> B2 (default target))
@@ -102,8 +102,7 @@ rules below.
   pushed to `ghcr.io/danielh2018/code-server:<content tag>`.
 - **A package refresh that no pin moves is a hand PR that bumps a `rebuild_stamp` data key** in
   the context (`k8s/roles/image-builder/CLAUDE.md`). Because the image is built, there is no
-  registry tag for Renovate to track. `code_server_k8s_image` reads `k8s_built_image_tags`,
-  which `scripts/validate/renovate_extract.py:IMAGE_LINE` exempts. A merged change to a build
+  registry tag for Renovate to track. A merged change to a build
   input moves the content tag, the `images` job pushes it, and `promote` rolls the pod.
 - **Host:** daniel-box (k3s), pinned by a required node affinity · **Port:** 8443
 - `k8s_autodeploy: false` stops Renovate's automerge of a base-image or build-pin bump.
@@ -118,6 +117,6 @@ rules below.
   Kustomization, so the editor is down only for the container start. A cordoned daniel-box
   leaves the pod unschedulable instead of moving it to daniel-server (operator ruling). `docs/services/code-server-image-and-volumes.md`, *Why the image is
   pre-pulled*, has the pull timings and the mechanism.
-- The `code_server_k8s_image` ref, the snapshot Kustomization and the rollout wait are in
+- The image ref, the snapshot Kustomization and the rollout wait are in
   `docs/services/code-server-image-and-volumes.md`, *How the image, snapshot and rollout fit
   together*.
