@@ -116,9 +116,8 @@ def denied_roles(output: str) -> frozenset[str] | None:
     """The k8s roles `DENYLIST_ARGV` printed, or None when its output holds no list.
 
     An empty list does not mean "nothing is denied", so a caller refuses rather than landing
-    past it. `AgentTools.run` joins stderr after stdout, and `uv run` writes there, so the
-    list is the first line and nothing else counts: a line of uv's read as role names would
-    drop a denied role.
+    past it. The list is the first line and nothing else counts, because any later line read as
+    role names would drop a denied role.
     """
     first = output.split("\n", 1)[0]
     return frozenset(first.split(",")) if _ROLE_LIST.fullmatch(first) else None

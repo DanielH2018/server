@@ -272,6 +272,14 @@ def test_a_refusal_for_want_of_approval_says_why_it_was_needed(tmp_path):
     assert result.endswith("and 2 more\n") and result.count("\n") == 1
 
 
+def test_a_notice_on_stderr_does_not_reach_a_successful_answer():
+    """gh can exit 0 and still print a notice, which no JSON or TOML parse survives."""
+    script = "echo '[[{\"n\": 1}]]'; echo notice >&2; exit "
+    assert agent_toolbox.run(["sh", "-c", script + "0"]) == (0, '[[{"n": 1}]]\n')
+    rc, out = agent_toolbox.run(["sh", "-c", script + "3"])
+    assert rc == 3 and out.endswith("notice\n")
+
+
 def test_the_lock_is_judged_from_the_merge_base_to_the_checked_head():
     asked = []
 
