@@ -140,7 +140,8 @@ the caps or the schedule cannot quietly widen it.
 - **Required evidence:** a Discord digest whose headline is the before/after PR delta, plus the
   `renovate-agent.prom` verdict, written only on exit 0 to node_exporter's textfile directory
   from a root-run `ExecStartPost`: the agent's own user has no write there and must
-  not gain it. `RenovateAgentNotReporting` reads it. `docs/repo/renovate/renovate-agent-bounds-and-digest.md`
+  not gain it. `RenovateAgentNotReporting` reads it, and `RenovateAgentLandsNothing` fires after 14
+  sessions in a row that landed no PR. `docs/repo/renovate/renovate-agent-bounds-and-digest.md`
   has the full delta vocabulary, the crash path, and why a `permission denials:` line is the one
   to act on.
   A digest the host could not deliver waits in `<STATE_DIR>/discord-spool/` and goes out,
