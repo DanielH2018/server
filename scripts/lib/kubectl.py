@@ -11,7 +11,7 @@ identity check runs before the first call in a process and is cached after it. "
 an unnamed cluster" is unrepresentable rather than a per-caller guard.
 
 Two conventions are deliberate and survive as behaviour rather than as argv shapes.
-``infra_map/live.py`` runs under cron, whose PATH omits ``/usr/local/bin`` (where kubectl lives,
+A caller may run under cron, whose PATH omits ``/usr/local/bin`` (where kubectl lives,
 as a symlink to k3s) and whose environment carries no ``KUBECONFIG`` — so k3s's kubectl falls
 back to the root-owned ``/etc/rancher/k3s/k3s.yaml`` and prints an empty result that reads
 exactly like a cluster with nothing on it. ``find_tool`` and ``find_kubeconfig`` apply to every

@@ -25,8 +25,7 @@ _LONGHORN_LIB = "scripts/lib/longhorn_lib"
 SHARED_FILES = {
     "homelab-check-lib.sh": "hosts/components/check-lib/files/homelab-check-lib.sh",
     "etcd_restore_drill.sh": "scripts/backup/etcd_restore_drill.sh",
-    # What the backup-health reader imports; other tools import the same modules from the checkout,
-    # so they stay single in scripts/lib/.
+    # Modules host scripts import, which other tools import from the checkout.
     "k8s_conditions.py": "scripts/lib/k8s_conditions.py",
     "k8s_objects.py": "scripts/lib/k8s_objects.py",
     "longhorn_backup_health_logic.py": f"{_LONGHORN_LIB}/longhorn_backup_health_logic.py",
@@ -34,6 +33,7 @@ SHARED_FILES = {
     "longhorn_cluster_state.py": f"{_LONGHORN_LIB}/longhorn_cluster_state.py",
     "longhorn_cron_evidence_logic.py": f"{_LONGHORN_LIB}/longhorn_cron_evidence_logic.py",
     "longhorn_etcd_s3_logic.py": f"{_LONGHORN_LIB}/longhorn_etcd_s3_logic.py",
+    "longhorn_objects.py": f"{_LONGHORN_LIB}/longhorn_objects.py",
     "longhorn_restore_drill_stamps.py": f"{_LONGHORN_LIB}/longhorn_restore_drill_stamps.py",
     "longhorn_skipped_volumes_logic.py": f"{_LONGHORN_LIB}/longhorn_skipped_volumes_logic.py",
 }

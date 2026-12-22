@@ -1,18 +1,9 @@
 #!/usr/bin/env python3
-"""Export the *customized* Grafana dashboards from the live DB into code.
+"""Export the Grafana dashboards from the live DB into code.
 
-This is the DB->code mirror of ``fetch_grafana_dashboards.py`` (which is grafana.com->code):
-
-  * ``fetch_grafana_dashboards.py``  — boards whose upstream is grafana.com
-    (Node Exporter Full, cAdvisor, Traefik 17346). Re-derived from the community export.
-  * ``export_grafana_dashboards.py`` (this file) — boards whose upstream is the *live
-    Grafana DB* because their customizations only exist there: the CrowdSec set, the Loki
-    log views (logfmt/datasource fixes), "Docker and system monitoring", etc.
-
-It dumps every ``dash-db`` dashboard except the community-fetched ones (``SKIP_UIDS``),
-preserving the live folder structure as subdirectories (the provider has
-``foldersFromFilesStructure: true``), so a fresh Grafana rebuild reproduces the same boards
-in the same folders. UI edits are captured back into version control by re-running this.
+It dumps every ``dash-db`` dashboard, preserving the live folder structure as subdirectories (the
+provider has ``foldersFromFilesStructure: true``), so a fresh Grafana rebuild reproduces the same
+boards in the same folders. UI edits are captured back into version control by re-running this.
 
     python3 scripts/grafana/export_grafana_dashboards.py
 
@@ -38,17 +29,9 @@ OUTDIR = "k8s/roles/observability/files/dashboards"
 # Canonical datasource uids we provision (see provisioning/datasources.yml.j2).
 PROM_UID = "EGdsQqhVk"
 
-# Dashboards managed by fetch_grafana_dashboards.py (upstream = grafana.com). Skip them
-# here so the two scripts own disjoint files and never clobber each other.
-SKIP_UIDS = {
-    "rYdddlPWk",  # Node Exporter Full  -> node-exporter-full.json
-    "n5bu_kv45",  # Traefik 17346 — RETIRED (merged into traefik-custom); skip so a
-    # pre-deploy export can't resurrect the deleted board as a new custom file.
-}
-
 DS_UID_REMAP = {"IH0jqv6nz": PROM_UID}
 
-# Title slug -> filename would collide with a community file; force a distinct name.
+# The file name differs from the title's slug.
 FILENAME_OVERRIDE = {"ddmlqvk12uozka": "traefik-custom"}
 
 
@@ -142,21 +125,17 @@ def dump(d: JsonValue) -> str:
     hand-imported board arrives in whatever order its author saved it in; a key reorder
     on an unchanged dashboard is exactly the spurious diff the drift check must not see.
     `ensure_ascii=False` keeps a hand-authored description's em-dash as the character the
-    author typed, so a re-export leaves it byte-identical. `fetch_grafana_dashboards.py`
-    and the committed files under OUTDIR use this same call.
+    author typed, so a re-export leaves it byte-identical.
     """
     return json.dumps(d, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
 def main(argv: Sequence[str] = ()) -> None:
-    """Export every non-skipped live dashboard to a normalized JSON file under OUTDIR."""
+    """Export every live dashboard to a normalized JSON file under OUTDIR."""
     answer_help(__doc__, list(argv))
     index = as_object_list(gapi("/api/search?type=dash-db"), "dashboard search")
-    untracked = []
     for entry in sorted(index, key=lambda e: text_or(e["title"])):
         uid, title = text_or(entry["uid"]), text_or(entry["title"])
-        if uid in SKIP_UIDS:
-            continue
         folder = text_or(entry.get("folderTitle")) or "General"
         reply = as_object(gapi("/api/dashboards/uid/%s" % uid), "dashboard reply")
         d = as_object(reply["dashboard"], "dashboard")
@@ -175,13 +154,8 @@ def main(argv: Sequence[str] = ()) -> None:
             fh.write(dump(d))
         rel = os.path.relpath(dest, OUTDIR)
         print("%-38s %-30s -> %s" % (uid, title, rel))
-        untracked.append(uid)
 
-    # Surface anything live that this run captured, plus a sanity count.
-    print(
-        "\nExported %d dashboard(s); skipped %d community board(s)."
-        % (len(untracked), len(SKIP_UIDS))
-    )
+    print("\nExported %d dashboard(s)." % len(index))
 
 
 if __name__ == "__main__":

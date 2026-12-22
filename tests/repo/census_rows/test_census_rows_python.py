@@ -22,6 +22,7 @@ from _condition_status_row import CONDITION_STATUS_IS_PARSED
 from _future_annotations_row import NO_FUTURE_ANNOTATIONS
 from _helpers import REPO
 from _host_membership_row import NO_HOST_SHAPED_MEMBERSHIP
+from _kube_client_row import POD_SCRIPTS_SHARE_ONE_KUBE_CLIENT
 from _pass_through_row import NO_PASS_THROUGH_FUNCTIONS
 from _printed_json_row import PRINTED_JSON_IS_COMPACT
 from _rfc3339_replace_row import NO_Z_REPLACEMENT
@@ -332,7 +333,6 @@ ROWS = (
                 "dev/fanout_lib/transport.py",
                 "dev/fanout_lib/signing.py",
                 "validate/root_ignored_files.py",
-                "infra_map/live.py",
                 "lib/facts/citations.py",
                 "lib/facts/lint.py",
                 "lib/facts/notice.py",
@@ -411,6 +411,7 @@ ROWS = (
     ),
     NO_PASS_THROUGH_FUNCTIONS,
     NO_Z_REPLACEMENT,
+    POD_SCRIPTS_SHARE_ONE_KUBE_CLIENT,
     SSH_COMMANDS_COME_FROM_LIB,
     TAG_KIND_SUFFIXES_ARE_OWNED,
 )

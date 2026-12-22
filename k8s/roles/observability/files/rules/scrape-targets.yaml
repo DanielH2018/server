@@ -1,6 +1,5 @@
 # Scrape health: every target Prometheus scrapes, read from the `up` series. Plain YAML, never
-# Jinja: builder.py:prometheus_rules carries this file verbatim. The design is
-# docs/archive/monitoring/m6-retire-kuma.md, "A3 and the handoffs it closes".
+# Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
 # Every series below is read, with no job exempt. `for: 10m` is the bridge's
 # CLUSTER_TARGETS_CONSECUTIVE streak of three 300-second cycles.
@@ -13,9 +12,8 @@
 # job in the rendered prometheus.yml is in exactly one earlier rule, so "unmapped" is a
 # fallback and never a destination.
 #
-# DECIDED: service is the deploy tag of the role that deploys the target (Open question 2 of
-# the M6 plan), with `k3s` for the control plane's own endpoints, `daniel-pi` for the Pi's
-# host-level exporters and `exportarr` for the *arr sidecars, whose pods belong to three
+# DECIDED: service is the deploy tag of the role that deploys the target, with `k3s` for the
+# control plane's own endpoints, `daniel-pi` for the Pi's host-level exporters and `exportarr` for the *arr sidecars, whose pods belong to three
 # roles at once. The three blackbox jobs carry service="blackbox-exporter" by this rule's literal,
 # which overrides the per-probe `service` its targets set, because a failed scrape of that job
 # means the exporter is unreachable and says nothing about the probed service.

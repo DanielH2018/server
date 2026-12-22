@@ -50,8 +50,6 @@ Subcommands:
                              one a retired role left behind (exit 1 names each)
     flux [tag...]            Flux Kustomizations: Ready + reason, applied commit vs the
                              source's, suspended; a tag adds its -verify etc. and soak
-    takeover <tag>           field paths Flux's first apply of the tag strips (paths only;
-                             exit 75 when a read fails or nothing rendered is live)
     health <service>         k8s rollout + recent-restart rollup (exit 0 = healthy)
                              [--docker inspects the Pi's container instead]
                              [--cluster prod|stage — refuses when the local

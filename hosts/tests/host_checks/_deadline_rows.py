@@ -4,7 +4,7 @@ The rule files under `k8s/roles/observability/files/rules/` are plain YAML, so e
 `<Check>NotReporting` rule names its producer's deadline twice: the `>` threshold of the
 stale-file arm and the `[Ns]` window of the absent_over_time arm. A producer moved to a slower
 cadence without its rules would page on every healthy gap, and one moved faster would leave the
-rules slower than the check (M1 convention 1). Each row names the rules file, the alert, the
+rules slower than the check. Each row names the rules file, the alert, the
 `check` label, where the deadline comes from and which hosts run the producer;
 `test_rule_deadline_literals.py` judges every row with one parser.
 """

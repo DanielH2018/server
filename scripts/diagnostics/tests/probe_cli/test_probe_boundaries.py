@@ -6,8 +6,7 @@ sops_extract` holds its own reference in its globals, taken at import time, and
 that reference never sees the patch — the test passes while patching nothing.
 
 The failure is silent in the direction that matters: a test believing it stubbed
-out SOPS would really shell out to `sops`. Splitting gen_infra_map hit exactly this,
-which is why it is a check rather than a comment. A handler that takes its Prometheus and
+out SOPS would really shell out to `sops`. A handler that takes its Prometheus and
 Loki client as an argument needs no entry here: the test passes a fake instead of patching.
 
 Run: uv run pytest scripts/diagnostics/tests/probe_cli/test_probe_boundaries.py

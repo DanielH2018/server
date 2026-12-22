@@ -24,6 +24,6 @@ stdout. A pod's output reaches Loki, and a render's output reaches the transcrip
 
 Removing a key from a Secret a builder writes removes it live only when Flux owns the key. For a role
 with a `k8s/services.yml` entry, Flux's server-side apply removes a key it
-no longer applies, and it takes over the `kubectl-client-side-apply` and `kubectl-patch` field
-managers. A key that any other field manager holds stays live, so patch it out and verify.
+no longer applies, and it takes over every field manager whose name starts with `kubectl`. A key
+that any other field manager holds stays live, so patch it out and verify.
 `docs/archive/deploy/d3-secrets.md` has the evidence, at step D3.5.

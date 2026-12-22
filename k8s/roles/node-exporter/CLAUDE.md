@@ -100,15 +100,16 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   `node-exporter-dockerhub-mirror-textfile` emptyDir, a fourth textfile directory.
   observability's `DockerhubMirrorPullFailed` and `DockerhubMirrorPullNotReporting` page on it.
 - **The producer metric contract governs every file here**
-  (`docs/archive/monitoring/m3-textfile-timer.md`, *The producer metric
+  (`docs/monitoring/alerting/alert-plane-rules.md`, *The producer metric
   contract*). A *check file* carries a verdict and follows the whole contract. A *gauge set*,
   such as `claude_cgroup.prom`, carries measurements only. It is exempt from the
   `homelab_check_*` series, because the check that reads it owns its absence, and it still
   follows the atomic write and the 0644 mode.
 - **Every check file writes the `homelab_check_*` HELP text byte for byte as the others
   do.** node_exporter drops a family whose HELP differs from the one an earlier file gave it,
-  and it sets `node_textfile_scrape_error`. A new producer copies the HELP lines from
-  `hosts/components/k3s-host-checks/templates/disk-health.sh.j2`, and
+  and it sets `node_textfile_scrape_error`. A host producer calls
+  `write_check_textfile`, which carries the lines. A sidecar has no library, so it copies them from
+  `hosts/components/check-lib/files/homelab-check-lib.sh`, and
   `k8s/roles/node-exporter/tests/test_iscsi_sessions.py::test_every_check_file_producer_writes_the_same_help_text`
   compares them.
 

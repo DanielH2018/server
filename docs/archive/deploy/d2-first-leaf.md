@@ -75,10 +75,10 @@ the revert R, `f6c3944e0`, whose `flux/bento-pdf` status reads `success`. A re-r
 `land.sh` on #5150 waited on promotion and printed `VERDICT: settled`, which is exit
 criterion 2's last clause.
 
-Depends on: [D1](d1-flux-installed.md), [R1](../render/r1-shadow-render.md),
-[R2](../render/r2-secret-placeholders.md) (its PR 1, placeholder mode, and its PR 2, the five
+Depends on: [D1](d1-flux-installed.md), R1,
+R2 (its PR 1, placeholder mode, and its PR 2, the five
 rules). PR D2.7 also waits on PR D4.0 of [D4](d4-ordering.md) (D4 Open question 3), on
-[M1](../monitoring/m1-alertmanager.md), and on domain PR 2b of the *Publish `domain`* item in
+M1, and on domain PR 2b of the *Publish `domain`* item in
 R2's *Steps, as PRs*, which makes `domain` a published key (operator ruling of 2026-10-14).
 D2.7 waits on no PR of [D3](d3-secrets.md). The contracts slice index states the same three
 sub-edges. PR D2.6d waits on M1 too, because its rules join M1's rules directory.

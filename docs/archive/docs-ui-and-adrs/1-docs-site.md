@@ -1233,7 +1233,7 @@ Write `docs/reference/topology.md` by hand — this page is prose around a gener
 
 How a request reaches a workload, and what it runs on.
 
-![Homelab infrastructure map](../../assets/generated/infra-map.svg)
+(the image `docs/assets/generated/infra-map.svg`, with the alt text "Homelab infrastructure map")
 
 The diagram's *shape* is fixed — the request path, the two cluster nodes, the Longhorn
 backup chain and the Pi's LAN-only plane live in role templates rather than in

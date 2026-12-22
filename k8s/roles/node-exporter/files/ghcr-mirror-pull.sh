@@ -14,8 +14,8 @@
 # `nut-ghcr-mirror-probe` ConfigMap, because only nut's render sees nut's content tag. The
 # sidecar mounts it as a directory and reads it on every write, so a new tag reaches the check
 # within the kubelet's ConfigMap sync without a roll. A missing file is a down verdict, never a
-# skipped write. The file follows the check-file half of M3's producer metric contract
-# (docs/archive/monitoring/m3-textfile-timer.md).
+# skipped write. The file is a check file of the producer metric contract
+# (docs/monitoring/alerting/alert-plane-rules.md).
 #
 # A second GET fetches the same manifest by the digest the first returned, in the shape
 # containerd's pulls take: one Accept line per manifest type, the type the mirror served last.

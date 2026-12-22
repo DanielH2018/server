@@ -383,7 +383,7 @@ def test_a_cited_page_with_no_runbook_url_is_flagged():
 
 
 def test_a_design_doc_citation_with_no_runbook_url_is_clean():
-    cited = "See docs/archive/monitoring/m1-alertmanager.md."
+    cited = "See docs/archive/landing-speed.md."
     assert runbook_problems(_rule(cited), BASE) == []
 
 

@@ -54,7 +54,7 @@ one changes how pytest names the test modules under them.
 An area of `scripts/` imports only the areas below it. The order, highest first:
 
 ```text
-docs | infra_map
+docs
 dev
 backup | home_assistant | grafana | freshrss
 diagnostics

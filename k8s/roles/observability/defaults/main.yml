@@ -201,7 +201,6 @@ observability_dashboard_folders:
     - host-jobs.json
     - landings.json
     - longhorn-storage.json
-    - node-exporter-full.json
     - ups-power-battery.json
   Logs:
     - logs.json
@@ -255,8 +254,8 @@ observability_tempo_retention: 720h
 # How often Alertmanager re-sends the always-firing Watchdog alert to its Healthchecks.io check,
 # in whole seconds. alertmanager.yml.j2 renders it as the Watchdog route's
 # `repeat_interval`, so no reader parses a duration string. The check's 600s period must stay
-# well above it, or one late send pages. The M1 slice plan
-# (docs/archive/monitoring/m1-alertmanager.md) sizes the check.
+# well above it, or one late send pages.
+# docs/monitoring/alerting/healthchecks-io-deadman.md sizes the check.
 observability_alertmanager_watchdog_repeat_seconds: 60
 
 # A rule file this list does not name never reaches Prometheus; add the group in the commit that

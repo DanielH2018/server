@@ -522,7 +522,7 @@ It replaced the `node-exporter` container on 2026-09-18 (#2005; the retired role
 The trade was one containerd shim, about 5 MB, off a host that keeps 10-25 MB free — and this
 was the one container whose host form changes no decision.
 `hosts/tests/pi/test_pi_node_exporter_host_unit.py` holds the unit to the archived
-compose's collector set with the `netclass` and textfile collectors on, the directory to M3's contract, and the
+compose's collector set with the `netclass` and textfile collectors on, the directory to the producer metric contract, and the
 version to the cluster DaemonSet's.
 
 **HISTORY — the node_exporter cutover.** It retired the container by hand (`docker rm -f node-exporter` and its `containers/node-exporter/` directory) before the first apply, because the container published the same IP and port the unit binds.

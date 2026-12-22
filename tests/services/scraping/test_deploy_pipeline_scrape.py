@@ -65,7 +65,7 @@ def test_the_job_carries_no_origin_label():
     and a job carrying the first origin would add a series to that count and weaken its floor.
     The label does not decide whether a failed scrape alerts. `ScrapeTargetDown` selects by
     `job` and ignores `origin`, as the DeployPipelineExporterAbsent rule's `up == 1` conjunct
-    assumes (M1 convention 5).
+    assumes.
     """
     [static] = scrape_job()["static_configs"]
     assert "origin" not in static.get("labels", {})

@@ -13,9 +13,8 @@
 #     them;
 #   - the root inspector: the operator's sudo grant and the agent's socket;
 #   - daniel-box's own timers and grants: the agent's lander, the server-batch lander, the
-#     pipeline timeline, the memory store copy, and the takeover check's wrapper and sudoers
-#     grant. Each is armed only in daniel-box's host_vars, so daniel-server's package ships none
-#     of them;
+#     pipeline timeline and the memory store copy. Each is armed only in daniel-box's
+#     host_vars, so daniel-server's package ships none of them;
 #   - the artifacts node's peer sync and OTLP-door heartbeat timers with the directories the
 #     artifacts pod mounts;
 #   - alert-triggered triage, armed only in daniel-box's host_vars; the agent's peer key and ssh
@@ -193,10 +192,6 @@ files:
   - {src: templates/claude-pipeline-timeline.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-pipeline-timeline.timer, when: "claude_code_pipeline_timeline_enabled"}
   - {src: templates/claude-memory-sync.service.j2, dst: /usr/lib/systemd/system/homelab-claude-memory-sync.service, when: "claude_code_memory_sync_enabled"}
   - {src: templates/claude-memory-sync.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-memory-sync.timer, when: "claude_code_memory_sync_enabled"}
-  # The wrapper and the grant land in one package version, so the grant never names a missing
-  # command.
-  - {src: files/homelab-takeover-check.sh, dst: /usr/local/sbin/homelab-takeover-check, mode: "0755", when: "claude_code_takeover_check_enabled"}
-  - {src: templates/claude-takeover-check.sudoers.j2, dst: /etc/sudoers.d/homelab-takeover-check, mode: "0440", when: "claude_code_takeover_check_enabled"}
   # Tags and textfiles keep the names `sync-artifacts` and `claude-otel-health`, which Loki and
   # host-checks rules read.
   - {src: tmpfiles.d/homelab-claude-tmp-age.conf, dst: /usr/lib/tmpfiles.d/homelab-claude-tmp-age.conf}

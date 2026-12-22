@@ -49,6 +49,8 @@ def _list(*endpoints: Mapping) -> dict:
     return {"items": [{"endpoints": list(endpoints)}] if endpoints else []}
 
 
+# A read `open_url` raised on: a timeout, a reset or a TLS error.
+NO_ANSWER = 0
 # The empty slice the EndpointSlice controller keeps for a Service with no endpoints.
 PLACEHOLDER = {"items": [{"endpoints": None}]}
 
@@ -72,12 +74,17 @@ class Slices(pihole_sibling_guard.Kube):
         self.statuses = list(statuses)
         self.reads: list[str] = []
 
-    def get(self, path: str) -> tuple[int, dict]:
+    def call(
+        self, method: str, path: str, body: Mapping | None = None
+    ) -> tuple[int, dict]:
+        assert method == "GET"
         for service, queue in self.answers.items():
             if path == pihole_sibling_guard.slices_path(NAMESPACE, service):
                 self.reads.append(service)
                 statuses = self.statuses
                 status = statuses.pop(0) if len(statuses) > 1 else statuses[0]
+                if status == NO_ANSWER:
+                    raise TimeoutError("timed out")
                 if status != 200:
                     return status, {"message": "endpointslices is forbidden"}
                 return 200, queue.pop(0) if len(queue) > 1 else queue[0]
@@ -167,7 +174,9 @@ def test_an_api_error_fails_at_once(capsys):
     assert "answered HTTP 403: endpointslices is forbidden" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("status", [0, 429, 503], ids=["no-answer", "429", "503"])
+@pytest.mark.parametrize(
+    "status", [NO_ANSWER, 429, 503], ids=["no-answer", "429", "503"]
+)
 def test_a_transient_read_is_retried_inside_the_wait(status):
     """An API blip must not fail a guard whose sibling is serving: its name would not change."""
     # fact: k8s/roles/pihole/CLAUDE.md#The sibling guard and its break-glass
@@ -177,20 +186,13 @@ def test_a_transient_read_is_retried_inside_the_wait(status):
 
 
 def test_a_read_that_never_answers_fails_at_the_end_of_the_wait(capsys):
-    kube = Slices([_list(READY)], [_list(READY)], statuses=[200, 0])
+    kube = Slices([_list(READY)], [_list(READY)], statuses=[200, NO_ANSWER])
     assert _main(kube) == 1
-    assert "pihole-2-web's EndpointSlices got no answer" in capsys.readouterr().err
+    assert (
+        "pihole-2-web's EndpointSlices got no answer: TimeoutError('timed out')"
+        in capsys.readouterr().err
+    )
     assert kube.reads.count("pihole-2-web") > 1
-
-
-def test_a_transport_error_reads_as_no_answer():
-    """`open_url` re-raises a read timeout or a reset; `get` turns it into status 0."""
-
-    def opener(request, timeout):
-        raise TimeoutError("timed out")
-
-    kube = pihole_sibling_guard.Kube("https://api", "token", opener)
-    assert kube.get("/apis") == (0, {"message": "TimeoutError('timed out')"})
 
 
 @pytest.fixture(scope="module")

@@ -33,7 +33,8 @@ field this job writes. Each run writes, as a JSON merge patch:
 
 It talks to the API server with the pod's ServiceAccount token, which may only `patch` this one
 ConfigMap, and the API server's CA reaches `urlopen` through `SSL_CERT_FILE`, which the
-CronJob sets. Every connection goes through `flux_job_connect`.
+CronJob sets. The patch goes through `flux_job_kube`, and each lookup through
+`flux_job_connect`.
 
 Usage:
 
@@ -47,22 +48,21 @@ means the patch failed. `-h` and `--help` print this text and exit 0.
 
 import argparse
 import ipaddress
-import json
 import os
 import sys
-import urllib.error
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
-from flux_job_connect import Request, open_url
+from flux_job_connect import open_url
+from flux_job_kube import Kube
 
 API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 IF_INET6 = "/proc/net/if_inet6"
 IPIFY4 = "https://api4.ipify.org"
-# The seconds each lookup or API call may take. `open_url` retries a refused connect on top.
-CALL_TIMEOUT = 10
+# The seconds the ipify lookup may take. `open_url` retries a refused connect on top.
+LOOKUP_TIMEOUT = 10
 # A WAN probe gets no retry: it runs only on a path that has already failed.
 WAN_PROBE_TIMEOUT = 5
 SCOPE_GLOBAL = 0x00
@@ -129,7 +129,7 @@ def wan_reachable(urls: list[str], opener: Callable) -> bool:
 def lookup_ipv4(opener: Callable, probe_urls: list[str]) -> tuple[str, str]:
     """`(address, error)` from ipify: exactly one is empty."""
     try:
-        value = _fetch(IPIFY4, opener, CALL_TIMEOUT)
+        value = _fetch(IPIFY4, opener, LOOKUP_TIMEOUT)
     except (OSError, ValueError) as err:
         why = f"failed to resolve public IPv4 from ipify: {err}"
         if probe_urls and not wan_reachable(probe_urls, opener):
@@ -169,48 +169,6 @@ def summary(data: Mapping[str, str]) -> str:
         else:
             parts.append(f"{label} none found, stored value kept")
     return f"home-ips at {data['looked_up_at']}: " + "; ".join(parts)
-
-
-class Kube:
-    """The API server, as one merge patch on one object.
-
-    Attributes:
-        base: The API server's URL.
-        token: The ServiceAccount token sent as a bearer credential.
-        opener: Opens a `Request`; `open_url` unless a test passes its own.
-    """
-
-    def __init__(self, base: str, token: str, opener: Callable = open_url):
-        self.base = base
-        self.token = token
-        self.opener = opener
-
-    def call(self, method: str, path: str, body: Mapping) -> tuple[int, dict]:
-        """`method` on `path` with `body` as a JSON merge patch; the status and parsed reply."""
-        request = Request(
-            self.base + path,
-            data=json.dumps(body).encode(),
-            headers={
-                "Authorization": f"Bearer {self.token}",
-                "Accept": "application/json",
-                "Content-Type": "application/merge-patch+json",
-            },
-            method=method,
-        )
-        try:
-            with self.opener(request, timeout=CALL_TIMEOUT) as response:
-                return response.status, _parse(response.read())
-        except urllib.error.HTTPError as err:
-            with err:
-                return err.code, _parse(err.read())
-
-
-def _parse(raw: bytes) -> dict:
-    try:
-        value = json.loads(raw or b"{}")
-    except ValueError:
-        return {}
-    return value if isinstance(value, dict) else {}
 
 
 def write(kube: Kube, namespace: str, name: str, data: Mapping[str, str]) -> None:

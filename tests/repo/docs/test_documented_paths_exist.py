@@ -96,8 +96,8 @@ def resolves(cited: str, doc: Path) -> bool:
     is what makes a context-relative citation like `k8s/roles/volume-snapshot/defaults/main.yml:12`
     resolve without the `ansible/` prefix nobody writes.
 
-    DECIDED: a suffix, never a bare basename. `scripts/gen_infra_map.py` is not a suffix of
-    `scripts/infra_map/gen_infra_map.py`, so the move that prompted this guard still fails it;
+    DECIDED: a suffix, never a bare basename. `scripts/probe.py` is not a suffix of
+    `scripts/diagnostics/probe.py`, so the move that prompted this guard still fails it;
     matching on basename alone would have accepted it and made the guard decorative.
     """
     if (doc.parent / cited).exists() or (REPO / cited).exists():
@@ -148,16 +148,16 @@ def test_resolution_accepts_a_context_relative_citation():
 def test_resolution_rejects_a_path_that_moved():
     """The proof this guard can go red, using a renamed file.
 
-    `scripts/gen_infra_map.py` moved to `scripts/infra_map/gen_infra_map.py`. Matching on
+    `scripts/probe.py` moved to `scripts/diagnostics/probe.py`. Matching on
     basename would accept the old path and make the whole guard decorative, so this pins the
     suffix rule at the one case that distinguishes them.
     """
     doc = REPO / "CLAUDE.md"
-    assert (REPO / "scripts" / "infra_map" / "gen_infra_map.py").exists(), (
+    assert (REPO / "scripts" / "diagnostics" / "probe.py").exists(), (
         "the fixture moved; pick another renamed file to pin the suffix rule"
     )
-    assert not resolves("scripts/gen_infra_map.py", doc)
-    assert resolves("scripts/infra_map/gen_infra_map.py", doc)
+    assert not resolves("scripts/probe.py", doc)
+    assert resolves("scripts/diagnostics/probe.py", doc)
 
 
 def test_the_corpus_covers_the_whole_doc_tree():

@@ -38,6 +38,10 @@ firing alert to Alertmanager in the observability namespace, on its Service at p
   target, and Prometheus runs without a remote-write receiver. So `probe.py health
   loki-homelab` cannot see a log rule's alert; read the ruler's own `loki_prometheus_*`
   metrics instead.
+- **Prove a new rule against live Loki before it pages.** LogQL has no `promtool test rules`,
+  so run the expression with `probe.py loki-query`. For a rule with a line filter, count its
+  matches over a window known to hold matching lines, because a mistyped filter reads as a quiet
+  week.
 - **The group interval sets the query load.** `homelab-logs` evaluates every 5m
   (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`), the
   monitor-bridge `INTERVAL`, rather than Loki's 1m default. Each evaluation is a range query

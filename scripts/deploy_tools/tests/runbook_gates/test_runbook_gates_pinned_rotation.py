@@ -10,7 +10,8 @@ from datetime import UTC, date, datetime
 import pytest
 from _gates_fakes import fake_tools
 from deploy_tools.runbook_gates_lib import pinned_rotation as gates
-from lib.k8s_objects import K8sObject, LonghornSnapshot, LonghornVolume
+from lib.k8s_objects import K8sObject
+from lib.longhorn_lib.longhorn_objects import LonghornSnapshot, LonghornVolume
 from secrets_mgmt.rotation_tools import load_registry
 from secrets_mgmt.secrets_lib.registry_model import Entry, Registry
 

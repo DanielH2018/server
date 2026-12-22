@@ -129,8 +129,7 @@ The check is Simple, with a 10-minute period and a 20-minute grace, so
 a down Alertmanager pages up to 30 minutes in. A shorter check would page on most weekly
 reboots: the gap between the last ping before the reboot and the first after it is about 15
 minutes. The operator accepted the 30 minutes on 2026-10-12
-([#4693](https://github.com/DanielH2018/server/issues/4693)). The
-[M1 slice plan](../../archive/monitoring/m1-alertmanager.md) has the sizing.
+([#4693](https://github.com/DanielH2018/server/issues/4693)).
 
 ### When Alertmanager fails to start: a corrupt state file
 

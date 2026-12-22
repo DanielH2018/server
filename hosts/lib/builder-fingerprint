@@ -10,7 +10,7 @@
 # A home with no signing key removes the file and exits 0, so the builder then refuses with
 # reason="keyring". A home with two or more keys exits 1, because the file names exactly one.
 #
-# The write is M3's rule: mktemp in the directory, chmod 0644, then mv. A bare mktemp file is 0600.
+# The write is the producer metric contract's: mktemp in the directory, chmod 0644, then mv. A bare mktemp file is 0600.
 #
 # HOMELAB_SIGNER_GNUPG, HOMELAB_FPR_FILE and HOMELAB_RUNAS override the home, the file and the
 # user switch for the tests; the unit sets none. `-h` or `--help` prints this header.

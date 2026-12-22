@@ -20,7 +20,7 @@ The gates, in the order the runbook gives them:
      `last-success`, fails the gate.
   3. Every volume is accounted for: attached or detached, and healthy (an idle volume reports
      `unknown`). A volume mid-attach, `degraded` or `faulted` before the hop cannot be told
-     apart from upgrade damage after it.
+     apart from upgrade damage after it. A list of no volumes at all fails the gate too.
   4. The engines run on one image. `concurrent-automatic-engine-upgrade-per-node-limit` is 3
      here (upstream ships 0), so engines follow the manager on their own; a previous hop's image
      still holding references means engine lag that compounds across hops. Every engine image
@@ -51,22 +51,23 @@ from deploy_tools.runbook_gates_lib import gate_runner
 from deploy_tools.runbook_gates_lib.gate_runner import (
     LONGHORN_NS,
     TARGETS_ARGS,
-    VOLUMES_ARGS,
     CLUSTER,
     Gate,
     Unreadable,
+    cluster_check,
     cluster_items,
     unreachable_targets,
-    unsafe_volumes,
 )
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.k8s_objects import BackupTarget, K8sObject, LonghornVolume, VolumeState
+from lib.k8s_objects import K8sObject
+from lib.longhorn_lib.longhorn_objects import BackupTarget, LonghornVolume, VolumeState
 from lib.kubectl import DEFAULT_TOOLS, Tools, kubectl
 from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
 
 # The backup target names, shared with the backup-health cron; it imports host_lib.
 from lib import host_modules
+import k3s_gates
 
 from lib.longhorn_lib import longhorn_backups
 from lib.longhorn_lib import longhorn_restore_drill_stamps as drill_stamps
@@ -148,17 +149,19 @@ def stale_restore_drill(
     return []
 
 
-def unaccounted_volumes(volumes: Sequence[LonghornVolume]) -> list[str]:
-    """`name (state)` for a volume mid-flight, plus `unsafe_volumes` for the robustness.
+def unaccounted_volumes(get: k3s_gates.Getter) -> list[str]:
+    """`k3s_gates.check_volumes`'s refusals, plus one for each volume mid-flight.
 
     A state `VolumeState` does not know reads as `unknown`, which is not settled.
     """
-    found = [
-        f"{volume.name} (state={volume.state})"
+    doc = get(k3s_gates.VOLUMES_PATH)
+    unsafe = k3s_gates.check_volumes(lambda _path: doc)
+    volumes = [LonghornVolume.from_item(item) for item in doc["items"]]
+    return unsafe + [
+        f"volume {volume.name} is mid-flight (state={volume.state})"
         for volume in volumes
         if volume.state not in SETTLED_STATES
     ]
-    return found + unsafe_volumes(volumes)
 
 
 @dataclass(frozen=True)
@@ -228,8 +231,7 @@ def _gate_drill(env: Env) -> list[str]:
 
 
 def _gate_volumes(env: Env) -> list[str]:
-    volumes = cluster_items(env.tools, VOLUMES_ARGS, LonghornVolume.from_item)
-    return unaccounted_volumes(volumes)
+    return cluster_check(env.tools, unaccounted_volumes)
 
 
 def _gate_engines(env: Env) -> list[str]:

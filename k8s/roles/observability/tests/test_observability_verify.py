@@ -1,7 +1,6 @@
 """observability's verify Job: its script fails an unpinned OTLP hostPort.
 
-The script tests run the Job's entry point with a stand-in for the API read, and one test
-serves an HTTP error from a local port to reach `read_daemonset` itself. The render tests render
+The script tests run the Job's entry point with a stand-in for the API read. The render tests render
 the tree through `render_tag`, so the Job is checked as Flux receives it in
 `observability-verify`, and render a copy with the collector edited for the rename test.
 
@@ -11,14 +10,13 @@ Run: uv run pytest k8s/roles/observability/tests/test_observability_verify.py
 import copy
 import functools
 import shutil
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
 import flux_job_verify
 import observability_verify
+from flux_job_kube import Kube
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
@@ -93,24 +91,12 @@ def test_a_daemonset_with_no_host_port_fails_the_job(capsys):
 
 
 def test_an_api_error_fails_the_read():
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            self.send_response(403)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
+    class Forbidden(Kube):
+        def call(self, method, path, body=None):
+            return 403, {}
 
-        def log_message(self, format, *args):
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{server.server_address[1]}"
-    try:
-        with pytest.raises(flux_job_verify.Failed, match="HTTP 403"):
-            observability_verify.read_daemonset("observability", "x", "t", base=base)
-    finally:
-        server.shutdown()
-        server.server_close()
+    with pytest.raises(flux_job_verify.Failed, match="HTTP 403"):
+        observability_verify.read_daemonset("ns", "x", Forbidden("https://api", "t"))
 
 
 @pytest.fixture(scope="module")

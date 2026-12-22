@@ -16,7 +16,7 @@ import subprocess
 from collections.abc import Callable
 
 from lib.observability import Unreadable
-from lib.k8s_objects import BackupTarget
+from lib.longhorn_lib.longhorn_objects import BackupTarget
 from lib.kubectl import DEFAULT_CLUSTER, kubectl
 
 # The Backup CR reader and the backup group and target names, shared with the backup-health cron.
@@ -43,8 +43,8 @@ def volume_shard_labels(
     shards = {}
     for item in json.loads(out.stdout).get("items", []):
         for key in item.get("metadata", {}).get("labels", {}):
-            # Exact group comparison, not a `<group>/` prefix test, which reads as URL sanitization
-            # (see infra_map/live.py).
+            # Exact group comparison: code scanning reads a `<group>/` prefix test as URL
+            # sanitization.
             group, sep, name = key.partition("/")
             if sep and group + sep == longhorn_backups.GROUP_LABEL_PREFIX:
                 shards[item["metadata"]["name"]] = name

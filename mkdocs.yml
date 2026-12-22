@@ -168,18 +168,15 @@ exclude_docs: |
 # links it. Declaring it here is what separates "decided to leave unlinked" from "nobody
 # noticed", which is the distinction the nav coverage test now enforces.
 #
-# `target-architecture/` holds only the docs-guard slices, which are done.
-# adr/background/what-the-migration-built.md links the last of them.
-#
-# DECIDED: docs/archive stays; size was never the concern, and a PR number is not greppable
-# offline the way the linked record is.
+# DECIDED: the finished target-architecture plans are deleted, one set at a time, once each rule
+# still in force has a live page; the rest of docs/archive stays. The `archive-2026-12` git tag
+# keeps them searchable offline, and docs/archive/README.md says how (operator, 2026-12-22).
 #
 # `reference/backlog.md` is the same case for a different reason: `findings.py list` is the
 # open register, this page is only its rendering, and `claude/sessions/issue-claiming-and-fanout.md` and
 # CLAUDE.md link INTO it directly — so it stays built and reachable, just off the nav.
 not_in_nav: |
   archive/
-  target-architecture/
   reference/backlog.md
 
 # A document absent from the nav is still built and served but nothing links to it.

@@ -1,21 +1,20 @@
-# The B5 Pi checks of M6 (docs/archive/monitoring/m6-retire-kuma.md, batch B5), the
-# SD-card health heartbeat and the container-recovery heartbeat, plus the watchdog daemon and
+# The Pi's checks: the SD-card health heartbeat and the container-recovery heartbeat, plus the watchdog daemon and
 # audit-log heartbeats and the journal-warnings copier's heartbeat. All five ship in the homelab-daniel-pi
 # package (hosts/components/pi-heartbeats/) and write a `homelab_check_*` textfile to the
 # `node-pi` scrape job, so these rules read the metric contract of
-# docs/archive/monitoring/m3-textfile-timer.md. Plain YAML, never Jinja:
-# builder.py:prometheus_rules carries this file verbatim.
+# docs/monitoring/alerting/alert-plane-rules.md, *The producer metric contract*. Plain YAML, never
+# Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
 # Severity: the SD-health rules are critical (they mail), the recovery rules are warnings
-# (Discord alone). `service` is the host as a literal, because a node is not a workload (M3's
-# open question 3). Each pair is `<Check>Failed` and `<Check>NotReporting`, the shape M3 fixed: NotReporting reads
-# the timestamp against the deadline, falls back to absent_over_time over the same deadline, and
-# leaves a dead exporter to the `targets` check. The exporter guard names `job="node-pi"`, because
+# (Discord alone). `service` is the host as a literal, because a node is not a workload. Each
+# pair is `<Check>Failed` and `<Check>NotReporting`, the contract's shape: NotReporting reads the
+# timestamp against the deadline, falls back to absent_over_time over the same deadline, and
+# leaves a dead exporter to ScrapeTargetDown. The exporter guard names `job="node-pi"`, because
 # the Pi scrapes under that job rather than `node`.
 #
-# Each deadline is the DEADLINE_S its producer renders: 2 x the 300s write period + 300s, as M3
-# derives it. Both literals of a NotReporting rule are pinned to it by
-# hosts/tests/host_checks/test_rule_deadline_literals.py (M1 convention 1).
+# Each deadline is the DEADLINE_S its producer renders: 2 x the 300s write period + 300s.
+# Both literals of a NotReporting rule are pinned to it by
+# hosts/tests/host_checks/test_rule_deadline_literals.py.
 #
 # `PiRecoveryFailed` fires on every cycle that restarted a container, not only on a failed
 # restart, because the producer reports `down` for those on purpose (the `# DECIDED:` marker in

@@ -40,9 +40,9 @@ nothing is the one kind no detector reaches: a change under it draws no row anyw
 - **The notice is advice, not a gate.** CI prints it on a PR as annotations and a job
   summary, and `scripts/dev/repo_guards.py` prints the rows whose prose the branch left
   unedited. Neither fails. `.github/workflows/ci.yml:DECIDED: the notice never blocks a merge`
-  holds the ruling, and `docs/target-architecture/docs-guard/g9-blocking-gate.md` has the
-  measurement that kept it. A cited test whose body changes gives no row, because its own run
-  checks the claim; a cited test that a PR deletes still does
+  holds the ruling, and `docs/adr/0023-fact-support-is-a-diff-notice.md`, *Status*, has the
+  measurement that kept it and what reopens it. A cited test whose body changes gives no row,
+  because its own run checks the claim; a cited test that a PR deletes still does
   (`scripts/lib/facts/notice.py:DECIDED: a test whose body changed gives no row`).
 - **Three shapes have no citation.** A path atom needs a slash, so a root-level file such as
   `renovate.json` cannot be cited. A YAML atom is a dotted key, so it cannot select one entry
@@ -141,14 +141,14 @@ row to show it. Some lint rules therefore read the prose itself.
 - Two more classes of removed name are advice, not lint rules. `scripts/dev/repo_guards.py`
   prints them after its guards as a `removed names:` list, and they change no exit code.
   The first is a section of a live doc that names the identifier in backticks: any Markdown
-  file that is no instruction file and is outside the archive, the ADRs, the slice plans
-  and the generated pages (`scripts/lib/facts/citations.py:is_live_doc`). The second is a
+  file that is no instruction file and is outside the archive, the ADRs and the
+  generated pages (`scripts/lib/facts/citations.py:is_live_doc`). The second is a
   full-line `#` or `//` comment that names an identifier the branch took out of code, when
   only comments still hold it. A comment has no backticks, so its identifier needs an
   underscore, a dot or two hyphens (`scripts/lib/facts/removed.py:comment_name`).
-  `scripts/lib/facts/lint.py:vanished_advice` builds the list. Both stay advice, because
-  each graded over one false alarm in five;
-  `docs/target-architecture/docs-guard/g7-removed-names.md` holds the measured shares.
+  `scripts/lib/facts/lint.py:vanished_advice` builds the list. Both stay advice (operator
+  ruling 2026-11-15), because each graded over the bar of one false alarm in five: 6 of 19
+  graded rows of the first class, and 42 of 54 of the second.
 
 A paragraph or bullet that opens with `**HISTORY —` is history, and every prose rule skips it.
 A sentence such as "it lived on the staging guest until 2026-09-28" is correct exactly because

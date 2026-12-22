@@ -10,8 +10,7 @@ sentinel render, so a key reached through an alias counts.
 `copy_sops_manifests` is the other half: a published tag's directory gets a byte copy of each
 manifest `cluster_vars.py write` keeps for those entries (D3.3c).
 
-`docs/deploy/homelab-render.md` is the operator's page, and
-`docs/archive/render/r2-secret-placeholders.md` the plan.
+`docs/deploy/homelab-render.md` is the operator's page.
 """
 
 from collections.abc import Iterable

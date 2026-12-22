@@ -36,8 +36,7 @@ It sends no other method, so it changes nothing even with a token that could. A 
 that does not exist, export no series for the gauges they feed rather than a 0, and
 DeployPipelineExporterAbsent pages each gauge it names that stays missing.
 
-Design: docs/archive/deploy/d2-first-leaf.md, *The deploy-pipeline exporter and its
-alerts*.
+docs/deploy/flux-deploy-plane.md, *The deploy-pipeline alerts*, says what each alert means.
 """
 
 import hashlib
