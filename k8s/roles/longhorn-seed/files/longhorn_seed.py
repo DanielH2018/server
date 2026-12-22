@@ -33,8 +33,8 @@ The CRs come from `seed_backup.py`, the module `scripts/backup/seed_volume_backu
 the operator's seeds with, shipped beside this script.
 
 It talks to the API server with the pod's ServiceAccount token, and the API server's CA reaches
-`urlopen` through `SSL_CERT_FILE`, which the CronJob sets. Every connection goes through
-`flux_job_connect`.
+`urlopen` through `SSL_CERT_FILE`, which the CronJob sets. Every call goes through
+`flux_job_kube`.
 
 Exit 0 when every picked volume was seeded or held back. A held volume does not fail the run,
 because the gate Job runs this script too. `longhorn-backup-health` reports the volume once it
@@ -49,15 +49,13 @@ Usage:
 
 import argparse
 import datetime
-import json
 import sys
 import time
-import urllib.error
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from flux_job_connect import Request, open_url
+from flux_job_kube import Kube
 from seed_backup import (
     LONGHORN_NAMESPACE,
     backup_manifest,
@@ -69,8 +67,6 @@ from seed_backup import (
 API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 LONGHORN = f"/apis/longhorn.io/v1beta2/namespaces/{LONGHORN_NAMESPACE}"
-# The seconds each API call may take. `open_url` retries a refused connect on top.
-CALL_TIMEOUT = 10
 
 # Contract with the cluster, held equal to longhorn_backups.py by tests/test_longhorn_seed.py.
 LABEL_PREFIX = "recurring-job-group.longhorn.io/"
@@ -301,49 +297,6 @@ def plan(
                 SeedPlan(volume.claim, volume.name, name, job, volume.target)
             )
     return result
-
-
-class Kube:
-    """The API server, as one JSON call per method.
-
-    Attributes:
-        base: The API server's URL.
-        token: The ServiceAccount token sent as a bearer credential.
-        opener: Opens a `Request`; `open_url` unless a test passes its own.
-    """
-
-    def __init__(self, base: str, token: str, opener: Callable = open_url) -> None:
-        self.base = base
-        self.token = token
-        self.opener = opener
-
-    def call(
-        self, method: str, path: str, body: Mapping | None = None
-    ) -> tuple[int, dict]:
-        """`method` on `path`; the HTTP status and the parsed body, an error status included."""
-        headers = {
-            "Authorization": f"Bearer {self.token}",
-            "Accept": "application/json",
-        }
-        data = None
-        if body is not None:
-            data = json.dumps(body).encode()
-            headers["Content-Type"] = "application/json"
-        request = Request(self.base + path, data=data, headers=headers, method=method)
-        try:
-            with self.opener(request, timeout=CALL_TIMEOUT) as response:
-                return response.status, _parse(response.read())
-        except urllib.error.HTTPError as err:
-            with err:
-                return err.code, _parse(err.read())
-
-
-def _parse(raw: bytes) -> dict:
-    try:
-        body = json.loads(raw or b"{}")
-    except ValueError:
-        return {}
-    return body if isinstance(body, dict) else {}
 
 
 def _items(kube: Kube, resource: str) -> list[dict]:

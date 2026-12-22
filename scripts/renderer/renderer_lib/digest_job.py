@@ -11,8 +11,8 @@ holds a secret differs between the two builds of `renderer.builders.isolation.ru
 so the render refuses a role that hands one.
 
 The render context of `verify(ctx)` and `precheck(ctx)` carries `flux_job_image`, the image
-every such Job runs, and `flux_job_connect`, `flux_job_parse` and `flux_job_verify`, the text
-of the helpers a script imports.
+every such Job runs, and `flux_job_connect`, `flux_job_kube`, `flux_job_parse` and
+`flux_job_verify`, the text of the helpers a script imports.
 """
 
 import copy
@@ -55,6 +55,7 @@ def digest_job(
     container: str = "verify",
     annotations: Mapping[str, str] | None = None,
     verify_legs: bool = False,
+    kube_client: bool = False,
     token: bool = False,
     pod_security: Manifest | None = None,
     resources: Manifest | None = None,
@@ -81,6 +82,8 @@ def digest_job(
         annotations: The Job's annotations, `homelab/job-kind` among them.
         verify_legs: Carry `flux_job_verify.py` beside the script, for a script that
             imports the shared control and isolation legs.
+        kube_client: Carry `flux_job_kube.py` beside the script, for a script that imports
+            the shared API client.
         token: Mount the ServiceAccount's token, for a script that calls the Kubernetes
             API with the grant its own `sa` holds.
         pod_security: The pod's `securityContext`. None runs it as nobody.
@@ -92,6 +95,8 @@ def digest_job(
     data = {script: script_text, "flux_job_connect.py": ctx["flux_job_connect"]}
     if verify_legs:
         data["flux_job_verify.py"] = ctx["flux_job_verify"]
+    if kube_client:
+        data["flux_job_kube.py"] = ctx["flux_job_kube"]
     scripts = script_configmap(namespace, configmap or name, data)
     spec = {
         **head,
