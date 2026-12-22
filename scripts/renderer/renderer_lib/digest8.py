@@ -26,8 +26,8 @@ def digest8(value: object) -> str:
 def job_spec_digest8(job: Mapping) -> str:
     """The `digest8` of a Job's `spec`.
 
-    Every Job Flux applies ends its name in `-<this>` (D5, *Rules for every Job Flux
-    applies*). A Job's pod template is immutable, so a spec change must also change the name,
+    Every Job Flux applies ends its name in `-<this>`
+    (`docs/deploy/flux-deploy-plane.md`, *The Job census*). A Job's pod template is immutable, so a spec change must also change the name,
     and the name is left out of what is hashed. The Job census in
     `scripts/renderer/tests/manifests/test_renderer_job_census.py` checks each name against it, so the
     first renderer kind that names a Job (D5.2a's snapshot) names it with this too.

@@ -98,7 +98,7 @@ export LONGHORN_BACKUP_MAX_AGE_HOURS="{{ k3s_longhorn_backup_max_age_hours }}"
 export LONGHORN_WEEKLY_BACKUP_MAX_AGE_HOURS="{{ k3s_longhorn_weekly_backup_max_age_hours }}"
 export LONGHORN_BACKUP_ERROR_MAX_AGE_HOURS="{{ k3s_longhorn_backup_error_max_age_hours }}"
 export LONGHORN_DAILY_BACKUP_BUDGET="{{ k3s_longhorn_daily_backup_budget }}"
-export LONGHORN_RESTORE_DRILL_NAMESPACE="{{ k3s_longhorn_restore_drill_namespace }}"
+export LONGHORN_RESTORE_DRILL_NAMESPACE="{{ k8s_namespace }}"
 export LONGHORN_RESTORE_DRILL_MAX_AGE_DAYS="{{ k3s_longhorn_restore_drill_max_age_days }}"
 export LONGHORN_RESTORE_DRILL_COVERAGE_SLACK_DAYS="{{ k3s_longhorn_restore_drill_coverage_slack_days }}"
 # Absolute, as cron's PATH is /usr/bin:/bin. Its own 10s timeout: 30s would push the worst-case run

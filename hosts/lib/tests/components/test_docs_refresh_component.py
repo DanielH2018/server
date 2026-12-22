@@ -3,7 +3,7 @@
 `initial_setup` installed the refresh as a cron and `k8s_host_files` created the docs
 site directory. These tests hold what the move carries: a unit that loads no credential because it has no
 Kuma push, the `+` ExecStartPre that creates the directories as root for a service
-that runs as `sys_user`, the tmpfiles line that equals docs' `docs_host_site_dir`, the timer's
+that runs as `sys_user`, the tmpfiles line for `docs_host_site_dir`, the timer's
 slots, and the legacy entries.
 
 Run: uv run pytest hosts/lib/tests/components/test_docs_refresh_component.py
@@ -14,11 +14,8 @@ import re
 import pytest
 from _checkout_package import render_daniel_box
 
-from lib import yaml_fast
-from lib.estate import REPO_INVENTORY
-from lib.json_types import as_object
+from lib.estate import REPO_INVENTORY, shared_vars
 from lib.render_context import render_context
-from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
 UNITS = "/usr/lib/systemd/system"
@@ -88,14 +85,11 @@ def test_the_service_path_reaches_the_sbin_tools_after_the_crons_own_directories
 def test_the_tmpfiles_file_creates_the_directory_docs_mounts_and_the_stamp_directory(
     package,
 ):
-    docs: dict = as_object(
-        yaml_fast.safe_load((REPO / "k8s/roles/docs/defaults/main.yml").read_text()),
-        "docs defaults/main.yml",
-    )
     tmpfiles = _text(package, TMPFILES)
-    assert site_dir_problems(tmpfiles, docs["docs_host_site_dir"], _user()) == []
+    assert (
+        site_dir_problems(tmpfiles, shared_vars()["docs_host_site_dir"], _user()) == []
+    )
     assert "/var/lib/homelab/docs-refresh.d" in tmpfiles_paths(tmpfiles)
-    # The script's SITE_DIR is a third copy of the same path.
     script = _text(package, SCRIPT)
     assert f'SITE_DIR="/home/{_user()}/docs-site"' in script
 

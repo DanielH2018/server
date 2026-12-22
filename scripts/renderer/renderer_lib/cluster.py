@@ -300,7 +300,7 @@ def render_tag(
         later[KUSTOMIZATION] = kustomization_text(list(later))
 
     # DECIDED: `-verify` renders for every tag, as `-deferred` does, and only a published
-    # tag gets the Kustomization that applies it (D5's *How a role declares a verify Job*).
+    # tag gets the Kustomization that applies it.
     # `-precheck` follows the same rule.
     # Every Job Flux applies runs `flux_job_image`, a flux role default no other role's
     # context holds. Passing it here keeps a builder from reading the flux defaults, which

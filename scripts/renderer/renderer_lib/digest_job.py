@@ -179,7 +179,7 @@ def named_job(
     """The Job of `spec`, named `<name>-<digest8 of spec>`.
 
     A Job's pod template is immutable, so a spec change makes a Job with another name, and
-    Flux runs it (D5, *Rules for every Job Flux applies*).
+    Flux runs it (`docs/deploy/flux-deploy-plane.md`, *The Job census*).
     """
     return {
         "apiVersion": "batch/v1",

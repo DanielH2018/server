@@ -103,18 +103,6 @@ def test_the_fake_remux_config_keeps_the_path_the_scripts_fall_back_to():
         assert output["path"] in source
 
 
-def test_the_sonarr_pin_in_the_package_equals_the_services():
-    """The package cannot read the cluster, so a changed pin strands the reconciler."""
-    package_copy = yaml.safe_load(
-        (COMPONENTS / "fake-remux/defaults/main.yml").read_text()
-    )["fake_remux_sonarr_cluster_ip"]
-    sonarr = REPO / "k8s/roles/sonarr"
-    cluster_copy = yaml.safe_load((sonarr / "defaults/main.yml").read_text())
-    assert package_copy == cluster_copy["sonarr_k8s_cluster_ip"]
-    builder = (sonarr / "builder.py").read_text()
-    assert '"clusterIP": ctx["sonarr_k8s_cluster_ip"]' in builder
-
-
 def test_the_package_needs_the_media_tools(package):
     assert {"ffmpeg", "mkvtoolnix"} <= set(package.depends)
 

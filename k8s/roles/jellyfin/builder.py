@@ -301,8 +301,7 @@ def rbac(ctx: Context) -> list[Manifest]:
     `jellyfin-verify` has no Role and mounts no token. `jellyfin-snapshot-cap` reads the one
     claim by name, then reads and patches its volume. The volume's name is Longhorn's
     `pvc-<uid>`, generated when the claim binds, so the renderer cannot name it and the
-    `longhorn-system` Role covers every Longhorn volume: D5's *jellyfin's cap* states that
-    trade.
+    `longhorn-system` Role covers every Longhorn volume.
     """
     namespace = ctx["k8s_namespace"]
     subject = {"kind": "ServiceAccount", "name": CAP_SA, "namespace": namespace}

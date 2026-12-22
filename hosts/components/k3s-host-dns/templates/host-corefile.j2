@@ -43,7 +43,7 @@
     # would restart CoreDNS in a loop and turn a missing metrics listener into no DNS on this
     # node. That trades a Medium fault for a worse one. Contradict this with a way to assert
     # the listener that cannot take DNS down with it.
-    prometheus 0.0.0.0:{{ k3s_host_dns_metrics_port }}
+    prometheus 0.0.0.0:{{ k8s_node_dns_metrics_port }}
 
     errors
 }

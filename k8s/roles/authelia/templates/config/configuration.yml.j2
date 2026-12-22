@@ -305,7 +305,7 @@ identity_providers:
         token_endpoint_auth_method: 'client_secret_basic'
       # The relying party that matters is the KUBERNETES API SERVER: the client id, the claims
       # policy and the issuers must agree with the k3s-server component's `k3s_oidc_*`.
-      - client_id: 'headlamp'
+      - client_id: '{{ headlamp_k8s_oidc_client_id }}'
         client_name: 'Headlamp'
         client_secret: '{{ headlamp_oidc_client_secret_hash }}'
         public: false

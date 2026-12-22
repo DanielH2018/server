@@ -23,10 +23,6 @@ section's full text: the mechanism, the reasons and the tests that enforce it.
   holds both.
 - **A revert of the tag leaves the ConfigMap live**, because `prune: disabled` keeps it.
   Deleting it is **operator-only**.
-- **`longhorn_drill_namespace` mirrors `k3s_longhorn_restore_drill_namespace`.** Backup health's
-  readers read the second.
-  `tests/k8s/flux/test_restore_drill_stamps.py::test_the_stamp_namespace_equals_the_host_drills`
-  holds the pair equal.
 
 ## What the drill is and what it writes (the autonomous-role contract)
 

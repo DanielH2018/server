@@ -44,3 +44,9 @@ has_chezmoi: false
 claude_agent_ssh_login_enabled: false
 claude_agent_ssh_key_host: daniel-box
 claude_agent_ssh_key_path: /var/lib/claude/.ssh/peers_ed25519
+
+# The Renovate session user's home, which claude-code's audit watches too. Its toolchain and the
+# clone it works in are the controller's, pinned in renovate-agent's
+# templates/renovate-agent-pins.j2. The session never sees the primary checkout: ProtectHome= hides
+# /home from the unit, and /home/{{ sys_user }} is 0750 besides.
+renovate_agent_home: /var/lib/renovate-agent
