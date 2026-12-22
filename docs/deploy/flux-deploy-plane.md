@@ -2143,9 +2143,9 @@ A flux-owned service retires through its own render, in this order:
    `tests/deploy/test_k8s_autodeploy_batch_gates.py` refuse a CronJob that renders with no
    gate. The CronJob's schedule therefore stops at this PR, before the rest of the service. A
    role whose only verify Jobs are gates gains a `verify(ctx)` that returns
-   `{"job.yaml": []}`, which keeps the Kustomization. A workload that leaves the render also
-   leaves each test census and `netpol_from` entry that names it, and the tests name each one
-   that remains. The PR carries a `Removes-Object:` line
+   `{"job.yaml": []}`, which keeps the Kustomization. The PR also
+   removes each alert rule, `netpol_from` peer and test entry that names a workload it stops
+   rendering. An alert rule left behind can page once a CronJob's runs stop. The PR carries a `Removes-Object:` line
    for each object (*Removing an object on purpose*). A `NO_RESTART` entry that
    names an emptied workload goes too, because the renderer refuses a name with no workload in
    the render. `promote` must move `prod` to a commit
