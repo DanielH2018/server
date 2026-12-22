@@ -277,14 +277,13 @@ def test_seeds_apply_refuses_over_the_deletion_cap(tmp_path):
 def test_every_modes_dry_run_prints_the_per_block_cost(tmp_path, args):
     """The reaper's output is where the deletion cost now has to survive being read.
 
-    It was the retired `prune_backups.yml` header for the two operator modes: a short reapable
-    list reads as cheap, while the spend is ~1.28 Class C per stored block.
+    A short reapable list reads as cheap, while the spend is ~1.28 Class C per stored block.
     """
     fixtures = _chain_fixtures() if "migrated-chain" in args else _seed_fixtures()
     proc, _calls = _run(BACKUPS_ENTRY, args, fixtures, tmp_path)
     assert proc.returncode == 0, proc.stderr
     assert "1.28 Class C" in proc.stdout
-    assert "b2-budget" in proc.stdout
+    assert "Caps & Alerts" in proc.stdout
 
 
 @pytest.mark.parametrize(

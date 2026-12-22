@@ -1,4 +1,4 @@
-"""Checks 9 and 10 of the Longhorn backup-plane heartbeat: the trim's and the B2 cron's evidence.
+"""Checks 9 and 10 of the Longhorn backup-plane heartbeat: the trim's and the B2 sweep's evidence.
 
 Split out of longhorn_backup_health_logic.py when that module reached its length cap. Same
 contract as the module it came from: stdlib only, every clock reading and every read injected,
@@ -11,14 +11,13 @@ separate arms because silence and a bad verdict are different faults with differ
   docs/archive/host/h2-shrink-host-plane.md). Its arm reads the CronJob Longhorn
   creates for it, that CronJob's newest Job, and the Job's pod log. The pod log is the evidence,
   because longhorn-manager logs a per-volume failure and can still finish the Job as succeeded.
-- The **B2 deletion accounting**, the **B2 budget listing** and the **B2 Object Lock sweep** are
-  host timers. Each one's arm reads its journal tag (`b2-deletions`, `b2-budget`,
-  `b2-retention`), its timer file and its fire stamp.
+- The **B2 Object Lock sweep** is a host timer. Its arm reads its journal tag (`b2-retention`),
+  its timer file and its fire stamp.
 
 Rank 4 throughout, where `_fetch_text` uses rank 1 for a failed kubectl read. That asymmetry is
 deliberate: a failed backup-plane read means the backups are unreadable, while everything here
-is the evidence plane. A trim that reclaimed nothing and a deletion nobody could price are both
-real and neither is urgent, so they must not displace a stale backup from the push slot.
+is the evidence plane. A trim that reclaimed nothing and a lock nobody extended are both real
+and neither is urgent, so they must not displace a stale backup from the push slot.
 """
 
 import re
@@ -226,7 +225,7 @@ def check_trim(
     return problems
 
 
-# ── the B2 host crons: the deletion accounting, the budget listing and the lock sweep ───────
+# ── the B2 host timer: the Object Lock sweep ────────────────────────────────────────────────
 
 
 class CronLines(NamedTuple):
@@ -244,23 +243,9 @@ class CronLines(NamedTuple):
     meaning: str
 
 
-# Matched as written against what the probe prints, and pinned by the coupling tests in
+# Matched as written against what the sweep prints, and pinned by the coupling tests in
 # scripts/lib/tests/longhorn/test_longhorn_backup_health_cron_evidence.py.
 CRON_LINES = {
-    # `deletions_summary_line` and `deletions_declined_line` in probe_lib/b2_ledger.py.
-    "b2-deletions": CronLines(
-        re.compile(
-            r"b2-deletions: charged \d+, skipped \d+, unpriced \d+|b2-deletions: declined: "
-        ),
-        "UNPRICED",
-        "Class C spent that no later run can price",
-    ),
-    # The last row `format_backup_budget` in probe_lib/longhorn_budget.py appends.
-    "b2-budget": CronLines(
-        re.compile(r"budget per day: \d+ Class C \(cap \d+"),
-        "OVER BUDGET:",
-        "a weekly shard's next prune is projected past B2's daily Class C cap",
-    ),
     # The two completed-run lines `run` in scripts/backup/b2_extend_retention.py prints. Its
     # `blocked:` line, a key that cannot extend retention, matches neither on purpose.
     "b2-retention": CronLines(
@@ -286,19 +271,17 @@ def check_cron_evidence(
         return [
             (
                 4,
-                f"could not read the {tag} journal — a {shape.marker.rstrip(':')} "
-                "verdict has no reader",
+                f"could not read the {tag} journal — a {shape.marker} verdict has no reader",
             )
         ]
-    # The whole window is searched, not just the newest run: `logger` writes one entry per line,
-    # so "the newest run" cannot be rebuilt from the lines. An UNPRICED deletion is an event and
-    # ages out of the window; an OVER BUDGET projection clears within one window of a clean run.
+    # The whole window is searched, not just the newest run: the journal holds one entry per line,
+    # so "the newest run" cannot be rebuilt from the lines.
     hits = [line for line in lines if shape.marker in line]
     if hits:
         return [
             (
                 4,
-                f"{tag} reported {shape.marker.rstrip(':')} in the last {window_hours}h "
+                f"{tag} reported {shape.marker} in the last {window_hours}h "
                 f"({shape.meaning}): {hits[0].strip()[:160]}",
             )
         ]
@@ -332,7 +315,7 @@ class CronState(NamedTuple):
         unreadable: the file exists but could not be stat'd — a permissions change, most
             likely. Distinct from a missing file because "the cron is gone" and "I could not
             look" have different fixes, and folding them sends whoever is paged to the wrong one.
-        expected: whether this host installs the cron at all. The B2 timers are gated
+        expected: whether this host installs the cron at all. The B2 timer is gated
             on `has_repo_checkout` and a host without a checkout never gets one.
         fired_stamp: the file the cron line itself touches before it runs its job.
             `/etc/cron.d` is 0700 root on these hosts (initial_setup's CIS hardening), so the

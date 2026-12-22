@@ -31,10 +31,7 @@ WHY THE OPERATOR MODES ARE NOT THE STRAYS MODE. The strays mode is all-or-nothin
 every stray it finds, and at the per-block cost below the full backlog from a 20-volume
 migration is roughly 13,900 Class C against a 2,100/day budget -- the transaction-cap event the
 migration exists to prevent. The migrated-chain mode deletes one claim's chain, so the spend can
-be paced. For a weekly-tier (B2) backlog too large to pace, use
-`scripts/backup/prune_backups.py` instead: it deletes the objects through the B2 API, and Longhorn's
-backup-target sync then drops the dangling Backup CRs. the drain cannot reach R2, so a daily-tier
-volume's chain still goes through migrated-chain, one claim at a time.
+be paced.
 
 WHY A PRE-LABEL SEED NEEDS RETIRING. It carries no RecurringJob label, so no job's `retain`
 counts it and no job prunes it. The strays mode leaves it alone too: a backup
@@ -52,20 +49,20 @@ THE OTHER FLOOR IS COST, AND THE DRY RUN DOES NOT SHOW IT. Every deletion here g
 Longhorn, and each Longhorn backup deletion walks the volume's whole block tree -- about 1.28
 LISTs per stored block (backupstore deltablock.go:1496-1510). LIST is a Backblaze Class C
 transaction against a free-tier 2,500/day. Measured 2026-08-17: seven reapable strays across
-three volumes came to ~3,640 Class C -- 1.5x the entire daily cap. Before --apply, check
-`probe.py b2-budget` against the day's remaining headroom.
+three volumes came to ~3,640 Class C -- 1.5x the entire daily cap. Before --apply, check the
+day's remaining headroom on the Backblaze console's Caps & Alerts page.
 
 HOW MANY DELETIONS ONE RUN MAKES. Every mode is capped by --max-deletions, defaulting to
 MAX_DELETIONS_DEFAULT, and --apply plus --apply-deleted-volumes count against it together. Over
 the cap the run refuses before deleting anything rather than stopping partway, so the operator
-re-decides against `probe.py b2-budget` instead of discovering the cap as a wall of 403s
+re-decides against the day's headroom instead of discovering the cap as a wall of 403s
 mid-loop. A large backlog is meant to be reaped across several days.
 
 ONE CAP FOR EVERY MODE, CALIBRATED ON THE MOST EXPENSIVE. MAX_DELETIONS_DEFAULT comes from the
 strays mode's ~520 Class C per deletion. A seed is cheaper -- about
 ~103 each -- so a seeds sweep that would fit inside a day's cap still refuses at four and asks
 for `--max-deletions 11` deliberately. A per-mode cap table would be the wrong trade: the cap
-exists so a human reads `probe.py b2-budget` before a bulk deletion, and the refusal prints the
+exists so a human reads the day's headroom before a bulk deletion, and the refusal prints the
 Class C estimate it is refusing.
 
 HOW A DELETE IS BOUNDED. Reads and deletes both go through host_lib.kubectl_runner, which owns
@@ -278,7 +275,7 @@ def _print_dry_run(args: Args, buckets: list[tuple[str, list, bool]]) -> None:
         )
     print(
         "COST: ~1.28 Class C per stored block against a 2,500/day free tier; seven strays cost "
-        "~3,640 on 2026-08-17. Check 'probe.py b2-budget' before --apply."
+        "~3,640 on 2026-08-17. Check Backblaze's Caps & Alerts page before --apply."
     )
     print(
         "next: --apply deletes this mode's bucket, capped at --max-deletions (default %d, "
@@ -432,8 +429,8 @@ def main(argv: list[str]) -> int:
         print(
             "REFUSING: %d deletion(s) requested, over the --max-deletions cap of %d. At the "
             "~%d Class C measured per deletion that is ~%s against a 2,500/day free tier. "
-            "Reap the backlog across several days, or check 'probe.py b2-budget' and pass "
-            "--max-deletions %d to override deliberately."
+            "Reap the backlog across several days, or check Backblaze's Caps & Alerts page and "
+            "pass --max-deletions %d to override deliberately."
             % (
                 planned,
                 args.max_deletions,
