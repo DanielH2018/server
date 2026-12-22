@@ -96,6 +96,7 @@ from deploy_tools.land_lib.serial_lock import (
     TURN_HOST,
     is_turn_host,
 )
+from lib.flock import lock_below, lock_file
 from lib.progress import OnChange
 
 LOCK = LOCK_DIR / "homelab-land-turn.lock"
@@ -111,70 +112,9 @@ _SSH_EXIT_S = 10
 HEARTBEAT_S = 5.0
 
 
-def _lock(path: str) -> int | None:
-    """Open the turn's file and lock it without waiting.
-
-    The lock needs only a read-only descriptor, so a landing run by one user can lock a file
-    that another user's landing created. It names nothing but `os` and `fcntl`, because
-    `_HOLD` and `_POLL` run this source on `TURN_HOST`.
-
-    Returns:
-        The locked descriptor, or None while another landing holds the lock.
-
-    Raises:
-        OSError: The file can be neither opened nor created, or is a link.
-    """
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    except FileNotFoundError:
-        try:
-            fd = os.open(path, os.O_RDONLY | os.O_CREAT | os.O_EXCL, 0o644)
-            os.fchmod(fd, 0o644)  # a umask of 077 would lock every other user out
-        except FileExistsError:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError as exc:
-        os.close(fd)
-        if isinstance(exc, BlockingIOError):
-            return None
-        raise
-    return fd
-
-
-def lock_below(paths: list[str], cap: int) -> int | None:
-    """Lock one free file of `paths` while other landings hold fewer than `cap` of them.
-
-    It locks every free file before it counts, so no landing can take one in between, then
-    keeps the first and closes the rest. It names nothing but `os` and `_lock`, because
-    `_HOLD` runs this source on `TURN_HOST`.
-
-    Returns:
-        The locked descriptor, or None while other landings hold `cap` or more of the files.
-
-    Raises:
-        OSError: A file can be neither opened nor created.
-    """
-    fds = []
-    try:
-        for path in paths:
-            fd = _lock(path)
-            if fd is not None:
-                fds.append(fd)
-    except OSError:
-        for fd in fds:
-            os.close(fd)
-        raise
-    keep = fds[0] if fds and len(paths) - len(fds) < cap else None
-    for fd in fds:
-        if fd != keep:
-            os.close(fd)
-    return keep
-
-
 # argv: the heartbeat interval in seconds, the cap, then the lock files.
 _HOLD = f"""import fcntl, os, select, sys
-{inspect.getsource(_lock)}
+{inspect.getsource(lock_file)}
 {inspect.getsource(lock_below)}
 fd = lock_below(sys.argv[3:], int(sys.argv[2]))
 print("busy" if fd is None else "held", flush=True)
@@ -190,7 +130,7 @@ if fd is not None:
 # again, because a holder writes `merged` there just before it frees the turn.
 _POLL = f"""import fcntl, json, select
 {line.OP_SOURCE}
-{inspect.getsource(_lock)}
+{inspect.getsource(lock_file)}
 beat, directory, lock, op, pr, head, ticket, *lane = sys.argv[1:]
 reply = _op(directory, op, pr, head, ticket, *lane)
 print(json.dumps(reply), flush=True)
@@ -202,7 +142,7 @@ while not said.endswith(b"\\n") and select.select([0], [], [], 3 * float(beat))[
     said += byte
 if said != b"try\\n":
     sys.exit()
-fd = _lock(lock)
+fd = lock_file(lock)
 if fd is None:
     print("busy", flush=True)
     sys.exit()
@@ -293,7 +233,7 @@ def try_take(path: _Path = LOCK) -> LocalTurn | None:
     Raises:
         OSError: The lock file can be neither opened nor created.
     """
-    fd = _lock(str(path))
+    fd = lock_file(str(path))
     return None if fd is None else LocalTurn(fd)
 
 

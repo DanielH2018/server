@@ -11,8 +11,8 @@ ruling). It also starts and stops the game servers, through the scale-only
 
 ## Trust
 
-The daemon does no authentication. Two gates stand in front of it; removing either is a
-visible decision:
+The daemon authenticates no person. Two gates stand in front of it, and each write also
+carries the route's key; removing any of the three is a visible decision:
 
 - ufw admits `deploy_ui_port` from the pod CIDR and both node IPs only, because flannel
   masquerades pod→LAN traffic to the sending node. The `ufw:` rules in `component.yml` declare
@@ -20,16 +20,15 @@ visible decision:
 - Authelia `two_factor` gates `deploy.local`: `auth_tier: two_factor` on the `deploy-ui`
   containers_list entry, rendered into the authelia role's access_control rules.
   ENFORCED: `tests/services/authelia/test_authelia_access_tiers.py`.
+- Every write needs the route's key. Traefik's `deploy-ui-key` middleware sets
+  `X-Deploy-UI-Key` on each request after Authelia passes it, over any value the client sent
+  (`k8s/roles/traefik/templates/config/livesync-gate.yml.j2`). The daemon compares it with its
+  `deploy_ui_proxy_key` credential and refuses every write while that credential is missing
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_writes.py::test_a_write_without_a_loaded_key_is_flagged`).
 
-DECIDED: a pod inside the cluster reaches the daemon without Authelia. Accepted because
-a hostile pod already has kubectl-adjacent reach. Nothing stops it at the network layer:
-netpol-baseline is INGRESS ONLY (`k8s/roles/netpol-baseline/builder.py:homelab_baseline`),
-so pod egress is unfenced on this cluster.
 Every POST also needs `X-Deploy-UI: 1` so a cross-site form cannot ride the Authelia cookie.
-
-DECIDED: such a pod can also start and stop the game servers. Accepted with ADR-0033,
-because the daemon's `homelab-games` token can change the replica count of the Deployments
-`game_servers` lists and nothing else.
+Reads need no key. The daemon's `homelab-games` token can change the replica count of the
+Deployments `game_servers` lists and nothing else (ADR-0033).
 
 ## Turning it off
 
@@ -58,7 +57,7 @@ Tests: `uv run pytest hosts/components/deploy-ui/tests hosts/lib/tests/host_base
 The page's writes are `cancel`, the game actions, and `dismiss` and `restore` on a row
 (*Needs attention*). Every write passes the same guard,
 `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py:write_allowed`: a POST
-with the `X-Deploy-UI: 1` header and a JSON body. A write the daemon cannot carry out answers
+with the `X-Deploy-UI: 1` header, the route's key and a JSON body. A write the daemon cannot carry out answers
 503. A cancel, a dismiss and a restore each write one logfmt line to the
 daemon's stderr, which the unit's journal keeps under the tag `deploy-ui`
 (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py:audit`). A `logger`
@@ -228,7 +227,7 @@ title and the master CI read below.
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_link_a_fifo_or_undecodable_bytes_at_a_records_name_is_skipped_is_flagged`).
 - **The turn's locks** show above the table as gauges: the turn lock, the serial lock and the
   PR in `homelab-land-serial.holder` while that PR's own lock is held, and the slots in use,
-  all from `/proc/locks` through `serial_lock.lock_held` (`turn`;
+  all from `/proc/locks` through `flock.holder_pid` (`turn`;
   `scripts/deploy_tools/tests/land/test_land_status.py::test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean`).
 - **The `next` grant** is the lock `homelab-land-next.lock`, and its holder is the live
   landing in `ahead`: a waiting draft whose batch's CI run started before its turn

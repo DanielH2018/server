@@ -508,7 +508,7 @@ every one after every step.
   and `invariants.run_fits_under_the_cap` are the predicates, and the machine in
   `scripts/deploy_tools/tests/land_merge/test_land_next_grant.py` checks all three.
 - **One holder.** At most one landing that holds the turn is in Holding, Testing, Proving or
-  Merging. Held by the `flock` in `turn._lock`. A landing in NoTurn is outside it by design.
+  Merging. Held by the `flock` in `lib/flock.py:lock_file`. A landing in NoTurn is outside it by design.
 - **Serial alone.** A serial landing merges only when no other landing is past its merge, and
   no landing that moves a bundle merges while it is live. Held by `schedule`, unless one of
   the reads behind it fails. `invariants.serial_merges_alone` is the predicate, and the

@@ -118,6 +118,11 @@ http:
               - "*.{{ domain }}"
               - "*.local.{{ domain }}"
 {% endif %}
+  middlewares:
+    deploy-ui-key:
+      headers:
+        customRequestHeaders:
+          X-Deploy-UI-Key: "{{ deploy_ui_proxy_key }}"
   services:
     livesync-couchdb:
       loadBalancer:

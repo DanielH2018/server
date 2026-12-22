@@ -47,8 +47,8 @@ operator's time).
   `<Check>NotReporting` rule, `BridgeCheckStale` pages a bridge row that stopped updating, and
   the bridge's `*_CONSECUTIVE` streaks and the rules' `for:` hold are the hysteresis. Rules
   without a `for:` (the WAN family in `bridge-exporter.yaml`) are deliberate; read the comment
-  above the rule before flagging one. Prometheus and Alertmanager run in the cluster on
-  daniel-box.
+  above the rule before flagging one. Prometheus and Alertmanager run in the cluster with no
+  node pin, so read their node from `kubectl get pods -n observability -o wide`.
 
 ## Tools (read-only)
 - `Read`/`Grep` `k8s/roles/{monitor-bridge,observability,loki-homelab,blackbox-exporter,pi-peer-backup}` +
@@ -68,8 +68,8 @@ operator's time).
 2. Localize: backup COVERAGE (which Longhorn volumes carry a backup tier and which are
    deliberately no-backup per `docs/adr/background/longhorn-backup-tiering.md`; is restore drilled?),
    retention/maintenance, B2 headroom, monitor coverage (a service with no probe or rule), alert
-   RELIABILITY (single points of failure in the rule→Alertmanager→Discord chain — it all lives on
-   one host, with the Watchdog as its off-site deadman),
+   RELIABILITY (single points of failure in the rule→Alertmanager→Discord chain — it all lives in
+   one cluster, with the Watchdog as its off-site deadman),
    Prometheus/Grafana/Loki scrape/dashboard gaps, disaster-recovery completeness.
 3. Report each finding with the source `file:line` and a concrete fix.
 
