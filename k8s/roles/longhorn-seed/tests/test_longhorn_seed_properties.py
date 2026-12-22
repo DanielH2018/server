@@ -45,6 +45,25 @@ armed = st.frozensets(st.sampled_from(TARGETS)).map(set)
 unready = st.frozensets(st.sampled_from([f"seed-{i:04}" for i in range(8)])).map(set)
 
 
+@st.composite
+def seed_history(draw) -> list[ls.BackupCR]:
+    """Seeds named within seconds of each other's creation, too old to reach the daily cap."""
+    seconds = st.integers(0, 4).map(lambda s: NOW_S - 2 * ls.DAY_S + s)
+    records = []
+    for _ in range(draw(st.integers(1, 10))):
+        name = draw(st.sampled_from(NAMES[:2]))
+        stamp = datetime.fromtimestamp(draw(seconds), UTC)
+        records.append(
+            ls.BackupCR(
+                name=ls.seed_name(name, draw(st.integers(0, 1)), stamp),
+                volumes=frozenset({name}),
+                created_s=draw(st.none() | seconds),
+                failed=draw(st.sampled_from((True, True, True, False))),
+            )
+        )
+    return records
+
+
 def _backed_up(records: list[ls.BackupCR]) -> set[str]:
     return {name for r in records if not r.failed for name in r.volumes}
 
@@ -100,3 +119,11 @@ def test_every_unbacked_weekly_volume_is_seeded_or_held_with_a_reason(
         c for claims in result.held.values() for c in claims
     ]
     assert sorted(seen) == sorted(v.claim for v in _candidates(fleet, records))
+
+
+@given(st.sampled_from(NAMES[:2]), seed_history())
+def test_a_seed_never_takes_the_name_of_an_existing_backup(name, records):
+    fleet = [ls.Volume(name, f"homelab/{name}", frozenset({"weekly-backup-d3"}), "r2")]
+    result = ls.plan(fleet, records, {"r2"}, set(), JOBS, NOW_S)
+    assert bool(result.seeds) is (name not in _backed_up(records))
+    assert not {s.name for s in result.seeds} & {r.name for r in records}

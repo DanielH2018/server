@@ -227,6 +227,24 @@ class Plan:
         self.held.setdefault(reason, []).append(claim)
 
 
+def free_seed_name(
+    volume: str, failed: list[BackupCR], taken: set[str], now_s: float
+) -> str:
+    """The name of the next seed of `volume`, which no Backup CR in `taken` holds.
+
+    A create on a taken name answers 409, which `_create` reads as created, so the run would
+    report a failed Backup as a new seed. The name depends on the Backup CRs and not on the
+    clock, so overlapping runs that retry one failure agree on it.
+    """
+    at_s = max((b.created_s for b in failed if b.created_s is not None), default=now_s)
+    at = datetime.datetime.fromtimestamp(at_s, datetime.UTC)
+    name = seed_name(volume, len(failed), at)
+    while name in taken:
+        at += datetime.timedelta(seconds=1)
+        name = seed_name(volume, 1, at)
+    return name
+
+
 def plan(
     volumes: list[Volume],
     backups: list[BackupCR],
@@ -253,6 +271,7 @@ def plan(
         and backup.created_s is not None
         and now_s - backup.created_s < DAY_S
     )
+    taken = {b.name for b in backups}
     result = Plan()
     for volume in sorted(volumes, key=lambda v: (len(failures[v.name]), v.name)):
         shards = [g for g in volume.groups if g.startswith(WEEKLY_SHARD_PREFIX)]
@@ -264,15 +283,7 @@ def plan(
             )
             continue
         job = owning_job(jobs, shards[0])
-        failed = failures[volume.name]
-        last_failed_s = max(
-            (b.created_s for b in failed if b.created_s is not None), default=now_s
-        )
-        name = seed_name(
-            volume.name,
-            len(failed),
-            datetime.datetime.fromtimestamp(last_failed_s, datetime.UTC),
-        )
+        name = free_seed_name(volume.name, failures[volume.name], taken, now_s)
         if job is None:
             result.hold("no RecurringJob lists its shard", volume.claim)
         elif volume.target not in armed:
