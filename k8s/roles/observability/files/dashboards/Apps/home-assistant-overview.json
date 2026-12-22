@@ -233,6 +233,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Home Assistant's exporter adds one to this counter each time an automation's state is written, which is once when a run starts and once when it ends, so the query halves the rate.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -246,12 +247,12 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "topk(10, rate(hass_automation_triggered_count_total[$__rate_interval]))",
+          "expr": "topk(10, rate(hass_automation_triggered_count_total[$__rate_interval]) / 2)",
           "legendFormat": "{{friendly_name}}",
           "refId": "A"
         }
       ],
-      "title": "Busiest automations (triggers/sec)",
+      "title": "Busiest automations (runs/sec)",
       "type": "timeseries"
     },
     {
