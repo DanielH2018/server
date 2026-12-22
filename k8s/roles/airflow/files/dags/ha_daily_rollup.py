@@ -11,10 +11,10 @@ from datetime import date, datetime, timezone
 
 from homelab_warehouse import ha_rollup as ha
 from homelab_warehouse.airflow_dag import daily_rollup
-from homelab_warehouse.warehouse import DayNotHeld
+from homelab_warehouse.warehouse import DayNotHeld, TableRows
 
 
-def rows(day: date) -> dict:
+def rows(day: date) -> TableRows:
     if not ha.in_backfill_window(day, datetime.now(timezone.utc)):
         raise DayNotHeld(f"the recorder keeps only {ha.HA_KEEP_DAYS} days")
     sensors = [sensor.entity_id for sensor in ha.SENSORS]

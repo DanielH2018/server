@@ -10,9 +10,10 @@ from datetime import date
 
 from homelab_warehouse import prom_rollup as pr
 from homelab_warehouse.airflow_dag import daily_rollup
+from homelab_warehouse.warehouse import TableRows
 
 
-def rows(day: date) -> dict:
+def rows(day: date) -> TableRows:
     window = pr.held_window(day)
     load = pr.fetch_range(pr.PROM_URL, pr.UPS_LOAD_QUERY, window)
     nominal = pr.fetch_range(pr.PROM_URL, pr.UPS_NOMINAL_QUERY, window)

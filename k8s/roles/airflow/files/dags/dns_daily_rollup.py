@@ -11,10 +11,10 @@ from datetime import date, datetime, timezone
 
 from homelab_warehouse import dns_history as dh
 from homelab_warehouse.airflow_dag import daily_rollup, secret_env
-from homelab_warehouse.warehouse import DayNotHeld
+from homelab_warehouse.warehouse import DayNotHeld, TableRows
 
 
-def rows(day: date) -> dict:
+def rows(day: date) -> TableRows:
     if not dh.in_backfill_window(day, datetime.now(timezone.utc)):
         raise DayNotHeld("Pi-hole no longer holds the whole day")
     counts = []

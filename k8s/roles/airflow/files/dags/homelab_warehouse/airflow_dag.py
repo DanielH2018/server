@@ -30,7 +30,7 @@ from airflow.sdk.exceptions import AirflowSkipException
 from airflow.timetables.interval import CronDataIntervalTimetable
 from kubernetes.client import models as k8s
 
-from .warehouse import DayNotHeld, check_day, interval_day, load_day
+from .warehouse import DayNotHeld, TableRows, check_day, interval_day, load_day
 
 WAREHOUSE_CONN = "warehouse"
 
@@ -54,7 +54,7 @@ def daily_rollup(
     tag: str,
     tables: Mapping[str, Sequence[str]],
     ddl: Iterable[str],
-    rows_of: Callable[[date], Mapping[str, Iterable[Sequence]]],
+    rows_of: Callable[[date], TableRows],
     problems_of: Callable[..., Sequence[str]],
     load_config: Mapping[str, object] | None = None,
     max_active_runs: int = 4,

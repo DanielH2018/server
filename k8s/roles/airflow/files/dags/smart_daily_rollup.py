@@ -11,10 +11,10 @@ from datetime import date, datetime, timezone
 
 from homelab_warehouse import smart_history as sh
 from homelab_warehouse.airflow_dag import daily_rollup
-from homelab_warehouse.warehouse import DayNotHeld
+from homelab_warehouse.warehouse import DayNotHeld, TableRows
 
 
-def rows(day: date) -> dict:
+def rows(day: date) -> TableRows:
     if not sh.is_complete(day, datetime.now(timezone.utc)):
         raise DayNotHeld("the day has not ended")
     devices = sh.active_devices(sh.fetch_summary())

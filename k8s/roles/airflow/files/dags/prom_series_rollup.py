@@ -11,9 +11,10 @@ from datetime import date
 from homelab_warehouse import prom_rollup as pr
 from homelab_warehouse import prom_series as ps
 from homelab_warehouse.airflow_dag import daily_rollup
+from homelab_warehouse.warehouse import TableRows
 
 
-def rows(day: date) -> dict:
+def rows(day: date) -> TableRows:
     window = pr.held_window(day)
     series = []
     for rollup in ps.ROLLUPS:

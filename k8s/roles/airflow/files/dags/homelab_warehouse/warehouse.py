@@ -18,6 +18,9 @@ Typical usage example:
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import date, datetime, timezone
 
+# One day's rows of each table a rollup fills, by the table's schema-qualified name.
+TableRows = Mapping[str, Iterable[Sequence]]
+
 # Each store's init script creates its read-only role as `<database>_reader` with no grants;
 # `ensure_schema` grants it each schema.
 READER_ROLE_SUFFIX = "_reader"
@@ -243,7 +246,7 @@ def load_day(
     day: date,
     tables: Mapping[str, Sequence[str]],
     ddl: Iterable[str],
-    rows: Mapping[str, Iterable[Sequence]],
+    rows: TableRows,
     placeholder: str = "%s",
 ) -> int:
     """Write a load task's day: create its tables if missing, then replace `day` in all of them.

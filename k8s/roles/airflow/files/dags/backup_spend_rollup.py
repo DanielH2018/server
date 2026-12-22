@@ -10,7 +10,7 @@ from datetime import date, datetime, timezone
 
 from homelab_warehouse import backup_spend as bs
 from homelab_warehouse.airflow_dag import daily_rollup
-from homelab_warehouse.warehouse import DayNotHeld
+from homelab_warehouse.warehouse import DayNotHeld, TableRows
 from kubernetes.client import models as k8s
 
 LONGHORN_READER = {
@@ -24,7 +24,7 @@ LONGHORN_READER = {
 }
 
 
-def rows(day: date) -> dict:
+def rows(day: date) -> TableRows:
     if not bs.in_backfill_window(day, datetime.now(timezone.utc)):
         raise DayNotHeld("loki-homelab no longer holds the whole day")
     lines = bs.fetch_backup_lines(bs.LOKI_URL, day)

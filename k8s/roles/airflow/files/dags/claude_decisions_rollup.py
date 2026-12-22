@@ -11,10 +11,10 @@ from datetime import date, datetime, timezone
 
 from homelab_warehouse import claude_decisions as cd
 from homelab_warehouse.airflow_dag import daily_rollup
-from homelab_warehouse.warehouse import DayNotHeld
+from homelab_warehouse.warehouse import DayNotHeld, TableRows
 
 
-def rows(day: date) -> dict:
+def rows(day: date) -> TableRows:
     if not cd.in_backfill_window(day, datetime.now(timezone.utc)):
         raise DayNotHeld(
             f"Loki keeps {cd.LOKI_KEEP_DAYS} days, and the oldest may be compacting"

@@ -12,9 +12,10 @@ from datetime import date, timedelta
 
 from homelab_warehouse import github_history as gh
 from homelab_warehouse.airflow_dag import daily_rollup, secret_env
+from homelab_warehouse.warehouse import TableRows
 
 
-def rows(day: date) -> dict:
+def rows(day: date) -> TableRows:
     api = gh.GitHub(os.environ["GITHUB_TOKEN"])
     remaining = api.remaining()
     if remaining < gh.MIN_REMAINING:

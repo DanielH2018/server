@@ -19,7 +19,8 @@ the catalogue of what each DAG loads.
 - **A daily rollup is one call to
   `k8s/roles/airflow/files/dags/homelab_warehouse/airflow_dag.py:daily_rollup`.** It builds
   the `load` and `check` tasks, the schedule and the retries. The DAG's file passes only what is
-  its own: the cron, the first day, the tables, and the functions that read a day and judge it.
+  its own: the cron, the first day, the tables, and the functions that read a day and judge it
+  (`k8s/roles/airflow/tests/test_freshness.py::test_only_the_shared_job_schedules_a_daily_interval`).
 - **One partition per day, replaced in one transaction**
   (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:load_day`). A rerun
   or a backfill is always safe. A source that revises whole seasons, such as
