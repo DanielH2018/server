@@ -942,8 +942,8 @@ The contract's *Mode* has the hold file and the switch that takes the broker off
 
 ## The eval sweep runs as `ubuntu`
 
-The weekly eval sweep is the one unattended job whose sessions run as `ubuntu`. The operator ruled
-on 2026-12-22 that it stays there, as an exception to the rule that no unattended session does
+The weekly eval sweep is the one timer whose sessions run as `ubuntu`. The operator ruled on
+2026-12-22 that it stays there, as an exception to the rule that no session a timer starts does
 (#12933). Triage and the Renovate agent run commands on text that people outside the homelab can
 influence, so each has its own user, a read-only filesystem and the egress proxy. A graded session
 is offered no tools and reads only tracked files, so a separate user would have nothing to limit.

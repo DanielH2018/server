@@ -22,8 +22,8 @@ the result into `evals/history.json`, then publishes it.
   and no key before the first paid call. Any other tool or any MCP server ends the run down
   (ENFORCED: `evals/tests/test_tool_check.py`). The script around the sessions keeps `sys_user`'s
   reach, because it commits, signs and opens the PR.
-- **Operator ruling, 2026-12-22:** this sweep is the one exception to the rule that no unattended
-  session runs as `sys_user`. It holds while the sessions have no tools. Giving a case a
+- **Operator ruling, 2026-12-22:** this sweep is the one exception to the rule that no session a
+  timer starts runs as `sys_user`. It holds while the sessions have no tools. Giving a case a
   tool, or running the engine's live cases from a timer, needs its own user and unit first.
 - **Spending:** the key is `anthropic_api_key`, and only the engine call is handed it. A graded
   call stops at $0.75 and a judge call at $0.50, each tried up to three times. The sweep stops

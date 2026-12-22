@@ -412,6 +412,7 @@ def test_only_the_engine_call_is_handed_the_api_key(tmp_path):
     assert (tmp_path / "calls").read_text() == "a sentinel\nb sentinel\nc sentinel\n"
     assert result.stdout == "over= later=none\n", result.stderr
     assert "export ANTHROPIC_API_KEY" not in SCRIPT
+    assert "\nunset CREDENTIALS_DIRECTORY" in SCRIPT
 
 
 def test_a_sweep_that_reaches_its_budget_starts_no_further_agent(tmp_path):
