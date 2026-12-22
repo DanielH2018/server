@@ -649,11 +649,12 @@ pass_filenames = false
 files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
 
 # Pyright in standard mode, over the whole project as [tool.pyright] sets it: an error fails the
-# commit and a warning does not. About 70 s on daniel-server, against seconds for ty.
+# commit and a warning does not. About 70 s on daniel-server, against seconds for ty. One run holds
+# about 3 GiB, so on daniel-box it waits for a test slot (scripts/lib/run_slots.py).
 [[repos.hooks]]
 id = "pyright"
 name = "Type-check first-party Python (pyright)"
-entry = "uv run --frozen pyright"
+entry = "uv run --frozen python scripts/dev/run_slot.py -- pyright"
 language = "system"
 pass_filenames = false
 files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"

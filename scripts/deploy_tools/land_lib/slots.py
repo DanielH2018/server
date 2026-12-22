@@ -12,7 +12,7 @@ without one, so a serial PR's drain, which reads the slots (`_read`), does not w
 A slot is one of `queue_machine.SLOTS` lock files on `turn.TURN_HOST`, locked the way the turn
 is: a landing there locks a file itself, and a landing on another host locks one through an
 ssh session that lasts as long as it holds the slot. A landing takes a free file only while
-other landings hold fewer than the cap of them (`turn.lock_below`), so a cap below that count
+other landings hold fewer than the cap of them (`flock.lock_below`), so a cap below that count
 counts every holder. The lock ends with the landing's process, so a landing that dies frees
 its slot, and a slot held over ssh ends when its host stops writing the heartbeat
 (`turn.HEARTBEAT_S`). Another landing can then take that slot. So before each step past
@@ -78,6 +78,7 @@ from deploy_tools.land_lib.serial_lock import (
     record_holder,
     serial_landing,
 )
+from lib import flock
 from lib.progress import OnChange
 
 # Per-host limit `live_limit` set before the slots existed.
@@ -107,7 +108,7 @@ def try_take(paths: list[Path], cap: int) -> Release | None:
     Raises:
         OSError: A lock file can be neither opened nor created.
     """
-    fd = turn.lock_below([str(p) for p in paths], cap)
+    fd = flock.lock_below([str(p) for p in paths], cap)
     return None if fd is None else lambda: os.close(fd)
 
 
