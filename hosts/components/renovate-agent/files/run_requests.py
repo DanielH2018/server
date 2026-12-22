@@ -12,8 +12,9 @@ with its own token once the session has ended:
 
 A `land` request nominates a PR; the session never lands one. After the other
 requests, the runner starts `renovate-agent-land@<n>` for each nomination in file order, one at
-a time, and grades how each ended. It goes on after `settled`, `nothing-to-deploy` or the
-lander's own pre-merge `REFUSED:`, and starts no further landing after anything else. It drops a
+a time, and grades how each ended. It goes on after `settled`, `nothing-to-deploy` or a refusal
+before any merge, the lander's own or land.sh's, and starts no further landing after anything
+else. The lander's exit code marks that refusal, never its verdict's wording. It drops a
 nomination past the run's landing cap, one for a PR the run closed, and any once the run's
 deadline has passed.
 
@@ -31,8 +32,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from agent_toolbox import AgentTools
-from host_lib import read_regular, start_unit
+from agent_toolbox import REFUSED_EXIT, AgentTools
+from host_lib import UnitEnd, read_regular, start_unit
 
 REQUESTS_DIR = "requests"
 REQUEST_LOG = "requests.jsonl"
@@ -132,20 +133,22 @@ class LandGrade(NamedTuple):
     detail: str
 
 
-def grade(result: str, verdict: str) -> LandGrade:
-    """Grade a lander unit that ended with `result` and wrote `verdict`.
+def grade(end: UnitEnd, verdict: str) -> LandGrade:
+    """Grade a lander unit that ended as `end` and wrote `verdict`.
 
     `success` and `exit-code` mean the lander finished and wrote its file; any other systemd
     `Result`, or a file still reading `PENDING`, means it was stopped before it wrote an outcome.
+    A refusal merged nothing exactly when the lander exited `REFUSED_EXIT`: land.sh prints
+    `VERDICT: refused` for a PR that did merge too.
     """
     line = verdict.strip().splitlines()[-1] if verdict.strip() else ""
-    if result not in ("success", "exit-code"):
+    if end.result not in ("success", "exit-code"):
         return LandGrade(
             False,
             False,
-            f"systemd stopped the lander (Result={result or 'unknown'})",
+            f"systemd stopped the lander (Result={end.result or 'unknown'})",
         )
-    if line.startswith("REFUSED:"):
+    if end.status == REFUSED_EXIT:
         return LandGrade(False, True, line)
     state = (
         line.removeprefix("VERDICT: ").split(" ", 1)[0]
@@ -172,7 +175,7 @@ def _land(
         return LandGrade(
             False, False, "the lander's verdict file is missing, empty or unreadable"
         )
-    return grade(end.result, verdict[:4096])
+    return grade(end, verdict[:4096])
 
 
 def _land_all(

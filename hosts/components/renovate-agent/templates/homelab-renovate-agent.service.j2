@@ -55,3 +55,6 @@ ExecStart=/usr/bin/flock -n {{ pins.ctl_home }}/run.lock \
 # hosts/tests/host_checks/test_rule_deadline_literals.py pins the rule's literal to it. `%%s` is systemd's escape
 # for the date format's `%s`.
 ExecStartPost=+/usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c 'source /usr/lib/homelab/homelab-check-lib.sh && write_check_textfile renovate-agent 1 "$(date +%%s)" 100800 || echo "renovate-agent: textfile write failed (homelab-check-lib.sh missing or the textfile directory unwritable)" >&2'
+# The gauge RenovateAgentLandsNothing reads, for a failed run too. publish-textfile's header has why
+# it runs as root.
+ExecStopPost=-+/bin/sh /usr/lib/homelab/publish-textfile homelab_renovate_agent_unlanded_ {{ pins.ctl_home }}/homelab_renovate_agent_unlanded.prom

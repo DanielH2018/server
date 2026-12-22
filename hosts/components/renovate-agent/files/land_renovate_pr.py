@@ -49,7 +49,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.append("/usr/lib/homelab")
-from agent_toolbox import TOOLS, AgentTools, log
+from agent_toolbox import REFUSED_EXIT, TOOLS, AgentTools, log
 from ci_verdict import parse_commit_statuses
 from host_lib import atomic_write
 from renovate_floor import (
@@ -90,7 +90,6 @@ PR_FIELDS = (
 VARS_FILE = re.compile(r"^(?:estate/|k8s/vars\.yml$|hosts/(?:[^/]+/)?vars\.yml$)")
 # `lib/exit_codes.py:USAGE_ERROR`, which this host-shipped script cannot import.
 USAGE_ERROR = 64
-REFUSED_EXIT = 3
 _PR_NUMBER = re.compile(r"[1-9][0-9]{0,6}")
 _SHA = re.compile(r"[0-9a-f]{40}")
 _K8S_ROLE = re.compile(r"^k8s/roles/([^/]+)/")

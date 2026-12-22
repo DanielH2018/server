@@ -23,6 +23,10 @@ from host_lib import discord_post, flush_discord_spool
 from host_lib import log as host_log
 
 
+# The lander's exit code for a refusal before any merge, which the runner reads back.
+REFUSED_EXIT = 3
+
+
 def log(msg: str) -> None:
     host_log(msg, tag="renovate-agent")
 
