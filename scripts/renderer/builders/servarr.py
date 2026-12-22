@@ -1,7 +1,8 @@
 """The shapes the *arr apps share: their Deployment, exportarr sidecar and notification seed.
 
 sonarr, radarr and lidarr call `deployment`. prowlarr writes its own Deployment, because it
-mounts no media and prefers a node, and takes the sidecar and the Allowed Hosts env from here.
+mounts no media and prefers a node, and takes the sidecar, the login env and the Allowed Hosts
+env from here.
 """
 
 import copy
@@ -158,9 +159,7 @@ def deployment(
             {"name": f"{prefix}__LOG__ROTATE", "value": log_rotate},
             # Usage analytics to servarr.com, which are on by default.
             {"name": f"{prefix}__LOG__ANALYTICSENABLED", "value": "false"},
-            # Pinned to the values the UI holds, so a reset config.xml cannot open the app.
-            {"name": f"{prefix}__AUTH__METHOD", "value": "Forms"},
-            {"name": f"{prefix}__AUTH__REQUIRED", "value": "DisabledForLocalAddresses"},
+            *login_env(ctx),
             allowed_hosts_env(ctx, allowed_hosts_extra),
             *key_env,
         ],
@@ -213,6 +212,29 @@ def deployment(
             },
         },
     }
+
+
+def login_env(ctx: Context) -> list[Manifest]:
+    """The env entries that decide who meets the login form of the role's app.
+
+    A client on a local address skips the form and a public one gets it, both behind
+    Authelia. The values are pinned here, so a reset config.xml cannot change them.
+
+    The app reads the client's address from `X-Forwarded-For` only when the request comes
+    from a trusted network. A request that carries the header from anywhere else gets the
+    form, so without the third entry every client of Traefik does.
+
+    DECIDED: trust the pod network, where Traefik runs, and no wider range (operator,
+    2026-12-22, #12797). Traefik's pod address changes on every reschedule, so no narrower
+    range holds. It gives a pod nothing new: one that sends no header already skips the
+    form, and the app's caller fence is what keeps pods out.
+    """
+    prefix = ctx["container_item"]["name"].upper()
+    return [
+        {"name": f"{prefix}__AUTH__METHOD", "value": "Forms"},
+        {"name": f"{prefix}__AUTH__REQUIRED", "value": "DisabledForLocalAddresses"},
+        {"name": f"{prefix}__SERVER__TRUSTEDNETWORKS", "value": ctx["k3s_pod_cidr"]},
+    ]
 
 
 def allowed_hosts_env(ctx: Context, extra: Sequence[str] = ()) -> Manifest:

@@ -58,6 +58,9 @@ when both paths share one mount.
   `radarr-verify`, which holds only that Job and its `radarr-verify` ServiceAccount. The Job's
   pod carries `app: radarr-verify`, which radarr's `netpol_from` lists.
   `k8s/roles/arr-notification/CLAUDE.md` has the Job's design.
+- **Radarr shows no login form to a LAN client, so Authelia is the login there.**
+  `scripts/renderer/builders/servarr.py:login_env` has the settings and the reason.
+  The public name still asks for Radarr's login after Authelia.
 - **Radarr answers 400 to a Host header outside its Allowed Hosts list.**
   `scripts/renderer/builders/servarr.py:allowed_hosts_env` derives the list from the Service
   names and the routes, so a caller sends one of those as Host, never an IP. Radarr logs the

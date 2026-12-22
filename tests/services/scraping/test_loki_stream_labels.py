@@ -382,6 +382,7 @@ _RULE_CONTAINERS = {
     "soularr": ("slskd", "deployment.yaml"),
     "configarr": ("configarr", "cronjob.yaml"),
     "tft-assistant-crawler": ("tft-assistant", "deployment.yaml"),
+    "karakeep": ("karakeep", "deployment.yaml"),
 }
 
 

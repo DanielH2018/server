@@ -154,9 +154,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "PROWLARR__LOG__ROTATE", "value": ctx["prowlarr_k8s_log_rotate"]},
             # Usage analytics to servarr.com, which are on by default.
             {"name": "PROWLARR__LOG__ANALYTICSENABLED", "value": "false"},
-            # Pinned to the values the UI holds, so a reset config.xml cannot open the app.
-            {"name": "PROWLARR__AUTH__METHOD", "value": "Forms"},
-            {"name": "PROWLARR__AUTH__REQUIRED", "value": "DisabledForLocalAddresses"},
+            *servarr.login_env(ctx),
             servarr.allowed_hosts_env(ctx),
         ],
         "volumeMounts": [

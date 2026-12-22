@@ -531,7 +531,11 @@ Mint a new value in the provider, then `sops set` + redeploy the consumer:
   writes. A rotation changes
   that one small Secret. Flux owns qbittorrent, so it takes the new Secret once
   `cluster_vars.py write` has updated the cluster file and the change lands.
-- `karakeep_gemini_api_key`: Google AI Studio → API keys. **n8n holds a second copy that no
+- `karakeep_anthropic_api_key`: Claude Console → API keys. **Scope the key to one workspace.**
+  An organization-scoped key needs an `anthropic-workspace-id` header on every request, and
+  Karakeep has no setting that sends one.
+- `karakeep_gemini_api_key`: Google AI Studio → API keys. Only n8n uses this key, despite its
+  name, and nothing in the tree reads it. **n8n holds a second copy that no
   deploy reaches**, so `stale_copies.OUTSIDE_THE_TREE` lists the key, and a landing that
   rotates it ends `needs-manual-apply`. The copy is n8n's `Google Gemini(PaLM) Api account`
   credential, entered through its UI and stored in `database.sqlite` on the `n8n-data` PVC.

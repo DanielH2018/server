@@ -104,9 +104,9 @@ code_server_k8s_extensions:
   # Platform-specific (`?targetPlatform=linux-x64`); keep the version equal to the
   # `@anthropic-ai/claude-code` CLI the Dockerfile installs.
   - name: Anthropic.claude-code
-    version: 2.1.346
-    url: https://marketplace.visualstudio.com/_apis/public/gallery/publishers/Anthropic/vsextensions/claude-code/2.1.346/vspackage?targetPlatform=linux-x64
-    sha256: c7221d61d155b024be038131f753fb8df2ff606f1c4081bdd224e9978c4a6c03
+    version: 2.1.347
+    url: https://marketplace.visualstudio.com/_apis/public/gallery/publishers/Anthropic/vsextensions/claude-code/2.1.347/vspackage?targetPlatform=linux-x64
+    sha256: 6cb3007e5c426ce6767a4c7131f15bd4f2067c074eee7a104eef511b1ec59d4e
 
 # Node.js, installed from the official linux-x64 tarball rather than NodeSource's `setup_22.x`
 # script piped to bash, which resolves whatever NodeSource serves on build day. The
