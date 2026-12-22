@@ -64,21 +64,18 @@
   trigger:
     - platform: time_pattern
       minutes: "/1"
-  condition:
-    - condition: state
-      entity_id: person.daniel
-      state: "home"
-    - condition: state
-      entity_id: input_boolean.bedroom_manual_off
-      state: "off"
   action:
     - variables:
         ws: "{{ states('sensor.bedroom_wake_start') }}"
         elapsed: "{{ (now() - as_datetime(ws)).total_seconds() / 60 if ws not in ['unknown', 'unavailable'] else -1 }}"
         in_window: "{% from 'lighting.jinja' import in_wake_window %}{{ in_wake_window(elapsed) | bool }}"
-        release_due: "{% from 'lighting.jinja' import wake_release_due %}{{ wake_release_due(elapsed, state_attr('input_datetime.bedroom_wake_released', 'timestamp'), now().timestamp()) | bool }}"
+        may_light: "{{ is_state('person.daniel', 'home') and is_state('input_boolean.bedroom_manual_off', 'off') }}"
+        release_due: >-
+          {% from 'lighting.jinja' import wake_release_due %}{{ wake_release_due(elapsed,
+             state_attr('input_datetime.bedroom_wake_released', 'timestamp'), now().timestamp(),
+             may_light, is_state('light.bedroom_lights', 'off')) | bool }}
     - choose:
-        - conditions: "{{ in_window }}"
+        - conditions: "{{ in_window and may_light }}"
           sequence:
             - service: script.bedroom_lights_set
               data:
@@ -128,10 +125,6 @@
   trigger:
     - platform: time_pattern
       minutes: "/1"
-  condition:
-    - condition: state
-      entity_id: person.daniel
-      state: "home"
   action:
     - variables:
         ws: "{{ states('sensor.bedroom_wake_start') }}"
@@ -153,11 +146,16 @@
              if wake_today else -1 }}
         in_window: "{% from 'lighting.jinja' import in_wake_window %}{{ in_wake_window(elapsed) | bool }}"
         target: "{% from 'lighting.jinja' import wake_brightness %}{{ wake_brightness(elapsed) | int }}"
-        release_due: "{% from 'lighting.jinja' import wake_release_due %}{{ wake_release_due(elapsed, state_attr('input_datetime.bedroom_wake_released', 'timestamp'), now().timestamp()) | bool }}"
+        may_light: "{{ is_state('person.daniel', 'home') and is_state('input_boolean.bedroom_manual_off', 'off') }}"
+        release_due: >-
+          {% from 'lighting.jinja' import wake_release_due %}{{ wake_release_due(elapsed,
+             state_attr('input_datetime.bedroom_wake_released', 'timestamp'), now().timestamp(),
+             may_light, is_state('light.bedroom_lights', 'off')) | bool }}
     - choose:
         # START: stamp the anchor, clear overrides, apply the first frame, then greet LAST (a
         # renamed notify aborts what follows).
         - conditions:
+            - "{{ is_state('person.daniel', 'home') }}"
             - "{{ no_real_wake }}"
             - "{{ in_start_window }}"
             # Mon-Fri. On START only: RAMP and RELEASE also finish a weekend alarm's wake.
@@ -191,7 +189,7 @@
         - conditions:
             - "{{ no_real_wake }}"
             - "{{ in_window }}"
-            - "{{ is_state('input_boolean.bedroom_manual_off', 'off') }}"
+            - "{{ may_light }}"
           sequence:
             - service: script.bedroom_lights_set
               data:
@@ -199,15 +197,13 @@
                 brightness_pct: "{{ target }}"
         # RELEASE: hand the room back to Adaptive Lighting for the day, once per wake, exactly like
         # bedroom_wake_ramp's release_due branch. The ramp reached 100% by window end, so
-        # AL takes over at full brightness with no upward pop. person-home is a top-level condition, so
-        # leaving mid-ramp stops the automation (no re-light of an empty room, no stale good-morning).
+        # AL takes over at full brightness with no upward pop.
         # DECIDED: no tracker arm on release — same reasoning as bedroom_wake_ramp's
         # `DECIDED: the release does NOT arm input_number.bedroom_light_expected_color_temp`
         # in this file.
         - conditions:
             - "{{ no_real_wake }}"
             - "{{ release_due }}"
-            - "{{ is_state('input_boolean.bedroom_manual_off', 'off') }}"
           sequence:
             - service: adaptive_lighting.set_manual_control
               data:

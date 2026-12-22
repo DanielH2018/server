@@ -41,26 +41,26 @@ def test_ambient_fill_dims_as_the_room_brightens_and_stays_visible(hour, lux, mo
 NOON = 1_800_000_000.0
 
 
+tick = st.tuples(st.booleans(), st.booleans())
+
+
 @given(
     gap_min=st.integers(60, 24 * 60),
     offset_s=st.integers(0, 59),
-    ran=st.sets(st.integers(0, 119), min_size=1),
+    ran=st.dictionaries(st.integers(0, 119), tick, min_size=1),
 )
-def test_each_wake_is_released_at_the_first_tick_that_runs_and_never_again(
+def test_each_wake_is_released_at_the_first_tick_that_may_and_never_again(
     gap_min, offset_s, ran
 ):
-    """Two wakes `gap_min` apart, ticked once a minute with only the minutes in `ran` running."""
+    """Two wakes `gap_min` apart. `ran` maps each minute that ticks to (may_light, lights_off)."""
     released = 0.0
     for anchor in (NOON, NOON + (gap_min + 60) * 60):
         releases = []
-        for minute in sorted(ran):
+        for minute, gates in sorted(ran.items()):
             now = anchor + minute * 60 + offset_s
-            elapsed = (now - anchor) / 60
-            if (
-                render_macro(LIGHT, "wake_release_due", elapsed, released, now)
-                == "True"
-            ):
+            args = ((now - anchor) / 60, released, now, *gates)
+            if render_macro(LIGHT, "wake_release_due", *args) == "True":
                 releases.append(minute)
                 released = float(int(now))
-        eligible = [m for m in sorted(ran) if 45 <= m < 90]
+        eligible = [m for m in sorted(ran) if 45 <= m < 90 and any(ran[m])]
         assert releases == eligible[:1]

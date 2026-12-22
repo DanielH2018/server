@@ -418,8 +418,9 @@ and the bedtime/wake routines that drive them.
   `bedroom_fallback_wake` releases AL's manual control and stamps
   `input_datetime.bedroom_wake_released`. The `wake_release_due` macro compares that stamp with the
   wake anchor, so a light dimmed by hand after the release keeps its level. A tick missed at the
-  ramp's end is made up until 45 min after it. While manual-off is on or nobody is home, no tick
-  counts. Lights turned back on inside those 45 min therefore still go to AL within a minute.
+  ramp's end is made up until 45 min after it. Lit lights wait for that while manual-off is on or
+  nobody is home. Lights that are off are stamped as released at once, so lights turned back on
+  later in the morning keep the level they were given.
 - **The wake window counts either wake.** `binary_sensor.bedroom_in_wake_window` is on for the
   45 min after the most recent wake anchor at or before now: the alarm's `wake_start` or the
   `last_wake` stamp. The `wake_elapsed` macro picks the anchor. `bedroom_auto_light_allowed`,

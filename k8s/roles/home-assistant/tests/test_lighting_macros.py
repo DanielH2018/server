@@ -9,10 +9,16 @@ def _window(elapsed):
     return render_macro(LIGHT, "in_wake_window", elapsed)
 
 
-def _release_due(elapsed, released_min_ago):
+def _release_due(elapsed, released_min_ago, may_light=True, lights_off=False):
     """Whether a tick releases, `elapsed` min after the anchor and with a stamp that many min old."""
     return render_macro(
-        LIGHT, "wake_release_due", elapsed, NOW - released_min_ago * MIN, NOW
+        LIGHT,
+        "wake_release_due",
+        elapsed,
+        NOW - released_min_ago * MIN,
+        NOW,
+        may_light,
+        lights_off,
     )
 
 
@@ -53,7 +59,13 @@ def test_wake_release_due_is_a_bounded_catchup():
 def test_wake_release_due_only_once_per_anchor():
     assert _release_due(46, 1) == "False"  # this wake was released a minute ago
     assert _release_due(46, 47) == "True"  # the stamp belongs to an earlier wake
-    assert render_macro(LIGHT, "wake_release_due", 46, None, NOW) == "True"  # no stamp
+    no_stamp = render_macro(LIGHT, "wake_release_due", 46, None, NOW, True, False)
+    assert no_stamp == "True"
+
+
+def test_wake_release_due_waits_only_over_a_lit_room():
+    assert _release_due(46, YESTERDAY, may_light=False, lights_off=False) == "False"
+    assert _release_due(46, YESTERDAY, may_light=False, lights_off=True) == "True"
 
 
 NOW = 1_800_000_000.0

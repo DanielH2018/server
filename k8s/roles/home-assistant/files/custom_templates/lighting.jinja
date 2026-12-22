@@ -31,11 +31,14 @@
    and no release yet for that wake. released_ts is input_datetime.bedroom_wake_released, now_ts is
    now(), both epoch seconds. The window is 45 min long, not a single tick, so an HA restart or a
    gated-off minute at the window end only delays the release. The stamp makes it happen once, so a
-   level set by hand or by a script later in the window stays. Keep the 45 lower bound equal to
-   in_wake_window's end. #}
-{%- macro wake_release_due(elapsed_min, released_ts, now_ts) -%}
+   level set by hand or by a script later in the window stays. may_light (someone is home and
+   manual-off is off) gates a lit room only. A dark room holds nothing to hand back, so its release
+   is due whatever may_light says; waiting would take back the lights' next turn-on. Keep the 45
+   lower bound equal to in_wake_window's end. #}
+{%- macro wake_release_due(elapsed_min, released_ts, now_ts, may_light, lights_off) -%}
 {%- set e = elapsed_min | float(-1) -%}
-{{ 45 <= e < 90 and released_ts | float(0) < now_ts | float - e * 60 }}
+{{ 45 <= e < 90 and released_ts | float(0) < now_ts | float - e * 60
+   and (may_light | bool or lights_off | bool) }}
 {%- endmacro -%}
 
 {# Wake-ramp brightness %: a long gentle dawn that STAYS DIM through the alarm and the ~20 min after,
