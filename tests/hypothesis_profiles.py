@@ -63,7 +63,7 @@ def _local_constants_outside_ci() -> Constants:
 # DECIDED: `ci` gives up Hypothesis's local-constant inputs so its draws do not depend on the
 # session's module set; `sweep` keeps them. Hypothesis has no setting for this, and reading the
 # attribute above fails at load if an upgrade renames it.
-providers._get_local_constants = _local_constants_outside_ci  # ty: ignore[invalid-assignment]
+providers._get_local_constants = _local_constants_outside_ci
 
 
 def pytest_collection_modifyitems(config, items) -> None:
