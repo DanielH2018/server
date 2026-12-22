@@ -332,7 +332,6 @@ ROWS = (
                 "dev/fanout_lib/transport.py",
                 "dev/fanout_lib/signing.py",
                 "validate/root_ignored_files.py",
-                "infra_map/live.py",
                 "lib/facts/citations.py",
                 "lib/facts/lint.py",
                 "lib/facts/notice.py",

@@ -90,7 +90,6 @@ components:
   - board-sync
   - promote-window-end
   - backprop
-  - infra-map
   - worktree-sweep
   - secret-rotation
   - loki-route-witness

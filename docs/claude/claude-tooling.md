@@ -55,9 +55,9 @@ only the nested subcommands `scripts/diagnostics/probe_lib/ha.py:VERDICT_HA_SUBC
 parser accepts equal the registry's names, and that every `probe_lib` module with a
 `run_*`/`main` entry point is registered.
 
-### Measurements and invariant checks: `b2-spend`, `usage`, `vip-placement`, `readonly-rbac`, `shed-set`, `stray-claims`, `takeover`, `uptime-robot`
+### Measurements and invariant checks: `b2-spend`, `usage`, `vip-placement`, `readonly-rbac`, `shed-set`, `stray-claims`, `uptime-robot`
 
-Eight subcommands turn a fact an operator once had to remember into one they can re-derive. Each
+Seven subcommands turn a fact an operator once had to remember into one they can re-derive. Each
 has its own test under `scripts/diagnostics/tests/`.
 
 - **`b2-spend [--since 24h]`** sums the Class B spend per volume out of Longhorn's own "changed
@@ -105,14 +105,6 @@ has its own test under `scripts/diagnostics/tests/`.
   k8s tag and lists the claims with one `kubectl get pvc`. A claim a role creates at run
   time, such as the restore drill's `restore-drill-<pvc>`, takes a `RUNTIME_CLAIM_PREFIXES`
   entry with its reason. A failed or empty read exits 75.
-- **`takeover <tag>`** lists the field paths Flux's first apply of a tag strips: a field a
-  manager `kustomize-controller` cleans owns, such as `kubectl-rollout`'s `restartedAt`, that no
-  other manager owns and the render omits (`probe_lib/takeover.py`). It renders the tag and
-  reads each live object with `--show-managed-fields`, and prints paths only. The objects it
-compares are the files each rendered `kustomization.yaml` lists under `resources:`, so a role's
-vendored `files/upstream/` objects are compared and its `patches/` are not (#5721). A tag with no
-  rendered object live exits 75. `docs/deploy/flux-deploy-plane.md` (*What a takeover strips*) has the
-  rules and the operator's `flux diff kustomization` command.
 
 ### `flux [tag...]`
 
@@ -625,43 +617,11 @@ through `/run/homelab-rootq.sock` (#6350).
 *The root inspector* below has the grant, its limits and how to
 take it back.
 
-## The root helpers' grants
+## The root helper's grant
 
-Two narrow grants let a Claude session read or dry-run as root without general sudo: the
-takeover check and `rootq`. The `hosts/components/claude-code/` host component ships both.
-This section holds what each helper runs, what it prints, how to widen it and how to take
-it back.
-
-### The takeover check
-
-`/usr/local/sbin/homelab-takeover-check` runs a D5 flip PR's pre-merge dry runs as root, behind
-one `NOPASSWD` line in `/etc/sudoers.d/homelab-takeover-check`: `flux diff kustomization` or
-the server-side `kubectl diff`, then the RBAC takeover census (issue #5494). The operator
-granted it on 2026-10-17 ("Let's add those 3 to your allowed commands"). It exists on daniel-box
-only, where `claude_code_takeover_check_enabled` is true.
-
-- **What root runs:** `/usr/local/bin/k3s kubectl` and `/usr/lib/homelab/bin/flux`, the
-  root-owned flux CLI that `homelab-tools` pins at the cluster's `flux_version`
-  (`hosts/packages/homelab-tools/package.yml`). Every flag is written in the script. The only caller input that reaches either binary
-  is a validated tag, and a path to a root-owned copy of the user's render.
-- **What root never runs:** anything the invoking user can write, and Kustomize over the user's
-  files. `kubectl kustomize` builds each tag as `SUDO_USER`, and root diffs only the built file.
-  The census, which is the user's Python, runs as `SUDO_USER` through `runuser`.
-- **Which diff a tag gets:** `flux diff` when the tag's own Kustomization carries `postBuild`,
-  so Flux's substitution is exercised; `kubectl diff` otherwise. The wrapper finds that
-  Kustomization by `metadata.name` in `flux/<tag>.yaml`. A `-snapshot`, `-verify` or `-deferred`
-  directory has no flux file of its own, so its search runs over the base tag's file (#5575).
-- **What it prints:** object names, field paths and exit codes. Full outputs stay in
-  `/var/lib/homelab-takeover-check/<label>/`, mode 0700.
-- **Who installs what:** daniel-box's host package ships the wrapper and the grant in one
-  version, so the grant never names a missing command. The package depends on `homelab-tools`,
-  whose builder refuses a flux tarball off its pin, and the updater installs both in one run.
-  The wrapper creates the state directory.
-- **To take it back:** set `claude_code_takeover_check_enabled: false`. The next package
-  version drops the grant and the wrapper. The state directory stays, because its per-label
-  contents are not a list reconcile can name; remove it by hand. flux stays, because
-  `homelab-tools` ships it.
-- **To widen who holds it,** add to `claude_code_takeover_check_users`; one line per user.
+One narrow grant lets a Claude session read as root without general sudo: `rootq`. The
+`hosts/components/claude-code/` host component ships it. This section holds what it runs, what
+it prints, how to widen it and how to take it back.
 
 ### The root inspector
 

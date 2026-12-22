@@ -299,7 +299,6 @@ def test_the_live_tree_classifies_the_names_we_already_know(live_verdicts):
     verdicts = live_verdicts
     expected = {
         "build_docs.py": "scheduled",
-        "gen_infra_map.py": "scheduled",
         "secret_rotation.py": "scheduled",
         "render_templates.py": "gate",
         "validate_ha_config.py": "gate",
@@ -384,11 +383,8 @@ def test_no_two_scripts_share_a_basename():
     """The page keys verdicts and importers on a script's bare filename.
 
     Two files with the same basename in different `scripts/` subdirectories therefore
-    merge into one row, and the merged row states things that are false: a rename of
-    `infra_map_common.py` to `common.py` would make the page claim
-    `scripts/availability_bots/`'s bots import infra_map's module, because
-    `availability_bots/common.py` already exists. The rename shipped as `constants.py`
-    instead, and this is what stops the next one landing silently.
+    merge into one row, and the merged row states things that are false: it lists one
+    area's importers against the other area's module.
 
     Keying by path would relocate the ambiguity rather than remove it. The evidence that
     a script is invoked comes from free text — a cron `job:` string, an argv literal, a
@@ -416,14 +412,12 @@ def test_the_basename_guard_flags_a_real_clash():
     """
     clashes = _basename_clashes(
         [
-            Path("scripts/availability_bots/common.py"),
-            Path("scripts/infra_map/common.py"),
-            Path("scripts/infra_map/render.py"),
+            Path("scripts/backup/common.py"),
+            Path("scripts/docs/common.py"),
+            Path("scripts/docs/render.py"),
         ]
     )
-    assert clashes == [
-        "scripts/availability_bots/common.py and scripts/infra_map/common.py"
-    ]
+    assert clashes == ["scripts/backup/common.py and scripts/docs/common.py"]
 
 
 def test_a_subpackage_module_names_a_test_named_after_its_family(tmp_path):

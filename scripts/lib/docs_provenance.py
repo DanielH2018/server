@@ -2,10 +2,9 @@
 """The provenance banner every generated documentation page opens with.
 
 WHY THIS EXISTS. The generated pages under docs/reference/ carry no monitor, no
-Healthchecks ping and no alert. That is deliberate, and it matches what the
-infra-map cron already does: a failed run leaves the previous page in place rather
-than corrupting anything, so the useful signal is not "the run failed" but "this
-page is old".
+Healthchecks ping and no alert. That is deliberate: a failed run leaves the previous
+page in place rather than corrupting anything, so the useful signal is not "the run
+failed" but "this page is old".
 
 TWO SIGNALS, NOT ONE. A stamp regenerated on every run proves the cron is alive. A
 stamp that changes only with content keeps diffs meaningful. Those pull against each
