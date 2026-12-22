@@ -676,13 +676,6 @@ The retention sweep failed, so the files it prunes stay on disk until a run succ
 - Run `journalctl --user -u retention-sweep.service -p err` as the user in the `check`
   label.
 
-### `ClaudeChangelogWatchFailed`
-
-The unattended `/changelog-watch` session failed or timed out on daniel-box.
-
-- Run `journalctl --user -u claude-changelog-watch.service` as the user in the `check`
-  label.
-
 ### `OtelSweepWatchFailed`
 
 The telemetry sweep exited non-zero on daniel-box. Exit 1 means a machine stopped

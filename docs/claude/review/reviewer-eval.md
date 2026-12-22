@@ -73,7 +73,9 @@ were lost that way on 2026-12-18. `code-review eval` has no flag for its results
 `~/.local/state/code-review-eval/results/` on the host that ran them, and back:
 
 - To keep a run, run `uv run python scripts/dev/review_eval_results.py save` after every
-  `eval run` and every `eval label`. Do not archive a session until it has run `save`.
+  `eval run` and every `eval label`. The worktree pruner saves unsaved results before it removes
+  a worktree, and archiving a session in the desktop app does not. Do not archive a session
+  until it has run `save`.
 - To compare against earlier runs in a fresh worktree, run `restore` first, then
   `code-review eval show --compare` or `--history`.
 - To see which runs the host holds, run `list`.
