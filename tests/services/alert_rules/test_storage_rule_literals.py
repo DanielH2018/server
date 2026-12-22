@@ -16,17 +16,15 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS, builder_defines, builder_files
 
+import k3s_gates
+
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "storage.yaml"
-ROBUSTNESS = K8S_ROLES / "monitor-bridge" / "files" / "longhorn_robustness.py"
 GIB = 1024**3
 
 
 def safe_robustness() -> str:
-    """The `a|b` regex of SAFE_ROBUSTNESS, the allow-list the runbook gates and the rule share."""
-    [members] = re.findall(
-        r"SAFE_ROBUSTNESS = frozenset\(\{([^}]*)\}\)", ROBUSTNESS.read_text()
-    )
-    return "|".join(sorted(re.findall(r'"(\w+)"', members)))
+    """The `a|b` regex of SAFE_ROBUSTNESS, the allow-list the k3s gates and the rule share."""
+    return "|".join(sorted(k3s_gates.SAFE_ROBUSTNESS))
 
 
 def rules_by_name(text: str) -> dict[str, dict]:
@@ -44,7 +42,7 @@ def allow_list_problems(text: str) -> list[str]:
     return [f"LonghornVolumeDegraded: expr lacks `{fragment}`"]
 
 
-def test_the_degraded_rule_skips_the_states_the_runbook_calls_safe():
+def test_the_degraded_rule_skips_the_states_the_k3s_gates_call_safe():
     assert allow_list_problems(RULES.read_text()) == []
 
 

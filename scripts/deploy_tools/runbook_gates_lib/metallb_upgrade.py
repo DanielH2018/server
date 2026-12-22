@@ -4,8 +4,8 @@ After H1, merging `k3s_metallb_version` is the upgrade, so `land.sh` runs these 
 it merges such a bump (docs/archive/host/h1-cluster-config-to-flux.md, *Longhorn
 and MetalLB bumps gate at the merge*). MetalLB owns the LoadBalancer VIPs, and its speakers
 announce them from every node, so the bump must land on a cluster that is whole and on a
-promotion that is not already holding a failed change. Both gates are `k3s_upgrade.py`'s own
-verdicts, reused rather than restated:
+promotion that is not already holding a failed change. Both gates are the ones
+`k3s_upgrade.py` runs:
 
   1. `DEPLOY_HOLD` reads `none`. A hold means a previous promotion failed its health gate,
      and the upgrade would land on top of that.
@@ -29,15 +29,11 @@ from typing import TextIO
 
 
 from deploy_tools.runbook_gates_lib import gate_runner
-from deploy_tools.runbook_gates_lib.gate_runner import Gate, cluster_items
-from deploy_tools.runbook_gates_lib.k3s_upgrade import (
-    LIVE_HOLD,
-    NODES_ARGS,
-    deploy_hold,
-    nodes_not_ready,
-)
-from lib.k8s_objects import K8sObject
+from deploy_tools.runbook_gates_lib.gate_runner import Gate, cluster_check
+from deploy_tools.runbook_gates_lib.k3s_upgrade import LIVE_HOLD, deploy_hold
+from lib import host_modules
 from lib.kubectl import DEFAULT_TOOLS, Tools
+import k3s_gates
 
 # No MetalLB runbook exists; the plan section that defines these gates is the one to read.
 RUNBOOK = "docs/archive/host/h1-cluster-config-to-flux.md"
@@ -48,7 +44,7 @@ def _gate_hold(_tools: Tools, read_hold: Callable[[], str | None]) -> list[str]:
 
 
 def _gate_nodes(tools: Tools, _read_hold: Callable[[], str | None]) -> list[str]:
-    return nodes_not_ready(cluster_items(tools, NODES_ARGS, K8sObject.from_item))
+    return cluster_check(tools, k3s_gates.check_nodes)
 
 
 # Order is the gate number. Append; never reorder.

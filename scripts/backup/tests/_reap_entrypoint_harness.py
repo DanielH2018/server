@@ -28,7 +28,7 @@ import pathlib
 import subprocess
 import sys
 
-from lib.k8s_objects import LonghornVolume
+from lib.longhorn_lib.longhorn_objects import LonghornVolume
 from lib.proc_testing import fake_bin, path_with
 
 BACKUP_DIR = pathlib.Path(__file__).resolve().parents[1]

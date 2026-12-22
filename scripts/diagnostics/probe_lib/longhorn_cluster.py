@@ -16,7 +16,7 @@ import subprocess
 from collections.abc import Callable
 
 from lib.observability import Unreadable
-from lib.k8s_objects import BackupTarget
+from lib.longhorn_lib.longhorn_objects import BackupTarget
 from lib.kubectl import DEFAULT_CLUSTER, kubectl
 
 # The Backup CR reader and the backup group and target names, shared with the backup-health cron.

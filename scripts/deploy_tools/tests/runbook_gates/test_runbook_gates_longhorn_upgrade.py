@@ -7,14 +7,16 @@ Run: uv run pytest scripts/deploy_tools/tests/runbook_gates/test_runbook_gates_l
 import io
 
 import pytest
-from _gates_fakes import fake_tools, failing_read
+from _gates_fakes import fake_tools, failing_read, raw
 from deploy_tools.runbook_gates_lib import longhorn_upgrade as gates
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.k8s_objects import BackupTarget, LonghornVolume
+from lib.longhorn_lib.longhorn_objects import BackupTarget
 
 from lib.repo_paths import REPO as _REPO
 from lib.proc_testing import run
+
+import k3s_gates
 
 _RUNBOOK = _REPO / "docs" / "recovery/upgrades/longhorn-upgrade.md"
 
@@ -73,10 +75,6 @@ def _targets(doc: dict) -> list[BackupTarget]:
     return [BackupTarget.from_item(item) for item in doc["items"]]
 
 
-def _volumes(doc: dict) -> list[LonghornVolume]:
-    return [LonghornVolume.from_item(item) for item in doc["items"]]
-
-
 def _engines(doc: dict) -> list[gates.EngineImage]:
     return [gates.EngineImage.from_item(item) for item in doc["items"]]
 
@@ -98,7 +96,7 @@ def _run(
         {
             CM_ARGS: _stamps(FRESH if stamps is None else stamps),
             gates.TARGETS_ARGS: targets,
-            gates.VOLUMES_ARGS: volumes,
+            raw(k3s_gates.VOLUMES_PATH): volumes,
             gates.ENGINE_IMAGES_ARGS: engines,
         }
     )
@@ -182,7 +180,7 @@ def test_the_window_is_the_k3s_roles_own_number():
 
 
 def test_settled_healthy_volumes_are_clean():
-    assert gates.unaccounted_volumes(_volumes(SETTLED_VOLUMES)) == []
+    assert gates.unaccounted_volumes(lambda _path: SETTLED_VOLUMES) == []
 
 
 def test_a_mid_flight_or_degraded_volume_is_flagged():
@@ -192,9 +190,9 @@ def test_a_mid_flight_or_degraded_volume_is_flagged():
             _volume("pvc-y", robustness="degraded"),
         ]
     }
-    assert gates.unaccounted_volumes(_volumes(doc)) == [
-        "pvc-x (state=attaching)",
-        "pvc-y (degraded)",
+    assert gates.unaccounted_volumes(lambda _path: doc) == [
+        "volume pvc-y is degraded",
+        "volume pvc-x is mid-flight (state=attaching)",
     ]
 
 
@@ -233,6 +231,7 @@ def test_all_gates_passing_exits_zero():
     [
         (1, {"targets": {"items": [_target("default", "", False)]}}),
         (3, {"volumes": {"items": [_volume("pvc-bad", robustness="faulted")]}}),
+        (3, {"volumes": {"items": []}}),
         (
             4,
             {

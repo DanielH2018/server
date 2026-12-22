@@ -61,7 +61,6 @@ CONDITION_STATUS_IS_PARSED = Census(
             "scripts/deploy_tools/bootstrap_drill.py",
             "scripts/deploy_tools/fresh_cluster_drill.py",
             "scripts/deploy_tools/kustomizations.py",
-            "scripts/deploy_tools/runbook_gates_lib/k3s_upgrade.py",
             "scripts/diagnostics/probe_lib/flux.py",
             "scripts/diagnostics/probe_lib/health_alerts.py",
             "scripts/diagnostics/probe_lib/health_cronjob.py",

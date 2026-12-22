@@ -16,6 +16,11 @@ from lib import kubectl
 NODES_ARGS = ("get", "nodes", "-o", "json")
 
 
+def raw(path: str) -> tuple[str, ...]:
+    """The kubectl arguments `gate_runner.cluster_check` reads the API server's `path` with."""
+    return ("get", "--raw", path)
+
+
 def node(name: str, ready: str = "True") -> dict:
     return {
         "metadata": {"name": name},

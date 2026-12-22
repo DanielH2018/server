@@ -25,8 +25,8 @@
 #
 # LONGHORN'S ONE-HOT `state` LABEL. `longhorn_volume_robustness` carries four series per volume,
 # one per state, valued 0 or 1. A rule selects on the label and never compares the value to an
-# ordinal. The allow-list `state!~"healthy|unknown"` equals SAFE_ROBUSTNESS in monitor-bridge's
-# longhorn_robustness.py, so a state Longhorn adds or renames pages instead of passing.
+# ordinal. The allow-list `state!~"healthy|unknown"` equals SAFE_ROBUSTNESS in
+# hosts/lib/k3s_gates.py, so a state Longhorn adds or renames pages instead of passing.
 # `unknown` is a detached volume, such as a game server scaled to zero on purpose.
 #
 # DOUBLE SCRAPES. The two longhorn-manager pods report disjoint volume subsets. Each rule
