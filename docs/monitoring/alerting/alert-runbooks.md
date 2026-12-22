@@ -694,9 +694,12 @@ exporting Claude telemetry.
 
 ### `OtelSavingsRollupFailed`
 
-The day's telemetry savings rollup was not appended on daniel-box, so that day has no row.
+The day's telemetry savings rollup was not appended on daniel-box. The next successful run
+fills every missed day that Loki still holds, so the alert needs no hand repair of the data.
 
 - Run `journalctl --user -u otel-savings-rollup.service` as the user in the `check` label.
+- To clear the alert before the next night's run, fix the cause, then run
+  `systemctl --user start otel-savings-rollup.service` as that user.
 
 ### `KubeletShutdownLockNotReporting`
 
