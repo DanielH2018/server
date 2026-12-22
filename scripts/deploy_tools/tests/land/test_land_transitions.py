@@ -212,7 +212,7 @@ def test_a_serial_landing_gives_the_serial_lock_up_after_its_verdict_and_logs_wh
     assert float(line["at"]) >= float(_moves(calls)[-1]["at"])
 
 
-def test_a_landing_that_reads_a_hold_logs_it_for_the_replay(land_run):
+def test_a_landing_that_reads_a_hold_logs_it(land_run):
     fakes = replace(_settles(), deploy_hold="abc123")
     fakes.gh_views["files,headRefOid"] = [
         {"files": [{"path": "k8s/roles/sonarr/defaults/main.yml"}], "headRefOid": HEAD}

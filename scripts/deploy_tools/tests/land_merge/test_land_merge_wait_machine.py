@@ -1,26 +1,18 @@
-"""`merge.await_merge` makes the recorded calls of a merge wait, and only what `step` decides.
+"""`merge.await_merge` carries out only what `step` decides, over random merge waits.
 
-`merge_wait_traces.txt` is the characterization corpus: for each seed, a scenario of what every
-boundary answers and the trace the merge wait produced for it at the commit that recorded it.
-A trace is every boundary call, every printed line and the end, as text
-(`_merge_wait_traces.trace`).
-
-A deliberate change of behaviour re-records the corpus, and its PR lists the change:
-
-    RECORD_MERGE_TRACES=1 uv run pytest scripts/deploy_tools/tests/land_merge/test_land_merge_wait_machine.py
+A scenario is what every boundary of one merge wait answers (`_merge_wait_scenarios`), and
+`_merge_wait_runs` runs the driver and the model over it.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_merge_wait_machine.py
 """
 
-import os
 import random
 
-import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from _merge_wait_scenarios import HEAD, Scenario, TurnBy, scenario
-from _merge_wait_traces import SEEDS, Run, corpus, modelled, performed, record, trace
+from _merge_wait_runs import Run, modelled, performed, trace
 from deploy_tools.land_lib.core import landing_actions as a
 from deploy_tools.land_lib.core import landing_machine
 from lib.exit_codes import CI_GREEN, CI_PENDING
@@ -48,7 +40,7 @@ def _first_difference(want: list, got: list) -> str:
         (i for i, (w, g) in enumerate(zip(want, got, strict=False)) if w != g),
         min(len(want), len(got)),
     )
-    return f"line {at}: recorded {want[at : at + 1]}, got {got[at : at + 1]}"
+    return f"action {at}: step returned {want[at : at + 1]}, the driver did {got[at : at + 1]}"
 
 
 def _driven(sc: Scenario) -> tuple[list[str], list[Run]]:
@@ -58,59 +50,32 @@ def _driven(sc: Scenario) -> tuple[list[str], list[Run]]:
     return lines, runs
 
 
-def _assert_the_model_takes_the_drivers_actions(runs: list[Run], where: str) -> None:
-    assert runs, where
+def _assert_the_model_takes_the_drivers_actions(runs: list[Run]) -> None:
+    assert runs
     for run in runs:
         want = modelled(run)
-        assert run.actions == want, f"{where}{_first_difference(want, run.actions)}"
-
-
-@pytest.fixture(scope="module")
-def recorded():
-    if os.environ.get("RECORD_MERGE_TRACES"):
-        record()
-    return corpus()
-
-
-def test_the_corpus_holds_every_seed(recorded):
-    assert [seed for seed, _, _ in recorded] == list(SEEDS)
-    for seed, sc, lines in recorded:
-        assert sc == scenario(random.Random(seed)), (
-            f"seed {seed} draws another scenario"
-        )
-        # A fake the scenario misconfigured crashes every wait the same way.
-        assert not lines[-1].startswith("raised "), f"seed {seed}: {lines[-1]}"
-
-
-def test_the_driver_and_the_model_take_the_actions_the_recorded_wait_took(recorded):
-    """The differential test, over the corpus.
-
-    The driver and the model both run `step`, so they agree on a changed transition. The
-    recorded trace is the side that does not run `step`: the driver's actions must make its
-    calls, and the model must return those actions.
-    """
-    for seed, sc, want in recorded:
-        got, runs = _driven(sc)
-        assert got == want, f"seed {seed}, {_first_difference(want, got)}"
-        _assert_the_model_takes_the_drivers_actions(runs, f"seed {seed}, ")
+        assert run.actions == want, _first_difference(want, run.actions)
 
 
 @given(st.randoms(use_true_random=False))
 def test_the_driver_carries_out_what_step_returns_for_a_fresh_scenario(rng):
-    """No recorded trace covers a fresh scenario, so this holds the driver to `step` alone."""
     _, runs = _driven(scenario(rng))
-    _assert_the_model_takes_the_drivers_actions(runs, "")
+    _assert_the_model_takes_the_drivers_actions(runs)
 
 
-def test_the_corpus_reaches_every_action_and_every_end(recorded):
-    """Non-vacuity: a corpus that never reached a call could not show the driver makes it."""
-    done = [x for _, sc, _ in recorded for run in _driven(sc)[1] for x in run.actions]
+def test_the_scenarios_reach_every_action_and_every_end():
+    """Non-vacuity: scenarios that never reached a call could not show the driver makes it."""
+    drawn = [scenario(random.Random(seed)) for seed in range(200)]
+    driven = [_driven(sc) for sc in drawn]
+    # A fake a scenario misconfigured crashes every wait the same way.
+    assert not [lines[-1] for lines, _ in driven if lines[-1].startswith("raised ")]
+    done = [x for _, runs in driven for run in runs for x in run.actions]
     seen = {f"end {x.end}" if isinstance(x, a.Die) else type(x).__name__ for x in done}
     actions = {kind.__name__ for kind in a.Action.__value__.__args__} - {"Die"}
     ends = {f"end {end}" for end in a.End}
     assert not (actions | ends) - seen, sorted((actions | ends) - seen)
-    assert {sc.turn_by for _, sc, _ in recorded} == set(TurnBy)
-    batches = set().union(*(_batch_takes(lines) for _, _, lines in recorded))
+    assert {sc.turn_by for sc in drawn} == set(TurnBy)
+    batches = set().union(*(_batch_takes(lines) for lines, _ in driven))
     assert {"green", "not green", "failed"} <= batches, batches
 
 
@@ -138,7 +103,7 @@ def test_a_wait_that_gave_up_a_lost_serial_lock_polls_again_before_any_merge(rng
 
 
 def _batch_takes(lines: list[str]) -> set[str]:
-    """How a recorded trace's take formed a batch: a `green` or `not green` run, or `failed`.
+    """How a trace's take formed a batch: a `green` or `not green` run, or `failed`.
 
     A run counts only beside the call that opens the batch's pull request, since a take that
     formed no batch has no run to read.
