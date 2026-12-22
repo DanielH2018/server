@@ -96,6 +96,9 @@ conventions.
   fixture API. `notification.yaml` beside it is arr-notification's seed Job, which shares
   the directory, the ServiceAccount and the pod label; `k8s/roles/arr-notification/CLAUDE.md`
   has its design.
+- **Sonarr shows no login form to a LAN client, so Authelia is the login there.**
+  `scripts/renderer/builders/servarr.py:login_env` has the settings and the reason.
+  The public name still asks for Sonarr's login after Authelia.
 - **Sonarr answers 400 to a Host header outside its Allowed Hosts list.**
   `scripts/renderer/builders/servarr.py:allowed_hosts_env` derives the list from the Service and the routes,
   plus `sonarr_k8s_cluster_ip`, which fake-remux calls as Host. A new caller by IP adds its
