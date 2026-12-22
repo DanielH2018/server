@@ -1,9 +1,7 @@
 """The operator-selected Backup CR sets: a migrated chain, seeds and hand-made backups.
 
 Companion to logic.py beside it, which holds the strays classifier and the shared pieces
-both reapers use. Split out because one module cannot hold both and stay under the 600-line cap
-`tests/repo/ratchets/test_module_length_ratchet.py` enforces; the selection still has exactly one
-implementation, and it is this one.
+both reapers use. The selection has exactly one implementation, and it is this one.
 
 These selectors answer a different question from `classify_backups`, over a population that
 function deliberately never sees. `classify_backups` works on Completed backups that CARRY a

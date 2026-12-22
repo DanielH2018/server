@@ -1,8 +1,6 @@
 """The promote-state census rows: a reader of promote's state goes through `forge_state`.
 
 One row refuses a restated name, the other a DEPLOY_HOLD value compared against a bare `none`.
-The rows sit in their own module because `test_census_rows_layout.py`, which imports it into
-`ROWS`, is near the cap for a test module.
 """
 
 import ast

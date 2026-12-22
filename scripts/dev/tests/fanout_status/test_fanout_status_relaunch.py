@@ -1,7 +1,5 @@
 """status reads a no-report batch as landed only on a PR merged after its launch (#7407).
 
-Split from test_fanout_status.py, which sits at the module-length cap.
-
 Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_status_relaunch.py
 """
 

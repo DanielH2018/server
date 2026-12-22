@@ -27,7 +27,7 @@ from _workflow_rows import (
 )
 
 PYTEST_JOB = "pytest"
-RATCHET = "tests/repo/ratchets/test_module_length_ratchet.py"
+RATCHET = "tests/repo/ratchets/test_allowlist_ratchets.py"
 TEST_STEP = "Run the test suite"
 RESTORE = "actions/cache/restore"
 SAVE = "actions/cache/save"
@@ -253,8 +253,8 @@ CI_JOB_ROWS = (
         **ci_row(
             name="ci-pytest-job-checks-out-full-history",
             reason=(
-                "`test_no_allowlist_entry_rose_against_origin_master` in "
-                "`test_module_length_ratchet.py` skips when `origin/master` is unresolvable. On "
+                "`test_no_allowlist_entry_rose_against_the_merge_base` in "
+                "`test_allowlist_ratchets.py` skips when `origin/master` is unresolvable. On "
                 "the runner it resolves only because the `pytest` job checks out with "
                 "`fetch-depth: 0`. A `fetch-depth: 1`, or an omitted line, is a depth-1 clone: "
                 "the anti-raise half of the ratchet becomes a skip with CI still green, which "

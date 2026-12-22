@@ -65,7 +65,7 @@ builder*, has the contract.
   `scripts/renderer/builders/isolation.py:run_builder` also fails it when the text holding
   the secret is transformed: it builds the role twice with other tokens in place of the
   secrets and refuses a role whose two builds ship different text.
-- A builder past the module cap splits into parts under `builder_lib/`, as
+- A large builder splits into parts under `builder_lib/`, as
   `k8s/roles/observability/builder.py` does.
 - In a test, pass `tests/_k8s_render.py:render_role_template` the file's name, such as
   `deployment.yaml`.

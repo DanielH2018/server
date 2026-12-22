@@ -1,6 +1,6 @@
 """Tests for the churn arm — the floor under a dwell keyed on the digest.
 
-Its own module rather than more of test_pending_soak.py, which is at its length cap. The seam
+Its own module rather than more of test_pending_soak.py. The seam
 is the clock each arm reads: the dwell arm times the digest on the branch, this one times the
 branch itself, and only the second can page for a tag re-pushed faster than its own soak.
 """

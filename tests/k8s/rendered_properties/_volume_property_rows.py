@@ -1,7 +1,7 @@
 """Rendered-manifest property rows about a pod's volumes and what they leave writable.
 
-`test_rendered_properties.py` runs these rows beside its own. A row lives here only to keep that
-file under the test-module length cap; the rules for what makes a row are in its docstring.
+`test_rendered_properties.py` runs these rows beside its own. The rules for what makes a row are in
+its docstring.
 """
 
 from types import MappingProxyType

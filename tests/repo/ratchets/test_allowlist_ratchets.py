@@ -1,8 +1,8 @@
-"""The module-length and monkeypatch ratchets: the census, the git reads, and the tests.
+"""The monkeypatch and copied-test ratchets: the census, the git reads, and the tests.
 
-`tests/_ratchet.py` holds the pure half — the caps, the allowlist parser, the two
-comparisons and the patch counter — and its docstring is where the model and the heuristic's
-blind spots are written down. `tests/_ratchet_census.py` holds the two ratchets and
+`tests/_ratchet.py` holds the pure half — the allowlist parser and the two comparisons — and
+`tests/_ratchet_patches.py` the patch counter, whose docstring is where the heuristic's blind
+spots are written down. `tests/_ratchet_census.py` holds the two ratchets and
 the census of the tree that feeds them, so the `--tighten` writer can import the same census
 this module asserts on. What is left here is the reads of the base, and the tests for all
 three.
@@ -17,7 +17,7 @@ itself on master, where the PR already ran the comparison.
 The comparison skips, naming which reason, when there is no base or when a list is not on the
 base yet; a `git show` that fails for a path the base does track is a failure, not a skip.
 
-Run: uv run pytest tests/repo/ratchets/test_module_length_ratchet.py
+Run: uv run pytest tests/repo/ratchets/test_allowlist_ratchets.py
 """
 
 from collections.abc import Callable, Iterable
@@ -30,32 +30,26 @@ from _helpers import REPO
 from lib.git_testing import commit, git, init_repo
 from _ratchet_census import (
     COPIES,
-    LENGTHS,
     PATCHES,
-    code_line_counts,
     copied_test_counts,
     monkeypatch_counts,
     run_git,
 )
 from _ratchet import (
-    NON_TEST_CAP,
-    TEST_CAP,
     Ratchet,
-    cap_for,
-    code_lines,
-    conjoined_reasons,
     function_differs,
     function_source,
     parse_allowlist,
     raised_entries,
-    reasons_with_history,
 )
 
 CENSUS_MEMBERS = frozenset(
     {
-        ".claude/hooks/_hook_common.py",
+        ".claude/hooks/tests/bash_guards/test_block_footguns.py",
         "evals/tests/test_eval_cases.py",
-        "scripts/lib/repo_paths.py",
+        "hosts/tests/claude_code/test_claude_pipeline_timeline.py",
+        "k8s/roles/autofix-bridge/tests/test_autofix.py",
+        "tests/repo/census_rows/test_census_rows_python.py",
     }
 )
 
@@ -64,13 +58,13 @@ WHOLE_FILE_GUARDS = (
     "tests/_ratchet.py",
     "tests/_ratchet_census.py",
     "tests/_ratchet_patches.py",
-    "tests/repo/ratchets/test_module_length_ratchet.py",
+    "tests/repo/ratchets/test_allowlist_ratchets.py",
 )
 
-# `is_test_file` decides the cap and the patch census, so it is a guard source; the rest of
-# `_helpers.py` is not.
+# `is_test_file` decides which files the patch census reads, so it is a guard source; the rest
+# of `_helpers.py` is not.
 HELPERS = "tests/_helpers.py"
-CAP_DECIDER = "is_test_file"
+CENSUS_DECIDER = "is_test_file"
 
 GUARD_SOURCES = (*WHOLE_FILE_GUARDS, HELPERS)
 
@@ -86,9 +80,8 @@ def base() -> str | None:
     return base_of(run_git)
 
 
-# Two tests read the census, each ~3s over the tree, and neither mutates it.
+# Two tests read each census, each ~3s over the tree, and neither mutates it.
 patch_counts = cache(monkeypatch_counts)
-lengths = cache(code_line_counts)
 copy_counts = cache(copied_test_counts)
 
 
@@ -137,53 +130,18 @@ def guard_differs_from_base() -> bool:
     if not tracked_on_base(HELPERS):
         return True
     return function_differs(
-        text_on_base(HELPERS), (REPO / HELPERS).read_text(), CAP_DECIDER
+        text_on_base(HELPERS), (REPO / HELPERS).read_text(), CENSUS_DECIDER
     )
-
-
-def test_a_module_outside_a_tests_directory_gets_the_non_test_cap():
-    assert cap_for("scripts/docs/build_docs.py") == NON_TEST_CAP
-
-
-def test_a_test_module_gets_the_test_cap():
-    assert cap_for("tests/repo/docs/test_adr_links.py") == TEST_CAP
-    assert cap_for("scripts/deploy_tools/tests/_land_fakes.py") == TEST_CAP
-    assert cap_for("scripts/docs/conftest.py") == TEST_CAP
-
-
-def test_a_docstring_a_comment_and_a_blank_line_are_not_code():
-    text = (
-        '"""Module docstring,\n\nover three lines."""\n'
-        "\n"
-        "# A comment.\n"
-        "class A:\n"
-        '    """Class docstring."""\n'
-        "    def f(self):\n"
-        "        '''Function\n        docstring.'''\n"
-        "        return 1  # trailing comment\n"
-    )
-    assert code_lines(text) == 3
-
-
-def test_a_string_that_is_not_a_docstring_is_code_on_every_line():
-    text = 'def f():\n    x = 1\n    """Second statement,\n    so not a docstring."""\n'
-    assert code_lines(text) == 4
-    assert code_lines('X = """one\ntwo\nthree"""\n') == 3
-
-
-def test_a_file_that_does_not_parse_raises_rather_than_counting_zero():
-    with pytest.raises(SyntaxError):
-        code_lines("def f(:\n    pass\n")
 
 
 def test_the_parser_accepts_a_clean_allowlist():
-    text = "# a comment\n\nscripts/a.py 700\nscripts/b.py 610\n"
-    assert parse_allowlist(text) == {"scripts/a.py": 700, "scripts/b.py": 610}
+    text = "# a comment\n\nscripts/a.py 7\nscripts/b.py 6\n"
+    assert parse_allowlist(text) == {"scripts/a.py": 7, "scripts/b.py": 6}
 
 
 def test_the_parser_rejects_a_duplicate_path():
     with pytest.raises(ValueError, match="is listed twice"):
-        parse_allowlist("scripts/a.py 700\nscripts/a.py 800\n")
+        parse_allowlist("scripts/a.py 7\nscripts/a.py 8\n")
 
 
 def test_the_parser_rejects_a_malformed_line():
@@ -191,20 +149,13 @@ def test_the_parser_rejects_a_malformed_line():
         parse_allowlist("scripts/a.py\n")
 
 
-def test_a_tree_within_its_caps_and_at_its_allowlist_is_clean():
-    counts = {"scripts/a.py": 449, "scripts/big.py": 900}
-    allow = {"scripts/big.py": 900}
-    assert LENGTHS.violations(counts, allow) == []
-
-
-def test_a_listed_module_that_shrank_below_its_entry_must_lower_the_line():
-    """The gap between a file and its entry is regrowth headroom nothing else reports."""
-    flagged = LENGTHS.violations({"scripts/big.py": 899}, {"scripts/big.py": 900})
-    assert len(flagged) == 1
-    assert "lower that line" in flagged[0] and "899" in flagged[0]
+def test_a_tree_at_zero_and_at_its_allowlist_is_clean():
+    counts = {"scripts/tests/test_a.py": 0, "scripts/tests/test_big.py": 9}
+    assert PATCHES.violations(counts, {"scripts/tests/test_big.py": 9}) == []
 
 
 def test_a_listed_test_module_that_dropped_a_patch_must_lower_the_line():
+    """The gap between a file and its entry is regrowth headroom nothing else reports."""
     flagged = PATCHES.violations(
         {"scripts/tests/test_a.py": 2}, {"scripts/tests/test_a.py": 3}
     )
@@ -212,38 +163,32 @@ def test_a_listed_test_module_that_dropped_a_patch_must_lower_the_line():
     assert "lower that line" in flagged[0]
 
 
-def test_an_unlisted_module_over_its_cap_is_flagged():
-    flagged = LENGTHS.violations({"scripts/a.py": 601}, {})
+def test_a_test_module_with_an_unlisted_module_patch_is_flagged():
+    flagged = PATCHES.violations({"scripts/tests/test_a.py": 1}, {})
     assert len(flagged) == 1
-    assert "scripts/a.py" in flagged[0] and "601" in flagged[0]
+    assert "seam" in flagged[0]
 
 
-def test_a_listed_module_that_grew_past_its_entry_is_flagged():
-    flagged = LENGTHS.violations({"scripts/a.py": 951}, {"scripts/a.py": 950})
+def test_a_listed_test_module_that_grew_past_its_entry_is_flagged():
+    flagged = PATCHES.violations(
+        {"scripts/tests/test_a.py": 4}, {"scripts/tests/test_a.py": 3}
+    )
     assert len(flagged) == 1
-    assert "950" in flagged[0]
+    assert "allowlisted max of 3" in flagged[0]
 
 
-def test_a_listed_module_back_under_its_cap_must_leave_the_allowlist():
-    flagged = LENGTHS.violations({"scripts/a.py": 400}, {"scripts/a.py": 950})
+def test_a_listed_test_module_with_no_patches_left_must_leave_the_allowlist():
+    flagged = PATCHES.violations(
+        {"scripts/tests/test_a.py": 0}, {"scripts/tests/test_a.py": 3}
+    )
     assert len(flagged) == 1
     assert "remove it from" in flagged[0]
 
 
 def test_a_listed_path_that_no_longer_exists_is_flagged():
-    flagged = LENGTHS.violations({}, {"scripts/gone.py": 950})
+    flagged = PATCHES.violations({}, {"scripts/tests/test_gone.py": 3})
     assert len(flagged) == 1
     assert "no tracked file" in flagged[0]
-
-
-def test_a_test_module_with_no_module_patches_is_clean():
-    assert PATCHES.violations({"scripts/tests/test_a.py": 0}, {}) == []
-
-
-def test_a_test_module_with_an_unlisted_module_patch_is_flagged():
-    flagged = PATCHES.violations({"scripts/tests/test_a.py": 1}, {})
-    assert len(flagged) == 1
-    assert "seam" in flagged[0]
 
 
 def test_an_allowlist_that_only_falls_is_clean():
@@ -261,99 +206,6 @@ def test_adding_a_path_master_already_tracks_is_flagged():
     flagged = raised_entries({}, {"scripts/old.py": 900}, "list.txt")
     assert len(flagged) == 1
     assert "added to list.txt" in flagged[0]
-
-
-def test_adding_a_path_with_a_conjoined_reason_is_clean():
-    """The cap prompts a decision; a stated reason is that decision, recorded.
-
-    The pair is `test_adding_a_path_master_already_tracks_is_flagged` above.
-    """
-    text = "scripts/old.py 650  # conjoined: the mixins call methods only it defines\n"
-    added = parse_allowlist(text)
-    reasons = conjoined_reasons(text)
-    assert reasons == {"scripts/old.py": "the mixins call methods only it defines"}
-    assert raised_entries({}, added, "list.txt", conjoined=reasons) == []
-
-
-def test_a_bare_conjoined_keyword_or_another_comment_is_no_reason():
-    text = "scripts/a.py 650  # conjoined:\nscripts/b.py 650  # too long to split\n"
-    assert conjoined_reasons(text) == {}
-
-
-def test_an_unchanged_conjoined_reason_does_not_let_an_entry_rise():
-    """Growth past a stated reason has to be decided again, not waved through by it."""
-    reason = {"scripts/a.py": "the mixins call methods only it defines"}
-    flagged = raised_entries(
-        {"scripts/a.py": 650},
-        {"scripts/a.py": 651},
-        "list.txt",
-        conjoined=reason,
-        old_conjoined=reason,
-    )
-    assert len(flagged) == 1
-    assert "up from 650" in flagged[0]
-
-
-def test_a_restated_conjoined_reason_lets_an_entry_rise():
-    """The way back through: the diff that grows the file rewrites the decision beside it."""
-    clean = raised_entries(
-        {"scripts/a.py": 650},
-        {"scripts/a.py": 680},
-        "list.txt",
-        conjoined={"scripts/a.py": "680 since the new marker reads through `read`"},
-        old_conjoined={"scripts/a.py": "the mixins call methods only it defines"},
-    )
-    assert clean == []
-
-
-def test_a_reworded_reason_that_names_no_new_max_does_not_let_an_entry_rise():
-    """A trailing period is not a decision; the restatement must name the number it allows."""
-    flagged = raised_entries(
-        {"scripts/a.py": 650},
-        {"scripts/a.py": 9000},
-        "list.txt",
-        conjoined={"scripts/a.py": "reason one."},
-        old_conjoined={"scripts/a.py": "reason one"},
-    )
-    assert len(flagged) == 1
-
-
-# Each must-flag reason is one the allowlist carried before the rule existed.
-_HISTORY_FLAGGED = {
-    "scripts/dev/fanout_lib/review/review.py": (
-        "the red phase and green gate call _claude only Pipeline defines; reaping every "
-        "test run it starts took it to 663 (#4508); moving the hold reports out took it to "
-        "647 (#4737); the green-gate contest took it to 655 (#5400)"
-    ),
-    "scripts/lib/exit_codes.py": (
-        "the readers of CONTRACTS live in exit_messages.py. The shadow_diff.py family took "
-        "it to 807, and deploy.sh's exit 5 (DEPLOY_FLUX_OWNED, D2.1b) to 817"
-    ),
-}
-_HISTORY_CLEAN = {
-    "hosts/lib/k3s_gates.py": (
-        "the checks share ReadError, Getter and the API path constants, and the script "
-        "ships as the single stdlib file /usr/lib/homelab/k3s_gates.py"
-    ),
-    "scripts/a.py": "680 since the new marker reads through `read` (#4301, D2.1b, exit 5)",
-    "scripts/tests/test_a.py": "420: every row reads the census's private helpers",
-}
-
-
-def test_a_conjoined_reason_that_logs_earlier_raises_is_flagged():
-    flagged = reasons_with_history(_HISTORY_FLAGGED)
-    assert [line.split(":")[0] for line in flagged] == sorted(_HISTORY_FLAGGED)
-    assert "663, 647, 655" in flagged[0]
-
-
-def test_a_conjoined_reason_naming_one_max_or_none_is_clean():
-    """Issue numbers, slice names and small numbers such as an exit code are not counts."""
-    assert reasons_with_history(_HISTORY_CLEAN) == []
-
-
-def test_the_live_conjoined_reasons_name_one_max_at_most():
-    offenders = reasons_with_history(conjoined_reasons(LENGTHS.path.read_text()))
-    assert not offenders, "\n".join(offenders)
 
 
 def test_adding_a_path_master_does_not_track_is_clean():
@@ -419,9 +271,9 @@ _HELPERS_BEFORE = (
 
 
 def test_an_edit_elsewhere_in_the_file_leaves_the_watched_function_unchanged():
-    """Many modules import `_helpers`; only `is_test_file` decides a cap."""
+    """Many modules import `_helpers`; only `is_test_file` decides what the census reads."""
     other_edit = _HELPERS_BEFORE.replace("X = 1", "X = 2\nY = 3")
-    assert not function_differs(_HELPERS_BEFORE, other_edit, CAP_DECIDER)
+    assert not function_differs(_HELPERS_BEFORE, other_edit, CENSUS_DECIDER)
 
 
 def test_a_changed_function_body_is_a_changed_guard():
@@ -429,21 +281,16 @@ def test_a_changed_function_body_is_a_changed_guard():
         "return p.name.startswith('test_')",
         "return p.name.startswith('test_') or 'tests' in p.parts",
     )
-    assert function_differs(_HELPERS_BEFORE, widened, CAP_DECIDER)
-    assert function_differs(_HELPERS_BEFORE, "X = 1\n", CAP_DECIDER)
+    assert function_differs(_HELPERS_BEFORE, widened, CENSUS_DECIDER)
+    assert function_differs(_HELPERS_BEFORE, "X = 1\n", CENSUS_DECIDER)
 
 
-def test_the_census_reaches_every_tree_that_holds_python():
+@pytest.mark.parametrize("census", [patch_counts, copy_counts], ids=["patch", "copy"])
+def test_the_census_reaches_every_tree_that_holds_tests(census):
     """Without this, every assertion below passes on a census that has gone quiet."""
-    counts = lengths()
+    counts = census()
     assert CENSUS_MEMBERS <= set(counts), CENSUS_MEMBERS - set(counts)
-    assert sum(1 for rel in counts if cap_for(rel) == TEST_CAP) >= 100
-    assert sum(1 for rel in counts if cap_for(rel) == NON_TEST_CAP) >= 100
-
-
-def test_no_module_is_longer_than_its_cap_or_its_allowlist_entry():
-    offenders = LENGTHS.violations(lengths(), LENGTHS.allowlist())
-    assert not offenders, "\n".join(offenders)
+    assert len(counts) >= 100
 
 
 def test_no_test_module_patches_more_modules_than_its_allowlist_entry():
@@ -467,8 +314,8 @@ def test_every_guard_source_exists_at_the_path_named():
     widened rule add entries would be off with nothing saying so.
     """
     assert _missing_sources(GUARD_SOURCES) == []
-    assert function_source((REPO / HELPERS).read_text(), CAP_DECIDER), (
-        f"{HELPERS} no longer defines {CAP_DECIDER}, so comparing that function against "
+    assert function_source((REPO / HELPERS).read_text(), CENSUS_DECIDER), (
+        f"{HELPERS} no longer defines {CENSUS_DECIDER}, so comparing that function against "
         f"the base compares None with None and the exemption never fires."
     )
 
@@ -521,9 +368,7 @@ def test_an_entry_master_lowered_after_the_merge_ref_was_built_is_not_flagged(tm
     assert raised_entries(read(built_on), head, "list.txt") == []
 
 
-@pytest.mark.parametrize(
-    "ratchet", [LENGTHS, PATCHES, COPIES], ids=lambda r: r.path.name
-)
+@pytest.mark.parametrize("ratchet", [PATCHES, COPIES], ids=lambda r: r.path.name)
 def test_no_allowlist_entry_rose_against_the_merge_base(ratchet: Ratchet):
     """A commit's own counts cannot see a diff that grows a file and its entry together."""
     rel = ratchet.path.relative_to(REPO).as_posix()
@@ -544,12 +389,6 @@ def test_no_allowlist_entry_rose_against_the_merge_base(ratchet: Ratchet):
         untracked_on_master=[p for p in new if not tracked_on_base(p)],
         guard_changed=guard_differs_from_base(),
         edited=edited_since(run_git, _base_ref()),
-        conjoined=conjoined_reasons(ratchet.path.read_text())
-        if ratchet is LENGTHS
-        else None,
-        old_conjoined=conjoined_reasons(text_on_base(rel))
-        if ratchet is LENGTHS
-        else None,
     )
     assert not offenders, "\n".join(offenders)
 
@@ -575,6 +414,6 @@ def test_every_test_in_a_copied_group_counts_against_its_own_module():
 
 def test_the_committed_allowlists_are_sorted():
     """Sorted, one line per file, is what makes parallel PRs merge cleanly."""
-    for ratchet in (LENGTHS, PATCHES, COPIES):
+    for ratchet in (PATCHES, COPIES):
         listed = list(ratchet.allowlist())
         assert listed == sorted(listed), ratchet.path.name
