@@ -10,7 +10,7 @@ defaults:
   # The bedroom Nest Hub Max, on a wall socket with no battery. Its lease is reserved
   # (k8s/roles/home-assistant/docs/platform.md). A replacement device needs both: an address that
   # never moves, and a socket that no UPS feeds.
-  pi_power_wake_signal_ip: 10.0.0.137
+  pi_power_wake_signal_ip: 10.0.0.136
 files:
   - {src: files/pi-power-wake.sh, dst: /usr/lib/homelab/pi-power-wake, mode: "0755"}
   - {src: files/pi_wake_packet.py, dst: /usr/lib/homelab/pi-wake-packet, mode: "0755"}
