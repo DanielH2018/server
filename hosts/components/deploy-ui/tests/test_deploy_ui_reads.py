@@ -1,5 +1,6 @@
 """Readers behind the four panels. Each parser gets an accept and a reject case."""
 
+import json
 import os
 import re
 from pathlib import Path, PurePath
@@ -159,6 +160,19 @@ def test_parse_prs_rollup_is_clean():
 def test_parse_prs_pending_without_failure_is_flagged():
     raw = '[{"number": 1, "title": "", "headRefName": "", "isDraft": false, "statusCheckRollup": [{"status": "IN_PROGRESS"}]}]'
     assert reads.parse_prs(raw)[0].ci == "pending"
+
+
+def test_parse_prs_landing_attempt_status_alone_is_no_ci_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Libs, the open-PR CI column and verifying a deploy
+    attempt = {
+        "__typename": "StatusContext",
+        "context": "homelab/landing-attempt/1",
+        "state": "SUCCESS",
+    }
+    (row,) = reads.parse_prs(
+        json.dumps([{"number": 1, "statusCheckRollup": [attempt]}])
+    )
+    assert row.ci == "none"
 
 
 TWO_PRS_PS = """\

@@ -131,7 +131,7 @@ def _completed(*conclusions: str | None) -> list[CheckRun]:
 @pytest.mark.parametrize(
     ("checks", "verdict"),
     [
-        ([], "pending"),
+        ([], None),
         (_completed("success", "skipped", "neutral"), "pass"),
         (_completed("success") + [CheckRun("x", "in_progress", None)], "pending"),
         (_completed("failure") + [CheckRun("x", "in_progress", None)], "fail"),

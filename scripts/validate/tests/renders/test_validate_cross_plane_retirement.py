@@ -39,6 +39,22 @@ def head_snapshot(tmp_path_factory) -> gate.Snapshot:
     return gate.snapshot(tree, ROLES)
 
 
+def test_an_emptied_deferred_file_keeps_the_kustomization_and_drops_every_object(
+    tmp_path, head_snapshot
+):
+    extract("HEAD", tmp_path, gate.RENDER_TREES, repo=REPO)
+    _rewrite_deferred_files(tmp_path, "files = {name: [] for name in files}")
+    head = gate.snapshot(tmp_path, ROLES)
+    assert head.deferred[DEFERRED].keys() == head_snapshot.deferred[DEFERRED].keys()
+    lost = set(head_snapshot.objects["headlamp"]) - set(head.objects["headlamp"])
+    assert {(i.split("/")[0], i.split("/")[-1]) for i in lost} == {
+        ("Role", "headlamp-prometheus-proxy"),
+        ("RoleBinding", "headlamp-prometheus-proxy"),
+    }
+    problems = gate.removal_problems(head_snapshot, head, set())
+    assert len(problems) == len(lost) and all(p.startswith("arm 3:") for p in problems)
+
+
 def test_a_shortened_deferred_file_keeps_the_kustomization(tmp_path, head_snapshot):
     extract("HEAD", tmp_path, gate.RENDER_TREES, repo=REPO)
     _rewrite_deferred_files(tmp_path, f"files[{FILE!r}] = files[{FILE!r}][:1]")

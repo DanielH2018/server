@@ -265,18 +265,18 @@ waits on through promotion. The
 since H6.3d, so merging the pin upgrades both nodes through SUC and no hand apply is owed for
 either.
 
-The upgrade restarts the k3s server, and the restart can leave three things stuck. Each of
-them happened on 2026-12-19 (#12723), and each needs the operator on daniel-box:
+`flux/system-upgrade` turns Ready within seconds of both Plans reading `Complete`. The health
+check polls every 5 seconds and survives the server restart, so do not restart
+`kustomize-controller` while an upgrade runs. A restart cancels the running checks, Flux posts
+`flux/system-upgrade` and `flux/soak` as failed, and `promote`'s verify then sets `DEPLOY_HOLD`.
 
-1. **The Kustomize controller's health check of `system-upgrade` never finishes.** A check that
-   started before the server restarted waits out its whole timeout, 1h40m, although both Plans
-   read `Complete`, and `promote`'s verify then sets `DEPLOY_HOLD`. Restart the controller:
-   `sudo k3s kubectl -n flux-system rollout restart deploy/kustomize-controller`.
-2. **The soak Job fails on DNS.** Its one attempt can fail with `urlopen error [Errno -3] Try
-   again` while CoreDNS rolls, which stalls the soak Kustomization. Delete the failed Job, and
-   Flux re-creates it: `sudo k3s kubectl -n flux-system delete job <soak-job>`.
-3. **`DEPLOY_HOLD` stays set.** Clear it once both Plans read `Complete` and every Kustomization
-   is Ready, then re-run the same `land.sh` command.
+The upgrade can leave two things stuck, and each needs the operator on daniel-box:
+
+1. **The soak Job fails on DNS.** Its one attempt can fail with `urlopen error [Errno -3] Try
+   again` while CoreDNS rolls, which stalls the soak Kustomization (#12723). Delete the failed
+   Job, and Flux re-creates it: `sudo k3s kubectl -n flux-system delete job <soak-job>`.
+2. **`DEPLOY_HOLD` stays set after a failed verify.** Clear it once both Plans read `Complete`
+   and every Kustomization is Ready, then re-run the same `land.sh` command.
 
 The primary
 checkout needs no hand `git pull --ff-only`: `homelab-checkout-sync.timer` fast-forwards it to
