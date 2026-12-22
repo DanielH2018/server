@@ -332,6 +332,8 @@ tests:
   # HostTemperatureHot. Each limit source in order, held for 1h before the alert fires:
   # - box k10temp/Tctl declares nothing but is rated 100, so its limit is 90 and 91 fires.
   # - box's thermal zone at 80 sits under the flat 85 fallback. box's NVMe at 99 is excluded.
+  # - box's memory module 0050 at 60 passes 90% of its declared max of 55 and stays silent,
+  #   because its crit of 85 sets a 76.5 limit. Module 0051 at 77 fires.
   # - server coretemp temp1 at 95 against max 100 (limit 90) fires, and temp2 at 89 does not.
   # - server pci_ctrl declares the 65261.85 sentinel as max and crit 86.85, so the sentinel
   #   is ignored and crit sets a 78.2 limit that 80 exceeds.
@@ -344,6 +346,18 @@ tests:
         values: '91x70'
       - series: 'node_hwmon_temp_celsius{chip="thermal_thermal_zone0", sensor="temp0", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '80x70'
+      - series: 'node_hwmon_temp_celsius{chip="i2c_1_1_0050", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '60x70'
+      - series: 'node_hwmon_temp_max_celsius{chip="i2c_1_1_0050", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '55x70'
+      - series: 'node_hwmon_temp_crit_celsius{chip="i2c_1_1_0050", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '85x70'
+      - series: 'node_hwmon_temp_celsius{chip="i2c_1_1_0051", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '77x70'
+      - series: 'node_hwmon_temp_max_celsius{chip="i2c_1_1_0051", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '55x70'
+      - series: 'node_hwmon_temp_crit_celsius{chip="i2c_1_1_0051", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '85x70'
       - series: 'node_hwmon_temp_celsius{chip="nvme_nvme0", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '99x70'
       - series: 'node_hwmon_temp_max_celsius{chip="nvme_nvme0", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -389,7 +403,18 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-box: pci0000:00_0000:00:18_3/temp1 is at 91.0C.'
-              description: "daniel-box sensor pci0000:00_0000:00:18_3/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max, else its declared crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
+              description: "daniel-box sensor pci0000:00_0000:00:18_3/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
+          - exp_labels:
+              chip: i2c_1_1_0051
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              sensor: temp1
+              service: daniel-box
+              severity: warning
+            exp_annotations:
+              summary: 'daniel-box: i2c_1_1_0051/temp1 is at 77.0C.'
+              description: "daniel-box sensor i2c_1_1_0051/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
           - exp_labels:
               chip: platform_coretemp_0
               instance: daniel-server
@@ -400,7 +425,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-server: platform_coretemp_0/temp1 is at 95.0C.'
-              description: "daniel-server sensor platform_coretemp_0/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max, else its declared crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
+              description: "daniel-server sensor platform_coretemp_0/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
           - exp_labels:
               chip: pci_ctrl
               instance: daniel-server
@@ -411,7 +436,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-server: pci_ctrl/temp1 is at 80.0C.'
-              description: "daniel-server sensor pci_ctrl/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max, else its declared crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
+              description: "daniel-server sensor pci_ctrl/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
           - exp_labels:
               chip: acpi
               instance: daniel-server
@@ -422,7 +447,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-server: acpi/temp1 is at 86.0C.'
-              description: "daniel-server sensor acpi/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max, else its declared crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
+              description: "daniel-server sensor acpi/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
           - exp_labels:
               chip: thermal_thermal_zone0
               instance: daniel-pi
@@ -433,7 +458,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-pi: thermal_thermal_zone0/temp1 is at 86.0C.'
-              description: "daniel-pi sensor thermal_thermal_zone0/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max, else its declared crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
+              description: "daniel-pi sensor thermal_thermal_zone0/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
   # HostTemperatureNotReporting. box is scraped and publishes only NVMe sensors, which the
   # check excludes, and daniel-pi is scraped and publishes none: both fire after 25m. server
   # publishes a coretemp sensor and stays silent.
@@ -498,8 +523,39 @@ tests:
               service: daniel-box
               severity: warning
             exp_annotations:
-              summary: 'daniel-box: the kernel is thermally throttling the CPU.'
-              description: "A Processor cooling device on daniel-box has held a non-zero cur_state for 15 minutes, so the kernel is throttling the CPU for heat. CFS throttling is ContainerCPUThrottled's. Read the cooling devices under /sys/class/thermal."
+              summary: 'daniel-box: the CPU is throttling itself for heat.'
+              description: "daniel-box's CPU has slowed itself for heat for 15 minutes: a Processor cooling device is active, or the package counts over 1000 throttles per 15 minutes. Check the cooler and the case for dust, then the load. CFS throttling is ContainerCPUThrottled's."
+  # CPUThermalThrottled's Intel arm, with every cooling device at 0. The package counts 50
+  # throttles a minute for 40m, 750 per 15m, which is silent. Then it counts 200 a minute for
+  # 40m, 3000 per 15m, and the alert fires. It holds for 3h after the count stops.
+  - interval: 1m
+    input_series:
+      - series: 'node_cooling_device_cur_state{name="0", type="Processor", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '0x300'
+      - series: 'node_cpu_package_throttles_total{package="0", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '0+50x40 2200+200x40 10200x219'
+    alert_rule_test:
+      - alertname: CPUThermalThrottled
+        eval_time: 40m
+        exp_alerts: []
+      - alertname: CPUThermalThrottled
+        eval_time: 75m
+        exp_alerts: &server_throttled
+          - exp_labels:
+              instance: daniel-server
+              job: node
+              origin: daniel-server
+              service: daniel-server
+              severity: warning
+            exp_annotations:
+              summary: 'daniel-server: the CPU is throttling itself for heat.'
+              description: "daniel-server's CPU has slowed itself for heat for 15 minutes: a Processor cooling device is active, or the package counts over 1000 throttles per 15 minutes. Check the cooler and the case for dust, then the load. CFS throttling is ContainerCPUThrottled's."
+      - alertname: CPUThermalThrottled
+        eval_time: 200m
+        exp_alerts: *server_throttled
+      - alertname: CPUThermalThrottled
+        eval_time: 290m
+        exp_alerts: []
   # PiUndervoltage. The firmware alarm latches at minute 3 and the alert fires at once.
   - interval: 1m
     input_series:

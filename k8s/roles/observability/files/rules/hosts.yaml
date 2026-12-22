@@ -228,6 +228,8 @@ groups:
       node_hwmon_temp_celsius{origin="daniel-box", chip!~".*nvme_.*"}
       >=
         (
+            (0.9 * ((node_hwmon_temp_crit_celsius{origin="daniel-box", chip=~"i2c_.*"} > 20) <= 150))
+          or
             (0.9 * ((node_hwmon_temp_max_celsius{origin="daniel-box"} > 20) <= 150))
           or
             (0.9 * ((node_hwmon_temp_crit_celsius{origin="daniel-box"} > 20) <= 150))
@@ -246,8 +248,8 @@ groups:
         }}C.
       description: >-
         {{ $labels.origin }} sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or over its limit
-        for an hour. The limit is 90% of the sensor's declared max, else its declared crit, else its rated
-        maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
+        for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its
+        crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
   - alert: HostTemperatureHot
     expr: |
       node_hwmon_temp_celsius{origin="daniel-pi", chip!~".*nvme_.*"}
@@ -269,8 +271,8 @@ groups:
         }}C.
       description: >-
         {{ $labels.origin }} sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or over its limit
-        for an hour. The limit is 90% of the sensor's declared max, else its declared crit, else its rated
-        maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
+        for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its
+        crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
   - alert: HostTemperatureHot
     expr: |
       node_hwmon_temp_celsius{origin="daniel-server", chip!~".*nvme_.*"}
@@ -292,8 +294,8 @@ groups:
         }}C.
       description: >-
         {{ $labels.origin }} sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or over its limit
-        for an hour. The limit is 90% of the sensor's declared max, else its declared crit, else its rated
-        maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
+        for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its
+        crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
   - alert: HostTemperatureNotReporting
     expr: |
       up{job="node", origin="daniel-box"} == 1
@@ -344,31 +346,41 @@ groups:
       max by (origin, job, instance) (
         node_cooling_device_cur_state{origin="daniel-box", type="Processor"}
       ) > 0
+      or
+      max by (origin, job, instance) (
+        increase(node_cpu_package_throttles_total{origin="daniel-box"}[15m])
+      ) > 1000
     for: 15m
+    keep_firing_for: 3h
     labels:
       severity: warning
       service: daniel-box
     annotations:
-      summary: '{{ $labels.origin }}: the kernel is thermally throttling the CPU.'
+      summary: '{{ $labels.origin }}: the CPU is throttling itself for heat.'
       description: >-
-        A Processor cooling device on {{ $labels.origin }} has held a non-zero cur_state for 15 minutes,
-        so the kernel is throttling the CPU for heat. CFS throttling is ContainerCPUThrottled's. Read
-        the cooling devices under /sys/class/thermal.
+        {{ $labels.origin }}'s CPU has slowed itself for heat for 15 minutes: a Processor cooling device
+        is active, or the package counts over 1000 throttles per 15 minutes. Check the cooler and the
+        case for dust, then the load. CFS throttling is ContainerCPUThrottled's.
   - alert: CPUThermalThrottled
     expr: |
       max by (origin, job, instance) (
         node_cooling_device_cur_state{origin="daniel-server", type="Processor"}
       ) > 0
+      or
+      max by (origin, job, instance) (
+        increase(node_cpu_package_throttles_total{origin="daniel-server"}[15m])
+      ) > 1000
     for: 15m
+    keep_firing_for: 3h
     labels:
       severity: warning
       service: daniel-server
     annotations:
-      summary: '{{ $labels.origin }}: the kernel is thermally throttling the CPU.'
+      summary: '{{ $labels.origin }}: the CPU is throttling itself for heat.'
       description: >-
-        A Processor cooling device on {{ $labels.origin }} has held a non-zero cur_state for 15 minutes,
-        so the kernel is throttling the CPU for heat. CFS throttling is ContainerCPUThrottled's. Read
-        the cooling devices under /sys/class/thermal.
+        {{ $labels.origin }}'s CPU has slowed itself for heat for 15 minutes: a Processor cooling device
+        is active, or the package counts over 1000 throttles per 15 minutes. Check the cooler and the
+        case for dust, then the load. CFS throttling is ContainerCPUThrottled's.
   - alert: HostMetricsMissing
     expr: |
       label_replace(

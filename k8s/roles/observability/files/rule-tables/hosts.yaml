@@ -232,13 +232,17 @@ groups:
       # DECIDED: `for: 1h`, the 12-cycle hold the first marker above measures.
       - alert: HostTemperatureHot
         hosts: all
-        # daniel-box's k10temp/Tctl takes the rated arm, by the third marker above.
+        # daniel-box's k10temp/Tctl takes the rated arm, by the third marker above. Its memory
+        # modules (the i2c chips, driver spd5118) take their crit of 85C first, because the max of
+        # 55C they declare is a warning register, not a rating, and they pass 90% of it in normal use.
         per_host:
           daniel-box:
             expr: |
               node_hwmon_temp_celsius{origin="${host}", chip!~".*nvme_.*"}
               >=
                 (
+                    (0.9 * ((node_hwmon_temp_crit_celsius{origin="${host}", chip=~"i2c_.*"} > 20) <= 150))
+                  or
                     (0.9 * ((node_hwmon_temp_max_celsius{origin="${host}"} > 20) <= 150))
                   or
                     (0.9 * ((node_hwmon_temp_crit_celsius{origin="${host}"} > 20) <= 150))
@@ -267,8 +271,8 @@ groups:
             "%.1f" }}C.
           description: >-
             {{ $labels.origin }} sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or over
-            its limit for an hour. The limit is 90% of the sensor's declared max, else its declared
-            crit, else its rated maximum, else a flat 85C. Read the sensor's chip on
+            its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's
+            crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on
             Infrastructure/hardware-thermal.
       # The bridge's empty-vector and per-host coverage arm of check_host_temp
       # (3 hosts, over the series that survive the nvme_ exclusion). `for: 25m` is the bridge's
@@ -292,6 +296,10 @@ groups:
             temperature. Read the hwmon collector on the host.
       # The bridge's thermal-throttle arm of check_host_temp. `for: 15m` is
       # the bridge's 3-cycle streak x 300s. daniel-pi publishes no Processor cooling device.
+      # An Intel CPU throttles itself for heat without moving a cooling device, and counts it in
+      # node_cpu_package_throttles_total, which daniel-server alone exports. A short turbo burst
+      # adds a few hundred, so the arm takes 1000 in 15m. `keep_firing_for` makes one hot spell
+      # one episode.
       # DECIDED: `for: 15m`, the bridge's 3-cycle streak kept as is.
       - alert: CPUThermalThrottled
         hosts: {job: node}
@@ -299,16 +307,21 @@ groups:
           max by (origin, job, instance) (
             node_cooling_device_cur_state{origin="${host}", type="Processor"}
           ) > 0
+          or
+          max by (origin, job, instance) (
+            increase(node_cpu_package_throttles_total{origin="${host}"}[15m])
+          ) > 1000
         for: 15m
+        keep_firing_for: 3h
         labels:
           severity: warning
           service: ${host}
         annotations:
-          summary: '{{ $labels.origin }}: the kernel is thermally throttling the CPU.'
+          summary: '{{ $labels.origin }}: the CPU is throttling itself for heat.'
           description: >-
-            A Processor cooling device on {{ $labels.origin }} has held a non-zero cur_state for 15
-            minutes, so the kernel is throttling the CPU for heat. CFS throttling is
-            ContainerCPUThrottled's. Read the cooling devices under /sys/class/thermal.
+            {{ $labels.origin }}'s CPU has slowed itself for heat for 15 minutes: a Processor cooling
+            device is active, or the package counts over 1000 throttles per 15 minutes. Check the
+            cooler and the case for dust, then the load. CFS throttling is ContainerCPUThrottled's.
       # The missing-series arms of check_disk (`metric unavailable for <mount>`), check_mem, the
       # thermal-throttle arm and HostClockUnsynchronised's `clock`, one `arm` label each.
       # `for: 15m` is HOST_ORIGINS_CONSECUTIVE (3) x 300s.
