@@ -1766,6 +1766,10 @@ under *Rules for every Job Flux applies (D5.1a3)*.
   mounts a ConfigMap whole and `<script>.py` is one of its keys. No `-c`, no `-m` and no
   shell. The one exception is the pre-pull Job's fixed no-op (*The pre-pull Job*). Each ConfigMap a Job mounts ends its name in `-<digest8>` of its content
   (`configmap_digest8`). The Job's spec names the ConfigMap, so a script fix renames the Job.
+  A builder ships a script with `scripts/renderer/builders/payload.py:role_scripts`, which reads
+  the script's imports and adds each module they reach
+  (`scripts/lib/import_closure.py:closure`). To give a script a shared module, import it. An
+  import that would not ship fails the render.
 - **`backoffLimit`.** Every Job sets one: 1 for a snapshot Job, 3 for a pre-pull Job (*The
   pre-pull Job*), 0 for a soak or verify Job, and a mutation Job's own value, with its reason
   beside it.
@@ -1784,8 +1788,7 @@ under *Rules for every Job Flux applies (D5.1a3)*.
 - **API calls.** `scripts/renderer/job_files/flux_job_kube.py:Kube` is the shared API-server
   client, shipped byte-identical beside a script as the helper is. The
   `pod-scripts-share-one-kube-client` row (`tests/repo/_kube_client_row.py`) fails a pod script
-  that reads the ServiceAccount token without it. `digest_job` ships it for a
-  caller that passes `kube_client=True`.
+  that reads the ServiceAccount token without it.
 - **Parsing.** A script that reads EndpointSlice readiness or a Prometheus query
   parses it through `scripts/renderer/job_files/flux_job_parse.py`, shipped byte-identical
   beside it as the helper is. `parse_prom_result` raises on a `"data": null`, so a malformed

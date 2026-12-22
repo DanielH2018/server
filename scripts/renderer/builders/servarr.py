@@ -352,8 +352,7 @@ class SeedJob(NamedTuple):
     """The arguments of `renderer.renderer_lib.digest_job.digest_job` for arr-notification's seed."""
 
     name: str
-    script: str
-    script_text: str
+    scripts: Mapping[str, str]
     head: Mapping[str, int]
     env: Sequence[Manifest]
     sa: str
@@ -376,7 +375,10 @@ def notification_secret(ctx: Context) -> Manifest:
 
 
 def notification_seed(
-    ctx: Context, defaults_text: str, script_text: str, deployment_digest8: str
+    ctx: Context,
+    defaults_text: str,
+    scripts: Mapping[str, str],
+    deployment_digest8: str,
 ) -> SeedJob:
     """The arguments of arr-notification's seed Job for the entry's app.
 
@@ -409,8 +411,7 @@ def notification_seed(
     Args:
         ctx: The render context of the role's `verify(ctx)`.
         defaults_text: The text of arr-notification's `defaults/main.yml`.
-        script_text: The text of arr-notification's `files/seed_arr_notification.py`,
-            with its trailing whitespace stripped. The ConfigMap's name hashes the text.
+        scripts: arr-notification's `files/seed_arr_notification.py` and what it imports.
         deployment_digest8: `renderer_lib.digest8.digest8` of the app's Deployment, which renames the Job
             whenever the Deployment changes.
 
@@ -447,8 +448,7 @@ def notification_seed(
     ]
     return SeedJob(
         name=f"{app}-notification-seed",
-        script="seed_arr_notification.py",
-        script_text=script_text,
+        scripts=scripts,
         # One retry: the seed adopts and never deletes, so a second run writes only what is
         # still missing. The deadline stays under the 600s every `<tag>-verify`
         # Kustomization waits.

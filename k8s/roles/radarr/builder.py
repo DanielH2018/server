@@ -1,7 +1,7 @@
 """radarr's manifests, and arr-notification's seed Job Flux runs in `radarr-verify`."""
 
 from renderer.builders import edge, servarr
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_file, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
@@ -57,7 +57,7 @@ def notification(ctx: Context, deployment_digest8: str) -> list[Manifest]:
     seed = servarr.notification_seed(
         ctx,
         role_file(ctx, "defaults/main.yml", role="arr-notification"),
-        role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
+        role_scripts(ctx, "files/seed_arr_notification.py", role="arr-notification"),
         deployment_digest8,
     )
     return [
@@ -65,8 +65,7 @@ def notification(ctx: Context, deployment_digest8: str) -> list[Manifest]:
         *digest_job(
             ctx,
             seed.name,
-            seed.script,
-            seed.script_text,
+            seed.scripts,
             seed.head,
             seed.env,
             sa=seed.sa,

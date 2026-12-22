@@ -8,7 +8,7 @@ from collections.abc import Sequence
 
 from lib.guard_jinja_env import ansible_bool
 from renderer.builders import edge
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import (
@@ -817,12 +817,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     configmap = script_configmap(
         namespace,
         name,
-        {
-            script: role_file(ctx, f"files/{script}", rstrip=False),
-            "flux_job_connect.py": ctx["flux_job_connect"],
-            "flux_job_parse.py": ctx["flux_job_parse"],
-            "flux_job_verify.py": ctx["flux_job_verify"],
-        },
+        role_scripts(ctx, f"files/{script}"),
     )
     order = sorted(docs, key=lambda file: (file != "networkpolicy.yaml", file))
     render_digest8 = digest8([doc for file in order for doc in docs[file]])
