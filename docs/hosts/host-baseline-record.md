@@ -300,7 +300,16 @@ push to Kuma, which M6 batch B2's Cutover-2 removed. B2's token PR retired both 
 - **The key arrives as a systemd credential, not in the script.** The `eval-sweep` component
   of `homelab-daniel-box` lists `anthropic_api_key` under `credentials:`, and
   `homelab-eval-sweep.service` loads it with `LoadCredential=`. `eval-run` reads it from
-  `$CREDENTIALS_DIRECTORY`, so reading the script never prints the key (#4607).
+  `$CREDENTIALS_DIRECTORY`, so reading the script never prints the key (#4607). The script does
+  not export it: only the engine call is handed the key.
+- **It checks its sessions' tools before it spends.** `evals/tool_check.py` starts a graded
+  session and a judge with the engine's flags and no key, which costs nothing, and ends the run
+  down when either is offered a tool beyond the judge's `StructuredOutput`. The contract in
+  `hosts/components/eval-sweep/CLAUDE.md` states what the sessions can reach and what the operator
+  ruled.
+- **It stops at a sweep budget.** `SWEEP_BUDGET_USD` in `eval-run.sh.j2` is about twice a full
+  sweep, which cost $12.53 on 2026-12-13. The script checks it between agents and not with the
+  engine's `--max-total-usd`, which applies to one agent's call and runs its cases one at a time.
 - **The authoritative source is the chezmoi eval engine's own grading**
   (`~/.local/share/chezmoi/evals/run-evals.mjs`) — never a cached or hand-edited report.
 - **It works in its own worktree**, `/var/lib/homelab/eval-run.d/tree`, checked out at the

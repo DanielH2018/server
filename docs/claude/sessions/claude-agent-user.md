@@ -940,6 +940,18 @@ sudo -u claude systemctl start homelab-claude-restart@docs
 
 The contract's *Mode* has the hold file and the switch that takes the broker off.
 
+## The eval sweep runs as `ubuntu`
+
+The weekly eval sweep is the one timer whose sessions run as `ubuntu`. The operator ruled on
+2026-12-22 that it stays there, as an exception to the rule that no session a timer starts does
+(#12933). Triage and the Renovate agent run commands on text that people outside the homelab can
+influence, so each has its own user, a read-only filesystem and the egress proxy. A graded session
+is offered no tools and reads only tracked files, so a separate user would have nothing to limit.
+
+`evals/tool_check.py` checks that before every paid sweep. A sweep whose sessions need a tool gets
+its own user first. `hosts/components/eval-sweep/CLAUDE.md` holds the contract: the sessions'
+tools, network and file access, and the spending caps.
+
 ## A pre-merge dry run
 
 `scripts/validate/cluster_dry_run.py` checks a branch's k8s render against the API server
