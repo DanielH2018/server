@@ -14,7 +14,8 @@ logic lives in fake_remux_lib/ beside this file; each module's docstring describ
 import argparse
 import sys
 
-# Run directly, sys.path has this directory: fake_remux_lib/ and, on the host, host_lib.py.
+# Run directly, sys.path has this directory, which holds fake_remux_lib/.
+sys.path.append("/usr/lib/homelab")
 from fake_remux_lib import fake_remux_replace, fake_remux_scan
 
 SUBCOMMANDS = {"scan": fake_remux_scan, "replace": fake_remux_replace}

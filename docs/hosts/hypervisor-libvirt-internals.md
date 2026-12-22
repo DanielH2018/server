@@ -151,8 +151,37 @@ with `StrictHostKeyChecking=yes` against that one public half.
 
 `scripts/backup/etcd_restore_drill.sh` cannot pass beside a live k3s, so the guest is made to
 look like a k3s server node whose k3s is stopped and the script runs there unmodified. What
-persists after a run is `/var/log/etcd-restore-drill/<run-id>/` — drill stdout, `restore.log`
-and `server.log` — pruned at `hypervisor_etcd_drill_log_retention_days`.
+persists after a run is `/var/log/etcd-restore-drill/<run-id>/` — drill stdout, `restore.log`,
+`server.log`, `agent.log` and `egress-fence.log` — pruned at
+`hypervisor_etcd_drill_log_retention_days`.
+
+## The agent guest
+
+A second transient guest, `etcd-drill-agent`, joins the drill guest's restored scratch server
+as a k3s agent. It renders from the same domain macro, `templates/etcd-drill-domain.j2`, and
+boots from the same seed, so it carries the same pinned host key. It differs in name, MAC and
+disk.
+
+- **Its address.** It has no DHCP reservation, so it takes a lease from the dynamic range. The
+  orchestrator reads that lease with `virsh domifaddr --source lease`, then pins the host key
+  at the address it found. A reservation would need a live `net-update` by hand, because the
+  libvirt arm's define reaches only the persistent network config.
+- **What ships into it.** daniel-server's `k3s` binary and `K3S_TOKEN`, written as
+  `/etc/etcd-drill-agent.env` for `systemd-run`'s `EnvironmentFile`, so the token never sits
+  in argv. It gets no R2 credential. The fence leg dials from it as well as from the drill
+  guest before either is handed the token, because an agent holding the token could join
+  production if the fence leaked.
+- **What runs.** `k3s agent --server https://<drill guest>:<PORT> --node-name etcd-drill-agent
+  --disable-apiserver-lb`, as the transient unit `etcd-drill-agent`. The port is the drill
+  script's own `PORT`, read by sourcing it. `--disable-apiserver-lb` keeps the agent on the scratch server,
+  because the restored `kubernetes` endpoints still name daniel-box.
+- **What keeps restored workloads off it.** A kubelet runs every pod bound to its node. The
+  node name is one the snapshot does not hold, and both k3s stages of the drill run with
+  `--disable-scheduler`, so nothing new is bound. The drill fails if a restored pod is bound to
+  the node anyway. A restored pod carries real credentials, and the guest has internet egress.
+- **What it proves.** An agent holding the cluster token trusts the restored CA through the
+  token's hash and gets its certificates from the restored server. It does not prove
+  daniel-server's own rejoin under its node name and node password.
 
 ## The SUC rehearsal mode
 

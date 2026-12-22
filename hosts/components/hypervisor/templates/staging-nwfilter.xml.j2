@@ -2,8 +2,8 @@
 <!--
   The egress fence for every guest on the staging network. One drop rule per production range
   — the LAN, the cluster's pod CIDR and its Service CIDR — applied at the guest's own tap
-  device. Since daniel-stage was retired (#2941) the only guest wearing it is the etcd restore
-  drill's, which needs the internet for R2 and nothing on the LAN.
+  device. Since daniel-stage was retired (#2941) the only guests wearing it are the etcd restore
+  drill's two, which need the internet for R2 and nothing on the LAN.
 
   DECIDED: a libvirt nwfilter, not a ufw `route deny` and not a FORWARD hook script.
   The first attempt (#508) was a ufw route rule on daniel-server. It deployed, `ufw status`
@@ -66,13 +66,12 @@
        and on a longhorn-ui pod IP 10.42.1.216, exposing a mutating `diskUpdate` action, while
        the LAN rule correctly refused the MetalLB VIP. A ClusterIP is not on the LAN.
 
-       Fencing those ranges is safe only while no guest on this network runs a multi-node
-       cluster of its own, and that is the assumption to check before building one. A guest's
-       own pod and Service traffic is delivered on its internal cni0 and by its own kube-proxy
-       rules; it never crosses the tap device this filter attaches to, so these rules cannot see
-       it. Add a second node on this bridge and pod-to-pod traffic starts crossing the wire,
-       where a /16 drop would break it. tests/staging/test_staging_egress_fence.py ties
-       that assumption to k3s_agent_node_ips and fails when it stops holding. -->
+       Fencing those ranges is safe only while no pod traffic crosses between guests on this
+       network. The drill's two guests form a cluster, but its scratch server runs no agent and
+       it runs no flannel, so no pod traffic crosses the tap device this filter attaches to.
+       Turn flannel on and pod-to-pod traffic starts crossing the wire, where a /16 drop would
+       break it. tests/staging/test_staging_egress_fence.py fails when the drill script stops
+       passing either the disable-agent flag or the flannel-backend=none flag. -->
 {% for cidr in [lan_subnet, k3s_pod_cidr, k3s_service_cidr] %}
   <rule action='drop' direction='out' priority='100'>
     <ip dstipaddr='{{ cidr.split('/')[0] }}' dstipmask='{{ cidr.split('/')[1] }}'/>

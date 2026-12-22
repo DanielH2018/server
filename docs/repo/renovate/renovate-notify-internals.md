@@ -111,9 +111,10 @@ Two pure modules, no I/O in either: `files/notify_logic.py` for the PR digest an
 dashboard-level arms, `files/pending_logic.py` for everything that parses, times or renders a
 Pending-Status-Checks item. `notify_logic` imports `PENDING_HEADER` from `pending_logic` and
 nothing goes the other way, so the pair cannot cycle. The fetch/persist/post shell is
-`files/renovate_notify.py`, which imports from both. `host_lib.py`,
-`renovate_identity.py`, which owns Renovate's GitHub logins, `ci_verdict.py` and
-`builder_ci_grade.py` are copied in from `hosts/lib/` — edit them there, not here.
+`files/renovate_notify.py`, which imports from both. `renovate_identity.py`, which owns
+Renovate's GitHub logins, `github_rest.py` and `builder_ci_grade.py` are copied in from
+`hosts/lib/`. `host_lib.py` and `ci_verdict.py` come from `/usr/lib/homelab/`, where the
+`host-lib` component installs them. Edit all five in `hosts/lib/`, not here.
 
 `renovate_notify.build_pr` parses a PR's check runs and commit statuses into `CheckRun` values,
 and `hosts/lib/ci_verdict.py:checks_verdict` grades them. A failed check in either source is

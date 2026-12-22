@@ -20,9 +20,10 @@ page that a failed run opens. This file holds the rules and the design for the c
   `StateDirectoryMode=0711`: the signer traverses the builder's directory to reach `staged/`, as
   `http.server` traverses the signer's to reach `repo/`.
 - `/usr/lib/homelab/builder/`, root-owned: `host_package_builder.py`, `homelab_tool_fetch.py` (the
-  `homelab-tools` step below), `builder_ci_grade.py`, `ci_verdict.py`, `builder_rollout_gate.py`, `prom_envelope.py`,
-  `builder_python.py`, `homelab_repo_sign.py`, `host_lib.py`, `github_rest.py` and `builder.conf`. The sources are in
-  `hosts/lib/`. The directory sits outside the builder's `ReadWritePaths`, so a builder run cannot
+  `homelab-tools` step below), `builder_ci_grade.py`, `builder_rollout_gate.py`, `prom_envelope.py`,
+  `builder_python.py`, `homelab_repo_sign.py`, `github_rest.py` and `builder.conf`. The sources are in
+  `hosts/lib/`. The scripts import `host_lib.py` and `ci_verdict.py` from `/usr/lib/homelab/`,
+  which the `host-lib` component installs. The builder's directory sits outside the builder's `ReadWritePaths`, so a builder run cannot
   rewrite the code the next run executes. `builder.conf` holds the CI contexts the builder grades a
   commit on, its walk bound, the repo and the Prometheus URLs, and no secret.
 - `/usr/lib/homelab/publish-textfile` and `/usr/lib/homelab/builder-fingerprint`, both root-owned.
@@ -217,8 +218,8 @@ start waits for a signer still running and never rewrites `staged/` under it.
   unit's `ExecStopPost=-+` line copies it through `publish-textfile`.
 - **The interpreter.** The unit runs the host's `/usr/bin/python3`, because the signer cannot
   read the builder's pinned interpreter under its 0700 state directory. The script is
-  stdlib-only. The signer takes its `log` and its atomic write from the `host_lib.py` installed
-  beside it, so that file is stdlib-only too. Each host package depends on
+  stdlib-only. The signer takes its `log` and its atomic write from `/usr/lib/homelab/host_lib.py`,
+  so that file is stdlib-only too. Each host package depends on
   `python3 (>= 3.14)`, the floor both files keep.
 - **The sandbox.** The directives that
   `hosts/lib/tests/package_builder/test_builder_component.py::test_each_unit_carries_the_plans_sandbox`

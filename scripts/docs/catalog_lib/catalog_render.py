@@ -81,49 +81,49 @@ def _autodeploy_badge(text: str) -> str:
     return _badge(text, cls)
 
 
+# The fields whose cell can read `UNKNOWN`, which both renderings count.
+_FIELDS = ("node", "route", "auth_tier", "backup_tier", "autodeploy")
+
+
 def _count_unknown(rows: list[ServiceRow], field: str) -> int:
     return sum(1 for r in rows if getattr(r, field).startswith(UNKNOWN))
 
 
 def render_markdown(rows: list[ServiceRow]) -> str:
-    """The service catalogue as a MkDocs page, grouped by host.
+    """The service catalogue as a MkDocs page, one table sorted by service name.
 
     A sibling of render_html over the same rows, not a second derivation: build_rows()
     stays the only place that reads the tree.
 
-    Ordering is by host then name rather than by input order. An unstable page would
-    make the docs-refresh cron commit on every run.
+    Ordering is by name rather than by input order. An unstable page would make the
+    docs-refresh cron commit on every run.
     """
     from lib.docs_provenance import generated_banner
 
-    hosts = sorted({r.host for r in rows})
     parts = [generated_banner("scripts/docs/service_catalog.py")]
     parts.append("# Services\n")
-    parts.append(f"{len(rows)} service(s) declared across {len(hosts)} host(s).\n")
-
-    header = "| Service | Route | Auth | Backup tier | Auto-deploy |"
-    divider = "|---|---|---|---|---|"
-
-    for host in hosts:
-        host_rows = sorted((r for r in rows if r.host == host), key=lambda r: r.name)
-        parts.append(f"\n## {host}\n")
-        parts.append(f"{len(host_rows)} service(s).\n")
-        parts.append(header)
-        parts.append(divider)
-        for row in host_rows:
-            cells = (
-                row.name,
-                linkify_fqdns(row.route),
-                row.auth_tier,
-                row.backup_tier,
-                row.autodeploy,
-            )
-            parts.append("| " + " | ".join(_md_cell(c) for c in cells) + " |")
-
-    unknowns = sum(
-        _count_unknown(rows, field)
-        for field in ("route", "auth_tier", "backup_tier", "autodeploy")
+    parts.append(
+        f"{len(rows)} service(s), each a k3s role. The Node column says where its pods "
+        "can run. `pinned` names the only node they schedule on, so they stop when it goes "
+        "down. `prefers` names the node they run on while it is up; they move to another "
+        "node when it is down. `free` lets the scheduler pick. A role with no pods in its "
+        "render configures something installed elsewhere, or routes to a backend outside "
+        "the cluster.\n"
     )
+    parts.append("| Service | Node | Route | Auth | Backup tier | Auto-deploy |")
+    parts.append("|---|---|---|---|---|---|")
+    for row in sorted(rows, key=lambda r: r.name):
+        cells = (
+            row.name,
+            row.node,
+            linkify_fqdns(row.route),
+            row.auth_tier,
+            row.backup_tier,
+            row.autodeploy,
+        )
+        parts.append("| " + " | ".join(_md_cell(c) for c in cells) + " |")
+
+    unknowns = sum(_count_unknown(rows, field) for field in _FIELDS)
     parts.append(
         f"\n## Underivable facts\n\n{unknowns} field(s) read `{UNKNOWN}`. "
         "A fact with no machine-readable source prints its reason rather than a guess — "
@@ -145,39 +145,31 @@ def render_html(rows: list[ServiceRow]) -> str:
     Returns:
         A complete, self-contained HTML document.
     """
-    hosts = sorted({r.host for r in rows})
-    total = len(rows)
-    unknown_fields = ["route", "auth_tier", "backup_tier", "autodeploy"]
     stats = "".join(
         f'<div class="stat"><span class="n">{_count_unknown(rows, f)}</span>'
         f'<span class="l">unknown {f.replace("_", " ")}</span></div>'
-        for f in unknown_fields
+        for f in _FIELDS
     )
     stats = (
-        f'<div class="stat"><span class="n">{total}</span><span class="l">services</span></div>'
-        + f'<div class="stat"><span class="n">{len(hosts)}</span><span class="l">hosts</span></div>'
+        f'<div class="stat"><span class="n">{len(rows)}</span><span class="l">services</span></div>'
         + stats
     )
-
-    sections = []
-    for host in hosts:
-        host_rows = sorted((r for r in rows if r.host == host), key=lambda r: r.name)
-        body = "".join(
-            "<tr>"
-            f"<td>{html.escape(r.name)}</td>"
-            f'<td class="muted">{html.escape(r.route)}</td>'
-            f"<td>{_auth_badge(r.auth_tier)}</td>"
-            f'<td class="muted">{html.escape(r.backup_tier)}</td>'
-            f"<td>{_autodeploy_badge(r.autodeploy)}</td>"
-            "</tr>"
-            for r in host_rows
-        )
-        sections.append(
-            f'<h2>{html.escape(host)} <span class="muted">({len(host_rows)} services)</span></h2>'
-            "<table><thead><tr><th>Service</th><th>Route</th>"
-            "<th>Auth</th><th>Backup tier</th><th>Auto-deploy</th></tr></thead>"
-            f"<tbody>{body}</tbody></table>"
-        )
+    body = "".join(
+        "<tr>"
+        f"<td>{html.escape(r.name)}</td>"
+        f'<td class="muted">{html.escape(r.node)}</td>'
+        f'<td class="muted">{html.escape(r.route)}</td>'
+        f"<td>{_auth_badge(r.auth_tier)}</td>"
+        f'<td class="muted">{html.escape(r.backup_tier)}</td>'
+        f"<td>{_autodeploy_badge(r.autodeploy)}</td>"
+        "</tr>"
+        for r in sorted(rows, key=lambda r: r.name)
+    )
+    table = (
+        "<table><thead><tr><th>Service</th><th>Node</th><th>Route</th>"
+        "<th>Auth</th><th>Backup tier</th><th>Auto-deploy</th></tr></thead>"
+        f"<tbody>{body}</tbody></table>"
+    )
 
     return f"""<!doctype html>
 <html lang="en">
@@ -192,7 +184,7 @@ def render_html(rows: list[ServiceRow]) -> str:
 never from a live deploy. "unknown" means the fact genuinely cannot be derived from the
 repo alone; see scripts/docs/service_catalog.py's FIELD NOTES for why.</p>
 <div class="stats">{stats}</div>
-{"".join(sections)}
+{table}
 </body>
 </html>
 """

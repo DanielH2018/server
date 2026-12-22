@@ -132,18 +132,15 @@ files:
   - {src: units/homelab-claude-guardrail-audit.service.j2, dst: /usr/lib/systemd/system/homelab-claude-guardrail-audit.service}
   - {src: units/homelab-claude-guardrail-audit.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-guardrail-audit.timer}
   - {src: files/claude_guardrail_ack.py, dst: /usr/lib/homelab/claude-guardrail-ack/claude_guardrail_ack.py, when: "claude_code_guardrail_ack_enabled"}
-  - {lib: host_lib.py, dst: /usr/lib/homelab/claude-guardrail-ack/host_lib.py, when: "claude_code_guardrail_ack_enabled"}
   - {src: templates/claude-guardrail-ack.json.j2, dst: /etc/homelab/claude-guardrail-ack.json, when: "claude_code_guardrail_ack_enabled"}
   - {src: units/homelab-claude-guardrail-ack.service.j2, dst: /usr/lib/systemd/system/homelab-claude-guardrail-ack.service, when: "claude_code_guardrail_ack_enabled"}
   - {src: units/homelab-claude-guardrail-ack.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-guardrail-ack.timer, when: "claude_code_guardrail_ack_enabled"}
   - {src: files/claude_dotfiles_mirror.py, dst: /usr/lib/homelab/claude-dotfiles-mirror/claude_dotfiles_mirror.py, when: "claude_code_dotfiles_mirror_enabled"}
-  - {lib: host_lib.py, dst: /usr/lib/homelab/claude-dotfiles-mirror/host_lib.py, when: "claude_code_dotfiles_mirror_enabled"}
   - {src: templates/claude-dotfiles-mirror.json.j2, dst: /etc/homelab/claude-dotfiles-mirror.json, when: "claude_code_dotfiles_mirror_enabled"}
   - {src: templates/claude-dotfiles-allowed-signers.j2, dst: /etc/claude-dotfiles/allowed_signers, when: "claude_code_dotfiles_mirror_enabled"}
   - {src: units/homelab-claude-dotfiles-mirror.service.j2, dst: /usr/lib/systemd/system/homelab-claude-dotfiles-mirror.service, when: "claude_code_dotfiles_mirror_enabled"}
   - {src: units/homelab-claude-dotfiles-mirror.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-dotfiles-mirror.timer, when: "claude_code_dotfiles_mirror_enabled"}
   - {src: files/claude_weekly_summary.py, dst: /usr/lib/homelab/claude-weekly-summary/claude_weekly_summary.py, when: "claude_code_weekly_summary_enabled"}
-  - {lib: host_lib.py, dst: /usr/lib/homelab/claude-weekly-summary/host_lib.py, when: "claude_code_weekly_summary_enabled"}
   - {src: templates/claude-weekly-summary.json.j2, dst: /etc/homelab/claude-weekly-summary.json, when: "claude_code_weekly_summary_enabled"}
   - {src: units/homelab-claude-weekly-summary.service.j2, dst: /usr/lib/systemd/system/homelab-claude-weekly-summary.service, when: "claude_code_weekly_summary_enabled"}
   - {src: units/homelab-claude-weekly-summary.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-weekly-summary.timer, when: "claude_code_weekly_summary_enabled"}
@@ -220,7 +217,6 @@ files:
   # No unit of its own: reconcile waits for an enabled unit, and a cold first run could outlast that
   # wait and hold the host, so the runner runs it before each episode.
   - {src: templates/claude-triage-setup.sh.j2, dst: /usr/lib/homelab/claude-triage-setup, mode: "0755", when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
-  - {lib: host_lib.py, dst: /opt/claude-triage/host_lib.py, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
   - {lib: prom_envelope.py, dst: /opt/claude-triage/prom_envelope.py, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
   - {lib: weekly_window.py, dst: /opt/claude-triage/weekly_window.py, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
   - {lib: claude_config_lock.py, dst: /opt/claude-triage/claude_config_lock.py, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
@@ -237,7 +233,6 @@ files:
   # Its allowlist and caps are pins in templates/claude-triage-pins.j2.
   - {src: templates/50-claude-restart.rules.j2, dst: /usr/share/polkit-1/rules.d/50-claude-restart.rules, when: "claude_code_restart_enabled and claude_code_agent_user_enabled and claude_code_triage_enabled"}
   - {src: files/claude_restart.py, dst: /opt/claude-restart/claude_restart.py, when: "claude_code_restart_enabled"}
-  - {lib: host_lib.py, dst: /opt/claude-restart/host_lib.py, when: "claude_code_restart_enabled"}
   - {shared: k8s_conditions.py, dst: /opt/claude-restart/lib/k8s_conditions.py, when: "claude_code_restart_enabled"}
   - {lib: weekly_window.py, dst: /opt/claude-restart/weekly_window.py, when: "claude_code_restart_enabled"}
   - {src: templates/claude-restart-config.json.j2, dst: /etc/claude-restart/config.json, when: "claude_code_restart_enabled"}
