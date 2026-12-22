@@ -111,6 +111,7 @@ def test_the_daily_seed_cap_counts_seeds_started_in_the_last_24h(capsys):
 
 
 def test_a_run_finishes_a_seed_whose_snapshot_another_run_created():
+    # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     world = World([NEW])
     world.snapshots["seed-0001"] = {}
     assert run(world) == 0

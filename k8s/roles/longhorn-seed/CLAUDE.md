@@ -47,10 +47,11 @@ loop, so its authority is written here to keep a later edit from widening it.
   and each seed it made. Read them with
   `probe.py loki-query '{container="longhorn-seed"}'`. A run that fails for three hours fires
   `LonghornSeedFailed` (`k8s/roles/observability/files/rules/pods.yaml`).
-- **A rerun creates nothing.** A run that finds a seed's Snapshot or Backup already under its
-  name takes the 409 as created, so an overlapping gate Job finishes the seed rather than
-  doubling it
-  (`k8s/roles/longhorn-seed/tests/test_longhorn_seed.py::test_a_second_run_creates_nothing`).
+- **A rerun creates nothing.** A run after a seed finds the seed's Backup CR and skips the
+  volume (`k8s/roles/longhorn-seed/tests/test_longhorn_seed.py::test_a_second_run_creates_nothing`).
+  A run that overlaps one, or follows one that stopped between the two creates, takes the 409
+  on a name already taken as created and finishes the seed rather than doubling it
+  (`k8s/roles/longhorn-seed/tests/test_longhorn_seed.py::test_a_run_finishes_a_seed_whose_snapshot_another_run_created`).
 - **Next-run review.** Before raising a cap, read a week of the job's count lines and
   `journalctl -t longhorn-backup-health`'s budget line.
 
