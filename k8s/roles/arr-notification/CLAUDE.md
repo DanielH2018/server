@@ -5,13 +5,13 @@ This role renders no manifest and starts no workload. It declares one *arr app's
 (`k8s/roles/arr-notification/files/seed_arr_notification.py:main`), so the notification is repo
 state rather than UI state. The declaration runs as a seed Job that the builders of
 sonarr, radarr, lidarr and prowlarr render (*The Job form*, below). Each builder reads
-this role's script and defaults by `role_file`. Those reads are the role's only
+this role's script by `role_scripts` and its defaults by `role_file`. Those reads are the role's only
 callers, and no app includes the role
 (`k8s/roles/arr-notification/tests/test_seed_job.py::test_the_seed_job_reads_no_role_but_its_app_and_arr_notification`).
 
 ## No standalone deploy tag: `--tags arr-notification` matches no play and deploys nothing
 
-Its callers reach it through a `role_file` read, never through
+Its callers reach it through those two reads, never through
 `--tags arr-notification`. It is not a `containers_list` entry, so a promoted image bump
 here would match no play and deploy nothing while reporting success.
 `k8s/roles/arr-notification/defaults/main.yml:k8s_autodeploy` is false for the same reason; the
@@ -57,7 +57,7 @@ in the caller, because `scripts/lib/k8s_role_callers.py:role_callers` reads only
 templates and builder, and those reads are each app's only edge to this role
 (`scripts/lib/tests/k8s/test_k8s_role_callers.py::test_the_lookup_form_resolves`).
 
-- **The script is the one this role ships**, read by a cross-role `role_file`, so a change here
+- **The script is the one this role ships**, read by a cross-role `role_scripts`, so a change here
   changes all four apps' renders. The seed also reads
   `k8s/roles/arr-notification/defaults/main.yml:arr_notification_name`,
   `k8s/roles/arr-notification/defaults/main.yml:arr_notification_triggers` and
