@@ -14,7 +14,7 @@
 # Prometheus's ArtifactsSyncFailed and ArtifactsSyncNotReporting rules page from that file.
 # Environment, optional: SYNC_ARTIFACTS_STATE_DIR (default /tmp), which holds
 # the lock and the per-peer failure counters. The peers it pulls from are the
-# claude_code_artifacts_peer_sources entries rendered into this file.
+# artifacts_peer_sources entries rendered into this file.
 set -euo pipefail
 
 for arg in "$@"; do
@@ -42,7 +42,7 @@ status=0
 verdict=up
 report=""
 {% set _ssh = 'ssh -o BatchMode=yes -o ConnectTimeout=10 -o ClearAllForwardings=yes${RUNTIME_DIRECTORY:+ -o ControlMaster=auto -o ControlPath=$RUNTIME_DIRECTORY/%C -o ControlPersist=60}' %}
-{% for peer in claude_code_artifacts_peer_sources %}
+{% for peer in artifacts_peer_sources %}
 # ClearAllForwardings: a LocalForward from ~/.ssh/config whose local port is held fails the whole
 # ssh.
 # --chmod=D0750 must equal the mode of homelab-artifacts.conf's `d` line, or -a flips it each run.
@@ -54,10 +54,10 @@ report=""
 # With no RUNTIME_DIRECTORY, as in the tests, each rsync opens its own connection.
 if rsync -a --delete --chmod=D0750 --timeout=60 \
     -e "{{ _ssh }}" \
-    "{{ peer.ssh_target }}:{{ peer.path }}/" "{{ claude_code_artifacts_peer_dir }}/{{ peer.name }}/"{% if peer.stars_path | default('') %} \
-  && { [ ! -f "{{ claude_code_artifacts_stars_file }}" ] || rsync -a --timeout=60 \
+    "{{ peer.ssh_target }}:{{ peer.path }}/" "{{ artifacts_peer_dir }}/{{ peer.name }}/"{% if peer.stars_path | default('') %} \
+  && { [ ! -f "{{ artifacts_stars_dir }}/{{ artifacts_stars_name }}" ] || rsync -a --timeout=60 \
     -e "{{ _ssh }}" \
-    "{{ claude_code_artifacts_stars_file }}" "{{ peer.ssh_target }}:{{ peer.stars_path }}"; }{% endif %}; then
+    "{{ artifacts_stars_dir }}/{{ artifacts_stars_name }}" "{{ peer.ssh_target }}:{{ peer.stars_path }}"; }{% endif %}; then
   # A recovered run forgets the streak, so the next outage counts from zero.
   if [ -f "${state_dir}/sync-artifacts-{{ peer.name }}.fails" ]; then
     echo "{{ peer.name }} recovered after \

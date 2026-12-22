@@ -60,7 +60,7 @@ def _bundle(*tags: RenderedTag, keys=("email",), dotenv=DOTENV) -> dict[str, str
 
 
 def _expected(name: str) -> dict:
-    """D2's *The per-tag Kustomization*, without `postBuild`."""
+    """The per-tag Kustomization, without `postBuild`."""
     return {
         "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
         "kind": "Kustomization",

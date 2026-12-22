@@ -933,7 +933,7 @@ Instead it reads the cluster every 30 seconds:
   line names the held SHA and, for a `failed=` hold, the failed names, and says whether any
   of them is one of this PR's services. The held SHA is the newest commit the promotion
   carried, which may be another PR's, so a hold naming none of this PR's services was most
-  likely caused by another merge in it, or by a run it superseded (D7, #6199). The
+  likely caused by another merge in it, or by a run it superseded (#6199). The
   `LAND-RESULT:` line carries the same answer for a program as `hold_owner` (*The
   `LAND-RESULT:` line*). Clearing the hold is
   the operator's decision, approved through the permission prompt the agent's clear raises. `promote`'s `settle` job writes a `failed=` hold when a promotion fails
@@ -1048,8 +1048,7 @@ either end exits 2, and the step fails without a verdict.
 refused a PR that changed two roles on different planes along one dependency edge, because
 `land.sh` applied the Ansible half and `promote` the Flux half in whichever order they
 finished. The module was `cross_plane_order.py`. D5 left no Ansible-owned k8s role, so the arm
-had no subject, and D6.12 deleted it with the replay script that measured its cost
-(`docs/archive/deploy/d6-delete-old-path.md`, *The render-diff gates after D6*).
+had no subject, and D6.12 deleted it with the replay script that measured its cost.
 
 ### A cluster pin moves forward, one step, alone in its PR
 

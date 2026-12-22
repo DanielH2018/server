@@ -49,9 +49,7 @@ KUBERNETES_OPENAPI = "https://raw.githubusercontent.com/kubernetes/kubernetes/{t
 # The apiVersions this repo renders, as upstream names their files. Kept in step with the tree by
 # the `rendered-kinds-have-vendored-schemas` row of tests/k8s/rendered_properties/test_rendered_properties.py,
 # which reads the manifests, so a manifest in a new group fails there until its group is added
-# here. apiextensions.k8s.io is listed ahead of its first manifest, for the Flux
-# CustomResourceDefinitions that slice D1's flux role renders
-# (docs/archive/deploy/d1-flux-installed.md).
+# here. apiextensions.k8s.io covers the CustomResourceDefinitions that roles such as flux ship.
 CORE_GROUP_FILES = [
     "api__v1_openapi.json",
     "apis__admissionregistration.k8s.io__v1_openapi.json",

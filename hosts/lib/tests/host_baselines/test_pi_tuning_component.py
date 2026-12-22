@@ -392,27 +392,6 @@ def test_the_profile_exports_the_sops_age_key_path(package):
 # pi-peer-backup's key and the interim tokens.
 
 
-def test_the_key_pins_the_directory_the_cronjob_pulls(package):
-    user = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)["sys_user"]
-    (edit,) = [
-        e
-        for e in package.lines
-        if e["path"].endswith("/.ssh/authorized_" + "keys")
-        and e["regexp"] == "pi-peer-backup-cronjob"
-    ]
-    defaults: dict = as_object(
-        yaml_fast.safe_load(
-            (REPO / "k8s/roles/pi-peer-backup/defaults/main.yml").read_text()
-        ),
-        "pi-peer-backup defaults/main.yml",
-    )
-    k8s = defaults["pi_peer_backup_src_dir"]
-    pinned = re.search(
-        r'command="/usr/local/bin/pi-peer-backup-shell (\S+)"', edit["line"]
-    )
-    assert pinned and pinned.group(1) == k8s.replace("{{ sys_user }}", user)
-
-
 # The node exporter's textfile directory.
 
 

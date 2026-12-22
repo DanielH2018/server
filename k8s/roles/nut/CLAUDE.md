@@ -57,7 +57,7 @@ secondary powers off.
 
 **Both nodes are armed.** daniel-server reaches upsd over the pod's
 `127.0.0.1:3493` hostPort; daniel-box crosses nodes to the Service's pinned ClusterIP
-(`nut_k8s_cluster_ip` in `k8s/roles/nut/defaults/main.yml`). An unarmed daniel-box would run to
+(`nut_k8s_cluster_ip` in `estate/vars.yml`). An unarmed daniel-box would run to
 battery end and lose power mid-write with etcd, the Longhorn primary replicas, Traefik and LAN
 DNS on it.
 
@@ -83,9 +83,8 @@ roughly 11 minutes for the poweroffs. `hosts/tests/host_config/test_nut_host_sec
 delay stays inside that band while a host beyond `ups_host` is armed.
 
 **Pinned ClusterIP.** The Service pins `spec.clusterIP`, because daniel-box's package
-renders the address literally into `upsmon.conf`. A Service recreate keeps the address. The
-package's copy is `nut_host_upsd_clusterip` in `hosts/components/nut-secondary/component.yml`,
-and `hosts/tests/host_config/test_nut_host_secondary.py` pins the two together.
+renders the address literally into `upsmon.conf`. A Service recreate keeps the address. Both
+read `estate/vars.yml:nut_k8s_cluster_ip`.
 
 **Manual shutdown drill (operator-only).** It powers both nodes off, so have
 console access to each: `kubectl -n homelab exec deploy/nut -- upsmon -c fsd` → host poweroff

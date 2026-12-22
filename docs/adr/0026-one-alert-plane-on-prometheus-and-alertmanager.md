@@ -24,6 +24,11 @@ retired. Two statements below no longer hold.
 - *Open questions* leaves the Pi's AutoKuma labels for H5 to drop. The `pi-compose` services
   no longer carry them, so that question is closed.
 
+Amended on 2026-12-22. *Decision* said alerts also go to Home Assistant mobile, and no such
+receiver was built. The operator ruled that day to correct this record and build no receiver.
+*Decision* names the receivers that shipped, and *Alternatives not taken* holds the reason.
+The decision stands: every check pages through Alertmanager.
+
 ## Context
 
 Two systems page today. Prometheus and Alertmanager carry the rules that slices M1 to M5 add.
@@ -54,9 +59,11 @@ its startup grace and the streaks of the rows that read Prometheus are `for:` an
 
 Every check pages through Alertmanager, and Uptime Kuma is retired.
 
-- **Rules live in git.** `promtool test rules` and pint test them. Alertmanager sends them to
-  Discord, email and Home Assistant mobile. A `Watchdog` rule always fires to
-  Healthchecks.io, so an Alertmanager outage pages off-site.
+- **Rules live in git.** `promtool test rules` and pint test them. Alertmanager sends every
+  page to Discord, and sends each critical to email as well. A `Watchdog` rule always fires to
+  Healthchecks.io, so an Alertmanager outage pages off-site. No alert goes through Home
+  Assistant. `k8s/roles/observability/templates/config/alertmanager.yml.j2` defines the
+  receivers and their routes.
 - **Producers follow one recipe each.** A check that reads Prometheus becomes a rule. A check
   that reads Loki becomes a LogQL rule on the `loki-homelab` ruler. A host producer writes a
   node_exporter textfile metric. An ingress probe becomes a `blackbox_exporter` module. A
@@ -78,6 +85,9 @@ Every check pages through Alertmanager, and Uptime Kuma is retired.
 
 ## Alternatives not taken
 
+- **A Home Assistant mobile receiver.** Home Assistant runs on the cluster it would report on,
+  so it adds little when the cluster itself has a problem. The notifications that Home
+  Assistant's own automations push to the phone are separate from this alert plane.
 - **`Gatus`.** The target architecture rejects it. It removes D1 and keeps D2 and D3.
 - **Harden Kuma.** The target architecture rejects it. It guards D1 and nothing else.
 - **A CronJob that exits non-zero on a bad verdict**, so that kube-state-metrics' failure

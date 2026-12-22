@@ -7,8 +7,8 @@ was mothballed, or has been superseded by a design that stayed live. History fol
 A programme with more than a couple of documents gets a subdirectory named for it, and the
 shared filename prefix moves onto that directory — `networkpolicy/slice5-plan.md`, not
 `networkpolicy-slice5-plan.md`. The subdirectories here are `k3s-migration/`, `networkpolicy/`,
-`zero-downtime/` and `docs-ui-and-adrs/`, plus two of the target-architecture migration's
-slice trees: `deploy/` and `host/`.
+`zero-downtime/` and `docs-ui-and-adrs/`, plus one of the target-architecture migration's
+slice trees: `host/`.
 
 **DECIDED: the `slice-` prefix in `k3s-migration/` stays, against the rule above.** Those
 filenames are a citation key, not decoration: manifest templates cite them by name, and a
@@ -63,7 +63,7 @@ recording rather than that nobody looked.
 | `uptime-kuma-autokuma-record.md` | M6 retired Uptime Kuma; C-2b deleted the role | `docs/monitoring/observability/monitor-bridge-checks.md`; `docs/monitoring/observability/observability-dashboards.md` | [ADR-0026](../adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md) |
 | `alert-triggered-diagnosis.md` | the #4616 no-go was superseded on 2026-10-15, when the operator ruled that the `claude` user triages a monitor alert end to end | `docs/claude/sessions/claude-agent-user.md` → *Alert-triggered triage* | — |
 | `gitops-pipeline.md` | H7.53 deleted the GitOps deployer the page described; what stays true of it moved on 2026-11-12 (#8164) | `docs/deploy/deploying.md`; `docs/deploy/landing/landing.md` → *The CI wait* | — |
-| `deploy/`, `host/` (from `docs/target-architecture/`) | every slice's `Status:` line reads DONE or ARCHIVED; the migration finished on 2026-11-12 | [What the migration built](../adr/background/what-the-migration-built.md), `docs/deploy/flux-deploy-plane.md`, `docs/deploy/host-packages.md` | [ADR-0020](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md), [ADR-0026](../adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md), [ADR-0029](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) |
+| `host/` (from `docs/target-architecture/`) | every slice's `Status:` line reads DONE or ARCHIVED; the migration finished on 2026-11-12 | [What the migration built](../adr/background/what-the-migration-built.md), `docs/deploy/flux-deploy-plane.md`, `docs/deploy/host-packages.md` | [ADR-0020](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md), [ADR-0026](../adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md), [ADR-0029](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) |
 | `design.md`, `contracts.md` (from `docs/target-architecture/`) | ARCHIVED on 2026-11-13 (the pages' own status lines) | [What the migration built](../adr/background/what-the-migration-built.md) | the same three ADRs |
 | `test-coverage-snapshot.md` | one coverage run at `ec7b15021` on 2026-11-14; it gates nothing | none — coverage is not part of CI | — |
 | `coordinator-first-two-project-run.md` | the coordinator tree's first two-project run, 2026-11-19 to 2026-11-20 | `docs/claude/sessions/issue-claiming-and-fanout.md` | that page's *Decisions, with their dates* |
@@ -121,3 +121,4 @@ A clone without the tag gets it with `git fetch origin tag archive-2026-12`.
 | `render/` (4 plans) | [The homelab-render renderer](../deploy/homelab-render.md), [ADR-0028](../adr/0028-the-renderer-supports-a-closed-jinja-subset.md) |
 | `docs/target-architecture/docs-guard/` (11 plans) | [ADR-0023](../adr/0023-fact-support-is-a-diff-notice.md), [ADR-0031](../adr/0031-each-kind-of-fact-has-one-stateless-detector.md), `.claude/rules/facts.md` |
 | `monitoring/` (7 plans) | [Alert plane rule catalogue](../monitoring/alerting/alert-plane-rules.md), whose *The producer metric contract* is the format every host check writes; [ADR-0026](../adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md); [Healthchecks.io deadman](../monitoring/alerting/healthchecks-io-deadman.md); the `karma` and `loki-homelab` roles' `CLAUDE.md` |
+| `deploy/` (7 plans) | [The Flux deploy plane](../deploy/flux-deploy-plane.md), [Landing](../deploy/landing/landing.md), [Secret rotation](../deploy/secret-rotation.md), [Volume snapshot drills](../recovery/drills/volume-snapshot-drills.md), [ADR-0020](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md), [ADR-0022](../adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) |

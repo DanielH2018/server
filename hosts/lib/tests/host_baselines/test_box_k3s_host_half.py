@@ -24,7 +24,7 @@ from lib.json_types import as_object
 from lib.proc_testing import run, write_exec
 from lib.render_context import render_context
 from lib.render_guard import copy_host_files
-from lib.repo_paths import K3S_DEFAULTS, K3S_SERVER, K8S_ROLES, REPO
+from lib.repo_paths import K3S_DEFAULTS, K3S_SERVER, REPO
 from renderer.renderer_lib import host as host_mode
 
 HOST = "daniel-box"
@@ -72,17 +72,6 @@ def test_the_media_directories_are_tmpfiles_lines_with_no_mode(package):
         "d /srv/media/media/music - 1000 1000 -",
         "d /srv/media/torrents - 1000 1000 -",
     ]
-
-
-def test_the_media_path_copy_equals_the_k8s_roles_default():
-    spec: dict = as_object(
-        yaml_fast.safe_load((REPO / "hosts" / HOST / "package.yml").read_text()),
-        "package.yml",
-    )
-    assert (
-        spec["defaults"]["media_volume_host_path"]
-        == role_defaults(K8S_ROLES / "media-volume")["media_volume_host_path"]
-    )
 
 
 @pytest.mark.parametrize("cron", sorted(TIMERS))

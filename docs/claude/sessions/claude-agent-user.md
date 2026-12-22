@@ -443,7 +443,7 @@ hardening of the pod would drop the capability.
 | `HOME`, `PATH`, `KUBECONFIG`, `ExecStart`, `WorkingDirectory` through `sys_user` | `hosts/components/claude-code/templates/claude-rc.service.j2` |
 | `claude_code_login_uid` and `claude_code_login_uids`, which drive the login-slice caps | `hosts/components/claude-code/defaults/main.yml` |
 | `claude_code_memory_sync_dir` and the path-derived project key | `hosts/components/claude-code/defaults/main.yml` |
-| `artifacts_host_dir` and its bind mount | `k8s/roles/artifacts/defaults/main.yml` |
+| `artifacts_host_dir` and its bind mount | `estate/vars.yml` |
 | Hooks that hard-code `/home/ubuntu`, and `SUDO_ASKPASS` | the dotfiles repo's `~/.claude` sources |
 | `/home/ubuntu` literals in repo tooling | the non-test files `git grep -l /home/ubuntu -- '*.py' '*.sh' '*.j2'` lists outside `tests/` (8 on 2026-10-10) |
 | The SessionStart banner's other-session list | It reads `git worktree list`, so it shows only sessions in the same clone |

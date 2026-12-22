@@ -24,8 +24,6 @@ and the *Mode* bullet below says why.
 - **Keep both annotations on the stamp ConfigMap**, `ssa: IfNotPresent` and `prune: disabled`
   (`tests/k8s/flux/test_restore_drill_stamps.py::test_the_stamp_configmap_renders_empty_with_both_annotations`).
   Deleting the ConfigMap is **operator-only**.
-- **Keep `longhorn_drill_namespace` equal to `k3s_longhorn_restore_drill_namespace`**
-  (`tests/k8s/flux/test_restore_drill_stamps.py::test_the_stamp_namespace_equals_the_host_drills`).
 
 `docs/recovery/drills/longhorn-restore-drill-record.md` holds each section's full text.
 

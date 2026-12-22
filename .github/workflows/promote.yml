@@ -1,10 +1,9 @@
 name: promote
 
 # Publishes each green master commit as an OCI artifact, signs it, and moves the `prod` tag
-# that Flux follows to the newest published master commit. The plan and the reasons for every
-# guard below are in docs/archive/deploy/d1-flux-installed.md (*Decisions*), and
-# docs/archive/contracts.md C2 is the contract. The operator's view is
-# docs/deploy/flux-deploy-plane.md.
+# that Flux follows to the newest published master commit. docs/archive/contracts.md C2 is
+# the contract. docs/deploy/flux-deploy-plane.md (*Publishing and promotion*, *Verification*,
+# *Tokens*) is the operator's view and has the reasons for the guards below.
 #
 # Fourteen jobs, so code that runs during a render or a decision never holds a token that can
 # sign, push, move a tag or post a status:
