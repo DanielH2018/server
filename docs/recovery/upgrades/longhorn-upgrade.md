@@ -31,9 +31,8 @@ kubeconfig: gate 2 reads the restore drill's stamp from its ConfigMap, and a Con
 ruled 2026-10-16), so `land.sh --arm-merge --await-merge` runs
 `runbook_gates.py longhorn-upgrade` before it merges a PR that changes `k3s_longhorn_version`.
 `scripts/deploy_tools/land_lib/pin_gate.py` owns the check. The pin is `k3s_longhorn_version` in
-`k8s/roles/longhorn/defaults/main.yml`. Before the gates, it refuses in three cases:
+`k8s/roles/longhorn/defaults/main.yml`. Before the gates, it refuses in two cases:
 
-- on any host but daniel-box;
 - while `DEPLOY_HOLD` reads anything but `none`, empty and missing included;
 - while (`last-good`, master tip] already holds a change to the pin, so a second bump never
   merges ahead of the first one's verification.
@@ -84,7 +83,7 @@ merges it outside `land.sh`, runs `land.sh --regate <pr>` for it, then clears th
    fails if the patched class differs from upstream's in anything but that parameter. Apply the same
    diff to `nobackup_class` in `k8s/roles/longhorn/builder.py`.
 3. **Merge through `land.sh`.** The merge is the apply.
-   On daniel-box, run the command the `land-after-merge` skill gives for this PR. `land.sh` runs
+   Run the command the `land-after-merge` skill gives for this PR. `land.sh` runs
    the gates above, posts `homelab/upgrade-gates`, merges, and follows the merge until `promote`
    has applied it. The `longhorn` Kustomization renders `wait: true`, so Flux waits for every
    object it applies, the manager DaemonSet and the driver deployer among them, within the
@@ -95,7 +94,7 @@ merges it outside `land.sh`, runs `land.sh --regate <pr>` for it, then clears th
    ```
    A new StorageClass parameter changes a field that Kubernetes treats as immutable. The manager
    does not necessarily replace a class whose ConfigMap changed. Before the next step, run the
-   health gate on daniel-box:
+   health gate:
    ```bash
    uv run python scripts/diagnostics/probe.py health longhorn
    ```

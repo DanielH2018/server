@@ -788,7 +788,7 @@ guard lines of every step that ran, including the guards that passed. Most steps
 
 **A PR that bumps a forward-only pin merges only through the pin gate.** When the head moves
 `k3s_longhorn_version` or `k3s_metallb_version`, `land_lib/pin_gate.py` runs before the direct
-merge. It refuses on any host but daniel-box. It refuses while `DEPLOY_HOLD` reads anything
+merge. It refuses while `DEPLOY_HOLD` reads anything
 but `none`, and an empty or missing value refuses too. It also refuses while (`last-good`,
 master tip] already changes the same pin. It then runs `runbook_gates.py longhorn-upgrade` or
 `metallb-upgrade`, and a non-zero exit refuses. On a pass it posts the commit status

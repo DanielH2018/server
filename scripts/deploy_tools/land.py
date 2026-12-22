@@ -74,7 +74,7 @@ the ready flip. The wait then continues inside the merge budget; a second draft-
 same head ends `merge-timeout`.
 
 A PR THAT BUMPS A FORWARD-ONLY PIN MERGES ONLY THROUGH THE PIN GATE. When the head moves
-`k3s_longhorn_version` or `k3s_metallb_version`, the direct merge first requires daniel-box,
+`k3s_longhorn_version` or `k3s_metallb_version`, the direct merge first requires
 DEPLOY_HOLD reading `none`, no bump of that pin in (last-good, master tip], and a green
 `runbook_gates.py longhorn-upgrade` or `metallb-upgrade`. It then posts `homelab/upgrade-gates`
 on the head. `--regate <pr>` re-runs the gates for a merged bump and re-posts the status; it
