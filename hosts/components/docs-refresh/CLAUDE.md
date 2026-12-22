@@ -3,9 +3,9 @@
 ## Autonomous-role contract (the refresh publishes generated docs with no human in the loop)
 
 Twice daily (06:17 and 18:17, daniel-box only), docs-refresh regenerates the reference pages
-and the infra map, and refreshes the test shard-weights table from CI's own logs. It records
-what each test module depends on for one twelfth of the suite, rebuilds the site, and publishes
-the diff through a PR that a detached landing merges.
+and refreshes the test shard-weights table from CI's own logs. It records what each test module
+depends on for one twelfth of the suite, rebuilds the site, and publishes the diff through a PR
+that a detached landing merges.
 
 - **Scope:** four derived paths and nothing else — `docs/reference/`, `docs/assets/generated/`,
   the shard-weights table `scripts/dev/pytest_shard_runner_weights.json`, and

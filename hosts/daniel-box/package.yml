@@ -90,7 +90,14 @@ components:
   - board-sync
   - promote-window-end
   - backprop
+<<<<<<< HEAD
   - infra-map
+||||||| parent of 39fba08e8 (Delete the infrastructure map and the Flux takeover tools)
+  - infra-map
+  - eval-sweep
+=======
+  - eval-sweep
+>>>>>>> 39fba08e8 (Delete the infrastructure map and the Flux takeover tools)
   - worktree-sweep
   - secret-rotation
   - loki-route-witness

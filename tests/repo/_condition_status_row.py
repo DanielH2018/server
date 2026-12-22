@@ -65,7 +65,6 @@ CONDITION_STATUS_IS_PARSED = Census(
             "scripts/diagnostics/probe_lib/flux.py",
             "scripts/diagnostics/probe_lib/health_alerts.py",
             "scripts/diagnostics/probe_lib/health_cronjob.py",
-            "scripts/infra_map/live.py",
             "scripts/lib/longhorn_lib/longhorn_backup_health_logic.py",
             "scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py",
             "scripts/renderer/deletion_drill.py",

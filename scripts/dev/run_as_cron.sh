@@ -114,8 +114,8 @@ the script rather than trusting the environment — check the kubeconfig is READ
 merely present, pass it as an explicit --kubeconfig, and treat a missing tool or config
 as a fault that exits non-zero without overwriting prior good output.
 
-scripts/infra_map/gen_infra_map.py's find_tool() / find_kubeconfig() / MissingToolError
-are the worked example in this repo.
+scripts/lib/kubectl.py's find_tool() / find_kubeconfig() / MissingKubectl are the worked
+example in this repo.
 MSG
     exit "$EMPTY_SUCCESS_EXIT"
 fi

@@ -43,7 +43,7 @@ _mod = _load("block-protected-bash")
 # CONTENT (its SOPS integrity MAC), docs/reference/ by the generated_from: banner.
 FLAGGED_WRITES = [
     "sed -i s/a/b/ secrets/secrets.yml",
-    "cat > docs/assets/generated/infra-map.svg <<EOF",
+    "cat > docs/assets/generated/critical-memory-p95.json <<EOF",
     "tee docs/reference/services.md",
     "echo x >> secrets/secrets.yml",
     "perl -pi -e s/a/b/ secrets/secrets.yml",

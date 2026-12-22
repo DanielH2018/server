@@ -113,10 +113,6 @@ SHIMMED_PATHS = Census(
             "caller choose what root runs; its tests import it, so leakguard's `Popen` "
             "wrapper still sees each launch as the test's direct child"
         ),
-        "hosts/components/claude-code/files/homelab-takeover-check.sh": (
-            "it runs under sudo and ignores every override as root, for rootq's reason; as "
-            "non-root it takes `HOMELAB_TC_KUBECTL`, which its tests set"
-        ),
         "hosts/bootstrap-host.sh": (
             "every use is `$ROOT$K3S_BIN`, and its tests point `HOMELAB_ROOT` at a fake root"
         ),
@@ -228,15 +224,10 @@ RESET_PATHS = Census(
     must_find=frozenset(
         {
             "hosts/components/github-checks/templates/github-ruleset-drift.sh.j2",
-            "hosts/components/claude-code/files/homelab-takeover-check.sh",
+            "hosts/components/claude-code/files/homelab_rootq.py",
         }
     ),
     allow={
-        "hosts/components/claude-code/files/homelab-takeover-check.sh": (
-            "it runs under sudo and must not trust the caller's PATH; every cluster binary it "
-            "runs comes from a variable (`KUBECTL`, `FLUX`, `UV`, `USER_KUBECTL`) that "
-            "`test_takeover_check.py` points at a stub through `HOMELAB_TC_*`"
-        ),
         "hosts/components/claude-code/files/homelab_rootq.py": (
             "root's children get a fixed environment; its tests import it, so each child is "
             "the test's direct child and leakguard's `Popen` wrapper shims that `env`"

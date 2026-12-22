@@ -417,9 +417,9 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   is double-quoted (`scripts/renderer/renderer_lib/manifest_yaml.py:represent_str`). A
   builder's manifests carry no `#` comment, so a reason goes in the builder source beside
   the field.
-- **The readers of a role's render.** `scripts/validate/render_lib/k8s.py`,
-  `scripts/diagnostics/probe_lib/health_render.py` and `scripts/infra_map/inventory.py` find
-  a builder role by `has_builder`, and the last two read its objects through
+- **The readers of a role's render.** `scripts/validate/render_lib/k8s.py` and
+  `scripts/diagnostics/probe_lib/health_render.py` find a builder role by `has_builder`, and
+  the second reads its objects through
   `scripts/renderer/renderer_lib/cluster.py:RenderedTag.manifest_texts`.
   `scripts/docs/catalog_lib/route_facts.py` reads a builder role's rendered IngressRoutes
   for the same reason: a builder that writes only confined doors, as the `loki-homelab` one

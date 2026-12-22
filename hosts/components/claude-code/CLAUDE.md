@@ -36,7 +36,7 @@ for what they render. `docs/claude/sessions/claude-code-rc-caps.md` holds the re
 `hosts/components/claude-code/` ships Claude Code's host half in `homelab-daniel-server`
 and `homelab-daniel-box`: the Remote Control host, the background resume, the cgroup
 metrics, the caps, the two alerts, rootq, the agent user and its home, the agent's lander, the
-server-batch lander, the pipeline timeline, the weekly runs summary, the memory store copy, the takeover check, triage,
+server-batch lander, the pipeline timeline, the weekly runs summary, the memory store copy, triage,
 the homelab-ui browser toolchain, and the artifacts node's peer sync and OTLP-door heartbeat.
 The operator's own Claude Code install is the dotfiles repo's.
 
@@ -940,8 +940,7 @@ nobody ran the joiner was lost. This timer runs it daily as `ubuntu`.
 
 ## The root helpers: read `docs/claude/claude-tooling.md` before you change a helper, its allowlist or its grant
 
-`docs/claude/claude-tooling.md` holds both grants. The takeover check
-(`claude_code_takeover_check_enabled`) runs a takeover PR's dry runs as root on daniel-box.
+`docs/claude/claude-tooling.md` holds the grant.
 rootq reads root-only host state through a sudo line, and the
 agent user reaches it through `homelab-rootq.socket`. Read that page before you change a
 helper, its allowlist or its grant.

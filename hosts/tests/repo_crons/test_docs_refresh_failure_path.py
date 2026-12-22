@@ -121,7 +121,7 @@ def _tree(tmp_path: Path) -> Path:
 def _stage_a_regeneration(repo: Path, stamp: Path) -> str:
     """Regenerate one page and add one, stage both, and return the captured name-status."""
     (repo / "docs/reference/state.md").write_text("regenerated state\n")
-    (repo / "docs/assets/generated/infra-map.svg").write_text("<svg/>\n")
+    (repo / "docs/assets/generated/critical-memory-p95.json").write_text("{}\n")
     run = _bash(
         "git add docs/reference/state.md docs/assets/generated && "
         "git diff --cached --name-status --no-renames",

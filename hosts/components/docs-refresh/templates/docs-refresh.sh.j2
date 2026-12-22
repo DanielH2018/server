@@ -354,7 +354,7 @@ fi
 # Exit 1: the commit is still local in the tree; exit 2: the branch is on origin without a PR.
 PUB_MSG="$("$UV" run --frozen python scripts/deploy_tools/publish_pr.py publish \
   --prefix "$PR_BRANCH_PREFIX" --title "docs: refresh generated reference pages and test shard weights" \
-  --body "Derived output only, from the twice-daily docs-refresh cron: the pages under docs/reference/, the infra map, the pytest shard-weights table and the test-dependency table. The first two are reproducible by scripts/docs/build_docs.py and the tables by scripts/dev/pytest_shard.py and scripts/dev/affected_tests.py. Opened as a PR because a repository ruleset rejects direct writes to master." \
+  --body "Derived output only, from the twice-daily docs-refresh cron: the pages under docs/reference/ and docs/assets/generated/, the pytest shard-weights table and the test-dependency table. The pages are reproducible by scripts/docs/build_docs.py and the tables by scripts/dev/pytest_shard.py and scripts/dev/affected_tests.py. Opened as a PR because a repository ruleset rejects direct writes to master." \
   2>&1)"
 PUB_RC=$?
 # 2>&1 also captures uv's resolver chatter, and the journal splits a record at each newline:

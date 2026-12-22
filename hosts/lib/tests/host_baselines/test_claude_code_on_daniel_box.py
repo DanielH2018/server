@@ -44,8 +44,6 @@ SLICE_TWO = (
     f"{UNITS}/homelab-claude-fanout-server-lander.timer",
     f"{UNITS}/homelab-claude-pipeline-timeline.timer",
     f"{UNITS}/homelab-claude-memory-sync.timer",
-    "/usr/local/sbin/homelab-takeover-check",
-    "/etc/sudoers.d/homelab-takeover-check",
 )
 # The third slice: triage, the agent's home and the homelab-ui browser toolchain.
 SLICE_THREE = (
@@ -117,12 +115,6 @@ def test_daniel_box_ships_each_slice_four_subject(box):
 
 def test_daniel_server_ships_none_of_the_artifacts_node_timers(server):
     assert [path for path in SLICE_FOUR if path in server.files] == []
-
-
-def test_the_takeover_check_runs_homelab_tools_flux(box):
-    wrapper = box.files["/usr/local/sbin/homelab-takeover-check"][0].decode()
-    assert "FLUX=/usr/lib/homelab/bin/flux\n" in wrapper
-    assert "homelab-tools" in box.depends
 
 
 def test_daniel_server_ships_the_browser_only_to_take_it_back(server):

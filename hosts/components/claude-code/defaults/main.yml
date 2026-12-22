@@ -402,15 +402,6 @@ claude_code_telemetry_health_minute: "*/10"
 claude_code_otlp_host_ip: 127.0.0.1
 claude_code_otlp_port: 4317
 
-# True only where the cluster-admin kubeconfig is (daniel-box); false removes the grant and the
-# wrapper.
-claude_code_takeover_check_enabled: false
-# Users the sudoers line names. The operator's own account, which is where sessions run.
-claude_code_takeover_check_users:
-  - "{{ sys_user }}"
-claude_code_takeover_check_wrapper: /usr/local/sbin/homelab-takeover-check
-claude_code_takeover_check_state_dir: /var/lib/homelab-takeover-check
-
 # The operator's account, where fan-out batches and sessions run; not the agent user, whose
 # NoNewPrivileges stops sudo.
 claude_code_rootq_users:

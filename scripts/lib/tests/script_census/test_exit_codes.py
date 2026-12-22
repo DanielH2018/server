@@ -97,7 +97,6 @@ def _declared_values(prefix):
         ("scripts/deploy_tools/runbook_gates.py", "RUNBOOK_GATES_"),
         ("scripts/secrets_mgmt/secret_rotation.py", "SECRET_ROTATION_"),
         ("scripts/backup/b2_drain.py", "B2_DRAIN_"),
-        ("scripts/infra_map/gen_infra_map.py", "INFRA_MAP_"),
         ("scripts/dev/renovate_rebase.py", "RENOVATE_REBASE_"),
         ("scripts/dev/renovate_branch_sweep.py", "RENOVATE_SWEEP_"),
         ("scripts/renderer/homelab_render.py", "RENDER_"),
