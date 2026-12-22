@@ -461,6 +461,39 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Outdoor air, not the bedroom's. The colours are the EPA's bands: good to 50, moderate to 100, unhealthy for sensitive groups to 150, unhealthy to 200, then very unhealthy.",
+      "fieldConfig": {
+        "defaults": {
+          "max": 300,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 51
+              },
+              {
+                "color": "orange",
+                "value": 101
+              },
+              {
+                "color": "red",
+                "value": 151
+              },
+              {
+                "color": "purple",
+                "value": 201
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -479,7 +512,7 @@
           "refId": "A"
         }
       ],
-      "title": "AQI",
+      "title": "Outdoor air quality (US AQI)",
       "type": "gauge"
     },
     {
