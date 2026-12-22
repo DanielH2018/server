@@ -34,7 +34,7 @@ what is specific to the host timers: the schedule, the lock, and the contract be
   `shadow` logs the grabs it would make, `live` replaces. The template default is `shadow`;
   **`hosts/daniel-box/vars.yml` runs it `live`** (`autofix_fake_remux_replace_mode`).
   Returning to report-only is one var flip and the next package version.
-- **Authoritative sources:** ffprobe on the file itself (host binary, `fake_remux_host_data_root`),
+- **Authoritative sources:** ffprobe on the file itself (host binary, `media_volume_host_path`),
   Sonarr's API for monitored state and the grab. Never the filename alone — the filename is
   the thing that lies.
 - **Abort valves:** the per-scan cap; the shared `fake_remux_lock` (`flock -w 600`, so the
@@ -73,8 +73,6 @@ what is specific to the host timers: the schedule, the lock, and the contract be
   media unit's `AssertPathExists=` fails the start instead, and `fake-remux-health` reports
   the state file aging.
 - **Sonarr is reached by its pinned ClusterIP**, not by name: the host has no cluster DNS, and
-  the `-k8s` ingress name mis-resolves on this node. A package cannot read the cluster when it
-  renders, so `sonarr_k8s_cluster_ip` in `k8s/roles/sonarr/defaults/main.yml` and
-  `fake_remux_sonarr_cluster_ip` in `defaults/main.yml` hold the same address, and
-  `hosts/lib/tests/host_baselines/test_h737_box_components.py` holds the two equal.
+  the `-k8s` ingress name mis-resolves on this node. The Service and this package both read
+  `estate/vars.yml:sonarr_k8s_cluster_ip`.
 - Tests: `uv run pytest hosts/components/fake-remux/tests` runs the pure-logic suites.

@@ -101,9 +101,7 @@ def service(ctx: Context) -> Manifest:
     default = edge.default_service(ctx)
     # DECIDED: the ClusterIP is pinned, because daniel-box's host package renders it literally
     # into the fake-remux config (H7.37). An auto-assigned address would change on a Service
-    # recreate and strand the reconciler on a value nothing re-resolves. The package's copy is
-    # `fake_remux_sonarr_cluster_ip` in hosts/components/fake-remux/defaults/main.yml, and
-    # hosts/lib/tests/host_baselines/test_h737_box_components.py pins the two together.
+    # recreate and strand the reconciler on a value nothing re-resolves.
     spec = {"clusterIP": ctx["sonarr_k8s_cluster_ip"], **default["spec"]}
     return {**default, "spec": spec}
 

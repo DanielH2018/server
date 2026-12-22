@@ -20,7 +20,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def _metadata(ctx: Context) -> Manifest:
-    return {"name": NAME, "namespace": ctx["longhorn_drill_namespace"]}
+    return {"name": NAME, "namespace": ctx["k8s_namespace"]}
 
 
 def cronjob(ctx: Context) -> Manifest:
@@ -132,7 +132,7 @@ def stamps_configmap(ctx: Context) -> Manifest:
         "kind": "ConfigMap",
         "metadata": {
             "name": "longhorn-restore-drill-stamps",
-            "namespace": ctx["longhorn_drill_namespace"],
+            "namespace": ctx["k8s_namespace"],
             "annotations": {
                 "kustomize.toolkit.fluxcd.io/ssa": "IfNotPresent",
                 "kustomize.toolkit.fluxcd.io/prune": "disabled",
@@ -187,7 +187,7 @@ def admission_policy(ctx: Context) -> list[Manifest]:
     - The probe pod sets `automountServiceAccountToken: false`, so admission injects no
       token volume and the pod's volumes can be an allowlist.
     """
-    account = f"system:serviceaccount:{ctx['longhorn_drill_namespace']}:{NAME}"
+    account = f"system:serviceaccount:{ctx['k8s_namespace']}:{NAME}"
     group = longhorn_backup_name("no_backup_group")
     label = f"'{longhorn_backup_name('label_prefix')}{group}'"
 
@@ -352,7 +352,7 @@ def rbac(ctx: Context) -> list[Manifest]:
     because the tag renders the ConfigMap, and the script fails with `stamp ConfigMap
     absent` when it is not there.
     """
-    namespace = ctx["longhorn_drill_namespace"]
+    namespace = ctx["k8s_namespace"]
     subjects = [{"kind": "ServiceAccount", "name": NAME, "namespace": namespace}]
     everything = ["get", "list", "watch", "create", "patch", "delete"]
 

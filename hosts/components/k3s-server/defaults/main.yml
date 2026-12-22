@@ -14,10 +14,8 @@
 # A privileged init container is rejected: privilege stays in one component
 # (k8s/roles/dri-device-plugin).
 
-# Admin kubeconfig is root 0640 and sudo needs a TTY; this SA gives unattended read-only access.
-# cluster-base owns its objects; a test holds the mirrored name and namespace pairs equal.
-k3s_readonly_sa_name: homelab-readonly
-k3s_readonly_sa_namespace: kube-system
+# Admin kubeconfig is root 0640 and sudo needs a TTY; k3s_readonly_sa_name gives unattended
+# read-only access.
 k3s_readonly_kubeconfig_server: https://127.0.0.1:6443
 # The file carrying the CA for that endpoint's certificate (kubeconfig or PEM); the kubeconfig
 # oneshot waits for it.

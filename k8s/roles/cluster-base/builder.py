@@ -128,8 +128,8 @@ def readonly_rbac(ctx: Context) -> list[Manifest]:
     nodes, PersistentVolumes, StorageClasses or CRDs. The admin kubeconfig is root:root
     0640, reachable only through sudo, which an unattended caller cannot use.
     """
-    name = ctx["cluster_base_readonly_sa_name"]
-    namespace = ctx["cluster_base_readonly_sa_namespace"]
+    name = ctx["k3s_readonly_sa_name"]
+    namespace = ctx["k3s_readonly_sa_namespace"]
     subject = {"kind": "ServiceAccount", "name": name, "namespace": namespace}
     lease = "homelab-readonly-kcm-lease"
     return [
@@ -312,7 +312,7 @@ def skip_probe(ctx: Context) -> Manifest:
         "kind": "ConfigMap",
         "metadata": {
             "name": ctx["cluster_base_skip_probe_name"],
-            "namespace": ctx["cluster_base_readonly_sa_namespace"],
+            "namespace": ctx["k3s_readonly_sa_namespace"],
         },
         "data": {"value": "declared-in-git"},
     }
