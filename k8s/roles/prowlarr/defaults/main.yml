@@ -82,7 +82,7 @@ prowlarr_k8s_flaresolverr_port: 8191
 prowlarr_k8s_cpu_limit: "1"
 prowlarr_k8s_mem_limit: 1024Mi
 prowlarr_k8s_cpu_request: "100m"
-prowlarr_k8s_mem_request: 128Mi
+prowlarr_k8s_mem_request: 320Mi
 
 # Limit 2048Mi: a burst of overlapping solves OOM-kills the pod (137) at 1024Mi. DISABLE_MEDIA saves
 # bandwidth, not memory, and strips stylesheets too; revert by setting it false.
