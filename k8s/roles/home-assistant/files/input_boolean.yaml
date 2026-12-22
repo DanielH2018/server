@@ -10,8 +10,3 @@ bedroom_fan_manual:
 bedroom_sleep_mode:
   name: Bedroom sleep mode
   icon: mdi:power-sleep
-# Whether Adaptive Lighting is paused for the bedroom lights, kept for the next restart.
-# Written and read by bedroom_al_pause_persist alone.
-bedroom_al_paused:
-  name: Bedroom AL paused
-  icon: mdi:brightness-auto

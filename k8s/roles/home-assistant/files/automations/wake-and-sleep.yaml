@@ -35,19 +35,6 @@
     # when you need waking.
     - if: "{{ trigger.id == 'alarm' and is_state('person.daniel', 'home') }}"
       then:
-        # Record the wake: the ramp runs off this stamp once the watch moves its alarm on, and
-        # bedroom_fallback_wake knows today is handled. An alarm inside a running ramp keeps that
-        # ramp's stamp, or the lights would drop back to 1%.
-        - if: >-
-            {% from 'lighting.jinja' import in_wake_window %}
-            {{ not in_wake_window((now().timestamp()
-                 - state_attr('input_datetime.bedroom_last_wake', 'timestamp') | float(0)) / 60) | bool }}
-          then:
-            - service: input_datetime.set_datetime
-              target:
-                entity_id: input_datetime.bedroom_last_wake
-              data:
-                datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
         - service: script.bedroom_lights_set
           data:
             reason: "natural"
@@ -61,8 +48,8 @@
             reason: "natural"
 
 # The one driver of every wake, whether the watch alarm or the 05:00 fallback started it. Stateless
-# ticks resume after an HA restart, because elapsed comes from the persisted anchor. Wake math lives
-# in lighting.jinja.
+# ticks resume after an HA restart, because elapsed comes from the anchor. Wake math lives in
+# lighting.jinja.
 - id: bedroom_wake_ramp
   alias: Bedroom wake ramp
   description: Drive the sunrise ramp once a minute through the wake window; hand back to AL at window end.
@@ -84,6 +71,19 @@
           {% from 'lighting.jinja' import wake_release_due %}{{ wake_release_due(elapsed,
              state_attr('input_datetime.bedroom_wake_released', 'timestamp'), now().timestamp(),
              may_light, is_state('light.bedroom_lights', 'off')) | bool }}
+        stamped: >-
+          {% from 'lighting.jinja' import in_wake_window %}
+          {{ in_wake_window((now().timestamp()
+               - state_attr('input_datetime.bedroom_last_wake', 'timestamp') | float(0)) / 60) | bool }}
+    # Stamp the alarm's wake on the first tick someone is home, so a missed first minute costs nothing:
+    # the ramp runs off the stamp once the watch moves its alarm on.
+    - if: "{{ in_window and not stamped and is_state('person.daniel', 'home') }}"
+      then:
+        - service: input_datetime.set_datetime
+          target:
+            entity_id: input_datetime.bedroom_last_wake
+          data:
+            datetime: "{{ (as_datetime(states('sensor.bedroom_wake_start')) | as_local).strftime('%Y-%m-%d %H:%M:%S') }}"
     - choose:
         - conditions: "{{ in_window and may_light }}"
           sequence:

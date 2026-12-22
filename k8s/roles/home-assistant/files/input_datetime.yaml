@@ -10,7 +10,7 @@ ha_heartbeat:
   has_time: true
   icon: mdi:heart-pulse
 # Timestamp of the last morning wake ramp START (real alarm OR the 05:00 fallback). Written by
-# bedroom_morning_reset (alarm branch) and bedroom_fallback_wake; the fallback reads it to know
+# bedroom_wake_ramp (an alarm's wake) and bedroom_fallback_wake; the fallback reads it to know
 # a wake already happened today, and wake_elapsed (lighting.jinja) runs the ramp off it. Survives restarts (no restore: needed — a real datetime, not a boot-transient flag).
 bedroom_last_wake:
   name: Bedroom last wake

@@ -51,7 +51,7 @@ class FakeHome:
             "input_datetime.bedroom_last_wake": "unknown",
             "input_boolean.bedroom_manual_off": "off",
             "input_boolean.bedroom_sleep_mode": "off",
-            "input_boolean.bedroom_al_paused": "off",
+            "input_text.bedroom_al_paused_bulbs": "unknown",
             "input_number.bedroom_light_expected_color_temp": "2700",
             "switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom": "off",
         }
@@ -111,7 +111,7 @@ class FakeHome:
             ids = data["entity_id"]
             for entity_id in [ids] if isinstance(ids, str) else ids:
                 self.states[entity_id] = name.removeprefix("turn_")
-        elif service == "input_number.set_value":
+        elif service in ("input_number.set_value", "input_text.set_value"):
             self.states[data["entity_id"]] = str(data["value"])
         elif service == "input_datetime.set_datetime":
             when = datetime.fromisoformat(data["datetime"])

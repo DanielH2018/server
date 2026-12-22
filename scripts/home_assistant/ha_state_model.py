@@ -193,7 +193,13 @@ def extract_writes(
     )
 
 
-_CELL_DOMAINS = ("input_boolean", "input_number", "input_datetime", "timer")
+_CELL_DOMAINS = (
+    "input_boolean",
+    "input_number",
+    "input_datetime",
+    "input_text",
+    "timer",
+)
 
 
 def load_role(role_dir: Path = ROLE_DIR) -> dict:

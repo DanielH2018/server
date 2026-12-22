@@ -61,6 +61,7 @@ _MANAGED_DOMAINS = (
     "input_boolean",
     "input_number",
     "input_datetime",
+    "input_text",
     "timer",
     "switch",
     "light",

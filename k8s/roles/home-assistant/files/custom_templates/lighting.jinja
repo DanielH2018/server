@@ -17,7 +17,7 @@
 
 {# Minutes since the wake anchor, for in_wake_window. Two anchors, both epoch seconds: ws_ts is
    sensor.bedroom_wake_start (the watch's next alarm), lw_ts is input_datetime.bedroom_last_wake
-   (stamped as a wake starts, by the alarm reset or the 05:00 fallback). A missing anchor arrives as
+   (stamped as a wake starts, by the ramp or the 05:00 fallback). A missing anchor arrives as
    none/unparseable and is skipped. The latest PAST anchor wins, never "wake_start if available": the
    watch moves wake_start to the next alarm within seconds of ringing, and lw_ts then carries the ramp
    on. An alarm that falls inside the ramp lw_ts started belongs to that wake, so it never becomes the

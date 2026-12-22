@@ -523,27 +523,36 @@
                    copy_from in (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_color') or [])) }}
 
 # AL keeps `manual_control` in memory and adapts every lit bulb as it loads, before any automation can
-# run. So configuration.yaml boots it with `only_once: true`, which holds that back, and this turns it
-# off once the bulbs that were paused before the restart are paused again.
-# The `from_state` test keeps AL's empty list at boot from clearing the flag before it is read.
+# run. So configuration.yaml loads it with `only_once: true`, which holds that back, and this turns it
+# off once the bulbs that were paused before are paused again.
+# HA arms these triggers after boot has loaded AL, so `loaded` means the AL integration was reloaded.
+# The states in the condition keep AL's empty list, as it unloads and loads, from clearing the record.
 - id: bedroom_al_pause_persist
   alias: Bedroom keep AL pause across restarts
-  description: Record whether Adaptive Lighting is paused for the bedroom lights, and pause it again after a Home Assistant restart before it can adapt them.
+  description: Record which bedroom bulbs Adaptive Lighting is paused for, and pause it for them again after a restart or a reload of Adaptive Lighting, before it can adapt them.
   mode: queued
   max: 10
   trigger:
     - platform: homeassistant
       event: start
-      id: start
+      id: loaded
+    - platform: state
+      entity_id: switch.bedroom_adaptive_lighting_bedroom
+      from: unavailable
+      to: "on"
+      id: loaded
     - platform: state
       entity_id: switch.bedroom_adaptive_lighting_bedroom
       attribute: manual_control
       id: pause_changed
   condition:
     - condition: template
-      value_template: "{{ trigger.id == 'start' or (trigger.from_state is not none and trigger.from_state.state == 'on') }}"
+      value_template: >-
+        {{ trigger.id == 'loaded'
+           or (trigger.from_state is not none and trigger.from_state.state == 'on'
+               and trigger.to_state is not none and trigger.to_state.state != 'unavailable') }}
   action:
-    - if: "{{ trigger.id == 'start' }}"
+    - if: "{{ trigger.id == 'loaded' }}"
       then:
         # The bulbs report over MQTT some seconds after start.
         - wait_template: >-
@@ -551,13 +560,15 @@
           timeout: "00:01:00"
         # Not a bulb that is off: AL keeps the pause through its next turn-on.
         - variables:
-            lit: "{{ expand(state_attr('light.bedroom_lights', 'entity_id')) | rejectattr('state', 'eq', 'off') | map(attribute='entity_id') | list }}"
-        - if: "{{ is_state('input_boolean.bedroom_al_paused', 'on') and lit | count > 0 }}"
+            to_pause: >-
+              {{ expand(state_attr('light.bedroom_lights', 'entity_id')) | rejectattr('state', 'eq', 'off') | map(attribute='entity_id')
+                 | select('in', states('input_text.bedroom_al_paused_bulbs').split(',')) | list }}
+        - if: "{{ to_pause | count > 0 }}"
           then:
             - service: adaptive_lighting.set_manual_control
               data:
                 entity_id: switch.bedroom_adaptive_lighting_bedroom
-                lights: "{{ lit }}"
+                lights: "{{ to_pause }}"
                 manual_control: true
         - service: adaptive_lighting.change_switch_settings
           target:
@@ -565,18 +576,14 @@
           data:
             only_once: false
     - variables:
-        paused: "{{ (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control') or []) | count > 0 }}"
+        paused: "{{ (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control') or []) | join(',') }}"
     - condition: template
-      value_template: "{{ paused != is_state('input_boolean.bedroom_al_paused', 'on') }}"
-    - if: "{{ paused }}"
-      then:
-        - service: input_boolean.turn_on
-          target:
-            entity_id: input_boolean.bedroom_al_paused
-      else:
-        - service: input_boolean.turn_off
-          target:
-            entity_id: input_boolean.bedroom_al_paused
+      value_template: "{{ paused != states('input_text.bedroom_al_paused_bulbs') }}"
+    - service: input_text.set_value
+      target:
+        entity_id: input_text.bedroom_al_paused_bulbs
+      data:
+        value: "{{ paused }}"
     # HA saves a helper only every 15 min or at a clean stop, and this pod is killed on stop.
     - service: homeassistant.save_persistent_states
 

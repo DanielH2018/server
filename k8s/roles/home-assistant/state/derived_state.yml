@@ -6,10 +6,10 @@ actuators:
   - light.0x001788010ff4ac53
   - light.bedroom_lights
 cells:
-  bedroom_al_paused:
-    domain: input_boolean
-    entity: input_boolean.bedroom_al_paused
-    name: Bedroom AL paused
+  bedroom_al_paused_bulbs:
+    domain: input_text
+    entity: input_text.bedroom_al_paused_bulbs
+    name: Bedroom AL paused bulbs
   bedroom_fan_expected_level:
     domain: input_number
     entity: input_number.bedroom_fan_expected_level
@@ -60,8 +60,6 @@ writes:
     - script.bedroom_apply_fan
     - script.bedroom_fan_nudge
     - script.bedroom_fan_set
-  input_boolean.bedroom_al_paused:
-    - automation.bedroom_keep_al_pause_across_restarts
   input_boolean.bedroom_fan_manual:
     - automation.bedroom_fan_manual_override_detect
     - automation.bedroom_fan_startup_reconcile
@@ -84,7 +82,7 @@ writes:
     - script.bedroom_run_scenario
   input_datetime.bedroom_last_wake:
     - automation.bedroom_fallback_wake_no_watch_alarm
-    - automation.bedroom_morning_reset_and_wake
+    - automation.bedroom_wake_ramp
   input_datetime.bedroom_wake_released:
     - automation.bedroom_wake_ramp
   input_datetime.ha_heartbeat:
@@ -103,6 +101,8 @@ writes:
     - script.bedroom_run_scenario
   input_select.bedroom_test_speed:
     - script.bedroom_run_scenario
+  input_text.bedroom_al_paused_bulbs:
+    - automation.bedroom_keep_al_pause_across_restarts
   light.0x001788010ff46108:
     - automation.bedroom_bulb_rejoin_sync
   light.0x001788010ff47ed0:

@@ -175,16 +175,15 @@ and the bedtime/wake routines that drive them.
     lights turn off, unless a script had set it.
 - **Lights keep their owner through an HA restart (`bedroom_al_pause_persist`).** AL keeps its pause
   list in memory only, and adapts every lit bulb as it loads.
-  - **The flag.** `input_boolean.bedroom_al_paused` is on while AL is paused for any bedroom bulb. The
+  - **The record.** `input_text.bedroom_al_paused_bulbs` lists the bulbs AL is paused for. The
     automation calls `homeassistant.save_persistent_states` after each change, because HA otherwise
     saves helpers every 15 min and the pod never stops cleanly.
-  - **The start.** AL boots with `only_once: true`, so it adapts nothing by itself. The automation
-    waits up to 60 s for the bulbs to report, pauses AL for each bulb that is not off if the flag was
-    on, and then sets `only_once: false`. AL adapts the bulbs it still owns at that moment.
-  - **What it does not restore.** The flag covers both brightness and color, so lights that were
-    paused for one come back paused for both.
-  - **A reload of the AL integration alone** puts `only_once: true` back until the next HA start. AL
-    then stops following the sun.
+  - **The load.** AL loads with `only_once: true`, so it adapts nothing by itself. The automation
+    waits up to 60 s for the bulbs to report, pauses AL for each recorded bulb that is not off, and
+    then sets `only_once: false`. AL adapts the bulbs it still owns at that moment. A reload of the
+    AL integration alone takes the same path.
+  - **What it does not restore.** The record does not say which of brightness and color was paused,
+    so a bulb that was paused for one comes back paused for both.
 - **A lost "off" is sent again (`bedroom_lights_off_retry`).** When a bulb's reply to "off" is lost,
   Zigbee2MQTT publishes no state and HA keeps the bulb `on`, so the group stays `on` too.
   - **What it does.** 10 s after the group is turned off, it sends "off" again to each bulb that
@@ -405,7 +404,7 @@ and the bedtime/wake routines that drive them.
   `files/templates.yaml`) = `sensor.pixel_watch_3_next_alarm − 15 min`, `availability:` gated to
   MORNING alarms only (local hour 03:00–11:00) so a nap/evening alarm never arms it. It anchors the
   real alarm's wake: `bedroom_morning_reset` time-triggers `at: sensor.bedroom_wake_start` (id
-  `alarm`) and stamps `input_datetime.bedroom_last_wake`. Everything else reads the two together
+  `alarm`). Everything else reads it together with the `input_datetime.bedroom_last_wake` stamp,
   through `wake_elapsed` (see *One anchor drives every wake* below). `bedroom_morning_reset` also has a `09:00` `fallback` trigger that clears the
   overnight overrides (sleep mode, AL sleep, manual-off, fan-manual) on no-alarm days; only the
   `alarm` trigger runs the ramp. The fallback re-applies natural lighting in ONE case — the night was
@@ -428,12 +427,12 @@ and the bedtime/wake routines that drive them.
   `sensor.bedroom_wake_start` and the `input_datetime.bedroom_last_wake` stamp: the latest one that
   is past. `bedroom_wake_ramp` drives the ramp from it, whether the alarm or the fallback started the
   wake. The stamp is what carries most of an alarm's ramp, because the watch moves `next_alarm` to the
-  next alarm within seconds of ringing.
+  next alarm within seconds of ringing. `bedroom_wake_ramp` writes it on its first tick with someone
+  home, so an HA restart at the start of the wake does not lose the ramp.
   - **A later alarm the same morning does not pause the ramp.** The operator ruled on 2026-12-22 that
     the first ramp finishes, whatever the watch's next alarm says.
   - **An alarm inside a running ramp belongs to that wake.** `bedroom_morning_reset` still clears the
-    overrides at that alarm, so lights turned off mid-ramp come back, at the running ramp's level. It
-    does not stamp a new anchor.
+    overrides at that alarm, so lights turned off mid-ramp come back, at the running ramp's level.
   - **An alarm after the ramp starts its own ramp,** from 1%.
 - **Fallback wake.** `bedroom_fallback_wake` starts a wake at 05:00 on a weekday when the watch has no
   alarm dated today. It stamps `input_datetime.bedroom_last_wake`, clears the overnight overrides and

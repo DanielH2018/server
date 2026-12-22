@@ -104,6 +104,32 @@ def test_an_alarm_inside_the_ramp_still_clears_a_manual_off(one_alarm):
     assert home.levels()[0] == one_alarm[30]
 
 
+@pytest.mark.parametrize("missed", ["restarting", "not_home"])
+@pytest.mark.parametrize("next_alarm_min", [60, 2 * 24 * 60])
+def test_a_wake_whose_first_minutes_were_missed_still_finishes(
+    one_alarm, next_alarm_min, missed
+):
+    home = FakeHome(WAKE_START)
+    home.states["sensor.bedroom_wake_start"] = WAKE_START.isoformat()
+    home.stamp("input_datetime.bedroom_last_wake", WAKE_START - timedelta(days=1))
+    levels, releases = {}, []
+    for minute in range(50):
+        home.now = WAKE_START + timedelta(minutes=minute)
+        home.states["person.daniel"] = (
+            "not_home" if missed == "not_home" and minute < 2 else "home"
+        )
+        if minute == ALARM_LEAD + 1:
+            next_alarm = WAKE_START + timedelta(minutes=next_alarm_min)
+            home.states["sensor.bedroom_wake_start"] = next_alarm.isoformat()
+        if minute < 2 and missed == "restarting":
+            continue
+        if _tick(home):
+            releases.append(minute)
+        levels[minute] = home.levels()[0]
+    assert all(levels[minute] == one_alarm[minute] for minute in range(2, 45))
+    assert releases == [45]
+
+
 SHUT_GATES = pytest.mark.parametrize(
     ("entity_id", "shut", "open_"),
     [

@@ -2,7 +2,8 @@
 
 Adaptive Lighting forgets which lights it was paused for when HA stops, and adapts every lit bulb as
 it loads. `Home.restart` models that load, the unclean stop that loses helper states HA has not
-saved, and bulbs that report over MQTT only after HA has started.
+saved, and bulbs that report over MQTT only after HA has started. `Home.reload_al` models a reload of
+the integration alone, where AL keeps its own pause list.
 """
 
 from datetime import datetime, timezone
@@ -14,6 +15,7 @@ from home_sim import FILES
 
 NOON = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
 AL_LEVEL = 100
+RECORD = "input_text.bedroom_al_paused_bulbs"
 PERSIST = automation("lighting.yaml", "bedroom_al_pause_persist")
 
 
@@ -35,22 +37,21 @@ class Home(FakeHome):
         self.saved = dict(self.states)
         self.reports_at: dict[str, tuple[datetime, tuple]] = {}
         self.on_sleep = self._report
-        self._set_paused([], was="on")
+        self.pause([])
 
     @property
     def paused(self) -> list[str]:
         return self.attributes[(AL, "manual_control")]
 
-    def _set_paused(self, bulbs: list[str], was: str) -> None:
+    def pause(self, bulbs: list[str], was: str = "on") -> None:
         changed = self.attributes.get((AL, "manual_control")) != bulbs
         self.attributes[(AL, "manual_control")] = bulbs
         if changed:
-            self.run_automation(
-                PERSIST,
-                id="pause_changed",
-                from_state=_State(was),
-                to_state=_State("on"),
-            )
+            self._fire_pause_changed(was, now="on")
+
+    def _fire_pause_changed(self, was: str, now: str) -> None:
+        states = {"from_state": _State(was), "to_state": _State(now)}
+        self.run_automation(PERSIST, id="pause_changed", **states)
 
     def _report(self) -> None:
         for bulb, (when, look) in list(self.reports_at.items()):
@@ -66,10 +67,10 @@ class Home(FakeHome):
 
     def script_sets(self, level: int) -> None:
         self.light(brightness_pct=level)
-        self._set_paused(list(self.bulbs), was="on")
+        self.pause(list(self.bulbs))
 
     def al_takes_over(self) -> None:
-        self._set_paused([], was="on")
+        self.pause([])
         self.adapt()
 
     def call(self, service: str, data: dict) -> None:
@@ -95,11 +96,23 @@ class Home(FakeHome):
                 for bulb, look in looks.items()
             }
         self.attributes[(AL, "manual_control")] = None
-        self._set_paused([], was="unavailable")
+        self.pause([], was="unavailable")
         if not self.only_once:
             self.adapt()
-        self.run_automation(PERSIST, id="start")
+        self.run_automation(PERSIST, id="loaded")
         self.adapt()
+
+    def reload_al(self) -> None:
+        paused, attributes = self.paused, self.attributes
+        self.attributes = {**attributes, (AL, "manual_control"): None}
+        self._fire_pause_changed(was="on", now="unavailable")
+        self.attributes = attributes
+        self.only_once = _boots_with_only_once()
+        self._fire_pause_changed(was="unavailable", now="on")
+        (loaded,) = [t for t in PERSIST["trigger"] if t.get("from") == "unavailable"]
+        assert (loaded["entity_id"], loaded["to"]) == (AL, "on")
+        self.run_automation(PERSIST, id=loaded["id"])
+        assert self.paused == paused
 
 
 class _State:
@@ -128,6 +141,26 @@ def test_lights_adaptive_lighting_owned_go_back_to_it(report_after):
     assert home.only_once is False
 
 
+def test_each_bulb_goes_back_to_its_own_owner():
+    home = Home()
+    home.light(brightness_pct=45)
+    home.pause([RIGHT])
+    home.restart(report_after=5)
+    assert home.levels() == [45, AL_LEVEL, AL_LEVEL]
+    assert home.paused == [RIGHT]
+
+
+def test_a_reload_of_adaptive_lighting_keeps_the_pause_and_the_tracking():
+    home = Home()
+    home.light(brightness_pct=45)
+    home.pause([RIGHT])
+    recorded = home.states[RECORD]
+    home.reload_al()
+    assert home.only_once is False
+    assert home.states[RECORD] == recorded == RIGHT
+    assert home.levels() == [45, AL_LEVEL, AL_LEVEL]
+
+
 def test_a_bulb_that_is_off_is_not_paused():
     home = Home()
     home.script_sets(45)
@@ -145,9 +178,9 @@ def test_a_bulb_that_never_reports_does_not_leave_adaptive_lighting_quiet():
     assert home.paused == [RIGHT, LAMP, LEFT]
 
 
-def test_the_flag_clears_with_lights_that_went_off_while_it_waited():
+def test_the_record_clears_with_lights_that_went_off_while_it_waited():
     home = Home()
     home.script_sets(45)
     home.bulbs = {bulb: OFF for bulb in home.bulbs}
     home.restart()
-    assert home.states["input_boolean.bedroom_al_paused"] == "off"
+    assert home.states[RECORD] == ""

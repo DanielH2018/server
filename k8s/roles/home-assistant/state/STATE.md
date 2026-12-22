@@ -9,7 +9,7 @@ Generated from the real automations/scripts/config. The *why* (runtime traps, fe
 
 | Cell | Entity | Purpose |
 |---|---|---|
-| bedroom_al_paused | `input_boolean.bedroom_al_paused` | Bedroom AL paused |
+| bedroom_al_paused_bulbs | `input_text.bedroom_al_paused_bulbs` | Bedroom AL paused bulbs |
 | bedroom_fan_expected_level | `input_number.bedroom_fan_expected_level` | Bedroom fan expected level |
 | bedroom_fan_manual | `input_boolean.bedroom_fan_manual` | Bedroom fan manual override |
 | bedroom_last_wake | `input_datetime.bedroom_last_wake` | Bedroom last wake |
