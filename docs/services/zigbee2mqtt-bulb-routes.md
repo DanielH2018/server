@@ -1,0 +1,103 @@
+# Why commands to the bedroom bulbs fail
+
+Since 2026-12-15 commands to the three bedroom Hue bulbs have failed far more often, two thirds of
+them to Right Light. The bulb often acts on the command, but its acknowledgement is lost, so Home
+Assistant keeps the old state. Over the same days the Zigbee coordinator's radio has failed to
+deliver about one frame for every ten it delivers. The cause is not proven. Every figure here is from the
+zigbee2mqtt log in Loki, read on 2026-12-22, and times are UTC.
+
+## The failures start at the 2026-12-15 shutdown
+
+The coordinator logs its radio counters every hour, in lines marked `NCP COUNTERS`. A failed frame
+is one that no neighbour acknowledged after every MAC retry. The counter is one total for all
+neighbours, so it cannot show which frames were bulb commands. The bulbs' own errors are mostly
+`ROUTE_ERROR_MANY_TO_ONE_ROUTE_FAILURE`, which concerns the route back to the coordinator. The two
+rose together, and the logs do not show whether one causes the other. The table counts all three
+by UTC day:
+
+| Day | Failed bulb commands | Bulb route errors | Failed frames per 100 delivered |
+|---|---|---|---|
+| 2026-11-23 to 2026-12-14, worst day | 5 | 11 | 0.8 |
+| 2026-12-15 | 12 | 22 | 1.6 |
+| 2026-12-16 | 21 | 70 | 3.0 |
+| 2026-12-17 | 28 | 99 | 5.6 |
+| 2026-12-18 | 39 | 79 | 9.6 |
+| 2026-12-19 | 56 | 182 | 11.0 |
+| 2026-12-20 | 55 | 113 | 10.5 |
+| 2026-12-21 | 59 | 126 | 8.8 |
+
+The operator powered both servers off by hand on 2026-12-15, from 15:39 to 20:12. The last counter
+line before the shutdown shows 0 failed frames in the hour, and the first one after it shows 32.
+Link quality also changed over the next day: the AirGradient and Air Purifier plugs fell from
+about 200-220 to 160-180, and the `Aqara T1` rose from about 130 to 190. Something physical near the
+coordinator, the servers or the router probably changed in that window, but the logs cannot show
+what.
+
+## What the logs rule out
+
+- **The desk surge strip's traffic.** Its reporting was throttled on 2026-12-18 and its traffic
+  fell to about a quarter, but failures did not fall.
+- **The desk's electrical load.** Since 2026-12-17, daytime hours with the desk drawing under 15 W
+  fail as often as hours above 50 W, though only six hours were under 15 W.
+- **The adapter disconnects.** The rise starts a day before the 2026-12-16 one, and a socket reset
+  on 2026-12-05 caused no rise. [zigbee2mqtt restarts](zigbee2mqtt-restarts.md) explains each
+  disconnect.
+- **The bulb firmware update of 2026-11-29.** The bulbs' link quality fell from about 190 to 130
+  that day, but failures stayed under 1 per 100 for two more weeks.
+- **A busy channel at the coordinator.** The counter for "channel not clear"
+  (`PHY_CCA_FAIL_COUNT`) stayed at 0 to 7 a day through the rise. This says nothing about
+  interference at the bulbs' end.
+
+Failures concentrate between 07:00 and 22:00 local time. Since 2026-12-15 no ping to the bulbs has
+failed between 23:00 and 07:00 local time.
+
+## The Zigbee channel is 11, and the Wi-Fi channel is unread
+
+Zigbee channel 11 is centred on 2405 MHz, inside 2.4 GHz Wi-Fi channel 1 and clear of Wi-Fi
+channels 6 and 11 at 20 MHz width. The config sets no channel, so Zigbee2MQTT uses its default of
+11. At each start the adapter library compares that with the radio and logs a line starting
+`Configured channel` when they differ. Every start from 2026-11-26 to 2026-12-20 logged
+`started (resumed)`, and none logged a mismatch.
+
+No host can read the 2.4 GHz Wi-Fi channel: both servers join the access point on 5 GHz channel
+157, and the Pi's Wi-Fi is down. The router's admin page has it. A router set to choose its
+channel automatically can move to channel 1 at any restart.
+
+## What to try, in order
+
+1. **Undo what the shutdown changed.** If the coordinator, a server, the router or a cable near
+   them moved on 2026-12-15, put it back.
+2. **Move Wi-Fi off channel 1.** If the router's 2.4 GHz radio is on channel 1, on automatic or at
+   40 MHz width, fix it to channel 11 at 20 MHz. Changing the Zigbee channel instead can force
+   devices to re-pair.
+3. **Add a mains-powered Zigbee router** between the coordinator and the bedroom, or move the
+   coordinator closer.
+
+Change one thing at a time, then measure for three full days with the lights in normal use. A few
+quiet hours prove nothing: the 2026-12-18 fix was accepted on about four.
+
+## Measure it
+
+The bulbs' own failures decide whether a change worked. This prints the failed commands to the
+three bulbs for each UTC day, newest last:
+
+```bash
+uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \
+  'sum(count_over_time({namespace="homelab",container="zigbee2mqtt"} |~ `Publish .* to .(Left Light|Right Light|Lamp). failed` [1d])) or vector(0)'
+```
+
+Ignore the newest row, because it is the day still in progress. The change worked when the three
+rows before it each read 5 or less, which was the worst day before the shutdown. All three must be
+days that began after the change, with the lights in normal use. A day with the lights barely used
+reads 0 whatever the state of the network, as 2026-12-11 to 2026-12-14 did.
+
+The radio's failed frames per 100 delivered are supporting evidence, read the same way. A healthy
+day reads under 1. The total covers every neighbour, so it cannot pass or fail a change on its own:
+
+```bash
+uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \
+  '100 * sum(sum_over_time({namespace="homelab",container="zigbee2mqtt"} |= "NCP COUNTERS" | regexp `COUNTERS\] (?:\d+,){5}(?P<failed>\d+),` | unwrap failed [1d])) / sum(sum_over_time({namespace="homelab",container="zigbee2mqtt"} |= "NCP COUNTERS" | regexp `COUNTERS\] (?:\d+,){3}(?P<delivered>\d+),` | unwrap delivered [1d]))'
+```
+
+The counter order is `EmberCounterType` in zigbee-herdsman's
+[`ember/enums.ts`](https://github.com/Koenkk/zigbee-herdsman/blob/v11.3.0/src/adapter/ember/enums.ts).

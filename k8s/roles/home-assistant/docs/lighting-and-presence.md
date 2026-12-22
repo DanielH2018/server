@@ -430,7 +430,8 @@ Status means:
 - **deliberate**: chosen for a recorded reason, given in the *Why* column.
 - **untuned**: nobody chose it; it is the value as read on 2026-12-09.
 - **intended**: the value the device should carry, not yet applied.
-- **applied**: the value the device carries, applied on 2026-12-11 and read back from Z2M.
+- **applied**: the value was applied and Z2M's reply confirmed it, on 2026-12-11 for the Tap Dial and
+  2026-12-18 for the desk surge strip.
 
 ### Aqara FP300
 
@@ -493,20 +494,20 @@ which re-runs the converter's own reporting setup.
 The converter's setup reports each of the three attributes at most every 5 s. On 2026-12-18
 the strip sent 873 of Z2M's 1055 MQTT publishes in one hour, while the three bedroom Hue bulbs
 lost their routes back to the coordinator. A 60 s minimum caps the strip at 180 reports an
-hour. Each `reportable_change` is the converter's own threshold, in the raw units the device
-reports. No HA automation reads the strip's power, current or voltage, so the slower reports
-delay nothing.
+hour. The throttle did not stop the bulbs' failures, which
+`docs/services/zigbee2mqtt-bulb-routes.md` tracks. Each `reportable_change` is the converter's
+own threshold, in the raw units the device reports. No HA automation reads the strip's power,
+current or voltage, so the slower reports delay nothing.
 
 | Key | Value | Status | Action | Why |
 |---|---|---|---|---|
-| `haElectricalMeasurement.activePower` | `{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":10}` | intended | apply with `--reporting` | The 5 s minimum flooded the mesh the bedroom bulbs route through. |
-| `haElectricalMeasurement.rmsCurrent` | `{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":50}` | intended | apply with `--reporting` | As above. |
-| `haElectricalMeasurement.rmsVoltage` | `{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":5}` | intended | apply with `--reporting` | As above. |
+| `haElectricalMeasurement.activePower` | `{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":10}` | applied | apply with `--reporting` | The 5 s minimum made the strip the busiest device on the mesh. |
+| `haElectricalMeasurement.rmsCurrent` | `{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":50}` | applied | apply with `--reporting` | As above. |
+| `haElectricalMeasurement.rmsVoltage` | `{"endpoint":1,"minimum_report_interval":60,"maximum_report_interval":3600,"reportable_change":5}` | applied | apply with `--reporting` | As above. |
 
-The operator applies the three rows. The script decrypts the MQTT credentials from
-`secrets/secrets.yml`, and a Claude session holds no age key for it. After each row's
-read-back exits 0, change its status to `applied`. To check that the strip honours the rows,
-count its publishes over an hour after applying them. The count reads under 200 when it does:
+To check that the strip honours the rows, count its publishes over an hour after applying them.
+In the hour after they were applied, the count was 270, down from 873. That is above the 180 the
+three rows allow, so the strip also reports something else often:
 
 ```bash
 kubectl -n homelab logs deploy/zigbee2mqtt -c zigbee2mqtt --since=1h \
