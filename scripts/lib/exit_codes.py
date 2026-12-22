@@ -159,11 +159,6 @@ B2_DRAIN_REFUSED = FAILED
 B2_DRAIN_ERRORED = 2
 B2_DRAIN_BAD_ARGS = USAGE_ERROR
 
-# scripts/infra_map/gen_infra_map.py
-INFRA_MAP_OK = OK
-INFRA_MAP_LIVE_UNREADABLE = 2
-INFRA_MAP_BAD_ARGS = USAGE_ERROR
-
 # scripts/dev/renovate_rebase.py
 RENOVATE_REBASE_OK = OK
 RENOVATE_REBASE_NO_CHECKBOX = FAILED
@@ -486,17 +481,6 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             "the command line is wrong: a missing credential, an unreadable input file, or "
             "no volumes named.",
         ),
-    ),
-    "scripts/infra_map/gen_infra_map.py": (
-        _c(
-            INFRA_MAP_OK, "INFRA_MAP_OK", "the map was written, or was already current."
-        ),
-        _c(
-            INFRA_MAP_LIVE_UNREADABLE,
-            "INFRA_MAP_LIVE_UNREADABLE",
-            "live collection lacked a required tool, so the previous map was left in place.",
-        ),
-        _c(INFRA_MAP_BAD_ARGS, "INFRA_MAP_BAD_ARGS", "the command line is wrong."),
     ),
     "scripts/dev/renovate_rebase.py": (
         _c(

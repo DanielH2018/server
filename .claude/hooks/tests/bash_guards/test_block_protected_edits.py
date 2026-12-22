@@ -173,7 +173,7 @@ def test_blocks_edits_under_docs_reference():
 
 
 def test_blocks_edits_under_docs_assets_generated():
-    assert classify("docs/assets/generated/infra-map.svg", REPO) is not None
+    assert classify("docs/assets/generated/critical-memory-p95.json", REPO) is not None
 
 
 def test_allows_a_hand_written_page_under_docs_reference(tmp_path):
@@ -236,7 +236,7 @@ def test_allows_edits_to_the_generators_themselves():
     """The deny message tells people to edit the generator, so that path must work."""
     for path in (
         "scripts/docs/service_catalog.py",
-        "scripts/infra_map/gen_infra_map.py",
+        "scripts/docs/gen_doc_fragments.py",
     ):
         assert classify(path, REPO) is None, f"should ALLOW: {path}"
 
@@ -262,5 +262,5 @@ def test_generated_docs_guard_fires_inside_a_worktree(tmp_path):
 
 def test_generated_docs_reason_names_the_generator():
     """A message that only says 'denied' sends the reader looking for the rule instead of the fix."""
-    reason = classify("docs/assets/generated/infra-map.svg", REPO)
-    assert "gen_infra_map.py" in reason
+    reason = classify("docs/assets/generated/critical-memory-p95.json", REPO)
+    assert "gen_doc_fragments.py" in reason

@@ -475,13 +475,13 @@ def test_live_tree_carries_pointers_and_every_one_resolves():
 
 
 def test_a_counterexample_pointer_is_not_flagged(tmp_path):
-    """`test_documented_paths_exist.py` quotes `scripts/gen_infra_map.py` as the stale path its
+    """`test_documented_paths_exist.py` quotes `scripts/probe.py` as the stale path its
     own guard must reject; that pointer must not exist, so it is exempt by (file, token).
     """
     _write(
         tmp_path,
         "tests/repo/docs/test_documented_paths_exist.py",
-        "# DECIDED: a suffix, never a bare basename. scripts/gen_infra_map.py is not a suffix.\n",
+        "# DECIDED: a suffix, never a bare basename. scripts/probe.py is not a suffix.\n",
     )
     (tmp_path / "scripts").mkdir()
     assert g.find_unresolved_pointers(_rows(tmp_path), tmp_path) == []

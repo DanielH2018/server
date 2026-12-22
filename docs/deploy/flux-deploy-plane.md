@@ -304,103 +304,10 @@ unless another manager also owns it. A server-side dry run never runs that clean
 dry-run diff shows the removal. speedtest's `kubectl-rollout` entry owns `restartedAt`, so its
 takeover drops the annotation and the pod rolls once.
 
-To list what a tag's takeover strips, run the read-only census with plain `kubectl`:
-
-```bash
-uv run python scripts/diagnostics/probe.py takeover <tag>
-```
-
-It renders the tag in placeholder mode and reads each live object with
-`--show-managed-fields`. For each object it prints the field paths that a cleaned manager owns,
-that no other manager owns, and that the render omits. It prints paths and manager names, never
-values. It flags a Deployment, DaemonSet or StatefulSet that rolls, because a stripped path sits
-under its pod template. `probe_lib/takeover.py` holds the rules.
-
-- **Listed apart: presumed server defaults.** A create attributes every field the API server
-  defaults, such as `dnsPolicy`, to `kubectl-client-side-apply`. A path only that manager owns
-  and the object's last-applied config omits is presumed to be such a default. The takeover
-  removes it and the server is expected to set it again to the same value. The census lists
-  these under each object as *presumed server defaults*, apart from the main list, because the
-  rule is inferred rather than measured. A field set at create by admission or by a create
-  strategy also matches it and is not restored. A Job's generated `spec.selector` is one, and
-  a field a mutating admission hook injects is another. So read that list before calling an
-  object clean. `imagePullPolicy`
-  goes in the main list when the render's image reference implies a value other than the live
-  one, because its default follows that reference.
-- **Not listed: `last-applied-configuration`.** The cleanup removes it from every object by
-  design.
-- **Not read: Secrets and RBAC objects.** The census skips Secrets, whose managers D3.5 handles.
-  The read-only ServiceAccount cannot read Roles, RoleBindings, ClusterRoles or
-  ClusterRoleBindings, so the census names each one as not checked. Its last line lists them,
-  and the operator runs `takeover_census.py` (below) over them. The ServiceAccount stays
-  unable to read them: its ClusterRole leaves `rbac.*` out on purpose, because the bindings map
-  the escalation paths.
-- **An empty census is not a clean one.** A tag with no rendered object live exits 75.
-
-The census cannot see an apply that fails on an immutable field, such as a PVC's spec or a
-selector, or one that changes a value. For those the operator renders the flip PR's head, where
-the entry is published, and runs the flux CLI at `flux_version` on a machine with
-cluster-admin access (**operator-only**):
-
-```bash
-uv run python scripts/renderer/homelab_render.py cluster --out out --role <tag>
-sudo /home/ubuntu/.local/bin/flux --kubeconfig /etc/rancher/k3s/k3s.yaml \
-    diff kustomization <tag> --path out/cluster/<tag> \
-    --kustomization-file out/flux/<tag>.yaml --ignore-not-found --strict-substitute
-```
-
-On daniel-box the CLI sits at `~/.local/bin/flux`, installed by a pinned chezmoi external
-(dotfiles#859), and the admin kubeconfig is readable only by root. A flip has no live
-Kustomization yet, so without `--ignore-not-found` the diff stops with `failed to get
-kustomization object`. `--strict-substitute` fails the diff when the render names a variable
-that `homelab-cluster-vars` lacks.
-
-Without `--dry-run`, the CLI substitutes from the Secrets the Kustomization's `substituteFrom`
-names, so the diff compares real values rather than `${…}` placeholders. It reads
-`homelab-cluster-vars`, which is why it is operator-only. A role PR quotes object names and
-field paths from both commands, never values or diff hunks.
-
-H1's flips use a different census, `scripts/dev/takeover_census.py` (H1.1j), which is also
-operator-only. A D5 role PR runs it too, over each object `probe.py takeover` names as not
-checked. It compares the live object with a server-side dry-run apply as
-`kustomize-controller`, which needs the admin kubeconfig, and it also prints the fields that a
-manager outside the cleanup list keeps. It makes no API call itself. The operator renders the
-tag, writes both inputs as JSON and passes them in. Both inputs hold whole live objects, a
-Secret's `data` included, so they go in a directory only the operator can read, and the
-directory goes once the census has printed:
-
-```bash
-uv run python scripts/renderer/homelab_render.py cluster --out out --role <tag>
-census=$(mktemp -d)
-sudo k3s kubectl get -k out/cluster/<dir> -o json --show-managed-fields > "$census/live.json"
-sudo k3s kubectl apply --server-side --dry-run=server --force-conflicts \
-    --field-manager=kustomize-controller -k out/cluster/<dir> \
-    -o json --show-managed-fields > "$census/dryrun.json"
-uv run python scripts/dev/takeover_census.py "$census/live.json" "$census/dryrun.json"
-rm -r "$census"
-```
-
-`<dir>` is `<tag>`, and then `<tag>-deferred` when the render wrote one. Flux applies a
-tag's deferred files as their own `<tag>-deferred` Kustomization, and `kubectl -k` reads one
-directory, so the census of a tag that defers files is two runs. `probe.py takeover` reads both
-directories in one run.
-
-It differs from `probe.py takeover` in where "the render declares this path" comes from. The
-probe looks each path up in the placeholder render. The census reads the dry run's
-`kustomize-controller` Apply entry, which is the API server's own record of the fields the
-render declares. The dry-run body is no use for this, because the dry run skips the cleanup and
-its body still holds every live field. The census prints `removed`, `kept` and `rolls` per
-object, lists `last-applied-configuration` under `removed` as the expected entry, and imports
-the cleanup list, the flattening and the server-default rule from `probe_lib/takeover.py`.
-
-A dry-run object with no `kustomize-controller` Apply entry declares nothing. Upstream MetalLB
-ships its `metallb-webhook-cert` Secret with metadata only, for its controller to fill, and that
-object is the case (#5902). The census prints such an object as `declares nothing`, with each
-manager that owns a live field. It marks a cleaned manager and lists the paths the flip deletes,
-then goes on to the next object. It exits 1 after the full census when a cleaned manager owns
-one of those fields. It also exits 1 when the two inputs share no object, or when no shared
-dry-run object has the Apply entry. Either the dry run did not run as `kustomize-controller`,
-or every object in it declares nothing, and the census cannot tell the two apart. Both inputs can hold Secret data, so delete the two files after the run.
+To check a tag's render against the live API server before the merge, use
+`scripts/validate/cluster_dry_run.py` (*Checking a k8s change before it merges* in
+`docs/deploy/deploying.md`). It reports an apply that fails, such as one that changes a PVC's
+immutable spec. It does not report the stripped fields.
 
 ## A Flux-owned service stays Flux-owned
 

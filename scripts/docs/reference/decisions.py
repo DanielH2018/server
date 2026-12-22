@@ -129,7 +129,7 @@ _COUNTEREXAMPLE_POINTERS = frozenset(
     {
         (
             "tests/repo/docs/test_documented_paths_exist.py",
-            "scripts/gen_infra_map.py",
+            "scripts/probe.py",
         ),
     }
 )

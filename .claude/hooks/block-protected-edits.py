@@ -50,8 +50,7 @@ _GENERATED_DOC_TREES = (
     ("docs/reference", "the reference generators (scripts/docs/build_docs.py)"),
     (
         "docs/assets/generated",
-        "scripts/infra_map/gen_infra_map.py (the map) or scripts/docs/gen_doc_fragments.py "
-        "(fragments/)",
+        "scripts/docs/gen_doc_fragments.py (fragments/) or scripts/docs/build_docs.py",
     ),
 )
 

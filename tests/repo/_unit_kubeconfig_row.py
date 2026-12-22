@@ -309,7 +309,6 @@ UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG = Census(
     min_matches=60,
     must_find=frozenset(
         {
-            "hosts/components/infra-map/units/homelab-infra-map.service.j2",
             _DOCS_REFRESH,
             _B2_BUDGET,
             "hosts/components/k3s-host-checks/units/homelab-b2-deletion-accounting.service.j2",

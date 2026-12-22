@@ -73,7 +73,6 @@ SSH_COMMANDS_COME_FROM_LIB = Census(
             "scripts/dev/pipeline_timeline.py",
             "scripts/diagnostics/probe_lib/core.py",
             "scripts/diagnostics/probe_lib/host_reader.py",
-            "scripts/infra_map/live.py",
         }
     ),
     allow={

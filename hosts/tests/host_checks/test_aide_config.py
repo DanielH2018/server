@@ -21,7 +21,7 @@ PAGED = (
     "/etc/rancher/k3s/registries.yaml",
     "/etc/systemd/system/sockets.target.wants/homelab-rootq.socket",
     "/usr/bin/ls",
-    "/usr/local/sbin/homelab-takeover-check",
+    "/usr/local/sbin/homelab-rootq",
     "/usr/local/bin/kubectl",
     "/bin",
     "/lib",

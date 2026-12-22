@@ -10,7 +10,7 @@ a role merged after the lock was graded against the old definition or not found 
 (#5909, #5912). `health_checkout.stale_checkout_reason` refuses the first of those inside the
 probe; this rule refuses the run itself, before any input is read (#6110).
 
-The rule denies `probe.py health` and `probe.py takeover` when the probe's checkout is a linked worktree and HEAD
+The rule denies `probe.py health` when the probe's checkout is a linked worktree and HEAD
 differs from `origin/master` in a file that `origin/master` changed since the merge base,
 under `k8s/`, `estate/` or `scripts/`. Three cases stay clean:
 
@@ -35,7 +35,7 @@ from pathlib import Path
 
 from _hook_common import primary_checkout
 
-GATE_SUBCOMMANDS = frozenset({"health", "takeover"})
+GATE_SUBCOMMANDS = frozenset({"health"})
 # The root options of `probe_lib/cli_parser.py:root_parser` that take a separate value.
 _VALUED_ROOT_OPTIONS = frozenset({"--cluster"})
 _READ_PATHS = ("k8s", "estate", "scripts")

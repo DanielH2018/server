@@ -33,7 +33,7 @@ def test_a_failing_generator_does_not_stop_the_others(monkeypatch):
     build_docs.run_generators()
 
     ran = " ".join(" ".join(c) for c in calls)
-    assert "gen_infra_map.py" in ran, (
+    assert "critical_memory.py" in ran, (
         "a later generator was skipped after an earlier failure"
     )
 

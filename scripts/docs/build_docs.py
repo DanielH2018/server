@@ -12,13 +12,12 @@ the failure policy below work -- `run_one` catching each generator's exception i
 Each keeps its own `--out` argparse `main`, because docs and skills run several of them by
 hand.
 
-FAILURE POLICY. A generator that fails is logged and skipped, and the site is built
-anyway. This is the same reasoning the infra-map cron already records: a failed run
-leaves the previous page in place rather than corrupting anything, and every page carries
-the timestamp its content was last built from, so a generator that stops working surfaces
-as one visibly stale page. Aborting the run instead would make every page stale to hide
-that one page is. The exit code still reports the failure; the site build is not
-conditional on it.
+FAILURE POLICY. A generator that fails is logged and skipped, and the site is built anyway:
+a failed run leaves the previous page in place rather than corrupting anything, and every
+page carries the timestamp its content was last built from, so a generator that stops
+working surfaces as one visibly stale page. Aborting the run instead would make every page
+stale to hide that one page is. The exit code still reports the failure; the site build is
+not conditional on it.
 
 FRESHNESS IS TWO SIGNALS. The committed frontmatter says when a page's CONTENT last
 changed -- the generators write through docs_provenance.write_if_body_changed, so an
@@ -136,16 +135,6 @@ GENERATORS: list[tuple[list[str], str]] = [
             "docs/assets/generated/critical-memory-p95.json",
         ],
         "docs/assets/generated/critical-memory-p95.json",
-    ),
-    (
-        [
-            "scripts/infra_map/gen_infra_map.py",
-            "--format",
-            "svg",
-            "--out",
-            "docs/assets/generated/infra-map.svg",
-        ],
-        "docs/assets/generated/infra-map.svg",
     ),
 ]
 
