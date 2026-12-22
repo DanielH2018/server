@@ -18,8 +18,9 @@
 # `sys_user` lingers, so its user-runtime-dir@ unit starts once per boot. Never restart that unit
 # to apply the record: stopping it unmounts /run/user/<uid> under every live session.
 #
-# `findmnt /tmp` prints only the mount's limit. The limit a user gets is what quotactl_fd(2)
-# returns for Q_GETQUOTA on /tmp, which an unprivileged user may call for its own uid.
+# `findmnt /tmp` prints only the mount's limit. homelab-tmp-quota-check.timer runs
+# files/tmp_quota_check.py every hour, which reads the limit the kernel holds for each user and
+# fails its unit when one is over the cap. SystemdUnitsFailed pages for the failed unit.
 #
 # daniel-pi does not list this component; the operator's ruling covers daniel-box and
 # daniel-server. hosts/tests/host_config/test_tmp_user_quota.py holds the options and the record.
@@ -32,3 +33,8 @@ files:
   - {src: templates/50-homelab-tmp-quota.conf.j2, dst: /usr/lib/systemd/system/tmp.mount.d/50-homelab-tmp-quota.conf, activate: reboot}
   - {src: templates/sys-user.user.j2, dst: /usr/lib/userdb/ubuntu.user, activate: reboot}
   - {src: templates/sys-user.user.j2, dst: /usr/lib/userdb/1000.user, activate: reboot}
+  - {src: files/tmp_quota_check.py, dst: /usr/lib/homelab/tmp-quota-check, mode: "0755"}
+  - {src: units/homelab-tmp-quota-check.service.j2, dst: /usr/lib/systemd/system/homelab-tmp-quota-check.service}
+  - {src: units/homelab-tmp-quota-check.timer, dst: /usr/lib/systemd/system/homelab-tmp-quota-check.timer}
+enable:
+  homelab-tmp-quota-check.timer: timers.target

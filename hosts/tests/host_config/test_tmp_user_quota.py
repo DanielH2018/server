@@ -57,6 +57,19 @@ def test_the_quota_files_wait_for_a_reboot(host: str):
 
 
 @pytest.mark.parametrize("host", NODES)
+def test_the_timer_checks_the_shipped_cap_only_once_the_reboot_has_applied_it(
+    host: str,
+):
+    units = "/usr/lib/systemd/system"
+    assert any(
+        link.endswith("/homelab-tmp-quota-check.timer") for link in package(host).links
+    )
+    service = shipped_text(host, f"{units}/homelab-tmp-quota-check.service")
+    assert "\nExecStart=/usr/lib/homelab/tmp-quota-check 4\n" in service
+    assert "\nConditionPathExists=!/run/homelab/reboot-pending\n" in service
+
+
+@pytest.mark.parametrize("host", NODES)
 def test_the_drop_in_keeps_the_distribution_options(host: str):
     """Options= replaces the whole list, so dropping one of these changes /tmp itself."""
     options = mount_options(host)
