@@ -284,7 +284,7 @@ render needs a test case that asserts it.
 
 `files/alertmanager/homelab.tmpl` writes
 the Discord and email bodies, and `k8s/roles/observability/tests/alertmanager/` holds
-six alert groups with the text each body must render for them.
+seven alert groups with the text each body must render for them.
 `scripts/validate/notification_renders.py:render_problems` fails any difference. To change the
 text, edit the template, run `uv run python scripts/validate/alert_rules.py --write-renders`,
 and review the rewritten `.txt` files.
@@ -314,10 +314,21 @@ Alertmanager groups by `alertname` and `service`,
 and a host-plane rule's `service` is its host. The route for a `service` that names an
 inventory host groups by `alertname` alone, and the title lists the hosts the group carries.
 The route for `WarningUnresolved` groups by `escalated_from`, so one message names the warning
-it escalates and lists the services. Each grouping route nests the paging routes, because an
-alert stops at the first route it matches.
+it escalates and lists the services. The route for `IngressProbeFailed` groups by `alertname`
+alone too, because an edge or DNS fault fails many probes at once. Each grouping route nests the
+paging routes, because an alert stops at the first route it matches.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_a_host_plane_alert_groups_by_alertname_alone`
 walks the tree with inheritance.
+
+daniel-pi's warnings share one message, grouped by `service`. After the first notice, that group
+sends at most one message per `pi_pace`, new alerts and resolved notices included. When the Pi is
+short of memory its alerts clear and fire again within minutes, and each change was a message.
+`PiHostDown` and wg-easy's `ExtraProbeFailed` keep a group each at the same pace, so the first
+notice of either never waits for the shared group. The Pi's critical alerts keep the root
+pace. No message announces an alert that fires and clears between two of those messages.
+`probe.py alerts` still lists it.
+`tests/services/alertmanager/test_alertmanager_grouping.py::test_the_pis_warnings_share_one_message_at_a_slower_pace`
+holds the pace.
 
 ## A warning that fires for 48 hours pages as a critical; a rule opts out with `escalate: "false"`
 
