@@ -217,8 +217,7 @@ keep_sweep_output() {
 within_budget() {
   local reports=("$REPORT_DIR"/*.json)
   [ -e "${reports[0]}" ] || return 0
-  jq -es --argjson budget "$SWEEP_BUDGET_USD" \
-    '([.[][]._runs[]?.capUsd // 0] | add // 0) < $budget' "${reports[@]}" >/dev/null
+  jq -es "([.[][]._runs[]?.capUsd // 0] | add // 0) < $SWEEP_BUDGET_USD" "${reports[@]}" >/dev/null
 }
 
 # Copies the tree's evals/history.json outside the tree, for a run that leaves its commit
