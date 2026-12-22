@@ -187,6 +187,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Each host's fullest ext4 or xfs filesystem, by df's Use%: used over used plus available.",
       "fieldConfig": {
         "defaults": {
           "decimals": 1,
@@ -256,9 +257,10 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "min((node_filesystem_size_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"} - node_filesystem_free_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"} )/ node_filesystem_size_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"})",
+          "expr": "max by (instance) ((node_filesystem_size_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"} - node_filesystem_free_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"}) / (node_filesystem_size_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"} - node_filesystem_free_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"} + node_filesystem_avail_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"}))",
           "hide": false,
           "intervalFactor": 2,
+          "legendFormat": "{{instance}}",
           "refId": "A",
           "step": 1800
         }
