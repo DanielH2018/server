@@ -29,8 +29,6 @@ many commits splits a doc that no commit changed only once.
 cited atom that the diff moved, except a test whose body alone changed. It compares the two ends of that diff, never a hash recorded
 earlier, so a row means the diff itself moved the atom. The row rules are on
 ``moved_sections``.
-
-The plan is ``docs/target-architecture/docs-guard/g1-diff-notice.md``.
 """
 
 import json

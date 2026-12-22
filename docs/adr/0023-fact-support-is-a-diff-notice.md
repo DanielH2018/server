@@ -30,7 +30,6 @@ everything in #2" answered a list of six rulings, and so accepted each one:
 6. This record takes the number 0023.
 
 Slice G2's later PRs, which delete the lock, merge only after master carries this record.
-The plan is [g2-retire-lock.md](../target-architecture/docs-guard/g2-retire-lock.md).
 
 The plan named this record ADR-0020. D1's ADR took 0020 first, and ADR-0021 and ADR-0022
 followed it, so this record takes the next free number.
@@ -39,12 +38,16 @@ Amended by [ADR-0031](0031-each-kind-of-fact-has-one-stateless-detector.md). The
 ruled on 2026-11-13 that the notice may block again once slice G9 measures its yield. G9
 measured it the same day and stopped: 3 of the 48 moved rows that nobody edited left a
 false sentence, against the 20% the gate needed. The notice never blocks a merge, as this
-record decided. [G9](../target-architecture/docs-guard/g9-blocking-gate.md) holds the
-rows and the rule that reopens the question.
+record decided.
+
+A later replay reopens the question when both hold: at least 20% of the graded unedited rows
+left a false sentence, and the projected acknowledgements stay below 116 in 30 days. To measure
+again, restore `scripts/lib/facts/replay.py` from `d494d4084` and grade its unedited rows.
 
 Narrowed on 2026-12-16 by the operator: a cited test whose body changed gives no row, because
 its own run checks the claim. A cited test that is deleted still gives a `gone` row.
-[G11](../target-architecture/docs-guard/g11-binding-sweep.md) holds the measurement.
+Over 2026-11-15 to 2026-12-14 the notice drew 404 unedited pairs of commit and section, and 328
+without those tests. None of the 50 rows graded had left a false sentence.
 
 ## Context
 
