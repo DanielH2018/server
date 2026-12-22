@@ -318,6 +318,9 @@ claude_code_triage_poll_routes:
   ClaudeTriageNotDiagnosing: none
   "ExtraProbeFailed:wg-easy": none
   "ScrapeTargetDown:daniel-pi": none
+  "ScrapeTargetDown:alloy": none
+  "ScrapeTargetFlapping:daniel-pi": none
+  "ScrapeTargetFlapping:alloy": none
   "HostCheckOverdue:daniel-pi": none
   "PiRecoveryNotReporting:daniel-pi": none
   "UcfDistNotReporting:daniel-pi": none
