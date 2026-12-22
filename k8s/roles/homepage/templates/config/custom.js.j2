@@ -4,6 +4,15 @@
   as its new one. This reloads the page when the operator returns to a tab whose last load
   is older than one calendar refetch (5 min).
 
+  It also opens a link on its `<name>.local.<domain>` host while the browser is on the LAN. One
+  answer from Jellyfin's /health decides for every link, because every `.local.` host is the
+  same Traefik VIP. Jellyfin is the probe because it answers with no login and allows a
+  cross-origin read. With no answer the links stay public. On another network, a device at that
+  address cannot present the certificate, so the probe fails there too.
+
+  The probe runs on load and when the tab becomes visible, never on `focus`: a browser may ask
+  permission to reach the local network, and closing that prompt fires `focus`.
+
   Flux substitutes ${...} in this Secret, so the script must never contain a dollar-brace.
 #}
 (function () {
@@ -20,9 +29,64 @@
     win.addEventListener("focus", onReturn);
   }
 
+  var LAN_PROBE = "{{ services | homepage_href('jellyfin', domain, '/health', lan=true) }}";
+  var DOMAIN_SUFFIX = ".{{ domain }}";
+  // n8n's OAuth callbacks name its public host alone.
+  var PUBLIC_ONLY = ["n8n"];
+
+  function lanHref(href) {
+    var url = new URL(href);
+    if (!url.hostname.endsWith(DOMAIN_SUFFIX)) return href;
+    var name = url.hostname.slice(0, -DOMAIN_SUFFIX.length);
+    if (name.includes(".") || PUBLIC_ONLY.includes(name)) return href;
+    url.hostname = name + ".local" + DOMAIN_SUFFIX;
+    return url.href;
+  }
+
+  function preferLan(doc, fetch) {
+    var onLan = false;
+    var newest = 0;
+    var publicHrefs = new WeakMap();
+
+    function probe() {
+      var mine = ++newest;
+      onLan = false;
+      fetch(LAN_PROBE, { credentials: "omit", cache: "no-store" }).then(
+        function (response) {
+          if (mine === newest) onLan = response.ok;
+        },
+        function () {}
+      );
+    }
+
+    // Runs as a link is used, because Homepage renders its tiles after this script loads.
+    function retarget(event) {
+      var link = event.target.closest("a[href]");
+      if (!link) return;
+      var known = publicHrefs.get(link);
+      var publicHref = known && lanHref(known) === link.href ? known : link.href;
+      publicHrefs.set(link, publicHref);
+      var wanted = onLan ? lanHref(publicHref) : publicHref;
+      if (link.href !== wanted) link.href = wanted;
+    }
+
+    ["mouseover", "mousedown", "contextmenu", "click"].forEach(function (type) {
+      doc.addEventListener(type, retarget, true);
+    });
+    doc.addEventListener("visibilitychange", function () {
+      if (doc.visibilityState === "visible") probe();
+    });
+    probe();
+  }
+
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { reloadOnReturn: reloadOnReturn, STALE_AFTER_MS: STALE_AFTER_MS };
+    module.exports = {
+      reloadOnReturn: reloadOnReturn,
+      STALE_AFTER_MS: STALE_AFTER_MS,
+      preferLan: preferLan,
+    };
   } else {
     reloadOnReturn(document, window, Date.now);
+    preferLan(document, window.fetch.bind(window));
   }
 })();
