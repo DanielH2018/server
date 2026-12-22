@@ -18,6 +18,7 @@ import ctypes
 import os
 import pwd
 import sys
+from collections.abc import Callable
 
 SYS_QUOTACTL_FD = 443
 Q_GETQUOTA_USER = 0x800007 << 8
@@ -61,10 +62,13 @@ def quotactl(mount: str, command: int, uid: int, quota: Dqblk) -> None:
         os.close(fd)
 
 
-def hard_limit(mount: str, uid: int) -> int:
+Quotactl = Callable[[str, int, int, Dqblk], None]
+
+
+def hard_limit(mount: str, uid: int, call: Quotactl) -> int:
     """The bytes of `mount` the kernel lets `uid` hold, or 0 when it sets no limit."""
     quota = Dqblk()
-    quotactl(mount, Q_GETQUOTA_USER, uid, quota)
+    call(mount, Q_GETQUOTA_USER, uid, quota)
     return quota.bhardlimit * LIMIT_BLOCK
 
 
@@ -75,6 +79,27 @@ def over_cap(mount: str, limits: dict[str, int], cap_gib: int) -> list[str]:
         f"over the {cap_gib} GiB cap"
         for name, limit in limits.items()
         if not 0 < limit <= cap_gib * GIB
+    ]
+
+
+def cap_dev_shm(uids: dict[str, int], cap_gib: int, call: Quotactl = quotactl) -> None:
+    """Give the cap to each user who has no limit on /dev/shm, and keep every other limit."""
+    cap = Dqblk(bhardlimit=cap_gib * GIB // LIMIT_BLOCK, valid=QIF_BLIMITS)
+    for uid in uids.values():
+        if not hard_limit(DEV_SHM, uid, call):
+            call(DEV_SHM, Q_SETQUOTA_USER, uid, cap)
+
+
+def check(uids: dict[str, int], cap_gib: int, call: Quotactl = quotactl) -> list[str]:
+    """One line for each limit, on either mount, that is absent or above the cap."""
+    return [
+        problem
+        for mount in MOUNTS
+        for problem in over_cap(
+            mount,
+            {name: hard_limit(mount, uid, call) for name, uid in uids.items()},
+            cap_gib,
+        )
     ]
 
 
@@ -89,20 +114,9 @@ def main() -> int:
     args = parser.parse_args()
     uids = {user.pw_name: user.pw_uid for user in pwd.getpwall() if user.pw_uid}
     if args.action == "cap-dev-shm":
-        cap = Dqblk(bhardlimit=args.cap_gib * GIB // LIMIT_BLOCK, valid=QIF_BLIMITS)
-        for uid in uids.values():
-            if not hard_limit(DEV_SHM, uid):
-                quotactl(DEV_SHM, Q_SETQUOTA_USER, uid, cap)
+        cap_dev_shm(uids, args.cap_gib)
         return 0
-    problems = [
-        problem
-        for mount in MOUNTS
-        for problem in over_cap(
-            mount,
-            {name: hard_limit(mount, uid) for name, uid in uids.items()},
-            args.cap_gib,
-        )
-    ]
+    problems = check(uids, args.cap_gib)
     for problem in problems:
         print(problem)
     return 1 if problems else 0
