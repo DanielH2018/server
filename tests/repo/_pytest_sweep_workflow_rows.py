@@ -170,7 +170,7 @@ def _dotfiles_pin_problems(action: Workflow) -> list[str]:
     if ci == checkers:
         return []
     return [
-        f"CI's tests import dotfiles {ci}, and ty and pyright read claude-worktree from "
+        f"CI's tests import dotfiles {ci}, and pyright reads claude-worktree from "
         f"{checkers} ([tool.uv.sources] in pyproject.toml)"
     ]
 
@@ -386,8 +386,8 @@ PYTEST_SWEEP_ROWS = (
             PYTEST_TOOLS,
             name="pytest-tools-dotfiles-pin-is-the-type-checkers-pin",
             reason=(
-                "CI's tests import the dotfiles `claude_worktree` at `DOTFILES_SHA`, and ty and "
-                "pyright read its signatures from the `lint` group's copy at the "
+                "CI's tests import the dotfiles `claude_worktree` at `DOTFILES_SHA`, and "
+                "pyright reads its signatures from the `lint` group's copy at the "
                 "`[tool.uv.sources]` rev. Two different commits would type-check against an "
                 "interface the tests do not run. Renovate's `DanielH2018/dotfiles` group moves "
                 "both literals and `uv.lock` in one PR."

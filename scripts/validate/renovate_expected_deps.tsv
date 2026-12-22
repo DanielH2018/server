@@ -105,7 +105,6 @@ regex	k8s/roles/code-server/templates/Dockerfile.j2	python-dotenv	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	requests	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	ruff	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	structlog	pypi	-	-
-regex	k8s/roles/code-server/templates/Dockerfile.j2	ty	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	uv	pypi	-	-
 regex	k8s/roles/configarr/defaults/main.yml	ghcr.io/raydak-labs/configarr	docker	digest	-
 regex	k8s/roles/coredns/defaults/main.yml	rancher/mirrored-coredns-coredns	docker	digest	-
