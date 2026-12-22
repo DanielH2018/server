@@ -26,7 +26,7 @@ goes in the group for its subject. Four rules keep a group collectable:
 - A module keeps its basename when it moves, family prefix included.
 - A helper that several groups import (`_fanout_fakes.py`) stays at the suite's root with a
   `conftest.py`, because pytest prepends a conftest's directory to `sys.path`. The suite's root
-  is in `[tool.ty.environment] extra-paths`. A helper one group imports moves with it.
+  is in `[tool.pyright] extraPaths`. A helper one group imports moves with it.
 - A test module that imports another test module sits in the same group as it.
 - A group takes no name that a `pythonpath` root holds, such as `lib`, `bridge` or `checks`.
 

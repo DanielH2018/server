@@ -32,6 +32,7 @@ VSIX_DIR="${VSIX_DIR:-/opt/vsix}"
 RETIRED_EXTS="
     james-yu.latex-workshop
     tomoki1207.pdf
+    astral-sh.ty
 "
 
 for ext in $RETIRED_EXTS; do

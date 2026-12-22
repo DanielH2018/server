@@ -30,7 +30,7 @@ What the heuristic counts, and what it misses:
   name, `mod.attr = double` or `mod.sub.attr = double`, plain, augmented, annotated or inside a
   tuple target. It does what `monkeypatch.setattr` does and pins the same name into the test,
   with less safety: an exception between the save and the `try` leaks the double into later
-  tests (#3670). Four such patches were hiding behind ty suppressions.
+  tests (#3670).
   An assignment inside a `finally:` block is not counted, because that is the restore half of
   the same patch. The root is resolved the way the object form of `monkeypatch.setattr` is,
   so `cfg.X = 1` on a local object and `sys.argv = []` on the standard library stay out.

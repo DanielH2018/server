@@ -49,7 +49,7 @@ source are recorded so the next reader can check whether the reason still holds.
 [uv](https://docs.astral.sh/uv/) manages the dev and test tooling from `pyproject.toml` and
 `uv.lock`. The project pins its dependencies and the pytest config. `[project]
 dependencies` holds only what the renderer imports at runtime, `pyyaml` and `jinja2`. The
-`lint` group holds the tools that only prek hooks and hand-run commands call: ruff, ty,
+`lint` group holds the tools that only prek hooks and hand-run commands call: ruff, `pyright`,
 `actionlint-py`, `zizmor` and `mkdocs-material`. The `dev` group holds everything else, which is
 the test deps. No group holds `ansible-core` since H7.56.
 `[tool.uv] default-groups` names both groups, so `uv run` installs both. `promote.yml` sets
@@ -162,13 +162,9 @@ mounts `scripts/deploy_tools/changed_set.py` beside `flux_soak.py`, and
 
 `pythonpath` in `pyproject.toml` is a pytest setting and nothing else reads it. It lists
 `scripts/` once and no subdirectory of it, so a bare sibling import that pytest resolved would
-fail in the cron or hook that runs it. ty resolves the same directories through
-`[tool.ty.environment] extra-paths`, which its docs describe as the knob for "first-party or
-third-party modules that are not installed into your project's Python environment in a
-conventional way" ([ty configuration][ty-config]);
-The `pyright` prek hook and Pylance in VS Code read `[tool.pyright] extraPaths`, which holds the
-same list as ty.
-`tests/repo/ci_workflows/test_ty_config_covers_the_repo.py` keeps the three lists aligned.
+fail in the cron or hook that runs it. The `pyright` prek hook and Pylance in VS Code resolve
+the same directories through `[tool.pyright] extraPaths`.
+`tests/repo/ci_workflows/test_pyright_config_covers_the_repo.py` keeps the two lists aligned.
 
 ### Areas import downward, and share through `lib/`
 
@@ -267,7 +263,7 @@ branch is testable without `gh`, and `monitor-bridge/files/verdicts/` against `c
 
 **Structure gets a type.** A value that crosses a module boundary is a frozen dataclass or a
 `NamedTuple`, not a tuple or a dict of strings. A closed vocabulary (verdicts, causes, tick
-states) is a `StrEnum` or `Literal`, so `ty` catches a typo that a runtime frozenset only
+states) is a `StrEnum` or `Literal`, so `pyright` catches a typo that a runtime frozenset only
 catches when the branch runs. Reference: `land_lib/outcome.py` (`Verdict`, `CAUSES`),
 `land_lib/tools.py` (`CiVerdict`, the `Classifier` Protocols) and
 `monitor-bridge/files/bridge/types.py` (`Check`, `CheckResult`). Before the 2026-09-04 review the
@@ -430,7 +426,6 @@ behind them.
 [pep723]: https://peps.python.org/pep-0723/
 [pytest-good]: https://docs.pytest.org/en/stable/explanation/goodpractices.html
 [pytest-path]: https://docs.pytest.org/en/stable/explanation/pythonpath.html
-[ty-config]: https://docs.astral.sh/ty/reference/configuration/
 [syspath]: https://docs.python.org/3/library/sys_path_init.html
 [main-doc]: https://docs.python.org/3/library/__main__.html
 [google]: https://google.github.io/styleguide/pyguide.html
@@ -440,6 +435,5 @@ behind them.
 - Python Packaging User Guide: [src layout vs flat layout][src-flat]
 - [PEP 420, implicit namespace packages][pep420] and [PEP 723, inline script metadata][pep723]
 - pytest: [good integration practices][pytest-good] and [pythonpath and import modes][pytest-path]
-- [ty configuration reference][ty-config]
 - Python docs: [`sys.path` initialization][syspath], [`__main__`][main-doc], [What's new in 3.14][py314]
 - [Google Python style guide][google], sections 2.2, 3.8 and 3.17
