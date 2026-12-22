@@ -69,7 +69,7 @@ def test_exporter_dependent_names_real_prometheus_gated_checks_and_is_not_empty(
     assert {"host_packages"} <= dependents <= gated
 
 
-# ── EXPORTER_DEPENDENT's KEYS, the axis the test above cannot cover ─────────────────────────
+# EXPORTER_DEPENDENT's KEYS, the axis the test above cannot cover
 # A map carrying only `node` while daniel-pi scrapes under `node-pi` would leave the Pi's
 # exporter death suppressing nothing and double-paging. A value guard structurally cannot see a
 # missing key. Derived from the scrape config rather than transcribed, so a renamed job cannot
@@ -106,8 +106,7 @@ def test_the_scrape_config_is_actually_parseable():
     assert "node" in _node_exporter_jobs()
 
 
-# The Pi's exporter feeds no bridge row since M6's batch B8 moved `pi_pressure` to the `hosts`
-# rules and `PiPortDead`. Its one dependent alert is held by an Alertmanager inhibit on
+# The `hosts` rules and `PiPortDead` watch the Pi's exporter, so it feeds no bridge row. Its one dependent alert is held by an Alertmanager inhibit on
 # `PiHostDown` (alertmanager.yml.j2), so the map carries no `node-pi` key.
 JOBS_WITH_NO_BRIDGE_DEPENDENTS = {"node-pi"}
 
@@ -130,9 +129,6 @@ def test_every_node_exporter_job_is_mapped_in_exporter_dependent():
 def test_the_exempt_jobs_are_still_scraped_and_unmapped():
     assert JOBS_WITH_NO_BRIDGE_DEPENDENTS <= _node_exporter_jobs()
     assert not JOBS_WITH_NO_BRIDGE_DEPENDENTS & set(check.EXPORTER_DEPENDENT)
-
-
-# ── run_once ─────────────────────────────────────────────────────────────────────────────────
 
 
 def _cycle(cfg, up_vector, *, host_packages=None):

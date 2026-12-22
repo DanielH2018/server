@@ -262,9 +262,6 @@ def test_the_rendered_build_verifies_every_extension() -> None:
         ), f"{e['name']}: no sha256sum check in the rendered Dockerfile"
 
 
-# ── red proofs for the two pure checks ─────────────────────────────────────────────────────
-
-
 def _entry(**overrides) -> dict:
     base = {
         "name": "charliermarsh.ruff",

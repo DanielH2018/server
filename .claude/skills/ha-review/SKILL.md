@@ -21,7 +21,7 @@ invoking session. The fork sees no conversation: its only input from the operato
 This is a **mature** setup: a cold agent will re-flag dozens of settled decisions. Before dispatching,
 read the most recent `review-*-state` ledgers the store holds (`ls -1
 "$HOME"/.claude/projects/-*-server/memory/review-*-state.md`; zero is a valid state — the
-homelab-review fold deletes a ledger two runs back) and the HA-relevant accepted-decision
+homelab-review fold archives a ledger two runs back) and the HA-relevant accepted-decision
 ("don't re-flag") memories from the auto-memory index, `review-standing-decisions` above all. Extract the don't-re-flag items **plus** the discipline: *verify a
 candidate finding against the home-assistant role's CLAUDE.md **and its `docs/` split**
 (`k8s/roles/home-assistant/docs/`: platform, lighting-and-presence, alerts-and-notifications,
@@ -59,7 +59,7 @@ each High/Medium finding dispatch one **`skeptic`** agent (`.claude/agents/skept
 parallel message. That agent carries the refutation contract — where to look, the rule that a comment or a reassuring name is not
 evidence, and the three verdicts — so don't restate it; give it the finding, its `file:line`, and
 the HA-specific evidence it would not otherwise know to consult: the home-assistant role's CLAUDE.md
-(accepted trade-offs + verification traps), the role's tasks/templates and `sanctioned_writers.yml`,
+(accepted trade-offs + verification traps), the role's `files/`, `builder.py` and `sanctioned_writers.yml`,
 and live state via `scripts/diagnostics/probe.py ha …` (mind the recorder-stale and alias-slug traps — the
 `ha-edit-automation` skill, step 5, encodes them).
 

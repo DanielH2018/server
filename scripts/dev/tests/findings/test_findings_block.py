@@ -38,9 +38,6 @@ def blocked(number, *blockers, **kw):
     return issue
 
 
-# --- reading the relationship -----------------------------------------------------------------
-
-
 def test_an_open_blocker_withholds_the_issue():
     issue = typed(blocked(7195, _blocker(7178)))
     assert issue.open_blockers == ["#7178"]
@@ -83,9 +80,6 @@ def test_claim_refuses_a_blocked_issue_and_names_the_way_out():
     assert "block 7195 --clear" in exc.value.reason
 
 
-# --- the planner ------------------------------------------------------------------------------
-
-
 def test_block_clear_without_on_removes_every_blocker_open_or_closed():
     other = _blocker(558, url="https://github.com/DanielH2018/dotfiles/issues/558")
     issue = typed(blocked(1, _blocker(2, state="CLOSED"), other))
@@ -113,9 +107,6 @@ def test_block_refuses(issue, on, clear, reason):
     with pytest.raises(ClaimRefused) as exc:
         plan_block(issue, on=on, clear=clear)
     assert reason in exc.value.reason
-
-
-# --- the CLI ----------------------------------------------------------------------------------
 
 
 def test_block_cli_writes_the_relationship(capsys, make_tools):
@@ -172,9 +163,6 @@ def test_list_marks_an_open_blocker_and_not_a_closed_one(capsys, make_tools):
     lines = capsys.readouterr().out.splitlines()
     assert "[blocked by #9]" in next(line for line in lines if "waits" in line)
     assert "blocked" not in next(line for line in lines if line.endswith("free"))
-
-
-# --- the hint that points a waiting finding at `block` ----------------------------------------
 
 
 def test_a_wait_on_an_issue_and_a_slice_is_found():

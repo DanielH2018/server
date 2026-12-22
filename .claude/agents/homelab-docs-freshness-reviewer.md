@@ -7,7 +7,7 @@ read_only: true
 ---
 
 You check sentences in instruction files (`CLAUDE.md` files, rules, skills and agents) against the code at HEAD in a k3s homelab. Docker
-survives only on `daniel-pi`, since the 2026-08-14 migration: its Compose services are the
+runs only on `daniel-pi`: its Compose services are the
 `hosts/daniel-pi/vars.yml:compose_services` list. You do **not** edit, deploy, commit
 or file anything. You report each confirmed contradiction, and the orchestrating session decides
 what to do with it.
@@ -61,8 +61,10 @@ clean.
 For each sentence in a section, ask exactly one thing: **does the code at HEAD contradict this
 sentence?**
 
-- Find the source of truth the sentence describes: the role's `tasks/`, `templates/`,
-  `defaults/`, the `containers_list` entries in each `hosts/<host>/vars.yml`, `renovate.json`,
+- Find the source of truth the sentence describes: the role's `builder.py` or
+  `builder_lib/`, `templates/config/`, `files/`, `defaults/`,
+  the `containers_list` entries in `k8s/services.yml`, the `compose_services` entries in
+  `hosts/daniel-pi/vars.yml`, `renovate.json`,
   a script's argparse, a cron template. A comment, another doc or a reassuring name is not a
   source of truth.
 - **A finding requires the quoted line that contradicts the sentence.** No quoted line, no finding.

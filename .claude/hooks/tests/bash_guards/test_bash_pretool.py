@@ -95,13 +95,11 @@ def dispatch(command, load, monkeypatch, capsys, cwd=_REPO, **tool_input):
 def test_the_arm_census_is_the_hooks_that_were_merged():
     names = tuple(name for name, _ in _mod._DECISION_ARMS) + (_mod._CONTEXT_ARM[0],)
     assert names == EXPECTED_ARMS
-    rewrites = tuple(name for name, _ in _mod._REWRITE_ARMS)
-    assert rewrites == ("strip-cd-cwd", "uv-python")
-    for name in names + rewrites:
+    for name in (*names, _mod._REWRITE_ARM[0]):
         assert os.path.exists(os.path.join(_HOOKS, f"{name}.py")), name
 
 
-# ── arm 2: block-protected-bash ──────────────────────────────────────────────────────
+# Arm 2: block-protected-bash
 
 
 def test_accept_a_write_to_a_sops_file_asks(sandbox, monkeypatch, capsys):
@@ -116,7 +114,7 @@ def test_reject_a_write_to_an_ordinary_file_is_not_asked(sandbox, monkeypatch, c
     assert out is None
 
 
-# ── arm 3: block-footguns ────────────────────────────────────────────────────────────
+# Arm 3: block-footguns
 
 
 def test_accept_a_rollout_restart_is_denied(sandbox, monkeypatch, capsys):
@@ -131,7 +129,7 @@ def test_reject_a_rollout_status_is_not_denied(sandbox, monkeypatch, capsys):
     assert out is None or out["permissionDecision"] != "deny"
 
 
-# ── arm 4: inject-nested-docs ────────────────────────────────────────────────────────
+# Arm 4: inject-nested-docs
 
 
 def test_accept_a_command_naming_a_role_file_injects_its_docs(
@@ -149,9 +147,6 @@ def test_accept_a_command_naming_a_role_file_injects_its_docs(
 def test_reject_a_command_naming_no_path_injects_nothing(sandbox, monkeypatch, capsys):
     out = dispatch("git status", sandbox, monkeypatch, capsys)
     assert out is None or "additionalContext" not in out
-
-
-# ── the merge ────────────────────────────────────────────────────────────────────────
 
 
 def test_the_earliest_arm_at_the_winning_level_keeps_the_reason():
@@ -182,9 +177,6 @@ def test_a_deny_still_carries_the_context_arm_s_injection(sandbox, monkeypatch, 
     assert "k8s/roles/home-assistant/CLAUDE.md" in out["additionalContext"]
 
 
-# ── the rewrite ──────────────────────────────────────────────────────────────────────
-
-
 def test_accept_a_rewrite_keeps_the_rest_of_the_tool_input(
     sandbox, monkeypatch, capsys
 ):
@@ -209,29 +201,6 @@ def test_accept_a_rewrite_keeps_the_rest_of_the_tool_input(
     }
 
 
-def test_accept_a_cd_into_the_cwd_reaches_uv_python_without_the_cd(
-    sandbox, monkeypatch, capsys
-):
-    """The two rewrites chain: the stripped text is what `uv-python` routes."""
-    out = dispatch(
-        f"cd {_REPO} && pytest --version",
-        sandbox,
-        monkeypatch,
-        capsys,
-        run_in_background=True,
-    )
-    assert out["updatedInput"] == {
-        "command": "uv run pytest --version",
-        "run_in_background": True,
-    }
-
-
-def test_reject_a_cd_out_of_the_cwd_is_not_stripped(sandbox, monkeypatch, capsys):
-    other = os.path.dirname(_REPO)
-    out = dispatch(f"cd {other} && git status", sandbox, monkeypatch, capsys)
-    assert out is None or "updatedInput" not in out
-
-
 # The auto-mode classifier refuses a call whose input a hook changed, so no arm may answer with
 # `updatedInput` there.
 
@@ -254,13 +223,6 @@ def test_auto_mode_a_bare_pytest_is_not_rewritten_in_place(
     sandbox, monkeypatch, capsys
 ):
     out = dispatch_auto("pytest --version", sandbox, monkeypatch, capsys)
-    assert out is None or "updatedInput" not in out
-
-
-def test_auto_mode_a_cd_into_the_cwd_is_not_rewritten_in_place(
-    sandbox, monkeypatch, capsys
-):
-    out = dispatch_auto(f"cd {_REPO} && git status", sandbox, monkeypatch, capsys)
     assert out is None or "updatedInput" not in out
 
 
@@ -289,9 +251,6 @@ def test_auto_mode_the_named_command_passes_on_its_retry(sandbox, monkeypatch, c
     assert out is None or (
         "updatedInput" not in out and out.get("permissionDecision") != "deny"
     )
-
-
-# ── one arm failing ──────────────────────────────────────────────────────────────────
 
 
 def test_an_arm_that_raises_loses_only_its_own_verdict(sandbox, monkeypatch, capsys):
@@ -336,7 +295,7 @@ def test_an_arm_that_raises_is_named_to_the_model_in_one_line(
     )
 
 
-# ── arm 4: block-batch-full-suite ────────────────────────────────────────────────────
+# Arm 4: block-batch-full-suite
 
 
 def test_accept_a_whole_suite_run_in_a_batch_is_denied(

@@ -71,7 +71,7 @@ order:
    ```bash
    ls -1 "$HOME"/.claude/projects/-*-server/memory/review-*-state.md 2>/dev/null | grep -v -- '-ha-state' | sort | tail -2
    ```
-   **Zero ledgers is a valid state, not a missing file.** Step 7 deletes a ledger once its durable
+   **Zero ledgers is a valid state, not a missing file.** Step 7 archives a ledger once its durable
    rows are folded into the standing list, so an empty match means nothing has shipped since the
    last fold. Say so in the report and prime from item 1 alone.
 3. Any other accepted-decision memory the auto-memory index surfaces for an in-scope area.
@@ -149,8 +149,8 @@ Issue every dispatch in a single message so they run concurrently (one agent per
 4–6 parallel reviewers is normal here). Each agent prompt
 must include:
 - its **scope** (the area's surface);
-- the **repo conventions** — nearly every service is a k3s workload, so cite the
-  `k8s/roles/<svc>/templates/` source; for the Pi's Docker services cite
+- the **repo conventions** — nearly every service is a k3s workload, so cite the role's
+  `k8s/roles/<svc>/builder.py`, or `templates/config/` for a payload; for the Pi's Docker services cite
   `hosts/components/pi-compose/services/<svc>/compose.yaml.j2`, never the rendered project
   (which is untracked and exists only on the Pi);
 - its **domain don't-re-flag list** (from step 2) + the verify-first discipline;
@@ -159,11 +159,9 @@ must include:
   `# intentional`), or "handled by Traefik/Authelia/upstream" is NOT evidence; verify it in code;
 - the **`# DECIDED:` rule**: before flagging anything in a role, `grep -rn '# DECIDED:'` that role's
   tree and its `CLAUDE.md`. A `# DECIDED:` marker records a trade-off that was analysed and settled,
-  with the reasoning at that line. Re-deriving one costs the operator real time — two reviewers
-  re-derived the `restore_sha` prefix trade-off in a single run, against an analysis
-  written out in the `gitops_deploy` role page (`docs/archive/gitops-deploy-role.md`) specifically to stop it. A marker is still a prior, not a
-  verdict: contradict it only with new evidence at a cited `file:line`, and say which marker you are
-  contradicting;
+  with the reasoning at that line. Re-deriving one costs the operator real time. A marker is still a prior,
+  not a verdict: contradict it only with new evidence at a cited `file:line`, and say which marker
+  you are contradicting;
 - the **output format** below.
 
 **Three surfaces fall between the six areas — name them in the brief or nobody reviews them.**
@@ -232,7 +230,7 @@ finding, and for each `NEEDS VALIDATION` lead from step 4, dispatch one **`skept
 in one parallel message. A lead's brief names the exact fact to resolve and the owner-observed
 check the reviewer proposed; the skeptic runs that check against live state and returns
 CONFIRMED (with the tier the resolved fact supports), REFUTED, or UNCERTAIN. That agent carries the whole
-refutation contract — where to look (role CLAUDE.md, tasks/templates, `check.py` + crons,
+refutation contract — where to look (role CLAUDE.md, `builder.py`, `templates/config/`, `check.py` + crons,
 don't-re-flag memories, `git log`/`git blame`, `gh pr list`, `probe.py`/`kubectl` for live state),
 the rule that a comment or a reassuring name is not evidence, and the three verdicts. Do not restate
 it in the brief; give the skeptic the finding, its `file:line`, and which reviewer raised it.
@@ -272,12 +270,8 @@ and never left out, because the appendix is how the operator sees it was raised 
 **Spot-check a REFUTED verdict's `file:line` against the file.** A refutation is a claim like any
 other, and this loop is armoured against false positives and not at all against false negatives:
 refuting is cheap and always defensible, confirming carries the risk this skill warns about, so
-uncertainty resolves downward and the downward path is one-way. It has produced an invented
-refutation.
-
-**HISTORY —** A skeptic once returned REFUTED for a missing `livenessProbe`, citing a line range
-in a template it said it had read. The cited range did not exist, the finding was live, and one
-`grep` settled it.
+uncertainty resolves downward and the downward path is one-way. It has produced a refutation that
+cited a line range the file did not have.
 
 "The decisive check wasn't
 run" is a reason to run it, not a verdict — and when reading a past ledger, treat its refuted list
@@ -289,16 +283,11 @@ that rests on a comment, a name, or a "by design" claim is not done until it is 
 executable code.
 
 **Ask whether a fix's evidence is on the same side as the defect.** A verdict has to be discriminating,
-not merely available. A staging egress fence was a UFW `route deny`, and the evidence
-offered for it was that `ufw status` listed the rule — host-side evidence for a claim about what the
-*guest* could reach, with the disputed chain sitting between the two. It was inert, and the probe from
-inside the guest found the production VIP, the k3s API and an unauthenticated admin UI still answering.
-Evidence gathered on the wrong side of the thing in dispute cannot come back negative, so it is not a
-check. Name the side the defect lives on, then ask whether the proof was taken there.
+not merely available. Evidence gathered on the wrong side of the thing in dispute cannot come back
+negative, so it is not a check: `ufw status` listing a rule on the host says nothing about what the
+guest can reach. Name the side the defect lives on, then ask whether the proof was taken there.
 
-Its companion: **the shape tests all passed while the hole was open.** They asserted the rule's TEXT,
-which was correct throughout; nothing asserted its EFFECT. A whole file of green guards over an inert
-control is the "fires on nothing" case the repo warns about, and it reads exactly like coverage.
+Tests that assert a rule's text, and never its effect, pass while the hole is open.
 
 ## 7. Synthesize and close the loop (your job once the verdicts are in)
 - **Surface cross-cutting THEMES** no single agent can see (e.g. a "co-located failure domain" spanning
@@ -321,10 +310,8 @@ control is the "fires on nothing" case the repo warns about, and it reads exactl
 
   Two shapes reach the operator, and they are what this pass exists to catch:
   - **Laundering.** A proposal closes its finding by changing what gets measured.
-  - **A false-GREEN worse than the false-RED it fixes.** Two independent reviewers in one run
-    proposed adding `restore-drill` to the stamp task's tags, which would have declared five
-    templates current that the run never rendered. The safe direction was to *drop* a
-    tag, not add one.
+  - **A false-GREEN worse than the false-RED it fixes.** The check reports current for objects the
+    run never produced.
 
   An unvetted remediation is not a recommendation. Report the finding without one.
 - Your final message is the **whole report, written out in full**: the invoking session receives
@@ -380,14 +367,14 @@ control is the "fires on nothing" case the repo warns about, and it reads exactl
     `findings.py close <n> --refuted --reason`), so the register holds it and `open` refuses to
     re-file it. A finding held from the public tracker for disclosure reasons stays in the
     ledger only.
-  - **Propose deleting the ledger two runs back once its durable rows are folded**, and say so in the
-    standing list's fold history. Step 2 reads only the newest two, so an older ledger is
-    injected at session start, counted against the store, and never read — archiving it kept
-    the cost and dropped the use. Check three things before you delete it: every durable row is
+  - **Propose moving the ledger two runs back to the store's `archive/` once its durable rows are folded**, and say so in the
+    standing list's fold history. Step 2 reads only the newest two, so an older ledger's
+    index line costs every session and nothing reads it. Drop that line in the same edit.
+    Check three things before you archive it: every durable row is
     folded into the standing list, every refuted lead is filed as an issue closed `--refuted`,
     and every finding held off the public tracker for disclosure reasons has been carried
     forward into a newer ledger. A ledger still holding the only copy of one of those is not
-    distilled yet — finish the fold, then delete on the next run.
+    distilled yet — finish the fold, then archive it on the next run.
   - Promote a trade-off or refutation only on a **second** independent occurrence or against
     real evidence (a diff, a log, a passing test, live `probe.py` state). One run's say-so is a
     candidate: written into memory, it is injected every session and reinforces itself even when

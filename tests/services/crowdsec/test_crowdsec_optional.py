@@ -319,7 +319,7 @@ def test_the_shared_log_volume_survives_without_crowdsec(
     assert volume in {m["name"] for m in container["volumeMounts"]}
 
 
-# --- k8s_public_route and the bouncer must move together ---
+# k8s_public_route and the bouncer must move together
 #
 # Detection is on RENDERED output. Detecting the bouncer by SUBSTRING over raw template text. would make
 # the guard inert: every occurrence sits inside `{% if traefik_k8s_manage_crowdsec %}`, so the

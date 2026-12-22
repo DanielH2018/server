@@ -14,8 +14,6 @@ from renderer.renderer_lib.restart import DEFAULT_TRIGGERS
 
 _ROLE_DEFAULTS = "k8s/roles/*/defaults/main.yml"
 
-# ── Every external image pin carries a digest ───────────────────────────────────────────
-
 # Mirrors renovate.json's k8s-defaults `matchStrings` entry: repo, tag, optional digest, so a
 # pin one of them can see is a pin the other can see too.
 _IMAGE = re.compile(
@@ -81,8 +79,6 @@ _IMAGE_PINS_CARRY_A_DIGEST = Census(
     must_find=frozenset({"k8s/vars.yml", "k8s/roles/traefik/defaults/main.yml"}),
 )
 
-# ── Each restart_on entry names only signals the renderer knows ─────────────────────────
-
 
 def _narrowed_entries(subject: Subject) -> list[tuple[str, list[str]]]:
     """(workload name, restart_on) for each rollout entry in the defaults that narrows."""
@@ -127,14 +123,11 @@ _RESTART_ON_NAMES_KNOWN_SIGNALS = Census(
     ),
     # A defaults file that narrows an entry is a member, so a renamed key fails the floor.
     count=lambda s: len(_narrowed_entries(s)),
-    min_matches=3,
+    min_matches=2,
     must_find=frozenset(
-        f"k8s/roles/{role}/defaults/main.yml"
-        for role in ("observability", "karakeep", "flux")
+        f"k8s/roles/{role}/defaults/main.yml" for role in ("observability", "flux")
     ),
 )
-
-# ── Observability's expected netpol exempt set is empty ─────────────────────────────────
 
 _OBS_EXEMPT_EMPTY = "netpol_baseline_obs_exempt_workloads: []"
 
@@ -152,8 +145,6 @@ _OBSERVABILITY_EXEMPT_SET_IS_EMPTY = Census(
     red=(Subject("a.yml", "netpol_baseline_obs_exempt_workloads: [prometheus]\n"),),
     green=(Subject("a.yml", f"{_OBS_EXEMPT_EMPTY}\n"),),
 )
-
-# ── No inventory block scalar carries a `#`-led continuation line ───────────────────────
 
 # The indicator starts a block; the indentation of the line that carries it ends one.
 _BLOCK_START = re.compile(
@@ -236,8 +227,6 @@ _INVENTORY_BLOCK_SCALARS_HAVE_NO_COMMENT_SHAPED_LINE = Census(
         }
     ),
 )
-
-# ── Only a Backup CR query reads `.status.volumeName` ───────────────────────────────────
 
 # `kubectl get <plural>.longhorn.io`, capturing which resource the pipeline reads.
 _LONGHORN_GET = re.compile(r"\bget\s+([a-z]+)\.longhorn\.io\b")

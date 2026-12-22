@@ -38,6 +38,8 @@ COMPONENT = REPO / "hosts" / "components" / "fake-remux"
 FILES = COMPONENT / "files"
 LIB = FILES / "fake_remux_lib"
 HOST_LIB = REPO / "hosts" / "lib"
+HOST_LIB_COMPONENT = REPO / "hosts" / "components" / "host-lib"
+SHARED = "/usr/lib/homelab"
 ENTRYPOINT = "fake_remux.py"
 OPT = "/usr/lib/homelab/fake-remux"
 # service -> the subcommand its ExecStart must pass to the entrypoint
@@ -80,15 +82,18 @@ def _script_and_args(argv: list[str]) -> tuple[str, list[str]]:
 
 
 def _install(root: Path) -> Path:
-    """Copy the component's Python entries under `root`, and return the install directory."""
-    spec = yaml.safe_load((COMPONENT / "component.yml").read_text())
-    for entry in spec["files"]:
-        if not entry["dst"].endswith(".py"):
-            continue
-        source = HOST_LIB / entry["lib"] if "lib" in entry else COMPONENT / entry["src"]
-        target = root / entry["dst"].lstrip("/")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
+    """Copy this component's and host-lib's Python entries under `root`; return the install dir."""
+    for component in (COMPONENT, HOST_LIB_COMPONENT):
+        spec = yaml.safe_load((component / "component.yml").read_text())
+        for entry in spec["files"]:
+            if not entry["dst"].endswith(".py"):
+                continue
+            source = (
+                HOST_LIB / entry["lib"] if "lib" in entry else component / entry["src"]
+            )
+            target = root / entry["dst"].lstrip("/")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
     return root / OPT.lstrip("/")
 
 
@@ -106,6 +111,8 @@ def _isolated_env(tmp_path: Path) -> dict:
     cfg.write_text("".join(f"{k}={v}\n" for k, v in state.items()))
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     env.update(state, FAKE_REMUX_CONFIG=str(cfg), FAKE_REMUX_REPLACE_CONFIG=str(cfg))
+    # The installed host-lib copy stands in for the host's /usr/lib/homelab.
+    env["PYTHONPATH"] = str(tmp_path / "host" / SHARED.lstrip("/"))
     return env
 
 
@@ -123,9 +130,6 @@ def _run(argv, cwd, env):
 @pytest.fixture
 def installed(tmp_path):
     return _install(tmp_path / "host")
-
-
-# --- layout ---------------------------------------------------------------------------------
 
 
 def _lib_file_defining(func: str):
@@ -154,9 +158,6 @@ def test_replacement_library_imports_when_run_directly_from_another_directory(tm
     assert path is not None, "no fake_remux_lib module defines adopt_in_flight()"
     proc = _run([str(path)], tmp_path, _isolated_env(tmp_path))
     assert proc.returncode == 0, proc.stderr[-2000:]
-
-
-# --- the component and its timers -----------------------------------------------------------
 
 
 @pytest.mark.parametrize("service", sorted(SERVICE_SUBCOMMANDS))
@@ -207,7 +208,7 @@ def test_subcommand_runs_its_own_half(subcommand, state_file, msg, installed, tm
     "argv", [[], ["scan"], ["replace"]], ids=["top", "scan", "replace"]
 )
 def test_entrypoint_help_runs_from_the_repo_checkout(where, argv, tmp_path):
-    # On the host host_lib.py sits beside the script; from the checkout it comes from hosts/lib/.
+    # On the host host_lib.py sits in /usr/lib/homelab; from the checkout it comes from hosts/lib/.
     entry = FILES / ENTRYPOINT
     assert entry.is_file(), f"{entry.relative_to(REPO)} does not exist"
     env = _isolated_env(tmp_path)

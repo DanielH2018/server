@@ -18,15 +18,18 @@ highest-signal findings.
   `builder_lib/` (Deployment / Service / IngressRoute / PVC / Secret) + `defaults/main.yml`. House conventions to
   audit there: `resources:` requests+limits, `readinessProbe` + `livenessProbe`, a
   `securityContext`, pinned image tags via a `<svc>_k8s_image` default, PVCs on Longhorn with a
-  backup tier that matches `docs/adr/background/longhorn-backup-tiering.md`, and a `checksum/config` pod
-  annotation wherever a ConfigMap/Secret change must roll the pod. `k8s/roles/sonarr/` and
+  backup tier that matches `docs/adr/background/longhorn-backup-tiering.md`, and a reason on
+  any `manifests_extra_rollouts` entry that opts a workload out of a restart. The renderer stamps
+  `checksum/restart` on every other workload that reads a ConfigMap or Secret
+  (`scripts/renderer/renderer_lib/restart.py`), so a missing annotation in a builder is no finding.
+  `k8s/roles/sonarr/` and
   `k8s/roles/freshrss/` are good reference shapes.
 - **One trap to respect:** for **stale Secret keys**, see `.claude/rules/k8s-templates.md`,
   *Removing a key from a Secret*. The renderer derives deploy order from Traefik-CRD
   and authelia edges, so a new `containers_list` entry's position needs no check.
 - **Egress NetworkPolicies are enforced, except in the first seconds of a pod's life**
   (ADR-0009). Never report one as a control over a pod that dials as it starts.
-- **There is no Ansible role for Compose services.** daniel-pi's Docker services are the `compose_services` entries in `hosts/daniel-pi/vars.yml`,
+- **daniel-pi's Docker services** are the `compose_services` entries in `hosts/daniel-pi/vars.yml`,
   which its `homelab-daniel-pi` package deploys as one Compose project.
 - **Docker (daniel-pi only)** — the source of truth is
   `hosts/components/pi-compose/services/<svc>/compose.yaml.j2`. Always cite that path, never

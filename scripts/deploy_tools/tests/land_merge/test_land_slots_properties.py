@@ -2,7 +2,7 @@
 
 Each take is one landing. It asks for a slot under a cap of 1 or `queue_machine.SLOTS`, among every
 slot name or the first `slots.FALLBACK_COUNT` that a host counts alone, through `slots.try_take`
-or `turn.lock_below`. A release frees one slot a take returned. Every take opens its own file
+or `flock.lock_below`. A release frees one slot a take returned. Every take opens its own file
 descriptions, so two takes in one process conflict the way two landings do. After every step
 the machine reads which files are locked from the files themselves, with a probe of its own.
 The seed and the example count come from `tests/hypothesis_profiles.py`; only the sequence
@@ -29,8 +29,9 @@ from hypothesis.stateful import (
     run_state_machine_as_test,
 )
 
-from deploy_tools.land_lib import slots, turn
+from deploy_tools.land_lib import slots
 from deploy_tools.land_lib.core import queue_machine
+from lib import flock
 
 STEPS = settings(stateful_step_count=25)
 CAP_1_REFUSED = "cap 1 refused a take"
@@ -42,7 +43,7 @@ RETAKEN = "a released slot was taken again"
 def _take(via: str, paths: list[Path], cap: int) -> slots.Release | None:
     if via == "try_take":
         return slots.try_take(paths, cap)
-    fd = turn.lock_below([str(p) for p in paths], cap)
+    fd = flock.lock_below([str(p) for p in paths], cap)
     return None if fd is None else partial(os.close, fd)
 
 

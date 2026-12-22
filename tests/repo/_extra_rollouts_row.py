@@ -6,9 +6,7 @@ from lib.json_types import as_object
 
 QUIET = {
     "scrutiny": {"scrutiny-influxdb", "scrutiny-collector"},
-    "karakeep": {"karakeep-chrome"},
 }
-STAMPED = {"karakeep": {"karakeep-meilisearch", "karakeep-time-tagger"}}
 
 
 def _defaults(role: str) -> str:
@@ -26,18 +24,13 @@ def _offence(subject: Subject) -> list[str]:
     }
     found = [
         f"{name} is not a listed extra rollout"
-        for name in sorted(QUIET.get(role, set()) | STAMPED.get(role, set()))
+        for name in sorted(QUIET.get(role, ()))
         if name not in declared
     ]
     found += [
         f"{name} takes the restart stamp: its restart_on is {declared[name]!r}, not []"
         for name in sorted(QUIET.get(role, ()))
         if name in declared and declared[name] != []
-    ]
-    found += [
-        f"{name} restarts on nothing, but reads the role's Secret at start"
-        for name in sorted(STAMPED.get(role, ()))
-        if declared.get(name) == []
     ]
     return found
 
@@ -48,12 +41,9 @@ EXTRA_ROLLOUTS_RESTART_AS_DECLARED = Census(
         "A manifest change stamps every extra rollout with the role's restart checksum unless "
         "its entry says `restart_on: []`, which the renderer honours. scrutiny's collector "
         "re-reads a kubelet-synced ConfigMap on each cron run and its InfluxDB reads its "
-        "credentials only at first-run setup, so a restart would only take InfluxDB down. "
-        "karakeep-chrome reads nothing the role renders, so a restart drops a crawl in flight "
-        "for an unrelated edit. karakeep's meilisearch and time-tagger read env from the role's "
-        "Secret, so they keep the shared restart."
+        "credentials only at first-run setup, so a restart would only take InfluxDB down."
     ),
-    files=lambda: tracked(*map(_defaults, sorted({*QUIET, *STAMPED}))),
+    files=lambda: tracked(*map(_defaults, sorted(QUIET))),
     offence=_offence,
     red=(
         Subject(
@@ -62,17 +52,6 @@ EXTRA_ROLLOUTS_RESTART_AS_DECLARED = Census(
             "  - name: scrutiny-collector\n    restart_on: []\n",
         ),
         Subject(_defaults("scrutiny"), "manifests_extra_rollouts: []\n"),
-        Subject(
-            _defaults("karakeep"),
-            "manifests_extra_rollouts:\n  - name: karakeep-meilisearch\n"
-            "  - name: karakeep-time-tagger\n    restart_on: []\n"
-            "  - name: karakeep-chrome\n    restart_on: []\n",
-        ),
-        Subject(
-            _defaults("karakeep"),
-            "manifests_extra_rollouts:\n  - name: karakeep-meilisearch\n"
-            "  - name: karakeep-time-tagger\n  - name: karakeep-chrome\n",
-        ),
     ),
     green=(
         Subject(
@@ -80,13 +59,7 @@ EXTRA_ROLLOUTS_RESTART_AS_DECLARED = Census(
             "manifests_extra_rollouts:\n  - name: scrutiny-influxdb\n    restart_on: []\n"
             "  - name: scrutiny-collector\n    restart_on: []\n",
         ),
-        Subject(
-            _defaults("karakeep"),
-            "manifests_extra_rollouts:\n  - name: karakeep-meilisearch\n"
-            "    restart_on: ['secret']\n  - name: karakeep-time-tagger\n"
-            "  - name: karakeep-chrome\n    restart_on: []\n",
-        ),
     ),
-    min_matches=2,
-    must_find=frozenset(map(_defaults, ("scrutiny", "karakeep"))),
+    min_matches=1,
+    must_find=frozenset(map(_defaults, ("scrutiny",))),
 )

@@ -19,9 +19,7 @@ rendered manifests behind a non-vacuity assertion:
   compared rather than filenames: the defect is the SPLIT, whatever the two files are called.
 - **The policy's port is InfluxDB's containerPort.** A policy on the wrong port renders, applies,
   and silently drops the request scrutiny-web panics on.
-- **The policy is named in `manifests_files`.** Rendering it is not shipping it — only the names
-  in that list are staged and applied, so a template in the right role but absent from the list
-  is the same failure with the file moved.
+- **The policy is a file the role's builder writes.** Only those files ship.
 
 Run: uv run pytest tests/services/apps/test_scrutiny_influxdb_policy.py
 """
@@ -33,9 +31,6 @@ from _k8s_render import rendered_docs
 BACKEND = "scrutiny-influxdb"
 CONSUMER = "scrutiny-web"
 INFLUXDB_PORT = 8086
-
-
-# --- the rules, as predicates -------------------------------------------------------
 
 
 def the_policy_ships_with_the_workload(deployment_role, policy_role):
@@ -104,9 +99,6 @@ def test_a_policy_admitting_the_collector_instead_is_flagged():
     assert not the_policy_admits_the_consumer_on_the_backend_port(
         GOOD_POLICY, "scrutiny-collector", INFLUXDB_PORT
     )
-
-
-# --- applied to the tree ------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")

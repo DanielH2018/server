@@ -4,14 +4,12 @@ pihole and observability restart their own workloads in Ansible tasks, which a f
 never runs. The renderer stamps each `manifests_self_rollouts` entry instead. The module
 renders both roles as flux-owned through `homelab_render.cluster`, once as committed and once
 with an Alertmanager Secret edit and a pihole ConfigMap edit, against a fixture `.source` that
-records every secret key. A third render drops `grafana-dashboards.yaml` from observability's
-`manifests_exclude_files`, the flip's edit, and holds grafana and Prometheus still across an
-edit to a ConfigMap each reloads in place. ADR-0020 records the decision.
+records every secret key. It holds grafana and Prometheus still across an edit to a ConfigMap
+each reloads in place. ADR-0020 records the decision.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_self_rollout_restart.py
 """
 
-import shutil
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -35,9 +33,9 @@ from renderer.renderer_lib.restart import (
 from renderer.renderer_lib.task_inputs import render_defaults
 
 # Every role that passes `manifests_self_rollouts`, which the census renders as flux-owned
-# whatever `owner` its entry carries. pihole and observability are its named members. flux's
+# whatever `owner` its entry carries. observability is its named member. flux's
 # three controllers read no ConfigMap or Secret, so the census passes them unstamped.
-SELF_ROLLED = frozenset({"flux", "pihole", "observability"})
+SELF_ROLLED = frozenset({"flux", "observability"})
 # observability's workloads that read a ConfigMap or Secret. kube-state-metrics reads
 # neither, so D3's rule gives it no value.
 OBSERVABILITY_STAMPED = frozenset(
@@ -120,7 +118,7 @@ def renders(tmp_path_factory) -> dict[str, Path]:
         out = root / name
         code = homelab_render.cluster(
             out,
-            sorted(SELF_ROLLED),
+            sorted({*SELF_ROLLED, "pihole"}),
             None,
             render=render,
             cluster_file=cluster_file,
@@ -168,17 +166,6 @@ def test_no_self_rollout_of_a_flux_owned_role_is_left_without_a_trigger_is_clean
     assert unstamped_self_rollouts(renders["base"], SELF_ROLLED) == []
     stamped = {n for n, v in _values(renders["base"], "observability").items() if v}
     assert stamped == OBSERVABILITY_STAMPED
-
-
-def test_pihole_2_with_its_annotation_removed_is_flagged(renders, tmp_path):
-    out = tmp_path / "out"
-    shutil.copytree(renders["base"], out)
-    path = out / "cluster" / DEFERRED.name("pihole") / "deployment-2.yaml"
-    text = path.read_text()
-    kept = [line for line in text.splitlines(True) if RESTART_ANNOTATION not in line]
-    assert len(kept) == len(text.splitlines()) - 1
-    path.write_text("".join(kept))
-    assert unstamped_self_rollouts(out, SELF_ROLLED) == [("pihole", "pihole-2")]
 
 
 def test_an_alertmanager_secret_edit_moves_alertmanager_alone(renders):

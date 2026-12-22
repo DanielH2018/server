@@ -34,13 +34,11 @@ tighter or looser allow-list than the baseline
   port 80 to a different pod port, so those rows set `service_port` for the leg to dial and
   keep `port` as the pod port the fence names. The table comment in `defaults/main.yml` has
   the columns.
-- **The observability policies are deferred.** The role's prune is armed, and the
-  armed apply's `-n homelab` refuses a document in another namespace. So
-  `networkpolicy-observability`, `-prometheus`, `-loki` and `-alertmanager` render into
-  `netpol-baseline-observability/`, which the renderer emits as `netpol-baseline-deferred`.
-  A new template rendering outside `k8s_namespace` must join `manifests_deferred_files` in
-  `defaults/main.yml`, and `tests/deploy/test_manifests_prune.py` fails when one is
-  missing.
+- **The observability policies are deferred.** `builder.py:deferred` writes
+  `networkpolicy-observability`, `-prometheus`, `-loki` and `-alertmanager`, which the
+  renderer emits as `netpol-baseline-deferred`. A policy for a namespace another role creates
+  belongs in `deferred`, because that Kustomization waits for the role that creates it
+  (`scripts/renderer/renderer_lib/cluster.py:NAMESPACE_ROLE_VARS`).
 
 ## Notable
 
@@ -68,10 +66,7 @@ tighter or looser allow-list than the baseline
 - **A failed workload change leaves these policies unapplied.** The role depends on every
   other tag, so a revision whose workload change fails its `wait` never reaches
   `netpol-baseline` or its verify Job.
-- **Flux applies it.** The `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle.
-  `defaults/main.yml` holds the deferred file list.
+- `defaults/main.yml` holds the deferred file list.
 - **`k8s/roles/netpol-baseline/builder.py:verify` is the probe's Flux form.** The Job runs
   `files/netpol_baseline_verify.py` twice. Its `gate` initContainer reads the targets'
   EndpointSlices through the API server and runs the `exempt` check, and its main container

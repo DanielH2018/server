@@ -85,9 +85,6 @@ def verdict(
     return problems
 
 
-# ── The textual census row ────────────────────────────────────────────────────────────
-
-
 class Subject:
     """One tracked file: its repo-relative path, and its text read on first use.
 
@@ -200,7 +197,7 @@ def proof_problems(row: Census) -> list[str]:
     return problems
 
 
-# ── Rows that share one census's parse ───────────────────────────────────────────────
+# Rows that share one census's parse
 #
 # Every row of `scripts/tests/test_census_rows_test_*.py` reads the same modules, and parsing
 # was 5.15s of the 9.23s one row took over 1620 of them. `share` makes those rows judge

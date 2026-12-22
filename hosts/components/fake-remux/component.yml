@@ -32,7 +32,6 @@ files:
   - {src: files/fake_remux_lib/fake_remux_logic.py, dst: /usr/lib/homelab/fake-remux/fake_remux_lib/fake_remux_logic.py}
   - {src: files/fake_remux_lib/fake_remux_replace.py, dst: /usr/lib/homelab/fake-remux/fake_remux_lib/fake_remux_replace.py}
   - {src: files/fake_remux_lib/fake_remux_replace_logic.py, dst: /usr/lib/homelab/fake-remux/fake_remux_lib/fake_remux_replace_logic.py}
-  - {lib: host_lib.py, dst: /usr/lib/homelab/fake-remux/host_lib.py}
   - {src: templates/policy.json.j2, dst: /usr/lib/homelab/fake-remux/policy.json}
   - {src: templates/fake-remux-health.sh.j2, dst: /usr/lib/homelab/fake-remux-health, mode: "0755"}
   - {src: units/homelab-fake-remux-scan.service.j2, dst: /usr/lib/systemd/system/homelab-fake-remux-scan.service}

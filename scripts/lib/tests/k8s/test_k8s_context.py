@@ -15,7 +15,7 @@ from lib.k8s_context import resolve_vars
 from lib.render_guard import StrictChainableUndefined
 
 
-# --- resolve_vars: values nested inside lists and dicts ---
+# resolve_vars: values nested inside lists and dicts
 #
 # Ansible expands `{{ ... }}` wherever a string sits inside a variable's value, not only when
 # the whole value IS a string. Scanning top-level strings alone leaves a list-valued variable
@@ -55,7 +55,7 @@ def test_resolve_vars_leaves_a_brace_free_value_alone():
     assert resolve_vars(dict(values), {}) == values
 
 
-# ── resolve_vars: a whole-value alias keeps the aliased variable's own type ────────────────────
+# resolve_vars: a whole-value alias keeps the aliased variable's own type
 #
 # Ansible returns a role default that is nothing but `"{{ other_var }}"` as `other_var`'s own
 # type, list included. `.render()` alone cannot reproduce that: Jinja always renders to text, so
@@ -90,7 +90,7 @@ def test_resolve_vars_a_partial_value_still_renders_to_a_string():
     assert resolved["url"] == "https://['a', 'b']/x"
 
 
-# --- resolve_vars: the `bool` filter a variable value reaches for ---
+# resolve_vars: the `bool` filter a variable value reaches for
 #
 # A group_vars value may read `"{{ ... | bool }}"`; a bare Jinja env has no `bool`, so
 # expansion registers a shim. The shim is the one every render guard in scripts/lib shares.
@@ -105,7 +105,7 @@ def test_resolve_vars_bool_filter_reads_the_string_true_as_true():
     assert resolve_vars({"flag": "{{ raw | bool }}"}, {"raw": "true"})["flag"] is True
 
 
-# --- resolve_vars: an undefined name inside a value ---
+# resolve_vars: an undefined name inside a value
 #
 # homelab-render resolves with a strict class, because the default turns an undefined name
 # into `STUB` inside text and into None as a whole value, and either reaches a manifest.
@@ -124,7 +124,7 @@ def test_resolve_vars_under_a_strict_class_raises_on_an_undefined_name_is_flagge
         resolve_vars({"v": value}, {}, undefined_cls=StrictChainableUndefined)
 
 
-# --- resolve_vars: the trailing newline of a value rendered as text ---
+# resolve_vars: the trailing newline of a value rendered as text
 #
 # ansible-core resolves a var through `AnsibleEnvironment`, whose `keep_trailing_newline` is
 # False, then pads the result as `TemplateEngine._post_render_mutation` does: newlines are added
@@ -197,7 +197,7 @@ def test_resolve_vars_reads_a_default_through_the_search_test():
     ]
 
 
-# --- resolve_vars: one compile per distinct string ---
+# resolve_vars: one compile per distinct string
 #
 # A render resolves every inventory value once per role and pass, through a per-key fallback,
 # so the same strings reach `resolve_vars` thousands of times. Compiling each one afresh was

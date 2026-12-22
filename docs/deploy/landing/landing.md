@@ -57,7 +57,14 @@ a reader runs that older reader against the merge commit. On 2026-11-09 such a r
 landing has loaded from its checkout, and every module those import, function bodies included.
 With `--arm-merge --await-merge`, the landing first compares them with `origin/master` before
 it merges anything (#7830). After resolving the merge commit, step 1 compares them with the
-merge commit's first parent.
+merge commit's first parent, which leaves the PR's own changes out.
+
+**A re-land also compares the commits master took after the merge** (#12856). A re-land is a
+landing that finds its PR merged when it starts. On 2026-12-11 a re-land of
+[#11979](https://github.com/DanielH2018/server/pull/11979) waited on daniel-pi again, because
+its checkout lacked the landing fix of
+[#12003](https://github.com/DanielH2018/server/pull/12003), which merged after #11979. A
+landing that merges the PR itself skips this comparison, and so does one a fresh checkout runs.
 
 **After the merge, a stale checkout hands the grading to a fresh one without asking** (#8679).
 Step 1 then runs `land.sh --pr <n> --since <pre-merge>` from a fresh checkout of
@@ -965,7 +972,7 @@ Instead it reads the cluster every 30 seconds:
   ledger line (#5199). So on a lander unit the wait can give up before twice `verify`'s wait.
   `homelab-claude-land@.service` and `renovate-agent-land@.service` each set 41460. After the merge
   and master CI budgets, that leaves the wait room for `verify`'s wait on the rendered soak,
-  once, and the `promote` workflow's `render`, `images` and `publish` jobs at their
+  once, and the `promote` workflow's `contexts`, `images`, `render` and `publish` jobs at their
   timeouts. It also covers one measured rebuild of every built image by a commit queued ahead
   (#5431). `images` counts at its 20 minutes because published tags build images since D5.14
   handed ical-proxy and homelab-mcp to Flux (#5466). D5.16 raised the deadline from 18000,
@@ -1215,6 +1222,41 @@ yet. The gate then grades the live workload against that newer definition, which
 would otherwise refuse to grade at all. When master moves while the gate runs, the probe still
 refuses, and the landing ends `deferred`, cause `gate-stale`, with `outcome.STALE_GATE_NOTE`
 rather than the store wording. `cc-wait land` reports that deferral as `gave-up` too: re-run `land.sh`.
+
+### What the gate catches that promote's verdict and the soak do not
+
+The gate stays a separate step after `promote.py land-wait`, because it reads three things the
+soak never reads. Its probe half requires a fresh `probe_success` of 1 for each ingress route,
+and the soak sees only a home-critical route's probe, once `IngressProbeFailedCritical` fires.
+A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores. The gate's
+`--docker` path grades the Pi's Compose services, which Flux does not deploy. The gate also
+reads a CronJob's last run. The soak reads pod restarts, and critical or `verify="true"` alerts,
+in the services R changed (`scripts/renderer/job_files/flux_soak.py:judge_alerts`).
+
+A measurement over 2026-11-21 to 2026-12-21 decided it (#12775). The source is the `landing`
+annotations both k3s hosts write to Loki, which cover both hosts for the whole window. Each
+host's `landing-verdicts.jsonl` covers less: daniel-box from 2026-12-04, daniel-server to
+2026-12-18. The per-tag lines of each `unhealthy` came from the transcripts of the sessions that
+ran those landings.
+
+- **The gate read `unhealthy` after `land-wait` settled 6 times**, all on daniel-box.
+  - 1 was a defect the PR introduced. #10249's vaultwarden allowlist answered the ingress
+    prober 403, and #10271 fixed it. `homelab/promote-verdict` and `flux/soak` both read
+    `success` on that revision. Vaultwarden's route is warning-tier, so the soak never read its
+    probe.
+  - 2 were real faults on a tag the PR did not change: wg-easy on an overloaded Pi (#10201),
+    and Longhorn's `PVCFull` on slskd's claim (#10793).
+  - 1 was a CronJob run that passed on its next run: configarr's health check (#10215).
+  - 2 were the PR's own intended effect: a drill that stopped Airflow's scheduler (#11125), and a
+    restore that held it at 0 replicas (#12728).
+- **`land-wait` and promote's verdict disagreed on the same revision once.** The `verify` job
+  of `promote` failed #12723's k3s upgrade while k3s restarted under it. The operator cleared the hold and
+  re-ran the soak, and `land-wait` settled on that revision. Its `homelab/promote-verdict` status
+  stays `failure`. Every other revision whose verify failed ended its first landing `deploy-failed`.
+  Two re-runs (#12666, #11339) settled on a later promotion that superseded the failed one; the
+  revision is inferred from promote's run times.
+- **No landing deferred on either later check alone.** No landing ended `promote-timeout`,
+  `gate-unreadable` or `gate-stale`. All 4 deferrals in the window came from the host wait.
 
 **Verify the change, not just the workload.** The `VERDICT:` line gates the rollout and the 180s
 restart window. It cannot see whether *your change* took effect: an Authelia 302 fires in the

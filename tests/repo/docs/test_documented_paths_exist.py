@@ -160,9 +160,6 @@ def test_resolution_rejects_a_path_that_moved():
     assert resolves("scripts/infra_map/gen_infra_map.py", doc)
 
 
-# --- the guard itself -----------------------------------------------------------------
-
-
 def test_the_corpus_covers_the_whole_doc_tree():
     """Coverage is asserted, not assumed -- the macro guard shipped reading two files."""
     assert len(DOCS) >= _MIN_DOCS, (

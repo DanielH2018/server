@@ -54,10 +54,6 @@ files:
   - {src: files/land_renovate_pr.py, dst: /usr/lib/homelab/renovate-agent/land_renovate_pr.py, mode: "0755"}
   - {src: files/renovate_floor.py, dst: /usr/lib/homelab/renovate-agent/renovate_floor.py}
   - {src: files/t2-approval-floor, dst: /usr/lib/homelab/t2-approval-floor}
-  - {lib: ci_verdict.py, dst: /usr/lib/homelab/renovate-agent/ci_verdict.py}
-  - {lib: host_lib.py, dst: /usr/lib/homelab/renovate-agent/host_lib.py}
-  - {lib: renovate_identity.py, dst: /usr/lib/homelab/renovate-agent/renovate_identity.py}
-  - {lib: claude_config_lock.py, dst: /usr/lib/homelab/renovate-agent/claude_config_lock.py}
   - {src: templates/prompt.txt.j2, dst: /usr/lib/homelab/renovate-agent/prompt.txt}
   - {src: templates/session.conf.j2, dst: /usr/lib/homelab/renovate-agent/session.conf}
   - {src: files/claude-settings-overlay.json, dst: /usr/lib/homelab/claude-config-render/overlays/renovate.json}
@@ -73,7 +69,7 @@ files:
   # renovate_agent_enabled, so a disarmed agent says so here and both stay quiet on its check. Arming
   # drops the file from the next package version, which removes it.
   - {src: templates/renovate-agent-disarmed.prom, dst: /var/lib/node-exporter-textfile/renovate-agent-disarmed.prom, when: "not renovate_agent_enabled"}
-# renovate_agent_enabled alone decides whether the timer runs. Setting it false in host_vars drops
+# renovate_agent_enabled alone decides whether the timer runs. Setting it false in the host's vars.yml drops
 # this link from the next package version, and reconcile stops the timer on that install.
 enable:
   homelab-renovate-agent.timer: {target: timers.target, when: renovate_agent_enabled}

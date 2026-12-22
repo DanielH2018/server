@@ -238,8 +238,10 @@ observability_prometheus_retention: 30d
 # volume is how a size-capped Prometheus still fills its disk; the ~58% ratio below is the
 # thing to hold, not the absolute.
 #
-# Raising it does not defer a cardinality problem. With the four control-plane jobs at a 1m
-# scrape interval, 30 days costs ~6.6GB (1957.7 samples/s x 1.297 bytes/sample = 219 MB/day).
+# Raising it does not defer a cardinality problem. On 2026-12-22 the blocks held 6.48 GB over
+# 21.4 days, index included: 303 MB/day, so 30 days would cost ~9.1 GB. Prometheus reads 7GB as
+# 7.52 GB, and the WAL and head chunks take ~0.29 GB of it. PrometheusLookbackShort warns when
+# the look-back falls under 14 days.
 observability_prometheus_retention_size: 7GB
 
 # Tempo 3.0 refuses vParquet3 and earlier blocks, so the instance must already write vParquet4 (read
@@ -310,8 +312,7 @@ observability_expected_hosts:
 # (scripts/renderer/renderer_lib/restart.py), so a Secret or ConfigMap change rolls the
 # workload that reads it.
 #
-# `restart_on` is the Ansible release record's field, and the renderer ignores it for a
-# self-rollout entry (restart.py). Every entry is `[]`: a `secret` trigger would hold a reader
+# The renderer ignores `restart_on` for a self-rollout entry (restart.py). Every entry is `[]`: a `secret` trigger would hold a reader
 # to a roll that another Secret file's edit never made. A ConfigMap is hashed into its own pod
 # template (`checksum/config`), so the apply moves the pod template and rolls the pod by
 # itself; kube-state-metrics renders no ConfigMap at all, and every input it does have already
@@ -345,9 +346,6 @@ observability_stabilise_workloads:
     name: alertmanager
     restart_on: []
     restart_secrets: [alertmanager-secret.yaml]
-
-# The entry's `port` is Grafana's, whose Service grafana.yaml renders itself.
-manifests_exclude_files: [service.yaml]
 
 # The shared role waits on ONE Deployment in the homelab namespace; this role has several,
 # elsewhere.

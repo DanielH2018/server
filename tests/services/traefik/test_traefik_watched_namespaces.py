@@ -29,7 +29,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 
 
-from _k8s_render import render_role_template
+from _k8s_render import render_role_template, rendered_role_docs
 
 _ROLE = "traefik"
 # The pair below shows both readings follow the variable rather than the template text.
@@ -116,20 +116,28 @@ def test_the_variable_renders_as_a_list_not_a_string(overrides: dict | None) -> 
     )
 
 
-def test_prod_still_watches_the_three_namespaces() -> None:
-    """Pins the prod set, so narrowing it needs an explicit edit here."""
-    assert _provider_namespaces() == [
-        "homelab",
-        "observability",
-        "longhorn-system",
+def test_prod_watches_the_two_app_namespaces() -> None:
+    """Pins the prod set, so a change to it needs an explicit edit here."""
+    assert _provider_namespaces() == ["homelab", "observability"]
+
+
+def test_the_longhorn_ui_alias_is_followed() -> None:
+    """Traefik drops a router whose Service is an ExternalName unless the provider allows it,
+    and the host then answers 404 with the route applied."""
+    aliases = [
+        doc["metadata"]["name"]
+        for _role, _name, doc in rendered_role_docs("longhorn-ui")
+        if doc["kind"] == "Service" and doc["spec"].get("type") == "ExternalName"
     ]
+    assert aliases == ["longhorn-ui"]
+    assert _provider()["allowExternalNameServices"] is True
 
 
 def test_a_narrowed_list_reaches_both_readings() -> None:
     """The rejecting half. A cluster with no observability must not name `observability` — that
     aborts the RBAC apply — and both readings have to follow the variable to say so.
 
-    The narrowed list is supplied as an override. Without this pair, a reading hardcoded to prod's three
+    The narrowed list is supplied as an override. Without this pair, a reading hardcoded to prod's two
     namespaces would agree with every cluster.
     """
     assert "observability" not in _provider_namespaces(_NARROWED)
@@ -205,7 +213,7 @@ def test_empty_services_dropping_their_router_is_flagged(provider: dict) -> None
 
 
 _PRUNE_LABEL = "kustomize.toolkit.fluxcd.io/prune"
-_PER_NAMESPACE = len(["homelab", "observability", "longhorn-system"])
+_PER_NAMESPACE = len(["homelab", "observability"])
 
 
 @pytest.mark.parametrize(

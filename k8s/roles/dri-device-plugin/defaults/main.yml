@@ -22,5 +22,3 @@ k8s_autodeploy_reason: "no rollout gate proves the plugin works — the soak rea
 # A scheduling allowance, not a hardware fact: one render node, multiplexed across the pods that
 # request it.
 dri_device_plugin_count: 4
-
-manifests_rollout: ''

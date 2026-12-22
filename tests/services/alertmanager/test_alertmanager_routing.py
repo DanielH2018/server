@@ -81,7 +81,7 @@ ROUTED = [
     ("gitops-checks.yaml", 4, set()),
     (
         "host-checks.yaml",
-        113,
+        114,
         {
             "ClaudeTranscriptScanFailed",
             "DiskHealthFailed",
@@ -130,7 +130,7 @@ ROUTED = [
             "CrowdSecJobsExporterAbsent",
         },
     ),
-    ("pods.yaml", 9, {"AutofixBridgeDown", "AutofixBridgeStale"}),
+    ("pods.yaml", 10, {"AutofixBridgeDown", "AutofixBridgeStale"}),
     ("registry.yaml", 8, set()),
     ("scrape-targets.yaml", 49, set()),
     (
@@ -245,7 +245,7 @@ PAGING = {
         ingress_set("IngressProbeFailedCritical"),
         ["discord", "email"],
     ),
-    # The exporter pager since M6's batch A3 Cutover-b: critical, so both channels.
+    # Critical, so both channels.
     "blackbox-exporter-down": (
         ingress_set("BlackboxExporterDown"),
         ["discord", "email"],
@@ -473,6 +473,8 @@ def test_loki_sets_name_every_m5_rule():
         "HostLogErrors",
         "HostOutOfMemoryKill",
         "HostFilesystemRemountedReadOnly",
+        "KubernetesPodSessionOpened",
+        "KubernetesRbacChangedOutsideFlux",
         "LokiHostLogsSilent",
         "LokiPodLogsSilent",
         "LokiPiLogsSilent",
@@ -487,7 +489,6 @@ def test_loki_sets_name_every_m5_rule():
         "ConfigarrSyncLoggedError",
         "TftAssistantCrawlFailing",
     }
-    # A7's Cutover-b dropped `shadow` from WorkloadLogErrors, B7's Cutover-1b from its two rules.
     assert loki_sets(shadow=True) == {}
     assert "LokiHomelabDown" not in loki_sets(shadow=True) | loki_sets(shadow=False)
 
@@ -527,8 +528,8 @@ def test_a_routed_rule_that_regains_shadow_is_flagged():
     rules = rules_of("pods.yaml")
     [autofix] = [r for r in rules if r["alert"] == "AutofixBridgeDown"]
     autofix["labels"]["shadow"] = "true"
-    assert row_problems(rules, 9, {"AutofixBridgeDown", "AutofixBridgeStale"}) == [
-        "8 paging rules, not 9",
+    assert row_problems(rules, 10, {"AutofixBridgeDown", "AutofixBridgeStale"}) == [
+        "9 paging rules, not 10",
         "critical ['AutofixBridgeStale'], not ['AutofixBridgeDown', 'AutofixBridgeStale']",
     ]
 

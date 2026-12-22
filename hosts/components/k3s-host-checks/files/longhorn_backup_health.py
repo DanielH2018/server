@@ -47,6 +47,7 @@ if __name__ == "__main__":
         sys.exit(0)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.append("/usr/lib/homelab")
 import host_lib
 from lib.longhorn_lib import longhorn_backup_health_logic as logic
 from lib.longhorn_lib import longhorn_backups as backups
@@ -475,7 +476,9 @@ def main(now: float | None = None) -> int:
         ],
     ]
     # Skip the loop when the fetch failed: an empty list would report every volume uncovered.
-    coverage_rows = [(b.volume, b.created, b.job) for b in backup_list or []]
+    coverage_rows = [
+        (b.volume, b.created, b.job) for b in backups.completed(backup_list or [])
+    ]
     # Check 11's scope: the weekly-shard volumes on an armed target, as volume -> claim. The
     # daily tier is left out on purpose: `DECIDED: only weekly-tier volumes are checked` in
     # longhorn_skipped_volumes_logic.py.

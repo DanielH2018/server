@@ -16,12 +16,8 @@ conventions.
 - **Version-and-digest-pinned image**: the digest pins, and the version tag puts the version
   in a Renovate PR's title.
 - **Secret** (a SOPS key, not a value): `cloudflare_dns_token`.
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle. Both
-  Deployments are `RollingUpdate`
-  with one replica and no readinessProbe, so the Kustomization's `wait` reads a pod Ready as
-  soon as its container starts.
+- Both Deployments are `RollingUpdate` with one replica and no readinessProbe, so the
+  Kustomization's `wait` reads a pod Ready as soon as its container starts.
 - **The Secret substitutes from `homelab-cluster-vars`.** The key above is a `${<key>}`
   placeholder in the published render. Flux substitutes the values from the
   `homelab-cluster-vars` Secret, which it decrypts from `secrets/cluster-vars.sops.env`.
@@ -30,7 +26,7 @@ conventions.
   write`. The renderer stamps a restart checksum on both Deployments, so a changed token rolls
   both pods.
 - **Its rollout.** The Kustomization's `wait` holds both Deployments' rollout. The restart
-  checksum the renderer stamps on each `manifests_extra_rollouts` entry (below) rolls the pods.
+  checksum the renderer stamps on each (below) rolls the pods.
 
 ## Notable
 
@@ -39,7 +35,6 @@ conventions.
   Both restart on a Secret change, because the renderer makes every workload that reads its
   own render's Secret a restart target
   (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_cloudflare_ddns_two_deployments_each_get_the_annotation`).
-  `k8s/roles/cloudflare-ddns/defaults/main.yml:manifests_extra_rollouts` also names both.
 - Neither Deployment pushes a heartbeat, so the rules below are the only watch on them.
 - favonia's image serves no metrics, so two rule families watch it and page.
   `CloudflareDdnsUnavailable` in observability's `pods` group

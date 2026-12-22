@@ -3,7 +3,7 @@
 # reader's checks 9 and 10 and Loki match.
 #
 # A package that lists this component also lists `check-lib`, whose library each script sources,
-# `secrets-unit`, and the credential `healthchecks_ping_key`. The drill's gate and the three B2 timers
+# `host-lib`, whose host_lib.py the backup-health reader imports, `secrets-unit`, and the credential `healthchecks_ping_key`. The drill's gate and the three B2 timers
 # run from the primary checkout, so the host must hold one.
 files:
   - {src: templates/longhorn-backup-health.sh.j2, dst: /usr/lib/homelab/longhorn-backup-health.sh, mode: "0755"}
@@ -12,7 +12,6 @@ files:
   # Libraries sit under `lib/` as under `scripts/`, so `lib.k8s_objects` etc. import by the same
   # names on host and checkout.
   - {src: files/longhorn_backup_health.py, dst: /usr/lib/homelab/longhorn-backup-health/longhorn_backup_health.py, mode: "0755"}
-  - {lib: host_lib.py, dst: /usr/lib/homelab/longhorn-backup-health/host_lib.py, mode: "0755"}
   - {shared: k8s_conditions.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/k8s_conditions.py, mode: "0755"}
   - {shared: k8s_objects.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/k8s_objects.py, mode: "0755"}
   - {shared: longhorn_backup_health_logic.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_backup_health_logic.py, mode: "0755"}

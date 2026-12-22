@@ -14,49 +14,27 @@ real rendered manifests behind a non-vacuity assertion:
 - **The three ports agree at 6379.** The containerPort, the Service port and the
   NetworkPolicy's port are written in three files across two roles. Any two of them agreeing is
   not enough — a policy on the wrong port renders, applies, and silently drops the traffic.
-- **`authelia-redis` restarts on its own Secret only.** It is in `manifests_extra_rollouts`
-  so the drain waits on its roll, with `restart_on: ['secret']`, and its pod names no
-  ConfigMap or Secret but `authelia-redis`. Its `checksum/restart` then moves when the redis
+- **`authelia-redis` restarts on its own Secret only.** Its pod names no ConfigMap or
+  Secret but `authelia-redis`. Its `checksum/restart` then moves when the redis
   password or redis.conf does, and never on a portal config change, which would roll
   the session store several times a day and destroy the sessions this setup exists to keep.
 """
 
 import pytest
-from _helpers import REPO
-from _jinja_env import render_expr
 from _k8s_render import rendered_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_objects import K8sObject
 from renderer.renderer_lib.restart import pod_references, pod_template
-from renderer.renderer_lib.task_inputs import render_defaults
 
 REDIS_PORT = 6379
 REDIS_SERVICE = "authelia-redis"
-
-AUTHELIA_ROLE = REPO / "k8s/roles/authelia"
-
-
-# --- the rules, as predicates -------------------------------------------------------
 
 
 def sessions_are_stored_in_redis(session):
     """True when the session provider is redis and points at the in-cluster Service."""
     redis = session.get("redis") or {}
     return redis.get("host") == REDIS_SERVICE and redis.get("port") == REDIS_PORT
-
-
-def redis_restarts_on_its_secret_only(extra_rollouts):
-    """True when every entry naming the redis Deployment restarts it on `secret` alone.
-
-    An entry with no `restart_on` gets every signal by default, so a ConfigMap it named would
-    roll it. An empty `restart_on` stamps nothing, so a rotated password never reaches redis.
-    """
-    return all(
-        (entry or {}).get("restart_on") == ["secret"]
-        for entry in extra_rollouts or []
-        if (entry or {}).get("name") == REDIS_SERVICE
-    )
 
 
 def redis_reads_only_its_own_secret(references):
@@ -85,35 +63,6 @@ def test_a_redis_block_on_the_wrong_port_is_flagged():
     )
 
 
-def test_no_extra_rollouts_is_clean():
-    assert redis_restarts_on_its_secret_only([])
-    assert redis_restarts_on_its_secret_only(
-        [{"name": "authelia-something-else", "image": "x"}]
-    )
-
-
-def test_restarting_redis_on_every_signal_is_flagged():
-    assert not redis_restarts_on_its_secret_only(
-        [{"name": REDIS_SERVICE, "image": "redis:7.4-alpine"}]
-    )
-    assert not redis_restarts_on_its_secret_only(
-        [{"name": REDIS_SERVICE, "restart_on": ["config", "secret"]}]
-    )
-
-
-def test_never_restarting_redis_is_flagged():
-    """A rotated redis password reaches the Secret and never redis."""
-    assert not redis_restarts_on_its_secret_only(
-        [{"name": REDIS_SERVICE, "restart_on": []}]
-    )
-
-
-def test_restarting_redis_on_its_secret_is_clean():
-    assert redis_restarts_on_its_secret_only(
-        [{"name": REDIS_SERVICE, "restart_on": ["secret"]}]
-    )
-
-
 def test_a_redis_pod_reading_only_its_secret_is_clean():
     assert redis_reads_only_its_own_secret({("Secret", REDIS_SERVICE)})
 
@@ -122,9 +71,6 @@ def test_a_redis_pod_reading_the_portal_config_is_flagged():
     assert not redis_reads_only_its_own_secret(
         {("Secret", REDIS_SERVICE), ("Secret", "authelia-config")}
     )
-
-
-# --- applied to the real tree --------------------------------------------------------
 
 
 @pytest.fixture(scope="module")
@@ -187,17 +133,6 @@ def test_the_rendered_redis_ports_agree(redis_ports):
     )
 
 
-def test_the_role_restarts_redis_on_its_secret_only():
-    declared = render_defaults(AUTHELIA_ROLE)["manifests_extra_rollouts"]
-    for lever in (True, False):
-        extra = render_expr(declared, authelia_k8s_redis_sessions=lever)
-        assert redis_restarts_on_its_secret_only(extra), (
-            f"{REDIS_SERVICE} is in manifests_extra_rollouts without `restart_on: ['secret']`; "
-            f"got {extra!r}. Another signal could roll the session store with the portal, and "
-            f"none leaves a rotated redis password unread"
-        )
-
-
 def test_the_rendered_redis_pod_reads_only_its_own_secret():
     found = [
         pod_references(template)
@@ -213,16 +148,6 @@ def test_the_rendered_redis_pod_reads_only_its_own_secret():
         f"checksum/restart, so a portal ConfigMap or Secret here logs everyone out on a "
         f"portal config change"
     )
-
-
-def test_the_drain_waits_on_redis_only_while_the_lever_deploys_it():
-    """A redis image bump rolls it through the apply, and only a queued entry makes the deploy
-    wait on that roll. With the lever off a cluster may have no redis Deployment, and
-    `rollout status` on a missing one fails the drain."""
-    declared = render_defaults(AUTHELIA_ROLE)["manifests_extra_rollouts"]
-    waited = render_expr(declared, authelia_k8s_redis_sessions=True)
-    assert [e["name"] for e in waited] == [REDIS_SERVICE], waited
-    assert render_expr(declared, authelia_k8s_redis_sessions=False) == []
 
 
 # Co-location keeps the NetworkPolicy with Authelia: in another role, `--tags authelia` stages a
@@ -288,8 +213,6 @@ def test_the_redis_policy_ships_in_the_role_that_deploys_redis(redis_doc_roles):
         f"Split across roles, `--tags authelia` deploys a portal that cannot start (#1609)"
     )
 
-
-# --- the portal waits for its session store rather than crashlooping ------------------
 
 WAIT_INIT = "wait-for-redis"
 

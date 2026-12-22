@@ -165,13 +165,16 @@ every placement gate has passed and before that batch's agent starts
 HEAD or `master` before reading any host, because neither names a worktree a claim can live
 under (`scripts/dev/tests/fanout/test_fanout_claim.py::test_a_detached_head_or_the_base_branch_is_refused_before_any_call`).
 
-**Why the orchestrator's name, not the agent's.** A fanned-out agent cannot own a worktree the
+**Why the orchestrator's name, not the agent's.** `launch` knows each batch's branch, but it
+names the batch from the issues it could claim, so the claims come before the branch and its
+tree exist. A claim under a branch with no tree reads as stale immediately
+(`scripts/dev/fanout_lib/batch_holds.py:DECIDED: a server batch stays claimed`). On the
+`place claim` path the name is unknown too. An `Agent` subagent cannot own a worktree the
 orchestrator names — `EnterWorktree` with `name:` is refused from a subagent with a cwd
 override, and `path:` is accepted only for every later command to be refused by the isolation
 guard. The Agent tool exposes no `cwd` parameter, so the orchestrator cannot know an agent's
-worktree name before spawning it either. Claiming under a name that doesn't exist yet would
-read as stale immediately. The orchestrator's own worktree is live for the whole fan-out, so a
-claim under it stays live for the whole fan-out.
+worktree name before spawning it either. The orchestrator's own worktree is live for the whole
+fan-out, so a claim under it is too.
 
 If the orchestrator's session dies, its worktree reads stale, but its claims do not: `next`,
 `claim` and `reap` hold any claim on an issue that a still-running batch in a run manifest names.
@@ -229,7 +232,7 @@ landings are in flight, read from deploy-ui at no GitHub cost; wait with
 placement refusals: neither host has a
 reservation's worth of headroom; the placement would put more
 than three batches on one remote host in this run (the ssh budget, which binds only when the
-transport cannot share one connection per host, `transport.control_dir`); or it would leave a host
+transport cannot share one connection per host, `scripts/lib/ssh.py:control_dir`); or it would leave a host
 holding more RUNNING batches than its cap, counting every earlier run not yet cleaned (the memory
 cap — a five-minute-old agent still holds its 2 GiB while the headroom read underprices it).
 Placement skips a host that is at that cap, so a batch goes to the next host with memory
@@ -342,7 +345,7 @@ after a launch counts that launch's batches. The source
 is `scripts/dev/fanout.py headroom`, which calls the same two placement functions `launch`
 does, so `room` is not a promise the issue-body gates pass. Launch within three minutes
 of `room`: the probe's ssh connection to daniel-server persists for
-`scripts/dev/fanout_lib/transport.py:MUX_PERSIST_S`, and
+`scripts/lib/ssh.py:MUX_PERSIST_S`, and
 `launch` reuses it rather than spending another against `ufw limit ssh`.
 
 **Waiting for more work once the queue is empty.** When `next --json` lists nothing free,
@@ -671,8 +674,9 @@ verdict that leaves a host apply owed.
 ## 4. Land
 
 Each agent goes through to a verified deploy, per `land-after-merge`. A `land.sh` exit 75
-(`scripts/lib/exit_codes.py:LAND_GAVE_UP`) means its wait ran out of budget with the landing
-still open; it is a retry, never a report.
+(`scripts/lib/exit_codes.py:LAND_GAVE_UP`) means the landing is still open. Follow the `next=`
+token of its `LAND-RESULT:` line: `rerun` is a retry, never a report, and a host `deferred` that
+reads `done` or `operator` re-runs nothing (`land-after-merge`, *Reading the verdict*).
 
 Done when: every agent has either landed (a `VERDICT:` line) or is still queued on the lock, and
 none has been reported failed on a resume-point exit.
@@ -708,7 +712,7 @@ long as that worktree exists, so `reap` never clears one this step leaves behind
 (`scripts/dev/tests/findings/test_findings_claim_cli.py::test_reap_releases_a_stale_claim_and_leaves_a_live_one`).
 
 **Collect every `MANUAL APPLY PENDING` heading.** An agent whose landing ended
-`needs-manual-apply` or `blocked` filed the pending apply as its own issue (step 3). Carry
+`needs-manual-apply` filed the pending apply as its own issue (step 3). Carry
 those issue numbers into this report under one heading of the same name, so the operator reads
 the owed applies in one place instead of per-agent prose.
 

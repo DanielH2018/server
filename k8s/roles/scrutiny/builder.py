@@ -9,6 +9,8 @@ WEB = "scrutiny-web"
 WEB_PORT = 8080
 COLLECTOR = "scrutiny-collector"
 CREDENTIALS = "scrutiny-influxdb-credentials"
+# The Services sit in `influxdb.yaml` and `web.yaml`.
+OMITTED_DEFAULTS = ["service.yaml"]
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
@@ -209,7 +211,7 @@ def influxdb(ctx: Context) -> Manifest:
         "readinessProbe": {**ping, "initialDelaySeconds": 10, "periodSeconds": 15},
         "livenessProbe": {**ping, "initialDelaySeconds": 60, "periodSeconds": 30},
         "resources": workload.container_resources(
-            cpu_limit="1", mem_limit="2048Mi", cpu_request="100m", mem_request="128Mi"
+            cpu_limit="1", mem_limit="2048Mi", cpu_request="100m", mem_request="384Mi"
         ),
     }
     return _deployment(

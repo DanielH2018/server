@@ -29,7 +29,7 @@ failed_pod_reaper_job_namespaces: [kube-system, longhorn-system]
 # tests/k8s/flux/test_failed_pods_outside_homelab_have_a_cleanup.py fails a namespace with a
 # rendered Deployment that no list names.
 failed_pod_reaper_tombstone_namespaces: [flux-system, metallb-system, observability, system-upgrade]
-failed_pod_reaper_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+failed_pod_reaper_image: python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
 failed_pod_reaper_schedule: "*/15 * * * *"
 # One list and a delete or two take seconds; `open_url` retries a refused connect for 60s.
 failed_pod_reaper_deadline_seconds: 120
@@ -45,5 +45,3 @@ flux_cronjob_gates:
   failed-pod-reaper-addons:
     kind: mutation
     rerun_safe: k8s/roles/failed-pod-reaper/tests/test_failed_pod_reaper.py::test_a_pod_already_gone_or_replaced_is_not_an_error
-
-manifests_rollout: ''

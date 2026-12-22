@@ -198,7 +198,6 @@ def test_restart_on_decides_which_entries_are_targets_and_what_they_admit(tmp_pa
     (tmp_path / "fixture" / "defaults" / "main.yml").write_text(EXTRA)
     assert restart_targets("fixture", {}, roles=tmp_path) == {
         "default": ALL,
-        "fixture": ALL,
         "image-only": frozenset(),
         "secret-only": frozenset({"Secret"}),
         "waited": frozenset(),

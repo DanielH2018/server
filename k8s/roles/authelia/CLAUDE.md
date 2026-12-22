@@ -64,15 +64,14 @@ the builder embeds in the `authelia-config` Secret.
 - **`authelia-config` is on the daily R2 tier.** Sessions live in redis, not on the claim.
 - **Routes name the `authelia` Middleware, which is a chain, not the forwardAuth.** Its first member
   clears X-Forwarded-Host/-Uri/-Method so forwardAuth rebuilds them, and no route names
-  `authelia-forwardauth` directly; the same unit is copied into the longhorn-ui and observability
-  namespaces. ENFORCED: `tests/k8s/edge/test_forwardauth_rebuilds_request_target.py`.
+  `authelia-forwardauth` directly; the same unit is copied into the observability namespace. ENFORCED: `tests/k8s/edge/test_forwardauth_rebuilds_request_target.py`.
 
 ## A service's tier is `auth_tier` on its `containers_list` entry, and an entry without one fails the render
 
 A service's policy is the `auth_tier: one_factor | two_factor` on its gated entry in
 `k8s/services.yml`, not a rule in this role. `templates/config/configuration.yml.j2` renders
 one rule per tier from those entries through `template_filters/authelia_access.py`, plus one scoped
-bypass, Karma's pair and two wildcards. A generated rule names only the LAN name, so
+bypass, a `deny` that keeps `claude-ui` on LAN names, Karma's pair and two wildcards. A generated rule names only the LAN name, so
 the public name keeps the `*.<domain>` wildcard's `two_factor` whatever the entry declares.
 
 **`karma.local.<domain>` and `karma.<domain>` are the `subject:`-scoped rules.** Karma can silence a
@@ -88,12 +87,14 @@ and `tests/services/authelia/test_authelia_access_tiers.py::test_the_public_sile
 the wildcard by omission. ENFORCED:
 `tests/services/authelia/test_authelia_access_tiers.py`.
 
-## OIDC clients: Grafana stays `one_factor`, and `vault-mcp` is a public client
+## OIDC clients: Grafana stays `one_factor` on the LAN, and `vault-mcp` is a public client
 
 The relying parties are in `templates/config/configuration.yml.j2` behind `authelia_k8s_manage_oidc`:
 `jellyfin`, `grafana`, `headlamp`, `qui` and `vault-mcp`. The `qui` client's policy admits the
-operator alone (`k8s/roles/qui/CLAUDE.md`). **Grafana must stay `one_factor`** — `two_factor` stalls the
-headless `-m ui` browser on a TOTP prompt no test can answer. **Headlamp's relying party is the KUBERNETES API SERVER**, not the app, so its
+operator alone (`k8s/roles/qui/CLAUDE.md`). **Grafana and Headlamp take the
+`lan_one_factor` policy**: `one_factor` from RFC1918 and `two_factor` elsewhere, as their routes do.
+Grafana must stay `one_factor` on the LAN, because `two_factor` stalls the headless `-m ui` browser
+on a TOTP prompt no test can answer. **Headlamp's relying party is the KUBERNETES API SERVER**, not the app, so its
 `claims_policy` serves the API server's mappings in `hosts/components/k3s-server/templates/authentication-config.yaml.j2` and both of this portal's
 issuers must be trusted there. Each confidential client's secret is stored hashed, so one that
 needs the plaintext too takes two SOPS keys that rotate together.
@@ -108,13 +109,10 @@ policy, PKCE, grant types, consent, the consent page's client name and the 7d li
 `k8s/roles/vault-mcp/tests/test_oauth_resource.py::test_authelia_grants_the_audience_and_issuer_the_rendered_server_requires`
 holds the client and the server to the same URL and issuer.
 
-**`vault-mcp` is a public client, with no secret.** The operator ruled so. As a
-confidential client, its token calls from claude.ai failed with "The provided client secret did
-not match the registered client secret." The operator showed that the server side was right in
-three ways. The SOPS plaintext validated against its PBKDF2 digest. The digest Authelia loaded
-was byte-identical to the one in SOPS. A hand-made `client_secret_post` call with that secret
-got invalid_grant, not invalid_client. So claude.ai sent the wrong secret. Its docs say that
-a connector added with the secret left blank uses the client ID as a public client.
+**`vault-mcp` is a public client, with no secret.** The operator ruled so, because
+claude.ai's token calls sent a secret that did not match
+(`docs/adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md`). A connector added
+with the secret left blank uses the client ID as a public client.
 
 **Without a secret, consent and 2FA are the only guards against a tricked approval.** Anyone can
 add a claude.ai connector with the client ID `vault-mcp`. It shares the one redirect URI, so the
@@ -164,9 +162,9 @@ turns on. All three sit behind the lever.
 role also deploys. Without it the provider is in-memory and every roll of the portal destroys every
 session, remember-me included.
 
-- **`authelia-redis` is in `manifests_extra_rollouts` with `restart_on: ['secret']`**: the drain
-  waits on its roll, and the restart checksum the renderer stamps on it hashes only the
-  `authelia-redis` Secret its pod reads. Its pod must name none of the portal's ConfigMaps or
+- **`authelia-redis` restarts on its own Secret only.** The restart checksum the renderer stamps
+  on it hashes the `authelia-redis` Secret, which is all its pod reads. Its pod must name none
+  of the portal's ConfigMaps or
   Secrets, or a portal config change would roll the session store and hand back the original
   bug.
   `tests/services/authelia/test_authelia_redis_sessions.py` pins that, the provider block, the
@@ -183,9 +181,10 @@ session, remember-me included.
 The users database holds the operator, `claude-ui` and `claude-agent`. `claude-ui` is the identity the
 headless UI tier logs in as to reach the `two_factor` services without a code off a phone.
 `claude-agent` is the agent user's login for the homelab-ui MCP server: no groups, no TOTP. The
-`claude_code` role renders its SOPS password into the agent's home, so a rotation also needs a
-`claude_code` apply. `authelia_k8s_agent_user` in `defaults/main.yml` has the reasoning.
-`authelia_k8s_claude_user` in `defaults/main.yml` has the reasoning, and the TOTP registration
+`hosts/components/claude-code/` component writes its SOPS password into the agent's home, so a
+rotation also needs the next host package on each host that ships the agent.
+`authelia_k8s_agent_user` and `authelia_k8s_claude_user` in `defaults/main.yml` have the
+reasoning, and the TOTP registration
 lives in Authelia's SQLite database rather than the rendered `users_database.yml`. The
 `seed-claude-totp` init container re-seeds it from the fixed `authelia_claude_totp_secret` on every
 pod start, and fails open so a seed failure never takes SSO down; the `DECIDED:` marker sits at
@@ -202,12 +201,8 @@ the container in `builder.py`. ENFORCED:
   ENFORCED: `scripts/secrets_mgmt/tests/test_cluster_vars_write_refusals.py`, and `scripts/secrets_mgmt/tests/test_cluster_vars_write.py` for the `{{` refusal. A digest checks
   only when the placeholder render places it, which
   `tests/services/authelia/test_authelia_claude_ui_user.py` holds to the manage flags.
-- **Flux applies authelia.** Its `containers_list`
-  entry is in `k8s/services.yml`, so nothing applies it by hand, and
-  a merged change reaches the cluster when `promote` publishes and verifies the next bundle.
-  A rotation
-  lands without `--tags`, as
-  step 4 of *Authelia user passwords* in `docs/deploy/secret-rotation.md` describes.
+- A rotation lands without `--tags`, as step 4 of *Authelia user passwords* in
+  `docs/deploy/secret-rotation.md` describes.
 - **The hashing block must render the nested form with `variant: argon2id`** — the legacy flat form
   multiplied `memory` by 1024 and passed validation silently. ENFORCED:
   `tests/services/authelia/test_authelia_config_schema.py`.

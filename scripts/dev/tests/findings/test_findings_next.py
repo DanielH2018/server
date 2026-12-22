@@ -170,7 +170,7 @@ def test_pr_refs_ignores_a_bare_issue_mention():
     assert pr_refs(["see #4", "closes issue 5"]) == set()
 
 
-# --- main(["next", ...]): the handler's own plumbing, not just pickable() -----------------
+# main(["next", ...]): the handler's own plumbing, not just pickable()
 
 
 def test_next_via_main_lists_an_ordinary_open_issue(capsys):

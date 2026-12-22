@@ -1,6 +1,7 @@
-# The alert plane's own health: whether Prometheus loaded its rules, and whether Alertmanager
-# delivers and is still visible to Prometheus. Plain YAML, never Jinja: builder.py:prometheus_rules
-# carries this file verbatim, so the Go templates in the annotations reach Prometheus intact.
+# The alert plane's own health: whether Prometheus loaded its rules and holds enough history, and
+# whether Alertmanager delivers and is still visible to Prometheus. Plain YAML, never Jinja:
+# builder.py:prometheus_rules carries this file verbatim, so the Go templates in the annotations
+# reach Prometheus intact.
 # The conventions every rule file here follows are in
 # docs/archive/monitoring/m1-alertmanager.md.
 groups:
@@ -42,6 +43,25 @@ groups:
             At least one rule in {{ $labels.rule_group }} failed an evaluation in the last 10
             minutes, so its output is missing or stale. The Prometheus log names the rule and
             the error.
+      # The size cap deletes the oldest blocks, so a cardinality jump shortens the look-back with
+      # no other signal. Routine block deletion moves it between 20 and 23 days, clear of the
+      # threshold.
+      # `escalate: "false"` because a fix cannot clear it within 48 hours: the look-back regains at
+      # most one day per day, and a rebuilt volume starts at zero.
+      - alert: PrometheusLookbackShort
+        expr: (time() - prometheus_tsdb_lowest_timestamp_seconds) / 86400 < 14
+        for: 6h
+        labels:
+          severity: warning
+          service: observability
+          escalate: "false"
+        annotations:
+          summary: 'observability: Prometheus holds less than 14 days of history.'
+          description: >-
+            {{ $labels.instance }} holds {{ $value | printf "%.1f" }} days of samples. Unless its
+            volume was rebuilt, the size cap is deleting blocks early. Find the job whose
+            `sum by (job) (scrape_samples_post_metric_relabeling)` grew, and drop what it added.
+            The look-back then regains at most one day per day.
       # This rule covers a send Alertmanager drops. Critical, so it routes to
       # Discord and email both, and a dropped Discord send still reaches the operator.
       # A rate-limited send is AlertmanagerNotificationsRateLimited's: Alertmanager sends the

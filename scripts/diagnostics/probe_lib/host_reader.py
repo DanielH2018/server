@@ -33,14 +33,13 @@ read as "the unit never ran"; `journal_entries` raises `observability.Unreadable
 
 import json
 import re
-import shlex
 import socket
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from lib import observability
-from lib.inventory_lists import LANDING_HOST, PI_HOST
+from lib.ssh import ssh_argv
 from lib.systemd_timer import span_s
 
 BOX = "daniel-box"
@@ -182,18 +181,10 @@ def unit_span_s(text: str, key: str) -> int:
 
 
 def reader_argv(host: str, here: str) -> list[str]:
-    """The command that runs `READER` on `host`, seen from the host named `here`.
-
-    Only `LANDING_HOST` holds a key daniel-pi accepts, so a read of the Pi from anywhere else
-    hops through it, as `core.pi_ssh_argv` does.
-    """
-    here = here.split(".")[0]
-    if here == host:
+    """The command that runs `READER` on `host`, seen from the host named `here`."""
+    if here.split(".")[0] == host:
         return ["python3", "-I", "-"]
-    ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
-    if host == PI_HOST and here != LANDING_HOST:
-        return [*ssh, LANDING_HOST, shlex.join([*ssh, host, "python3 -I -"])]
-    return [*ssh, host, "python3 -I -"]
+    return ssh_argv(host, "python3 -I -", here=here)
 
 
 def read_host(

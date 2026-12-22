@@ -10,7 +10,8 @@ Run: uv run pytest scripts/docs/tests/test_service_catalog.py
 
 from docs import service_catalog
 from _catalog_fixtures import catalog_args, make_repo, write, write_builder
-from docs.catalog_lib.catalog_facts import k8s_route
+from docs.catalog_lib.catalog_facts import NO_PODS, k8s_route, pod_placement
+from lib.k8s_objects import K8sObject
 from docs.catalog_lib.catalog_model import ServiceRow
 from docs.catalog_lib.catalog_render import render_html, render_markdown
 
@@ -141,6 +142,148 @@ def test_autodeploy_of_a_k8s_entry_names_flux(tmp_path):
     assert "`land.sh`" in row.autodeploy
 
 
+def _placement(pod, kind="Deployment"):
+    obj = K8sObject.from_item({"kind": kind, "metadata": {"name": "w"}})
+    return pod_placement(obj, pod, {})
+
+
+def _required(*nodes):
+    term = {"key": "kubernetes.io/hostname", "operator": "In", "values": list(nodes)}
+    return {"nodeSelectorTerms": [{"matchExpressions": [term]}]}
+
+
+def test_a_hostname_node_selector_pins_the_pod():
+    pod = {"nodeSelector": {"kubernetes.io/hostname": "daniel-box"}}
+    assert _placement(pod) == "pinned daniel-box"
+
+
+def test_a_required_node_affinity_pins_the_pod():
+    pod = {
+        "affinity": {
+            "nodeAffinity": {
+                "requiredDuringSchedulingIgnoredDuringExecution": _required(
+                    "daniel-box"
+                )
+            }
+        }
+    }
+    assert _placement(pod) == "pinned daniel-box"
+
+
+def test_a_preferred_node_affinity_only_prefers():
+    preference = _required("daniel-server")["nodeSelectorTerms"][0]
+    pod = {
+        "affinity": {
+            "nodeAffinity": {
+                "preferredDuringSchedulingIgnoredDuringExecution": [
+                    {"weight": 100, "preference": preference}
+                ]
+            }
+        }
+    }
+    assert _placement(pod) == "prefers daniel-server"
+
+
+def test_an_os_node_selector_leaves_the_pod_free():
+    assert _placement({"nodeSelector": {"kubernetes.io/os": "linux"}}) == "free"
+
+
+def test_a_selector_on_another_label_reads_unknown():
+    pod = {"nodeSelector": {"gpu": "intel"}}
+    assert _placement(pod) == "unknown (nodeSelector on gpu)"
+
+
+def test_a_daemonset_runs_on_every_node():
+    assert _placement({}, kind="DaemonSet") == "every node"
+
+
+def test_build_rows_pins_a_role_by_a_local_pv_another_role_declares(tmp_path):
+    """authelia's render holds the PV; jellyfin only mounts its claim."""
+    paths = make_repo(tmp_path)
+    pv = {
+        "apiVersion": "v1",
+        "kind": "PersistentVolume",
+        "metadata": {"name": "media"},
+        "spec": {
+            "local": {"path": "/srv/media"},
+            "nodeAffinity": {"required": _required("daniel-box")},
+            "claimRef": {"namespace": "homelab", "name": "media"},
+        },
+    }
+    write(
+        paths["k8s_roles"] / "authelia" / "builder.py",
+        f"def manifests(ctx):\n    return {{'pv.yaml': [{pv!r}]}}\n",
+    )
+    pod = {
+        "containers": [{"name": "c", "image": "busybox"}],
+        "volumes": [{"name": "m", "persistentVolumeClaim": {"claimName": "media"}}],
+    }
+    deployment = {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {"name": "jellyfin"},
+        "spec": {"template": {"spec": pod}},
+    }
+    cron = {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "metadata": {"name": "jellyfin-check"},
+        "spec": {
+            "jobTemplate": {
+                "spec": {
+                    "template": {
+                        "spec": {"containers": [{"name": "c", "image": "busybox"}]}
+                    }
+                }
+            }
+        },
+    }
+    write(
+        paths["k8s_roles"] / "jellyfin" / "builder.py",
+        f"def manifests(ctx):\n    return {{'w.yaml': [{deployment!r}, {cron!r}]}}\n",
+    )
+    by_name = {r.name: r for r in service_catalog.build_rows(**catalog_args(paths))}
+    assert by_name["jellyfin"].node == (
+        "pinned daniel-box (local PV media): jellyfin; free: jellyfin-check"
+    )
+    assert by_name["authelia"].node == NO_PODS
+
+
+_UPSTREAM_DAEMONSET = """\
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: speaker
+spec:
+  template:
+    spec:
+      containers: [{name: c, image: busybox}]
+"""
+
+
+def test_a_vendored_upstream_workload_has_a_placement(tmp_path):
+    paths = make_repo(tmp_path)
+    write(paths["k8s_roles"] / "authelia/files/upstream/up.yaml", _UPSTREAM_DAEMONSET)
+    by_name = {r.name: r for r in service_catalog.build_rows(**catalog_args(paths))}
+    assert by_name["authelia"].node == "every node"
+
+
+def test_a_patch_that_sets_placement_reads_unknown(tmp_path):
+    paths = make_repo(tmp_path)
+    role = paths["k8s_roles"] / "authelia"
+    write(role / "files/upstream/up.yaml", _UPSTREAM_DAEMONSET)
+    write(
+        role / "files/patches/speaker.yaml",
+        _UPSTREAM_DAEMONSET.replace(
+            "containers:", "nodeSelector: {disk: ssd}\n      containers:"
+        ),
+    )
+    by_name = {r.name: r for r in service_catalog.build_rows(**catalog_args(paths))}
+    assert (
+        by_name["authelia"].node == "unknown (placement set by the patch speaker.yaml)"
+    )
+
+
 def test_render_html_is_self_contained_and_lists_every_service(tmp_path):
     paths = make_repo(tmp_path)
     rows = service_catalog.build_rows(**catalog_args(paths))
@@ -172,15 +315,13 @@ def test_main_writes_output_file(tmp_path):
     assert "Homelab Service Catalog" in out_file.read_text()
 
 
-# ── Markdown renderer (docs/reference/services.md) ─────────────────────────────────────
-
 _ROW = ServiceRow
 
 
 def test_markdown_has_one_row_per_service():
     rows = [
-        _ROW("sonarr", "daniel-box", "sonarr", "authelia", "weekly", "yes"),
-        _ROW("wg-easy", "daniel-pi", "LAN-direct", "none", "none", "no"),
+        _ROW("sonarr", "pinned daniel-box", "sonarr", "authelia", "weekly", "yes"),
+        _ROW("wg-easy", "free", "LAN-direct", "none", "none", "no"),
     ]
     out = render_markdown(rows)
     # Count ROWS, not substrings: a route equal to its name puts the same text in two cells.
@@ -189,16 +330,13 @@ def test_markdown_has_one_row_per_service():
     assert sum(1 for ln in lines if ln.startswith("| wg-easy |")) == 1
 
 
-def test_markdown_groups_by_host():
-    """Grouped by host, matching render_html. A flat 59-row table is unreadable."""
-    rows = [
-        _ROW("sonarr", "daniel-box", "sonarr", "authelia", "weekly", "yes"),
-        _ROW("wg-easy", "daniel-pi", "LAN-direct", "none", "none", "no"),
-    ]
-    out = render_markdown(rows)
-    assert "## daniel-box" in out
-    assert "## daniel-pi" in out
-    assert out.index("## daniel-box") < out.index("| sonarr |")
+def test_markdown_and_html_state_each_services_node():
+    rows = [_ROW("sonarr", "pinned daniel-box", "sonarr", "authelia", "weekly", "yes")]
+    assert "| Service | Node |" in render_markdown(rows)
+    assert "| sonarr | pinned daniel-box |" in render_markdown(rows)
+    assert '<td>sonarr</td><td class="muted">pinned daniel-box</td>' in render_html(
+        rows
+    )
 
 
 def test_markdown_opens_with_the_provenance_banner():
@@ -214,10 +352,10 @@ def test_markdown_escapes_pipes_in_values():
     No current value contains one, but route and backup_tier are derived from
     template text and nothing stops one appearing.
     """
-    rows = [_ROW("odd", "daniel-box", "a|b", "authelia", "none", "no")]
+    rows = [_ROW("odd", "pinned daniel-box", "a|b", "authelia", "none", "no")]
     out = render_markdown(rows)
     row_line = next(ln for ln in out.splitlines() if ln.startswith("| odd |"))
-    assert row_line.count("|") == 7, f"pipe count wrong, row split: {row_line}"
+    assert row_line.count("|") == 8, f"pipe count wrong, row split: {row_line}"
 
 
 def test_markdown_counts_unknown_fields():
@@ -226,7 +364,7 @@ def test_markdown_counts_unknown_fields():
     An underivable fact silently rendered as a blank cell is the failure the
     'unknown' convention exists to prevent.
     """
-    rows = [_ROW("x", "daniel-box", "unknown", "authelia", "none", "no")]
+    rows = [_ROW("x", "pinned daniel-box", "unknown", "authelia", "none", "no")]
     out = render_markdown(rows)
     assert "unknown" in out.lower()
 
@@ -234,8 +372,8 @@ def test_markdown_counts_unknown_fields():
 def test_markdown_is_stable_across_calls():
     """Unstable ordering would make the docs-refresh cron commit on every run."""
     rows = [
-        _ROW("b", "daniel-box", "b", "authelia", "none", "no"),
-        _ROW("a", "daniel-pi", "LAN-direct", "none", "none", "no"),
+        _ROW("b", "pinned daniel-box", "b", "authelia", "none", "no"),
+        _ROW("a", "free", "LAN-direct", "none", "none", "no"),
     ]
     first = render_markdown(rows)
     second = render_markdown(list(reversed(rows)))
@@ -249,7 +387,9 @@ def test_markdown_ends_with_exactly_one_newline():
     hook keeps rewriting fails that commit on every run until someone fixes the
     generator. Canonical output at the source is what stops that.
     """
-    out = render_markdown([_ROW("a", "daniel-box", "a", "authelia", "none", "no")])
+    out = render_markdown(
+        [_ROW("a", "pinned daniel-box", "a", "authelia", "none", "no")]
+    )
     assert out.endswith("\n")
     assert not out.endswith("\n\n")
 

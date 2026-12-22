@@ -108,7 +108,7 @@ def _run(registry, kubeconfig, snapshots=FRESH, deployment=AVAILABLE, environ=No
     return code, out.getvalue()
 
 
-# ── gate 1: the registry row ────────────────────────────────────────────────────────────────
+# Gate 1: the registry row
 
 
 def test_a_pinned_row_is_clean():
@@ -135,7 +135,7 @@ def test_a_registry_that_does_not_parse_fails_gate_1(registry, plain_shell):
     assert "secret_rotation.yml does not parse" in out
 
 
-# ── gate 2: the snapshot ────────────────────────────────────────────────────────────────────
+# Gate 2: the snapshot
 
 
 def test_a_fresh_hand_taken_snapshot_is_clean():
@@ -164,7 +164,7 @@ def test_a_pvc_with_no_volume_is_flagged():
     assert found == ["no Longhorn volume is bound to homelab/authelia-config"]
 
 
-# ── gate 3: authelia available ──────────────────────────────────────────────────────────────
+# Gate 3: authelia available
 
 
 def test_an_available_replica_is_clean():
@@ -180,7 +180,7 @@ def test_no_available_replica_is_flagged():
     ]
 
 
-# ── gate 4: the shell ───────────────────────────────────────────────────────────────────────
+# Gate 4: the shell
 
 
 def test_a_plain_shell_on_the_server_node_is_clean(plain_shell):
@@ -194,7 +194,7 @@ def test_a_claude_session_or_another_host_is_flagged(plain_shell, tmp_path):
     assert "transcribed" in found[1]
 
 
-# ── the runner: order, stop, exit code ──────────────────────────────────────────────────────
+# The runner: order, stop, exit code
 
 
 def test_all_gates_passing_exits_zero(registry, plain_shell):
@@ -236,9 +236,6 @@ def test_a_claude_session_is_the_last_gate_to_refuse(registry, plain_shell):
 def test_the_exit_codes_are_the_gate_positions():
     assert [g.number for g in gates.GATES] == [1, 2, 3, 4]
     assert gates.GATES[3].check is gates._gate_shell
-
-
-# ── the runbook names the script ────────────────────────────────────────────────────────────
 
 
 def test_the_runbook_calls_the_script_and_it_runs():

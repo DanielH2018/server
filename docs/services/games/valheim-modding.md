@@ -113,8 +113,8 @@ any string check. Enable one at a time and read the boot log before adding the n
   Add it only if a world save ever fails on the backup step. `SYS_NICE` is kept — Steam's
   threading layer raises its own thread priority and warns on every boot without it.
 - **First rollout is slow.** An empty install PVC means SteamCMD downloads ~1.8 G before
-  anything binds, hence `valheim_k8s_rollout_timeout` and `failureThreshold: 60` on the
-  startupProbe. That one default is the whole budget: the drain's `rollout status --timeout`
+  anything binds, hence `ROLLOUT_TIMEOUT` in the role's `builder.py` and `failureThreshold: 60` on
+  the startupProbe. That one constant is the whole budget: the Kustomization's `timeout`
   and the Deployment's `progressDeadlineSeconds` both read it, because a deadline below the
   budget fails the rollout on ProgressDeadlineExceeded whatever the timeout says (#2409).
   Later boots are a delta check plus world load and clear in under a minute.

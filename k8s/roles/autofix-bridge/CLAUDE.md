@@ -99,7 +99,7 @@ here must satisfy this summary.
   (`k8s/roles/autofix-bridge/tests/test_autofix.py::test_title_hold_import_blocked_is_not_a_candidate`).
 - **Mode (per actuator, explicit + reversible):** sidecar `DRY_RUN` (live, in
   `k8s/roles/autofix-bridge/builder.py`) and fake-remux
-  `FAKE_REMUX_REPLACE_MODE` (off/shadow/live, run `live` by host_vars:
+  `FAKE_REMUX_REPLACE_MODE` (off/shadow/live, run `live` by
   `hosts/daniel-box/vars.yml:autofix_fake_remux_replace_mode`). Returning either
   plane to report-only is one env flip, merged (the sidecar's reaches the pod through
   `promote`) or deployed (fake-remux's through daniel-box's package) — preserve that.
@@ -166,12 +166,9 @@ here must satisfy this summary.
   search writes), `qbittorrent:8080` (torrent and DHT reads for the Lidarr actuator) and the
   *arr Discord webhook
 - **Depends on:** sonarr, radarr, lidarr and qbittorrent, at runtime
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle. The
-  Deployment is `Recreate` with one
-  replica, so a roll stops the loop until the new pod starts. It has no readinessProbe, so the
-  Kustomization's `wait` reads the pod Ready as soon as its container starts.
+- The Deployment is `Recreate` with one replica, so a roll stops the loop until the new pod
+  starts. It has no readinessProbe, so the Kustomization's `wait` reads the pod Ready as soon as
+  its container starts.
 - **The env Secret substitutes from `homelab-cluster-vars`.** The Discord webhook and
   the Sonarr, Radarr, Lidarr and qBittorrent API keys are `${<key>}` placeholders in the published
   render. Flux substitutes the values from the `homelab-cluster-vars` Secret, which it

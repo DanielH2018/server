@@ -10,7 +10,7 @@ nothing and `prod` stays where it was. `report` runs the source, host and no-stu
 - each `<name>.yaml` holds exactly the Kustomization `<name>`, with path `./cluster/<name>`,
   then each per-tag kind its role's inputs call for, in `TAG_KINDS` order, each with
   path `./cluster/<name><suffix>` (the per-file rule, D4.3 and D5.1a1): `-deferred` when the
-  role sets `manifests_deferred_files`, `-snapshot` when it declares
+  role's builder defines `deferred(ctx)`, `-snapshot` when it declares
   `k8s_autodeploy_snapshot_pvcs`, `-prepull` when it sets `flux_prepull_timeout`,
   `-precheck` when it ships pre-apply check Jobs, and `-verify` when it ships verify
   Jobs;
@@ -34,7 +34,7 @@ of `PUBLISH_FLOOR`'s tags, so an empty or shrunken list fails `published-tags` a
 
 The allowlist comes from the renderer's inputs, never from its output, so a renderer bug
 cannot widen it: every k8s entry's tags (`published_tags`), the literal
-`SHARED_KINDS`, and the published tags whose role sets `manifests_deferred_files` (`deferring_tags`), read as the
+`SHARED_KINDS`, and the published tags whose role defers files (`deferring_tags`), read as the
 renderer reads it, and those
 whose role declares snapshot claims (`snapshot_tags`), those whose role sets
 `flux_prepull_timeout` (`prepull_tags`), those whose role ships pre-apply check Jobs
@@ -63,8 +63,9 @@ from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.k8s_roles import k8s_tags, role_defaults
-from lib.repo_paths import K8S_ROLES, K8S_SERVICES
+from lib.repo_paths import K8S_ROLES, K8S_SERVICES, builder_defines
 from deploy_tools import bundle_gates
+from renderer.builders.role import DEFERRED_ENTRY
 from renderer.renderer_lib.bundle import (
     CLUSTER_DIR,
     DIGESTS,
@@ -85,7 +86,6 @@ from lib.tag_kinds import (
     TagKind,
 )
 from renderer.renderer_lib.ordering import ships_jobs
-from renderer.renderer_lib.task_inputs import render_defaults
 
 
 # The tags every bundle publishes: the cluster's plumbing, without which nothing else serves.
@@ -106,31 +106,15 @@ def floor_problems(published: Iterable[str]) -> list[str]:
     ]
 
 
-def deferring_tags(
-    published: Iterable[str], roles: Path = K8S_ROLES
-) -> tuple[frozenset[str], list[str]]:
-    """The published tags that defer files, and one line per tag it could not judge.
+def deferring_tags(published: Iterable[str], roles: Path = K8S_ROLES) -> frozenset[str]:
+    """The published tags whose role defers files.
 
-    A tag defers files when its role sets a non-empty `manifests_deferred_files`, which alone
-    makes the renderer write
-    `cluster/<tag>-deferred/` and the Kustomization `<tag>-deferred`. A value that is not a
-    literal list, such as a Jinja string, is a problem rather than a guess.
+    A role defers them from its builder's `deferred(ctx)`, which alone makes the renderer
+    write `cluster/<tag>-deferred/` and the Kustomization `<tag>-deferred`.
     """
-    found, problems = set(), []
-    for tag in sorted(set(published)):
-        try:
-            value = render_defaults(roles / tag).get("manifests_deferred_files")
-        except (OSError, ValueError) as err:
-            problems.append(f"could not tell whether {tag} defers files: {err}")
-            continue
-        if value is not None and not isinstance(value, list):
-            problems.append(
-                f"could not tell whether {tag} defers files: its "
-                f"manifests_deferred_files is {value!r}, not a literal list"
-            )
-        elif value:
-            found.add(tag)
-    return frozenset(found), problems
+    return frozenset(
+        tag for tag in published if builder_defines(roles / tag, DEFERRED_ENTRY)
+    )
 
 
 def snapshot_tags(
@@ -434,8 +418,7 @@ def report(
     `floor` holds the `floor_problems` lines, which fail the report with the rest.
     Returns the exit code.
     """
-    deferring, problems = deferring_tags(published, roles)
-    problems = list(floor) + problems
+    problems = list(floor)
     snapshotting, unjudged = snapshot_tags(published, roles)
     problems += unjudged
     prepulling, unjudged = prepull_tags(published, roles)
@@ -446,7 +429,7 @@ def report(
         out,
         published,
         granted={
-            DEFERRED: deferring,
+            DEFERRED: deferring_tags(published, roles),
             SNAPSHOT: snapshotting,
             PREPULL: prepulling,
             PRECHECK: prechecking_tags(published, roles),

@@ -22,6 +22,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.append("/usr/lib/homelab")
 from agent_toolbox import log, read_file
 from claude_config_lock import hold_settings
 from host_lib import atomic_write, export_transcript, install_excepthook, parse_env_file

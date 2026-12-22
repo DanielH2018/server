@@ -6,15 +6,18 @@ Run: uv run pytest scripts/deploy_tools/tests/land/test_land_host_tests.py
 import json
 import os
 import subprocess
+import time
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from _land_turn_fakes import HEAD, OPEN, land_in_turn, turn_landing
-from deploy_tools.land_lib import host_tests, tools, turn
+from deploy_tools.land_lib import host_tests, tools
 from deploy_tools.land_lib.host_tests import Result, Verdict
 from dev.affected_lib.table import Selection
+from lib import flock
+from lib.proc_testing import fake_bin, path_with
 
 PRIMARY = Path("/primary")
 
@@ -62,6 +65,51 @@ def test_the_run_starts_in_a_user_scope_a_stopping_lander_unit_leaves_running(
     assert argv[:3] == ["systemd-run", "--user", "--scope"]
     assert argv[-4:] == ["deploy_tools.land_lib.host_tests", "7", HEAD, str(PRIMARY)]
     assert kw["env"]["XDG_RUNTIME_DIR"] == f"/run/user/{os.getuid()}"
+
+
+def test_a_landing_goes_on_while_its_host_run_waits_for_a_test_slot(
+    tmp_path, monkeypatch
+):
+    """The landing starts the run and never waits on it, so no slot wait reaches its limits."""
+    stubs = fake_bin(tmp_path, **{"systemd-run": "#!/bin/sh\nexec sleep 30\n"})
+    monkeypatch.setenv("PATH", path_with(stubs))
+    started = []
+
+    def popen(argv, **kw):
+        started.append(subprocess.Popen(argv, **kw))
+
+    tools.spawn_host_tests("7", HEAD, PRIMARY, popen=popen)
+    [queued] = started
+    try:
+        assert queued.poll() is None
+    finally:
+        queued.kill()
+        queued.wait(timeout=30)
+
+
+def test_a_host_run_past_its_limit_leaves_no_pytest_waiting_for_a_slot(
+    tmp_path, monkeypatch
+):
+    waiting = tmp_path / "waiting"
+    stubs = fake_bin(
+        tmp_path / "bin", uv=f"#!/bin/sh\nsleep 20 &\necho $! > {waiting}\nwait\n"
+    )
+    monkeypatch.setenv("PATH", path_with(stubs))
+    with pytest.raises(subprocess.TimeoutExpired):
+        host_tests.run_pytest(tmp_path, ["test_x.py"], timeout_s=1)
+    pid = waiting.read_text().strip()
+
+    def alive() -> bool:
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text()
+        except FileNotFoundError, ProcessLookupError:
+            return False
+        return stat.rpartition(")")[2].split()[0] != "Z"
+
+    deadline = time.monotonic() + 10
+    while alive():
+        assert time.monotonic() < deadline, "the queued run outlived the time limit"
+        time.sleep(0.05)
 
 
 def _git(failing: str = ""):
@@ -171,7 +219,7 @@ def test_a_run_killed_while_it_polls_ci_has_already_logged_its_verdict(
 
 def test_a_run_that_finds_every_slot_held_logs_skipped(tmp_path, verdict_record):
     directory = host_tests.lock_dir()
-    held = [turn._lock(str(directory / n)) for n in host_tests.SLOT_NAMES]
+    held = [flock.lock_file(str(directory / n)) for n in host_tests.SLOT_NAMES]
     assert None not in held
     try:
         _run(tmp_path)
@@ -183,7 +231,9 @@ def test_a_run_that_finds_every_slot_held_logs_skipped(tmp_path, verdict_record)
 
 
 def _holding_a_run_of(head: str) -> int:
-    fd = turn._lock(str(host_tests.lock_dir() / host_tests.run_lock_name("7", head)))
+    fd = flock.lock_file(
+        str(host_tests.lock_dir() / host_tests.run_lock_name("7", head))
+    )
     assert fd is not None
     return fd
 

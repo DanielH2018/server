@@ -19,9 +19,7 @@ rendered manifests behind a non-vacuity assertion:
   compared rather than filenames: the defect is the SPLIT, whatever the two files are called.
 - **The policy's port is the port the init container dials.** A policy on the wrong port renders,
   applies, and silently drops the traffic karakeep is blocked on.
-- **The policy is named in `manifests_files`.** Rendering it is not shipping it — only the names
-  in that list are staged and applied, so a template in the right role but absent from the list
-  is the same stall with the file moved.
+- **The policy is a file the role's builder writes.** Only those files ship.
 
 Run: uv run pytest tests/services/apps/test_karakeep_backend_policies.py
 """
@@ -36,9 +34,6 @@ BACKENDS = {
     "karakeep-meilisearch": ("networkpolicy-meilisearch.yaml", 7700),
 }
 CONSUMER = "karakeep"
-
-
-# --- the rules, as predicates -------------------------------------------------------
 
 
 def the_policy_ships_with_the_workload(deployment_role, policy_role):
@@ -108,9 +103,6 @@ def test_a_policy_admitting_someone_else_is_flagged():
     )
 
 
-# --- applied to the tree ------------------------------------------------------------
-
-
 @pytest.fixture(scope="module")
 def backend_docs():
     """Per backend: the role rendering its Deployment, and the role plus doc of its policy."""
@@ -125,7 +117,8 @@ def backend_docs():
             selected = ((doc.get("spec") or {}).get("podSelector") or {}).get(
                 "matchLabels"
             ) or {}
-            if selected.get("app") in found:
+            admits = "Ingress" in doc["spec"]["policyTypes"]
+            if admits and selected.get("app") in found:
                 found[selected["app"]]["policy_role"] = role
                 found[selected["app"]]["policy"] = doc
     for name in BACKENDS:

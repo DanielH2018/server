@@ -1029,11 +1029,10 @@ tests:
               summary: >-
                 host-packages: the builder has stopped fetching master or has left a commit unbuilt.
               description: >-
-                The builder fetched master over 30 minutes ago, or a commit has
-                waited over 7200 seconds to be built. The monitor-bridge log names
-                the reason and sha, and docs/deploy/host-packages.md has each reason's
-                fix. Its DOWN line: `kubectl -n homelab
-                logs deploy/monitor-bridge | grep 'DOWN host_packages '`.
+                For reason=no-green: master CI has had no green commit, or a CI job was renamed.
+                Else the builder's fetch is over 30 minutes old or a commit has waited over 7200
+                seconds. docs/deploy/host-packages.md has each fix. `kubectl -n homelab logs
+                deploy/monitor-bridge | grep 'DOWN host_packages '`
               runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
   - interval: 1m
@@ -1051,6 +1050,70 @@ tests:
       - eval_time: 12m
         alertname: HostPackageBuilderStalled
         exp_alerts: []
+
+  # A `no-green` page names master's CI and the oldest unbuilt commit.
+  - interval: 1m
+    input_series:
+      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="host_packages"}
+        values: "0x15"
+      - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="host_packages",detail="master unbuilt, reason=no-green"}
+        values: "1x15"
+      - series: homelab_builder_unbuilt_since_timestamp_seconds{job="node",instance="daniel-box:9100",reason="no-green",sha="0123456789ab"}
+        values: "60x15"
+      - series: up{job="node",instance="daniel-box:9100"}
+        values: "1x15"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HostPackageBuilderStalled
+        exp_alerts:
+          - exp_labels:
+              job: monitor-bridge
+              instance: monitor-bridge.homelab.svc:9181
+              check: host_packages
+              severity: warning
+              service: host-packages
+            exp_annotations:
+              summary: >-
+                host-packages: the builder is stalled: master CI has had no green commit since 0123456789ab.
+              description: >-
+                For reason=no-green: master CI has had no green commit, or a CI job was renamed.
+                Else the builder's fetch is over 30 minutes old or a commit has waited over 7200
+                seconds. docs/deploy/host-packages.md has each fix. `kubectl -n homelab logs
+                deploy/monitor-bridge | grep 'DOWN host_packages '`
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+
+  # Both arms at once keep the stale fetch beside the CI cause.
+  - interval: 1m
+    input_series:
+      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="host_packages"}
+        values: "0x15"
+      - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="host_packages",detail="fetch stale"}
+        values: "1x15"
+      - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="host_packages",detail="master unbuilt, reason=no-green"}
+        values: "1x15"
+      - series: homelab_builder_unbuilt_since_timestamp_seconds{job="node",instance="daniel-box:9100",reason="no-green",sha="0123456789ab"}
+        values: "60x15"
+      - series: up{job="node",instance="daniel-box:9100"}
+        values: "1x15"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HostPackageBuilderStalled
+        exp_alerts:
+          - exp_labels:
+              job: monitor-bridge
+              instance: monitor-bridge.homelab.svc:9181
+              check: host_packages
+              severity: warning
+              service: host-packages
+            exp_annotations:
+              summary: >-
+                host-packages: the builder is stalled: fetch stale, master CI has had no green commit since 0123456789ab.
+              description: >-
+                For reason=no-green: master CI has had no green commit, or a CI job was renamed.
+                Else the builder's fetch is over 30 minutes old or a commit has waited over 7200
+                seconds. docs/deploy/host-packages.md has each fix. `kubectl -n homelab logs
+                deploy/monitor-bridge | grep 'DOWN host_packages '`
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
   # A dead `node` exporter keeps the rule quiet, as the bridge's suppression does today:
   # ScrapeTargetDown names the dead exporter. The suppression is estate-wide, so a dead

@@ -22,7 +22,7 @@ from lib.render_guard import SHARED_TPL
 from lib.estate import Estate
 from lib.inventory_lists import host_vars_file
 from lib.repo_paths import K8S_ROLES, REPO
-from renderer.renderer_lib.cluster import INCLUDE_KEYS, RenderError, render_tag
+from renderer.renderer_lib.cluster import RenderError, render_tag
 from renderer.renderer_lib.dialect import (
     FILTERS,
     LOOKUPS,
@@ -69,9 +69,9 @@ def test_the_variable_layers_render_the_literal(tmp_path):
     assert _tree_render(tmp_path) == TREE_LITERAL
 
 
-def test_an_extra_var_outranks_a_render_key(tmp_path):
-    text = _tree_render(tmp_path, {"manifests_deferred_dir_name": "from-extra"})
-    assert "render_key=from-extra\n" in text
+def test_an_extra_var_outranks_every_file_layer(tmp_path):
+    text = _tree_render(tmp_path, {"group_over_default": "from-extra"})
+    assert "group=from-extra\n" in text
 
 
 def test_an_undefined_variable_fails_the_render_and_names_it(tmp_path):
@@ -199,44 +199,33 @@ def test_every_variable_value_stays_on_the_list():
     assert offenders == {}
 
 
-# `resolve_vars` refuses no filter, so the census is the only check on these values:
-# `role_context` resolves the first set and `restart_targets` the second.
-_RESOLVED_INCLUDE_KEYS = INCLUDE_KEYS | frozenset(TARGET_KEYS)
+# `resolve_vars` refuses no filter, so the census is the only check on these values, which
+# `restart_targets` resolves.
+def _restart_target_values(role: Path) -> dict:
+    return {k: v for k, v in render_defaults(role).items() if k in TARGET_KEYS}
 
 
-def _resolved_include_values(role: Path) -> dict:
-    return {
-        k: v for k, v in render_defaults(role).items() if k in _RESOLVED_INCLUDE_KEYS
-    }
-
-
-def _include_value_problems(roles: Path) -> dict[str, set[Construct]]:
+def _restart_target_problems(roles: Path) -> dict[str, set[Construct]]:
     """Each role whose render metadata hands the render a value off the list."""
     problems = {}
     for role in role_dirs(roles):
-        read = _resolved_include_values(role)
+        read = _restart_target_values(role)
         off = {c for value in _jinja_values(read) for c in off_the_list(value)}
         if off:
             problems[role.name] = off
     return problems
 
 
-def test_every_include_value_the_render_resolves_stays_on_the_list():
-    authelia = _resolved_include_values(K8S_ROLES / "authelia")
-    assert _jinja_values(authelia.get("manifests_extra_rollouts")), (
-        "the census no longer reaches authelia's templated restart targets"
-    )
-    assert _include_value_problems(K8S_ROLES) == {}
+def test_every_restart_target_the_render_resolves_stays_on_the_list():
+    assert _restart_target_problems(K8S_ROLES) == {}
 
 
-@pytest.mark.parametrize(
-    "key", ["manifests_files", "manifests_rollout", "manifests_extra_rollouts"]
-)
-def test_an_off_the_list_include_value_is_flagged(tmp_path, key):
+@pytest.mark.parametrize("key", ["manifests_rollout", "manifests_extra_rollouts"])
+def test_an_off_the_list_restart_target_is_flagged(tmp_path, key):
     defaults = tmp_path / "widget" / "defaults"
     defaults.mkdir(parents=True)
     (defaults / "main.yml").write_text(f'{key}: "{{{{ x | wordcount }}}}"\n')
-    assert _include_value_problems(tmp_path) == {
+    assert _restart_target_problems(tmp_path) == {
         "widget": {Construct("filter", "wordcount")}
     }
 

@@ -67,6 +67,7 @@ ALLOWED_LIB = frozenset(
         "lib.exit_codes",
         "lib.git",
         "lib.host_modules",
+        "lib.image_digests",
         "lib.progress",
         "lib.removes_object",
         "lib.repo_paths",
@@ -224,8 +225,6 @@ def test_the_allowed_package_imports_are_found_in_promote():
         name for name in modules if name.startswith("deployer_lib.")
     } <= ALLOWED_DEPLOYER_LIB
 
-
-# -- request count -------------------------------------------------------------------------
 
 TAGS_PUBLISHED = 3000
 

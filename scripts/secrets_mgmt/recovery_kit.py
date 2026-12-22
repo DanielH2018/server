@@ -32,6 +32,9 @@ from lib.repo_paths import REPO
 
 STAMP = REPO / "secrets" / "recovery_kit.yml"
 
+# DECIDED: `check` does not date the offline vault export. The operator ruled on 2026-12-22 to
+# remove that alert.
+
 # The kit also carries the repo bundle break-glass promotion renders from; a bundle predating `prod`
 # cannot serve that runbook.
 MAX_AGE_DAYS = 90

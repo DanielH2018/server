@@ -10,20 +10,17 @@ weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=pi-peer-backup` gates the rollout
-- **Image:** `ghcr.io/danielh2018/pi-peer-backup` (`pi_peer_backup_k8s_image`)
+- **Image:** `ghcr.io/danielh2018/pi-peer-backup` (built here)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `pi-peer-backup-data` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand. A merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle. Its Kustomization
-  renders `decryption`, because the
-  private key arrives as the SOPS manifest `pi-peer-backup.ssh-key-secret.sops.yaml`.
+- Its Kustomization renders `decryption`, because the private key arrives as the SOPS manifest
+  `pi-peer-backup.ssh-key-secret.sops.yaml`.
 - **Shape:** CronJob 23:00 (America/Chicago), built image (alpine + rsync/ssh/curl + the
   script), any node. The promote workflow's `images` job builds the image and pushes
-  `ghcr.io/danielh2018/pi-peer-backup` under its content tag. The defaults name it through
-  `k8s_ghcr_pull_host`, with `imagePullPolicy: IfNotPresent`. The image is 8.9 MB, so a cold
+  `ghcr.io/danielh2018/pi-peer-backup` under its content tag. It pulls with
+  `imagePullPolicy: IfNotPresent`. The image is 8.9 MB, so a cold
   pull is short.
 - **The Pi half is in the Pi's host package.** The forced-command wrapper and the authorized
   public key are installed on daniel-pi by the `pi-peer-backup-target` component of

@@ -167,9 +167,6 @@ def _load_written_paths() -> Callable[[str], list[str]]:
 written_paths = _load_written_paths()
 
 
-# ── which paths the command names ────────────────────────────────────────────────────
-
-
 def path_tokens(command: str) -> list[str]:
     """Every token of `command` that could be a path: carries a `/`, is not a flag.
 
@@ -256,9 +253,6 @@ def _is_pointer_rule(doc: str) -> bool:
     return _rule_name(doc) in POINTER_RULES
 
 
-# ── which docs the harness would have loaded for them ────────────────────────────────
-
-
 def docs_for(root: str, rel: str) -> list[str]:
     """Repo-relative docs the harness loads for `rel` under `root`, in a stable order.
 
@@ -287,9 +281,6 @@ def docs_for(root: str, rel: str) -> list[str]:
             if any(target.full_match(g) for g in globs):
                 docs.append(os.path.join(".claude", "rules", name))
     return docs
-
-
-# ── once per session ─────────────────────────────────────────────────────────────────
 
 
 def context_key(session_id: str, agent_id: str | None = None) -> str:
@@ -411,9 +402,6 @@ def loaded_by_harness(
         except OSError:
             continue
     return False
-
-
-# ── the payload ──────────────────────────────────────────────────────────────────────
 
 
 def _outline(lines: list[str]) -> list[str]:
@@ -621,7 +609,7 @@ def build_context(
     short `.claude/rules` file matched by the same command. The whole docs cannot starve
     the head in turn, because they only get the budget left after the first head's
     `head_floor`. A whole doc that does not fit under that reserve is deferred instead.
-    `python-layout.md` is 6,960 chars, so it always defers beside a head. An `ALWAYS_WHOLE`
+    A rule near `INLINE_MAX_CHARS` always defers beside a head. An `ALWAYS_WHOLE`
     rule goes before the other whole docs, and a pointer before both.
 
     Every byte of the returned text is charged to `SESSION_BUDGET_BYTES`. A block outside

@@ -1,18 +1,4 @@
 ---
-# Built from templates/Dockerfile.j2 and Dockerfile-runners.j2 (an extra JS package, the runners
-# config file); no upstream tag carries either. Flux applies this role:
-# the promote workflow's `images` job builds both and pushes them to GHCR under their content
-# tags, and the renderer points these refs there with `imagePullPolicy: IfNotPresent`.
-#
-# The `:latest` fallback is what an Ansible render without the `k8s_built_image_tags` fact gets.
-# No task builds them; the `images` job is the only builder.
-#
-# Renovate cannot track the two vars below (they are local registry refs, not upstream ones) — the
-# FROM lines in the Dockerfiles are what actually moves, and Renovate's built-in dockerfile manager
-# watches those. test_renovate_managers.py exempts these vars by name for that reason.
-n8n_k8s_image: "{{ k8s_ghcr_pull_host }}/n8n:{{ k8s_built_image_tags.get('n8n', 'latest') }}"
-n8n_k8s_runners_image: "{{ k8s_ghcr_pull_host }}/n8n-runners:{{ k8s_built_image_tags.get('n8n-runners', 'latest') }}"
-
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Two independent reasons: (1) probe-less — the n8n-runners sub-deployment (which executes
 # every workflow's actual code) renders no readinessProbe, so `rollout status` would return on
@@ -91,13 +77,13 @@ n8n_k8s_broker_port: 5679
 # the other. GHCR served 0.145-0.359 MB/s across both nodes, so the
 # full re-pull takes about 1300s at the fastest and 3205s at the slowest. 3600s covers it
 # down to 0.129 MB/s. The Job has no deadline, so a pull slower still costs that revision its
-# verdict, the Job keeps pulling, and Flux applies n8n on a later retry. Only Flux reads it:
-# the renderer adds the Kustomization for a published tag alone, so an Ansible deploy
-# ignores it.
+# verdict, the Job keeps pulling, and Flux applies n8n on a later retry.
 flux_prepull_timeout: 3600s
 
 n8n_k8s_wait_image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
+# No upstream tag carries the extra JS package or the runners config file. The Dockerfiles' FROM
+# lines are what moves, and Renovate's dockerfile manager watches those.
 image_builder_builds:
   - image_builder_name: n8n
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
@@ -107,12 +93,6 @@ image_builder_builds:
     # the context root.
     image_builder_context:
       "{{ role_file('templates/config/n8n-task-runners.json.j2') }}": n8n-task-runners.json
-
-# Second Deployment: the rebuilt-image trigger keys on `n8n` while image-builder records
-# `n8n-runners`, so nothing rolls it without this.
-manifests_extra_rollouts:
-  - name: n8n-runners
-    image: n8n-runners
 
 render_secrets:
   # Not here: the credential-encryption key lives in the data volume; a different N8N_ENCRYPTION_KEY

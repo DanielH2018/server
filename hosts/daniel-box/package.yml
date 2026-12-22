@@ -77,6 +77,8 @@ components:
   - k3s-restart
   - nut-secondary
   - check-lib
+  # The shared Python modules at /usr/lib/homelab, which the components below import.
+  - host-lib
   - fail2ban
   - integrity-scans
   - aide-scan

@@ -90,6 +90,8 @@ class Fakes:
     merge_applied_rc: int = 1
     # `tools.stale_code`: the landing's own modules that lag master; None is git failing.
     stale_code: list[str] | None = field(default_factory=list)
+    # The same, for the commits master took after the merge (`after=`).
+    stale_after_merge: list[str] | None = field(default_factory=list)
     # The exit code of the landing `tools.fresh_landing` runs from a fresh checkout.
     fresh_rc: int = 0
     # Why `tools.fresh_landing` could not start that landing; "" starts it.
@@ -494,7 +496,9 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         snapshot=snapshot,
         declared_at=lambda ref, primary: f.declared_at,
         flux=FluxReads(land_wait, pins, k8s_tags_at),
-        stale_code=lambda base: f.stale_code,
+        stale_code=lambda base, after="": (
+            f.stale_after_merge if after else f.stale_code
+        ),
         fresh_landing=fresh_landing,
         fork=fork,
         **host_fakes(f, calls),

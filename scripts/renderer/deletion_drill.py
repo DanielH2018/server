@@ -77,9 +77,6 @@ BG_SECRET = "flux-break-glass-key"
 VERIFICATION_WORDS = re.compile(r"verif|signature|cosign", re.IGNORECASE)
 
 
-# --- Building the bundles -------------------------------------------------------------
-
-
 def strip_marker(text: str) -> str:
     """`text` without the prune marker line `prune_label.label` inserted."""
     entry = f"{PRUNE_LABEL}: {PRUNE_DISABLED}"
@@ -263,9 +260,6 @@ def build(out: Path, registry: str, pubkey: str, red_pubkey: str) -> None:
     _write_all(out / "zot", {"config.json": zot_config()})
     expect = {"policy": rendered_policy(rev1, AS_RENDERED)}
     (out / "expect.json").write_text(json.dumps(expect) + "\n")
-
-
-# --- Judging the cluster --------------------------------------------------------------
 
 
 def _find(

@@ -16,12 +16,7 @@ Prometheus `node_exporter` as a DaemonSet
   (interfaces, `/proc`) rather than a pod netns; the standard node-exporter posture.
 - **Mounts:** `/proc`, `/sys`, `/` (as `/rootfs`), all **read-only** `hostPath` — no write
   access despite `hostNetwork`/`hostPID`.
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle. Its
-  image-bump PRs therefore draw no `land-wait` and no `probe.py health` run.
-- **Its rollout.** Its `manifests_rollout: node-exporter` default and its include's
-  `manifests_rollout_kind: daemonset` name the DaemonSet. The Kustomization's `wait` reads the
+- **Its rollout.** The Kustomization's `wait` reads the
   DaemonSet ready only when every scheduled pod is ready, so a node that goes NotReady
   mid-apply fails the wait. `k8s_autodeploy` gates no apply: Flux applies every merged change.
   It still decides whether Renovate automerges the image bump.

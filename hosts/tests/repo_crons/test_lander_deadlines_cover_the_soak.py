@@ -7,10 +7,10 @@ wait one more, and its master CI budget, the `Options` defaults both landers run
 has no fixed budget, and the headroom covers it.
 
 The wait needs `verify`'s wait on the soak that the publish job renders from this tree, plus
-promote's `render`, `images` and `publish` jobs, which run before any promotion can start.
+promote's `contexts`, `images`, `render` and `publish` jobs, which run before any promotion can start.
 Published tags build images since D5.14 handed ical-proxy and homelab-mcp to Flux, so a
-flux-tag landing's own commit can rebuild one, and `publish` needs `images`. The sum counts
-each of the three jobs at its `timeout-minutes`, so `images`' 20 minutes bound the landing's
+flux-tag landing's own commit can rebuild one, and `render` needs `images`. The sum counts
+each of the four jobs at its `timeout-minutes`, so `images`' 20 minutes bound the landing's
 own rebuild. `test_the_pipeline_counts_every_job_publish_waits_on` derives the jobs from
 `publish`'s `needs` in the workflow, so a job added ahead of `publish` turns it red.
 
@@ -18,7 +18,7 @@ Another commit's rebuild can still delay the landing's `images` job. The `images
 concurrency group runs one job and keeps one pending, and a newer pending job evicts the
 older. So one rebuild can run ahead of the landing, and the wait counts it as FULL_REBUILD_S,
 one measured rebuild of every built image. A second rebuild is inside the landing's own job:
-that job builds every content tag GHCR does not serve in its own render, so an image change
+that job builds every content tag no signed bundle records in its own render, so an image change
 whose pending job it evicted is built there, and the job's timeout already counts it.
 `tag` and the `verify` job are not on the path: `land-wait` settles on Flux's `flux/soak`
 status at R, not on either job. The soak's
@@ -60,11 +60,11 @@ LANDERS = {
     ),
 }
 BEFORE_IMAGES = {"claude-land": 10800, "renovate-agent-land": 10800}
-# What each unit set before D5.16 handed code-server to Flux with a 4500s pre-pull.
+# What each unit set before Flux ran code-server's 4500s pre-pull.
 BEFORE_CODE_SERVER = {"claude-land": 18000, "renovate-agent-land": 18000}
 BEFORE_KARAKEEP = {"claude-land": 25200, "renovate-agent-land": 25200}
 # The promote jobs a promotion waits on, each counted at its `timeout-minutes`.
-PIPELINE = ("render", "images", "publish")
+PIPELINE = ("contexts", "images", "render", "publish")
 FULL_REBUILD_S = 394
 # Every value that has to move with LAND_DEADLINE, named in the failure.
 CASCADE = (
@@ -213,8 +213,8 @@ def test_the_pipeline_counts_every_job_publish_waits_on():
 
 
 def test_a_pipeline_without_images_leaves_it_out():
-    """The red half: the sum before D5.14, `render` and `publish` alone, misses `images`."""
-    assert uncounted(("render", "publish")) == {"images"}
+    """The red half: a sum that leaves `images` out is short."""
+    assert uncounted(("contexts", "render", "publish")) == {"images"}
 
 
 def grace_shortfall(grace: int) -> int:

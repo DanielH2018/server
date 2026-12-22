@@ -124,8 +124,6 @@ monitor_bridge_uptime_robot_monitors:
   - {id: "803868101", name: Auth Health}
   - {id: "803868270", name: Jellyfin Health}
 
-manifests_rollout: monitor-bridge
-
 render_secrets:
   # Mounted, never `envFrom`, which injects every key as an env var: nothing here may move to
   # monitor-bridge-env, and nothing `envFrom` needs may move here.

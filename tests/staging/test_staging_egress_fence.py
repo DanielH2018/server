@@ -37,6 +37,7 @@ import pytest
 from lib.estate import host_vars, shared_vars
 from lib import yaml_fast
 from lib.json_types import as_object
+from lib.proc_testing import run
 
 from _fence_probe import (
     CONTROL,
@@ -54,8 +55,9 @@ COREDNS_DEFAULTS = K8S_ROLES / "coredns" / "defaults" / "main.yml"
 
 HYPERVISOR = REPO / "hosts" / "components" / "hypervisor"
 NWFILTER_TEMPLATE = HYPERVISOR / "templates" / "staging-nwfilter.xml.j2"
-NETWORK_TEMPLATE = HYPERVISOR / "templates" / "staging-network.xml.j2"
-DOMAIN_TEMPLATE = HYPERVISOR / "templates" / "etcd-drill-vm.xml.j2"
+# The drill guest and the agent guest that joins it.
+DOMAIN_TEMPLATES = ("etcd-drill-vm.xml.j2", "etcd-drill-agent-vm.xml.j2")
+DRILL_SCRIPT = REPO / "scripts" / "backup" / "etcd_restore_drill.sh"
 HYPERVISOR_DEFAULTS = HYPERVISOR / "defaults" / "main.yml"
 
 CIDR_VAR = "staging_net_cidr"
@@ -242,28 +244,44 @@ def test_the_cluster_dns_ip_falls_inside_the_fenced_service_cidr():
     )
 
 
-def test_fencing_the_clusters_own_ranges_still_assumes_one_node_on_this_bridge():
+def test_fencing_the_clusters_own_ranges_assumes_no_pod_network_between_the_guests():
     """The trade-off the CIDR rules make, tied to the fact that would end it.
 
-    The pod and Service CIDRs are k3s defaults, so a k3s guest on this bridge would carry the
-    same two ranges. Dropping them is safe only because such a guest's own pod and Service
-    traffic is delivered on its internal cni0 and by its own kube-proxy rules, never crossing
-    the tap device this filter attaches to. A second node on this bridge would put pod-to-pod
-    traffic on the wire, where the /16 drop would break it — so the fence would then need a
-    source- or interface-scoped exception.
-
-    The network declaring exactly one DHCP reservation is what says that has not happened.
+    The pod and Service CIDRs are k3s defaults, so the drill's guests carry the same two ranges.
+    Two guests share this bridge: the drill guest's scratch server and the agent guest that
+    joins it. Dropping those ranges is safe only while no pod traffic crosses between them. The
+    scratch server runs no agent, so it hosts no pod, and the cluster runs no flannel, so there
+    is no overlay. The agent's traffic to the server goes to the drill guest's staging address,
+    which no rule drops. With flannel on, pod-to-pod traffic would cross the tap device, where
+    the /16 drop would break it, and the fence would need a source- or interface-scoped
+    exception.
     """
-    network = ET.fromstring(
-        rendered_component_text("hypervisor", "staging-network.xml.j2")
-    )
-    reservations = network.findall("./ip/dhcp/host")
-    assert len(reservations) == 1, (
-        f"{NETWORK_TEMPLATE} declares {len(reservations)} DHCP reservations, so more than one "
-        f"guest shares this bridge. Pod-to-pod traffic between them crosses the tap device the "
-        f"fence attaches to, and the {POD_CIDR_VAR}/{SERVICE_CIDR_VAR} drop rules in "
-        f"{NWFILTER_TEMPLATE} will break it. Scope those rules before adding the guest."
-    )
+    for array, flag, why in (
+        (
+            "ISOLATION_ARGS",
+            "--disable-agent",
+            "the scratch server would host pods of its own",
+        ),
+        (
+            "SERVE_ARGS",
+            "--flannel-backend=none",
+            "flannel would carry pod traffic between the guests",
+        ),
+    ):
+        argv = run(
+            [
+                "bash",
+                "-c",
+                f'source "{DRILL_SCRIPT}"; printf "%s\\0" "${{{array}[@]}}"',
+            ],
+            check=True,
+        ).stdout.split("\0")
+        assert flag in argv, (
+            f"{DRILL_SCRIPT}'s {array} no longer passes {flag}, so {why}. Pod traffic between the two "
+            f"drill guests crosses the tap device the fence attaches to, and the "
+            f"{POD_CIDR_VAR}/{SERVICE_CIDR_VAR} drop rules in {NWFILTER_TEMPLATE} will break "
+            f"it. Scope those rules first."
+        )
 
 
 def test_the_fence_does_not_block_the_staging_network_itself():
@@ -281,22 +299,21 @@ def test_the_fence_does_not_block_the_staging_network_itself():
             )
 
 
-def test_the_guest_interface_references_the_fence():
+@pytest.mark.parametrize("template", DOMAIN_TEMPLATES)
+def test_the_guest_interface_references_the_fence(template):
     """A defined filter nothing references is the exact shape of an inert fence.
 
     On the RENDER, so the claim is that the guest's `<filterref>` names the filter libvirt was
     handed — the same string `_rendered_filter` reads. A guard on the template's text asserts
     only that the variable NAME appears, which stays true when the variable itself drifts.
     """
-    domain = ET.fromstring(
-        rendered_component_text("hypervisor", "etcd-drill-vm.xml.j2")
-    )
+    domain = ET.fromstring(rendered_component_text("hypervisor", template))
     interfaces = domain.findall("./devices/interface")
-    assert interfaces, f"no <interface> found in {DOMAIN_TEMPLATE}."
+    assert interfaces, f"no <interface> found in {template}."
     for iface in interfaces:
         filterref = iface.find("filterref")
         assert filterref is not None and filterref.get("filter") == _filter_name(), (
-            f"an <interface> in {DOMAIN_TEMPLATE} renders no <filterref> naming "
+            f"an <interface> in {template} renders no <filterref> naming "
             f"{_filter_name()} (from {FILTER_NAME_VAR}). libvirt applies a filter only to "
             f"interfaces that reference it, so the guest would boot unfenced with the filter "
             f"defined."
@@ -406,15 +423,16 @@ def test_the_leg_runs_before_the_guest_is_handed_any_credential():
     on a guest that can reach production.
     """
     body = rendered_orchestrator()
-    boot = body.index("boot_guest() {")
-    assert "\n  fence_check" in body[boot : body.index("\n}\n", boot)], (
-        "boot_guest() no longer runs the fence leg"
+    boot = body.index("boot_guests() {")
+    assert '\n  fence_check "${ips[@]}"' in body[boot : body.index("\n}\n", boot)], (
+        "boot_guests() no longer runs the fence leg over every guest it booted"
     )
     main = body.index("main() {")
-    leg = body.index("\n  boot_guest\n", main)
+    leg = body.index("\n  boot_guests --with-agent\n", main)
     for marker, what in (
         ('. "$AGENT_ENV"', "the cluster token is read"),
         ("etcd-s3.env", "the R2 credentials are staged"),
+        ("etcd-drill-agent.env", "the agent guest's token is staged"),
         ("etcd-drill-guest-run --detached", "the drill is started"),
     ):
         assert leg < body.index(marker, main), (

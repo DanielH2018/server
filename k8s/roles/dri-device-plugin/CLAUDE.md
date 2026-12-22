@@ -17,9 +17,6 @@ without running privileged
 - **Namespace: `kube-system`, not the workload namespace.** An extended resource is a node
   property, so every namespace's pods can request it once advertised there.
 - **A DaemonSet**, one pod per node.
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand. A merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle.
 - **The verify is an alert, not a Job.** The soak reads `K8sExtendedResourceMissing`
   (`verify="true"` in `k8s/roles/observability/files/rules/k8s-workloads.yaml`), which
   fires when no node reports allocatable `devic.es/dri` above 0. It replaces the rollout wait and
@@ -41,10 +38,7 @@ without running privileged
   which deletes this plugin's socket. The plugin logs `failed to stat plugin socket ... no such
   file or directory`, waits 5 seconds and registers again. Until it registers, the kubelet holds
   no healthy `devic.es/dri` device and rejects a GPU pod with `UnexpectedAdmissionError`. The
-  plugin pod does not restart, so its age and restart count hide the gap; its log shows it. On
-  2026-11-18 k3s on daniel-box exited three times between 21:20 and 21:26 UTC, each after
-  kube-controller-manager logged `leaderelection lost`, and the tdarr ReplicaSet (since
-  retired) created three pods before one ran.
+  plugin pod does not restart, so its age and restart count hide the gap; its log shows it.
 - **A GPU pod the kubelet rejects in that gap stays `Failed` until the `failed-pod-reaper`
   role deletes it.** `k8s/roles/failed-pod-reaper/CLAUDE.md` has the rule, and the tombstones
   the weekly reboot leaves in every namespace.

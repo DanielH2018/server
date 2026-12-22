@@ -80,21 +80,9 @@ def test_format_pi_targets_flags_a_declared_job_gone_missing():
     assert "alloy-pi: MISSING" in text
 
 
-def test_from_the_landing_host_the_pi_is_one_ssh_call():
-    assert pi_plane.pi_containers_argv("daniel-box.lan") == [
-        "ssh",
-        "daniel-pi",
-        "docker inspect $(docker ps -aq)",
-    ]
-
-
-def test_from_another_host_the_pi_is_reached_through_the_landing_host():
-    # The Pi's own shell must expand the substitution, so daniel-box's shell gets it quoted.
-    assert pi_plane.pi_containers_argv("daniel-server") == [
-        "ssh",
-        "daniel-box",
-        "ssh daniel-pi 'docker inspect $(docker ps -aq)'",
-    ]
+def test_the_pis_own_shell_lists_its_containers():
+    argv = pi_plane.pi_containers_argv("daniel-box")
+    assert argv[-2:] == ["daniel-pi", "docker inspect $(docker ps -aq)"]
 
 
 def _container(

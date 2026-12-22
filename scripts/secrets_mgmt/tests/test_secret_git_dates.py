@@ -217,7 +217,7 @@ def test_derivation_failure_degrades_to_recorded_dates():
     assert derived_rotation_dates(tools) == {}
 
 
-# --- departed names: the tables RENAMED_FROM and RETIRED must cover -------------------------
+# Departed names: the tables RENAMED_FROM and RETIRED must cover
 
 _RENAMED = {"new_tok": "old_tok"}
 _RETIRED = frozenset({"dead_tok"})
@@ -265,9 +265,6 @@ def test_a_revived_listed_departure_is_flagged():
         "old_tok",
         "dead_tok",
     }
-
-
-# --- the fake's failure shape ----------------------------------------------------------------
 
 
 def test_the_git_fake_names_an_unscripted_ref_with_its_argv():

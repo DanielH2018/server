@@ -58,6 +58,7 @@ _KEYS = (
     "renovate_agent_gh_read_token: x\n"
     "renovate_agent_claude_oauth_token: x\n"
     "sonarr_api_key: x\n"
+    "deploy_ui_proxy_key: x\n"
     "arr_discord_webhook_url: x\n"
 )
 
@@ -140,9 +141,6 @@ def violations(window: Schedule, end_offset: int, others: list[Schedule]) -> lis
                             f"window {clock_text(start)}+{end_offset}s"
                         )
     return found
-
-
-# ── the sources ─────────────────────────────────────────────────────────────────────────────
 
 
 def _timer_keys(text: str) -> list[tuple[str, str]]:
@@ -276,9 +274,6 @@ def _window(package) -> tuple[Schedule, int]:
     ), accuracy + timeout
 
 
-# ── the derivation ──────────────────────────────────────────────────────────────────────────
-
-
 def test_the_window_is_found_in_the_box_package_and_runs_on_weekdays_only(box_package):
     window, span = _window(box_package)
     assert all(window.fires[day] == [11 * 3600 + 32 * 60] for day in DAYS)
@@ -317,7 +312,7 @@ def test_every_exemption_names_a_schedule_that_exists(box_package):
     assert missing == [], f"EXEMPT names that no schedule carries: {missing}"
 
 
-# ── red fixtures: each differs from the accepting window in one place ───────────────────────
+# Red fixtures: each differs from the accepting window in one place
 
 
 def _box_window(accuracy: int = 1) -> tuple[Schedule, int]:

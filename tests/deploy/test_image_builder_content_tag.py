@@ -52,9 +52,6 @@ def dockerfile(tmp_path):
     return _write(tmp_path, "Dockerfile.j2", "FROM alpine:3.24\nRUN true\n")
 
 
-# --- the tag itself ---------------------------------------------------------------------------
-
-
 def test_the_tag_is_a_registry_safe_sha_prefix(dockerfile):
     """Non-vacuity. Every pair below compares two tags, and two empty strings compare equal."""
     tag = _tag(dockerfile)

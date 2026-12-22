@@ -46,9 +46,6 @@ def _check(world) -> reset.Check:
     return reset.check(reset.live_reset_reads(world.clients()), OWN_RUN)
 
 
-# -- the hold ------------------------------------------------------------------------------
-
-
 def test_the_reset_moves_prod_under_a_settled_hold(world):
     """The plan names a hand-set hold such as `drill` here.
 
@@ -86,9 +83,6 @@ def test_the_reset_refuses_without_a_hold(world, hold, fails, named):
     result = _check(world)
     assert result.verdict == "refused"
     assert named in result.reason
-
-
-# -- a verification in flight --------------------------------------------------------------
 
 
 def test_the_reset_refuses_while_a_verification_is_in_flight(world):
@@ -132,9 +126,6 @@ def test_the_check_exits_0_with_a_move_and_1_with_a_refusal(world, tmp_path, cap
     assert reset.report(_check(world), None) == FAILED
 
 
-# -- nothing to move -----------------------------------------------------------------------
-
-
 def test_the_reset_moves_nothing_when_prod_already_names_last_good(world):
     c1, _ = _verified(world)
     world.set_prod(c1)
@@ -147,7 +138,7 @@ def test_the_reset_moves_nothing_when_prod_already_names_last_good(world):
     )
 
 
-# -- reset-move: the compare-and-move ------------------------------------------------------
+# reset-move: the compare-and-move
 
 PROD = digest_of("t")
 LAST_GOOD = digest_of("c1")

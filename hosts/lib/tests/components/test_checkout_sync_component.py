@@ -25,7 +25,10 @@ LIB = "/usr/lib/homelab/checkout-sync"
 @pytest.fixture(scope="module")
 def package(tmp_path_factory) -> host_mode.Package:
     return render_daniel_box(
-        tmp_path_factory.mktemp("checkout-sync"), "failure-alert", "checkout-sync"
+        tmp_path_factory.mktemp("checkout-sync"),
+        "failure-alert",
+        "host-lib",
+        "checkout-sync",
     )
 
 
@@ -79,11 +82,12 @@ def test_each_host_that_lists_the_component_lists_what_its_header_requires():
         assert {"secrets-unit", "failure-alert", "uv"} <= components, host
 
 
-def test_the_script_ships_beside_the_modules_it_imports(package):
+def test_the_script_ships_with_the_modules_it_imports(package):
+    assert f"{LIB}/checkout_sync.py" in package.files
     for name in (
-        "checkout_sync.py",
-        "ci_verdict.py",
         "builder_ci_grade.py",
+        "ci_verdict.py",
+        "github_rest.py",
         "host_lib.py",
     ):
-        assert f"{LIB}/{name}" in package.files, name
+        assert f"/usr/lib/homelab/{name}" in package.files, name

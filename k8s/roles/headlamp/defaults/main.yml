@@ -1,7 +1,7 @@
 ---
 # Tag KEPT alongside the digest (repo:tag@sha256) so Renovate's k8s-defaults manager still
 # tracks it for digest-bump PRs — a bare repo@sha256 would freeze it with zero update signal.
-headlamp_k8s_image: ghcr.io/headlamp-k8s/headlamp:v0.46.0@sha256:8a0ef97527544baa2b35825940ddf4db6e2d09c30cd5aa31fd269ff604cc8b75
+headlamp_k8s_image: ghcr.io/headlamp-k8s/headlamp:v0.47.0@sha256:184b32c5df4ee137cd250dc9a8a70749bc4849b772f2842a56f44480500c43da
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Stateless: RollingUpdate Deployment, no PVC, readinessProbe, digest-pinned image. The
@@ -104,13 +104,6 @@ headlamp_k8s_oidc_callback_url: ""
 # `groups` is the one that carries the RBAC subject; without it the login succeeds and every
 # list call is Forbidden.
 headlamp_k8s_oidc_scopes: "profile,email,groups"
-
-# The armed apply's `-n homelab` refuses these observability-namespace objects, so the renderer
-# emits them as the deferred document `headlamp-deferred`.
-manifests_deferred_files:
-  - rbac-observability.yaml
-
-manifests_deferred_dir_name: headlamp-observability
 
 render_secrets:
   # The plaintext half of the Authelia client credential (Authelia holds only the pbkdf2 digest

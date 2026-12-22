@@ -94,7 +94,7 @@ def jobs_rbac(ctx: Context) -> list[Manifest]:
                                                    cluster-wide
         get configmap crowdsec-home-ips            get on that one ConfigMap, in homelab
 
-    The ClusterRole is cluster-wide because routes live in three namespaces. Narrowing the
+    The ClusterRole is cluster-wide because routes live in two namespaces. Narrowing the
     read to homelab would change which routers count as authelia-gated.
 
     `pods/log` cannot name the Traefik pod, whose name changes on every rollout, so the

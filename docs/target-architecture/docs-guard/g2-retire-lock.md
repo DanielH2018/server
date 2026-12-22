@@ -586,7 +586,7 @@ The job summary carries the same table. Reading it is an operator browser step, 
 `gh` command shows it.
 
 If no such PR arrives within 7 days, open a draft PR from a scratch branch. The PR changes
-only the value of `k8s/roles/valheim/defaults/main.yml:valheim_k8s_rollout_timeout`.
+only the value of `k8s/roles/valheim/builder.py:ROLLOUT_TIMEOUT`.
 Read its CI, then close it without merging and delete the branch. A draft PR never reaches master,
 so nothing deploys.
 

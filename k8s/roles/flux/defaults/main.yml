@@ -113,14 +113,6 @@ flux_verify_drill: false
 flux_drill_crane_image: gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1
 flux_job_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
 
-# These kinds' CRDs come from components.yaml, so one directory apply would refuse them on a cluster
-# lacking the CRDs;
-# flux-deferred depends on `flux`, so they apply after.
-manifests_deferred_files:
-  - sync.yaml
-
-manifests_deferred_dir_name: flux-sync
-
 # The shared role waits on ONE Deployment in {{ k8s_namespace }}; this role has three elsewhere, and
 # the `flux` Kustomization's `wait` checks all three.
 manifests_rollout: ''

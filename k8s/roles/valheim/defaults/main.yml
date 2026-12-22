@@ -8,16 +8,11 @@
 # is the wrapper's own release.
 valheim_k8s_image: ghcr.io/community-valheim-tools/valheim-server:1.4.1@sha256:f34d67ba8023e343b10ffda0144759a8c8d986f276510460315a01051bed8a6d
 
-# One budget for Flux's wait and progressDeadlineSeconds; they must move together.
-# Literal, as the renderer reads no expression; 1800s covers first-boot pull plus SteamCMD.
-manifests_rollout_timeout: 1800s
-valheim_k8s_rollout_timeout: "{{ manifests_rollout_timeout }}"
-
 # Pre-pull budget for the server and mods images; 2700s covers a full re-pull down to 0.137 MB/s.
 # The Job has no deadline: a slower pull costs that revision its verdict; Flux applies on retry.
 flux_prepull_timeout: 2700s
 
-# ── BepInEx and the mod set ─────────────────────────────────────────────────────────────
+# BepInEx and the mod set
 # BEPINEX=true makes the image install BepInExPack Valheim beside the vanilla server in
 # /opt/valheim/bepinex and run the server through it. Mutually exclusive with VALHEIM_PLUS,
 # which this server does not use.
@@ -28,10 +23,7 @@ flux_prepull_timeout: 2700s
 # list means a modded launch path carrying nothing.
 valheim_k8s_bepinex: "{{ 'true' if valheim_k8s_mods | length > 0 else 'false' }}"
 
-# Baked into an image so a Thunderstore outage cannot silently bring the server up vanilla. Name
-# `valheim`, not `valheim-mods`: k8s_built_image_tags keys the tag by the built image's name.
-valheim_k8s_mods_image: "{{ k8s_ghcr_pull_host }}/valheim:{{ k8s_built_image_tags.get('valheim', 'latest') }}"
-
+# Baked into an image so a Thunderstore outage cannot silently bring the server up vanilla.
 # Every entry is a Thunderstore release, pinned by version AND sha256 — the build verifies the
 # checksum before it unpacks, so a re-uploaded archive fails the build instead of reaching the
 # server. To bump one, read the new version and URL from
@@ -46,10 +38,6 @@ valheim_k8s_mods_image: "{{ k8s_ghcr_pull_host }}/valheim:{{ k8s_built_image_tag
 #
 # ORE THROUGH PORTALS NEEDS NO MOD. `valheim_k8s_server_args` sets the vanilla `portals casual`
 # world modifier.
-#
-# The prose below lives ABOVE the list rather than beside each entry: ansible-lint's YAML
-# parser rejects a long comment run inside a collection ("too many consecutive comments before
-# resolving collection entry"), while `yaml.safe_load` accepts it.
 #
 # MODS THAT FAILED ON VALHEIM 1.0 ARE NOT LISTED. Seven threw on load, one carried the same
 # broken reference, and two loaded cleanly but nothing needed them. The git history of this file
@@ -114,7 +102,7 @@ valheim_k8s_server_storage_class: longhorn-nobackup
 # tests/services/alert_rules/test_storage_rule_literals.py fails when the two declarations drift.
 valheim_k8s_server_update_transient_bytes: 3221225472
 
-# ── server identity ─────────────────────────────────────────────────────────────────────
+# Server identity
 # The name stays stable so returning players' saved entries keep matching. The password lives
 # in SOPS as valheim_server_pass; an earlier value is in this PUBLIC repo's history, so it is
 # treated as disclosed and never reused.
@@ -152,8 +140,6 @@ image_builder_builds:
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
     # Skipped with no mods: the initContainer's `cp /mods/*.dll` would fail on the unmatched glob.
     when: valheim_k8s_mods | length > 0
-
-manifests_rollout: valheim
 
 render_secrets:
   # The join password, kept out of the Deployment manifest.

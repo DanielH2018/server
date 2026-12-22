@@ -38,7 +38,7 @@ from lib.json_types import as_list, as_object
 from lib.repo_paths import REPO
 
 
-# --- prek.toml --------------------------------------------------------------------------
+# prek.toml
 
 
 def prek_hook_entries(repo: Path = REPO) -> list[tuple[str, str]]:
@@ -56,7 +56,7 @@ def prek_hook_entries(repo: Path = REPO) -> list[tuple[str, str]]:
     return out
 
 
-# --- GitHub Actions workflows -------------------------------------------------------------
+# GitHub Actions workflows
 
 
 def workflow_files(repo: Path = REPO) -> list[Path]:
@@ -78,7 +78,7 @@ def workflow_run_steps(repo: Path = REPO) -> list[tuple[str, str]]:
     return out
 
 
-# --- .claude/hooks wrappers ------------------------------------------------------------------
+# .claude/hooks wrappers
 
 
 def claude_hook_files(repo: Path = REPO) -> list[Path]:
@@ -88,7 +88,7 @@ def claude_hook_files(repo: Path = REPO) -> list[Path]:
     return [f for f in files if f.is_file() and not f.name.startswith("test_")]
 
 
-# --- systemd units -----------------------------------------------------------------------
+# Systemd units
 
 
 def systemd_exec_lines(repo: Path = REPO) -> list[tuple[str, str]]:
@@ -108,7 +108,7 @@ def systemd_exec_lines(repo: Path = REPO) -> list[tuple[str, str]]:
     return out
 
 
-# --- .claude/settings*.json permissions -----------------------------------------------------
+# .claude/settings*.json permissions
 
 
 def claude_settings_entries(repo: Path = REPO) -> list[tuple[str, str]]:

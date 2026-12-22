@@ -77,7 +77,7 @@ def over_ssh_budget(placed: list[tuple[str, str]], multiplexed: bool = False) ->
     """Print and return True when the placement puts too many batches on one remote host.
 
     A `multiplexed` transport spends one connection per host however many batches it
-    launches (`transport.mux_opts`), so the budget does not bind and nothing is refused.
+    launches (`lib.ssh.control_dir`), so the budget does not bind and nothing is refused.
     """
     if multiplexed:
         return False

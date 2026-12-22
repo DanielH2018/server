@@ -3,9 +3,9 @@
 `serial_landing` is the one read of that state. `cc-wait landing-clear` and `probe.py landing`
 both call it, and `landing_blockers.blockers` words its answer for both.
 
-`cc-wait landing-clear` runs outside the project venv, so this module imports the stdlib alone.
-It owns the names that locate the landing locks (`TURN_HOST`, `LOCK_DIR`, `TURN_DIR_ENV`), which
-`turn.py` and `slots.py` import from here.
+`cc-wait landing-clear` runs outside the project venv, so this module imports only the stdlib and
+`lib` modules that do the same. It owns the names that locate the landing locks (`TURN_HOST`,
+`LOCK_DIR`, `TURN_DIR_ENV`), which `turn.py` and `slots.py` import from here.
 """
 
 import inspect
@@ -14,6 +14,9 @@ import shlex
 import subprocess
 from pathlib import Path
 
+from lib.flock import holder_pid
+from lib.ssh import ssh_argv
+
 LOCK_DIR = Path("/run/lock")
 # The host whose files are the landing locks. The lander units run there.
 TURN_HOST = "daniel-box"
@@ -21,7 +24,7 @@ TURN_HOST = "daniel-box"
 TURN_DIR_ENV = "LAND_TURN_DIR"
 # Held by a landing of a serial PR from the check before its merge until past its verdict.
 SERIAL_NAME = "homelab-land-serial.lock"
-# A landing opens the lock file read-only (`turn._lock`), so the holder's number lives beside it.
+# A landing opens the lock file read-only (`flock.lock_file`), so the holder's number lives beside it.
 HOLDER_NAME = "homelab-land-serial.holder"
 
 
@@ -35,32 +38,9 @@ def is_turn_host(hostname: str) -> bool:
     return hostname.split(".")[0] == TURN_HOST
 
 
-def lock_held(path: str) -> bool:
-    """Whether a process holds an exclusive flock on `path`, read from /proc/locks.
-
-    It takes no lock itself, so it cannot make a landing's own attempt fail. It names
-    nothing but `os`, because `_PROBE` runs this source on `TURN_HOST`.
-
-    Raises:
-        OSError: /proc/locks cannot be read, or `path` cannot be examined.
-    """
-    try:
-        st = os.stat(path)
-    except FileNotFoundError:
-        return False
-    want = f"{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}:{st.st_ino}"
-    with open("/proc/locks") as locks:
-        for line in locks:
-            words = line.split()
-            if "FLOCK" in words and "WRITE" in words and "->" not in words:
-                if want in words:
-                    return True
-    return False
-
-
 _PROBE = f"""import os, sys
-{inspect.getsource(lock_held)}
-print("held" if lock_held(sys.argv[1]) else "free")
+{inspect.getsource(holder_pid)}
+print("free" if holder_pid(sys.argv[1]) is None else "held")
 """
 
 
@@ -100,7 +80,7 @@ def holder(lock: str, record: str, pr_lock: str) -> str | None:
     The number outlives the landing that wrote it, and a landing that could not write leaves
     an earlier landing's number in place. So the number counts only while that PR's own lock
     is held, which is `pr_lock` with `{pr}` replaced by the number. It names nothing but
-    `lock_held`, because `_HOLDER` runs this source on `TURN_HOST`.
+    `holder_pid`, because `_HOLDER` runs this source on `TURN_HOST`.
 
     Returns:
         None while the lock is free. Otherwise the PR number, or "" when the file names no PR
@@ -109,7 +89,7 @@ def holder(lock: str, record: str, pr_lock: str) -> str | None:
     Raises:
         OSError: /proc/locks cannot be read, or a lock file cannot be examined.
     """
-    if not lock_held(lock):
+    if holder_pid(lock) is None:
         return None
     try:
         fd = os.open(record, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -117,7 +97,8 @@ def holder(lock: str, record: str, pr_lock: str) -> str | None:
             pr = fh.read(16).strip()
     except OSError:
         return ""
-    if pr.isascii() and pr.isdigit() and lock_held(pr_lock.replace("{pr}", pr)):
+    named = pr.isascii() and pr.isdigit()
+    if named and holder_pid(pr_lock.replace("{pr}", pr)) is not None:
         return pr
     return ""
 
@@ -128,7 +109,7 @@ note_holder(sys.argv[1], sys.argv[2])
 """
 
 _HOLDER = f"""import os, sys
-{inspect.getsource(lock_held)}
+{inspect.getsource(holder_pid)}
 {inspect.getsource(holder)}
 pr = holder(*sys.argv[1:4])
 print("free" if pr is None else "held " + pr)
@@ -143,15 +124,7 @@ def _on_turn_host(script: str, args: list[str]) -> str:
     """
     try:
         proc = subprocess.run(
-            [
-                "ssh",
-                "-o",
-                "BatchMode=yes",
-                "-o",
-                "ConnectTimeout=10",
-                TURN_HOST,
-                shlex.join(["python3", "-c", script, *args]),
-            ],  # fmt: skip
+            ssh_argv(TURN_HOST, shlex.join(["python3", "-c", script, *args])),
             capture_output=True,
             text=True,
             timeout=30,

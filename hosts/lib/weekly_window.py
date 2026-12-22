@@ -1,8 +1,7 @@
 """Whether a time falls inside a window around a weekly UTC instant.
 
-The triage poller and the restart broker each ship a copy beside their script (a `lib:` entry
-in their `component.yml`) and import it by bare name. Both ask whether the mute around the
-weekly reboot is open. Stdlib only.
+The triage poller and the restart broker import it from /usr/lib/homelab, where the `host-lib`
+component installs it. Both ask whether the mute around the weekly reboot is open. Stdlib only.
 
 Typical usage example:
 

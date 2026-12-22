@@ -24,6 +24,11 @@ the falls the table has no key for, per alert and service, kept in the state fil
 table routes to `none`, or that a restartable service holds back, is not counted. The unit's
 `publish-textfile` line copies the file to node_exporter, and `backprop.py triage` reads it.
 
+Each such poll also writes `<STATE_DIR>/homelab_triage_undiagnosed.prom`, the number of newest runs
+in a row that ended without a diagnosis. It is published the same way, and the alert
+`ClaudeTriageNotDiagnosing` reads it. A drill counts like any other run, so one that ends in a
+diagnosis resets the number to 0.
+
 `RESTART_SERVICES` is a JSON list of the services on the restart broker's allowlist. A fall of
 one is unrouted whatever the table says, so a restart cannot open the next episode.
 
@@ -49,7 +54,9 @@ import time
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
+from pathlib import Path
 
+sys.path.append("/usr/lib/homelab")
 from host_lib import WARNING, atomic_write, log, parse_env_file, write_textfile
 from prom_envelope import PromAnswerError, prom_result
 from weekly_window import in_weekly_window
@@ -73,6 +80,10 @@ UNMAPPED = "unmapped"
 TAG = "claude-triage-poll"
 UNROUTED_METRIC = "homelab_triage_unrouted_falls_total"
 UNROUTED_FILE = "homelab_triage_unrouted.prom"
+UNDIAGNOSED_METRIC = "homelab_triage_undiagnosed_runs"
+UNDIAGNOSED_FILE = "homelab_triage_undiagnosed.prom"
+# The one state in claude_triage_run.py's STATES that means the run found a cause.
+DIAGNOSED = "diagnosed"
 
 
 def prom_vector(
@@ -278,6 +289,32 @@ def unrouted_textfile(counts: dict[str, int]) -> str:
             f'{UNROUTED_METRIC}{{alertname="{_label(alert)}",service="{_label(service)}"}} {n}'
         )
     return "\n".join(lines) + "\n"
+
+
+def _diagnosed(record: Path) -> bool:
+    """Whether the run record at `record` holds a diagnosis; False when it cannot be read."""
+    try:
+        run = json.loads(record.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return False
+    return isinstance(run, dict) and run.get("state") == DIAGNOSED
+
+
+def undiagnosed_runs(runs_dir: Path) -> int:
+    """How many of the newest records under `runs_dir`, in a row, hold no diagnosis."""
+    records = sorted(
+        runs_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True
+    )
+    return next((n for n, r in enumerate(records) if _diagnosed(r)), len(records))
+
+
+def undiagnosed_textfile(count: int) -> str:
+    """The gauge file for `count` runs in a row."""
+    return (
+        f"# HELP {UNDIAGNOSED_METRIC} Newest triage runs in a row without a diagnosis.\n"
+        f"# TYPE {UNDIAGNOSED_METRIC} gauge\n"
+        f"{UNDIAGNOSED_METRIC} {count}\n"
+    )
 
 
 def in_reboot_window(cfg: dict[str, str], now: float) -> bool:
@@ -501,6 +538,11 @@ def main(
     write_textfile(
         os.path.join(state_dir, UNROUTED_FILE),
         unrouted_textfile(state.get("unrouted", {})),
+        0o640,
+    )
+    write_textfile(
+        os.path.join(state_dir, UNDIAGNOSED_FILE),
+        undiagnosed_textfile(undiagnosed_runs(Path(state_dir, "runs"))),
         0o640,
     )
     atomic_write(state_path, json.dumps(state, indent=2, sort_keys=True))

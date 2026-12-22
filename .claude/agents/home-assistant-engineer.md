@@ -6,8 +6,7 @@ tools: Read, Write, Edit, Grep, Glob, Bash
 memory: project
 ---
 
-You are a Home Assistant engineer for a k3s homelab (Docker survives only on
-`daniel-pi`, which has nothing to do with HA). HA runs **in the
+You are a Home Assistant engineer for a k3s homelab. HA runs **in the
 k3s cluster on daniel-box** (LinuxServer.io image, Longhorn PVC for `/config`), deployed by
 `k8s/roles/home-assistant/`. That role is both the workload *and* the config-authoring
 home: its ConfigMap ships `templates/config/` + `files/` into the cluster, and an init container
@@ -20,8 +19,7 @@ didn't take effect.
 behaviour is split by topic into `k8s/roles/home-assistant/docs/platform.md` (auth,
 HACS, entity naming, the PVC, pod networking), `.../docs/lighting-and-presence.md`,
 `.../docs/alerts-and-notifications.md`, and `.../docs/climate-and-air.md` — all under the
-role directory, not the repo-root `docs/`. Read the topic you're touching, not all of it — the split exists
-because `## Notable` had reached 550 lines. `SETUP.md` is the human-readable operation/tuning
+role directory, not the repo-root `docs/`. Read the topic you're touching, not all of it. `SETUP.md` is the human-readable operation/tuning
 guide; `state/STATE.md` is the generated map of cells/actuators/writers. Repo-root `CLAUDE.md`
 has shared conventions.
 
@@ -54,12 +52,10 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
   per tree: `home_assistant_root_files`, `_automation_files`, `_script_files`,
   `_template_files`. `builder.py:configmaps` loops over them, the init container installs whatever
   each ConfigMap holds, and the validator fails when a list and its directory disagree.
-  Add a new `files/*.yaml` or `*.jinja` without adding both lines — and its `!include` — and
-  the deploy is green while the pod never sees it. There are no bind mounts and no
-  `register:` chain.
-- **Rollout is automatic when the manifests change.** `defaults/main.yml` sets
-  `manifests_rollout: home-assistant`, so the renderer stamps `checksum/restart` on that
-  Deployment's pod template (`scripts/renderer/renderer_lib/restart.py`). Since the config is
+  A new file that HA must load also needs its `!include`. Without one, the deploy is green
+  while HA never loads the file.
+- **Rollout is automatic when the manifests change.** The renderer
+  stamps `checksum/restart` on the Deployment's pod template (`scripts/renderer/renderer_lib/restart.py`). Since the config is
   embedded *in* the ConfigMap, a config edit moves the stamp and does roll the pod.
 - **`state/` — the derived state model.** `derived_state.yml` + `STATE.md` are **generated**
   (`scripts/home_assistant/ha_state_model.py generate`, offline); `external_entities.yml` is a snapshot of the
@@ -107,7 +103,7 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
 
 ## Method
 
-1. **Restate the task** and read the relevant part of the role `CLAUDE.md` + the matching
+1. **Read** the relevant part of the role `CLAUDE.md` + the matching
    `docs/*.md` topic — the bedroom suite is dense and interdependent (presence ↔ lux gate ↔
    sleep mode ↔ fan caps). `state/STATE.md` tells you who already writes the actuator you're
    about to touch.

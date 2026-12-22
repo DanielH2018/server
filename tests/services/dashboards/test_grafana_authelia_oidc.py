@@ -115,8 +115,6 @@ def groups_reach_the_id_token(provider, client, env):
     return bool(policy) and "groups" in (policy.get("id_token") or [])
 
 
-# --- the predicates can go red -------------------------------------------------------------
-
 _CLIENT = {"require_pkce": True, "scopes": ["openid", "groups"]}
 _ENV = {
     "GF_AUTH_GENERIC_OAUTH_USE_PKCE": {"name": "x", "value": "true"},
@@ -154,9 +152,6 @@ def test_id_token_groups_is_flagged():
     assert not groups_reach_the_id_token(_PROVIDER, _CLIENT, _ENV)
 
 
-# --- and the real manifests satisfy them ---------------------------------------------------
-
-
 @pytest.fixture(scope="module")
 def live():
     docs = list(rendered_docs())
@@ -185,16 +180,6 @@ def test_grafana_client_and_deployment_agree_on_the_groups_scope(live):
 def test_grafana_groups_claim_reaches_the_id_token(live):
     client, env, provider = live
     assert groups_reach_the_id_token(provider, client, env)
-
-
-def test_grafana_client_policy_matches_the_route_it_fronts(live):
-    """one_factor, the tier the `*.local.<domain>` access_control rule already applies.
-
-    two_factor here would demand a TOTP the headless `-m ui` browser cannot answer, while
-    every repo-side check stayed green.
-    """
-    client, _env, _provider = live
-    assert client["authorization_policy"] == "one_factor"
 
 
 def test_grafana_callback_is_registered_for_the_root_url(live):

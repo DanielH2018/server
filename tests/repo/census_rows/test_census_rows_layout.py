@@ -32,8 +32,6 @@ from _row_table import (
 )
 from lib.script_classify import _has_main_guard
 
-# ── Flat module families ──────────────────────────────────────────────────────────────
-
 FAMILY_SIZE = 3
 
 
@@ -170,9 +168,6 @@ _TYPE_CHECKING = (
 )
 _ARG_CALLS = 'import sys\n\nfrom foo import main\n\nif __name__ == "__main__":\n    sys.exit(main(sum([1])))\n'
 
-
-# ── scripts/ writes nothing to sys.path and imports nothing bare ─────────────────────
-
 _SYS_PATH = {"sys.path", "_sys.path"}
 _REACHES_TESTS = "reaches the repo's tests/, which is outside the scripts/ import root"
 _SHARED_LONGHORN = (
@@ -257,8 +252,6 @@ def _bare_sibling_offence(subject: Subject) -> list[str]:
                 hits.append(f"line {node.lineno}: {ast.unparse(node)}")
     return hits
 
-
-# ── Test modules grouped by subject ──────────────────────────────────────────────────
 
 SUITE_CAP = 40
 
@@ -411,7 +404,7 @@ ROWS = (
         reason=(
             f"A directory holding more than {SUITE_CAP} test modules is grouped into subject "
             "directories, and a grouped suite holds no test module beside its groups "
-            "(.claude/rules/python-layout.md). Move the new module into the group for its "
+            "(.claude/rules/test-layout.md). Move the new module into the group for its "
             "subject, or split the directory. Shared `_*.py` helpers and `conftest.py` stay "
             "at the suite's root."
         ),

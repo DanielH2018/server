@@ -5,6 +5,10 @@ from renderer.builders.payload import payload
 from renderer.builders.role import Context, Manifest
 
 
+# Traefik's file-provider gate (traefik/builder_lib/configs.py:livesync_gate) routes it.
+OMITTED_DEFAULTS = ["ingressroute.yaml"]
+
+
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "configmap.yaml": [configmap(ctx)],

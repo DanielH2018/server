@@ -101,7 +101,7 @@ def _env(ctx: Context, platform: bool) -> list[Manifest]:
             # The provider's default False keeps crashed pods. Their logs are in Loki.
             "AIRFLOW__KUBERNETES_EXECUTOR__DELETE_WORKER_PODS_ON_FAILURE": "True",
             # A DAG's `executor_config` reads it to run a task on the sports image.
-            "SPORTS_IMAGE": ctx["airflow_k8s_sports_image"],
+            "SPORTS_IMAGE": workload.built_image(ctx, "sports"),
         }
     )
     if platform:
@@ -173,7 +173,7 @@ def _container(
     """
     return {
         "name": name,
-        "image": ctx["airflow_k8s_image"],
+        "image": workload.built_image(ctx, "airflow"),
         "imagePullPolicy": "IfNotPresent",
         "args": args,
         "securityContext": workload.hardened_security_context(non_root=True),
@@ -380,7 +380,7 @@ def pod_template_configmap(ctx: Context) -> Manifest:
     container = {
         # The executor requires this name.
         "name": "base",
-        "image": ctx["airflow_k8s_image"],
+        "image": workload.built_image(ctx, "airflow"),
         "imagePullPolicy": "IfNotPresent",
         # The executor sets only `args`, so this replaces the ENTRYPOINT and keeps its two
         # parts. The sleep keeps the pod's log on disk past Alloy's discovery throttle, or

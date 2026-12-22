@@ -21,7 +21,7 @@ The tasks they name are deleted.
   `roll_one.yml` wrote one.** The release record is stamped inside the shared include, before
   `tasks/apply_instance_2.yml` runs, so it cannot know whether that apply rolled instance 2 by
   changing its pod template (stamping no `restartedAt`) or `roll_one.yml` restarted it (stamping
-  one). `rolled_by_role: true` on the `manifests_self_rollouts` entry records `restart: false`
+  one). `rolled_by_role: true` on the role's self-rollout entry records `restart: false`
   and hands the decision over; `roll_one.yml` then raises it through the shared
   `tasks/rollout_amend.yml`, but only where it actually issued a `rollout restart` (#2902).
   Deploy time is covered either way and more strictly: `roll_one.yml` blocks on pihole-2's

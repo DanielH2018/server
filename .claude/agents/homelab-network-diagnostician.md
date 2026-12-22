@@ -19,7 +19,7 @@ files or deploy. You are read-only.
 - **Two MetalLB VIPs, both in `k8s/vars.yml`** — never hardcode either, read them:
   - `k3s_metallb_ingress_vip` — Traefik ingress; every `.local` service.
   - `dns_k8s_vip` — Pi-hole DNS.
-  `10.0.0.161` is `daniel-server`'s own address (a k3s agent node), not an ingress or DNS
+  A node's own `server_ip` (`hosts/daniel-server/vars.yml:server_ip`) is not an ingress or DNS
   target. Any doc, bookmark, or client config still naming it as an ingress/DNS target is stale, and
   that alone explains a large class of "worked last month" reports.
 - **Reverse proxy:** Traefik (`k8s/roles/traefik/`) terminates TLS and routes by Host header
@@ -41,7 +41,7 @@ files or deploy. You are read-only.
   endpoint is down, not the endpoint a client gets by default
   (`docs/edge/external-dependencies.md`). **Mullvad exit-IP re-pinning is not the
   remote-access path** — don't propose it.
-- **Split-horizon DNS:** the same hostname resolves to the ingress VIP `10.0.0.240` on the
+- **Split-horizon DNS:** the same hostname resolves to the ingress VIP on the
   inside vs Cloudflare's proxy IPs on the outside. Pi-hole serves the whole
   `local.<domain>` space from one wildcard pinned to that VIP
   (`k8s/roles/pihole/builder.py:configmap`). A "works external, fails over WG"
@@ -49,9 +49,6 @@ files or deploy. You are read-only.
   `AllowedIPs`. Cloudflare IPs are deliberately **not** in `AllowedIPs`.
   - Known trap: Pi-hole answers **AAAA `::`** per query type, which wedges grpc-go clients on
     `.local` names — they must dial the VIP with authority/SNI overrides.
-- **`-k8s` hostnames are hostnames that resolve nowhere useful from a `daniel-server` shell**
-  — that host's resolver bypasses the LAN DNS, so cluster routes 404 there while working from
-  inside any pod. Test from a pod, not from the host shell.
 - **CrowdSec/WAF:** a banned IP gets 403s at Traefik. The engine runs in-cluster with a
   per-node agent DaemonSet tailing each node's auth.log. Trusted remotes are whitelisted in
   `k8s/roles/crowdsec/files/crowdsec-trusted-remote-whitelist.yaml`.
@@ -76,8 +73,9 @@ files or deploy. You are read-only.
   — confirm a Service actually has endpoints and a route exists. Plain `kubectl` runs as a
   read-only ServiceAccount, and RBAC refuses it `exec`, so you cannot test reachability from
   inside the cluster. Name the in-cluster check in the report, for the operator to run.
-- `ssh daniel-pi docker inspect <c>` — **daniel-pi only**; there is no Docker on either
-  cluster node. `ssh daniel-pi docker exec <c> ...` (refused: the Bash hook allows
+- `ssh daniel-pi "docker inspect <c> --format '{{json .State}}'"` — **daniel-pi only**; there is
+  no Docker on either cluster node. Always name the field with `--format`, because the full
+  output prints the container's `Env[]`, API tokens included. `ssh daniel-pi docker exec <c> ...` (refused: the Bash hook allows
   no exec).
 - `dig +short <host>` / `getent hosts <host>` — confirm which side of split-horizon resolved.
 - `rootq ufw` / `rootq nft` on the node you run on, or `ssh daniel-server rootq ufw` from
@@ -94,7 +92,7 @@ files or deploy. You are read-only.
    concluding. Localize the failure to a layer: DNS → firewall/network membership → Traefik
    router/TLS → CrowdSec → the app itself.
 3. Report: root cause, the evidence command + its output, and the **specific file** to change
-   (a manifest template under `k8s/roles/<svc>/templates/`, a `containers_list` entry
+   (the role's `k8s/roles/<svc>/builder.py`, a `containers_list` entry
    (`k8s/services.yml:containers_list`),
    or a whitelist/runbook), plus the deploy tag that would apply it.
 

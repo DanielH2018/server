@@ -22,9 +22,6 @@ KNOWN_SERVICES = frozenset(
 # H5.9 moved wg-easy, the last Pi service, into the host package, so no Pi role takes a block.
 
 
-# --- facts -------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("ref", "repository"),
     [
@@ -74,8 +71,6 @@ def test_the_ghcr_prefix_matches_the_renderers():
     assert g.GHCR == images.GHCR
 
 
-# --- the in-place writer -----------------------------------------------------------------
-
 BLOCK = g.render_block(["- **Applied by:** x"])
 DOC = (
     "# x\n\nIntro.\n\n## At a glance\n- **Why:** hand-written reasoning.\n\n## Traps\n"
@@ -114,9 +109,6 @@ def test_render_block_wraps_long_bullets_with_a_two_space_hang():
     assert len(body) > 1
     assert all(len(line) <= g.WIDTH for line in body)
     assert all(line.startswith("  ") for line in body[1:])
-
-
-# --- the gate ----------------------------------------------------------------------------
 
 
 def test_every_deployed_role_block_matches_what_the_generator_writes_now():

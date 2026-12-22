@@ -3,30 +3,25 @@
 n8n with an external task runner in its own Deployment
 (`runners_deployment` in `k8s/roles/n8n/builder.py`). See repo-root `CLAUDE.md`.
 
-Flux applies it through `promote`, and nothing applies it by hand. Its two images are built
-from `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfile-runners.j2` and
+Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
+`k8s/roles/n8n/templates/Dockerfile-runners.j2` and
 `k8s/roles/n8n/templates/config/n8n-task-runners.json.j2`.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=n8n` gates the rollout
-- **Images:** `ghcr.io/danielh2018/n8n` (`n8n_k8s_image`), `ghcr.io/danielh2018/n8n-runners`
-  (`n8n_k8s_runners_image`), `alpine` (`n8n_k8s_wait_image`)
+- **Images:** `ghcr.io/danielh2018/n8n` (built here), `ghcr.io/danielh2018/n8n-runners` (built
+  here), `alpine` (`n8n_k8s_wait_image`)
 - **Route:** `n8n.<domain>` · `n8n.local.<domain>`, Authelia two_factor
 - **Claims:** `n8n-data` (weekly -> B2 (default target)), `n8n-export` (daily -> R2),
   `n8n-files` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand. A merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle. `k8s_autodeploy: false`
-  still stops Renovate's
-  automerge of a base-digest bump.
+- `k8s_autodeploy: false` stops Renovate's automerge of a base-digest bump.
 - **Built by CI.** The promote workflow's `images` job builds both images and pushes
   `ghcr.io/danielh2018/n8n` and `ghcr.io/danielh2018/n8n-runners` under their content tags. A
   changed build input moves the `sha-…` tag, so the pod template changes and Flux rolls the
-  pod. The defaults name both through `k8s_ghcr_pull_host`, with `imagePullPolicy:
-  IfNotPresent`.
+  pod. Both pull with `imagePullPolicy: IfNotPresent`.
 - **The new images are pulled before the old pod stops.** `n8n` is `Recreate`, and a base
   bump re-pulls about 465 MB from GHCR. GHCR served it at 0.15-0.36 MB/s on 2026-10-17 and at
   44-98 MB/s on 2026-10-24. The budget is sized for the slow rate, so the role sets
@@ -55,6 +50,11 @@ from `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfil
   verifies both fences after every apply; Flux runs it in the `n8n-verify` Kustomization once
   `n8n` reads Ready. `n8n_runner_auth_token` is the second layer, not the only one.
   `verify_job`'s docstring carries the Job's caller census.
+- **A Code node reaches the internet and the broker, and nothing on the LAN or in the cluster.**
+  The `n8n-runners-egress` policy sets that. An HTTP Request node runs in the `n8n` pod, which
+  has no outbound limit, so a workflow that calls a LAN service uses one.
+  `tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`
+  holds the ranges.
 - **Config in:** `defaults/main.yml` — images, sizing, claims and the automerge stance. The
   `containers_list` entry in `k8s/services.yml` selects the role, and
   carries deploy metadata only.

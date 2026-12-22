@@ -11,9 +11,8 @@ finding and why the prefs plane is shaped this way.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=qbittorrent` gates the rollout
-- **Images:** `ghcr.io/danielh2018/qbittorrent` (`qbittorrent_k8s_image`),
-  `lscr.io/linuxserver/wireguard` (`qbittorrent_k8s_wireguard_image`), `python`
-  (`qbittorrent_k8s_prefs_check_image`)
+- **Images:** `ghcr.io/danielh2018/qbittorrent` (built here), `lscr.io/linuxserver/wireguard`
+  (`qbittorrent_k8s_wireguard_image`), `python` (`qbittorrent_k8s_prefs_check_image`)
 - **Route:** `qbittorrent.<domain>` · `qbittorrent.local.<domain>`, Authelia one_factor
 - **Claims:** `qbittorrent-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
   (media-local))
@@ -78,11 +77,7 @@ the pod's default route.
 - **What "state coupled outside the volume" means:** a snapshot revert of `qbittorrent-config`
   cannot undo what the tracker and the `/data/torrents` tree already saw. `media-data` is the
   shared claim — mounted here, owned elsewhere.
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand. A merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle. `k8s_autodeploy: false`
-  still stops Renovate's
-  automerge of a pin bump.
+- `k8s_autodeploy: false` stops Renovate's automerge of a pin bump.
 - **The Mullvad account reaches the pod through a SOPS manifest.** `mullvad_account` is all
   digits, which no Flux placeholder can carry as a string, so `render_sops_manifests` ships
   `mullvad-account-secret.yaml` as a SOPS-encrypted copy, and the `qbittorrent`

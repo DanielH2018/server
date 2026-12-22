@@ -3,8 +3,8 @@
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=valheim` gates the rollout
-- **Images:** `ghcr.io/community-valheim-tools/valheim-server` (`valheim_k8s_image`),
-  `ghcr.io/danielh2018/valheim` (`valheim_k8s_mods_image`)
+- **Images:** `ghcr.io/danielh2018/valheim` (built here),
+  `ghcr.io/community-valheim-tools/valheim-server` (`valheim_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** `valheim-config` (weekly -> B2 (default target)), `valheim-server` (no backup
   (StorageClass longhorn-nobackup))
@@ -29,20 +29,16 @@
   `valheim_k8s_server_update_transient_bytes` (3 GiB) free, whatever its percentage reads.
 - **Auth:** none possible — a raw UDP game protocol reaches no Traefik, Authelia or CrowdSec
   chain, so the join password is the only access control.
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand, and a merged
-  change reaches the cluster when `promote` publishes and verifies the next bundle. `k8s_autodeploy:
-  false` still stops Renovate's
-  automerge of the wrapper bump. The Deployment is `Recreate`, so a change that rolls it takes
-  the server down until the replacement pod passes its startup probe: about 2m16s from pod start
-  to Ready, with the install claim already populated. Every roll restarts the
-  console that game-stats' `valheim-stats` tails, which closes each open session at the
-  restart line.
+- `k8s_autodeploy: false` stops Renovate's automerge of the wrapper bump. The Deployment is
+  `Recreate`, so a change that rolls it takes the server down until the replacement pod passes its
+  startup probe: about 2m16s from pod start to Ready, with the install claim already populated.
+  Every roll restarts the console that game-stats' `valheim-stats` tails, which closes each open
+  session at the restart line.
 - **Started and stopped from deploy.local's Games panel** (ADR-0033). The Deployment renders no
   `replicas:`, so Flux never resets the count; the panel scales this Deployment and game-stats'
   `valheim-stats` together. The PVCs stay while it is stopped. The first start after a long gap
   runs SteamCMD's update check before the port binds, and the startup probe allows 15 minutes
-  for it, inside the Kustomization's `manifests_rollout_timeout`.
+  for it, inside the Kustomization's `timeout`.
   The `PVCFreeFloorUnmonitored` alert holds quiet while kube-state-metrics reads zero valheim
   replicas, because a parked claim has no mounting pod and the kubelet reports no volume stats.
 - **The join-password Secret substitutes from `homelab-cluster-vars`.** `valheim_server_pass`
@@ -53,8 +49,7 @@
   operator runs after a hand rotation. The renderer stamps a restart checksum on the
   Deployment, so a changed value rolls the pod.
 - **Its image build and rollout.** The `images` job builds the mods image and pushes
-  `ghcr.io/danielh2018/valheim:<content tag>`. The defaults name it through
-  `k8s_ghcr_pull_host`, and the `mods` initContainer pulls it with `imagePullPolicy:
+  `ghcr.io/danielh2018/valheim:<content tag>`. The `mods` initContainer pulls it with `imagePullPolicy:
   IfNotPresent`. The server image is third-party and
   keeps its own ref. The Kustomization's `wait` holds the rollout.
 
@@ -72,10 +67,8 @@
   same reason wg-easy's tunnel has no probe. Pod death surfaces through the `k8s-workloads`
   rules `K8sDeploymentZeroAvailable` and `K8sContainerCrashLooping` instead, and a port monitor added here would sit permanently red on a closed TCP port.
 - **First rollout is slow** — SteamCMD downloads ~1.8 G before anything binds, and
-  `k8s/roles/valheim/defaults/main.yml:manifests_rollout_timeout` is the budget that
-  Flux's `timeout` and `progressDeadlineSeconds` both read. It is a literal role
-  default because the renderer reads no include var: as an include var, it would leave Flux
-  at the 600s default. `valheim_k8s_rollout_timeout` names it for the builder.
+  `k8s/roles/valheim/builder.py:ROLLOUT_TIMEOUT` is the budget that
+  Flux's `timeout` and `progressDeadlineSeconds` both read.
   `/opt/valheim` is a PVC so that download happens once.
 - **The `mods` initContainer runs read-only; the server cannot.** The init copy writes only
   to its two claims. The server's `steamcmd.sh` self-updates the install the image bakes into
@@ -122,4 +115,3 @@ deployment sets no `PRE_BEPINEX_CONFIG_HOOK`, and the three log lines that look 
 ## Editing
 
 - Manifests: `k8s/roles/valheim/builder.py` · Defaults: `k8s/roles/valheim/defaults/main.yml`
-- Deploy: merge, and `promote` applies it. Nothing applies it by hand.

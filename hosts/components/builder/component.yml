@@ -1,8 +1,8 @@
 # The host-package builder, the signer and the apt repository on daniel-box. CLAUDE.md beside
 # this file holds the rules and the autonomous-role contract.
 #
-# A host that lists this component lists `secrets-unit`, `failure-alert` and the `homelab-tools`
-# dependency too, and has `server_ip`, `host_python_version`, `ci_required_contexts` and
+# A host that lists this component lists `secrets-unit`, `failure-alert`, `host-lib` and the
+# `homelab-tools` dependency too, and has `server_ip`, `host_python_version`, `ci_required_contexts` and
 # `ci_ancestor_walk_max` in its inventory.
 #
 # ENFORCED: hosts/lib/tests/package_builder/test_builder_component.py.
@@ -27,13 +27,8 @@ files:
   - {lib: host_package_builder.py, dst: /usr/lib/homelab/builder/host_package_builder.py, mode: "0755"}
   - {lib: homelab_repo_sign.py, dst: /usr/lib/homelab/builder/homelab_repo_sign.py, mode: "0755"}
   - {lib: homelab_tool_fetch.py, dst: /usr/lib/homelab/builder/homelab_tool_fetch.py, mode: "0755"}
-  - {lib: builder_ci_grade.py, dst: /usr/lib/homelab/builder/builder_ci_grade.py, mode: "0755"}
-  - {lib: ci_verdict.py, dst: /usr/lib/homelab/builder/ci_verdict.py, mode: "0755"}
   - {lib: builder_rollout_gate.py, dst: /usr/lib/homelab/builder/builder_rollout_gate.py, mode: "0755"}
-  - {lib: prom_envelope.py, dst: /usr/lib/homelab/builder/prom_envelope.py, mode: "0755"}
   - {lib: builder_python.py, dst: /usr/lib/homelab/builder/builder_python.py, mode: "0755"}
-  - {lib: host_lib.py, dst: /usr/lib/homelab/builder/host_lib.py, mode: "0755"}
-  - {lib: github_rest.py, dst: /usr/lib/homelab/builder/github_rest.py, mode: "0755"}
   - {lib: publish-textfile, dst: /usr/lib/homelab/publish-textfile, mode: "0755"}
   - {lib: builder-fingerprint, dst: /usr/lib/homelab/builder-fingerprint, mode: "0755"}
   - {src: templates/builder.conf.j2, dst: /usr/lib/homelab/builder/builder.conf}

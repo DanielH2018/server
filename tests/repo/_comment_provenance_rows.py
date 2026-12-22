@@ -1,4 +1,4 @@
-"""The census rows holding code comments free of provenance: ticket references and dates."""
+"""The census rows holding code comments free of ticket references, dates and rulers."""
 
 import re
 
@@ -119,4 +119,55 @@ COMMENTS_CARRY_NO_DATE = Census(
             "the dates are the two serializations of the fixture row the test reads"
         ),
     },
+)
+
+# Ruler characters right after the comment marker, or four or more closing the line. A comment
+# that opens with a `--flag` stays out of reach.
+_RULER = re.compile(
+    r"^\s*(?:#|\{#-?)\s*(?:[-=*~]{3,}|[─═]|--\s)|\s[-=*~─═]{4,}\s*(?:-?#\})?$"
+)
+
+# Each file ships in a host package, a ConfigMap or an init container, so an edit to its comments
+# publishes a package or restarts a workload. The ruler goes with the next change to the file.
+_RULERS_THAT_SHIP = (
+    "hosts/components/deploy-ui/files/deploy_ui.py",
+    "hosts/components/k3s-host-checks/files/longhorn_backup_health.py",
+    "hosts/components/k3s-server/templates/audit-policy.yaml.j2",
+    "hosts/components/renovate-notify/files/pending_logic.py",
+    "hosts/lib/ci_verdict.py",
+    "hosts/lib/homelab_repo_sign.py",
+    "hosts/lib/host_package_builder.py",
+    "hosts/lib/k3s_gates.py",
+    "k8s/roles/home-assistant/files/ui-lovelace.yaml",
+    "k8s/roles/jellyfin/templates/config/install-intro-skipper.py.j2",
+    "k8s/roles/jellyfin/templates/config/install-merge-versions.py.j2",
+    "k8s/roles/jellyfin/templates/config/install-webhook.py.j2",
+    "scripts/lib/longhorn_lib/longhorn_backup_health_logic.py",
+    "scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py",
+)
+
+COMMENTS_DRAW_NO_RULER = Census(
+    name="comments-draw-no-ruler",
+    reason=(
+        "A ruler (`# --- setup ------`) frames a label for the code below it, and that code's "
+        "own names already say it. Delete the line, or keep a label that explains something as a plain comment."
+    ),
+    files=lambda: tracked(*_COMMENTED),
+    offence=_commented(_RULER),
+    red=(
+        Subject("a.py", "# --- helpers ---------------\n"),
+        Subject("a.py", "# ── the runner ─────────────\n"),
+        Subject("a.py", "# -- the wait ---------------\n"),
+        Subject("a.yml", "key: 1\n# =======================\n"),
+        Subject("a.yml.j2", "{# ---- the tunnel ---- #}\nkey: 1\n"),
+    ),
+    green=(
+        Subject("a.py", "# --repo files into another repo's register.\n"),
+        Subject("a.sh", "#######################################\n# Fetch a tool.\n"),
+        Subject("a.py", "x = 1  # ---- a trailing note ----\n"),
+        Subject("a.py", "# The rules, as predicates.\n"),
+    ),
+    min_matches=1000,
+    must_find=frozenset({".claude/hooks/run-hook.sh", "prek.toml"}),
+    allow=dict.fromkeys(_RULERS_THAT_SHIP, "the ruler ships in a rendered artifact"),
 )

@@ -595,3 +595,49 @@ tests:
       - eval_time: 4330m
         alertname: KarakeepArchivePrunerNotReporting
         exp_alerts: []
+  # LonghornSeedFailed: the newest run has no success after it, so the rule fires once the 3h
+  # hold passes; a CronJob that never succeeded fires too; a newer success stays silent.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="longhorn-system",cronjob="longhorn-seed"}
+        values: 5000x200
+      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="longhorn-system",cronjob="longhorn-seed"}
+        values: 1000x200
+    alert_rule_test:
+      - eval_time: 179m
+        alertname: LonghornSeedFailed
+        exp_alerts: []
+      - eval_time: 181m
+        alertname: LonghornSeedFailed
+        exp_alerts: &longhorn_seed_failed
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: longhorn-system
+              cronjob: longhorn-seed
+              severity: warning
+              service: longhorn-seed
+            exp_annotations:
+              summary: 'longhorn-seed: no seed run has succeeded in three hours.'
+              description: The newest scheduled longhorn-seed runs have not succeeded, so a new
+                weekly-shard volume may have no off-site copy until its shard's first run. Read
+                `kubectl -n longhorn-system get jobs` for the newest longhorn-seed Job, then its
+                pod's log in loki-homelab.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="longhorn-system",cronjob="longhorn-seed"}
+        values: 5000x200
+    alert_rule_test:
+      - eval_time: 181m
+        alertname: LonghornSeedFailed
+        exp_alerts: *longhorn_seed_failed
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="longhorn-system",cronjob="longhorn-seed"}
+        values: 5000x200
+      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="longhorn-system",cronjob="longhorn-seed"}
+        values: 5100x200
+    alert_rule_test:
+      - eval_time: 181m
+        alertname: LonghornSeedFailed
+        exp_alerts: []

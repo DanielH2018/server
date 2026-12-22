@@ -45,9 +45,6 @@ CLIENT_PATHS = (
 _PREFIX = re.compile(r"PathPrefix\(`([^`]+)`\)")
 
 
-# --- the rules, as predicates -------------------------------------------------------
-
-
 def prefix_covers(prefix: str, path: str) -> bool:
     """True when Traefik's PathPrefix(`prefix`) matches `path` — a plain string prefix."""
     return path.startswith(prefix)
@@ -86,9 +83,6 @@ def test_the_ignored_signup_variable_is_flagged():
 
 def test_both_controls_set_is_clean():
     assert missing_controls(dict(REQUIRED_ENV)) == set()
-
-
-# --- applied to the tree ------------------------------------------------------------
 
 
 MONITORING_ROUTE = "karakeep-monitoring"

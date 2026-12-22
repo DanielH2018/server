@@ -40,6 +40,7 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
+sys.path.append("/usr/lib/homelab")
 from claude_triage_session import IN_DIR, OUT_DIR, PROMPT_NAME, RESULT_NAME
 from host_lib import (
     ERR,

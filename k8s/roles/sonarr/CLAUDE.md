@@ -18,13 +18,8 @@ conventions.
 
 - **`sonarr-config`** (2Gi, `longhorn`, backed up) holds the library DB and absolute
   root-folder paths; `media-data` is the shared claim (mounted, not owned).
-- **Flux applies it.** Its
-  `containers_list` entry is in `k8s/services.yml`, so nothing applies it by hand, and a merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle. Its image-bump PRs
-  therefore draw no `land-wait` and no `probe.py health` run. authelia, media-volume and traefik
-  are flux-owned too, so the Kustomization lists them in `dependsOn`, and Flux applies this tag
-  only after their Kustomizations are Ready. The Deployment is `Recreate`, so a change that rolls
-  it takes the service down briefly.
+- Flux applies this tag only after the authelia, media-volume and traefik Kustomizations are
+  Ready. The Deployment is `Recreate`, so a change that rolls it takes the service down briefly.
 - **The `sonarr-snapshot` Job snapshots `sonarr-config` before each revision applies**.
   The sonarr Kustomization depends on `sonarr-snapshot`, so a revision applies only
   after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. A failed
@@ -51,7 +46,7 @@ conventions.
   on purpose: Longhorn backs up allocated blocks, and a directory that rewrites 50MB of
   debug logs in a rolling window ships that churn forever.
 - The exportarr sidecar's image tag is pinned in this role's own `defaults/main.yml`
-  (not `group_vars`, so Renovate's k8s-images manager can see it) and kept in lockstep
+  (a role default, which Renovate's k8s-images manager reads) and kept in lockstep
   with radarr and prowlarr's copies by
   `tests/services/scraping/test_exportarr_sidecars.py::test_the_image_pins_stay_in_lockstep`.
 - Sonarr is the only *arr whose sidecar gets `--enable-additional-metrics`
@@ -139,33 +134,14 @@ conventions.
 ## Rolling back Sonarr
 
 Sonarr v5 migrates the database one way: migration 207 moves the size limits into the quality
-profiles and drops their old columns. A rollback to v4 therefore puts back the volume and the
-image together. Every step is operator-only.
+profiles and drops their old columns. A v4 image therefore needs a v4 database, and no volume
+restore point from before v5 is left. The move to v5 was on 2026-11-25. On 2026-12-21 the oldest
+B2 backup of `sonarr-config` was from 2026-12-12, and the `sonarr-snapshot` Job keeps the newest
+three snapshots.
 
-1. Suspend `sonarr-snapshot`, then `sonarr`, with the command in step 1 of
-   `docs/recovery/drills/volume-snapshot-drills.md`, *Branch 1*. On a stateful hold, follow that runbook
-   instead of the steps below.
-
-2. Take the digest8 from the pre-v5 snapshot's name. The move to v5 applied
-   behind `autodeploy-sonarr-978c1de9-config-20261125215041`, so its digest8 is
-   `978c1de9`. List the names with
-   `kubectl -n longhorn-system get snapshots.longhorn.io | grep autodeploy-sonarr`. The Job
-   keeps the newest three, so three later sonarr revisions prune it.
-
-3. Revert the volume. Drop `--apply` first to see which snapshot the run names:
-
-    ```bash
-    sudo .venv/bin/python -B scripts/backup/volume_revert.py --service sonarr --namespace homelab \
-      --sha <digest8> --claim sonarr-config --apply
-    ```
-
-4. Land a revert of the pin to `4.0.20.3014-ls329`
-   (`sha256:44b06045a98bc1f237b9ffefc4b28dab64cb29305e4a2a94875ae93b5224e4cc`), with the
-   renovate.json rule reverted too.
-
-5. Once `homelab` holds that revision, resume `sonarr-snapshot`, then `sonarr`.
-
-If the snapshot is gone, restore the last B2 weekly backup taken before v5
-(`backup-656b27f018934d75`) instead; its age is the data lost. Sonarr's own
-zips under `/config/Backups` sit on the same volume, so they cover a bad database but not a
-lost volume. A v4 zip there restores through Sonarr's UI only on a v4 image.
+- **To undo a bad v5 revision,** follow `docs/recovery/drills/volume-snapshot-drills.md`,
+  *Branch 1*. It puts back the volume and the image together, and it is operator-only.
+- **To go back to v4,** land a revert of the pin to `4.0.20.3014-ls329`
+  (`sha256:44b06045a98bc1f237b9ffefc4b28dab64cb29305e4a2a94875ae93b5224e4cc`), with the
+  renovate.json rule reverted too, and start from an empty database. A v4 zip under
+  `/config/Backups` restores through Sonarr's UI on a v4 image, if one is still there.

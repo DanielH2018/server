@@ -40,7 +40,7 @@ def test_every_lib_module_ships_beside_the_reader(package):
     assert {"longhorn_backups.py", "longhorn_backup_health_logic.py"} <= lib_modules
     assert _missing(package, lib_modules) == set()
     assert f"{INSTALL_DIR}/longhorn_backup_health.py" in package.files
-    assert f"{INSTALL_DIR}/host_lib.py" in package.files
+    assert "/usr/lib/homelab/host_lib.py" in package.files
     assert f"{INSTALL_DIR}/lib/k8s_objects.py" in package.files
 
 
@@ -50,11 +50,13 @@ def test_a_module_left_off_the_package_is_flagged(package):
 
 def test_the_reader_imports_from_the_installed_layout(package, tmp_path):
     for path, (body, *_rest) in package.files.items():
-        if not path.startswith(f"{INSTALL_DIR}/"):
+        if not path.startswith((f"{INSTALL_DIR}/", "/usr/lib/homelab/host_lib.py")):
             continue
-        target = tmp_path / path.removeprefix(f"{INSTALL_DIR}/")
+        target = tmp_path / path.lstrip("/")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(body if isinstance(body, bytes) else body.encode())
+    install = tmp_path / INSTALL_DIR.lstrip("/")
+    shared = tmp_path / "usr/lib/homelab"
     # -S and -I keep the venv's .pth and PYTHONPATH from merging scripts/lib/ into `lib`.
     result = subprocess.run(
         [
@@ -62,7 +64,7 @@ def test_the_reader_imports_from_the_installed_layout(package, tmp_path):
             "-S",
             "-I",
             "-c",
-            f"import sys; sys.path.insert(0, {str(tmp_path)!r}); "
+            f"import sys; sys.path[:0] = [{str(install)!r}, {str(shared)!r}]; "
             "import host_lib; from lib import k8s_objects; "
             "from lib.longhorn_lib import longhorn_cluster_state; "
             "print(k8s_objects.__file__); print(longhorn_cluster_state.__file__)",
@@ -74,6 +76,6 @@ def test_the_reader_imports_from_the_installed_layout(package, tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.split() == [
-        str(tmp_path / "lib" / "k8s_objects.py"),
-        str(tmp_path / "lib" / "longhorn_lib" / "longhorn_cluster_state.py"),
+        str(install / "lib" / "k8s_objects.py"),
+        str(install / "lib" / "longhorn_lib" / "longhorn_cluster_state.py"),
     ]

@@ -1,0 +1,20 @@
+# The Python modules that several components' scripts import by bare name. A package that lists
+# this component installs the one copy of each at /usr/lib/homelab, and each importing script
+# appends that directory to `sys.path` after its own, so a copy beside the script still wins.
+#
+# deploy-ui keeps its own copies beside its daemon: each carries a try-restart of deploy-ui.service,
+# and this entry cannot, because daniel-server lists this component and has no deploy-ui.
+#
+# The modules are oneshots' imports, so a changed module needs no activation: each run imports
+# the installed bytes. hosts/lib/tests/components/test_host_lib_component.py holds that every
+# shipped importer finds the module in its own package, and that no directory but deploy-ui's
+# holds a copy.
+files:
+  - {lib: host_lib.py, dst: /usr/lib/homelab/host_lib.py}
+  - {lib: ci_verdict.py, dst: /usr/lib/homelab/ci_verdict.py}
+  - {lib: github_rest.py, dst: /usr/lib/homelab/github_rest.py}
+  - {lib: builder_ci_grade.py, dst: /usr/lib/homelab/builder_ci_grade.py}
+  - {lib: renovate_identity.py, dst: /usr/lib/homelab/renovate_identity.py}
+  - {lib: claude_config_lock.py, dst: /usr/lib/homelab/claude_config_lock.py}
+  - {lib: weekly_window.py, dst: /usr/lib/homelab/weekly_window.py}
+  - {lib: prom_envelope.py, dst: /usr/lib/homelab/prom_envelope.py}

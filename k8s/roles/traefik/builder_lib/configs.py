@@ -96,6 +96,9 @@ def livesync_gate(ctx: Context) -> Manifest:
         exists so ONE probe exercises edge to CouchDB end-to-end (blackbox-extra's
         `http_401` module expects its 401)
 
+    The `deploy-ui-key` middleware sets the header deploy-ui.service checks on each write.
+    The deploy-ui route names it as `deploy-ui-key@file`.
+
     Middleware and TLS-option refs are provider-qualified (@kubernetescrd): a file-provider
     router referencing CRD objects needs the namespace-prefixed form, as the entrypoint
     middlewares in the static config do.

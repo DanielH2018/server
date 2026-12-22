@@ -226,7 +226,7 @@ def test_the_guard_rejects_an_installer_that_stopped_acting_on_a_pin(
         )
 
 
-# ── Renovate coverage ────────────────────────────────────────────────────────────────────────
+# Renovate coverage
 # renovate.json's k8s-images manager keys on `_image:`, so a plugin version, its URL and its
 # checksum are invisible to every manager without a dedicated one — and a pin with no update
 # signal reads exactly like a plugin with no updates available.

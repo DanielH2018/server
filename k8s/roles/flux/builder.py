@@ -1,6 +1,6 @@
 """flux's manifests: the controllers, their Secrets and fence, and the objects Flux follows.
 
-`sync.yaml` is a deferred file. Every kind in it is a Flux CRD that `components.yaml`
+`sync.yaml` is deferred. Every kind in it is a Flux CRD that `components.yaml`
 installs, so the Kustomization `flux-deferred` applies it once `flux` reads Ready, and the
 root `homelab` applies `flux-deferred` in turn.
 
@@ -26,8 +26,15 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "github-status-secret.yaml": [github_status_secret(ctx)],
         "networkpolicy.yaml": [prometheus_fence(ctx)],
         "secret.yaml": [discord_secret(ctx), break_glass_key(ctx)],
-        "sync.yaml": sync(ctx),
     }
+
+
+def deferred(ctx: Context) -> dict[str, list[Manifest]]:
+    """The objects whose CRDs `components.yaml` installs.
+
+    One directory apply would refuse them on a cluster that lacks the CRDs.
+    """
+    return {"sync.yaml": sync(ctx)}
 
 
 def components(ctx: Context) -> list[Manifest]:

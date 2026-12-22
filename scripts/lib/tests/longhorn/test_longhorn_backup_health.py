@@ -22,7 +22,7 @@ DAY = 86400.0
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z-ish; fixed so every test is deterministic.
 
 
-# ── check 1: backup target availability ──────────────────────────────────────────────────────
+# Check 1: backup target availability
 
 
 def test_target_availability_is_clean_when_all_armed_targets_report_true():
@@ -51,7 +51,7 @@ def test_target_availability_falls_back_to_raw_when_no_reason():
     ]
 
 
-# ── check 2: freshness ────────────────────────────────────────────────────────────────────────
+# Check 2: freshness
 
 
 def test_freshness_is_clean_when_the_newest_backup_is_within_bounds():
@@ -76,7 +76,7 @@ def test_freshness_is_flagged_on_an_unparseable_timestamp():
     assert problem == (1, "unparseable backup timestamp: not-a-timestamp")
 
 
-# ── rfc3339_to_epoch: `.status.snapshotCreatedAt` is a plain string, not a metav1.Time ─────────
+# rfc3339_to_epoch: `.status.snapshotCreatedAt` is a plain string, not a metav1.Time
 #
 # Longhorn writes snapshotCreatedAt itself with no format guarantee, so the parser must accept
 # fractional seconds and a numeric UTC offset, or it pages a false RED on check 2/4 the first
@@ -96,7 +96,7 @@ def test_rfc3339_to_epoch_still_rejects_garbage():
     assert logic.rfc3339_to_epoch("") is None
 
 
-# ── check 3: errored backups ─────────────────────────────────────────────────────────────────
+# Check 3: errored backups
 
 
 def _backup(state, created, name="backup-abc123", vol="pvc-1"):
@@ -136,7 +136,7 @@ def test_errored_backups_self_clears_once_the_object_ages_out():
     )
 
 
-# ── check 4: per-tier coverage ───────────────────────────────────────────────────────────────
+# Check 4: per-tier coverage
 
 
 def test_coverage_is_clean_when_the_volume_has_a_fresh_tier_backup():
@@ -289,7 +289,7 @@ def test_coverage_grace_anchors_to_the_tier_since_stamp(
         assert result.uncovered == [uncovered]
 
 
-# ── check 5: recent-backup (B2 transaction) budget ───────────────────────────────────────────
+# Check 5: recent-backup (B2 transaction) budget
 
 
 def test_recent_budget_is_clean_within_budget():
@@ -327,7 +327,7 @@ def test_recent_budget_tolerates_a_non_numeric_size():
     assert total == 0
 
 
-# ── check 6: failed Jobs ─────────────────────────────────────────────────────────────────────
+# Check 6: failed Jobs
 
 
 def _job(name, failed_at=None, created="2027-01-01T00:00:00Z"):
@@ -371,9 +371,6 @@ def test_failed_jobs_is_dated_by_the_condition_not_creation():
         24,
     )
     assert problem is not None
-
-
-# ── final verdict assembly ───────────────────────────────────────────────────────────────────
 
 
 def test_build_verdict_is_up_with_no_problems_and_notes_disarmed_and_graced_state():

@@ -6,7 +6,7 @@ shared conventions.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=bazarr` gates the rollout
-- **Images:** `ghcr.io/danielh2018/bazarr` (`bazarr_k8s_image`), `python`
+- **Images:** `ghcr.io/danielh2018/bazarr` (built here), `python`
   (`bazarr_k8s_providers_check_image`)
 - **Route:** `bazarr.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `bazarr-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
@@ -17,13 +17,9 @@ shared conventions.
 - **Storage:** `bazarr-config` PVC (`longhorn`, 1Gi) holds the database and subtitle paths.
   Also mounts the shared `media-data` claim (read/write, via subPath) for the files
   themselves.
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when
-  `promote` publishes and verifies the next bundle. A Renovate automerge of its image bump runs no
-  `land.sh`, so `promote`'s verify is its only gate. authelia, media-volume and traefik are flux-owned too,
-  so the Kustomization lists them in `dependsOn`, and Flux applies this tag only after their
-  Kustomizations are Ready. The Deployment is `Recreate`, so a change that rolls it takes the
-  service down briefly.
+- A Renovate automerge of its image bump runs no `land.sh`, so `promote`'s verify is its only
+  gate.Flux applies this tag only after the authelia, media-volume and traefik Kustomizations are
+  Ready. The Deployment is `Recreate`, so a change that rolls it takes the service down briefly.
 - **The `bazarr-snapshot` Job snapshots `bazarr-config` before each revision applies**.
   The bazarr Kustomization depends on `bazarr-snapshot`, so a revision applies only
   after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. A failed
@@ -113,19 +109,11 @@ Authelia and an API key does not satisfy that middleware:
 curl -sS -H "Host: localhost" -H "X-API-KEY: <bazarr_api_key>" http://<pod-ip>:6767/api/providers
 ```
 
-### Whisper: not added, and the number that decides it
+### Whisper is not adopted
 
-**Not adopted.** The Whisper provider transcribes the audio track when no published subtitle
-exists, which is the anime and foreign-audio case the other three miss — but there is no such
-case outstanding here. `GET /api/episodes/wanted` and `GET /api/movies/wanted` both returned
-`"total": 0` on 2026-09-10: the three providers satisfy the only language profile with nothing
-missing. Against that, Whisper needs an ASR sidecar (`whisperai.endpoint` is already stubbed at
-`http://whisper:9001` in Bazarr's own defaults, pointing at nothing) and a CPU budget on
-`daniel-box` (`k8s/vars.yml:k8s_primary_node`), which is also the node running
-the GPU transcoder and most other workloads. So
-the cost is real and the benefit was zero on 2026-09-10. **Revisit when a wanted count stays
-non-zero** — that is the measurement that would change the answer, not a judgement about the
-library.
+Whisper transcribes the audio when no published subtitle exists. The three providers left nothing
+missing on 2026-09-10, and Whisper needs an ASR sidecar and a CPU budget on `daniel-box`. Revisit
+it when `GET /api/episodes/wanted` or `GET /api/movies/wanted` stays non-zero.
 
 ## Editing
 

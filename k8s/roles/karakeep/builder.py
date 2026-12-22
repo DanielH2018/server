@@ -6,6 +6,7 @@ from renderer.builders.role import Context, Manifest
 
 CHROME_PORT = 9222
 MEILI_PORT = 7700
+ROLLOUT_TIMEOUT = "1200s"
 
 # Needs unsafe-inline and unsafe-eval, so it blocks external loads, not inline injection.
 CONTENT_SECURITY_POLICY = (
@@ -63,7 +64,11 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         # Chrome renders attacker-supplied pages and is exempt from the baseline, so its
         # fence is the pod's whole policy: karakeep on 9222, and no traefik, prometheus or
         # node bridge on any port.
-        "networkpolicy-chrome.yaml": [fence(ctx, "karakeep-chrome")],
+        "networkpolicy-chrome.yaml": [
+            fence(ctx, "karakeep-chrome"),
+            # It opens whatever page a bookmark names.
+            edge.internet_only_egress(ctx, "karakeep-chrome"),
+        ],
         "networkpolicy-meilisearch.yaml": [fence(ctx, "karakeep-meilisearch")],
         # The names are load-bearing: karakeep dials each by name, and a mismatch fails
         # only at the first search or snapshot.
@@ -177,7 +182,7 @@ def _wait_container(ctx: Context, name: str, script: str) -> Manifest:
     return {
         "name": name,
         # The time-tagger's image: the only one this role has with a python3 and no s6 init.
-        "image": ctx["karakeep_k8s_tagger_image"],
+        "image": workload.built_image(ctx, "karakeep"),
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "-c", script],
         "securityContext": workload.hardened_security_context(
@@ -205,11 +210,7 @@ def _deployment(
         "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
         "spec": {
             **workload.spec_shell(strategy),
-            # The budget of the drain's wait, `manifests_rollout_timeout` in seconds. The
-            # two must move together, or `rollout status` fails at the 600s default.
-            "progressDeadlineSeconds": int(
-                ctx["karakeep_k8s_rollout_timeout"].removesuffix("s")
-            ),
+            "progressDeadlineSeconds": int(ROLLOUT_TIMEOUT.removesuffix("s")),
             "replicas": 1,
             "selector": {"matchLabels": {"app": name}},
             "template": {
@@ -242,7 +243,7 @@ def archive_pruner_cronjob(ctx: Context) -> Manifest:
         "name": "archive-pruner",
         # A stdlib-only script: nothing installs at start, so the root filesystem stays
         # read-only.
-        "image": ctx["karakeep_k8s_tagger_image"],
+        "image": workload.built_image(ctx, "karakeep"),
         "imagePullPolicy": "IfNotPresent",
         "command": command,
         "env": [
@@ -423,7 +424,7 @@ def time_tagger_deployment(ctx: Context) -> Manifest:
     )
     container = {
         "name": "time-tagger",
-        "image": ctx["karakeep_k8s_tagger_image"],
+        "image": workload.built_image(ctx, "karakeep"),
         "imagePullPolicy": "IfNotPresent",
         "command": ["bash", "-c", run],
         "workingDir": "/work",

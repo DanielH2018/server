@@ -23,8 +23,14 @@ Typical usage example:
 
 import sys
 
-from lib.repo_paths import GH_QUOTA_FILES, HOST_LIB_FILES, MONITOR_BRIDGE_FILES
+from lib.repo_paths import (
+    GH_QUOTA_FILES,
+    HOST_LIB_FILES,
+    LONGHORN_SEED_FILES,
+    MONITOR_BRIDGE_FILES,
+)
 
 sys.path.insert(0, str(GH_QUOTA_FILES))
 sys.path.insert(0, str(HOST_LIB_FILES))
 sys.path.append(str(MONITOR_BRIDGE_FILES))
+sys.path.append(str(LONGHORN_SEED_FILES))

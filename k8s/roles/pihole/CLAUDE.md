@@ -32,12 +32,11 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   pass a quiescent-state verification.
 - **The two Deployments render in separate Kustomizations on purpose.** Instance 1 is
   `deployment.yaml` in `pihole`, and instance 2 is `deployment-2.yaml` in `pihole-deferred`,
-  both from `builder.py:deployment`. With
+  both from `builder.py:deployment`. `builder.py:deferred` writes instance 2's. With
   both in one directory an image-pin bump changes both pod templates in the same second and the
   controller Recreate-cycles both instances: 52s of LAN DNS downtime, with both replacement
   pods failing their image pull against the resolver they had just replaced.
-  `manifests_deferred_files: [deployment-2.yaml]` with `manifests_deferred_dir_name:
-  pihole-instance-2` is the contract. `docs/edge/pihole-dns-continuity-record.md` records
+  `docs/edge/pihole-dns-continuity-record.md` records
   why the two instances must roll in sequence.
 - **LAN reverse-DNS is forwarded to the router, with `server=` rather than `rev-server=`.**
   `templates/config/pihole-dnsmasq.conf.j2` forwards the zone `lan_subnet` implies to
@@ -48,7 +47,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `host-record=` lines answer for to the router. ENFORCED by
   `tests/services/network/test_pihole_lan_reverse_forwarding.py`.
 - **pihole-exporter reads `pihole_password` from this role's `pihole-env` Secret.** Its
-  `defaults/main.yml` declares the Secret under `manifests_outside_secrets`, so a rotation moves the
+  role declares the Secret as one another role renders, so a rotation moves the
   exporter's restart checksum annotation and Flux rolls it with this role's pods. Renaming
   `pihole-env`, or moving the password to another key, needs the same edit in that
   declaration; `k8s/roles/pihole-exporter/CLAUDE.md` names the test that refuses a
@@ -78,11 +77,8 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 
 ## Flux applies it
 
-- **Flux applies pihole.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle.
-- **Its restart.** `defaults/main.yml` sets `manifests_self_rollouts` because the renderer
-  reads it to stamp the restart annotation on both instances.
+- **Its restart.** The renderer stamps the restart annotation on both instances, because both
+  read this render's ConfigMaps and Secret.
 - **The gravity reconcile is `k8s/roles/pihole/builder.py:verify`, a mutation Job.** It runs
   `files/pihole_gravity.py` against each FTL's v6 REST API, through the `pihole` and
   `pihole-2-web` Services, with the password from `pihole-env`. So it needs no `pods/exec` and

@@ -33,17 +33,13 @@ SMART trend history (`k8s/roles/scrutiny/builder.py:web`,
 - **Renovate does not automerge its image bumps** (`k8s_autodeploy: false`). The images ride
   rolling branch tags on a stateful monitor, and the InfluxDB and web Deployments are
   `Recreate` with RWO claims, so a bump that rolls either takes the UI and API down briefly.
-- **Flux applies it.** Its `containers_list` entry is `platform:
-  k8s`, so nothing applies it by hand, and a merged change reaches the cluster when `promote`
-  publishes and verifies the next bundle. Its image-bump PRs therefore draw no `land-wait` and no
-  `probe.py health` run. authelia and traefik are flux-owned too, so the Kustomization lists them
-  in `dependsOn`, and Flux applies this tag only after their Kustomizations are Ready.
+- Flux applies this tag only after the authelia and traefik Kustomizations are Ready.
 - **Its rollout.** The default `manifests_rollout: scrutiny-web` names the web Deployment.
   The Kustomization's `wait` holds its rollout, and the renderer stamps the restart checksum
   on `scrutiny-web`. The two `manifests_extra_rollouts` entries declare `restart_on: []`, and
   the renderer honours it, so neither InfluxDB nor the collector carries the checksum, and
-  neither rolls on a config or Secret change. `manifests_exclude_files: [service.yaml]` keeps
-  the shared default Service out of the render.
+  neither rolls on a config or Secret change. The builder lists `service.yaml` in
+  `OMITTED_DEFAULTS`, because its two Services sit in `influxdb.yaml` and `web.yaml`.
 - **The credentials Secret substitutes from `homelab-cluster-vars`.**
   `scrutiny_influxdb_admin_password` and `scrutiny_influxdb_token` are `${<key>}`
   placeholders in the published render. Flux substitutes the values from the

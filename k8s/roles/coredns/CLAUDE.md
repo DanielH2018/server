@@ -13,11 +13,9 @@ the bundle from GHCR. A bad apply here stops name resolution, and host probes st
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`.
-  The `.skip` marker that stops k3s reconciling its addon is the
-  `homelab-daniel-box` package's (`hosts/components/k3s-server/`). On a rebuilt
-  cluster the marker goes back only once Deployment `coredns` exists: `docs/deploy/host-packages.md`,
-  *Rebuilding daniel-box*, has that step.
+- The `.skip` marker that stops k3s reconciling its addon is the `homelab-daniel-box` package's
+  (`hosts/components/k3s-server/`). On a rebuilt cluster the marker goes back only once Deployment
+  `coredns` exists: `docs/deploy/host-packages.md`, *Rebuilding daniel-box*, has that step.
 - **The builder is derived, not vendored.** `builder.py` comes from k3s's `manifests/coredns.yaml`
   at `k3s_version`, with each `%{...}%` placeholder written as the value k3s substitutes here.
   That file is not YAML until k3s substitutes it, so no byte-for-byte copy can render and no
@@ -29,6 +27,10 @@ the bundle from GHCR. A bad apply here stops name resolution, and host probes st
   the bundled manifest, labelled with the k3s version it came from, plus the tag's digest. The
   test records that digest per tag in `_DIGESTS`, so an excerpt naming a new tag fails until a
   k3s bump records the new digest (`docs/recovery/upgrades/k3s-upgrade.md`).
+- **It runs two replicas.** The hostname spread (`DoNotSchedule`, `maxSkew 1`) puts one on each
+  node, so a roll or a daniel-box reboot leaves a resolver serving. With daniel-server down the
+  second pod stays Pending, and the rollout reads as not fully available. Both replicas read
+  one ConfigMap, so a bad Corefile still breaks both.
 - **The ConfigMap declares only `Corefile`.** k3s's node controller writes `NodeHosts` and
   keeps writing it, so Flux must never declare that key.
   `tests/test_coredns_render.py` holds the one-key rule and the Corefile's named members.

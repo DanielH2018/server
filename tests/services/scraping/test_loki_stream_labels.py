@@ -442,7 +442,7 @@ _SILENCE_RULES = {
     "homelab-logs.yaml LokiHostLogsSilent": {"host_syslog", "host_authlog"},
     "homelab-logs.yaml LokiPodLogsSilent": {"cluster_pods"},
     "homelab-logs.yaml LokiPiLogsSilent": {"pi_containers"},
-    # M6 batch B7: one per cloudflare-ddns Deployment, each on the cluster pod stream.
+    # One per cloudflare-ddns Deployment, each on the cluster pod stream.
     "homelab-logs.yaml CloudflareDdnsDirectUpdateSilent": {"cluster_pods"},
     "homelab-logs.yaml CloudflareDdnsProxiedUpdateSilent": {"cluster_pods"},
 }

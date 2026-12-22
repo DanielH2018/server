@@ -9,29 +9,21 @@ Run: uv run pytest tests/deploy/test_manifests_prune.py
 
 import pytest
 from _helpers import K8S_ROLES
-from renderer.renderer_lib.task_inputs import render_defaults
-from _k8s_render import rendered_texts
+from _k8s_render import rendered_tags
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.k8s_roles import MANIFESTS_PRUNE_DEFAULT, k8s_tags
+from lib.k8s_roles import carries_prune_label, k8s_tags
+from renderer.renderer_lib.cluster import KUSTOMIZATION
 from renderer.template_filters.role_label import ROLE_LABEL, label_documents
 
 
-# Each opts out by an operator decision recorded as a DECIDED marker in its defaults.
+# Each opts out by an operator decision recorded as a DECIDED marker in its builder.
 _UNARMED_ROLES = frozenset({"authelia", "nut"})
 
 
-def _armed_roles() -> dict[str, dict]:
-    """Each armed role and its render defaults; a role omitting the flag takes the default."""
-    armed = {}
-    for tag in k8s_tags():
-        defaults = render_defaults(K8S_ROLES / tag)
-        if defaults.get("manifests_prune", MANIFESTS_PRUNE_DEFAULT) is True:
-            armed[tag] = defaults
-    return armed
-
-
-_ARMED_ROLES = frozenset(_armed_roles())
+_ARMED_ROLES = frozenset(
+    tag for tag in k8s_tags() if carries_prune_label(K8S_ROLES / tag)
+)
 
 
 def test_every_caller_arms_the_prune_but_the_decided_exclusions() -> None:
@@ -41,8 +33,9 @@ def test_every_caller_arms_the_prune_but_the_decided_exclusions() -> None:
     assert {"zot", "observability"} <= _ARMED_ROLES
     assert callers - _ARMED_ROLES == _UNARMED_ROLES, (
         f"unarmed callers {sorted(callers - _ARMED_ROLES)} differ from the decided exclusions "
-        f"{sorted(_UNARMED_ROLES)}. A role is armed unless it sets `manifests_prune: false`; "
-        "excluding one needs an operator decision and a DECIDED marker in its defaults."
+        f"{sorted(_UNARMED_ROLES)}. A role is armed unless its builder sets "
+        "`PRUNE_LABEL = False`; excluding one needs an operator decision and a DECIDED marker "
+        "there."
     )
 
 
@@ -87,12 +80,15 @@ def test_every_armed_render_carries_the_label() -> None:
 
     bazarr's claim and maintainerr's default Service are the named members.
     """
-    armed = _armed_roles()
     seen = set()
-    for role, name, text in rendered_texts():
-        deferred = armed.get(role, {}).get("manifests_deferred_files") or []
-        if role not in armed or name in deferred:
-            continue
+    own = [
+        (role, name, text)
+        for role, tag in rendered_tags().items()
+        if role in _ARMED_ROLES
+        for name, text in tag.files.items()
+        if name != KUSTOMIZATION
+    ]
+    for role, name, text in own:
         seen.add((role, name))
         docs: list[dict] = [
             as_object(d, f"{role}/{name}") for d in yaml_fast.safe_load_all(text) if d
