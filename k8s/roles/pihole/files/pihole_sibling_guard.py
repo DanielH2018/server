@@ -20,7 +20,7 @@ does.
 - Otherwise the Job polls pihole-2's slices until one serving endpoint appears, for
   `GUARD_WAIT_SECONDS`, as `roll_one.yml` waits 300s for its sibling. It then fails.
 
-It talks to the API server with the pod's ServiceAccount token, through `flux_job_connect`, and
+It talks to the API server with the pod's ServiceAccount token, through `flux_job_kube`, and
 the API server's CA reaches `urlopen` through `SSL_CERT_FILE`, which the Job sets. A read that
 gets no answer, a 429 or a 5xx is retried inside the same wait, because `backoffLimit: 0` and
 an unchanged Job name would turn one API blip into a hold that lasts until the next revision.
@@ -34,28 +34,22 @@ Run: python3 pihole_sibling_guard.py (in the Job; it takes no arguments)
 """
 
 import argparse
-import json
 import os
 import sys
 import time
-import urllib.error
 import urllib.parse
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from flux_job_connect import Request, open_url
+from flux_job_kube import Kube
 from flux_job_parse import EndpointState, endpoint_states
 
 API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 # The label the EndpointSlice controller puts on every slice it builds for a Service.
 SERVICE_LABEL = "kubernetes.io/service-name"
-# The seconds each API call may take.
-CALL_TIMEOUT = 10
 # The pause between two reads of the sibling's slices, in seconds.
 POLL_SECONDS = 5
-# The statuses a read retries: 0 is a read that got no answer at all (`Kube.get`).
-RETRIED = frozenset({0, 429})
 
 
 class Failed(Exception):
@@ -64,49 +58,6 @@ class Failed(Exception):
 
 class Transient(Failed):
     """A read got no answer, a 429 or a 5xx, so a later read may succeed."""
-
-
-class Kube:
-    """The API server, as one JSON GET per call.
-
-    Attributes:
-        base: The API server's URL.
-        token: The ServiceAccount token sent as a bearer credential.
-        opener: Opens a `Request`; `open_url` unless a test passes its own.
-    """
-
-    def __init__(self, base: str, token: str, opener: Callable = open_url):
-        self.base = base
-        self.token = token
-        self.opener = opener
-
-    def get(self, path: str) -> tuple[int, dict]:
-        """GET `path`; the HTTP status and the parsed body, an error status included.
-
-        A connection that fails, a read that times out or a TLS error returns status 0, with
-        the error as the body's `message`, so the caller decides whether to retry.
-        """
-        headers = {
-            "Authorization": f"Bearer {self.token}",
-            "Accept": "application/json",
-        }
-        request = Request(self.base + path, headers=headers, method="GET")
-        try:
-            with self.opener(request, timeout=CALL_TIMEOUT) as response:
-                return response.status, _parse(response.read())
-        except urllib.error.HTTPError as err:
-            with err:
-                return err.code, _parse(err.read())
-        except OSError as err:
-            return 0, {"message": repr(err)}
-
-
-def _parse(raw: bytes) -> dict:
-    try:
-        value = json.loads(raw or b"{}")
-    except ValueError:
-        return {}
-    return value if isinstance(value, dict) else {}
 
 
 def slices_path(namespace: str, service: str) -> str:
@@ -125,12 +76,15 @@ def slices(kube: Kube, namespace: str, service: str) -> list[dict]:
         Transient: The list got no answer, a 429 or a 5xx.
         Failed: The list answered with any other error status.
     """
-    status, body = kube.get(slices_path(namespace, service))
+    listing = f"listing {service}'s EndpointSlices"
+    try:
+        status, body = kube.call("GET", slices_path(namespace, service))
+    except OSError as err:
+        raise Transient(f"{listing} got no answer: {err!r}") from err
     if status == 200:
         return body.get("items") or []
-    answer = f"answered HTTP {status}" if status else "got no answer"
-    message = f"listing {service}'s EndpointSlices {answer}: {body.get('message', '')}"
-    if status in RETRIED or status >= 500:
+    message = f"{listing} answered HTTP {status}: {body.get('message', '')}"
+    if status == 429 or status >= 500:
         raise Transient(message)
     raise Failed(message)
 

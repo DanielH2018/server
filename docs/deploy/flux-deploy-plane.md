@@ -1875,7 +1875,9 @@ under *Rules for every Job Flux applies (D5.1a3)*.
   seconds, because kube-router can refuse a new pod until it learns its address. It never
   retries an answer, so a flaky check fails rather than passing on its second try.
 - **API calls.** `scripts/renderer/job_files/flux_job_kube.py:Kube` is the shared API-server
-  client, shipped byte-identical beside a script as the helper is. `digest_job` ships it for a
+  client, shipped byte-identical beside a script as the helper is. The
+  `pod-scripts-share-one-kube-client` row (`tests/repo/_kube_client_row.py`) fails a pod script
+  that reads the ServiceAccount token without it. `digest_job` ships it for a
   caller that passes `kube_client=True`.
 - **Parsing.** A script that reads EndpointSlice readiness or a Prometheus query
   parses it through `scripts/renderer/job_files/flux_job_parse.py`, shipped byte-identical
