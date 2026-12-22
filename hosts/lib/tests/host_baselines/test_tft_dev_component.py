@@ -4,12 +4,15 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_tft_dev_component.py
 """
 
 import json
+import re
+import shlex
 
 import pytest
 
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
 from lib.json_types import as_object
+from lib.proc_testing import fake_bin, run
 from lib.render_context import render_context
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
@@ -53,6 +56,31 @@ def test_the_page_runs_from_the_operators_checkout_on_the_hosts_address(
         f"$$(kubectl -n {context['k8s_namespace']} get service tft-assistant" in unit
     ), "systemd reads a single $ as its own variable"
     assert "homelab-tft-dev.service" in manifest["enable_links"]
+
+
+@pytest.mark.parametrize(
+    ("kubectl", "succeeds", "sources"),
+    [
+        ("printf 10.43.0.7", True, ["http://10.43.0.7:8080"]),
+        ("echo 'the connection was refused' >&2; exit 1", False, []),
+    ],
+    ids=["api-answers", "api-refuses"],
+)
+def test_the_page_starts_only_with_the_address_the_cluster_gave(
+    package, tmp_path, kubectl, succeeds, sources
+):
+    """The unit can start before the API server answers, and Restart= acts on a failure only."""
+    unit = package.files[UNIT][0].decode()
+    stubs = fake_bin(tmp_path, kubectl=kubectl, uv='echo "$@"')
+    [start] = re.findall(r"^ExecStart=(.*)$", unit, re.M)
+    argv = shlex.split(start.replace("$$", "$"))
+    argv[-1] = re.sub(r"/\S+/uv\b", str(stubs / "uv"), argv[-1])
+
+    result = run(argv, stub_bin=stubs)
+
+    assert "Restart=on-failure\n" in unit
+    assert (result.returncode == 0) is succeeds
+    assert re.findall(r"--source (\S+)", result.stdout) == sources
 
 
 def test_the_port_admits_the_pod_cidr_and_both_nodes_and_never_the_lan(
