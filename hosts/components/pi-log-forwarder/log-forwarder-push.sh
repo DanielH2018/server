@@ -8,9 +8,9 @@
 # answers OK, or DEFER_COMMIT for an entry it holds. Any other answer makes rsyslogd keep the
 # batch and send it again.
 #
-# Loki answers 400 after it stored every entry it accepts, and 413 to a request it never takes, so
-# a retry of either cannot succeed. Those two are acknowledged and logged with `logger`, because
-# rsyslogd discards this program's stderr. Every other failure is
+# Loki answers 400 after it stored every entry it accepts, 413 to a request that is too large, and
+# 422 to one with no valid stream, so a retry of any of them cannot succeed. Those are acknowledged
+# and logged with `logger`, because rsyslogd discards this program's stderr. Every other failure is
 # retried, the 403 Traefik gives this host during a crowdsec-verify ban included.
 set -uo pipefail
 
@@ -31,7 +31,7 @@ push() {
   code=${reply##*$'\n'}
   case "$code" in
     2??) ;;
-    400 | 413) logger -p daemon.warning -t log-forwarder-push "Loki refused entries: HTTP $code ${reply:0:300}" ;;
+    400 | 413 | 422) logger -p daemon.warning -t log-forwarder-push "Loki refused entries: HTTP $code ${reply:0:300}" ;;
     *) return 1 ;;
   esac
 }

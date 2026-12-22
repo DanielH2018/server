@@ -257,15 +257,16 @@ def test_a_refused_push_is_sent_again_until_loki_takes_it(pi):
 
 
 @needs_rsyslogd
-def test_a_push_loki_can_never_take_is_logged_and_not_sent_again(pi):
+@pytest.mark.parametrize("status", [400, 413, 422])
+def test_a_push_loki_can_never_take_is_logged_and_not_sent_again(pi, status):
     pi.health.write_text(f"{datetime.now(UTC).isoformat()} h t: refused\n")
-    pi.start([400])
-    _wait_for(lambda: pi.loki.answered == [400], "the refused push")
+    pi.start([status])
+    _wait_for(lambda: pi.loki.answered == [status], "the refused push")
     with pi.health.open("a") as log:
         log.write(f"{datetime.now(UTC).isoformat()} h t: next\n")
     _wait_for(lambda: bool(pi.loki.entries), "the next line")
     assert [line.split()[-1] for line in pi.loki.lines()] == ["next"]
-    assert "HTTP 400" in (pi.root / "logger.log").read_text()
+    assert f"HTTP {status}" in (pi.root / "logger.log").read_text()
 
 
 @needs_rsyslogd
