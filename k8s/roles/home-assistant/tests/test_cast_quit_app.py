@@ -50,18 +50,18 @@ def device(monkeypatch):
 
 def test_the_dashboard_is_quit(device):
     dev = device(DASHBOARD)
-    assert cast_quit_app.main(["10.0.0.137"]) == 0
+    assert cast_quit_app.main(["10.0.0.136"]) == 0
     assert dev.quit_sent and dev.disconnected
 
 
 def test_another_app_is_left_running(device):
     dev = device("CC1AD845")
-    assert cast_quit_app.main(["10.0.0.137"]) == 0
+    assert cast_quit_app.main(["10.0.0.136"]) == 0
     assert not dev.quit_sent and dev.disconnected
 
 
 def test_a_refused_quit_exits_non_zero(device, capsys):
     dev = device(DASHBOARD, refuse=True)
-    assert cast_quit_app.main(["10.0.0.137"]) == 1
+    assert cast_quit_app.main(["10.0.0.136"]) == 1
     assert "Failed to execute quit app" in capsys.readouterr().err
     assert dev.disconnected

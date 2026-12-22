@@ -94,6 +94,11 @@ See repo-root `CLAUDE.md` for shared conventions.
   - *Broker not ready at first start.* The `mqtt-broker-wait` init container starts z2m only once
     mosquitto answers an anonymous MQTT CONNECT with a CONNACK, so the pod spec carries no
     credential. After 180 s it fails, and the pod shows `Init:CrashLoopBackOff`.
+- **Commands to the bedroom bulbs have failed often since 2026-12-15, and the cause is open.**
+  Return-route errors for the bulbs and the coordinator's total of unacknowledged frames rose
+  together. `docs/services/zigbee2mqtt-bulb-routes.md` has the onset, what is ruled out, what to try
+  and the queries. It is fixed only when the bulbs' own failed commands return to 5 or less a day
+  for three full days of normal light use; the coordinator's total is supporting evidence.
 - **Pairing is closed by default** (no `permit_join` in 2.x). Enable join from the Z2M UI
   (`zigbee2mqtt.<domain>`) when adding devices, then disable.
 
@@ -115,14 +120,15 @@ The SLZB's own API reported this on 2026-11-14, from `http://<slzb_ip>/ha_info`:
 | `zb_version` (Zigbee firmware build) | `20250220` |
 | `zb_type` | `0`, coordinator |
 
+Zigbee2MQTT logs the radio's own version at each start. On 2026-12-20 it read EmberZNet
+`8.0.2 [GA]` build 397, EZSP protocol version 14.
+
 The device reports itself as an SLZB-06MU, although this doc calls it the SLZB-06M. The
-`zb_version` field is a build date, not an EmberZNet version. The build's EZSP protocol version
-was not read, but its range is known. The ember adapter refuses a radio whose EZSP version is
-outside 13 to 19, the `EZSP_MIN_PROTOCOL_VERSION` and `EZSP_PROTOCOL_VERSION` constants in
-zigbee-herdsman's [`ezsp/consts.ts`][herdsman-consts]. This coordinator runs under Zigbee2MQTT,
-so build `20250220` is inside that range. Zigbee2MQTT logs the exact version at startup, and
-the frontend's About page shows it; add it to the table the first time someone reads it.
-Re-read the API after any firmware update and change this table in the same edit.
+`zb_version` field is a build date, not an EmberZNet version. The ember adapter refuses a radio
+whose EZSP version is outside 13 to 19, the `EZSP_MIN_PROTOCOL_VERSION` and
+`EZSP_PROTOCOL_VERSION` constants in zigbee-herdsman's [`ezsp/consts.ts`][herdsman-consts].
+Re-read the API and the `Coordinator firmware version` log line after any firmware update, and
+change this section in the same edit.
 
 [herdsman-consts]: https://github.com/Koenkk/zigbee-herdsman/blob/master/src/adapter/ember/ezsp/consts.ts
 
@@ -170,7 +176,7 @@ from config and logs `Config does not match backup`:
   `k8s/roles/zigbee2mqtt/templates/config/configuration.yaml.j2`).
 - The backup's channel is in config's channel list. Config sets none
   (`k8s/roles/zigbee2mqtt/templates/config/configuration.yaml.j2`), so Zigbee2MQTT's default
-  list applies.
+  list applies, which is channel 11 alone.
 - The backup file records EZSP version 12 or later (`BACKUP_OLDEST_SUPPORTED_EZSP_VERSION`).
   The adapter renames an older file to `.old` and forms fresh. This floor applies to the
   backup file. The radio itself must still run EZSP 13 to 19, as the firmware section says.
