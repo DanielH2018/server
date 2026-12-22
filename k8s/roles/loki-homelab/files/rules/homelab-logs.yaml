@@ -173,6 +173,22 @@ groups:
             The tft-assistant crawler logged {{ $value }} failed crawls in the last 3 hours, so
             the page serves stale matches. A line ending `401: Unknown apikey` means the Riot key
             expired; k8s/roles/tft-assistant/CLAUDE.md, *Editing*, says how to rotate it.
+      # Four attempts per bookmark, each a line, so `> 8` takes three failed bookmarks. The line is
+      # the app's own for any cause, where a provider's error text differs. About 14 bookmarks
+      # arrive a day, in bursts, so a shorter range would clear overnight.
+      - alert: KarakeepTaggingFailing
+        expr: >-
+          sum(count_over_time({job="k8s", container="karakeep"} |= "inference job failed" [24h])) > 8
+        labels:
+          severity: warning
+          service: karakeep
+        annotations:
+          summary: 'karakeep: AI tagging failed for several bookmarks in the last 24 hours.'
+          description: >-
+            karakeep logged {{ $value }} failed tagging attempts in 24 hours, four per bookmark, so
+            new bookmarks get no AI tags. The log line names the error. A credit or billing error
+            means the Claude Console organization is out of credit or over its spend limit. This
+            clears up to 24 hours after a fix.
       # A failed cycle logs none of the three success lines, so 15m (three cycles) without one is a
       # dead updater. CloudflareDdnsUpdateFailing covers a failure on one name of several.
       # The `pod` regex is the Deployment name plus ReplicaSet and pod suffixes. Edits restart Loki.

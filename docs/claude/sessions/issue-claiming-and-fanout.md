@@ -1339,9 +1339,11 @@ holds the pipeline's internals, which the orchestrator takes no action on.
 
 **Thresholds.** The reviewer returns each finding with a severity and a confidence. A `design`
 finding names code the change added that the repo would not miss, and its fix only takes code
-out ([ADR-0038](../../adr/0038-design-is-checked-where-code-is-written.md)). A finding of
-severity medium or worse, or a test the reviewer marks vacuous at any severity, resumes the
-agent for one fix round when its confidence is 0.5 or more. A second reviewer reads only the
+out ([ADR-0038](../../adr/0038-design-is-checked-where-code-is-written.md)). A `correctness`
+finding keeps its severity when the change admits the gap
+([*What the saved reviews showed*](../review/reviewer-eval.md#what-the-saved-reviews-showed)). A
+finding of severity medium or worse, or a test the reviewer marks vacuous at any severity, resumes
+the agent for one fix round when its confidence is 0.5 or more. A second reviewer reads only the
 fix. A finding of severity medium or worse at confidence 0.8 or more that survives the fix
 round holds the PR.
 

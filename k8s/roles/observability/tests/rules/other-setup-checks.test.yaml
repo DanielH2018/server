@@ -871,3 +871,43 @@ tests:
       - eval_time: 29h
         alertname: RenovateAgentNotReporting
         exp_alerts: []
+  # Thirteen sessions in a row that landed nothing stay quiet, the fourteenth fires, and a landing
+  # clears it.
+  - interval: 1h
+    input_series:
+      - series: 'homelab_renovate_agent_unlanded_sessions{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '13 14 0'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: RenovateAgentLandsNothing
+        exp_alerts: []
+      - eval_time: 1h
+        alertname: RenovateAgentLandsNothing
+        exp_alerts:
+          - exp_labels:
+              escalate: "false"
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: warning
+              service: daniel-box
+            exp_annotations:
+              summary: 'daniel-box: the renovate agent keeps running and lands no PR.'
+              description: >-
+                The newest 14 renovate agent sessions in a row landed no PR. Each run's Discord digest
+                says why every nomination failed. Fix that cause; the next PR the agent lands clears
+                this.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovateagentlandsnothing
+      - eval_time: 2h
+        alertname: RenovateAgentLandsNothing
+        exp_alerts: []
+  - interval: 1h
+    input_series:
+      - series: 'homelab_renovate_agent_unlanded_sessions{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '14'
+      - series: 'homelab_check_disarmed{check="renovate-agent", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: RenovateAgentLandsNothing
+        exp_alerts: []

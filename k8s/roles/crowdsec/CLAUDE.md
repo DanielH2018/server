@@ -231,8 +231,8 @@ nothing re-proves the ban against that roll.
   back, and lifts it in a `finally`.
 - **The edge's answer comes from Prometheus.** The `homelab-crowdsec-probe` timer on daniel-pi
   (`hosts/components/crowdsec-probe/`) probes the VIP every minute. The
-  Pi's Alloy counts each answer as `loki_process_custom_crowdsec_edge_probe_total` by
-  `status`, and Prometheus scrapes it as `alloy-pi`, a path that never crosses Traefik.
+  Pi counts each answer as `loki_process_custom_crowdsec_edge_probe_total` by `status`, and
+  Prometheus scrapes that counter off the Pi, a path that never crosses Traefik.
 - **The gate's hop 2, the bouncer's pull, has no Job form.** The pinned LAPI (`crowdsec_k8s_image`) serves no bouncer
   route to a machine, so a missing 403 names both causes, a pull that never came and an edge
   that does not consult the bouncer. To tell the two apart,
@@ -256,7 +256,7 @@ nothing re-proves the ban against that roll.
   `flux_cronjob_gates` in `defaults/main.yml`. The Job keeps no ownerReference to the CronJob, so a
   scheduled firing can overlap it, and both patch the same ConfigMap with one lookup's values.
 - **A Pi that Prometheus cannot scrape pauses the verdict, for a while.** While
-  `up{job="alloy-pi"}` is not 1, the script waits rather than bans, and a poll in the window
+  `CHANNEL_UP` is not 1, the script waits rather than bans, and a poll in the window
   that finds the scrape down does not count against it. `OUTAGE_GRACE_SECONDS` in
   `k8s/roles/crowdsec/builder.py:verify` bounds the waits. Past it the Job fails naming the channel,
   and the way out is `docs/recovery/drills/volume-snapshot-drills.md`, *A verify Job that failed for

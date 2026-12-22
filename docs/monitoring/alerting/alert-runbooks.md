@@ -694,9 +694,12 @@ exporting Claude telemetry.
 
 ### `OtelSavingsRollupFailed`
 
-The day's telemetry savings rollup was not appended on daniel-box, so that day has no row.
+The day's telemetry savings rollup was not appended on daniel-box. The next successful run
+fills every missed day that Loki still holds, so the alert needs no hand repair of the data.
 
 - Run `journalctl --user -u otel-savings-rollup.service` as the user in the `check` label.
+- To clear the alert before the next night's run, fix the cause, then run
+  `systemctl --user start otel-savings-rollup.service` as that user.
 
 ### `KubeletShutdownLockNotReporting`
 
@@ -823,6 +826,19 @@ daily notifier has not completed a run.
 - The alert says nothing about Renovate itself.
 - Read `systemctl status homelab-renovate-notify.timer` and `journalctl -u
   homelab-renovate-notify` on daniel-box.
+
+### `RenovateAgentLandsNothing`
+
+The newest 14 or more Renovate agent sessions in a row landed no PR, so the agent spends a session a
+day and achieves nothing.
+
+- Read the `nominated, not landed` line of the latest digests in Discord. It gives each PR's reason.
+- The same reason every day is the fault: a check that refuses every PR, an expired token, or a
+  `DEPLOY_HOLD` nobody cleared.
+- No nominations at all means the session finds nothing it may land. Compare
+  `gh pr list --author app/renovate` with *Scope* in `hosts/components/renovate-agent/CLAUDE.md`.
+- The next PR the agent lands clears the alert. To stop the agent instead, set
+  `renovate_agent_enabled: false` in `hosts/daniel-box/vars.yml`.
 
 
 ## Power

@@ -76,6 +76,18 @@ The gate Job proves one run per revision, so two rules in the observability role
 `tests/services/alert_rules/test_pods_rule_literals.py::test_the_rules_name_what_the_roles_and_the_script_render`
 holds both rules to the CronJob's rendered name, schedule and deadline.
 
+## AI tagging calls Claude through the OpenAI-compatible endpoint, and repeated failures page
+
+- **The app has no Claude client.** Its OpenAI client reaches Claude at `OPENAI_BASE_URL`
+  (`k8s/roles/karakeep/builder.py:deployment`), so the Secret's `OPENAI_API_KEY` holds a Claude
+  key. `docs/deploy/secret-rotation.md` says how to scope that key.
+- **To turn tagging off, set `INFERENCE_ENABLE_AUTO_TAGGING` to `false`.** The app ignores an
+  env name it does not know, so check a name against upstream's `packages/shared/config.ts`.
+- **`KarakeepTaggingFailing`** (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`) fires
+  when several bookmarks fail tagging in 24 hours, whatever the cause.
+- **To re-tag the bookmarks that failed, the operator uses Admin Settings, Background Jobs.**
+  Only the operator holds an admin login.
+
 ## Edit the tagger script and its sha256 row together; `AUTH_TRUSTED_ORIGINS` is two names
 
 - **`files/karakeep-time-tagger.py` is a fork of upstream's script, held to its own sha256.**

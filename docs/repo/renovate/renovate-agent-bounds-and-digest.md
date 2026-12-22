@@ -70,7 +70,7 @@ head that moved and, when asked, a head the operator has not approved. The test
 `hosts/components/renovate-agent/tests/test_renovate_floor.py` fails when a new top-level entry
 is neither on the floor nor listed with a reason.
 
-A refusal before any merge exits 3, `REFUSED_EXIT` in `files/land_renovate_pr.py`, and the unit
+A refusal before any merge exits 3, `REFUSED_EXIT` in `files/agent_toolbox.py`, and the unit
 lists 3 in `SuccessExitStatus=`. A pre-merge refusal is an expected end, so it leaves the unit
 inactive and `SystemdUnitsFailed` quiet (#8729). Two kinds count: the `REFUSED:` lines the lander
 writes itself, and a land.sh `VERDICT: refused` on a PR that GitHub's REST API reports unmerged. land.sh
@@ -83,8 +83,9 @@ nonzero exit and fails the unit.
 writes a `land` request for each PR it would land, and lands nothing itself. After the session
 ends and the other requests are carried out, `files/run_requests.py` starts the lander for each
 nomination in file order, one at a time, with a plain `systemctl start` that blocks until the
-landing ends. It goes on after `VERDICT: settled`, `VERDICT: nothing-to-deploy` or a pre-merge
-`REFUSED:` from the lander, and starts no further landing after anything else. It lands at most
+landing ends. It goes on after `VERDICT: settled`, `VERDICT: nothing-to-deploy` or a refusal
+before any merge, and starts no further landing after anything else. Exit code 3 from the lander marks
+that refusal, because land.sh prints `VERDICT: refused` for a PR that did merge too. It lands at most
 `renovate_agent_max_prs`, skips a PR the run closed, and starts nothing once
 `renovate_agent_run_timeout_s`, the deadline for the session and the landings together, has
 passed. A wait cut short by that deadline leaves the landing running in its own unit. The
@@ -319,7 +320,8 @@ whether the agent is worth its cost is a count over one file rather than a read 
   skip that posts nothing to Discord.
 - `ran` or `failed` — a session ran. The line carries `merged`, `closed`, `unread`,
   `left_open`, `touched` and `opened` from the measured delta, plus `cost_usd`, `turns` and the
-  denial count, and `session_id` when the result JSON carried one (#4603). Lines written
+  denial count, and `session_id` when the result JSON carried one (#4603). `landed` is the PRs the
+  run's own lander landed; `merged` also counts one that anybody else merged meanwhile. Lines written
   before #3421 also carry `handed_off`, which no reader uses.
 - `crashed` — the wrapper threw. `report_crash` writes this line before its Discord post.
 
@@ -346,6 +348,11 @@ jq -s --argjson since "$(date -d '-30 days' +%s)" '[.[] | select(.ts >= $since)]
 ```
 
 The file gains one line a day and is never rotated.
+
+**An agent that lands nothing pages.** Each session writes `homelab_renovate_agent_unlanded_sessions`,
+the newest sessions in a row whose `landed` is empty, and the unit's `ExecStopPost` publishes it.
+`RenovateAgentLandsNothing` fires at 14, two weeks of daily sessions, and stays quiet while the agent
+is disarmed. A skipped tick neither counts nor ends the row.
 
 ## The alive verdict
 

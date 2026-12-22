@@ -12,21 +12,21 @@ It replaces the Ansible gate "Ban daniel-pi and prove the edge enforces it", wit
   so `last_pull` cannot be read, and the gate's hop 2 folds into hop 3: a 403 at the edge
   proves the pull happened. A failure therefore names both causes.
 - **The edge's answer** is read from Prometheus, never from the Pi over the network. The
-  `crowdsec-edge-probe` timer on daniel-pi probes the VIP every minute, the Pi's Alloy counts
-  each answer by status, and Prometheus scrapes that counter straight off the Pi as
-  `alloy-pi`. The ban makes Traefik refuse the Pi, so evidence that crossed the edge would be
-  lost; this path never crosses it.
+  `crowdsec-edge-probe` timer on daniel-pi probes the VIP every minute, the Pi counts each
+  answer by status, and Prometheus scrapes that counter straight off the Pi. The ban makes
+  Traefik refuse the Pi, so evidence that crossed the edge would be lost; this path never
+  crosses it.
 - **The lift** is `DELETE /v1/decisions?ip=...`, in a `finally`, so every exit path after the
   ban lifts it.
 
 The verdict, once the ban reads back from LAPI:
 
 - pass as soon as the 403 count rises above its value before the ban;
-- at the window's end, a failure naming **the channel** when `up{job="alloy-pi"}` is not 1 or
+- at the window's end, a failure naming **the channel** when `up{job="node-pi"}` is not 1 or
   no probe answer of any status was counted in the window, because nothing was observed;
 - otherwise a failure naming **the edge**, with the statuses it answered while banned.
 
-A Pi that cannot be scraped is not a broken edge. While `up{job="alloy-pi"}` is not 1, the
+A Pi that cannot be scraped is not a broken edge. While `up{job="node-pi"}` is not 1, the
 script waits instead of judging: before the ban it does not ban, and in the window a poll that
 finds the scrape down extends the deadline by one poll. `OUTAGE_GRACE_SECONDS` bounds the two
 waits together. Once it is spent, the run fails naming the channel and the runbook step that
@@ -55,7 +55,7 @@ from flux_job_parse import Series, parse_prom_vector
 from flux_job_verify import Failed, main
 
 COUNTER = "loki_process_custom_crowdsec_edge_probe_total"
-CHANNEL_UP = 'up{job="alloy-pi"}'
+CHANNEL_UP = 'up{job="node-pi"}'
 # The seconds each call may take, and between two reads of the counter.
 CALL_TIMEOUT = 10
 POLL_SECONDS = 15
@@ -247,7 +247,7 @@ def run(
         while not channel_up(http, prom):
             if grace <= 0:
                 raise Failed(
-                    'the evidence channel: up{job="alloy-pi"} stayed below 1 through the'
+                    f"the evidence channel: {CHANNEL_UP} stayed below 1 through the"
                     f" {int(float(env['OUTAGE_GRACE_SECONDS']))}s grace, so Prometheus cannot"
                     f" read the Pi's probe counter; the edge was not tested. {ENVIRONMENTAL}"
                 )
@@ -284,13 +284,13 @@ def run(
             if not channel_up(http, prom) or not rises:
                 if paused:
                     raise Failed(
-                        f'the evidence channel: up{{job="alloy-pi"}} was below 1 for'
+                        f"the evidence channel: {CHANNEL_UP} was below 1 for"
                         f" {int(paused)}s of the window, and no 403 from {ip} was counted by"
                         f" the grace's end; the edge was not tested. {ENVIRONMENTAL}"
                     )
                 raise Failed(
                     f"the evidence channel: no probe answer from {ip} was counted in"
-                    f' {window}s, or up{{job="alloy-pi"}} fell; the edge was not tested'
+                    f" {window}s, or {CHANNEL_UP} fell; the edge was not tested"
                 )
             seen = ", ".join(f"{s} x{int(n)}" for s, n in sorted(rises.items()))
             raise Failed(

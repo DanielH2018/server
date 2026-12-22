@@ -16,6 +16,7 @@ import pytest
 import renovate_agent
 import renovate_session
 import run_requests
+from agent_toolbox import REFUSED_EXIT
 
 REPO = "o/r"
 CENSUS = {71, 80, 81, 82}
@@ -26,9 +27,10 @@ SETTLED = "VERDICT: settled (PR #71, abc, tags: , hosts: daniel-box)"
 class _Gh:
     """Answers gh and systemctl; a lander start writes `verdicts[pr]` and ends with `results[pr]`."""
 
-    def __init__(self, rc=0, verdicts=None, results=None):
+    def __init__(self, rc=0, verdicts=None, results=None, statuses=None):
         self.calls, self.rc = [], rc
         self.verdicts, self.results = verdicts or {}, results or {}
+        self.statuses = statuses or {}
         self.written: dict[str, str] = {}
 
     def read(self, path):
@@ -49,7 +51,8 @@ class _Gh:
             return 0, ""
         if argv[:2] == ["systemctl", "show"]:
             pr = int(argv[-1].split("@")[1].split(".")[0])
-            return 0, f"Result={self.results.get(pr, 'success')}\nExecMainStatus=0\n"
+            result, status = self.results.get(pr, "success"), self.statuses.get(pr, 0)
+            return 0, f"Result={result}\nExecMainStatus={status}\n"
         if argv[:3] == ["gh", "pr", "view"]:
             return 0, json.dumps({"headRefOid": "c" * 40})
         if argv[:3] == ["gh", "run", "list"]:
@@ -179,34 +182,40 @@ def test_a_leftover_requests_directory_is_set_aside_unread(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "verdict",
+    "verdict, status",
     [
-        "VERDICT: nothing-to-deploy (PR #71 touched no service)",
-        "REFUSED: PR #71 changes estate/",
+        ("VERDICT: nothing-to-deploy (PR #71 touched no service)", 0),
+        ("REFUSED: PR #71 changes estate/", REFUSED_EXIT),
+        ("VERDICT: refused (PR #71 — it needs the operator's approval)", REFUSED_EXIT),
     ],
 )
-def test_the_next_nomination_lands_after_one_that_ends_well(tmp_path, verdict):
+def test_the_next_nomination_lands_after_one_that_ends_well(tmp_path, verdict, status):
     requests, _ = _run(tmp_path)
-    gh = _lander(tmp_path, verdicts={71: verdict})
+    gh = _lander(tmp_path, verdicts={71: verdict}, statuses={71: status})
     _nominate(requests, 71, 80)
     _carry(tmp_path, requests, gh)
     assert gh.landed() == [71, 80]
 
 
 @pytest.mark.parametrize(
-    "verdict, result",
+    "verdict, result, status",
     [
-        ("VERDICT: unhealthy (PR #71, health gate red)", "exit-code"),
+        ("VERDICT: unhealthy (PR #71, health gate red)", "exit-code", 1),
         (
             "VERDICT: refused (PR #71 is merged, and this landing graded nothing)",
             "exit-code",
+            1,
         ),
-        (SETTLED, "timeout"),
+        (SETTLED, "timeout", 0),
     ],
 )
-def test_a_landing_that_does_not_end_well_stops_the_rest(tmp_path, verdict, result):
+def test_a_landing_that_does_not_end_well_stops_the_rest(
+    tmp_path, verdict, result, status
+):
     requests, _ = _run(tmp_path)
-    gh = _lander(tmp_path, verdicts={71: verdict}, results={71: result})
+    gh = _lander(
+        tmp_path, verdicts={71: verdict}, results={71: result}, statuses={71: status}
+    )
     _nominate(requests, 71, 80)
     outcomes = _carry(tmp_path, requests, gh)
     assert gh.landed() == [71]
@@ -323,6 +332,10 @@ def test_a_pr_the_session_nominates_lands_and_reaches_the_digest(tmp_path):
     assert renovate_agent.main(tools, str(cfg)) == 0
     [digest] = tick.posts
     assert digest.startswith("✅ renovate-agent resolved #71"), digest
+    (record,) = (tmp_path / "state" / renovate_agent.RUNS_FILE).read_text().splitlines()
+    assert json.loads(record)["landed"] == [71]
+    gauge = (tmp_path / "state" / renovate_agent.UNLANDED_FILE).read_text()
+    assert gauge.endswith("homelab_renovate_agent_unlanded_sessions 0\n")
 
 
 def test_the_journal_line_for_a_request_carries_no_session_text(tmp_path):
@@ -366,7 +379,8 @@ def test_a_session_result_larger_than_a_request_is_read_whole(tmp_path):
 
 
 def test_grade_names_what_it_decided():
-    graded = run_requests.grade("success", "VERDICT: refused (PR #71 is merged)")
+    end = host_lib.UnitEnd("exit-code", 1)
+    graded = run_requests.grade(end, "VERDICT: refused (PR #71 is merged)")
     assert graded.landed is False
     assert graded.go_on is False
     assert graded.detail == "VERDICT: refused (PR #71 is merged)"

@@ -112,7 +112,7 @@ ROUTED = [
     ("log-pipeline.yaml", 6, set()),
     (
         "other-setup-checks.yaml",
-        18,
+        19,
         {
             "EtcdRestoreDrillFailed",
             "EtcdRestoreDrillNotReporting",
@@ -488,6 +488,7 @@ def test_loki_sets_name_every_m5_rule():
         "HomeAssistantCastHeartbeatStorm",
         "ConfigarrSyncLoggedError",
         "TftAssistantCrawlFailing",
+        "KarakeepTaggingFailing",
     }
     assert loki_sets(shadow=True) == {}
     assert "LokiHomelabDown" not in loki_sets(shadow=True) | loki_sets(shadow=False)
