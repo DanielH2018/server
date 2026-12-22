@@ -108,7 +108,7 @@ ROUTED = [
             "UPSSensorAbsent",
         },
     ),
-    ("initial-setup-checks.yaml", 11, set()),
+    ("initial-setup-checks.yaml", 9, set()),
     ("log-pipeline.yaml", 6, set()),
     (
         "other-setup-checks.yaml",
