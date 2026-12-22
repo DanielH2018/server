@@ -523,39 +523,8 @@ tests:
               service: daniel-box
               severity: warning
             exp_annotations:
-              summary: 'daniel-box: the CPU is throttling itself for heat.'
-              description: "daniel-box's CPU has slowed itself for heat for 15 minutes: a Processor cooling device is active, or the package counts over 1000 throttles per 15 minutes. Check the cooler and the case for dust, then the load. CFS throttling is ContainerCPUThrottled's."
-  # CPUThermalThrottled's Intel arm, with every cooling device at 0. The package counts 50
-  # throttles a minute for 40m, 750 per 15m, which is silent. Then it counts 200 a minute for
-  # 40m, 3000 per 15m, and the alert fires. It holds for 3h after the count stops.
-  - interval: 1m
-    input_series:
-      - series: 'node_cooling_device_cur_state{name="0", type="Processor", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x300'
-      - series: 'node_cpu_package_throttles_total{package="0", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0+50x40 2200+200x40 10200x219'
-    alert_rule_test:
-      - alertname: CPUThermalThrottled
-        eval_time: 40m
-        exp_alerts: []
-      - alertname: CPUThermalThrottled
-        eval_time: 75m
-        exp_alerts: &server_throttled
-          - exp_labels:
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              service: daniel-server
-              severity: warning
-            exp_annotations:
-              summary: 'daniel-server: the CPU is throttling itself for heat.'
-              description: "daniel-server's CPU has slowed itself for heat for 15 minutes: a Processor cooling device is active, or the package counts over 1000 throttles per 15 minutes. Check the cooler and the case for dust, then the load. CFS throttling is ContainerCPUThrottled's."
-      - alertname: CPUThermalThrottled
-        eval_time: 200m
-        exp_alerts: *server_throttled
-      - alertname: CPUThermalThrottled
-        eval_time: 290m
-        exp_alerts: []
+              summary: 'daniel-box: the kernel is thermally throttling the CPU.'
+              description: "A Processor cooling device on daniel-box has held a non-zero cur_state for 15 minutes, so the kernel is throttling the CPU for heat. CFS throttling is ContainerCPUThrottled's. Read the cooling devices under /sys/class/thermal."
   # PiUndervoltage. The firmware alarm latches at minute 3 and the alert fires at once.
   - interval: 1m
     input_series:

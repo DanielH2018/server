@@ -296,10 +296,6 @@ groups:
             temperature. Read the hwmon collector on the host.
       # The bridge's thermal-throttle arm of check_host_temp. `for: 15m` is
       # the bridge's 3-cycle streak x 300s. daniel-pi publishes no Processor cooling device.
-      # An Intel CPU throttles itself for heat without moving a cooling device, and counts it in
-      # node_cpu_package_throttles_total, which daniel-server alone exports. A short turbo burst
-      # adds a few hundred, so the arm takes 1000 in 15m. `keep_firing_for` makes one hot spell
-      # one episode.
       # DECIDED: `for: 15m`, the bridge's 3-cycle streak kept as is.
       - alert: CPUThermalThrottled
         hosts: {job: node}
@@ -307,21 +303,16 @@ groups:
           max by (origin, job, instance) (
             node_cooling_device_cur_state{origin="${host}", type="Processor"}
           ) > 0
-          or
-          max by (origin, job, instance) (
-            increase(node_cpu_package_throttles_total{origin="${host}"}[15m])
-          ) > 1000
         for: 15m
-        keep_firing_for: 3h
         labels:
           severity: warning
           service: ${host}
         annotations:
-          summary: '{{ $labels.origin }}: the CPU is throttling itself for heat.'
+          summary: '{{ $labels.origin }}: the kernel is thermally throttling the CPU.'
           description: >-
-            {{ $labels.origin }}'s CPU has slowed itself for heat for 15 minutes: a Processor cooling
-            device is active, or the package counts over 1000 throttles per 15 minutes. Check the
-            cooler and the case for dust, then the load. CFS throttling is ContainerCPUThrottled's.
+            A Processor cooling device on {{ $labels.origin }} has held a non-zero cur_state for 15
+            minutes, so the kernel is throttling the CPU for heat. CFS throttling is
+            ContainerCPUThrottled's. Read the cooling devices under /sys/class/thermal.
       # The missing-series arms of check_disk (`metric unavailable for <mount>`), check_mem, the
       # thermal-throttle arm and HostClockUnsynchronised's `clock`, one `arm` label each.
       # `for: 15m` is HOST_ORIGINS_CONSECUTIVE (3) x 300s.

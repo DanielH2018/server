@@ -346,41 +346,31 @@ groups:
       max by (origin, job, instance) (
         node_cooling_device_cur_state{origin="daniel-box", type="Processor"}
       ) > 0
-      or
-      max by (origin, job, instance) (
-        increase(node_cpu_package_throttles_total{origin="daniel-box"}[15m])
-      ) > 1000
     for: 15m
-    keep_firing_for: 3h
     labels:
       severity: warning
       service: daniel-box
     annotations:
-      summary: '{{ $labels.origin }}: the CPU is throttling itself for heat.'
+      summary: '{{ $labels.origin }}: the kernel is thermally throttling the CPU.'
       description: >-
-        {{ $labels.origin }}'s CPU has slowed itself for heat for 15 minutes: a Processor cooling device
-        is active, or the package counts over 1000 throttles per 15 minutes. Check the cooler and the
-        case for dust, then the load. CFS throttling is ContainerCPUThrottled's.
+        A Processor cooling device on {{ $labels.origin }} has held a non-zero cur_state for 15 minutes,
+        so the kernel is throttling the CPU for heat. CFS throttling is ContainerCPUThrottled's. Read
+        the cooling devices under /sys/class/thermal.
   - alert: CPUThermalThrottled
     expr: |
       max by (origin, job, instance) (
         node_cooling_device_cur_state{origin="daniel-server", type="Processor"}
       ) > 0
-      or
-      max by (origin, job, instance) (
-        increase(node_cpu_package_throttles_total{origin="daniel-server"}[15m])
-      ) > 1000
     for: 15m
-    keep_firing_for: 3h
     labels:
       severity: warning
       service: daniel-server
     annotations:
-      summary: '{{ $labels.origin }}: the CPU is throttling itself for heat.'
+      summary: '{{ $labels.origin }}: the kernel is thermally throttling the CPU.'
       description: >-
-        {{ $labels.origin }}'s CPU has slowed itself for heat for 15 minutes: a Processor cooling device
-        is active, or the package counts over 1000 throttles per 15 minutes. Check the cooler and the
-        case for dust, then the load. CFS throttling is ContainerCPUThrottled's.
+        A Processor cooling device on {{ $labels.origin }} has held a non-zero cur_state for 15 minutes,
+        so the kernel is throttling the CPU for heat. CFS throttling is ContainerCPUThrottled's. Read
+        the cooling devices under /sys/class/thermal.
   - alert: HostMetricsMissing
     expr: |
       label_replace(
