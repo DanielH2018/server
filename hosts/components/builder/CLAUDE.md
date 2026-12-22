@@ -20,10 +20,10 @@ page that a failed run opens. This file holds the rules and the design for the c
   `StateDirectoryMode=0711`: the signer traverses the builder's directory to reach `staged/`, as
   `http.server` traverses the signer's to reach `repo/`.
 - `/usr/lib/homelab/builder/`, root-owned: `host_package_builder.py`, `homelab_tool_fetch.py` (the
-  `homelab-tools` step below), `builder_ci_grade.py`, `builder_rollout_gate.py`, `prom_envelope.py`,
-  `builder_python.py`, `homelab_repo_sign.py`, `github_rest.py` and `builder.conf`. The sources are in
-  `hosts/lib/`. The scripts import `host_lib.py` and `ci_verdict.py` from `/usr/lib/homelab/`,
-  which the `host-lib` component installs. The builder's directory sits outside the builder's `ReadWritePaths`, so a builder run cannot
+  `homelab-tools` step below), `builder_rollout_gate.py`, `builder_python.py`,
+  `homelab_repo_sign.py` and `builder.conf`. The sources are in `hosts/lib/`. The scripts import
+  `host_lib.py`, `ci_verdict.py`, `builder_ci_grade.py`, `prom_envelope.py` and `github_rest.py`
+  from `/usr/lib/homelab/`, which the `host-lib` component installs. The builder's directory sits outside the builder's `ReadWritePaths`, so a builder run cannot
   rewrite the code the next run executes. `builder.conf` holds the CI contexts the builder grades a
   commit on, its walk bound, the repo and the Prometheus URLs, and no secret.
 - `/usr/lib/homelab/publish-textfile` and `/usr/lib/homelab/builder-fingerprint`, both root-owned.

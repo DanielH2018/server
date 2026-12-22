@@ -66,7 +66,6 @@ def test_the_broker_ships_only_behind_its_toggle() -> None:
     assert {e.get("src") or e.get("lib") or e["shared"] for e in entries} == {
         "files/claude_restart.py",
         "k8s_conditions.py",
-        "weekly_window.py",
         f"templates/{CONFIG}",
         f"templates/{UNIT}",
         f"templates/{RULE}",
@@ -80,7 +79,10 @@ def test_the_broker_ships_only_behind_its_toggle() -> None:
 def test_the_shipped_broker_imports_from_the_package_layout_alone(tmp_path) -> None:
     files = host_mode.render_host("daniel-box").files
     for dst, (body, _mode) in files.items():
-        if dst.startswith(("/opt/claude-restart/", "/usr/lib/homelab/host_lib.py")):
+        if dst.startswith("/opt/claude-restart/") or dst in {
+            "/usr/lib/homelab/host_lib.py",
+            "/usr/lib/homelab/weekly_window.py",
+        }:
             target = tmp_path / dst.lstrip("/")
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(body)

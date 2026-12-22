@@ -120,16 +120,27 @@ def stray_copies(files: Files) -> set[str]:
     }
 
 
+def repeated_modules(files: Files) -> set[str]:
+    """Each `hosts/lib/` module the package installs twice outside `KEPT_COPIES`."""
+    names = [
+        PurePosixPath(dst).stem
+        for dst in _python(files)
+        if PurePosixPath(dst).parent not in KEPT_COPIES
+    ]
+    return {name for name in HOSTS_LIB_MODULES if names.count(name) > 1}
+
+
 @pytest.mark.parametrize("host", ["daniel-box", "daniel-server", "daniel-pi"])
 def test_each_host_package_ships_what_its_scripts_import_is_clean(host):
     files = host_mode.render_host(host).files
     assert unresolved(files) == set()
     assert without_append(files) == set()
     assert stray_copies(files) == set()
+    assert repeated_modules(files) == set()
 
 
 def test_host_lib_names_the_modules_it_installs():
-    assert {"host_lib.py", "ci_verdict.py"} <= SHARED_MODULES
+    assert {"host_lib.py", "ci_verdict.py", "github_rest.py"} <= SHARED_MODULES
 
 
 def test_a_copy_of_a_shared_module_beside_a_script_is_flagged():
@@ -143,6 +154,17 @@ def test_a_copy_of_a_shared_module_beside_a_script_is_flagged():
         "/usr/lib/homelab/foo/host_lib.py",
         "/opt/foo/ci_verdict.py",
     }
+
+
+def test_a_module_two_components_copy_outside_host_lib_is_flagged():
+    files = {
+        "/usr/lib/homelab/foo/k3s_gates.py": (b"", 0o644),
+        "/usr/lib/homelab/deploy-ui/host_lib.py": (b"", 0o644),
+        "/usr/lib/homelab/host_lib.py": (b"", 0o644),
+    }
+    assert repeated_modules(files) == set()
+    files["/opt/bar/k3s_gates.py"] = (b"", 0o644)
+    assert repeated_modules(files) == {"k3s_gates"}
 
 
 def test_the_census_reads_the_host_lib_importers():
