@@ -15,6 +15,7 @@ from dev.reviewer_eval import (
     checkout,
     completed,
     judge,
+    main,
     report,
     reviewer_argv,
     save,
@@ -149,3 +150,17 @@ def test_available_memory_is_read_from_meminfo_in_mib(tmp_path):
     meminfo.write_text("MemTotal: 9000000 kB\nMemAvailable:    6291456 kB\n")
 
     assert available_mb(meminfo) == 6144
+
+
+def test_a_run_on_daniel_box_is_refused_before_any_review(tmp_path, capsys):
+    out = tmp_path / "fanout"
+
+    with pytest.raises(SystemExit) as stop:
+        main(
+            ["--cli", "claude", "--max-cost", "1", "--out", str(out)],
+            hostname="daniel-box",
+        )
+
+    assert stop.value.code
+    assert "run it on daniel-server" in capsys.readouterr().err
+    assert not out.exists()

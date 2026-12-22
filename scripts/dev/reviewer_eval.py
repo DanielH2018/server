@@ -13,7 +13,8 @@ spoils it as a fair check.
 
 A reviewer runs the case's own test suite, which can take gigabytes. The checkouts and the
 reviewers' temporary files therefore go on disk beside `--out`, never in a RAM-backed `/tmp`,
-and each review waits until the host has `MIN_AVAILABLE_MB` available.
+and each review waits until the host has `MIN_AVAILABLE_MB` available. It refuses to run on
+daniel-box: the old trees lack the gate that bounds the test runs there.
 
 Typical usage example:
 
@@ -23,6 +24,7 @@ Typical usage example:
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -61,6 +63,7 @@ PARSER = REPO / HOOKS_DIR / GLOB_PARSER
 MODEL = "claude-opus-5-6"
 MIN_AVAILABLE_MB = 6 * 1024
 MEMORY_POLL_S = 60
+BOUNDED_HOST = "daniel-box"
 NON_FANOUT_PRS = frozenset({8397, 6064, 8688, 4913, 6124})
 
 Run = Callable[..., subprocess.CompletedProcess]
@@ -464,7 +467,9 @@ def completed(out: Path, case: Case) -> list[Review]:
     ]
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None, hostname: str = socket.gethostname()
+) -> int:
     parser = ArgumentParser(
         description="Score the fan-out reviewer on the code-review eval set.",
         example="reviewer_eval.py --cli <claude build> --cases pr-6537 --max-cost 20",
@@ -490,6 +495,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="where each case's reviews are saved; a rerun keeps the completed ones",
     )
     args = parser.parse_args(argv)
+    if hostname == BOUNDED_HOST:
+        parser.error(
+            f"refused on {BOUNDED_HOST}: the cases' suites take no test slot there;"
+            " run it on daniel-server"
+        )
 
     tuning = tuning_names(args.cli)
     cases = load_cases(EVAL_DIR / "cases.yaml")
