@@ -339,6 +339,10 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
             light("10:12", 0),
         ],
     ),
+    "the person lights the empty room by voice": lambda: (
+        "an_empty_room_goes_dark",
+        [person("10:00", "house"), act("10:05", "voice", 40), light("10:05:01", 40)],
+    ),
     "the dial turns the lights while the fan stands still": lambda: (
         "a_hand_set_fan_is_kept",
         [act("10:00", "dial", "dial_rotate_left_step"), fan("11:00", 4)],

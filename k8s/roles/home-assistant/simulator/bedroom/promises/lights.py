@@ -16,6 +16,7 @@ from bedroom.promises.book import (
     rule,
     sensed,
     started,
+    until_moved,
     wakes,
 )
 from bedroom.room import WINDOW_LUX
@@ -36,6 +37,9 @@ def an_empty_room_goes_dark(trace: Trace) -> Iterator[Finding]:
     )
     excused += later(trace.down(), 8 * MINUTE)
     excused += wakes(trace)
+    # Asked for from elsewhere in the house, so nobody leaves the room to start the timer.
+    from_afar = [at for at in lamp_acts(trace) if trace.place().at(at) != "room"]
+    excused += until_moved(trace, from_afar)
     for span in without(overlap(lit, empty), excused):
         if span.seconds > 10 * MINUTE:
             yield (
@@ -242,13 +246,10 @@ def _already_there(trace: Trace) -> list[Span]:
 
     Only an arrival or dusk lights the room, so a person already in it stays in the dark.
     """
-    moves = [at for at, _, _ in trace.place().changes()]
     woke = [at for at, _, asleep in trace.asleep().changes() if not asleep]
     for override in ("bedroom_manual_off", "bedroom_sleep_mode"):
         woke += [s.end for s in believed(trace, f"input_boolean.{override}", "on")]
-    return [
-        Span(at, min([m for m in moves if m > at], default=trace.end)) for at in woke
-    ]
+    return until_moved(trace, woke)
 
 
 @rule("docs/lighting-and-presence.md, the operator's 2026-12-22 ruling in #12958")
