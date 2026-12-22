@@ -338,6 +338,10 @@
     # holds member bulbs, not the group, so count it.
     - condition: template
       value_template: "{{ (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_color') or []) | count > 0 }}"
+    # A bulb whose "off" reply was lost still reads on in an empty room, and a write here lights it.
+    # `not off`, so an unavailable FP300 does not stop tracking.
+    - condition: template
+      value_template: "{{ not is_state('binary_sensor.aqara_fp300_presence', 'off') }}"
     # Still "auto": live color within ~150K of what the auto path last set (else a manual color is active).
     - condition: template
       value_template: >-
@@ -360,6 +364,57 @@
         entity_id: input_number.bedroom_light_expected_color_temp
       data:
         value: "{{ al_ct }}"
+
+# Zigbee2MQTT publishes no state when a bulb's reply to "off" is lost, so HA keeps the bulb `on`.
+# Triggers on the service call itself, so every caller that turns off the group is covered. A resend
+# names bulbs and never the group, so it does not start another run. A turn_on of a bulb while retries
+# run starts a run too, and `mode: restart` then drops them.
+# It resends rather than reads back, because the read-back can be lost on the same route.
+- id: bedroom_lights_off_retry
+  alias: Bedroom lights off retry
+  description: After the bedroom lights are turned off, send "off" again to each bulb that still reads on, for up to 2 minutes or until a newer light command.
+  mode: restart
+  trigger:
+    - platform: event
+      event_type: call_service
+      event_data:
+        domain: light
+        service: turn_off
+      id: "off"
+    - platform: event
+      event_type: call_service
+      event_data:
+        domain: light
+        service: turn_on
+      id: "on"
+  condition:
+    - condition: template
+      value_template: >-
+        {% set ids = trigger.event.data.service_data.entity_id | default([]) %}
+        {% set sent_to = [ids] if ids is string else ids | list %}
+        {% set group = 'light.bedroom_lights' %}
+        {{ group in sent_to if trigger.id == 'off'
+           else ([group] + state_attr(group, 'entity_id') | list) | select('in', sent_to) | list | count > 0
+                and state_attr('automation.bedroom_lights_off_retry', 'current') | int(0) > 0 }}
+  action:
+    - condition: template
+      value_template: "{{ trigger.id == 'off' }}"
+    # Zigbee2MQTT waits up to 10 s for a bulb's reply.
+    - delay: "00:00:10"
+    # The group turns off under this run's context, which has no user_id, so bedroom_manual_light_detect
+    # misses a voice or dashboard "off" whose reply was lost.
+    - if: "{{ trigger.event.context.user_id is not none and is_state('light.bedroom_lights', 'on') }}"
+      then:
+        - service: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.bedroom_manual_off
+    - repeat:
+        while: "{{ repeat.index <= 11 and is_state('light.bedroom_lights', 'on') }}"
+        sequence:
+          - service: light.turn_off
+            target:
+              entity_id: "{{ expand(state_attr('light.bedroom_lights', 'entity_id')) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}"
+          - delay: "00:00:10"
 
 # The light group ignores an unavailable member, so a bulb that missed a command shows no mismatch.
 # It copies only peers that stayed reachable, so it lights nothing in a dark room.
@@ -467,8 +522,73 @@
                    copy_from in (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_brightness') or []),
                    copy_from in (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_color') or [])) }}
 
-# Cancel AL's self-on only when the room is empty and outside the wake window; 20s must outlast AL's
-# startup apply.
+# AL keeps `manual_control` in memory and adapts every lit bulb as it loads, before any automation can
+# run. So configuration.yaml loads it with `only_once: true`, which holds that back, and this turns it
+# off once the bulbs that were paused before are paused again.
+# HA arms these triggers after boot has loaded AL, so `loaded` means the AL integration was reloaded.
+# The states in the condition keep AL's empty list, as it unloads and loads, from clearing the record.
+- id: bedroom_al_pause_persist
+  alias: Bedroom keep AL pause across restarts
+  description: Record which bedroom bulbs Adaptive Lighting is paused for, and pause it for them again after a restart or a reload of Adaptive Lighting, before it can adapt them.
+  mode: queued
+  max: 10
+  trigger:
+    - platform: homeassistant
+      event: start
+      id: loaded
+    - platform: state
+      entity_id: switch.bedroom_adaptive_lighting_bedroom
+      from: unavailable
+      to: "on"
+      id: loaded
+    - platform: state
+      entity_id: switch.bedroom_adaptive_lighting_bedroom
+      attribute: manual_control
+      id: pause_changed
+  condition:
+    - condition: template
+      value_template: >-
+        {{ trigger.id == 'loaded'
+           or (trigger.from_state is not none and trigger.from_state.state == 'on'
+               and trigger.to_state is not none and trigger.to_state.state != 'unavailable') }}
+  action:
+    - if: "{{ trigger.id == 'loaded' }}"
+      then:
+        # The bulbs report over MQTT some seconds after start.
+        - wait_template: >-
+            {{ expand(state_attr('light.bedroom_lights', 'entity_id')) | rejectattr('state', 'in', ['on', 'off']) | list | count == 0 }}
+          timeout: "00:01:00"
+        # Not a bulb that is off: AL keeps the pause through its next turn-on.
+        - variables:
+            to_pause: >-
+              {{ expand(state_attr('light.bedroom_lights', 'entity_id')) | rejectattr('state', 'eq', 'off') | map(attribute='entity_id')
+                 | select('in', states('input_text.bedroom_al_paused_bulbs').split(',')) | list }}
+        - if: "{{ to_pause | count > 0 }}"
+          then:
+            - service: adaptive_lighting.set_manual_control
+              data:
+                entity_id: switch.bedroom_adaptive_lighting_bedroom
+                lights: "{{ to_pause }}"
+                manual_control: true
+        - service: adaptive_lighting.change_switch_settings
+          target:
+            entity_id: switch.bedroom_adaptive_lighting_bedroom
+          data:
+            only_once: false
+    - variables:
+        paused: "{{ (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control') or []) | join(',') }}"
+    - condition: template
+      value_template: "{{ paused != states('input_text.bedroom_al_paused_bulbs') }}"
+    - service: input_text.set_value
+      target:
+        entity_id: input_text.bedroom_al_paused_bulbs
+      data:
+        value: "{{ paused }}"
+    # HA saves a helper only every 15 min or at a clean stop, and this pod is killed on stop.
+    - service: homeassistant.save_persistent_states
+
+# Cancel AL's self-on only when the room is empty and outside the wake window. AL's first apply can come
+# after these 20s, from bedroom_al_pause_persist, and it reaches only bulbs that are on.
 - id: bedroom_al_startup_suppress
   alias: Bedroom suppress AL self-on at startup
   description: AL turns the bedroom lights on by itself after every HA restart; turn them back off unless the room is occupied or it's the wake window.

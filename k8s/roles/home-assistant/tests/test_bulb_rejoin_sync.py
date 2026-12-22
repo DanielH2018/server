@@ -4,23 +4,17 @@ The action list runs for real against a fake room, through `home_sim.run_steps`,
 the room before the rejoin and asserts the room after it.
 """
 
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-import yaml
-from home_sim import run_steps
+from fake_home import AL, LAMP, LEFT, OFF, automation
+from fake_home import RIGHT as BULB
+from home_sim import FILES, run_steps
 from jinja_harness import render_macro
 
-FILES = Path(__file__).resolve().parent.parent / "files"
 LIGHT = "lighting.jinja"
-AL = "switch.bedroom_adaptive_lighting_bedroom"
-BULB = "light.0x001788010ff4ac53"
-LAMP = "light.0x001788010ff46108"
-LEFT = "light.0x001788010ff47ed0"
 REJOINED = 1_000_000.0
 
-OFF = ("off", {})
 UNAVAILABLE = ("unavailable", {})
 WARM = ("on", {"brightness": 89, "color_mode": "color_temp", "color_temp_kelvin": 2770})
 STALE = (
@@ -134,8 +128,7 @@ class Room:
 
 
 def _automation() -> dict:
-    automations = yaml.safe_load((FILES / "automations" / "lighting.yaml").read_text())
-    return next(a for a in automations if a["id"] == "bedroom_bulb_rejoin_sync")
+    return automation("lighting.yaml", "bedroom_bulb_rejoin_sync")
 
 
 def _run(room: Room) -> Room:

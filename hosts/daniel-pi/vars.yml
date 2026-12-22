@@ -36,16 +36,11 @@ container_healthcheck_retries: 5
 # services fails on a missing key, so keep it even when it is empty. The cluster templates that
 # read it are named in docs/archive/host/h5-pi-compose.md (The service list).
 compose_services:
-  # Also declares the docker-proxy-lifecycle sub-proxy (restart-only, serves autoheal).
-  - name: docker-proxy
-    use_authelia: false
-    networks:
-      - proxy
-  # Needs `depends_on: docker-proxy-lifecycle` in its service file.
+  # Its service file also declares docker-proxy-lifecycle, the restart-only socket proxy.
   - name: autoheal
     use_authelia: false
     networks:
-      # lifecycle-only: reaches docker-proxy-lifecycle (write proxy), not the broad nets
+      # lifecycle-only: reaches docker-proxy-lifecycle, not the broad nets
       - lifecycle
   # Peer keys live in ./config, which the pi-peer-backup CronJob pulls nightly.
   - name: wg-easy

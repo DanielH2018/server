@@ -5,8 +5,8 @@
 The other four heartbeats only read and report. This one acts: pi-recovery-health runs `docker start` on any watched container it finds not running, every 5 minutes, unattended.
 
 - **Scope / exclusions:** exactly the containers this host deploys, which is every
-  compose_services entry in hosts/daniel-pi/vars.yml plus the
-  docker-proxy's sub-proxies. One `docker start` per watched container per cycle and nothing else: never a
+  compose_services entry in hosts/daniel-pi/vars.yml plus
+  docker-proxy-lifecycle, which autoheal's service file declares. One `docker start` per watched container per cycle and nothing else: never a
   restart, recreate, `docker rm` or pull, and nothing on the other two hosts.
   docs/hosts/pi-host-tuning-record.md has why the watch set is the deploy list rather than
   `docker ps -a --filter status=exited`.
@@ -23,8 +23,8 @@ The other four heartbeats only read and report. This one acts: pi-recovery-healt
   link from the next package version; reconcile stops the timer on the install that drops it
   and leaves the script installed. docs/hosts/pi-host-tuning-record.md has the disarm walkthrough,
   including why disarming doubles as the heartbeat's own failure signal.
-- **Authoritative sources:** `docker ps` against the real socket, not docker-proxy, so it reports
-  docker-proxy's own death too. `docker inspect` is read BEFORE the restart, which erases the
+- **Authoritative sources:** `docker ps` against the real socket, so it reports
+  docker-proxy-lifecycle's own death too. `docker inspect` is read BEFORE the restart, which erases the
   exit code, the daemon's Error string and FinishedAt.
 - **Abort valves:** a missing homelab-check-lib.sh exits before any `docker start`, and a
   container that will not start costs one failed start per cycle.

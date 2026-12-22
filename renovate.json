@@ -1357,6 +1357,9 @@
       "matchFileNames": [
         "hosts/components/pi-compose/services/autoheal/compose.yaml.j2"
       ],
+      "matchDepNames": [
+        "willfarrell/autoheal"
+      ],
       "schedule": [
         "before 6am on the first day of the month"
       ],
