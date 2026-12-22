@@ -1,10 +1,10 @@
-"""No tag of H1's bring-up step 6 renders an object into a namespace nothing creates by then (H2.3b).
+"""No tag of the bring-up's step 6 renders an object into a namespace nothing creates by then (H2.3b).
 
 Step 6 of the DR order waits until `cluster-base`, `metallb`, `coredns`, `longhorn` and
 `longhorn-backup` read Ready, and nothing creates `homelab` until step 8. A `homelab` object in
 one of them fails its apply with "namespace not found", the tag never reads Ready, and step 6
 stalls with everything behind it. The restore drill's ConfigMap sits in `homelab` for that
-reason, in a tag of its own that step 6 does not wait on (H2, *The drill's own tag*).
+reason, in a tag of its own that step 6 does not wait on.
 
 The guard renders each step-6 tag, collects the namespaced objects, and allows the namespaces
 the five renders create plus k3s's own four.

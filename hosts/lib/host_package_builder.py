@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
 """Build the host packages from the newest green first-parent commit of master, and stage them.
 
-The builder half of the host-package pipeline. The design, step by step, is
-docs/archive/host/h3-pi-pilot.md, *The builder and the repository (daniel-box)*;
-the numbered comments below are its builder steps. `homelab-builder.service` runs this as
+The builder half of the host-package pipeline. The design is hosts/components/builder/CLAUDE.md,
+*The builder's run*. `homelab-builder.service` runs this as
 `homelab-builder` every 2 minutes. It stages packages under `staged/` and publishes nothing:
-the signer publishes them.
+the signer publishes them. Each run:
+
+  1. reads the GitHub token;
+  2. fetches master into the builder's own clone;
+  3. stops when `/etc/homelab-builder/hold` exists;
+  4. chooses the newest first-parent commit whose CI is green;
+  5. checks no signature on it (ADR-0021);
+  6. renders every package and checks the keyring;
+  7. builds each package whose render changed, and stages it;
+  8. writes the metric, and exits 1 once per failure condition.
 
 State, all under `STATE_DIR` (`/var/lib/homelab-builder`):
 

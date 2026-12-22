@@ -1,7 +1,7 @@
 """The libvirt arm: the networks and nwfilters a host package declares, and no others.
 
-The design is docs/archive/host/h7-delete-ansible.md, *Reconcilers for state dpkg
-does not hold*. A host package's manifest lists "libvirt" in `reconcilers` and carries:
+The runbook is docs/deploy/host-packages.md, *The users, libvirt and line arms*.
+A host package's manifest lists "libvirt" in `reconcilers` and carries:
 
     "libvirt": {"networks":  [{"name": "staging", "path": "/usr/lib/homelab/libvirt/networks/staging.xml"}],
                 "nwfilters": [{"name": "staging-egress-fence", "path": "/usr/lib/homelab/libvirt/nwfilters/..."}]}

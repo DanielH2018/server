@@ -3,9 +3,8 @@
 
 On each host whose package lists the `checkout-sync` component, `homelab-checkout-sync.service`
 runs this as `sys_user` every 10 minutes, inside `flock` on the
-git-tree lock, so it never runs beside another tree job. The design
-is docs/archive/host/h7-delete-ansible.md, *The deployer retires last, and
-checkout-sync replaces its fast-forward*. The run:
+git-tree lock, so it never runs beside another tree job. ADR-0029
+records the decision. The run:
 
   1. refuses an empty `CI_CONTEXTS`, or a walk bound that is not a positive integer
      (reason `ci`), and a missing `github_token` credential (reason `token`), before any request;
@@ -26,8 +25,8 @@ checkout-sync replaces its fast-forward*. The run:
      would start past `VENV_SYNC_BUDGET_S`, is logged and leaves the verdict alone; the next
      run tries again.
 
-It writes `checkout_sync.prom` in the node-exporter textfile directory: the plan's
-`homelab_checkout_*` series and M3's four `homelab_check_*` series for check `checkout-sync`.
+It writes `checkout_sync.prom` in the node-exporter textfile directory: the
+`homelab_checkout_*` series and the four `homelab_check_*` series for check `checkout-sync`.
 A refusal exits 0 with `homelab_check_success` 0, which CheckoutSyncFailed pages on for as long
 as it lasts. A run that crashes exits 1, and the unit's `OnFailure=homelab-alert@%n.service`
 pages that.

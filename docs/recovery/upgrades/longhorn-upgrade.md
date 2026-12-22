@@ -27,8 +27,8 @@ found. Exit 69 means the cluster could not be asked. It runs from any host with 
 kubeconfig: gate 2 reads the restore drill's stamp from its ConfigMap, and a ConfigMap with no
 `last-success` fails the gate.
 
-**`land.sh` runs these gates at the merge.** Merging the pin is the upgrade (H1 Open question 6,
-ruled 2026-10-16), so `land.sh --arm-merge --await-merge` runs
+**`land.sh` runs these gates at the merge.** Merging the pin is the upgrade (operator
+ruling 2026-10-16), so `land.sh --arm-merge --await-merge` runs
 `runbook_gates.py longhorn-upgrade` before it merges a PR that changes `k3s_longhorn_version`.
 `scripts/deploy_tools/land_lib/pin_gate.py` owns the check. The pin is `k3s_longhorn_version` in
 `k8s/roles/longhorn/defaults/main.yml`. Before the gates, it refuses in three cases:

@@ -6,8 +6,7 @@ line, rather than with a YAML library.
 
 The bound derives from `etcd-snapshot-schedule-cron` in the installed drop-in, read each run, so a
 schedule change in the `homelab-daniel-box` package moves the bound with no `setup/k3s` apply.
-*The token comparison stays on daniel-box* and *Check 12* in
-docs/archive/host/h2-shrink-host-plane.md have the design.
+docs/recovery/k3s-etcd-restore.md describes this check and the daily token comparison.
 """
 
 import re

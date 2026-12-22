@@ -1,6 +1,6 @@
 """The held Docker engine's container case, without a container.
 
-H7's *Verification* names a proof that runs in the CI container: a dummy `docker-ce` at version
+The proof runs in the CI container: a dummy `docker-ce` at version
 A is installed and held, the real `homelab-daniel-pi` carries pins for version B, and after a
 `homelab-updater` run `docker-ce` is still at A and `homelab_docker_engine_pending` reads 1. Its
 red fixture renders the Pi package with `Depends: docker-ce (= B)` and records what apt does

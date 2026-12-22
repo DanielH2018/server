@@ -11,6 +11,7 @@ import io
 from _gates_fakes import fake_tools, raw
 from deploy_tools.runbook_gates_lib import metallb_upgrade as gates
 from lib import host_modules
+from lib.repo_paths import REPO
 
 import k3s_gates
 
@@ -55,3 +56,8 @@ def test_a_notready_node_is_flagged_as_gate_2():
     )
     assert code == 2, out
     assert "node daniel-server is Ready=False" in out
+
+
+def test_the_runbook_a_stop_names_calls_the_script():
+    runbook = (REPO / gates.RUNBOOK).read_text()
+    assert "scripts/deploy_tools/runbook_gates.py metallb-upgrade" in runbook

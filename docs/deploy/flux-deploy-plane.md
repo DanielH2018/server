@@ -1119,9 +1119,7 @@ line, and `prod` is reported equal to `last-good` only when both digests were re
 Longhorn supports no downgrade, and MetalLB's CRDs carry a conversion webhook, so a reset of
 `prod` after a failed bump would re-apply the older version over upgraded objects. A k8s role
 whose `defaults/main.yml` sets `flux_forward_only: true` is a forward-only tag. Three rules in
-`scripts/deploy_tools/promote_lib/forward_only.py` follow from it. The plan is
-`docs/archive/host/h1-cluster-config-to-flux.md`, *Forward-only tags and the
-promote rule*.
+`scripts/deploy_tools/promote_lib/forward_only.py` follow from it.
 
 - **A hold without a reset.** `decide` names, in its `no_reset` output, each forward-only tag
   whose `footprint` differs between T's `digests.json` and `last-good`'s, or that one of

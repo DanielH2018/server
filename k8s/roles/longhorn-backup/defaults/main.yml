@@ -4,15 +4,15 @@
 
 # DECIDED: forward-only. A failed revision of this tag holds and leaves `prod`, because a reset to
 # a revision before a disarm would re-arm B2 and restart the transaction-cap spiral. The hold
-# clears only by hand: `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server`. Full
-# analysis: the H1 plan's *Forward-only tags and the promote rule*.
+# clears only by hand: `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server`. The
+# rule is docs/deploy/flux-deploy-plane.md, *Forward-only tags*.
 flux_forward_only: true
 
 # DECIDED: never pruned. Under prune: true, a render that dropped a BackupTarget would make Flux
 # delete it, and a lingering RecurringJob keeps running with its own `retain`. With prune: false a
 # render that drops an object leaves it live. The cost is that an object removed here stays live
-# until the operator deletes it (**operator-only**). Full analysis: the H1 plan's *Plumbing tags
-# are never pruned*.
+# until the operator deletes it (**operator-only**). docs/deploy/flux-deploy-plane.md,
+# *Plumbing tags are never pruned*, has the rule.
 flux_prune: false
 
 k8s_autodeploy: false

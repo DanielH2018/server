@@ -54,7 +54,8 @@ cluster_base_dryrun_resources:
 # would make Flux delete it, and the API server then refuses every pod that names the class and
 # every kubectl call that runs as the identity. With prune: false a render that drops an object
 # leaves it serving. The cost is that an object removed here stays live until the operator
-# deletes it (**operator-only**). Full analysis: the H1 plan's *Plumbing tags are never pruned*.
+# deletes it (**operator-only**). docs/deploy/flux-deploy-plane.md,
+# *Plumbing tags are never pruned*, has the rule.
 flux_prune: false
 
 # Flux applies the tag, so this gates no apply.

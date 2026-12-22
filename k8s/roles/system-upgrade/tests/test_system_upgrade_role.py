@@ -60,7 +60,7 @@ def unpinned_images(docs: list[dict]) -> list[str]:
     """Each container image in `docs` that names no `@sha256:` digest.
 
     Reads pod specs, and a Plan's `prepare.image`. A Plan's `upgrade.image` is outside it,
-    because SUC builds that reference from the Plan's `version` (H6 *Open questions* 12).
+    because SUC builds that reference from the Plan's `version`.
     """
     found = []
     for doc in docs:
