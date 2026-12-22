@@ -826,7 +826,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "count(hass_person_state == 1) or vector(0)",
+          "expr": "count(hass_person_state == 1) or 0 * count(hass_person_state)",
           "legendFormat": "home",
           "refId": "A"
         }
