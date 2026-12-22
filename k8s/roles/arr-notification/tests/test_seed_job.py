@@ -97,9 +97,7 @@ def _caller(app: str) -> str:
 def test_the_apps_call_the_one_shared_seed_job():
     """One seed Job body, so a fix to one app's seed Job cannot miss another's."""
     # fact: k8s/roles/arr-notification/CLAUDE.md#The Job form
-    assert [
-        app for app in APPS if "servarr.notification_seed(" not in _caller(app)
-    ] == []
+    assert [app for app in APPS if "servarr.notification(" not in _caller(app)] == []
 
 
 @pytest.mark.parametrize("app", APPS)

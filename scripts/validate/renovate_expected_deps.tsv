@@ -52,9 +52,8 @@ regex	hosts/bootstrap-host.sh	goreleaser/nfpm	github-release-attachments	digest	
 regex	hosts/bootstrap-host.sh	k3s-io/k3s	github-releases	-	-
 regex	hosts/components/claude-code/component.yml	@playwright/mcp	npm	-	-
 regex	hosts/components/claude-code/component.yml	node	node-version	-	-
+regex	hosts/components/pi-compose/services/autoheal/compose.yaml.j2	lscr.io/linuxserver/socket-proxy	docker	digest	-
 regex	hosts/components/pi-compose/services/autoheal/compose.yaml.j2	willfarrell/autoheal	docker	digest	-
-regex	hosts/components/pi-compose/services/docker-proxy/compose.yaml.j2	lscr.io/linuxserver/socket-proxy	docker	digest	-
-regex	hosts/components/pi-compose/services/docker-proxy/compose.yaml.j2	lscr.io/linuxserver/socket-proxy	docker	digest	-
 regex	hosts/components/pi-compose/services/wg-easy/compose.yaml.j2	ghcr.io/wg-easy/wg-easy	docker	digest	-
 regex	hosts/components/pi-docker/component.yml	containerd.io	deb	-	-
 regex	hosts/components/pi-docker/component.yml	docker-buildx-plugin	deb	-	-
@@ -104,7 +103,6 @@ regex	k8s/roles/code-server/templates/Dockerfile.j2	python-dotenv	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	requests	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	ruff	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	structlog	pypi	-	-
-regex	k8s/roles/code-server/templates/Dockerfile.j2	ty	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	uv	pypi	-	-
 regex	k8s/roles/configarr/defaults/main.yml	ghcr.io/raydak-labs/configarr	docker	digest	-
 regex	k8s/roles/coredns/defaults/main.yml	rancher/mirrored-coredns-coredns	docker	digest	-

@@ -18,7 +18,8 @@ import pytest
 from diagnostics import ui_login
 
 from lib.json_types import as_object_list
-from lib.repo_paths import REPO as REPO_ROOT
+from lib.render_context import render_context
+from lib.repo_paths import K8S_ROLES, REPO as REPO_ROOT
 
 AUTHELIA_DEFAULTS = os.path.join(
     REPO_ROOT, "k8s", "roles", "authelia", "defaults", "main.yml"
@@ -366,16 +367,13 @@ def test_derive_totp_accepts_an_unpadded_secret():
         ("authelia_k8s_agent_user", ui_login.AGENT_USER),
     ],
 )
-def test_each_login_name_matches_the_authelia_role_default(key, name):
+def test_each_login_name_matches_the_one_authelia_renders(key, name):
     """Facts this script cannot derive at runtime, alongside the cookie name.
 
     A rename in the role leaves this script posting a username Authelia has no user for,
     which Authelia answers with HTTP 200 and no cookie — the same shape as a wrong password.
     """
-    with open(AUTHELIA_DEFAULTS) as f:
-        match = re.search(rf"^{key}:\s*(\S+)", f.read(), re.M)
-    assert match, f"{key} not found in {AUTHELIA_DEFAULTS}"
-    assert name == match.group(1)
+    assert name == render_context(K8S_ROLES / "authelia", strict=True)[key]
 
 
 def test_totp_parameters_match_the_seed_init_container():

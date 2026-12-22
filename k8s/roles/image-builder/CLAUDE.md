@@ -57,6 +57,9 @@ this role.
   (`scripts/renderer/renderer_lib/images.py:check_images`). Two merges in quick succession can
   build one context twice, because the second reads the bundles before the first publishes. The
   workload then rolls once more, onto the second build.
+- **Every built image's GHCR package is public** (operator ruling 2026-10-16), because no workload
+  carries a pull secret. After the `images` job first pushes a new name, the operator sets that
+  package public (**operator-only**).
 - **A pull request builds each context whose tag it moves, unpushed.** The last step of CI's
   `flux_roundtrip` job runs `ci_images.py build` over the same render and the base commit's.
   It builds only a tag the base does not render. A context that cannot build, such as a

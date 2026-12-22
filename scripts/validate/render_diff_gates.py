@@ -7,9 +7,7 @@ flux-owned and its arm 1, the order between a flux-owned and an Ansible-owned ta
 dependency edge, lost its subject. R4.7 deleted arm 4, the retirement arm, with the play's
 teardown. The numbers of the arms that stay are kept, because docs and commit messages cite
 them. A tag counts for arm 2 whenever its
-`cluster/<tag>/` or `cluster/<tag>-deferred/` output moves; the image-pin exception went with
-arm 1 (docs/archive/deploy/d6-delete-old-path.md, *The render-diff gates
-after D6*).
+`cluster/<tag>/` or `cluster/<tag>-deferred/` output moves, an image bump included.
 
 - **Arm 2, edge first.** A tag that is a k8s entry at both ends gains a `dependsOn` edge, and
   its own render moves in the same PR. A tag the PR adds is not judged: its Kustomization is
@@ -26,8 +24,7 @@ after D6*).
   applies nothing until its resume, so the change would sit merged and unapplied. The same
   change passes in the PR that resumes the tag, since the tag is then not suspended at the head.
   The arm reads the `suspended` field, never the `flux_suspend` key, so a role that derives
-  the key from another variable is covered too (d5-bulk-move.md, *A suspended role takes no
-  change*). A shared-template change whose render reaches the tag waits for the resume.
+  the key from another variable is covered too. A shared-template change whose render reaches the tag waits for the resume.
 - **Arm 6, the tag rule (D6.19).** A tag in the base render leaves the head while its role
   directory stays, `flux` is missing at the head, or a tag whose base render holds a
   PersistentVolume leaves at all (`tag_rule.py`). The publish job's guard is the same rule
@@ -37,8 +34,7 @@ Arm 3 reads the trailers from the PR's own commits, and the CI step runs on pull
 only, where `HEAD^1..HEAD` is those commits and the merge.
 
 There is no bypass for arm 2. Two PRs that merge back to back each pass alone; `docs/deploy/landing/landing.md`
-states how to split a refused PR. The plan is docs/archive/deploy/d4-ordering.md,
-*The cross-plane gate*.
+states how to split a refused PR.
 
 Exit codes: 0 clean; 1 refused; 2 a render failed, so the gate could not judge.
 
@@ -274,7 +270,7 @@ def snapshot(
         # DECIDED: both sides run under the PR's interpreter, not each commit's own `uv run
         # --frozen` environment. A dependency bump that changes the render is then invisible
         # to the gate, but no plane orders on a lockfile, and a second environment per run
-        # costs a sync. D4 Open question 12 leaves a shared layout with D6.1 to D6.
+        # costs a sync.
         cmd = [python, str(tree / "scripts/renderer/homelab_render.py"), "cluster"]
         cmd += ["--out", out]
         cmd += [arg for r in roles for arg in ("--role", r)]

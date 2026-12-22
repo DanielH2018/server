@@ -284,7 +284,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
       (**operator-only**) and its consumers redeployed. That list includes the keys the
       cluster manifests hold. *Rotating the cluster key* in `docs/deploy/secret-rotation.md` has
       the steps.
-   Source: `docs/archive/deploy/d3-secrets.md` ("Where the values come from")
+   Source: `docs/deploy/secret-rotation.md` (*Rotating the cluster key*)
    and `docs/adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md`.
 
 11. **daniel-server's host age key.** `/etc/homelab/age.key` (root, mode 0600) is the key
@@ -724,7 +724,8 @@ daniel-box's packages stages the Pi as the canary, so its gate stays open until 
     ```
 
     `findmnt` shows a tmpfs, `ls` finds the rkhunter database, `systemctl is-active` prints
-    `active`, and `docker ps` lists `wg-easy`, `autoheal` and `docker-proxy` running.
+    `active`, and `docker ps` lists `wg-easy`, `autoheal` and
+    `docker-proxy-lifecycle` running.
     The Pi runs no AIDE (#8084), so a rebuilt Pi has no `aide.db` and no mask on
     `dailyaidecheck.timer`.
 9. To re-pin the host key, write the key fields of

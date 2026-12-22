@@ -1,0 +1,171 @@
+"""Run the role's real automations and scripts against a fake bedroom.
+
+`FakeHome` is a room for `home_sim.run_steps`: three bulbs, a clock, the helpers, and the light and
+wake scripts. It logs every other service call and does nothing. A test states the room, fires a
+trigger or runs a script, and asserts the room after. `home_sim.HomeSim` is the one to use when the
+test is about thresholds, template sensors or trigger timing.
+"""
+
+from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from typing import Any
+
+import yaml
+from home_sim import FILES, passes, run_steps
+
+GROUP = "light.bedroom_lights"
+AL = "switch.bedroom_adaptive_lighting_bedroom"
+RIGHT = "light.0x001788010ff4ac53"
+LAMP = "light.0x001788010ff46108"
+LEFT = "light.0x001788010ff47ed0"
+OFF = ("off", {})
+
+
+def automation(filename: str, automation_id: str) -> dict:
+    automations = yaml.safe_load((FILES / "automations" / filename).read_text())
+    (found,) = [a for a in automations if a["id"] == automation_id]
+    return found
+
+
+def _as_timestamp(value, default=None):
+    try:
+        return datetime.fromisoformat(value).timestamp()
+    except TypeError, ValueError:
+        return default
+
+
+class FakeHome:
+    """The bedroom at `now`, with every light off, someone home, and no override set."""
+
+    def __init__(self, now: datetime):
+        self.now = now
+        self.states = {
+            "person.daniel": "home",
+            "binary_sensor.aqara_fp300_presence": "on",
+            "binary_sensor.bedroom_auto_light_allowed": "on",
+            "binary_sensor.bedroom_in_wake_window": "off",
+            "sensor.aqara_fp300_illuminance": "0",
+            "sensor.bedroom_wake_start": "unavailable",
+            "sun.sun": "above_horizon",
+            "input_datetime.bedroom_last_wake": "unknown",
+            "input_boolean.bedroom_manual_off": "off",
+            "input_boolean.bedroom_sleep_mode": "off",
+            "input_text.bedroom_al_paused_bulbs": "unknown",
+            "input_number.bedroom_light_expected_color_temp": "2700",
+            "switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom": "off",
+        }
+        self.attributes: dict[tuple[str, str], Any] = {
+            (AL, "color_temp_kelvin"): 2700,
+            (AL, "manual_control_color"): [RIGHT, LAMP, LEFT],
+        }
+        self.bulbs: dict[str, tuple[str, dict]] = {
+            bulb: OFF for bulb in (RIGHT, LAMP, LEFT)
+        }
+        self.calls: list[tuple[str, dict]] = []
+        self.lost_replies: dict[str, int] = {}
+        self.on_light_command: Callable[[SimpleNamespace], None] = lambda event: None
+        self.on_sleep: Callable[[], None] = lambda: None
+        self.scripts: dict[str, dict] = {}
+        for name in ("lighting.yaml", "wake-and-sleep.yaml"):
+            self.scripts.update(yaml.safe_load((FILES / "scripts" / name).read_text()))
+
+    def stamp(self, helper: str, when: datetime) -> None:
+        self.states[helper] = when.strftime("%Y-%m-%d %H:%M:%S")
+        self.attributes[(helper, "timestamp")] = when.timestamp()
+
+    def light(self, **shown) -> None:
+        self.bulbs = {bulb: ("on", dict(shown)) for bulb in self.bulbs}
+
+    def levels(self) -> list[Any]:
+        return [
+            attributes.get("brightness_pct") for _, attributes in self.bulbs.values()
+        ]
+
+    def lit(self) -> list[str]:
+        return [bulb for bulb, (state, _) in self.bulbs.items() if state == "on"]
+
+    def delay(self, seconds: float) -> None:
+        self.now += timedelta(seconds=seconds)
+        self.on_sleep()
+
+    def run_script(self, name: str, **fields) -> None:
+        run_steps(self.scripts[name]["sequence"], self, dict(fields))
+
+    def run_automation(self, config: dict, **trigger) -> bool:
+        """Fire the automation; False means its conditions refused the trigger."""
+        scope = {"trigger": SimpleNamespace(**trigger)}
+        if not passes(config.get("condition", []), {**self.context(), **scope}):
+            return False
+        run_steps(config["action"], self, scope)
+        return True
+
+    def call(self, service: str, data: dict) -> None:
+        self.calls.append((service, data))
+        domain, _, name = service.partition(".")
+        if domain == "script" and name in self.scripts:
+            self.run_script(name, **data)
+        elif domain == "light":
+            self.light_command(name, data)
+        elif domain in ("input_boolean", "switch"):
+            ids = data["entity_id"]
+            for entity_id in [ids] if isinstance(ids, str) else ids:
+                self.states[entity_id] = name.removeprefix("turn_")
+        elif service in ("input_number.set_value", "input_text.set_value"):
+            self.states[data["entity_id"]] = str(data["value"])
+        elif service == "input_datetime.set_datetime":
+            when = datetime.fromisoformat(data["datetime"])
+            self.stamp(data["entity_id"], when.replace(tzinfo=timezone.utc))
+
+    def light_command(self, name: str, data: dict, user_id: str | None = None) -> None:
+        """Send one light command; HA's group forwards its own to the three bulbs as a second call."""
+        ids = data["entity_id"]
+        ids = [ids] if isinstance(ids, str) else list(ids)
+        self.on_light_command(
+            SimpleNamespace(
+                data=SimpleNamespace(
+                    domain="light",
+                    service=name,
+                    service_data=SimpleNamespace(**{**data, "entity_id": ids}),
+                ),
+                context=SimpleNamespace(user_id=user_id),
+            )
+        )
+        if GROUP in ids:
+            self.light_command(name, {**data, "entity_id": list(self.bulbs)}, user_id)
+            return
+        for bulb in ids:
+            if self.lost_replies.get(bulb):
+                self.lost_replies[bulb] -= 1
+            elif name == "turn_off":
+                self.bulbs[bulb] = OFF
+            else:
+                shown = {k: v for k, v in data.items() if k != "entity_id"}
+                self.bulbs[bulb] = ("on", {**self.bulbs[bulb][1], **shown})
+
+    def context(self) -> dict:
+        def states(entity_id: str) -> str:
+            if entity_id == GROUP:
+                return "on" if self.lit() else "off"
+            if entity_id in self.bulbs:
+                return self.bulbs[entity_id][0]
+            return self.states[entity_id]
+
+        def state_attr(entity_id: str, name: str):
+            if (entity_id, name) == (GROUP, "entity_id"):
+                return list(self.bulbs)
+            if entity_id == GROUP:
+                return self.bulbs[self.lit()[0]][1].get(name) if self.lit() else None
+            return self.attributes.get((entity_id, name))
+
+        return {
+            "states": states,
+            "state_attr": state_attr,
+            "is_state": lambda entity_id, state: states(entity_id) == state,
+            "expand": lambda ids: [
+                SimpleNamespace(entity_id=i, state=self.bulbs[i][0]) for i in ids
+            ],
+            "now": lambda: self.now,
+            "as_datetime": datetime.fromisoformat,
+            "as_timestamp": _as_timestamp,
+        }

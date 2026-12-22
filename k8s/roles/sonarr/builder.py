@@ -51,35 +51,16 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     digest = digest8([deployment(ctx)])
     return {
         "job.yaml": verify_job(ctx, digest),
-        "notification.yaml": notification(ctx, digest),
+        "notification.yaml": servarr.notification(
+            ctx,
+            role_file(ctx, "defaults/main.yml", role="arr-notification"),
+            role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
+            digest,
+        ),
         # No Role: the Jobs read sonarr's API over the pod network and exec into no pod.
         "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
         "release-profile.yaml": release_profile_job(ctx, digest),
     }
-
-
-def notification(ctx: Context, deployment_digest8: str) -> list[Manifest]:
-    """arr-notification's webhook Secret and seed Job."""
-    seed = servarr.notification_seed(
-        ctx,
-        role_file(ctx, "defaults/main.yml", role="arr-notification"),
-        role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
-        deployment_digest8,
-    )
-    return [
-        servarr.notification_secret(ctx),
-        *digest_job(
-            ctx,
-            seed.name,
-            seed.script,
-            seed.script_text,
-            seed.head,
-            seed.env,
-            sa=seed.sa,
-            container=seed.container,
-            annotations=seed.annotations,
-        ),
-    ]
 
 
 def deployment(ctx: Context) -> Manifest:
@@ -120,9 +101,7 @@ def service(ctx: Context) -> Manifest:
     default = edge.default_service(ctx)
     # DECIDED: the ClusterIP is pinned, because daniel-box's host package renders it literally
     # into the fake-remux config (H7.37). An auto-assigned address would change on a Service
-    # recreate and strand the reconciler on a value nothing re-resolves. The package's copy is
-    # `fake_remux_sonarr_cluster_ip` in hosts/components/fake-remux/defaults/main.yml, and
-    # hosts/lib/tests/host_baselines/test_h737_box_components.py pins the two together.
+    # recreate and strand the reconciler on a value nothing re-resolves.
     spec = {"clusterIP": ctx["sonarr_k8s_cluster_ip"], **default["spec"]}
     return {**default, "spec": spec}
 

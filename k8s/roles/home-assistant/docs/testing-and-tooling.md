@@ -49,6 +49,8 @@ entity states on a virtual clock, evaluates the shipped thresholds and template 
 state triggers, with the restore and trigger-arming order of Home Assistant 2026.12.3. A change to how
 Home Assistant restores template sensors at start makes its model wrong, and no test here notices.
 `run_steps` in the same file interprets one automation's action list.
+`tests/fake_home.py` is the bedroom for the same `run_steps`: three bulbs whose replies can be lost, and
+the light and wake scripts.
 
 **Property tests hold the invariants that survive a retune.** The `test_*_properties.py`
 modules draw their inputs with Hypothesis, under the seed and example count of

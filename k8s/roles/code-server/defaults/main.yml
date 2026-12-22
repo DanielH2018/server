@@ -58,7 +58,7 @@ code_server_k8s_mem_request: 256Mi
 #
 # THE PLATFORM SEGMENT IS LOAD-BEARING. An API asked for "the" download of the current version
 # of a platform-specific extension returns whichever build is listed first: Open VSX returns the
-# alpine-arm64 build of ruff and ty, and the marketplace returns the win32-x64 build of Claude
+# alpine-arm64 build of ruff, and the marketplace returns the win32-x64 build of Claude
 # Code, none of which runs in this image's linux-x64 userland. `linux-x64` in the URL selects
 # the right build.
 code_server_k8s_extensions:
@@ -72,10 +72,6 @@ code_server_k8s_extensions:
     version: 2026.82.0
     url: https://open-vsx.org/api/charliermarsh/ruff/linux-x64/2026.82.0/file/charliermarsh.ruff-2026.82.0@linux-x64.vsix
     sha256: b19f5dc0ab023472104039c744b17b53fb2adedb773040838e91303b87a69fa2
-  - name: astral-sh.ty
-    version: 2026.72.0
-    url: https://open-vsx.org/api/astral-sh/ty/linux-x64/2026.72.0/file/astral-sh.ty-2026.72.0@linux-x64.vsix
-    sha256: b2051aa6f40304960685c5b7e4895e40869cc0d96d23691ccfd45e28c6fc3f1c
   # Bundles its own rust-analyzer server; resolves `std` from the rust-src the Dockerfile installs.
   - name: rust-lang.rust-analyzer
     version: 0.4.3080

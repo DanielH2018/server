@@ -261,11 +261,9 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   `k8s/roles/observability/builder.py` does. The functions and constants that
   `scripts/lib/repo_paths.py:BUILDER_ENTRIES` and `BUILDER_CONSTANTS` name stay in
   `builder.py`, because their readers look for them in that file alone, and
-  `scripts/renderer/builders/isolation.py:run_builder` refuses a part that defines one. A role
-  whose directory name is no Python identifier, such as `netpol-baseline`, keeps one
-  `builder.py`: ty resolves no relative import inside it. `run_builder` imports the parts in
-  a child process, with no bytecode cache. A tool that reads a builder's source reads every
-  file `scripts/lib/repo_paths.py:builder_files` names.
+  `scripts/renderer/builders/isolation.py:run_builder` refuses a part that defines one.
+  `run_builder` imports the parts in a child process, with no bytecode cache. A tool that reads
+  a builder's source reads every file `scripts/lib/repo_paths.py:builder_files` names.
 - **The Jobs.** A builder that defines `verify(ctx)` writes the role's `<tag>-verify` files
   with it, in the shape `manifests` returns, and `precheck(ctx)` writes `<tag>-precheck`.
   The files are unlabelled. `ctx` also carries `flux_job_image`, `flux_job_connect`,
@@ -322,9 +320,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   digest-named Job and its ServiceAccount, and
   `scripts/renderer/renderer_lib/digest8.py:digest8` is the digest a Job's spec carries.
   `scripts/renderer/builders/servarr.py` holds the \*arr Deployment, its exportarr
-  sidecar, the Allowed Hosts env, and the Secret and arguments of arr-notification's seed
-  Job, which the role hands to `digest_job`. The library holds only the arguments a role
-  passes. `tests/repo/_builder_shape_rows.py` holds four census rows that read each
+  sidecar, the Allowed Hosts env, and arr-notification's Secret and seed Job. `tests/repo/_builder_shape_rows.py` holds four census rows that read each
   builder's syntax tree. A container `securityContext`,
   container `resources` or LSIO `PUID`/`PGID` entry written as a literal dict fails its
   row, as does a Deployment or DaemonSet that writes a field `spec_shell` or `pod_shell`

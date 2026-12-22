@@ -8,13 +8,14 @@ import copy
 import io
 import json
 import urllib.error
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from email.message import Message
 from pathlib import Path
 
 import pytest
 
 from dags.homelab_warehouse import prom_rollup as pr
+from dags.homelab_warehouse.warehouse import DayNotHeld
 
 DAY = date(2026, 11, 17)
 WINDOW = pr.DayWindow.for_day(DAY)
@@ -130,3 +131,19 @@ def test_an_http_error_is_not_retried():
         with pytest.raises(urllib.error.HTTPError):
             pr.fetch_range(pr.PROM_URL, "not promql(", WINDOW, opener, lambda s: None)
     assert len(calls) == 1
+
+
+def test_a_day_is_held_only_while_prometheus_holds_its_baseline_too():
+    day = date(2026, 11, 10)
+    oldest = datetime(2026, 11, 9, tzinfo=timezone.utc).timestamp()
+    sample = {"metric": {}, "value": [0, str(oldest)]}
+    answer = {"status": "success", "data": {"result": [sample]}}
+    opener, _ = _opener([answer, answer])
+
+    window = pr.held_window(day, timedelta(days=1), opener)
+
+    assert window == pr.DayWindow.for_day(day)
+    with pytest.raises(
+        DayNotHeld, match=r"holds samples from 2026-11-09 .* reads from 2026-11-02"
+    ):
+        pr.held_window(day, timedelta(days=8), opener)
