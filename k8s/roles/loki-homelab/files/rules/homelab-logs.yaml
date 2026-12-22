@@ -56,7 +56,9 @@ groups:
       # daniel-pi container streams, and fires when one container exceeds 20. `error` is
       # deliberately absent from the pattern: it appears in ordinary output constantly, and an
       # alert on it gets ignored. These four mean the process gave up. `for: 5m` is the startup
-      # grace. No container is on an ignore list; soularr has its own threshold of 60.
+      # grace. No container is on an ignore list; soularr has its own threshold of 60. Loki logs
+      # the text of each query it runs, so a search for one of these words matches its own log
+      # line. The loki arm drops the lines that carry a query.
       #
       # DECIDED: soularr's threshold is 60 (#10837). It prints a `Traceback` header line for each
       # Soulseek peer that is offline or refuses a browse (an HTTP 404 on
@@ -77,7 +79,9 @@ groups:
       # reason to call it ordinary.
       - alert: WorkloadLogErrors
         expr: >-
-          sum by (container) (count_over_time({job=~"k8s|pi", container!="soularr"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [1h])) > 20
+          sum by (container) (count_over_time({job=~"k8s|pi", container!~"soularr|loki"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [1h])) > 20
+          or
+          sum by (container) (count_over_time({job=~"k8s|pi", container="loki"} |~ `(?i)(panic:|fatal|traceback|out of memory)` != `query=` [1h])) > 20
           or
           sum by (container) (count_over_time({container="soularr"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [1h])) > 60
         for: 5m
