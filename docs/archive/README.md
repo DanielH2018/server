@@ -99,10 +99,8 @@ on the operator's decision that no manual staging sessions continue. Both pages 
 system that no longer runs; what survives out of them is the libvirt substrate in
 `hosts/components/hypervisor`, which the monthly etcd restore drill uses.
 
-The docs-guard slices stay live under `docs/target-architecture/docs-guard/`, because G7 and
-G11 are in progress. Nothing else is left under `docs/target-architecture/`. A comment that
-cites an archived plan cites its path under `docs/archive/`, and a `#` line in a template or
-a shipped file renders into a manifest or a host package, so editing that citation restarts
+A comment that cites a page here cites its path under `docs/archive/`. A `#` line in a template
+or a shipped file renders into a manifest or a host package, so editing that citation restarts
 the workload or rebuilds the package.
 
 ## Plans that left the tree
@@ -121,3 +119,4 @@ A clone without the tag gets it with `git fetch origin tag archive-2026-12`.
 | Set | Where its rules live |
 |---|---|
 | `render/` (4 plans) | [The homelab-render renderer](../deploy/homelab-render.md), [ADR-0028](../adr/0028-the-renderer-supports-a-closed-jinja-subset.md) |
+| `docs/target-architecture/docs-guard/` (11 plans) | [ADR-0023](../adr/0023-fact-support-is-a-diff-notice.md), [ADR-0031](../adr/0031-each-kind-of-fact-has-one-stateless-detector.md), `.claude/rules/facts.md` |
