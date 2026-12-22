@@ -1558,12 +1558,26 @@ Then drop `last_built` with the command in the `ancestry` section, so the next r
 every package. A package whose render did not change is published with the same content at the
 new version, which costs each host one install.
 
-### `reason="no-green"` that persists: a renamed CI job
+### `reason="no-green"` that persists: master CI has had no green commit
 
-The builder grades each commit over `CI_CONTEXTS`, which the role renders from
-`ci_required_contexts`. When a CI job is renamed, no commit carries the old context, so no
-commit is ever green. Change `ci_required_contexts` in `estate/vars.yml` to
-the new name, spelled exactly as `ci.yml`'s `name:`, and merge that. The builder's
+The `sha` label names the oldest commit the builder has not built. It is not the last green commit, and not
+always the commit that broke CI.
+
+The first cause is that master CI has had no green commit since that `sha`: its runs failed,
+were cancelled or have not finished. To read master CI, run:
+
+```bash
+uv run python scripts/diagnostics/probe.py landing
+```
+
+Get master green with a pull request, or re-run a cancelled run. The next builder run then
+builds the newest green commit, with no edit to the builder's state.
+
+The second cause is a renamed CI job: GitHub shows master green while the reason stays
+`no-green`. The builder grades each commit over `CI_CONTEXTS`, which the role renders from
+`ci_required_contexts`. No commit carries the old context, so no commit is ever green. Change
+`ci_required_contexts` in `estate/vars.yml` to the new name, spelled exactly as `ci.yml`'s
+`name:`, and merge that. The builder's
 `builder.conf` and the `homelab-checkout-sync` unit both render the key, so neither changes
 until a host package carries it. The updater installs the builder's copy once the builder
 builds `homelab-daniel-box` with the new list.
