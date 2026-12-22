@@ -1,6 +1,5 @@
 # The check producers that run in pods: the crowdsec-jobs sidecar's three jobs, configarr's sync
-# Jobs and airflow's metadata DB clean. Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim. The
-# design is docs/archive/monitoring/m6-retire-kuma.md, batch B6b.
+# Jobs and airflow's metadata DB clean. Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
 # THREE SOURCES.
 # - The sidecar serves `homelab_check_*` on the `crowdsec-jobs` scrape job, the series shape of
@@ -9,7 +8,7 @@
 # - airflow-db-clean is judged from its CronJob's `kube_cronjob_status_*` series.
 #
 # THE LITERALS. tests/services/alert_rules/test_pod_producer_rule_literals.py pins configarr's
-# age limit and Job-name pattern to the role (M1 convention 1).
+# age limit and Job-name pattern to the role.
 #
 # NO `for:` ON A FAILED RULE, except AirflowDbCleanFailed, whose hold waits out a run in progress. A run that fails is a verdict, not a sample. The stale and absent rules hold 5m or 10m, because a
 # restart or a rolled kube-state-metrics leaves a gap that is not a fault.

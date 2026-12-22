@@ -1,6 +1,5 @@
 # The deploy tag of every workload, as the C7 `service` label a per-workload alert joins to.
-# Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim. The design is
-# docs/archive/monitoring/m2-first-bridge-family.md, "The workload-service mapping".
+# Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
 # Each rule emits exactly one series per workload, with value 1. Its domain is the family a
 # census alert counts, so every workload an alert can see has a series here. Each resolution

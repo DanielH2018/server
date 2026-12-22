@@ -77,8 +77,7 @@ key per group in `loki_homelab_rule_groups`. Two checks cover them:
 
 Nothing else in `rule_problems` reads that directory, and pint does not lint it. LogQL has no
 `promtool test rules` counterpart, so the fires-in-a-test conventions cannot apply, and the
-directory's separation from the observability role's `files/rules/` is the exemption M5's slice
-plan names.
+directory's separation from the observability role's `files/rules/` is what exempts it.
 
 THE GO-TEMPLATE SURVIVAL CHECK. `alertmanager.yml` is part of a Jinja template, and every Go
 template expression in it sits inside a Jinja raw block. Jinja refuses most Go expressions as

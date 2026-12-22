@@ -12,11 +12,16 @@ See repo-root `CLAUDE.md` for shared conventions.
 
 ## Notable
 
-- **Karma replaces Alertmanager's own UI**, which has no route of its own.
-  `docs/archive/monitoring/alertmanager-ui-and-readers.md` records why. Karma
+- **Karma replaces Alertmanager's own UI**, which has no route of its own and shows no severity
+  until a group is expanded. Karma
   reads Alertmanager in-cluster, and `proxy: true` sends the silence writes its UI makes
   through the Karma pod, because a browser cannot reach the in-cluster URI.
   `k8s/roles/netpol-baseline/builder.py:alertmanager_callers` admits it.
+- **Grafana gets no Alertmanager datasource.** Grafana admits a login at `one_factor`, and a
+  Grafana Admin could silence every page through that datasource. A route that can silence a page
+  needs `two_factor`.
+- **A one-off planned window is a silence made here.** A recurring window belongs in
+  Alertmanager's `time_intervals`, as the weekly reboot's does.
 - **Both routes need `admins` at `two_factor`.** Karma can silence every page. The authelia
   role's hand-written rule pairs for `karma.local` and `karma.<domain>` admit `group:admins` and
   deny everyone else. The `karma.local` pair admits RFC1918 sources only. The public pair admits

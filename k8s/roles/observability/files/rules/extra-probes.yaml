@@ -1,7 +1,6 @@
 # The extra probes and the Pi's port arm, read from the `blackbox-extra` and
 # `blackbox-pi-ports` scrape jobs. Plain YAML, never Jinja: builder.py:prometheus_rules carries
-# this file verbatim. The design is docs/archive/monitoring/m6-retire-kuma.md,
-# "B0, B5, B7 and B8".
+# this file verbatim.
 #
 # ExtraProbeFailedCritical is critical, so Discord and email; the rest are warnings, so
 # Discord alone. ScrapeTargetDown (service loki-homelab) covers Loki's /ready.

@@ -34,7 +34,7 @@ CONTAINER_FLAGS = frozenset(
         "--no-collector.wifi",
     }
 )
-# H3.6 turns the textfile collector on, over the directory M3's contract describes.
+# H3.6 turns the textfile collector on, over the directory the producer metric contract describes.
 TEXTFILE_DIR = "/var/lib/node-exporter-textfile"
 NETCLASS_IGNORED = "^(lo|docker0|br-[0-9a-f]+|veth[0-9a-f]+)$"
 UNIT_FLAGS = (
@@ -120,7 +120,7 @@ def test_the_unit_runs_the_binary_homelab_tools_installs() -> None:
 
 
 def textfile_dir_problems(tmpfiles: str, unit: str, sys_user: str) -> list[str]:
-    """Why the package does not create the textfile directory as M3's contract says, if it doesn't."""
+    """Why the package's textfile directory breaks the producer metric contract, if it does."""
     lines = [
         ln.split()
         for ln in tmpfiles.splitlines()

@@ -1,19 +1,17 @@
-# The B4 host checks of M6 (docs/archive/monitoring/m6-retire-kuma.md, batch B4): the
-# two UPS secondary watchdogs, the three fake-remux heartbeats, the monthly etcd restore drill
+# Host checks from the other components: the two UPS secondary watchdogs, the three fake-remux heartbeats, the monthly etcd restore drill
 # with its egress-fence leg, the weekly list-only etcd drill on daniel-box, and the renovate
 # notifier and agent. Each producer writes a
 # `homelab_check_*` textfile to the `node` scrape job, so these rules read the metric contract of
-# docs/archive/monitoring/m3-textfile-timer.md. Plain YAML, never Jinja:
-# builder.py:prometheus_rules carries this file verbatim.
+# docs/monitoring/alerting/alert-plane-rules.md, *The producer metric contract*. Plain YAML, never
+# Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
 # Severity: `critical` for both UPS secondaries and the full drill, which email as well as
-# notify Discord, and `warning` for the rest. `service` is the host as a literal, because a node is not a workload (M3's open
-# question 3). Each pair is `<Check>Failed` and `<Check>NotReporting`, the shape M3 fixed:
-# NotReporting reads the timestamp against the deadline, falls back to absent_over_time over the
-# same deadline, and leaves a dead exporter to the `targets` check.
+# notify Discord, and `warning` for the rest. `service` is the host as a literal, because a node is not a workload.
+# Each pair is `<Check>Failed` and `<Check>NotReporting`, the contract's shape: NotReporting reads
+# the timestamp against the deadline, falls back to absent_over_time over the same deadline, and
+# leaves a dead exporter to ScrapeTargetDown.
 #
-# THE CHECK LABEL IS NOT ALWAYS THE SYSLOG TAG. M3 names a check file after its producer's tag,
-# which assumes one verdict per tag. fake-remux-health pushes three tiles under one tag and the
+# THE CHECK LABEL IS NOT ALWAYS THE SYSLOG TAG. fake-remux-health pushes three tiles under one tag and the
 # etcd drill orchestrator pushes two, so each verdict has its own check name: fake-remux-scan,
 # fake-remux-replace, mkv-attachment-repair, etcd-restore-drill-vm and
 # etcd-restore-drill-egress-fence.
@@ -30,8 +28,8 @@
 # the next 06:00 run writes a verdict, so re-arm just before a run or expect that one warning.
 #
 # Each deadline is the DEADLINE_S its producer renders, and both literals of a NotReporting rule
-# are pinned to it by hosts/tests/host_checks/test_rule_deadline_literals.py (M1 convention 1). The two
-# 10-minute producers render 2 x period + 300 = 1500, M3's rule. The monthly drill renders its
+# are pinned to it by hosts/tests/host_checks/test_rule_deadline_literals.py. The two
+# 10-minute producers render 2 x period + 300 = 1500. The monthly drill renders its
 # cadence plus slack, 3024000 (35 days), and the weekly list-only drill's unit 691200 (8 days).
 # The renovate units render 129600 and 100800.
 #

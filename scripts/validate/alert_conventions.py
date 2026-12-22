@@ -1,8 +1,7 @@
 """Hold the observability role's Prometheus rule files to the conventions promtool cannot check.
 
 promtool accepts a rule that pages nobody useful, and a rule file that never reaches
-Prometheus. `rule_problems` holds the role's rule files to the conventions in
-`docs/archive/monitoring/m1-alertmanager.md`:
+Prometheus. `rule_problems` holds the role's rule files to these conventions:
 
 - every rule file parses, and holds one group named like the file;
 - the stems in `files/rules/`, `observability_rule_groups` and the rendered `prometheus-rules`
@@ -12,7 +11,7 @@ Prometheus. `rule_problems` holds the role's rule files to the conventions in
   `"true"`;
 - every alert carries a `service` from one of three sources:
     - a literal label;
-    - M2's join shape (`service_from_mapping`): a `group_left(service)` join to a
+    - the join shape (`service_from_mapping`): a `group_left(service)` join to a
       workload-service recording rule, with a `label_replace` that maps a workload the join
       misses to `service="unmapped"`;
     - its scrape job's targets (`service_from_job`). Every vector selector in the expression

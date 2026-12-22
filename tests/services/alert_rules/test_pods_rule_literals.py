@@ -2,7 +2,7 @@
 
 The rule file is plain YAML, so each `check` label, Deployment name, ConfigMap name, CronJob name
 and age limit is a literal that mirrors a role default, a rendered manifest or a constant in a
-script (M1 convention 1). A role that renamed its verdict ConfigMap, a Deployment that changed
+script. A role that renamed its verdict ConfigMap, a Deployment that changed
 name, or a retuned schedule would leave a shadow rule reading an object that no longer exists
 and staying quiet. M6 batch B7. `test_pod_producer_rule_literals.py` does the same for B6b's
 `pod-producers.yaml`.

@@ -1,7 +1,7 @@
 # blackbox-exporter — HTTP probes of the ingress names, for Prometheus to scrape
 
 `prom/blackbox-exporter` on `:9115`, in the `homelab` namespace. It probes a URL when
-Prometheus asks it to on `/probe`. `docs/archive/monitoring/m4-blackbox-ingress.md` is the plan. Prometheus
+Prometheus asks it to on `/probe`. Prometheus
 scrapes it through observability's `blackbox-ingress` job, one target per routed entry, and the
 `ingress-probes` rule group alerts on the result. See repo-root `CLAUDE.md` for shared
 conventions.
@@ -30,7 +30,7 @@ conventions.
 - **No deploy-order edge against `observability`.** The entry carries no `depends_on`, and no
   prose states an order between this role and Prometheus. An edge onto it would move
   `observability` last in the derived order, and under Flux it would hold every pager change
-  behind this role's readiness. The plan's *No deploy-order edge* has the full reasoning. The
+  behind this role's readiness. The
   entry sits above `netpol-baseline` in `containers_list` only because that role must stay
   last.
 - The Kustomization's `wait` replaces the rollout gate, and the restart checksum the renderer

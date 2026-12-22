@@ -52,9 +52,8 @@ def alertmanager_read_route(ctx: Context) -> Manifest:
 
     Prometheus's `ALERTS` series shows neither, and monitor-bridge's gates live in
     Alertmanager `inhibit_rules`, so without this door an inhibited alert is invisible to
-    every host tool. The design is answer 2 of
-    docs/archive/monitoring/alertmanager-ui-and-readers.md, which accepts the
-    unauthenticated LAN read. The door is narrow on purpose:
+    every host tool. The operator accepts the unauthenticated LAN read, silence comments and
+    creators included. The door is narrow on purpose:
 
     1. `Method(GET)`. Every write in Alertmanager's /api/v2 is a POST or a DELETE, so a
        write matches no router and Traefik answers 404.
@@ -114,8 +113,7 @@ def alertmanager(ctx: Context) -> list[Manifest]:
     """Alertmanager, which routes Prometheus's alerts, and its Service.
 
     The receivers are Discord, email, a blackhole for shadow alerts, and the Healthchecks.io
-    check that watches it from outside. The design is the M1 slice plan,
-    docs/archive/monitoring/m1-alertmanager.md. Prometheus sends alerts to the Service and
+    check that watches it from outside. Prometheus sends alerts to the Service and
     scrapes `alertmanager_*` from the same port, and Karma reads and silences through it.
     """
     container = {

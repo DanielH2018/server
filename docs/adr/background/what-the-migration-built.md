@@ -68,7 +68,7 @@ the `CLAUDE.md` sections that cite code a PR changed.
 against. The slice plans leave the tree one set at a time, once each rule still in force has
 a live page. The git tag `archive-2026-12` holds every plan, and
 [the archive index](../../archive/README.md#plans-that-left-the-tree) says how to search it.
-The `deploy/`, `host/` and `monitoring/` sets are still in the archive.
+The `deploy/` and `host/` sets are still in the archive.
 
 The docs-guard slices G6 to G11 ran past the migration's end.
 [ADR-0031](../0031-each-kind-of-fact-has-one-stateless-detector.md) opened them on

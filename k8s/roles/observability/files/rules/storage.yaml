@@ -2,8 +2,7 @@
 # `kubernetes-apiserver` scrape jobs: the Longhorn volumes' redundancy, the claims' fullness, the
 # snapshot space against a declared cap, each node's Longhorn disk against the replica scheduling
 # floor, the CSI mounts and etcd's database size. Plain YAML, never Jinja:
-# builder.py:prometheus_rules carries this file verbatim. The design is
-# docs/archive/monitoring/m6-retire-kuma.md, batch A5.
+# builder.py:prometheus_rules carries this file verbatim.
 #
 # All eleven are critical, so Discord and email.
 #
@@ -55,7 +54,7 @@ groups:
       # The bridge's "no longhorn_volume_robustness series" branch: the one-hot shape guarantees a
       # `state="healthy"` series per volume even at value 0, so its absence means the exporter
       # went away, which is not the same as healthy. The second arm requires up == 1, so a failed
-      # scrape stays ScrapeTargetDown's page (M1 convention 5). `for: 15m` is the bridge's
+      # scrape stays ScrapeTargetDown's page. `for: 15m` is the bridge's
       # "scrape gap grace", its 3-cycle streak.
       # DECIDED: `for: 15m`, the bridge's 3-cycle streak kept as is.
       - alert: LonghornVolumesMissing

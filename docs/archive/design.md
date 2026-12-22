@@ -388,12 +388,12 @@ a tag that is not flux-owned (M6 Open question 4), so that flip waits on the dri
 | D4 | [Ordering](deploy/d4-ordering.md) | An aborted policies-first change leaves its dependents unapplied |
 | D5 | [Bulk move](deploy/d5-bulk-move.md) | Every role is flux-owned, and `promote` waits on the soak Job's `flux/soak` status |
 | D6 | [Delete the old deploy path](deploy/d6-delete-old-path.md) | The deployer's k8s arms are gone, its host-plane arm stays until H7, and an ADR supersedes ADR-0010 |
-| M1 | [Alertmanager and its watcher](monitoring/m1-alertmanager.md) | Alertmanager scaled to 0 pages through Healthchecks.io |
-| M2 | [One bridge family to rules](monitoring/m2-first-bridge-family.md) | The workload and DaemonSet-floor checks are rules with zero-series tests |
-| M3 | [One host timer to the textfile collector](monitoring/m3-textfile-timer.md) | disk-health alerts on a grace derived from its own schedule |
-| M4 | [blackbox_exporter for the ingress probes](monitoring/m4-blackbox-ingress.md) | Ingress probes run alongside Kuma through one Sunday reboot |
-| M5 | [loki-homelab ruler](monitoring/m5-loki-ruler.md) | Two of the bridge's three Loki checks are ruler rules, each selector matching a stream; `swallowed_verdicts` waits for M6 |
-| M6 | [Switch the readers and retire Kuma](monitoring/m6-retire-kuma.md) | `probe.py health` reads `ALERTS`, and Kuma and the push tokens are gone |
+| M1 | Alertmanager and its watcher | Alertmanager scaled to 0 pages through Healthchecks.io |
+| M2 | One bridge family to rules | The workload and DaemonSet-floor checks are rules with zero-series tests |
+| M3 | One host timer to the textfile collector | disk-health alerts on a grace derived from its own schedule |
+| M4 | blackbox_exporter for the ingress probes | Ingress probes run alongside Kuma through one Sunday reboot |
+| M5 | loki-homelab ruler | Two of the bridge's three Loki checks are ruler rules, each selector matching a stream; `swallowed_verdicts` waits for M6 |
+| M6 | Switch the readers and retire Kuma | `probe.py health` reads `ALERTS`, and Kuma and the push tokens are gone |
 | H1 | [Hand the cluster content to Flux](host/h1-cluster-config-to-flux.md) | A Longhorn bump lands with no hand apply |
 | H2 | [Shrink the host plane](host/h2-shrink-host-plane.md) | The cluster-reading crons are CronJobs or native features, one family per PR |
 | H3 | [Pi pilot](host/h3-pi-pilot.md) | A later version's added `Depends` installs, and a merge's SHA shows on the Pi |
