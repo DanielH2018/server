@@ -12,7 +12,7 @@ A spec lists each secret-bearing file under `outputs:`::
         owner: root
         group: root
         mode: "0600"
-        keys: [alloy_pi_http_password]        # every secret the template reads, exactly
+        keys: [monitor_discord_webhook_url]   # every secret the template reads, exactly
         dependents: [homelab-compose.service] # units reconcile restarts when it changes
         persist: false                        # true puts it under /var/lib/homelab-secrets
         link: true                            # false ships no symlink at `path` (a drop-in)

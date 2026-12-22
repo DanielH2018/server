@@ -140,22 +140,6 @@ def test_a_hand_written_job_reads_its_target_port_from_the_entry():
     assert targets["home-assistant"] == ["home-assistant.homelab.svc:9999"]
 
 
-def test_the_alloy_pi_job_reads_its_port_from_the_pis_entry():
-    """daniel-box's containers_list holds no Pi entry, so the job reads the Pi's through `hosts`."""
-    ctx = host_context()
-    hosts = copy.deepcopy(ctx["hosts"])
-    # Since H5.8 the Pi's alloy entry sits in `compose_services`, which the job reads as well.
-    entry = next(
-        e for e in hosts["daniel-pi"]["compose_services"] if e["name"] == "alloy"
-    )
-    assert entry["port"] != 9999
-    entry["port"] = 9999
-    targets = _scrape_targets(
-        render_role_template("observability", "prometheus.yaml", {"hosts": hosts})
-    )
-    assert targets["alloy-pi"] == [f"{ctx['k8s_pi_client_ip']}:9999"]
-
-
 def test_the_gpu_jobs_pod_filter_and_the_exporters_listener_read_one_port():
     """The gpu job discovers pods, so its port lives in a relabel regex, not in a target."""
     entries = copy.deepcopy(host_context()["services"])

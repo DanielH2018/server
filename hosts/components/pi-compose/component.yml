@@ -12,8 +12,8 @@
 # hosts/lib/tests/pi_compose/test_pi_compose_network_measurement.py records what Compose does with an
 # unlabelled network of the same name.
 #
-# The `outputs:` entry below is the Compose env file. Autoheal's webhook and alloy's HTTP password
-# are the secrets a compose file reads. The includes carry `env_file:` and `keys:` lists exactly
+# The `outputs:` entry below is the Compose env file. Autoheal's webhook is the one secret a compose
+# file reads. The includes carry `env_file:` and `keys:` lists exactly
 # the secrets the compose files read.
 # The Pi's SOPS file must hold each key: the operator runs `host_secrets.py sync daniel-pi`.
 #
@@ -29,7 +29,7 @@ outputs:
     owner: root
     group: root
     mode: "0600"
-    keys: [alloy_pi_http_password, monitor_discord_webhook_url]
+    keys: [monitor_discord_webhook_url]
     dependents: [homelab-compose.service]
     format: dotenv   # homelab-secrets refuses a `'` or a newline in a value
 # The boot path, reconcile's step 2 and the restart set all need this link.

@@ -6,11 +6,11 @@ Renovate's extract, held against `scripts/validate/renovate_expected_deps.tsv` i
 it reads every service's image with its digest and that its autoReplaceStringTemplate writes
 each live pin back unchanged. The guards here check two things the extract cannot see:
 
-- the table extracts from exactly the four compose files, so a service that loses its manager
+- the table extracts from exactly the three compose files, so a service that loses its manager
   fails as a missing member;
 - the pinDigests rule reaches each compose file.
 
-The `pi-` and `alloy-` rows of test_renovate_package_rules.py hold the packageRules to what
+The `pi-` rows of test_renovate_package_rules.py hold the packageRules to what
 the operator ruled on 2026-10-29 (H5's Open question 1).
 
 Run: uv run pytest scripts/tests/test_renovate_pi_compose_pins.py
@@ -25,7 +25,6 @@ _SERVICES = "hosts/components/pi-compose/services"
 
 # Named rather than derived, so a service that loses its manager fails as a missing member.
 PI_IMAGES = {
-    f"{_SERVICES}/alloy/compose.yaml.j2": {"grafana/alloy"},
     f"{_SERVICES}/autoheal/compose.yaml.j2": {"willfarrell/autoheal"},
     f"{_SERVICES}/docker-proxy/compose.yaml.j2": {"lscr.io/linuxserver/socket-proxy"},
     f"{_SERVICES}/wg-easy/compose.yaml.j2": {"ghcr.io/wg-easy/wg-easy"},

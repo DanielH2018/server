@@ -189,7 +189,7 @@ daniel-pi runs no kubelet, so `targets`, `alerts` and `health --docker` each nee
 equivalent of the cluster checks above, backed by `probe_lib/pi_plane.py`.
 
 - **`targets --pi`** — Prometheus scrape-target health, scoped to daniel-pi. The declared job
-  set (`node-pi`, `alloy-pi`) is parsed from `k8s_pi_client_ip` static targets in
+  set (`node-pi`, `dockerd-pi`, `containerd-pi`) is parsed from `k8s_pi_client_ip` static targets in
   `k8s/roles/observability/templates/config/prometheus.yml.j2` rather than hand-listed, so a renamed or added job needs no change here.
   A declared job absent from the live set is reported MISSING and fails the gate — dividing the
   Pi's own live set by itself would repeat `monitors`' N/N-up mistake.

@@ -23,8 +23,10 @@ packages from a repository signed with a throwaway key with `python3 -m http.ser
   * remove the host package, and the next run reinstalls it;
   * cold-install the head version on a fresh container;
   * install the real Pi package by hand on a fresh container, and `systemd-sysctl --cat-config`
-    reads its sysctl.d files and sets vm.swappiness from them; then change its drop-in on
-    homelab-updater.timer, and the timer, which has an enable link (H3.9b), stays active;
+    reads its sysctl.d files and sets vm.swappiness from them, and its log forwarder pushes a
+    container's line under its sandbox (`validate_lib/log_forwarder_check.py`); then change its
+    drop-in on homelab-updater.timer, and the timer, which has an enable link (H3.9b), stays
+    active;
   * install the real Pi package by hand on a fresh container, then upgrade to one rendered with
     optimize_pi_recovery_restart_enabled false, and homelab-pi-recovery.timer, which was
     active, is stopped with no reboot (H3.8b's recovery disarm; `validate_lib/disarm_case.py`).
@@ -148,6 +150,7 @@ from validate.validate_lib.host_fixtures import (
     render_fixture,
     updater_variant,
 )
+from validate.validate_lib.log_forwarder_check import expect_forwarder_ships
 
 LOCK_HELD = "/run/test-lock.held"
 PKGCACHE = "/var/cache/apt/pkgcache.bin"
@@ -525,6 +528,7 @@ class Cases:
             # The users arm creates node_exporter in the homelab band, below the dynamic range.
             expect_declared_uids(c)
             expect_boot_sysctl(c)
+            expect_forwarder_ships(c)
             state = c.active(timer)
             expect(state == "active", f"{timer} is {state} after the install")
             if self.tools:

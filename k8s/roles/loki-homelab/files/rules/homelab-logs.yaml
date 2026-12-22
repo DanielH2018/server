@@ -51,8 +51,8 @@ groups:
         annotations:
           summary: 'daniel-pi: the containers have shipped nothing to loki-homelab in 3 hours.'
           description: >-
-            No container log line from daniel-pi reached loki-homelab in 3 hours. Read the
-            alloy container on daniel-pi with `probe.py pi containers`.
+            No container log line from daniel-pi reached loki-homelab in 3 hours. Read
+            `systemctl status homelab-log-forwarder` on daniel-pi.
       # Counts, per container, the lines that match the pattern over 1h in the cluster pod and
       # daniel-pi container streams, and fires when one container exceeds 20. `error` is
       # deliberately absent from the pattern: it appears in ordinary output constantly, and an

@@ -229,7 +229,7 @@ def test_pi_keeps_a_pi_job_or_a_pi_service_and_drops_the_rest():
 def test_the_pi_jobs_include_the_published_port_probes():
     """PiPortDead's job targets the Pi through `hostvars`, not `k8s_pi_client_ip`."""
     jobs = alerts.pi_alert_jobs(pi_plane.PROMETHEUS_TEMPLATE_PATH.read_text())
-    assert {"node-pi", "alloy-pi", "blackbox-pi-ports"} <= jobs
+    assert {"node-pi", "dockerd-pi", "blackbox-pi-ports"} <= jobs
     assert "node" not in jobs
 
 

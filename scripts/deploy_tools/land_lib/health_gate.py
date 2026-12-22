@@ -33,7 +33,7 @@ def tag_platforms(tag: str, host_vars: Path) -> set[str]:
     `k8s` for a `k8s/services.yml` entry, `docker` for an entry of the Pi's
     `compose_services`, and empty for a tag neither declares. A Docker-only tag has nothing on
     the cluster to check, and probing it there first could find a same-named cluster workload
-    (loki-homelab's Alloy DaemonSet) and report the Pi's undeployed container healthy.
+    (the cluster's own wg-easy) and report the Pi's undeployed container healthy.
     """
     estate = Estate(Inventory(host_vars=host_vars, services=services_file(host_vars)))
     pi = estate.own_vars(PI_HOST)
@@ -127,9 +127,8 @@ def check_one(
       - {'docker'} probes the Pi only, and a miss there is `unhealthy`, never `skipped`. The
         k8s probe is not consulted at all: a Docker-only tag has no role under k8s/roles/, so
         probe.py falls back to guessing a workload by the tag's name, and a same-named cluster
-        workload answers for it. `alloy` is the Pi's log shipper AND the
-        name of loki-homelab's cluster DaemonSet, so the gate would read the DaemonSet's 2/2
-        ready and report the Pi's undeployed container healthy.
+        workload answers for it, so the gate would report the Pi's undeployed container
+        healthy.
       - {'k8s'} probes the cluster only, `skipped` when the role declares no workload.
       - both probes both, and each side's own rule applies.
       - neither (a block tag, a typo --skip-tag-check let through) keeps the old order: k8s

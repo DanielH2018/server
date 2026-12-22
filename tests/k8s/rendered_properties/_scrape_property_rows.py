@@ -270,7 +270,7 @@ SCRAPE_PROPERTIES = (
         ),
         min_matches=10,
         must_find=frozenset(
-            {"node-pi", "alloy-pi", "dockerd-pi", "containerd-pi", "blackbox-extra"}
+            {"node-pi", "dockerd-pi", "containerd-pi", "blackbox-extra"}
         ),
     ),
     Property(

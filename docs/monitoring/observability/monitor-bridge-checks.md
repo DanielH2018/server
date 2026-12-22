@@ -551,7 +551,7 @@ same empty sandbox. The rule's description carries that hint, and `ssh daniel-pi
 a stopped container from a detached one. `PiHostDown` inhibits `PiPortDead`, as
 `EXPORTER_DEPENDENT["node-pi"]` suppressed the port arm while the Pi's exporter was down.
 `udp_port` is not probed, because a UDP port has no TCP-connect equivalent. The arm adds a named
-port and no reachability coverage: Kuma HTTP-monitored wg-easy and `ScrapeTargetDown` covers
+port and no reachability coverage: Kuma HTTP-monitored wg-easy and `ScrapeTargetDown` covered
 `alloy`, but nothing said which port went quiet, and the 2026-08-08 sweep across four monitors for
 that answer missed dozzle. The Pi limits carry `DECIDED:` markers in `hosts.yaml`, the port
 set is pinned in

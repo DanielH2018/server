@@ -11,8 +11,8 @@ renderer writes, under `/usr/lib/homelab/compose/`:
   secret withheld, at mode 0644, so a secret in such a file fails the render. Any other file is
   copied. The compose file's context holds `<service>_<stem>_sha256` for each of these files,
   with dashes in the service name written as underscores, so a label can carry the file's hash
-  and `up -d` recreates the container when the file changes (alloy's `config.alloy` reads as
-  `alloy_config_sha256`). The renderer therefore renders these files first.
+  and `up -d` recreates the container when the file changes (service `app`'s `config.yml` reads as
+  `app_config_sha256`). The renderer therefore renders these files first.
 - `compose.yaml`, the project: its `include:` names each service's file, the data directory the
   Ansible-era project used as `project_directory`, and `compose.env` as `env_file` when any
   compose file reads a secret.

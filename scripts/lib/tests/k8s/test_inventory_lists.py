@@ -87,9 +87,9 @@ def test_pi_entries_in_raises_when_compose_services_is_missing():
 
 
 def test_the_live_pi_host_vars_list_the_pis_services():
-    """Named members: the helper finds alloy and docker-proxy in the real inventory."""
+    """Named members: the helper finds wg-easy and docker-proxy in the real inventory."""
     names = {e["name"] for e in pi_entries_in(host_vars(PI_HOST))}
-    assert {"alloy", "docker-proxy"} <= names
+    assert {"wg-easy", "docker-proxy"} <= names
 
 
 def test_importing_it_loads_neither_yaml_nor_jinja2():

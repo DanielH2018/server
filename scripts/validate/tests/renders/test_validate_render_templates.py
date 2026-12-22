@@ -86,7 +86,7 @@ def _tracked() -> list[str]:
 def test_every_path_the_hook_matches_selects_a_family():
     pattern = _hook_pattern()
     matched = [path for path in _tracked() if pattern.search(path)]
-    assert "hosts/components/pi-compose/services/alloy/compose.yaml.j2" in matched
+    assert "hosts/components/pi-compose/services/autoheal/compose.yaml.j2" in matched
     assert [path for path in matched if not _chosen(path)] == []
 
 
@@ -98,7 +98,7 @@ def test_the_hook_matches_every_path_a_family_selects():
 
 
 def test_a_compose_template_selects_compose_and_the_host_render_only():
-    assert _chosen("hosts/components/pi-compose/services/alloy/compose.yaml.j2") == {
+    assert _chosen("hosts/components/pi-compose/services/autoheal/compose.yaml.j2") == {
         "compose",
         "units",
     }
