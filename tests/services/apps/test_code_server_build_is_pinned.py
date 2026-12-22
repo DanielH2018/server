@@ -5,7 +5,7 @@ from the network at build time: the base tag without a digest, NodeSource's
 `setup_22.x` script piped to bash, bare `pip install` names, an unversioned `npm install -g`,
 and the CURRENT version of each VS Code extension from Open VSX and the marketplace — which
 for a platform-specific extension is whichever build the API lists first (alpine-arm64 for
-ruff and ty, win32-x64 for Claude Code). Each guard here names one of those inputs, so the
+ruff, win32-x64 for Claude Code). Each guard here names one of those inputs, so the
 failure says which one floated rather than that a count moved. Every guard reads the RENDERED
 Dockerfile, through `_k8s_render.rendered_build_text`.
 
@@ -38,7 +38,6 @@ KNOWN_EXTENSIONS = frozenset(
     {
         "ms-python.python",
         "charliermarsh.ruff",
-        "astral-sh.ty",
         "ms-python.vscode-pylance",
         "Anthropic.claude-code",
         "rust-lang.rust-analyzer",
@@ -49,7 +48,6 @@ KNOWN_EXTENSIONS = frozenset(
 PLATFORM_SPECIFIC = frozenset(
     {
         "charliermarsh.ruff",
-        "astral-sh.ty",
         "Anthropic.claude-code",
         "rust-lang.rust-analyzer",
         "vadimcn.vscode-lldb",

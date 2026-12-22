@@ -79,6 +79,7 @@ image_builder_builds:
     image_builder_context_files: &airflow_context
       "{{ role_file('files/dags/prom_daily_rollup.py') }}": prom_daily_rollup.py
       "{{ role_file('files/dags/homelab_warehouse/warehouse.py') }}": warehouse.py
+      "{{ role_file('files/dags/homelab_warehouse/airflow_dag.py') }}": airflow_dag.py
       "{{ role_file('files/dags/homelab_warehouse/prom_rollup.py') }}": prom_rollup.py
       "{{ role_file('files/dags/homelab_warehouse/prom_series.py') }}": prom_series.py
       "{{ role_file('files/dags/prom_series_rollup.py') }}": prom_series_rollup.py

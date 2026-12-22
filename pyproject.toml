@@ -22,7 +22,7 @@ package = true
 # cannot wait, name the package in `exclude-newer-package` as `false`; that PR needs approval.
 exclude-newer = "7 days"
 # Exact pins locked while younger than the cutoff. Drop an entry once its release is older.
-exclude-newer-package = { rumdl = false, shellcheck-py = false, ty = false }
+exclude-newer-package = { rumdl = false, shellcheck-py = false }
 # The same range as `uv_build` above, so every uv that syncs uses its bundled backend rather than
 # fetching one. CI's setup-uv reads this too.
 required-version = ">=0.13,<0.15"
@@ -75,7 +75,7 @@ dev = [                              # `dev` is uv's default group for `uv run`/
   "pymdown-extensions",             # through the hook module, which imports mkdocs.utils.
   "pygments",
   "lxml",                           # scripts/freshrss/scrape_feed.py runs XPath 1.0 with functions
-  "lxml-stubs",                     # lxml.etree is a C extension; ty resolves it only from these
+  "lxml-stubs",                     # lxml.etree is a C extension; pyright resolves it only from these
   "loguru",                         # karakeep's test_time_tagger_logging.py runs the tagger's real handler setup
   "hypothesis>=6.170",              # property tests; profiles in tests/hypothesis_profiles.py
   "icalendar",                      # ical-proxy ical_proxy.py parses and writes every feed with it (test_app.py)
@@ -102,19 +102,16 @@ lint = [
   "mkdocs-redirects==1.2.3",        # keeps a moved page's old URL answering (`redirect_maps` in mkdocs.yml).
   # Exact: 1.2.3 depends on properdocs, a second MkDocs fork the site does not use.
   "zizmor>=1.0",
-  "ty==1.5.0",                       # first-party Python type gate (prek hook). Pinned exactly, not
-  # `>=`, because any ty bump can add a rule or change an
-  # inference and turn master red on an unrelated PR.
-  # Renovate raises the bump as its own PR, which is where the
-  # new diagnostics get read.
-  "pyright[nodejs]==1.1.414",       # second type gate (the `pyright` prek hook), pinned exactly for
-  # ty's reason. The nodejs extra installs Node as a locked wheel,
-  # so the hook downloads no Node at run time.
+  "pyright[nodejs]==1.1.414",       # first-party Python type gate (the `pyright` prek hook). Pinned
+  # exactly, not `>=`, because any pyright bump can add a rule or change an inference and turn
+  # master red on an unrelated PR. Renovate raises the bump as its own PR, which is where the new
+  # diagnostics get read. The nodejs extra installs Node as a locked wheel, so the hook
+  # downloads no Node at run time.
   "vulture>=2.16",                  # dead-name gate (prek hook); [tool.vulture] holds its ignore list
   "rumdl==0.4.3",                  # markdownlint's rule set for CLAUDE.md (the `rumdl` prek hook);
-  # [tool.rumdl] holds its config. Pinned exactly for ty's reason: a
+  # [tool.rumdl] holds its config. Pinned exactly for pyright's reason: a
   # release can add a rule and turn master red on an unrelated PR.
-  "claude-worktree",                # signatures for ty and pyright only; scripts/lib/_claude_worktree.py
+  "claude-worktree",                # signatures for pyright only; scripts/lib/_claude_worktree.py
   # refuses this copy at runtime. Pinned in [tool.uv.sources] below.
 ]
 
@@ -349,7 +346,7 @@ extend-exclude = [
 #   default, an assignment inside `assert`, a shared mutable `dict.fromkeys` value, identical
 #   if/else arms), selected so the pattern cannot arrive rather than to clear a backlog.
 # - ANN401: all hits are in signatures. `json.loads` and `yaml.safe_load` return
-#   `Any`, and a helper that annotates its return `Any` hands that to every caller: `ty` then
+#   `Any`, and a helper that annotates its return `Any` hands that to every caller: pyright then
 #   checks nothing the caller reads from the parsed JSON, so a response of the wrong shape
 #   indexes, iterates and compares without a diagnostic. That is legal, silent and wrong.
 #   The fix is a return type that is true (`lib.json_types.JsonValue`) and a narrowing step at
@@ -359,8 +356,8 @@ extend-exclude = [
 #   signature must accept, such as a callback's or a table row's, takes a leading underscore,
 #   which the rule skips. Test paths are exempt below, because a fake mirrors the signature of
 #   what it replaces.
-# - ANN001 / ANN201 / ANN202 / ANN204: an unannotated parameter or return is one neither ty
-#   nor pyright checks a caller against. Production code only, and only in the trees the
+# - ANN001 / ANN201 / ANN202 / ANN204: an unannotated parameter or return is one pyright checks
+#   no caller against. Production code only, and only in the trees the
 #   typing pass has annotated so far; the per-file-ignores glob below names them. A slice that
 #   annotates a tree adds it to that glob.
 #
@@ -534,174 +531,18 @@ ignore_names = [
   "KUMA_URL", "NEW_SERVICE_TOKEN", "NEW_DISCORD_WEBHOOK_URL",
 ]
 
-[tool.ty.environment]
-python-version = "3.15"
-# ty resolves imports from search paths alone, so without this list it reports import-not-found for
-# first-party modules that resolve at runtime.
-extra-paths = [
-  "tests",
-  "hosts/components/worktree-holders/files",
-  "hosts/components/gh-quota/files",
-  "hosts/components/aide-scan/files",
-  "hosts/components/tmp-quota/files",
-  "hosts/lib",
-  "hosts/components/deploy-ui/files",
-  "k8s/roles/monitor-bridge/files",
-  "k8s/roles/game-stats/files",
-  "k8s/roles/gpu-exporter/files",
-  "k8s/roles/karakeep/files",
-  "k8s/roles/longhorn-reconcile/files",
-  "k8s/roles/longhorn-seed/files",
-  "scripts",
-  ".claude/hooks",
-  "k8s/roles/autofix-bridge/files",
-  "k8s/roles/configarr/files",
-  "k8s/roles/bazarr/files",
-  "k8s/roles/qbittorrent/files",
-  "k8s/roles/pihole/files",
-  "k8s/roles/arr-notification/files",
-  "k8s/roles/lidarr/files",
-  "k8s/roles/slskd/files",
-  "k8s/roles/freshrss/files",
-  "scripts/renderer/job_files",
-  "hosts/components/fake-remux/files",
-  "k8s/roles/ical-proxy/files",
-  "k8s/roles/homelab-mcp/files",
-  "k8s/roles/vault-mcp/files",
-  "k8s/roles/airflow/files",
-  "k8s/roles/crowdsec/files",
-  "k8s/roles/traefik/files",
-  "k8s/roles/zot/files",
-  "hosts/components/k3s-host-checks/files",
-  "hosts/components/hypervisor/files",
-  "hosts/components/renovate-notify/files",
-  "hosts/components/renovate-agent/files",
-  "hosts/components/claude-code/files",
-  "k8s/roles/home-assistant/files",
-  "k8s/roles/sonarr/files",
-  "k8s/roles/failed-pod-reaper/files",
-  "k8s/roles/n8n/files",
-  "k8s/roles/prowlarr/files",
-  "k8s/roles/headlamp/files",
-  "k8s/roles/observability/files",
-  "k8s/roles/media-volume/files",
-  "k8s/roles/jellyfin/files",
-  "k8s/roles/netpol-baseline/files",
-  "k8s/roles/system-upgrade/files",
-  "scripts/backup/tests",
-  "scripts/deploy_tools/tests",
-  "scripts/dev/tests",
-  "scripts/diagnostics/tests",
-  "tests/k8s",
-  "tests/repo",
-  "scripts/renderer/tests",
-  "hosts/tests",
-  "scripts/docs/tests",
-  "k8s/roles/airflow/tests/stubs",
-  "scripts/deploy_tools/tests/land",
-  "scripts/deploy_tools/tests/land_deploy",
-  "scripts/deploy_tools/tests/land_merge",
-  "scripts/deploy_tools/tests/promote",
-  "scripts/deploy_tools/tests/release",
-  "scripts/dev/tests/ci",
-  "scripts/dev/tests/fanout_status",
-  "scripts/diagnostics/tests/probe_landing",
-  "scripts/diagnostics/tests/ui_smoke",
-  "scripts/lib/tests/script_census",
-  "scripts/renderer/tests/bundle",
-  "scripts/renderer/tests/host",
-  "scripts/secrets_mgmt/tests",
-  "scripts/tests",
-  "scripts/validate/tests/host_cases",
-  "hosts/components/deploy-ui/tests",
-]
-
-[tool.ty.src]
-# The `include` list is required: with it absent a file at the repo root is not checked at all.
-include = [
-  "scripts",
-  ".claude",
-  "k8s",
-  "tests",
-  "evals",
-  "hosts",
-]
-exclude = ["site", ".claude/worktrees"]
-
-[tool.ty.rules]
-# missing-attribute, invalid-assignment and unsupported-operator are errors, because a rule
-# that is off does not stop new code adding to it. Fix a hit at its cause, never exempt it:
-# - An Optional used unnarrowed: an `re.match`, a `str | None` verdict or a `Path | None`. A
-#   test asserts the value is present first, so a None fails on the assert and its message.
-# - Module-global cache dicts that infer a value union carry TypedDicts.
-# - Test doubles are small classes, not attributes bolted onto functions.
-# - Mixins calling methods only their host class defines get a TYPE_CHECKING stub.
-#
-# The line suppressions that remain are each a `# ty: ignore[<rule>]`: tests that omit a
-# required argument to prove the call raises a TypeError, tests that build an enum from a
-# misspelt value to prove it raises a ValueError, a test child that sets `sys.modules["ansible"]`
-# to None to make ansible unimportable, and an import of a module that only the deployed layout
-# or an image puts on the path. The vendored karakeep script is exempted per file in
-# [[tool.ty.overrides]] below.
-#
-# A per-file `ignore` beats a CLI `--error`, so a per-file exemption from any rule here hides it
-# from a re-measure too. There is no per-file exemption for invalid-argument-type — every file in
-# the source roots is gated on it.
-#
-# invalid-argument-type is at zero. Its diagnostics cluster on three causes: signatures taking
-# `set`/`dict`/`Callable[[Sized], str]` when they only READ the argument, so wanting
-# AbstractSet / Mapping / a type variable; the loader dance above; and `render_or_error`
-# returning `tuple[str | None, str | None]`, whose correlation a destructuring loses, so
-# `if err:` narrows the wrong name. A test's monkeypatch idiom is not among them, so tests get
-# no per-file exemption.
-#
-# Widening an annotation to `Any` where the value really is heterogeneous — `_state` in the two
-# mkdocs plugins, three dict literals in tests — makes ty stop asking
-# without making anything safer; each is a place a real type would be better if the shape were
-# ever pinned down.
-invalid-argument-type = "error"
-missing-attribute = "error"
-missing-union-attribute = "error"
-invalid-assignment = "error"
-unsupported-operator = "error"
-# `import urllib` alone reaching `urllib.error` resolves only while something else imported the
-# submodule.
-possibly-missing-submodule = "error"
-# A suppression that suppresses nothing fails, so a fix at the cause also removes its ignore.
-unused-ignore-comment = "error"
-unused-type-ignore-comment = "error"
-
-[[tool.ty.overrides]]
-# The vendored script is byte-pinned, so no diagnostic in it can be fixed.
-include = ["k8s/roles/karakeep/files/karakeep-time-tagger.py"]
-[tool.ty.overrides.rules]
-import-not-found = "ignore"
-missing-union-attribute = "ignore"
-
-[[tool.ty.overrides]]
-# Its one import beyond the stdlib is pychromecast, which only HA's image carries, so the
-# exemption hides no first-party import. Moving it to the import lines would restart HA.
-include = ["k8s/roles/home-assistant/files/cast_quit_app.py"]
-[tool.ty.overrides.rules]
-import-not-found = "ignore"
-
-[[tool.ty.overrides]]
-# A notebook imports the jupyterlab image's packages, such as polars and psycopg, which the
-# repo's own environment does not carry.
-include = ["k8s/roles/jupyterlab/files/notebooks/*.ipynb"]
-[tool.ty.overrides.rules]
-import-not-found = "ignore"
-
 # The `pyright` prek hook reads this table and fails on any error; a warning does not fail it.
 # CI's hooks job runs that hook, and the `pyright-red-proof` hook proves it can fail. Pylance in
-# VS Code reads this table too. An import that ty ignores at its line carries a
-# `# pyright: ignore[reportMissingImports]` beside it, unless it sits in a `try` that catches
-# ImportError, which pyright already accepts. cast_quit_app.py, which ty exempts per file,
-# carries a `reportMissingImports=false` file comment instead.
+# VS Code reads this table too.
+#
+# Fix a diagnostic at its cause rather than widening to `Any` or suppressing it. A line
+# suppression is for a call a test makes wrong on purpose, or an import only the deployed layout
+# or an image supplies, which needs none in a `try` that catches ImportError. cast_quit_app.py
+# carries a `reportMissingImports=false` file comment for pychromecast, which only HA's image has.
 [tool.pyright]
 pythonVersion = "3.15"
 typeCheckingMode = "standard"
-# A suppression that suppresses nothing fails, as ty's unused-ignore rules do.
+# A suppression that suppresses nothing fails, so a fix at the cause also removes its ignore.
 reportUnnecessaryTypeIgnoreComment = "error"
 venvPath = "."
 venv = ".venv"
@@ -713,7 +554,8 @@ exclude = [
   ".claude/worktrees", "**/__pycache__", "**/node_modules", ".venv", ".git", "site",
   "k8s/roles/karakeep/files/karakeep-time-tagger.py",
 ]
-# Equal to [tool.ty.environment] extra-paths, held by test_ty_config_covers_the_repo.py.
+# Without this list pyright reports reportMissingImports for first-party modules that resolve at
+# runtime. test_pyright_config_covers_the_repo.py holds it and `include` to the tree.
 extraPaths = [
   "tests",
   "hosts/components/worktree-holders/files",

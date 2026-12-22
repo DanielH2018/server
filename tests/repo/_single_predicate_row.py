@@ -274,8 +274,8 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         "tests/repo/suite/test_testpaths_covers_every_test_file.py": (
             "a join of pyproject.toml's testpaths against every tracked test file"
         ),
-        "tests/repo/ci_workflows/test_ty_config_covers_the_repo.py": (
-            "a join of ty's include and extra-paths against pytest's pythonpath and "
+        "tests/repo/ci_workflows/test_pyright_config_covers_the_repo.py": (
+            "a join of pyright's include and extraPaths against pytest's pythonpath and "
             "testpaths and every tracked Python file"
         ),
         "tests/services/alert_rules/test_alert_runbook_urls.py": (

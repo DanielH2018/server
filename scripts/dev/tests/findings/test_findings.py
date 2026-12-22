@@ -17,6 +17,7 @@ from dev import findings
 from dev.findings_lib.gh_calls import ISSUE_LIST_CAP, load_issues, run
 from dev.findings_lib.cited_refs import cited_paths
 from dev.findings_lib.issue_model import (
+    close_outcome,
     LABELS,
     claim_comment,
     find_by_fingerprint,
@@ -117,15 +118,13 @@ def test_issue_rows_reads_verify_by_presence(issue):
     assert rows[2]["verify_by"] is False
 
 
-def test_issue_rows_reads_a_labelless_not_planned_close_as_unruled(issue):
+def test_a_labelless_not_planned_close_reads_as_unruled(issue):
     hand = issue(1, state="CLOSED", labels=("claude",))
     ruled = issue(2, state="CLOSED", labels=("claude", "accepted"))
     for one in (hand, ruled):
-        one.update(stateReason="NOT_PLANNED", closedAt="2026-10-03T19:50:51Z")
-    rows = {r["number"]: r for r in issue_rows([typed(hand), typed(ruled)])}
-    assert rows[1]["outcome"] == "not planned"
-    assert rows[2]["outcome"] == "accepted"
-    assert rows[1]["closed_on"] == "2026-10-03"
+        one.update(stateReason="NOT_PLANNED")
+    assert close_outcome(typed(hand)) == "not planned"
+    assert close_outcome(typed(ruled)) == "accepted"
 
 
 def test_sync_labels_with_everything_present_plans_nothing():
@@ -308,8 +307,6 @@ def test_settled_reason_reads_back_what_plan_close_wrote(issue):
     comment = plans[1][plans[1].index("--comment") + 1]
     one = issue(5, comments=("Claim: by someone", comment))
     assert settled_reason(typed(one)) == "one voter is the trade-off"
-    (row,) = issue_rows([typed(one)])
-    assert row["reason"] == "one voter is the trade-off"
 
 
 def test_settled_reason_takes_the_last_ruling_and_only_its_first_line(issue):
@@ -435,7 +432,7 @@ def test_main_requires_the_tools_seam():
     real boundaries.
     """
     with pytest.raises(TypeError):
-        findings.main(["list"])  # ty: ignore[missing-argument]  # pyright: ignore[reportCallIssue]
+        findings.main(["list"])  # pyright: ignore[reportCallIssue]
 
 
 def test_help_carries_the_docstring_summary(capsys, make_tools):
@@ -536,16 +533,15 @@ def test_cited_paths_keeps_a_span_with_one_path_or_without_commas():
 def test_load_issues_warns_when_gh_returns_exactly_its_list_cap(
     issue, make_tools, capsys
 ):
-    """gh truncates silently at --limit; the settled register reads every state, so a cut
-    there drops refuted findings from the table a reviewer reads before flagging."""
+    """gh truncates silently at --limit, so a cut there hides open findings from `next`."""
     tools, _ = make_tools(Fakes(issues=[issue(n) for n in range(ISSUE_LIST_CAP)]))
-    assert len(load_issues("all", tools)) == ISSUE_LIST_CAP
+    assert len(load_issues(tools)) == ISSUE_LIST_CAP
     assert "list cap" in capsys.readouterr().err
 
 
 def test_load_issues_is_silent_below_the_list_cap(issue, make_tools, capsys):
     tools, _ = make_tools(Fakes(issues=[issue(n) for n in range(ISSUE_LIST_CAP - 1)]))
-    load_issues("all", tools)
+    load_issues(tools)
     assert capsys.readouterr().err == ""
 
 

@@ -104,6 +104,8 @@ files or deploy. You are read-only.
   this session. Read the VIPs from `k8s/vars.yml` (`k3s_metallb_ingress_vip`,
   `dns_k8s_vip`); pod IPs change on every reschedule.
 - Honor accepted designs (don't re-flag). Before you flag anything, read the `## network`
-  section of `.claude/skills/homelab-review/accepted-designs.md` and the `### network` table
-  under *Settled findings* in `docs/reference/backlog.md`; this file carries no list of its own.
+  section of `.claude/skills/homelab-review/accepted-designs.md`, and list your domain's settled
+  findings with
+  `uv run python scripts/dev/findings.py history "label:accepted,refuted" "field.domain:network" --limit 200`.
+  This file carries no list of its own.
 - End with a one-line verdict: the layer at fault and the single highest-confidence fix.

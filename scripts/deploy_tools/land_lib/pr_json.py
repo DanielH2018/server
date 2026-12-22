@@ -1,6 +1,6 @@
 """The fields the lander reads from a PR's JSON, typed once where `gh_json` returns them.
 
-WHY. `gh_json` returns a `JsonValue`, and the lander read it as a dict of `Any`, so ty checked
+WHY. `gh_json` returns a `JsonValue`, and the lander read it as a dict of `Any`, so pyright checked
 nothing about a `.get` chain on it. Each reader here narrows one shape at the boundary:
 
 - `parse_view`: `gh pr view --json <fields>`, which `Landing.view` returns. `rest_filter`
@@ -12,7 +12,7 @@ Every key is optional, because a `gh pr view` answer carries only the fields ask
 of the wrong type raises `ValueError` naming the field, which `Landing.view` reports as
 unparseable gh output followed by that text. A
 string field that is JSON `null` reads as `""`: every caller already treats the two alike.
-A top-level view field `PrView` does not declare raises `KeyError`, because ty reports
+A top-level view field `PrView` does not declare raises `KeyError`, because pyright reports
 `view["x"]` for an undeclared key but not `view.get("x")`, which would read `None` forever. A
 new read therefore starts by adding its field here. Nested fields the lander does not read are
 dropped.

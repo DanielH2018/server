@@ -636,16 +636,9 @@ files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
 
 # ruff reads one file at a time, so a value crossing a function boundary as the wrong type is
 # invisible to it.
-[[repos.hooks]]
-id = "ty"
-name = "Type-check first-party Python (ty)"
-entry = "uv run --frozen ty check"
-language = "system"
-pass_filenames = false
-files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
-
+#
 # Pyright in standard mode, over the whole project as [tool.pyright] sets it: an error fails the
-# commit and a warning does not. About 70 s on daniel-server, against seconds for ty. One run holds
+# commit and a warning does not. About 70 s on daniel-server. One run holds
 # about 3 GiB, so on daniel-box it waits for a test slot (scripts/lib/run_slots.py).
 [[repos.hooks]]
 id = "pyright"

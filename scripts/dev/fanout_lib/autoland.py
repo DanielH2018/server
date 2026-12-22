@@ -190,7 +190,7 @@ def read_open_prs() -> list[dict]:
 
 def read_open_issues() -> list[Issue]:
     """Every open register issue as `findings.py` loads it, for the queue gauge; raises on a failed read."""
-    return load_issues("open", FindingsTools())
+    return load_issues(FindingsTools())
 
 
 def newest_per_pr(records: Sequence[dict]) -> dict[int, dict]:
