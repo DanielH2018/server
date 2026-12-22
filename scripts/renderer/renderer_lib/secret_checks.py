@@ -31,8 +31,7 @@ ratchet, so any violation fails the render. Admitting one means changing the rul
 `sops-manifest-entries`, the check on each role's `render_sops_manifests` list, lives in
 `sops_entries.py` and is importable from here.
 
-`docs/deploy/homelab-render.md` is the operator's page, and
-`docs/archive/render/r2-secret-placeholders.md` the plan.
+`docs/deploy/homelab-render.md` is the operator's page.
 """
 
 import re

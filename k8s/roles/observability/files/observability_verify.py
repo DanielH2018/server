@@ -11,7 +11,7 @@ fails unless every hostPort it declares carries the expected `hostIP`. A DaemonS
 hostPort at all fails too: the check would have no subject, and Claude Code could not reach
 the receiver either.
 
-The Job reads the API server with its ServiceAccount token, through `flux_job_connect`. Its
+The Job reads the API server with its ServiceAccount token, through `flux_job_kube`. Its
 Role grants `get` on the one DaemonSet and nothing else, and the API server's CA reaches
 `urlopen` through `SSL_CERT_FILE`, which the Job sets. It dials no pod, so it needs no fence
 peer.
@@ -25,39 +25,29 @@ Run: python3 observability_verify.py (in the Job; it takes no arguments but --he
 """
 
 import functools
-import json
 import sys
-import urllib.error
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from flux_job_connect import Request, open_url
+from flux_job_kube import Kube
 from flux_job_verify import Failed, main
 
 API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
-# The socket timeout of the one API call, in seconds.
-TIMEOUT = 10
 
 
-def read_daemonset(namespace: str, name: str, token: str, base: str = API) -> dict:
+def read_daemonset(namespace: str, name: str, kube: Kube) -> dict:
     """The live DaemonSet `namespace/name`, parsed.
 
     Raises:
         Failed: The API server answered anything but 200.
     """
-    request = Request(
-        f"{base}/apis/apps/v1/namespaces/{namespace}/daemonsets/{name}",
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+    status, body = kube.call(
+        "GET", f"/apis/apps/v1/namespaces/{namespace}/daemonsets/{name}"
     )
-    try:
-        with open_url(request, timeout=TIMEOUT) as response:
-            return json.loads(response.read())
-    except urllib.error.HTTPError as err:
-        with err:
-            raise Failed(
-                f"reading daemonset {namespace}/{name} answered HTTP {err.code}"
-            ) from err
+    if status != 200:
+        raise Failed(f"reading daemonset {namespace}/{name} answered HTTP {status}")
+    return body
 
 
 def host_ports(daemonset: dict) -> list[tuple[str, int, str]]:
@@ -112,8 +102,8 @@ def run(env: Mapping[str, str], read: Callable[[str, str], dict]) -> list[str]:
 
 
 def _run_in_pod(env: Mapping[str, str]) -> list[str]:
-    token = Path(TOKEN_FILE).read_text().strip()
-    return run(env, functools.partial(read_daemonset, token=token))
+    kube = Kube(API, Path(TOKEN_FILE).read_text().strip())
+    return run(env, functools.partial(read_daemonset, kube=kube))
 
 
 if __name__ == "__main__":
