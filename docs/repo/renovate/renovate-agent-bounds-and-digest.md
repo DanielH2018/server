@@ -19,7 +19,7 @@ session works, what the Discord digest measures, and the exit codes behind the a
   the session. *The lander* below says why it is separate.
 - `renovate_floor.py` — the floor the lander reads: the paths that need the operator's approval, the
   digest-only exception, the branch-pusher check and the soak-status check.
-- `renovate_identity.py`, copied in from `hosts/lib/` — Renovate's two GitHub logins,
+- `renovate_identity.py`, which the `host-lib` component installs from `hosts/lib/` — Renovate's two GitHub logins,
   `app/renovate` and `renovate[bot]`. The census, the author check in `land_renovate_pr.py`
   and both floor checks read them there, as `hosts/components/renovate-notify/` does.
 - `ci_verdict.py`, which the `host-lib` component installs from `hosts/lib/` — `CommitStatus`, the parsed commit status the
@@ -222,10 +222,9 @@ RENOVATE_AGENT_CONFIG=/tmp/agent-test.env \
   uv run python hosts/components/renovate-agent/files/renovate_agent.py
 ```
 
-The `PYTHONPATH` stands in for the host's modules. `component.yml` installs
-`renovate_identity.py` from `hosts/lib/` and the `gitops_*` modules from `gitops_deploy/files/` beside
-the script in `/usr/lib/homelab/renovate-agent/`. The `host-lib` component installs `host_lib.py` and
-`ci_verdict.py` in `/usr/lib/homelab/`, which the script appends to `sys.path`. A run from the repo
+The `PYTHONPATH` stands in for the host's modules. The `host-lib` component
+installs `host_lib.py`, `ci_verdict.py`, `renovate_identity.py` and `claude_config_lock.py` in
+`/usr/lib/homelab/`, which the script appends to `sys.path`. A run from the repo
 cannot import any of them without the `PYTHONPATH`.
 
 The override exists for exactly this. Without it the first armed tick would be the first time this
