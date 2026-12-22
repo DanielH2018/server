@@ -1,8 +1,6 @@
 #!/usr/bin/python3
 """Fails when the kernel lets any user but root hold more of the /tmp tmpfs than the cap.
 
-    tmp-quota-check CAP_GIB
-
 The mount options and the user record only ask for the cap, and systemd can overwrite it when a
 user starts. This reads the limit the kernel holds, with quotactl_fd(2), for each user in the
 passwd database. It prints one line per user over the cap and exits 1, so the unit that runs it
@@ -10,6 +8,7 @@ fails and `SystemdUnitsFailed` pages. It changes nothing. A read of another user
 root.
 """
 
+import argparse
 import ctypes
 import os
 import pwd
@@ -66,13 +65,17 @@ def over_cap(limits: dict[str, int], cap_gib: int) -> list[str]:
 
 
 def main() -> int:
-    if len(sys.argv) != 2 or not sys.argv[1].isdecimal():
-        print("usage: tmp-quota-check CAP_GIB", file=sys.stderr)
-        return 64
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "cap_gib", type=int, help="the most GiB of /tmp a user may hold"
+    )
+    cap_gib = parser.parse_args().cap_gib
     limits = {
         user.pw_name: hard_limit(user.pw_uid) for user in pwd.getpwall() if user.pw_uid
     }
-    problems = over_cap(limits, int(sys.argv[1]))
+    problems = over_cap(limits, cap_gib)
     for problem in problems:
         print(problem)
     return 1 if problems else 0
