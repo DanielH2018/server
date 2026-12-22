@@ -21,7 +21,7 @@ import subprocess
 from pathlib import Path
 
 from _shell_render import rendered_shell_text
-from lib.proc_testing import run
+from lib.proc_testing import run, write_exec
 
 SCRIPT = rendered_shell_text("components", "eval-sweep", "eval-run.sh.j2")
 DOCS_REFRESH = rendered_shell_text("components", "docs-refresh", "docs-refresh.sh.j2")
@@ -33,6 +33,7 @@ SOURCED = (
     "keep_failure_log",
     "keep_sweep_output",
     "keep_unpublished_history",
+    "within_budget",
 )
 
 
@@ -373,3 +374,65 @@ def test_the_sweep_is_kept_before_anything_overwrites_its_console_log():
     assert first_truncate and call < first_truncate.start(), (
         "keep_sweep_output runs after $LOG was overwritten; it keeps no sweep output"
     )
+
+
+def _grade(tmp_path: Path, cost: str) -> subprocess.CompletedProcess:
+    """Run the script's own grading loop over agents a, b and c, each costing `cost` dollars.
+
+    The fake engine appends its agent and whether it holds the key to `calls`, and a child of the
+    loop's shell then prints whether it does.
+    """
+    (tmp_path / "reports").mkdir()
+    for agent in "abc":
+        (tmp_path / "tree/evals/cases" / agent).mkdir(parents=True)
+    (tmp_path / "bin").mkdir()
+    write_exec(
+        tmp_path / "bin/node",
+        "#!/bin/bash\n"
+        'while [ "$1" != --json ]; do [ "$1" = --agent ] && agent="$2"; shift; done\n'
+        f'echo "$agent ${{ANTHROPIC_API_KEY-none}}" >>{tmp_path}/calls\n'
+        f'echo \'[{{"_runs": [{{"capUsd": {cost}}}]}}, {{"_runs": []}}]\' >"$2"\n',
+    )
+    start = SCRIPT.index('FAILED_AGENTS=""\n')
+    loop = SCRIPT[start : SCRIPT.index("\nkeep_sweep_output\n", start)]
+    budget = re.search(r"^SWEEP_BUDGET_USD=\d+$", SCRIPT, re.M)
+    assert budget
+    return _bash(
+        f"{budget.group(0)}; ANTHROPIC_API_KEY=sentinel; TREE={tmp_path}/tree; "
+        f"NODE_BIN={tmp_path}/bin; ENGINE=engine; SKIP_FILE=skip; "
+        f"REPORT_DIR={tmp_path}/reports; LOG={tmp_path}/log\n{loop}\n"
+        'printf "over=%s " "$OVER_BUDGET"; bash -c \'echo "later=${ANTHROPIC_API_KEY-none}"\'',
+        tmp_path,
+        tmp_path / "stamp",
+    )
+
+
+def test_only_the_engine_call_is_handed_the_api_key(tmp_path):
+    result = _grade(tmp_path, cost="4")
+    assert (tmp_path / "calls").read_text() == "a sentinel\nb sentinel\nc sentinel\n"
+    assert result.stdout == "over= later=none\n", result.stderr
+    assert "export ANTHROPIC_API_KEY" not in SCRIPT
+    assert "\nunset CREDENTIALS_DIRECTORY" in SCRIPT
+
+
+def test_a_sweep_that_reaches_its_budget_starts_no_further_agent(tmp_path):
+    result = _grade(tmp_path, cost="13")
+    assert (tmp_path / "calls").read_text() == "a sentinel\nb sentinel\n"
+    assert result.stdout.startswith("over=c "), result.stderr
+
+
+def test_a_report_with_no_readable_cost_stops_the_sweep(tmp_path):
+    result = _grade(tmp_path, cost="oops")
+    assert (tmp_path / "calls").read_text() == "a sentinel\n"
+    assert result.stdout.startswith("over=b "), result.stderr
+
+
+def test_a_sweep_over_budget_or_refused_by_the_tool_check_records_nothing():
+    code = _code(SCRIPT)
+    first_paid_call = code.index('"$NODE_BIN/node" "$ENGINE"')
+    assert code.index("evals/tool_check.py") < first_paid_call
+    for condition in ('! TOOL_CHECK="$("$UV" run', '[ -n "$OVER_BUDGET" ]; then'):
+        start = code.index(f"if {condition}")
+        arm = code[start : code.index("\nfi\n", start)]
+        assert start < code.index("git add evals/history.json")
+        assert "exit 1" in arm and "PUSH_STATUS=up" not in arm, arm
