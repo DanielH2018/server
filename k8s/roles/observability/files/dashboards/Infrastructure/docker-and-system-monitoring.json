@@ -526,6 +526,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Bytes per second through each host's physical network cards; sent is drawn below zero. The bridge and overlay interfaces (cni0, flannel.1) are left out, because pod traffic crosses them and a card both.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -579,24 +580,9 @@
               }
             ]
           },
-          "unit": "bytes"
+          "unit": "Bps"
         },
         "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "SENT"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#BF1B00",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
           {
             "matcher": {
               "id": "byType",
@@ -638,9 +624,9 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(rate(container_network_receive_bytes_total{id=\"/\"}[$__rate_interval])) by (id)",
+          "expr": "sum by (instance) (rate(node_network_receive_bytes_total{job=~\"$server\",device=~\"(en|eth|wl).*\"}[$__rate_interval]))",
           "intervalFactor": 2,
-          "legendFormat": "RECEIVED",
+          "legendFormat": "{{instance}} received",
           "refId": "A",
           "step": 600
         },
@@ -649,10 +635,10 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "- sum(rate(container_network_transmit_bytes_total{id=\"/\"}[$__rate_interval])) by (id)",
+          "expr": "-sum by (instance) (rate(node_network_transmit_bytes_total{job=~\"$server\",device=~\"(en|eth|wl).*\"}[$__rate_interval]))",
           "hide": false,
           "intervalFactor": 2,
-          "legendFormat": "SENT",
+          "legendFormat": "{{instance}} sent",
           "refId": "B",
           "step": 600
         }
@@ -1461,6 +1447,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Bytes per second to each host's physical disk; reads are drawn below zero. Longhorn's volumes appear to the kernel as sdX disks and are left out, because their data already lands on the physical disk.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1519,36 +1506,6 @@
         "overrides": [
           {
             "matcher": {
-              "id": "byName",
-              "options": "IN on /sda"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#7EB26D",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "OUT on /sda"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#890F02",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
               "id": "byType",
               "options": "time"
             },
@@ -1588,10 +1545,10 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "-sum(rate(node_disk_read_bytes_total[$__rate_interval])) by (device)",
+          "expr": "-sum by (instance) (rate(node_disk_read_bytes_total{job=~\"$server\",device=~\"nvme[0-9]+n[0-9]+|mmcblk[0-9]+\"}[$__rate_interval]))",
           "hide": false,
           "intervalFactor": 2,
-          "legendFormat": "OUT on /{{device}}",
+          "legendFormat": "{{instance}} read",
           "metric": "node_disk_read_bytes_total",
           "refId": "A",
           "step": 600
@@ -1601,9 +1558,9 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(rate(node_disk_written_bytes_total[$__rate_interval])) by (device)",
+          "expr": "sum by (instance) (rate(node_disk_written_bytes_total{job=~\"$server\",device=~\"nvme[0-9]+n[0-9]+|mmcblk[0-9]+\"}[$__rate_interval]))",
           "intervalFactor": 2,
-          "legendFormat": "IN on /{{device}}",
+          "legendFormat": "{{instance}} written",
           "metric": "",
           "refId": "B",
           "step": 600
