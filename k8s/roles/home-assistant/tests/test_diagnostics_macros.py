@@ -1,5 +1,6 @@
-"""Unit tests for the runtime-error-alert scope macro in custom_templates/diagnostics.jinja."""
+"""Unit tests for the macros in custom_templates/diagnostics.jinja."""
 
+import pytest
 from jinja_harness import render_macro
 
 DIAG = "diagnostics.jinja"
@@ -85,3 +86,26 @@ def test_alarm_overdue_hours_is_zero_for_a_future_or_current_alarm():
 
 def test_alarm_overdue_hours_is_zero_without_an_alarm():
     assert _overdue(None, ALARM) == "0"
+
+
+@pytest.mark.parametrize(
+    ("crossed", "value", "held", "due"),
+    [
+        (True, 1101, False, True),
+        (False, 1050, False, False),
+        (False, 1050, True, True),
+        (False, 899, True, False),
+        (False, None, True, True),
+        (False, None, False, False),
+    ],
+)
+def test_threshold_held_ends_only_on_a_value_clear_of_the_band(
+    crossed, value, held, due
+):
+    upper = render_macro(DIAG, "threshold_held", crossed, value, 1000, None, 100, held)
+    assert upper == str(due)
+    mirrored = None if value is None else -value
+    lower = render_macro(
+        DIAG, "threshold_held", crossed, mirrored, None, -1000, 100, held
+    )
+    assert lower == str(due)

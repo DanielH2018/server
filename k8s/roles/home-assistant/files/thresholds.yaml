@@ -1,10 +1,11 @@
 # `binary_sensor:` for configuration.yaml, pulled in by `binary_sensor: !include thresholds.yaml`.
 # Air-quality thresholds — built-in `threshold` binary-sensors give native hysteresis (on above
-# upper+hysteresis, off below upper-hysteresis), which IS the "alert once + recovery, no bounce"
-# lifecycle consumed by the bedroom_threshold_alert automation (files/automations/alerts.yaml).
+# upper+hysteresis, off below upper-hysteresis). The bedroom_threshold_alert automation
+# (files/automations/alerts.yaml) consumes each one through its `_held` sensor (templates.yaml).
 # Source = the bedroom AirGradient ONE. Thresholds are STARTING POINTS — tune to the observed
 # baseline, especially the VOC/NOx *index* sensors (Sensirion indices drift per environment).
-# Adding a pollutant = one more block here + add its binary_sensor to the automation trigger list.
+# Adding a pollutant = one more block here, its `_held` sensor, and that sensor in the automation's
+# two trigger lists.
 - platform: threshold
   name: "Bedroom CO2 high"          # -> binary_sensor.bedroom_co2_high
   entity_id: sensor.bedroom_airgradient_one_carbon_dioxide
@@ -48,7 +49,7 @@
   upper: 200                         # alerts >= 210, clears <= 190 (index)
   hysteresis: 10
 # A `lower` threshold is on when value <= lower-hysteresis and off when >= lower+hysteresis.
-# Adding a battery = one block here + one in bedroom_threshold_alert.
+# Adding a battery takes the same three edits.
 - platform: threshold
   name: "Bedroom FP300 battery low"     # -> binary_sensor.bedroom_fp300_battery_low
   entity_id: sensor.aqara_fp300_battery

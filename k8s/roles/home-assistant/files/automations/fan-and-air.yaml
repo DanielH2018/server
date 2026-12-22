@@ -21,6 +21,9 @@
 #                re-fire (no fresh off-edge).
 #   aqi_clear -> the air recovered; if the room is empty and we're not holding, the dirty-air reason
 #                is gone, so stop (presence-occupied keeps it on via the normal path).
+# While the AirGradient is out, the air counts as whatever it last read, because the two held sensors
+# keep their state: after a clean reading an empty room still stops the purifier, and after a dirty
+# one it runs until the AirGradient is back and reads clean.
 # AQI gates on PM2.5/VOC, NOT CO2 — a filter does nothing for CO2 (that's the window-advisor /
 # Boost-fan job). Drives switch.turn_on/off directly, with no mediator script; state/sanctioned_writers.yml
 # lists switch.air_purifier with this automation as its only writer.
@@ -48,14 +51,14 @@
       id: hold_end
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_pm2_5_high
-        - binary_sensor.bedroom_voc_high
+        - binary_sensor.bedroom_pm2_5_high_held
+        - binary_sensor.bedroom_voc_high_held
       to: "on"
       id: aqi_bad
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_pm2_5_high
-        - binary_sensor.bedroom_voc_high
+        - binary_sensor.bedroom_pm2_5_high_held
+        - binary_sensor.bedroom_voc_high_held
       to: "off"
       id: aqi_clear
   action:
@@ -76,7 +79,7 @@
         - conditions:
             - "{{ trigger.id == 'absent' }}"
             - "{{ is_state('binary_sensor.bedroom_purifier_hold', 'off') }}"
-            - "{{ is_state('binary_sensor.bedroom_pm2_5_high', 'off') and is_state('binary_sensor.bedroom_voc_high', 'off') }}"
+            - "{{ is_state('binary_sensor.bedroom_pm2_5_high_held', 'off') and is_state('binary_sensor.bedroom_voc_high_held', 'off') }}"
           sequence:
             - service: switch.turn_off
               target:
@@ -85,7 +88,7 @@
         - conditions:
             - "{{ trigger.id == 'hold_end' }}"
             - "{{ is_state('binary_sensor.aqara_fp300_presence', 'off') }}"
-            - "{{ is_state('binary_sensor.bedroom_pm2_5_high', 'off') and is_state('binary_sensor.bedroom_voc_high', 'off') }}"
+            - "{{ is_state('binary_sensor.bedroom_pm2_5_high_held', 'off') and is_state('binary_sensor.bedroom_voc_high_held', 'off') }}"
           sequence:
             - service: switch.turn_off
               target:
@@ -93,7 +96,7 @@
         # Air cleared -> if the room is empty and we're not holding, the dirty-air reason is gone, stop.
         - conditions:
             - "{{ trigger.id == 'aqi_clear' }}"
-            - "{{ is_state('binary_sensor.bedroom_pm2_5_high', 'off') and is_state('binary_sensor.bedroom_voc_high', 'off') }}"
+            - "{{ is_state('binary_sensor.bedroom_pm2_5_high_held', 'off') and is_state('binary_sensor.bedroom_voc_high_held', 'off') }}"
             - "{{ is_state('binary_sensor.aqara_fp300_presence', 'off') }}"
             - "{{ is_state('binary_sensor.bedroom_purifier_hold', 'off') }}"
           sequence:
@@ -104,11 +107,11 @@
 # Curve, deadband and caps live in fan_target_level (custom_templates/fan.jinja); tune them there.
 - id: bedroom_fan_temperature
   alias: Bedroom fan temperature control
-  description: Set the tower fan speed from the AirGradient temperature (night-capped); skipped when the fan override is on.
+  description: Set the tower fan speed from the bedroom temperature (night-capped); skipped when the fan override is on.
   mode: single
   trigger:
     - platform: state
-      entity_id: sensor.bedroom_airgradient_one_temperature
+      entity_id: sensor.bedroom_fan_control_temperature
     - platform: time
       at: "22:00:00"
     - platform: time
@@ -176,19 +179,18 @@
     - platform: homeassistant
       event: start
   action:
-    # Capture the restored level before the AirGradient sensor's first poll; the fan reconnects
-    # earlier.
+    # Capture the restored level before the first temperature; the fan reconnects earlier.
     - wait_template: "{{ states('fan.tower_fan') in ['on', 'off'] }}"
       timeout: "00:01:30"
       continue_on_timeout: true
     - variables:
         boot_level: "{% from 'fan.jinja' import pct_to_level %}{{ (pct_to_level(state_attr('fan.tower_fan', 'percentage')) | int) if is_state('fan.tower_fan', 'on') else 0 }}"
     # Wait for the temperature so we can compute what auto WOULD pick.
-    - wait_template: "{{ states('sensor.bedroom_airgradient_one_temperature') not in ['unknown', 'unavailable'] }}"
+    - wait_template: "{{ states('sensor.bedroom_fan_control_temperature') not in ['unknown', 'unavailable'] }}"
       timeout: "00:03:00"
       continue_on_timeout: true
     - variables:
-        t: "{{ states('sensor.bedroom_airgradient_one_temperature') | float(-1) }}"
+        t: "{{ states('sensor.bedroom_fan_control_temperature') | float(-1) }}"
         is_night: "{{ now().hour >= 22 or now().hour < 6 }}"
         sleep: "{{ is_state('input_boolean.bedroom_sleep_mode', 'on') }}"
         # Must match bedroom_apply_fan's read so the same sleep-mode seasonal floor/ceiling applies.
@@ -352,6 +354,8 @@
 # Left-open reminder. Deliberately separate from the close advisor above: that one fires on a
 # CHANGE in conditions and can stay silent all day, this one fires on duration alone and would
 # otherwise never mention a window left open in perfectly nice weather.
+# Both triggers are edges of binary_sensor.bedroom_window_left_open (templates.yaml), which owns the
+# 15 min and ignores a contact outage. So "closed" always follows a reminder that was sent.
 - id: bedroom_window_left_open
   alias: Bedroom window left open reminder
   description: Remind me 15 minutes after the window is opened, and dismiss the reminder when it's closed.
@@ -360,12 +364,12 @@
   max: 5
   trigger:
     - platform: state
-      entity_id: binary_sensor.window_sensor_contact
+      entity_id: binary_sensor.bedroom_window_left_open
       to: "on"
-      for: "00:15:00"
       id: still_open
     - platform: state
-      entity_id: binary_sensor.window_sensor_contact
+      entity_id: binary_sensor.bedroom_window_left_open
+      from: "on"
       to: "off"
       id: closed
   action:
@@ -381,15 +385,8 @@
                 tag: window_left_open
                 alert_class: safety
         - conditions:
-            # Only dismiss if the reminder could actually have fired — i.e. the window was open for
-            # at least the 15 min above. Without this, every brief open/close would send a recovery
-            # for a notification that was never sent. from_state.last_changed is when it opened.
             - condition: trigger
               id: closed
-            - condition: template
-              value_template: >-
-                {{ trigger.from_state is not none
-                   and (now() - trigger.from_state.last_changed).total_seconds() >= 900 }}
           sequence:
             - service: script.bedroom_notify
               data:

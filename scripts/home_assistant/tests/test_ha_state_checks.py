@@ -24,10 +24,14 @@ def test_override_writer_errors_clean_when_match():
     assert hsm.override_writer_errors(writes, expected) == []
 
 
-def _threshold_config(declared, triggers, cfg=None):
+_HELD = ("bedroom_co2_high_held", "bedroom_voc_high_held")
+
+
+def _threshold_config(declared, triggers, cfg=None, held=_HELD):
     action = [{"variables": {"cfg": cfg}}] if cfg is not None else []
     return {
         "binary_sensor": declared,
+        "template": [{"binary_sensor": [{"unique_id": uid} for uid in held]}],
         "script": {},
         "automation": [
             {
@@ -55,13 +59,13 @@ _VOC = {
 _AQ_PAIR = [
     {
         "platform": "state",
-        "entity_id": ["binary_sensor.bedroom_co2_high"],
+        "entity_id": ["binary_sensor.bedroom_co2_high_held"],
         "to": "on",
         "id": "airquality_bad",
     },
     {
         "platform": "state",
-        "entity_id": ["binary_sensor.bedroom_co2_high"],
+        "entity_id": ["binary_sensor.bedroom_co2_high_held"],
         "to": "off",
         "id": "airquality_ok",
     },
@@ -78,12 +82,28 @@ def test_threshold_pairing_flags_declared_but_unwired_sensor():
     assert any("bedroom_voc_high" in e for e in errs)
 
 
+def test_threshold_pairing_flags_a_threshold_with_no_held_sensor():
+    errs = hsm.threshold_pairing_errors(_threshold_config([_CO2], _AQ_PAIR, held=()))
+    assert errs == [
+        "threshold binary_sensor.bedroom_co2_high has no "
+        "binary_sensor.bedroom_co2_high_held template sensor"
+    ]
+
+
+def test_threshold_pairing_flags_a_trigger_on_the_raw_threshold():
+    triggers = [
+        {**t, "entity_id": ["binary_sensor.bedroom_co2_high"]} for t in _AQ_PAIR
+    ]
+    errs = hsm.threshold_pairing_errors(_threshold_config([_CO2], triggers))
+    assert any("bedroom_co2_high is not the held sensor" in e for e in errs)
+
+
 def test_threshold_pairing_flags_missing_ok_category():
     # A category with a _bad trigger but no _ok (the half-added-category case).
     triggers = [
         {
             "platform": "state",
-            "entity_id": ["binary_sensor.bedroom_co2_high"],
+            "entity_id": ["binary_sensor.bedroom_co2_high_held"],
             "to": "on",
             "id": "airquality_bad",
         }
@@ -97,7 +117,7 @@ def test_threshold_pairing_flags_one_direction_only():
     triggers = [
         {
             "platform": "state",
-            "entity_id": ["binary_sensor.bedroom_co2_high"],
+            "entity_id": ["binary_sensor.bedroom_co2_high_held"],
             "to": "on",
             "id": "airquality_bad",
         },
@@ -113,13 +133,13 @@ def test_threshold_pairing_flags_one_direction_only():
 _BATTERY_PAIR = [
     {
         "platform": "state",
-        "entity_id": ["binary_sensor.bedroom_tap_dial_battery_low"],
+        "entity_id": ["binary_sensor.bedroom_tap_dial_battery_low_held"],
         "to": "on",
         "id": "battery_bad",
     },
     {
         "platform": "state",
-        "entity_id": ["binary_sensor.bedroom_tap_dial_battery_low"],
+        "entity_id": ["binary_sensor.bedroom_tap_dial_battery_low_held"],
         "to": "off",
         "id": "battery_ok",
     },

@@ -44,6 +44,12 @@ crash HA would log.
 `test_fan_macros.py` carries an old-inline-vs-macro equivalence grid (8.8k points) as a
 permanent behaviour-preservation guard against the curve being changed in only one place.
 
+**`tests/home_sim.py` runs shipped automations through a restart or an outage.** `HomeSim` keeps
+entity states on a virtual clock, evaluates the shipped thresholds and template sensors, and fires the
+state triggers, with the restore and trigger-arming order of Home Assistant 2026.12.3. A change to how
+Home Assistant restores template sensors at start makes its model wrong, and no test here notices.
+`run_steps` in the same file interprets one automation's action list.
+
 **Property tests hold the invariants that survive a retune.** The `test_*_properties.py`
 modules draw their inputs with Hypothesis, under the seed and example count of
 `tests/hypothesis_profiles.py`. Two of them are stateful. `test_fan_properties.py` replays

@@ -111,7 +111,7 @@ adaptive_lighting:
     detect_non_ha_changes: false
     transition: 45
 
-# The 19 `threshold` binary sensors the bedroom_threshold_alert automation consumes.
+# The 19 `threshold` binary sensors behind the bedroom_threshold_alert automation.
 binary_sensor: !include thresholds.yaml
 
 # HA Jinja stays out of configuration.yaml, whose validator rejects a Jinja marker.

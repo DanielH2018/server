@@ -127,12 +127,149 @@
            or in_wake_window(wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
                 state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp())) | bool }}
 
+# The temperature the fan curve runs on: the AirGradient's, or the FP300's corrected reading while the
+# AirGradient has none.
+- sensor:
+    - name: "Bedroom fan control temperature"
+      unique_id: bedroom_fan_control_temperature
+      device_class: temperature
+      unit_of_measurement: "°F"
+      availability: >-
+        {{ has_value('sensor.bedroom_airgradient_one_temperature')
+           or has_value('sensor.aqara_fp300_temperature') }}
+      state: >-
+        {% from 'fan.jinja' import fan_control_temperature %}
+        {{ fan_control_temperature(states('sensor.bedroom_airgradient_one_temperature'),
+             states('sensor.aqara_fp300_temperature')) }}
+
+# One held sensor per threshold in thresholds.yaml, for automation.bedroom_threshold_alert and the
+# air purifier. Its name is the threshold's plus " held", which is how the shared template finds the
+# threshold. `delay_on` is how long a reading must stay past the bound before the alert, and
+# `delay_off` how long it must stay clear before the recovery.
+# DECIDED: the hold is here, not a `for:` on the alert's trigger. A threshold sensor starts over at
+# every HA start and source dropout, and goes unknown -> on when the first reading is already past the
+# bound, after a start before any trigger is armed. This sensor keeps its state through both. Each
+# delay must outlast the up to 15 s HA takes to arm triggers after it evaluates templates.
+- binary_sensor:
+    - name: "Bedroom CO2 high held"
+      unique_id: bedroom_co2_high_held
+      delay_on: "00:00:30"
+      delay_off: "00:00:30"
+      state: &threshold_held >-
+        {% from 'diagnostics.jinja' import threshold_held %}
+        {% set threshold = this.entity_id | replace('_held', '') %}
+        {{ threshold_held(is_state(threshold, 'on'), state_attr(threshold, 'sensor_value'),
+             state_attr(threshold, 'upper'), state_attr(threshold, 'lower'),
+             state_attr(threshold, 'hysteresis'), this.state == 'on') }}
+    - name: "Bedroom PM2.5 high held"
+      unique_id: bedroom_pm2_5_high_held
+      delay_on: "00:00:30"
+      delay_off: "00:00:30"
+      state: *threshold_held
+    - name: "Bedroom VOC high held"
+      unique_id: bedroom_voc_high_held
+      delay_on: "00:00:30"
+      delay_off: "00:00:30"
+      state: *threshold_held
+    - name: "Bedroom NOx high held"
+      unique_id: bedroom_nox_high_held
+      delay_on: "00:00:30"
+      delay_off: "00:00:30"
+      state: *threshold_held
+    - name: "Bedroom CO2 severe held"
+      unique_id: bedroom_co2_severe_held
+      delay_on: "00:00:30"
+      delay_off: "00:00:30"
+      state: *threshold_held
+    - name: "Bedroom PM2.5 severe held"
+      unique_id: bedroom_pm2_5_severe_held
+      delay_on: "00:00:30"
+      delay_off: "00:00:30"
+      state: *threshold_held
+    - name: "Bedroom VOC severe held"
+      unique_id: bedroom_voc_severe_held
+      delay_on: "00:00:30"
+      delay_off: "00:00:30"
+      state: *threshold_held
+    - name: "Bedroom NOx severe held"
+      unique_id: bedroom_nox_severe_held
+      delay_on: "00:00:30"
+      delay_off: "00:00:30"
+      state: *threshold_held
+    - name: "Bedroom FP300 battery low held"
+      unique_id: bedroom_fp300_battery_low_held
+      delay_on: "00:01:00"
+      delay_off: "00:01:00"
+      state: *threshold_held
+    - name: "Bedroom Tap Dial battery low held"
+      unique_id: bedroom_tap_dial_battery_low_held
+      delay_on: "00:01:00"
+      delay_off: "00:01:00"
+      state: *threshold_held
+    - name: "Bedroom T1 battery low held"
+      unique_id: bedroom_t1_battery_low_held
+      delay_on: "00:01:00"
+      delay_off: "00:01:00"
+      state: *threshold_held
+    - name: "Bedroom window sensor battery low held"
+      unique_id: bedroom_window_sensor_battery_low_held
+      delay_on: "00:01:00"
+      delay_off: "00:01:00"
+      state: *threshold_held
+    - name: "Pixel Watch next alarm overdue high held"
+      unique_id: pixel_watch_next_alarm_overdue_high_held
+      delay_on: "00:01:00"
+      delay_off: "00:01:00"
+      state: *threshold_held
+    - name: "Bedroom humidity high held"
+      unique_id: bedroom_humidity_high_held
+      delay_on: "00:05:00"
+      delay_off: "00:05:00"
+      state: *threshold_held
+    - name: "Bedroom humidity low held"
+      unique_id: bedroom_humidity_low_held
+      delay_on: "00:05:00"
+      delay_off: "00:05:00"
+      state: *threshold_held
+    - name: "Bedroom temp high held"
+      unique_id: bedroom_temp_high_held
+      delay_on: "00:05:00"
+      delay_off: "00:05:00"
+      state: *threshold_held
+    - name: "Bedroom temp low held"
+      unique_id: bedroom_temp_low_held
+      delay_on: "00:05:00"
+      delay_off: "00:05:00"
+      state: *threshold_held
+    - name: "Outdoor PM2.5 high held"
+      unique_id: outdoor_pm2_5_high_held
+      delay_on: "00:00:30"
+      delay_off: "00:00:30"
+      state: *threshold_held
+    - name: "Outdoor PM2.5 severe held"
+      unique_id: outdoor_pm2_5_severe_held
+      delay_on: "00:00:30"
+      delay_off: "00:00:30"
+      state: *threshold_held
+
+# On once the window has been open for 15 min; it keeps its state while the contact is unavailable.
+# `delay_off` outlasts the arming of triggers at start, so a window closed while HA was down still
+# dismisses the reminder of automation.bedroom_window_left_open.
+- binary_sensor:
+    - name: "Bedroom window left open"
+      unique_id: bedroom_window_left_open
+      delay_on: "00:15:00"
+      delay_off: "00:00:30"
+      state: >-
+        {% set contact = states('binary_sensor.window_sensor_contact') %}
+        {{ contact == 'on' or (contact != 'off' and this.state == 'on') }}
+
 # Offline detectors for automation.bedroom_sensor_offline_alert, one per watched device, and for
 # automation.zigbee_bridge_offline (system.yaml).
 # DECIDED: an offline alert's hold is a `delay_on` here, not a `for:` on the alert's trigger. A
 # restart cancels a `for:` and nothing re-arms it, so a device down at HA start, or one that dropped
-# within the hold before a restart, never alerted. A template sensor starts `unknown` and evaluates at
-# start, so `delay_on` re-arms on every start.
+# within the hold before a restart, never alerted. A template sensor restores its last on or off and
+# evaluates at start, so `delay_on` re-arms on every start for a device not already reported.
 # A DREO cloud outage that fails the integration's setup leaves fan.tower_fan restored as
 # `unavailable`, so the fan detector covers it too.
 - binary_sensor:

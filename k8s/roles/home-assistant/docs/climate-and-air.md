@@ -6,7 +6,7 @@ advisor.
 
 - **Temperature → fan control (since 2026-06-18; smoothed 2026-06-18).** `script.bedroom_apply_fan`
   (in `files/scripts/fan.yaml`) drives `fan.tower_fan` (DREO, 9 levels) from
-  `sensor.bedroom_airgradient_one_temperature` (°F) on a **smooth ~0.8-level-per-°F curve**: off below
+  `sensor.bedroom_fan_control_temperature` (°F) on a **smooth ~0.8-level-per-°F curve**: off below
   ~72°F, then `ideal = (t − 71)/1.3` → `round` clamped 1–9 (72→L1 … ~82→L9). A **~0.7-level hysteresis
   deadband** (`want` only steps when temp wants ≥0.7 level away from current; turning on jumps to the
   ideal) prevents flapping. **Level caps:** max **L4** during 22:00–06:00; in sleep mode an
@@ -16,6 +16,9 @@ advisor.
   count) lives once in the `pct_to_level`/`level_to_pct` macros in `files/custom_templates/fan.jinja`,
   shared with `bedroom_fan_manual_detect` so the round-trip can't drift. Tune the curve via the `71`
   start offset / slope in `bedroom_apply_fan`.
+  **The control temperature is the AirGradient's, or the FP300's plus 2 °F while the AirGradient is
+  out** (`fan_control_temperature` in `fan.jinja`, which holds the measured offset). With neither
+  reading, the script leaves the fan as it is.
   Same script-computes / caller-gates split as the lights:
   `bedroom_fan_temperature` (triggers on temp change + 22:00 + 06:00) gates on
   `input_boolean.bedroom_fan_manual` then calls the script. `bedroom_fan_manual_detect` sets that
@@ -48,6 +51,11 @@ advisor.
   so a fan >1 level off was hand-set: it re-engages the override, re-arms `expected_level`, and
   re-asserts the level. Only when home + fan on + temp known; the `>1` tolerance means a legit auto level
   never trips it. Does NOT recover a manual speed within 1 level of the auto ideal (accepted).
+- **Air purifier.** `automation.bedroom_air_purifier_presence` (`files/automations/fan-and-air.yaml`)
+  runs `switch.air_purifier` while the room is occupied, overnight, and while indoor PM2.5 or VOC is
+  high. It reads the two thresholds' `_held` sensors, which keep their state while the AirGradient is
+  out. After a clean reading an empty room stops the purifier as usual, and after a dirty one it runs
+  until the AirGradient is back and reads clean.
 - **YAML dashboard + entity customization.** `configuration.yaml` registers a YAML
   dashboard via `lovelace: dashboards:` (NOT the legacy top-level `mode: yaml` — deprecated,
   removed in HA 2026.8) pointing at `config/ui-lovelace.yaml`

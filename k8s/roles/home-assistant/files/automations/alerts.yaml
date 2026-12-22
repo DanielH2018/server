@@ -3,15 +3,17 @@
 
 # Unified threshold alert engine: ALL `threshold` binary-sensors in thresholds.yaml (air
 # quality CO2/PM2.5/VOC/NOx + the SEVERE tier, battery FP300/Tap Dial/T1/window sensor, humidity
-# high/low, Pixel Watch next-alarm overdue) feed this ONE automation. Hysteresis lives in the
-# threshold sensors, so this just reacts to off<->on edges, anchored on off<->on (NOT unknown) so an HA restart while bad doesn't re-alert and an unavailable
-# source can't false-alert (sensor-offline owns offline). The category is encoded in each trigger id
-# (<category>_bad / <category>_ok); everything else is derived generically from the triggering
-# sensor. Per-category differences live in the `cfg` map: title, `pulse` (light flash, air quality
+# high/low, Pixel Watch next-alarm overdue) feed this ONE automation, each through its `_held`
+# sensor in templates.yaml, which owns the hold time and keeps its state through an HA restart and a
+# source outage. An alert is `to: "on"` with no `from:`, because a held sensor HA has no saved state
+# for goes unknown -> on. A recovery is on -> off only, so it follows an alert. The category is
+# encoded in each trigger id (<category>_bad / <category>_ok); everything else is derived
+# generically from the triggering sensor. Per-category differences live in the `cfg` map: title, `pulse` (light flash, air quality
 # only), `watch` (wrist buzz), `pierce` (sound through DND — severe air quality only), `recovery`
 # (whether to send a "back to normal" notice). All notify routes through script.bedroom_notify
-# (DND/sleep-aware channel + importance + watch mirroring). Adding a metric = one threshold sensor +
-# add it to its category's two trigger lists; a NEW category = two trigger blocks + one `cfg` entry.
+# (DND/sleep-aware channel + importance + watch mirroring). Adding a metric = one threshold sensor,
+# its `_held` sensor, and that sensor in its category's two trigger lists; a NEW category = two
+# trigger blocks + one `cfg` entry.
 - id: bedroom_threshold_alert
   alias: Bedroom threshold alert
   description: Notify when any air-quality/battery/humidity threshold crosses; recovery when it clears; pulse the lights for air quality only.
@@ -20,137 +22,113 @@
   trigger:
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_co2_high
-        - binary_sensor.bedroom_pm2_5_high
-        - binary_sensor.bedroom_voc_high
-        - binary_sensor.bedroom_nox_high
-      from: "off"
+        - binary_sensor.bedroom_co2_high_held
+        - binary_sensor.bedroom_pm2_5_high_held
+        - binary_sensor.bedroom_voc_high_held
+        - binary_sensor.bedroom_nox_high_held
       to: "on"
-      for: "00:00:30"
       id: airquality_bad
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_co2_high
-        - binary_sensor.bedroom_pm2_5_high
-        - binary_sensor.bedroom_voc_high
-        - binary_sensor.bedroom_nox_high
+        - binary_sensor.bedroom_co2_high_held
+        - binary_sensor.bedroom_pm2_5_high_held
+        - binary_sensor.bedroom_voc_high_held
+        - binary_sensor.bedroom_nox_high_held
       from: "on"
       to: "off"
-      for: "00:00:30"
       id: airquality_ok
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_co2_severe
-        - binary_sensor.bedroom_pm2_5_severe
-        - binary_sensor.bedroom_voc_severe
-        - binary_sensor.bedroom_nox_severe
-      from: "off"
+        - binary_sensor.bedroom_co2_severe_held
+        - binary_sensor.bedroom_pm2_5_severe_held
+        - binary_sensor.bedroom_voc_severe_held
+        - binary_sensor.bedroom_nox_severe_held
       to: "on"
-      for: "00:00:30"
       id: airqualitysevere_bad
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_co2_severe
-        - binary_sensor.bedroom_pm2_5_severe
-        - binary_sensor.bedroom_voc_severe
-        - binary_sensor.bedroom_nox_severe
+        - binary_sensor.bedroom_co2_severe_held
+        - binary_sensor.bedroom_pm2_5_severe_held
+        - binary_sensor.bedroom_voc_severe_held
+        - binary_sensor.bedroom_nox_severe_held
       from: "on"
       to: "off"
-      for: "00:00:30"
       id: airqualitysevere_ok
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_fp300_battery_low
-        - binary_sensor.bedroom_tap_dial_battery_low
-        - binary_sensor.bedroom_t1_battery_low
-        - binary_sensor.bedroom_window_sensor_battery_low
-      from: "off"
+        - binary_sensor.bedroom_fp300_battery_low_held
+        - binary_sensor.bedroom_tap_dial_battery_low_held
+        - binary_sensor.bedroom_t1_battery_low_held
+        - binary_sensor.bedroom_window_sensor_battery_low_held
       to: "on"
-      for: "00:01:00"
       id: battery_bad
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_fp300_battery_low
-        - binary_sensor.bedroom_tap_dial_battery_low
-        - binary_sensor.bedroom_t1_battery_low
-        - binary_sensor.bedroom_window_sensor_battery_low
+        - binary_sensor.bedroom_fp300_battery_low_held
+        - binary_sensor.bedroom_tap_dial_battery_low_held
+        - binary_sensor.bedroom_t1_battery_low_held
+        - binary_sensor.bedroom_window_sensor_battery_low_held
       from: "on"
       to: "off"
-      for: "00:01:00"
       id: battery_ok
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_humidity_high
-        - binary_sensor.bedroom_humidity_low
-      from: "off"
+        - binary_sensor.bedroom_humidity_high_held
+        - binary_sensor.bedroom_humidity_low_held
       to: "on"
-      for: "00:05:00"
       id: humidity_bad
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_humidity_high
-        - binary_sensor.bedroom_humidity_low
+        - binary_sensor.bedroom_humidity_high_held
+        - binary_sensor.bedroom_humidity_low_held
       from: "on"
       to: "off"
-      for: "00:05:00"
       id: humidity_ok
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_temp_high
-        - binary_sensor.bedroom_temp_low
-      from: "off"
+        - binary_sensor.bedroom_temp_high_held
+        - binary_sensor.bedroom_temp_low_held
       to: "on"
-      for: "00:05:00"
       id: temperature_bad
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_temp_high
-        - binary_sensor.bedroom_temp_low
+        - binary_sensor.bedroom_temp_high_held
+        - binary_sensor.bedroom_temp_low_held
       from: "on"
       to: "off"
-      for: "00:05:00"
       id: temperature_ok
     - platform: state
       entity_id:
-        - binary_sensor.pixel_watch_next_alarm_overdue_high
-      from: "off"
+        - binary_sensor.pixel_watch_next_alarm_overdue_high_held
       to: "on"
-      for: "00:01:00"
       id: watch_bad
     - platform: state
       entity_id:
-        - binary_sensor.pixel_watch_next_alarm_overdue_high
+        - binary_sensor.pixel_watch_next_alarm_overdue_high_held
       from: "on"
       to: "off"
-      for: "00:01:00"
       id: watch_ok
     - platform: state
       entity_id:
-        - binary_sensor.outdoor_pm2_5_high
-      from: "off"
+        - binary_sensor.outdoor_pm2_5_high_held
       to: "on"
-      for: "00:00:30"
       id: airqualityoutdoor_bad
     - platform: state
       entity_id:
-        - binary_sensor.outdoor_pm2_5_high
+        - binary_sensor.outdoor_pm2_5_high_held
       from: "on"
       to: "off"
-      for: "00:00:30"
       id: airqualityoutdoor_ok
     - platform: state
       entity_id:
-        - binary_sensor.outdoor_pm2_5_severe
-      from: "off"
+        - binary_sensor.outdoor_pm2_5_severe_held
       to: "on"
-      for: "00:00:30"
       id: airqualityoutdoorsevere_bad
     - platform: state
       entity_id:
-        - binary_sensor.outdoor_pm2_5_severe
+        - binary_sensor.outdoor_pm2_5_severe_held
       from: "on"
       to: "off"
-      for: "00:00:30"
       id: airqualityoutdoorsevere_ok
   action:
     # The threshold sensor's `entity_id` attribute points at its SOURCE sensor; the label strips a
@@ -158,13 +136,14 @@
     - variables:
         category: "{{ trigger.id.split('_')[0] }}"
         edge: "{{ trigger.id.split('_')[1] }}"
-        src: "{{ trigger.to_state.attributes.entity_id }}"
-        label: "{{ trigger.to_state.attributes.friendly_name | replace(' high', '') | replace(' low', '') | replace(' severe', '') }}"
+        threshold: "{{ trigger.entity_id | replace('_held', '') }}"
+        src: "{{ state_attr(threshold, 'entity_id') }}"
+        label: "{{ state_attr(threshold, 'friendly_name') | replace(' high', '') | replace(' low', '') | replace(' severe', '') }}"
         value: "{{ states(src) }}"
         unit: "{{ state_attr(src, 'unit_of_measurement') or '' }}"
         unit_sp: "{{ ' ' ~ unit if unit else '' }}"
         # Same tag for bad + recovery → the recovery replaces the alert on the phone.
-        tag: "threshold_alert_{{ trigger.entity_id }}"
+        tag: "threshold_alert_{{ threshold }}"
         # Per-category routing flags. `pulse` = brief red light flash (air quality only). `watch` =
         # also buzz the wrist (glanceable). `pierce` = sound even while quiet/DND (severe air quality
         # only — the can't-miss tier). `alert_class` = what the alert is about, which decides whether
@@ -183,10 +162,11 @@
               'airqualityoutdoorsevere': {'bad': '🚨 Outdoor air HIGH', 'ok': '✅ Outdoor air', 'pulse': false, 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': false}}[category] }}
         boost_actions: "{{ [{'action': 'BEDROOM_BOOST_FAN', 'title': 'Boost fan'}] if category in ['airquality', 'airqualitysevere'] else [] }}"
         # A sudden spike can cross both _high and _severe within one 30s window and fire two alerts;
-        # flag a moderate whose severe sensor is already on so it is suppressed.
+        # flag a moderate whose severe threshold is already on so it is suppressed. This reads the
+        # threshold and not its held sensor, because the two holds can end in either order.
         severe_shadowed: >-
           {{ category in ['airquality', 'airqualityoutdoor']
-             and is_state(trigger.entity_id | replace('_high', '_severe'), 'on') }}
+             and is_state(threshold | replace('_high', '_severe'), 'on') }}
     - choose:
         - conditions: "{{ edge == 'bad' }}"
           sequence:
@@ -227,16 +207,16 @@
                 notification_id: "{{ tag }}"
 
 # Triggers on the offline detectors in templates.yaml, whose 5-min `delay_on` re-arms at every HA
-# start; a `for:` here would not. A device still down after a restart alerts again about
-# 5 min after start, under the same tag. The FP300 (battery Zigbee) goes unavailable only after
+# start; a `for:` here would not. HA restores a detector that was on, so a device still down after
+# a restart does not alert again. The FP300 (battery Zigbee) goes unavailable only after
 # Z2M's 60 min passive timeout, and Z2M availability MUST be enabled for it.
 # The Tap Dial (RDM002) is deliberately NOT watched: it is a passive input, so disuse trips Z2M's
 # timeout as a false positive;
 # a dead dial is caught by binary_sensor.bedroom_tap_dial_battery_low.
 # Adding a watched device = add its detector to templates.yaml, then to BOTH trigger lists below.
-# Offline is `to: "on"` with no `from:`: after a start the detector goes unknown -> on, never via off.
-# Recovery is on -> off only, so it follows an outage the offline alert reported; unknown -> off at
-# every start is not a recovery. A device that recovers while HA is down sends no recovery; accepted.
+# Offline is `to: "on"` with no `from:`: without a saved state the detector goes unknown -> on after
+# a start, never via off. Recovery is on -> off only, so it follows an outage the offline alert
+# reported; unknown -> off at a start is not a recovery. A device that recovers while HA is down sends no recovery; accepted.
 - id: bedroom_sensor_offline_alert
   alias: Bedroom sensor offline alert
   description: Notify when a bedroom-automation dependency (AirGradient/FP300/fan) has been unavailable for 5 min; recovery notice when it returns.

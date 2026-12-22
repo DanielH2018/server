@@ -42,6 +42,7 @@ from home_assistant.ha_state_model import (
     STATE_MD,
     _all_service_calls,
     _is_templated,
+    _template_sensor_entities,
     automation_writer,
     build_model,
     call_service,
@@ -271,7 +272,7 @@ def _trigger_entity_directions(trig: dict) -> Iterator[tuple[str, object]]:
 
     The real bedroom_threshold_alert groups each category's sensors into ONE bad + ONE ok trigger
     with a LIST entity_id, so this must handle both list and scalar forms (a scalar-only collector
-    leaves trig_entities empty and false-flags every declared threshold as unwired).
+    leaves trig_entities empty and false-flags every held sensor as unwired).
     """
     ent = trig.get("entity_id")
     to_val = trig.get("to")
@@ -282,13 +283,12 @@ def _trigger_entity_directions(trig: dict) -> Iterator[tuple[str, object]]:
 
 
 def threshold_pairing_errors(config: dict) -> list[str]:
-    """HARD: every threshold sensor is declared and wired in both directions.
+    """HARD: every threshold sensor has a held sensor, wired into the alert in both directions.
 
-    Three parts: every `<cat>_bad` trigger id has a `<cat>_ok`; every declared threshold sensor
-    is wired into the automation in BOTH directions (on via a _bad list, off via a _ok list);
-    and no triggered threshold-looking sensor is undeclared. Catches a half-added metric
-    (declared but not wired, or wired in only one direction) and a half-added category (a _bad
-    with no _ok).
+    Four parts: every `<cat>_bad` trigger id has a `<cat>_ok`; every declared threshold has a
+    `<threshold>_held` template sensor; each held sensor is wired into the automation in BOTH
+    directions (on via a _bad list, off via a _ok list); and every triggered binary sensor is the
+    held sensor of a declared threshold. Catches a half-added metric and a half-added category.
     """
     auto = _threshold_automation(config)
     if not auto:
@@ -311,22 +311,24 @@ def threshold_pairing_errors(config: dict) -> list[str]:
         if sides != {"bad", "ok"}:
             missing = ({"bad", "ok"} - sides).pop()
             errs.append(f"threshold category '{cat}' is missing its _{missing} trigger")
-    declared = {t["entity"] for t in extract_thresholds(config)}
-    for ent in sorted(declared - trig_entities):
+    held = {f"{t['entity']}_held" for t in extract_thresholds(config)}
+    for ent in sorted(held - _template_sensor_entities(config)):
         errs.append(
-            f"declared threshold {ent} is not wired into bedroom_threshold_alert triggers"
+            f"threshold {ent.removesuffix('_held')} has no {ent} template sensor"
         )
-    for ent in sorted(declared & trig_entities):
+    for ent in sorted(held - trig_entities):
+        errs.append(f"{ent} is not wired into bedroom_threshold_alert triggers")
+    for ent in sorted(held & trig_entities):
         missing = {"on", "off"} - entity_directions.get(ent, set())
         if missing:
             errs.append(
-                f"declared threshold {ent} is wired but missing the "
+                f"{ent} is wired but missing the "
                 f"{'/'.join(sorted(missing))} trigger direction"
             )
-    for ent in sorted(trig_entities - declared):
+    for ent in sorted(trig_entities - held):
         if ent.startswith("binary_sensor."):
             errs.append(
-                f"threshold trigger {ent} has no matching declared threshold sensor"
+                f"threshold trigger {ent} is not the held sensor of a declared threshold"
             )
     return errs
 
