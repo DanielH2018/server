@@ -35,12 +35,6 @@
     # when you need waking.
     - if: "{{ trigger.id == 'alarm' and is_state('person.daniel', 'home') }}"
       then:
-        # Record the wake so bedroom_fallback_wake knows today is handled (never double-wake).
-        - service: input_datetime.set_datetime
-          target:
-            entity_id: input_datetime.bedroom_last_wake
-          data:
-            datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
         - service: script.bedroom_lights_set
           data:
             reason: "natural"
@@ -53,8 +47,9 @@
           data:
             reason: "natural"
 
-# Stateless ticks resume after an HA restart. At window end (elapsed 45..46) hand back to AL;
-# wake math lives in lighting.jinja.
+# The one driver of every wake, whether the watch alarm or the 05:00 fallback started it. Stateless
+# ticks resume after an HA restart, because elapsed comes from the anchor. Wake math lives in
+# lighting.jinja.
 - id: bedroom_wake_ramp
   alias: Bedroom wake ramp
   description: Drive the sunrise ramp once a minute through the wake window; hand back to AL at window end.
@@ -66,9 +61,29 @@
       minutes: "/1"
   action:
     - variables:
-        ws: "{{ states('sensor.bedroom_wake_start') }}"
-        elapsed: "{{ (now() - as_datetime(ws)).total_seconds() / 60 if ws not in ['unknown', 'unavailable'] else -1 }}"
+        elapsed: >-
+          {% from 'lighting.jinja' import wake_elapsed %}
+          {{ wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
+               state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp()) }}
         in_window: "{% from 'lighting.jinja' import in_wake_window %}{{ in_wake_window(elapsed) | bool }}"
+        stamped: >-
+          {% from 'lighting.jinja' import in_wake_window %}
+          {{ in_wake_window((now().timestamp()
+               - state_attr('input_datetime.bedroom_last_wake', 'timestamp') | float(0)) / 60) | bool }}
+    # Start the alarm's wake on the first tick someone is home, so a missed first minute costs nothing.
+    # The ramp runs off the stamp once the watch moves its alarm on. bedroom_morning_reset clears the
+    # overrides at the alarm second alone, and a night's manual-off would block every frame.
+    - if: "{{ in_window and not stamped and is_state('person.daniel', 'home') }}"
+      then:
+        - service: input_datetime.set_datetime
+          target:
+            entity_id: input_datetime.bedroom_last_wake
+          data:
+            datetime: "{{ (as_datetime(states('sensor.bedroom_wake_start')) | as_local).strftime('%Y-%m-%d %H:%M:%S') }}"
+        - service: script.bedroom_clear_overrides
+        - service: script.bedroom_apply_fan
+    # After the start, which clears manual-off.
+    - variables:
         may_light: "{{ is_state('person.daniel', 'home') and is_state('input_boolean.bedroom_manual_off', 'off') }}"
         release_due: >-
           {% from 'lighting.jinja' import wake_release_due %}{{ wake_release_due(elapsed,
@@ -93,9 +108,9 @@
         # just released. bedroom_color_track's manual_control_color condition is what keeps it out,
         # not the stale tracker: on a winter morning AL's color is within ~150K of the ramp's 2200K,
         # so the "still auto" check alone passes. Every writer that takes AL over again arms on
-        # the way in (bedroom_set_natural_brightness, bedroom_apply_wake, and bedroom_lights_set's
-        # wake_fallback branch), so the tracker is never both stale and needed. The Tap Dial writes
-        # the lights directly and is meant to read as manual.
+        # the way in (bedroom_set_natural_brightness and bedroom_apply_wake), so the tracker is
+        # never both stale and needed. The Tap Dial writes the lights directly and is meant to read
+        # as manual.
         - conditions: "{{ release_due }}"
           sequence:
             - service: adaptive_lighting.set_manual_control
@@ -113,112 +128,52 @@
               data:
                 datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
 
-# Starts a weekday wake when the watch alarm is absent, and finishes any stamped wake once the watch
-# moves next_alarm to a later day. Defers to a today-dated wake_start so the ramps never both drive
-# lights.
+# Starts a weekday wake when the watch has no alarm for today; bedroom_wake_ramp drives the ramp from
+# the stamp. A tick, not a 05:00 trigger, so an HA restart or a late return home only delays it.
 - id: bedroom_fallback_wake
   alias: Bedroom fallback wake (no watch alarm)
-  description: Start a weekday 05:00 wake ramp when there is no watch alarm, and on any day finish the ramp of an alarm the watch has already moved past.
+  description: Start a weekday 05:00 wake ramp when there is no watch alarm.
   mode: single
   trace:
     stored_traces: 90
   trigger:
     - platform: time_pattern
       minutes: "/1"
+  # DECIDED: the fallback overrides manual_off like the alarm reset does, so it starts with manual_off
+  # on and clears it. bedroom_wake_ramp honours it, so a mid-ramp "off" still stops the ramp.
+  condition:
+    - condition: state
+      entity_id: person.daniel
+      state: "home"
+    - condition: template
+      value_template: "{{ now().weekday() < 5 and now().hour == 5 and now().minute < 45 }}"
+    # Any alarm dated today defers, later this morning or already rung.
+    - condition: template
+      value_template: >-
+        {% set ws = states('sensor.bedroom_wake_start') %}
+        {{ ws in ['unknown', 'unavailable'] or (as_datetime(ws) | as_local).date() != now().date() }}
+    - condition: template
+      value_template: >-
+        {% set lw = states('input_datetime.bedroom_last_wake') %}
+        {{ lw in ['unknown', 'unavailable', ''] or as_datetime(lw).date() != now().date() }}
   action:
-    - variables:
-        ws: "{{ states('sensor.bedroom_wake_start') }}"
-        # A today-dated watch alarm (even post-fire, under wake_start's 2h grace) defers to
-        # bedroom_wake_ramp.
-        no_real_wake: >-
-          {{ ws in ['unknown', 'unavailable'] or (as_datetime(ws) | as_local).date() != now().date() }}
-        lw: "{{ states('input_datetime.bedroom_last_wake') }}"
-        wake_today: >-
-          {{ lw not in ['unknown', 'unavailable', ''] and as_datetime(lw).date() == now().date() }}
-        # Clock window for the 05:00 fallback, [05:00, 05:45). Used ONLY to START the ramp (stamp the
-        # anchor once); after that, elapsed since the anchor drives the frames so a late start / an HA
-        # restart resumes cleanly regardless of the clock.
-        in_start_window: "{{ now().hour == 5 and now().minute < 45 }}"
-        # Epoch `timestamp` avoids mixing now()'s aware datetime with the naive state; -1 until an
-        # anchor is stamped today.
-        elapsed: >-
-          {{ (now().timestamp() - state_attr('input_datetime.bedroom_last_wake', 'timestamp')) / 60
-             if wake_today else -1 }}
-        in_window: "{% from 'lighting.jinja' import in_wake_window %}{{ in_wake_window(elapsed) | bool }}"
-        target: "{% from 'lighting.jinja' import wake_brightness %}{{ wake_brightness(elapsed) | int }}"
-        may_light: "{{ is_state('person.daniel', 'home') and is_state('input_boolean.bedroom_manual_off', 'off') }}"
-        release_due: >-
-          {% from 'lighting.jinja' import wake_release_due %}{{ wake_release_due(elapsed,
-             state_attr('input_datetime.bedroom_wake_released', 'timestamp'), now().timestamp(),
-             may_light, is_state('light.bedroom_lights', 'off')) | bool }}
-    - choose:
-        # START: stamp the anchor, clear overrides, apply the first frame, then greet LAST (a
-        # renamed notify aborts what follows).
-        - conditions:
-            - "{{ is_state('person.daniel', 'home') }}"
-            - "{{ no_real_wake }}"
-            - "{{ in_start_window }}"
-            # Mon-Fri. On START only: RAMP and RELEASE also finish a weekend alarm's wake.
-            - "{{ now().weekday() < 5 }}"
-            - "{{ not wake_today }}"
-          sequence:
-            - service: input_datetime.set_datetime
-              target:
-                entity_id: input_datetime.bedroom_last_wake
-              data:
-                datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
-            - service: script.bedroom_clear_overrides
-            - service: script.bedroom_apply_fan
-            - service: script.bedroom_lights_set
-              data:
-                reason: "wake_fallback"
-                brightness_pct: >-
-                  {% from 'lighting.jinja' import wake_brightness %}{{ wake_brightness(0) | int }}
-            - service: script.bedroom_notify
-              data:
-                title: "☀️ Good morning"
-                message: "Wake ramp starting on the 05:00 fallback (no watch alarm detected)."
-                tag: sleep_morning
-                alert_class: comfort
-        # RAMP: inside the 45-min window after today's stamp -> apply ONE frame via the
-        # sanctioned single writer. A mid-window HA restart resumes HERE on the next tick, because
-        # elapsed is derived from the persisted anchor, not an in-process loop.
-        # DECIDED: the fallback overrides manual_off like the alarm reset does, so START runs with it
-        # on and clears it; only RAMP and RELEASE honour it, so a mid-ramp "off" still stops the
-        # ramp.
-        - conditions:
-            - "{{ no_real_wake }}"
-            - "{{ in_window }}"
-            - "{{ may_light }}"
-          sequence:
-            - service: script.bedroom_lights_set
-              data:
-                reason: "wake_fallback"
-                brightness_pct: "{{ target }}"
-        # RELEASE: hand the room back to Adaptive Lighting for the day, once per wake, exactly like
-        # bedroom_wake_ramp's release_due branch. The ramp reached 100% by window end, so
-        # AL takes over at full brightness with no upward pop.
-        # DECIDED: no tracker arm on release — same reasoning as bedroom_wake_ramp's
-        # `DECIDED: the release does NOT arm input_number.bedroom_light_expected_color_temp`
-        # in this file.
-        - conditions:
-            - "{{ no_real_wake }}"
-            - "{{ release_due }}"
-          sequence:
-            - service: adaptive_lighting.set_manual_control
-              data:
-                entity_id: switch.bedroom_adaptive_lighting_bedroom
-                manual_control: false
-            - service: adaptive_lighting.apply
-              data:
-                entity_id: switch.bedroom_adaptive_lighting_bedroom
-                turn_on_lights: false
-            # Last, so a release that failed runs again on the next tick.
-            - service: input_datetime.set_datetime
-              target:
-                entity_id: input_datetime.bedroom_wake_released
-              data:
-                datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
+    - service: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.bedroom_last_wake
+      data:
+        datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
+    - service: script.bedroom_clear_overrides
+    - service: script.bedroom_apply_fan
+    - service: script.bedroom_lights_set
+      data:
+        reason: "wake"
+    # Last: a renamed notify aborts what follows.
+    - service: script.bedroom_notify
+      data:
+        title: "☀️ Good morning"
+        message: "Wake ramp starting on the 05:00 fallback (no watch alarm detected)."
+        tag: sleep_morning
+        alert_class: comfort
 
 # Only a person's toggle (user_id set) reaches the mediator; programmatic callers re-apply the fan
 # themselves.

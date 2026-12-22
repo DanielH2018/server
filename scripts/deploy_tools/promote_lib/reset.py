@@ -25,8 +25,9 @@ THE CHECKS, in order. Each refusal exits 1 and names its reason.
      runs, and tells the operator to wait for that run's `settle` or to cancel it, then to
      read `last-good` again and dispatch again.
 
-Which holds pass is not a policy on what may be reset. Each runbook rules on that
-(docs/archive/deploy/d5-bulk-move.md, *A reset input*).
+Which holds pass is not a policy on what may be reset. Each runbook rules on that:
+docs/recovery/drills/volume-snapshot-drills.md for a snapshot role, and
+docs/deploy/flux-deploy-plane.md, *Recovering Flux by hand*, for Flux itself.
 
 OUTPUT. One line, `verdict=<move|none|refused> prod=<digest> last_good=<digest>`, with the
 reason on stderr. `$GITHUB_OUTPUT` gets `move`, `true` only for check 4's pass, and `prod`

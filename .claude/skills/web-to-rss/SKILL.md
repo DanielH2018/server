@@ -55,14 +55,16 @@ blog path filled in:
 
 ```
 xmlUrl="https://site/sitemap.xml"
-frss:xPathItem="//*[local-name()='url'][contains(*[local-name()='loc'],'/blog/') and not(contains(*[local-name()='loc'],'/blog/category'))]"
-frss:xPathItemTitle="translate(substring-after(*[local-name()='loc'],'/blog/'),'-',' ')"
+frss:xPathItem="//*[local-name()='url'][contains(*[local-name()='loc'],'/blog/') and not(contains(*[local-name()='loc'],'/blog/category')) and substring-after(*[local-name()='loc'],'/blog/') != '']"
+frss:xPathItemTitle="translate(substring-after(*[local-name()='loc'],'/blog/'),'-/',' ')"
 frss:xPathItemUri="string(*[local-name()='loc'])"
 frss:xPathItemUid="string(*[local-name()='loc'])"
 frss:xPathItemTimestamp="string(*[local-name()='lastmod'])"
 ```
 
-Exclude every listing path the sitemap carries under the blog (categories, tags, pages). Tell
+Exclude every listing path the sitemap carries under the blog (categories, tags, pages). The
+`!= ''` test drops the blog's index page, and the `/` in `translate()` drops the trailing slash
+some sites put on every URL. Tell
 the user the two costs: titles are URL slugs, and `lastmod` is the CMS edit time, not the
 publish date.
 

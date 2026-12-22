@@ -9,8 +9,8 @@ holds:
   - each name whose `footprint` differs, including a name the newer file adds;
   - every Kustomization whose `dependsOn` chain reaches one of those names;
   - every name, when `_unclassified` differs;
-  - `soak`, whenever it holds a tag and the newer bundle renders `soak` (C2, D5 Open
-    question 19). `soak` carries no `dependsOn` edges, so no chain would put it there.
+  - `soak`, whenever it holds a tag and the newer bundle renders `soak` (C2).
+    `soak` carries no `dependsOn` edges, so no chain would put it there.
 
 It leaves out a name absent from the newer file, which the newer commit removes, and every
 suspended Kustomization. A Kustomization that no `digests.json` keys, such as a tag's
@@ -26,8 +26,7 @@ never on fewer.
 
 THREE CALLERS, ONE FUNCTION. `promote.py land-wait` reads it for C6's wait (D2.3). D2.5's
 `promote.py verify` and D4.3's timeout derivation call the same `changed_set`, and none of
-them derives the set a second time (docs/archive/deploy/d2-first-leaf.md, *Steps,
-as PRs*, D2.5). It is pure: the callers read the files and the Kustomizations themselves.
+them derives the set a second time. It is pure: the callers read the files and the Kustomizations themselves.
 
 Run: imported only. `uv run pytest scripts/deploy_tools/tests/release/test_changed_set.py`
 """

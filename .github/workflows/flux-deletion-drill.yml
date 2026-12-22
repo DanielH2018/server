@@ -39,8 +39,10 @@ jobs:
       COSIGN_SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
       SNAP: >-
         kubectl get
-        kustomization.kustomize.toolkit.fluxcd.io,ocirepository.source.toolkit.fluxcd.io,deployment,persistentvolumeclaim,namespace,configmap
+        kustomization.kustomize.toolkit.fluxcd.io,ocirepository.source.toolkit.fluxcd.io,deployment,persistentvolumeclaim,namespace,configmap,secret
         -A -o json
+      # `--field-manager` of each hand apply of a rebuild: the root's own manager.
+      APPLY: kubectl apply --server-side --field-manager=kustomize-controller
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -76,7 +78,7 @@ jobs:
       - uses: $/.github/actions/setup
         if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
 
-      # The same FLUX_* pin as the bootstrap drill. It pushes each artifact.
+      # The same FLUX_* pin as ci.yml's flux_roundtrip job. It pushes each artifact.
       - name: Fetch the pinned flux CLI and check its sha256
         uses: $/.github/actions/pinned-tool
         if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
@@ -95,24 +97,45 @@ jobs:
           version: ${{ env.COSIGN_VERSION }}
           sha256: ${{ env.COSIGN_SHA256 }}
 
-      - name: Read the kind pin
-        id: kind
+      - name: Read the kind and sops pins
+        id: pins
         if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
+          tools=hosts/packages/homelab-tools/package.yml
+          sops_version=$(awk '/^  sops:/ {s=1} s && /version:/ {print $2; exit}' "$tools")
+          sops_sha256=$(awk '/^  sops:/ {s=1} s && /sha256:/ {print $2; exit}' "$tools")
           kind_version=$(awk '/KIND_VERSION:/ {print $2; exit}' .github/workflows/ci.yml)
           kind_sha256=$(awk '/KIND_SHA256:/ {print $2; exit}' .github/workflows/ci.yml)
-          [ -n "$kind_version" ] && [ -n "$kind_sha256" ]
-          echo "version=$kind_version" >> "$GITHUB_OUTPUT"
-          echo "sha256=$kind_sha256" >> "$GITHUB_OUTPUT"
+          [ -n "$sops_version" ] && [ -n "$sops_sha256" ] && [ -n "$kind_version" ] && [ -n "$kind_sha256" ]
+          {
+            echo "sops_version=$sops_version"
+            echo "sops_sha256=$sops_sha256"
+            echo "kind_version=$kind_version"
+            echo "kind_sha256=$kind_sha256"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Fetch the pinned kind and check its sha256
         uses: $/.github/actions/pinned-tool
         if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
         with:
           tool: kind
-          version: ${{ steps.kind.outputs.version }}
-          sha256: ${{ steps.kind.outputs.sha256 }}
+          version: ${{ steps.pins.outputs.kind_version }}
+          sha256: ${{ steps.pins.outputs.kind_sha256 }}
+
+      - name: Fetch the pinned sops and check its sha256
+        uses: $/.github/actions/pinned-tool
+        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        with:
+          tool: sops
+          version: ${{ steps.pins.outputs.sops_version }}
+          sha256: ${{ steps.pins.outputs.sops_sha256 }}
+
+      - name: Install age
+        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        run: |
+          sudo apt-get install -y --no-install-recommends age \
+            || { sudo apt-get update -q && sudo apt-get install -y --no-install-recommends age; }
 
       - name: Create the kind cluster and the pinned Flux controllers
         if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
@@ -306,8 +329,10 @@ jobs:
           kind delete cluster --name drill
           docker rm -f kind-zot
           f="$RUNNER_TEMP/fresh"
+          age-keygen -o "$RUNNER_TEMP/age.agekey" 2>/dev/null
           uv run python scripts/deploy_tools/fresh_cluster_drill.py build \
-            --bg-pubkey "$RUNNER_TEMP/keys/green/cosign.pub" --out "$f"
+            --bg-pubkey "$RUNNER_TEMP/keys/green/cosign.pub" \
+            --age-recipient "$(age-keygen -y "$RUNNER_TEMP/age.agekey")" --out "$f"
           crane_image=$(awk '/^flux_drill_crane_image:/ {print $2}' k8s/roles/flux/defaults/main.yml)
           [ -n "$crane_image" ]
           mkdir -p "$f/kit"
@@ -375,7 +400,7 @@ jobs:
             docker exec fresh-control-plane install -d -o "$uid" -g "$gid" "$dir"
           done < "$f/volumes/dirs.txt"
           kubectl apply -f "$f/volumes"
-          kubectl apply --server-side -f k8s/roles/flux/files/gotk-components.yaml
+          $APPLY -f "$f/components.yaml"
           for d in source-controller kustomize-controller notification-controller; do
             kubectl -n flux-system rollout status "deployment/$d" --timeout=180s
           done
@@ -398,13 +423,13 @@ jobs:
           echo "pods resolve zot's Service and neither ghcr.io nor rekor.sigstore.dev"
 
       # The runner pushes through a port-forward because zot's hostPort is on the node's loopback.
-      - name: Fresh cluster - push and sign through zot, then judge it
+      # The root Kustomization is withheld until the restores are done.
+      - name: Fresh cluster - push and sign through zot, then apply the source and nothing else
         if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
         env:
           COSIGN_PASSWORD: ""
         run: |
           set -euo pipefail
-          source "$RUNNER_TEMP/judge.sh"
           f="$RUNNER_TEMP/fresh"
           repo=$(jq -r .repository "$f/push.json")
           tag=$(jq -r .tag "$f/push.json")
@@ -422,10 +447,48 @@ jobs:
           grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$digest"
           cosign sign --key "$RUNNER_TEMP/keys/green/cosign.key" --tlog-upload=false \
             --use-signing-config=false --allow-http-registry --yes "127.0.0.1:5010/$repo@$digest"
-          kubectl apply -f "$f/hand/secret.yaml"
-          kubectl apply -f "$f/hand/ocirepository.yaml"
-          kubectl apply -f "$f/hand/root.yaml"
-          JUDGE_SCRIPT=scripts/deploy_tools/fresh_cluster_drill.py BUDGET=60 judge
+          $APPLY -f "$f/hand/secret.yaml"
+          $APPLY -f "$f/hand/ocirepository.yaml"
+          kubectl -n flux-system wait ocirepository/homelab --for=condition=Ready --timeout=180s
+
+      - name: Fresh cluster - apply the plumbing closure without sops-age, which cannot decrypt
+        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/judge.sh"
+          $APPLY -f "$RUNNER_TEMP/fresh/hand/closure.yaml"
+          JUDGE_SCRIPT=scripts/deploy_tools/fresh_cluster_drill.py BUDGET=40 judge no-decrypt
+
+      - name: Fresh cluster - create sops-age and wait for the plumbing closure
+        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          kubectl -n flux-system create secret generic sops-age \
+            --from-file=age.agekey="$RUNNER_TEMP/age.agekey"
+          flux reconcile kustomization cluster-vars
+          kubectl -n flux-system wait kustomization/cluster-vars kustomization/fresh-plumbing \
+            --for=condition=Ready --timeout=240s
+
+      # A different field manager, so the root's apply cannot remove the stand-in's label.
+      - name: Fresh cluster - restore stand-in, then judge the claim before the root
+        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/judge.sh"
+          kubectl apply --server-side --field-manager=restore-standin \
+            -f "$RUNNER_TEMP/fresh/hand/standin.yaml"
+          kubectl -n fresh-drill wait pvc/data --for=jsonpath='{.status.phase}'=Bound --timeout=120s
+          kubectl -n fresh-drill get pvc data -o 'jsonpath={.metadata.uid}' > "$RUNNER_TEMP/standin.uid"
+          JUDGE_SCRIPT=scripts/deploy_tools/fresh_cluster_drill.py BUDGET=1 judge before-root
+
+      - name: Fresh cluster - apply the root and judge the cluster
+        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/judge.sh"
+          $APPLY -f "$RUNNER_TEMP/fresh/hand/root.yaml"
+          JUDGE_SCRIPT=scripts/deploy_tools/fresh_cluster_drill.py BUDGET=80 \
+            judge fresh-cluster --standin-uid "$(cat "$RUNNER_TEMP/standin.uid")"
           kubectl -n flux-system get ocirepository homelab -o jsonpath='{range .status.conditions[*]}{.type}={.status}: {.message}{"\n"}{end}'
 
       - name: Dump the Flux objects and controller logs

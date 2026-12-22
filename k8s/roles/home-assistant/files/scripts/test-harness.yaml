@@ -66,7 +66,7 @@ bedroom_run_scenario:
                 title: "🧪 Scenario: wake ({{ 'fast' if fast else 'real' }})"
                 message: >-
                   {{ 'Swept the wake ramp 1% to 12% to 40% to 100% in ~40s (warm 2200K).' if fast
-                     else 'Applied the current wake frame. The real ramp is alarm-driven — set a
+                     else 'Applied the current wake frame, if a wake is running. The real ramp is alarm-driven — set a
                      morning watch alarm to see it live.' }}
         # Nightlight — the dim amber "got up overnight" scene, instantly.
         - conditions: "{{ scenario == 'nightlight' }}"

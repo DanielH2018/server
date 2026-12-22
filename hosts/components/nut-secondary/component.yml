@@ -4,7 +4,7 @@
 # is harmless on daniel-box, which has no UPS on USB.
 #
 # defaults/main.yml sits beneath the `defaults:` map, so `nut_host_upsd_host` resolves to
-# 127.0.0.1 on daniel-server (inventory_hostname == ups_host) and to `nut_host_upsd_clusterip` on
+# 127.0.0.1 on daniel-server (inventory_hostname == ups_host) and to `nut_k8s_cluster_ip` on
 # daniel-box.
 #
 # The output persists, against the default, because nut-monitor must start at boot even when the
@@ -25,10 +25,6 @@
 #   signal.
 # - The unit loads no credential. It keeps its homelab-secrets.service ordering, because it
 #   reads the upsmon.conf output that unit renders.
-defaults:
-  # Any host but ups_host (daniel-box) names this in MONITOR; ups_host reads 127.0.0.1.
-  # Other copy: the nut role's nut_k8s_cluster_ip (a test pins both).
-  nut_host_upsd_clusterip: 10.43.171.124
 depends:
   - nut-client
 outputs:

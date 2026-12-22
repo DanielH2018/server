@@ -58,7 +58,6 @@ CONDITION_STATUS_IS_PARSED = Census(
             "hosts/components/hypervisor/files/suc_rehearsal.py",
             "hosts/lib/homelab-k3s-restart",
             "hosts/lib/k3s_gates.py",
-            "scripts/deploy_tools/bootstrap_drill.py",
             "scripts/deploy_tools/fresh_cluster_drill.py",
             "scripts/deploy_tools/kustomizations.py",
             "scripts/diagnostics/probe_lib/flux.py",

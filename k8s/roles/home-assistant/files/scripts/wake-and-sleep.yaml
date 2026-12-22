@@ -2,20 +2,22 @@
 # The wake ramp, its test preview, and the bedtime fade. Conventions: see README.md in this directory.
 
 # Wake frame: set the lights to the current sunrise-ramp brightness for NOW (warm 2200K), computed
-# from sensor.bedroom_wake_start via the wake_brightness macro. bedroom_wake_ramp calls this every
-# minute through the 45-min window; bedroom_apply_natural's wake exception also calls it so a mid-ramp
-# resume (a presence re-trigger) recomputes the right frame. No-op when no morning alarm is set.
+# from the wake anchor via the wake_brightness macro. bedroom_wake_ramp calls this every minute
+# through the 45-min window; bedroom_apply_natural's wake exception also calls it so a mid-ramp
+# resume (a presence re-trigger) recomputes the right frame. No-op outside the window.
 bedroom_apply_wake:
   alias: "Bedroom — apply wake ramp frame"
   mode: restart
   sequence:
     - variables:
-        ws: "{{ states('sensor.bedroom_wake_start') }}"
+        elapsed: >-
+          {% from 'lighting.jinja' import wake_elapsed %}
+          {{ wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
+               state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp()) }}
     - condition: template
-      value_template: "{{ ws not in ['unknown', 'unavailable'] }}"
+      value_template: "{% from 'lighting.jinja' import in_wake_window %}{{ in_wake_window(elapsed) }}"
     - variables:
-        wake_elapsed_min: "{{ (now() - as_datetime(ws)).total_seconds() / 60 }}"
-        target: "{% from 'lighting.jinja' import wake_brightness %}{{ wake_brightness(wake_elapsed_min) | int }}"
+        target: "{% from 'lighting.jinja' import wake_brightness %}{{ wake_brightness(elapsed) | int }}"
     - service: light.turn_on
       target:
         entity_id: light.bedroom_lights
@@ -84,10 +86,9 @@ bedroom_bedtime:
     # (files/automations/lighting.yaml) requires color_mode == 'color_temp' BEFORE it reaches its
     # ~150K "still auto" check, so this state is excluded by the mode gate and the tracker's value
     # decides nothing here. There is also no Kelvin to arm the tracker to. Every writer that puts
-    # the bulb back in color-temp mode arms on the way in — bedroom_set_natural_brightness,
-    # bedroom_apply_wake, and bedroom_lights_set's wake_fallback branch — so the tracker is never
-    # both stale and load-bearing, the same argument as the two `DECIDED: the release does NOT
-    # arm ...` markers in files/automations/wake-and-sleep.yaml.
+    # the bulb back in color-temp mode arms on the way in — bedroom_set_natural_brightness and
+    # bedroom_apply_wake — so the tracker is never both stale and load-bearing, the same argument
+    # as the `DECIDED: the release does NOT arm ...` marker in files/automations/wake-and-sleep.yaml.
     # Fade only a lit room: the watch's Bedtime mode often fires after the Tap Dial already turned
     # the lights off, and an unconditional scene.turn_on relit the dark room to the nightlight.
     # The pause is in here too: it outlives the sleep switch below

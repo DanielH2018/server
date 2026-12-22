@@ -258,9 +258,8 @@ claude_code_agent_git_email: >-
 # Key, never an Authentication Key: the agent pushes over HTTPS, so the key signs and cannot push.
 claude_code_agent_signing_key: "{{ claude_code_agent_user_home }}/.ssh/git_signing_ed25519"
 
-# The username mirrors authelia_k8s_agent_user (a test holds them equal). The file also carries
-# `domain`, because ui_login.py refuses a login file without it; the domain is not a secret.
-claude_code_homelab_ui_username: claude-agent
+# The file also carries `domain`, because ui_login.py refuses a login file without it; the domain
+# is not a secret.
 claude_code_homelab_ui_credentials: "{{ claude_code_agent_user_home }}/.config/homelab-ui/credentials.json"
 
 # User-scope registration, not .mcp.json: project scope waits for an approval a phone session cannot
@@ -361,16 +360,9 @@ claude_code_pipeline_timeline_server_host: daniel-server
 # Pages Discord when a session ends on an API error; polkit allows only a cause in [a-z0-9_]+.
 
 # The peer sync (hosts/components/claude-code/templates/sync-artifacts.sh.j2) and the OTLP-door
-# heartbeat (claude-otel-health.sh.j2) ship only on this node, in its host package.
-#
-# DECIDED: a key pair held equal by a test, not one key in a shared vars file. A shared
-# key routes as a deploy-plane change only (docs/archive/host/h2-shrink-host-plane.md).
-# Each name below that has a twin in a k8s role is held equal to it by
-# hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py, so a change edits both.
-#
-# The node the artifacts pod pins, which holds the tree the sync fills and the loopback OTLP
-# door the heartbeat probes. Twin of artifacts_k8s_node. No other host's package ships either.
-claude_code_artifacts_node: "{{ k8s_primary_node }}"
+# heartbeat (claude-otel-health.sh.j2) ship only on artifacts_k8s_node, in its host package. That
+# node holds the tree the sync fills and the loopback OTLP door the heartbeat probes. The values
+# they share with the artifacts and observability roles are in estate/vars.yml.
 
 # A `*/N` minute, read as the timer's period.
 # daniel-server holds no key to daniel-box, so the sync only pulls, on a timer; it cannot be
@@ -381,26 +373,9 @@ claude_code_artifacts_sync_minute: "*/5"
 # Below it each failure writes only its journal line, because daniel-server being off is ordinary.
 claude_code_artifacts_sync_alert_after_failures: 12
 
-# Pulled by the artifacts node, the only side that can open the connection.
-# The same connection carries the star list back to `stars_path`. Twin of artifacts_peer_sources.
-claude_code_artifacts_peer_sources:
-  - name: daniel-server
-    ssh_target: daniel-server
-    path: /home/ubuntu/.claude/artifacts
-    stars_path: /home/ubuntu/.claude/artifact-stars.txt
-# The artifacts node's own tree. Twin of artifacts_host_dir.
-claude_code_artifacts_host_dir: /home/ubuntu/.claude/artifacts
-# Where the sync writes each peer's copy, one subdirectory per host. Twin of artifacts_peer_dir.
-claude_code_artifacts_peer_dir: /home/ubuntu/.claude/artifacts-peer
-# Twin of artifacts_stars_file.
-claude_code_artifacts_stars_file: /var/lib/artifact-stars/stars.txt
-
 # A `*/N` minute; the script derives its textfile deadline from it, so a dead timer trips
 # OtlpDoorNotReporting.
 claude_code_telemetry_health_minute: "*/10"
-# Twins of observability_otlp_host_ip and observability_otlp_port.
-claude_code_otlp_host_ip: 127.0.0.1
-claude_code_otlp_port: 4317
 
 # The operator's account, where fan-out batches and sessions run; not the agent user, whose
 # NoNewPrivileges stops sudo.
@@ -422,9 +397,7 @@ claude_code_guardrail_audit_enabled: true
 # A `*/N` minute, read as the timer's period. A watch lost to an auditd restart is back within it.
 claude_code_guardrail_audit_minute: "*/5"
 # Watched under the key `claude-guardrail`: what decides what a session may do. Write and attribute
-# changes only (`-p wa`). A directory watch covers its whole subtree. The renovate-agent home is a
-# literal because that component's defaults do not reach this one;
-# hosts/tests/repo_crons/test_claude_guardrail_audit.py holds it equal to renovate_agent_home.
+# changes only (`-p wa`). A directory watch covers its whole subtree.
 claude_code_guardrail_audit_paths:
   - /etc/claude-land/approval-paths
   - /usr/lib/homelab/claude-agent-setup
@@ -437,8 +410,8 @@ claude_code_guardrail_audit_paths:
   - "{{ claude_code_agent_user_home }}/.claude/hooks"
   - "{{ claude_code_agent_user_home }}/.claude/CLAUDE.md"
   - "{{ claude_code_agent_user_home }}/.claude/rules"
-  - /var/lib/renovate-agent/.claude/settings.json
-  - /var/lib/renovate-agent/.claude/hooks
+  - "{{ renovate_agent_home }}/.claude/settings.json"
+  - "{{ renovate_agent_home }}/.claude/hooks"
 # Key `claude-memory`: memory stores a session reads at its next start; the audit record names the
 # writing process.
 claude_code_guardrail_audit_memory_dirs:
