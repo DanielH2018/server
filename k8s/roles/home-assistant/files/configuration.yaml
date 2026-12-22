@@ -113,6 +113,9 @@ adaptive_lighting:
     # The AL sleep switch must not cancel the bedtime fade, which runs under manual control.
     reset_manual_control_on_sleep_mode_change: false
     detect_non_ha_changes: false
+    # Boot value only: it stops AL adapting lit bulbs as it loads. bedroom_al_pause_persist turns it
+    # off after each start; while it is on, AL adapts a light at turn-on and never again.
+    only_once: true
     transition: 45
 
 # The 19 `threshold` binary sensors behind the bedroom_threshold_alert automation.

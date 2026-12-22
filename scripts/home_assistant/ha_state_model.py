@@ -137,10 +137,14 @@ def extract_writes(
 
     writes[entity] = sorted writer names; dynamic_writes [writer] = sorted templated target strings
     that couldn't be resolved to an entity. A target of exactly `{{ trigger.entity_id }}` resolves
-    to the automation's trigger entities. A write to a member in `group_of` also counts as a write
-    to its group, so the group's single-writer check covers it.
+    to the automation's trigger entities, and one that reads a light group's member list resolves to
+    that group. A write to a member in `group_of` also counts as a write to its group, so the
+    group's single-writer check covers it.
     """
     group_of = group_of or {}
+    member_lists = {
+        f"state_attr('{group}', 'entity_id')": group for group in group_of.values()
+    }
     writes: dict[str, set] = defaultdict(set)
     dynamic: dict[str, set] = defaultdict(set)
 
@@ -157,6 +161,7 @@ def extract_writes(
             resolved
             for ent in call_targets(call)
             for resolved in (triggers if _TRIGGER_ENTITY.fullmatch(ent) else ())
+            or [group for read, group in member_lists.items() if read in ent]
             or [ent]
         ]
         for ent in targets:

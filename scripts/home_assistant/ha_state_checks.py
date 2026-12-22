@@ -177,7 +177,6 @@ MEDIATOR_REASONS = {
         "presence",
         "natural",
         "wake",
-        "wake_fallback",
         "off",
     },
     "script.bedroom_fan_set": {"auto", "boost", "off"},
