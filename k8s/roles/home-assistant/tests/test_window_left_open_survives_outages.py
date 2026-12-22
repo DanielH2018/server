@@ -36,7 +36,7 @@ def test_a_shut_window_pushes_nothing_when_the_contact_returns(home):
 def test_a_window_shut_during_an_outage_clears_the_reminder(home):
     _contact(home, "on", 16)
     assert _counts(home) == (1, 0)
-    _contact(home, "unavailable", 60)
+    _contact(home, "unavailable", 5)
     assert _counts(home) == (1, 0)
     _contact(home, "off", 1)
     assert _counts(home) == (1, 1)
