@@ -154,10 +154,12 @@ def test_a_reload_of_adaptive_lighting_keeps_the_pause_and_the_tracking():
     home = Home()
     home.light(brightness_pct=45)
     home.pause([RIGHT])
-    recorded = home.states[RECORD]
+    home.calls.clear()
     home.reload_al()
     assert home.only_once is False
-    assert home.states[RECORD] == recorded == RIGHT
+    assert home.states[RECORD] == RIGHT
+    # A record cleared at the unload would be lost if AL failed to load again before a restart.
+    assert "input_text.set_value" not in [service for service, _ in home.calls]
     assert home.levels() == [45, AL_LEVEL, AL_LEVEL]
 
 
