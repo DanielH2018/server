@@ -214,9 +214,10 @@ what gates the apply. Limits specific to a *brand-new* service:
 
 `docs/deploy/deploying.md` has what each check before a merge catches.
 
-**A role declaring `k8s_autodeploy: false` needs no step of its own.** renovate.json's rule is
-held to the derived list by a test, so a new denied role adds its paths there, and the Renovate
-lander derives its list from the checkout on each landing.
+**A role declaring `k8s_autodeploy: false` needs no step of its own.** The
+`autodeploy-renovate-paths` prek hook writes the role's paths into renovate.json and fails the
+commit once, so stage the file and commit again. The Renovate lander derives its list from the
+checkout on each landing.
 
 ## 5. Verify the service, not just the pod
 
