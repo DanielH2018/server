@@ -609,7 +609,7 @@ def build_context(
     short `.claude/rules` file matched by the same command. The whole docs cannot starve
     the head in turn, because they only get the budget left after the first head's
     `head_floor`. A whole doc that does not fit under that reserve is deferred instead.
-    `python-layout.md` is 6,960 chars, so it always defers beside a head. An `ALWAYS_WHOLE`
+    A rule near `INLINE_MAX_CHARS` always defers beside a head. An `ALWAYS_WHOLE`
     rule goes before the other whole docs, and a pointer before both.
 
     Every byte of the returned text is charged to `SESSION_BUDGET_BYTES`. A block outside

@@ -31,6 +31,7 @@ import time
 from collections.abc import Mapping, Sequence
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.append("/usr/lib/homelab")
 import mkv_attachment_logic as mal
 from fake_remux_lib.fake_remux_scan import (
     DISCORD_SPOOL_DIR,

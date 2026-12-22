@@ -347,6 +347,7 @@ nav:
   - Claude Tooling:
       - Claude tooling reference: claude/claude-tooling.md
       - Claude shell permissions: claude/claude-shell-permissions.md
+      - fact_status.py: claude/fact-status.md
       - Sessions and Fan-out:
           - Issue claiming and fan-out: claude/sessions/issue-claiming-and-fanout.md
           - Claude as its own UNIX user: claude/sessions/claude-agent-user.md
@@ -355,5 +356,6 @@ nav:
       - Review:
           - Failure classes: claude/review/failure-classes.md
           - Harness articles (2026-12-09): claude/review/harness-articles-2026-12-09.md
+          - Opus 5.6 article (2026-12-21): claude/review/opus-5-6-article-2026-12-21.md
           - Production backprop: claude/review/production-backprop.md
           - Reviewer eval: claude/review/reviewer-eval.md

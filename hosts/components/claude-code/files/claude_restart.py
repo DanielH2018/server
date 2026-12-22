@@ -33,6 +33,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.append("/usr/lib/homelab")
 from lib.k8s_conditions import ConditionStatus, parse_conditions
 from host_lib import (
     ERR,

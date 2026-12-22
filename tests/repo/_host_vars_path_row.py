@@ -24,7 +24,7 @@ INSTRUCTIONS_NAME_NO_HOST_VARS_PATH = Census(
         "existed since the host packages replaced Ansible. A doc that names "
         "`host_vars/daniel-pi.yml` sends a session to edit or read a file that is not there, "
         "and the facts lint cannot see it, because an untracked path is prose to the lint. "
-        "Instruction files are in scope as well as live docs: the deploy skill, a reviewer "
+        "Instruction files are in scope as well as live docs: a skill, a reviewer "
         "agent and a component doc each carried one. Name `hosts/<host>/vars.yml`, or open "
         "a paragraph that records the past with `**HISTORY —`."
     ),
@@ -45,6 +45,9 @@ INSTRUCTIONS_NAME_NO_HOST_VARS_PATH = Census(
     ),
     min_matches=200,
     must_find=frozenset(
-        {".claude/skills/deploy/SKILL.md", "hosts/components/fake-remux/CLAUDE.md"}
+        {
+            ".claude/skills/land-after-merge/SKILL.md",
+            "hosts/components/fake-remux/CLAUDE.md",
+        }
     ),
 )
