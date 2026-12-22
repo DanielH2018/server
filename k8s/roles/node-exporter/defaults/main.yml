@@ -5,7 +5,3 @@ node_exporter_k8s_image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "stateless DaemonSet, read-only hostPath mounts (including / via rootfs) and no PVC, readinessProbe gates the rollout, version-pinned image; runs hostNetwork+hostPID by design, for node-level metrics"
-
-# Accepted: if daniel-server goes NotReady mid-window the gate (ready vs desired 2) rolls back for
-# an unrelated cause.
-manifests_rollout: node-exporter

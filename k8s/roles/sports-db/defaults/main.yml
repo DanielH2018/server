@@ -38,12 +38,6 @@ k8s_claims: >-
   + ([dict(name=sports_db_k8s_postgres_next_claim, storage_class='longhorn', size=sports_db_k8s_size)]
   if sports_db_k8s_postgres_phase != 'off' else []) }}
 
-manifests_rollout: sports-db
-# In migrate the next instance reads the role's Secret and the rollout waits for its restore.
-manifests_extra_rollouts: >-
-  {{ [{'name': 'sports-db-next', 'restart_on': ['secret']}]
-     if sports_db_k8s_postgres_phase == 'migrate' else [] }}
-
 # Each entry becomes a Secret through scripts/renderer/builders/role.py:declared_secret.
 render_secrets:
   - name: sports-db
