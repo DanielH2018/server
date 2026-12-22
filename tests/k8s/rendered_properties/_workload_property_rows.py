@@ -46,8 +46,9 @@ def _no_schema_offence(role: str, doc: dict) -> str | None:
     if schema_error(doc) is not NO_SCHEMA:
         return None
     return (
-        "no vendored schema. Add the group's file to CORE_GROUP_FILES, or the CRD to "
-        "VENDORED, in scripts/validate/refresh_vendored_schemas.py, and run it"
+        "no schema. Add a core group's file to CORE_GROUP_FILES in "
+        "scripts/validate/refresh_vendored_schemas.py and run it, or vendor the manifest that "
+        "defines the CRD with scripts/dev/vendor_manifest.py"
     )
 
 
@@ -307,7 +308,7 @@ WORKLOAD_PROPERTIES = (
         reason=(
             "validate/render_lib/k8s.py reports an object with no schema as skipped and lets it "
             "through, so a manifest in a new API group, or a new CRD kind, would arrive checked "
-            "by nothing. scripts/validate/refresh_vendored_schemas.py refreshes the schemas."
+            "by nothing."
         ),
         select=_every_object,
         offence=_no_schema_offence,

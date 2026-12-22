@@ -13,8 +13,8 @@ Authelia publishes a JSON Schema of its own configuration, per minor release, wi
 `additionalProperties: false` throughout. That is the parser's key set as data, so this guard
 is one check in place of per-area frozensets that needs no cluster, no credentials and no
 container runtime. The schema is vendored under `scripts/validate/schemas/authelia.com/` for the
-same reason the CRD schemas are: a hook that resolves DNS fails when DNS is down, and this repo
-IS the DNS. Refresh it with `uv run python scripts/validate/refresh_vendored_schemas.py`.
+same reason the core Kubernetes schemas are: a hook that resolves DNS fails when DNS is down, and
+this repo IS the DNS. Refresh it with `uv run python scripts/validate/refresh_vendored_schemas.py`.
 
 UNKNOWN KEYS ARE ASSERTED ACROSS THE WHOLE DOCUMENT, values only under
 `authentication_backend.file.password`, and that narrowing is deliberate rather than timidity.

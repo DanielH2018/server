@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Schema validation of a rendered object: the core OpenAPI check and the vendored CRD schemas.
+"""Schema validation of a rendered object: the core OpenAPI check and the CRD check.
 
 Two ways the check goes wrong are pinned here: a false positive from PyYAML's octal parsing,
-and a schema version that drifts from the cluster. The CRD half covers what the vendored
-CRD schemas do catch (a misspelled key, a missing required field) and, deliberately, what
-they do not.
+and a schema version that drifts from the cluster. The CRD half covers what a CRD's schema
+does catch (a misspelled key, a missing required field) and, deliberately, what it does not.
 
 Run: uv run pytest scripts/validate/tests/renders/test_k8s_schema.py
 """
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -22,11 +22,11 @@ from validate.validate_lib.k8s_schema import (
     K8S_SCHEMA_VERSION,
     NO_SCHEMA,
     crd_schema_error,
-    crd_schema_path,
     normalise_octal,
     schema_error,
     strict_schema,
 )
+from lib.json_types import JsonObject, JsonValue
 from lib.repo_paths import REPO, SYSTEM_UPGRADE_DEFAULTS
 
 
@@ -128,9 +128,9 @@ def test_strict_schema_closes_objects_with_properties_and_only_those():
     )
 
 
-def test_a_crd_falls_through_to_its_vendored_schema():
-    # Traefik CRDs define their shape in the cluster, so they fall through to the vendored CRD
-    # schema; a well-formed one PASSES rather than skips.
+def test_a_custom_resource_falls_through_to_its_crd():
+    # No core file describes a Traefik kind, so it falls through to the CRD check; a well-formed
+    # one PASSES rather than skips.
     crd = {
         "apiVersion": "traefik.io/v1alpha1",
         "kind": "IngressRoute",
@@ -140,8 +140,8 @@ def test_a_crd_falls_through_to_its_vendored_schema():
     assert schema_error(crd) is None
 
 
-def test_a_crd_with_no_vendored_schema_still_reports_no_schema():
-    # A CRD group nothing has vendored is still counted and named rather than silently passed.
+def test_a_custom_resource_no_crd_defines_reports_no_schema():
+    # It is still counted and named rather than silently passed.
     crd = {
         "apiVersion": "cert-manager.io/v1",
         "kind": "Certificate",
@@ -290,19 +290,6 @@ _ROUTE = {
 }
 
 
-def test_crd_schema_path_follows_the_catalog_layout():
-    path = crd_schema_path(_ingressroute({"routes": [_ROUTE]}))
-    assert path is not None
-    assert path.parent.name == "traefik.io"
-    assert path.name == "ingressroute_v1alpha1.json"
-
-
-def test_a_core_object_has_no_crd_schema_path():
-    # apiVersion `v1` has no group; the core check owns core objects and must not be shadowed by a
-    # vendored CRD file.
-    assert crd_schema_path({"apiVersion": "v1", "kind": "Service"}) is None
-
-
 def test_a_valid_ingressroute_is_clean():
     assert crd_schema_error(_ingressroute({"routes": [_ROUTE]})) is None
 
@@ -333,65 +320,69 @@ def test_an_unknown_crd_kind_reports_no_schema():
     assert crd_schema_error(unknown) is NO_SCHEMA
 
 
-def test_a_schema_rewritten_on_disk_is_read_afresh(tmp_path):
-    schema = tmp_path / "example.com" / "widget_v1.json"
-    schema.parent.mkdir()
-    widget = {"apiVersion": "example.com/v1", "kind": "Widget", "spec": {"size": 1}}
-
-    schema.write_text('{"type": "object"}')
-    assert crd_schema_error(widget, tmp_path) is None
-    schema.write_text('{"type": "object", "required": ["status"]}')
-    assert (
-        crd_schema_error(widget, tmp_path) == "<root>: 'status' is a required property"
-    )
-
-
-_OPEN_WIDGET_SCHEMA = json.dumps(
-    {
-        "type": "object",
-        "properties": {
-            "apiVersion": {"type": "string"},
-            "kind": {"type": "string"},
-            "spec": {"type": "object", "properties": {"size": {"type": "integer"}}},
+def _roles_defining_widget(tmp_path: Path, **versions: JsonObject) -> Path:
+    """A roles directory whose one CRD, `Widget`, has the given schema per version."""
+    crd = {
+        "kind": "CustomResourceDefinition",
+        "spec": {
+            "group": "example.com",
+            "names": {"kind": "Widget"},
+            "versions": [
+                {"name": name, "schema": {"openAPIV3Schema": schema}}
+                for name, schema in versions.items()
+            ],
         },
     }
-)
+    manifest = tmp_path / "widgets" / "files" / "upstream" / "crds.yaml"
+    manifest.parent.mkdir(parents=True)
+    # JSON is YAML; the ConfigMap is a document the reader must skip.
+    manifest.write_text("kind: ConfigMap\n---\n" + json.dumps(crd))
+    return tmp_path
 
 
-def test_a_null_optional_key_under_an_open_vendored_schema_is_clean(tmp_path):
+def _widget(version: str = "v1", **spec: JsonValue) -> JsonObject:
+    return {"apiVersion": f"example.com/{version}", "kind": "Widget", "spec": spec}
+
+
+_OPEN_WIDGET: JsonObject = {
+    "type": "object",
+    "properties": {
+        "apiVersion": {"type": "string"},
+        "kind": {"type": "string"},
+        "spec": {"type": "object", "properties": {"size": {"type": "integer"}}},
+    },
+}
+
+
+def test_a_null_optional_key_under_an_open_crd_schema_is_clean(tmp_path):
     # The API server prunes an explicit null on an optional field, so the strict load admits it.
-    schema = tmp_path / "example.com" / "widget_v1.json"
-    schema.parent.mkdir()
-    schema.write_text(_OPEN_WIDGET_SCHEMA)
-    widget = {"apiVersion": "example.com/v1", "kind": "Widget", "spec": {"size": None}}
-    assert crd_schema_error(widget, tmp_path) is None
+    roles = _roles_defining_widget(tmp_path, v1=_OPEN_WIDGET)
+    assert crd_schema_error(_widget(size=None), roles) is None
 
 
-def test_an_unknown_key_under_an_open_vendored_schema_is_flagged(tmp_path):
-    # The file is written open, as the CRD declares it; the validator closes it at load.
-    schema = tmp_path / "example.com" / "widget_v1.json"
-    schema.parent.mkdir()
-    schema.write_text(_OPEN_WIDGET_SCHEMA)
-    widget = {"apiVersion": "example.com/v1", "kind": "Widget", "spec": {"sise": 1}}
-    err = crd_schema_error(widget, tmp_path)
+def test_an_unknown_key_under_an_open_crd_schema_is_flagged(tmp_path):
+    # A CRD declares its schema open; the validator closes it at load.
+    roles = _roles_defining_widget(tmp_path, v1=_OPEN_WIDGET)
+    err = crd_schema_error(_widget(sise=1), roles)
     assert isinstance(err, str) and "sise" in err
 
 
-def test_a_vendored_schema_that_is_no_schema_is_flagged(tmp_path):
-    schema = tmp_path / "example.com" / "widget_v1.json"
-    schema.parent.mkdir()
-    widget = {"apiVersion": "example.com/v1", "kind": "Widget"}
+def test_each_crd_version_is_checked_against_its_own_schema(tmp_path):
+    roles = _roles_defining_widget(
+        tmp_path, v1={"type": "object"}, v2={"type": "object", "required": ["status"]}
+    )
+    assert crd_schema_error(_widget("v1"), roles) is None
+    assert (
+        crd_schema_error(_widget("v2"), roles)
+        == "<root>: 'status' is a required property"
+    )
+    assert crd_schema_error(_widget("v3"), roles) is NO_SCHEMA
 
-    schema.write_text('{"type": 7}')
-    err = crd_schema_error(widget, tmp_path)
-    assert isinstance(err, str) and err.startswith(
-        "vendored schema widget_v1.json is invalid"
-    )
-    schema.write_text("not json")
-    err = crd_schema_error(widget, tmp_path)
-    assert isinstance(err, str) and err.startswith(
-        "vendored schema widget_v1.json is unreadable"
-    )
+
+def test_a_crd_schema_that_is_no_schema_is_flagged(tmp_path):
+    roles = _roles_defining_widget(tmp_path, v1={"type": 7})
+    err = crd_schema_error(_widget(), roles)
+    assert isinstance(err, str) and "example.com/v1 Widget is invalid" in err
 
 
 def test_the_schema_does_not_catch_a_missing_tls_block():

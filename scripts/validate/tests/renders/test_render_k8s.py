@@ -132,19 +132,16 @@ _UNCOVERED = "matched neither the v"
 def test_the_real_tree_leaves_no_object_unchecked(real_tree_stdout):
     """Coverage, enforced rather than observed.
 
-    This is the staleness answer for the vendored schemas: a new CRD kind — or a rename that
-    stops an existing schema matching — makes the validator report the object as uncovered, and
-    this fails. Refresh or add one with scripts/validate/refresh_vendored_schemas.py.
+    A kind that neither the vendored core schemas nor a vendored CRD defines makes the validator
+    report the object as uncovered, and this fails.
     """
     failures, out = real_tree_stdout
     assert failures == 0
     assert _UNCOVERED not in out, out[out.find(_UNCOVERED) - 80 :][:400]
 
 
-def test_an_object_no_vendored_schema_covers_is_flagged(
-    monkeypatch, tmp_path, shared_render
-):
-    """The rejecting half of the test above: with no vendored schemas, the tail must appear.
+def test_an_object_no_schema_covers_is_flagged(monkeypatch, tmp_path, shared_render):
+    """The rejecting half of the test above: with no vendored CRDs, the tail must appear.
 
     Without this, a guard asserting the ABSENCE of a phrase would pass identically if the
     phrase were never printable — the failure mode test_every_validator_has_a_red_proof exists
@@ -152,9 +149,9 @@ def test_an_object_no_vendored_schema_covers_is_flagged(
     proof for `run()` itself, which is why it carries the `..._is_flagged` name that guard's
     convention asks for.
 
-    `CRD_SCHEMA_DIR` is patched on `validate.validate_lib.k8s_schema`, the module that reads it.
+    `K8S_ROLES` is patched on `validate.validate_lib.k8s_schema`, the module that reads it.
     """
-    monkeypatch.setattr(k8s_schema, "CRD_SCHEMA_DIR", tmp_path)
+    monkeypatch.setattr(k8s_schema, "K8S_ROLES", tmp_path)
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
         v.run(_drop, render=shared_render)

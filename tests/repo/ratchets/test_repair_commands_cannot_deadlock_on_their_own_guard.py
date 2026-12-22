@@ -22,7 +22,7 @@ guard reads the pre-repair state. Every other order is safe.
   guard, the `secret-rotation-registry-sync` prek hook (`audit --check`), runs at commit time
   over the synced registry. Not deadlocked.
 - `scripts/validate/refresh_vendored_schemas.py`. Writes the schemas unconditionally, and
-  its guard, `test_every_vendored_crd_schema_matches_its_manifest`, is a test the script does
+  its guard, `test_vendored_core_schemas_match_the_cluster`, is a test the script does
   not run first. Not deadlocked.
 - The docs-refresh cron (`docs-refresh.sh.j2`). Regenerates first, then runs the suite
   explicitly and commits, so the run sees the regenerated output. Not deadlocked. A generator
