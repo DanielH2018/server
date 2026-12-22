@@ -655,8 +655,19 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "How far each meter's running total moved over the dashboard's time range. The UPS figure is an estimate from its load.",
       "fieldConfig": {
         "defaults": {
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
           "unit": "kwatth"
         },
         "overrides": []
@@ -674,12 +685,14 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "hass_sensor_energy_kwh",
+          "expr": "max_over_time(hass_sensor_energy_kwh[$__range]) - min_over_time(hass_sensor_energy_kwh[$__range])",
+          "instant": true,
           "legendFormat": "{{friendly_name}}",
+          "range": false,
           "refId": "A"
         }
       ],
-      "title": "Energy",
+      "title": "Energy used in the time range",
       "type": "stat"
     },
     {
