@@ -59,7 +59,7 @@
 # `pi-ssh-name` gives every user `ssh daniel-pi`: the /etc/hosts line and the Pi's pinned host
 # key, as on daniel-box.
 #
-# `tmp-quota` caps each user's share of the /tmp tmpfs at 4 GiB, as on daniel-box.
+# `tmp-quota` caps each user's share of /tmp and of /dev/shm at 4 GiB, as on daniel-box.
 description: daniel-server's homelab host package
 # The agent's uid differs per host, so its users entry and login-slice cap sit here.
 component: claude-code
