@@ -20,6 +20,8 @@ from lib.proc_testing import run
 from lib.estate import REPO_INVENTORY, Estate, Inventory, host_vars, shared_vars
 from lib.repo_paths import SCRIPTS
 
+import k3s_gates
+
 
 def test_host_names_lists_the_sorted_host_vars_stems_and_skips_a_template(tmp_path):
     for name in ("daniel-server", "daniel-box", "_example"):
@@ -44,6 +46,8 @@ def test_k8s_nodes_are_the_hosts_that_set_a_k3s_node_link():
     estate = Estate(REPO_INVENTORY)
     linked = [h for h in estate.hosts() if "k3s_node_static_link" in estate.own_vars(h)]
     assert sorted(K8S_NODES) == sorted(linked)
+    # k3s_gates ships to hosts, where `lib.inventory_lists` is absent, so it names them itself.
+    assert sorted(k3s_gates.NODES) == sorted(linked)
 
 
 def hosts_declaring_k8s(inventory: Inventory = REPO_INVENTORY) -> tuple[str, ...]:

@@ -56,7 +56,7 @@ from renderer.template_filters.longhorn_manager import ready_manager_ip
 from lib.cli_help import ArgumentParser, answer_help
 from lib.exit_codes import USAGE_ERROR
 from backup.longhorn_reap_lib import logic
-from lib.k8s_objects import LonghornVolume
+from lib.longhorn_lib.longhorn_objects import LonghornVolume
 
 NAMESPACE = "longhorn-system"
 KUBECTL_BIN = os.environ.get("LONGHORN_REAP_KUBECTL", "k3s kubectl")

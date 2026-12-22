@@ -442,7 +442,7 @@ ignore_names = [
   "do_*", "on_config", "on_files", "on_page_content", "pytest_*", "_missing_",
   # A Hypothesis state machine's TestCase, which pytest collects by name.
   "TestClaimLifecycle", "TestFanLoop", "TestHeldStore",
-  # Enum members of a Kubernetes field's legal values in lib/k8s_objects.py, reached by value
+  # Enum members of a Kubernetes or Longhorn field's legal values, reached by value
   # through the enum's constructor, so a known state never reads as UNKNOWN.
   "FALSE", "CREATING", "ATTACHING", "DETACHING", "DELETING",
   # Class attributes a stdlib base class or jinja2.Environment reads.

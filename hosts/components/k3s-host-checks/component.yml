@@ -19,6 +19,7 @@ files:
   - {shared: longhorn_cluster_state.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_cluster_state.py, mode: "0755"}
   - {shared: longhorn_cron_evidence_logic.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_cron_evidence_logic.py, mode: "0755"}
   - {shared: longhorn_etcd_s3_logic.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_etcd_s3_logic.py, mode: "0755"}
+  - {shared: longhorn_objects.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_objects.py, mode: "0755"}
   - {shared: longhorn_restore_drill_stamps.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_restore_drill_stamps.py, mode: "0755"}
   - {shared: longhorn_skipped_volumes_logic.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_skipped_volumes_logic.py, mode: "0755"}
   - {src: tmpfiles.d/homelab-k3s-host-checks.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-k3s-host-checks.conf}

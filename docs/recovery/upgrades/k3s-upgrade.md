@@ -62,12 +62,15 @@ also means the `DEPLOY_HOLD` variable could not be read, which is not a hold.
 
 1. **No degraded Longhorn volume.** A degraded volume plus a node restart is how the last good
    replica goes. `detached`/`unknown` is normal for an idle volume; `degraded` (or `faulted`)
-   is not.
+   is not. A list of no volumes at all fails the gate, because the cluster always holds some.
 2. **No Longhorn backup mid-flight.** A restart aborts it and the retry storm follows.
 3. **`DEPLOY_HOLD` reads `none`.** A hold means a previous promotion already failed its health
    gate, and this upgrade would land on top of that. The gate reads the repository variable, so
    a missing or empty value fails it rather than reading as no hold.
 4. **Both nodes Ready.**
+
+Gates 1, 2 and 4 are the checks in `hosts/lib/k3s_gates.py`. Each upgrade Plan's `prepare`
+container and `homelab-k3s-restart` run the same ones on the host.
 
 ## Read the release notes for what this cluster actually runs
 

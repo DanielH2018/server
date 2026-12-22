@@ -20,7 +20,7 @@ Run: uv run pytest scripts/backup/tests/test_longhorn_reap_trim_label.py
 """
 
 from backup.longhorn_reap_lib import logic
-from lib.k8s_objects import LonghornVolume
+from lib.longhorn_lib.longhorn_objects import LonghornVolume
 from lib.longhorn_lib.longhorn_backups import GROUP_LABEL_PREFIX
 
 from _reap_entrypoint_harness import _backup

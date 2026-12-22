@@ -6,7 +6,7 @@ import json
 import pytest
 from backup import volume_revert
 from lib.exit_codes import FAILED, OK, USAGE_ERROR
-from lib.k8s_objects import VolumeState
+from lib.longhorn_lib.longhorn_objects import VolumeState
 from lib.operator_kubectl import KubectlFailed
 
 NODE = "daniel-box"
