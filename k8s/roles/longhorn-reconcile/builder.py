@@ -1,11 +1,9 @@
 """longhorn-reconcile's manifests: the hourly job, its inputs and its identity."""
 
 import json
-from pathlib import Path
 
-from lib.role_files import repo_file_path
 from renderer.builders import workload
-from renderer.builders.payload import role_file
+from renderer.builders.payload import repo_file, role_file
 from renderer.builders.role import Context, Manifest
 
 NAME = "longhorn-reconcile"
@@ -35,12 +33,6 @@ def configmap(ctx: Context) -> Manifest:
         "weekly": ctx["k3s_longhorn_weekly_volumes"],
         "nobackup": ctx["k3s_longhorn_nobackup_volumes"],
     }
-    shared = {
-        name: repo_file_path(
-            Path(ctx["role_path"]), f"scripts/renderer/job_files/{name}"
-        ).read_text()
-        for name in ("flux_job_connect.py", "flux_job_kube.py")
-    }
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
@@ -49,7 +41,14 @@ def configmap(ctx: Context) -> Manifest:
             "tiers.json": json.dumps(tiers, sort_keys=True),
             "longhorn_reconcile.py": role_file(ctx, "files/longhorn_reconcile.py")
             + "\n",
-            **shared,
+            "flux_job_connect.py": repo_file(
+                ctx, "scripts/renderer/job_files/flux_job_connect.py"
+            )
+            + "\n",
+            "flux_job_kube.py": repo_file(
+                ctx, "scripts/renderer/job_files/flux_job_kube.py"
+            )
+            + "\n",
         },
     }
 
