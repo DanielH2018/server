@@ -97,7 +97,8 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Commands to the bedroom bulbs have failed often since 2026-12-15, and the cause is open.**
   Return-route errors for the bulbs and the coordinator's total of unacknowledged frames rose
   together. `docs/services/zigbee2mqtt-bulb-routes.md` has the onset, what is ruled out, what to try
-  and the query that measures it. Measure for three full days before calling it fixed.
+  and the queries. It is fixed only when the bulbs' own failed commands return to 5 or less a day
+  for three full days of normal light use; the coordinator's total is supporting evidence.
 - **Pairing is closed by default** (no `permit_join` in 2.x). Enable join from the Z2M UI
   (`zigbee2mqtt.<domain>`) when adding devices, then disable.
 

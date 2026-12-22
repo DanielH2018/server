@@ -12,20 +12,19 @@ The coordinator logs its radio counters every hour, in lines marked `NCP COUNTER
 is one that no neighbour acknowledged after every MAC retry. The counter is one total for all
 neighbours, so it cannot show which frames were bulb commands. The bulbs' own errors are mostly
 `ROUTE_ERROR_MANY_TO_ONE_ROUTE_FAILURE`, which concerns the route back to the coordinator. The two
-rose together, and the logs do not show whether one causes the other. The table counts failed
-frames per 100 delivered, by local day:
+rose together, and the logs do not show whether one causes the other. The table counts all three
+by UTC day:
 
-| Day | Failed per 100 delivered | Route errors |
-|---|---|---|
-| 2026-11-22 to 2026-12-14, worst day | 0.7 | 13 |
-| 2026-12-14 | 0.5 | 5 |
-| 2026-12-15 | 2.2 | 31 |
-| 2026-12-16 | 2.6 | 79 |
-| 2026-12-17 | 7.7 | 128 |
-| 2026-12-18 | 9.8 | 123 |
-| 2026-12-19 | 11.3 | 224 |
-| 2026-12-20 | 10.3 | 128 |
-| 2026-12-21 | 9.0 | 192 |
+| Day | Failed bulb commands | Bulb route errors | Failed frames per 100 delivered |
+|---|---|---|---|
+| 2026-11-23 to 2026-12-14, worst day | 5 | 11 | 0.8 |
+| 2026-12-15 | 12 | 22 | 1.6 |
+| 2026-12-16 | 21 | 70 | 3.0 |
+| 2026-12-17 | 28 | 99 | 5.6 |
+| 2026-12-18 | 39 | 79 | 9.6 |
+| 2026-12-19 | 56 | 182 | 11.0 |
+| 2026-12-20 | 55 | 113 | 10.5 |
+| 2026-12-21 | 59 | 126 | 8.8 |
 
 The operator powered both servers off by hand on 2026-12-15, from 15:39 to 20:12. The last counter
 line before the shutdown shows 0 failed frames in the hour, and the first one after it shows 32.
@@ -79,10 +78,21 @@ quiet hours prove nothing: the 2026-12-18 fix was accepted on about four.
 
 ## Measure it
 
-This prints failed frames per 100 delivered for each UTC day, newest last. The newest row is the
-day still in progress, so ignore it and read the three rows before it. All three must be days that
-began after the change under test. A healthy network reads under 1. The table above uses local
-days, so its figures differ slightly.
+The bulbs' own failures decide whether a change worked. This prints the failed commands to the
+three bulbs for each UTC day, newest last:
+
+```bash
+uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \
+  'sum(count_over_time({namespace="homelab",container="zigbee2mqtt"} |~ `Publish .* to .(Left Light|Right Light|Lamp). failed` [1d])) or vector(0)'
+```
+
+Ignore the newest row, because it is the day still in progress. The change worked when the three
+rows before it each read 5 or less, which was the worst day before the shutdown. All three must be
+days that began after the change, with the lights in normal use. A day with the lights barely used
+reads 0 whatever the state of the network, as 2026-12-11 to 2026-12-14 did.
+
+The radio's failed frames per 100 delivered are supporting evidence, read the same way. A healthy
+day reads under 1. The total covers every neighbour, so it cannot pass or fail a change on its own:
 
 ```bash
 uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \
