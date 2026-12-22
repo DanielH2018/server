@@ -15,7 +15,7 @@
 #   - every package at its pin: confirm the hold and exit 0;
 #   - otherwise: mask homelab-updater.timer, wait out a running updater or reconcile, stop the
 #     `homelab` project, install the pinned versions over the hold, re-hold, start the daemon
-#     and recreate every container. The recreate gives docker-proxy the socket's new inode (#1961).
+#     and recreate every container. The recreate gives docker-proxy-lifecycle the new socket inode.
 #     The timer is unmasked last, and only when this run masked it, so a failed run leaves the
 #     Pi installing no package until the operator unmasks it.
 #
