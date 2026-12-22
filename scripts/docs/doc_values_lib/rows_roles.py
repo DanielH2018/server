@@ -313,7 +313,7 @@ VALUES = rows(
         "hosts/daniel-box/vars.yml": [
             (
                 _role("autofix-bridge", "CLAUDE.md"),
-                r"run `(\w+)` by host_vars",
+                r"run `(\w+)` by",
                 key("autofix_fake_remux_replace_mode"),
             ),
         ],
