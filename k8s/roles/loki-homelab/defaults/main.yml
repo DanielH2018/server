@@ -34,7 +34,7 @@ loki_homelab_rule_groups:
 loki_homelab_cpu_limit: "1"
 loki_homelab_mem_limit: 1024Mi
 loki_homelab_cpu_request: "100m"
-loki_homelab_mem_request: 256Mi
+loki_homelab_mem_request: 576Mi
 
 # Flux prunes by its inventory, which holds the Alloy ClusterRole and binding, so dropping one
 # deletes it live.
