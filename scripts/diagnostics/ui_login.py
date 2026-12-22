@@ -183,13 +183,17 @@ STATE_ENDPOINT_PATH = "/api/state"
 
 SECOND_FACTOR_PATH = "/api/secondfactor/totp"
 
+# A `two_factor` route that `claude-ui` may open; `check` requests it so that Authelia judges the
+# session as it judges a page load.
+TWO_FACTOR_ROUTE = "longhorn"
+
 # Not $CLAUDE_JOB_DIR/tmp: that is per-job and would re-mint a session on every new one.
 STATE_DIR = os.path.expanduser("~/.claude/playwright")
-STATE_PATH = os.path.join(STATE_DIR, "authelia-state.json")
+STATE_FILE = "authelia-state.json"
 
 # The two_factor session has its own file and never upgrades the default: `ui_mcp.sh` loads a jar
 # unconditionally, so promoting it would give every page load admin-capable auth.
-TWO_FACTOR_STATE_PATH = os.path.join(STATE_DIR, "authelia-state-2fa.json")
+TWO_FACTOR_STATE_FILE = "authelia-state-2fa.json"
 
 # A two_factor session is deliberately not remembered: `expiration: '1h'` and `inactivity: '5m'`
 # keep an admin-capable cookie from lingering.
@@ -199,8 +203,8 @@ TWO_FACTOR_LIFETIME = 3600
 TIMEOUT = 15
 
 
-def state_path(two_factor: bool = False) -> str:
-    return TWO_FACTOR_STATE_PATH if two_factor else STATE_PATH
+def state_path(two_factor: bool = False, state_dir: str = STATE_DIR) -> str:
+    return os.path.join(state_dir, TWO_FACTOR_STATE_FILE if two_factor else STATE_FILE)
 
 
 def portal_host(domain: str) -> str:
@@ -251,6 +255,12 @@ def parse_set_cookie(header_text: str) -> str | None:
         if name.strip() == COOKIE_NAME:
             return rest.split(";", 1)[0]
     return None
+
+
+def second_factor_refused(header_text: str) -> bool:
+    """Whether the second-factor endpoint turned the code down, from its raw response headers."""
+    status_line = header_text.split("\n", 1)[0].split()
+    return status_line[1:2] != ["200"]
 
 
 def _curl(
@@ -307,7 +317,9 @@ def post_json(host: str, path: str, body: str, cookie: str | None = None) -> str
             return f.read()
 
 
-def mint(two_factor: bool = False, totp_code: str | None = None) -> str:
+def mint(
+    two_factor: bool = False, totp_code: str | None = None, state_dir: str = STATE_DIR
+) -> str:
     """Log in and write the state file. Returns the path.
 
     A two_factor mint logs in as CLAUDE_USER, not as the operator, and upgrades that session
@@ -346,23 +358,26 @@ def mint(two_factor: bool = False, totp_code: str | None = None) -> str:
         )
 
     if two_factor:
-        upgraded = parse_set_cookie(
-            post_json(
-                host,
-                SECOND_FACTOR_PATH,
-                json.dumps({"token": totp_code, "targetURL": f"https://{host}/"}),
-                cookie=cookie,
-            )
+        answer = post_json(
+            host,
+            SECOND_FACTOR_PATH,
+            json.dumps({"token": totp_code, "targetURL": f"https://{host}/"}),
+            cookie=cookie,
         )
-        # Authelia may raise the level on the existing session without a new Set-Cookie; --check
-        # settles whether the upgrade took.
-        cookie = upgraded or cookie
+        if second_factor_refused(answer):
+            raise SystemExit(
+                f"authelia refused {user}'s TOTP code, so no two_factor session was saved. It "
+                f"accepts each code once: retry in {TOTP_PERIOD}s. If that fails too, the "
+                "seeded secret has drifted from Authelia's own row"
+            )
+        # Authelia may raise the level on the existing session without a new Set-Cookie.
+        cookie = parse_set_cookie(answer) or cookie
 
     # Expire a little early so a stale jar surfaces as a re-mint, not a mid-session redirect.
     lifetime = TWO_FACTOR_LIFETIME if two_factor else FIRST_FACTOR_LIFETIME
     state = build_storage_state(cookie, domain, int(time.time()) + lifetime)
-    path = state_path(two_factor)
-    os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
+    path = state_path(two_factor, state_dir)
+    os.makedirs(state_dir, mode=0o700, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         json.dump(state, f, indent=2)
@@ -434,7 +449,7 @@ def mint_hint(two_factor: bool) -> str:
     return "--two-factor" if two_factor else "no arguments"
 
 
-def check(two_factor: bool = False) -> int:
+def check(two_factor: bool = False, state_dir: str = STATE_DIR) -> int:
     """Report whether the saved cookie is one Authelia still accepts.
 
     The expiry stamped in the file is a *claim*, not a fact, and the two come apart in the
@@ -447,8 +462,13 @@ def check(two_factor: bool = False) -> int:
     An unreachable portal counts as invalid, which is the fail-closed direction: minting
     needs the same network the browsing does, so there is nothing useful to do with a
     session that cannot be confirmed.
+
+    `/api/state` does not apply Authelia's `inactivity` limit; only a page load does, and it
+    ends an idle session. The two_factor session is the one that limit binds, because it is
+    not remembered. So its check loads a page first, and `/api/state` then reports what is
+    left of the session. The page load also restarts the inactivity timer of a live one.
     """
-    path = state_path(two_factor)
+    path = state_path(two_factor, state_dir)
     hint = mint_hint(two_factor)
     if not os.path.exists(path):
         sys.stderr.write(f"no state file at {path} — mint one by running with {hint}\n")
@@ -462,6 +482,8 @@ def check(two_factor: bool = False) -> int:
         return 1
 
     domain = lookup_domain()
+    if two_factor:
+        request_route(TWO_FACTOR_ROUTE, domain, state["cookies"][0]["value"])
     host = portal_host(domain)
     out = _curl(
         [
@@ -506,15 +528,15 @@ def classify_response(status: int, location: str | None) -> tuple[bool, str]:
     return False, f"backend answered HTTP {status}"
 
 
-def verify(service: str, two_factor: bool = False) -> int:
-    """Fetch one service route with the saved cookie and report whether it got through."""
-    path = state_path(two_factor)
-    if not os.path.exists(path):
-        raise SystemExit(f"no state file at {path} — mint one first")
-    with open(path) as f:
-        state = json.load(f)
-    cookie_value = state["cookies"][0]["value"]
-    domain = lookup_domain()
+def request_route(service: str, domain: str, cookie_value: str) -> tuple[int, str]:
+    """Load one service's front page with a session cookie.
+
+    Returns:
+        The HTTP status and the redirect target, which is empty when there is none.
+
+    Raises:
+        SystemExit: the request got no HTTP answer.
+    """
     host = f"{service}.local.{domain}"
 
     # Cookie via stdin config, never argv — same reasoning as the login above.
@@ -538,10 +560,20 @@ def verify(service: str, two_factor: bool = False) -> int:
     )
     if out.returncode != 0:
         raise SystemExit(f"request to {service} failed: {out.stderr.strip()}")
-    parts = out.stdout.split(None, 1)
-    status = int(parts[0])
-    location = parts[1] if len(parts) > 1 else ""
-    ok, detail = classify_response(status, location)
+    status, _, location = out.stdout.partition(" ")
+    return int(status), location
+
+
+def verify(service: str, two_factor: bool = False) -> int:
+    """Fetch one service route with the saved cookie and report whether it got through."""
+    path = state_path(two_factor)
+    if not os.path.exists(path):
+        raise SystemExit(f"no state file at {path} — mint one first")
+    with open(path) as f:
+        state = json.load(f)
+    ok, detail = classify_response(
+        *request_route(service, lookup_domain(), state["cookies"][0]["value"])
+    )
     print(f"{service}: {detail}")
     return 0 if ok else 1
 

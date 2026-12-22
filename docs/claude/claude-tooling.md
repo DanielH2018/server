@@ -473,6 +473,13 @@ So `--check` calls `/api/state` and requires `authentication_level >= 1` — Aut
 can stand as the verdict. An unreachable portal counts as invalid: minting needs the same network
 the browsing does, so there is nothing useful to do with a session that cannot be confirmed.
 
+`/api/state` does not apply the `inactivity: '5m'` limit. Only a page load does, and it ends an
+idle session. The two_factor session is not remembered, so that limit binds it. `--check
+--two-factor` therefore loads a two_factor page before it reads `/api/state`, and `ui_mcp.sh
+--two-factor` mints when that check fails. It does not mint on every launch, because Authelia
+accepts each TOTP code once. A mint whose code Authelia refuses exits 1 and leaves the state file
+as it was.
+
 ### Going through Traefik is not a shortcut, it is the only path
 
 Hitting a ClusterIP directly reaches only pods on the node you run from: the baseline

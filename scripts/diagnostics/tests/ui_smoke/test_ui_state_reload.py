@@ -79,8 +79,7 @@ def good_state(tmp_path) -> Path:
 
     Minting is a skip rather than a failure
     when it fails: with no live session there is no way to tell a `browser_close` regression
-    from having nothing to log in with, and `test_ui_smoke`'s two_factor fixture records what
-    reporting that as a failure costs — three failures where three skips were the truth.
+    from having nothing to log in with.
     """
     if ui_login("--check").returncode != 0:
         minted = ui_login()
