@@ -47,11 +47,10 @@ the per-app API versions, why the role exists, and how to verify the seed by han
 ## The Job form
 
 The seed runs as a post-apply mutation Job in `sonarr-verify`, `radarr-verify`,
-`lidarr-verify` and `prowlarr-verify`. Each app's builder has a `notification` function that
-hands the arguments `scripts/renderer/builders/servarr.py:notification_seed` returns to
-`scripts/renderer/renderer_lib/digest_job.py:digest_job`
+`lidarr-verify` and `prowlarr-verify`. Each app's builder calls
+`scripts/renderer/builders/servarr.py:notification`, which returns the webhook's Secret and the
+Job
 (`k8s/roles/arr-notification/tests/test_seed_job.py::test_the_apps_call_the_one_shared_seed_job`).
-Each role's builder makes the call to `digest_job` itself.
 The caller passes in every file the body needs. The two reads of this role must stay
 in the caller, because `scripts/lib/k8s_role_callers.py:role_callers` reads only a role's own
 templates and builder, and those reads are each app's only edge to this role
@@ -72,7 +71,7 @@ templates and builder, and those reads are each app's only edge to this role
   (`k8s/roles/arr-notification/tests/test_seed_job.py::test_every_secret_the_job_reads_is_rendered_before_it_runs`).
 - **The Job reruns once per revision that rolls the app**, because its spec embeds a digest of
   the rendered Deployment (`ARR_DEPLOYMENT_DIGEST8` in
-  `scripts/renderer/builders/servarr.py:notification_seed`).
+  `scripts/renderer/builders/servarr.py:notification`).
 - **The Job also reruns when `arr_discord_webhook_url` rotates.** Its spec embeds the
   `cluster-vars.source` digest of that key (`ARR_WEBHOOK_DIGEST8`), so a rotation alone renames
   the Job and the seed writes the new URL into each app's database. The rendered

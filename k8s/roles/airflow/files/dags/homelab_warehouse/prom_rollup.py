@@ -22,6 +22,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
+from .warehouse import DayNotHeld
+
 PROM_URL = "http://prometheus.observability.svc.cluster.local:9090"
 STEP_S = 60
 
@@ -177,6 +179,27 @@ def get_json(
     if body.get("status") != "success":
         raise RuntimeError(f"refused {url}: {body.get('error', body)}")
     return body["data"]
+
+
+def held_window(
+    day: date,
+    baseline: timedelta = timedelta(0),
+    opener: Callable = urllib.request.urlopen,
+) -> DayWindow:
+    """`day`'s window, once Prometheus wholly holds the day and the `baseline` before it.
+
+    Raises:
+      DayNotHeld: The day has not ended, or Prometheus dropped part of it or of its baseline.
+    """
+    window = DayWindow.for_day(day)
+    oldest = oldest_sample(PROM_URL, opener)
+    if not in_backfill_window(day, datetime.now(timezone.utc), oldest + baseline):
+        needed = datetime.fromtimestamp(window.start, timezone.utc) - baseline
+        raise DayNotHeld(
+            f"Prometheus holds samples from {oldest}, and the load reads from {needed} "
+            "to the end of the day"
+        )
+    return window
 
 
 def fetch_range(

@@ -6,73 +6,30 @@ value out of bounds, as each metric's `Rollup` defines them. A day Prometheus no
 holds is skipped.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import date
 
-from airflow.providers.postgres.hooks.postgres import PostgresHook
-from airflow.sdk import Asset, dag, task
-from airflow.sdk.exceptions import AirflowSkipException
-from airflow.timetables.interval import CronDataIntervalTimetable
 from homelab_warehouse import prom_rollup as pr
 from homelab_warehouse import prom_series as ps
-from homelab_warehouse.warehouse import (
-    check_day,
-    ensure_schema,
-    interval_day,
-    replace_partition,
+from homelab_warehouse.airflow_dag import daily_rollup
+from homelab_warehouse.warehouse import TableRows
+
+
+def rows(day: date) -> TableRows:
+    window = pr.held_window(day)
+    series = []
+    for rollup in ps.ROLLUPS:
+        result = pr.fetch_range(pr.PROM_URL, rollup.query, window)
+        series += ps.series_rows(rollup, window, result)
+    return {ps.SERIES_TABLE: series}
+
+
+daily_rollup(
+    "prom_series_rollup",
+    cron="15 0 * * *",
+    start=date(2026, 10, 20),
+    tag="prometheus",
+    tables={ps.SERIES_TABLE: ps.SERIES_COLUMNS},
+    ddl=ps.SERIES_DDL,
+    rows_of=rows,
+    problems_of=ps.series_problems,
 )
-
-WAREHOUSE_CONN = "warehouse"
-PROM_SERIES = Asset("warehouse://prom/series_daily")
-
-
-@dag(
-    dag_id="prom_series_rollup",
-    schedule=CronDataIntervalTimetable("15 0 * * *", timezone="UTC"),
-    start_date=datetime(2026, 10, 20, tzinfo=timezone.utc),
-    catchup=True,
-    max_active_runs=4,
-    default_args={"retries": 2, "retry_delay": timedelta(minutes=10)},
-    tags=["warehouse", "prometheus"],
-)
-def prom_series_rollup() -> None:
-    @task(outlets=[PROM_SERIES])
-    def load(data_interval_start: datetime | None = None) -> dict:
-        day = interval_day(data_interval_start)
-        oldest = pr.oldest_sample(pr.PROM_URL)
-        if not pr.in_backfill_window(day, datetime.now(timezone.utc), oldest):
-            raise AirflowSkipException(
-                f"{day}: Prometheus holds samples from {oldest} only"
-            )
-        window = pr.DayWindow.for_day(day)
-        rows = []
-        for rollup in ps.ROLLUPS:
-            rows += ps.series_rows(
-                rollup, window, pr.fetch_range(pr.PROM_URL, rollup.query, window)
-            )
-        conn = PostgresHook(postgres_conn_id=WAREHOUSE_CONN).get_conn()
-        try:
-            with conn.cursor() as cursor:
-                ensure_schema(cursor, pr.SCHEMA, ps.SERIES_DDL)
-            conn.commit()
-            inserted = replace_partition(
-                conn, ps.SERIES_TABLE, "day", day, ps.SERIES_COLUMNS, rows
-            )
-        finally:
-            conn.close()
-        return {"rows": inserted}
-
-    @task
-    def check(data_interval_start: datetime | None = None) -> None:
-        day = interval_day(data_interval_start)
-        check_day(
-            PostgresHook(postgres_conn_id=WAREHOUSE_CONN).get_conn,
-            "prom_series_rollup",
-            day,
-            [ps.SERIES_TABLE],
-            ps.series_problems,
-        )
-
-    load() >> check()
-
-
-prom_series_rollup()

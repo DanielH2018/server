@@ -4,7 +4,7 @@ from renderer.builders import edge, servarr
 from renderer.builders.payload import role_file, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
-from renderer.renderer_lib.digest_job import digest_job, verify_sa
+from renderer.renderer_lib.digest_job import verify_sa
 from renderer.template_filters.homepage_tiles import netpol_callers
 
 # Sized from boots measured once the image carried its mods: 21-31 s from pod start to Ready,
@@ -46,33 +46,17 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     radarr renames the Job and Flux runs it again.
     """
     return {
-        "notification.yaml": notification(ctx, digest8([deployment(ctx)])),
+        "notification.yaml": servarr.notification(
+            ctx,
+            role_file(ctx, "defaults/main.yml", role="arr-notification"),
+            role_scripts(
+                ctx, "files/seed_arr_notification.py", role="arr-notification"
+            ),
+            digest8([deployment(ctx)]),
+        ),
         # No Role: the Job reads radarr's API over the pod network and execs into no pod.
         "rbac.yaml": [verify_sa(ctx, "radarr-verify")],
     }
-
-
-def notification(ctx: Context, deployment_digest8: str) -> list[Manifest]:
-    """arr-notification's webhook Secret and seed Job."""
-    seed = servarr.notification_seed(
-        ctx,
-        role_file(ctx, "defaults/main.yml", role="arr-notification"),
-        role_scripts(ctx, "files/seed_arr_notification.py", role="arr-notification"),
-        deployment_digest8,
-    )
-    return [
-        servarr.notification_secret(ctx),
-        *digest_job(
-            ctx,
-            seed.name,
-            seed.scripts,
-            seed.head,
-            seed.env,
-            sa=seed.sa,
-            container=seed.container,
-            annotations=seed.annotations,
-        ),
-    ]
 
 
 def deployment(ctx: Context) -> Manifest:

@@ -10,30 +10,9 @@ from datetime import datetime, timedelta, timezone
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.sdk import dag, task
 from homelab_warehouse import freshness as fr
-from kubernetes.client import models as k8s
+from homelab_warehouse.airflow_dag import WAREHOUSE_CONN, secret_env
 
-WAREHOUSE_CONN = "warehouse"
-HC_PING_KEY = {
-    "pod_override": k8s.V1Pod(
-        spec=k8s.V1PodSpec(
-            containers=[
-                k8s.V1Container(
-                    name="base",
-                    env=[
-                        k8s.V1EnvVar(
-                            name="HC_PING_KEY",
-                            value_from=k8s.V1EnvVarSource(
-                                secret_key_ref=k8s.V1SecretKeySelector(
-                                    name="airflow", key="HC_PING_KEY"
-                                )
-                            ),
-                        )
-                    ],
-                )
-            ]
-        )
-    )
-}
+HC_PING_KEY = secret_env("HC_PING_KEY", secret="airflow", key="HC_PING_KEY")
 
 
 @dag(

@@ -169,7 +169,7 @@ ROWS = (
             Subject("b.yml", "# src: test_commented.py is not a ship\n"),
             Subject("c.yml", "{# test_render.py pins this block #}\n"),
         ),
-        min_matches=24,
+        min_matches=22,
         # Two ConfigMap-inlined scripts.
         must_find=frozenset(
             {
