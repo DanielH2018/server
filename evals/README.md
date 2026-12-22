@@ -50,6 +50,11 @@ Two run modes, and they are NOT equally trustworthy:
   defect" sanity check — **not** for regression numbers. Costs subscription usage, not
   dollars.
 
+The weekly sweep runs `evals/tool_check.py` first. It starts a graded session and a judge with the
+engine's own flags and no key, and refuses the sweep when either is offered a tool beyond the
+judge's `StructuredOutput`. It costs nothing, so run it by hand after a Claude Code or engine
+upgrade: `uv run python evals/tool_check.py`.
+
 `--json report.json` dumps each case's aggregate + per-run detail. Only persist/commit it as a
 baseline from a **hermetic** (API-key) run — a subscription run's numbers are noisy per the above,
 so a committed subscription baseline would trend noise, not regressions.

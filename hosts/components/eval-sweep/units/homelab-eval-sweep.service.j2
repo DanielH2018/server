@@ -7,6 +7,8 @@ Wants=homelab-secrets.service
 [Service]
 SyslogLevel=notice
 Type=oneshot
+# DECIDED: the graded sessions run as {{ sys_user }}, because they are offered no tools and
+# evals/tool_check.py ends a sweep whose sessions are. The component's CLAUDE.md has the ruling.
 User={{ sys_user }}
 # `+` runs this command as root; the service runs as {{ sys_user }}.
 ExecStartPre=+/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/homelab-eval-sweep.conf
