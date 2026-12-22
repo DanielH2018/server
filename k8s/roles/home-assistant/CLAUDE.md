@@ -8,7 +8,7 @@ See repo-root `CLAUDE.md` for shared conventions, and
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=home-assistant` gates the rollout
-- **Images:** `ghcr.io/danielh2018/home-assistant` (`home_assistant_k8s_image`), `alpine`
+- **Images:** `ghcr.io/danielh2018/home-assistant` (built here), `alpine`
   (`home_assistant_k8s_init_image`)
 - **Route:** `home-assistant.<domain>` · `home-assistant.local.<domain>`, no Authelia
 - **Claim:** `home-assistant-config` (daily -> R2)
@@ -35,8 +35,8 @@ See repo-root `CLAUDE.md` for shared conventions, and
   (`scripts/home_assistant/tests/test_validate_ha_config.py::test_automation_file_list_flags_unlisted_file`).
 - **Git is the source of truth; HA UI edits are overwritten on deploy.** A config edit changes
   the rendered ConfigMap, so the renderer's restart annotation
-  (`scripts/renderer/renderer_lib/restart.py:RESTART_ANNOTATION`) rolls the Deployment that
-  `k8s/roles/home-assistant/defaults/main.yml:manifests_rollout` names (~120s).
+  (`scripts/renderer/renderer_lib/restart.py:RESTART_ANNOTATION`) rolls the Deployment
+  (~120s).
 
 ## Never hand-edit the derived state model; `probe.py ha verify-automations` is the post-deploy gate
 

@@ -1,8 +1,4 @@
 ---
-# Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
-# content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
-home_assistant_k8s_image: "{{ k8s_ghcr_pull_host }}/home-assistant:{{ k8s_built_image_tags.get('home-assistant', 'latest') }}"
-
 # The budget of the home-assistant-prepull Kustomization, whose Job pulls this role's images onto
 # its node before the home-assistant Kustomization applies
 # (scripts/renderer/renderer_lib/prepull.py). The Deployment is `Recreate`, so without it the old
@@ -34,6 +30,8 @@ k8s_autodeploy_snapshot_pvcs: [home-assistant-config]
 # placeholder render leaves it out.
 render_sops_manifests: [google-sa-secret.yaml]
 
+# Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
+# content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
 image_builder_builds:
   - image_builder_name: home-assistant
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
@@ -101,5 +99,3 @@ k8s_claims:
   - name: "{{ home_assistant_k8s_claim }}"
     storage_class: "{{ home_assistant_k8s_storage_class }}"
     size: "{{ home_assistant_k8s_size }}"
-
-manifests_rollout: home-assistant
