@@ -43,10 +43,7 @@ from _test_module_rules import (
 from lib.repo_paths import REPO
 
 SELF = "scripts/tests/test_census_rows_test_modules.py"
-PLAN_CITATION = re.compile(
-    r"target-architecture"
-    r"|(?<![\w-])(?:[dhmrg]\d-[a-z0-9-]+|contracts|design|alertmanager-ui-and-readers)\.md\b"
-)
+PLAN_CITATION = re.compile(r"(?<![\w-])(?:contracts|design)\.md\b")
 DERANDOMIZE = re.compile(r"\bderandomize\s*=")
 
 ROWS = (
@@ -244,50 +241,31 @@ ROWS = (
     Census(
         name="tests-cite-no-target-architecture-plan",
         reason=(
-            "The finished slice plans are history, archived under `docs/archive/`, so a test "
-            "that reads one, or a docstring that sends the reader to one, breaks or goes stale "
-            "when a plan moves (#8179). Anchor the fact to the ADR under `docs/adr/` that "
-            "records it, writing it there first if no ADR does. A slice-plan file name "
-            "(`d5-bulk-move.md`, `contracts.md`, `design.md`) is a hit without its directory too."
+            "The target-architecture design and contracts are history, archived under "
+            "`docs/archive/`, so a test that reads one, or a docstring that sends the reader to "
+            "one, breaks or goes stale when it moves. Anchor the fact to the ADR under "
+            "`docs/adr/` that records it, writing it there first if no ADR does. The slice plans "
+            "are the `no-file-cites-a-deleted-plan` row's subject."
         ),
         files=pytest_only_modules,
         offence=lines_matching(PLAN_CITATION),
         red=(
-            Subject("a.py", 'PLAN = REPO / "docs" / "target-architecture" / "x.md"\n'),
-            Subject(
-                "b.py", '"""The plan is docs/target-architecture/deploy/d5.md."""\n'
-            ),
-            Subject("c.py", "# d5-bulk-move.md, *Reaching Prometheus*\n"),
-            Subject("d.py", "msg = 'must name a commit (contracts.md C6)'\n"),
-            Subject("e.py", "# is design.md's trigger to cut reconcile\n"),
-            Subject("f.py", "# alertmanager-ui-and-readers.md, *Readers*\n"),
-            Subject(
-                "g.py", '"""deploy/d7-superseding-promotions.md has the design."""\n'
-            ),
+            Subject("a.py", 'PLAN = REPO / "docs" / "archive" / "contracts.md"\n'),
+            Subject("b.py", "msg = 'must name a commit (contracts.md C6)'\n"),
+            Subject("c.py", "# is design.md's trigger to cut reconcile\n"),
         ),
         green=(
             Subject(
                 "a.py", '"""docs/adr/0020-flux-applies-the-cluster.md records it."""\n'
             ),
-            Subject("b.py", "# The architecture of the target render.\n"),
-            Subject("c.py", 'DOC = REPO / "docs" / "adr" / "index.md"\n'),
-            Subject("d.py", '"""See docs/python-design.md."""\n'),
+            Subject("b.py", 'DOC = REPO / "docs" / "adr" / "index.md"\n'),
+            Subject("c.py", '"""See docs/python-design.md."""\n'),
         ),
         min_matches=MODULE_FLOOR,
         must_find=frozenset(
             {"hosts/lib/tests/package_builder/test_host_package_builder_refusals.py"}
         ),
-        allow={
-            SELF: "the row's own pattern and subjects name the directory",
-            "tests/repo/_archived_plan_citations_row.py": (
-                "the shipped-files row that refuses a stub citation names the directory in "
-                "its pattern and subjects; it reads no plan"
-            ),
-            "tests/services/alert_rules/test_alert_runbook_urls.py": (
-                "its `CITED_PAGE` pattern excludes a design-doc citation from the runbook "
-                "rule, and its fixture is an alert description; it reads no plan"
-            ),
-        },
+        allow={SELF: "the row's own pattern and subjects name the two pages"},
     ),
     Census(
         name="inventory-files-are-read-through-lib-estate",

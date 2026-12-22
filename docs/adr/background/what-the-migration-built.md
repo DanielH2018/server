@@ -3,8 +3,8 @@
 The target-architecture migration ran from 2026-10-11 to 2026-11-12. It replaced the GitOps
 deployer, Uptime Kuma and the Ansible-era plays with three planes that each have one write path from git.
 This page says what runs at the end of it and where each part is documented. The plans that
-sequenced the work are off the site's navigation, and [The plans](#the-plans) below links
-them. They describe how the lab got here, not how it runs.
+sequenced the work describe how the lab got here, not how it runs. [The plans](#the-plans)
+below says where they are.
 
 ## The cluster: Flux applies a promoted artifact
 
@@ -65,8 +65,10 @@ the `CLAUDE.md` sections that cite code a PR changed.
 
 [The design](../../archive/design.md) says why the migration ran and in what order.
 [The contracts](../../archive/contracts.md) state the interfaces the slices built
-against. Each slice plan's `Status:` line records the PRs that carried it. The plans sit in
-the archive under `deploy/`, `host/`, `render/` and `monitoring/`.
+against. The slice plans leave the tree one set at a time, once each rule still in force has
+a live page. The git tag `archive-2026-12` holds every plan, and
+[the archive index](../../archive/README.md#plans-that-left-the-tree) says how to search it.
+The `deploy/`, `host/` and `monitoring/` sets are still in the archive.
 
 The docs-guard slices G6 to G11 ran past the migration's end.
 [ADR-0031](../0031-each-kind-of-fact-has-one-stateless-detector.md) opened them on

@@ -98,7 +98,7 @@ promotion applied `b07b33061`. peanut's `checksum/restart` moved from `2a78e014â
 half, `./scripts/deploy.sh --tags homepage`, printed `DEPLOY-VERDICT: deployed`, and
 homepage's PeaNUT widget logged in with the new value. That closes exit criterion 3.
 
-Depends on: [D2](d2-first-leaf.md), [R2](../render/r2-secret-placeholders.md). D3.0 to D3.3c
+Depends on: [D2](d2-first-leaf.md), R2. D3.0 to D3.3c
 need only D2.1 to D2.6c, which include D2.6b's empty `SHARED_KINDS` and census, as the slice
 index says. D3.4 to D3.9 need all of D2.
 

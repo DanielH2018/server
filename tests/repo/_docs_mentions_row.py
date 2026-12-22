@@ -25,15 +25,19 @@ def _resolves(mention: str) -> bool:
     return mention in paths or any(p.endswith("/" + mention) for p in paths)
 
 
-def _corpus() -> list[str]:
+def live_text_files() -> list[str]:
+    """Every tracked text file that speaks for the tree as it is."""
     return [
         rel
         for rel in tracked()
         if not rel.startswith(_HISTORY_OR_FOREIGN)
         and not rel.endswith(_BINARY)
-        and "tests" not in rel.split("/")
         and rel != "scripts/dev/affected_tests.json"
     ]
+
+
+def _corpus() -> list[str]:
+    return [rel for rel in live_text_files() if "tests" not in rel.split("/")]
 
 
 def _dead(subject: Subject) -> list[str]:
