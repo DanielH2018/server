@@ -137,12 +137,15 @@ class ContainerRestart:
     Attributes:
         where: `<pod>/<container>`, with `?` for a missing name.
         count: `restartCount`; 0 when absent.
-        finished_at: `lastState.terminated.finishedAt`, or None when there is none.
+        restarted_at: The latest the last restart can be:
+            `lastState.terminated.finishedAt`, else `state.running.startedAt` (the
+            runtime can lose the exit record, and the running process started after
+            it), else None.
     """
 
     where: str
     count: int
-    finished_at: str | None
+    restarted_at: str | None
 
 
 @dataclass(frozen=True)
@@ -182,9 +185,14 @@ class Pod:
                 ContainerRestart(
                     where=f"{pod_name}/{cs.get('name', '?')}",
                     count=_count(cs, "restartCount"),
-                    finished_at=(
-                        (cs.get("lastState") or {}).get("terminated") or {}
-                    ).get("finishedAt"),
+                    restarted_at=(
+                        ((cs.get("lastState") or {}).get("terminated") or {}).get(
+                            "finishedAt"
+                        )
+                        or ((cs.get("state") or {}).get("running") or {}).get(
+                            "startedAt"
+                        )
+                    ),
                 )
                 for cs in statuses
             ),
@@ -242,12 +250,12 @@ def format_k8s_health(
         restarts += cs.count
         if not cs.count:
             continue
-        age = seconds_since(cs.finished_at, now)
+        age = seconds_since(cs.restarted_at, now)
         # An unreadable restart time counts as RECENT: reading unknown as long ago would fail
         # open.
         if age is None:
             recent.append(
-                f"{cs.where} restarted at an unreadable time ({cs.finished_at!r})"
+                f"{cs.where} restarted at an unreadable time ({cs.restarted_at!r})"
             )
         elif age < RECENT_RESTART_SECONDS:
             recent.append(f"{cs.where} restarted {int(age)}s ago")
