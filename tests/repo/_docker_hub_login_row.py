@@ -98,7 +98,6 @@ DOCKER_HUB_LOGIN_IS_DROPPED = Census(
     must_find=frozenset(
         f".github/workflows/{name}.yml"
         for name in (
-            "bootstrap-drill",
             "ci",
             "flux-deletion-drill",
             "host-test-image",

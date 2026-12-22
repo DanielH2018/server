@@ -22,7 +22,7 @@ WORKFLOWS = REPO / ".github" / "workflows"
 KNOWN_APT_JOBS = {
     ("ci.yml", "pytest"),
     ("pytest-sweep.yml", "sweep"),
-    ("bootstrap-drill.yml", "drill"),
+    ("flux-deletion-drill.yml", "drill"),
 }
 # The composite action that installs age and apt-utils for the pytest legs and the sweep.
 PYTEST_TOOLS = "$/.github/actions/pytest-tools"
