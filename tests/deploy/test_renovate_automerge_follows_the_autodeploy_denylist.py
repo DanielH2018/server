@@ -187,8 +187,9 @@ def test_an_edit_that_would_reach_another_rule_is_refused() -> None:
         {"matchFileNames": ["a"], "groupName": "other"},
         {"groupName": MANUAL_GROUP_PREFIX + ")"},
     ]
+    text = json.dumps({"packageRules": rules}, ensure_ascii=False)
     with pytest.raises(ValueError, match="in place"):
-        g.with_paths(json.dumps({"packageRules": rules}), MANUAL_GROUP_PREFIX, ["b"])
+        g.with_paths(text, MANUAL_GROUP_PREFIX, ["b"])
 
 
 def test_a_missing_rule_fails_rather_than_passing_over_nothing() -> None:
