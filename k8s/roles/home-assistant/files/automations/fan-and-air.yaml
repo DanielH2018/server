@@ -267,14 +267,16 @@
         out_temp: "{{ state_attr('weather.forecast_home', 'temperature') | float(0) | round }}"
         # Delta from unrounded temps so the displayed N° cooler matches the raw >=5°F trigger.
         temp_delta: "{{ (states('sensor.bedroom_airgradient_one_temperature') | float(0) - (state_attr('weather.forecast_home', 'temperature') | float(0))) | round }}"
-        co2: "{{ states('sensor.bedroom_airgradient_one_carbon_dioxide') }}"
+        stale_from: >-
+          {{ ((['CO₂ ' ~ states('sensor.bedroom_airgradient_one_carbon_dioxide') ~ ' ppm'] if is_state('binary_sensor.bedroom_co2_high', 'on') else [])
+              + (['VOC index ' ~ states('sensor.bedroom_airgradient_one_voc_index')] if is_state('binary_sensor.bedroom_voc_high', 'on') else [])) | join(', ') }}
     - choose:
         - conditions: "{{ verdict == 'stale' }}"
           sequence:
             - service: script.bedroom_notify
               data:
                 title: "🪟 Open a window?"
-                message: "Air's stale (CO₂ {{ co2 }} ppm) — it's {{ out_temp }}°F & clean outside. Crack a window."
+                message: "Air's stale ({{ stale_from }}) — it's {{ out_temp }}°F & clean outside. Crack a window."
                 tag: window_advice
                 alert_class: comfort
         - conditions: "{{ verdict == 'cool' }}"
@@ -326,14 +328,14 @@
         # A bare round aborts the step, smoke and rain included, while the AirGradient is out;
         # only 'cold' shows in_temp, and the macro reaches 'cold' only on a numeric reading.
         in_temp: "{{ states('sensor.bedroom_airgradient_one_temperature') | round(0, default='?') }}"
-        outdoor_pm: "{{ states('sensor.outdoor_pm2_5') }}"
+        outdoor_pm: "{% from 'ventilation.jinja' import outdoor_pm_over %}{{ outdoor_pm_over(states('sensor.outdoor_pm2_5'), states('sensor.outdoor_pm10')) }}"
     - choose:
         - conditions: "{{ verdict == 'smoke' }}"
           sequence:
             - service: script.bedroom_notify
               data:
                 title: "🪟 Close the window"
-                message: "Outdoor air went bad (PM2.5 {{ outdoor_pm }}) — shut the window, the purifier can't keep up with it open."
+                message: "Outdoor air went bad ({{ outdoor_pm }}) — shut the window, the purifier can't keep up with it open."
                 tag: window_close_advice
                 alert_class: safety
                 pierce: true
