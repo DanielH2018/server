@@ -5,8 +5,17 @@ Used by test_plan_health_exprs.py and test_plan_health_exprs_properties.py.
 
 from _mini_cel import evaluate
 
+from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import role_defaults
+from lib.repo_paths import SYSTEM_UPGRADE_DEFAULTS
 
+PIN = str(
+    as_object(
+        yaml_fast.safe_load(SYSTEM_UPGRADE_DEFAULTS.read_text()),
+        "system-upgrade defaults",
+    )["k3s_version"]
+)
 COMPLETE_TRUE = {"type": "Complete", "status": "True", "reason": "Complete"}
 JOB_FAILED = {"type": "Complete", "status": "False", "reason": "JobFailed"}
 RESOLVED = {"type": "Complete", "status": "False", "reason": "Resolved"}

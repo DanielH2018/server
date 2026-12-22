@@ -15,19 +15,12 @@ import re
 
 import pytest
 from _mini_cel import CelError, evaluate
-from _plan_health import COMPLETE_TRUE, JOB_FAILED, RESOLVED, exprs, state
+from _plan_health import COMPLETE_TRUE, JOB_FAILED, PIN, RESOLVED, exprs, state
 
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES, role_defaults
-from lib.repo_paths import SYSTEM_UPGRADE_DEFAULTS
 
-PIN = str(
-    as_object(
-        yaml_fast.safe_load(SYSTEM_UPGRADE_DEFAULTS.read_text()),
-        "system-upgrade defaults",
-    )["k3s_version"]
-)
 STORED = PIN.replace("+", "-")
 STALE = "v1.36.9-k3s1"
 

@@ -2,14 +2,15 @@
 
 A k3s bump changes the Plans before Flux delivers the Kustomization's new spec, so the same
 expressions must judge a Plan at any version. The example tests in test_plan_health_exprs.py
-hold the pin and one other version. These draw both versions. The property tests run under the
+hold the pin and one other version. These draw both versions, and one explicit example is a
+bumped Plan whose status still holds the pin. The property tests run under the
 profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest k8s/roles/system-upgrade/tests/test_plan_health_exprs_properties.py
 """
 
-from _plan_health import COMPLETE_TRUE, JOB_FAILED, RESOLVED, exprs, state
-from hypothesis import assume, given
+from _plan_health import COMPLETE_TRUE, JOB_FAILED, PIN, RESOLVED, exprs, state
+from hypothesis import assume, example, given
 from hypothesis import strategies as st
 
 CHECK = exprs()
@@ -38,6 +39,7 @@ def test_a_failed_job_reads_failed_at_any_version(version, nodes):
     assert state(CHECK, _plan(version, version, JOB_FAILED, nodes)) == "Failed"
 
 
+@example(version="v1.99.0+k3s1", latest=PIN, condition=COMPLETE_TRUE, nodes=[])
 @given(versions, versions, complete, applying)
 def test_a_status_from_another_version_never_ends_the_check(
     version, latest, condition, nodes
