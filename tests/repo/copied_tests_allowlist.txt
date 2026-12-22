@@ -6,7 +6,7 @@
 # decorators and their bodies parse to the same tree (scripts/dev/duplicate_tests.py), so a
 # copy is one check written twice. Parametrize the copies into one test, or make the shared
 # check one census row, and lower the entry; a file at 0 must lose its line. An entry may
-# only fall or be deleted, which tests/repo/ratchets/test_module_length_ratchet.py enforces against
+# only fall or be deleted, which tests/repo/ratchets/test_allowlist_ratchets.py enforces against
 # origin/master, and it has to MATCH the count.
 #
 # To see the groups, run `uv run python scripts/dev/duplicate_tests.py`.

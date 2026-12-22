@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Executing tests for the heartbeat's restore-drill arms: checks 7 and 8, and the oversize and no-PVC checks.
 
-Split out of `test_longhorn_backup_health.py` when it reached its line cap, with the same
+Split out of `test_longhorn_backup_health.py`, with the same
 `..._is_clean` / `..._is_flagged` pairing. The stamp files these arms read are pinned by real
 subprocess runs in `test_longhorn_backup_health_reader.py`.
 

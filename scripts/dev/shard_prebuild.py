@@ -4,9 +4,6 @@ A leg builds the shared k8s render when it holds a module that imports `_k8s_ren
 published tags' render when it holds one that imports `_published_render`, the fleet render
 when it holds a `render_share` consumer, and the census pass when it holds a census rows file. `pytest_shard.assign` packs these seconds beside each shard's test seconds,
 and `pytest_shard.py`'s module docstring has why.
-
-Split out of `pytest_shard.py` when the pull-request selection took that module past
-its length cap.
 """
 
 import functools

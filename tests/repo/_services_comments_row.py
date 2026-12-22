@@ -1,7 +1,4 @@
-"""The census row that no `k8s/services.yml` entry carries a description comment.
-
-`test_census_rows_roles.py`, which imports it into `ROWS`, is at the cap for a test module.
-"""
+"""The census row that no `k8s/services.yml` entry carries a description comment."""
 
 from _row_table import Census, Subject
 

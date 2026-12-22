@@ -1,8 +1,4 @@
-"""The Kubernetes API client census row: a pod script calls the API through `flux_job_kube`.
-
-The row sits in its own module because `test_census_rows_python.py`, which imports it into
-`ROWS`, is at the cap for a test module.
-"""
+"""The Kubernetes API client census row: a pod script calls the API through `flux_job_kube`."""
 
 import re
 

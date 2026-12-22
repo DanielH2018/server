@@ -11,8 +11,6 @@ helper. The key readers refuse, the
 landing dies naming the file, and the `--tags` expansion leaves the name for the tag validation
 to refuse.
 
-Split out of `lib.k8s_roles`, which sat at its length cap.
-
 Run: uv run pytest scripts/lib/tests/k8s/test_k8s_role_callers.py
 """
 

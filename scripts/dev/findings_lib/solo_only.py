@@ -2,8 +2,7 @@
 
 `findings.py next` marks such an issue and `fanout.py place launch` refuses a batch holding
 one. An issue cites the tooling by naming one of its files or by using the review
-pipeline's own vocabulary. Kept out of `issue_model.py`, which sits at its
-module-length cap.
+pipeline's own vocabulary.
 """
 
 import re

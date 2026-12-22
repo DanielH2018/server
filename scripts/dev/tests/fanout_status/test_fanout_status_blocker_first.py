@@ -1,7 +1,5 @@
 """status tests a blocker line before a PR URL, so a held batch never reads `done`.
 
-Split from test_fanout_status.py, which sits at the module-length cap.
-
 Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_status_blocker_first.py
 """
 

@@ -1,7 +1,6 @@
 """The `a-single-predicate-check-is-a-row` census row: a one-predicate check is a row.
 
-`test_census_rows_suite.py` runs it with its own rows, from a module of its own so that file
-stays under its module-length cap.
+`test_census_rows_suite.py` runs it with its own rows.
 """
 
 import ast

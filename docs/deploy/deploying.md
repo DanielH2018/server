@@ -51,8 +51,10 @@ rewrites the `archive-key.fpr` the builder checks it against. The runbook names 
 Each k8s role declares its own `k8s_autodeploy` stance
 (`k8s/roles/<role>/defaults/main.yml`), which says only whether Renovate may automerge
 an image bump. `scripts/lib/k8s_roles.py` collects the roles declaring `false` into the
-denylist that `renovate.json`'s no-automerge rule and the Renovate lander read. A role on the
-denylist gets a `manual —` PR.
+denylist the Renovate lander reads. `scripts/dev/autodeploy_renovate_paths.py` writes the same
+denylist into `renovate.json`'s two no-automerge rules as paths, and the
+`autodeploy-renovate-paths` prek hook runs it on each commit that changes a role's flag. A role
+on the denylist gets a `manual —` PR.
 
 <!-- Generated from k8s_autodeploy_counts.py, which reads every role's own declaration; edit
      the role's defaults/main.yml, not this table. -->

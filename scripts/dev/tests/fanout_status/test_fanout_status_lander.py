@@ -1,7 +1,5 @@
 """`status` reads a daniel-server batch's landing from the server lander's log on daniel-box.
 
-Split from test_fanout_status.py, which is at its length cap.
-
 Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_status_lander.py
 """
 
