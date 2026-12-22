@@ -7,6 +7,7 @@ Before=systemd-user-sessions.service
 
 [Service]
 Type=oneshot
+SyslogLevel=notice
 SyslogIdentifier=dev-shm-quota
 ExecStart=/usr/lib/homelab/tmp-quota cap-dev-shm {{ tmp_quota_gib }}
 
