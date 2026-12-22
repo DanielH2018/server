@@ -6,8 +6,8 @@ paths:
 
 # Docker Compose Rules
 
-These services deploy to `daniel-pi` only; neither cluster node has Docker. `autoheal`,
-`docker-proxy` and `wg-easy` are `compose_services` entries in
+These services deploy to `daniel-pi` only; neither cluster node has Docker. `autoheal`
+and `wg-easy` are `compose_services` entries in
 `hosts/daniel-pi/vars.yml`, rendered from
 `hosts/components/pi-compose/services/<name>/` into the `homelab-daniel-pi` package. The package
 runs them as one Compose project, `homelab`. The `/new-container` skill carries the service
@@ -28,11 +28,11 @@ component's `tmpfiles.d/homelab-compose.conf`
 - The Pi is LAN-only, so no service carries Traefik labels. A UI that needs reaching binds the
   Pi's LAN IP on the `port` its `compose_services` entry names, as wg-easy does
   (`hosts/lib/tests/pi_compose/test_pi_compose_wg_easy.py::test_the_admin_ui_is_bound_to_the_lan_address_only`).
-- A service joins only the networks its `compose_services` entry lists. Most join `proxy`, which
-  reaches the read-only docker-proxy; autoheal joins only `lifecycle`, which reaches the
-  restart-only docker-proxy-lifecycle. The docker-proxy file names the sub-proxies' networks
-  itself, since they have no entry
-  (`hosts/lib/tests/pi_compose/test_pi_compose_docker_proxy.py::test_the_proxies_join_the_networks_the_ansible_era_containers_use`).
+- A service joins only the networks its `compose_services` entry lists. wg-easy joins
+  `proxy`; autoheal joins only `lifecycle`, which reaches the restart-only
+  docker-proxy-lifecycle. autoheal's file names that proxy's network itself, since the proxy has
+  no entry
+  (`hosts/lib/tests/pi_compose/test_pi_compose_autoheal.py::test_autoheal_and_its_proxy_share_only_the_lifecycle_network`).
 - PUID/PGID: `1000`/`1000`, user: `ubuntu`
 - Timezone: `America/Chicago`
 - Containers should have healthchecks defined where possible
@@ -48,7 +48,7 @@ component's `tmpfiles.d/homelab-compose.conf`
   (`hosts/lib/tests/pi_compose/test_pi_compose_census.py::test_an_image_without_a_digest_is_flagged`).
 - **`read_only: true` + `tmpfs:` — the `noexec` residual is an ACCEPTED trade-off, do not re-flag.**
   Services with an immutable rootfs still get writable `tmpfs:` scratch mounts (`/run` on
-  docker-proxy and docker-proxy-lifecycle), and Compose's `tmpfs` long-form only exposes
+  docker-proxy-lifecycle), and Compose's `tmpfs` long-form only exposes
   `size`/`mode` — there is **no Compose-native way to set `noexec`**. So those mounts are technically
   writable-and-executable inside an otherwise-immutable container. This is defense-in-depth only and
   the `suid` half is already neutered fleet-wide by `no-new-privileges:true` + `cap_drop:[ALL]`;

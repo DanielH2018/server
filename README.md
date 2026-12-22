@@ -28,7 +28,7 @@ work already executed.
 |------|------|-------|
 | `daniel-box` | k3s server (control plane) | Runs almost every workload. Traefik edge, Authelia SSO + OIDC issuer, Pi-hole DNS, Longhorn storage, CrowdSec. Internet-exposed via Cloudflare, and the **public WireGuard endpoint** (wg-easy, 51820/udp — the router forward moved here). `homelab-checkout-sync` keeps its primary checkout at `origin/master`. |
 | `daniel-server` | k3s agent node | Intel XE iGPU, LVM storage, UPS hardware + the NUT shutdown chain. **Docker uninstalled 2026-08-14** — it hosts no Compose services. |
-| `daniel-pi` | Raspberry Pi — Docker | **LAN-only** except one port: the router forwards 51822/udp to its backup wg-easy. Never on the tunnel. That wg-easy + a small utility stack (Glances, autoheal, docker-proxy). The only remaining Docker host. |
+| `daniel-pi` | Raspberry Pi — Docker | **LAN-only** except one port: the router forwards 51822/udp to its backup wg-easy. Never on the tunnel. That wg-easy + a small utility stack (autoheal and its docker-proxy-lifecycle). The only remaining Docker host. |
 
 ## Repository layout
 
@@ -118,9 +118,9 @@ workload by hand.
   List order in `k8s/services.yml` is only the sort's tiebreak.
 
 - **The Pi's containers** are `compose_services` entries that its `homelab-daniel-pi` package
-  deploys. No host_vars file carries a `containers_list`. The Pi's ordering, docker-proxy
-  before autoheal, is the service file's `depends_on`, and
-  `tests/deploy/test_platform_filter_real_inventory.py` pins it.
+  deploys. No host_vars file carries a `containers_list`. The Pi's ordering,
+  docker-proxy-lifecycle before autoheal, is the service file's `depends_on`, and
+  `hosts/lib/tests/pi_compose/test_pi_compose_autoheal.py` pins it.
 
 No playbook brings a host up. `hosts/bootstrap-host.sh` does, and `docs/deploy/host-packages.md`
 (*Rebuilding daniel-box*, *Rebuilding daniel-server*) and `docs/recovery/break-glass.md` (the Pi runbook)

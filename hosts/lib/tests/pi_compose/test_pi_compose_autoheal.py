@@ -30,10 +30,14 @@ PROBE_KEYS = ("test", "interval", "timeout", "retries", "start_period")
 
 
 @pytest.fixture(scope="module")
-def autoheal():
+def service_file():
     package = host_mode.render_host("daniel-pi")
-    body = project_of(package)["files"][f"{COMPOSE}/autoheal/compose.yaml"]
-    return body["services"]["autoheal"]
+    return project_of(package)["files"][f"{COMPOSE}/autoheal/compose.yaml"]
+
+
+@pytest.fixture(scope="module")
+def autoheal(service_file):
+    return service_file["services"]["autoheal"]
 
 
 def _env(environment: list[str]) -> dict[str, str]:
@@ -110,4 +114,14 @@ def test_autoheal_waits_for_the_sub_proxy_it_restarts_through(autoheal):
     assert _env(autoheal["environment"])["DOCKER_SOCK"] == (
         "tcp://docker-proxy-lifecycle:2375"
     )
-    assert autoheal["networks"] == ["lifecycle"]
+
+
+def test_autoheal_and_its_proxy_share_only_the_lifecycle_network(service_file):
+    """The proxy accepts writes, so no other service may reach it."""
+    # fact: .claude/rules/docker.md#Conventions
+    networks = {n: s["networks"] for n, s in service_file["services"].items()}
+    assert networks == {
+        "autoheal": ["lifecycle"],
+        "docker-proxy-lifecycle": ["lifecycle"],
+    }
+    assert service_file["networks"] == {"lifecycle": {"external": True}}

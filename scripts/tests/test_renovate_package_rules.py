@@ -40,7 +40,7 @@ AUTOHEAL = Dep(
 )
 PROXY = Dep(
     "lscr.io/linuxserver/socket-proxy",
-    f"{PI_COMPOSE}/docker-proxy/compose.yaml.j2",
+    f"{PI_COMPOSE}/autoheal/compose.yaml.j2",
     "docker",
 )
 WG_EASY = Dep(
@@ -123,16 +123,14 @@ IMAGE_ROWS = [
         None,
     ),
     Row(
-        "autoheal-rule-widened-to-every-pi-service-schedules-the-proxy",
+        "autoheal-rule-without-its-image-name-schedules-the-proxy",
         PROXY,
         "digest",
         "schedule",
         MONTHLY,
         rules=edited(
             AUTOHEAL_RULE,
-            lambda rule: rule.update(
-                matchFileNames=[f"{PI_COMPOSE}/*/compose.yaml.j2"]
-            ),
+            lambda rule: rule.pop("matchDepNames"),
         ),
     ),
     *(
