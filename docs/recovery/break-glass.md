@@ -452,12 +452,6 @@ not say where the export is kept. Every step is **operator-only**:
 1. Check the new file: import it into a scratch Bitwarden-compatible vault, or confirm that the
    file opens as JSON with an `"encrypted": true` field and a non-zero size. Delete any scratch
    vault afterwards.
-1. To date the export, run
-   `uv run python scripts/secrets_mgmt/recovery_kit.py record --vault-export` and commit
-   `secrets/recovery_kit.yml` through a PR. Pass `--date YYYY-MM-DD` for an export made on an
-   earlier day. The daily secret-rotation audit reads the date, and `RecoveryKitStale` fires
-   once the export is older than `VAULT_EXPORT_MAX_AGE_DAYS` in
-   `scripts/secrets_mgmt/recovery_kit.py`.
 
 The export holds no attachments, so an attachment that matters needs its own copy outside the
 vault.
