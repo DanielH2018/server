@@ -66,17 +66,13 @@
           {{ wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
                state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp()) }}
         in_window: "{% from 'lighting.jinja' import in_wake_window %}{{ in_wake_window(elapsed) | bool }}"
-        may_light: "{{ is_state('person.daniel', 'home') and is_state('input_boolean.bedroom_manual_off', 'off') }}"
-        release_due: >-
-          {% from 'lighting.jinja' import wake_release_due %}{{ wake_release_due(elapsed,
-             state_attr('input_datetime.bedroom_wake_released', 'timestamp'), now().timestamp(),
-             may_light, is_state('light.bedroom_lights', 'off')) | bool }}
         stamped: >-
           {% from 'lighting.jinja' import in_wake_window %}
           {{ in_wake_window((now().timestamp()
                - state_attr('input_datetime.bedroom_last_wake', 'timestamp') | float(0)) / 60) | bool }}
-    # Stamp the alarm's wake on the first tick someone is home, so a missed first minute costs nothing:
-    # the ramp runs off the stamp once the watch moves its alarm on.
+    # Start the alarm's wake on the first tick someone is home, so a missed first minute costs nothing.
+    # The ramp runs off the stamp once the watch moves its alarm on. bedroom_morning_reset clears the
+    # overrides at the alarm second alone, and a night's manual-off would block every frame.
     - if: "{{ in_window and not stamped and is_state('person.daniel', 'home') }}"
       then:
         - service: input_datetime.set_datetime
@@ -84,6 +80,15 @@
             entity_id: input_datetime.bedroom_last_wake
           data:
             datetime: "{{ (as_datetime(states('sensor.bedroom_wake_start')) | as_local).strftime('%Y-%m-%d %H:%M:%S') }}"
+        - service: script.bedroom_clear_overrides
+        - service: script.bedroom_apply_fan
+    # After the start, which clears manual-off.
+    - variables:
+        may_light: "{{ is_state('person.daniel', 'home') and is_state('input_boolean.bedroom_manual_off', 'off') }}"
+        release_due: >-
+          {% from 'lighting.jinja' import wake_release_due %}{{ wake_release_due(elapsed,
+             state_attr('input_datetime.bedroom_wake_released', 'timestamp'), now().timestamp(),
+             may_light, is_state('light.bedroom_lights', 'off')) | bool }}
     - choose:
         - conditions: "{{ in_window and may_light }}"
           sequence:

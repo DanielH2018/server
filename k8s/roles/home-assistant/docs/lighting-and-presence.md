@@ -428,7 +428,8 @@ and the bedtime/wake routines that drive them.
   is past. `bedroom_wake_ramp` drives the ramp from it, whether the alarm or the fallback started the
   wake. The stamp is what carries most of an alarm's ramp, because the watch moves `next_alarm` to the
   next alarm within seconds of ringing. `bedroom_wake_ramp` writes it on its first tick with someone
-  home, so an HA restart at the start of the wake does not lose the ramp.
+  home, and clears the overnight overrides on that tick. An HA restart at the start of the wake
+  therefore does not lose the ramp, even when `bedroom_morning_reset` never ran.
   - **A later alarm the same morning does not pause the ramp.** The operator ruled on 2026-12-22 that
     the first ramp finishes, whatever the watch's next alarm says.
   - **An alarm inside a running ramp belongs to that wake.** `bedroom_morning_reset` still clears the

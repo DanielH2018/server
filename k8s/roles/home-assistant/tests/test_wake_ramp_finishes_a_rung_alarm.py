@@ -112,6 +112,8 @@ def test_a_wake_whose_first_minutes_were_missed_still_finishes(
     home = FakeHome(WAKE_START)
     home.states["sensor.bedroom_wake_start"] = WAKE_START.isoformat()
     home.stamp("input_datetime.bedroom_last_wake", WAKE_START - timedelta(days=1))
+    overnight = ("input_boolean.bedroom_manual_off", "input_boolean.bedroom_sleep_mode")
+    home.states.update(dict.fromkeys(overnight, "on"))
     levels, releases = {}, []
     for minute in range(50):
         home.now = WAKE_START + timedelta(minutes=minute)
@@ -127,6 +129,7 @@ def test_a_wake_whose_first_minutes_were_missed_still_finishes(
             releases.append(minute)
         levels[minute] = home.levels()[0]
     assert all(levels[minute] == one_alarm[minute] for minute in range(2, 45))
+    assert [home.states[flag] for flag in overnight] == ["off", "off"]
     assert releases == [45]
 
 
