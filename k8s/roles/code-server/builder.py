@@ -49,7 +49,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def deployment(ctx: Context) -> Manifest:
-    image = ctx["code_server_k8s_image"]
+    image = workload.built_image(ctx, "code-server")
     health = {"path": "/healthz/", "port": ctx["container_item"]["port"]}
     seed = {
         "name": "seed-workspace-claim",

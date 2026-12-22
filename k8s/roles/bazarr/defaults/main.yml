@@ -2,8 +2,6 @@
 
 # Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
 # content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
-bazarr_k8s_image: "{{ k8s_ghcr_pull_host }}/bazarr:{{ k8s_built_image_tags.get('bazarr', 'latest') }}"
-
 image_builder_builds:
   - image_builder_name: bazarr
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
@@ -50,7 +48,7 @@ flux_cronjob_gates:
     kind: verify
 
 bazarr_k8s_providers_check_schedule: "47 6 * * *"
-bazarr_k8s_providers_check_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+bazarr_k8s_providers_check_image: python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
 # Above the check's worst case: one 15 s request and a cold image pull.
 bazarr_k8s_providers_check_deadline_seconds: 300
 # Two schedule periods, so the newest Job outlives one period.

@@ -212,7 +212,7 @@ def derived_facts(
         jinja2.TemplateError: A build's context will not render.
     """
     return {
-        BUILT_IMAGE_TAGS: dict(
+        BUILT_IMAGE_TAGS: (
             built if built is not None else built_image_tags(role_dir, ctx)
         )
     }

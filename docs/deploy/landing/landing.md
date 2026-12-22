@@ -965,7 +965,7 @@ Instead it reads the cluster every 30 seconds:
   ledger line (#5199). So on a lander unit the wait can give up before twice `verify`'s wait.
   `homelab-claude-land@.service` and `renovate-agent-land@.service` each set 41460. After the merge
   and master CI budgets, that leaves the wait room for `verify`'s wait on the rendered soak,
-  once, and the `promote` workflow's `render`, `images` and `publish` jobs at their
+  once, and the `promote` workflow's `contexts`, `images`, `render` and `publish` jobs at their
   timeouts. It also covers one measured rebuild of every built image by a commit queued ahead
   (#5431). `images` counts at its 20 minutes because published tags build images since D5.14
   handed ical-proxy and homelab-mcp to Flux (#5466). D5.16 raised the deadline from 18000,

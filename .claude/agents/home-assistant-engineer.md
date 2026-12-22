@@ -54,9 +54,8 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
   each ConfigMap holds, and the validator fails when a list and its directory disagree.
   A new file that HA must load also needs its `!include`. Without one, the deploy is green
   while HA never loads the file.
-- **Rollout is automatic when the manifests change.** `defaults/main.yml` sets
-  `manifests_rollout: home-assistant`, so the renderer stamps `checksum/restart` on that
-  Deployment's pod template (`scripts/renderer/renderer_lib/restart.py`). Since the config is
+- **Rollout is automatic when the manifests change.** The renderer
+  stamps `checksum/restart` on the Deployment's pod template (`scripts/renderer/renderer_lib/restart.py`). Since the config is
   embedded *in* the ConfigMap, a config edit moves the stamp and does roll the pod.
 - **`state/` — the derived state model.** `derived_state.yml` + `STATE.md` are **generated**
   (`scripts/home_assistant/ha_state_model.py generate`, offline); `external_entities.yml` is a snapshot of the

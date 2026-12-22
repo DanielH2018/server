@@ -48,7 +48,7 @@ flux_verify_after:
 
 # The app-keys seed (builder.py:app_keys)
 # The same python:3.15-alpine digest flux_job_image pins; Renovate moves both in one PR.
-prowlarr_k8s_app_keys_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+prowlarr_k8s_app_keys_image: python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
 # Hourly: Prowlarr pages (ApplicationLongTermStatusCheck) only after 6h of failed syncs, so a stale
 # key is rewritten before it pages.
 prowlarr_k8s_app_keys_schedule: "23 * * * *"

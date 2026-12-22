@@ -50,7 +50,7 @@ def deployment(ctx: Context) -> Manifest:
     }
     container = {
         "name": NAME,
-        "image": ctx["homelab_mcp_k8s_image"],
+        "image": workload.built_image(ctx, "homelab-mcp"),
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
         "securityContext": workload.hardened_security_context(),
