@@ -284,7 +284,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
       (**operator-only**) and its consumers redeployed. That list includes the keys the
       cluster manifests hold. *Rotating the cluster key* in `docs/deploy/secret-rotation.md` has
       the steps.
-   Source: `docs/archive/deploy/d3-secrets.md` ("Where the values come from")
+   Source: `docs/deploy/secret-rotation.md` (*Rotating the cluster key*)
    and `docs/adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md`.
 
 11. **daniel-server's host age key.** `/etc/homelab/age.key` (root, mode 0600) is the key

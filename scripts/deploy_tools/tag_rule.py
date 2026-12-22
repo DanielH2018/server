@@ -19,8 +19,8 @@ later unrelated commit still fails. A failed pull fails the publish. A `prod` th
 not hold is the first run, as for `decide`, and the reference is then empty, unless `last-good`
 exists: that `prod` read is a failed pull (`forge.require_first_run`).
 `render_diff_gates.py`'s arm 6 is the early warning on a pull request, with the base render as
-its reference. The plan is the deletion policy section of
-docs/archive/deploy/d6-delete-old-path.md.
+its reference.
+docs/deploy/flux-deploy-plane.md, *The tag rule*, is the operator's view.
 """
 
 import sys

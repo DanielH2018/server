@@ -385,12 +385,12 @@ a tag that is not flux-owned (M6 Open question 4), so that flip waits on the dri
 | R2 | Secret placeholders and CI secret checks | Secrets render as placeholders that CI checks against `secrets.yml` key names |
 | R3 | Remove the pre-apply live reads | pi-peer-backup, n8n and authelia render without reading live state |
 | R4 | Delete the k8s Ansible path | The manifests role's render, apply, prune and drain tasks are gone |
-| D1 | [Flux installed, owning nothing](deploy/d1-flux-installed.md) | Flux runs, its memory is measured, and a no-op revision posts a status |
-| D2 | [One stateless leaf end to end on production](deploy/d2-first-leaf.md) | A broken probe on the leaf triggers the rollback and the hold, while the old pod keeps serving |
-| D3 | [Secrets through Flux](deploy/d3-secrets.md) | A dropped secret key disappears from the live Secret |
-| D4 | [Ordering](deploy/d4-ordering.md) | An aborted policies-first change leaves its dependents unapplied |
-| D5 | [Bulk move](deploy/d5-bulk-move.md) | Every role is flux-owned, and `promote` waits on the soak Job's `flux/soak` status |
-| D6 | [Delete the old deploy path](deploy/d6-delete-old-path.md) | The deployer's k8s arms are gone, its host-plane arm stays until H7, and an ADR supersedes ADR-0010 |
+| D1 | Flux installed, owning nothing | Flux runs, its memory is measured, and a no-op revision posts a status |
+| D2 | One stateless leaf end to end on production | A broken probe on the leaf triggers the rollback and the hold, while the old pod keeps serving |
+| D3 | Secrets through Flux | A dropped secret key disappears from the live Secret |
+| D4 | Ordering | An aborted policies-first change leaves its dependents unapplied |
+| D5 | Bulk move | Every role is flux-owned, and `promote` waits on the soak Job's `flux/soak` status |
+| D6 | Delete the old deploy path | The deployer's k8s arms are gone, its host-plane arm stays until H7, and an ADR supersedes ADR-0010 |
 | M1 | Alertmanager and its watcher | Alertmanager scaled to 0 pages through Healthchecks.io |
 | M2 | One bridge family to rules | The workload and DaemonSet-floor checks are rules with zero-series tests |
 | M3 | One host timer to the textfile collector | disk-health alerts on a grace derived from its own schedule |
