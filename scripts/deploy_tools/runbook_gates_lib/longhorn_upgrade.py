@@ -15,9 +15,8 @@ The gates, in the order the runbook gives them:
      restore drill writes its `last-success` stamp only after its data assertions pass; the
      stamp must be younger than `k3s_longhorn_restore_drill_max_age_days` (the k3s role's
      defaults — backup health's check 7 uses the same number). The gate reads the stamp from
-     the drill's ConfigMap, `longhorn-restore-drill-stamps` in
-     `k3s_longhorn_restore_drill_namespace`. An absent ConfigMap, or one with no
-     `last-success`, fails the gate.
+     the drill's ConfigMap, `longhorn-restore-drill-stamps` in `k8s_namespace`. An absent
+     ConfigMap, or one with no `last-success`, fails the gate.
   3. Every volume is accounted for: attached or detached, and healthy (an idle volume reports
      `unknown`). A volume mid-attach, `degraded` or `faulted` before the hop cannot be told
      apart from upgrade damage after it. A list of no volumes at all fails the gate too.
@@ -59,6 +58,7 @@ from deploy_tools.runbook_gates_lib.gate_runner import (
     unreachable_targets,
 )
 from lib import yaml_fast
+from lib.estate import group_var
 from lib.json_types import as_object
 from lib.k8s_objects import K8sObject
 from lib.longhorn_lib.longhorn_objects import BackupTarget, LonghornVolume, VolumeState
@@ -75,7 +75,6 @@ from lib.longhorn_lib import longhorn_restore_drill_stamps as drill_stamps
 RUNBOOK = "docs/recovery/upgrades/longhorn-upgrade.md"
 
 MAX_AGE_KEY = "k3s_longhorn_restore_drill_max_age_days"
-NAMESPACE_KEY = "k3s_longhorn_restore_drill_namespace"
 
 # The target the runbook's own block names. Others (`r2`) are checked when armed.
 REQUIRED_TARGETS = (longhorn_backups.B2_TARGET,)
@@ -98,14 +97,6 @@ def restore_drill_max_age_s(defaults_file: _Path = K3S_HOST_CHECKS_DEFAULTS) -> 
         yaml_fast.safe_load(defaults_file.read_text()), defaults_file.name
     )
     return float(str(defaults[MAX_AGE_KEY])) * 86400
-
-
-def restore_drill_namespace(defaults_file: _Path = K3S_HOST_CHECKS_DEFAULTS) -> str:
-    """The namespace of the drill's stamp ConfigMap, read from the k3s role's defaults."""
-    defaults = as_object(
-        yaml_fast.safe_load(defaults_file.read_text()), defaults_file.name
-    )
-    return str(defaults[NAMESPACE_KEY])
 
 
 def read_drill_stamps(tools: Tools, namespace: str) -> drill_stamps.DrillStamps:
@@ -259,7 +250,7 @@ def run_gates(
         tools=tools,
         max_age_s=restore_drill_max_age_s() if max_age_s is None else max_age_s,
         now=time.time() if now is None else now,
-        namespace=restore_drill_namespace(),
+        namespace=group_var("k8s_namespace"),
     )
     return gate_runner.run_gates(GATES, RUNBOOK, env, out=out)
 

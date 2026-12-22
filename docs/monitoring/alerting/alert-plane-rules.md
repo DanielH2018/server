@@ -409,4 +409,4 @@ other name could fire a routed triage alert
 `OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_DETAILS` and
 `OTEL_LOG_TOOL_CONTENT` are all `1`, so prompts, responses and tool output land in Loki
 **verbatim**. That is why the OTLP port is bound to loopback
-(`k8s/roles/observability/defaults/main.yml:observability_otlp_host_ip`).
+(`estate/vars.yml:observability_otlp_host_ip`).

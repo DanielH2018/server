@@ -261,7 +261,6 @@ def test_a_stale_drill_stops_at_gate_two_before_the_volume_read():
 def test_the_runner_reads_the_configmap_in_the_drill_namespace():
     code, out = _run(stamps={"last-success": f"{int(NOW - 4 * DAY)}"})
     assert code == 2, out
-    assert gates.restore_drill_namespace() == "homelab"
 
 
 def test_a_failed_configmap_read_is_unavailable_not_a_fallback():

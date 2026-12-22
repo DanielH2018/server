@@ -422,7 +422,7 @@ def test_each_unattended_session_exports_telemetry_to_the_loopback_collector_und
     assert env["CLAUDE_CODE_ENABLE_TELEMETRY"] == "1"
     assert env["OTEL_METRICS_EXPORTER"] == env["OTEL_LOGS_EXPORTER"] == "otlp"
     assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == (
-        f"http://{context['claude_code_otlp_host_ip']}:{context['claude_code_otlp_port']}"
+        f"http://{context['observability_otlp_host_ip']}:{context['observability_otlp_port']}"
     )
     assert env["OTEL_RESOURCE_ATTRIBUTES"] == attributes
     assert not [name for name in env if name.startswith("OTEL_LOG_")], (

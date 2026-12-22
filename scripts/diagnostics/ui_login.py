@@ -87,7 +87,7 @@ COOKIE_NAME = "authelia_session_k8s"
 # Mirrors `authelia_k8s_claude_user` in the role defaults; test_ui_login.py asserts they agree.
 CLAUDE_USER = "claude-ui"
 
-# Mirrors `authelia_k8s_agent_user` in the role defaults; test_ui_login.py asserts they agree.
+# Mirrors `authelia_k8s_agent_user` in estate/vars.yml; test_ui_login.py asserts they agree.
 AGENT_USER = "claude-agent"
 
 # Stated explicitly, not left to defaults: a default that moved would desynchronise the two and

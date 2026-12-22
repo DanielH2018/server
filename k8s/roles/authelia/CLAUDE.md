@@ -192,8 +192,8 @@ headless UI tier logs in as to reach the `two_factor` services without a code of
 `claude-agent` is the agent user's login for the homelab-ui MCP server: no groups, no TOTP. The
 `hosts/components/claude-code/` component writes its SOPS password into the agent's home, so a
 rotation also needs the next host package on each host that ships the agent.
-`authelia_k8s_agent_user` and `authelia_k8s_claude_user` in `defaults/main.yml` have the
-reasoning, and the TOTP registration
+The comments above `authelia_k8s_agent_groups` and `authelia_k8s_claude_user` in
+`defaults/main.yml` have the reasoning, and the TOTP registration
 lives in Authelia's SQLite database rather than the rendered `users_database.yml`. The
 `seed-claude-totp` init container re-seeds it from the fixed `authelia_claude_totp_secret` on every
 pod start, and fails open so a seed failure never takes SSO down; the `DECIDED:` marker sits at

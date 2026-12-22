@@ -31,6 +31,7 @@ import pytest
 from _helpers import REPO, load_defaults
 from _setup_render import CLAUDE_CODE
 from _shell_render import render_shell_script, rendered_shell_text
+from lib.estate import shared_vars
 from lib.proc_testing import run as launch
 from renderer.renderer_lib import host as host_mode
 
@@ -42,9 +43,10 @@ UNITS = "/usr/lib/systemd/system"
 
 DEFAULTS = load_defaults(CLAUDE_CODE)
 THRESHOLD = DEFAULTS["claude_code_artifacts_sync_alert_after_failures"]
-PEER = DEFAULTS["claude_code_artifacts_peer_sources"][0]["name"]
-PEER_SSH = DEFAULTS["claude_code_artifacts_peer_sources"][0]["ssh_target"]
-PEER_STARS = DEFAULTS["claude_code_artifacts_peer_sources"][0]["stars_path"]
+PEER_SOURCE = shared_vars()["artifacts_peer_sources"][0]
+PEER = PEER_SOURCE["name"]
+PEER_SSH = PEER_SOURCE["ssh_target"]
+PEER_STARS = PEER_SOURCE["stars_path"]
 
 # The stub file says `fail` to fail every call, `push-fail` to fail only the star push.
 RSYNC_STUB = (
@@ -93,8 +95,9 @@ def _runner(tmp_path: Path) -> _Runner:
         render_shell_script(
             *TEMPLATE,
             overrides={
-                "claude_code_artifacts_peer_dir": str(tmp_path / "peer"),
-                "claude_code_artifacts_stars_file": str(stars),
+                "artifacts_peer_dir": str(tmp_path / "peer"),
+                "artifacts_stars_dir": str(stars.parent),
+                "artifacts_stars_name": stars.name,
             },
         )
     )
@@ -279,7 +282,7 @@ def _peer_directory_package_mode() -> str:
     """The mode daniel-box's tmpfiles.d file gives the peer's directory."""
     files = host_mode.render_host("daniel-box").files
     conf = files["/usr/lib/tmpfiles.d/homelab-artifacts.conf"][0].decode()
-    peer_dir = f"{DEFAULTS['claude_code_artifacts_peer_dir']}/{PEER}"
+    peer_dir = f"{shared_vars()['artifacts_peer_dir']}/{PEER}"
     (line,) = [
         line for line in conf.splitlines() if line.split()[:2] == ["d", peer_dir]
     ]
@@ -310,11 +313,11 @@ def test_a_sync_leaves_the_peer_directory_at_the_packaged_mode(tmp_path):
         render_shell_script(
             *TEMPLATE,
             overrides={
-                "claude_code_artifacts_peer_dir": str(peer_dir),
-                "claude_code_artifacts_stars_file": str(tmp_path / "stars.txt"),
-                "claude_code_artifacts_peer_sources": [
+                "artifacts_peer_dir": str(peer_dir),
+                "artifacts_stars_dir": str(tmp_path),
+                "artifacts_peer_sources": [
                     {
-                        **DEFAULTS["claude_code_artifacts_peer_sources"][0],
+                        **PEER_SOURCE,
                         "path": str(source),
                     }
                 ],

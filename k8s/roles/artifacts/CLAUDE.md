@@ -1,7 +1,7 @@
 # artifacts — the Claude Code artifact browser, and the cross-host sync behind it
 
 Serves the HTML/Markdown artifacts Claude Code sessions write to `~/.claude/artifacts/`
-(`k8s/roles/artifacts/defaults/main.yml:artifacts_host_dir`), so a report generated in a
+(`estate/vars.yml:artifacts_host_dir`), so a report generated in a
 terminal session is readable in a browser behind Authelia. The cross-host sync that feeds it is
 a timer in daniel-box's host package
 (`hosts/components/claude-code/units/homelab-sync-artifacts.timer.j2`), and this file documents
@@ -107,13 +107,11 @@ repo declares its origin rather than asking for a prefix there.**
 
 daniel-box's host package ships `/usr/lib/homelab/sync-artifacts` and
 `homelab-sync-artifacts.timer` (`claude_code_artifacts_sync_minute`, every 5 minutes), which
-rsync each entry in `claude_code_artifacts_peer_sources` onto daniel-box, then push the star
+rsync each entry in `artifacts_peer_sources` onto daniel-box, then push the star
 list to the peer's `stars_path`. The template is
-`hosts/components/claude-code/templates/sync-artifacts.sh.j2`. This role keeps the twin keys
-the pod reads, `artifacts_peer_sources` and `artifacts_peer_dir`, and
-`hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py` holds each pair equal. A change to the
-peer list therefore edits both roles: Flux applies the mounts, and the next daniel-box package
-version carries the sync and its directories.
+`hosts/components/claude-code/templates/sync-artifacts.sh.j2`. The pod and the sync read the
+same keys in `estate/vars.yml`, so one edit to the peer list reaches both: Flux applies the
+mounts, and the next daniel-box package version carries the sync and its directories.
 
 **daniel-box opens every connection.** The reason is written at the task and is worth repeating
 because it looks backwards at first glance: the name `daniel-box` does not resolve from
@@ -125,7 +123,7 @@ Consequences worth knowing before debugging a missing artifact:
 
 - **An artifact written on daniel-server takes up to 5 minutes to appear.** That is the interval,
   not a fault. A session on daniel-box mounts its own tree directly and never waits.
-- **The cron runs as `sys_user`, not root**, and only on `claude_code_artifacts_node`
+- **The cron runs as `sys_user`, not root**, and only on `artifacts_k8s_node`
   (daniel-box). An `artifacts` deploy neither renders the script nor installs the cron.
 - **Every failed run goes to the journal, and a sustained outage adds one more line.** Read it
   with `journalctl -t sync-artifacts` on daniel-box. Every failed run logs there, with the
