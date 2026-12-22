@@ -249,8 +249,6 @@ files:
   # An empty marker: the deploy controller skips an addon file ending `.skip`, which releases
   # bundled CoreDNS to Flux's `coredns` tag.
   - {src: templates/coredns.yaml.skip, dst: /var/lib/rancher/k3s/server/manifests/coredns.yaml.skip}
-  # No k3s activation: the deploy controller applies a new or changed file here within 15 s.
-  - {src: files/homelab-gateway-api-crd.yaml, dst: /var/lib/rancher/k3s/server/manifests/homelab-gateway-api-crd.yaml}
   # multipathd claims freshly attached /dev/longhorn devices and every mount reads "already in use".
   - {src: templates/multipath-longhorn.conf, dst: /etc/multipath/conf.d/50-homelab-longhorn.conf, activate: "reload:multipathd.service"}
   - {src: templates/k3s-readonly-kubeconfig.j2, dst: /usr/lib/homelab/k3s-readonly-kubeconfig, mode: "0755", activate: "try-restart:homelab-k3s-kubeconfig.service"}
