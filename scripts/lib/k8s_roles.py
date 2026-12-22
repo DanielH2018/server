@@ -18,7 +18,6 @@ import re
 from collections.abc import Collection, Iterable, Mapping
 from pathlib import Path
 
-import jinja2
 import yaml
 
 from lib import yaml_fast
@@ -287,9 +286,8 @@ class RoleDefaults:
             snapshots before each apply. A non-empty tuple calls for `<tag>-snapshot`
             (D5.2a), so `digests.json`'s `claims` and the publish census
             (`deploy_tools/bundle_census.py`) read this one field.
-        health_check_exprs: `flux_health_check_exprs`, each string rendered as Jinja against
-            the role's own defaults, so an expression follows the pin it compares with.
-            Written as `spec.healthCheckExprs` on `<tag>` alone (H6.1b).
+        health_check_exprs: `flux_health_check_exprs`, written as `spec.healthCheckExprs` on
+            `<tag>` alone (H6.1b).
         prepull_timeout: `flux_prepull_timeout`, which alone calls for `<tag>-prepull` and
             is that Kustomization's `timeout`; None renders no pre-pull.
         prepull_workloads: `flux_prepull_workloads`, the workloads `<tag>-prepull` pulls
@@ -368,9 +366,12 @@ def _snapshot_pvcs(defaults: JsonObject) -> tuple[str, ...]:
 
 
 def _health_check_exprs(defaults: JsonObject) -> tuple[dict, ...]:
-    """The role's `flux_health_check_exprs`, each string rendered under `StrictUndefined`.
+    """The role's `flux_health_check_exprs`, refusing one that holds a Jinja expression.
 
-    So a name the defaults lack is a problem and not an empty string.
+    Flux can reconcile `<tag>` at a new revision before the root Kustomization applies that
+    revision's `<tag>` spec. The running health check then keeps the old expressions until
+    its timeout, so a value that changes with the revision never matches. An
+    expression reads such a value from the object it judges.
     """
     raw = defaults.get("flux_health_check_exprs")
     if raw is None:
@@ -379,22 +380,21 @@ def _health_check_exprs(defaults: JsonObject) -> tuple[dict, ...]:
         raise RoleDefaultsError(
             f"flux_health_check_exprs is {raw!r}, not a list of mappings"
         )
-    env = jinja2.Environment(undefined=jinja2.StrictUndefined)
-    rendered = []
+    checks = []
     for item in (entry for entry in raw if isinstance(entry, dict)):
         if not {"apiVersion", "current"} <= set(item) or set(item) - _CHECK_KEYS:
             raise RoleDefaultsError(
                 f"flux_health_check_exprs item {sorted(item)} is not a CustomHealthCheck"
             )
-        try:
-            rendered.append(
-                {k: env.from_string(str(v)).render(defaults) for k, v in item.items()}
-            )
-        except jinja2.TemplateError as err:
+        check = {k: str(v) for k, v in item.items()}
+        templated = sorted(k for k, v in check.items() if "{{" in v or "{%" in v)
+        if templated:
             raise RoleDefaultsError(
-                f"flux_health_check_exprs does not render: {err}"
-            ) from err
-    return tuple(rendered)
+                f"flux_health_check_exprs templates {templated}; read the value from the "
+                "judged object, because a running health check keeps the old expression"
+            )
+        checks.append(check)
+    return tuple(checks)
 
 
 def _prepull_workloads(defaults: JsonObject) -> tuple[str, ...] | None:
