@@ -122,13 +122,16 @@ the operator does only once `longhorn-backup`'s `status.lastAppliedOriginRevisio
 disarm commit or a descendant. A forgotten break-glass therefore cannot leave a target
 suppressed behind a green monitor.
 
-**A volume that moves tiers waits a shard week for coverage**, and a seed backup does not
-count: the rotation check matches the tier's RecurringJob label, which a seed never carries.
-Both are enforced by tests rather than left to memory.
+**A volume that moves tiers waits a shard week for coverage.** The rotation check matches the
+tier's RecurringJob label, and a seed counts because it carries that label
+(`scripts/lib/longhorn_lib/seed_backup.py:backup_manifest`).
 `longhorn-reconcile` stamps the annotation `homelab/tier-since` in the patch that moves a
 volume, and `longhorn-backup-health` graces the wait until the tier's first run after that
 stamp (`scripts/lib/longhorn_lib/longhorn_backup_health_logic.py:check_tier`), so the wait
-does not page.
+does not page. A volume moved in from the daily tier keeps its daily backups as its off-site
+copy through the wait. A new volume has none, so the `longhorn-seed` CronJob seeds each
+volume in a weekly shard that no Backup CR names, within the hour
+(`k8s/roles/longhorn-seed/CLAUDE.md`).
 
 **A cap denial reads as data loss.** A class-B 403 surfaces as "cannot find … in
 backupstore," which is indistinguishable from a missing backup until the caps are checked.

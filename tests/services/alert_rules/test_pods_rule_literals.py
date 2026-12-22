@@ -149,6 +149,24 @@ def object_problems(rules: dict[str, dict]) -> list[str]:
             f"KarakeepArchivePrunerFailed: hold {hold} does not outlast the "
             f"{deadline}s deadline"
         )
+
+    # longhorn-seed: the CronJob in its namespace, and a Failed hold past one run's deadline.
+    [seed] = [
+        d for d in rendered("longhorn-seed", "cronjob.yaml") if d["kind"] == "CronJob"
+    ]
+    need(
+        "LonghornSeedFailed",
+        [
+            f'namespace="{seed["metadata"]["namespace"]}", '
+            f'cronjob="{seed["metadata"]["name"]}"'
+        ],
+    )
+    deadline = seed["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"]
+    hold = rules["LonghornSeedFailed"]["for"]
+    if hold_seconds(hold) <= deadline:
+        problems.append(
+            f"LonghornSeedFailed: hold {hold} does not outlast the {deadline}s deadline"
+        )
     return problems
 
 
@@ -255,6 +273,7 @@ def test_the_rules_find_every_named_alert():
         "CloudflareDdnsUnavailable",
         "KarakeepArchivePrunerFailed",
         "KarakeepArchivePrunerNotReporting",
+        "LonghornSeedFailed",
         "N8nExportNotReporting",
         "PiPeerBackupFailed",
         "PiPeerBackupNotReporting",
@@ -286,6 +305,13 @@ def test_the_rules_find_every_named_alert():
             "KarakeepArchivePrunerNotReporting",
         ),
         ("[72h]", "[48h]", "KarakeepArchivePrunerNotReporting"),
+        (
+            'cronjob="longhorn-seed"',
+            'cronjob="longhorn-seeds"',
+            "LonghornSeedFailed",
+        ),
+        ('namespace="longhorn-system"', 'namespace="homelab"', "LonghornSeedFailed"),
+        ("for: 3h", "for: 5m", "LonghornSeedFailed"),
         (
             'deployment="cloudflare-ddns-proxied"',
             'deployment="cloudflare-ddns-proxy"',
