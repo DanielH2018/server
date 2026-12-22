@@ -39,6 +39,21 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Home Assistant's exporter reports an unavailable entity and an unknown one alike, so no value can mean a device that is offline or a sensor that has not reported yet. Buttons, scenes, events and write-only settings are left out, because they have no value until someone uses them.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 6,
@@ -53,7 +68,7 @@
             "uid": "EGdsQqhVk"
           },
           "expr": "count(hass_entity_available == 1)",
-          "legendFormat": "available",
+          "legendFormat": "with a value",
           "refId": "A"
         },
         {
@@ -61,12 +76,12 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "count(hass_entity_available == 0) or vector(0)",
-          "legendFormat": "unavailable",
+          "expr": "count(hass_entity_available{domain!~\"button|conversation|event|number|scene|select|text\"} == 0) or 0 * count(hass_entity_available)",
+          "legendFormat": "no value",
           "refId": "B"
         }
       ],
-      "title": "Entities available",
+      "title": "Entities with and without a value",
       "type": "stat"
     },
     {
@@ -74,6 +89,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Home Assistant's exporter reports an unavailable entity and an unknown one alike, so no value can mean a device that is offline or a sensor that has not reported yet. Buttons, scenes, events and write-only settings are left out, because they have no value until someone uses them.",
       "gridPos": {
         "h": 8,
         "w": 9,
@@ -87,13 +103,13 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "hass_entity_available == 0",
+          "expr": "hass_entity_available{domain!~\"button|conversation|event|number|scene|select|text\"} == 0",
           "format": "table",
           "instant": true,
           "refId": "A"
         }
       ],
-      "title": "Unavailable entities",
+      "title": "Entities with no value",
       "transformations": [
         {
           "id": "organize",
