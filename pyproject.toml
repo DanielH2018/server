@@ -16,6 +16,13 @@ build-backend = "uv_build"
 
 [tool.uv]
 package = true
+# No lock takes a PyPI file younger than this, so a hijacked release has time to be pulled. The
+# Renovate agent lands development tools unapproved on the same age
+# (hosts/components/renovate-agent/files/renovate_floor.py:SOAK_DAYS). For a security fix that
+# cannot wait, name the package in `exclude-newer-package` as `false`; that PR needs approval.
+exclude-newer = "7 days"
+# Exact pins locked while younger than the cutoff. Drop an entry once its release is older.
+exclude-newer-package = { rumdl = false, shellcheck-py = false, ty = false }
 # The same range as `uv_build` above, so every uv that syncs uses its bundled backend rather than
 # fetching one. CI's setup-uv reads this too.
 required-version = ">=0.13,<0.15"

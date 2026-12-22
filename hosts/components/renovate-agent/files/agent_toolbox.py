@@ -46,7 +46,10 @@ def run(
     timeout: int = 120,
     stdin_text: str | None = None,
 ) -> tuple[int, str]:
-    """Run `argv`, returning (returncode, stdout+stderr). Never raises on a non-zero exit.
+    """Run `argv`, returning (returncode, output). Never raises on a non-zero exit.
+
+    The output is stdout alone on success, because gh prints notices to stderr that would break
+    the parse of its answer. A failure's output is stdout, then stderr, which names the cause.
 
     `stdin_text`, when given, is the child's stdin; otherwise stdin is /dev/null. A secret goes
     there and never in `argv`: /proc on these hosts has no `hidepid`, so any local user can read
@@ -66,7 +69,7 @@ def run(
         return 124, f"timed out after {timeout}s: {' '.join(argv)}"
     except OSError as e:
         return 127, str(e)
-    return p.returncode, (p.stdout or "") + (p.stderr or "")
+    return p.returncode, p.stdout if p.returncode == 0 else p.stdout + p.stderr
 
 
 @dataclass(frozen=True)
