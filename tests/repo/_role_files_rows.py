@@ -55,7 +55,7 @@ ROLE_PYTHON_HAS_TESTS = Census(
 DASHBOARDS_IN_EXPORTER_FORM = Census(
     name="committed-dashboards-are-in-the-exporters-form",
     reason=(
-        "export_grafana_dashboards.py and fetch_grafana_dashboards.py overwrite the JSON "
+        "export_grafana_dashboards.py overwrites the JSON "
         "under files/dashboards/, and the operator reads `git diff --stat` afterwards to see "
         "what changed live. That read means something only if a board that did not change "
         "produces no diff, so the committed form is the writer's: keys sorted at every "
@@ -69,7 +69,7 @@ DASHBOARDS_IN_EXPORTER_FORM = Census(
     min_matches=20,
     must_find=frozenset(
         {
-            f"{_DASHBOARDS}/Infrastructure/node-exporter-full.json",
+            f"{_DASHBOARDS}/Infrastructure/docker-and-system-monitoring.json",
             f"{_DASHBOARDS}/Logs/logs.json",
         }
     ),

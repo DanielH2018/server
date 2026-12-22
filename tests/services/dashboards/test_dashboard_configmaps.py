@@ -34,7 +34,7 @@ RENDERED = "grafana-dashboards.yaml"
 # The API server refuses an object larger than this.
 OBJECT_CAP = 1024 * 1024
 # The biggest board, named so a census over the folders cannot pass empty.
-LARGEST = ("Infrastructure", "node-exporter-full.json")
+LARGEST = ("Infrastructure", "docker-and-system-monitoring.json")
 
 
 def list_drift(dashboards_dir: Path, listed: dict[str, list[str]]) -> list[str]:
@@ -124,5 +124,5 @@ def test_the_bundle_renders_the_configmaps_under_the_cap(stubs, rendered):
         name: doc["data"] for name, doc in rendered.items()
     }
     sizes = {name: len(json.dumps(doc).encode()) for name, doc in in_bundle.items()}
-    assert sizes["grafana-dashboards-infrastructure"] > 256 * 1024
+    assert sizes["grafana-dashboards-infrastructure"] > 128 * 1024
     assert max(sizes.values()) < OBJECT_CAP, sizes

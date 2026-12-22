@@ -2,7 +2,7 @@
 """The gates that stand between a k3s restart and the cluster: the apply-time checks.
 
 Three callers share this stdlib-only script, shipped as `/usr/lib/homelab/k3s_gates.py` beside
-`lib/k8s_conditions.py`, the repo's condition parser:
+`lib/k8s_objects.py` and `lib/k8s_conditions.py`, the repo's object and condition parsers:
 
   server  a system-upgrade-controller (SUC) Plan's `prepare` container on daniel-box. It polls
           until every check passes, then exits 0 and the upgrade container runs.
@@ -14,10 +14,9 @@ Every check refuses. A read error, a missing member, an empty list and a malform
 read as a refusal, never as a pass (failure class 3, an empty read taken as clean). The only
 thing a check treats as clean is a document that parsed and met its rule.
 
-The checks mirror the runbook's own predicates in `scripts/deploy_tools/runbook_gates_lib/`
-(`unsafe_volumes`, `in_flight_backups`, `nodes_not_ready`), which cannot ship to a
-host because they import repo code. `hosts/lib/tests/k3s/test_k3s_gates_parity.py` feeds both the
-same fixtures and fails when they disagree.
+A fourth caller imports it from the checkout: the operator's runbook gates in
+`scripts/deploy_tools/runbook_gates_lib/` run `check_volumes`, `check_backups` and `check_nodes`
+over kubectl, so a rule for a safe cluster is written here and nowhere else.
 
 Exit codes: 0 every check passed; 1 a check refused (single pass) or refused until `--max-wait`
 elapsed; 2 a usage error.
@@ -38,7 +37,6 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from typing import TextIO
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -46,18 +44,17 @@ from pathlib import Path
 if __name__ == "__main__":
     sys.dont_write_bytecode = True
 
-from lib.k8s_conditions import (
-    NO_CONDITION,
-    Condition,
-    ConditionStatus,
-    parse_conditions,
-)
+from lib.k8s_conditions import ConditionStatus
+from lib.k8s_objects import K8sObject
 
 NODES = ("daniel-box", "daniel-server")
-# An allow-list: an unknown state stops the upgrade. `unknown` is what an idle, detached volume
-# reports.
+# An allow-list: a state nobody has heard of, such as a rename in a Longhorn bump, refuses.
+# `unknown` is what an idle, detached volume reports. The `LonghornVolumeDegraded` rule in
+# observability's `storage.yaml` skips the same states
+# (tests/services/alert_rules/test_storage_rule_literals.py).
 SAFE_ROBUSTNESS = frozenset({"healthy", "unknown"})
-# `k3s_upgrade.SETTLED_BACKUP`. A Backup CR with no state yet is in flight, so it is not here.
+# A restart aborts a backup in any other state. A Backup CR with no state yet is one the
+# controller has not picked up, so it is in flight and not here.
 SETTLED_BACKUP = frozenset({"Completed", "Error", "Unknown"})
 
 PLAN_NAMESPACE = "system-upgrade"
@@ -101,6 +98,10 @@ class ReadError(Exception):
     """A read that did not return a usable JSON object. The caller refuses."""
 
 
+# What a check raises when it cannot judge the document it read. A caller refuses on each.
+UNDECIDED = (ReadError, ValueError, TypeError, AttributeError, KeyError)
+
+# Reads one API server path. A check takes one, so a caller chooses the transport.
 Getter = Callable[[str], dict]
 
 
@@ -176,56 +177,13 @@ class Api:
 # ── cluster checks. Each returns its refusals; an empty list is a pass ───────────────────────
 
 
-# DECIDED: a host-local view of `scripts/lib/k8s_objects.py:K8sObject`. `K8sObject` reaches
-# `host_lib`, which the package does not ship beside this script; test_k3s_gates_parity.py holds the
-# two equal. The condition parser imports nothing first-party, so it ships under `lib/`.
-@dataclass(frozen=True)
-class _Object:
-    """One API object's fields the checks read, parsed once.
-
-    Attributes:
-        name: `.metadata.name`, or "?" when it is absent, as a refusal names it.
-        namespace: `.metadata.namespace`, or "".
-        generation: `.metadata.generation`, or None when it is not an int.
-        labels: `.metadata.labels`.
-        spec: `.spec`, unparsed.
-        status: `.status`, unparsed.
-        conditions: `.status.conditions`, as `parse_conditions` reads them.
-    """
-
-    name: str
-    namespace: str
-    generation: int | None
-    labels: dict
-    spec: dict
-    status: dict
-    conditions: dict[str, Condition]
-
-    def condition(self, kind: str) -> ConditionStatus:
-        """The `status` of condition `kind`; `UNKNOWN` when it has none."""
-        return self.conditions.get(kind, NO_CONDITION).status
-
-    @classmethod
-    def parse(cls, item: dict) -> _Object:
-        meta = item.get("metadata") or {}
-        status = item.get("status") or {}
-        generation = meta.get("generation")
-        return cls(
-            name=str(meta.get("name", "?")),
-            namespace=str(meta.get("namespace") or ""),
-            generation=generation if isinstance(generation, int) else None,
-            labels=meta.get("labels") or {},
-            spec=item.get("spec") or {},
-            status=status,
-            conditions=parse_conditions(item),
-        )
-
-
-def _items(doc: dict) -> list[_Object]:
+def _items(doc: dict) -> list[K8sObject]:
     items = doc.get("items")
     if not isinstance(items, list):
         raise ReadError("the list has no items array")
-    return [_Object.parse(i) for i in items if isinstance(i, dict)]
+    if not all(isinstance(i, dict) for i in items):
+        raise ReadError("the list holds an entry that is not an object")
+    return [K8sObject.from_item(i) for i in items]
 
 
 def check_volumes(get: Getter) -> list[str]:
@@ -243,8 +201,7 @@ def check_volumes(get: Getter) -> list[str]:
     return refusals
 
 
-# DECIDED: an empty Backup list passes. `k3s_upgrade.in_flight_backups` passes it, the parity
-# test holds the two equal, and the plan asks for a non-empty list only of volumes and nodes.
+# DECIDED: an empty Backup list passes, where an empty volume or node list refuses.
 # The daily and weekly tiers keep dozens of Backup CRs, so an empty list is not a state a live
 # cluster reaches; an API outage is a ReadError, which refuses.
 def check_backups(get: Getter) -> list[str]:
@@ -271,7 +228,7 @@ def check_nodes(get: Getter, expected: tuple[str, ...] = NODES) -> list[str]:
 
 def check_coredns(get: Getter) -> list[str]:
     """Refuse until the CoreDNS rollout finished, not merely while `Available` is True."""
-    coredns = _Object.parse(get(COREDNS_PATH))
+    coredns = K8sObject.from_item(get(COREDNS_PATH))
     status = coredns.status
     fields = {
         k: status.get(k) for k in ("replicas", "updatedReplicas", "availableReplicas")
@@ -312,7 +269,7 @@ def check_server_restart(get: Getter, now: datetime) -> list[str]:
     `kube-system/kube-controller-manager` Lease under a fresh holder identity, which writes a
     new `acquireTime`. The node's `Ready` transition is no signal: a restart never moves it.
     """
-    spec = _Object.parse(get(LEASE_PATH)).spec
+    spec = K8sObject.from_item(get(LEASE_PATH)).spec
     if not spec.get("holderIdentity"):
         return ["the controller-manager Lease has no holderIdentity"]
     duration = spec.get("leaseDurationSeconds")
@@ -341,7 +298,7 @@ def check_server_plan_done(get: Getter, version: str | None) -> list[str]:
     if not version:
         return ["SYSTEM_UPGRADE_PLAN_LATEST_VERSION is unset"]
     want = _munge(version)
-    plan = _Object.parse(get(f"{PLANS_PATH}/{SERVER_PLAN}"))
+    plan = K8sObject.from_item(get(f"{PLANS_PATH}/{SERVER_PLAN}"))
     status = plan.status
     refusals = []
     if status.get("applying"):
@@ -367,7 +324,7 @@ def check_suc_idle(get: Getter) -> list[str]:
     """Host mode: refuse while a Plan is applying or a SUC Job has not finished."""
     refusals = []
     for plan_name in (SERVER_PLAN, AGENT_PLAN):
-        applying = _Object.parse(get(f"{PLANS_PATH}/{plan_name}")).status.get(
+        applying = K8sObject.from_item(get(f"{PLANS_PATH}/{plan_name}")).status.get(
             "applying"
         )
         if applying:
@@ -413,7 +370,7 @@ def check_flux_settled(get: Getter, notes: list[str]) -> list[str]:
             name=ref.get("name"),
         )
         if path not in revisions:
-            artifact = _Object.parse(get(path)).status.get("artifact") or {}
+            artifact = K8sObject.from_item(get(path)).status.get("artifact") or {}
             revisions[path] = artifact.get("revision")
         if not revisions[path] or status.get("lastAppliedRevision") != revisions[path]:
             refusals.append(
@@ -489,7 +446,7 @@ def run_round(checks: list[Check]) -> list[str]:
     for name, check in checks:
         try:
             found = check()
-        except (ReadError, ValueError, TypeError, AttributeError, KeyError) as exc:
+        except UNDECIDED as exc:
             found = [f"cannot decide: {exc}"]
         refusals.extend(f"{name}: {reason}" for reason in found)
     return refusals

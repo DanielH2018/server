@@ -47,6 +47,7 @@ REFUSED = [
     ("volume-no-robustness", k3s_gates.check_volumes, with_routes(volumes=listing(volume("b", None))), ()),
     ("volume-list-empty", k3s_gates.check_volumes, with_routes(volumes=listing()), ()),
     ("volume-list-without-items", k3s_gates.check_volumes, with_routes(volumes={}), ()),
+    ("volume-list-holds-no-object", k3s_gates.check_volumes, with_routes(volumes={"items": [volume(), "b"]}), ()),
     ("backup-in-progress", k3s_gates.check_backups, with_routes(backups=listing(backup(), backup("b", "InProgress"))), ()),
     ("backup-no-state-yet", k3s_gates.check_backups, with_routes(backups=listing(backup("b", None))), ()),
     ("node-not-ready", k3s_gates.check_nodes, with_routes(nodes=listing(node("daniel-box"), node("daniel-server", "False"))), ()),

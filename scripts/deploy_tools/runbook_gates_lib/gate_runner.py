@@ -17,9 +17,9 @@ module is that shape written once:
     stamps live on the host that runs them, and reading an absent
     directory as a pass is the vacuous pass the gate exists to refuse (`stamp_dir_missing`).
 
-The Longhorn volume verdict lives here because two runbooks share it — a degraded volume stops
-a k3s upgrade and a Longhorn hop alike. A verdict one runbook owns stays in that runbook's
-module.
+The volume, backup and node verdicts are `hosts/lib/k3s_gates.py`'s, the script that stands
+between an unattended k3s restart and the cluster. `cluster_check` runs one of its checks over
+kubectl. A verdict one runbook owns stays in that runbook's module.
 """
 
 import os
@@ -32,12 +32,11 @@ from typing import TextIO
 
 from lib.cli_help import answer_help
 from lib.exit_codes import USAGE_ERROR
-from lib.k8s_objects import BackupTarget, LonghornVolume
+from lib.longhorn_lib.longhorn_objects import BackupTarget
 from lib.kubectl import MissingKubectl, Tools, WrongCluster, kubectl_json
 
-# The robustness allow-list is monitor-bridge's, shared rather than restated.
 from lib import host_modules
-from longhorn_robustness import unsafe_volumes as _unsafe_states
+import k3s_gates
 
 EX_UNAVAILABLE = 69
 EX_USAGE = USAGE_ERROR
@@ -47,19 +46,6 @@ CLUSTER = "prod"
 LONGHORN_NS = "longhorn-system"
 VOLUMES_ARGS = ("-n", LONGHORN_NS, "get", "volumes.longhorn.io", "-o", "json")
 TARGETS_ARGS = ("-n", LONGHORN_NS, "get", "backuptargets.longhorn.io", "-o", "json")
-
-
-def unsafe_volumes(volumes: Sequence[LonghornVolume]) -> list[str]:
-    """`name (robustness)` for every volume that lost redundancy.
-
-    `longhorn_robustness.SAFE_ROBUSTNESS` is an allow-list, so a state nobody has heard of (a
-    rename, a new value after a Longhorn bump) stops the procedure rather than passing it.
-    """
-    unsafe = _unsafe_states((volume.name, volume.robustness) for volume in volumes)
-    return [
-        f"{name} ({robustness or 'no robustness reported'})"
-        for name, robustness in unsafe.items()
-    ]
 
 
 def unreachable_targets(
@@ -134,6 +120,20 @@ def cluster_items[T](
     """
     items = cluster_doc(tools, args).get("items") or []
     return [parse(item) for item in items]
+
+
+def cluster_check(
+    tools: Tools, check: Callable[[k3s_gates.Getter], list[str]]
+) -> list[str]:
+    """The refusals of `check`, a `k3s_gates` check, read from `CLUSTER` through kubectl.
+
+    Raises:
+        Unreadable: A read failed, or returned a document the check cannot judge.
+    """
+    try:
+        return check(lambda path: dict(cluster_doc(tools, ("get", "--raw", path))))
+    except k3s_gates.UNDECIDED as exc:
+        raise Unreadable(f"cannot decide: {exc}", cluster=False) from exc
 
 
 def run_gates(

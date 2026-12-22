@@ -1,7 +1,7 @@
 """Pure decision core shared by the two Longhorn reapers behind `longhorn_reap.py`.
 
 Both entry points read Longhorn objects with `kubectl get ... -o json`, parse the volume list
-into `lib.k8s_objects.LonghornVolume` records, and hand them and the other parsed `.items`
+into `longhorn_objects.LonghornVolume` records, and hand them and the other parsed `.items`
 lists to the classifiers below, which are plain functions over records, lists and sets — no
 subprocess, no kubectl, no jsonpath. That is what makes FLOOR 1 (and every other floor here)
 provable with a fixture instead of read off a dry-run line. A jsonpath read cannot replace the
@@ -25,7 +25,11 @@ from typing import Protocol
 from lib import host_modules
 import host_lib
 
-from lib.k8s_objects import LonghornSnapshot, LonghornVolume, VolumeState
+from lib.longhorn_lib.longhorn_objects import (
+    LonghornSnapshot,
+    LonghornVolume,
+    VolumeState,
+)
 from lib.longhorn_lib import longhorn_backups
 
 

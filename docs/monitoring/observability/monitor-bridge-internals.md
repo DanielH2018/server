@@ -102,8 +102,8 @@ The rules below shaped those memberships.
 
 The role `CLAUDE.md` keeps the rules; this is the wiring.
 
-- **The check exporter.** `files/verdict_export.py` serves each row's verdict
-  (`docs/archive/monitoring/m6-retire-kuma.md`, *The bridge as an exporter*). It
+- **The check exporter.** `files/verdict_export.py` serves each row's verdict, taken
+  before suppression. It
   runs on the `metrics` item of the role's `containers_list` entry, and observability's
   `monitor-bridge` scrape job collects it. `homelab_check_success`,
   `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` carry
@@ -152,10 +152,6 @@ The role `CLAUDE.md` keeps the rules; this is the wiring.
   carries them. Such a module imports only the
   standard library, and `tests/services/monitor_bridge/test_monitor_bridge_mount_layout.py`
   imports `cli` from the pod's layout with no site-packages to prove it.
-- **`longhorn_robustness.py` stays off the list.** Only the runbook gates import it, from the
-  checkout, so it sits in `test_monitor_bridge_modules.py`'s `CHECKOUT_ONLY`, and the test
-  fails if a shipped module imports it. The mount-layout sibling test catches a module the
-  layout misses.
 - **A module edit rolls the pod.** Under Flux the restart annotation that the renderer stamps
   (`RESTART_ANNOTATION` in `scripts/renderer/renderer_lib/restart.py`) hashes every ConfigMap
   the volume names. `scripts/renderer/tests/manifests/test_renderer_monitor_bridge_script.py` holds the
@@ -211,7 +207,6 @@ The role `CLAUDE.md` keeps the rules; this is the wiring.
 | `registry.py` | `build_checks()`, a `Check` for every row of `CHECKS`, the two gate rows first, each with its row's `gate` |
 | `deploy_pipeline.py` | the deploy-pipeline exporter: `collect(cfg, src, now)` reads `promote`'s state with three `api.github.com` GETs, each conditional on its URL's last `ETag` (`Sources.get_json_cached`), and three `ghcr.io` GETs into five `homelab_deploy_*` gauges, adds `homelab_deploy_reboot_window_active` from the `WEEKLY_REBOOT_*` schedule and `homelab_deploy_read_timestamp_seconds` from the cycle's clock, and `Exposition` serves them on `DEPLOY_PIPELINE_PORT` through `check_exporter.MetricsEndpoint`'s daemon-thread listener. `cli.main()` starts the listener and calls `refresh` after each cycle |
 | `verdict_export.py` | the check exporter: `CheckExposition` (a `deploy_pipeline.Exposition` on its own port, `CHECK_EXPORTER_PORT`) serves `homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` per row, `homelab_check_rows` for the table and `homelab_domain_registration_expiry_days`. `check.run_once` records each row's verdict through `export`; `cli.main()` sets the row count from `check_table.CHECKS` |
-| `longhorn_robustness.py` | `SAFE_ROBUSTNESS` and `unsafe_volumes` — which Longhorn robustness states are lost redundancy. Checkout-only: it does not ship in the pod, and `scripts/deploy_tools/runbook_gates_lib/gate_runner.py` imports it from the checkout to judge the CRs (#3668) |
 | `bridge/types.py` | `PushCheck`, `Check`, `CheckResult`, `CheckFn` — shared by `registry.py` and `check.py` without either importing the other |
 | `checks/<domain>.py` | the `check_*` bodies by domain: `service`, `host_packages`, `notify`, `host_thermal` (Scrutiny), `host_edge`, `b2`, `r2`, `cloudflare_ips`, `ha_http` (HA's stored HTTP settings, over a minimal stdlib websocket client), `healthchecks`, `domain_registration`, `uptime_robot`, `wan`. `host_edge`'s entry points take the probe function as `tcp_open` so a test injects a port map |
 | `bridge/config.py` + `config_{host,service,io}.py` | the `_env`/`_int`/`_num`/`_env_file` parsers, `class Config(HostConfig, ServiceConfig, IoConfig)`, `load_config(env)`; one builder per domain |

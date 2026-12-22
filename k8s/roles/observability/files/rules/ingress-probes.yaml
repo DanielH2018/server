@@ -1,7 +1,6 @@
 # The ingress probes: blackbox_exporter's probe of every routed ingress URL, read from the
 # `blackbox-ingress` scrape job. Plain YAML, never Jinja:
-# builder.py:prometheus_rules carries this file verbatim. The design is
-# docs/archive/monitoring/m4-blackbox-ingress.md, "The rules".
+# builder.py:prometheus_rules carries this file verbatim.
 #
 # The two per-target rules carry no literal `service`. Each series takes it from the scrape
 # target that `templates/config/prometheus.yml.j2` renders per tile, and scripts/validate/alert_rules.py

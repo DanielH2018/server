@@ -1,12 +1,12 @@
 # The `promote` workflow's own state: its hold, its lag behind master and whether `prod` moved
-# outside it. Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim. The
-# design is docs/archive/deploy/d2-first-leaf.md, "The deploy-pipeline exporter and
-# its alerts", and docs/deploy/flux-deploy-plane.md says what each alert means for the operator.
+# outside it. Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
+# docs/deploy/flux-deploy-plane.md, *The deploy-pipeline alerts*, says what each alert means for
+# the operator.
 #
 # The five homelab_deploy_* gauges come from the deploy-pipeline scrape job, which monitor-bridge
 # serves from k8s/roles/monitor-bridge/files/deploy_pipeline.py and refreshes once per
 # 300s cycle. Every rule carries service="deploy-pipeline", the one literal C7 admits outside the
-# deploy-tag-or-host rule (D2 Open question 12): it names no deploy tag, so no `probe.py health`
+# deploy-tag-or-host rule: it names no deploy tag, so no `probe.py health`
 # gate reads these alerts and a standing hold cannot fail the flux role's own gate.
 groups:
   - name: deploy-pipeline

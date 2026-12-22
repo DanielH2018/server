@@ -12,7 +12,8 @@ Must stay importable on the host Python floor, with no import beyond the standar
 `lib.k8s_objects` and the sibling `longhorn_lib` package (see longhorn_backups.py).
 """
 
-from lib.k8s_objects import BackupTarget, K8sObject
+from lib.k8s_objects import K8sObject
+from .longhorn_objects import BackupTarget
 
 from . import longhorn_backups as backups
 
@@ -26,7 +27,7 @@ RECONCILE_DISABLED = "disabled"
 def target_state(item: dict) -> dict:
     """One BackupTarget item as the availability check reads it: {"armed", "held", "raw", "reason"}.
 
-    `armed`, `raw` and `reason` follow `lib.k8s_objects.BackupTarget`: a target is armed while it
+    `armed`, `raw` and `reason` follow `longhorn_objects.BackupTarget`: a target is armed while it
     has a URL, `raw` is its `available` as the string `check_target_availability` compares ("true"
     or "false", or "unreported" when the status has no `available`), and `reason` is its message,
     which that check shows only for a target that is not available. `held` is true while the

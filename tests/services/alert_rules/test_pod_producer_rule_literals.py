@@ -2,7 +2,7 @@
 
 `pod-producers.yaml` judges each Job's exit code, and loki-homelab's `homelab-logs.yaml` judges
 its log. Both rule files are plain YAML, so the Job-name pattern, the line pattern and the age
-limit are literals that mirror the role (M1 convention 1). A renamed CronJob would leave the
+limit are literals that mirror the role. A renamed CronJob would leave the
 rules reading no Job and staying quiet, a retuned age default would leave a rule at the old
 limit, and an unanchored line pattern would fire on the `Error CFs: 0` summary of a clean sync.
 test_loki_stream_labels.py holds the log rule's container to the one the CronJob declares.
