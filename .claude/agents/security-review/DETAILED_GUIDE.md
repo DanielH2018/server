@@ -55,7 +55,7 @@ environment:
 
 - **`privileged: true`** — flag as High unless there is a documented reason (e.g. WireGuard requires it); confirm it is intentional
 - **`network_mode: host`** — flag as Medium; most services should use the `proxy` network
-- **Volume mounts** — overly broad mounts (e.g. `- /:/host`) are Critical; mounting `/var/run/docker.sock` is High (grants full Docker control) — verify only `docker-proxy` uses it intentionally
+- **Volume mounts** — overly broad mounts (e.g. `- /:/host`) are Critical; mounting `/var/run/docker.sock` is High (grants full Docker control) — verify only `docker-proxy-lifecycle` uses it intentionally
 - **`cap_add`** — only `NET_ADMIN` (WireGuard) is expected; anything else is suspicious
 - **Missing `restart: unless-stopped`** — Low; all services should restart automatically
 

@@ -10,10 +10,10 @@
 # same.
 #
 # Nothing else watches the Pi's containers for liveness. autoheal (restarts unhealthy containers)
-# dies silently: unhealthy Pi containers then stop self-recovering. docker-proxy and
-# docker-proxy-lifecycle have no probe from outside the host.
+# dies silently: unhealthy Pi containers then stop self-recovering.
+# docker-proxy-lifecycle has no probe from outside the host.
 # This heartbeat watches EVERY container the host deploys (every compose_services entry,
-# plus docker-proxy's sub-proxies, which are services inside its compose file rather than list entries)
+# plus docker-proxy-lifecycle, a service inside autoheal's compose file rather than a list entry)
 # and writes a passing verdict only while all of them run, every 5 min.
 # Prometheus reads the textfile (pi-checks.yaml, M6 batch B5). PiRecoveryFailed names the dead
 # container fast, and PiRecoveryNotReporting fires when the verdict goes stale, which is how a
@@ -35,7 +35,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
 {# The watch set is derived from compose_services plus docker-proxy-lifecycle, not a blanket exited
    filter, which would restart containers an operator stopped on purpose. #}
 {% set _names = compose_services | map(attribute='name') | sort | list %}
-{% if 'docker-proxy' in _names %}
+{% if 'autoheal' in _names %}
 {%   set _names = _names + ['docker-proxy-lifecycle'] %}
 {% endif %}
 CONTAINERS=({{ _names | join(' ') }})
@@ -44,7 +44,7 @@ DOWN=""
 RECOVERED=""
 FAILED=""
 for c in "${CONTAINERS[@]}"; do
-  # docker ps reads the real socket, not docker-proxy, so it still reports docker-proxy when down.
+  # docker ps reads the real socket, so it still reports docker-proxy-lifecycle when down.
   if [ -n "$(docker ps -q --filter "name=^${c}$" --filter status=running)" ]; then
     continue
   fi

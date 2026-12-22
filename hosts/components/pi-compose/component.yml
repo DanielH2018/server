@@ -37,7 +37,7 @@ enable:
   homelab-compose.service: multi-user.target
 defaults:
   # The unit's wait timeout uses the Pi's healthcheck variables from its vars.yml; these are the
-  # docker-proxy template's own defaults for a host-less render.
+  # docker-proxy-lifecycle service's own defaults for a host-less render.
   container_healthcheck_interval: 10s
   container_healthcheck_timeout: 5s
   container_healthcheck_retries: 3
