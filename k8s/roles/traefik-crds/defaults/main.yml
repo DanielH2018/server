@@ -18,5 +18,3 @@ flux_prune: false
 
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — the IngressRoute, Middleware and TLSOption kinds every route depends on; a bad CRD apply removes the ingress edge, and host probes stay green through that kind of outage"
-
-manifests_rollout: ''

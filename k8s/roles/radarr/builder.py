@@ -7,6 +7,12 @@ from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
 from renderer.template_filters.homepage_tiles import netpol_callers
 
+# Sized from boots measured once the image carried its mods: 21-31 s from pod start to Ready,
+# none of them after an image bump. The budget is `servarr.deployment`'s 180s startupProbe
+# window plus 180s for what precedes the container: Recreate's 30s termination grace, Longhorn
+# detaching and reattaching the RWO claim, and a cold pull of the rebuilt image after a bump.
+ROLLOUT_TIMEOUT = "360s"
+
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     entry = ctx["container_item"]
@@ -74,9 +80,8 @@ def deployment(ctx: Context) -> Manifest:
     return servarr.deployment(
         ctx,
         "radarr",
-        image=ctx["radarr_k8s_image"],
         exportarr_image=ctx["radarr_k8s_exportarr_image"],
-        rollout_timeout=ctx["radarr_k8s_rollout_timeout"],
+        rollout_timeout=ROLLOUT_TIMEOUT,
         log_level=ctx["radarr_k8s_log_level"],
         log_rotate=ctx["radarr_k8s_log_rotate"],
         config_claim=ctx["radarr_k8s_claim"],

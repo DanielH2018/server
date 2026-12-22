@@ -433,7 +433,7 @@ ignore_names = [
   # The sys.path bootstraps ruff's `allowed-unused-imports` names, imported for their effect.
   "host_modules", "_claude_worktree", "_claude_guard",
   # The names of `lib/repo_paths.py` that a render or a reader looks up in a role's builder.py.
-  "deferred", "OMITTED_DEFAULTS", "PRUNE_LABEL",
+  "deferred", "NO_RESTART", "OMITTED_DEFAULTS", "OUTSIDE_SECRETS", "PRUNE_LABEL", "ROLLOUT_TIMEOUT",
   # Hooks and handlers a framework calls by name.
   "do_*", "on_config", "on_files", "on_page_content", "pytest_*", "_missing_",
   # A Hypothesis state machine's TestCase, which pytest collects by name.

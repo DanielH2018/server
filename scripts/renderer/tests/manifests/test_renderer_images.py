@@ -16,7 +16,6 @@ import pytest
 from dataclasses import replace
 
 from lib.exit_codes import RENDER_BAD_ARGS, RENDER_FAILED, RENDER_OK, RENDER_REFUSED
-from lib.render_guard import BUILT_IMAGE_TAG_STUBS
 from deploy_tools import bundle_census, ci_images
 from lib import image_digests, yaml_fast
 from lib.json_types import as_object
@@ -185,15 +184,15 @@ def test_every_consumer_ref_equals_tags_json(out):
     assert images.ref_mismatches(directories, tags) == []
 
 
-def test_a_consumer_rendered_from_the_guard_stubs_is_flagged(out):
-    """The red half: `BUILT_IMAGE_TAG_STUBS` names an image no build produced."""
+def test_a_consumer_rendered_from_another_tag_map_is_flagged(out):
+    """The red half: the consumer names an image no build produced."""
     stubs = {
         **placeholders.placeholder_vars(homelab_render.secret_keys()),
-        "k8s_built_image_tags": BUILT_IMAGE_TAG_STUBS,
+        "k8s_built_image_tags": {"nut": "sha-000000000000"},
     }
     rendered = cluster.render_tag("nut", stubs)
     problems = images.ref_mismatches({"nut": rendered.files}, _tags(out))
-    assert any(BUILT_IMAGE_TAG_STUBS["nut"] in p for p in problems), problems
+    assert any("sha-000000000000" in p for p in problems), problems
 
 
 def test_a_matching_ref_and_a_latest_ref_are_clean():

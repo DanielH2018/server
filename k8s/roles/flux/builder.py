@@ -86,8 +86,7 @@ def discord_secret(ctx: Context) -> Manifest:
     """The Secret the `discord` Provider takes its address from.
 
     notification-controller reads a Provider's Secret through the API on each event, so a
-    rotated value needs no controller restart, and every `flux_controllers` entry declares
-    `restart_on: []`. The Provider object, which the read-only identity can read, holds no
+    rotated value needs no controller restart. The Provider object, which the read-only identity can read, holds no
     webhook.
     """
     return _secret(ctx, "flux-discord", {"address": ctx["discord_alert_webhook"]})

@@ -32,6 +32,10 @@ from renderer.builders.role import Context, Manifest
 
 NAMESPACE = "kube-system"
 SELECTOR = {"k8s-app": "kube-dns"}
+NO_RESTART = {
+    "coredns": "the Corefile's reload plugin re-reads the ConfigMap, and every pod resolves "
+    "through it",
+}
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:

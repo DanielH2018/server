@@ -9,7 +9,3 @@
 # platform-class exposure risk even though nothing here is a workload to roll back.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "renders no Deployment — route-only (IngressRoute + Service alias) in front of the Longhorn UI, which has no auth of its own; a bad route change risks exposing the storage control plane"
-
-# The entry's `port` is the upstream longhorn-frontend Service's, which the `longhorn`
-# role's vendored `files/upstream/longhorn.yaml` installs.
-manifests_rollout: ''

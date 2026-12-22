@@ -130,11 +130,10 @@ works and the measurements behind flaresolverr's sizes.
 ## The rollout wait and flaresolverr's memory
 
 - **Both Deployments wait 780s, above the shared default.** A cold pull on daniel-server took 8m54s for the
-  292 MB flaresolverr image and 3m41s for prowlarr's own (#2369). The budget is the literal
-  `manifests_rollout_timeout` in `k8s/roles/prowlarr/defaults/main.yml`, which Flux's
-  `timeout` and the drain's wait read, and each Deployment's `progressDeadlineSeconds` reads it
-  through `prowlarr_k8s_rollout_timeout`. The deadline has to move
-  with the wait, or `rollout status` fails at the 600s default anyway.
+  292 MB flaresolverr image and 3m41s for prowlarr's own (#2369). The budget is
+  `k8s/roles/prowlarr/builder.py:ROLLOUT_TIMEOUT`, which Flux's `timeout` and each Deployment's
+  `progressDeadlineSeconds` read. The deadline has to move with the wait, or the Deployment
+  fails at the 600s default anyway.
 - **flaresolverr's memory limit is sized from a burst, not from steady state.** It launches a
   fresh headless Chromium per solve, so a full deploy that restarts the *arr stack hands a cold
   pod prowlarr's whole indexer re-sync at once. That burst OOM-killed it at the old 1024Mi cap on

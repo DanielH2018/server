@@ -30,7 +30,6 @@ from renderer.renderer_lib.restart import (
 TAG = "monitor-bridge"
 ROLE = K8S_ROLES / TAG
 CONFIG_MAP_FILE = "script-configmap.yaml"
-ALL = frozenset({"ConfigMap", "Secret"})
 # A client-side apply copies each object into a
 # `last-applied-configuration` annotation capped at 262144 bytes. Half of it leaves room for a
 # module to grow before the apply is refused, the budget game-stats' ConfigMaps keep too.
@@ -106,7 +105,7 @@ def _deployment(files: dict[str, str]) -> dict:
 
 def _value(files: dict[str, str], keys) -> str:
     source = {key: "d" * 64 for key in keys}
-    return restart_values(TAG, {TAG: files}, {TAG: ALL}, keys, source)[TAG]
+    return restart_values(TAG, {TAG: files}, keys, source)[TAG]
 
 
 def _edit_a_module(files: dict[str, str], key: str = "checks_b2.py") -> dict[str, str]:

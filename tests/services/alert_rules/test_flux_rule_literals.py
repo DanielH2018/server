@@ -4,7 +4,7 @@
 
 - `FluxControllerDown` has one `absent()` arm per controller, because pod discovery leaves no
   `up` series for a controller with no pod. An arm the rule lacks leaves that controller's
-  loss unpaged, so the arms must name every `flux_controllers` entry;
+  loss unpaged, so the arms must name every Deployment the role renders;
 - `FluxNotReady`'s OCIRepository arms name every OCIRepository `sync.yaml` holds with the
   verify drill off: `homelab`, which the root Kustomization follows, and `last-good`, the soak's base.
 
@@ -13,12 +13,11 @@ Run: uv run pytest tests/services/alert_rules/test_flux_rule_literals.py
 
 import re
 
-from _helpers import K8S_ROLES, load_defaults
-from _k8s_render import render_role_template
+from _helpers import K8S_ROLES
+from _k8s_render import render_role_template, rendered_role_docs
 from lib import yaml_fast
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "flux.yaml"
-FLUX = K8S_ROLES / "flux"
 # Non-vacuity: the controllers the rule must name, as the vendored install ships them.
 CONTROLLERS = frozenset(
     {"source-controller", "kustomize-controller", "notification-controller"}
@@ -36,8 +35,8 @@ def rule_name_problems(
     problems = []
     if absent != controllers:
         problems.append(
-            f"FluxControllerDown's absent() arms name {sorted(absent)}, and flux_controllers "
-            f"names {sorted(controllers)}"
+            f"FluxControllerDown's absent() arms name {sorted(absent)}, and the role renders "
+            f"{sorted(controllers)}"
         )
     if named != sources:
         problems.append(
@@ -49,7 +48,11 @@ def rule_name_problems(
 
 def rule_inputs() -> tuple[str, set[str], set[str]]:
     """The rule file's text, the role's controller names, and its OCIRepository names."""
-    controllers = {c["name"] for c in load_defaults(FLUX)["flux_controllers"]}
+    controllers = {
+        doc["metadata"]["name"]
+        for _role, _file, doc in rendered_role_docs("flux")
+        if doc["kind"] == "Deployment"
+    }
     assert controllers == CONTROLLERS
     sync = render_role_template("flux", "sync.yaml", {"flux_verify_drill": False})
     docs: list[dict] = [d for d in yaml_fast.safe_load_all(sync) if isinstance(d, dict)]

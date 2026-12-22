@@ -8,6 +8,8 @@ from renderer.builders.role import Context, Manifest
 NAME = "vault-mcp"
 ALLOWLIST = "vault-mcp-anthropic-only"
 PASSPHRASE = "vault-mcp-passphrase"
+# A `livesync_db_password` rotation rolls this pod.
+OUTSIDE_SECRETS = {"livesync": ["livesync_db_password"]}
 # JSON.stringify escapes the two secrets. Substituting them into the ConfigMap's JSON would
 # not: Flux pastes a value's raw text, so a `"` in the passphrase breaks the file.
 WRITE_SETTINGS = " ".join(
@@ -156,7 +158,7 @@ def deployment(ctx: Context) -> Manifest:
     }
     server = {
         "name": NAME,
-        "image": ctx["vault_mcp_k8s_image"],
+        "image": workload.built_image(ctx, "vault-mcp"),
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
         "securityContext": workload.hardened_security_context(non_root=True),

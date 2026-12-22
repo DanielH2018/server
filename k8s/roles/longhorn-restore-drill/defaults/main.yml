@@ -79,5 +79,3 @@ k3s_longhorn_restore_drill_image: python:3.15-alpine@sha256:0f9552bb28711333da16
 # longhorn_restore_drill_deadline_seconds with it, or the Job dies before the restore times out.
 k3s_longhorn_restore_drill_timeout_s: 2700
 k3s_longhorn_restore_drill_cron: "10 4 * * *"
-
-manifests_rollout: ''

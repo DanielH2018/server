@@ -94,11 +94,7 @@ UNTRACKED_BY_DECISION = {
 
 # Each census pattern's `pin` group is the text an extracted dep's span must contain.
 _PIN_VALUE = r"[ \t]*[\"']?(?P<pin>[^\s\"'#]+)"
-# A value reading `k8s_built_image_tags` names an image promote builds: Renovate tracks its
-# Dockerfile FROM instead, so that `_image:` key has nothing to track.
-IMAGE_LINE = re.compile(
-    rf"(?m)^[ \t]*\w*_image:(?![^\n#]*\bk8s_built_image_tags\b){_PIN_VALUE}"
-)
+IMAGE_LINE = re.compile(rf"(?m)^[ \t]*\w*_image:{_PIN_VALUE}")
 _CONTROL_PLANE_LINE = re.compile(rf"(?m)^[a-z0-9_]*_version:(?=[ \t]*\"?v){_PIN_VALUE}")
 _ANNOTATION_LINE = re.compile(r"(?m)^[ \t]*(?P<pin>#[ \t]*renovate:.*?)[ \t]*$")
 _RELEASE_URL = re.compile(r"releases/download/v([\d.]+)/")

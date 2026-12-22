@@ -2,18 +2,10 @@
 """Every in-cluster-built image pin names the content tag, not the mutable `:latest` alias.
 
 WHY THIS EXISTS. Every image a role builds has an immutable `sha-<12 hex>` content tag hashed
-over its k8s/image-builder build context, published to the render as `k8s_built_image_tags`. A consumer reads it as `k8s_built_image_tags.get('<name>', 'latest')`,
-so a pin that was never converted keeps rendering `:latest` and nothing says so — the
+over its k8s/image-builder build context, which `workload.built_image` puts in the ref. A
+builder that spells the ref out by hand can render `:latest`, and nothing says so — the
 Deployment spec stops describing which bytes the pod runs, which is the whole point of the
 content tag.
-
-WHY THE SEED IS PART OF THE GUARD. `tests/_k8s_render.py` builds its context from role
-defaults, group_vars and host_vars; a play fact reaches none of those. Left unseeded, every
-`.get()` falls back to `'latest'`, every rendered-manifest guard in this directory keeps
-passing, and not one of them reads the ref the cluster actually gets.
-`scripts/lib/render_guard.py:BUILT_IMAGE_TAG_STUBS` is the stub `BASE_CONTEXT` carries for
-that reason. It answers any image name, and the first test below holds it to a content tag for
-the `image_builder_name` each caller role declares.
 
 Run: uv run pytest tests/k8s/flux/test_built_images_name_the_content_tag.py
 """
@@ -23,7 +15,6 @@ import re
 from _helpers import K8S_ROLES
 from _role_census import role_dirs
 from _k8s_render import pod_spec, rendered_docs
-from lib.render_guard import BASE_CONTEXT, BUILT_IMAGE_TAG_STUBS
 from renderer.renderer_lib.images import GHCR
 from renderer.renderer_lib.task_inputs import image_builder_sites
 
@@ -89,27 +80,6 @@ def offenders(docs) -> list[str]:
     ]
 
 
-def test_the_render_context_seeds_every_built_image():
-    assert BASE_CONTEXT.get("k8s_built_image_tags") is BUILT_IMAGE_TAG_STUBS, (
-        "BASE_CONTEXT no longer carries the stub map, so every render below falls back to "
-        "`:latest` and this file's other guard checks a ref production never uses"
-    )
-    declared = built_image_names()
-    assert declared >= KNOWN_BUILT_IMAGES, (
-        "a role stopped declaring image_builder_name, or its builds moved — the census this "
-        f"guard runs on lost: {sorted(KNOWN_BUILT_IMAGES - declared)}"
-    )
-    bad = sorted(
-        f"{name}: {BUILT_IMAGE_TAG_STUBS.get(name, 'latest')}"
-        for name in declared
-        if not _CONTENT_TAG_RE.match(BUILT_IMAGE_TAG_STUBS.get(name, "latest"))
-    )
-    assert not bad, (
-        "a built image's seed is not a tag of the shape image-builder produces, so its pin "
-        f"renders something production never does under every guard here: {bad}"
-    )
-
-
 def test_every_built_image_pin_names_the_content_tag():
     refs = built_image_refs(rendered_docs())
     rendered = {image.rsplit("/", 1)[-1].rsplit(":", 1)[0] for _, _, image in refs}
@@ -120,10 +90,9 @@ def test_every_built_image_pin_names_the_content_tag():
 
     bad = offenders(rendered_docs())
     assert not bad, (
-        "an in-cluster-built image is pinned to the mutable `:latest` alias. Read the content "
-        "tag instead, so the Deployment spec names the bytes the pod runs: "
-        "`{{ k8s_ghcr_pull_host }}/<name>:{{ k8s_built_image_tags.get('<name>', "
-        "'latest') }}`. Offending pins: " + ", ".join(bad)
+        "an in-cluster-built image is pinned to the mutable `:latest` alias. Take the ref "
+        "from `workload.built_image`, so the Deployment spec names the bytes the pod runs. "
+        "Offending pins: " + ", ".join(bad)
     )
 
 

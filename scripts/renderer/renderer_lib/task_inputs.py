@@ -1,7 +1,6 @@
-"""The render metadata and image builds a role's `defaults/main.yml` gives the renderer.
+"""The image builds a role's `defaults/main.yml` gives the renderer, and the facts they derive.
 
-`render_defaults` reads a role's render metadata, and `image_builder_sites` reads its builds. No
-value comes from a role's `tasks/`.
+`image_builder_sites` reads a role's builds.
 
 `derived_facts` computes the one value a template reads that no file states,
 `k8s_built_image_tags`, with each tag by `derived.content_tag`.
@@ -20,7 +19,6 @@ from typing import cast
 import jinja2
 
 from lib import yaml_fast
-from lib.k8s_roles import RENDER_KEYS
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.derived import content_tag
@@ -58,18 +56,6 @@ def _defaults(role_dir: Path) -> dict:
     if not path.is_file():
         raise ValueError(f"{role_dir.name} has no defaults/main.yml")
     return cast(dict, _parsed(path)) or {}
-
-
-def render_defaults(role_dir: Path) -> dict:
-    """The `RENDER_KEYS` that `role_dir`'s `defaults/main.yml` sets, unresolved.
-
-    The values are read as written, so a Jinja value is still a string for the caller to
-    resolve.
-
-    Raises:
-        ValueError: The role has no `defaults/main.yml`.
-    """
-    return {k: v for k, v in _defaults(role_dir).items() if k in RENDER_KEYS}
 
 
 @dataclass(frozen=True)
@@ -189,7 +175,7 @@ def built_image_tags(role_dir: Path, ctx: dict) -> dict[str, str]:
 
     The map starts empty for each role, and each build adds its own image, so a role that
     builds nothing reads an empty map. A build whose `when:` is false
-    adds nothing, and its consumer falls back to `latest`.
+    adds nothing, and a builder that names its image fails the render.
     """
     return {name: c.tag for name, c in image_contexts(role_dir, ctx).items()}
 
@@ -197,7 +183,7 @@ def built_image_tags(role_dir: Path, ctx: dict) -> dict[str, str]:
 def derived_facts(
     role_dir: Path, ctx: dict, built: dict[str, str] | None = None
 ) -> dict:
-    """The values `role_dir`'s templates and defaults read that no file states.
+    """The values `role_dir`'s builder and templates read that no file states.
 
     That is `k8s_built_image_tags`, for every role.
 

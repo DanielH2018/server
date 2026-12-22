@@ -1,41 +1,29 @@
-"""`checksum/restart` on self-rolled workloads, and the census that requires it (D5.1e).
+"""`checksum/restart` on the two roles that roll several workloads: observability and pihole.
 
-pihole and observability restart their own workloads in Ansible tasks, which a flux-owned tag
-never runs. The renderer stamps each `manifests_self_rollouts` entry instead. The module
-renders both roles as flux-owned through `homelab_render.cluster`, once as committed and once
-with an Alertmanager Secret edit and a pihole ConfigMap edit, against a fixture `.source` that
-records every secret key. It holds grafana and Prometheus still across an edit to a ConfigMap
-each reloads in place. ADR-0020 records the decision.
+The module renders both through `homelab_render.cluster`, once as committed and once with an
+Alertmanager Secret edit and a pihole ConfigMap edit, against a fixture `.source` that records
+every secret key. It holds grafana and Prometheus still across an edit to a ConfigMap each
+reloads in place. ADR-0020 records the decision.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_self_rollout_restart.py
 """
 
-from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
 
 from lib.exit_codes import RENDER_OK
 from renderer.renderer_lib.documents import parse_documents
-from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
 from lib.tag_kinds import DEFERRED
-from renderer.renderer_lib.cluster import select_tags, tag_context
 from renderer.renderer_lib.placeholders import PlaceholderRender, render_placeholders
 from renderer.renderer_lib.restart import (
     RESTART_ANNOTATION,
-    pod_references,
     pod_template,
-    restart_targets,
     restart_values,
-    self_rollouts,
 )
-from renderer.renderer_lib.task_inputs import render_defaults
 
-# Every role that passes `manifests_self_rollouts`, which the census renders as flux-owned
-# whatever `owner` its entry carries. observability is its named member. flux's
-# three controllers read no ConfigMap or Secret, so the census passes them unstamped.
-SELF_ROLLED = frozenset({"flux", "observability"})
+TAGS = ["observability", "pihole"]
 # observability's workloads that read a ConfigMap or Secret. kube-state-metrics reads
 # neither, so D3's rule gives it no value.
 OBSERVABILITY_STAMPED = frozenset(
@@ -59,24 +47,6 @@ def _annotation(template: dict) -> str | None:
     return ((template.get("metadata") or {}).get("annotations") or {}).get(
         RESTART_ANNOTATION
     )
-
-
-def unstamped_self_rollouts(out: Path, tags: Iterable[str]) -> list[tuple[str, str]]:
-    """Each `(tag, workload)` self rollout of `tags` that `out` leaves with no restart trigger.
-
-    A self rollout is flagged when its pod template names a ConfigMap or Secret and carries
-    no `checksum/restart`, or when the render holds no such workload.
-    """
-    found = []
-    for tag in sorted(tags):
-        workloads = _workloads(out, tag)
-        for name in self_rollouts(tag, tag_context(K8S_ROLES / tag, tag, {})):
-            template = workloads.get(name)
-            if template is None or (
-                pod_references(template) and not _annotation(template)
-            ):
-                found.append((tag, name))
-    return found
 
 
 def _edit(text: str, old: str, new: str) -> str:
@@ -105,8 +75,8 @@ def _edited(tags: list[str], keys: list[str]) -> PlaceholderRender:
 
 @pytest.fixture(scope="module")
 def renders(tmp_path_factory) -> dict[str, Path]:
-    """Both self-rolled roles rendered as flux-owned: `base` as committed, then `edited`."""
-    root = tmp_path_factory.mktemp("self-rollouts")
+    """Both roles rendered: `base` as committed, then `edited`."""
+    root = tmp_path_factory.mktemp("restart-fleet")
     source = root / "cluster-vars.source"
     source.write_text(
         "".join(f"{key} {'d' * 64}\n" for key in homelab_render.secret_keys())
@@ -118,7 +88,7 @@ def renders(tmp_path_factory) -> dict[str, Path]:
         out = root / name
         code = homelab_render.cluster(
             out,
-            sorted({*SELF_ROLLED, "pihole"}),
+            TAGS,
             None,
             render=render,
             cluster_file=cluster_file,
@@ -133,37 +103,7 @@ def _values(out: Path, tag: str) -> dict[str, str | None]:
     return {name: _annotation(t) for name, t in _workloads(out, tag).items()}
 
 
-def test_every_role_that_rolls_its_own_workloads_is_a_named_member():
-    """The census renders `SELF_ROLLED`, so a third such role must join it."""
-    passing = {
-        tag
-        for tag in select_tags(None)
-        if render_defaults(K8S_ROLES / tag).get("manifests_self_rollouts")
-        not in (None, [], "")
-    }
-    assert passing == SELF_ROLLED
-
-
-def test_a_self_rollout_is_a_target_whatever_its_restart_on_names(tmp_path):
-    """observability declares `restart_on: []`, which narrows nothing for a self rollout."""
-    (tmp_path / "fixture" / "defaults").mkdir(parents=True)
-    (tmp_path / "fixture" / "defaults" / "main.yml").write_text(
-        "manifests_rollout: ''\n"
-        "manifests_self_rollouts:\n"
-        "  - { name: quiet, kind: deploy, restart_on: [] }\n"
-        "  - { name: secret_only, kind: deploy, restart_on: [secret] }\n"
-    )
-    both = frozenset({"ConfigMap", "Secret"})
-    assert restart_targets("fixture", {}, roles=tmp_path) == {
-        "secret_only": both,
-        "quiet": both,
-    }
-
-
-def test_no_self_rollout_of_a_flux_owned_role_is_left_without_a_trigger_is_clean(
-    renders,
-):
-    assert unstamped_self_rollouts(renders["base"], SELF_ROLLED) == []
+def test_every_observability_workload_that_reads_config_is_stamped(renders):
     stamped = {n for n, v in _values(renders["base"], "observability").items() if v}
     assert stamped == OBSERVABILITY_STAMPED
 
@@ -188,7 +128,7 @@ def test_a_pihole_config_map_edit_moves_both_instances(renders):
 DASHBOARDS = "grafana-dashboards.yaml"
 
 
-def _flipped_values(edit: bool) -> tuple[dict[str, str], dict[str, str]]:
+def _observability_values(edit: bool) -> tuple[dict[str, str], dict[str, str]]:
     """observability's restart values, and its rendered directory.
 
     `edit` adds a board to one dashboard ConfigMap and a rule file to `prometheus-rules`.
@@ -200,11 +140,9 @@ def _flipped_values(edit: bool) -> tuple[dict[str, str], dict[str, str]]:
             tag.files[name] = _edit(
                 tag.files[name], "\ndata:\n", '\ndata:\n  edit.json: "{}"\n'
             )
-    context = tag_context(K8S_ROLES / "observability", "observability", {})
     values = restart_values(
         "observability",
         tag.directories(),
-        restart_targets("observability", context),
         keys,
         {key: "d" * 64 for key in keys},
     )
@@ -212,10 +150,10 @@ def _flipped_values(edit: bool) -> tuple[dict[str, str], dict[str, str]]:
 
 
 def test_a_board_or_rule_edit_after_the_flip_moves_no_restart_value():
-    """Grafana and Prometheus re-read these ConfigMaps in place; Ansible never rolled them."""
+    """Grafana and Prometheus re-read these ConfigMaps in place."""
     # fact: k8s/roles/observability/CLAUDE.md#One config change, one restart
-    before, base = _flipped_values(edit=False)
-    after, edited = _flipped_values(edit=True)
+    before, base = _observability_values(edit=False)
+    after, edited = _observability_values(edit=True)
     assert DASHBOARDS in base
     assert edited[DASHBOARDS] != base[DASHBOARDS]
     assert edited["prometheus-rules.yaml"] != base["prometheus-rules.yaml"]

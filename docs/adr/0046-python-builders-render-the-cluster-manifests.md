@@ -125,7 +125,22 @@ and placeholder mode.
 - Reversing this means porting the builders back to templates behind the same normalised-render
   check.
 
+## Amendment 2026-12-21: a builder names the images its role builds
+
+The operator ruled on 2026-12-21, in
+[#12772](https://github.com/DanielH2018/server/issues/12772), that role defaults stay Jinja
+resolved late, with one exception. The references to built images move into the builders,
+because they were the only defaults that read a derived fact. They made the renderer resolve
+every role's context twice, which took 8.4 s of a full render.
+`scripts/renderer/builders/workload.py:built_image` returns the reference.
+
+Two options lost. Making every default a literal would rewrite 252 expressions in 57 roles, and
+164 of them only repeat another default of the same role. Leaving everything as it was kept the
+second pass.
+
 ## Governs
+
+The marker in `scripts/renderer/renderer_lib/cluster.py:role_context` anchors the rule that no role default reads a derived fact.
 
 The marker in `scripts/renderer/builders/isolation.py` anchors the rule that a builder's result is checked.
 `tests/repo/_manifest_template_row.py:NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE` carries the marker for the rest.

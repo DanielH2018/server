@@ -47,7 +47,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `host-record=` lines answer for to the router. ENFORCED by
   `tests/services/network/test_pihole_lan_reverse_forwarding.py`.
 - **pihole-exporter reads `pihole_password` from this role's `pihole-env` Secret.** Its
-  role declares the Secret as one another role renders, so a rotation moves the
+  builder declares the Secret under `OUTSIDE_SECRETS`, so a rotation moves the
   exporter's restart checksum annotation and Flux rolls it with this role's pods. Renaming
   `pihole-env`, or moving the password to another key, needs the same edit in that
   declaration; `k8s/roles/pihole-exporter/CLAUDE.md` names the test that refuses a

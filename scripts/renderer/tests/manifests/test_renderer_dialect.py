@@ -17,7 +17,6 @@ from _dialect_tree import TREE_LITERAL, write_tree
 
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.k8s_roles import role_dirs
 from lib.render_guard import SHARED_TPL
 from lib.estate import Estate
 from lib.inventory_lists import host_vars_file
@@ -32,8 +31,6 @@ from renderer.renderer_lib.dialect import (
     off_the_list,
 )
 from renderer.renderer_lib.environment import render_file, renderer_env
-from renderer.renderer_lib.restart import TARGET_KEYS
-from renderer.renderer_lib.task_inputs import render_defaults
 
 ADR = REPO / "docs" / "adr" / "0028-the-renderer-supports-a-closed-jinja-subset.md"
 
@@ -197,37 +194,6 @@ def test_every_variable_value_stays_on_the_list():
         if (off := off_the_list(value))
     }
     assert offenders == {}
-
-
-# `resolve_vars` refuses no filter, so the census is the only check on these values, which
-# `restart_targets` resolves.
-def _restart_target_values(role: Path) -> dict:
-    return {k: v for k, v in render_defaults(role).items() if k in TARGET_KEYS}
-
-
-def _restart_target_problems(roles: Path) -> dict[str, set[Construct]]:
-    """Each role whose render metadata hands the render a value off the list."""
-    problems = {}
-    for role in role_dirs(roles):
-        read = _restart_target_values(role)
-        off = {c for value in _jinja_values(read) for c in off_the_list(value)}
-        if off:
-            problems[role.name] = off
-    return problems
-
-
-def test_every_restart_target_the_render_resolves_stays_on_the_list():
-    assert _restart_target_problems(K8S_ROLES) == {}
-
-
-@pytest.mark.parametrize("key", ["manifests_rollout", "manifests_extra_rollouts"])
-def test_an_off_the_list_restart_target_is_flagged(tmp_path, key):
-    defaults = tmp_path / "widget" / "defaults"
-    defaults.mkdir(parents=True)
-    (defaults / "main.yml").write_text(f'{key}: "{{{{ x | wordcount }}}}"\n')
-    assert _restart_target_problems(tmp_path) == {
-        "widget": {Construct("filter", "wordcount")}
-    }
 
 
 def _adr_table(heading: str) -> set[str]:
