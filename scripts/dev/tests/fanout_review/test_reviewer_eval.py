@@ -5,13 +5,12 @@ import subprocess
 
 import pytest
 from dev.reviewer_eval import (
-    MIN_AVAILABLE_MB,
+    MIN_AVAILABLE_BYTES,
     Case,
     Expected,
     JudgeFailed,
     Review,
     Totals,
-    available_mb,
     checkout,
     completed,
     judge,
@@ -136,20 +135,13 @@ def test_a_failed_judge_is_an_error_not_a_miss(tmp_path):
 
 
 def test_a_review_waits_until_the_host_has_enough_memory():
-    readings = iter([MIN_AVAILABLE_MB - 1, 100, MIN_AVAILABLE_MB])
+    readings = iter([MIN_AVAILABLE_BYTES - 1, 100, MIN_AVAILABLE_BYTES])
     naps = []
 
     wait_for_memory(available=lambda: next(readings), sleep=naps.append)
 
     assert len(naps) == 2
     assert next(readings, None) is None
-
-
-def test_available_memory_is_read_from_meminfo_in_mib(tmp_path):
-    meminfo = tmp_path / "meminfo"
-    meminfo.write_text("MemTotal: 9000000 kB\nMemAvailable:    6291456 kB\n")
-
-    assert available_mb(meminfo) == 6144
 
 
 def test_a_run_on_daniel_box_is_refused_before_any_review(tmp_path, capsys):
