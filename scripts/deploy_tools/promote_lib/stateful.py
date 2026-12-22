@@ -7,9 +7,8 @@ and leaves `prod` on R. `<names>` are the expected names that failed or timed ou
 `unverified` when `verify` ended with no usable verdict. The value never takes C2's `failed=`
 form, so the revert rule never passes it, and only the operator clears it. `settle` writes it
 and tags R's digest `held`, as H1.1b's forward-only hold does, and wins over that hold when
-both apply. The plan is docs/archive/deploy/d5-bulk-move.md, *The stateful hold,
-its post, and the reset input (D5.2b1, D5.2b2)*; contracts.md C2 states it as *A hold without
-a reset*.
+both apply. docs/deploy/flux-deploy-plane.md, *Snapshot roles hold without a
+reset*, is the operator's view, and contracts.md C2 states it as *A hold without a reset*.
 
   - A tag CHANGES when its `own` digest in `digests.json` differs from `last-good`'s, or one
     side lacks it. `own` covers `cluster/<tag>/` alone, and it is the digest that renames the
@@ -20,7 +19,7 @@ a reset*.
     `SNAPSHOT_CLAIMS`, so the post names exactly the snapshots the Job took.
   - The TRIGGER is a changed snapshot role, not a failed one. A revision that changes a
     snapshot role and breaks traefik holds without a reset too, because a reset would roll the
-    snapshot role back onto data R may have migrated (D5 Open question 1, case a).
+    snapshot role back onto data R may have migrated.
 
 THE RECORD. `decide` computes it from R's bundle and `last-good`'s before `prod` moves, and
 writes it under `--bundle-dir` as STATEFUL_FILE beside the bundles. It holds every changed tag,
@@ -39,7 +38,7 @@ stateful hold. It posts to the deploy Discord channel:
     resumes. Beside the classify command it prints `prod@sha256:<digest>`, the string a role
     that attempted R reads in `.status.lastAttemptedRevision`. CI cannot read the cluster, so
     there is a block for EVERY changed snapshot role, and the classify step picks which to
-    revert (D5 Open question 1, case b).
+    revert.
 Discord refuses a message over `forge.DISCORD_MAX` characters, so the header takes as many
 messages as its listings need, which a revision that changes every tag does, and then each
 changed snapshot role takes one message, or two when its prefixes and its block together pass

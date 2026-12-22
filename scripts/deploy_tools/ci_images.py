@@ -21,8 +21,8 @@
   request that moves its tag rather than in `images` after the merge.
 
 It imports the stdlib, `lib.cli_help` and `lib.image_digests`, which are stdlib only
-themselves, so the job that holds `packages: write` installs nothing and imports no renderer code. The plan is
-docs/archive/deploy/d5-bulk-move.md, *Images built by CI (D5.4)*.
+themselves, so the job that holds `packages: write` installs nothing and imports no renderer code.
+k8s/roles/image-builder/CLAUDE.md, *Flux-owned roles*, has the rules.
 
 Run: python3 scripts/deploy_tools/ci_images.py plan out
      python3 scripts/deploy_tools/ci_images.py push out

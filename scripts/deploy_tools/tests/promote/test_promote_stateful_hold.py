@@ -179,7 +179,7 @@ def _hold(
 def test_two_changed_snapshot_roles_each_get_a_whole_block_and_the_failed_one_is_marked(
     tmp_path,
 ):
-    """D5 Open question 1, case (b): a block for every changed snapshot role.
+    """The post carries a block for every changed snapshot role.
 
     The red half is a post that carries a block for the failed role only.
     """
@@ -204,7 +204,7 @@ def test_two_changed_snapshot_roles_each_get_a_whole_block_and_the_failed_one_is
 def test_a_failing_non_snapshot_role_is_marked_and_the_snapshot_roles_still_post(
     tmp_path,
 ):
-    """D5 Open question 1, case (a): traefik broke, yet every changed snapshot role posts."""
+    """traefik broke, yet every changed snapshot role posts."""
     _record(tmp_path)
     code, sent = _hold(tmp_path, "traefik")
     assert code == 0 and len(sent) == 3

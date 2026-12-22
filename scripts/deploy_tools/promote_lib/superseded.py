@@ -10,7 +10,7 @@ A failed read of `prod` keeps the wait going and never reads as superseded, so a
 registry cannot end a verification. A 404 on `prod` is a failed read: a later run moves
 `prod` to its own digest and never deletes it, so a 404 is the registry's error, not a move.
 The read's error names GHCR's request id, so GitHub can trace it. A run is superseded only
-while `promote.SUPERSEDE` is on. docs/archive/deploy/d7-superseding-promotions.md has the design.
+while `promote.SUPERSEDE` is on.
 
 Run: imported only. `uv run pytest scripts/deploy_tools/tests/promote/test_verify_promotion_superseded.py`
 """

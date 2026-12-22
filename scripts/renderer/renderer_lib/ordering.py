@@ -23,7 +23,7 @@ Every edge is generated, never hand-written, from an `Ordering` the caller reads
   that tag's rolled workload rather than the one it replaces;
 - an edge to a Kustomization that a suspended tag owns is dropped, and the annotation `homelab/suspended-deps` lists it, because Flux would hold the dependent at
   `DependencyNotReady` until the resume (C3 *Suspension*, D5.1b). `drop_suspended` is the one step.
-  D5.3b2's `soak` keeps no edge at all (D5 Open question 19), and `soak.py` routes every tag's
+  D5.3b2's `soak` keeps no edge at all, and `soak.py` routes every tag's
   Kustomizations through this step so its annotation names the suspended ones.
 
 `substitution` decides which Kustomizations substitute, and so which take the `cluster-vars`
@@ -32,8 +32,8 @@ hold every Kustomization on it at `DependencyNotReady`. `lib/tag_kinds.py` defin
 kinds. `ships_jobs` reads which roles call for `<tag>-verify` and which for
 `<tag>-precheck`. A role's `flux_cronjob_gates`, `flux_verify_after`, `flux_prepull_timeout`
 and `flux_prepull_workloads` are `lib.k8s_roles.RoleDefaults` fields. Like `bundle.py`, this module imports
-neither Ansible nor Jinja. The plan is docs/archive/deploy/d4-ordering.md, *The
-renderer writes `dependsOn`*.
+neither Ansible nor Jinja. docs/deploy/flux-deploy-plane.md, *Ordering: `dependsOn`*, is the
+operator's view.
 """
 
 from collections.abc import Iterable, Mapping
