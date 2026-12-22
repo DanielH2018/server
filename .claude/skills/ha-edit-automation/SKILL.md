@@ -17,7 +17,7 @@ and verify with a rollout and the pod, not a container — see step 5.
 
 All under `k8s/roles/home-assistant/`:
 
-| Change | File (deployed by `copy`, verbatim) |
+| Change | File (shipped verbatim) |
 |---|---|
 | Automation | `files/automations/<topic>.yaml` (lighting, wake-and-sleep, fan-and-air, alerts, presence, display, system); a NEW file also goes in `home_assistant_automation_files` in `defaults/main.yml` |
 | Scene | `files/scenes.yaml` |

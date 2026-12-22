@@ -263,7 +263,7 @@ The `nfl_player_week` DAG's `drop_warehouse_copy` task drops a warehouse schema 
 human in the loop (`k8s/roles/airflow/files/dags/nfl_player_week.py`).
 
 - **Scope.** After each run's `check` passes, it runs `DROP SCHEMA IF EXISTS nfl CASCADE` in
-  the `warehouse` database only, the copy of `nfl.player_week` that slice 1 loaded there. No
+  the `warehouse` database only, which holds a copy of `nfl.player_week`. No
   warehouse DAG may take the `nfl` schema name, and nothing may build on it, while the task
   exists: `CASCADE` drops every dependent object.
 - **Mode and arming.** Armed only once the sports store holds every season from 1999 to the

@@ -109,13 +109,10 @@ policy, PKCE, grant types, consent, the consent page's client name and the 7d li
 `k8s/roles/vault-mcp/tests/test_oauth_resource.py::test_authelia_grants_the_audience_and_issuer_the_rendered_server_requires`
 holds the client and the server to the same URL and issuer.
 
-**`vault-mcp` is a public client, with no secret.** The operator ruled so. As a
-confidential client, its token calls from claude.ai failed with "The provided client secret did
-not match the registered client secret." The operator showed that the server side was right in
-three ways. The SOPS plaintext validated against its PBKDF2 digest. The digest Authelia loaded
-was byte-identical to the one in SOPS. A hand-made `client_secret_post` call with that secret
-got invalid_grant, not invalid_client. So claude.ai sent the wrong secret. Its docs say that
-a connector added with the secret left blank uses the client ID as a public client.
+**`vault-mcp` is a public client, with no secret.** The operator ruled so, because
+claude.ai's token calls sent a secret that did not match
+(`docs/adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md`). A connector added
+with the secret left blank uses the client ID as a public client.
 
 **Without a secret, consent and 2FA are the only guards against a tricked approval.** Anyone can
 add a claude.ai connector with the client ID `vault-mcp`. It shares the one redirect URI, so the
@@ -184,9 +181,10 @@ session, remember-me included.
 The users database holds the operator, `claude-ui` and `claude-agent`. `claude-ui` is the identity the
 headless UI tier logs in as to reach the `two_factor` services without a code off a phone.
 `claude-agent` is the agent user's login for the homelab-ui MCP server: no groups, no TOTP. The
-`claude_code` role renders its SOPS password into the agent's home, so a rotation also needs a
-`claude_code` apply. `authelia_k8s_agent_user` in `defaults/main.yml` has the reasoning.
-`authelia_k8s_claude_user` in `defaults/main.yml` has the reasoning, and the TOTP registration
+`hosts/components/claude-code/` component writes its SOPS password into the agent's home, so a
+rotation also needs the next host package on each host that ships the agent.
+`authelia_k8s_agent_user` and `authelia_k8s_claude_user` in `defaults/main.yml` have the
+reasoning, and the TOTP registration
 lives in Authelia's SQLite database rather than the rendered `users_database.yml`. The
 `seed-claude-totp` init container re-seeds it from the fixed `authelia_claude_totp_secret` on every
 pod start, and fails open so a seed failure never takes SSO down; the `DECIDED:` marker sits at
