@@ -9,7 +9,6 @@ Run: uv run pytest tests/k8s/rbac/test_rbac_against_longhorn_seed_script.py
 """
 
 import importlib
-import sys
 
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
@@ -21,11 +20,6 @@ from lib.json_types import as_object_list
 def _seed_calls(monkeypatch) -> list[tuple[str, str]]:
     """The longhorn-seed CronJob's calls on a run that seeds one new weekly-shard volume."""
     monkeypatch.syspath_prepend(str(K8S_ROLES / "longhorn-seed" / "files"))
-    monkeypatch.setitem(
-        sys.modules,
-        "seed_backup",
-        importlib.import_module("lib.longhorn_lib.seed_backup"),
-    )
     script = importlib.import_module("longhorn_seed")
     calls = []
     lists = {

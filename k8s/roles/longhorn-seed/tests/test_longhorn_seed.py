@@ -15,7 +15,7 @@ from _seed_world import BASE, World, backup, target, volume
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.longhorn_lib import longhorn_backups
-from lib.repo_paths import JOB_FILES, K8S_ROLES, SCRIPTS
+from lib.repo_paths import JOB_FILES, K8S_ROLES
 
 NOW = datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC)
 NEW = volume("pvc-0001", "homelab/jupyterlab-work", "weekly-backup-d3")
@@ -73,6 +73,32 @@ def test_a_backup_cr_with_no_status_yet_counts_as_a_backup():
     world = World([NEW], backups=[in_flight])
     assert run(world) == 0
     assert world.creates() == []
+
+
+def test_a_seed_that_ended_in_error_is_retried_under_a_new_name():
+    # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
+    world = World([NEW])
+    assert run(world) == 0
+    world.lists["backups"][-1]["status"] = {"volumeName": "pvc-0001", "state": "Error"}
+    assert run(world) == 0
+    retry = "seed-0001-20261220120000"
+    assert list(world.snapshots) == ["seed-0001", retry]
+    assert [b["metadata"]["name"] for b in world.lists["backups"]] == [
+        "seed-0001",
+        retry,
+    ]
+    creates = len(world.creates())
+    assert run(world) == 0
+    assert len(world.creates()) == creates
+
+
+def test_a_failing_volume_waits_behind_one_never_tried():
+    second = volume("pvc-0002", "homelab/other", "weekly-backup-d3")
+    failed = backup("seed-0001", "pvc-0001", "2026-12-20T01:00:00Z")
+    failed["status"]["state"] = "Error"
+    world = World([NEW, second], backups=[failed])
+    assert run(world) == 0
+    assert list(world.snapshots) == ["seed-0002"]
 
 
 @pytest.mark.parametrize(
@@ -167,8 +193,7 @@ def test_the_configmap_ships_the_script_and_its_modules_byte_for_byte():
     data = as_object(as_object(configmap, "configmap.yaml")["data"], "data")
     files = K8S_ROLES / "longhorn-seed" / "files"
     assert data["longhorn_seed.py"] == (files / "longhorn_seed.py").read_text()
-    shared = SCRIPTS / "lib" / "longhorn_lib" / "seed_backup.py"
-    assert data["seed_backup.py"] == shared.read_text()
+    assert data["seed_backup.py"] == (JOB_FILES / "seed_backup.py").read_text()
     assert (
         data["flux_job_connect.py"] == (JOB_FILES / "flux_job_connect.py").read_text()
     )

@@ -690,7 +690,7 @@ Longhorn writes an empty `lastBackupAt`, not null, on a volume with no backup, a
 `fromdateiso8601` rejects the empty string. The filter therefore tests for it first and prints
 such a volume as `never`.
 A `never` volume needs no hand seed: the `longhorn-seed` CronJob seeds each volume in a weekly
-shard that no Backup CR names, one an hour (`k8s/roles/longhorn-seed/CLAUDE.md`).
+shard that has no backup, one an hour and four a day (`k8s/roles/longhorn-seed/CLAUDE.md`).
 
 Seed each one, one at a time. Before you seed more than a few, read the budget line in
 `journalctl -t longhorn-backup-health`, as the script's `--help` says:

@@ -6,8 +6,8 @@ from datetime import datetime, timezone
 import pytest
 from backup import seed_volume_backup as seed
 from lib.exit_codes import FAILED, OK
-from lib.longhorn_lib import seed_backup
 from lib.operator_kubectl import KubectlFailed
+from renderer.job_files import seed_backup
 
 NOW = datetime(2026, 11, 7, 12, 0, 0, tzinfo=timezone.utc)
 GROUP_LABEL = "recurring-job-group.longhorn.io/weekly-backup-d3"

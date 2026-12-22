@@ -218,11 +218,10 @@ groups:
             The karakeep-archive-pruner CronJob has no successful run newer than 72 hours, so it
             is suspended, gone, not scheduling, or every recent run failed. Read `kubectl -n
             homelab get cronjob karakeep-archive-pruner` and its newest Job's logs.
-      # longhorn-seed gives each new weekly-shard volume its first backup. While it fails, such a
-      # volume has no off-site copy and longhorn-backup-health still reads up. The 3h hold spans
-      # three hourly runs, so one transient failure the next run clears stays quiet. No
-      # NotReporting rule: `longhorn_seed_k8s_suspend` is the role's lever, and a run that seeds
-      # nothing still succeeds.
+      # longhorn-seed gives each new weekly-shard volume its first backup. The 3h hold spans three
+      # hourly runs, so one transient failure the next run clears stays quiet. A volume a
+      # successful run held back, or a suspended job, is LonghornBackupHealthFailed's: the
+      # health check ends the grace of a volume with no backup after NO_COPY_GRACE_S.
       - alert: LonghornSeedFailed
         expr: |
           kube_cronjob_status_last_schedule_time{namespace="longhorn-system", cronjob="longhorn-seed"}

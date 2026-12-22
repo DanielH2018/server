@@ -6,7 +6,7 @@ create. docs/recovery/longhorn-disaster-recovery.md names when to run it.
 
 WHY IT EXISTS. A volume in a weekly shard can wait up to six days for its next recovery point,
 because the shard runs on one weekday. The `longhorn-seed` CronJob seeds a weekly-shard volume
-that has no backup at all, through the same CRs (`lib/longhorn_lib/seed_backup.py`). This
+that has no backup at all, through the same CRs (`scripts/renderer/job_files/seed_backup.py`). This
 script covers the rest: a volume whose recurring run was missed (--allow-existing), or one in
 the daily tier that cannot wait for tonight's run.
 
@@ -47,7 +47,7 @@ from lib.longhorn_lib.longhorn_backups import (
     from_item,
     from_items,
 )
-from lib.longhorn_lib.seed_backup import (
+from renderer.job_files.seed_backup import (
     LONGHORN_NAMESPACE,
     backup_manifest,
     owning_job,

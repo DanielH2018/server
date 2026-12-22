@@ -35,7 +35,7 @@ def configmap(ctx: Context) -> Manifest:
         "data": {
             "longhorn_seed.py": role_file(ctx, "files/longhorn_seed.py") + "\n",
             "seed_backup.py": _repo_file(
-                ctx, "scripts/lib/longhorn_lib/seed_backup.py"
+                ctx, "scripts/renderer/job_files/seed_backup.py"
             ),
             "flux_job_connect.py": _repo_file(
                 ctx, "scripts/renderer/job_files/flux_job_connect.py"

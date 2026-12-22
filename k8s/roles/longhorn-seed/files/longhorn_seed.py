@@ -11,15 +11,18 @@ What one run does:
 
 1. Lists the Volume, Backup, Snapshot, BackupTarget and RecurringJob CRs in `longhorn-system`.
 2. Picks each volume whose only group label is a weekly shard, `weekly-backup-d<N>`, and that
-   no Backup CR names, in any state. A Backup still uploading counts, so a run never seeds a
-   volume twice. A volume moved from the daily tier already has an off-site copy and is skipped.
+   no Backup CR names, other than one in state Error. A Backup still uploading counts, so a run
+   never seeds a volume twice. A volume moved from the daily tier already has an off-site copy
+   and is skipped. A volume whose backups all ended in Error is picked after every volume that
+   has not been tried.
 3. Holds a picked volume back, and prints why, when no RecurringJob lists its shard, when its
    backup target is disarmed or unavailable, when its seed Snapshot from an earlier run is not
    ready, or when a cap is reached: SEEDS_PER_RUN this run, or SEEDS_PER_DAY seed Backups
    created in the last 24 hours. A Snapshot that never readies therefore fails one run and
    then holds only its own volume.
 4. For each seed, creates the Snapshot `seed-<volume uuid>`, waits for it to be ready, and
-   creates the Backup of the same name. It does not wait for the upload: the next run sees the
+   creates the Backup of the same name. A retry adds the time its last failed Backup was
+   created to the name, so every run that retries that failure uses one name. It does not wait for the upload: the next run sees the
    Backup CR, and `longhorn-backup-health` reads whether it completed.
 
 A Snapshot or Backup that already exists under the seed's name is taken as created, so a run
@@ -33,7 +36,9 @@ It talks to the API server with the pod's ServiceAccount token, and the API serv
 `urlopen` through `SSL_CERT_FILE`, which the CronJob sets. Every connection goes through
 `flux_job_connect`.
 
-Exit 0 when every picked volume was seeded or held back. Exit 1 when a read or a create fails,
+Exit 0 when every picked volume was seeded or held back. A held volume does not fail the run,
+because the gate Job runs this script too. `longhorn-backup-health` reports the volume once it
+has gone NO_COPY_GRACE_S without a backup. Exit 1 when a read or a create fails,
 or a seed's Snapshot is not ready in time; a later run retries it. `-h` and `--help` print this
 text.
 
@@ -53,7 +58,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from flux_job_connect import Request, open_url
-from seed_backup import (  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # the Job stages it beside this file
+from seed_backup import (
     LONGHORN_NAMESPACE,
     backup_manifest,
     owning_job,
@@ -129,23 +134,27 @@ class BackupCR:
         volumes: the volume names it carries: `.status.volumeName`, and the `backup-volume`
             label a Backup has from its creation, before Longhorn writes its status.
         created_s: `.metadata.creationTimestamp` as epoch seconds, None when unreadable.
+        failed: whether `.status.state` is `Error`, which Longhorn does not retry.
     """
 
     name: str
     volumes: frozenset[str]
     created_s: float | None
+    failed: bool
 
     @classmethod
     def from_item(cls, item: Mapping) -> "BackupCR":
         metadata = item.get("metadata") or {}
+        status = item.get("status") or {}
         names = {
-            (item.get("status") or {}).get("volumeName"),
+            status.get("volumeName"),
             (metadata.get("labels") or {}).get("backup-volume"),
         }
         return cls(
             name=str(metadata.get("name") or ""),
             volumes=frozenset(str(n) for n in names if n),
             created_s=_epoch(metadata.get("creationTimestamp")),
+            failed=status.get("state") == "Error",
         )
 
 
@@ -226,12 +235,17 @@ def plan(
     jobs: list[dict],
     now_s: float,
 ) -> Plan:
-    """Pick the weekly-shard volumes no Backup CR names, and decide which to seed this run.
+    """Pick the weekly-shard volumes with no Backup CR but failed ones, and decide which to seed.
 
-    A volume whose seed Snapshot an earlier run created and Longhorn has not readied is held,
+    Volumes with the fewest failed Backups go first, so one whose backups keep failing takes
+    no run's slot from a volume that has not been tried. A volume whose seed Snapshot an earlier run created and Longhorn has not readied is held,
     so one volume that cannot be snapshotted does not stop the rest being seeded.
     """
-    backed_up = {name for backup in backups for name in backup.volumes}
+    backed_up = {name for b in backups if not b.failed for name in b.volumes}
+    failures = {
+        volume.name: [b for b in backups if b.failed and volume.name in b.volumes]
+        for volume in volumes
+    }
     seeded_today = sum(
         1
         for backup in backups
@@ -240,7 +254,7 @@ def plan(
         and now_s - backup.created_s < DAY_S
     )
     result = Plan()
-    for volume in sorted(volumes, key=lambda v: v.name):
+    for volume in sorted(volumes, key=lambda v: (len(failures[v.name]), v.name)):
         shards = [g for g in volume.groups if g.startswith(WEEKLY_SHARD_PREFIX)]
         if not shards or not volume.name or volume.name in backed_up:
             continue
@@ -250,8 +264,14 @@ def plan(
             )
             continue
         job = owning_job(jobs, shards[0])
+        failed = failures[volume.name]
+        last_failed_s = max(
+            (b.created_s for b in failed if b.created_s is not None), default=now_s
+        )
         name = seed_name(
-            volume.name, 0, datetime.datetime.fromtimestamp(now_s, datetime.UTC)
+            volume.name,
+            len(failed),
+            datetime.datetime.fromtimestamp(last_failed_s, datetime.UTC),
         )
         if job is None:
             result.hold("no RecurringJob lists its shard", volume.claim)

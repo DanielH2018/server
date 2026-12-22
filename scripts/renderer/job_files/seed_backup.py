@@ -4,14 +4,14 @@ Two callers seed a volume: the operator's `scripts/backup/seed_volume_backup.py`
 `longhorn-seed` CronJob, which seeds each new weekly-shard volume. Both build the same two CRs
 here, so the labels that make a seed count as its tier job's own backup cannot drift apart.
 
-WHERE IT RUNS. The CLI imports it as `lib.longhorn_lib.seed_backup` from the checkout. The
+WHERE IT RUNS. The CLI imports it as `renderer.job_files.seed_backup` from the checkout. The
 `longhorn-seed` role's ConfigMap ships this file beside the job script, which imports it as
 `seed_backup`. Standard library only: the Job image is `python:3.15-alpine`.
 
 Typical usage example:
 
     job = owning_job(recurring_jobs, "weekly-backup-d3")
-    name = seed_name(volume, existing=0, now=datetime.now(timezone.utc))
+    name = seed_name(volume, existing=0, at=datetime.now(timezone.utc))
     snapshot = snapshot_manifest(name, volume, job)
 """
 
@@ -36,14 +36,14 @@ def owning_job(jobs: list[dict], group: str) -> str | None:
     return names[0] if names else None
 
 
-def seed_name(volume: str, existing: int, now: datetime) -> str:
+def seed_name(volume: str, existing: int, at: datetime) -> str:
     """The seed's Snapshot and Backup name.
 
-    A forced seed adds a timestamp, because `kubectl apply` on the fixed name would adopt an
-    earlier seed's Completed Backup and report it as the new recovery point.
+    A seed of a volume that has `existing` Backup CRs is stamped with `at`, because a create on
+    the fixed name would adopt an earlier seed's Backup and report it as the new recovery point.
     """
     name = f"seed-{volume.removeprefix('pvc-')}"
-    return f"{name}-{now.strftime('%Y%m%d%H%M%S')}" if existing else name
+    return f"{name}-{at.strftime('%Y%m%d%H%M%S')}" if existing else name
 
 
 def snapshot_manifest(name: str, volume: str, job: str) -> dict:

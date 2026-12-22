@@ -37,6 +37,7 @@ backups = st.lists(
         name=st.sampled_from(("seed-a", "seed-b", "weekly-1", "daily-2")),
         volumes=st.frozensets(st.sampled_from(NAMES), max_size=1),
         created_s=st.one_of(st.none(), st.floats(NOW_S - 3 * ls.DAY_S, NOW_S)),
+        failed=st.booleans(),
     ),
     max_size=10,
 )
@@ -44,8 +45,12 @@ armed = st.frozensets(st.sampled_from(TARGETS)).map(set)
 unready = st.frozensets(st.sampled_from([f"seed-{i:04}" for i in range(8)])).map(set)
 
 
+def _backed_up(records: list[ls.BackupCR]) -> set[str]:
+    return {name for r in records if not r.failed for name in r.volumes}
+
+
 def _candidates(fleet: list[ls.Volume], records: list[ls.BackupCR]) -> list[ls.Volume]:
-    backed_up = {name for record in records for name in record.volumes}
+    backed_up = _backed_up(records)
     return [
         v
         for v in fleet
@@ -60,7 +65,7 @@ def test_a_seed_is_always_a_lone_weekly_shard_with_no_backup_on_an_armed_target(
 ):
     # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     result = ls.plan(fleet, records, targets, stuck, JOBS, NOW_S)
-    backed_up = {name for record in records for name in record.volumes}
+    backed_up = _backed_up(records)
     by_name = {v.name: v for v in fleet}
     for chosen in result.seeds:
         seeded = by_name[chosen.volume]

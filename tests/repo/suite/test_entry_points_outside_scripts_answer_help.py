@@ -28,14 +28,12 @@ import pytest
 
 from _helpers import REPO
 
-# `changed_set.py` rides in the soak Job's ConfigMap beside `flux_soak.py`, and `seed_backup.py`
-# in longhorn-seed's beside `longhorn_seed.py`.
+# `changed_set.py` rides in the soak Job's ConfigMap beside `flux_soak.py`.
 SHIPPED_BESIDE = (
     REPO / "hosts/lib",
     REPO / "k8s/roles/monitor-bridge/files",
     REPO / "scripts/renderer/job_files",
     REPO / "scripts/deploy_tools",
-    REPO / "scripts/lib/longhorn_lib",
 )
 
 MUST_FIND = frozenset(
