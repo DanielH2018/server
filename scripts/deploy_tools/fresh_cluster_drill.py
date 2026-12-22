@@ -44,9 +44,10 @@ import yaml
 from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
-from lib.k8s_conditions import ConditionStatus
+from lib.k8s_conditions import NO_CONDITION, ConditionStatus
+from lib.k8s_objects import K8sObject
 from lib.estate import shared_vars
-from lib.json_types import as_list, as_object, as_object_list, text_or
+from lib.json_types import JsonObject, as_list, as_object, as_object_list, text_or
 from lib.repo_paths import K8S_ROLES
 from renderer.deletion_drill import (
     FIXTURES,
@@ -55,7 +56,6 @@ from renderer.deletion_drill import (
     ROOT,
     TIMEOUT,
     _artifact_revision,
-    _condition,
     _find,
     _render_flux,
     _write_all,
@@ -231,7 +231,7 @@ def prereq_files() -> dict[str, str]:
     return files
 
 
-def host_path_volume(name: str, claim: dict, path: str) -> dict:
+def host_path_volume(name: str, claim: JsonObject, path: str) -> JsonObject:
     """The hostPath PersistentVolume `name` at `path`, pre-bound to `claim`.
 
     It copies the claim's class, size and access modes, so the claim binds although no
@@ -438,24 +438,25 @@ def build(out: Path, pubkey: str, encrypt: Callable[[str], str]) -> None:
     )
 
 
-def _ready(obj: dict | None) -> bool:
-    return _condition(obj, "Ready").status is ConditionStatus.TRUE
+def _object(items: list[dict], kind: str, name: str, namespace: str) -> K8sObject:
+    """The named object's typed view, with every field empty when `items` holds none."""
+    return K8sObject.from_item(_find(items, kind, name, namespace) or {})
 
 
-def _meta(obj: dict | None) -> dict:
-    return as_object((obj or {}).get("metadata") or {}, "metadata")
+def _ready(obj: K8sObject) -> bool:
+    return obj.condition("Ready") is ConditionStatus.TRUE
 
 
-def _labels(obj: dict | None) -> dict:
-    return as_object(_meta(obj).get("labels") or {}, "labels")
+def _message(obj: K8sObject) -> str:
+    return obj.conditions.get("Ready", NO_CONDITION).message
 
 
 def no_decrypt_problems(items: list[dict]) -> list[str]:
     """Judge the plumbing closure without `sops-age`: `cluster-vars` fails on decryption."""
-    cluster_vars = _find(items, "Kustomization", CLUSTER_VARS, FLUX_NAMESPACE)
+    cluster_vars = _object(items, "Kustomization", CLUSTER_VARS, FLUX_NAMESPACE)
     if _ready(cluster_vars):
         return [f"{CLUSTER_VARS} is Ready without the sops-age Secret"]
-    message = _condition(cluster_vars, "Ready").message
+    message = _message(cluster_vars)
     if "decrypt" not in message.lower() and "sops-age" not in message:
         return [f"{CLUSTER_VARS} failed, but not on decryption: {message[:200]!r}"]
     return []
@@ -472,7 +473,7 @@ def before_root_problems(items: list[dict]) -> list[str]:
         problems.append(f"Kustomization {FRESH} exists before the root was applied")
     if _find(items, "ConfigMap", FRESH_MARKER, FRESH):
         problems.append(f"ConfigMap {FRESH_MARKER} exists before the root was applied")
-    labels = _labels(_find(items, "PersistentVolumeClaim", CLAIM, FRESH))
+    labels = _object(items, "PersistentVolumeClaim", CLAIM, FRESH).labels
     if RESTORED_LABEL not in labels:
         problems.append(f"claim {CLAIM} lacks the stand-in's label")
     if OWNER_LABEL in labels:
@@ -491,37 +492,38 @@ def fresh_cluster_problems(
     be served and applied, which its ConfigMap proves. The root must have adopted the
     closure applied by hand and the claim whose uid is `standin_uid`, neither recreated.
     """
-    source = _find(items, "OCIRepository", ROOT, FLUX_NAMESPACE)
+    source = _object(items, "OCIRepository", ROOT, FLUX_NAMESPACE)
     revision = _artifact_revision(items)
     problems = []
-    if (source or {}).get("spec", {}).get("url") != url:
+    if source.spec.get("url") != url:
         problems.append(f"OCIRepository {ROOT} does not follow {url}")
     if not _ready(source):
-        message = _condition(source, "Ready").message or "no Ready condition"
+        message = _message(source) or "no Ready condition"
         problems.append(f"OCIRepository {ROOT} is not Ready: {message[:200]}")
-    if _condition(source, "SourceVerified").status is not ConditionStatus.TRUE:
+    if source.condition("SourceVerified") is not ConditionStatus.TRUE:
         problems.append(f"OCIRepository {ROOT} reports no SourceVerified=True")
     if not revision.startswith(f"{tag}@"):
         problems.append(f"the served revision {revision!r} is not the {tag} bundle's")
-    ks = _find(items, "Kustomization", FRESH, FLUX_NAMESPACE)
-    if (ks or {}).get("status", {}).get("lastAppliedRevision") != revision:
+    ks = _object(items, "Kustomization", FRESH, FLUX_NAMESPACE)
+    if ks.status.get("lastAppliedRevision") != revision:
         problems.append(f"Kustomization {FRESH} has not applied {revision}")
-    plumbing = _find(items, "Kustomization", PLUMBING, FLUX_NAMESPACE)
+    plumbing = _object(items, "Kustomization", PLUMBING, FLUX_NAMESPACE)
     for name, obj in ((PLUMBING, plumbing), (FRESH, ks)):
         if not _ready(obj):
             problems.append(f"Kustomization {name} is not Ready")
-    if _labels(plumbing).get(OWNER_LABEL) != ROOT:
+    if plumbing.labels.get(OWNER_LABEL) != ROOT:
         problems.append(f"Kustomization {PLUMBING} was not adopted by the root")
     if _find(items, "ConfigMap", FRESH_MARKER, FRESH) is None:
         problems.append(
             f"ConfigMap {FRESH_MARKER} is missing, so the bundle was not applied"
         )
-    claim = _find(items, "PersistentVolumeClaim", CLAIM, FRESH)
-    if RESTORED_LABEL not in _labels(claim):
+    claim = _object(items, "PersistentVolumeClaim", CLAIM, FRESH)
+    if RESTORED_LABEL not in claim.labels:
         problems.append(f"claim {CLAIM} lost the stand-in's label")
-    if _meta(claim).get("uid") != standin_uid:
+    held = _find(items, "PersistentVolumeClaim", CLAIM, FRESH) or {}
+    if held.get("metadata", {}).get("uid") != standin_uid:
         problems.append(f"claim {CLAIM} is not the stand-in's object (uid changed)")
-    if _labels(claim).get(OWNER_LABEL) != FRESH:
+    if claim.labels.get(OWNER_LABEL) != FRESH:
         problems.append(f"claim {CLAIM} is not owned by Kustomization {FRESH}")
     secret = _find(items, "Secret", CLUSTER_VARS_SECRET, FLUX_NAMESPACE)
     if FIXTURE_KEY not in (secret or {}).get("data", {}):
