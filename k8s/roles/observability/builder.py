@@ -110,7 +110,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     spec = {
         # A flaky check fails rather than passing on a retry.
         "backoffLimit": 0,
-        # Below the 600s manifests_rollout_timeout_default every `<tag>-verify`
+        # Below the 600s `k8s_roles.ROLLOUT_TIMEOUT_DEFAULT` every `<tag>-verify`
         # Kustomization takes.
         "activeDeadlineSeconds": 120,
         "template": {

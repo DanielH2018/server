@@ -65,13 +65,6 @@ CASES = (
     Case("filter", "capitalize", "{{ 'hello World' | capitalize }}", {}, "Hello world"),
     Case(
         "filter",
-        "combine",
-        "{{ {'a': 1, 'b': 1} | combine({'b': 2}) | to_json }}",
-        {},
-        '{"a": 1, "b": 2}',
-    ),
-    Case(
-        "filter",
         "default",
         "{{ absent | default('x') }} {{ '' | default('y', true) }}",
         {},

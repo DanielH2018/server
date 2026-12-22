@@ -16,7 +16,7 @@ import subprocess
 
 from lib.repo_paths import REPO
 
-LINE_CEILING = 14253
+LINE_CEILING = 14222
 BUILDER_CEILINGS = {
     "crowdsec.py": 234,
     "edge.py": 436,
