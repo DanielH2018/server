@@ -217,6 +217,8 @@ PRODUCTION cluster unless you say otherwise: pass `--cluster prod|stage`, and
 It exits 0 only when the Deployment **or DaemonSet** is fully rolled out
 (observed generation caught up, every replica updated + ready + available) **and** no container
 restarted in the last 180s. An unreadable restart time counts as recent, so it fails closed.
+When a container has no exit record, the gate reads its running start time, because the last
+restart cannot be later than that.
 
 Both halves matter — readiness flips a Deployment to Available before a bad liveness probe starts
 killing it, so a rollout check alone reports green on a crashlooping pod.
