@@ -95,9 +95,7 @@ def dispatch(command, load, monkeypatch, capsys, cwd=_REPO, **tool_input):
 def test_the_arm_census_is_the_hooks_that_were_merged():
     names = tuple(name for name, _ in _mod._DECISION_ARMS) + (_mod._CONTEXT_ARM[0],)
     assert names == EXPECTED_ARMS
-    rewrites = tuple(name for name, _ in _mod._REWRITE_ARMS)
-    assert rewrites == ("strip-cd-cwd", "uv-python")
-    for name in names + rewrites:
+    for name in (*names, _mod._REWRITE_ARM[0]):
         assert os.path.exists(os.path.join(_HOOKS, f"{name}.py")), name
 
 
@@ -203,29 +201,6 @@ def test_accept_a_rewrite_keeps_the_rest_of_the_tool_input(
     }
 
 
-def test_accept_a_cd_into_the_cwd_reaches_uv_python_without_the_cd(
-    sandbox, monkeypatch, capsys
-):
-    """The two rewrites chain: the stripped text is what `uv-python` routes."""
-    out = dispatch(
-        f"cd {_REPO} && pytest --version",
-        sandbox,
-        monkeypatch,
-        capsys,
-        run_in_background=True,
-    )
-    assert out["updatedInput"] == {
-        "command": "uv run pytest --version",
-        "run_in_background": True,
-    }
-
-
-def test_reject_a_cd_out_of_the_cwd_is_not_stripped(sandbox, monkeypatch, capsys):
-    other = os.path.dirname(_REPO)
-    out = dispatch(f"cd {other} && git status", sandbox, monkeypatch, capsys)
-    assert out is None or "updatedInput" not in out
-
-
 # The auto-mode classifier refuses a call whose input a hook changed, so no arm may answer with
 # `updatedInput` there.
 
@@ -248,13 +223,6 @@ def test_auto_mode_a_bare_pytest_is_not_rewritten_in_place(
     sandbox, monkeypatch, capsys
 ):
     out = dispatch_auto("pytest --version", sandbox, monkeypatch, capsys)
-    assert out is None or "updatedInput" not in out
-
-
-def test_auto_mode_a_cd_into_the_cwd_is_not_rewritten_in_place(
-    sandbox, monkeypatch, capsys
-):
-    out = dispatch_auto(f"cd {_REPO} && git status", sandbox, monkeypatch, capsys)
     assert out is None or "updatedInput" not in out
 
 

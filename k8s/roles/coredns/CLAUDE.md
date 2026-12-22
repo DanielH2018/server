@@ -27,6 +27,10 @@ the bundle from GHCR. A bad apply here stops name resolution, and host probes st
   the bundled manifest, labelled with the k3s version it came from, plus the tag's digest. The
   test records that digest per tag in `_DIGESTS`, so an excerpt naming a new tag fails until a
   k3s bump records the new digest (`docs/recovery/upgrades/k3s-upgrade.md`).
+- **It runs two replicas.** The hostname spread (`DoNotSchedule`, `maxSkew 1`) puts one on each
+  node, so a roll or a daniel-box reboot leaves a resolver serving. With daniel-server down the
+  second pod stays Pending, and the rollout reads as not fully available. Both replicas read
+  one ConfigMap, so a bad Corefile still breaks both.
 - **The ConfigMap declares only `Corefile`.** k3s's node controller writes `NodeHosts` and
   keeps writing it, so Flux must never declare that key.
   `tests/test_coredns_render.py` holds the one-key rule and the Corefile's named members.

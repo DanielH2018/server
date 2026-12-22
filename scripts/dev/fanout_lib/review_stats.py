@@ -11,8 +11,9 @@
   printed none, `not-run` for a batch that ran no landing.
 - `spend` and `median_cost`: a batch's cost is its first record's plus its resumed units'.
 
-`--by-rung` prints the measures once per implementer rung (`<model>-<effort>`), taken from the
-batch's first record; a record that names no implementer counts under `unknown`.
+`--by-rung` prints the measures once per implementer rung (`<model>-<effort>`) and the model
+version its implement phase ran on, taken from the batch's first record. A record that names no
+version counts under the rung alone, and one that names no implementer under `unknown`.
 
 A record keeps the keys its pipeline wrote, and a key this module does not name is not read.
 
@@ -64,7 +65,7 @@ def summarize(rows: list[dict]) -> dict:
 
 
 def by_rung(rows: list[dict]) -> dict[str, dict]:
-    """`summarize` over each implementer rung's batches, keyed by rung name."""
+    """`summarize` over each implementer rung's batches, keyed by rung and model version."""
     batches, orphans = _batches(rows)
     rungs: dict[str, tuple[list[list[dict]], list[dict]]] = defaultdict(
         lambda: ([], [])
@@ -145,7 +146,9 @@ def _cost(record: dict) -> float:
 def _rung(record: dict) -> str:
     rung = record.get("implementer")
     if isinstance(rung, dict) and rung.get("model") and rung.get("effort"):
-        return f"{rung['model']}-{rung['effort']}"
+        name = f"{rung['model']}-{rung['effort']}"
+        version = (record.get("models") or {}).get("implement")
+        return f"{name} ({version})" if version else name
     return "unknown"
 
 
@@ -223,7 +226,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument(
         "--by-rung",
         action="store_true",
-        help="the measures per implementer rung (<model>-<effort>)",
+        help="the measures per implementer rung (<model>-<effort>) and model version",
     )
     p.add_argument("--json", action="store_true", help="print the measures as JSON")
     args = p.parse_args(argv)

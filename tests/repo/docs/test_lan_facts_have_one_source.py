@@ -69,6 +69,11 @@ ALLOWLIST: list[tuple[str, str]] = [
         r"^k8s/roles/monitor-bridge/files/bridge/config\.py$",
         "shipped runtime file (runs in-pod); no repo-side loader is reachable from there",
     ),
+    (
+        r"^k8s/roles/longhorn/files/patches/longhorn-instance-manager-policy\.yaml$",
+        "a kustomize patch is copied verbatim and cannot read a variable; "
+        "tests/longhorn/test_longhorn_instance_manager_policy.py holds it to k3s_cni0_gateways",
+    ),
     (r"^docs/reference/hosts\.md$", "generated page; hook-enforced, no hand edits"),
     (
         r"^docs/assets/generated/fragments/lan-addresses\.md$",

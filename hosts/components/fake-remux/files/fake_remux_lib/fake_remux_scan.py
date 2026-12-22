@@ -34,7 +34,7 @@ import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast
 
-# files/ (the install dir on the host): fake_remux_lib's parent, and where host_lib.py sits.
+# files/ (the install dir on the host): fake_remux_lib's parent.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fake_remux_lib import fake_remux_logic as frl
 

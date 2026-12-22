@@ -23,6 +23,7 @@ import signal
 import subprocess
 import sys
 
+sys.path.append("/usr/lib/homelab")
 from claude_config_lock import hold_settings
 from host_lib import atomic_write, export_transcript, parse_env_file
 

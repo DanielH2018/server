@@ -53,7 +53,7 @@ def source_lines(text: str) -> int:
     return len(code - docstrings)
 
 
-def _imported_modules(text: str) -> set[str]:
+def imported_modules(text: str) -> set[str]:
     """Every dotted module name `text` imports, at module level or inside a function."""
     names: set[str] = set()
     for node in ast.walk(ast.parse(text)):
@@ -92,7 +92,7 @@ def _programs(lib: Path) -> list[Path]:
 def _imports_of(lib: Path, path: Path) -> set[Path]:
     """The files under `lib` that `path` imports."""
     files: set[Path] = set()
-    for dotted in _imported_modules(path.read_text()):
+    for dotted in imported_modules(path.read_text()):
         files.update(_file_of(lib, dotted))
     return files - {path}
 

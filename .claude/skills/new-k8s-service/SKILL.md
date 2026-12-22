@@ -171,6 +171,10 @@ rules. A gated entry without a tier fails `validate/render_lib/k8s.py`
 and the deploy. Pick `two_factor` for anything that acts on a stolen password alone (a shell,
 a deploy trigger, a volume delete) and say why in the comment above the entry.
 
+**A new role and the fence that admits it cannot share a PR.** The render-diff gate refuses
+netpol-baseline gaining a `dependsOn` edge while its render moves, and a fence may only name a pod
+label some rendered pod carries. Ship the role at 0 replicas, then start it in the fence PR.
+
 ## 3. Secrets
 
 Add it with the `add-secret` skill, never by opening `secrets/secrets.yml` with `sops`. Ship
@@ -208,7 +212,7 @@ what gates the apply. Limits specific to a *brand-new* service:
   carries the entry applies both tags. A gate run before Prometheus loads the target skips the
   probe half with a note, so re-run the gate once `observability` reads Ready.
 
-The `deploy` skill has what each check before a merge catches.
+`docs/deploy/deploying.md` has what each check before a merge catches.
 
 **A role declaring `k8s_autodeploy: false` needs no step of its own.** renovate.json's rule is
 held to the derived list by a test, so a new denied role adds its paths there, and the Renovate

@@ -42,9 +42,9 @@ This guide defines the security standards for this homelab. The `security-review
 environment:
   - PASSWORD=mysecretpassword
 
-# GOOD — referenced from SOPS-encrypted vars
+# GOOD — the Pi's Compose files read it from compose.env; a k8s builder reads it from ctx
 environment:
-  - PASSWORD={{ my_service_password }}
+  - PASSWORD=${my_service_password}
 ```
 
 ---
@@ -56,7 +56,7 @@ environment:
 - **`privileged: true`** — flag as High unless there is a documented reason (e.g. WireGuard requires it); confirm it is intentional
 - **`network_mode: host`** — flag as Medium; most services should use the `proxy` network
 - **Volume mounts** — overly broad mounts (e.g. `- /:/host`) are Critical; mounting `/var/run/docker.sock` is High (grants full Docker control) — verify only `docker-proxy` uses it intentionally
-- **`cap_add`** — only `NET_ADMIN` (WireGuard) and `SYS_TIME` (NTP) are expected; anything else is suspicious
+- **`cap_add`** — only `NET_ADMIN` (WireGuard) is expected; anything else is suspicious
 - **Missing `restart: unless-stopped`** — Low; all services should restart automatically
 
 ### Traefik / Reverse Proxy
@@ -98,7 +98,7 @@ environment:
 
 - **Every web-facing service** behind Traefik must either have Authelia middleware or a documented reason it does not (e.g. has its own auth, is public by design)
 - **Exposed host ports** — services should not bind to `0.0.0.0:<port>` unless there is a specific reason (e.g. game servers, WireGuard UDP). Prefer letting Traefik handle ingress
-- **Default credentials** — check if any service (Grafana, Portainer, etc.) is deployed without changing default admin passwords via vars
+- **Default credentials** — check if any service (Grafana, n8n, etc.) is deployed without changing default admin passwords via vars
 
 ### Routes that skip Authelia
 
@@ -135,7 +135,7 @@ These risks are minimal in an infrastructure repo but apply to:
 | Path | What to look for |
 |------|-----------------|
 | `secrets/secrets.yml` | Must be SOPS-encrypted: every value reads `ENC[` (the key check in `.claude/rules/secrets.md`) |
-| `k8s/roles/*/templates/*.j2` | **Main surface.** No hardcoded secrets; also privileged/hostPath/hostNetwork pods, over-broad RBAC, missing `securityContext`, secrets in env/ConfigMaps, IngressRoutes skipping the `authelia` middleware |
+| `k8s/roles/*/builder.py`, `builder_lib/`, `templates/config/` | **Main surface.** No hardcoded secrets; also privileged/hostPath/hostNetwork pods, over-broad RBAC, missing `securityContext`, secrets in env/ConfigMaps, IngressRoutes skipping the `authelia` middleware |
 | `hosts/components/k3s-server/` | Cluster RBAC, the read-only ServiceAccount |
 | `hosts/components/pi-compose/services/*/compose.yaml.j2` | No hardcoded secrets (daniel-pi tier); a secret arrives through `compose.env` |
 | `estate/vars.yml`, `k8s/vars.yml`, `hosts/vars.yml` | No secrets, only non-sensitive vars |
