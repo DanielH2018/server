@@ -10,8 +10,8 @@ is the source of truth — **HA UI edits are overwritten on deploy.** Read the r
 interdependent logic. Run everything from the repo root (your worktree).
 
 HA runs on the k3s cluster. The `k8s/roles/home-assistant/` role copies these files verbatim
-into ConfigMaps, so this role is the only place to change config. You deploy from daniel-box
-and verify with a rollout and the pod, not a container — see step 5.
+into ConfigMaps, so this role is the only place to change config. Merging the PR deploys it.
+Verify with a rollout and the pod, not a container — see step 5.
 
 ## 1. Pick the right file
 

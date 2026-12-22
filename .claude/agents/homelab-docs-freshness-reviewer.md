@@ -63,7 +63,8 @@ sentence?**
 
 - Find the source of truth the sentence describes: the role's `builder.py` or
   `builder_lib/`, `templates/config/`, `files/`, `defaults/`,
-  the `containers_list` entries in each `hosts/<host>/vars.yml`, `renovate.json`,
+  the `containers_list` entries in `k8s/services.yml`, the `compose_services` entries in
+  `hosts/daniel-pi/vars.yml`, `renovate.json`,
   a script's argparse, a cron template. A comment, another doc or a reassuring name is not a
   source of truth.
 - **A finding requires the quoted line that contradicts the sentence.** No quoted line, no finding.

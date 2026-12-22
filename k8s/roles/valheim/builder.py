@@ -5,6 +5,8 @@ from renderer.builders.role import Context, Manifest
 
 GAME_PORT = 2456
 QUERY_PORT = 2457
+# Covers the first-boot image pull plus SteamCMD's download.
+ROLLOUT_TIMEOUT = "1800s"
 
 # Both locations: /config/bepinex/plugins survives updates, and /opt/valheim/bepinex is what
 # loads. Wipe-then-copy into `homelab/`, so dropping a mod from valheim_k8s_mods removes its
@@ -68,10 +70,11 @@ def service(ctx: Context) -> Manifest:
     }
 
 
-def deployment(ctx: Context) -> Manifest:
-    mods = {
+def mods_init(ctx: Context) -> Manifest:
+    """The container that copies the plugins into place, from the image built only with mods."""
+    return {
         "name": "mods",
-        "image": ctx["valheim_k8s_mods_image"],
+        "image": workload.built_image(ctx, "valheim"),
         "imagePullPolicy": "IfNotPresent",
         "command": ["sh", "-eu", "-c", INSTALL_MODS],
         "securityContext": workload.hardened_security_context(),
@@ -80,6 +83,9 @@ def deployment(ctx: Context) -> Manifest:
         ),
         "volumeMounts": VOLUME_MOUNTS,
     }
+
+
+def deployment(ctx: Context) -> Manifest:
     server = {
         "name": "valheim",
         "image": ctx["valheim_k8s_image"],
@@ -145,10 +151,7 @@ def deployment(ctx: Context) -> Manifest:
             **workload.spec_shell("Recreate"),
             # No `replicas`: deploy.local's Games panel owns the count (ADR-0033), and Flux
             # would reset it.
-            # progressDeadlineSeconds equals Flux's timeout (manifests_rollout_timeout).
-            "progressDeadlineSeconds": int(
-                ctx["valheim_k8s_rollout_timeout"].removesuffix("s")
-            ),
+            "progressDeadlineSeconds": int(ROLLOUT_TIMEOUT.removesuffix("s")),
             "selector": {"matchLabels": {"app": "valheim"}},
             "template": {
                 "metadata": {
@@ -160,7 +163,11 @@ def deployment(ctx: Context) -> Manifest:
                     # pod reports healthy. Moves only with the L2Advertisement nodeSelector.
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
                     **workload.pod_shell("homelab-standard"),
-                    **({"initContainers": [mods]} if ctx["valheim_k8s_mods"] else {}),
+                    **(
+                        {"initContainers": [mods_init(ctx)]}
+                        if ctx["valheim_k8s_mods"]
+                        else {}
+                    ),
                     "containers": [server],
                     # Room for the shutdown save instead of SIGKILL at the default 30s.
                     "terminationGracePeriodSeconds": 120,

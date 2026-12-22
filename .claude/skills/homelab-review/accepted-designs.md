@@ -41,7 +41,8 @@ that makes the trade-off. When an entry moves there, delete it here.
 
 ## backup-observability
 
-- The B2 free tier IS the offsite.
+- The offsite is two targets: Cloudflare R2 for the daily tier and Backblaze B2 for the
+  weekly one (`docs/adr/0007-backup-tiering-r2-daily-b2-weekly.md`).
 - The no-backup volume tier is deliberate: TSDBs, crowdsec-db, and
   valheim's SteamCMD install volume are re-downloadable, while valheim's *world* volume IS
   backed up. `docs/adr/background/longhorn-backup-tiering.md` is the tiering doc.

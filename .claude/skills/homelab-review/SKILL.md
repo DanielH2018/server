@@ -71,7 +71,7 @@ order:
    ```bash
    ls -1 "$HOME"/.claude/projects/-*-server/memory/review-*-state.md 2>/dev/null | grep -v -- '-ha-state' | sort | tail -2
    ```
-   **Zero ledgers is a valid state, not a missing file.** Step 7 deletes a ledger once its durable
+   **Zero ledgers is a valid state, not a missing file.** Step 7 archives a ledger once its durable
    rows are folded into the standing list, so an empty match means nothing has shipped since the
    last fold. Say so in the report and prime from item 1 alone.
 3. Any other accepted-decision memory the auto-memory index surfaces for an in-scope area.
@@ -367,14 +367,14 @@ Tests that assert a rule's text, and never its effect, pass while the hole is op
     `findings.py close <n> --refuted --reason`), so the register holds it and `open` refuses to
     re-file it. A finding held from the public tracker for disclosure reasons stays in the
     ledger only.
-  - **Propose deleting the ledger two runs back once its durable rows are folded**, and say so in the
-    standing list's fold history. Step 2 reads only the newest two, so an older ledger is
-    injected at session start, counted against the store, and never read — archiving it kept
-    the cost and dropped the use. Check three things before you delete it: every durable row is
+  - **Propose moving the ledger two runs back to the store's `archive/` once its durable rows are folded**, and say so in the
+    standing list's fold history. Step 2 reads only the newest two, so an older ledger's
+    index line costs every session and nothing reads it. Drop that line in the same edit.
+    Check three things before you archive it: every durable row is
     folded into the standing list, every refuted lead is filed as an issue closed `--refuted`,
     and every finding held off the public tracker for disclosure reasons has been carried
     forward into a newer ledger. A ledger still holding the only copy of one of those is not
-    distilled yet — finish the fold, then delete on the next run.
+    distilled yet — finish the fold, then archive it on the next run.
   - Promote a trade-off or refutation only on a **second** independent occurrence or against
     real evidence (a diff, a log, a passing test, live `probe.py` state). One run's say-so is a
     candidate: written into memory, it is injected every session and reinforces itself even when

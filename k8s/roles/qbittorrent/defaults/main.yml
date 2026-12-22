@@ -1,8 +1,6 @@
 ---
 # Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
 # content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
-qbittorrent_k8s_image: "{{ k8s_ghcr_pull_host }}/qbittorrent:{{ k8s_built_image_tags.get('qbittorrent', 'latest') }}"
-
 image_builder_builds:
   - image_builder_name: qbittorrent
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
