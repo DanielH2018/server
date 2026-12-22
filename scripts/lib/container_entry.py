@@ -61,6 +61,7 @@ _CLAUDE_ACCESS = pydantic.create_model(
     __config__=_STRICT,
     level=(Literal["closed", "tests_only", "read_only"], ...),
     post_reads=(_STRINGS, None),
+    closed_paths=(_STRINGS, None),
 )
 
 # The keys each list's entries may carry, as `pydantic.create_model` fields: (type, default).
