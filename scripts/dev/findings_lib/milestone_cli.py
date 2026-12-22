@@ -41,7 +41,7 @@ def open_issues(args: argparse.Namespace, tools: FindingsTools) -> list[Issue]:
     """
     try:
         return milestone.held_issues(
-            load_issues("open", tools),
+            load_issues(tools),
             args.milestone,
             tools.owner_name,
             gh_json=tools.gh_json,
@@ -246,7 +246,7 @@ def _run(args: argparse.Namespace, tools: FindingsTools) -> int:
     open_now = milestone.open_numbers(repo, gh_json=tools.gh_json)
     claimed = [
         i.number
-        for i in load_issues("open", tools)
+        for i in load_issues(tools)
         if i.holder == branch and not milestone.keeps_its_issues(i.milestone, open_now)
     ]
     prs = as_object_list(

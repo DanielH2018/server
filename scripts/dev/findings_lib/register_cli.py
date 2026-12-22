@@ -108,7 +108,7 @@ def cmd_verify(args: argparse.Namespace, tools: FindingsTools) -> int:
         sys.stderr.write("verify: need --all or at least one issue number\n")
         return FINDINGS_BAD_ARGS
     issues = (
-        load_issues("open", tools)
+        load_issues(tools)
         if args.all
         else [_load_issue(n, tools) for n in args.numbers]
     )
@@ -132,7 +132,7 @@ def cmd_sync_board(args: argparse.Namespace, tools: FindingsTools) -> int:
     Returns:
         1 if any issue's board item could not be synced, 0 otherwise.
     """
-    numbers = args.numbers or [i.number for i in load_issues("open", tools)]
+    numbers = args.numbers or [i.number for i in load_issues(tools)]
     outcomes = tools.sync_board(numbers, tools.repo, dry_run=args.dry_run)
     counts: dict[str, int] = dict.fromkeys((UPDATED, UNCHANGED, FAILED), 0)
     for outcome, _ in outcomes.values():
