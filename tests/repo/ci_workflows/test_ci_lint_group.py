@@ -20,7 +20,7 @@ from lib.json_types import as_object
 
 PYPROJECT = REPO / "pyproject.toml"
 WORKFLOWS = REPO / ".github" / "workflows"
-LINT_TOOLS = {"actionlint-py", "zizmor", "ty", "pyright", "mkdocs-material", "ruff"}
+LINT_TOOLS = {"actionlint-py", "zizmor", "pyright", "mkdocs-material", "ruff"}
 KNOWN_LINT_FREE = {
     ("ci.yml", "pytest"),
     ("ci.yml", "pr_gates"),
@@ -29,13 +29,12 @@ KNOWN_LINT_FREE = {
     ("promote.yml", "render"),
     ("render-diff.yml", "render-diff"),
     ("image-leg.yml", "image-leg"),
-    ("bootstrap-drill.yml", "drill"),
     ("flux-deletion-drill.yml", "drill"),
     ("prune-artifacts.yml", "prune"),
 }
 KNOWN_LINTING = {("ci.yml", "hooks")}
 RUNS_A_HOOK = re.compile(
-    r"\bprek run\b|\buv run (?:--\S+ )*(?:ruff|ty|pyright|zizmor|actionlint|mkdocs)\b"
+    r"\bprek run\b|\buv run (?:--\S+ )*(?:ruff|pyright|zizmor|actionlint|mkdocs)\b"
 )
 
 

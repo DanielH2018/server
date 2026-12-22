@@ -54,7 +54,7 @@ rules:
   # Belt-and-braces if the SA is ever widened. Keep it below the Secret-read rule: its refused
   # Secret attempts must stay logged.
   - level: None
-    users: ["system:serviceaccount:{{ k3s_server_readonly_sa_namespace }}:{{ k3s_server_readonly_sa_name }}"]
+    users: ["system:serviceaccount:{{ k3s_readonly_sa_namespace }}:{{ k3s_readonly_sa_name }}"]
     verbs: ["get", "list", "watch"]
 
   # Kubelet and node-lease heartbeats: one write per node every few seconds, forever.

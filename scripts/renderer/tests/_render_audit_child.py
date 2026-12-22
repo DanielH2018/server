@@ -116,7 +116,7 @@ def _main(spec: dict) -> int:
         child.start()
         child.join(30)
         return 0
-    sys.modules["ansible"] = None  # ty: ignore[invalid-assignment]  # pyright: ignore[reportArgumentType]
+    sys.modules["ansible"] = None  # pyright: ignore[reportArgumentType]
     from renderer import homelab_render
 
     return homelab_render.cluster(Path(spec["out"]), spec["tags"], Path(spec["stubs"]))

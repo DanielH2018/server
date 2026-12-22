@@ -17,8 +17,7 @@ paragraph here disagrees with it, the script is right.
 
 Every step that writes to the cluster or to `DEPLOY_HOLD` is **operator-only**. The agent's
 permissions deny `sudo` and every `kubectl` write, and plain `kubectl` is read-only. The
-design and the reasoning behind each step are in
-`docs/archive/deploy/d5-bulk-move.md`, *The revert runbook (D5.2c)*.
+design of the hold is in `docs/deploy/flux-deploy-plane.md`, *Snapshot roles hold without a reset*.
 
 The runbook starts from a stateful hold. When a failed revision R changed a snapshot role,
 `promote` writes `DEPLOY_HOLD` as `<R> stateful=<names>`, does **not** reset `prod`, and
@@ -28,10 +27,6 @@ changed snapshot role it prints that role's `digest8`, the snapshot prefix of ea
 and a command block in Branch 1's order: the classify command, two suspends, one revert run,
 and two resumes. Beside the classify command it prints the string a role that attempted R
 reads there, `prod@sha256:<digest>`.
-
-**Prerequisites that land in other slices.** The hold post comes from D5.2b1, and the
-`reset_to_last_good` input that Branch 1's reset dispatches comes from D5.2b2. Until both
-are on master, no stateful hold exists, and the runbook has nothing to start from.
 
 ### Choosing the branch
 
@@ -111,7 +106,7 @@ resumed `<s>` re-applies whatever `prod` names.
    applies `last-good`'s spec, which restores the replica count.
 5. **Clear the hold.** Land the revert of the failed commit. Then clear the hold with
    `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server` and dispatch `promote`
-   for the revert, by D2's procedure in `docs/deploy/flux-deploy-plane.md`.
+   for the revert, as *Clearing a hold* in `docs/deploy/flux-deploy-plane.md` says.
 
 A co-changed role that attempted R and applied it successfully may skip steps 1, 2 and 4
 only when the operator records in the hold's thread that its R-written data suits
@@ -178,7 +173,8 @@ sudo .venv/bin/python -B scripts/backup/volume_revert.py --service <s> --namespa
 - **It reads the `<tag>-snapshot` Job's snapshots unchanged.** The Job names each one
   `autodeploy-<tag>-<digest8>-<claim>-<token>`, the shape `volume-snapshot` uses. The script
   builds its prefix with `scripts/renderer/renderer_lib/snapshot.py:snapshot_name`, and
-  `--sha` takes eight or more lowercase hex digits verbatim.
+  `--sha` takes eight or more lowercase hex digits verbatim. Read `digest8` from the snapshot's
+  name. The hash that ends the Job's name, `snapshot-<tag>-<spec digest8>`, is a different digest.
 - **Its dry run answers whether a snapshot exists.** Drop `--apply` and run it as yourself with
   `uv run python`. It resolves each claim and prints the snapshot a real run would revert to.
 - **It finds every claim's snapshot before it scales anything**, so a missing snapshot on a
@@ -198,8 +194,6 @@ resume order. After the flux PR the drill runs again, and waits through one reco
 root and of `speedtest` before step 2.
 
 ### Drill record
-
-The full evidence for each drill is in `docs/archive/deploy/d5-bulk-move.md`.
 
 - **Wave B, before the flux PR.** [#5605](https://github.com/DanielH2018/server/pull/5605)
   broke speedtest's readinessProbe, and the revert

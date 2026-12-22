@@ -112,7 +112,6 @@
       "managerFilePatterns": [
         "/(^|/)\\.github/workflows/promote\\.yml$/",
         "/(^|/)\\.github/workflows/ci\\.yml$/",
-        "/(^|/)\\.github/workflows/bootstrap-drill\\.yml$/",
         "/(^|/)\\.github/workflows/flux-deletion-drill\\.yml$/"
       ],
       "matchStrings": [
@@ -1356,6 +1355,9 @@
       ],
       "matchFileNames": [
         "hosts/components/pi-compose/services/autoheal/compose.yaml.j2"
+      ],
+      "matchDepNames": [
+        "willfarrell/autoheal"
       ],
       "schedule": [
         "before 6am on the first day of the month"

@@ -1,10 +1,6 @@
 # The tunables of the backup-health, disk-health and token-drift checks. The renderer loads this
 # file beneath component.yml's own defaults.
 
-# Namespace of the drill's stamp ConfigMap; it mirrors the Flux role's `longhorn_drill_namespace`
-# (a test holds the pair equal).
-k3s_longhorn_restore_drill_namespace: homelab
-
 # Fire stamp for the B2-accounting cron, owned by sys_user so cron writes and backup-health reads
 # it.
 # Check 10 tells 'fired and failed' from 'stopped' by it; the /etc/cron.d stat cannot (0700 root).

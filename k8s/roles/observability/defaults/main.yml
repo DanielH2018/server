@@ -149,11 +149,6 @@ k8s_claims:
     size: "{{ observability_alertmanager_storage }}"
     namespace: "{{ k8s_observability_namespace }}"
 
-# Loopback hostPort on the node, deliberately not a MetalLB VIP: with content logging on, it must
-# not be LAN-reachable.
-# Paired with claude_code_otlp_host_ip/_port; test_claude_artifacts_node_timers.py holds them equal.
-observability_otlp_port: 4317
-observability_otlp_host_ip: 127.0.0.1
 # otelq hardcodes 127.0.0.1 on 3100/9090/3200, so a ClusterIP-only Service is unreachable; these
 # backends hold prompts verbatim, so the node listener must never bind 0.0.0.0.
 observability_query_host_ip: 127.0.0.1

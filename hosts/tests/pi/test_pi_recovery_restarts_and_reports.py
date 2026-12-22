@@ -52,9 +52,7 @@ LINK = f"{UNIT_DIR}/timers.target.wants/{RECOVERY_TIMER}"
 PI_CONTAINERS = [entry["name"] for entry in pi_entries_in(PI_HOST_VARS)]
 EXPECTED_WATCH_SET = {*PI_CONTAINERS, "docker-proxy-lifecycle"}
 # A compose sub-service, not a compose_services entry, so iterating the list alone would miss it.
-MUST_WATCH = frozenset(
-    {"autoheal", "docker-proxy", "docker-proxy-lifecycle", "wg-easy"}
-)
+MUST_WATCH = frozenset({"autoheal", "docker-proxy-lifecycle", "wg-easy"})
 
 ALL = sorted(EXPECTED_WATCH_SET)
 

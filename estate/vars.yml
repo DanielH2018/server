@@ -49,6 +49,53 @@ game_servers:
 # Fixed PAN ids so a redeploy never regenerates the mesh; network_key is sensitive (SOPS).
 slzb_ip: 10.0.0.127
 
+# Values a k8s role and a host package both render. Each keeps the name of the role it describes.
+#
+# The artifacts pod mounts these trees, and that node's package creates them and pulls the peers in.
+artifacts_k8s_node: "{{ k8s_primary_node }}"
+# The tree Claude Code's artifact-design skill writes to on each host.
+artifacts_host_dir: /home/ubuntu/.claude/artifacts
+# One subdirectory per host, which becomes the /a/<host>/ path segment the index and GUI filter on.
+artifacts_peer_dir: /home/ubuntu/.claude/artifacts-peer
+# Pulled by the artifacts node, the only side that can open the connection. The same connection
+# carries the star list back to `stars_path`.
+artifacts_peer_sources:
+  - name: daniel-server
+    ssh_target: daniel-server
+    path: /home/ubuntu/.claude/artifacts
+    stars_path: /home/ubuntu/.claude/artifact-stars.txt
+# Outside /home/ubuntu, which `claude` cannot traverse (0750). Change it with the dotfiles'
+# CLAUDE_ARTIFACT_STARS_FILE.
+artifacts_stars_dir: /var/lib/artifact-stars
+artifacts_stars_name: stars.txt
+# Loopback hostPort on the node, deliberately not a MetalLB VIP: with content logging on, it must
+# not be LAN-reachable. daniel-box's package probes it and fences the unattended sessions to it.
+observability_otlp_port: 4317
+observability_otlp_host_ip: 127.0.0.1
+# The docs pod's hostPath, which docs-refresh builds into. NOT inside the repo checkout: a GitOps
+# `git pull` rewrites that tree, and replacing a served directory mid-request is a failure with no
+# upside.
+docs_host_site_dir: "/home/{{ sys_user }}/docs-site"
+# Mode is inherited from daniel-server's containers/data (0755) and deliberately not enforced.
+media_volume_host_path: /srv/media
+# The Pi's wg-easy config. The key's forced command refuses every other path.
+pi_peer_backup_src_dir: "/home/{{ sys_user }}/server/containers/wg-easy/config/"
+# upsd's Service, pinned because daniel-box's upsmon.conf names the address.
+nut_k8s_cluster_ip: 10.43.171.124
+# Sonarr's Service, pinned because fake-remux on daniel-box calls it and that host has no cluster DNS.
+sonarr_k8s_cluster_ip: 10.43.114.186
+# The ServiceAccount behind the hosts' read-only kubeconfig, which the audit policy exempts.
+k3s_readonly_sa_name: homelab-readonly
+k3s_readonly_sa_namespace: kube-system
+# The API server trusts tokens Authelia issues to this client: Authelia's default
+# `id_token_audience_mode: specification` puts only the client id in `aud`.
+headlamp_k8s_oidc_client_id: headlamp
+# Keeps an Authelia group from reading as a built-in `system:` group in RBAC.
+k3s_oidc_groups_prefix: "oidc:"
+
+# The homelab-ui browser logs in to the LAN portal as this account. Plaintext on purpose.
+authelia_k8s_agent_user: claude-agent
+
 # The label values loki-homelab's streams carry, one entry per stream role. Both log
 # shippers stamp their streams from this map: k8s/roles/loki-homelab's Alloy for the cluster nodes
 # and hosts/components/pi-log-forwarder for daniel-pi. monitor-bridge's LogQL selectors in

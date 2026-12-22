@@ -25,8 +25,10 @@ _SERVICES = "hosts/components/pi-compose/services"
 
 # Named rather than derived, so a service that loses its manager fails as a missing member.
 PI_IMAGES = {
-    f"{_SERVICES}/autoheal/compose.yaml.j2": {"willfarrell/autoheal"},
-    f"{_SERVICES}/docker-proxy/compose.yaml.j2": {"lscr.io/linuxserver/socket-proxy"},
+    f"{_SERVICES}/autoheal/compose.yaml.j2": {
+        "lscr.io/linuxserver/socket-proxy",
+        "willfarrell/autoheal",
+    },
     f"{_SERVICES}/wg-easy/compose.yaml.j2": {"ghcr.io/wg-easy/wg-easy"},
 }
 

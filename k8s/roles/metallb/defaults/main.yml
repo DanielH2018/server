@@ -1,7 +1,7 @@
 ---
 # MetalLB serves every LoadBalancer VIP (Traefik's edge, Pi-hole's DNS). The app manifest is an
 # in-tree copy, files/upstream/metallb-native.yaml, byte for byte what the item's `url` serves.
-# No render may fetch a URL (D5, C1), so the renderer attaches the copy to this tag's bundle
+# No render may fetch a URL, so the renderer attaches the copy to this tag's bundle
 # verbatim, and `sha256` still describes what Flux applies. scripts/dev/vendor_manifest.py owns
 # the item's shape and the refresh:
 #   uv run python scripts/dev/vendor_manifest.py metallb

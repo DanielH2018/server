@@ -21,7 +21,6 @@ TEMPLATE = ("components", "claude-code", "claude-guardrail-audit.sh.j2")
 CHECK_LIB = "/usr/lib/homelab/homelab-check-lib.sh"
 REAL_CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
 DEFAULTS = load_defaults(REPO / "hosts" / "components" / "claude-code")
-RENOVATE_DEFAULTS = load_defaults(REPO / "hosts" / "components" / "renovate-agent")
 HARDENING_WATCH = "-w /etc/passwd -p wa -k identity"
 
 AUDITCTL = r"""#!/usr/bin/env bash
@@ -183,7 +182,7 @@ def test_the_defaults_watch_both_memory_stores_and_the_renovate_agent_home():
     renovate = [
         p
         for p in DEFAULTS["claude_code_guardrail_audit_paths"]
-        if "renovate-agent" in p
+        if "renovate_agent" in p
     ]
-    home = RENOVATE_DEFAULTS["renovate_agent_home"]
+    home = "{{ renovate_agent_home }}"
     assert renovate == [f"{home}/.claude/settings.json", f"{home}/.claude/hooks"]

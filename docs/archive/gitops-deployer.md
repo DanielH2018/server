@@ -236,7 +236,7 @@ applies, defers, alerts on or owes such a role. Without that branch of
 Every `platform: k8s` entry is Flux's, which applies the tag through `promote`. The tick skips
 such a tag, so the deployer never applies, defers, alerts on or owes it. D2's plan has the
 design:
-[The ownership flag and its three readers](../archive/deploy/d2-first-leaf.md#the-ownership-flag-and-its-three-readers).
+The ownership flag and its three readers.
 H1.9 dropped the flag itself, and `scripts/lib/k8s_roles.py:k8s_tags` reads the tags.
 
 ### Both apply arms are forward-only

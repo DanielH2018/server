@@ -31,7 +31,7 @@ Gather from the user (or infer from context):
 6. Confirm the target host is `daniel-pi`. If the answer is `daniel-server` or `daniel-box`,
    stop and use `new-k8s-service`.
 
-Then make these changes. `hosts/components/pi-compose/services/docker-proxy/` is the worked
+Then make these changes. `hosts/components/pi-compose/services/autoheal/` is the worked
 example.
 
 **`hosts/daniel-pi/vars.yml` → `compose_services`**
@@ -53,7 +53,7 @@ example.
   no Traefik in front of it, so a service carries no routing labels.
 - Include a healthcheck if the image supports one. autoheal restarts any container whose
   healthcheck reports `unhealthy`, so the check must fail only when the service is broken.
-- **Set `logging.options.tag` to the service's name**, as `docker-proxy/` does.
+- **Set `logging.options.tag` to the service's name**, as `autoheal/` does.
   homelab-log-forwarder drops a line with no tag, so the service's log never reaches Loki
   (`hosts/lib/tests/components/test_pi_log_forwarder_component.py::test_every_pi_container_tags_its_log_with_its_name_is_clean`).
 - **A bind-mounted config file needs a hash label.** `up -d` recreates a container only when

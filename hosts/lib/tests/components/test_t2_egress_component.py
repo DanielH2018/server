@@ -259,7 +259,10 @@ def test_each_session_uid_reaches_the_otlp_collector_by_its_pre_dnat_address(box
     """The collector's port is a hostPort, so the hook sees the pod's address, not loopback."""
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     context = role_context(CLAUDE_CODE)
-    host, port = context["claude_code_otlp_host_ip"], context["claude_code_otlp_port"]
+    host, port = (
+        context["observability_otlp_host_ip"],
+        context["observability_otlp_port"],
+    )
     rules = statements(rendered(box, RULESET))
     [otlp] = [rule for rule in rules if f"proto-dst {port}" in rule]
     uids = ", ".join(str(uid) for uid in sorted(declared_uids()))

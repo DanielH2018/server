@@ -68,8 +68,8 @@ so a regeneration diffs as the pipeline plus upstream's change.
   Renovate cannot regenerate the file, so its PR is manual (`renovate.json`'s `fluxcd/flux2`
   rule) and the header test fails until the file is regenerated. The same PR moves the
   `FLUX_VERSION` and `FLUX_SHA256` env pin in `.github/workflows/promote.yml`, in
-  `.github/workflows/ci.yml`'s `flux_roundtrip` and `sops_manifest_type_proof` jobs, in
-  `.github/workflows/bootstrap-drill.yml` and in `.github/workflows/flux-deletion-drill.yml`.
+  `.github/workflows/ci.yml`'s `flux_roundtrip` and `sops_manifest_type_proof` jobs, and in
+  `.github/workflows/flux-deletion-drill.yml`.
   So the CLI that pushes and tags the artifact and the CLI that proves the round trip move
   with the controllers. Each job restores the CLI tarball from an `actions/cache` keyed on that
   pin and fetches the release only on a miss. `sops_manifest_type_proof` also applies

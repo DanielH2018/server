@@ -41,7 +41,7 @@ JOB = "blackbox-pi-ports"
 # The port is pinned with the name because the probe connects to it.
 EXPECTED_PUBLISHERS = {"wg-easy": 51821}
 # These publish no port. A rule that flagged them would page forever.
-EXPECTED_NON_PUBLISHERS = {"docker-proxy", "autoheal", "docker-proxy-lifecycle"}
+EXPECTED_NON_PUBLISHERS = {"autoheal", "docker-proxy-lifecycle"}
 # Not watched: the probe is a TCP connect, with no equivalent for UDP.
 WG_EASY_UDP_PORT = 51822
 

@@ -40,7 +40,6 @@ scripts/diagnostics/tests/probe_workloads/test_probe_b2_ledger.py 7
 scripts/diagnostics/tests/probe_workloads/test_probe_ha.py 3
 scripts/diagnostics/tests/ui_smoke/test_ui_smoke_helpers.py 2
 scripts/docs/tests/test_build_docs.py 12
-scripts/docs/tests/test_gen_reference_backlog.py 1
 scripts/home_assistant/tests/test_ha_state_checks.py 2
 scripts/home_assistant/tests/test_ha_state_model.py 3
 scripts/lib/tests/git_and_gh/test_gh.py 4

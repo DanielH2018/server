@@ -1,0 +1,7 @@
+# `input_text:` for configuration.yaml, pulled in by `input_text: !include input_text.yaml`.
+# The bedroom bulbs Adaptive Lighting is paused for, as comma-separated entity ids, kept for the next
+# restart. Written and read by bedroom_al_pause_persist alone.
+bedroom_al_paused_bulbs:
+  name: Bedroom AL paused bulbs
+  max: 255
+  icon: mdi:brightness-auto

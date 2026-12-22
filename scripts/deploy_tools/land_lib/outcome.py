@@ -7,7 +7,7 @@ were adjacent.
 
 BOTH VOCABULARIES ARE CLOSED, AND BOTH ARE READ BY THE LANDINGS BOARD. `Verdict` is what the
 `VERDICT:` line prints; `Cause` is the one-token reason beside a `deploy-failed` verdict in
-the logfmt annotation, and the board groups by it. They are `StrEnum`s so `ty` catches a typo
+the logfmt annotation, and the board groups by it. They are `StrEnum`s so pyright catches a typo
 at the assignment rather than when the branch runs; the string values are unchanged, and the
 runtime check in `Outcome.__init__` stays for a value that arrives from outside.
 """

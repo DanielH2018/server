@@ -42,9 +42,8 @@ whose role declares snapshot claims (`snapshot_tags`), those whose role sets
 mutation Jobs (`verifying_tags`) or opts a CronJob into a gate
 Job with `flux_cronjob_gates` (`gating_tags`).
 
-The plan is docs/archive/deploy/d2-first-leaf.md, *Publication and verification*,
-and docs/archive/host/h1-cluster-config-to-flux.md, *Plumbing tags are never pruned*,
-for the member census.
+docs/deploy/flux-deploy-plane.md, *The publish census*, is the operator's view, and *Plumbing tags
+are never pruned* there has the rule the member census enforces.
 
 Run: uv run python scripts/deploy_tools/promote.py check-bundle out
      uv run python scripts/deploy_tools/promote.py published-tags

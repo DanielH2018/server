@@ -172,6 +172,20 @@ def test_extract_writes_resolves_the_trigger_entity_and_its_light_group():
     assert dynamic == {}
 
 
+def test_a_target_built_from_a_group_s_member_list_is_a_write_to_the_group():
+    lit = "{{ expand(state_attr('light.bedroom_lights', 'entity_id')) | list }}"
+    autos = [
+        {
+            "alias": "Retry",
+            "action": [{"service": "light.turn_off", "target": {"entity_id": lit}}],
+        }
+    ]
+    group_of = {"light.a": "light.bedroom_lights", "light.b": "light.bedroom_lights"}
+    writes, dynamic = hsm.extract_writes(autos, {}, {}, group_of)
+    assert writes == {"light.bedroom_lights": ["automation.retry"]}
+    assert dynamic == {}
+
+
 CONFIG = {
     "input_boolean": {"bedroom_manual_off": {"name": "Bedroom manual off override"}},
     "input_number": {
