@@ -3,6 +3,9 @@
 The watch moves next_alarm on within seconds of ringing, so sensor.bedroom_wake_start points at a
 later alarm for most of the ramp. The next one may be days away, later the same morning, or inside
 the ramp that is running.
+
+The 05:00 fallback starts whatever bedroom_manual_off holds. A gate there made a night that ended with
+manual-off on a night with no wake at all. Only the ramp honours it.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -14,6 +17,7 @@ SATURDAY = datetime(2026, 12, 19, tzinfo=timezone.utc)
 MONDAY = datetime(2026, 12, 14, tzinfo=timezone.utc)
 WAKE_START = SATURDAY.replace(hour=6, minute=45)
 ALARM_LEAD = 15
+MANUAL_OFF = "input_boolean.bedroom_manual_off"
 
 RESET, RAMP, FALLBACK = (
     automation("wake-and-sleep.yaml", automation_id)
@@ -95,7 +99,7 @@ def test_an_alarm_after_the_ramp_starts_its_own():
 def test_an_alarm_inside_the_ramp_still_clears_a_manual_off(one_alarm):
     home, _, _ = _wake(30, next_alarm_min=30)
     home.call("light.turn_off", {"entity_id": "light.bedroom_lights"})
-    home.states["input_boolean.bedroom_manual_off"] = "on"
+    home.states[MANUAL_OFF] = "on"
     home.now = WAKE_START + timedelta(minutes=29)
     _tick(home)
     assert home.lit() == []
@@ -112,7 +116,7 @@ def test_a_wake_whose_first_minutes_were_missed_still_finishes(
     home = FakeHome(WAKE_START)
     home.states["sensor.bedroom_wake_start"] = WAKE_START.isoformat()
     home.stamp("input_datetime.bedroom_last_wake", WAKE_START - timedelta(days=1))
-    overnight = ("input_boolean.bedroom_manual_off", "input_boolean.bedroom_sleep_mode")
+    overnight = (MANUAL_OFF, "input_boolean.bedroom_sleep_mode")
     home.states.update(dict.fromkeys(overnight, "on"))
     levels, releases = {}, []
     for minute in range(50):
@@ -136,7 +140,7 @@ def test_a_wake_whose_first_minutes_were_missed_still_finishes(
 SHUT_GATES = pytest.mark.parametrize(
     ("entity_id", "shut", "open_"),
     [
-        ("input_boolean.bedroom_manual_off", "on", "off"),
+        (MANUAL_OFF, "on", "off"),
         ("person.daniel", "not_home", "home"),
     ],
 )
@@ -202,3 +206,27 @@ def test_a_fallback_wake_ramps_to_full_and_releases():
     assert levels[:45] == sorted(levels[:45])
     assert levels[0] == 1 and levels[44] > 90
     assert releases == [45]
+
+
+def _fallback_started_with_manual_off_on() -> FakeHome:
+    home = FakeHome(MONDAY + timedelta(hours=5, minutes=10))
+    home.states[MANUAL_OFF] = "on"
+    assert home.run_automation(FALLBACK)
+    return home
+
+
+def test_the_fallback_starts_with_manual_off_on_and_clears_it():
+    home = _fallback_started_with_manual_off_on()
+    assert home.states[MANUAL_OFF] == "off"
+    assert home.levels() == [1, 1, 1]
+
+
+def test_a_fallback_ramp_stops_on_manual_off():
+    home = _fallback_started_with_manual_off_on()
+    home.now += timedelta(minutes=30)
+    home.states[MANUAL_OFF] = "on"
+    home.run_automation(RAMP)
+    assert home.levels() == [1, 1, 1]
+    home.states[MANUAL_OFF] = "off"
+    home.run_automation(RAMP)
+    assert min(home.levels()) > 10
