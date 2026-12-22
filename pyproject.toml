@@ -33,7 +33,7 @@ default-groups = ["dev", "lint"]     # `uv run` installs both; UV_NO_DEV drops o
 # DECIDED: the rev tracks the newest dotfiles commit, not the mirror's verified tag (operator ruling
 # 2026-12-17, #12395); the reasons are beside DOTFILES_SHA.
 [tool.uv.sources]
-claude-worktree = { git = "https://github.com/DanielH2018/dotfiles", rev = "89e298e25d1a53f57f99598b1ac24a8ed32e37d1", subdirectory = "home/dot_local/share/claude-worktree" }
+claude-worktree = { git = "https://github.com/DanielH2018/dotfiles", rev = "ef2784e687f620c116b050134e55faa6805e0c71", subdirectory = "home/dot_local/share/claude-worktree" }
 
 [tool.uv.extra-build-variables]
 pyyaml = { PYYAML_FORCE_LIBYAML = "1" }
@@ -105,7 +105,7 @@ lint = [
   # ty's reason. The nodejs extra installs Node as a locked wheel,
   # so the hook downloads no Node at run time.
   "vulture>=2.16",                  # dead-name gate (prek hook); [tool.vulture] holds its ignore list
-  "rumdl==0.4.2",                  # markdownlint's rule set for CLAUDE.md (the `rumdl` prek hook);
+  "rumdl==0.4.3",                  # markdownlint's rule set for CLAUDE.md (the `rumdl` prek hook);
   # [tool.rumdl] holds its config. Pinned exactly for ty's reason: a
   # release can add a rule and turn master red on an unrelated PR.
   "claude-worktree",                # signatures for ty and pyright only; scripts/lib/_claude_worktree.py

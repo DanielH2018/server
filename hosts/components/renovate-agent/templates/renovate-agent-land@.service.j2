@@ -37,7 +37,7 @@ SyslogLevel=notice
 # Room for the flock wait, the script's checks and LAND_TIMEOUT_S: systemd counts the lock wait, so
 # a landing queued behind another could be killed with no verdict line.
 TimeoutStartSec=1071min
-# land_renovate_pr.py's REFUSED_EXIT: a refusal before any merge is an expected end, so it leaves
+# agent_toolbox.py's REFUSED_EXIT: a refusal before any merge is an expected end, so it leaves
 # the unit inactive and SystemdUnitsFailed quiet. The runner reads the verdict file, not this.
 SuccessExitStatus=3
 # Replaces any earlier run's verdict before the lock wait. land_renovate_pr.py writes PENDING only

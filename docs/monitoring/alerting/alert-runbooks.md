@@ -824,6 +824,19 @@ daily notifier has not completed a run.
 - Read `systemctl status homelab-renovate-notify.timer` and `journalctl -u
   homelab-renovate-notify` on daniel-box.
 
+### `RenovateAgentLandsNothing`
+
+The newest 14 or more Renovate agent sessions in a row landed no PR, so the agent spends a session a
+day and achieves nothing.
+
+- Read the `nominated, not landed` line of the latest digests in Discord. It gives each PR's reason.
+- The same reason every day is the fault: a check that refuses every PR, an expired token, or a
+  `DEPLOY_HOLD` nobody cleared.
+- No nominations at all means the session finds nothing it may land. Compare
+  `gh pr list --author app/renovate` with *Scope* in `hosts/components/renovate-agent/CLAUDE.md`.
+- The next PR the agent lands clears the alert. To stop the agent instead, set
+  `renovate_agent_enabled: false` in `hosts/daniel-box/vars.yml`.
+
 
 ## Power
 

@@ -38,8 +38,10 @@ from agent_logic import (
     render_digest,
     render_skip,
     run_record,
+    unlanded_sessions,
+    unlanded_textfile,
 )
-from agent_toolbox import TOOLS, AgentTools, log
+from agent_toolbox import TOOLS, AgentTools, log, read_file
 from host_lib import (
     atomic_write,
     fresh_dir,
@@ -63,6 +65,8 @@ SESSION_OUTPUT_MAX = 1 << 20
 OPEN_PR_LIMIT = 200
 # One JSON line per tick under STATE_DIR, from agent_logic.run_record.
 RUNS_FILE = "runs.jsonl"
+# The unit's ExecStopPost copies it to node_exporter for RenovateAgentLandsNothing.
+UNLANDED_FILE = "homelab_renovate_agent_unlanded.prom"
 TRANSCRIPTS_DIR = "transcripts"
 TRANSCRIPTS_KEPT = 30
 # The unit the session runs in; polkit lets this process's user start it.
@@ -294,7 +298,16 @@ def main(tools: AgentTools = TOOLS, config_path: str = CONFIG) -> int:
 
     now = int(time.time())
     result = "ran" if outcome.ok else "failed"
-    record_run(state_dir, run_record(now, result, outcome.error, moved, outcome))
+    landed = [r.pr for r in requests if r.action == "land" and r.done]
+    record_run(
+        state_dir, run_record(now, result, outcome.error, moved, outcome, landed)
+    )
+    atomic_write(
+        os.path.join(state_dir, UNLANDED_FILE),
+        unlanded_textfile(
+            unlanded_sessions(read_file(os.path.join(state_dir, RUNS_FILE)))
+        ),
+    )
     atomic_write(os.path.join(state_dir, "last_run"), str(now))
     # A session that failed is a unit failure, so OnFailure pages as well as the digest.
     return 0 if outcome.ok else 1

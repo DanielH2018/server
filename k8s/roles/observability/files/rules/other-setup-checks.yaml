@@ -327,3 +327,19 @@ groups:
             textfile collector: the daily 06:00 timer did not fire, the run crashed, or a
             worktree-blocked tick skipped it. Read `systemctl status homelab-renovate-agent.timer` and
             `journalctl -u homelab-renovate-agent`.
+      # A session a day, so 14 is two weeks. A skipped tick counts for nothing.
+      - alert: RenovateAgentLandsNothing
+        expr: |
+          homelab_renovate_agent_unlanded_sessions{origin="daniel-box"} >= 14
+          unless on (origin) (homelab_check_disarmed{check="renovate-agent",origin="daniel-box"} == 1)
+        labels:
+          severity: warning
+          service: daniel-box
+          escalate: 'false'
+        annotations:
+          summary: 'daniel-box: the renovate agent keeps running and lands no PR.'
+          description: >-
+            The newest {{ $value }} renovate agent sessions in a row landed no PR. Each run's Discord
+            digest says why every nomination failed. Fix that cause; the next PR the agent lands clears
+            this.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovateagentlandsnothing
