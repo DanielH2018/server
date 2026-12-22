@@ -5,6 +5,11 @@ from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
 
 
+# The `gpu` scrape job discovers each pod, and a ClusterIP over two pods would flip one series
+# between two GPUs.
+OMITTED_DEFAULTS = ["service.yaml"]
+
+
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {"configmap.yaml": [configmap(ctx)], "daemonset.yaml": [daemonset(ctx)]}
 

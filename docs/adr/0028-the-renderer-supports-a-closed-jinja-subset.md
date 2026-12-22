@@ -123,10 +123,13 @@ The layers, weakest first:
 1. The host's `host_vars` file.
 1. The stub file's or placeholder mode's values, as `-e @FILE` extra vars do.
 
-**Amended 2026-11-19 (#8981):** the five render keys `cluster.py:INCLUDE_KEYS` names lost their
+**Amended 2026-11-19 (#8981):** the five render keys `INCLUDE_KEYS` named lost their
 own rank between `host_vars` and the stub file. Ansible gave them that rank as include vars,
 and no inventory file sets one, so they now resolve as the role defaults they are. A render
 key that does not resolve still fails the render.
+
+**Amended 2026-12-21 (#12773):** the render keys are gone. A role's builder states what they
+held (`docs/deploy/homelab-render.md`, *A role's builder*).
 
 **Amended 2026-11-25 (ADR-0042):** a k8s render merges no `host_vars` file, so the third layer
 is gone. `hosts` also carries `render_gid` and `claude_code_triage_enabled`.
@@ -160,7 +163,7 @@ The refusal binds `renderer_env`, which the cluster render and its build context
 `strict_env`, which host and package modes render through, has every registered filter, and
 `resolve_vars` resolves variable values in its own environment, so the render refuses none of
 them. The census covers them instead: role defaults and inventory values, each role's render
-metadata for the keys `cluster.py:INCLUDE_KEYS` and `restart.py:TARGET_KEYS` name among them. H3 owns the host templates' subset.
+metadata for the keys `restart.py:TARGET_KEYS` names among them. H3 owns the host templates' subset.
 
 The list holds filters no template names, because the expressions in role defaults use them:
 `combine` and `map` for observability's rollouts, and `reject` and the Longhorn claim filters. A

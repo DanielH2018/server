@@ -1,7 +1,7 @@
 """The census row holding CI's cluster-bundle scan to promote's render and gitleaks steps."""
 
 from _ci_workflow_rows import ci_row
-from _promote_render_workflow import build_script
+from _promote_render_workflow import PIN_FLAG, build_script
 from _row_table import Census
 from _workflow_rows import (
     CI,
@@ -34,7 +34,8 @@ def _scan_args(script: str) -> str:
 def _bundle_problems(wf: Workflow) -> list[str]:
     promote = load(PROMOTE)
     found = []
-    if runs(_step(wf, JOB, BUNDLE)) != build_script(promote):
+    # A pull request pushes no image, so its bundle has no digests to pin.
+    if runs(_step(wf, JOB, BUNDLE)) != build_script(promote).replace(PIN_FLAG, ""):
         found.append(f"step `{BUNDLE}` does not run promote's `build` script verbatim")
     want = _scan_args(runs(_step(promote, "render", "gitleaks")))
     got = _scan_args(runs(_step(wf, JOB, BUNDLE_SCAN)))

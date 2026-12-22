@@ -849,8 +849,7 @@ harness opens with `[<hook>] `, built by `.claude/hooks/_hook_common.py:tagged`.
 ### `bash-pretool` (PreToolUse, Bash)
 
 It *decides nothing itself*. It is the one process that runs the Bash arms:
-`block-protected-bash`, `block-footguns`, `inject-nested-docs`, `uv-python` and
-`strip-cd-cwd` (#3957). One interpreter start serves all of them, since each imports
+`block-protected-bash`, `block-footguns`, `inject-nested-docs` and `uv-python`. One interpreter start serves all of them, since each imports
 `_hook_common` and `claude_guard.segment` (#2394). The `auto-approve-readonly` arm lives in the
 dotfiles `claude_guard` package as `readonly.py` (dotfiles #628).
 
@@ -863,19 +862,13 @@ itself twice: its traceback goes to stderr, and the one line
 `[bash-pretool] arm <arm> raised <Exc>: <msg>` opens that `additionalContext`. The harness
 drops stderr from a hook that exits 0, so the line is how the model learns a guard was skipped.
 
-`uv-python` (an arm since #3286) is one of the two arms that rewrite rather than judge. The
-rewrite arms run LAST, so every decision arm still reads the command the session typed.
-
-`strip-cd-cwd` is the other rewrite arm, and it runs before `uv-python`. It drops a leading
-`cd <dir> &&` when `<dir>` resolves to the session's own cwd, read from the payload rather than
-the hook's own directory. The auto-mode classifier refuses a compound command it would pass
-alone, and a `cd` into the directory the shell is already in makes any command compound while
-changing nothing it does (#3957). Any other `cd` stands.
+`uv-python` (an arm since #3286) rewrites rather than judges. It runs LAST, so every decision arm
+still reads the command the session typed.
 
 Auto mode takes no rewrite (#9004). Its classifier reviews the call before the hook runs and
-refuses any call whose input a hook then changed. So in auto mode `strip-cd-cwd` does not run,
-and a `uv-python` rewrite becomes a `deny` whose reason names the rewritten command. The retry
-sends that command, which no rewrite arm changes again.
+refuses any call whose input a hook then changed. So in auto mode a `uv-python` rewrite becomes a
+`deny` whose reason names the rewritten command. The retry sends that command, which `uv-python`
+leaves as it is.
 
 The rewrite rides in the same `hookSpecificOutput` as the verdict. Per the Claude Code 2.1.267
 bundle, a `deny` drops the `updatedInput` and the call keeps the text as typed, an `ask`

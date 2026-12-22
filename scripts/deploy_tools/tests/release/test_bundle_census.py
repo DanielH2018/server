@@ -256,27 +256,11 @@ def test_a_deferred_document_applying_another_directory_is_flagged(tmp_path):
     ]
 
 
-def test_the_deferring_tags_are_the_roles_that_pass_manifests_deferred_files():
+def test_the_deferring_tags_are_the_roles_whose_builder_defers():
     """Named members: the three deferred applies C3 lists, plus the flux role (D1)."""
-    found, problems = bundle_census.deferring_tags(
+    assert bundle_census.deferring_tags(
         ["bento-pdf", "flux", "headlamp", "netpol-baseline", "pihole", "texbrain"]
-    )
-    assert (found, problems) == (
-        {"flux", "headlamp", "netpol-baseline", "pihole"},
-        [],
-    )
-
-
-def test_a_deferred_files_value_that_is_not_a_literal_list_is_a_problem(tmp_path):
-    defaults = tmp_path / "x" / "defaults"
-    defaults.mkdir(parents=True)
-    (defaults / "main.yml").write_text('manifests_deferred_files: "{{ files }}"\n')
-    found, problems = bundle_census.deferring_tags(["x"], tmp_path)
-    assert found == frozenset()
-    assert problems == [
-        "could not tell whether x defers files: its manifests_deferred_files is "
-        "'{{ files }}', not a literal list"
-    ]
+    ) == {"flux", "headlamp", "netpol-baseline", "pihole"}
 
 
 def test_a_snapshot_tags_file_holding_its_snapshot_document_is_clean(tmp_path):

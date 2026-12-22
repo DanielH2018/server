@@ -824,8 +824,8 @@ jobs:
           [ "$rc" = 1 ]
           grep -qx 'traefik: Deployment/homelab/traefik differs' "$RUNNER_TEMP/rt-map.log"
 
-      # promote's `images` job builds each context of the bundle rendered above whose tag GHCR
-      # does not serve, and `publish` needs it, so a context that cannot build stops every
+      # promote's `images` job builds each context no signed bundle records a digest for, and
+      # `render` needs it, so a context that cannot build stops every
       # promotion once merged. This builds, unpushed, each context whose tag the base commit
       # (HEAD^1 of the merge ref) does not also render, so the pull request that moves a tag is
       # the one that goes red. The base renders with its own tree's renderer, and only its

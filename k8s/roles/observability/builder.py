@@ -36,6 +36,10 @@ from .builder_lib.metrics import (
 from .builder_lib.telemetry import collector, loki, tempo
 
 
+# The entry's `port` is Grafana's, whose Service `grafana.yaml` holds.
+OMITTED_DEFAULTS = ["service.yaml"]
+
+
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     namespace = ctx["k8s_observability_namespace"]
     entry = ctx["container_item"]

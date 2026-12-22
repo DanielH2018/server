@@ -2,8 +2,7 @@
 
 `write_tree` writes them: the role `widget`, whose builder embeds its payload template in
 `configmap.yaml`, and `TREE_LITERAL` is what the payload renders to. A k8s render merges no
-host's layer, so h1's values reach no line; a template names a host through `hosts`. A render
-key ranks as the role default it is (ADR-0028's amendment).
+host's layer, so h1's values reach no line; a template names a host through `hosts`.
 """
 
 from pathlib import Path
@@ -15,7 +14,6 @@ _TREE_TEMPLATE = """\
 default={{ only_default }}
 group={{ group_over_default }}
 host_layer_ignored={{ host_over_group }}
-render_key={{ manifests_deferred_dir_name }}
 derived={{ derived }}
 other_host_literal={{ hosts['h2'].server_ip }}
 missing_with_default={{ absent | default('fallback') }}
@@ -25,18 +23,14 @@ only_default: from-defaults
 group_over_default: from-defaults
 host_over_group: from-defaults
 derived: "derived-{{ host_over_group }}"
-manifests_deferred_dir_name: from-defaults
-manifests_prune: false
 """
 _GROUP_VARS = """\
 group_over_default: from-group
 host_over_group: from-group
-manifests_deferred_dir_name: from-group
 group_only: from-group
 """
 _H1_VARS = """\
 host_over_group: from-host
-manifests_deferred_dir_name: from-host
 """
 _H2_VARS = """\
 server_ip: 10.9.9.9
@@ -57,7 +51,6 @@ TREE_LITERAL = """\
 default=from-defaults
 group=from-group
 host_layer_ignored=from-group
-render_key=from-group
 derived=derived-from-group
 other_host_literal=10.9.9.9
 missing_with_default=fallback

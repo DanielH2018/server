@@ -86,7 +86,7 @@ PROMOTE_ROWS = (
     ),
     Census(
         **promote_row(
-            name="promote-jobs-are-the-known-thirteen",
+            name="promote-jobs-are-the-known-fourteen",
             reason=(
                 "Every row below names jobs by their ids. A job added or renamed runs with no "
                 "row holding its guard, permissions or checkout until it joins JOBS."
@@ -208,21 +208,23 @@ PROMOTE_ROWS = (
     ),
     Census(
         **promote_row(
-            name="promote-render-skips-a-reset",
+            name="promote-contexts-skips-a-reset",
             reason=(
                 "A reset_to_last_good dispatch moves `prod` back and must render, publish and "
-                "promote nothing, so `render`, which every promoting job needs, skips it."
+                "promote nothing, so `contexts`, which every promoting job needs, skips it."
             ),
             offence=judge(
                 lambda wf: (
                     []
-                    if RESET_SKIP in condition(job(wf, "render"))
+                    if RESET_SKIP in condition(job(wf, "contexts"))
                     else [
-                        f"render: its `if` lacks {RESET_SKIP}, so a reset also promotes"
+                        f"contexts: its `if` lacks {RESET_SKIP}, so a reset also promotes"
                     ]
                 )
             ),
-            red=mutants(PROMOTE, render_on_a_reset=remove_from("render", RESET_SKIP)),
+            red=mutants(
+                PROMOTE, contexts_on_a_reset=remove_from("contexts", RESET_SKIP)
+            ),
         )
     ),
     Census(
@@ -246,23 +248,24 @@ PROMOTE_ROWS = (
     ),
     Census(
         **promote_row(
-            name="promote-render-checks-a-dispatched-commit-first",
+            name="promote-contexts-checks-a-dispatched-commit-first",
             reason=(
-                "A dispatch names any `sha`, so `render` refuses one that is not on master and "
-                "re-reads its CI verdict, both before the build step runs its code."
+                "A dispatch names any `sha`, so `contexts` refuses one that is not on master and "
+                "re-reads its CI verdict, both before the build step runs its code. `render` "
+                "checks out the commit this job hands on."
             ),
             offence=judge(ancestry_problems),
             red=mutants(
                 PROMOTE,
-                render_without_the_ancestry_check=drop_steps(
-                    "render", lambda s: s.get("id") != "ancestry"
+                contexts_without_the_ancestry_check=drop_steps(
+                    "contexts", lambda s: s.get("id") != "ancestry"
                 ),
                 a_render_step_before_the_ancestry_step=move_build_before_ancestry,
                 an_ancestry_step_that_reads_github_sha=lambda wf: step_by(
-                    wf, "render", id="ancestry"
+                    wf, "contexts", id="ancestry"
                 )["env"].update(WANTED="${{ github.sha }}"),
-                a_render_with_no_CI_recheck=drop_steps(
-                    "render", lambda s: s.get("id") != "ci-recheck"
+                contexts_with_no_CI_recheck=drop_steps(
+                    "contexts", lambda s: s.get("id") != "ci-recheck"
                 ),
             ),
         )
@@ -363,13 +366,16 @@ PROMOTE_ROWS = (
         **promote_row(
             name="promote-installs-cosign-only-where-it-signs",
             reason=(
-                "cosign signs in `publish` and verifies in `promote`; no other job needs it."
+                "cosign signs in `publish` and verifies in `contexts` and `promote`; no other "
+                "job needs it."
             ),
             offence=judge(
                 lambda wf: (
                     []
-                    if installed_in(wf, "cosign") == {"publish", "promote"}
-                    else ["cosign is not installed in exactly publish and promote"]
+                    if installed_in(wf, "cosign") == {"contexts", "publish", "promote"}
+                    else [
+                        "cosign is not installed in exactly contexts, publish and promote"
+                    ]
                 )
             ),
             red=mutants(

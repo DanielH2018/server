@@ -300,6 +300,8 @@ truth, with a reason beside each entry. It holds:
   setup script and its boot unit joined on 2026-11-14 (#8392). The server-owned half of the
   session's Claude Code settings, `files/claude-settings-overlay.json`, replaced the full
   settings file on 2026-11-15, so no unapproved PR weakens the session's deny floor. The component's defaults, tests and `CLAUDE.md` stay off.
+- `hosts/components/host-lib/component.yml`, which ships the Python modules the listed scripts share.
+  The operator added it on 2026-12-21.
 - `k8s/roles/cluster-base/` and its path after the rename, `k8s/roles/cluster-base/`,
   the agent's read-only cluster RBAC. The operator added it
   on 2026-10-16 (H1 Open question 7). Before H1, that RBAC applies only through

@@ -35,9 +35,6 @@ k8s_claims:
     storage_class: "{{ livesync_k8s_storage_class }}"
     size: "{{ livesync_k8s_size }}"
 
-# No IngressRoute: traefik's file-provider gate (traefik/builder_lib/configs.py:livesync_gate) routes it.
-manifests_exclude_files: [ingressroute.yaml]
-
 render_secrets:
   - name: livesync
     string_data:
