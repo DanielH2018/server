@@ -494,20 +494,26 @@ def settled_rows(browser, selector: str, interval: float = _PANEL_INTERVAL) -> i
     return rows
 
 
+# The `Locks:` line, which the page draws from every answered `/api/inflight`, whatever the queue
+# holds. A line of the queue itself is drawn only while no landing is in flight.
+INFLIGHT_LINES = "#inflight > .runs > p"
+
+
 def test_deploy_ui_renders_a_panel_not_just_its_shell(two_factor_browser, domain):
     """deploy.local drew a row its own API produced, not just its static headings.
 
     The `deploy` entry in `TWO_FACTOR_SERVICES` checks the title, which `deploy_ui.html`
     ships as literal markup, and so does every panel heading. A daemon answering
     `{"unavailable": ...}` on every panel still passes it. This asserts the in-flight
-    panel's lines, which exist only if `/api/inflight` answered and the page rendered it.
+    panel's `Locks:` line, which exists only if `/api/inflight` answered and the page
+    rendered it.
     """
     report, is_error = two_factor_browser.navigate(f"https://deploy.local.{domain}/")
     assert not is_error, f"deploy: navigation reported an error:\n{report}"
     assert "auth.local." not in report, (
         f"deploy: landed on the Authelia portal — re-mint the session with `{MINT_HINT}`."
     )
-    rows = settled_rows(two_factor_browser, "#inflight > p")
+    rows = settled_rows(two_factor_browser, INFLIGHT_LINES)
     assert rows >= 1, (
         f"deploy: expected the in-flight panel to render, saw {rows} lines. Zero means "
         f"the panel rendered `unavailable` while the page's title and headings still say "

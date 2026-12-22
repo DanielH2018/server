@@ -19,7 +19,7 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
 
 - Manifests: `k8s/roles/prowlarr/builder.py`, which writes prowlarr's
   Deployment beside flaresolverr's and takes the exportarr sidecar and the
-  Allowed Hosts env from `scripts/renderer/builders/servarr.py`.
+  login and Allowed Hosts env from `scripts/renderer/builders/servarr.py`.
 - **The route is LAN-only.** The entry in `k8s/services.yml` sets `public_route: false`,
   and `scripts/renderer/builders/edge.py:default_ingressroutes` renders no public name from it
   whatever `k8s_public_route` says. The operator ruled it: WireGuard
@@ -56,6 +56,8 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   (`k8s/roles/prowlarr/tests/test_seed_prowlarr_app_keys.py::test_a_second_run_writes_nothing`).
 - **When `ProwlarrAppSyncFailing` pages, read the last `prowlarr-app-keys` run's log.** A
   failure other than the key needs a hand fix in Settings → Apps.
+- **Prowlarr shows no login form to a LAN client, so Authelia is the login there.**
+  `scripts/renderer/builders/servarr.py:login_env` has the settings and the reason.
 - **Prowlarr answers 400 to a Host header outside its Allowed Hosts list.**
   `scripts/renderer/builders/servarr.py:allowed_hosts_env` derives the list from the Service names and the
   `.local.` route. A caller that uses an IP or another name fails quietly, because Prowlarr
