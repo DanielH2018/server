@@ -302,7 +302,7 @@ def _claude_policy(user, hostname, method="GET", path="/"):
 CLAUDE_REACH = {
     "homepage": ("one_factor", "one_factor", True),
     "zigbee2mqtt": ("deny", "deny", False),
-    "bazarr": ("deny", "one_factor", False),
+    "bazarr": ("deny", "deny", False),
     "sonarr": ("deny", "one_factor", False),
     "radarr": ("deny", "one_factor", False),
     "lidarr": ("deny", "one_factor", False),
@@ -311,7 +311,7 @@ CLAUDE_REACH = {
     "scrutiny": ("one_factor", "one_factor", False),
     "tft": ("one_factor", "one_factor", False),
     "longhorn": ("two_factor", "two_factor", False),
-    "maintainerr": ("two_factor", "two_factor", False),
+    "maintainerr": ("deny", "deny", False),
     "airflow": ("two_factor", "two_factor", False),
     "deploy": ("two_factor", "two_factor", False),
     "karma": ("deny", "two_factor", False),
@@ -341,14 +341,6 @@ def test_claudes_accounts_reach_what_the_entry_declares(hostname):
 def test_a_post_that_only_reads_passes_and_its_neighbour_does_not(hostname, path):
     assert _claude_policy("claude-ui", hostname, "POST", path) != "deny"
     assert _claude_policy("claude-ui", hostname, "POST", f"/proxy{path}") == "deny"
-
-
-@pytest.mark.parametrize(
-    "hostname,path",
-    [("bazarr", "/api/system/settings"), ("maintainerr", "/API/settings/main")],
-)
-def test_a_closed_path_refuses_a_read(hostname, path):
-    assert _claude_policy("claude-ui", hostname, path=path) == "deny"
 
 
 def test_the_operator_keeps_each_services_tier_for_writes():
