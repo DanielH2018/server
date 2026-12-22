@@ -4,7 +4,7 @@
 # Every T2 lander reads this one list: renovate-agent-land@ through renovate_floor.py, and a
 # lander that sets LAND_APPROVAL_PATHS to this file through land_lib/policy.py. A PR changing
 # a path under an entry needs the operator's approval of its head. Renovate's lander exempts a
-# digest-only image bump; no other lander does.
+# digest-only image bump and the routine changes renovate_floor.py judges; no other lander does.
 #
 # A plain entry is a path prefix. An entry holding `*` is a glob over the whole path, where
 # `**` spans directories, so `**/conftest.py` matches one at any depth.

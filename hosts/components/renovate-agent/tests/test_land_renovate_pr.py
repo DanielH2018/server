@@ -249,6 +249,41 @@ def test_a_floor_path_lands_only_with_the_operators_approval(tmp_path):
     ]
 
 
+def test_a_routine_change_to_a_floor_path_lands_without_approval(tmp_path):
+    line = "FROM python:3.15-slim@sha256:"
+    patch = f"@@ -3 +3 @@\n-{line}{'a' * 64}\n+{line}{'b' * 64}"
+    path = "k8s/roles/homelab-mcp/templates/Dockerfile.j2"
+    files = [{"status": "modified", "filename": path, "patch": patch}]
+    run = _Run(GOOD, files=files)
+    _main(tmp_path, run)
+    assert run.calls[-1][:2] == ["env", f"LAND_REQUIRE_HEAD={HEAD}"]
+    assert "LAND_REQUIRE_APPROVAL=1" not in run.calls[-1]
+    unsoaked = _Run(GOOD, files=files, statuses=[])
+    _main(tmp_path, unsoaked)
+    assert "LAND_REQUIRE_APPROVAL=1" in unsoaked.calls[-1]
+
+
+def test_a_refusal_for_want_of_approval_says_why_it_was_needed(tmp_path):
+    files = [{"status": "modified", "filename": f"hosts/{n}"} for n in "abcde"]
+    run = _Run(GOOD, files=files, land_out=LAND_REFUSED, land_rc=1)
+    rc, result = _main(tmp_path, run)
+    assert rc == lander.REFUSED_EXIT and result.startswith("VERDICT: refused (")
+    assert "Needs approval: hosts/a is on the approval floor;" in result
+    assert result.endswith("and 2 more\n") and result.count("\n") == 1
+
+
+def test_the_lock_is_judged_from_the_merge_base_to_the_checked_head():
+    asked = []
+
+    def run(argv, cwd=None, timeout=120, stdin_text=None):
+        asked.append(argv[-1])
+        return 0, "d" * 40 + "\n" if "compare" in argv[-1] else argv[-1][-40:]
+
+    read = lander.read_both(agent_toolbox.AgentTools(run=run), "o/r", HEAD)
+    assert read("uv.lock") == ("d" * 40, HEAD)
+    assert asked[0] == f"repos/o/r/compare/master...{HEAD}"
+
+
 def test_another_pusher_makes_the_landing_need_approval(tmp_path):
     events = [{**EVENTS[0], "actor": {"login": "DanielClaudeBot"}}, EVENTS[1]]
     run = _Run(GOOD, events=events)

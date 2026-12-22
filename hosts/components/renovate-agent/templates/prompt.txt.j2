@@ -9,8 +9,12 @@ Scope for this run:
 
 - Nominate at most {{ pins.max_prs }} PRs to land; the runner lands no more than that. The
   timer runs daily, so the rest wait for tomorrow. Take them in the order the skill's triage
-  puts them: the mechanical classes first (uv.lock, prek/CI tooling, plain k8s image pins), the
-  `manual — ` work orders last.
+  puts them, but the ones the lander takes without the operator's approval first: `uv.lock` with or
+  without a tool's version in `pyproject.toml`, the `python:` base image digest, and plain k8s image
+  pins. The lander refuses a change to `.github/`, `hosts/`, `prek.toml` or `renovate.json` unless the
+  operator approved the PR's head, so nominate one of those only when
+  `gh pr view <n> --json reviews,headRefOid` shows an approval by DanielH2018 of that head. Name each
+  one you skip for want of an approval in the summary.
 - The session can be killed at a time and spend limit, and a killed session's requests are
   not carried out, so write each request file as soon as you decide it.
 - You are in a clone of the repo at origin/master, {{ pins.clone_dir }}, which you can read and

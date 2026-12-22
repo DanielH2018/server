@@ -408,6 +408,8 @@ class Builder(RolloutGate):
                 self.uv,
                 "run",
                 "--frozen",
+                # The render becomes packages that root installs, so no development tool runs here.
+                "--no-default-groups",
                 "--no-python-downloads",
                 "--python",
                 python,
