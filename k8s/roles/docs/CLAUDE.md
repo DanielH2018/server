@@ -1,7 +1,7 @@
 # docs — the MkDocs site, and why the build does not happen here
 
 Serves the built MkDocs Material site over `docs/`
-(`k8s/roles/docs/defaults/main.yml:docs_host_site_dir`), behind Traefik and Authelia
+(`estate/vars.yml:docs_host_site_dir`), behind Traefik and Authelia
 (`scripts/renderer/builders/edge.py:default_ingressroutes`), so the repo's runbooks, design documents
 and generated reference pages are readable in a browser.
 
@@ -71,9 +71,7 @@ missing path as root, and the build script runs as the unprivileged user, so it 
 write into it. `hosts/components/docs-refresh/tmpfiles.d/homelab-docs-site.conf.j2` creates the directory
 with the right ownership first, through the daniel-box host package, because a Flux-owned
 role runs no task. The docs-refresh service runs `systemd-tmpfiles --create` on the file in
-`ExecStartPre=`, and `systemd-tmpfiles-setup.service` applies it at boot. The file's path must
-equal this role's `docs_host_site_dir`, which
-`hosts/lib/tests/components/test_docs_refresh_component.py` holds.
+`ExecStartPre=`, and `systemd-tmpfiles-setup.service` applies it at boot.
 
 ## `/healthz` is answered by nginx, not from the mounted tree
 

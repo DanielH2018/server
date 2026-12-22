@@ -19,17 +19,16 @@ Run: uv run pytest hosts/lib/tests/pi_compose/test_pi_compose_wg_easy.py
 """
 
 import pytest
-import yaml
 from _compose_tree import COMPOSE, project_of
 
 from lib.estate import Estate
+from lib.render_context import render_context
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
 TIMING_KEYS = ("interval", "timeout", "retries")
 COMPOSE_FILE = f"{COMPOSE}/wg-easy/compose.yaml"
 TMPFILES = REPO / "hosts/components/pi-compose/tmpfiles.d/homelab-compose.conf"
-PEER_BACKUP_DEFAULTS = REPO / "k8s/roles/pi-peer-backup/defaults/main.yml"
 PROJECT_DIR = "/home/ubuntu/server/containers/wg-easy"
 UDP_PORT = 51822
 UI_PORT = 51821
@@ -91,9 +90,7 @@ def test_the_keys_directory_is_the_bind_pi_peer_backup_pulls(service):
             "bind": {"create_host_path": False},
         }
     ]
-    defaults = yaml.safe_load(PEER_BACKUP_DEFAULTS.read_text())
-    sys_user = Estate().vars("daniel-pi")["sys_user"]
-    backup_src = defaults["pi_peer_backup_src_dir"].replace("{{ sys_user }}", sys_user)
+    backup_src = render_context(None, "daniel-pi")["pi_peer_backup_src_dir"]
     assert backup_src == f"{PROJECT_DIR}/config/"
 
 

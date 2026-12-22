@@ -23,6 +23,7 @@ from _shell_render import (
     rendered_shell_text,
     rendered_shell_texts,
 )
+from lib.estate import shared_vars
 from validate.render_lib.shell import discover_templates
 from _setup_render import CLAUDE_CODE
 
@@ -73,14 +74,14 @@ def test_every_shell_template_in_the_tree_is_rendered() -> None:
 def test_a_rendered_shell_template_has_its_role_defaults_expanded() -> None:
     """The layering this accessor exists for, and the red proof for it.
 
-    `StubUndefined` iterates empty, so a context without `claude_code_artifacts_peer_sources` renders
+    `StubUndefined` iterates empty, so a context without `artifacts_peer_sources` renders
     `sync-artifacts.sh` with its whole peer loop — every rsync call and every streak line —
     dropped. `"{{" not in text` passes just as happily on that emptied render, so the assertion
     that catches it is the loop body being THERE, at the threshold the defaults declare.
     """
     script = rendered_shell_text("components", "claude-code", "sync-artifacts.sh.j2")
     assert "{{" not in script
-    peer = CLAUDE_CODE_DEFAULTS["claude_code_artifacts_peer_sources"][0]["name"]
+    peer = shared_vars()["artifacts_peer_sources"][0]["name"]
     assert f"{peer} failed (consecutive run" in script
     threshold = CLAUDE_CODE_DEFAULTS["claude_code_artifacts_sync_alert_after_failures"]
     assert f'[ "$fails" -eq {threshold} ]' in script
@@ -97,7 +98,7 @@ def test_a_shell_render_takes_an_override_the_inventory_does_not_hold() -> None:
         "components",
         "claude-code",
         "sync-artifacts.sh.j2",
-        overrides={"claude_code_artifacts_peer_dir": "/tmp/peer"},
+        overrides={"artifacts_peer_dir": "/tmp/peer"},
     )
     assert "/tmp/peer/" in script
 

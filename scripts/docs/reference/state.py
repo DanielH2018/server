@@ -46,6 +46,7 @@ from pathlib import Path
 import yaml
 from lib.cli_help import ArgumentParser
 from lib import yaml_fast
+from lib.estate import group_var
 from lib.json_types import as_object
 
 from docs.catalog_lib import package_timers
@@ -158,7 +159,7 @@ def longhorn_restore_drill_run(
     run recorded. A failed read is `unreadable`.
     """
     if namespace is None:
-        namespace = _k3s_default_var("k3s_longhorn_restore_drill_namespace") or ""
+        namespace = group_var("k8s_namespace")
     try:
         proc = kubectl(
             "prod",

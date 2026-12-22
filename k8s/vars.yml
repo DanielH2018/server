@@ -175,9 +175,8 @@ k8s_pi_client_ip: "{{ hosts['daniel-pi'].server_ip }}"
 # A pod cannot reach the host forwarder at 127.0.0.1, so the scrape job and deploy-ui's
 # EndpointSlice need the node's routable address.
 k8s_node_client_ip: "{{ hosts['daniel-box'].server_ip }}"
-# Duplicated from `k3s_host_dns_metrics_port` on purpose (role defaults are out of scope in the k8s
-# play);
-# hosts/tests/k3s/test_coredns_metrics_port_agrees.py keeps them equal.
+# daniel-box's host CoreDNS listens here for Prometheus, on every address: a scrape comes from a pod,
+# where loopback is the pod's own. The k3s-host-dns component opens the port in ufw.
 k8s_node_dns_metrics_port: 9253
 # Global because the authelia role grants it as the vault-mcp client's token audience, and the
 # vault-mcp server requires it as `aud`. It is the URL the claude.ai connector is added with.

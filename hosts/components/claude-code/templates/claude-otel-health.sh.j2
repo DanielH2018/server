@@ -28,9 +28,7 @@
 # (claude_code_telemetry_health_minute). It probes the OTLP receiver on the node's loopback,
 # logs a `status=<up|down>` line under the `claude-otel-health` tag and writes
 # `claude-otel-health.prom` for node_exporter's textfile collector. Prometheus's OtlpDoorClosed and
-# OtlpDoorNotReporting rules page from that file. claude_code_otlp_host_ip and
-# claude_code_otlp_port are held equal
-# to observability's pair by hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py.
+# OtlpDoorNotReporting rules page from that file.
 set -uo pipefail
 
 for arg in "$@"; do
@@ -57,12 +55,12 @@ DEADLINE_S={{ 2 * 60 * (_every_n | int) + 300 }}
 {{ telemetry_health_cron_minute_not_every_n | mandatory('claude_code_telemetry_health_minute must be */N for claude-otel-health to derive DEADLINE_S, got ' ~ claude_code_telemetry_health_minute) }}
 {% endif %}
 
-if timeout 5 bash -c "exec 3<>/dev/tcp/{{ claude_code_otlp_host_ip }}/{{ claude_code_otlp_port }}" 2>/dev/null; then
+if timeout 5 bash -c "exec 3<>/dev/tcp/{{ observability_otlp_host_ip }}/{{ observability_otlp_port }}" 2>/dev/null; then
   STATUS=up
-  MSG="OTLP receiver reachable on {{ claude_code_otlp_host_ip }}:{{ claude_code_otlp_port }}"
+  MSG="OTLP receiver reachable on {{ observability_otlp_host_ip }}:{{ observability_otlp_port }}"
 else
   STATUS=down
-  MSG="OTLP receiver unreachable on {{ claude_code_otlp_host_ip }}:{{ claude_code_otlp_port }}"
+  MSG="OTLP receiver unreachable on {{ observability_otlp_host_ip }}:{{ observability_otlp_port }}"
 fi
 
 SUCCESS=0

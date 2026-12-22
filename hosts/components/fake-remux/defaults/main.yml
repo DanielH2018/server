@@ -1,12 +1,6 @@
 ---
 # The two crons share one ledger (replacements.json) and move together.
 
-# Host path of the media PV; Sonarr's `/data/media` and `/data/torrents` both live under it.
-fake_remux_host_data_root: /srv/media
-
-# Sonarr Service's pinned ClusterIP: the host has no cluster DNS and render cannot read the cluster.
-# Other copy: k8s/roles/sonarr/defaults/main.yml:sonarr_k8s_cluster_ip.
-fake_remux_sonarr_cluster_ip: 10.43.114.186
 fake_remux_sonarr_port: 8989
 
 # Daily detect, 20-minute reconcile.
@@ -33,6 +27,7 @@ fake_remux_state_dir: /var/lib/autofix-fake-remux
 fake_remux_lock: /var/lock/autofix-fake-remux.lock
 
 # What the config template reads.
-autofix_fake_remux_host_data_root: "{{ fake_remux_host_data_root }}"
-autofix_fake_remux_sonarr_url: "http://{{ fake_remux_sonarr_cluster_ip }}:{{ fake_remux_sonarr_port }}"
+# Sonarr's `/data/media` and `/data/torrents` both live under the media PV's host path.
+autofix_fake_remux_host_data_root: "{{ media_volume_host_path }}"
+autofix_fake_remux_sonarr_url: "http://{{ sonarr_k8s_cluster_ip }}:{{ fake_remux_sonarr_port }}"
 autofix_fake_remux_policy: {}

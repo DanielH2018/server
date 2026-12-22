@@ -846,7 +846,7 @@ PVC is bound to the volume again, the volume is deleted, or it moves to `no-back
 
 **The drill's stamps live in a ConfigMap.** The drill, checks 7 and 8, gate 2 of
 `docs/recovery/upgrades/longhorn-upgrade.md` and the drill's row of `docs/reference/state.md` each use the
-ConfigMap `longhorn-restore-drill-stamps` in `k3s_longhorn_restore_drill_namespace` (`homelab`).
+ConfigMap `longhorn-restore-drill-stamps` in `k8s_namespace` (`homelab`).
 The drill reads it once per run with `get` and writes each stamp with a merge `patch`. A missing
 key is epoch 0. A failed patch fails the run, so a run that cannot stamp restores nothing, and a
 ConfigMap that does not exist fails the run with `stamp ConfigMap absent`. The keys:
