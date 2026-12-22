@@ -9,7 +9,7 @@ The derivation is layered, base first, and each consumer imports from the layer 
   * _autodeploy.py — the roles, the denylist, the template readers, and the two declarations `_auto_deployable` and `_declares_autodeploy`
   * _autodeploy_batch.py — is a Job or CronJob credited as gated
     (test_k8s_autodeploy_batch_gates.py)
-  * _autodeploy_rollout.py — is a Deployment or DaemonSet credited as gated
+  * _autodeploy_rollout.py — does each Deployment or DaemonSet declare a readinessProbe
     (test_k8s_autodeploy_rollout_gates.py)
   * _autodeploy_claims.py — PVC and claim accounting (test_k8s_autodeploy_guard.py, which
     also holds the whole-tree assertions)
@@ -117,15 +117,14 @@ def _template_texts(role: Path) -> dict[str, str]:
 def _deployment_templates(role: Path) -> list[str]:
     """Templates rendering a `kind: Deployment` or `kind: DaemonSet`, by name.
 
-    Both are gated the same way: a role's rollout entries name `<kind>/<name>`, and the guards
-    below check that every rendered workload is named in those entries. Matching only Deployment
-    would make a DaemonSet role render zero workloads and pass every shape guard ungated.
+    Matching only Deployment would make a DaemonSet role render zero workloads and pass every
+    shape guard unchecked.
 
     The `kind` match tolerates optional quoting (`kind: "Deployment"`) and an optional trailing
     comment (`kind: Deployment  # web`), the same tolerance `_batch_templates` already carries
     for `Job`/`CronJob`. No live template uses either spelling. The tolerance is load-bearing
-    because `_ungated_deployments` judges only the templates listed here, so a quoted or
-    commented `kind:` line this could not see would hide an ungated Deployment.
+    because the readiness guard judges only the templates listed here, so a quoted or
+    commented `kind:` line this could not see would hide a probe-less Deployment.
     """
     return [
         name
@@ -141,8 +140,7 @@ def _deployment_templates(role: Path) -> list[str]:
 def _batch_templates(role: Path) -> list[tuple[str, str]]:
     """Every `kind: Job` or `kind: CronJob` a template renders, as (filename, metadata.name).
 
-    Batch workloads are gated role-locally (`wait --for=condition=complete`), not through
-    `manifests_rollout`, so they need their own offender set. Matching only
+    A rollout check watches no Job or CronJob, so they need their own offender set. Matching only
     Deployment/DaemonSet would make a Job-only role render zero workloads and pass every shape
     guard ungated.
 

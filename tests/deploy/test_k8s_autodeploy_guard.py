@@ -1,33 +1,13 @@
 """Guards on which k8s roles Renovate may automerge an image bump for.
 
-A role's rollouts are the primary —
-`{{ manifests_rollout_kind | default('deploy') }}/{{ manifests_rollout | default(manifests_service) }}` — plus every
-`manifests_extra_rollouts` entry. A rendered
-Deployment is gated only if its own `metadata.name` matches the primary rollout name or one of
-the declared extras; a name that can't be resolved statically (a Jinja expression) counts as
-ungated, the fail-closed direction. Four role shapes therefore auto-deploy without a working
-gate:
+Flux waits on every Deployment and DaemonSet of a tag, because each Kustomization renders
+`wait: true`. Two role shapes therefore auto-deploy without a working gate:
 
-  * a role rendering a `kind: Deployment` whose name isn't in that gated set: `kubectl apply -f
-    <dir>/` applies it but nothing waits on it, so a bump to its image is deployed and never
-    verified. A typo'd or drifted `manifests_extra_rollouts` entry falls into this the same way
-    an undeclared Deployment does — matching is by name, not by count. prowlarr and freshrss
-    declare their extras correctly, so they are gated — but both still declare
-    k8s_autodeploy: false, for migrating-state reasons (Recreate + an RWO PVC)
-    that gatedness never touches. Don't read "gated" as
-    "eligible";
-  * a role passing `manifests_rollout: ''`, which skips the rollout wait AND the stability soak
-    outright. For a role rendering a Deployment or DaemonSet that is a real defect. For a
-    batch-only role — no Deployment, no DaemonSet — it is correct and unavoidable, so such a
-    role is exempt from this shape's offender check only on positive proof: it renders at least
-    one batch workload, and every one is credited by the batch gate below. A role rendering NO
-    workload at all still counts as an offender — rendering nothing is not evidence of a gate;
-  * a role whose gated Deployment(s) declare no `readinessProbe`: `rollout status` then returns
-    the moment the pod reports Running, which proves only that the image exists. Checked per
-    Deployment, not once per role — a probe on the primary doesn't excuse a probe-less extra;
+  * a role whose Deployment declares no `readinessProbe`: it reads Ready the moment the pod
+    reports Running, which proves only that the image exists. Checked per Deployment, not once
+    per role — a probe on one doesn't excuse a probe-less second one;
   * a role rendering a `kind: Job` or `kind: CronJob` with no role-local completion gate after
-    the apply: batch workloads are never gated through `manifests_rollout` at all, so nothing
-    above even attempts to wait on them. Two gate forms count, and they cover different shapes:
+    the apply: nothing above waits on a batch workload. Two gate forms count, and they cover different shapes:
 
       - a role-local `wait --for=condition=complete job/<name>`, for a Job the role applies
         itself. Every name the wait lists is credited;
@@ -41,10 +21,8 @@ gate:
     batch templates and passes this guard vacuously on an empty loop. That is a known limit,
     not a hole a delegation marker was ever able to close.
 
-All four are fine for a hand-deployed role — an operator is watching. None is fine for an
-auto-deployed one, so a role's own k8s_autodeploy declaration must cover them. Asserting it
-here means a role whose gated set drifts from what it actually renders fails the suite instead
-of silently auto-deploying ungated.
+Both are fine for a hand-deployed role — an operator is watching. None is fine for an
+auto-deployed one, so a role's own k8s_autodeploy declaration must cover them.
 
 These guards are the only thing standing between a role shape and an ungated auto-deploy.
 

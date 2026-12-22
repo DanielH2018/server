@@ -1,7 +1,6 @@
 """Crediting a batch workload as gated: which `flux_cronjob_gates` entry counts.
 
-A Job or CronJob is never gated through `manifests_rollout`, so a role that renders one must
-carry its own completion gate. These are the shapes that must and must not be credited as that
+A rollout check watches no Job or CronJob, so a role that renders one must carry its own completion gate. These are the shapes that must and must not be credited as that
 gate — every case is a mutation somebody could plausibly write, and crediting a gate that does
 not run is the fail-open direction.
 
@@ -67,8 +66,7 @@ def test_auto_deployable_roles_gate_every_batch_workload_they_render() -> None:
     """An auto-deployable role must wait on every Job/CronJob it renders.
 
     Without this, a batch-only role auto-deploys with no gate at all: `rollout status` has
-    no Deployment to watch, `manifests_rollout: ''` skips the stability soak too, and a bad
-    image is reported as a successful deploy. A role delegating its batch workload to a
+    no Deployment to watch, and a bad image is reported as a successful deploy. A role delegating its batch workload to a
     shared role (image-builder) renders no Job/CronJob template of its own, so the inner
     loop below never runs for it and the role passes vacuously — a known limit, not a hole
     an exemption branch was ever needed to close (see the module docstring).

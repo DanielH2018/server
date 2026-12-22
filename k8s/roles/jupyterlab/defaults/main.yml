@@ -1,9 +1,4 @@
 ---
-# Built from templates/Dockerfile.j2: JupyterLab, plus the sports stack airflow's `sports` image
-# installs from the shared k8s/templates/Dockerfile-sports-python.j2. CI's `images` job pushes it to GHCR
-# under its content tag, which a notebook added under files/notebooks/ moves.
-jupyterlab_k8s_image: "{{ k8s_ghcr_pull_host }}/jupyterlab:{{ k8s_built_image_tags.get('jupyterlab', 'latest') }}"
-
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "in-cluster-built registry image with no upstream version scheme, so Renovate never opens a PR that bumps this ref"
@@ -33,6 +28,9 @@ k8s_claims:
     storage_class: longhorn
     size: "{{ jupyterlab_k8s_size }}"
 
+# JupyterLab, plus the sports stack airflow's `sports` image installs from the shared
+# k8s/templates/Dockerfile-sports-python.j2. A notebook added under files/notebooks/ moves the
+# content tag.
 image_builder_builds:
   - image_builder_name: jupyterlab
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
@@ -42,8 +40,6 @@ image_builder_builds:
       "{{ role_file('files/notebooks/win_probability.ipynb') }}": win_probability.ipynb
       # The model the nfl_win_probability DAG refits, so a notebook fits the same one.
       "{{ role_file('files/dags/homelab_warehouse/win_probability.py', role='airflow') }}": win_probability.py
-
-manifests_rollout: jupyterlab
 
 render_secrets:
   - name: jupyterlab
