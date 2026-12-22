@@ -1,6 +1,7 @@
 import json
 import urllib.parse
 import urllib.request
+from collections.abc import Sequence
 
 import notify_logic
 import pytest
@@ -187,7 +188,7 @@ def _run(i: int, conclusion: str = "success") -> dict:
     }
 
 
-def _fake_github(runs: list[dict], total_count: int):
+def _fake_github(runs: list[dict], total_count: int, statuses: Sequence[dict] = ()):
     """A urlopen that serves the PR detail, its combined status and a paginated check-runs list."""
 
     def fake_urlopen(req, timeout=None):
@@ -199,7 +200,7 @@ def _fake_github(runs: list[dict], total_count: int):
             chunk = runs[(page - 1) * per_page : page * per_page]
             return _JsonResp({"total_count": total_count, "check_runs": chunk})
         if url.path.endswith("/commits/%s/status" % _SHA):
-            return _JsonResp({"state": "success", "statuses": [], "total_count": 0})
+            return _JsonResp({"statuses": list(statuses), "total_count": len(statuses)})
         if url.path.endswith("/pulls/7"):
             return _JsonResp({"mergeable": True, "mergeable_state": "clean"})
         raise AssertionError("unexpected GitHub read: %s" % req.full_url)
@@ -214,6 +215,17 @@ def test_a_failing_31st_check_run_makes_the_pr_ci_read_failing(monkeypatch):
     pr = rn.build_pr("o/r", notify_logic.Pull.from_rest(_OPEN_PR))
 
     assert pr.ci is CIVerdict.FAIL
+
+
+def test_a_head_with_only_a_landing_attempt_status_reads_pending(monkeypatch):
+    attempt = {"context": "homelab/landing-attempt/7", "state": "success"}
+    monkeypatch.setattr(
+        urllib.request, "urlopen", _fake_github([], total_count=0, statuses=[attempt])
+    )
+
+    pr = rn.build_pr("o/r", notify_logic.Pull.from_rest(_OPEN_PR))
+
+    assert pr.ci is CIVerdict.PENDING
 
 
 def test_a_pull_with_a_null_head_raises_naming_the_field():

@@ -131,6 +131,8 @@ class CheckRun:
         suite_id: the check suite's id, or None when the source carries none.
         url: the page a rollup node links the check to, a job's page for an Actions run;
             "" from the REST listing.
+        commit_status: whether the source is a commit status, which any token can post
+            with no CI run behind it.
     """
 
     name: str
@@ -138,6 +140,7 @@ class CheckRun:
     conclusion: str | None
     suite_id: int | None = None
     url: str = ""
+    commit_status: bool = False
 
     @classmethod
     def parse(cls, raw: object) -> CheckRun:
@@ -180,6 +183,7 @@ class CheckRun:
             status,
             conclusion,
             url=str(node.get("detailsUrl") or node.get("targetUrl") or ""),
+            commit_status="context" in node,
         )
 
     @property
@@ -227,16 +231,22 @@ def parse_rollup(raw: object) -> list[CheckRun]:
     return [CheckRun.from_rollup(node) for node in raw]
 
 
-def checks_verdict(checks: Iterable[CheckRun]) -> CIVerdict:
+def checks_verdict(checks: Iterable[CheckRun]) -> CIVerdict | None:
     """Every check on one head reduced with no required set, for a reader that shows a PR's CI.
 
     Any failed check is FAIL. Otherwise a check that is unfinished or ended with no verdict
-    is PENDING, and so is a head with no check at all: nothing ran, so nothing is green.
+    is PENDING. A passed commit status counts for nothing, because one such as
+    `homelab/landing-attempt/<pr>` is posted before any CI runs.
+
+    Returns:
+        The verdict, or None when the head holds no check other than passed commit statuses.
     """
-    states = {check.state for check in checks}
+    states = {c.state for c in checks if not (c.commit_status and c.passed)}
+    if not states:
+        return None
     if RunState.FAIL in states:
         return CIVerdict.FAIL
-    if not states or RunState.PENDING in states:
+    if RunState.PENDING in states:
         return CIVerdict.PENDING
     return CIVerdict.PASS
 

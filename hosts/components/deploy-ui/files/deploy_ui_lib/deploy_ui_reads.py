@@ -281,7 +281,7 @@ class PrRow:
     """One open PR, as `gh pr list` names it.
 
     Attributes:
-        ci: `none` for a PR with no check, and otherwise the `CIVerdict` word.
+        ci: the `CIVerdict` word, or `none` where `checks_verdict` finds no CI.
         created: the epoch second the PR was opened, or None when GitHub gave no time.
     """
 
@@ -301,7 +301,7 @@ def parse_prs(raw: str) -> list[PrRow]:
     """
     rows = []
     for p in json.loads(raw):
-        checks = parse_rollup(p.get("statusCheckRollup"))
+        verdict = checks_verdict(parse_rollup(p.get("statusCheckRollup")))
         created = p.get("createdAt")
         rows.append(
             PrRow(
@@ -309,7 +309,7 @@ def parse_prs(raw: str) -> list[PrRow]:
                 title=p.get("title", ""),
                 branch=p.get("headRefName", ""),
                 draft=bool(p.get("isDraft")),
-                ci=str(checks_verdict(checks)) if checks else "none",
+                ci=str(verdict or "none"),
                 created=datetime.fromisoformat(created).timestamp()
                 if created
                 else None,
