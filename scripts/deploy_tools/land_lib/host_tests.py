@@ -40,6 +40,7 @@ Usage: host_tests.py <pr> <head sha> <primary checkout>
 import contextlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -128,37 +129,50 @@ def failed_ids(output: str) -> tuple[str, ...]:
 
 
 def run_pytest(
-    checkout: Path, modules: Sequence[str]
+    checkout: Path, modules: Sequence[str], timeout_s: float = PYTEST_TIMEOUT_S
 ) -> subprocess.CompletedProcess[str]:
-    """`modules` under pytest in `checkout`, with the checkout's own venv and CI's locale."""
+    """`modules` under pytest in `checkout`, with the checkout's own venv and CI's locale.
+
+    Raises:
+        subprocess.TimeoutExpired: The run, its wait for a test slot included, outlasted
+            `timeout_s`. Every process it started has been killed.
+    """
     env = {
         k: v
         for k, v in os.environ.items()
         if k not in ("UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV")
     }
     env.update(CI_ENV)
-    return subprocess.run(
-        [
-            "uv",
-            "run",
-            "--frozen",
-            "python",
-            "-m",
-            "pytest",
-            "-q",
-            "-n",
-            str(WORKERS),
-            "-p",
-            "no:cacheprovider",
-            *modules,
-        ],
+    argv = [
+        "uv",
+        "run",
+        "--frozen",
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-n",
+        str(WORKERS),
+        "-p",
+        "no:cacheprovider",
+        *modules,
+    ]
+    with subprocess.Popen(
+        argv,
         cwd=checkout,
         env=env,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        timeout=PYTEST_TIMEOUT_S,
-        check=False,
-    )
+        start_new_session=True,
+    ) as proc:
+        try:
+            out, err = proc.communicate(timeout=timeout_s)
+        except BaseException:
+            # The whole group: killing `uv` alone leaves its pytest queued for a test slot.
+            os.killpg(proc.pid, signal.SIGKILL)
+            raise
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
 
 
 def select(checkout: Path) -> affected_table.Selection:
