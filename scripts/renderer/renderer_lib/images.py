@@ -1,36 +1,29 @@
-"""The image contexts a cluster render writes under `DIR/images/` (D5.4a1, C1 *Cluster output*).
+"""The image contexts a cluster render writes under `DIR/images/` (C1 *Cluster output*).
 
 Each image a role's `image_builder_builds` lists gets `DIR/images/<name>/`, one file per file
-of its context, written byte for byte. `DIR/images/tags.json` maps each name to its
-content tag, `sha-<12 hex>` over those files as `derived.content_tag` computes it.
+of its context, written byte for byte. `DIR/images/tags.json` maps each name to its content tag,
+`sha-<12 hex>` over those files as `derived.content_tag` computes it. A consumer reads only the
+images its own role builds (`role_tags`), and its ref and `tags.json` come from one computation,
+which `ref_mismatches` holds. A `--role` render writes the named builders' contexts alone, and
+`--all-images` writes every one.
 
-The contexts render from each role among the render's tags that includes `k8s/image-builder`,
-because a consumer reads only the images its own role builds (`role_tags`). A full render
-names every builder, so it writes every one. A `--role` render writes the named builders'
-contexts alone, and no `DIR/images/` when it names none; `--all-images` renders every one
-whatever it names, as the publish job's `images` job needs. Each renders with its role's play context and
-its `image_builder_builds` entry's vars (`task_inputs.image_contexts`). The consumer pass reads the
-same `ImageContext` tags (`render_tag`'s `built`), so a consumer's ref and `tags.json` come from
-one computation. `ref_mismatches` holds them equal, and `paths_into_images` holds that no
-Kustomization reaches `DIR/images/`.
-
-No Kustomization applies these files. D5.4a2's `images` job builds and pushes them to GHCR,
-and each consumer's default names that ref through `k8s_ghcr_pull_host`.
-`pull_policy_offences` refuses a GHCR content-tag ref whose policy is `Always` or unset. The plan is docs/archive/deploy/d5-bulk-move.md, *Images built
-by CI (D5.4)*.
+No Kustomization applies these files (`paths_into_images`). promote's `images` job builds and
+pushes them to GHCR, and a render given the digests that job settled pins each ref by its digest,
+writes the map to `DIR/images/digests.json`, and refuses a ref that carries none.
+`pull_policy_offences` refuses a GHCR content-tag ref whose policy is `Always` or unset.
 """
 
 import json
 import posixpath
 import re
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import jinja2
 import yaml
 
-from lib import yaml_fast
+from lib import image_digests, yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.bundle import CLUSTER_DIR, FLUX_DIR, KUSTOMIZATION
@@ -47,7 +40,9 @@ GHCR_PULL_POLICY = "IfNotPresent"
 # A host render imports this module and `ci_images` is no HOST_INPUTS member, so the prefix is
 # repeated and a test holds the two equal.
 GHCR = "ghcr.io/danielh2018"
-GHCR_REF = re.compile(re.escape(GHCR) + r"/[^:\s]+:sha-[0-9a-f]{12}")
+GHCR_REF = re.compile(
+    re.escape(GHCR) + r"/[^:\s]+:sha-[0-9a-f]{12}(?:@sha256:[0-9a-f]{64})?"
+)
 
 
 @dataclass(frozen=True)
@@ -58,11 +53,13 @@ class BuiltImage:
         role: The role whose tasks include `k8s/image-builder` for it.
         data: The context's files, each name mapped to its text.
         tag: The content tag over `data`.
+        digest: The registry digest the tag's refs are pinned at, or "" for none.
     """
 
     role: str
     data: dict[str, str]
     tag: str
+    digest: str = ""
 
 
 def builder_roles(roles: Path = K8S_ROLES) -> list[str]:
@@ -101,13 +98,25 @@ def render_images(
     return images
 
 
+def pin(
+    images: Mapping[str, BuiltImage], digests: Mapping[str, str]
+) -> dict[str, BuiltImage]:
+    """`images`, each with its digest from `digests`; ValueError when one has none."""
+    found = image_digests.pin({n: i.tag for n, i in images.items()}, digests)
+    return {n: replace(image, digest=found[n]) for n, image in images.items()}
+
+
 def role_tags(images: Mapping[str, BuiltImage], role: str) -> dict[str, str]:
-    """`k8s_built_image_tags` for `role`: the images it builds, each mapped to its tag."""
-    return {name: image.tag for name, image in images.items() if image.role == role}
+    """`k8s_built_image_tags` for `role`: each image it builds, to `<tag>` or `<tag>@<digest>`."""
+    return {
+        name: f"{image.tag}@{image.digest}" if image.digest else image.tag
+        for name, image in images.items()
+        if image.role == role
+    }
 
 
 def image_files(images: Mapping[str, BuiltImage]) -> dict[str, str]:
-    """`DIR/images/`'s files, keyed by path under `DIR`: each context and `tags.json`."""
+    """The files under `DIR/images/`: contexts, `tags.json`, and `digests.json` when pinned."""
     files = {
         f"{IMAGES_DIR}/{name}/{key}": text
         for name, image in images.items()
@@ -115,6 +124,9 @@ def image_files(images: Mapping[str, BuiltImage]) -> dict[str, str]:
     }
     tags = {name: image.tag for name, image in images.items()}
     files[TAGS_FILE] = json.dumps(tags, indent=2, sort_keys=True) + "\n"
+    digests = {f"{n}:{i.tag}": i.digest for n, i in images.items() if i.digest}
+    if digests:
+        files[image_digests.BUNDLE_FILE] = image_digests.dump(digests)
     return files
 
 
@@ -248,19 +260,6 @@ def paths_into_images(files: Mapping[str, str]) -> list[str]:
     return found
 
 
-def refuse_occupied(out: Path) -> None:
-    """Refuse a render into an `out` whose `images/` already holds a file.
-
-    Raises:
-        RenderRefused: `out/images/` holds a file, which a stale render would leave beside
-            the new contexts.
-    """
-    if (out / IMAGES_DIR).is_dir() and any((out / IMAGES_DIR).iterdir()):
-        raise RenderRefused(
-            f"{out / IMAGES_DIR} already holds files; render into an empty --out"
-        )
-
-
 def check_images(
     tags: list[RenderedTag],
     bundle: Mapping[str, str],
@@ -273,10 +272,13 @@ def check_images(
         RenderRefused: `out/images/` already holds a file, even when this render builds no
             image: a narrowed render would leave the stale contexts for the `images` job.
         RenderError: A rendered ref names a built image with a tag other than `tags.json`'s,
-            a GHCR content-tag ref pulls `Always` or sets no policy, or a Kustomization path
-            reaches `DIR/images/`.
+            a GHCR content-tag ref pulls `Always` or sets no policy, a ref of a pinned
+            render has no digest, or a Kustomization path reaches `DIR/images/`.
     """
-    refuse_occupied(out)
+    if (out / IMAGES_DIR).is_dir() and any((out / IMAGES_DIR).iterdir()):
+        raise RenderRefused(
+            f"{out / IMAGES_DIR} already holds files; render into an empty --out"
+        )
     directories = {name: f for t in tags for name, f in t.directories().items()}
     tag_map = {name: image.tag for name, image in images.items()}
     cluster_files = {
@@ -289,5 +291,11 @@ def check_images(
         + pull_policy_offences(directories)
         + paths_into_images({**cluster_files, **bundle})
     )
+    if any(image.digest for image in images.values()):
+        problems += [
+            f"{file} names {ref} without a digest"
+            for file, text in sorted(cluster_files.items())
+            for ref in image_digests.unpinned(text)
+        ]
     if problems:
         raise RenderError("\n".join(problems))
