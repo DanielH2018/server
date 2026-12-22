@@ -76,6 +76,11 @@ services:
       # A deploy that recreates autoheal also blinds it this long, so 120s.
       - AUTOHEAL_START_PERIOD=120
       - DOCKER_SOCK=tcp://docker-proxy-lifecycle:2375
+      # curl's limit on each Docker API call, a restart included; the image defaults to 30s. Under
+      # memory pressure the Pi took about 150s to finish a restart, and autoheal reports a restart
+      # that outlasts this as failed. Keep it under the 10m client and server timeouts of
+      # docker-proxy-lifecycle's haproxy, which cut the call next.
+      - CURL_TIMEOUT=300
     healthcheck:
       # DECIDED: autoheal runs with NO healthcheck, so it can never restart ITSELF (#1789).
       # `AUTOHEAL_CONTAINER_LABEL=all` has no self-exclusion — the entrypoint filters on

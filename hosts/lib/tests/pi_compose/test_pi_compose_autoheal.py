@@ -25,6 +25,9 @@ from renderer.renderer_lib import host as host_mode
 
 # Discord's own field name. Named rather than derived: the image's default is the wrong one.
 DISCORD_PAYLOAD_KEY = ("WEBHOOK_JSON_KEY", "content")
+# The slowest restart measured on daniel-pi, and the socket-proxy image's haproxy timeout.
+SLOWEST_RESTART_S = 150
+PROXY_TIMEOUT_S = 600
 # `interval:` counts: with `test:` omitted, Docker runs the image's own HEALTHCHECK at that cadence.
 PROBE_KEYS = ("test", "interval", "timeout", "retries", "start_period")
 
@@ -114,6 +117,12 @@ def test_autoheal_waits_for_the_sub_proxy_it_restarts_through(autoheal):
     assert _env(autoheal["environment"])["DOCKER_SOCK"] == (
         "tcp://docker-proxy-lifecycle:2375"
     )
+
+
+def test_a_slow_restart_ends_before_autoheal_or_its_proxy_gives_up(autoheal):
+    """A curl that times out first makes autoheal report a restart dockerd completes as failed."""
+    timeout = int(_env(autoheal["environment"])["CURL_TIMEOUT"])
+    assert SLOWEST_RESTART_S < timeout < PROXY_TIMEOUT_S
 
 
 def lifecycle_problems(services: dict[str, dict]) -> list[str]:
