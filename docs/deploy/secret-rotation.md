@@ -277,16 +277,6 @@ before deciding what is due. Examples:
   reconcile restarts `homelab-k3s-kubeconfig` when the package lands, because the unit is a
   dependent of the `k3s/readonly-token` output. Plain `kubectl` and the backup-health reader
   get 401 between the deletion and that restart.
-- `alloy_pi_http_password` (H5.8): the basic-auth password on the Pi's Alloy listener. It is a
-  lock rather than a login, so no app issues it: mint a new random value yourself. After
-  `sops set`, the operator runs `uv run python scripts/secrets_mgmt/host_secrets.py sync
-  daniel-pi` (**operator-only**) and commits the Pi's host file in the same PR. The Pi installs
-  the value when the package's next version lands, through the package's Compose env file.
-  `secret_rotation.py consumers alloy_pi_http_password` names the package and prints the `sync`
-  command. The password sits in alloy's container environment, where the read-only docker-proxy
-  can return it, and the H5.8 PR body records the operator's approval of that exposure
-  (`h5-pi-compose.md`, *Open questions* 6). No redeploy step exists: the recreate follows from
-  the environment change.
 - `mqtt_password_hash` and `mqtt_agent_password_hash`: `mosquitto_passwd` writes a
   `username:hash` line. Store only the part after the first `:`, because the builder prepends
   the username itself. `cluster_vars.py write` refuses either hash when it holds a colon,
@@ -541,7 +531,11 @@ Mint a new value in the provider, then `sops set` + redeploy the consumer:
   writes. A rotation changes
   that one small Secret. Flux owns qbittorrent, so it takes the new Secret once
   `cluster_vars.py write` has updated the cluster file and the change lands.
-- `karakeep_gemini_api_key`: Google AI Studio → API keys. **n8n holds a second copy that no
+- `karakeep_anthropic_api_key`: Claude Console → API keys. **Scope the key to one workspace.**
+  An organization-scoped key needs an `anthropic-workspace-id` header on every request, and
+  Karakeep has no setting that sends one.
+- `karakeep_gemini_api_key`: Google AI Studio → API keys. Only n8n uses this key, despite its
+  name, and nothing in the tree reads it. **n8n holds a second copy that no
   deploy reaches**, so `stale_copies.OUTSIDE_THE_TREE` lists the key, and a landing that
   rotates it ends `needs-manual-apply`. The copy is n8n's `Google Gemini(PaLM) Api account`
   credential, entered through its UI and stored in `database.sqlite` on the `n8n-data` PVC.

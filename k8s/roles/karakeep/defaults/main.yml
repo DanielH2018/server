@@ -132,5 +132,5 @@ render_secrets:
     string_data:
       MEILI_MASTER_KEY: karakeep_meili_master_key
       NEXTAUTH_SECRET: karakeep_nextauth_secret
-      OPENAI_API_KEY: karakeep_gemini_api_key
+      OPENAI_API_KEY: karakeep_anthropic_api_key
       KARAKEEP_PYTHON_API_KEY: karakeep_python_api_key

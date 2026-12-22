@@ -31,6 +31,7 @@ from _compose_tree import (
 from _setup_render import pi_compose_texts
 
 FIXTURE_MEMBERS = {"docker-proxy-lifecycle", "alloy", "autoheal"}
+DATA_LINE = "d /home/ubuntu/server/containers/alloy/data 0755 ubuntu ubuntu -\n"
 TMPFILES = (REAL / "tmpfiles.d" / "homelab-compose.conf").read_text() + TMPFILES_LINES
 
 
@@ -130,7 +131,7 @@ def test_the_bind_census_is_clean_and_finds_alloys_data_directory(tree):
 
 def test_a_relative_bind_source_with_no_tmpfiles_line_is_flagged(tree):
     # fact: .claude/rules/docker.md#The rendered project is not tracked
-    _, binds, _ = problems(tree, tmpfiles=TMPFILES.replace(TMPFILES_LINES, "\n"))
+    _, binds, _ = problems(tree, tmpfiles=TMPFILES.replace(DATA_LINE, ""))
     assert binds == [
         "alloy: bind source /home/ubuntu/server/containers/alloy/data is not allowed"
     ]

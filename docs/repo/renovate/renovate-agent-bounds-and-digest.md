@@ -18,7 +18,7 @@ session works, what the Discord digest measures, and the exit codes behind the a
 - `land_renovate_pr.py` — the lander, run by `renovate-agent-land@<n>.service` rather than by
   the session. *The lander* below says why it is separate.
 - `renovate_floor.py` — the floor the lander reads: the paths that need the operator's approval, the
-  digest-only exception, the branch-pusher check and the soak-status check.
+  digest-only and routine exceptions, the branch-pusher check and the soak-status check.
 - `renovate_identity.py`, which the `host-lib` component installs from `hosts/lib/` — Renovate's two GitHub logins,
   `app/renovate` and `renovate[bot]`. The census, the author check in `land_renovate_pr.py`
   and both floor checks read them there, as `hosts/components/renovate-notify/` does.
@@ -58,10 +58,33 @@ phone host's sessions, keeps its own narrower list. The floor lists the paths a 
 prefix, and an entry holding `*` is a glob over the whole path. A PR changing a floor path
 needs approval, unless the change is a digest-only bump: a modified host component
 `defaults/main.yml` whose every changed line is an `*_image:` line that differs only in its
-`@sha256:` digest. A PR also needs approval when anyone but `renovate[bot]` pushed to its
+`@sha256:` digest. A PR also needs no approval for a routine change, described next. It does need
+approval when anyone but `renovate[bot]` pushed to its
 branch since the branch's newest creation, as the repository activity API reports it. The
 lander refuses outright a `renovate/stability-days` status that `renovate[bot]` did not post,
 because DanielClaudeBot's write access can post a status.
+
+**A routine change lands without approval** (operator ruling 2026-12-22). `Routine` in
+`files/renovate_floor.py` judges it on the files at the PR's merge base and head:
+
+- **Python development tools.** The lander parses `uv.lock` and `pyproject.toml` on both sides.
+  Each package entry that is new or differs must come from PyPI and hold only files uploaded at
+  least 7 days earlier. In `pyproject.toml` only the version of an exact pin in a dependency
+  group may differ.
+- **homelab-mcp's base image.** Only the digest of its `FROM python:` line may differ, and the head
+  must carry Renovate's own passed `renovate/stability-days` status. An absent status refuses.
+
+A package that `[project] dependencies` pull in is never routine. `promote.yml` runs those packages
+beside `PROMOTE_TOKEN`, they write every cluster manifest and host package, and `bootstrap-host.sh`
+runs them as root. The builder renders host packages with `--no-default-groups`, so no
+development tool reaches a package that root installs. A development tool does run as the
+operator's user, in every session's test run and in the primary checkout's venv.
+
+`exclude-newer` in `pyproject.toml` and the `pep621` rule in `renovate.json` hold Renovate to the
+same 7 days, so its PRs arrive old enough to land. A security fix younger than that fails to lock
+until someone adds an `exclude-newer-package` entry, and that PR needs approval. Everything else on
+the floor still needs it, and a refusal's digest line says why, such as `ruff 0.17.8 is too new until
+2026-12-26`.
 
 The lander then runs `land.sh` with `LAND_REQUIRE_HEAD` set to the head it checked, and adds
 `LAND_REQUIRE_APPROVAL` and `LAND_APPROVER` when the floor flagged the PR. land.sh refuses a
@@ -70,7 +93,7 @@ head that moved and, when asked, a head the operator has not approved. The test
 `hosts/components/renovate-agent/tests/test_renovate_floor.py` fails when a new top-level entry
 is neither on the floor nor listed with a reason.
 
-A refusal before any merge exits 3, `REFUSED_EXIT` in `files/land_renovate_pr.py`, and the unit
+A refusal before any merge exits 3, `REFUSED_EXIT` in `files/agent_toolbox.py`, and the unit
 lists 3 in `SuccessExitStatus=`. A pre-merge refusal is an expected end, so it leaves the unit
 inactive and `SystemdUnitsFailed` quiet (#8729). Two kinds count: the `REFUSED:` lines the lander
 writes itself, and a land.sh `VERDICT: refused` on a PR that GitHub's REST API reports unmerged. land.sh
@@ -83,8 +106,9 @@ nonzero exit and fails the unit.
 writes a `land` request for each PR it would land, and lands nothing itself. After the session
 ends and the other requests are carried out, `files/run_requests.py` starts the lander for each
 nomination in file order, one at a time, with a plain `systemctl start` that blocks until the
-landing ends. It goes on after `VERDICT: settled`, `VERDICT: nothing-to-deploy` or a pre-merge
-`REFUSED:` from the lander, and starts no further landing after anything else. It lands at most
+landing ends. It goes on after `VERDICT: settled`, `VERDICT: nothing-to-deploy` or a refusal
+before any merge, and starts no further landing after anything else. Exit code 3 from the lander marks
+that refusal, because land.sh prints `VERDICT: refused` for a PR that did merge too. It lands at most
 `renovate_agent_max_prs`, skips a PR the run closed, and starts nothing once
 `renovate_agent_run_timeout_s`, the deadline for the session and the landings together, has
 passed. A wait cut short by that deadline leaves the landing running in its own unit. The
@@ -319,7 +343,8 @@ whether the agent is worth its cost is a count over one file rather than a read 
   skip that posts nothing to Discord.
 - `ran` or `failed` — a session ran. The line carries `merged`, `closed`, `unread`,
   `left_open`, `touched` and `opened` from the measured delta, plus `cost_usd`, `turns` and the
-  denial count, and `session_id` when the result JSON carried one (#4603). Lines written
+  denial count, and `session_id` when the result JSON carried one (#4603). `landed` is the PRs the
+  run's own lander landed; `merged` also counts one that anybody else merged meanwhile. Lines written
   before #3421 also carry `handed_off`, which no reader uses.
 - `crashed` — the wrapper threw. `report_crash` writes this line before its Discord post.
 
@@ -346,6 +371,11 @@ jq -s --argjson since "$(date -d '-30 days' +%s)" '[.[] | select(.ts >= $since)]
 ```
 
 The file gains one line a day and is never rotated.
+
+**An agent that lands nothing pages.** Each session writes `homelab_renovate_agent_unlanded_sessions`,
+the newest sessions in a row whose `landed` is empty, and the unit's `ExecStopPost` publishes it.
+`RenovateAgentLandsNothing` fires at 14, two weeks of daily sessions, and stays quiet while the agent
+is disarmed. A skipped tick neither counts nor ends the row.
 
 ## The alive verdict
 

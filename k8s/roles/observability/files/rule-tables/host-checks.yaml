@@ -291,19 +291,6 @@ groups:
             {{ $labels.check }} on ${host} wrote verdict 0. As the user after the `@`, run
             `journalctl --user -u retention-sweep.service -p err`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#retentionsweepfailed
-      - alert: ClaudeChangelogWatchFailed
-        hosts: [daniel-box]
-        expr: homelab_check_success{check=~"claude-changelog-watch@.+",origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the unattended changelog-watch session failed.'
-          description: >-
-            {{ $labels.check }} on ${host} wrote verdict 0: the /changelog-watch session failed
-            or timed out. As the user after the `@`, run `journalctl --user -u
-            claude-changelog-watch.service`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudechangelogwatchfailed
       - alert: OtelSweepWatchFailed
         hosts: [daniel-box]
         expr: homelab_check_success{check=~"otel-sweep-watch@.+",origin="${host}"} == 0

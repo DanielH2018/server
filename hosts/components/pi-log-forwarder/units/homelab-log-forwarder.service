@@ -1,0 +1,40 @@
+# Shipped by homelab-daniel-pi with its enable link. hosts/components/pi-log-forwarder/component.yml
+# has the design.
+[Unit]
+Description=Push the Pi's container and host-plane logs to loki-homelab
+After=network-online.target
+Wants=network-online.target
+# A crash loop ends in `failed` within a few minutes, which SystemdUnitsFailed reads.
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+# This host's journald stores notice and above (MaxLevelStore=notice), so stdout logs at notice.
+SyslogLevel=notice
+DynamicUser=yes
+# /var/lib/docker is root's, mode 0710, and each container's log is root's, mode 0640.
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+# The capability reads past every file mode, so this profile lists the files the unit may open.
+AppArmorProfile=homelab-log-forwarder
+# Reconcile starts a unit before it runs an `activate:` action, so the unit loads its own profile.
+ExecStartPre=+/usr/sbin/apparmor_parser --replace --skip-cache /etc/apparmor.d/homelab-log-forwarder
+StateDirectory=homelab-log-forwarder
+ExecStart=/usr/sbin/rsyslogd -n -i NONE -f /usr/lib/homelab/homelab-log-forwarder.conf
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+# Hidden by path as well, because systemd ignores AppArmorProfile= on a kernel without AppArmor.
+InaccessiblePaths=-/etc/homelab -/run/credstore -/run/homelab-secrets -/var/lib/homelab-secrets
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+MemoryMax=48M
+
+[Install]
+WantedBy=multi-user.target

@@ -55,6 +55,10 @@ HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM = Census(
                 "its rehearsal and bootstrap modes run by hand under tags of their own, "
                 "and each line it logs is also echoed to the unit's stdout or stderr"
             ),
+            "hosts/components/pi-log-forwarder/log-forwarder-push.sh": (
+                "rsyslogd's omprog action runs it, reads its stdout as protocol and discards "
+                "its stderr"
+            ),
             "hosts/components/pi-peer-backup-target/pi-peer-backup-shell.sh": (
                 "an ssh forced command: its stderr goes to the remote client, not a journal"
             ),

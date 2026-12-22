@@ -26,7 +26,9 @@ A PR is landed only when all of these hold:
 Then `land.sh` runs as an interactive session would run it, pinned to the head SHA these checks
 read, and only its `VERDICT:` line is written where the session can read it. land.sh also needs
 the operator's approval of that head when the PR changes a path on the T2 approval floor
-other than by a digest-only image bump, or when anyone but `renovate[bot]` pushed to its branch.
+other than by a digest-only image bump or a routine change (`renovate_floor.py:Routine`), or when
+anyone but `renovate[bot]` pushed to its branch. A refusal for want of that approval says why the
+PR needs it.
 Stdlib only, like the rest of the agent.
 
 Usage: land_renovate_pr.py <pr-number>
@@ -46,17 +48,21 @@ import json
 import os
 import re
 import sys
+from collections.abc import Callable
+from datetime import UTC, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.append("/usr/lib/homelab")
-from agent_toolbox import TOOLS, AgentTools, log
+from agent_toolbox import REFUSED_EXIT, TOOLS, AgentTools, log
 from ci_verdict import parse_commit_statuses
 from host_lib import atomic_write
 from renovate_floor import (
     FLOOR_FILE,
+    Routine,
     floor_hits,
     pusher_problem,
     read_floor,
+    soak_passed,
     soak_problem,
 )
 from renovate_identity import BRANCH_PREFIX, GH_AUTHOR, PayloadError, RenovatePR
@@ -76,6 +82,8 @@ DENYLIST_ARGV = (
     "--denylist",
 )
 RESULTS_DIR = "/var/lib/renovate-agent-land"
+# A refusal is one line of a Discord digest, which holds 2000 characters.
+REASONS_SHOWN = 3
 # gh returns at most 100 changed files, so a PR at the cap may hide a denied path past it.
 FILE_CAP = 100
 # land.sh waits on the PR's CI, the merge, master CI, the promotion and the health gate.
@@ -90,7 +98,6 @@ PR_FIELDS = (
 VARS_FILE = re.compile(r"^(?:estate/|k8s/vars\.yml$|hosts/(?:[^/]+/)?vars\.yml$)")
 # `lib/exit_codes.py:USAGE_ERROR`, which this host-shipped script cannot import.
 USAGE_ERROR = 64
-REFUSED_EXIT = 3
 _PR_NUMBER = re.compile(r"[1-9][0-9]{0,6}")
 _SHA = re.compile(r"[0-9a-f]{40}")
 _K8S_ROLE = re.compile(r"^k8s/roles/([^/]+)/")
@@ -109,9 +116,8 @@ def denied_roles(output: str) -> frozenset[str] | None:
     """The k8s roles `DENYLIST_ARGV` printed, or None when its output holds no list.
 
     An empty list does not mean "nothing is denied", so a caller refuses rather than landing
-    past it. `AgentTools.run` joins stderr after stdout, and `uv run` writes there, so the
-    list is the first line and nothing else counts: a line of uv's read as role names would
-    drop a denied role.
+    past it. The list is the first line and nothing else counts, because any later line read as
+    role names would drop a denied role.
     """
     first = output.split("\n", 1)[0]
     return frozenset(first.split(",")) if _ROLE_LIST.fullmatch(first) else None
@@ -166,17 +172,52 @@ def read_api(tools: AgentTools, path: str) -> list[dict] | None:
 
 
 def approval_reasons(
-    files: list[dict], events: list[dict], head: str, floor: tuple[str, ...]
+    files: list[dict],
+    events: list[dict],
+    head: str,
+    floor: tuple[str, ...],
+    routine: Routine,
 ) -> list[str]:
     """Why the PR needs the operator's approval of `head`; empty when it lands without."""
-    reasons = []
-    hits = floor_hits(files, floor)
-    if hits:
-        reasons.append(f"it changes floor paths: {', '.join(hits)}")
+    reasons = routine.problems(files, floor_hits(files, floor))
     pushers = pusher_problem(events, head)
     if pushers:
         reasons.append(pushers)
     return reasons
+
+
+def read_both(
+    tools: AgentTools, repo: str, head: str
+) -> Callable[[str], tuple[str, str]]:
+    """A reader of a repo path's text at the PR's merge base with `BASE` and at `head`.
+
+    The merge base, because the PR changes what differs from it and not from `BASE`'s tip. The
+    reader raises ValueError on any failed read.
+    """
+
+    def get(*argv: str) -> str:
+        rc, out = tools.run(["gh", "api", *argv])
+        if rc != 0:
+            raise ValueError(f"gh api {argv[-1]} exited {rc}")
+        return out
+
+    def read(path: str) -> tuple[str, str]:
+        compare = f"repos/{repo}/compare/{BASE}...{head}"
+        base = get("--jq", ".merge_base_commit.sha", compare).strip()
+        if not _SHA.fullmatch(base):
+            raise ValueError("GitHub named no merge base")
+        raw = ("-H", "Accept: application/vnd.github.raw+json")
+        contents = f"repos/{repo}/contents/{path}?ref="
+        return get(*raw, contents + base), get(*raw, contents + head)
+
+    return read
+
+
+def why_approval(reasons: list[str]) -> str:
+    """The first `REASONS_SHOWN` of `reasons` as one line, with a count of the rest."""
+    shown = "; ".join(reasons[:REASONS_SHOWN])
+    more = len(reasons) - REASONS_SHOWN
+    return f"{shown}; and {more} more" if more > 0 else shown
 
 
 def land_argv(land: str, number: int, head: str, approve: bool) -> list[str]:
@@ -266,14 +307,18 @@ def main(
     )
     if statuses is None or files is None or events is None:
         return refuse("cannot read the head's statuses, files or branch activity")
-    soak = soak_problem(parse_commit_statuses(statuses))
+    commit_statuses = parse_commit_statuses(statuses)
+    soak = soak_problem(commit_statuses)
     if soak:
         return refuse(soak)
     try:
         floor = read_floor(floor_file)
     except (OSError, ValueError) as exc:
         return refuse(f"the T2 approval floor is unusable: {exc}")
-    approval = approval_reasons(files, events, head, floor)
+    routine = Routine(
+        read_both(tools, repo, head), datetime.now(UTC), soak_passed(commit_statuses)
+    )
+    approval = approval_reasons(files, events, head, floor, routine)
     land = os.path.join(repo_dir, "scripts", "deploy_tools", "land.sh")
     if approval:
         log(
@@ -296,6 +341,9 @@ def main(
         and unmerged(tools, repo, number)
     ):
         log(f"PR #{number} refused by land.sh before any merge")
+        if approval:
+            reason = why_approval(approval)
+            atomic_write(result, f"{verdict} Needs approval: {reason}\n")
         return REFUSED_EXIT
     return rc
 

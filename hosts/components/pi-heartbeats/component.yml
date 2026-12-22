@@ -16,8 +16,8 @@
 #   takes the `adm` group to read the log. It reports a suspended auditd and never restarts one.
 #
 # Beside them, one log copier: homelab-pi-journal-warnings, every minute, appends the journal's
-# new warning-and-above lines to /var/log/pi-health/journal.log, which the Pi's Alloy ships to
-# Loki. The journal sits on log2ram's tmpfs, so a hard reboot erases it and Loki keeps the copy.
+# new warning-and-above lines to /var/log/pi-health/journal.log, which homelab-log-forwarder
+# ships to Loki. The journal sits on log2ram's tmpfs, so a hard reboot erases it and Loki keeps the copy.
 # The copier's ExecStartPost= runs pi-journal-warnings-health, which writes
 # pi-journal-warnings-health.prom every 5 minutes, where PiJournalWarningsNotReporting reads it.
 defaults:

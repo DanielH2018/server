@@ -2,10 +2,10 @@
 
 The censuses in `test_pi_compose_census.py` run over fixture services. This file runs them over
 the real render of `hosts/daniel-pi/package.yml`, which runs docker-proxy, autoheal
-alloy and wg-easy.
+and wg-easy.
 A plain inventory variable such as `domain` renders at build time
 (operator ruling 2026-10-24, recorded in ADR-0013). The package's Compose env file
-holds only the keys autoheal and alloy read.
+holds only the key autoheal reads.
 
 Run: uv run pytest hosts/lib/tests/pi_compose/test_pi_compose_canary.py
 """
@@ -123,8 +123,8 @@ def test_a_root_owned_line_is_flagged_unless_it_is_a_listed_data_directory():
 
 
 def test_the_env_output_must_carry_exactly_the_keys_the_project_reads(package):
-    """ACCEPT the keys autoheal and alloy read, REJECT a key the output does not declare."""
-    keys = frozenset({"monitor_discord_webhook_url", "alloy_pi_http_password"})
+    """ACCEPT the key autoheal reads, REJECT a key the output does not declare."""
+    keys = frozenset({"monitor_discord_webhook_url"})
     check_env_output(package, REAL, keys)
     with pytest.raises(RenderRefused, match="declares"):
         check_env_output(package, REAL, keys | {"pi_recovery_push_token"})

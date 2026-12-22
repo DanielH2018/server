@@ -100,9 +100,10 @@ the caps or the schedule cannot quietly widen it.
   `hosts/tests/repo_crons/test_renovate_agent_unit.py::test_the_lander_pins_land_sh_to_renovates_prs`
   pins both, and the wrapper's census, to `hosts/lib/renovate_identity.py`, the one module
   that names Renovate's GitHub logins). **Never** a landing of a PR that changes a path on
-  `files/t2-approval-floor`, the one list every T2 lander reads, other than by a digest-only
-  image bump, or whose branch
-  another account pushed to, without the operator's approval of its head. The lander pins `land.sh` to the head it checked through `LAND_REQUIRE_HEAD`, and refuses
+  `files/t2-approval-floor`, the one list every T2 lander reads, or whose branch
+  another account pushed to, without the operator's approval of its head. Two changes to a floor
+  path need no approval: a digest-only image bump, and a routine change (*What is routine* below).
+  The lander pins `land.sh` to the head it checked through `LAND_REQUIRE_HEAD`, and refuses
   a soak status `renovate[bot]` did not post (ENFORCED:
   `hosts/components/renovate-agent/tests/test_renovate_floor.py`).
   **Never** a push or merge by the session: its token has no
@@ -122,6 +123,16 @@ the caps or the schedule cannot quietly widen it.
   `tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py` asserts the
   marker sits on exactly the per-package rules whose pin a denied role owns. Which rules carry
   it, and the three rounds that got the marker into a title, are on the docs page.
+- **What is routine** (operator ruling 2026-12-22, `files/renovate_floor.py:Routine`): a version
+  bump of a Python development tool in `uv.lock` and `pyproject.toml` whose every file has been on
+  PyPI for 7 days, and a digest-only bump of homelab-mcp's base image that passed Renovate's soak.
+  The lander judges what the files hold at the PR's merge base and head, never the title, a label
+  or the branch name. One path that is not routine makes the whole PR need approval. A package that
+  `[project] dependencies` pull in is never routine, because `promote` runs it beside its tokens and
+  it writes every manifest and host package. A development tool still runs as the operator's user
+  on daniel-box, which the operator accepted with the 7 days. The rule is Renovate's alone:
+  `homelab-claude-land@` and any lander that sets `LAND_APPROVAL_PATHS` refuse the same change
+  (`hosts/components/renovate-agent/tests/test_renovate_routine.py::test_a_lander_that_reads_the_floor_file_still_refuses_a_routine_change`).
 - **Mode (explicit + reversible):** `renovate_agent_enabled`, which ships `false` and daniel-box sets `true` (see *Arming
   it* above; `test_renovate_agent_unit.py` pins both directions).
 - **Authoritative sources:** the open PRs authored by `app/renovate` before and
@@ -140,7 +151,8 @@ the caps or the schedule cannot quietly widen it.
 - **Required evidence:** a Discord digest whose headline is the before/after PR delta, plus the
   `renovate-agent.prom` verdict, written only on exit 0 to node_exporter's textfile directory
   from a root-run `ExecStartPost`: the agent's own user has no write there and must
-  not gain it. `RenovateAgentNotReporting` reads it. `docs/repo/renovate/renovate-agent-bounds-and-digest.md`
+  not gain it. `RenovateAgentNotReporting` reads it, and `RenovateAgentLandsNothing` fires after 14
+  sessions in a row that landed no PR. `docs/repo/renovate/renovate-agent-bounds-and-digest.md`
   has the full delta vocabulary, the crash path, and why a `permission denials:` line is the one
   to act on.
   A digest the host could not deliver waits in `<STATE_DIR>/discord-spool/` and goes out,

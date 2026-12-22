@@ -19,10 +19,9 @@ from lib.kubectl import WrongCluster
 PROMETHEUS_TEMPLATE_TEXT = pi_plane.PROMETHEUS_TEMPLATE_PATH.read_text()
 
 
-def test_declared_pi_job_names_finds_exactly_the_known_four():
+def test_declared_pi_job_names_finds_exactly_the_known_three():
     assert pi_plane.declared_pi_job_names(PROMETHEUS_TEMPLATE_TEXT) == {
         "node-pi",
-        "alloy-pi",
         "dockerd-pi",
         "containerd-pi",
     }
@@ -54,30 +53,30 @@ def _target(
 
 
 def test_format_pi_targets_all_up_is_clean():
-    declared = {"node-pi", "alloy-pi"}
-    active = [_target("node-pi"), _target("alloy-pi")]
+    declared = {"node-pi", "dockerd-pi"}
+    active = [_target("node-pi"), _target("dockerd-pi")]
     text, code = pi_plane.format_pi_targets(declared, active)
     assert code == 0
     assert "2/2 daniel-pi targets up" in text
 
 
 def test_format_pi_targets_flags_a_down_job():
-    declared = {"node-pi", "alloy-pi"}
+    declared = {"node-pi", "dockerd-pi"}
     active = [
         _target("node-pi"),
-        _target("alloy-pi", health="down", last_error="timeout"),
+        _target("dockerd-pi", health="down", last_error="timeout"),
     ]
     text, code = pi_plane.format_pi_targets(declared, active)
     assert code == 1
-    assert "alloy-pi: down — timeout" in text
+    assert "dockerd-pi: down — timeout" in text
 
 
 def test_format_pi_targets_flags_a_declared_job_gone_missing():
-    declared = {"node-pi", "alloy-pi"}
+    declared = {"node-pi", "dockerd-pi"}
     active = [_target("node-pi")]
     text, code = pi_plane.format_pi_targets(declared, active)
     assert code == 1
-    assert "alloy-pi: MISSING" in text
+    assert "dockerd-pi: MISSING" in text
 
 
 def test_the_pis_own_shell_lists_its_containers():
@@ -107,7 +106,7 @@ def test_format_pi_containers_all_clean():
 
 
 def test_format_pi_containers_flags_a_detached_running_container():
-    containers = [_container("alloy", networks=())]
+    containers = [_container("wg-easy", networks=())]
     text, code = pi_plane.format_pi_containers(containers)
     assert code == 1
     assert "DETACHED" in text
@@ -154,7 +153,7 @@ def test_run_pi_targets_end_to_end_reports_a_missing_job(capsys):
 
     assert pi_plane.run_pi_targets(argparse.Namespace(dry_run=False), client) == 1
     out = capsys.readouterr().out
-    assert "alloy-pi: MISSING" in out
+    assert "dockerd-pi: MISSING" in out
 
 
 def test_format_targets_all_up_is_clean():

@@ -67,7 +67,7 @@ def port_inhibit() -> dict:
 
 
 def test_a_dead_pi_holds_every_published_port_page():
-    for service, port in (("wg-easy", 51821), ("alloy", 12345)):
+    for service, port in (("wg-easy", 51821), ("other", 65000)):
         assert inhibited(port_dead(service, port), [host_down()])
 
 

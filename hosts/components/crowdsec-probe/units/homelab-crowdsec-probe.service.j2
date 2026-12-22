@@ -14,5 +14,6 @@ ExecStart=/usr/lib/homelab/crowdsec-edge-probe jellyfin.local.{{ domain }} {{ k3
 LogsDirectory=pi-health
 NoNewPrivileges=yes
 ProtectSystem=strict
+ReadWritePaths=/var/lib/node-exporter-textfile
 ProtectHome=yes
 PrivateTmp=yes

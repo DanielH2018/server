@@ -141,5 +141,5 @@ The in-cluster time-tagger image is 91.3 MB in six layers. On 2026-10-18 its lar
 - **Persists:** `karakeep-data` (`longhorn`, backed up, ~487M) — bookmark library, page
   snapshots, `db.db`. `karakeep-meili` (`longhorn-nobackup`, ~286M) — the search index,
   deliberately unseeded and unbacked-up: it's rebuildable from `db.db` by reindexing.
-- **Secrets (SOPS keys, not values):** `karakeep_meili_master_key`, `karakeep_gemini_api_key`
+- **Secrets (SOPS keys, not values):** `karakeep_meili_master_key`, `karakeep_anthropic_api_key`
   (as `OPENAI_API_KEY`), `karakeep_python_api_key` (the tagger's).

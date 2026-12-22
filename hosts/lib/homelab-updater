@@ -21,7 +21,7 @@
 #
 # When HOMELAB_UPDATER_LOG names a file, each line this prints is also appended there with a
 # timestamp and the host name. daniel-pi's package sets it to /var/log/pi-health/updater.log,
-# which its Alloy ships to Loki, because no agent can read that host's journal archives.
+# which its log forwarder ships to Loki, because no agent can read that host's journal archives.
 #
 # HOMELAB_ROOT prefixes every state path. Only the tests in hosts/lib/tests/ set it.
 

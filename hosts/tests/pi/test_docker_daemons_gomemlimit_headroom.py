@@ -12,7 +12,7 @@ heap is a cycle every ~60 s, against ~85 s with the shipped limits.
 
 The ceiling is not a cgroup cap -- these are host daemons -- but the limit IS the daemon's
 steady-state footprint under GOGC=off, since the heap grows to it before every collection,
-and daniel-pi has 456 MB with 20 MB free and 224 MB in zram. 128 MiB is the Pi Alloy's
+and daniel-pi has 456 MB with 20 MB free and 224 MB in zram. 128 MiB is a
 containment cap and is not a measured number.
 
 Re-measure, on a process older than a day, with the `dockerd-pi` / `containerd-pi` jobs:

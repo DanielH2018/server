@@ -73,7 +73,9 @@ were lost that way on 2026-12-18. `code-review eval` has no flag for its results
 `~/.local/state/code-review-eval/results/` on the host that ran them, and back:
 
 - To keep a run, run `uv run python scripts/dev/review_eval_results.py save` after every
-  `eval run` and every `eval label`. Do not archive a session until it has run `save`.
+  `eval run` and every `eval label`. The worktree pruner saves unsaved results before it removes
+  a worktree, and archiving a session in the desktop app does not. Do not archive a session
+  until it has run `save`.
 - To compare against earlier runs in a fresh worktree, run `restore` first, then
   `code-review eval show --compare` or `--history`.
 - To see which runs the host holds, run `list`.
@@ -122,9 +124,8 @@ API prices; they were billed to the subscription.
   important in 2 of 3 reviews. The runner counts one that passes the action filter in 2 of 3.
 - **Effort differs.** `/code-review` ran at level high, and the fan-out reviewer at medium, each
   as it is used.
-- **The live fan-out reviewer runs on Opus 5.5.**
-  `scripts/dev/fanout_lib/sizing.py:REVIEWER` pins it. The eval scored its prompt on Opus 5.6, so
-  it says nothing about the two models.
+- **The prompt was scored on Opus 5.6 only.** The eval says nothing about how it does on
+  Opus 5.5, which the live fan-out reviewer ran on until 2026-12-22.
 - **The set favours the fan-out reviewer,** as *The set* explains. The fan-out reviewer also
   reads the issue text, which `/code-review` does not. It did not come out ahead with either.
 - **The runner leaves out one input:** the note a batch reviewer gets about tests that pass
@@ -154,15 +155,61 @@ runs above.
 
 ## Decision
 
-**The two reviewers match on the held-out cases, so the proposal is to retire the custom prompt
-in favour of `/code-review`, without a `REVIEW.md`.** The rule in *The plan* asks for that on a
-match. The plan expected a `REVIEW.md` to carry the repo rules over, but it added only noise.
+**The custom prompt stays, and its severity grading is fixed.** The operator ruled this on
+2026-12-22 ([#12897](https://github.com/DanielH2018/server/issues/12897)). The two reviewers
+match on the held-out cases, and the rule in *The plan* made retiring the prompt the proposal on
+a match. `/code-review` would first have had to supply what the pipeline reads from the reviewer:
+a severity and a confidence for each finding, and `operator_ruling`.
 
-Retiring the prompt is the operator's call, and it is open as
-[#12897](https://github.com/DanielH2018/server/issues/12897). `/code-review` would first have to
-supply what the pipeline reads from the reviewer: a severity and a confidence for each finding,
-and `operator_ruling`. The issue also names a smaller change, which is to fix how the prompt
-grades severity.
+**The reviewer follows the rule on the two cases it came from.** That is all the check below
+shows. It does not show that the reviewer catches more elsewhere. The fan-out reviewer graded no
+held-out finding mostly below the action filter, so a full pass has no held-out score to gain
+from this change.
 
-The prompt stays in use, unchanged, until that is decided. The model it runs on is a separate
-question, open as [#12898](https://github.com/DanielH2018/server/issues/12898).
+**The live reviewer runs on Opus 5.6, the model the eval scored.** The operator ruled on
+2026-12-22 to move it without a paid pass on Opus 5.5
+([#12898](https://github.com/DanielH2018/server/issues/12898)).
+`scripts/dev/fanout_lib/sizing.py:REVIEWER` holds the model as a full ID.
+
+### What the saved reviews showed
+
+The fan-out reviewer raised two of its missed tuning findings in all six of their reviews, and
+graded them `low` in four. The four `low` grades and the two `medium` ones describe the same
+defects. What the four share is a remark that the change already admits the gap: the pull request
+filed it as a follow-up, or a documented list of known limits came close to covering it. In both
+`medium` reviews the reviewer noted the same admission and graded by effect anyway.
+
+The prompt said how to grade a `design` finding and gave no rule for a `correctness` one. It says
+that admitting a gap does not lower its severity.
+
+**The change should add few fix rounds.** Of the 71 `correctness` findings graded `low` at
+confidence 0.5 or more on healthy tuning PRs, none says that the change admits the gap. One comes
+close, by citing a later planned pull request. The 20 production review records with findings
+saved from 2026-12-19 to 2026-12-22 hold 8 more such findings, and none of those says it either.
+All 79 were read by hand.
+
+**A broader rule was left out.** It would have graded `medium` any finding where a realistic input
+gives a wrong result. Read by hand, roughly a third of those 71 healthy findings would then reach
+a fix round, on top of 2.8 actionable findings a review. It would not have caught any other tuning
+finding, because the fan-out reviewer never raised the rest at `low`.
+
+### The check of the grading rule
+
+On 2026-12-22 the two tuning cases behind the rule were reviewed three times each with the changed
+prompt, for $6.41 at API prices. Both findings count as caught, where neither did before.
+
+| Case | Graded `medium` before | Graded `medium` with the rule | Actionable findings a review, before | With the rule |
+|---|---|---|---|---|
+| pr-6640 | 1 of 3 | 3 of 3 | 5, 8, 6 | 4, 6, 4 |
+| pr-6427 | 1 of 3 | 2 of 3 | 5, 4, 4 | 5, 7, 6 |
+
+- **The reviews apply the rule.** All three of pr-6640 say that the pull request defers the gap to
+  a follow-up, and grade it by effect anyway.
+- **It is not followed every time.** One review of pr-6427 still graded the finding `low`, and
+  noted that the list of known limits nearly covers it.
+- **Six reviews are few,** so part of the difference can be chance. The user-level instruction
+  files on daniel-server also changed between the two sets of reviews.
+- **Noise on healthy PRs was not measured.** Fix rounds a batch in production are the measure:
+  `fanout.py stats --by-rung` prints them.
+
+The reviews are in `~/.cache/reviewer-eval/grading-12897/` on daniel-box.

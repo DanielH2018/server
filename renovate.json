@@ -1321,7 +1321,7 @@
       "automerge": false
     },
     {
-      "description": "One PR per Pi Compose service (H5.11), and no automerge by default, because one bad bump in the automerging catch-all would hold the whole Pi. `timestamp-optional` applies for the reason the k8s digest rule gives (#3368). ENFORCED: the `pi-` and `alloy-` rows of scripts/tests/test_renovate_package_rules.py.",
+      "description": "One PR per Pi Compose service (H5.11), and no automerge by default, because one bad bump in the automerging catch-all would hold the whole Pi. `timestamp-optional` applies for the reason the k8s digest rule gives (#3368). ENFORCED: the `pi-` rows of scripts/tests/test_renovate_package_rules.py.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -1333,7 +1333,7 @@
       "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
-      "description": "Digest bumps to the Pi's Compose images automerge, as an eligible k8s digest bump does (operator ruling 2026-10-29, docs/archive/host/h5-pi-compose.md). A failed compose run fails reconcile, so the Pi's updater holds the Pi and `HostReconcileFailed` pages, and that gate is the check this automerge relies on. The two rules after this one take automerge away from wg-easy and alloy.",
+      "description": "Digest bumps to the Pi's Compose images automerge, as an eligible k8s digest bump does (operator ruling 2026-10-29, docs/archive/host/h5-pi-compose.md). A failed compose run fails reconcile, so the Pi's updater holds the Pi and `HostReconcileFailed` pages, and that gate is the check this automerge relies on. The wg-easy rule below takes automerge away from wg-easy.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -1371,31 +1371,6 @@
         "hosts/components/pi-compose/services/wg-easy/compose.yaml.j2"
       ],
       "groupName": "pi image wg-easy (manual — a person lands it, then connects a peer from outside the LAN; a v15 bump is a migration, not a redeploy)",
-      "groupSingleUpdates": true,
-      "automerge": false,
-      "schedule": [
-        "before 6am on friday"
-      ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "rebaseWhen": "conflicted"
-    },
-    {
-      "description": "Grafana Alloy is pinned twice, in the Pi's compose file and the cluster DaemonSet (`loki_homelab_k8s_alloy_image`), and the pins move together in one PR. This rule must sit after every rule that sets the cluster pin's groupName, and before the jellyfin plugin rules. No automerge: loki-homelab is denylisted, so the groupName carries the `k8s_autodeploy: false` marker.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchDatasources": [
-        "docker"
-      ],
-      "matchFileNames": [
-        "hosts/components/pi-compose/services/alloy/compose.yaml.j2",
-        "k8s/roles/loki-homelab/defaults/main.yml"
-      ],
-      "matchPackageNames": [
-        "grafana/alloy"
-      ],
-      "groupName": "grafana/alloy (manual — lockstep: the Pi's compose pin + loki-homelab's DaemonSet; k8s_autodeploy: false)",
       "groupSingleUpdates": true,
       "automerge": false,
       "schedule": [
@@ -1594,6 +1569,36 @@
         "typing-inspection"
       ],
       "automerge": false
+    },
+    {
+      "description": "Python version bumps wait until the release has been on PyPI for the 7 days that `exclude-newer` in pyproject.toml demands, so uv can lock the version Renovate names. `lockFileMaintenance` is left out, because it has no release timestamp to wait on and `exclude-newer` bounds it. ENFORCED: hosts/components/renovate-agent/tests/test_renovate_routine.py.",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "The Python base image that homelab-mcp and ical-proxy share waits out a 3-day soak on a digest bump, as a k8s image digest does. The Renovate agent lands homelab-mcp's half without approval only on the passed soak status this rule makes Renovate post.",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchPackageNames": [
+        "python"
+      ],
+      "matchFileNames": [
+        "k8s/roles/homelab-mcp/templates/Dockerfile.j2",
+        "k8s/roles/ical-proxy/templates/Dockerfile.j2"
+      ],
+      "matchUpdateTypes": [
+        "digest",
+        "pinDigest"
+      ],
+      "minimumReleaseAge": "3 days"
     },
     {
       "description": "Turn `pinDigests` back on for the k8s-images and Pi Compose managers' container pins (#3281), because Renovate's regex custom manager ships `pinDigests: false`. groupSlug and group.commitMessageTopic are load-bearing: the built-in `pinDigest` config would put eight services on one branch. POSITION is load-bearing: this rule must stay LAST. It sets neither automerge nor groupName.",

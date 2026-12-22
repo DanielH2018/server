@@ -53,7 +53,6 @@ regex	hosts/bootstrap-host.sh	goreleaser/nfpm	github-release-attachments	digest	
 regex	hosts/bootstrap-host.sh	k3s-io/k3s	github-releases	-	-
 regex	hosts/components/claude-code/component.yml	@playwright/mcp	npm	-	-
 regex	hosts/components/claude-code/component.yml	node	node-version	-	-
-regex	hosts/components/pi-compose/services/alloy/compose.yaml.j2	grafana/alloy	docker	digest	-
 regex	hosts/components/pi-compose/services/autoheal/compose.yaml.j2	willfarrell/autoheal	docker	digest	-
 regex	hosts/components/pi-compose/services/docker-proxy/compose.yaml.j2	lscr.io/linuxserver/socket-proxy	docker	digest	-
 regex	hosts/components/pi-compose/services/docker-proxy/compose.yaml.j2	lscr.io/linuxserver/socket-proxy	docker	digest	-
