@@ -31,7 +31,7 @@ Source: [Getting the most out of Opus 5.6](https://claude.dev/blog/getting-the-m
 **The change.**
 
 1. In `scripts/dev/fanout_lib/review/batch_run.py`, where a phase's cost is saved, also save the model names from the report's `modelUsage`. `stats --by-rung` then groups by model as well as rung.
-2. Set `REVIEWER` to `claude-opus-5-5` until [server#12382](https://github.com/DanielH2018/server/issues/12382) reports. This keeps your wait on the reviewer, and it judges both implementer models with the same reviewer. The PR that acts on #12382 removes the pin. That eval reported on 2026-12-22 without scoring the reviewer on 5.5, so the pin stays until [server#12898](https://github.com/DanielH2018/server/issues/12898) is decided.
+2. Set `REVIEWER` to `claude-opus-5-5` until [server#12382](https://github.com/DanielH2018/server/issues/12382) reports. This keeps your wait on the reviewer, and it judges both implementer models with the same reviewer. The PR that acts on #12382 removes the pin. That eval reported on 2026-12-22 without scoring the reviewer on 5.5, and the operator moved the pin to `claude-opus-5-6` on 2026-12-22 ([server#12898](https://github.com/DanielH2018/server/issues/12898)).
 3. Run `claude update` on daniel-box, then daniel-server. Run one batch first, then the rest.
 
 **What it should improve, and how to tell.** The article claims better results on open problems and more precise work, at the price of longer runs. Compare `opus-medium` batches before and after:
