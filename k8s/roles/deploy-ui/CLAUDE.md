@@ -17,8 +17,8 @@ repo's first Traefik→host route. Two facts follow:
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Its checks.** Its `manifests_rollout: ''` default names no workload, because the role
-  renders none. The Kustomization's `wait` checks only that the Service, EndpointSlice,
+- **Its checks.** The role renders no workload. The Kustomization's `wait` checks only that the
+  Service, EndpointSlice,
   IngressRoute and the games identity's objects applied.
 - **The EndpointSlice address is baked in at render time.** The renderer writes
   `k8s_node_client_ip` into the bundle, so a change to that variable reaches the cluster only

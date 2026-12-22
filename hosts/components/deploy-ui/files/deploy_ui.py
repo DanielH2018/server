@@ -27,7 +27,8 @@ Configuration comes from the environment, which deploy-ui.service sets:
   DEPLOY_UI_PROM       Prometheus base URL for the deploy hold (default: none)
   DEPLOY_UI_FANOUT_REMOTES  hosts, space-separated, whose fan-out manifests ssh reads (default: none)
   KUBECONFIG           the read-only kubeconfig `kubectl` reads the games with
-  CREDENTIALS_DIRECTORY  systemd's credential dir, holding `games_panel_token` once imported
+  CREDENTIALS_DIRECTORY  systemd's credential dir, holding `games_panel_token` and
+                       `deploy_ui_proxy_key` once imported
 """
 
 import functools
@@ -426,7 +427,7 @@ class App:
     def post(
         self, path: str, headers: Mapping[str, str] | Message, raw: str
     ) -> tuple[int, str]:
-        refusal = writes.write_allowed(dict(headers))
+        refusal = writes.write_allowed(dict(headers), self.cfg.credentials_dir)
         if refusal:
             return 403, refusal
         name = self.WRITES.get(path)

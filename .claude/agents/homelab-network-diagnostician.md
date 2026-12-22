@@ -49,9 +49,6 @@ files or deploy. You are read-only.
   `AllowedIPs`. Cloudflare IPs are deliberately **not** in `AllowedIPs`.
   - Known trap: Pi-hole answers **AAAA `::`** per query type, which wedges grpc-go clients on
     `.local` names — they must dial the VIP with authority/SNI overrides.
-- **`-k8s` hostnames are hostnames that resolve nowhere useful from a `daniel-server` shell**
-  — that host's resolver bypasses the LAN DNS, so cluster routes 404 there while working from
-  inside any pod. Test from a pod, not from the host shell.
 - **CrowdSec/WAF:** a banned IP gets 403s at Traefik. The engine runs in-cluster with a
   per-node agent DaemonSet tailing each node's auth.log. Trusted remotes are whitelisted in
   `k8s/roles/crowdsec/files/crowdsec-trusted-remote-whitelist.yaml`.
@@ -76,8 +73,9 @@ files or deploy. You are read-only.
   — confirm a Service actually has endpoints and a route exists. Plain `kubectl` runs as a
   read-only ServiceAccount, and RBAC refuses it `exec`, so you cannot test reachability from
   inside the cluster. Name the in-cluster check in the report, for the operator to run.
-- `ssh daniel-pi docker inspect <c>` — **daniel-pi only**; there is no Docker on either
-  cluster node. `ssh daniel-pi docker exec <c> ...` (refused: the Bash hook allows
+- `ssh daniel-pi "docker inspect <c> --format '{{json .State}}'"` — **daniel-pi only**; there is
+  no Docker on either cluster node. Always name the field with `--format`, because the full
+  output prints the container's `Env[]`, API tokens included. `ssh daniel-pi docker exec <c> ...` (refused: the Bash hook allows
   no exec).
 - `dig +short <host>` / `getent hosts <host>` — confirm which side of split-horizon resolved.
 - `rootq ufw` / `rootq nft` on the node you run on, or `ssh daniel-server rootq ufw` from

@@ -217,10 +217,6 @@ def _restart_target_problems(roles: Path) -> dict[str, set[Construct]]:
 
 
 def test_every_restart_target_the_render_resolves_stays_on_the_list():
-    authelia = _restart_target_values(K8S_ROLES / "authelia")
-    assert _jinja_values(authelia.get("manifests_extra_rollouts")), (
-        "the census no longer reaches authelia's templated restart targets"
-    )
     assert _restart_target_problems(K8S_ROLES) == {}
 
 

@@ -149,5 +149,3 @@ netpol_baseline_probe_active: >-
                   + (['observability'] if netpol_baseline_obs_enforced | bool else [])
                   + ['flux-system'])
      | list }}
-
-manifests_rollout: ""

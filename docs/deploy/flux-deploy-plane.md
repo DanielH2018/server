@@ -1640,8 +1640,8 @@ Two tests keep the annotation honest:
 - **The self-rollouts census**, in
   `scripts/renderer/tests/manifests/test_renderer_self_rollout_restart.py`, renders every role that
   sets `manifests_self_rollouts` as flux-owned. It fails on an entry whose pod template
-  names a ConfigMap or Secret and carries no `checksum/restart`. pihole and observability
-  are its named members, and pihole-2 with its annotation removed is its red fixture. flux's
+  names a ConfigMap or Secret and carries no `checksum/restart`. observability is its named
+  member. flux's
   controllers read neither kind, so they pass unstamped.
 
 ### SOPS manifests
