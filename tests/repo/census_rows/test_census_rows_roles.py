@@ -224,12 +224,15 @@ ROWS = (
             "A per-workload NetworkPolicy of one TCP port admitting same-namespace `app:` "
             "callers belongs on its containers_list entry as `netpol_from`/`netpol_fences`, "
             "where the callers builder renders it. Every hand-written one in netpol-baseline's "
-            "`builder.py` is of another shape, and a `# DECIDED:` comment in its function says "
+            "builder files is of another shape, and a `# DECIDED:` comment in its function says "
             "which (#3701). A new one either moves onto the entry or carries that marker, so "
             "the next census does not have to re-derive it."
         ),
         # The callers loop is the model itself, and the homelab baseline is not a per-workload fence.
-        files=lambda: tracked("k8s/roles/netpol-baseline/builder.py"),
+        files=lambda: tracked(
+            "k8s/roles/netpol-baseline/builder.py",
+            "k8s/roles/netpol-baseline/builder_lib/*.py",
+        ),
         offence=_bespoke_policies_without_a_decision,
         count=lambda s: len(_bespoke_policies(s.text)),
         red=(Subject("builder.py", _FENCE_WITHOUT_A_MARKER),),
