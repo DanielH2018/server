@@ -1206,7 +1206,8 @@ hook never sees the gate above.
 A gate that could not read is not a failed gate. `probe.py health` exits 75
 (`PROBE_UNREADABLE`) when it cannot reach the store it reads, such as Traefik answering `no
 available server` while Prometheus rolls. The workload was not graded, healthy or not. When no
-other tag reads unhealthy, `land.sh` asks the gate again every 30 seconds for up to 5
+other tag reads unhealthy, or only on inputs the PR declared (*A PR that stops a workload on
+purpose*), `land.sh` asks the gate again every 30 seconds for up to 5
 minutes (`health_verdict.UNREADABLE_RETRY_S`). The PRs that hit this roll the store
 themselves, and the store's roll takes about 30s. Only a store still unreadable after that
 ends the landing `deferred`, exit 75, cause `gate-unreadable`, with

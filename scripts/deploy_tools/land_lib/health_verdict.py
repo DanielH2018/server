@@ -6,6 +6,7 @@ Deployment to Available before a bad liveness probe starts killing it. It is ask
 --detach path already reports.
 """
 
+from collections.abc import Collection
 from typing import NoReturn
 
 
@@ -123,30 +124,32 @@ def applied_wording(ln: Landing) -> str:
     return "services deployed and hosts applied" if services else "hosts applied"
 
 
-def _gate_until_readable(ln: Landing) -> GateResult:
-    """The gate's answer, asked again while its store reads unreadable, up to the bound.
+def _graded_once_readable(
+    ln: Landing, unreached: Collection[str]
+) -> tuple[GateResult, gate_grade.Grade]:
+    """The gate's answer and its grade, asked again while the grade is `gate-unreadable`.
 
     DECIDED: an unreadable store is retried before the landing defers. The PRs that hit it
     roll the store the gate reads (observability, monitor-bridge, loki-homelab), and a
     deferred landing is rarely re-run, so its deploy goes ungraded. A store still unreadable
     past the bound ends `deferred`.
     A stale tree is not retried: asking again reads the same tree and refuses again. Neither
-    is a gate that found a tag unhealthy, because one workload already failed.
+    is a failure the PR did not declare, because that one already fails the landing.
     """
     give_up_at = ln.tools.clock() + UNREADABLE_RETRY_S
-    result = gate_from_the_deployed_tree(ln)
-    while (
-        result.unreadable
-        and not (result.stale or result.failures)
-        and ln.tools.clock() < give_up_at
-    ):
+    outages: frozenset[gate_grade.Outage] | None = None
+    while True:
+        result = gate_from_the_deployed_tree(ln)
+        if result.failures and outages is None:
+            outages = _declared_outages(ln)
+        grade = gate_grade.grade(result, outages or frozenset(), unreached)
+        if grade.cause != Cause.GATE_UNREADABLE or ln.tools.clock() >= give_up_at:
+            return result, grade
         say(
             "the health gate could not read its store; asking again in "
             f"{UNREADABLE_POLL_S}s"
         )
         ln.tools.sleep(UNREADABLE_POLL_S)
-        result = gate_from_the_deployed_tree(ln)
-    return result
 
 
 def _declared_outages(ln: Landing) -> frozenset[gate_grade.Outage]:
@@ -205,18 +208,17 @@ def health(ln: Landing) -> NoReturn:
             recorded=f"PR #{pr}, {sha}, tags: {listed}{tail}",
         )
 
+    outside = {*gated} - {*ln.moved_tags, *ln.named_k8s_tags}
+
     # DECIDED: the gate stays a step of its own after land-wait, not reads folded into the soak,
     # because it grades warning-tier ingress probes, a fresh probe_success sample, the Pi's
     # Compose services and CronJob runs, none of which the soak reads (docs/deploy/landing/landing.md, *What the gate catches that promote's
     # verdict and the soak do not*).
-    result = _gate_until_readable(ln)
+    result, grade = _graded_once_readable(ln, set() if ln.widened else outside)
     for line in result.lines:
         say(line)
     if ln.plane:
         print(f"  STILL UNAPPLIED, and no deploy tag covers it: {ln.plane}")
-    outside = {*gated} - {*ln.moved_tags, *ln.named_k8s_tags}
-    outages = _declared_outages(ln) if result.failures else frozenset()
-    grade = gate_grade.grade(result, outages, set() if ln.widened else outside)
     ln.ledger.cause = grade.cause
     if grade.cause == Cause.GATE_STALE:
         print(STALE_GATE_NOTE)
