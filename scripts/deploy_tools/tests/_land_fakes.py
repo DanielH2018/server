@@ -22,12 +22,12 @@ from typing import Any
 from deploy_tools.land_lib.health_gate import GateResult
 from deploy_tools.land_lib import fresh, landing as landing_mod
 from deploy_tools.land_lib import next_grant, pr_json, slots, turn
+from _land_attempt_fakes import Attempts
 from _land_host_fakes import host_fakes
+from _land_pin_fakes import pin_fakes
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.land_flux import FluxReads
-from deploy_tools.land_lib.pin_reads import PinReads
 from lib.json_types import JsonValue
-from lib.cluster_pin import Pin
 from deploy_tools.land_lib.tools import Classifier, CiVerdict, Tools
 from deploy_tools.land_lib.land_tags import Derivation, DeriveSource
 
@@ -38,8 +38,6 @@ FIRST_PARENT = "89abcdef0123456789abcdef0123456789abcdef"
 LAST_GOOD = "1" * 40
 # The epoch second `tools.now` reads at the fake clock's zero.
 EPOCH = 1_764_000_000.0
-# Where every faked pin lives; the gate reads only the value.
-PIN_FILE = "k8s/roles/system-upgrade/defaults/main.yml"
 
 
 # A real directory, because the pipeline refuses a primary checkout that is not one.
@@ -76,7 +74,7 @@ class Fakes:
     # `git diff --name-only <since>..<merge>`: its exit code and the paths it prints.
     changed: str = ""
     changed_rc: int = 0
-    gate: tuple[bool, list[str]] = field(
+    gate: tuple[bool, list[str]] | GateResult = field(
         default_factory=lambda: (True, ["sonarr: healthy"])
     )
     gate_snapshot: Path | None = Path("/snap")
@@ -128,6 +126,7 @@ class Fakes:
     # A head absent here has an unreadable run log, so the merge base stands.
     tested_base: dict[str, str] = field(default_factory=dict)
     compare: list[list[str] | Exception] = field(default_factory=lambda: [[]])
+    record: Attempts = field(default_factory=Attempts)
     # What compare from master's tip to the head answers: the commits the head is behind.
     behind_by: int = 1
     # What `closing_refs`' GraphQL read answers, one entry per call.
@@ -229,6 +228,7 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         views.setdefault(
             "isDraft,state,mergeable,headRefOid", [{"isDraft": False, **polls[0]}]
         )
+    views.setdefault("headRefOid", [{"headRefOid": list(f.record.heads)[-1]}])
     views.setdefault("commits", [{"commits": []}])
     views.setdefault("body,commits", [{"body": "", "commits": []}])
     # What a wait for the serial landing reads (`slots._conflict_reads`).
@@ -351,7 +351,7 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
 
     def gate(tags, cwd=None):
         calls.append(("gate", (tags,), {"cwd": cwd}))
-        return GateResult(*f.gate)
+        return f.gate if isinstance(f.gate, GateResult) else GateResult(*f.gate)
 
     @contextlib.contextmanager
     def snapshot(primary, sha):
@@ -381,29 +381,6 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         return answer
 
     land_wait = _seq(f.land_wait, calls, "land_wait")
-
-    def pins_at(checkout, sha):
-        calls.append(("pins_at", (sha,), {}))
-        return {key: Pin(PIN_FILE, value) for key, value in f.pins.get(sha, {}).items()}
-
-    def answer(name, values):
-        seq = values if isinstance(values, list) else [values]
-
-        def read():
-            calls.append((name, (), {}))
-            value = seq[min(sum(c[0] == name for c in calls), len(seq)) - 1]
-            if isinstance(value, Exception):
-                raise value
-            return value
-
-        return read
-
-    pins = PinReads(
-        pins_at=pins_at,
-        hold=answer("hold", f.deploy_hold),
-        last_good=answer("last_good", f.last_good),
-        run_gates=_seq(f.gates, calls, "run_gates"),
-    )
 
     t = [0.0]
 
@@ -486,8 +463,8 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         try_slot=try_slot,
         in_reboot_window=lambda: f.in_window,
         line=line,
-        gh_json=gh_json,
-        gh=gh_run,
+        gh_json=f.record.reads(gh_json),
+        gh=f.record.writes(gh_run),
         git=git_run,
         await_ci=await_ci,
         ci_passed=lambda sha: f.ci_passed.get(sha),
@@ -495,7 +472,7 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         gate=gate,
         snapshot=snapshot,
         declared_at=lambda ref, primary: f.declared_at,
-        flux=FluxReads(land_wait, pins, k8s_tags_at),
+        flux=FluxReads(land_wait, pin_fakes(f, calls), k8s_tags_at),
         stale_code=lambda base, after="": (
             f.stale_after_merge if after else f.stale_code
         ),

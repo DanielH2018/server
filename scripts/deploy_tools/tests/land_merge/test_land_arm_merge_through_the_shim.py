@@ -40,6 +40,8 @@ case "$*" in
     printf '{{"state":"{state}","title":"Bump vale to 3.19.0"}}\\n' ;;
   {poll})
     printf '{{"state":"MERGED","mergeable":"MERGEABLE","headRefOid":""}}\\n' ;;
+  *"{{headRefOid: "*)
+    printf '{{"headRefOid":"5d3c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0"}}\\n' ;;
   "api repos/{{owner}}/{{repo}}")
     printf '{{"visibility":"public"}}\\n' ;;
   *mergeCommit*)

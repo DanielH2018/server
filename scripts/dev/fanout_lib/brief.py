@@ -185,7 +185,7 @@ For `needs-manual-apply`, do exactly one of these two things, never neither:
   printed, verbatim. Then list that issue number under a `MANUAL APPLY PENDING` heading in your
   final report.
 
-A verdict that is none of `settled`, `deferred` and `nothing-to-deploy`, with no
+A verdict that is none of `settled`, `intended-outage`, `deferred` and `nothing-to-deploy`, with no
 `MANUAL APPLY PENDING` heading and no rotation, leaves the pending change in prose only, which
 nothing tracks.
 """

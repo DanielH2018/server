@@ -94,7 +94,7 @@ def test_the_platform_routing_reads_the_tree_the_probe_renders(tmp_path):
         seen.append(argv)
         return _result(notify_mod.PROBE_NOT_APPLICABLE, f"{tag}: no workload")
 
-    state, _detail = notify_mod.check_one(
+    state, _detail, _inputs = notify_mod.check_one(
         tag, tools=notify_mod.GateTools(run=run), cwd=tmp_path
     )
     assert state == "skipped"
@@ -117,7 +117,7 @@ def test_a_pi_compose_service_tag_probes_the_pi_alone(tmp_path):
         seen.append(argv)
         return _result(0, "alloy: running")
 
-    state, _detail = notify_mod.check_one(
+    state, _detail, _inputs = notify_mod.check_one(
         "alloy", tools=notify_mod.GateTools(run=run), cwd=tmp_path
     )
     assert state == "ok"

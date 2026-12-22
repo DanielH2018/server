@@ -6,11 +6,12 @@ Deployment to Available before a bad liveness probe starts killing it. It is ask
 --detach path already reports.
 """
 
+from collections.abc import Collection
 from typing import NoReturn
 
 
 from deploy_tools.land_lib.health_gate import GateResult
-from deploy_tools.land_lib import promotion
+from deploy_tools.land_lib import first_attempt, gate_grade, gh_read, promotion
 from deploy_tools.land_lib.landing import BRANCH, Landing
 from deploy_tools.land_lib.outcome import (
     STALE_GATE_NOTE,
@@ -123,35 +124,94 @@ def applied_wording(ln: Landing) -> str:
     return "services deployed and hosts applied" if services else "hosts applied"
 
 
-def _gate_until_readable(ln: Landing) -> GateResult:
-    """The gate's answer, asked again while its store reads unreadable, up to the bound.
+def _graded_once_readable(
+    ln: Landing, unreached: Collection[str]
+) -> tuple[GateResult, gate_grade.Grade]:
+    """The gate's answer and its grade, asked again while the grade is `gate-unreadable`.
 
     DECIDED: an unreadable store is retried before the landing defers. The PRs that hit it
     roll the store the gate reads (observability, monitor-bridge, loki-homelab), and a
     deferred landing is rarely re-run, so its deploy goes ungraded. A store still unreadable
     past the bound ends `deferred`.
-    A stale tree is not retried: asking again reads the same tree and refuses again.
+    A stale tree is not retried: asking again reads the same tree and refuses again. Neither
+    is a failure the PR did not declare, because that one already fails the landing.
     """
     give_up_at = ln.tools.clock() + UNREADABLE_RETRY_S
-    result = gate_from_the_deployed_tree(ln)
-    while result.unreadable and not result.stale and ln.tools.clock() < give_up_at:
+    outages: frozenset[gate_grade.Outage] | None = None
+    while True:
+        result = gate_from_the_deployed_tree(ln)
+        if result.failures and outages is None:
+            outages = _declared_outages(ln)
+        grade = gate_grade.grade(result, outages or frozenset(), unreached)
+        if grade.cause != Cause.GATE_UNREADABLE or ln.tools.clock() >= give_up_at:
+            return result, grade
         say(
             "the health gate could not read its store; asking again in "
             f"{UNREADABLE_POLL_S}s"
         )
         ln.tools.sleep(UNREADABLE_POLL_S)
-        result = gate_from_the_deployed_tree(ln)
-    return result
+
+
+def _declared_outages(ln: Landing) -> frozenset[gate_grade.Outage]:
+    """What the PR's commits declare, and declared at its first landing attempt too.
+
+    DECIDED: a line added after any landing attempt never counts, so that no commit message can
+    excuse a failure a landing already showed. A warning names each one. When the commits or
+    the record of the first attempt cannot be read, no line counts, and a warning says why.
+    """
+    pr = ln.opts.pr
+    try:
+        commits = ln.read_view("commits").get("commits", [])
+        now = gate_grade.declared(
+            "\n\n".join(c.get("messageBody", "") for c in commits)
+        )
+        if not now:
+            return now
+        at_first = gate_grade.declared(first_attempt.messages(ln))
+    except (gh_read.GhReadFailed, ValueError) as exc:
+        ln.warn(
+            f"could not read what PR #{pr} declared at its first landing attempt ({exc}), "
+            f"so no `{gate_grade.KEY}:` line counted"
+        )
+        return frozenset()
+    for late in sorted(now - at_first):
+        ln.warn(
+            f"ignored `{gate_grade.KEY}: {late.tag} {late.input}`: it was added after "
+            f"PR #{pr}'s first landing attempt"
+        )
+    return now & at_first
+
+
+def _shown(tags: list[str]) -> str:
+    """`tags` as a VERDICT line prints them: a count for a broad list."""
+    if len(tags) > promotion.TAGS_LISTED_UP_TO:
+        return f"{len(tags)} (broad)"
+    return ",".join(tags)
+
+
+def _outside_note(ln: Landing, outside: list[str]) -> str:
+    """The verdict detail for the unhealthy tags `outside` the PR's diff, or "" for none.
+
+    A widened changed set compared no digests, so the PR's paths are the only evidence there,
+    and the text claims no more than they show.
+    """
+    if not outside:
+        return ""
+    if ln.widened:
+        say(
+            "the changed set widened to every tag, so only this PR's paths say what its "
+            f"diff reached: {ln.widened}"
+        )
+        return f"; unhealthy, and named by no path of this PR: {_shown(outside)}"
+    return f"; unhealthy, but not reached by this PR's diff: {_shown(outside)}"
 
 
 def health(ln: Landing) -> NoReturn:
     """Gate every deployed tag, then settle, or name what is still open."""
     pr, sha, gated = ln.opts.pr, ln.merge_sha, promotion.gated_tags(ln)
     listed = ",".join(gated)
-    # A broad landing's VERDICT line counts its tags; `--verdict-file` keeps the list.
-    shown = (
-        f"{len(gated)} (broad)" if len(gated) > promotion.TAGS_LISTED_UP_TO else listed
-    )
+    # `--verdict-file` keeps the list a broad landing's VERDICT line counts.
+    shown = _shown(gated)
     done = applied_wording(ln)
 
     def end(verdict: str, rc: int, tail: str = "") -> NoReturn:
@@ -162,38 +222,41 @@ def health(ln: Landing) -> NoReturn:
             recorded=f"PR #{pr}, {sha}, tags: {listed}{tail}",
         )
 
+    outside = {*gated} - {*ln.moved_tags, *ln.named_k8s_tags}
+
     # DECIDED: the gate stays a step of its own after land-wait, not reads folded into the soak,
     # because it grades warning-tier ingress probes, a fresh probe_success sample, the Pi's
     # Compose services and CronJob runs, none of which the soak reads (docs/deploy/landing/landing.md, *What the gate catches that promote's
     # verdict and the soak do not*).
-    result = _gate_until_readable(ln)
+    result, grade = _graded_once_readable(ln, set() if ln.widened else outside)
     for line in result.lines:
         say(line)
     if ln.plane:
         print(f"  STILL UNAPPLIED, and no deploy tag covers it: {ln.plane}")
-    if result.stale:
-        ln.ledger.cause = Cause.GATE_STALE
+    ln.ledger.cause = grade.cause
+    if grade.cause == Cause.GATE_STALE:
         print(STALE_GATE_NOTE)
         end(
             Verdict.DEFERRED,
             75,
             " — deployed, but the health gate's tree was older than origin/master",
         )
-    if result.unreadable:
-        ln.ledger.cause = Cause.GATE_UNREADABLE
+    if grade.cause == Cause.GATE_UNREADABLE:
         print(UNREADABLE_GATE_NOTE)
         end(
             Verdict.DEFERRED,
             75,
             " — deployed, but the health gate could not read its store",
         )
-    if not result.settled:
-        end(Verdict.UNHEALTHY, 1)
+    if grade.verdict == Verdict.UNHEALTHY:
+        failed = [f.tag for f in grade.undeclared if f.tag in outside]
+        end(Verdict.UNHEALTHY, 1, _outside_note(ln, failed))
+    outage = "".join(f"; intended outage: {o.tag} {o.input}" for o in grade.outages)
     if ln.plane:
         ln.finish(
             Verdict.NEEDS_MANUAL_APPLY,
             1,
-            f"PR #{pr}, {sha} — {done}, the plane above not",
+            f"PR #{pr}, {sha} — {done}, the plane above not{outage}",
         )
     hosts = ", ".join(t.host for t in ln.host_targets)
-    end(Verdict.SETTLED, 0, f", hosts: {hosts}" if hosts else "")
+    end(grade.verdict, 0, (f", hosts: {hosts}" if hosts else "") + outage)

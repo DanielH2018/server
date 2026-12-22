@@ -233,7 +233,19 @@ ALLOWED = {
         "promotion",
     },
     "promotion": {"landing", "outcome", "transitions"},
-    "health_verdict": {"landing", "outcome", "promotion", "health_gate"},
+    "health_verdict": {
+        "landing",
+        "outcome",
+        "promotion",
+        "health_gate",
+        "gate_grade",
+        "gh_read",
+        "first_attempt",
+    },
+    # GitHub's record of when each landing of a PR started, and at which head.
+    "first_attempt": {"landing", "gh_read"},
+    # The gate's answer read against the PR: pure, so it knows no landing.
+    "gate_grade": {"health_gate", "outcome"},
     "own_checkout": set(),
     # Makes a checkout and runs a child land.sh; it imports no phase. `grading_argv` reads Options,
     # and the child's ledger starts from the parent's `Ledger`.
@@ -281,6 +293,7 @@ ALLOWED = {
         "closing_refs",
         "ci",
         "deploy",
+        "first_attempt",
         "health_verdict",
         "host_wait",
         "verdict_map",

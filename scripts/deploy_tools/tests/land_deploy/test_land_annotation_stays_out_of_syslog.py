@@ -42,6 +42,8 @@ def _stub_bin(tmp_path: Path) -> Path:
             'case "$*" in\n'
             '  *"--json state,title"*)\n'
             '    printf \'{"state":"MERGED","title":"Already merged"}\\n\' ;;\n'
+            '  *"{headRefOid: "*)\n'
+            '    printf \'{"headRefOid":"5d3c1b0a9f8e7d6c5b4a39281706f5e4"}\\n\' ;;\n'
             "  *)\n"
             "    printf '{}\\n' ;;\n"
             "esac\n"

@@ -225,7 +225,7 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
         _c(
             LAND_SETTLED,
             "LAND_SETTLED",
-            "deployed and settled, or there was nothing to deploy.",
+            "deployed and settled or with a declared outage, or nothing to deploy.",
         ),
         _c(
             LAND_FAILED,

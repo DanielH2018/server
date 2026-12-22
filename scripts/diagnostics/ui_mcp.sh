@@ -58,8 +58,8 @@ if [[ -n "${UI_MCP_STATE_PATH:-}" ]]; then
   CONFIG_PATH="$RUNTIME_DIR/playwright-mcp-private-$(basename "$STATE_PATH").json"
 else
   if ! uv --directory "$REPO_ROOT" run python scripts/diagnostics/ui_login.py --check "${TIER_ARGS[@]}" >/dev/null 2>&1; then
-    # Both tiers mint unattended; the two_factor session lasts about an hour, so this re-mints on
-    # every launch.
+    # Only on a failed check: Authelia accepts a TOTP code once, so a mint on every launch would
+    # fail the second of two launches inside 30 seconds.
     uv --directory "$REPO_ROOT" run python scripts/diagnostics/ui_login.py "${TIER_ARGS[@]}" >&2
   fi
 
