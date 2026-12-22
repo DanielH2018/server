@@ -65,7 +65,6 @@ FIX_SKEPTIC_PASS_INSTRUCTED = Census(
 )
 
 _DESIGNS = ".claude/skills/homelab-review/accepted-designs.md"
-_REGISTER = "docs/reference/backlog.md"
 _POINTED_AGENTS = {
     "homelab-container-reviewer.md": "container",
     "homelab-cicd-reviewer.md": "cicd",
@@ -95,22 +94,29 @@ def _sections_naming_no_domain(subject: Subject) -> list[str]:
     ]
 
 
+def _settled_query(domain: str) -> str:
+    """The command that lists the findings closed `--accepted` or `--refuted` in `domain`."""
+    return f'findings.py history "label:accepted,refuted" "field.domain:{domain}"'
+
+
 def _agent_pointer_offence(subject: Subject) -> list[str]:
     domain = _POINTED_AGENTS[Path(subject.rel).name]
     designs = Path(_DESIGNS).name
     problems = []
     if f"`## {domain}`" not in subject.text or designs not in subject.text:
         problems.append(f"does not point at the `## {domain}` section of {designs}")
-    if f"`### {domain}`" not in subject.text or _REGISTER not in subject.text:
-        problems.append(f"does not point at the `### {domain}` table of {_REGISTER}")
+    if _settled_query(domain) not in subject.text:
+        problems.append(
+            f"does not list its settled findings with {_settled_query(domain)}"
+        )
     return problems
 
 
 _AGENT_REASON = (
     "The design facts live once, in `.claude/skills/homelab-review/accepted-designs.md`, one "
-    "section per reviewer domain, and the findings register (`--accepted` / `--refuted` "
-    "closes) is rendered by the docs-refresh cron into the *Settled findings* table of "
-    "`docs/reference/backlog.md`. An inline list in each agent would drift. This guards the "
+    "section per reviewer domain, and the settled findings (`--accepted` / `--refuted` "
+    "closes) live on GitHub, where `findings.py history` lists them. "
+    "An inline list in each agent would drift. This guards the "
     "shape, not the content: a pointer dropping out, or a section heading naming a domain "
     "`findings.py` does not know. What a reviewer "
     "does with the list is a session's judgment, which no test can see."
@@ -140,7 +146,7 @@ ACCEPTED_DESIGNS_SECTIONS_ARE_DOMAINS = Census(
 )
 
 _AGENT = ".claude/agents/homelab-cicd-reviewer.md"
-_AGENT_POINTERS = f"`## cicd` accepted-designs.md `### cicd` {_REGISTER}\n"
+_AGENT_POINTERS = f"`## cicd` accepted-designs.md `{_settled_query('cicd')}`\n"
 
 REVIEWER_AGENTS_POINT_AT_THEIR_DOMAIN = Census(
     name="pointed-reviewer-agents-name-their-domain-in-both-sources",
@@ -148,8 +154,9 @@ REVIEWER_AGENTS_POINT_AT_THEIR_DOMAIN = Census(
     files=lambda: tracked(*(f".claude/agents/{name}" for name in _POINTED_AGENTS)),
     offence=_agent_pointer_offence,
     red=(
-        Subject(_AGENT, "`### cicd` " + _REGISTER),
-        Subject(_AGENT, "`## cicd` accepted-designs.md `### cicd`\n"),
+        Subject(_AGENT, _settled_query("cicd")),
+        Subject(_AGENT, "`## cicd` accepted-designs.md\n"),
+        Subject(_AGENT, _AGENT_POINTERS.replace("domain:cicd", "domain:network")),
         Subject(_AGENT, "nothing\n"),
     ),
     green=(Subject(_AGENT, _AGENT_POINTERS),),

@@ -16,8 +16,13 @@ the catalogue of what each DAG loads.
 
 ## Every DAG follows these rules
 
+- **A daily rollup is one call to
+  `k8s/roles/airflow/files/dags/homelab_warehouse/airflow_dag.py:daily_rollup`.** It builds
+  the `load` and `check` tasks, the schedule and the retries. The DAG's file passes only what is
+  its own: the cron, the first day, the tables, and the functions that read a day and judge it
+  (`k8s/roles/airflow/tests/test_freshness.py::test_only_the_shared_job_schedules_a_daily_interval`).
 - **One partition per day, replaced in one transaction**
-  (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:replace_partition`). A rerun
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:load_day`). A rerun
   or a backfill is always safe. A source that revises whole seasons, such as
   `nfl_player_week`, partitions by season instead; its `check` reads the season back through
   `check_day`'s `partition` and still records the day it ran. A table rebuilt whole each
@@ -31,13 +36,15 @@ the catalogue of what each DAG loads.
   warehouse and the sports-db store alike.
 - **A `check` task after each `load` reads the day back.** It fails the run on a missing key,
   an hour-long gap or a value out of bounds.
-- **A day the source no longer wholly holds is skipped, not loaded.** Prometheus' 7GB size
-  cap binds before its 30-day time cap, so
-  `k8s/roles/airflow/files/dags/homelab_warehouse/prom_rollup.py:oldest_sample` reads the
+- **A day the source no longer wholly holds is skipped, not loaded.** The function that reads
+  it raises `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:DayNotHeld`.
+  Prometheus' 7GB size cap binds before its 30-day time cap, so
+  `k8s/roles/airflow/files/dags/homelab_warehouse/prom_rollup.py:held_window` reads the
   oldest sample live.
 - **Transforms stay stdlib-only and Airflow-free**, so the role's tests import them without
   Airflow. Those tests run against recorded source responses in
-  `k8s/roles/airflow/tests/fixtures/`.
+  `k8s/roles/airflow/tests/fixtures/`. `airflow_dag.py` is the one module in
+  `homelab_warehouse/` that imports Airflow.
 - **A source is read by ClusterIP, never through a route.** A task pod retries a refused
   connection, because kube-router admits a new pod a few seconds late.
 - **A new DAG, not a new task, for a new rollup.** Airflow creates no task instance for a task

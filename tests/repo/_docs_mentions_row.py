@@ -5,11 +5,8 @@ from functools import cache
 from _row_table import Census, Subject, tracked
 from lib.facts.citations import docs_path_mentions
 
-# A page here records the tree as it stood, or renders text this repo does not own.
-_HISTORY_OR_FOREIGN = (
-    "docs/archive/",
-    "docs/reference/backlog.md",
-)
+# The pages here record the tree as it stood.
+_HISTORY = "docs/archive/"
 
 _BINARY = (".png", ".jpg", ".svg", ".ico", ".woff", ".woff2", ".gz", ".age")
 
@@ -30,7 +27,7 @@ def live_text_files() -> list[str]:
     return [
         rel
         for rel in tracked()
-        if not rel.startswith(_HISTORY_OR_FOREIGN)
+        if not rel.startswith(_HISTORY)
         and not rel.endswith(_BINARY)
         and rel != "scripts/dev/affected_tests.json"
     ]

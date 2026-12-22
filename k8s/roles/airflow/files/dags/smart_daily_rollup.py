@@ -6,69 +6,34 @@ run on a recent day missing a device or a temperature out of bounds. The catchup
 2026-07-01 loads whichever older days Scrutiny's downsampled history still holds.
 """
 
-from datetime import datetime, timedelta, timezone
+from collections.abc import Mapping, Sequence
+from datetime import date, datetime, timezone
 
-from airflow.providers.postgres.hooks.postgres import PostgresHook
-from airflow.sdk import Asset, dag, task
-from airflow.sdk.exceptions import AirflowSkipException
-from airflow.timetables.interval import CronDataIntervalTimetable
 from homelab_warehouse import smart_history as sh
-from homelab_warehouse.warehouse import (
-    check_day,
-    ensure_schema,
-    interval_day,
-    replace_partition,
+from homelab_warehouse.airflow_dag import daily_rollup
+from homelab_warehouse.warehouse import DayNotHeld, TableRows
+
+
+def rows(day: date) -> TableRows:
+    if not sh.is_complete(day, datetime.now(timezone.utc)):
+        raise DayNotHeld("the day has not ended")
+    devices = sh.active_devices(sh.fetch_summary())
+    details = {wwn: sh.fetch_details(wwn) for wwn in devices}
+    return {sh.SMART_TABLE: sh.smart_rows(day, devices, details)}
+
+
+def problems(day: date, readings: Sequence[Mapping]) -> list[str]:
+    devices = sh.active_devices(sh.fetch_summary())
+    return sh.quality_problems(day, readings, devices, datetime.now(timezone.utc))
+
+
+daily_rollup(
+    "smart_daily_rollup",
+    cron="15 1 * * *",
+    start=date(2026, 7, 1),
+    tag="smart",
+    tables={sh.SMART_TABLE: sh.SMART_COLUMNS},
+    ddl=sh.DDL,
+    rows_of=rows,
+    problems_of=problems,
 )
-
-WAREHOUSE_CONN = "warehouse"
-SMART_DAILY = Asset("warehouse://smart/attribute_daily")
-
-
-@dag(
-    dag_id="smart_daily_rollup",
-    schedule=CronDataIntervalTimetable("15 1 * * *", timezone="UTC"),
-    start_date=datetime(2026, 7, 1, tzinfo=timezone.utc),
-    catchup=True,
-    max_active_runs=4,
-    default_args={"retries": 2, "retry_delay": timedelta(minutes=10)},
-    tags=["warehouse", "smart"],
-)
-def smart_daily_rollup() -> None:
-    @task(outlets=[SMART_DAILY])
-    def load(data_interval_start: datetime | None = None) -> dict:
-        day = interval_day(data_interval_start)
-        if not sh.is_complete(day, datetime.now(timezone.utc)):
-            raise AirflowSkipException(f"{day} has not ended")
-        devices = sh.active_devices(sh.fetch_summary())
-        details = {wwn: sh.fetch_details(wwn) for wwn in devices}
-        rows = sh.smart_rows(day, devices, details)
-        conn = PostgresHook(postgres_conn_id=WAREHOUSE_CONN).get_conn()
-        try:
-            with conn.cursor() as cursor:
-                ensure_schema(cursor, sh.SCHEMA, sh.DDL)
-            conn.commit()
-            inserted = replace_partition(
-                conn, sh.SMART_TABLE, "day", day, sh.SMART_COLUMNS, rows
-            )
-        finally:
-            conn.close()
-        return {"rows": inserted}
-
-    @task
-    def check(data_interval_start: datetime | None = None) -> None:
-        day = interval_day(data_interval_start)
-        devices = sh.active_devices(sh.fetch_summary())
-        check_day(
-            PostgresHook(postgres_conn_id=WAREHOUSE_CONN).get_conn,
-            "smart_daily_rollup",
-            day,
-            [sh.SMART_TABLE],
-            lambda day, rows: sh.quality_problems(
-                day, rows, devices, datetime.now(timezone.utc)
-            ),
-        )
-
-    load() >> check()
-
-
-smart_daily_rollup()

@@ -1,8 +1,7 @@
 """The gh reads and writes `findings.py` makes, and the one place a plan is executed.
 
 Everything here takes a `FindingsTools`, so a test answers gh from a fake rather than from
-the network. `load_issues` defaults its own, which is how `load_backlog_issues` calls it
-with nothing to inject.
+the network.
 
 `run` carries almost all of the write surface: it prints a plan under `--dry-run` and calls
 `tools.gh` otherwise, so a command that goes through it does not have to remember which mode
@@ -24,7 +23,6 @@ from dev.findings_lib.issue_model import (
     PR_REPO,
     REGISTER_AUTHOR,
     WORKFLOW_REPORT_LABEL,
-    SETTLED_LABELS,
     Blocker,
     Comment,
     Issue,
@@ -244,51 +242,29 @@ def _admitted_issues(issues: list[Issue]) -> list[Issue]:
 # warning fires exactly when gh truncates, on either path.
 #
 # No caller fetches the whole register, so none is near this: every `findings.py`
-# subcommand reads `--state open`, `open` asks gh's search index for one fingerprint,
-# `history` and `show` ask it for one topic or one issue, and the backlog cron reads the three
-# narrow slices `load_backlog_issues` names.
+# subcommand reads `--state open`, `open` asks gh's search index for one fingerprint, and
+# `history` and `show` ask it for one topic or one issue.
 ISSUE_LIST_CAP = 1000
 
 # gh's 60s default timeout is outgrown by a whole-register `--state all` fetch.
-# Narrow the query (`fingerprint_match`, `load_backlog_issues`), not the field set.
+# Narrow the query (`fingerprint_match`), not the field set.
 REGISTER_FETCH_TIMEOUT = 300.0
 
 
-def load_issues(
-    state: str = "all",
-    tools: FindingsTools | None = None,
-    labels: tuple[str, ...] = (),
-    search: str = "",
-) -> list[Issue]:
-    """Fetches every ``claude``-labeled issue from gh, warning when it hits the list cap.
+def load_issues(tools: FindingsTools) -> list[Issue]:
+    """Fetches every open ``claude``-labeled issue from gh, warning when it hits the list cap.
 
-    A read that names no extra label and no search goes through gh's database-backed list
-    and keeps the `claude` issues itself. Only a narrowed read goes through GitHub's search
-    index, which lags the database: an issue whose index entry is stale drops out of a
-    search read, while `claim`'s `gh issue view` still finds it.
-
-    Args:
-        state: issue state to filter by (``open``, ``closed`` or ``all``).
-        tools: the boundaries to reach gh through; the real ones when omitted, which is how
-            `load_backlog_issues` calls it.
-        labels: extra labels to narrow by. `gh issue list` ANDs repeated `--label`, so each
-            one here is a further filter on the `claude` register, never a union.
-        search: a GitHub search query ANDed with the filters above, for what no flag
-            expresses, such as a close's state reason.
+    The read goes through gh's database-backed list and keeps the `claude` issues itself.
     """
-    argv = ["issue", "list"]
-    # DECIDED: `--label` only on a narrowed read. Any `--label` turns gh's list into a
-    # search, and a stale index entry hides an open issue from `next` for as long as it lasts.
-    if labels or search:
-        argv += ["--label", "claude"]
-        for label in labels:
-            argv += ["--label", label]
-    if search:
-        argv += ["--search", search]
-    argv += ["--state", state, "--limit"]
+    # DECIDED: no `--label` here. Any `--label` turns gh's list into a search, and a stale
+    # index entry hides an open issue from `next` for as long as it lasts.
     raw = as_object_list(
-        (tools or FindingsTools()).gh_json(
-            *argv,
+        tools.gh_json(
+            "issue",
+            "list",
+            "--state",
+            "open",
+            "--limit",
             str(ISSUE_LIST_CAP),
             "--json",
             _LIST_FIELDS,
@@ -299,45 +275,10 @@ def load_issues(
     issues = [i for i in map(parse_issue, raw) if "claude" in i.labels]
     if len(raw) >= ISSUE_LIST_CAP:
         sys.stderr.write(
-            f"warning: gh returned {ISSUE_LIST_CAP} issues for --state {state}, its list "
-            "cap -- the register past it is missing, not empty; `findings.py history` "
-            "searches past findings without the cap\n"
+            f"warning: gh returned {ISSUE_LIST_CAP} open issues, its list cap -- the register "
+            "past it is missing, not empty\n"
         )
-    return attach_fields(
-        _warn_at_the_comment_cap(_admitted_issues(issues)), tools or FindingsTools()
-    )
-
-
-UNRULED_CLOSE_SEARCH = "reason:not-planned " + " ".join(
-    f"-label:{label}" for label in SETTLED_LABELS
-)
-
-
-def load_backlog_issues(tools: FindingsTools | None = None) -> list[Issue]:
-    """The rows `scripts/docs/reference/backlog.py` renders, in four narrow fetches.
-
-    NOT `--state all`. `backlog.render_markdown` renders exactly four sets — the open
-    findings, the closed `refuted` ones, the closed `accepted` ones and the not-planned
-    closes carrying neither label — and drops every other closed issue on the floor.
-    Fetching the whole register to throw most of it away costs 58.4s for 995 issues and
-    grows about 350 issues a week, which would break `REGISTER_FETCH_TIMEOUT` above at about
-    5,100 issues with the backlog page silently stale behind it. The first three sets were
-    49 + 26 + 21 = 96 issues, the fourth was 21 on 2026-11-13, and they grow with what is
-    FILED and SETTLED rather than with what is closed, so this cost does not track
-    the register's size.
-
-    Returns them deduplicated by issue number: an issue carrying both settled labels comes
-    back from two of the fetches and must render once.
-    """
-    tools = tools or FindingsTools()
-    fetched = load_issues("open", tools)
-    for label in SETTLED_LABELS:
-        fetched += load_issues("closed", tools, labels=(label,))
-    fetched += load_issues("closed", tools, search=UNRULED_CLOSE_SEARCH)
-    by_number: dict[int, Issue] = {}
-    for issue in fetched:
-        by_number.setdefault(issue.number, issue)
-    return list(by_number.values())
+    return attach_fields(_warn_at_the_comment_cap(_admitted_issues(issues)), tools)
 
 
 FINGERPRINT_SEARCH_LIMIT = 30

@@ -48,8 +48,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from changed_set import ROOT, changed_set  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # the Job stages each beside this file
-from k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
+from changed_set import ROOT, changed_set  # pyright: ignore[reportMissingImports]  # the Job stages each beside this file
+from k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions  # pyright: ignore[reportMissingImports]
 from soak_pods import (
     UNMAPPED,
     WORKLOADS,
@@ -63,7 +63,7 @@ from soak_pods import (
 )
 from soak_reads import Reads, SoakError, TransientError, live_reads, parse_time
 from soak_stores import first_store, stored_after
-from tag_kinds import split_kind  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
+from tag_kinds import split_kind  # pyright: ignore[reportMissingImports]
 
 TERMINATION_LOG = "/dev/termination-log"
 FLUX_NAMESPACE = "flux-system"

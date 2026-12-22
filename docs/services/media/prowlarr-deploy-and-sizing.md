@@ -68,7 +68,7 @@ works and the measurements behind flaresolverr's sizes.
   rendered NetworkPolicy and Deployment, so an edit to either makes Flux run it again.
   `verify_job`'s docstring carries the caller census, and `tests/test_prowlarr_verify.py` checks both
   fences against the pod.
-- **`k8s/roles/prowlarr/builder.py:notification` declares the `Discord (health)` notification.**
+- **`scripts/renderer/builders/servarr.py:notification` declares the `Discord (health)` notification.**
   It is arr-notification's seed Job (`k8s/roles/arr-notification/`), which writes the SOPS
   `arr_discord_webhook_url` into the row on every rollout. Prowlarr's all-indexers-down error
   reaches Discord only through that row. `ArrNotificationsFailing` in

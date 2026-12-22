@@ -186,8 +186,7 @@
     return node;
   }
 
-  // The nearest h2 or h3 above the table. An h3 counts because backlog.md files one table per
-  // label under an h3.
+  // The nearest h2 or h3 above the table.
   function headingAbove(block) {
     for (var el = block.previousElementSibling; el; el = el.previousElementSibling) {
       if (el.tagName === "H2" || el.tagName === "H3") {

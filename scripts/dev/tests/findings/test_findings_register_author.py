@@ -24,7 +24,7 @@ def _answering(answer):
 
 def test_the_list_keeps_the_operators_issues_and_names_the_skipped_ones(capsys):
     issues = [make_issue(1), make_issue(2, author=FOREIGNER)]
-    kept = load_issues("open", _answering(issues))
+    kept = load_issues(_answering(issues))
     assert [i.number for i in kept] == [1]
     assert f"workflow: #2 by {FOREIGNER}" in (capsys.readouterr().err)
 
@@ -32,7 +32,7 @@ def test_the_list_keeps_the_operators_issues_and_names_the_skipped_ones(capsys):
 def test_an_issue_with_no_author_is_skipped():
     issue = make_issue(3)
     del issue["author"]
-    assert load_issues("open", _answering([issue])) == []
+    assert load_issues(_answering([issue])) == []
 
 
 def test_reading_one_issue_another_account_opened_is_refused():
@@ -46,12 +46,12 @@ WORKFLOW = "app/github-actions"
 
 def test_a_workflow_report_is_admitted_and_reads_as_high_severity():
     report = make_issue(5, labels=(WORKFLOW_REPORT_LABEL,), author=WORKFLOW)
-    kept = load_issues("open", _answering([report]))
+    kept = load_issues(_answering([report]))
     assert [(i.number, i.severity) for i in kept] == [(5, "high")]
 
 
 def test_a_workflow_issue_without_the_report_label_is_skipped():
-    assert load_issues("open", _answering([make_issue(6, author=WORKFLOW)])) == []
+    assert load_issues(_answering([make_issue(6, author=WORKFLOW)])) == []
 
 
 def test_the_report_label_on_another_accounts_issue_is_refused():

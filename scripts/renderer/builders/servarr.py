@@ -8,15 +8,15 @@ env from here.
 import copy
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from typing import NamedTuple
 
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.role_files import cluster_vars_source_path
 from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
+from renderer.renderer_lib.digest_job import digest_job
 
 METRICS_PORT = 9707
 WEBHOOK_KEY = "arr_discord_webhook_url"
@@ -348,37 +348,10 @@ def key_digest8(ctx: Context, keys: Sequence[str]) -> str:
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:8]
 
 
-class SeedJob(NamedTuple):
-    """The arguments of `renderer.renderer_lib.digest_job.digest_job` for arr-notification's seed."""
-
-    name: str
-    script: str
-    script_text: str
-    head: Mapping[str, int]
-    env: Sequence[Manifest]
-    sa: str
-    container: str
-    annotations: Mapping[str, str]
-
-
-def notification_secret(ctx: Context) -> Manifest:
-    """The Secret `<app>-notification`, which carries the webhook URL the seed Job reads."""
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {
-            "name": f"{ctx['container_item']['name']}-notification",
-            "namespace": ctx["k8s_namespace"],
-        },
-        "type": "Opaque",
-        "stringData": {"webhook_url": ctx[WEBHOOK_KEY]},
-    }
-
-
-def notification_seed(
+def notification(
     ctx: Context, defaults_text: str, script_text: str, deployment_digest8: str
-) -> SeedJob:
-    """The arguments of arr-notification's seed Job for the entry's app.
+) -> list[Manifest]:
+    """arr-notification's webhook Secret, and the seed Job that reads it, for the entry's app.
 
     The Job declares the app's Discord notification after each revision that rolls the app.
     It runs as `<app>-verify` and carries that label, so the one `<app>-verify` peer in the
@@ -391,17 +364,14 @@ def notification_seed(
 
     DECIDED: the API key comes from `<app>-exportarr`, which the app's own render applies,
     as sonarr's verify Job does (its `builder.py` says why). The webhook has no such Secret,
-    so `<app>-notification`, which `notification_secret` writes, carries it by
-    substitution. That placeholder makes `<app>-verify` substitute, which gives it
-    `substituteFrom` and the `cluster-vars` edge.
+    so the Secret `<app>-notification` carries it by substitution. That placeholder makes
+    `<app>-verify` substitute, which gives it `substituteFrom` and the `cluster-vars` edge.
 
     DECIDED: the spec also embeds the `cluster-vars.source` digest of
     `arr_discord_webhook_url`, so a rotation of that key alone renames the Job and the seed
     writes the new URL into the app's database. The rendered `<app>-notification` Secret
     cannot carry it: it reads a placeholder in the placeholder render and a stub in the
     stub render, and neither moves when the key rotates.
-
-    The role hands them to `digest_job`, which hashes them into the Job's name.
 
     The caller reads arr-notification's two files, so that the role's own builder holds its
     edge to that role, where `lib.k8s_lookups` reads it.
@@ -445,15 +415,26 @@ def notification_seed(
         {"name": "ARR_DEPLOYMENT_DIGEST8", "value": deployment_digest8},
         {"name": "ARR_WEBHOOK_DIGEST8", "value": key_digest8(ctx, [WEBHOOK_KEY])},
     ]
-    return SeedJob(
-        name=f"{app}-notification-seed",
-        script="seed_arr_notification.py",
-        script_text=script_text,
+    secret: Manifest = {
+        "apiVersion": "v1",
+        "kind": "Secret",
+        "metadata": {
+            "name": f"{app}-notification",
+            "namespace": ctx["k8s_namespace"],
+        },
+        "type": "Opaque",
+        "stringData": {"webhook_url": ctx[WEBHOOK_KEY]},
+    }
+    seed = digest_job(
+        ctx,
+        f"{app}-notification-seed",
+        "seed_arr_notification.py",
+        script_text,
         # One retry: the seed adopts and never deletes, so a second run writes only what is
         # still missing. The deadline stays under the 600s every `<tag>-verify`
         # Kustomization waits.
-        head={"backoffLimit": 1, "activeDeadlineSeconds": 300},
-        env=env,
+        {"backoffLimit": 1, "activeDeadlineSeconds": 300},
+        env,
         sa=f"{app}-verify",
         container="seed",
         annotations={
@@ -462,3 +443,4 @@ def notification_seed(
             "::test_a_second_run_changes_nothing",
         },
     )
+    return [secret, *seed]
