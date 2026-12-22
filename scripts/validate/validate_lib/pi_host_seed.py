@@ -23,6 +23,9 @@ container lacks, so a stub unit and an empty main.cf stand in.
 
 H7.58 adds one. The package's wireguard.conf restarts systemd-modules-load.service, which the image
 masks so that no case loads a module into the runner's kernel. A stub unit replaces the mask.
+
+The Pi's log forwarder loads its AppArmor profile through securityfs, which systemd does not mount
+in a container, so the seed mounts it.
 """
 
 from validate.validate_lib.host_container import Container
@@ -117,4 +120,8 @@ def seed_pi_host(c: Container) -> None:
     c.ok(f"printf '{AUDITD_STUB}' > /etc/systemd/system/postfix.service")
     c.ok(f"rm -f {MODULES_UNIT} && printf '{AUDITD_STUB}' > {MODULES_UNIT}")
     c.ok("mkdir -p /etc/postfix && touch /etc/postfix/main.cf")
+    c.ok(
+        "mountpoint -q /sys/kernel/security"
+        " || mount -t securityfs securityfs /sys/kernel/security"
+    )
     c.ok("systemctl daemon-reload")

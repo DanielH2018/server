@@ -231,8 +231,13 @@ nothing re-proves the ban against that roll.
   back, and lifts it in a `finally`.
 - **The edge's answer comes from Prometheus.** The `homelab-crowdsec-probe` timer on daniel-pi
   (`hosts/components/crowdsec-probe/`) probes the VIP every minute. The
-  Pi counts each answer as `loki_process_custom_crowdsec_edge_probe_total` by `status`, and
-  Prometheus scrapes that counter off the Pi, a path that never crosses Traefik.
+  probe counts each answer as `loki_process_custom_crowdsec_edge_probe_total` by `status` in
+  node_exporter's textfile directory, and Prometheus scrapes it as `node-pi`, a path that
+  never crosses Traefik.
+- **The channel check must name a job that scrapes the Pi.** `CHANNEL_UP` in
+  `k8s/roles/crowdsec/files/crowdsec_verify.py` reads an `up` series, and while that series is
+  absent every run waits out its grace and fails. An edit to the script renames the Job, so it
+  runs in the promotion that carries the edit.
 - **The gate's hop 2, the bouncer's pull, has no Job form.** The pinned LAPI (`crowdsec_k8s_image`) serves no bouncer
   route to a machine, so a missing 403 names both causes, a pull that never came and an edge
   that does not consult the bouncer. To tell the two apart,

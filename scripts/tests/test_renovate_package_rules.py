@@ -33,7 +33,6 @@ from _renovate_rule_rows import (
     k8s_image,
     moved,
     resolve,
-    without,
 )
 
 AUTOHEAL = Dep(
@@ -49,14 +48,6 @@ WG_EASY = Dep(
 )
 AUTOHEAL_RULE = "willfarrell/autoheal:latest"
 MONTHLY = ["before 6am on the first day of the month"]
-ALLOY_PI = Dep("grafana/alloy", f"{PI_COMPOSE}/alloy/compose.yaml.j2", "docker")
-ALLOY_K8S = k8s_image("grafana/alloy", "loki-homelab")
-PI_RULES = (
-    "One PR per Pi Compose service",
-    "Digest bumps to the Pi's Compose images",
-    "The Pi's wg-easy pin",
-    "Grafana Alloy is pinned twice",
-)
 
 # The nginx alpine digests soak 1 day; the rest of the k8s plane's digests soak 3.
 NGINX = k8s_image("nginx", "freshrss", tag="alpine")
@@ -148,38 +139,6 @@ IMAGE_ROWS = [
         Row(f"pi-wg-easy-{u}-{field}", WG_EASY, u, field, value)
         for u in ("digest", "major")
         for field, value in (("automerge", False), ("groupName", Has("(manual")))
-    ),
-    *(
-        Row(
-            f"alloy-{d.file}-{u}-group",
-            d,
-            u,
-            "groupName",
-            Has("(manual", "k8s_autodeploy: false"),
-            shares="alloy",
-        )
-        for d in (ALLOY_PI, ALLOY_K8S)
-        for u in ("digest", "minor", "major")
-    ),
-    *(
-        Row(f"alloy-pi-{u}-automerge", ALLOY_PI, u, "automerge", False)
-        for u in ("digest", "minor", "major")
-    ),
-    Row(
-        "pi-rules-dropped-alloy-automerges",
-        ALLOY_PI,
-        "minor",
-        "automerge",
-        True,
-        rules=without(*PI_RULES),
-    ),
-    Row(
-        "pi-rules-dropped-alloy-joins-the-catch-all",
-        ALLOY_PI,
-        "minor",
-        "groupName",
-        "container images (non-major)",
-        rules=without(*PI_RULES),
     ),
     *(
         Row(f"nginx-{d.name}-{u}-soak", d, u, "minimumReleaseAge", "1 day")

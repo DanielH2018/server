@@ -332,7 +332,7 @@ def test_a_killed_runs_timing_file_ends_on_the_action_it_was_in(node, tmp_path):
     lines = timing_file.read_text().splitlines()
     assert any(seconds_on(line) for line in lines), lines
     assert f"systemctl restart {SLOW_UNIT} starts" in lines[-1]
-    # A timestamp leads, because Alloy stamps a file line when it reads it, not when it was written.
+    # A timestamp leads, because homelab-log-forwarder takes each line's time from it.
     assert re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d", lines[-1])
 
 

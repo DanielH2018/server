@@ -603,13 +603,27 @@ Three things about the integrity verdict:
 The verdict lives under `/var/lib`, not `/var/log`: a verdict in the tmpfs is gone after a
 reboot, and the heartbeat would then report a missing verdict for up to a day.
 
+## Log shipping
+
+The Pi's logs reach `loki-homelab` through a second `rsyslogd`, `homelab-log-forwarder.service`
+(`hosts/components/pi-log-forwarder/component.yml` has the design). It replaced a Grafana
+Alloy container on the operator's ruling of 2026-12-21 (#12751).
+
+- **What Alloy cost.** On 2026-12-21 at 21:15 UTC its cgroup held 36.0 MB of RAM and
+  94.5 MB of swap, and had read 92.7 GB from the SD card in 37.6 h, 685 KB/s.
+- **What the forwarder is expected to cost.** On daniel-server, the same rsyslog release ran
+  the rendered configuration at 5.3 MB of resident memory, and its push helper at 4.1 MB. The
+  proportional set sizes were 2.0 MB and 0.5 MB. Each push also runs one `curl` for its
+  duration. The unit's `MemoryMax=48M` is a containment cap.
+- **What went with Alloy.** The `loki_write_*` counters, which said how many of the Pi's lines
+  the shipper dropped, have no successor. The forwarder retries a refused push until Loki
+  takes it, and Loki counts what it discards (`LokiDiscardingEntries`).
+
 ## Container-recovery heartbeat
 
 Nothing outside the Pi reads its Docker state, and `PiPortDead` sees only a container with a
-published port, so a container without one has no liveness monitor outside the Pi. The two that die silently are `autoheal`, which restarts unhealthy
-containers, and `docker-proxy`, the read-only socket Alloy's container-log discovery reads: a
-dead autoheal stops recovering Pi containers, and a dead docker-proxy stops this host's
-container logs reaching Loki while Alloy keeps running with zero targets.
+published port, so a container without one has no liveness monitor outside the Pi. `autoheal`, which restarts unhealthy containers, dies silently: the Pi's
+containers then stop recovering. `docker-proxy` and its sub-proxy publish no port either.
 
 `pi-recovery-health.sh.j2` (`homelab-pi-recovery.timer`, every 5 minutes) watches **every container the
 host deploys** — each `compose_services` entry, plus `docker-proxy-lifecycle`, which is a service inside the docker-proxy
@@ -647,8 +661,7 @@ read `inspect failed` — the reason is the daemon's, so the line carries
 (#1922).
 Not `journalctl -p warning`: dockerd's stderr lands at journal priority 6 whatever its
 `level=` says, so a priority filter returns nothing. This is the only path a daemon-level
-failure reaches Loki by — the Pi ships no journal, and `hosts/components/pi-compose/services/alloy/compose.yaml.j2`
-records the RSS measurement behind that.
+failure reaches Loki by, because the Pi ships only the journal's warning-and-above lines.
 
 ### Why the watch set is the deploy list
 
@@ -685,8 +698,8 @@ is the intended signal, not a second fault.
 
 ## The durable health log
 
-Both token heartbeats leave a record at `/var/log/pi-health/health.log`, which the Pi's Alloy
-tails as its `pi_health` source under `job="syslog"`. Kuma kept only current state when this landed, so without
+Both token heartbeats leave a record at `/var/log/pi-health/health.log`, which the Pi's
+log forwarder (`hosts/components/pi-log-forwarder/`) ships under `job="syslog"`. Kuma kept only current state when this landed, so without
 it a DOWN that cleared was gone. The file's lines are the Pi's only entries in
 `{job="syslog"} |= "status=down"`.
 
@@ -714,7 +727,7 @@ that window survived anywhere (#10005).
 
 `homelab-pi-journal-warnings.timer` runs every minute. Its service runs
 `journalctl -b -p warning --cursor-file=…` and appends the new lines to
-`/var/log/pi-health/journal.log`, inside the `pi_health` glob, so Alloy ships
+`/var/log/pi-health/journal.log`, inside the log forwarder's glob, so it ships
 them with the verdict lines. `-o short-iso` writes the two-token prefix
 `_SYSLOG_LINE_RE` reads, and the parser ignores a line with no `status=` token.
 The warning floor holds about 100 lines and 8 KB a day. The notice floor is
@@ -724,8 +737,8 @@ about 1,440 lines a day, mostly the heartbeats' own stdout.
   SD card would point into the journal log2ram restored from its last sync,
   which no longer holds the boot that was lost. The first run after a boot
   ships that boot's warnings so far. The copy writes nothing to the SD card.
-- **No journal reader in Alloy.** `test_the_journal_is_not_shipped` holds that
-  ruling, and its reason is the container's memory, not the line volume.
+- **The log forwarder reads no journal.** It tails files alone, so the copy above is
+  the one path a journal line takes.
 - **The journal stays on the tmpfs.** A journal on the card would sit outside
   the log2ram size guard that the caps above are sized against, and would write
   the card every sync interval.
@@ -736,14 +749,14 @@ about 1,440 lines a day, mostly the heartbeats' own stdout.
   Pi's `test` comes from `coreutils-from-uutils`, ignores the journal's ACL and
   reports the readable file as unreadable.
 - **The window it cannot close** is the last minute before a hard reboot, plus
-  Alloy's 5s batch wait.
+  the log forwarder's 15s batch wait.
 - **dockerd's lines are not in it.** dockerd writes to stderr at priority 6, so
   `pi-recovery-health`'s DOWN record stays the copy of the daemon's failure
   lines.
 
 To read the lines, query
-`{machine="daniel-pi", filename="/var/log/pi-health/journal.log"}`: Alloy's file
-source labels each stream with the path it tails.
+`{machine="daniel-pi", filename="/var/log/pi-health/journal.log"}`: the log
+forwarder labels each stream with the path it tails.
 
 **Two steps activate a new heartbeat**: the Pi installs the `homelab-daniel-pi` version that
 ships it, and `promote` publishes the `observability` rules that read its verdict. Do both close
@@ -815,7 +828,7 @@ Measured on 2026-10-25, when the Pi's unattended updater pulled the `pi-canary` 
 | Highest 5-minute swap-in rate over the run | 447.2/s | `max_over_time(rate(node_vmstat_pswpin{job="node-pi"}[5m])[6m:1m] @ 1792897045)` |
 | Run duration | 51 s | `homelab_compose_up_duration_seconds{host="daniel-pi"}` |
 
-The swap-in rate sits beside the 136-181/s daily rate that alloy's compose template records.
+The swap-in rate sits beside a daily rate of 136-181/s.
 
 **Verdict:** the PSI `full` is below the 20% threshold, and the run minimum of `MemAvailable` stays above the 24 h minimum. The Pi's updater timer is unchanged.
 
@@ -1001,7 +1014,7 @@ bounds the updater path alone.
 
 The journal could not answer the check. journald keeps 32 MiB in 1 MiB files, about five days on
 the Pi. An agent session reads only the active file, because the archives are root-only, and the
-Pi's Alloy ships no journal line to Loki. #9926 tracks that gap.
+Pi ships no notice-level journal line to Loki. #9926 tracks that gap.
 
 ## See also
 

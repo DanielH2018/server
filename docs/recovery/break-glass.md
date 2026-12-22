@@ -724,7 +724,7 @@ daniel-box's packages stages the Pi as the canary, so its gate stays open until 
     ```
 
     `findmnt` shows a tmpfs, `ls` finds the rkhunter database, `systemctl is-active` prints
-    `active`, and `docker ps` lists `wg-easy`, `alloy`, `autoheal` and `docker-proxy` running.
+    `active`, and `docker ps` lists `wg-easy`, `autoheal` and `docker-proxy` running.
     The Pi runs no AIDE (#8084), so a rebuilt Pi has no `aide.db` and no mask on
     `dailyaidecheck.timer`.
 9. To re-pin the host key, write the key fields of

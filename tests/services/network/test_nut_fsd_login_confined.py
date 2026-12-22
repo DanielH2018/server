@@ -151,7 +151,7 @@ def test_a_k8s_shell_script_naming_nothing_renders_no_sentinel(tmp_path):
     assert SENTINEL not in texts[0][3]
 
 
-PI_SERVICES = frozenset({"alloy", "autoheal", "docker-proxy", "wg-easy"})
+PI_SERVICES = frozenset({"autoheal", "docker-proxy", "wg-easy"})
 
 
 def test_the_census_renders_every_pi_compose_service():

@@ -1,0 +1,42 @@
+# What homelab-log-forwarder.service may read and run: its configuration, the logs it ships, its
+# state directory, and the helper with the programs the helper calls.
+# Shipped by homelab-daniel-pi (hosts/components/pi-log-forwarder); edits are overwritten.
+abi <abi/5.0>,
+
+include <tunables/global>
+
+# It has no attachment path: the unit names it, and Ubuntu's own profile keeps /usr/sbin/rsyslogd.
+profile homelab-log-forwarder flags=(attach_disconnected) {
+  include <abstractions/base>
+  include <abstractions/nameservice-strict>
+  include <abstractions/ssl_certs>
+
+  capability dac_read_search,
+
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+  network netlink raw,
+
+  /usr/sbin/rsyslogd mr,
+  /var/lib/{,private/}homelab-log-forwarder/{,**} rwk,
+
+  # imfile opens each directory above a log to watch it.
+  / r,
+  /var/ r,
+  /var/lib/ r,
+  /var/lib/docker/ r,
+  /var/lib/docker/containers/{,*/} r,
+  /var/lib/docker/containers/*/*-json.log r,
+  /var/log/ r,
+  /var/log/pi-health/ r,
+  /var/log/pi-health/*.log r,
+
+  # The helper runs under this profile too.
+  /usr/lib/homelab/log-forwarder-push mrix,
+  /usr/bin/{bash,curl,logger} mrix,
+  @{coreutil_dirs}{env,sleep} mrix,
+  # bash tries the terminal at startup, and the unit has none.
+  deny /dev/tty rw,
+}

@@ -42,6 +42,10 @@ services:
     image: willfarrell/autoheal:latest@sha256:e03630ad8d7a406d6857e6a8d80e85807c1ec013453a7029fb4320e1101f89b4
     tty: true
     container_name: autoheal
+    # homelab-log-forwarder takes the container's name from this tag and drops an untagged line.
+    logging:
+      driver: json-file
+      options: {tag: autoheal}
     # Read-only rootfs: `docker diff` shows zero writes, so no tmpfs.
     read_only: true
     cap_drop:

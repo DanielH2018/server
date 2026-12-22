@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Guards the Pi's Compose ordering against its real inventory and rendered package.
 
-docker-proxy must be packaged beside autoheal and alloy, and each downstream's service file
-must carry `depends_on` on the docker-proxy service it reaches.
+docker-proxy must be packaged beside autoheal, and autoheal's service file must carry
+`depends_on` on the docker-proxy service it reaches.
 
 Run: uv run pytest tests/deploy/test_platform_filter_real_inventory.py
 """
@@ -18,9 +18,9 @@ from renderer.renderer_lib import host as host_mode
 
 # Each pair is (upstream, downstream): both ends must be packaged, and the downstream carries
 # `depends_on` on the service it reaches.
-PI_ORDERING = [("docker-proxy", "autoheal"), ("docker-proxy", "alloy")]
+PI_ORDERING = [("docker-proxy", "autoheal")]
 # What a packaged downstream's `depends_on` must name.
-PI_DEPENDS_ON = {"autoheal": "docker-proxy-lifecycle", "alloy": "docker-proxy"}
+PI_DEPENDS_ON = {"autoheal": "docker-proxy-lifecycle"}
 COMPOSE = "/usr/lib/homelab/compose"
 
 
@@ -79,26 +79,25 @@ def test_daniel_pi_packages_every_upstream_beside_its_downstream():
     assert _order_violations(packaged, PI_ORDERING, depends) == []
 
 
-def test_the_census_finds_docker_proxy_autoheal_and_alloy_packaged_with_their_depends_on():
-    """Named members: autoheal (H5.7) and alloy (H5.8) exercise the packaged-downstream branch.
+def test_the_census_finds_docker_proxy_and_autoheal_packaged_with_its_depends_on():
+    """Named member: autoheal exercises the packaged-downstream branch.
 
     `depends_on` comes from the rendered Pi project, never from template source.
     """
     packaged = _pi_services()
 
-    assert {"docker-proxy", "autoheal", "alloy"} <= set(packaged)
+    assert {"docker-proxy", "autoheal"} <= set(packaged)
     depends = {n: _service_depends_on(n) for n in packaged if n in PI_DEPENDS_ON}
     assert "docker-proxy-lifecycle" in depends["autoheal"]
-    assert "docker-proxy" in depends["alloy"]
 
 
 def test_an_upstream_missing_from_the_package_is_a_violation():
-    assert _order_violations(["autoheal", "alloy"], PI_ORDERING) == PI_ORDERING
+    assert _order_violations(["autoheal"], PI_ORDERING) == PI_ORDERING
 
 
 def test_a_packaged_downstream_without_depends_on_its_upstream_is_a_violation():
     packaged = ["docker-proxy", "autoheal"]
-    edge = PI_ORDERING[:1]
+    edge = PI_ORDERING
 
     assert _order_violations(packaged, edge, {"autoheal": []}) == edge
     wired = {"autoheal": ["docker-proxy-lifecycle"]}

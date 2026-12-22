@@ -49,10 +49,10 @@ game_servers:
 # Fixed PAN ids so a redeploy never regenerates the mesh; network_key is sensitive (SOPS).
 slzb_ip: 10.0.0.127
 
-# The label values loki-homelab's streams carry, one entry per stream role. Both Alloy
-# configs stamp their streams from this map: k8s/roles/loki-homelab for the cluster nodes and
-# hosts/components/pi-compose/services/alloy for daniel-pi. monitor-bridge's LogQL selectors in config/env.yaml.j2
-# are rendered from it too.
+# The label values loki-homelab's streams carry, one entry per stream role. Both log
+# shippers stamp their streams from this map: k8s/roles/loki-homelab's Alloy for the cluster nodes
+# and hosts/components/pi-log-forwarder for daniel-pi. monitor-bridge's LogQL selectors in
+# config/env.yaml.j2 are rendered from it too.
 #
 # A consumer that cannot render a var is compared against it instead: the Grafana dashboards,
 # the observability deploy-annotation expr, probe.py's alert reconstruction and monitor-bridge's
