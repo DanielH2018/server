@@ -33,17 +33,21 @@ def _native(rendered: str):
 
 
 def _tick(
-    now: datetime, wake_start: str, last_wake: datetime
+    now: datetime,
+    wake_start: str,
+    last_wake: datetime,
+    released: datetime = SATURDAY - timedelta(days=1),
+    automation_id: str = "bedroom_fallback_wake",
+    **states: str,
 ) -> tuple[str | None, dict]:
     """Run one per-minute tick: the branch that fires (None for no branch) and its variables."""
     automation = next(
-        a
-        for a in yaml.safe_load(AUTOMATIONS.read_text())
-        if a["id"] == "bedroom_fallback_wake"
+        a for a in yaml.safe_load(AUTOMATIONS.read_text()) if a["id"] == automation_id
     )
     entity_states = {
-        "person.daniel": "home",
-        "input_boolean.bedroom_manual_off": "off",
+        "person.daniel": states.get("person", "home"),
+        "input_boolean.bedroom_manual_off": states.get("manual_off", "off"),
+        "light.bedroom_lights": states.get("lights", "on"),
         "sensor.bedroom_wake_start": wake_start,
         "input_datetime.bedroom_last_wake": last_wake.strftime("%Y-%m-%d %H:%M:%S"),
     }
@@ -52,7 +56,10 @@ def _tick(
             "input_datetime.bedroom_last_wake",
             "timestamp",
         ): last_wake.timestamp(),
-        ("switch.bedroom_adaptive_lighting_bedroom", "manual_control"): ["light.lamp"],
+        (
+            "input_datetime.bedroom_wake_released",
+            "timestamp",
+        ): released.timestamp(),
     }
     context = {
         "states": entity_states.__getitem__,
@@ -62,29 +69,38 @@ def _tick(
         "now": lambda: now,
     }
 
-    def holds(condition) -> bool:
-        if isinstance(condition, dict) and condition["condition"] == "state":
-            return entity_states[condition["entity_id"]] == condition["state"]
-        template = (
-            condition if isinstance(condition, str) else condition["value_template"]
-        )
-        return _native(render_template(template, **context)) is True
+    def holds(condition: str) -> bool:
+        return _native(render_template(condition, **context)) is True
 
-    if not all(holds(c) for c in automation["condition"]):
-        return None, {}
     variables_step, choose_step = automation["action"]
     variables = {}
     for name, template in variables_step["variables"].items():
         variables[name] = context[name] = _native(render_template(template, **context))
     for branch in choose_step["choose"]:
-        if all(holds(c) for c in branch["conditions"]):
+        conditions = branch["conditions"]
+        if isinstance(conditions, str):
+            conditions = [conditions]
+        if all(holds(c) for c in conditions):
             services = [step["service"] for step in branch["sequence"]]
+            if "adaptive_lighting.apply" in services:
+                assert (
+                    branch["sequence"][-1]["target"]["entity_id"]
+                    == "input_datetime.bedroom_wake_released"
+                ), "the release must end by stamping itself"
+                return "release", variables
             if "input_datetime.set_datetime" in services:
                 return "start", variables
-            if "adaptive_lighting.apply" in services:
-                return "release", variables
             return "ramp", variables
     return None, variables
+
+
+BOTH_AUTOMATIONS = pytest.mark.parametrize(
+    ("automation_id", "wake_start"),
+    [
+        ("bedroom_wake_ramp", WAKE_START),
+        ("bedroom_fallback_wake", WAKE_START + timedelta(days=2)),
+    ],
+)
 
 
 def test_a_saturday_alarm_ramps_on_and_releases_after_the_watch_moves_on():
@@ -97,6 +113,57 @@ def test_a_saturday_alarm_ramps_on_and_releases_after_the_watch_moves_on():
     levels = [variables["target"] for branch, variables in ticks if branch == "ramp"]
     assert levels == sorted(levels)
     assert levels[0] < 5 and levels[-1] > 90, levels
+
+
+@BOTH_AUTOMATIONS
+def test_a_wake_is_released_to_adaptive_lighting_once(automation_id, wake_start):
+    """A second release would take back a level set by hand after the first."""
+    released = WAKE_START - timedelta(days=1)
+    branches = []
+    for minute in range(44, 91):
+        now = WAKE_START + timedelta(minutes=minute)
+        branch, _ = _tick(
+            now, wake_start.isoformat(), WAKE_START, released, automation_id
+        )
+        branches.append(branch)
+        if branch == "release":
+            released = now
+    assert branches == ["ramp", "release"] + [None] * 45
+
+
+SHUT_GATES = pytest.mark.parametrize(
+    "gate", [{"manual_off": "on"}, {"person": "not_home"}]
+)
+
+
+@BOTH_AUTOMATIONS
+@SHUT_GATES
+def test_a_lit_room_waits_for_its_gate(automation_id, wake_start, gate):
+    now = WAKE_START + timedelta(minutes=45)
+    args = (now, wake_start.isoformat(), WAKE_START, SATURDAY, automation_id)
+    assert _tick(*args, **gate)[0] is None
+    assert _tick(*args)[0] == "release"
+
+
+@BOTH_AUTOMATIONS
+@SHUT_GATES
+def test_lights_off_at_the_ramp_end_keep_their_next_level(
+    automation_id, wake_start, gate
+):
+    """The dark room is stamped at minute 45, so the turn-on at minute 60 is not taken back."""
+    released = WAKE_START - timedelta(days=1)
+    branches = {}
+    for minute in range(30, 91):
+        now = WAKE_START + timedelta(minutes=minute)
+        states = {"lights": "off", **gate} if minute < 60 else {}
+        branch, _ = _tick(
+            now, wake_start.isoformat(), WAKE_START, released, automation_id, **states
+        )
+        if branch:
+            branches[minute] = branch
+        if branch == "release":
+            released = now
+    assert branches == {45: "release"}
 
 
 @pytest.mark.parametrize("weekday", range(7))

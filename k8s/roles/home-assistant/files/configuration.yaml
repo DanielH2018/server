@@ -108,6 +108,10 @@ adaptive_lighting:
     sleep_brightness: 1
     sleep_color_temp: 2200
     take_over_control: true
+    # A turn-on from off keeps the brightness and color it asks for; only a bare one gets AL's.
+    adapt_only_on_bare_turn_on: true
+    # The AL sleep switch must not cancel the bedtime fade, which runs under manual control.
+    reset_manual_control_on_sleep_mode_change: false
     detect_non_ha_changes: false
     transition: 45
 

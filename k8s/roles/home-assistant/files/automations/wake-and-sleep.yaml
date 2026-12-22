@@ -15,11 +15,14 @@
       id: fallback
   action:
     # Read the night's state BEFORE clearing it — script.bedroom_clear_overrides turns
-    # bedroom_sleep_mode off, so the fallback branch below has no way to ask afterwards whether
-    # the night was still running. HA evaluates a `variables:` step when it reaches it, so this
-    # step's position is the whole mechanism.
+    # bedroom_sleep_mode and AL's sleep switch off, so the fallback branch below has no way to ask
+    # afterwards whether the night was still running. HA evaluates a `variables:` step when it
+    # reaches it, so this step's position is the whole mechanism. AL's sleep switch counts too: a
+    # Tap Dial button-4 tap clears bedroom_sleep_mode alone and leaves the nightlight on.
     - variables:
-        was_sleeping: "{{ is_state('input_boolean.bedroom_sleep_mode', 'on') }}"
+        was_sleeping: >-
+          {{ is_state('input_boolean.bedroom_sleep_mode', 'on')
+             or is_state('switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom', 'on') }}
         light_on: "{{ is_state('light.bedroom_lights', 'on') }}"
     # Daily hygiene (BOTH triggers): clear every overnight override (3 booleans + AL sleep) via the
     # shared script so sleep state / manual-off can't persist into the day. Single source of truth
@@ -61,47 +64,35 @@
   trigger:
     - platform: time_pattern
       minutes: "/1"
-  condition:
-    - condition: state
-      entity_id: person.daniel
-      state: "home"
-    - condition: state
-      entity_id: input_boolean.bedroom_manual_off
-      state: "off"
   action:
     - variables:
         ws: "{{ states('sensor.bedroom_wake_start') }}"
         elapsed: "{{ (now() - as_datetime(ws)).total_seconds() / 60 if ws not in ['unknown', 'unavailable'] else -1 }}"
         in_window: "{% from 'lighting.jinja' import in_wake_window %}{{ in_wake_window(elapsed) | bool }}"
-        # AL lists member bulbs in manual_control, not the group id: test the list length, never
-        # membership.
-        al_still_manual: "{{ (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control') or []) | count > 0 }}"
-        release_due: "{% from 'lighting.jinja' import in_wake_release_window %}{{ in_wake_release_window(elapsed) | bool and al_still_manual }}"
+        may_light: "{{ is_state('person.daniel', 'home') and is_state('input_boolean.bedroom_manual_off', 'off') }}"
+        release_due: >-
+          {% from 'lighting.jinja' import wake_release_due %}{{ wake_release_due(elapsed,
+             state_attr('input_datetime.bedroom_wake_released', 'timestamp'), now().timestamp(),
+             may_light, is_state('light.bedroom_lights', 'off')) | bool }}
     - choose:
-        - conditions: "{{ in_window }}"
+        - conditions: "{{ in_window and may_light }}"
           sequence:
             - service: script.bedroom_lights_set
               data:
                 reason: "wake"
-        # Past the ramp (catch-up window [45,90) min) AND AL still paused -> hand the room back to
-        # Adaptive Lighting for the day: release manual control + apply so AL drives the natural
-        # daylight brightness/color curve. The ramp has reached 100% by now, so AL takes over at full
+        # Past the ramp: hand the room back to Adaptive Lighting for the day, once per wake
+        # (wake_release_due). The ramp has reached 100% by now, so AL takes over at full
         # brightness (its 45s transition then settles to the daytime target). NOT reason:"natural"
         # (ambient-fill): at window-end the lights are on at ~100%, so natural_brightness would read
         # the lights-DOMINATED FP300 illuminance (violating its "read while OFF" precondition) and
         # floor the room to ~11%. turn_on_lights:false so a mid-ramp manual-off is never re-lit.
-        # release_due is a BOUNDED + idempotent gate (see in_wake_release_window): it self-heals on a
-        # later tick if an HA restart/deploy or a gated-off minute spans the window end, and the
-        # al_still_manual guard makes a repeat run a no-op so it can't stomp a later daytime manual pick.
         # DECIDED: the release does NOT arm input_number.bedroom_light_expected_color_temp.
-        # Handing the room back leaves the tracker holding the ramp's warm 2200K while AL applies its
-        # sun-curve color, so bedroom_color_track's ~150K "still auto" check fails and tracking parks.
-        # That is correct here. bedroom_color_track exists only to drift the color while AL is TAKEN
-        # OVER; once released, AL drives the color itself. Arming the tracker would put color_track
-        # back to writing color on top of AL, and an explicit light.turn_on is exactly what marks the
-        # group manually controlled again (AL take_over) — re-pausing the AL this branch just
-        # released. Arming once would not even hold: AL keeps moving its color along the sun curve
-        # and nothing re-arms the tracker as it drifts. Every writer that takes AL over again arms on
+        # bedroom_color_track exists only to drift the color while AL is TAKEN OVER; once released,
+        # AL drives the color itself. A color_track write on top of it is an explicit light.turn_on,
+        # which marks the group manually controlled (AL take_over) and re-pauses the AL this branch
+        # just released. bedroom_color_track's manual_control_color condition is what keeps it out,
+        # not the stale tracker: on a winter morning AL's color is within ~150K of the ramp's 2200K,
+        # so the "still auto" check alone passes. Every writer that takes AL over again arms on
         # the way in (bedroom_set_natural_brightness, bedroom_apply_wake, and bedroom_lights_set's
         # wake_fallback branch), so the tracker is never both stale and needed. The Tap Dial writes
         # the lights directly and is meant to read as manual.
@@ -115,6 +106,12 @@
               data:
                 entity_id: switch.bedroom_adaptive_lighting_bedroom
                 turn_on_lights: false
+            # Last, so a release that failed runs again on the next tick.
+            - service: input_datetime.set_datetime
+              target:
+                entity_id: input_datetime.bedroom_wake_released
+              data:
+                datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
 
 # Starts a weekday wake when the watch alarm is absent, and finishes any stamped wake once the watch
 # moves next_alarm to a later day. Defers to a today-dated wake_start so the ramps never both drive
@@ -128,10 +125,6 @@
   trigger:
     - platform: time_pattern
       minutes: "/1"
-  condition:
-    - condition: state
-      entity_id: person.daniel
-      state: "home"
   action:
     - variables:
         ws: "{{ states('sensor.bedroom_wake_start') }}"
@@ -153,12 +146,16 @@
              if wake_today else -1 }}
         in_window: "{% from 'lighting.jinja' import in_wake_window %}{{ in_wake_window(elapsed) | bool }}"
         target: "{% from 'lighting.jinja' import wake_brightness %}{{ wake_brightness(elapsed) | int }}"
-        al_still_manual: "{{ (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control') or []) | count > 0 }}"
-        release_due: "{% from 'lighting.jinja' import in_wake_release_window %}{{ in_wake_release_window(elapsed) | bool and al_still_manual }}"
+        may_light: "{{ is_state('person.daniel', 'home') and is_state('input_boolean.bedroom_manual_off', 'off') }}"
+        release_due: >-
+          {% from 'lighting.jinja' import wake_release_due %}{{ wake_release_due(elapsed,
+             state_attr('input_datetime.bedroom_wake_released', 'timestamp'), now().timestamp(),
+             may_light, is_state('light.bedroom_lights', 'off')) | bool }}
     - choose:
         # START: stamp the anchor, clear overrides, apply the first frame, then greet LAST (a
         # renamed notify aborts what follows).
         - conditions:
+            - "{{ is_state('person.daniel', 'home') }}"
             - "{{ no_real_wake }}"
             - "{{ in_start_window }}"
             # Mon-Fri. On START only: RAMP and RELEASE also finish a weekend alarm's wake.
@@ -192,24 +189,21 @@
         - conditions:
             - "{{ no_real_wake }}"
             - "{{ in_window }}"
-            - "{{ is_state('input_boolean.bedroom_manual_off', 'off') }}"
+            - "{{ may_light }}"
           sequence:
             - service: script.bedroom_lights_set
               data:
                 reason: "wake_fallback"
                 brightness_pct: "{{ target }}"
-        # RELEASE (catch-up window [45,90) min AND AL still paused): hand the room back to Adaptive
-        # Lighting for the day. Bounded + idempotent (al_still_manual makes a repeat run a no-op),
-        # exactly like bedroom_wake_ramp's release_due branch. The ramp reached 100% by window end, so
-        # AL takes over at full brightness with no upward pop. person-home is a top-level condition, so
-        # leaving mid-ramp stops the automation (no re-light of an empty room, no stale good-morning).
+        # RELEASE: hand the room back to Adaptive Lighting for the day, once per wake, exactly like
+        # bedroom_wake_ramp's release_due branch. The ramp reached 100% by window end, so
+        # AL takes over at full brightness with no upward pop.
         # DECIDED: no tracker arm on release — same reasoning as bedroom_wake_ramp's
         # `DECIDED: the release does NOT arm input_number.bedroom_light_expected_color_temp`
         # in this file.
         - conditions:
             - "{{ no_real_wake }}"
             - "{{ release_due }}"
-            - "{{ is_state('input_boolean.bedroom_manual_off', 'off') }}"
           sequence:
             - service: adaptive_lighting.set_manual_control
               data:
@@ -219,6 +213,12 @@
               data:
                 entity_id: switch.bedroom_adaptive_lighting_bedroom
                 turn_on_lights: false
+            # Last, so a release that failed runs again on the next tick.
+            - service: input_datetime.set_datetime
+              target:
+                entity_id: input_datetime.bedroom_wake_released
+              data:
+                datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
 
 # Only a person's toggle (user_id set) reaches the mediator; programmatic callers re-apply the fan
 # themselves.

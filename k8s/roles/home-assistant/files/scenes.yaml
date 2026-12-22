@@ -1,23 +1,24 @@
 ---
 # Source of truth, overwritten on deploy; UI scene edits are not persistent.
+# Levels are `brightness` (0-255): a scene drops `brightness_pct` without an error.
 - id: bedroom_bright
   name: Bedroom Bright
   entities:
     light.bedroom_lights:
       state: "on"
       color_temp_kelvin: 4000
-      brightness_pct: 100
+      brightness: 255
 - id: bedroom_nightlight
   name: Bedroom Nightlight
   entities:
     light.bedroom_lights:
       state: "on"
       rgb_color: [255, 140, 40]
-      brightness_pct: 3
+      brightness: 8  # 3%
 - id: bedroom_relax
   name: Bedroom Relax
   entities:
     light.bedroom_lights:
       state: "on"
       color_temp_kelvin: 2200
-      brightness_pct: 30
+      brightness: 77  # 30%

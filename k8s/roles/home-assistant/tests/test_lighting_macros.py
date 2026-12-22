@@ -9,8 +9,17 @@ def _window(elapsed):
     return render_macro(LIGHT, "in_wake_window", elapsed)
 
 
-def _release_window(elapsed):
-    return render_macro(LIGHT, "in_wake_release_window", elapsed)
+def _release_due(elapsed, released_min_ago, may_light=True, lights_off=False):
+    """Whether a tick releases, `elapsed` min after the anchor and with a stamp that many min old."""
+    return render_macro(
+        LIGHT,
+        "wake_release_due",
+        elapsed,
+        NOW - released_min_ago * MIN,
+        NOW,
+        may_light,
+        lights_off,
+    )
 
 
 def _brightness(elapsed):
@@ -34,19 +43,29 @@ def test_in_wake_window_boundaries():
     assert _window(-1) == "False"  # unavailable-sensor sentinel
 
 
-def test_in_wake_release_window_is_a_bounded_catchup():
+YESTERDAY = 24 * 60
+
+
+def test_wake_release_due_is_a_bounded_catchup():
     # The release catch-up starts exactly where in_wake_window ends (45), with no gap or overlap,
     # and runs 45 more min.
-    assert (
-        _release_window(44.99) == "False"
-    )  # still inside the ramp -> not releasing yet
-    assert _release_window(45) == "True"  # window end: hand-off becomes due
-    assert _release_window(60) == "True"  # mid catch-up (covers a long boot)
-    assert _release_window(89.99) == "True"
-    # Past the catch-up it stops policing AL, so a deliberate daytime manual pick is never stomped.
-    assert _release_window(90) == "False"
-    assert _release_window(300) == "False"  # hours later
-    assert _release_window(-1) == "False"  # no morning alarm / sensor unavailable
+    assert _release_due(44.99, YESTERDAY) == "False"  # still inside the ramp
+    assert _release_due(45, YESTERDAY) == "True"  # window end: hand-off becomes due
+    assert _release_due(89.99, YESTERDAY) == "True"  # catch-up covers a long boot
+    assert _release_due(90, YESTERDAY) == "False"
+    assert _release_due(-1, YESTERDAY) == "False"  # no morning alarm
+
+
+def test_wake_release_due_only_once_per_anchor():
+    assert _release_due(46, 1) == "False"  # this wake was released a minute ago
+    assert _release_due(46, 47) == "True"  # the stamp belongs to an earlier wake
+    no_stamp = render_macro(LIGHT, "wake_release_due", 46, None, NOW, True, False)
+    assert no_stamp == "True"
+
+
+def test_wake_release_due_waits_only_over_a_lit_room():
+    assert _release_due(46, YESTERDAY, may_light=False, lights_off=False) == "False"
+    assert _release_due(46, YESTERDAY, may_light=False, lights_off=True) == "True"
 
 
 NOW = 1_800_000_000.0
