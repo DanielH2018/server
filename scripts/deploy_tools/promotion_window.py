@@ -3,8 +3,8 @@
 The reboot kills the soak Job's pod, recreates pods and fires critical rules after T0, and M2's
 `weekly-reboot` mute is an Alertmanager route, so it silences nothing `verify` reads. A
 promotion verifying across the reboot would therefore hold, and only the operator clears a
-hold. So no promotion runs into it (docs/archive/deploy/d5-bulk-move.md, *The
-stateful hold, its post, and the reset input*).
+hold. So no promotion runs into it (docs/deploy/flux-deploy-plane.md, *No promotion runs into
+the weekly reboot*).
 
 THE WINDOW for a target T opens T's derived verify timeout before the reboot, so a promotion
 that starts just before it still finishes verifying first, and closes when M2's mute ends:
@@ -33,7 +33,7 @@ from datetime import UTC, datetime, timedelta
 # The ceiling of every derived timeout, 5.5 hours. GitHub stops a hosted job at 6 hours, and a
 # `verify` stopped by its job limit leaves no verdict, so `settle` writes `<T> unverified`,
 # which names no Kustomization. Capping here makes `verify` print `failed` first, naming the
-# names (d4-ordering.md, *The cap*). The three workflow limits are sized from this figure
+# names (docs/deploy/flux-deploy-plane.md, *The timeout follows the chain*). The three workflow limits are sized from this figure
 # (the `promote-verify-timeout-holds-the-capped-derived-timeout` row of
 # tests/repo/census_rows/test_census_rows_workflows.py).
 # DECIDED: the clamp stands although the published bundle's all-changed chain is past it
@@ -44,7 +44,7 @@ from datetime import UTC, datetime, timedelta
 # cannot know R's changed set (renderer_lib/soak.py). A narrow revision stays well under the
 # cap. A revision that changes every tag at once, such as a renderer change, can fail at the
 # cap, and the hold names the Kustomizations that had not settled. The remedy is a `verify`
-# that re-enters rather than holding one runner, which is d4-ordering.md's Open question 14.
+# that re-enters rather than holding one runner (docs/archive/contracts.md, *Requests on C2*).
 VERIFY_CAP_S = 330 * 60
 
 

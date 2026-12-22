@@ -3,13 +3,12 @@
 # daniel-pi. A rule with a `hosts:` selector renders one copy per host the selector takes from
 # observability_expected_hosts, and the generator's docstring lists the selectors and the
 # `${...}` placeholders. The rendered file is plain YAML, never Jinja: builder.py:prometheus_rules
-# carries it verbatim. The producer metric contract and the design are
-# docs/archive/monitoring/m3-textfile-timer.md, "The rules". The host-plane rules at
-# the end are H3's (docs/archive/host/h3-pi-pilot.md, "Host rules (PR H3.5d, C7)").
+# carries it verbatim. The producers follow the metric contract in
+# docs/monitoring/alerting/alert-plane-rules.md, *The producer metric contract*. docs/deploy/host-packages.md,
+# *Host-plane pages*, is the runbook for the host-plane rules at the end.
 #
-# Every copy names its host as a literal `service`. A node is not a workload, so M2's
-# workload-service join cannot supply it, and deriving it from `origin` needs a label_replace
-# that M1 has not admitted (M3's open question 3).
+# Every copy names its host as a literal `service`, because a node is not a workload and so has no
+# workload-service join.
 groups:
   - name: host-checks
     rules:
@@ -782,8 +781,7 @@ groups:
       # backstop, never the rule a check relies on, for two reasons the per-check literals keep:
       # it cannot carry an absent_over_time arm, because only a check's name says which series
       # should exist, and a file that loses its deadline series silently drops out of it, which
-      # is why M3 keeps the deadline out of every rule's verdict
-      # (docs/archive/monitoring/m3-textfile-timer.md, "Three series"). Both sides
+      # is why each pair carries the deadline as a literal. Both sides
       # are restricted to the node jobs, because the pod exporters' rules in pods.yaml and
       # pod-producers.yaml already compare against the deadline. It fires beside every per-check
       # NotReporting rule's stale arm, at the same threshold, so an Alertmanager inhibit keyed on

@@ -1,6 +1,6 @@
 # The Flux controllers and the objects they reconcile. Plain YAML, never Jinja:
-# builder.py:prometheus_rules carries this file verbatim. The design is
-# docs/archive/deploy/d1-flux-installed.md, "Flux pages through the alert plane".
+# builder.py:prometheus_rules carries this file verbatim.
+# docs/deploy/flux-deploy-plane.md, *Alerts*, says what each rule means.
 # The controllers' series come from the `flux` scrape job; gotk_resource_info comes from
 # kube-state-metrics' custom-resource-state config (observability_ksm_flux_resource_state).
 # notification-controller's Discord alerts stay as a second channel beside these.
@@ -73,9 +73,9 @@ groups:
       # ClusterRole that loses list/watch on a Flux kind, or a Flux CRD version the config no
       # longer matches leaves both readiness arms and FluxSuspended with no series, so they stay
       # quiet. ScrapeTargetDown in scrape-targets.yaml pages the kube-state-metrics job's
-      # up == 0, so M1 convention 5 conjoins the arm with up == 1. A failed kube-state-metrics
+      # up == 0, so this arm carries `and up == 1`. A failed kube-state-metrics
       # scrape therefore returns nothing from this arm for that evaluation and restarts its
-      # hold, as with M1's AlertmanagerMetricsMissing. The arm
+      # hold, as with AlertmanagerMetricsMissing. The arm
       # names the root Kustomization alone, the one object that exists whenever Flux is
       # installed. Its alert carries no exported_namespace, which is how the annotations tell
       # the two cases apart.
@@ -147,8 +147,7 @@ groups:
       # Every kustomize-controller worker is busy and more work is waiting, so applies queue,
       # the fix for a failing one included. An unchanged Kustomization that is unhealthy holds a
       # worker for its whole `timeout` on every retry, and `verify`'s timeout leaves those out.
-      # The design is docs/archive/deploy/d4-ordering.md, "Saturated reconcile
-      # workers". The maximum comes from its gauge, because `--concurrent` is configurable. The
+      # docs/deploy/flux-deploy-plane.md, *Alerts*, has the design. The maximum comes from its gauge, because `--concurrent` is configurable. The
       # two worker gauges share one label set, so `==` matches them whole and the alert keeps
       # app, instance and pod; an on() there would drop them. The queue's series also carry
       # `name` and `priority`, so its join names its labels. A broad revision fills the workers

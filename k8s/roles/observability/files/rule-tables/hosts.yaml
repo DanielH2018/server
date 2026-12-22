@@ -1,8 +1,7 @@
 # The Prometheus arms of monitor-bridge's `disk`, `memory`, `host_temp` and `ups` checks, and the
 # Prometheus half of `pi_pressure`, as rules, plus HostClockUnsynchronised, which ports no bridge
 # check. scripts/dev/gen_host_rules.py renders this table into files/rules/hosts.yaml, plain
-# YAML that builder.py:prometheus_rules carries verbatim. The design is M6's batch A1 (docs/archive/monitoring/m6-retire-kuma.md, "Phase A")
-# on M2's recipe.
+# YAML that builder.py:prometheus_rules carries verbatim.
 #
 # HostDiskFull and the five UPS rules are critical, so Discord and email; the rest are
 # warnings, so Discord alone.
@@ -29,8 +28,8 @@
 # ScrapeTargetDown, and they carry no `job` or `instance`, so an `equal` list cannot match them. A
 # keyless inhibit would mute the census while a renamed series empties another host's vector, so
 # a dead exporter pages twice there, the safe direction. This is A5's ruling too (storage.yaml).
-# The "dead exporter" cases in hosts.test.yaml pin it: only the two floors fire. Read the
-# decision in m6-retire-kuma.md, A1 hosts, before adding an A1 rule that fires on a dead scrape.
+# The "dead exporter" cases in hosts.test.yaml pin it: only the two floors fire. A rule
+# added here that fires on a dead scrape reopens this decision.
 #
 # THE MISSING-DATA ARMS start from `up == 1`. Each `unless on (origin, instance)` arm here
 # fires only while the scrape succeeds and the series is absent, so a dead exporter pages

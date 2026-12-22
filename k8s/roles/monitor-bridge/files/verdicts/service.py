@@ -150,7 +150,7 @@ def host_packages(
     series to quote names its `reason` and `sha`.
 
     `drift` is every `homelab_host_reconcile_drift` series above zero, on any host: the items a
-    reconcile arm left alone (H7, *Which outcomes hold the host*). It never changes the verdict,
+    reconcile arm left alone (docs/deploy/host-packages.md, *Activation, pending state and drift*). It never changes the verdict,
     because drift has no deadline and holding on it would wedge a revert. A non-zero count only
     adds `; drift: <host> <arm>=<n>` to the message, so an operator reading the tile sees it.
     """

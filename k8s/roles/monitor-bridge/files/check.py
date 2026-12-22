@@ -189,8 +189,7 @@ def run_once(
         # point: a B2 cap answer is billed (`checks/b2.py:check_b2_reachable`), so calling
         # `b2_storage` during a cap breach would bill one listing every 300s cycle, and the
         # four WAN bodies would each wait out their timeouts through a WAN outage. A rule
-        # cannot stop a call. Full account in
-        # docs/archive/monitoring/m6-retire-kuma.md, "Gates and grace".
+        # cannot stop a call.
         if entry.gate in down_gates:
             ok, msg = True, GATE_SKIP[entry.gate]
             log_skip(name, msg)

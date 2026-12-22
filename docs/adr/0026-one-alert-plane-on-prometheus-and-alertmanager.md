@@ -10,9 +10,7 @@ governs: []
 
 ## Status
 
-Accepted. The operator accepted it on 2026-10-24. Slice M6 step C-0 (the
-[M6 plan](../archive/monitoring/m6-retire-kuma.md)) wrote this record, and PR
-C-1 required that acceptance before it could merge.
+Accepted. The operator accepted it on 2026-10-24.
 
 Amended by [ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
 2026-11-19. The decision stands: every check pages through Alertmanager, and Uptime Kuma is
@@ -31,7 +29,7 @@ retired. Two statements below no longer hold.
 Two systems page today. Prometheus and Alertmanager carry the rules that slices M1 to M5 add.
 Uptime Kuma carries one tile per check, and the bridge's checks and about 37 other producers
 push a verdict to each tile through a token-keyed URL. Each check pages from one of the two
-planes, never both (M1 convention 5).
+planes, never both.
 
 The [target architecture](../archive/design.md) (*Monitoring*) traces the
 monitoring bucket's failures to three classes that Kuma causes:
@@ -74,7 +72,7 @@ Every check pages through Alertmanager, and Uptime Kuma is retired.
   pages a tile that has had no pager for two hours.
 - **The eight `kuma-check-*` timers keep their names.** The operator ruled on 2026-10-24 to
   keep them, so C-3b does not rename them and shrinks to the task-file rename. The census
-  allowlist gains the `kuma-check-` prefix, which the M6 plan's C-3b and C-6 PRs apply.
+  allowlist gains the `kuma-check-` prefix, which PRs C-3b and C-6 apply.
 - **The exit criterion is functional.** No template, task, inventory key, script or skill
   reads Kuma, and no push-token secret remains.
 
@@ -96,7 +94,7 @@ Every check pages through Alertmanager, and Uptime Kuma is retired.
   seconds after A6-7 stops their pushes, so A6-7 removes the loop and A6-8 deletes the fields.
 - **A fixture tag in a scratch namespace for the health-gate drill.** `probe.py health`
   renders the tag's role, and a scratch tag has no role. It would also need the soak to
-  exclude a `drill` label, which M6 Open question 4 rules out. The drill uses littlelink.
+  exclude a `drill` label, which slice M6 ruled out. The drill uses littlelink.
 
 ## Consequences
 
@@ -118,11 +116,11 @@ Every check pages through Alertmanager, and Uptime Kuma is retired.
   `k8s/roles/observability/files/alertmanager/homelab.tmpl` prints it as the
   notification's `Runbook:` line, so a reader on a phone can open it.
 - **To reverse,** write a superseding ADR. A Phase A batch reverts by its two PRs while its
-  token PR has not landed. Phase C reverts as the M6 plan's *Rollback* section orders.
+  token PR has not landed. Phase C has merged, so restoring Kuma is the rebuild above.
 
 ## Open questions
 
-The M6 plan leaves these open. Each is the operator's or another slice's to settle.
+Slice M6 left these open. Each is the operator's or another slice's to settle.
 
 - **C-4b waits for D6.** `narrow_lib/filters.py` refuses any deleted filter plugin. If the
   operator wants C-4b sooner, the narrowing needs its own PR.

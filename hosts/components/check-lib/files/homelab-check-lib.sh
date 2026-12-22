@@ -3,7 +3,8 @@
 # ship it as /usr/lib/homelab/homelab-check-lib.sh; sourced, not executed directly.
 #
 # Consumers source it with `|| exit 1`, so a host that misses it fails its check loudly instead of
-# reporting green. docs/archive/monitoring/m6-retire-kuma.md (*B0, B5, B7 and B8*) gives the plan.
+# reporting green. The files it writes follow the producer metric contract
+# (docs/monitoring/alerting/alert-plane-rules.md).
 #
 # A check logs to stderr, never through `logger`: journald often cannot tie a short-lived `logger`
 # process to its unit, so `journalctl -u` loses the line. The unit's stream keeps stderr under its

@@ -278,7 +278,7 @@ def write(path: Path, body: str) -> bool:
     """Write `body` to `path` atomically, readable by node-exporter; False when the directory is gone.
 
     mktemp in the directory, chmod 0644, then rename, because a bare temporary file is 0600
-    and the exporter's user could not read it (M3's rule).
+    and the exporter's user could not read it.
     """
     if not path.parent.is_dir():
         return False
