@@ -32,7 +32,7 @@ component's `tmpfiles.d/homelab-compose.conf`
   `proxy`; autoheal joins only `lifecycle`, which reaches the restart-only
   docker-proxy-lifecycle. autoheal's file names that proxy's network itself, since the proxy has
   no entry
-  (`hosts/lib/tests/pi_compose/test_pi_compose_autoheal.py::test_autoheal_and_its_proxy_share_only_the_lifecycle_network`).
+  (`hosts/lib/tests/pi_compose/test_pi_compose_autoheal.py::test_only_autoheal_and_its_proxy_join_the_lifecycle_network_is_clean`).
 - PUID/PGID: `1000`/`1000`, user: `ubuntu`
 - Timezone: `America/Chicago`
 - Containers should have healthchecks defined where possible
