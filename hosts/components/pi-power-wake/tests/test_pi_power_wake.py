@@ -342,6 +342,11 @@ def test_a_host_with_no_known_address_is_reported_and_sent_nothing(lan):
     assert lan.metric('homelab_power_wake_address_known{host="daniel-box"}') == 0
     assert lan.metric('homelab_power_wake_address_known{host="daniel-server"}') == 1
     assert not lan.healthy
+
+
+def test_status_names_a_host_whose_address_was_never_learned(lan):
+    lan.neighbours({SERVER: SERVER_MAC})
+    lan.run(1, ALL)
     status = lan.command("status").stdout
     assert "daniel-box: address unknown" in status
     assert "daniel-server: address known" in status
