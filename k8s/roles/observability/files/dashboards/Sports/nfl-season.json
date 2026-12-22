@@ -454,7 +454,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "sports"
       },
-      "description": "The home team's chance of winning each game of the chosen season's next week with an unplayed game, from nfl_model.predictions. The nfl_win_probability DAG fits a logistic regression on the home spread and the teams' rest over every loaded season before this one, so the prediction never saw this season's results. Play-by-play and schedules: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
+      "description": "The home team's chance of winning each game of the chosen season's next week with an unplayed game, from nfl_model.predictions. Home spread is written as a sportsbook writes it: -7 means the home team is favoured by 7. The nfl_win_probability DAG fits a logistic regression on the home spread and the teams' rest over every loaded season before this one, so the prediction never saw this season's results. Play-by-play and schedules: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -516,7 +516,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT gameday AS \"Date\", away_team || ' @ ' || home_team AS \"Game\",\n  spread_line AS \"Home spread\",\n  round((100 * home_win_probability)::numeric, 1) AS \"Home win %\"\nFROM nfl_model.predictions\nWHERE season = $season AND week = (SELECT min(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NULL)\nORDER BY gameday, game_id",
+          "rawSql": "SELECT gameday AS \"Date\", away_team || ' @ ' || home_team AS \"Game\",\n  0 - spread_line AS \"Home spread\",\n  round((100 * home_win_probability)::numeric, 1) AS \"Home win %\"\nFROM nfl_model.predictions\nWHERE season = $season AND week = (SELECT min(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NULL)\nORDER BY gameday, game_id",
           "refId": "A"
         }
       ],
