@@ -116,11 +116,12 @@
                 entity_id: switch.bedroom_adaptive_lighting_bedroom
                 turn_on_lights: false
 
-# Safety net when the watch alarm lags or is absent; defers to a real wake so the ramps never both
-# drive lights.
+# Starts a weekday wake when the watch alarm is absent, and finishes any stamped wake once the watch
+# moves next_alarm to a later day. Defers to a today-dated wake_start so the ramps never both drive
+# lights.
 - id: bedroom_fallback_wake
   alias: Bedroom fallback wake (no watch alarm)
-  description: Weekday 05:00 safety-net wake ramp (stateless per-minute) when the watch alarm didn't arm the real wake.
+  description: Start a weekday 05:00 wake ramp when there is no watch alarm, and on any day finish the ramp of an alarm the watch has already moved past.
   mode: single
   trace:
     stored_traces: 90
@@ -131,9 +132,6 @@
     - condition: state
       entity_id: person.daniel
       state: "home"
-    # Mon-Fri only (weekday() 0=Mon .. 4=Fri).
-    - condition: template
-      value_template: "{{ now().weekday() < 5 }}"
   action:
     - variables:
         ws: "{{ states('sensor.bedroom_wake_start') }}"
@@ -163,6 +161,8 @@
         - conditions:
             - "{{ no_real_wake }}"
             - "{{ in_start_window }}"
+            # Mon-Fri. On START only: RAMP and RELEASE also finish a weekend alarm's wake.
+            - "{{ now().weekday() < 5 }}"
             - "{{ not wake_today }}"
           sequence:
             - service: input_datetime.set_datetime
@@ -183,7 +183,7 @@
                 message: "Wake ramp starting on the 05:00 fallback (no watch alarm detected)."
                 tag: sleep_morning
                 alert_class: comfort
-        # RAMP: inside the 45-min window on a stamped fallback morning -> apply ONE frame via the
+        # RAMP: inside the 45-min window after today's stamp -> apply ONE frame via the
         # sanctioned single writer. A mid-window HA restart resumes HERE on the next tick, because
         # elapsed is derived from the persisted anchor, not an in-process loop.
         # DECIDED: the fallback overrides manual_off like the alarm reset does, so START runs with it
