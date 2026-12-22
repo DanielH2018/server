@@ -3,7 +3,7 @@
 # the build reproducible from a commit, because linuxserver rebuilds a tag in place. Renovate
 # bumps both together. See Dockerfile.j2 in k8s/roles/n8n for the full reasoning behind pinning
 # a built image's base.
-FROM lscr.io/linuxserver/homeassistant:2026.12.2-ls273@sha256:8a8008c0fc9a133f9ccd8390c5ffc4270e32c7deae8c7f62508afd2f8b4b16d7
+FROM lscr.io/linuxserver/homeassistant:2026.12.3-ls275@sha256:54e0aae0d1637002979601f0dfc13836839e8c29f7e9e8812a1b933161479edd
 
 # Every write the LSIO init makes outside /config, done at build time so the pod can run on a
 # read-only root. Each step leaves the init's own guard true, so the init skips it at start.
