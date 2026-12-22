@@ -665,6 +665,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Share of each host's CPU time that was not idle or waiting on I/O, all cores together, so 100% is every core busy.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -698,13 +699,15 @@
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "normal"
+              "mode": "none"
             },
             "thresholdsStyle": {
               "mode": "off"
             }
           },
           "mappings": [],
+          "max": 100,
+          "min": 0,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -816,11 +819,11 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(rate(process_cpu_seconds_total[$__rate_interval])) * 100",
+          "expr": "100 * (1 - sum by (instance) (rate(node_cpu_seconds_total{job=~\"$server\",mode=~\"idle|iowait\"}[$__rate_interval])) / sum by (instance) (rate(node_cpu_seconds_total{job=~\"$server\"}[$__rate_interval])))",
           "hide": false,
           "interval": "",
           "intervalFactor": 2,
-          "legendFormat": "host",
+          "legendFormat": "{{instance}}",
           "metric": "",
           "refId": "C",
           "step": 600
