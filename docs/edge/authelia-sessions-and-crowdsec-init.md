@@ -177,7 +177,7 @@ Three init containers seed the sidecar, and the traefik pod runs the same three.
 
 ## The `claude-ui` user
 
-The users database holds two users. The operator, and `claude-ui` — the identity the headless
+The users database holds the operator, `claude-agent` and `claude-ui` — the identity the headless
 UI tier logs in as so it can reach the `two_factor` services (code-server, n8n, longhorn)
 without a code typed off a phone. `authelia_k8s_claude_user` in `defaults/main.yml` carries the
 reasoning; `scripts/diagnostics/ui_login.py` is the consumer.
@@ -223,5 +223,5 @@ spelling, and that schema is what `tests/services/authelia/test_authelia_config_
 validates the rendered block against.
 
 **Revoking Claude's two_factor reach** is deleting the `claude-ui` block from
-`templates/config/users_database.yml.j2` and redeploying. The access_control rules are domain-scoped
-and never `subject:`-scoped, so there is no per-user rule to unpick.
+`templates/config/users_database.yml.j2` and redeploying. The rules that name the user only
+narrow it, so they can stay.

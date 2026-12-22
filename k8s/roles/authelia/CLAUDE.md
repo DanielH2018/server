@@ -71,10 +71,19 @@ the builder embeds in the `authelia-config` Secret.
 A service's policy is the `auth_tier: one_factor | two_factor` on its gated entry in
 `k8s/services.yml`, not a rule in this role. `templates/config/configuration.yml.j2` renders
 one rule per tier from those entries through `template_filters/authelia_access.py`, plus one scoped
-bypass, a `deny` that keeps `claude-ui` on LAN names, Karma's pair and two wildcards. A generated rule names only the LAN name, so
+bypass, a `deny` that keeps `claude-ui` on LAN names, the rules for Claude's accounts, Karma's
+pair and two wildcards. A generated rule names only the LAN name, so
 the public name keeps the `*.<domain>` wildcard's `two_factor` whatever the entry declares.
 
-**`karma.local.<domain>` and `karma.<domain>` are the `subject:`-scoped rules.** Karma can silence a
+**An entry's `claude_access` narrows Claude's two accounts below its tier.** `closed` refuses
+both, `tests_only` refuses `claude-agent` and lets `claude-ui` read, and `read_only` lets both
+read. A write is a POST, PUT, PATCH or DELETE. An app that reads with POST names those paths in
+`post_reads`. An app that writes over a WebSocket takes `closed`, because Authelia matches the
+upgrade as a GET. An entry without the key keeps its tier for both accounts, so decide the key
+when you add a service with no login of its own. ENFORCED:
+`tests/services/authelia/test_authelia_access_tiers.py::test_claudes_accounts_reach_what_the_entry_declares`.
+
+**`karma.local.<domain>` and `karma.<domain>` take a pair of `subject:`-scoped rules.** Karma can silence a
 page, so each host takes `two_factor` for `group:admins`, and a `deny` rule for the same domain
 follows it. Authelia skips a rule whose subject does not match, so without the `deny` a user
 outside `admins` would fall through to a wildcard: `*.local` at `one_factor`, or `*.<domain>` at
@@ -207,5 +216,4 @@ the container in `builder.py`. ENFORCED:
   multiplied `memory` by 1024 and passed validation silently. ENFORCED:
   `tests/services/authelia/test_authelia_config_schema.py`.
 - **Revoking Claude's two_factor reach** is deleting the `claude-ui` block from
-  `templates/config/users_database.yml.j2` and redeploying. The rules are domain-scoped except
-  Alertmanager's, which `claude-ui` passes through its `admins` group by the operator's ruling.
+  `templates/config/users_database.yml.j2` and redeploying. The rules that name it only narrow it.

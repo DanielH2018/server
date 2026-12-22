@@ -31,6 +31,9 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Severity colours and sort order come from `karma_severities` in `defaults/main.yml`.**
   `k8s/roles/karma/tests/test_karma_config.py::test_every_rule_severity_has_a_colour_and_a_rank`
   fails when an alert rule uses a severity value the list does not carry.
+- **Claude's test account reads Karma and cannot silence.** `claude_access` on the entry refuses
+  its writes and names the two paths Karma's page reads with POST. When a Karma release moves
+  a read to another POST path, add it to `post_reads` in `k8s/services.yml`.
 - **Karma authenticates by the `Remote-User` header** that Authelia's forwardAuth sets, so a
   silence records who made it. `/health` bypasses that check, and both probes use it.
 - **The default filters hide resolved alerts, the `blackhole` receiver** (`shadow`, `drill`

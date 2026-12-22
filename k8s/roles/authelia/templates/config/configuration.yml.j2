@@ -66,7 +66,8 @@ access_control:
       # history), `POST /api/device/:uuid/archive` and `POST /api/settings` (silence
       # notifications). Every request this rule no longer matches — any mutating verb, and any
       # read outside the three paths below — falls through to the `*.local` one_factor
-      # rule, which carries no `resources` of its own and has no `deny` rule ahead of it.
+      # rule, which carries no `resources` of its own. The only `deny` ahead of it names
+      # Claude's accounts.
       # So a machine caller gets a 302 to the portal, and the browser UI is unaffected:
       # its own `GET /api/settings` passes on the session cookie as it always did.
       methods:
@@ -89,11 +90,15 @@ access_control:
       policy: deny
       subject:
         - "user:{{ authelia_k8s_claude_user }}"
+    # Claude's accounts, from each entry's `claude_access`. They precede Karma's pair, which
+    # admits the UI tests' user through `admins`.
+{% for rule in claude_rules %}
+    - {{ rule | to_json }}
+{% endfor %}
     # Karma can create and expire silences: two_factor AND the `admins` group. The `deny` is
     # load-bearing:
     # without it a non-admin falls through to the `*.local` one_factor wildcard. Both rules
     # precede the generated block.
-{% set rfc1918_networks = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'] %}
     - domain: "karma.local.{{ domain }}"
       policy: two_factor
       subject:

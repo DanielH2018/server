@@ -497,11 +497,12 @@ ACL that bounds it.
 
 ## The homelab-ui login
 
-The MCP server logs in as its own Authelia user, `claude-agent`,
-instead of the operator.
+The MCP server logs in as its own Authelia user, `claude-agent`, instead of the operator. A
+session that runs as `ubuntu` uses the same account.
 
 - The password is `authelia_agent_password` in SOPS, so `secret_rotation.yml` tracks it (tier
-  `assisted`, like `claude-ui`'s). The `authelia` role never reads it. The role renders the
+  `assisted`, like `claude-ui`'s). An `ubuntu` session's `ui_login.py` reads it there. The
+  `authelia` role never reads it. The role renders the
   digest `authelia_agent_password_argon2`, a SOPS key of its own, so a rotation mints a new
   digest by the procedure in `docs/deploy/secret-rotation.md`, *Authelia user passwords*.
 - daniel-box's host package renders the login, with the username, the password and the
@@ -511,15 +512,15 @@ instead of the operator.
 - The file carries the domain because `ui_mcp.sh` and `ui_login.py` read it from SOPS for the
   operator. The agent can already read the domain from the IngressRoutes its read-only
   kubeconfig covers.
-- `ui_login.py` logs in from that file when it exists and from SOPS otherwise, so the operator's
-  login is unchanged. `ui_mcp.sh` takes the domain from `ui_login.py --domain`.
-- The account is in no group. Grafana maps `admins` to Admin and Headlamp binds `oidc:admins`
+- `ui_login.py` logs in from that file when it exists and from SOPS otherwise. `ui_mcp.sh` takes the domain from `ui_login.py --domain`.
+- The account is in no group and has an email address of its own, because Grafana refuses a
+  new user whose address another user holds. It signs in to Grafana as a Viewer. Grafana maps
+  `admins` to Admin and Headlamp binds `oidc:admins`
   to cluster read access. `claude-ui` copies the operator's groups on purpose and keeps both.
-- The `access_control` rules are domain-scoped, never `subject:`-scoped, so a group cannot
-  narrow what the account reaches. It reaches every `one_factor` `*.local.<domain>` route from
-  an RFC1918 address, the set the operator's own UI session reaches. It has no TOTP
-  registration, so it cannot open the four `two_factor` routes (code-server, n8n, longhorn and
-  deploy-ui). It has no public name.
+- It reaches a `one_factor` `*.local.<domain>` route from an RFC1918 address, unless the
+  entry's `claude_access` in `k8s/services.yml` closes the app to it. On an app it may only
+  read, Authelia refuses its writes. It has no TOTP registration, so it cannot open a
+  `two_factor` route. It has no public name.
 - To switch it off, set `claude_code_agent_user_enabled: false`, which removes the file. To
   revoke the account, delete the `claude-agent` block from the authelia role's
   `users_database.yml` template and redeploy. To rotate the password, follow *Authelia user

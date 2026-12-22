@@ -111,11 +111,10 @@ authelia_k8s_log_size: 512Mi
 # block from `users_database.yml`, and rotating either credential is a `sops set` plus a
 # deploy rather than re-enrolling a phone. The operator's own login is untouched by both.
 #
-# Its groups match the operator's deliberately. The access_control rules here are
-# domain-scoped except karma.local's, which `admins` passes, so groups change
-# almost nothing about what this user can REACH — they change mainly what the apps behind
-# those routes render. A narrower set would have the UI tier assert against a degraded page
-# while still reporting green.
+# Its groups match the operator's deliberately. Only Karma's access_control rules read a
+# group, so groups change mainly what the apps behind the routes render. What this user may
+# change is narrowed by each entry's `claude_access` instead. A narrower set would have the UI
+# tier assert against a degraded page while still reporting green.
 authelia_k8s_claude_user: claude-ui
 authelia_k8s_claude_groups:
   - 'admins'
@@ -139,7 +138,7 @@ authelia_claude_password_argon2: ''
 authelia_claude_totp_secret: ''
 
 # The agent user's own identity for the homelab-ui MCP server (docs/claude/sessions/claude-agent-user.md).
-# The Unix user `claude` logs in to the LAN portal as this account instead of
+# Every Claude session logs in to the LAN portal as this account instead of
 # borrowing the operator's login. The username is plaintext on purpose, like the one above, and
 # the claude-code component mirrors it in `claude_code_homelab_ui_username`; a test holds the two
 # equal. Its password, `authelia_agent_password`, is a SOPS value the host decrypts as root, so
@@ -151,11 +150,9 @@ authelia_claude_totp_secret: ''
 # (observability/builder_lib/grafana.py:grafana), and Headlamp binds `oidc:admins` to the cluster's
 # read RBAC (headlamp_k8s_oidc_group). claude-ui keeps them because its job is to assert
 # against the same pages the operator sees. This account only has to render a service page, so a
-# group nothing reads costs it nothing. The access_control rules are domain-scoped except
-# karma.local's, which denies it for want of `admins`; otherwise it reaches every
-# `one_factor` `*.local.<domain>` route from RFC1918, the set the operator's own UI jar reaches. It has no
-# TOTP registration, so the `two_factor` routes (code-server, n8n, longhorn, deploy-ui) refuse it
-# at the second factor, and it has no public name.
+# group nothing reads costs it nothing. It reaches a `one_factor` `*.local.<domain>` route from
+# RFC1918 unless the entry's `claude_access` closes it. It has no TOTP registration, so a
+# `two_factor` route refuses it at the second factor, and it has no public name.
 authelia_k8s_agent_user: claude-agent
 authelia_k8s_agent_groups: []
 

@@ -25,7 +25,8 @@ users:
     disabled: false
     displayname: "{{ authelia_k8s_agent_user }}"
     password: '{{ authelia_agent_password_argon2 }}'
-    email: "{{ email }}"
+    # Grafana refuses a new OIDC user whose email another user holds.
+    email: "{{ authelia_k8s_agent_user }}@{{ domain }}"
 {% if authelia_k8s_agent_groups %}
     groups:
 {% for group in authelia_k8s_agent_groups %}

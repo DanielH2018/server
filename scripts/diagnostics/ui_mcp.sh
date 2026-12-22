@@ -10,9 +10,9 @@
 #      and works around with `curl --resolve`. Chromium's equivalent is
 #      --host-resolver-rules, which only reaches it through a config file's launchOptions.
 #   2. Auth. Every `*.local.<domain>` route is Authelia one_factor; the browser context
-#      loads the session cookie ui_login.py mints. The operator logs in with SOPS values. The
-#      agent user, which has no age key, logs in as its own Authelia account from
-#      ~/.config/homelab-ui/credentials.json (see ui_login.py).
+#      loads the session cookie ui_login.py mints. Every session logs in as
+#      the `claude-agent` account: from SOPS, or for the agent user, which has no age key,
+#      from ~/.config/homelab-ui/credentials.json (see ui_login.py).
 #   3. The domain, the ingress VIP and the session-state path are looked up at launch, so
 #      neither of the above can be written into ~/.claude.json. The config is generated at
 #      launch into a 0600 file instead.
