@@ -8,6 +8,13 @@ it that imports any other module here.
 """
 
 from dev.fanout_lib.review.batch_run import STATE_DIR
+from dev.fanout_lib.review.held_hooks import (
+    GLOB_PARSER,
+    HOOKS_DIR,
+    RULES_DIR,
+    read_rules,
+    rules_text,
+)
 from dev.fanout_lib.review.review import Pipeline
 from dev.fanout_lib.review.review_land import (
     LAND_SH,
@@ -16,21 +23,38 @@ from dev.fanout_lib.review.review_land import (
     VERDICT_LINE,
     login,
 )
+from dev.fanout_lib.review.review_prompts import (
+    FINDINGS_SCHEMA,
+    anti_patterns,
+    review_prompt,
+    system_prompt,
+)
 from dev.fanout_lib.review.review_record import (
     CONFIDENCE_FLOOR,
     RECORD_NAME,
     SAVED_FORMAT,
+    actionable,
 )
 
 __all__ = [
     "CONFIDENCE_FLOOR",
+    "FINDINGS_SCHEMA",
+    "GLOB_PARSER",
+    "HOOKS_DIR",
     "LAND_SH",
     "MERGE_CONFLICT",
     "PR_CI_RED",
     "RECORD_NAME",
+    "RULES_DIR",
     "SAVED_FORMAT",
     "STATE_DIR",
     "VERDICT_LINE",
     "Pipeline",
+    "actionable",
+    "anti_patterns",
     "login",
+    "read_rules",
+    "review_prompt",
+    "rules_text",
+    "system_prompt",
 ]
