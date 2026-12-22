@@ -157,6 +157,6 @@ def ghcr_mirror_probe(ctx: Context) -> Manifest:
         },
         "data": {
             "repository": "danielh2018/nut",
-            "tag": ctx["nut_k8s_image"].rsplit(":", 1)[1],
+            "tag": ctx["nut_k8s_image"].split("@")[0].rsplit(":", 1)[1],
         },
     }

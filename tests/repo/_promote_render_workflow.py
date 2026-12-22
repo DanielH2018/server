@@ -18,11 +18,11 @@ from _workflow_rows import (
 )
 
 CENSUS = "promote.py check-bundle out --against-prod"
-# `images` refuses a render without tags.json and `publish` needs `images`, so the no-tag branch
-# passes --all-images too.
-SHARED_ONLY = "homelab_render.py cluster --out out --shared-only --all-images"
-# A `--role` render writes only the named tags' image contexts, and `images` builds every one.
-ALL_IMAGES = 'homelab_render.py cluster --out out --all-images "${roles[@]}"'
+PIN_FLAG = "--image-digests digests/image-digests.json "
+PINNED = f"cluster {PIN_FLAG}--out out"
+# The bundle records every image's digest for the next run, so both branches pass --all-images.
+SHARED_ONLY = f"homelab_render.py {PINNED} --shared-only --all-images"
+ALL_IMAGES = f'homelab_render.py {PINNED} --all-images "${{roles[@]}}"'
 NO_TAG = 'if [ -z "$listed" ]; then'
 CIPHERTEXT = "cluster_vars.py check --ciphertext-only"
 
@@ -35,7 +35,9 @@ STATUS_CHECK = "!cancelled()"
 TAG_RESULT = (STATUS_CHECK, "needs.promote.result == 'success'")
 AFTER_PROMOTE = ("tag", "verify", "settle", "post")
 # `decide` reads the window in `promote`, and the jobs after it act on its verdict.
-WINDOW_JOBS = frozenset({"render", "images", "publish", "promote", *AFTER_PROMOTE})
+WINDOW_JOBS = frozenset(
+    {"contexts", "images", "render", "publish", "promote", *AFTER_PROMOTE}
+)
 RESET_JOBS = ("reset-check", "reset-move")
 
 DEV_GROUP_FLAG = re.compile(
@@ -142,6 +144,31 @@ def tag_branch_problems(wf: Workflow) -> list[str]:
     if ALL_IMAGES not in build_script(wf):
         return [f"render: the build step's tag branch does not run `{ALL_IMAGES}`"]
     return []
+
+
+def signed_digest_problems(wf: Workflow) -> list[str]:
+    """Whether the digests `render` pins come from a signed bundle through `images`."""
+    contexts = job(wf, "contexts")
+    login = next(
+        (i for i, s in enumerate(steps(contexts)) if "ghcr_login" in str(s.get("run"))),
+        None,
+    )
+    known = step_index(contexts, "known")
+    if known is None or "promote.py known-digests" not in str(
+        steps(contexts)[known].get("run")
+    ):
+        return ["contexts: runs no `promote.py known-digests` step with id `known`"]
+    found = []
+    if login is None or login > known:
+        found.append("contexts: reads the known digests before it logs in for cosign")
+    handed = [
+        s["with"]["name"]
+        for s in steps(job(wf, "render"))
+        if uses(s, "actions/download-artifact")
+    ]
+    if handed != ["image-digests"]:
+        found.append(f"render: downloads {handed}, not the digests `images` settled")
+    return found
 
 
 def window_end_promote_problems(wf: Workflow) -> list[str]:
@@ -264,9 +291,9 @@ def shared_only_in_the_tag_branch(wf: Workflow) -> None:
     replace_in_build(
         'out --all-images "${roles[@]}"', 'out --shared-only "${roles[@]}"'
     )(wf)
-    replace_in_build(
-        "cluster --out out --shared-only --all-images\n", "cluster --out out --role x\n"
-    )(wf)
+    replace_in_build(f"{PINNED} --shared-only --all-images\n", f"{PINNED} --role x\n")(
+        wf
+    )
 
 
 def shared_only_line_outside_the_no_tag_branch(where: str):
@@ -275,8 +302,8 @@ def shared_only_line_outside_the_no_tag_branch(where: str):
 
     def mutate(wf: Workflow) -> None:
         replace_in_build(
-            "cluster --out out --shared-only --all-images\n",
-            "cluster --out out --role x\n",
+            f"{PINNED} --shared-only --all-images\n",
+            f"{PINNED} --role x\n",
         )(wf)
         if where == "else":
             replace_in_build(

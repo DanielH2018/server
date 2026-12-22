@@ -18,7 +18,7 @@ from dataclasses import replace
 from lib.exit_codes import RENDER_BAD_ARGS, RENDER_FAILED, RENDER_OK, RENDER_REFUSED
 from lib.render_guard import BUILT_IMAGE_TAG_STUBS
 from deploy_tools import bundle_census, ci_images
-from lib import yaml_fast
+from lib import image_digests, yaml_fast
 from lib.json_types import as_object
 from renderer import homelab_render
 from renderer.renderer_lib import cluster, images, placeholders
@@ -317,6 +317,56 @@ def test_a_stub_render_points_a_flux_owned_consumer_at_ghcr_as_placeholder_mode_
     assert container["image"] == f"ghcr.io/danielh2018/{OWNED}:{_tags(out)[OWNED]}"
     assert container["imagePullPolicy"] == "IfNotPresent"
     assert (tmp_path / "out" / path).read_text() == (out / path).read_text()
+
+
+DIGEST = "sha256:" + "ab" * 32
+
+
+def _pinned_render(tmp_path, digests) -> int:
+    file = tmp_path / "digests.json"
+    file.write_text(image_digests.dump(digests))
+    argv = ["cluster", "--out", str(tmp_path / "out"), "--role", OWNED, "nut"]
+    return homelab_render.main([*argv, "--image-digests", str(file)])
+
+
+def test_a_render_given_digests_pins_each_ref_and_records_them(out, tmp_path):
+    tags = _tags(out)
+    digests = {f"{name}:{tags[name]}": DIGEST for name in (OWNED, "nut")}
+    unused = {"airflow:sha-000000000000": DIGEST}
+    assert _pinned_render(tmp_path, {**digests, **unused}) == RENDER_OK
+    root = tmp_path / "out"
+    container = _container(root / "cluster" / OWNED / "deployment.yaml", OWNED)
+    assert container["image"] == f"ghcr.io/danielh2018/{OWNED}:{tags[OWNED]}@{DIGEST}"
+    recorded = image_digests.parse((root / image_digests.BUNDLE_FILE).read_text())
+    assert recorded == digests
+    probe = root / "cluster" / "nut" / "ghcr-mirror-probe-configmap.yaml"
+    doc = as_object(yaml_fast.safe_load(probe.read_text()), probe.name)
+    assert as_object(doc["data"], "data")["tag"] == tags["nut"]
+
+
+@pytest.mark.parametrize(
+    "scope", [["--role", "nut"], ["--shared-only", "--all-images"]]
+)
+def test_a_render_given_no_digest_for_an_image_it_builds_is_refused(tmp_path, scope):
+    file = tmp_path / "digests.json"
+    file.write_text("{}")
+    argv = ["cluster", "--out", str(tmp_path / "out"), "--image-digests", str(file)]
+    assert homelab_render.main([*argv, *scope]) == RENDER_FAILED
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_pinned_render_whose_ref_carries_no_digest_writes_nothing(tmp_path):
+    def pin(result):
+        nut = replace(result.images["nut"], digest=DIGEST)
+        return replace(result, images={**result.images, "nut": nut})
+
+    _refused_writing_nothing(tmp_path, pin)
+
+
+def test_a_pinned_ref_that_pulls_always_is_flagged(out):
+    text = images.GHCR_REF.sub(rf"\g<0>@{DIGEST}", _nut_pulling_always(out))
+    (problem,) = images.pull_policy_offences({"nut": {"deployment.yaml": text}})
+    assert "imagePullPolicy Always," in problem
 
 
 def test_no_ghcr_ref_in_the_render_pulls_always(out):

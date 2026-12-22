@@ -22,6 +22,7 @@ from _promote_render_workflow import (
     shallow_promote,
     shared_only_in_the_tag_branch,
     shared_only_line_outside_the_no_tag_branch,
+    signed_digest_problems,
     stub_mode_problems,
     tag_branch_problems,
     upload_problems,
@@ -130,8 +131,8 @@ PROMOTE_RENDER_ROWS = (
             reason=(
                 "With no published tag, `cluster` without `--role` renders every tag, so the "
                 "no-tag branch runs `cluster --shared-only --all-images`. The bundle then holds "
-                "the shared kinds, a root listing them (D3.3a) and every image context, which "
-                "the `images` job refuses to run without. The check reads that branch alone: "
+                "the shared kinds, a root listing them (D3.3a) and every image's digest, which "
+                "the next run's `contexts` job reads. The check reads that branch alone: "
                 "the same line in the tag branch or after the `if` block does not count."
             ),
             offence=judge(no_tag_branch_problems),
@@ -159,8 +160,8 @@ PROMOTE_RENDER_ROWS = (
         **promote_row(
             name="promote-render-tag-branch-writes-every-image-context",
             reason=(
-                "A `--role` render writes only the named tags' image contexts, and the "
-                "`images` job builds every one from `out/images/`, so the tag branch passes "
+                "A `--role` render records only the named tags' images, and the next run "
+                "rebuilds an image the bundle does not record, so the tag branch passes "
                 "`--all-images` too."
             ),
             offence=judge(tag_branch_problems),
@@ -169,6 +170,29 @@ PROMOTE_RENDER_ROWS = (
                 a_tag_branch_that_renders_only_the_named_tags_images=replace_in_build(
                     " --all-images", ""
                 ),
+            ),
+        )
+    ),
+    Census(
+        **promote_row(
+            name="promote-render-pins-the-digests-images-settled",
+            reason=(
+                "`contexts` reads the image digests from the newest bundle cosign verifies, "
+                "`images` reuses or pushes each one, and `render` pins every ref by the map "
+                "`images` hands on."
+            ),
+            offence=judge(signed_digest_problems),
+            red=mutants(
+                PROMOTE,
+                contexts_that_reads_no_digests=drop_steps(
+                    "contexts", lambda s: s.get("id") != "known"
+                ),
+                a_read_with_no_login=drop_steps(
+                    "contexts", lambda s: "ghcr_login" not in str(s.get("run"))
+                ),
+                a_render_that_takes_the_known_digests=lambda wf: step_by(
+                    wf, "render", uses="actions/download-artifact@v8.0.2"
+                )["with"].update(name="contexts"),
             ),
         )
     ),
@@ -193,7 +217,7 @@ PROMOTE_RENDER_ROWS = (
         **promote_row(
             name="promote-runs-on-the-scheduled-run-with-publish-skipped",
             reason=(
-                "The scheduled run skips render, images and publish, so `promote` needs its "
+                "The scheduled run skips every job before `promote`, so `promote` needs its "
                 "own condition: it runs on a skipped publish for the scheduled run alone, "
                 "under `!cancelled()`, which replaces the implicit success() that reads every "
                 "ancestor. Without it the run decides and never moves `prod`, and CI stays "
