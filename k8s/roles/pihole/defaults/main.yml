@@ -72,10 +72,3 @@ pihole_k8s_adlists:
 pihole_k8s_regex_deny:
   - '(\.|^)logs\.roku\.com$'
   - '(\.|^)ads\.samsung\.com$'
-
-# Instance 2 rolls in `pihole-deferred` after instance 1 is Ready; no Flux path runs a restart task.
-manifests_rollout: ''
-
-manifests_self_rollouts:
-  - { name: pihole, kind: deploy }
-  - { name: pihole-2, kind: deploy }

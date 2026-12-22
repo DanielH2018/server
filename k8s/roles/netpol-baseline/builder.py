@@ -864,7 +864,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         # A flaky probe fails rather than passing on a retry.
         "backoffLimit": 0,
         # Above the worst case under DROP rather than REJECT (~310s), below the 600s
-        # `manifests_rollout_timeout_default`.
+        # `k8s_roles.ROLLOUT_TIMEOUT_DEFAULT`.
         "activeDeadlineSeconds": 480,
         "template": {
             "metadata": {

@@ -162,9 +162,9 @@ turns on. All three sit behind the lever.
 role also deploys. Without it the provider is in-memory and every roll of the portal destroys every
 session, remember-me included.
 
-- **`authelia-redis` is in `manifests_extra_rollouts` with `restart_on: ['secret']`**: the drain
-  waits on its roll, and the restart checksum the renderer stamps on it hashes only the
-  `authelia-redis` Secret its pod reads. Its pod must name none of the portal's ConfigMaps or
+- **`authelia-redis` restarts on its own Secret only.** The restart checksum the renderer stamps
+  on it hashes the `authelia-redis` Secret, which is all its pod reads. Its pod must name none
+  of the portal's ConfigMaps or
   Secrets, or a portal config change would roll the session store and hand back the original
   bug.
   `tests/services/authelia/test_authelia_redis_sessions.py` pins that, the provider block, the

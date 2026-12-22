@@ -80,7 +80,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         script,
         role_file(ctx, f"files/{script}", rstrip=False),
         # A flaky check fails rather than passing on a retry. The deadline is below the 600s
-        # `manifests_rollout_timeout_default`: the control takes 60s of connect retries, then
+        # `k8s_roles.ROLLOUT_TIMEOUT_DEFAULT`: the control takes 60s of connect retries, then
         # one 5s connect.
         {"backoffLimit": 0, "activeDeadlineSeconds": 180},
         [

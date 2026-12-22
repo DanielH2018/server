@@ -9,8 +9,6 @@
 k8s_autodeploy: false
 k8s_autodeploy_reason: "renders no Deployment — route-only (Service + EndpointSlice + IngressRoute) in front of deploy-ui.service on daniel-box; a bad route change exposes a page that starts landings"
 
-manifests_rollout: ''
-
 # In the workload namespace, not kube-system, so no `system:serviceaccounts:kube-system` binding can
 # widen it;
 # outside cluster-base, which a rebuilt cluster applies before `homelab` exists.
