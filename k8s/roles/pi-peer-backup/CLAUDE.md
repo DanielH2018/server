@@ -2,7 +2,7 @@
 
 The Pi's wg-easy peer configs (wg0.conf/wg0.json — client private keys, un-rebuildable) rsync
 nightly (`k8s/roles/pi-peer-backup/defaults/main.yml:pi_peer_backup_k8s_schedule`,
-`k8s/roles/pi-peer-backup/defaults/main.yml:pi_peer_backup_src_dir`) into a Longhorn PVC
+`estate/vars.yml:pi_peer_backup_src_dir`) into a Longhorn PVC
 (`k8s/roles/pi-peer-backup/defaults/main.yml:pi_peer_backup_k8s_storage_class`). The Saturday
 weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
 `weekly_backup_claims` in `k8s/services.yml` names the shard.
@@ -24,9 +24,7 @@ weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
   pull is short.
 - **The Pi half is in the Pi's host package.** The forced-command wrapper and the authorized
   public key are installed on daniel-pi by the `pi-peer-backup-target` component of
-  `homelab-daniel-pi` (`hosts/components/pi-peer-backup-target/`). The component's
-  authorized-key line holds a copy of `pi_peer_backup_src_dir`, which
-  `hosts/lib/tests/host_baselines/test_pi_tuning_component.py` holds equal to this role's default.
+  `homelab-daniel-pi` (`hosts/components/pi-peer-backup-target/`).
 - **Auth:** dedicated ed25519 key (`pi_peer_backup_ssh_key` in SOPS; public half
   authorized on the Pi by the `pi-peer-backup-target` component). The private key has a Secret of its own,
   `pi-peer-backup-ssh-key`, which `k8s/roles/pi-peer-backup/builder.py:ssh_key_secret` writes, because Flux

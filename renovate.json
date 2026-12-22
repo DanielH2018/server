@@ -112,7 +112,6 @@
       "managerFilePatterns": [
         "/(^|/)\\.github/workflows/promote\\.yml$/",
         "/(^|/)\\.github/workflows/ci\\.yml$/",
-        "/(^|/)\\.github/workflows/bootstrap-drill\\.yml$/",
         "/(^|/)\\.github/workflows/flux-deletion-drill\\.yml$/"
       ],
       "matchStrings": [

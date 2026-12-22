@@ -22,14 +22,12 @@ Exits 0 for up, 1 for down, and prints the message the wrapper's syslog `status=
 carries. Exits 64 when the argument is missing or not an integer.
 """
 
+import os
 import json
 import sys
 
 # The message goes into a syslog line, so a whole 404 page or traceback is trimmed.
 _MAX_DETAIL = 160
-
-# `lib/exit_codes.py:USAGE_ERROR`, which this host-shipped script cannot import.
-USAGE_ERROR = 64
 
 
 def _detail(body: str) -> str:
@@ -61,7 +59,7 @@ def main(argv: list[str]) -> int:
             "usage: loki_route_health.py <probe-exit-code> (body on stdin)",
             file=sys.stderr,
         )
-        return USAGE_ERROR
+        return os.EX_USAGE
     status, msg = verdict(int(argv[1]), sys.stdin.read())
     print(msg)
     return 0 if status == "up" else 1

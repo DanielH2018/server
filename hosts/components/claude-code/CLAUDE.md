@@ -7,7 +7,7 @@
 - Pass `--spawn=`, name `/usr/local/bin` in `PATH`, set no `MemoryMax`, never set swap max 0, and keep the pytest worker cap equal to chezmoi's `settings.json` (*Unit traps*).
 - Stop any hand-run Remote Control host before a deploy; a `Slice=` change drops its sessions (*Activating it*).
 - Take a toggle's subject back through the package, never an apply; a disarming PR deletes its `NotReporting` rule (*Monitoring*).
-- Keep textfile timer periods at `<N>min` and artifacts timer defaults at `*/N`; alert deadlines derive from them, and a key the k8s roles also read is edited in both (*Monitoring*).
+- Keep textfile timer periods at `<N>min` and artifacts timer defaults at `*/N`; alert deadlines derive from them (*Monitoring*).
 - Root writes nothing in the agent's home that the agent could replace with a link (*The host packages own it*).
 - Keep the comment-only `zprofile` block declared (*The fleet bound*).
 - Each unattended unit's rules are its own *Autonomous-role contract* section below. The main rule of each:
@@ -326,18 +326,15 @@ on `user@<uid>.service`: the operator's binds nothing, so a late manager fails n
 ## The artifacts node's two timers
 
 `homelab-sync-artifacts.timer` (the peer artifact sync) and `homelab-claude-otel-health.timer`
-(the OTLP-door heartbeat) ship only on `claude_code_artifacts_node` (daniel-box), in its host
+(the OTLP-door heartbeat) ship only on `artifacts_k8s_node` (daniel-box), in its host
 package. Each timer fires every N minutes of its `*/N` minute default, and its
 unit's `SyslogIdentifier=` sets the tag, `sync-artifacts` or `claude-otel-health`. Loki keeps each run's `status=` line under that tag.
 `k8s/roles/artifacts/CLAUDE.md` documents how the sync behaves, and the heartbeat's
 template carries why it is a host timer at all.
 
-- **Every key the k8s roles also read has a twin there.** `claude_code_artifacts_node`,
-  `claude_code_artifacts_peer_sources`, `claude_code_artifacts_host_dir`,
-  `claude_code_artifacts_peer_dir`, `claude_code_artifacts_stars_file`,
-  `claude_code_otlp_host_ip` and `claude_code_otlp_port` are each held equal to the k8s key by
-  `hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py`. A change edits both roles. One key in
-  a shared vars file would route as a deploy-plane change only.
+- **The keys the k8s roles also read are in `estate/vars.yml`**, under the `artifacts_*` and
+  `observability_otlp_*` names. A change to one ships in the next daniel-box package and
+  through `promote`.
 - **The package creates the directories the artifacts pod mounts.**
   `hosts/components/claude-code/tmpfiles.d/homelab-artifacts.conf.j2` declares the local tree,
   each peer directory, the star list directory and the textfile directory, and the sync's
@@ -564,17 +561,16 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
 
 ## Autonomous-role contract (`sync-artifacts`, a mirror of another host's tree)
 
-- **Scope:** `rsync --delete` of each `claude_code_artifacts_peer_sources` entry's `path` into
-  `claude_code_artifacts_peer_dir/<name>` on daniel-box, then a copy of
-  `claude_code_artifacts_stars_file` to the peer's `stars_path`
+- **Scope:** `rsync --delete` of each `artifacts_peer_sources` entry's `path` into
+  `<artifacts_peer_dir>/<name>` on daniel-box, then a copy of the star list,
+  `artifacts_stars_name` in `artifacts_stars_dir`, to the peer's `stars_path`
   (`hosts/tests/repo_crons/test_artifacts_sync_alerts_once_per_outage.py::test_the_star_list_is_pushed_to_the_peer_after_the_pull`).
   It deletes on daniel-box only what the peer has already deleted.
-- **Mode:** always on where it is installed, which is `claude_code_artifacts_node` alone
+- **Mode:** always on where it is installed, which is `artifacts_k8s_node` alone
   (`hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py::test_only_the_artifacts_node_ships_them`);
-  removing the entry from `claude_code_artifacts_peer_sources` (and its twin) stops that peer's
-  sync.
+  removing the entry from `artifacts_peer_sources` stops that peer's sync.
 - **Authoritative sources:** the peer's tree at each entry's `path`, as rsync reads it over
-  ssh, and daniel-box's `claude_code_artifacts_stars_file` for the star list it pushes.
+  ssh, and daniel-box's own star list for the one it pushes.
 - **Abort valve:** a `flock` holds runs to one at a time, and ssh runs in `BatchMode` with a
   10-second connect timeout, so an unreachable peer fails the run rather than hanging it
   (`hosts/components/claude-code/templates/sync-artifacts.sh.j2`).

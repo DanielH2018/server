@@ -5,9 +5,9 @@ variable rather than re-typing the literal.
 
 What this guard does NOT cover, and why: the `10.42.` and `10.43.` prefixes are broader than
 the six named facts — they also match the k3s pod/Service CIDRs (`k3s_pod_cidr`,
-`k3s_service_cidr`) and the per-service ClusterIPs, none of which are LAN facts. Those already
-have their own single source (group_vars, or a role's own `defaults/main.yml`) and are out of
-scope here; duplicating IN the pod CIDR under this guard's name would mean policing a second,
+`k3s_service_cidr`) and the per-service ClusterIPs, none of which are LAN facts.
+`tests/repo/census_rows/test_shared_values_have_one_home.py` covers a value that a role and a
+host package both define; duplicating IN the pod CIDR under this guard's name would mean policing a second,
 unrelated class of fact under a title that doesn't own it.
 
 Two failure shapes, and both must fail, per this repo's established pattern for a guard that

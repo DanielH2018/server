@@ -1355,12 +1355,16 @@ was added on 2026-11-08 (#7669), so read its `case=fresh-cluster` line in the la
 before you rely on it. The case binds zot's claim with the same `volumes` command and no
 StorageClass for `longhorn-nobackup`. It creates the `zot-writer` Secret from a throwaway
 password, applies the same `zot` output, and pushes with that password in a `DOCKER_CONFIG`
-written by `cosign login`. It differs from a rebuild in four ways. The case
-runs `ctr images import` and the volume's `install -d` in the node over `docker exec`, so k3s's
-image import directory is not drilled. The case applies the vendored
-`gotk-components.yaml`, as the drill's other cases do, rather than the role's rendered
-`components.yaml`. The case drops zot's node pin, because no kind node is daniel-box. The runner
-pushes through a `kubectl port-forward` instead of the node's loopback port.
+written by `cosign login`. The case also follows the order in
+`docs/deploy/flux-deploy-plane.md`, *Bootstrapping Flux on a rebuilt cluster*. It applies the
+role's rendered `components.yaml`, then the source alone, then `cluster-vars` and a plumbing tag
+that depends on it. `cluster-vars` fails to decrypt until the case creates `sops-age`. A stand-in
+then restores a claim, and the root applied last must adopt that claim. It differs from a
+rebuild in four ways. The case runs `ctr images import` and the volume's `install -d` in the node
+over `docker exec`, so k3s's image import directory is not drilled. The case drops zot's node
+pin, because no kind node is daniel-box. The runner pushes through a `kubectl port-forward`
+instead of the node's loopback port. The case creates `sops-age` after the plumbing closure
+rather than before the source.
 
 **The way back to GHCR.** Re-pointing at GHCR first applies `prod`, which predates the
 emergency change, and silently reverts it. So order the steps:

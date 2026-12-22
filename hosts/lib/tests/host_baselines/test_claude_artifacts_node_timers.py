@@ -1,18 +1,12 @@
 """The artifacts node's peer sync and OTLP-door heartbeat ship in daniel-box's package.
 
-They were the claude_code role's two crons. The package ships each as
-a `homelab-*` timer on `claude_code_artifacts_node` alone and creates the directories the artifacts pod mounts.
-
-The scripts read values the k8s roles also read: the node the artifacts pod pins, the trees it
-mounts, and the OTLP door the collector binds. A key in a shared vars file would route as
-a deploy-plane change only, so each value is a key pair, and this module holds each pair equal,
-resolved the way a deploy resolves it.
+The package ships each as a `homelab-*` timer on `artifacts_k8s_node` alone and creates the
+directories the artifacts pod mounts.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py
 """
 
 import re
-from pathlib import Path
 
 import pytest
 
@@ -22,22 +16,9 @@ from renderer.renderer_lib import host as host_mode
 from _setup_render import CLAUDE_CODE
 
 ARTIFACTS = K8S_ROLES / "artifacts"
-OBSERVABILITY = K8S_ROLES / "observability"
 UNITS = "/usr/lib/systemd/system"
 TMPFILES = "/usr/lib/tmpfiles.d/homelab-artifacts.conf"
 
-TWINS = {
-    "claude_code_artifacts_node": (ARTIFACTS, "artifacts_k8s_node"),
-    "claude_code_artifacts_peer_sources": (ARTIFACTS, "artifacts_peer_sources"),
-    "claude_code_artifacts_host_dir": (ARTIFACTS, "artifacts_host_dir"),
-    "claude_code_artifacts_peer_dir": (ARTIFACTS, "artifacts_peer_dir"),
-    "claude_code_artifacts_stars_file": (
-        ARTIFACTS,
-        lambda ctx: f"{ctx['artifacts_stars_dir']}/{ctx['artifacts_stars_name']}",
-    ),
-    "claude_code_otlp_host_ip": (OBSERVABILITY, "observability_otlp_host_ip"),
-    "claude_code_otlp_port": (OBSERVABILITY, "observability_otlp_port"),
-}
 TIMERS = {
     "homelab-sync-artifacts": (
         "/usr/lib/homelab/sync-artifacts",
@@ -52,24 +33,6 @@ TIMERS = {
 }
 
 
-def twin_mismatches(claude_code: dict, k8s: dict[Path, dict]) -> list[str]:
-    """One line per twin whose two resolved values differ, or that either side lacks."""
-    problems = []
-    for key, (role, twin) in TWINS.items():
-        ctx = k8s[role]
-        theirs = twin(ctx) if callable(twin) else ctx.get(twin)
-        ours = claude_code.get(key)
-        if ours is None or theirs is None or ours != theirs:
-            problems.append(f"{key}={ours!r} but {role.name}'s twin is {theirs!r}")
-    return problems
-
-
-def _live_contexts() -> tuple[dict, dict[Path, dict]]:
-    return render_context(CLAUDE_CODE), {
-        r: render_context(r) for r in (ARTIFACTS, OBSERVABILITY)
-    }
-
-
 @pytest.fixture(scope="module")
 def box() -> dict[str, tuple[bytes, int]]:
     return host_mode.render_host("daniel-box").files
@@ -77,29 +40,6 @@ def box() -> dict[str, tuple[bytes, int]]:
 
 def _text(files: dict, path: str) -> str:
     return files[path][0].decode()
-
-
-def test_every_twin_resolves_equal_to_its_k8s_key_is_clean():
-    ours, theirs = _live_contexts()
-    assert twin_mismatches(ours, theirs) == []
-    # Non-vacuity: a key that resolved to nothing on both sides would compare equal.
-    assert ours["claude_code_artifacts_node"] == "daniel-box"
-    assert ours["claude_code_artifacts_peer_sources"][0]["name"] == "daniel-server"
-    assert ours["claude_code_otlp_port"] == 4317
-
-
-def test_a_twin_that_drifted_is_flagged():
-    ours, theirs = _live_contexts()
-    moved = {
-        **theirs,
-        ARTIFACTS: {**theirs[ARTIFACTS], "artifacts_host_dir": "/srv/elsewhere"},
-    }
-    assert twin_mismatches(ours, moved) == [
-        "claude_code_artifacts_host_dir='/home/ubuntu/.claude/artifacts' "
-        "but artifacts's twin is '/srv/elsewhere'"
-    ]
-    dropped = {k: v for k, v in ours.items() if k != "claude_code_otlp_port"}
-    assert len(twin_mismatches(dropped, theirs)) == 1
 
 
 @pytest.mark.parametrize("name", sorted(TIMERS))

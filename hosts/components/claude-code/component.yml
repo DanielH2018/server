@@ -196,13 +196,13 @@ files:
   # host-checks rules read.
   - {src: tmpfiles.d/homelab-claude-tmp-age.conf, dst: /usr/lib/tmpfiles.d/homelab-claude-tmp-age.conf}
   - {src: tmpfiles.d/homelab-claude-agent-checks.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-claude-agent-checks.conf, when: "claude_code_agent_user_enabled and claude_code_agent_check_units | length > 0"}
-  - {src: tmpfiles.d/homelab-artifacts.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-artifacts.conf, when: "inventory_hostname == claude_code_artifacts_node"}
-  - {src: templates/sync-artifacts.sh.j2, dst: /usr/lib/homelab/sync-artifacts, mode: "0755", when: "inventory_hostname == claude_code_artifacts_node"}
-  - {src: units/homelab-sync-artifacts.service.j2, dst: /usr/lib/systemd/system/homelab-sync-artifacts.service, when: "inventory_hostname == claude_code_artifacts_node"}
-  - {src: units/homelab-sync-artifacts.timer.j2, dst: /usr/lib/systemd/system/homelab-sync-artifacts.timer, when: "inventory_hostname == claude_code_artifacts_node"}
-  - {src: templates/claude-otel-health.sh.j2, dst: /usr/lib/homelab/claude-otel-health, mode: "0755", when: "inventory_hostname == claude_code_artifacts_node"}
-  - {src: units/homelab-claude-otel-health.service.j2, dst: /usr/lib/systemd/system/homelab-claude-otel-health.service, when: "inventory_hostname == claude_code_artifacts_node"}
-  - {src: units/homelab-claude-otel-health.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-otel-health.timer, when: "inventory_hostname == claude_code_artifacts_node"}
+  - {src: tmpfiles.d/homelab-artifacts.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-artifacts.conf, when: "inventory_hostname == artifacts_k8s_node"}
+  - {src: templates/sync-artifacts.sh.j2, dst: /usr/lib/homelab/sync-artifacts, mode: "0755", when: "inventory_hostname == artifacts_k8s_node"}
+  - {src: units/homelab-sync-artifacts.service.j2, dst: /usr/lib/systemd/system/homelab-sync-artifacts.service, when: "inventory_hostname == artifacts_k8s_node"}
+  - {src: units/homelab-sync-artifacts.timer.j2, dst: /usr/lib/systemd/system/homelab-sync-artifacts.timer, when: "inventory_hostname == artifacts_k8s_node"}
+  - {src: templates/claude-otel-health.sh.j2, dst: /usr/lib/homelab/claude-otel-health, mode: "0755", when: "inventory_hostname == artifacts_k8s_node"}
+  - {src: units/homelab-claude-otel-health.service.j2, dst: /usr/lib/systemd/system/homelab-claude-otel-health.service, when: "inventory_hostname == artifacts_k8s_node"}
+  - {src: units/homelab-claude-otel-health.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-otel-health.timer, when: "inventory_hostname == artifacts_k8s_node"}
   # Code and config are root-owned, so a session cannot change what the next run executes.
   - {src: files/claude_triage_run.py, dst: /opt/claude-triage/claude_triage_run.py, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
   - {src: files/claude_triage_poll.py, dst: /opt/claude-triage/claude_triage_poll.py, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
@@ -266,10 +266,10 @@ enable:
     when: claude_code_agent_user_enabled and claude_code_triage_enabled
   homelab-sync-artifacts.timer:
     target: timers.target
-    when: inventory_hostname == claude_code_artifacts_node
+    when: inventory_hostname == artifacts_k8s_node
   homelab-claude-otel-health.timer:
     target: timers.target
-    when: inventory_hostname == claude_code_artifacts_node
+    when: inventory_hostname == artifacts_k8s_node
 # Retiring claude-rc.service stops the Remote Control host and drops the phone's sessions.
 legacy:
   # Reconcile stops the dropped unit in step 1, before retiring these, so a run in flight cannot

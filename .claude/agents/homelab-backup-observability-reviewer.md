@@ -28,8 +28,9 @@ operator's time).
   the TSDBs (prometheus, loki, tempo, scrutiny-influxdb) and crowdsec-db.
   The Pi's data is covered separately by the `k8s/roles/pi-peer-backup/` CronJob.
 - **B2 has one consumer, Longhorn.** `check_b2_reachable` watches it.
-- **One alert plane: Prometheus rules → Alertmanager → Discord, email and HA mobile**
-  (`docs/adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md`). The rules are git files
+- **One alert plane: Prometheus rules → Alertmanager → Discord, plus email for a critical**
+  (`docs/adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md`). No alert goes through
+  Home Assistant, by the operator's ruling in that record. The rules are git files
   under `k8s/roles/observability/files/rules/`, plus LogQL rules on the `loki-homelab` ruler.
   A `Watchdog` rule always fires to Healthchecks.io, so an Alertmanager outage pages off-site.
   Every check pages through these rules, so a missing pager is a missing rule.
