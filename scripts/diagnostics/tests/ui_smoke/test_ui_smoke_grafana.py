@@ -1,9 +1,8 @@
 """Live Grafana smoke: does a dashboard actually draw its panels, past Grafana's own login?
 
-**Split out of `test_ui_smoke.py`** rather than written apart from it: that module sat at the
-module-length ratchet's ceiling, and this tier is the self-contained half. It shares that
-module's `McpClient` and wrapper path by importing them, exactly as `test_ui_smoke_helpers.py`
-already does.
+**Split out of `test_ui_smoke.py`** rather than written apart from it: this tier is the
+self-contained half. It shares that module's `McpClient` and wrapper path by importing them,
+exactly as `test_ui_smoke_helpers.py` already does.
 
 The tiers in `test_ui_smoke.py` stop at Grafana's login page, which proves ingress -> Authelia
 -> backend and nothing about a dashboard. That gap is not incidental: dead Angular panels can

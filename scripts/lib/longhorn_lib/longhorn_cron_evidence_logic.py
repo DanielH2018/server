@@ -1,8 +1,7 @@
 """Checks 9 and 10 of the Longhorn backup-plane heartbeat: the trim's and the B2 cron's evidence.
 
-Split out of longhorn_backup_health_logic.py when that module reached its length cap. Same
-contract as the module it came from: stdlib only, every clock reading and every read injected,
-no cluster needed to test it.
+Same contract as longhorn_backup_health_logic.py: stdlib only, every clock reading and every
+read injected, no cluster needed to test it.
 
 Check 9 reads what each job SAID. Check 10 reads whether it ran at all. They are
 separate arms because silence and a bad verdict are different faults with different fixes.

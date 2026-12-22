@@ -11,11 +11,9 @@ and one that started eating the whole record both fail their own test. What must
 `_handle_signal_show_view` marker: `docs/platform.md` tells the operator to query for it, and it is
 the only query that catches a cast timed out on a worker thread.
 
-The last test patches three names, which the monkeypatch ratchet caps at 0 for a new module. The
-seam it asks for would go in `probe_lib/ha.py`, and that module sits at exactly its 600-line cap on
-`origin/master`, so adding one there fails the length ratchet instead. This module therefore carries
-an entry in `tests/repo/monkeypatch_allowlist.txt`, which its header permits for a path
-`origin/master` does not track. Shrink `ha.py`, then take the seam and drop the entry.
+The last test patches three names, which the monkeypatch ratchet caps at 0, so this module
+carries an entry in `tests/repo/monkeypatch_allowlist.txt`. The seam those patches need belongs in
+`probe_lib/ha.py`. Add it there, then drop the entry.
 """
 
 import argparse

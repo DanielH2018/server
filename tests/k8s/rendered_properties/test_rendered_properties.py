@@ -7,7 +7,7 @@ rather than in its own file. A row over a second render takes a `source` that re
 run and yields one subject per join, as `_prepull_property_rows.py` does. One that needs a long
 exemption list keeps a file (`test_container_security_context.py` is the example).
 
-Rows that would push this file past the test-module length cap live in
+Rows grouped by subject live in
 `_config_property_rows.py`, `_workload_property_rows.py`, `_image_property_rows.py`,
 `_scrape_property_rows.py`, `_edge_property_rows.py`, `_rbac_property_rows.py`,
 `_telemetry_property_rows.py`, `_security_property_rows.py`,

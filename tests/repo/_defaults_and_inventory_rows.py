@@ -1,7 +1,6 @@
 """Four census rows over role defaults, the inventory and the Longhorn queries in templates.
 
-`test_census_rows_roles.py` runs them with its own rows, from a module of their own so that
-file stays under its module-length cap.
+`test_census_rows_roles.py` runs them with its own rows.
 """
 
 import re

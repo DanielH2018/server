@@ -1,7 +1,4 @@
-"""The members a down service row names in its `details`, which its alert summary reads.
-
-Split from test_check_service.py, which sits at its module-length cap.
-"""
+"""The members a down service row names in its `details`, which its alert summary reads."""
 
 from dataclasses import replace
 

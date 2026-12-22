@@ -60,7 +60,7 @@ def script_configmaps(ctx: Context) -> list[Manifest]:
     `last-applied-configuration` annotation capped at 262144 bytes. The modules total about
     700 KB as JSON and the largest package about 200 KB, so neither one ConfigMap nor one
     per package stays clear of the cap as the bridge grows. One module stays far under it,
-    because modules split at the module-length cap. The renderer test holds every one under
+    because a Python file holds at most 1,000 lines. The renderer test holds every one under
     half the cap.
 
     Each key holds its source file's text, ending in one newline. The text is never

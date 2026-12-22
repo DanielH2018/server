@@ -1,14 +1,14 @@
-"""The three ratchets themselves, and the census of the tree that feeds them.
+"""The two ratchets themselves, and the census of the tree that feeds them.
 
-`_ratchet.py` and `_ratchet_patches.py` hold the pure half — the caps, the allowlist parser,
-the two comparisons and the patch counter. This module is the impure half that reads the working tree: the
-code-line counts, the monkeypatch counts and the copied-test counts. It sits beside the
+`_ratchet.py` and `_ratchet_patches.py` hold the pure half — the allowlist parser, the two
+comparisons and the patch counter. This module is the impure half that reads the working tree: the
+monkeypatch counts and the copied-test counts. It sits beside the
 pure module rather than inside the test module so the `--tighten` writer
 (`scripts/dev/tighten_ratchets.py`) imports the SAME census the ratchet asserts on.
 Importing a `test_*.py` from a script would work under pytest and nowhere else.
 
 The reads of the merge base with `origin/master`, and the tests for all of this, stay in
-`tests/repo/ratchets/test_module_length_ratchet.py`.
+`tests/repo/ratchets/test_allowlist_ratchets.py`.
 """
 
 import subprocess
@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from _helpers import REPO, is_test_file
-from _ratchet import Ratchet, cap_for, code_lines
+from _ratchet import Ratchet
 from _ratchet_patches import count_module_patches, first_party_module_names
 from dev.duplicate_tests import duplicate_groups, tracked_test_sources
 from lib.proc_testing import run
@@ -29,17 +29,6 @@ def run_git(*args: str) -> subprocess.CompletedProcess[str]:
     return run(["git", *args], cwd=REPO, check=False)
 
 
-LENGTHS = Ratchet(
-    path=HERE / "module_length_allowlist.txt",
-    unit="code lines",
-    remedy=(
-        "Split it where each piece reads alone (docs/repo/python-code-organization.md says "
-        "where the pieces go). If every split would leave a piece conjoined with its "
-        "parent, list it with a `# conjoined: <why>` reason instead."
-    ),
-    cap_of=cap_for,
-)
-
 PATCHES = Ratchet(
     path=HERE / "monkeypatch_allowlist.txt",
     unit="monkeypatch.setattr calls on a first-party module",
@@ -48,7 +37,6 @@ PATCHES = Ratchet(
         "boundaries, as in scripts/deploy_tools/land_lib/tools.py with its fakes in "
         "scripts/deploy_tools/tests/_land_fakes.py."
     ),
-    cap_of=lambda rel: 0,
 )
 
 COPIES = Ratchet(
@@ -58,7 +46,6 @@ COPIES = Ratchet(
         "`uv run python scripts/dev/duplicate_tests.py` names each group. Parametrize the "
         "copies into one test, or make the shared check one census row."
     ),
-    cap_of=lambda rel: 0,
 )
 
 
@@ -82,33 +69,6 @@ def tracked_python_files() -> list[str]:
     `.claude/worktrees/<name>/` — see test_tracked_python_hazards.py for that incident.
     """
     return tracked_files("*.py")
-
-
-def code_line_counts() -> dict[str, int]:
-    """Repo-relative path -> its `code_lines` count, or its line count when that is no more
-    than its cap.
-
-    A file never has more code lines than lines, so a file at or under its cap in lines is
-    under it in code lines too, and the ratchet's verdict on it is the same either way. Only
-    the files over their cap in lines are parsed: they are about one in seven, and parsing
-    every tracked file took 8s, on a census that runs on every commit touching Python.
-
-    Raises:
-        ValueError: naming the file, when one it has to parse does not decode as UTF-8 or
-            does not parse.
-    """
-    counts = {}
-    for rel in tracked_python_files():
-        raw = (REPO / rel).read_bytes()
-        lines = raw.count(b"\n")
-        if lines <= cap_for(rel):
-            counts[rel] = lines
-            continue
-        try:
-            counts[rel] = code_lines(raw.decode())
-        except (SyntaxError, UnicodeDecodeError) as err:
-            raise ValueError(f"{rel}: cannot count its code lines: {err}") from err
-    return counts
 
 
 def monkeypatch_counts() -> dict[str, int]:

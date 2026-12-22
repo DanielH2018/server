@@ -1,6 +1,6 @@
 """The `b2-spend` report: measured Class B backup spend, per volume and per backup target.
 
-Split out of probe_lib/b2_ledger.py at its 600-line cap. Pure: every function here takes Loki
+Split out of probe_lib/b2_ledger.py. Pure: every function here takes Loki
 rows or an already-parsed mapping and returns a mapping or rendered text. Nothing runs a
 command, and the only sibling it imports is the `B2_BACKUP_TARGET_NAME` constant.
 

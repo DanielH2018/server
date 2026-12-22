@@ -1,9 +1,9 @@
 """The Pending-Status-Checks dwell arm — pure logic, no I/O.
 
-Split out of `notify_logic.py`, which has a length cap. The seam is the dashboard's
-Pending Status Checks section: everything that parses an ITEM out of it, times that item's
-dwell, or renders a message about one lives here, while the dashboard-level parsing it sits
-inside (which sections exist, which body is the dashboard's) stays next door.
+Split out of `notify_logic.py`. The seam is the dashboard's Pending Status Checks section:
+everything that parses an ITEM out of it, times that item's dwell, or renders a message about
+one lives here, while the dashboard-level parsing it sits inside (which sections exist, which
+body is the dashboard's) stays next door.
 
 Imports nothing from `notify_logic`, which imports `PENDING_HEADER` from here — one way, so
 the pair cannot cycle. `renovate_notify.py` imports from both.

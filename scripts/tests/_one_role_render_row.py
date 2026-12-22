@@ -1,8 +1,7 @@
 """The census row that refuses a loop over the whole k8s render that keeps one role.
 
 Such a loop reads every role's files, so the affected-test table charges the module with the
-whole tree. The row sits in its own module because `test_census_rows_test_renders.py` is at
-the cap for a test module.
+whole tree.
 """
 
 import ast

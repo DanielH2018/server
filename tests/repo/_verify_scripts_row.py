@@ -1,7 +1,4 @@
-"""The census row that no Flux verify script carries its own `Failed` class or argparse `main`.
-
-`test_census_rows_roles.py`, which imports it into `ROWS`, is at the cap for a test module.
-"""
+"""The census row that no Flux verify script carries its own `Failed` class or argparse `main`."""
 
 import re
 
