@@ -12,7 +12,8 @@
 # did was shut down by the UPS, and `watch` records that outage. Once the signal has answered for
 # 5 minutes, it sends wake packets to each recorded host that is still down: at most two wakes per
 # outage, 10 minutes apart. A record older than a day wakes nothing. The record is closed once
-# the host has been up for 15 minutes.
+# the host has been up for 15 minutes. A host that still answers after those 5 minutes rode the
+# outage out, so a later power-off is not the UPS's.
 #
 # Each host's record is /var/lib/pi-power-wake/<host>.state, on the SD card, and is written only
 # when it changes. The tick counters are in /run, so a reboot or a missed tick starts them again.
@@ -43,10 +44,11 @@ SIGNAL_LOST_S=86400
 
 NUMBER='(0|[1-9][0-9]{0,11})'
 MAC='([0-9a-f]{2}:){5}[0-9a-f]{2}'
-RECORD="^macs=($MAC(,$MAC){0,3})? outage=$NUMBER wakes=$NUMBER woken=$NUMBER\$"
+RECORD="^macs=($MAC(,$MAC){0,3})? outage=$NUMBER wakes=$NUMBER tried=$NUMBER woken=$NUMBER\$"
 
 declare -A TICKS=() NOTES=()
 WRITTEN_METRICS=""
+HEALTHY=1
 FAILED=0
 
 usage() { awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; }
@@ -60,30 +62,37 @@ note() {
   NOTES[$1]=$2
 }
 
+# Notes why a host stays off, or would after an outage, and fails the check that PiPowerWakeFailed reads.
+stranded() {
+  note "$1" "$2"
+  HEALTHY=0
+}
+
 # One lost ping is not a silent host: a host that misses the first gets three more.
 answers() {
   ping -q -c 1 -W 2 "$1" >/dev/null 2>&1 || ping -q -c 3 -i 0.5 -W 2 "$1" >/dev/null 2>&1
 }
 
-# Sets macs, outage, wakes and woken. A missing or malformed record reads as no outage.
+# Sets the record's fields: macs, outage, wakes, tried (the last attempt) and woken (the last
+# attempt whose packets left). A missing or malformed record reads as no outage.
 load_record() {
   local line=""
-  macs="" outage=0 wakes=0 woken=0
+  macs="" outage=0 wakes=0 tried=0 woken=0
   { read -r line <"$STATE_DIR/$1.state"; } 2>/dev/null
   if [[ "$line" =~ $RECORD ]]; then
-    read -r macs outage wakes woken <<<"$line"
-    macs=${macs#*=} outage=${outage#*=} wakes=${wakes#*=} woken=${woken#*=}
+    read -r macs outage wakes tried woken <<<"$line"
+    macs=${macs#*=} outage=${outage#*=} wakes=${wakes#*=} tried=${tried#*=} woken=${woken#*=}
   fi
 }
 
 save_record() {
   local file=$STATE_DIR/$1.state
-  if echo "macs=$macs outage=$outage wakes=$wakes woken=$woken" >"$file.tmp" \
+  if echo "macs=$macs outage=$outage wakes=$wakes tried=$tried woken=$woken" >"$file.tmp" \
     && sync "$file.tmp" && mv "$file.tmp" "$file"; then
     return 0
   fi
   warn "$1: cannot write $file"
-  FAILED=1
+  HEALTHY=0 FAILED=1
   return 1
 }
 
@@ -140,7 +149,7 @@ watch_host() {
     : "${TICKS[$host.up]:=$NOW}"
     if [[ -n "$down" ]]; then
       TICKS[$host.armed]=$down
-    elif ((NOW - ${armed:-0} > OUTAGE_MAX_S)); then
+    elif ((NOW - ${armed:-0} > OUTAGE_MAX_S || NOW - ${TICKS[signal_up]:-$NOW} >= SIGNAL_STABLE_S)); then
       unset "TICKS[$host.armed]"
     fi
     if ((outage > 0 && NOW - ${TICKS[$host.up]} >= RECOVERED_S)); then
@@ -156,7 +165,7 @@ watch_host() {
   if ((first - armed > OUTAGE_MAX_S)); then
     unset "TICKS[$host.armed]"
   elif ((first < NOW)); then
-    outage=$(date +%s) wakes=0
+    outage=$(date +%s) wakes=0 tried=$woken
     save_record "$host" || return
     unset "TICKS[$host.armed]"
     note "$host" "went down $(((first - armed) / 60)) minutes after mains, outage recorded"
@@ -172,31 +181,34 @@ wake_if_due() {
   fi
   # The board has no battery clock, so the record's age is unknown until NTP answers.
   if [[ ! -e "$ROOT/run/systemd/timesync/synchronized" ]]; then
-    note "$host" "mains is back, not woken yet: the clock is not set"
+    stranded "$host" "mains is back, not woken yet: the clock is not set"
     return
   fi
   epoch=$(date +%s)
   if ((epoch < outage || epoch - outage > RECORD_MAX_AGE_S)); then
-    note "$host" "not woken: the outage record is stale"
+    stranded "$host" "not woken: the outage record is stale"
     return
   fi
-  ((epoch - woken >= WAKE_SPACING_S)) || return
+  ((tried == woken)) || HEALTHY=0
+  ((epoch - tried >= WAKE_SPACING_S)) || return
   if ((wakes >= MAX_WAKES)); then
-    note "$host" "still down after $wakes wakes: press its power button"
+    stranded "$host" "still down after $wakes wakes: press its power button"
     return
   fi
   if [[ -z "$macs" ]]; then
-    note "$host" "mains is back, not woken: no address is known"
+    stranded "$host" "mains is back, not woken: no address is known"
     return
   fi
   # Counted before it is sent, so a tick that dies in between cannot lead to a third.
-  wakes=$((wakes + 1)) woken=$epoch
+  wakes=$((wakes + 1)) tried=$epoch
   save_record "$host" || return
   # shellcheck disable=SC2086  # one argument per address
   if "$ROOT/usr/lib/homelab/pi-wake-packet" "$SUBNET" ${macs//,/ }; then
+    woken=$epoch
+    save_record "$host"
     note "$host" "mains is back, sent wake $wakes of $MAX_WAKES"
   else
-    note "$host" "wake $wakes of $MAX_WAKES could not be sent"
+    stranded "$host" "wake $wakes of $MAX_WAKES could not be sent"
     FAILED=1
   fi
 }
@@ -218,13 +230,14 @@ learn_address() {
   # A ping makes the kernel resolve an address the table does not hold.
   if ! neighbour "$2" && ! { answers "$2" && neighbour "$2"; }; then return; fi
   if [[ ",$macs," == *",$REPLY,"* ]]; then return; fi
+  local known=$macs
   macs=$REPLY${macs:+,$macs}
   macs=${macs:0:71}
-  save_record "$1"
+  save_record "$1" || macs=$known
 }
 
 watch() {
-  local signal=$1 pair host held=0 due=0 ok=1 signal_up=0 metrics
+  local signal=$1 pair host held=0 due=0 signal_up=0 metrics
   local -a known=() last=()
   SUBNET=$2
   shift 2
@@ -245,23 +258,24 @@ watch() {
     watch_host "$host" "${pair#*=}"
     wake_if_due "$host"
     ((due == 0)) || learn_address "$host" "${pair#*=}"
+    # `status` lists the hosts that have a record, so an unknown address needs one too.
+    [[ -e "$STATE_DIR/$host.state" ]] || save_record "$host"
     known+=("homelab_power_wake_address_known{host=\"$host\"} $([[ -n "$macs" ]] && echo 1 || echo 0)")
     last+=("homelab_power_wake_last_timestamp_seconds{host=\"$host\"} $woken")
-    [[ -n "$macs" ]] || ok=0
+    [[ -n "$macs" ]] || HEALTHY=0
   done
 
   [[ -z "${TICKS[signal_up]:-}" ]] || signal_up=1
   if ((NOW - TICKS[signal_seen] >= SIGNAL_LOST_S)); then
-    ok=0
-    note signal "$signal has not answered for a day, so no outage can be seen"
+    stranded signal "$signal has not answered for a day, so no outage can be seen"
   else
     unset "NOTES[signal]"
   fi
   [[ ! -e "$HOLD_FILE" ]] || held=$(stat -c %Y "$HOLD_FILE")
-  metrics="$ok $held ${known[*]} ${last[*]}"
+  metrics="$HEALTHY $held ${known[*]} ${last[*]}"
   if ((due)) || [[ "$metrics" != "$WRITTEN_METRICS" ]]; then
     TICKS[written]=$NOW WRITTEN_METRICS=$metrics
-    write_check_textfile "$CHECK" "$ok" "$(date +%s)" "$DEADLINE_S" \
+    write_check_textfile "$CHECK" "$HEALTHY" "$(date +%s)" "$DEADLINE_S" \
       "# HELP homelab_power_wake_held_since_timestamp_seconds Unix time the do-not-wake file was set, 0 when there is none." \
       "# TYPE homelab_power_wake_held_since_timestamp_seconds gauge" \
       "homelab_power_wake_held_since_timestamp_seconds $held" \
@@ -296,7 +310,7 @@ status() {
     host=${file##*/} host=${host%.state}
     load_record "$host"
     outage_text="no outage" woken_text=never
-    ((outage == 0)) || outage_text="outage recorded $(date -Is -d "@$outage"), $wakes of $MAX_WAKES wakes sent"
+    ((outage == 0)) || outage_text="outage recorded $(date -Is -d "@$outage"), $wakes of $MAX_WAKES wakes tried"
     ((woken == 0)) || woken_text=$(date -Is -d "@$woken")
     echo "$host: address $([[ -n "$macs" ]] && echo known || echo unknown), $outage_text, last wake $woken_text"
   done

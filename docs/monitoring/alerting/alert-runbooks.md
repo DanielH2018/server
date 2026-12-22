@@ -584,10 +584,13 @@ is not active, or it is active and `/var/log/audit/audit.log` has had no write f
 
 ### `PiPowerWakeFailed`
 
-`pi-power-wake` on daniel-pi has failed its check for 30 minutes, so a power cut can leave
-daniel-box or daniel-server switched off after mains returns. Nothing is down yet.
+`pi-power-wake` on daniel-pi has failed its check for 30 minutes. Either a server is off after an
+outage and the Pi did not get it back, or the Pi could not wake a server after the next one.
 
-- Run `/usr/lib/homelab/pi-power-wake status` on daniel-pi.
+- Run `/usr/lib/homelab/pi-power-wake status` on daniel-pi. `journalctl -t pi-power-wake` there
+  has the reason for each refusal.
+- **`outage recorded` for a host that is off.** Press its power button. `2 of 2 wakes tried` with an
+  old `last wake` means that the packets did not leave the Pi.
 - **`address unknown` for a host.** The Pi learns the address from its neighbour table while the
   host answers a ping. Check that a `ping` from the Pi reaches the host.
 - **`signal device: silent`.** The device that shows mains has not answered for a day. It is

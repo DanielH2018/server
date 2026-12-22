@@ -20,7 +20,8 @@ again. This timer on daniel-pi wakes them over the LAN.
        answer on the fourth tick of the silence. The UPS shutdown comes 300 s after mains fails.
     2. The signal has answered for 5 minutes without a gap.
     3. No hold is set.
-    4. This outage has had fewer than two wakes of the node, and the last was 10 minutes ago.
+    4. This outage has had fewer than two wakes of the node, and the last was 10 minutes ago. A
+       wake whose packet could not be sent counts as one.
 - **Authoritative sources:** the signal device's answer to a ping, and the outage record the Pi
   keeps for each node. A silence that no tick saw begin starts no outage, because its age is
   unknown. That covers a first run, a reboot of the Pi and a gap of more than 3 minutes.
@@ -31,8 +32,10 @@ again. This timer on daniel-pi wakes them over the LAN.
   a later planned power-off is not woken.
 - **Required evidence, every cycle:** pi-power-wake.prom, every 5 minutes and on each change. It
   holds the hold's start, the last wake and whether an address is known for each node, and whether
-  the signal answered. A recorded outage, a wake and a refused wake are each one warning line in
-  the journal, which homelab-pi-journal-warnings ships to Loki.
+  the signal answered. Its check fails while the Pi cannot do its job: no address for a node, a
+  wake that was not sent, a node still down after two wakes, or a signal silent for a day. A
+  recorded outage, a wake and a refused wake are each one warning line in the journal, which
+  homelab-pi-journal-warnings ships to Loki.
 - **Next-run review:** after an outage, read `pi-power-wake status` on the Pi and the
   `pi-power-wake` lines in the journal before you change a threshold. `PiPowerWakeFailed`,
   `PiPowerWakeNotReporting` and `PiPowerWakeHeld` are the three alerts.
@@ -43,8 +46,9 @@ by tick, and hosts/lib/tests/components/test_pi_power_wake_component.py, which r
 ## A planned power-off can look like an outage
 
 The script reads only the order of two silences. A signal device that drops off the LAN for any
-other reason, followed by a planned power-off 4 to 30 minutes later, reads as an outage. Set the
-hold before you power a node off.
+other reason, followed by a planned power-off 4 to 30 minutes later, reads as an outage. That ends
+once the signal has answered for 5 minutes and the node still answers, because a UPS shutdown takes
+less time. Set the hold before you power a node off.
 
 ## The Pi keeps every hardware address it sees for a node
 

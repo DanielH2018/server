@@ -928,7 +928,8 @@ button of a node that is still off. `ssh daniel-pi /usr/lib/homelab/pi-power-wak
 what the Pi recorded and sent. The Pi wakes nothing in these cases:
 
 - The wake hold is set.
-- The nodes were powered off by hand, or went down less than 4 minutes into the outage.
+- The nodes went down less than 4 minutes into the outage.
+- The nodes were powered off by hand, with no outage in the half hour before.
 - The outage began more than a day ago.
 - The Pi restarted before the nodes went down, or it restarted later and has no time from NTP.
 - The device it watches is off the LAN.

@@ -179,11 +179,11 @@ groups:
           severity: warning
           service: daniel-pi
         annotations:
-          summary: 'daniel-pi: a power cut would leave a server switched off.'
+          summary: 'daniel-pi: a server stays off after a power cut until someone turns it on.'
           description: >-
-            pi-power-wake on daniel-pi cannot do its job: it holds no hardware address for a
-            server, or the device that shows mains has not answered for a day. Run
-            `/usr/lib/homelab/pi-power-wake status` on daniel-pi to see which.
+            pi-power-wake on daniel-pi cannot do its job, or did it and a server is still off. It holds
+            no hardware address, sent wakes that failed, or the device that shows mains is silent for
+            a day. Run `/usr/lib/homelab/pi-power-wake status` there, then read its journal.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipowerwakefailed
       - alert: PiPowerWakeNotReporting
         expr: |

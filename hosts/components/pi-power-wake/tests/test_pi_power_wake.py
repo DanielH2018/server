@@ -61,7 +61,9 @@ class Lan:
         shutil.copy(CHECK_LIB, self.root / "usr/lib/homelab/homelab-check-lib.sh")
         write_exec(
             self.root / "usr/lib/homelab/pi-wake-packet",
-            '#!/usr/bin/env bash\necho "$(cat "$LAN/epoch") $*" >>"$LAN/sent"\n',
+            "#!/usr/bin/env bash\n"
+            '[[ ! -e "$LAN/sender-broken" ]] || exit 1\n'
+            'echo "$(cat "$LAN/epoch") $*" >>"$LAN/sent"\n',
         )
         self.bin = fake_bin(
             tmp_path / "bin",
@@ -143,6 +145,10 @@ class Lan:
         [value] = re.findall(rf"^{re.escape(name)} (\S+)$", text, re.M)
         return float(value)
 
+    @property
+    def healthy(self) -> bool:
+        return self.metric('homelab_check_success{check="pi-power-wake"}') == 1
+
 
 @pytest.fixture
 def lan(tmp_path) -> Lan:
@@ -192,6 +198,14 @@ def test_a_planned_power_off_is_never_woken(lan, before_mains_returns):
     for minutes, up in before_mains_returns:
         lan.run(minutes, up)
     lan.run(10, frozenset({SIGNAL}))
+    assert lan.sent == []
+
+
+def test_a_host_that_rode_out_a_short_outage_can_be_powered_off_by_hand(lan):
+    lan.run(2, ALL)
+    lan.run(5, HOSTS)
+    lan.run(7, ALL)
+    lan.run(10, frozenset({SIGNAL, SERVER}))
     assert lan.sent == []
 
 
@@ -284,13 +298,16 @@ def test_the_hold_stops_waking_until_it_is_released(lan):
         pytest.param("", id="empty"),
         pytest.param(f"macs={BOX_MAC} outage=1800003600 wakes=0", id="cut-short"),
         pytest.param(
-            f"macs={BOX_MAC} outage=a[$(touch x)] wakes=0 woken=0", id="not-a-number"
+            f"macs={BOX_MAC} outage=a[$(touch x)] wakes=0 tried=0 woken=0",
+            id="not-a-number",
         ),
         pytest.param(
-            f"macs={BOX_MAC} outage={EPOCH - 2 * 86400} wakes=0 woken=0", id="stale"
+            f"macs={BOX_MAC} outage={EPOCH - 2 * 86400} wakes=0 tried=0 woken=0",
+            id="stale",
         ),
         pytest.param(
-            f"macs={BOX_MAC} outage={EPOCH + 9 * 86400} wakes=0 woken=0", id="future"
+            f"macs={BOX_MAC} outage={EPOCH + 9 * 86400} wakes=0 tried=0 woken=0",
+            id="future",
         ),
     ],
 )
@@ -324,7 +341,35 @@ def test_a_host_with_no_known_address_is_reported_and_sent_nothing(lan):
     assert "daniel-box: mains is back, not woken: no address is known" in result.stderr
     assert lan.metric('homelab_power_wake_address_known{host="daniel-box"}') == 0
     assert lan.metric('homelab_power_wake_address_known{host="daniel-server"}') == 1
-    assert lan.metric('homelab_check_success{check="pi-power-wake"}') == 0
+    assert not lan.healthy
+    status = lan.command("status").stdout
+    assert "daniel-box: address unknown" in status
+    assert "daniel-server: address known" in status
+
+
+def test_a_wake_that_cannot_be_sent_fails_the_check_and_is_not_the_last_wake(lan):
+    lan.outage()
+    (lan.root / "sender-broken").touch()
+    lan.run(5, frozenset({SIGNAL}))
+    result = lan.tick(frozenset({SIGNAL}))
+    assert result.returncode == 1 and "could not be sent" in result.stderr
+    lan.run(5, frozenset({SIGNAL}))
+
+    assert not lan.healthy
+    last = 'homelab_power_wake_last_timestamp_seconds{host="daniel-box"}'
+    assert lan.metric(last) == 0
+
+
+def test_a_host_still_down_after_two_wakes_fails_the_check_until_it_is_up(lan):
+    lan.outage()
+    lan.run(16, frozenset({SIGNAL, SERVER}))
+    assert len(lan.sent) == 2 and lan.healthy
+
+    lan.run(10, frozenset({SIGNAL, SERVER}))
+    assert not lan.healthy
+
+    lan.run(1, ALL)
+    assert lan.healthy
 
 
 def test_a_host_whose_wifi_card_answered_is_woken_at_both_addresses(lan):
@@ -350,6 +395,7 @@ def test_a_wake_that_cannot_be_counted_is_not_sent(lan):
     lan.state.chmod(0o500)
     result = lan.tick(frozenset({SIGNAL}))
     lan.state.chmod(0o700)
+    assert not lan.healthy
     assert result.returncode == 1 and "cannot write" in result.stderr
     assert lan.sent == []
 
@@ -361,7 +407,7 @@ def test_the_metrics_show_the_last_wake_and_a_healthy_check(lan):
     last = lan.metric('homelab_power_wake_last_timestamp_seconds{host="daniel-box"}')
     assert last == EPOCH + minute * 60
     assert lan.metric("homelab_power_wake_signal_up") == 1
-    assert lan.metric('homelab_check_success{check="pi-power-wake"}') == 1
+    assert lan.healthy
 
 
 def test_a_signal_silent_for_a_day_fails_the_check(lan):
@@ -370,7 +416,7 @@ def test_a_signal_silent_for_a_day_fails_the_check(lan):
     lan.uptime += 86400
     result = lan.tick(HOSTS)
     assert "has not answered for a day" in result.stderr
-    assert lan.metric('homelab_check_success{check="pi-power-wake"}') == 0
+    assert not lan.healthy
 
 
 def test_the_broadcast_datagram_is_the_wake_payload():
