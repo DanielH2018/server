@@ -124,7 +124,7 @@ suppressed behind a green monitor.
 
 **A volume that moves tiers waits a shard week for coverage.** The rotation check matches the
 tier's RecurringJob label, and a seed counts because it carries that label
-(`scripts/renderer/job_files/seed_backup.py:backup_manifest`).
+(`k8s/roles/longhorn-seed/files/seed_backup.py:backup_manifest`).
 `longhorn-reconcile` stamps the annotation `homelab/tier-since` in the patch that moves a
 volume, and `longhorn-backup-health` graces the wait until the tier's first run after that
 stamp (`scripts/lib/longhorn_lib/longhorn_backup_health_logic.py:check_tier`), so the wait

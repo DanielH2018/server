@@ -7,7 +7,6 @@ import pytest
 from backup import seed_volume_backup as seed
 from lib.exit_codes import FAILED, OK
 from lib.operator_kubectl import KubectlFailed
-from renderer.job_files import seed_backup
 
 NOW = datetime(2026, 11, 7, 12, 0, 0, tzinfo=timezone.utc)
 GROUP_LABEL = "recurring-job-group.longhorn.io/weekly-backup-d3"
@@ -199,5 +198,5 @@ def test_backup_reads_that_keep_failing_say_the_cr_is_still_present(capsys):
 
 def test_the_daily_tier_resolves_through_the_job_not_the_group_name():
     jobs = [{"metadata": {"name": "daily-backup"}, "spec": {"groups": ["default"]}}]
-    assert seed_backup.owning_job(jobs, "default") == "daily-backup"
-    assert seed_backup.owning_job(jobs, "weekly-backup-d3") is None
+    assert seed.owning_job(jobs, "default") == "daily-backup"
+    assert seed.owning_job(jobs, "weekly-backup-d3") is None

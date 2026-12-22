@@ -22,24 +22,19 @@ def _metadata(ctx: Context) -> Manifest:
     return {"name": NAME, "namespace": ctx["k8s_longhorn_namespace"]}
 
 
-def _repo_file(ctx: Context, path: str) -> str:
-    return repo_file_path(Path(ctx["role_path"]), path).read_text().rstrip() + "\n"
-
-
 def configmap(ctx: Context) -> Manifest:
     """The job's code: the script, the CRs it shares with the operator's seed, and the connector."""
+    connect = repo_file_path(
+        Path(ctx["role_path"]), "scripts/renderer/job_files/flux_job_connect.py"
+    )
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": _metadata(ctx),
         "data": {
             "longhorn_seed.py": role_file(ctx, "files/longhorn_seed.py") + "\n",
-            "seed_backup.py": _repo_file(
-                ctx, "scripts/renderer/job_files/seed_backup.py"
-            ),
-            "flux_job_connect.py": _repo_file(
-                ctx, "scripts/renderer/job_files/flux_job_connect.py"
-            ),
+            "seed_backup.py": role_file(ctx, "files/seed_backup.py") + "\n",
+            "flux_job_connect.py": connect.read_text().rstrip() + "\n",
         },
     }
 

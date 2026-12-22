@@ -4,9 +4,9 @@ Two callers seed a volume: the operator's `scripts/backup/seed_volume_backup.py`
 `longhorn-seed` CronJob, which seeds each new weekly-shard volume. Both build the same two CRs
 here, so the labels that make a seed count as its tier job's own backup cannot drift apart.
 
-WHERE IT RUNS. The CLI imports it as `renderer.job_files.seed_backup` from the checkout. The
-`longhorn-seed` role's ConfigMap ships this file beside the job script, which imports it as
-`seed_backup`. Standard library only: the Job image is `python:3.15-alpine`.
+WHERE IT RUNS. The role's ConfigMap ships this file beside the job script. The CLI imports it
+from the checkout through `lib.host_modules`. Standard library only, because the Job image
+holds nothing else.
 
 Typical usage example:
 

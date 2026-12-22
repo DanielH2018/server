@@ -193,7 +193,7 @@ def test_the_configmap_ships_the_script_and_its_modules_byte_for_byte():
     data = as_object(as_object(configmap, "configmap.yaml")["data"], "data")
     files = K8S_ROLES / "longhorn-seed" / "files"
     assert data["longhorn_seed.py"] == (files / "longhorn_seed.py").read_text()
-    assert data["seed_backup.py"] == (JOB_FILES / "seed_backup.py").read_text()
+    assert data["seed_backup.py"] == (files / "seed_backup.py").read_text()
     assert (
         data["flux_job_connect.py"] == (JOB_FILES / "flux_job_connect.py").read_text()
     )

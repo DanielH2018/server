@@ -8,7 +8,7 @@ backup.
 
 The seed carries the shard's RecurringJob label, so the health check counts it as the job's
 own backup, and the job's retain prunes it. The CRs come from
-`scripts/renderer/job_files/seed_backup.py`, which the operator's
+`k8s/roles/longhorn-seed/files/seed_backup.py`, which the operator's
 `scripts/backup/seed_volume_backup.py` also builds its seeds with.
 
 ## At a glance
@@ -76,7 +76,7 @@ loop, so its authority is written here to keep a later edit from widening it.
   keeps its RBAC at `list` and `patch` on volumes.
 - **One builder, three files.** `k8s/roles/longhorn-seed/builder.py` renders `cronjob.yaml`,
   `rbac.yaml` and `configmap.yaml`. The ConfigMap carries the script,
-  `scripts/renderer/job_files/seed_backup.py` and `flux_job_connect.py`, each byte for byte
+  `k8s/roles/longhorn-seed/files/seed_backup.py` and `flux_job_connect.py`, each byte for byte
   (`k8s/roles/longhorn-seed/tests/test_longhorn_seed.py::test_the_configmap_ships_the_script_and_its_modules_byte_for_byte`).
 - **The label names are a contract.** The script restates the group-label prefix, the shard
   prefix and the B2 target name, because the Job image carries no `lib/`.
