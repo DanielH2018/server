@@ -4,10 +4,13 @@ tmpfs pages are shared memory that MemAvailable does not count, so without the c
 scratch files can hold GiBs of RAM until swap takes them.
 """
 
+import json
+
 import pytest
-from _host_packages import shipped_text
+from _host_packages import package, shipped_text
 
 DROP_IN = "/usr/lib/systemd/system/tmp.mount.d/50-homelab-tmp-quota.conf"
+USER_RECORDS = ("/usr/lib/userdb/ubuntu.user", "/usr/lib/userdb/1000.user")
 NODES = ("daniel-box", "daniel-server")
 
 
@@ -24,6 +27,33 @@ def test_each_user_is_capped_at_4g(host: str):
     assert "x-systemd.graceful-option=usrquota_block_hardlimit=4G" in mount_options(
         host
     )
+
+
+@pytest.mark.parametrize("path", USER_RECORDS)
+@pytest.mark.parametrize("host", NODES)
+def test_the_login_users_record_caps_tmp_and_repeats_its_passwd_entry(
+    host: str, path: str
+):
+    """systemd gives a regular user 80% of the mount unless its record sets `tmpLimit`.
+
+    The record replaces the passwd entry in systemd's lookups, so its identity must match.
+    """
+    assert json.loads(shipped_text(host, path)) == {
+        "userName": "ubuntu",
+        "uid": 1000,
+        "gid": 1000,
+        "realName": "ubuntu",
+        "homeDirectory": "/home/ubuntu",
+        "shell": "/usr/bin/zsh",
+        "tmpLimit": 4 * 1024**3,
+    }
+
+
+@pytest.mark.parametrize("host", NODES)
+def test_the_quota_files_wait_for_a_reboot(host: str):
+    """Restarting user-runtime-dir@1000 instead would unmount /run/user/1000 under live sessions."""
+    activations = package(host).activations
+    assert {activations.get(path) for path in (DROP_IN, *USER_RECORDS)} == {"reboot"}
 
 
 @pytest.mark.parametrize("host", NODES)

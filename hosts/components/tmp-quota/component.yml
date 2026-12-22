@@ -3,15 +3,32 @@
 # only through swap. Over the cap a write fails with EDQUOT. The quota is per UNIX user, so every
 # `ubuntu` session and the operator's shell share one 4 GiB. root is exempt.
 #
-# The drop-in replaces tmp.mount's Options=, so it restates the distribution's options. The cap
-# is a graceful option like `usrquota`: a kernel without tmpfs quotas drops it rather than
-# failing the /tmp mount. A tmpfs refuses to change its quota limits on remount, so the cap goes
-# live at the next boot.
+# Two things set it, because systemd overwrites the mount's limit for a regular user:
+#
+# - The tmp.mount drop-in sets the limit each uid starts with. A system user such as `claude`
+#   keeps it. The drop-in replaces tmp.mount's Options=, so it restates the distribution's
+#   options. The cap is a graceful option like `usrquota`: a kernel without tmpfs quotas drops it
+#   rather than failing the /tmp mount.
+# - The user record sets the limit of `sys_user`. user-runtime-dir@<uid>.service gives a regular
+#   user (uid 1000 and up) the record's `tmpLimit` as its /tmp quota, or 80% of the mount when no
+#   record sets one. systemd looks a record up by name and by uid, so it ships under both names.
+#   Any other regular user on these hosts needs a record of its own.
+#
+# Both go live at the next boot. A tmpfs refuses to change its quota limits on remount, and
+# `sys_user` lingers, so its user-runtime-dir@ unit starts once per boot. Never restart that unit
+# to apply the record: stopping it unmounts /run/user/<uid> under every live session.
+#
+# `findmnt /tmp` prints only the mount's limit. The limit a user gets is what quotactl_fd(2)
+# returns for Q_GETQUOTA on /tmp, which an unprivileged user may call for its own uid.
 #
 # daniel-pi does not list this component; the operator's ruling covers daniel-box and
-# daniel-server. hosts/tests/host_config/test_tmp_user_quota.py holds the options.
+# daniel-server. hosts/tests/host_config/test_tmp_user_quota.py holds the options and the record.
 #
-# REVERSE: dropping this component makes dpkg remove the drop-in, and the next boot mounts /tmp
-# without the cap.
+# REVERSE: dropping this component makes dpkg remove its files, and the next boot mounts /tmp
+# without the cap and gives `sys_user` systemd's 80%.
+defaults:
+  tmp_quota_gib: 4
 files:
-  - {src: templates/50-homelab-tmp-quota.conf, dst: /usr/lib/systemd/system/tmp.mount.d/50-homelab-tmp-quota.conf, activate: reboot}
+  - {src: templates/50-homelab-tmp-quota.conf.j2, dst: /usr/lib/systemd/system/tmp.mount.d/50-homelab-tmp-quota.conf, activate: reboot}
+  - {src: templates/sys-user.user.j2, dst: /usr/lib/userdb/ubuntu.user, activate: reboot}
+  - {src: templates/sys-user.user.j2, dst: /usr/lib/userdb/1000.user, activate: reboot}
