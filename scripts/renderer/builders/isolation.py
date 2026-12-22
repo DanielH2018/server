@@ -53,7 +53,13 @@ from pathlib import Path
 from types import CodeType, ModuleType
 from typing import Any, NamedTuple, NoReturn, cast, override
 
-from lib.repo_paths import BUILDER_FILE, BUILDER_LIB, builder_files
+from lib.repo_paths import (
+    BUILDER_CONSTANTS,
+    BUILDER_ENTRIES,
+    BUILDER_FILE,
+    BUILDER_LIB,
+    builder_files,
+)
 from renderer.builders.secret import plain, wrap
 from renderer.builders.secret_tokens import (
     TOKENS_A,
@@ -69,9 +75,6 @@ type Sources = Mapping[str, ast.Module]
 
 # The package each role's builder runs in, as `<PACKAGE>.<role>.builder`.
 PACKAGE = "k8s_role_builder"
-# The functions a render calls from outside the builder. Readers such as
-# `lib.repo_paths.builder_defines` look for them in `builder.py` alone.
-ENTRIES = frozenset({"manifests", "verify", "precheck"})
 
 
 class BuilderError(Exception):
@@ -108,7 +111,7 @@ def run_builder(
         ctx: The role's render context.
         keys: The secret keys, whose string values the builder reads as `SecretRef`s that
             hold a token.
-        entry: The builder function to call: `manifests`, `verify` or `precheck`.
+        entry: The builder function to call, one of `BUILDER_ENTRIES`.
 
     Returns:
         Each file's documents with each secret as its value, and again with each as
@@ -283,8 +286,8 @@ def _parse(role_dir: Path) -> Sources:
 
     Raises:
         SyntaxError: A file does not parse.
-        ValueError: A part defines an entry function, which its readers look for in
-            `builder.py` alone, so the role would ship none of what it writes.
+        ValueError: A part defines an entry function or a constant, which its readers
+            look for in `builder.py` alone, so the role would ship without it.
     """
     sources = {
         path.relative_to(role_dir).as_posix(): ast.parse(path.read_text(), str(path))
@@ -293,7 +296,7 @@ def _parse(role_dir: Path) -> Sources:
     for rel, tree in sources.items():
         if rel == BUILDER_FILE:
             continue
-        for name in _top_level_names(tree) & ENTRIES:
+        for name in _top_level_names(tree) & (BUILDER_ENTRIES | BUILDER_CONSTANTS):
             raise ValueError(f"{rel} defines `{name}`, which belongs in {BUILDER_FILE}")
     return sources
 

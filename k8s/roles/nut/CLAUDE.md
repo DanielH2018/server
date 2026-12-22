@@ -33,14 +33,14 @@ the pin is physical and never unwinds (`k8s/roles/nut/builder.py:deployment`).
   the content tag moved. That gap is time without power-cut shutdown coverage.
 - **`promote` builds the image, not `k8s/image-builder`.** The renderer writes the build
   context to `DIR/images/nut/` and its content tag to `DIR/images/tags.json`, and the
-  Deployment's ref reads the same tag. promote's `images` job pushes that tag to GHCR when GHCR
-  does not serve it yet (`scripts/deploy_tools/ci_images.py`). So a merged edit to
+  Deployment's ref reads the same tag. promote's `images` job builds each image no
+  signed bundle records and pushes it to GHCR (`scripts/deploy_tools/ci_images.py`). So a merged edit to
   `files/entrypoint.sh`, `files/upssched-cmd` or `templates/Dockerfile.j2` moves the content
   tag, and the next promotion builds the image and rolls the pod.
 - **Its image build and rollout.** Promote's `images` job builds the image, and the
   Deployment's ref reads the GHCR tag. The role's `manifests_rollout: nut` names the
   Deployment the renderer stamps with the restart checksum, and the Kustomization's `wait`
-  holds the rollout. Its `manifests_prune: false` keeps the `homelab/role` label off nut's
+  holds the rollout. Its builder's `PRUNE_LABEL = False` keeps the `homelab/role` label off nut's
   objects in the render. Flux's own `prune: true` tracks them by the Kustomization's inventory,
   so it needs no label.
 - **Exposure:** hostPort `127.0.0.1:3493` (host secondary upsmon) + ClusterIP Service

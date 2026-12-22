@@ -25,9 +25,8 @@ See repo-root `CLAUDE.md`.
   `k3s.cattle.io`). Flux's six groups stay off the list, because the vendored
   `flux-view-flux-system` aggregates them into `view`
   (`tests/k8s/rbac/test_aggregated_clusterroles.py` pins them).
-- **The observability-namespace Prometheus proxy grant is deferred**: the armed apply's
-  `-n homelab` refuses it, so `headlamp-observability/` needs its own apply. A
-  `--dry-run` never shows it to the API server.
+- **The observability-namespace Prometheus proxy grant is deferred**: `builder.py:deferred`
+  writes it, so the Kustomization `headlamp-deferred` applies it.
 
 ## Keep the ServiceAccount and the OIDC Group bound together in every binding
 

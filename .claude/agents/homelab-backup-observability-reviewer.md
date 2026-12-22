@@ -22,7 +22,6 @@ operator's time).
   daily, and every other backed-up volume goes to Backblaze B2 weekly.
   `docs/adr/0007-backup-tiering-r2-daily-b2-weekly.md` owns which volume goes where. Read a
   volume's `spec.backupTargetName` to learn its target; never infer its tier.
-  **Kopia is retired**, so a missing Kopia check is intended; do not propose Kopia changes.
   Per-volume tiers (daily / weekly / **no-backup**) and
   their reasoning are in `docs/adr/background/longhorn-backup-tiering.md`;
   recovery is `docs/recovery/longhorn-disaster-recovery.md`. Volumes deliberately NOT backed up include
@@ -48,13 +47,14 @@ operator's time).
   `<Check>NotReporting` rule, `BridgeCheckStale` pages a bridge row that stopped updating, and
   the bridge's `*_CONSECUTIVE` streaks and the rules' `for:` hold are the hysteresis. Rules
   without a `for:` (the WAN family in `bridge-exporter.yaml`) are deliberate; read the comment
-  above the rule before flagging one. Prometheus and Alertmanager run in the cluster on
-  daniel-box.
+  above the rule before flagging one. Prometheus and Alertmanager run in the cluster with no
+  node pin, so read their node from `kubectl get pods -n observability -o wide`.
 
 ## Tools (read-only)
 - `Read`/`Grep` `k8s/roles/{monitor-bridge,observability,loki-homelab,blackbox-exporter,pi-peer-backup}` +
   their CLAUDE.md, the Longhorn config in `k8s/roles/longhorn*`, and the role crons/CronJobs
-  (`git ls-files 'k8s/roles/*/templates/*cronjob*' 'hosts/components/*/units/*.timer'`).
+  (`git ls-files 'hosts/components/*/units/*.timer'` and
+  `git grep -l CronJob -- 'k8s/roles/*/builder*.py' 'k8s/roles/*/builder_lib/'`).
 - `uv run python scripts/diagnostics/probe.py targets` / `metric '<promql>'` / `loki-query '<logql>'` /
   `scrutiny` — live scrape-target, metric, and log state
   (`scripts/diagnostics/probe_lib/subcommands.py:SUBCOMMANDS` lists every subcommand). Never run a command that writes state.
@@ -68,8 +68,8 @@ operator's time).
 2. Localize: backup COVERAGE (which Longhorn volumes carry a backup tier and which are
    deliberately no-backup per `docs/adr/background/longhorn-backup-tiering.md`; is restore drilled?),
    retention/maintenance, B2 headroom, monitor coverage (a service with no probe or rule), alert
-   RELIABILITY (single points of failure in the rule→Alertmanager→Discord chain — it all lives on
-   one host, with the Watchdog as its off-site deadman),
+   RELIABILITY (single points of failure in the rule→Alertmanager→Discord chain — it all lives in
+   one cluster, with the Watchdog as its off-site deadman),
    Prometheus/Grafana/Loki scrape/dashboard gaps, disaster-recovery completeness.
 3. Report each finding with the source `file:line` and a concrete fix.
 

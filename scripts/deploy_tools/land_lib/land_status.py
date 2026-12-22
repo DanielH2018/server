@@ -8,7 +8,7 @@ state record, `<pr>.<uid>.state`, into the line's directory there at each change
 (`transitions.py`), through ssh from daniel-server. The same directory holds each waiting
 landing's place, with its ticket, and the holder's record `tip.<uid>` (`line.py`). The turn,
 serial, `next`, slot and PR locks are files beside that directory, read from `/proc/locks`
-(`serial_lock.lock_held`), so the read takes no lock and cannot make a landing's own attempt
+(`flock.holder_pid`), so the read takes no lock and cannot make a landing's own attempt
 fail. Off the turn host it refuses, because that host's directory holds no landing.
 
 Any user can create a file in the line's sticky directory, so the reader opens a file without
@@ -45,6 +45,7 @@ from deploy_tools.land_lib.outcome import (
 )
 from deploy_tools.land_lib.transitions import Progress
 from deploy_tools.land_lib import record_endings
+from lib import flock
 
 # A record is a few hundred bytes; a larger file is not one.
 MAX_RECORD_BYTES = 64 * 1024
@@ -469,7 +470,7 @@ def landings(records: Sequence[Record], hostname: str, lock_dir: Path) -> list[L
             alive = Path(f"/proc/{r.pid}").exists()
         else:
             pr_lock = lock_dir / serial_lock.lock_name(r.pr)
-            alive = True if serial_lock.lock_held(str(pr_lock)) else None
+            alive = None if flock.holder_pid(str(pr_lock)) is None else True
         where, queued_at = r.queue() if alive else ("", r.since)
         place = places.get(r.pr)
         if where == "waiting" and place:
@@ -557,7 +558,7 @@ def turn_locks(lock_dir: Path, rows: Sequence[Landing], now: float) -> TurnLocks
     """
 
     def held(name: str) -> bool:
-        return serial_lock.lock_held(str(lock_dir / name))
+        return flock.holder_pid(str(lock_dir / name)) is not None
 
     live = [r for r in rows if r.alive]
     turn_pr = next((r.pr for r in live if r.queue == "turn"), "")

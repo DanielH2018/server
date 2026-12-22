@@ -270,6 +270,33 @@ def test_a_burst_against_an_unrelated_host_is_clean():
     assert _mod.problem("ab -n 100 https://example.com/") is None
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "pyright scripts/lib/git.py",
+        "uv run --frozen pyright scripts/lib/git.py",
+        "uv run --group lint python -m pyright scripts/lib/git.py",
+        ".venv/bin/pyright scripts/lib/git.py",
+    ],
+)
+def test_a_typed_pyright_is_sent_to_the_test_slots(command):
+    found = _mod.problem(command)
+    assert found and found.endswith("run_slot.py -- pyright scripts/lib/git.py")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "uv run python scripts/dev/run_slot.py -- pyright scripts/lib/git.py",
+        "uv run pyright --version",
+        "uv run pytest -k pyright tests/repo",
+        "grep -rn pyright docs",
+    ],
+)
+def test_a_slotted_pyright_or_a_mention_of_it_is_clean(command):
+    assert _mod.problem(command) is None
+
+
 def test_leading_keywords_are_stripped_but_later_ones_are_not():
     from _hook_common import strip_shell_keywords
 

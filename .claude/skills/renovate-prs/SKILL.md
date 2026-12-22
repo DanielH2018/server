@@ -105,7 +105,7 @@ that stays red until a person pushes the manual half. So a manual PR can also si
 releases behind upstream until its window comes round again.
 Do not tick its box during triage. A tick forces an update outside the window too. A PR with a half to finish gets its refresh
 from §4, whose finisher rebases the branch onto master first. A manual PR with nothing to finish
-(an image pin, ansible-core, k3s) still gets §5's tick right before it lands, which costs one
+(an image pin, k3s) still gets §5's tick right before it lands, which costs one
 CI run per landing rather than one per master move.
 
 **A PR whose merge would land nothing is failed by CI, not by this step.** Renovate can reuse
@@ -142,7 +142,7 @@ For each PR read the file list and the diff — `gh pr diff <n> --name-only`, th
 | `k8s/roles/*/templates/Dockerfile*.j2` | in-cluster-built image | merge, land, then verify the pod took the rebuild |
 | `hosts/components/pi-compose/services/*/compose.yaml.j2` | a Pi Compose image pin | autoheal's and docker-proxy's digest bumps automerge, and the Pi's updater installs the next package. A `pi image wg-easy (manual — …)` or `grafana/alloy (manual — lockstep …)` PR waits for a person: land it through `land.sh`, which waits for the Pi to install the package, then read the running image with `ssh daniel-pi "docker inspect <service> --format '{{.Image}}'"` and compare it with the digest in the service's `compose.yaml.j2`. `docker ps --format '{{.Image}}'` is no substitute, because it prints the tag and the Pi's local `latest` can point at an older image than the running one |
 | `prek.toml`, `.github/workflows/*` | tooling | merge; CI is the only consumer |
-| `.github/workflows/*`, title `CI runner image` | CI runner image | the PR run proves almost nothing about it — sweep the branch first, §3 *A runner-image bump* |
+| `.github/workflows/*`, title `CI runner image` | CI runner image | the PR run tests only the modules its diff can affect — sweep the branch first, §3 *A runner-image bump* |
 | `.github/workflows/promote.yml`, `prune-artifacts.yml` and `flux-deletion-drill.yml`, title or branch `cosign (manual — …)` | the `COSIGN_VERSION`/`COSIGN_SHA256` pin of the cosign binary that signs the promoted artifact | not CI-only: Flux's source-controller verifies the signatures this release writes, and the PR run signs nothing. Leave it open for a person, as *When to stop and say so* describes; a bump the controller cannot verify stops every promotion |
 | anything else | read the rule | see below |
 
@@ -226,9 +226,8 @@ Take the URL and checksum from the **publisher's own manifest** where one exists
 editing the string Renovate produced.
 
 **A runner-image bump verifies by a full sweep on the branch, not by reading a release note.**
-CI scopes its hooks to the PR's changed files, and a workflow-only diff matches no hook's `files`
-regex — so the green run says nothing about the hooks that read what the image preinstalls
-(`validate-render-templates` against its systemd-analyze and Node, gitleaks built with its Go). To
+A PR run covers every file with its hooks, but its `pytest` job runs only the test modules the
+diff can affect. A dispatch runs every module. To
 sweep the new image before merging, rebase the branch so it carries master's `workflow_dispatch`
 trigger, then dispatch CI on it:
 

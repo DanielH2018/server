@@ -24,17 +24,17 @@ import yaml
 from lib import yaml_fast
 from lib.json_types import JsonObject, as_object
 from lib.k8s_role_callers import role_callers
-from lib.repo_paths import K8S_ROLES, K8S_SERVICES
+from lib.repo_paths import K8S_ROLES, K8S_SERVICES, builder_constant
 
 __all__ = [
     "K8S_ROLES",
     "RoleDefaults",
     "RoleDefaultsError",
-    "MANIFESTS_PRUNE_DEFAULT",
     "ROLLOUT_TIMEOUT_DEFAULT",
     "SKIP_ROLES",
     "declared_secret_file",
     "is_leftover_dir",
+    "carries_prune_label",
     "k8s_autodeploy_denylist",
     "k8s_entries",
     "non_manifest_documents",
@@ -210,20 +210,8 @@ def k8s_tags(services: Path = K8S_SERVICES) -> set[str]:
     }
 
 
-# The manifests role's two defaults the render reads. A role with no `manifests_prune` of its own
-# arms the prune and renders the `homelab/role` label, and one with no
-# `manifests_rollout_timeout` of its own takes this budget.
-MANIFESTS_PRUNE_DEFAULT = True
+# The Flux timeout of a role that sets no `manifests_rollout_timeout` of its own.
 ROLLOUT_TIMEOUT_DEFAULT = "600s"
-
-# The file-list keys a role sets, and the basenames inside whichever value shape it wrote. Read
-# textually rather than by loading the file: authelia and traefik build their lists with a folded
-# `>-` expression that no plain YAML load resolves to a list at all.
-_MANIFEST_FILE_KEY = re.compile(
-    r"^(?P<indent>\s*)(?P<key>manifests_(?:exclude_|deferred_)?files):(?P<rest>.*)$"
-)
-_MANIFEST_BASENAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml\b")
-_YAML_COMMENT = re.compile(r"(^|\s)#.*$")
 
 # The containers_list key that earns a role each default file its builder must write.
 SHARED_DEFAULT_TRIGGERS = {"service.yaml": "port", "ingressroute.yaml": "hostname"}
@@ -232,56 +220,12 @@ SHARED_DEFAULT_TRIGGERS = {"service.yaml": "port", "ingressroute.yaml": "hostnam
 # The render metadata a role sets in its defaults/main.yml.
 RENDER_KEYS = frozenset(
     {
-        "manifests_deferred_dir_name",
-        "manifests_deferred_files",
-        "manifests_exclude_files",
         "manifests_extra_rollouts",
-        "manifests_files",
         "manifests_outside_secrets",
-        "manifests_prune",
         "manifests_rollout",
         "manifests_self_rollouts",
     }
 )
-
-
-def _named_files(role: str, roles_dir: Path) -> dict[str, set[str]]:
-    """For each file-list key a role's defaults/main.yml sets, the basenames in its value.
-
-    Raises:
-        ValueError: The role has no defaults/main.yml, or its `tasks/` sets a moved key.
-    """
-    role_dir = roles_dir / role
-    defaults = role_dir / "defaults" / "main.yml"
-    if not defaults.is_file():
-        raise ValueError(f"{role} has no defaults/main.yml")
-    return _file_list_keys(defaults)
-
-
-def _file_list_keys(path: Path) -> dict[str, set[str]]:
-    """For each file-list key `path` sets, the basenames in its value."""
-    lines = path.read_text().splitlines()
-    named: dict[str, set[str]] = {}
-    for i, line in enumerate(lines):
-        match = _MANIFEST_FILE_KEY.match(line)
-        if not match:
-            continue
-        region = [match.group("rest")]
-        indent = len(match.group("indent"))
-        # The value continues while lines stay indented past the key: a block list's `- `
-        # items, a folded scalar's body, or an inline list broken over several lines. A comment
-        # is not part of it: a name a comment mentions is neither rendered nor excluded.
-        for following in lines[i + 1 :]:
-            if not following.strip():
-                continue
-            if len(following) - len(following.lstrip()) <= indent:
-                break
-            region.append(following)
-        region = [_YAML_COMMENT.sub("", line) for line in region]
-        named.setdefault(match.group("key"), set()).update(
-            _MANIFEST_BASENAME.findall("\n".join(region))
-        )
-    return named
 
 
 def _real_entry(role: str) -> dict:
@@ -297,30 +241,31 @@ def _cached_k8s_entries() -> dict[str, dict]:
 def resolved_manifest_files(
     role: str, k8s_roles: Path | None = None, entry: Mapping[str, object] | None = None
 ) -> set[str]:
-    """Every manifest basename `role`'s builder must write.
+    """The shared default files `role`'s builder must write.
 
-    A `manifests_files` the role sets wins. Otherwise it is `service.yaml` and
-    `ingressroute.yaml` when its containers_list entry carries a `port` or a `hostname`, minus
-    its `manifests_exclude_files` and its `manifests_deferred_files`.
+    They are `service.yaml` and `ingressroute.yaml` when its containers_list entry carries a
+    `port` or a `hostname`, minus those its builder's `OMITTED_DEFAULTS` lists.
 
     `entry` is the containers_list entry. Omitted, it is read from the k8s host's vars for the
     real tree, and taken as `{}` for any other `k8s_roles`, whose caller holds its own entries
     and passes the one it means.
     """
     roles_dir = Path(k8s_roles or K8S_ROLES)
-    named = _named_files(role, roles_dir)
-    if "manifests_files" in named:
-        return named["manifests_files"]
     if entry is None:
         entry = _real_entry(role) if roles_dir == K8S_ROLES else {}
     earned = {
         basename for basename, key in SHARED_DEFAULT_TRIGGERS.items() if key in entry
     }
-    return (
-        earned
-        - named.get("manifests_exclude_files", set())
-        - named.get("manifests_deferred_files", set())
-    )
+    none: list[str] = []
+    return earned - set(builder_constant(roles_dir / role, "OMITTED_DEFAULTS", none))
+
+
+def carries_prune_label(role_dir: Path) -> bool:
+    """Whether each document of the role at `role_dir` carries `homelab/role`.
+
+    True unless its builder sets `PRUNE_LABEL = False`.
+    """
+    return builder_constant(role_dir, "PRUNE_LABEL", True)
 
 
 def declared_secret_file(name: str) -> str:
@@ -345,7 +290,8 @@ class RoleDefaults:
             are never pruned*).
         suspend: `flux_suspend`; True renders `suspend: true` on every kind (C3
             *Suspension*, D5.1b), because a suspended role runs none of its Jobs either.
-        timeout: `flux_timeout`, else `manifests_rollout_timeout`, rendered as `timeout` on
+        timeout: `flux_timeout`, else the builder's `ROLLOUT_TIMEOUT`, else
+            `manifests_rollout_timeout`, rendered as `timeout` on
             `<tag>` and `<tag>-deferred`; None takes the bundle's default. The manifests
             role's own rollout wait reads `manifests_rollout_timeout` too, and `flux_timeout`
             is for a role whose Kustomization waits longer than its rollout does (H6.1b).
@@ -413,6 +359,15 @@ def _duration(
             "Kustomization timeout cannot be read"
         )
     return value
+
+
+def _rollout_timeout(role_dir: Path) -> str | None:
+    """The builder's `ROLLOUT_TIMEOUT`, None for a role that sets none."""
+    try:
+        value = builder_constant(role_dir, "ROLLOUT_TIMEOUT", "")
+    except (SyntaxError, ValueError) as err:
+        raise RoleDefaultsError(str(err)) from err
+    return _duration({"ROLLOUT_TIMEOUT": value or None}, "ROLLOUT_TIMEOUT", "900s")
 
 
 def _snapshot_pvcs(defaults: JsonObject) -> tuple[str, ...]:
@@ -552,7 +507,7 @@ def _role_defaults(roles: Path, tag: str) -> RoleDefaults:
     return RoleDefaults(
         prune=_bool(defaults, "flux_prune", True),
         suspend=_bool(defaults, "flux_suspend", False),
-        timeout=own_timeout or rollout_timeout,
+        timeout=own_timeout or _rollout_timeout(roles / tag) or rollout_timeout,
         snapshot_pvcs=_snapshot_pvcs(defaults),
         health_check_exprs=_health_check_exprs(defaults),
         prepull_timeout=_duration(

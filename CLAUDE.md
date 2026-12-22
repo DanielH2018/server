@@ -3,8 +3,8 @@
 ## Project Overview
 
 A k3s homelab across three hosts, managed as code from this repo. `docs/reference/services.md`
-holds the per-service host/route/auth/backup/auto-deploy facts; the `docs-refresh` cron
-regenerates it.
+holds the per-service node/route/auth/backup/auto-deploy facts. Its Node column says which
+services stop when a node goes down, and the `docs-refresh` cron regenerates it.
 
 - `daniel-box` — k3s server / control-plane node: Traefik edge, Authelia+OIDC, Pi-hole DNS,
   Longhorn storage, most workloads.
@@ -163,6 +163,10 @@ the `add-secret` skill; `.claude/rules/secrets.md` and `docs/deploy/secret-rotat
 the suite**, except the static checks `scripts/dev/repo_guards.py:hook_files` lists. CI runs only
 the test modules a diff can affect, so a green master is not a full sweep;
 `.github/workflows/pytest-sweep.yml` runs every module nightly.
+
+On daniel-box every pytest run and the pyright hook wait for one of two test slots;
+`uv run python scripts/dev/run_slot.py --status` names the holders
+(`scripts/lib/run_slots.py:SLOT_NAMES`).
 
 To see a red test first, run `uv run pytest`. Run `uv run python scripts/dev/repo_guards.py` once
 before `gh pr create`: it runs the guards, CI's render-diff gate and pyright. Its last lines are

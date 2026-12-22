@@ -2,7 +2,7 @@
 # The stdlib is the whole dependency — the exporter reads sysfs and serves http.server — so the
 # image is the same digest-pinned python:3.15-alpine monitor-bridge runs, rather than a second
 # base image to track. Renovate's k8s-defaults manager bumps it by digest.
-gpu_exporter_k8s_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+gpu_exporter_k8s_image: python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # TRUE, for pihole-exporter's reason: this pod is read-only, holds no path any workload
@@ -15,9 +15,3 @@ gpu_exporter_k8s_cpu_limit: "100m"
 gpu_exporter_k8s_mem_limit: 64Mi
 gpu_exporter_k8s_cpu_request: "10m"
 gpu_exporter_k8s_mem_request: 24Mi
-
-manifests_rollout: gpu-exporter
-
-# No Service: the `gpu` scrape job discovers each pod, and a ClusterIP over two pods would flip one
-# series between two GPUs.
-manifests_exclude_files: [service.yaml]

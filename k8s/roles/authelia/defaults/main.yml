@@ -164,21 +164,3 @@ authelia_k8s_manage_agent_user: "{{ authelia_k8s_manage_claude_user }}"
 
 # Empty stand-in, NOT a value, for the reason authelia_claude_password_argon2's is.
 authelia_agent_password_argon2: ''
-
-# DECIDED: authelia stays off `manifests_prune` (#3388, operator decision 2026-10-05). An
-# armed prune deletes what a lever in builder.py drops, so turning `authelia_k8s_redis_sessions`
-# off would delete the live redis Deployment, Service and NetworkPolicy the lever exists to
-# keep. The prune is armed by default, so this line is the opt-out.
-manifests_prune: false
-
-# `authelia-redis` is listed so the batch drain WAITS on its rollout. A redis image
-# bump rolls it through the apply, and under Recreate SSO has no session store until the new
-# pod is up, so a landing that did not wait read `settled` mid-pull.
-# DECIDED: redis restarts on `secret` only. Its `checksum/restart` hashes only the
-# `authelia-redis` Secret its own pod reads, so a portal config change never rolls the session
-# store, while a rotated `authelia_redis_password` or an edited redis.conf does. Gated
-# on the lever like the redis files in builder.py: with it off on a cluster that never ran redis, `rollout
-# status` on a Deployment that does not exist would fail the drain.
-manifests_extra_rollouts: >-
-  {{ [{'name': 'authelia-redis', 'restart_on': ['secret']}]
-     if authelia_k8s_redis_sessions | bool else [] }}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The promote workflow's `images` job: push each rendered image context to GHCR once (D5.4a2).
+"""The promote workflow's `images` job: push each rendered image context to GHCR (D5.4a2).
 
 `homelab-render cluster` writes each of the contexts `k8s/image-builder` builds to
 `DIR/images/<name>/`, and each content tag to `DIR/images/tags.json` (D5.4a1,
@@ -8,20 +8,20 @@
 - `plan OUT`, with no token. It recomputes each context's content tag from its files, by
   image-builder's own rule, and refuses a context whose tag differs from `tags.json`'s, a
   context `tags.json` does not name, and a name with no context.
-- `push OUT`, after `docker login`. For each image it reads whether GHCR already serves
-  `ghcr.io/danielh2018/<name>:<content tag>`. A served tag is success and is never built
-  again: the push-once rule is what makes a content tag immutable, since two builds of one
-  context are not byte-identical. An absent tag is built and pushed, then read back with a
-  token fetched after the build, and must be served. A build that fails is tried once more,
-  and only while GHCR still answers 404 for its tag. Any other registry answer fails that image, so a refusal never
-  reads as "absent". A failed image does not stop the others.
+- `push OUT`, after `docker login`. `OUT/known-digests.json` names the digest a signed bundle
+  recorded for each image (`promote.py known-digests`). An image it names is reused at that
+  digest once GHCR serves it. Every other image is built and pushed, whatever its content tag
+  names in the registry, and settles at the digest its build names once GHCR serves that
+  digest. A build that fails is tried once more. A failed image does not stop the others.
+  `push` writes the digest of every image to `OUT/image-digests.json`, which the render pins
+  each ref by.
 - `build OUT --base BASE`, in CI's `flux_roundtrip` job on a pull request, with no token.
   BASE is the base commit's render. It builds, without pushing, each image whose name and
   content tag BASE does not also hold, so a context that cannot build is red on the pull
   request that moves its tag rather than in `images` after the merge.
 
-It imports the stdlib and `lib.cli_help`, which is stdlib only itself, so the job that holds
-`packages: write` installs nothing and imports no renderer code. The plan is
+It imports the stdlib, `lib.cli_help` and `lib.image_digests`, which are stdlib only
+themselves, so the job that holds `packages: write` installs nothing and imports no renderer code. The plan is
 docs/archive/deploy/d5-bulk-move.md, *Images built by CI (D5.4)*.
 
 Run: python3 scripts/deploy_tools/ci_images.py plan out
@@ -40,11 +40,12 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
+from lib import image_digests
 from lib.cli_help import ArgumentParser
+from lib.image_digests import DIGEST_RE
 
 REGISTRY = "ghcr.io"
 OWNER = "danielh2018"
@@ -54,7 +55,6 @@ IMAGES_DIR = "images"
 TAGS_FILE = "tags.json"
 TAG_RE = re.compile(r"sha-[0-9a-f]{12}")
 NAME_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
 # The cluster nodes are amd64, as the in-cluster build is.
 PLATFORM = "linux/amd64"
 # Every manifest type a build can push, so a served tag never answers 404 for its type.
@@ -145,14 +145,6 @@ def plan(out: Path) -> list[tuple[str, str]]:
     return planned
 
 
-@dataclass(frozen=True)
-class Answer:
-    """The registry's answer for one tag: the HTTP status, and the digest when it is served."""
-
-    status: int
-    digest: str = ""
-
-
 class Registry:
     """Reads GHCR's manifests for this owner's packages with the workflow's own token."""
 
@@ -195,10 +187,11 @@ class Registry:
             )
         return token
 
-    def lookup(self, name: str, tag: str) -> Answer:
-        status, headers, _ = self._open(
+    def status(self, name: str, digest: str) -> int:
+        """The HTTP status the registry answers for `name` at `digest`, 200 when it is served."""
+        status, _, _ = self._open(
             urllib.request.Request(
-                f"https://{REGISTRY}/v2/{OWNER}/{name}/manifests/{tag}",
+                f"https://{REGISTRY}/v2/{OWNER}/{name}/manifests/{digest}",
                 method="HEAD",
                 headers={
                     "Authorization": f"Bearer {self._token(name)}",
@@ -206,10 +199,7 @@ class Registry:
                 },
             )
         )
-        lowered = {k.lower(): v for k, v in headers.items()}
-        return Answer(
-            status, lowered.get("docker-content-digest", "") if status == 200 else ""
-        )
+        return status
 
 
 def ref(name: str, tag: str) -> str:
@@ -265,20 +255,19 @@ def _build(
     tag: str,
     context: Path,
     build: Callable[[str, str, Path], str | None],
-    settle: Callable[[str | None], bool | None],
     sleep: Callable[[float], None],
-) -> bool:
-    """Build `name:tag`, building once more when `settle` leaves the first build undecided.
+) -> str | None:
+    """Build `name:tag`, building once more when the first build fails.
 
     A failure the registry causes, such as a 5xx on a base pull, can pass by the second build;
     a broken context fails both.
 
     Args:
         build: Builds one context, as `docker_build` does.
-        settle: Maps a build's result to success, failure, or None to build once more.
 
     Returns:
-        What `settle` decided, or False when it left both builds undecided.
+        The digest the build's metadata names, which is "" when it names none, or None when
+        both builds failed.
     """
     for attempt in (1, 2):
         if attempt == 2:
@@ -291,92 +280,72 @@ def _build(
         print(f"::group::build {ref(name, tag)}", flush=True)
         digest = build(name, tag, context)
         print("::endgroup::", flush=True)
-        decided = settle(digest)
-        if decided is not None:
-            return decided
-    return False
-
-
-def _pushed(
-    name: str, tag: str, lookup: Callable[[str, str], Answer]
-) -> Callable[[str | None], bool | None]:
-    """Whether a build pushed `name:tag`, for `_build`.
-
-    A failed build can still have pushed the tag, and a served tag is never built again, so a
-    build without a pushed digest is retried only while GHCR answers 404.
-    """
-
-    def settle(digest: str | None) -> bool | None:
-        if digest and DIGEST_RE.fullmatch(digest):
-            return True
-        try:
-            answer = lookup(name, tag)
-        except OSError, RuntimeError, ValueError:
-            return False
-        if answer.status != 404:
-            return answer.status == 200
-        return None
-
-    return settle
+        if digest is not None:
+            return digest
+    return None
 
 
 def push(
     out: Path,
-    lookup: Callable[[str, str], Answer],
+    known: Mapping[str, str],
+    status: Callable[[str, str], int],
     build: Callable[[str, str, Path], str | None],
     sleep: Callable[[float], None] = time.sleep,
-) -> list[str]:
-    """Push each image of `out`'s render whose content tag GHCR does not serve.
+) -> tuple[dict[str, str], list[str]]:
+    """Settle the digest of each image of `out`'s render, pushing each one `known` does not name.
+
+    Args:
+        known: The digest a signed bundle recorded for each `<name>:<content tag>`.
+        status: The HTTP status for a name and a digest, as `Registry.status` reads it.
 
     Returns:
-        One problem per image that failed, empty when every tag is served at the end.
+        The digest of each image, and one problem per image that has none.
 
     Raises:
         Refused: `plan` refuses the render, so nothing is looked up or built.
     """
-    problems = []
+    digests, problems = {}, []
     for name, tag in plan(out):
-        try:
-            before = lookup(name, tag)
-        except (OSError, RuntimeError, ValueError) as exc:
-            problems.append(f"{ref(name, tag)}: the registry read failed: {exc}")
-            continue
-        if before.status == 200:
-            print(f"{ref(name, tag)} is already served at {before.digest}; not rebuilt")
-            continue
-        if before.status != 404:
-            problems.append(
-                f"{ref(name, tag)}: the registry answered HTTP {before.status}, "
-                "so whether the tag exists is unknown and nothing is pushed"
-            )
-            continue
-        context = out / IMAGES_DIR / name
-        if not _build(name, tag, context, build, _pushed(name, tag, lookup), sleep):
+        image = f"{name}:{tag}"
+        if image in known:
+            try:
+                held = status(name, known[image])
+            except (OSError, RuntimeError, ValueError) as exc:
+                problems.append(f"{ref(name, tag)}: the registry read failed: {exc}")
+                continue
+            if held == 200:
+                print(f"{ref(name, tag)} is reused at {known[image]}")
+                digests[image] = known[image]
+                continue
+            if held != 404:
+                problems.append(
+                    f"{ref(name, tag)}: the registry answered HTTP {held} for "
+                    f"{known[image]}, so whether it is served is unknown"
+                )
+                continue
+        built = _build(name, tag, out / IMAGES_DIR / name, build, sleep)
+        if built is None:
             problems.append(f"{ref(name, tag)}: the build or its push failed")
             continue
+        # DECIDED: the pin is the digest the build names, not the one its tag serves, because a tag
+        # can move after the push. A docker driver that names the config digest fails the read-back.
+        if not DIGEST_RE.fullmatch(built):
+            problems.append(f"{ref(name, tag)}: the build pushed, but names no digest")
+            continue
         try:
-            after = lookup(name, tag)
+            served = status(name, built)
         except (OSError, RuntimeError, ValueError) as exc:
             problems.append(f"{ref(name, tag)}: the read-back failed: {exc}")
             continue
-        # DECIDED: the read-back requires that GHCR serves the tag, not that it serves the
-        # build metadata's digest. The job builds on the runner's default `docker` driver,
-        # whose `containerimage.digest` can be the config digest rather than the manifest
-        # digest GHCR serves. docker/setup-buildx-action would move the build cache out of
-        # reach of the `docker system prune` that lets every build fit on one runner.
-        if after.status != 200 or not DIGEST_RE.fullmatch(after.digest):
+        if served != 200:
             problems.append(
                 f"{ref(name, tag)}: the build pushed, but the registry answers HTTP "
-                f"{after.status} at {after.digest or 'no digest'}"
+                f"{served} for {built}"
             )
             continue
-        print(f"pushed {ref(name, tag)}; GHCR serves it at {after.digest}")
-    return problems
-
-
-def _built(digest: str | None) -> bool | None:
-    """True once a build succeeded, and None to build once more, for `_build`."""
-    return True if digest is not None else None
+        print(f"pushed {ref(name, tag)} at {built}")
+        digests[image] = built
+    return digests, problems
 
 
 def build(
@@ -396,7 +365,7 @@ def build(
     Raises:
         Refused: `plan` refuses either render, so nothing is built.
     """
-    # DECIDED: a tag the base also names is never built here, even when GHCR does not serve it
+    # DECIDED: a tag the base also names is never built here, even when no bundle records it
     # yet. That tag is the base's to build, so a broken context on master cannot turn every
     # other pull request red.
     unchanged = set(plan(base))
@@ -404,7 +373,7 @@ def build(
     problems = [
         f"{ref(name, tag)}: the build failed twice"
         for name, tag in moved
-        if not _build(name, tag, out / IMAGES_DIR / name, build_unpushed, _built, sleep)
+        if _build(name, tag, out / IMAGES_DIR / name, build_unpushed, sleep) is None
     ]
     print(
         f"{len(moved)} image contexts moved: {len(moved) - len(problems)} built, "
@@ -438,8 +407,15 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             registry = Registry(os.environ["GH_ACTOR"], os.environ["GITHUB_TOKEN"])
-            problems = push(args.out, registry.lookup, docker_build)
-    except Refused as exc:
+            known = image_digests.parse(
+                (args.out / image_digests.KNOWN_FILE).read_text()
+            )
+            digests, problems = push(args.out, known, registry.status, docker_build)
+            if not problems:
+                (args.out / image_digests.PUSHED_FILE).write_text(
+                    image_digests.dump(digests)
+                )
+    except (Refused, OSError, ValueError) as exc:
         print(f"::error::{exc}".replace("\n", "%0A"), file=sys.stderr)
         return 1
     for problem in problems:

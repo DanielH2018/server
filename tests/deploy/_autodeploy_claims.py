@@ -35,9 +35,8 @@ def _pvc_names(text: str) -> list[str]:
 
     - A PVC document nested inside `{% if ... %}` is credited whether or not that condition is
       ever true.
-    - A `.j2` file left in the tree after being dropped from `manifests_files` (the list
-      the renderer actually applies) is credited too — this glob has no notion of
-      "still deployed".
+    - A `.j2` file left in the tree that nothing renders is credited too — this glob has no
+      notion of "still deployed".
 
     So this predicate is not fail-closed: it is fail-open in both of those shapes, and
     fail-closed only against the metadata-ordering gap.

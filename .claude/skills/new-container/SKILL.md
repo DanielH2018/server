@@ -37,8 +37,8 @@ example of a plain service, and `alloy/` of one with a config file.
 **`hosts/daniel-pi/vars.yml` → `compose_services`**
 - Add `name`, `use_authelia: false`, `networks`, and `port` or `udp_port` if it publishes one.
   The template reads them as `container_item`.
-- Never add the service to `containers_list`. That key stays empty, and
-  `scripts/validate/render_lib/compose.py` fails on a Docker entry in it.
+- Never add the service to `containers_list` in `k8s/services.yml`, which lists cluster
+  services only.
 
 **`hosts/components/pi-compose/services/<name>/compose.yaml.j2`**
 - Open with a `{#- … -#}` header that holds what a role's `CLAUDE.md` would have: what the

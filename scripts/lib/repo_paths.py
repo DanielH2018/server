@@ -57,6 +57,16 @@ K8S_ROLES = K8S / "roles"
 BUILDER_FILE = "builder.py"
 # The package of a builder's parts, beside `builder.py`.
 BUILDER_LIB = "builder_lib"
+# The functions a render calls in a role's `builder.py`.
+BUILDER_ENTRIES = frozenset({"manifests", "deferred", "verify", "precheck"})
+# The literals a reader takes from a role's `builder.py` without running it.
+BUILDER_CONSTANTS = frozenset(
+    {
+        "OMITTED_DEFAULTS",
+        "PRUNE_LABEL",
+        "ROLLOUT_TIMEOUT",
+    }
+)
 JOB_FILES = SCRIPTS / "renderer" / "job_files"
 # The one copy of longhorn_robustness.py lives here without shipping in the pod; runbook gates
 # import it.
@@ -145,8 +155,58 @@ def builder_defines(role_dir: Path, name: str) -> bool:
     Raises:
         SyntaxError: The builder does not parse.
     """
+    return any(
+        isinstance(n, ast.FunctionDef) and n.name == name
+        for n in _builder_body(role_dir)
+    )
+
+
+def builder_constant[T](role_dir: Path, name: str, default: T) -> T:
+    """The literal the builder of the k8s role at `role_dir` assigns to `name`.
+
+    It reads the file's syntax and runs nothing, so a reader that does not render, such as
+    a docs generator, can ask it.
+
+    Args:
+        role_dir: The role's directory.
+        name: One of `BUILDER_CONSTANTS`.
+        default: The value of a role that assigns none, or has no builder. The literal must
+            be of its type.
+
+    Raises:
+        SyntaxError: The builder does not parse.
+        ValueError: `name` is no such constant, or the builder assigns it something other
+            than a literal of `default`'s type.
+    """
+    if name not in BUILDER_CONSTANTS:
+        raise ValueError(f"{name} is not one of {sorted(BUILDER_CONSTANTS)}")
+    for node in _builder_body(role_dir):
+        match node:
+            case (
+                ast.Assign(targets=[ast.Name(id=target)], value=ast.expr() as assigned)
+                | ast.AnnAssign(
+                    target=ast.Name(id=target), value=ast.expr() as assigned
+                )
+            ) if target == name:
+                pass
+            case _:
+                continue
+        try:
+            value = ast.literal_eval(assigned)
+        except ValueError:
+            value = None
+        if not isinstance(value, type(default)):
+            raise ValueError(
+                f"{role_dir.name}/{BUILDER_FILE}: {name} must be a literal "
+                f"{type(default).__name__}"
+            )
+        return value
+    return default
+
+
+def _builder_body(role_dir: Path) -> list[ast.stmt]:
+    """The top-level statements of the role's `builder.py`, none for a role without one."""
     if not has_builder(role_dir):
-        return False
+        return []
     path = role_dir / BUILDER_FILE
-    tree = ast.parse(path.read_text(), str(path))
-    return any(isinstance(n, ast.FunctionDef) and n.name == name for n in tree.body)
+    return ast.parse(path.read_text(), str(path)).body

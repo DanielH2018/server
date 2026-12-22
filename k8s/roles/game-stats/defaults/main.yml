@@ -28,5 +28,3 @@ k8s_claims:
   - name: "{{ game_stats_valheim_claim }}"
     storage_class: "{{ game_stats_valheim_storage_class }}"
     size: "{{ game_stats_valheim_pvc_size }}"
-
-manifests_rollout: valheim-stats

@@ -149,15 +149,3 @@ netpol_baseline_probe_active: >-
                   + (['observability'] if netpol_baseline_obs_enforced | bool else [])
                   + ['flux-system'])
      | list }}
-
-manifests_rollout: ""
-
-# The armed apply's `-n homelab` refuses these; Flux applies them after every other tag's
-# Kustomization.
-manifests_deferred_files:
-  - networkpolicy-observability.yaml
-  - networkpolicy-prometheus.yaml
-  - networkpolicy-loki.yaml
-  - networkpolicy-alertmanager.yaml
-
-manifests_deferred_dir_name: netpol-baseline-observability

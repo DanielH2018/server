@@ -49,12 +49,17 @@ this role.
 - **For a flux-owned role, the content tag comes from `DIR/images/tags.json`.** The
   consumer's ref renders from the same computation, and the render refuses a ref that
   differs. `scripts/lib/render_guard.py:BUILT_IMAGE_TAG_STUBS` stays a stub for guards.
-- **The promote workflow's `images` job builds every context**, and `publish`
+- **The promote workflow's `images` job settles every image's digest**, and `render`
   needs it. It recomputes each context's content tag from the files under
-  `DIR/images/<name>/`, refuses one that differs from `tags.json`, and pushes
-  `ghcr.io/danielh2018/<name>:<content tag>` only when GHCR does not serve that tag
-  (`scripts/deploy_tools/ci_images.py`). A served tag is never rebuilt, so the tag stays
-  immutable. Every consumer pulls its image from GHCR.
+  `DIR/images/<name>/`, and refuses one that differs from `tags.json`. It reuses the
+  digest the newest signed bundle records for that image
+  (`scripts/deploy_tools/promote_lib/known_digests.py:known_digests`), and builds and pushes
+  every other image at the digest its build names (`scripts/deploy_tools/ci_images.py:push`).
+- **Every published ref is `ghcr.io/danielh2018/<name>:<content tag>@<digest>`.** The bundle
+  records the digests in `images/digests.json`, and the render refuses a ref without one
+  (`scripts/renderer/renderer_lib/images.py:check_images`). Two merges in quick succession can
+  build one context twice, because the second reads the bundles before the first publishes. The
+  workload then rolls once more, onto the second build.
 - **A pull request builds each context whose tag it moves, unpushed.** The last step of CI's
   `flux_roundtrip` job runs `ci_images.py build` over the same render and the base commit's.
   It builds only a tag the base does not render. A context that cannot build, such as a

@@ -105,13 +105,6 @@ headlamp_k8s_oidc_callback_url: ""
 # list call is Forbidden.
 headlamp_k8s_oidc_scopes: "profile,email,groups"
 
-# The armed apply's `-n homelab` refuses these observability-namespace objects, so the renderer
-# emits them as the deferred document `headlamp-deferred`.
-manifests_deferred_files:
-  - rbac-observability.yaml
-
-manifests_deferred_dir_name: headlamp-observability
-
 render_secrets:
   # The plaintext half of the Authelia client credential (Authelia holds only the pbkdf2 digest
   # `headlamp_oidc_client_secret_hash`), so rotate the two keys together.

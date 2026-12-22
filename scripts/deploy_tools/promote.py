@@ -133,7 +133,8 @@ from deploy_tools.artifact_retention import PROD_TAG
 from deploy_tools.changed_set import suspended_changed
 from deploy_tools import object_loss
 from deploy_tools import tag_rule
-from deploy_tools.promote_lib import forward_only, reset, stateful, supersede
+from deploy_tools.promote_lib import forward_only, known_digests, reset, stateful
+from deploy_tools.promote_lib import supersede
 from deploy_tools.promote_lib import verify_promotion as verify, wait, wait_reads
 from deploy_tools.promote_lib.decision import (
     Decision as Decision,
@@ -441,6 +442,7 @@ def build_parser() -> ArgumentParser:
     verify.add_parser(commands)
     stateful.add_parser(commands)
     reset.add_parser(commands)
+    known_digests.add_parser(commands)
     wait.add_parser(commands, REPO)
     bundle_census.add_parsers(commands)
     return parser
@@ -478,6 +480,8 @@ def main(
             prod_commit,
             lambda a, b: is_ancestor(args.repo, a, b),
         )
+    if args.command == "known-digests":
+        return known_digests.run(f, args)
     if args.command == "ci-verdict":
         return ci_check(f, args.repo, args.sha)
     output = os.environ.get("GITHUB_OUTPUT")

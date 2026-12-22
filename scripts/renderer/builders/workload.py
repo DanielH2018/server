@@ -10,6 +10,19 @@ from collections.abc import Mapping, Sequence
 from renderer.builders.role import Context, Manifest
 
 
+def built_image(ctx: Context, name: str) -> str:
+    """The ref of an image this role builds, on GHCR at its content tag.
+
+    Args:
+        ctx: The role's render context.
+        name: The `image_builder_name` of an entry in the role's `image_builder_builds`.
+
+    Raises:
+        KeyError: The role builds no such image.
+    """
+    return f"{ctx['k8s_ghcr_pull_host']}/{name}:{ctx['k8s_built_image_tags'][name]}"
+
+
 def spec_shell(
     strategy: str, max_surge: int | None = None, max_unavailable: int | None = None
 ) -> Manifest:

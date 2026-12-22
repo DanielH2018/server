@@ -59,7 +59,7 @@ there, because a reader who skims the role will not expect them.
   sole remote-access path. The UI still *displays* IPv6 addresses it will not route.
 - **Client-facing settings live in the app's DB, not in this repo.** v15 reads none of v14's
   host, port, client DNS or keepalive environment variables.
-  `container_item.default_dns` in host_vars stays only as the record of what the value
+  The wg-easy entry's `default_dns` in `k8s/services.yml` stays only as the record of what the value
   should be; nothing renders it.
 - **Every container's root filesystem is read-only.** wg-easy writes its DB and `wg0.conf`
   under `/etc/wireguard`, the claim. iptables-legacy creates `/run/xtables.lock` and exits

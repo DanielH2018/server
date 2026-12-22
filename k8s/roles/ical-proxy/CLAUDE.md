@@ -6,15 +6,14 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=ical-proxy` gates the rollout
-- **Image:** `ghcr.io/danielh2018/ical-proxy` (`ical_proxy_k8s_image`)
+- **Image:** `ghcr.io/danielh2018/ical-proxy` (built here)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
 - **Flux's render pulls `ghcr.io/danielh2018/ical-proxy:<content tag>`**, with
   `imagePullPolicy: IfNotPresent`, and the *Image* line above names that repository.
-  The role's defaults name it through `k8s_ghcr_pull_host`. The image is built
-  from `templates/Dockerfile.j2`, with the Flask app in `files/ical_proxy.py`, shipped into the
+  The image is built from `templates/Dockerfile.j2`, with the Flask app in `files/ical_proxy.py`, shipped into the
   image as `app.py`.
 - **Host:** daniel-server, by the preferred node affinity in `k8s/roles/ical-proxy/builder.py:deployment`
 - **No Traefik route** (`k8s/roles/ical-proxy/builder.py:DECIDED: no Traefik route`).
@@ -24,8 +23,8 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
   the old one stops, so a roll keeps one pod serving.
 - **`promote` builds the image, not `k8s/image-builder`.** The renderer writes the build
   context to `DIR/images/ical-proxy/` and its content tag to `DIR/images/tags.json`, and the
-  Deployment's ref reads the same tag. promote's `images` job pushes that tag to GHCR when GHCR
-  does not serve it yet (`scripts/deploy_tools/ci_images.py`). So a merged edit to
+  Deployment's ref reads the same tag. promote's `images` job builds each image no
+  signed bundle records and pushes it to GHCR (`scripts/deploy_tools/ci_images.py`). So a merged edit to
   `files/ical_proxy.py` or `templates/Dockerfile.j2` moves the content tag, and the next
   promotion builds the image and rolls the pod. A Renovate bump of the `FROM` digest moves it
   the same way.
@@ -38,8 +37,8 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
   keys are `assisted`-tier in `secrets/secret_rotation.yml`. The rotation rolls the pod through
   the restart checksum.
 - **Its image build and rollout.** Promote's `images` job builds the image and pushes it to
-  GHCR. The role's `manifests_rollout: ical-proxy` names the Deployment that the
-  Kustomization's `wait` holds and that the renderer stamps the restart checksum on.
+  GHCR. The Kustomization's `wait` holds the Deployment's rollout, and the renderer stamps the
+  restart checksum on it.
   `k8s_autodeploy: true` gates no apply: Flux applies every merged
   change. It still decides whether Renovate automerges the image bump.
 

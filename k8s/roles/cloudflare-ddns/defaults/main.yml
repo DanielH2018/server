@@ -12,15 +12,6 @@ cloudflare_ddns_k8s_mem_limit: 64Mi
 cloudflare_ddns_k8s_cpu_request: "50m"
 cloudflare_ddns_k8s_mem_request: 16Mi
 
-# Two Deployments, neither named after the service, so the shared wait cannot find one.
-manifests_rollout: ""
-
-# Emptying manifests_rollout also drops the shared rollout-RESTART; naming both Deployments here
-# restores it.
-manifests_extra_rollouts:
-  - name: cloudflare-ddns-direct
-  - name: cloudflare-ddns-proxied
-
 render_secrets:
   - name: cloudflare-ddns
     string_data:

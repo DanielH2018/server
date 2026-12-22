@@ -7,10 +7,9 @@ on:
   # Inert: merge queues are not offered on user-owned repositories, so the push run stays the only
   # full sweep.
   merge_group:
-  # An on-demand full sweep, for a PR whose own diff scopes out every hook that matters. The
-  # runner-image bump is the case it exists for: a workflow-only diff matches no hook's `files`
-  # regex, so that PR's green run says nothing about `validate-render-templates` against the
-  # image's systemd-analyze and Node, nor about gitleaks built with its Go. Without this trigger
+  # An on-demand full sweep, for a PR whose own diff selects few test modules. The runner-image
+  # bump is the case it exists for: a PR's `pytest` job runs only the modules its diff can
+  # affect, so its green run leaves most of them untried on the new image. Without this trigger
   # the first full sweep on a new image is the merge commit's push run, and a red one there
   # parks every landing behind it.
   #
@@ -824,8 +823,8 @@ jobs:
           [ "$rc" = 1 ]
           grep -qx 'traefik: Deployment/homelab/traefik differs' "$RUNNER_TEMP/rt-map.log"
 
-      # promote's `images` job builds each context of the bundle rendered above whose tag GHCR
-      # does not serve, and `publish` needs it, so a context that cannot build stops every
+      # promote's `images` job builds each context no signed bundle records a digest for, and
+      # `render` needs it, so a context that cannot build stops every
       # promotion once merged. This builds, unpushed, each context whose tag the base commit
       # (HEAD^1 of the merge ref) does not also render, so the pull request that moves a tag is
       # the one that goes red. The base renders with its own tree's renderer, and only its

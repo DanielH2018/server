@@ -212,7 +212,7 @@ def deployment(ctx: Context) -> Manifest:
     )
     container = {
         "name": "n8n",
-        "image": ctx["n8n_k8s_image"],
+        "image": workload.built_image(ctx, "n8n"),
         "imagePullPolicy": "IfNotPresent",
         "ports": [
             {"containerPort": port},
@@ -319,7 +319,7 @@ def runners_deployment(ctx: Context) -> Manifest:
     }
     container = {
         "name": "n8n-runners",
-        "image": ctx["n8n_k8s_runners_image"],
+        "image": workload.built_image(ctx, "n8n-runners"),
         "imagePullPolicy": "IfNotPresent",
         # Pinned uid: the image's `USER runner` could move to 0 on a rebuild, and this
         # workload runs arbitrary workflow code.
@@ -391,7 +391,7 @@ def export_cronjob(ctx: Context) -> Manifest:
     """The nightly export of every workflow to the `n8n-export` claim, credentials excluded."""
     container = {
         "name": "export",
-        "image": ctx["n8n_k8s_image"],
+        "image": workload.built_image(ctx, "n8n"),
         "imagePullPolicy": "IfNotPresent",
         "command": ["/bin/sh", "-euc", EXPORT_SCRIPT],
         "env": _env(

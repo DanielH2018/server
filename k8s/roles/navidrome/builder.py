@@ -9,8 +9,8 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
     Traefik logs `no servers found` every ~20s for a route whose EndpointSlice is empty, so
     a parked navidrome writes no route, and the armed prune deletes the live one. Parked,
-    the role lists `ingressroute.yaml` in `manifests_exclude_files` too, or the render
-    refuses a route its entry's `hostname` earns.
+    the module needs `OMITTED_DEFAULTS = ["ingressroute.yaml"]` too, or the render refuses a
+    route its entry's `hostname` earns.
     """
     files = {
         "deployment.yaml": [deployment(ctx)],

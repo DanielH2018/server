@@ -539,6 +539,56 @@ uv run python scripts/diagnostics/probe.py metric \
   'min_over_time(node_memory_MemAvailable_bytes{instance="daniel-box"}[40m] @ 1796910000) / 2^30'
 ```
 
+### The exits on 2026-12-21, under app sessions
+
+k3s on daniel-box exited at 23:29:27 and 23:53:00 UTC on 2026-12-21, each time after a lost
+lease ([#12835](https://github.com/DanielH2018/server/issues/12835)). No fan-out batch ran there.
+The load was app sessions, their commit hooks and a review eval. The figures come from
+Prometheus, and the rates cover two minutes:
+
+| | 23:28 | 23:30 | 23:52 |
+|---|---|---|---|
+| Host `MemAvailable` (GiB) | 7.44 | 1.11 | 1.69 |
+| Fleet anon (GiB) | 3.74 | 9.43 | 6.55 |
+| Host shared memory, mostly `/tmp` (GiB) | 4.00 | 4.03 | 8.05 |
+| `system.slice` file pages (GiB) | 0.51 | 0.17 | 0.11 |
+| Major faults per second | 203 | 15,347 | 9,002 |
+| Disk reads (MB/s) | 20 | 1,117 | 538 |
+
+- **etcd waited on memory.** Its reads of one key took 10 to 14 s while k3s's page cache was
+  0.15 GiB or less. The disk reads rose with the major faults.
+- **k3s was over its `MemoryLow`.** Its anon was 3.77 and 2.74 GiB against 2560M, so the
+  protection did not cover its file pages.
+- **The fleet had little to reclaim.** Its file pages were about equal to shared memory, which
+  leaves RAM only through swap, and its swap share was full.
+
+### Two test slots on daniel-box
+
+The operator ruled on 2026-12-22 that daniel-box runs at most two heavy checks at once, and the
+second only while `MemAvailable` is at least 8 GiB. `scripts/lib/run_slots.py` owns the rule.
+
+- **Every pytest run of this repo takes a slot**, through the `tests/slot_gate.py` plugin. So does
+  the `pyright` commit hook, through `scripts/dev/run_slot.py`: a whole-project run peaked at
+  3.1 GiB. Sessions, hooks, batches, a landing's host tests and the crons share the slots.
+- **A run over the bound waits.** It prints who holds the slots, and pytest repeats the length of
+  the wait in its last lines. prek hides a hook's output, so a hook's wait is also printed on the
+  stderr of its `git commit`.
+- **The first slot never waits on memory**, so the queue drains even while memory is short.
+- **A replay of four days of session calls put the wait between two bounds.** With two
+  unconditional slots, 3-9% of calls waited, 123 s at most. With one, 27-42% waited, 1,357 s at
+  most. The replay left out background calls, the landings' host tests and the crons. docs-refresh
+  runs the whole suite twice a day and holds a slot for minutes, so a wait can be longer than that.
+
+A `pyright` typed by hand is refused by `block-footguns`, which prints the `run_slot.py` form.
+A checkout older than the gate takes no slot. The review eval checks out old PRs, so run it on
+daniel-server.
+
+To see who holds the slots:
+
+```bash
+uv run python scripts/dev/run_slot.py --status
+```
+
 ## The fleet's CPU weight
 
 The same drop-in sets `CPUWeight=` from `claude_code_fleet_cpu_weight`. At the root cgroup,
