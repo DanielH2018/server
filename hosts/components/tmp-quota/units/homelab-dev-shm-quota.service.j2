@@ -1,0 +1,15 @@
+# Shipped by the host package's tmp-quota component with its enable link, and started again by each
+# homelab-tmp-quota-check.service run. No RemainAfterExit=, or that second start would do nothing.
+[Unit]
+Description=Cap each user with no /dev/shm limit at {{ tmp_quota_gib }} GiB of it
+# Before any login or lingering user manager can write there.
+Before=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+SyslogLevel=notice
+SyslogIdentifier=dev-shm-quota
+ExecStart=/usr/lib/homelab/tmp-quota cap-dev-shm {{ tmp_quota_gib }}
+
+[Install]
+WantedBy=multi-user.target

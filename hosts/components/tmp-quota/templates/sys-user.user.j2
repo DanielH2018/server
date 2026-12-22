@@ -8,4 +8,5 @@
   'homeDirectory': '/home/' ~ sys_user,
   'shell': '/usr/bin/zsh',
   'tmpLimit': tmp_quota_gib * 1024 ** 3,
+  'devShmLimit': tmp_quota_gib * 1024 ** 3,
 } | tojson(indent=2) }}
