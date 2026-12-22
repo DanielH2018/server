@@ -14,7 +14,8 @@ from pathlib import Path
 from deploy_tools.land_lib import turn
 
 _PLANTED = """import os, sys
-from deploy_tools.land_lib import pr_lock, serial_lock, turn
+from deploy_tools.land_lib import pr_lock, serial_lock
+from lib import flock
 here = sys.argv[1]
 def raises(call):
     try:
@@ -26,8 +27,8 @@ os.mkfifo(f"{here}/turn.lock")
 os.mkfifo(f"{here}/holder")
 open(f"{here}/elsewhere", "w").close()
 os.symlink(f"{here}/elsewhere", f"{here}/pr.lock")
-serial = turn._lock(f"{here}/serial")
-print(turn._lock(f"{here}/turn.lock") is not None)
+serial = flock.lock_file(f"{here}/serial")
+print(flock.lock_file(f"{here}/turn.lock") is not None)
 print(raises(lambda: serial_lock.note_holder(f"{here}/holder", "7")))
 print(repr(serial_lock.holder(f"{here}/serial", f"{here}/holder", f"{here}/{{pr}}")))
 print(raises(lambda: pr_lock._lock(f"{here}/pr.lock")))

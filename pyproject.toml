@@ -125,7 +125,7 @@ testpaths = [                        # single source of truth for WHAT runs
 ]
 # `-n auto` is set here so a bare `uv run pytest` gets it; the suite is order-independent, so fix a
 # test that writes shared state rather than dropping it.
-addopts = "-n auto --dist loadscope -m 'not ui and not image' --strict-markers --strict-config -p leakguard -p xdist_width -p render_share -p phase_timing -p named_files -p failure_report -p hypothesis_profiles"
+addopts = "-n auto --dist loadscope -m 'not ui and not image' --strict-markers --strict-config -p leakguard -p slot_gate -p xdist_width -p render_share -p phase_timing -p named_files -p failure_report -p hypothesis_profiles"
 # Every warning is a failure: a DeprecationWarning from a dependency bump surfaces on the PR that
 # bumps it.
 filterwarnings = [
