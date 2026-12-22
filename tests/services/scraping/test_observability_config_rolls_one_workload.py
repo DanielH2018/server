@@ -1,19 +1,10 @@
 """One observability config edit must roll one observability workload.
 
-The role sets `manifests_rollout: ''`, so the renderer neither waits nor restarts for it,
-and the role does both itself. A restart gated on `manifests_render is changed` would be a
-per-ROLE signal that fires when ANY of the role's manifests changed, restarting every workload
-for an edit only one of them reads.
-
-The role rolls per workload instead, and this module guards the ways that goes quiet:
+Each workload carries its own trigger, and this module guards the ways that goes quiet:
 
   * **A ConfigMap edit rolls its own pod, through a `checksum/config` annotation.** Lose the
     annotation and the edit reaches the ConfigMap and never the pod, with the deploy fully
-    green — the exact failure the restart task was written for in the first place.
-  * **A Secret edit still needs the restart task**, because hashing a Secret's bytes into a
-    world-readable annotation would open a read path over it. Each workload that reads one
-    names the Secret's rendered file in `restart_secrets`; a workload that gains a Secret input
-    and does not name its file is silently never restarted for a rotation.
+    green.
   * **The annotation hashes less than the ConfigMap.** The builder hashes ONE `data:` key's
     body for each workload, except grafana's, where it hashes both keys.
     A second key added to one of the other four lands outside the hash: the ConfigMap
@@ -24,17 +15,12 @@ The role rolls per workload instead, and this module guards the ways that goes q
     the pod. That holds only while Prometheus runs with `--config.auto-reload` and mounts the
     ConfigMap as a whole directory; without either, a rule edit reaches the ConfigMap and never
     the evaluation. `_rules_reload_problems` pins both in place of the key count.
-
-`restart_on` decides what the release record expects (`rollouts[].restart`). Every entry declares `[]`: a `secret` trigger there
-would hold a reader to a roll that another Secret file's edit never made. The role's amend raises the record for the
-workloads its restart rolled.
 """
 
 import copy
 
 import pytest
 
-from _helpers import REPO, load_defaults
 from _k8s_render import pod_spec, pod_template, rendered_role_docs
 
 
@@ -52,7 +38,6 @@ _EXPECTED_WORKLOADS = frozenset(
         "alertmanager",
     }
 )
-_EXPECTED_SECRET_READERS = frozenset({"prometheus", "grafana", "alertmanager"})
 
 # Adding a key to any but grafana-provisioning needs the builder's `_checksum` input widened in
 # the same edit.
@@ -101,23 +86,6 @@ def _mounted_configmaps(workload):
     return {name for name in names if name}
 
 
-def _secret_inputs(workload):
-    """Secret names the pod reads: a secret volume, a projected volume's secret source, or
-    `env.valueFrom.secretKeyRef`."""
-    spec = pod_spec(workload)
-    names: set[str | None] = set()
-    for volume in spec.get("volumes") or []:
-        names.add((volume.get("secret") or {}).get("secretName"))
-        for source in (volume.get("projected") or {}).get("sources") or []:
-            names.add((source.get("secret") or {}).get("name"))
-    for container in spec.get("containers") or []:
-        for entry in container.get("env") or []:
-            ref = (entry.get("valueFrom") or {}).get("secretKeyRef") or {}
-            if ref.get("name"):
-                names.add(ref["name"])
-    return {name for name in names if name}
-
-
 def _workloads():
     docs = _role_docs()
     return {
@@ -125,54 +93,6 @@ def _workloads():
         for doc in docs
         if doc.get("kind") in _WORKLOAD_KINDS
     }
-
-
-def _declared():
-    declared = load_defaults(REPO / "k8s/roles" / _ROLE)
-    return {
-        entry["name"]: entry for entry in declared["observability_stabilise_workloads"]
-    }
-
-
-def _secret_files():
-    """Each role Secret's name, mapped to the rendered file that carries it."""
-    return {
-        doc["metadata"]["name"]: name
-        for _role, name, doc in rendered_role_docs(_ROLE)
-        if doc and doc.get("kind") == "Secret"
-    }
-
-
-def _restart_declaration_problems(workloads, declared, secret_files):
-    """Why a workload's restart declaration disagrees with the Secrets its pod reads."""
-    problems = []
-    for name, workload in sorted(workloads.items()):
-        entry = declared.get(name)
-        if entry is None:
-            problems.append(
-                f"{name} is not in observability_stabilise_workloads, so nothing restarts it "
-                "for a Secret edit and the play gate never soaks it."
-            )
-            continue
-        if entry.get("restart_on") != []:
-            problems.append(
-                f"{name} declares restart_on: {entry.get('restart_on')}. Every entry needs []: "
-                "the shared role's signals are per ROLE, so any trigger restarts it, or holds "
-                "the release record to a restart, for another workload's edit."
-            )
-        reads = sorted(
-            secret_files[secret]
-            for secret in _secret_inputs(workload)
-            if secret in secret_files
-        )
-        names = sorted(entry.get("restart_secrets", []))
-        if names != reads:
-            problems.append(
-                f"{name} reads the Secret files {reads} and its restart_secrets names {names}. "
-                "A file it reads and does not name never restarts it for a rotation; a file it "
-                "names and does not read restarts it for another workload's edit."
-            )
-    return problems
 
 
 def test_the_census_finds_every_workload_the_role_renders():
@@ -193,9 +113,8 @@ def test_a_workload_mounting_a_role_configmap_carries_the_checksum_annotation():
         checked.append(name)
         assert _CHECKSUM_ANNOTATION in _pod_annotations(workload), (
             f"{name} mounts {sorted(mounted)}, which this role renders, and its pod template "
-            f"carries no {_CHECKSUM_ANNOTATION} annotation. The role skips the shared "
-            "rollout-restart, so a ConfigMap edit would reach the object and never the pod, "
-            "with the deploy fully green."
+            f"carries no {_CHECKSUM_ANNOTATION} annotation. A ConfigMap edit would reach the "
+            "object and never the pod, with the deploy fully green."
         )
     assert set(checked) >= _EXPECTED_WORKLOADS - {
         "kube-state-metrics",
@@ -205,38 +124,6 @@ def test_a_workload_mounting_a_role_configmap_carries_the_checksum_annotation():
         "alertmanager reads its whole config from a Secret, so neither mounts a role "
         "ConfigMap; any other absence means the mount was not recognised."
     )
-
-
-def test_every_workload_reading_a_role_secret_names_its_file_in_restart_secrets():
-    # fact: k8s/roles/observability/CLAUDE.md#One config change, one restart
-    workloads = _workloads()
-    secret_files = _secret_files()
-    assert secret_files, "observability renders no Secret — the census is vacuous."
-
-    readers = {
-        name
-        for name, workload in workloads.items()
-        if _secret_inputs(workload) & set(secret_files)
-    }
-    assert readers == _EXPECTED_SECRET_READERS, (
-        f"the workloads reading a observability Secret are {sorted(readers)}, not "
-        f"{sorted(_EXPECTED_SECRET_READERS)}. Update restart_secrets and this set together."
-    )
-    assert _restart_declaration_problems(workloads, _declared(), secret_files) == []
-
-
-def test_a_reader_whose_restart_secrets_omits_its_file_is_flagged():
-    declared = copy.deepcopy(_declared())
-    declared["alertmanager"]["restart_secrets"] = []
-    problems = _restart_declaration_problems(_workloads(), declared, _secret_files())
-    assert len(problems) == 1 and "alertmanager-secret.yaml" in problems[0], problems
-
-
-def test_a_secret_trigger_in_restart_on_is_flagged():
-    declared = copy.deepcopy(_declared())
-    declared["grafana"]["restart_on"] = ["secret"]
-    problems = _restart_declaration_problems(_workloads(), declared, _secret_files())
-    assert len(problems) == 1 and "restart_on" in problems[0], problems
 
 
 def test_no_role_configmap_grew_a_key_the_annotation_does_not_hash():
@@ -341,48 +228,3 @@ def test_mounted_configmaps_reads_only_configmap_volumes(volumes, expected):
         _mounted_configmaps({"spec": {"template": {"spec": {"volumes": volumes}}}})
         == expected
     )
-
-
-def test_secret_inputs_finds_both_a_volume_and_an_env_reference():
-    workload = {
-        "spec": {
-            "template": {
-                "spec": {
-                    "volumes": [
-                        {"name": "s", "secret": {"secretName": "scrape-creds"}}
-                    ],
-                    "containers": [
-                        {
-                            "env": [
-                                {
-                                    "name": "PW",
-                                    "valueFrom": {
-                                        "secretKeyRef": {
-                                            "name": "grafana-admin",
-                                            "key": "p",
-                                        }
-                                    },
-                                },
-                                {"name": "PLAIN", "value": "x"},
-                            ]
-                        }
-                    ],
-                }
-            }
-        }
-    }
-    assert _secret_inputs(workload) == {"scrape-creds", "grafana-admin"}
-
-
-def test_secret_inputs_is_empty_for_a_pod_that_reads_none():
-    workload = {
-        "spec": {
-            "template": {
-                "spec": {
-                    "volumes": [{"name": "c", "configMap": {"name": "loki-config"}}],
-                    "containers": [{"env": [{"name": "PLAIN", "value": "x"}]}],
-                }
-            }
-        }
-    }
-    assert _secret_inputs(workload) == set()

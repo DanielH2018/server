@@ -36,8 +36,7 @@ def _block(text: str) -> str:
 def _checksum(body: str) -> Manifest:
     """The pod template annotation that rolls one workload when its own ConfigMap changes.
 
-    The role sets `manifests_rollout: ''`, so without it a config edit reaches the ConfigMap
-    and never the pod. See this role's CLAUDE.md, `## One config change, one restart`.
+    See this role's CLAUDE.md, `## One config change, one restart`.
 
     Args:
         body: The ConfigMap's `data` as YAML text: each key's `_block`, under its own key

@@ -64,6 +64,8 @@ RETIRED: frozenset[str] = frozenset(
         "become_password",
         # code-server's sudo password: no_new_privs and the read-only root left it inert.
         "code_server_sudo_password",
+        # Karakeep tags with Claude, and the one n8n workflow that held a copy is archived.
+        "karakeep_gemini_api_key",
         # The GitHub App that was to record a tested tree, withdrawn before anything read it.
         "tested_tree_app_private_key",
         # beszel, foundry and wallabag left with Duplicati.

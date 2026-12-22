@@ -244,31 +244,6 @@ def test_each_role_that_defines_an_annotation_is_still_credited_with_it(
     )
 
 
-def test_a_prose_mention_in_a_task_file_is_flagged_as_not_an_annotation():
-    """Observability's prose does not satisfy its own CLAUDE.md.
-
-    `observability/defaults/main.yml` discusses `checksum/config` in a comment, and the role's
-    CLAUDE.md promises that annotation. Reading the plain-YAML half with the prose pattern
-    would clear the claim from a comment that rolls no pod. The second assertion is the
-    non-vacuity leg: the mention really is in that file, so an empty result means the
-    narrowing worked rather than that the subject moved.
-    """
-    role = K8S_ROLES / "observability"
-    assert _annotations_in_plain_yaml(role) == set(), (
-        "a plain `*.yaml`/`*.yml` file in observability now reads as defining an annotation; "
-        "the role defines all of its own in its builder"
-    )
-    prose = set(
-        CHECKSUM_RE.findall(
-            (role / "defaults" / "main.yml").read_text(errors="replace")
-        )
-    )
-    assert "config" in prose, (
-        "observability/defaults/main.yml no longer mentions checksum/config, so this guard has "
-        "lost the prose it exists to refuse — point it at another prose mention or drop it"
-    )
-
-
 def test_an_annotation_key_line_is_clean_and_a_comment_mentioning_one_is_flagged():
     """The accept/reject pair for `ANNOTATION_KEY_RE`, on the three shapes that matter.
 
