@@ -1,10 +1,11 @@
-"""crowdsec's off-cluster evidence channel agrees with itself across its two files.
+"""crowdsec's off-cluster evidence channel agrees with itself across its three files.
 
 The probe script (`hosts/components/crowdsec-probe/crowdsec-edge-probe.sh`) counts each answer by
 status in node_exporter's textfile directory, and the verify Job
 (`k8s/roles/crowdsec/files/crowdsec_verify.py`) queries `COUNTER` from Prometheus. A rename on one
 side leaves the other's tests green, and the verify Job then fails on every revision with "no
 probe answer". So this runs the real probe against a stub `curl` and reads its textfile back.
+The Job also reads `up` for the scrape job that carries the counter, so Prometheus must scrape it.
 
 Run: uv run pytest tests/services/crowdsec/test_crowdsec_edge_probe_contract.py
 """
@@ -17,6 +18,10 @@ from pathlib import Path
 import pytest
 
 from _helpers import REPO
+from diagnostics.probe_lib.pi_plane import (
+    PROMETHEUS_TEMPLATE_PATH,
+    declared_pi_job_names,
+)
 from lib.proc_testing import write_exec
 from renderer.renderer_lib import host as host_mode
 
@@ -72,6 +77,12 @@ def test_the_probe_counts_each_status_under_the_name_the_verify_job_queries(text
         (counter, "302"): 2,
         (counter, "403"): 1,
     }
+
+
+def test_prometheus_scrapes_the_job_the_verify_job_reads_its_channel_from():
+    scraped = declared_pi_job_names(PROMETHEUS_TEMPLATE_PATH.read_text())
+    [channel] = re.findall(r'job="([^"]+)"', crowdsec_verify.CHANNEL_UP)
+    assert channel in scraped, "the Job waits out its grace and holds promotion"
 
 
 def test_the_probe_leaves_one_textfile_that_node_exporter_can_read(textfiles):
