@@ -25,19 +25,16 @@ The fifth arm, `auto-approve-readonly`, moved into the dotfiles `claude_guard` p
 (`claude_guard/readonly.py`, dotfiles #628), whose user-level PreToolUse hook allows a
 provably read-only command in every trusted checkout. No arm here returns `allow` since.
 
-Two arms rewrite rather than judge, and they run LAST, so every decision arm reads the command
+One arm rewrites rather than judges, and it runs LAST, so every decision arm reads the command
 the session typed. `uv-python` (#3286) routes bare python/pytest through `uv run`, which
 is what the two separate hooks did, `bash-pretool.sh` at order 10 and `uv-python.sh` at order 20.
 Its own docstring owns the rewrite rules and what the harness does with an `updatedInput` that
-arrives beside a `deny` or an `ask`. `strip-cd-cwd` (#3957) runs before it and drops a leading
-`cd <dir> &&` when `<dir>` is the session's cwd. Each rewrite arm reads the text the one before
-it produced.
+arrives beside a `deny` or an `ask`.
 
 AUTO MODE TAKES NO REWRITE. The auto-mode classifier reviews a call before this hook runs, and
-it refuses any call whose input a hook then changed. So in auto mode `strip-cd-cwd` does not
-run, and whatever `uv-python` produced is emitted as a `deny` whose reason names the rewritten
-command. The session's one retry sends that command, which the classifier reviews as it runs
-and which every rewrite arm leaves as it is.
+it refuses any call whose input a hook then changed. So in auto mode whatever `uv-python`
+produced is emitted as a `deny` whose reason names the rewritten command. The session's one retry
+sends that command, which the classifier reviews as it runs and `uv-python` leaves as it is.
 
 THE MERGE is the one Claude Code performs across separate hooks, read from the 2.1.267
 bundle: `deny` is sticky, `defer` outranks `ask`, `ask` outranks `allow`, and `allow` only
@@ -65,7 +62,6 @@ reports clean verdicts is the failure this file is most able to hide (#2394).
 Run standalone: `uv run --no-sync python .claude/hooks/bash-pretool.py < payload.json`.
 """
 
-import dataclasses
 import importlib.util
 import json
 import os
@@ -88,11 +84,7 @@ _DECISION_ARMS = (
 _CONTEXT_ARM = ("inject-nested-docs", "inject_nested_docs")
 
 # Asked last, so every decision above read the command as typed.
-# `strip-cd-cwd` goes first so `cd <cwd> && pytest` reaches `uv-python` as `pytest`.
-_REWRITE_ARMS = (("strip-cd-cwd", "strip_cd_cwd"), ("uv-python", "uv_python"))
-
-# Not asked in auto mode: stripping a `cd` there draws the input-changed refusal.
-_SKIPPED_IN_AUTO_MODE = frozenset({"strip-cd-cwd"})
+_REWRITE_ARM = ("uv-python", "uv_python")
 
 _AUTO_MODE_DENY = (
     "Auto mode refuses a call whose input a hook changed after its review, so this hook names "
@@ -140,7 +132,6 @@ def collect(
     arms: Sequence[tuple[str, str]] = _DECISION_ARMS,
     context_arm: tuple[str, str] = _CONTEXT_ARM,
     load: Callable[[str, str], ModuleType] = load_arm,
-    rewrite_arms: Sequence[tuple[str, str]] = _REWRITE_ARMS,
 ) -> tuple[list[tuple[str, str]], str | None, str | None]:
     """Every arm's output for `call`: the verdicts, the context text and the rewrite.
 
@@ -157,17 +148,12 @@ def collect(
         load: how to turn a pair into a module. The tests hand one that raises, or one that
             returns a real arm with its temp paths redirected, because each arm is loaded
             fresh here and so cannot be monkeypatched from outside.
-        rewrite_arms: the pairs asked for a rewritten command, in order. Each reads the text
-            the previous one produced, through `dataclasses.replace`, and an arm that raises or returns None leaves that text
-            as it was. Asked after the decision arms so they judge the command as typed. In
-            auto mode an arm in `_SKIPPED_IN_AUTO_MODE` is not asked, and the text the others
-            produced becomes a `deny` verdict naming it, attributed to the last arm that
-            changed it.
 
     Returns:
         `(verdicts, context, command)`, where `context` is None when no arm raised and the
-        context arm had nothing, and `command` is None when no rewrite arm changed the text,
-        and always None in auto mode.
+        context arm had nothing. `command` is the text the rewrite arm produced, or None when it
+        changed nothing. In auto mode it is always None, and the text becomes a `deny` verdict
+        that names it.
     """
     verdicts = []
     failures = []
@@ -185,25 +171,14 @@ def collect(
         context = load(*context_arm).context(call)
     except Exception as exc:
         failures.append(_report(context_arm[0], exc))
-    auto_mode = call.permission_mode == "auto"
     command = None
-    rewriter = ""
-    for filename, module_name in rewrite_arms:
-        if auto_mode and filename in _SKIPPED_IN_AUTO_MODE:
-            continue
-        current = (
-            call if command is None else dataclasses.replace(call, command=command)
-        )
-        try:
-            rewritten = load(filename, module_name).rewrite(current)
-        except Exception as exc:
-            failures.append(_report(filename, exc))
-            continue
-        if rewritten is not None:
-            command, rewriter = rewritten, filename
-    if auto_mode and command is not None:
+    try:
+        command = load(*_REWRITE_ARM).rewrite(call)
+    except Exception as exc:
+        failures.append(_report(_REWRITE_ARM[0], exc))
+    if call.permission_mode == "auto" and command is not None:
         reason = _AUTO_MODE_DENY.format(command=command)
-        verdicts.append(("deny", tagged(rewriter, reason)))
+        verdicts.append(("deny", tagged(_REWRITE_ARM[0], reason)))
         command = None
     if failures:
         context = "\n\n".join([*failures, *([context] if context else [])])
