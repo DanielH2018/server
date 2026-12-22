@@ -83,9 +83,10 @@ spend beyond the gh-quota ledger (`docs/deploy/ci/github-quota.md`).
 
 Two pure modules, `files/notify_logic.py` and `files/pending_logic.py`, with
 `files/renovate_notify.py` as the fetch/persist/post shell. **A new module here needs an entry
-in `component.yml`'s `files:`**, or it never reaches the host. `host_lib.py`, `renovate_identity.py`,
-`ci_verdict.py` and `builder_ci_grade.py` are `lib:` entries from `hosts/lib/` — edit them
-there, not here.
+in `component.yml`'s `files:`**, or it never reaches the host. `renovate_identity.py`,
+`github_rest.py` and `builder_ci_grade.py` are `lib:` entries from `hosts/lib/`, and the
+`host-lib` component installs `host_lib.py` and `ci_verdict.py` at `/usr/lib/homelab/`. Edit
+them in `hosts/lib/`, not here.
 
 ```bash
 uv run pytest hosts/components/renovate-notify -q -n0
@@ -93,7 +94,7 @@ PYTHONPATH=hosts/lib uv run python hosts/components/renovate-notify/files/renova
 ```
 
 The dry run needs `PYTHONPATH=hosts/lib` because the repo holds no `host_lib.py` beside the
-script; the package installs one into `/usr/lib/homelab/renovate-notify/`. The script also
+script; on the host the script reads the one in `/usr/lib/homelab/`. The script also
 reads the hard-coded `/etc/renovate-notify/config.env`, which exists only on
 daniel-box and is mode `0600` for `sys_user`. Run the dry run there as
 that user; anywhere else it stops at `FileNotFoundError` once the imports resolve.

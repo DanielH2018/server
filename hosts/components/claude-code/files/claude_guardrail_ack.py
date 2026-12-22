@@ -40,6 +40,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.append("/usr/lib/homelab")
 from host_lib import discord_post, write_check_textfile
 
 CHECK = "claude-guardrail-ack"

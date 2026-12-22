@@ -47,6 +47,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+sys.path.append("/usr/lib/homelab")
 from builder_ci_grade import CiSettings, read_check_pages, token_refused
 from ci_verdict import (
     CIVerdict,

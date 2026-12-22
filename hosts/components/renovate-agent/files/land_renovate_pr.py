@@ -48,6 +48,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.append("/usr/lib/homelab")
 from agent_toolbox import TOOLS, AgentTools, log
 from ci_verdict import parse_commit_statuses
 from host_lib import atomic_write

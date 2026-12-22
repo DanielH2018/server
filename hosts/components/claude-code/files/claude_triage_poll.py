@@ -56,6 +56,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+sys.path.append("/usr/lib/homelab")
 from host_lib import WARNING, atomic_write, log, parse_env_file, write_textfile
 from prom_envelope import PromAnswerError, prom_result
 from weekly_window import in_weekly_window
