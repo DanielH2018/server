@@ -12,7 +12,7 @@ misspelt key fails the read with its name rather than being ignored. A model onl
 order of the model's reaches a template.
 
 `ContainerEntry` is a `dict`, not a frozen dataclass. Templates read an entry through dot
-access, `| default`, `in`, `combine` and `tojson`, and a role default's Jinja expands inside
+access, `| default`, `in` and `tojson`, and a role default's Jinja expands inside
 an entry's values, so a type that was not a mapping would change what the roles render.
 `lib.k8s_context.resolve_vars` rebuilds an entry as a `ContainerEntry`, so the type survives
 the expansion.

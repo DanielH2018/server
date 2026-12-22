@@ -5,7 +5,7 @@ Alertmanager Secret edit and a pihole ConfigMap edit, against a fixture `.source
 every secret key. It holds grafana and Prometheus still across an edit to a ConfigMap each
 reloads in place. ADR-0020 records the decision.
 
-Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_self_rollout_restart.py
+Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_restart_fleet.py
 """
 
 from pathlib import Path
@@ -149,7 +149,7 @@ def _observability_values(edit: bool) -> tuple[dict[str, str], dict[str, str]]:
     return values, tag.files
 
 
-def test_a_board_or_rule_edit_after_the_flip_moves_no_restart_value():
+def test_a_board_or_rule_edit_moves_no_restart_value():
     """Grafana and Prometheus re-read these ConfigMaps in place."""
     # fact: k8s/roles/observability/CLAUDE.md#One config change, one restart
     before, base = _observability_values(edit=False)

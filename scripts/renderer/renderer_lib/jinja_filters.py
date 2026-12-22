@@ -19,7 +19,6 @@ import json
 import os
 import re
 import uuid
-from collections.abc import Mapping
 
 import yaml
 
@@ -27,7 +26,6 @@ from lib import yaml_fast
 
 # Ansible's fixed namespace for `to_uuid`. A template's stable id depends on this value.
 UUID_NAMESPACE = uuid.UUID("361E6D51-FAEC-444A-9079-341386DA8E2E")
-_COMBINE_SKIPS = (None, "None", "null")
 
 
 class FilterRefused(ValueError):
@@ -58,34 +56,6 @@ def basename(path: str) -> str:
 
 def dirname(path: str) -> str:
     return os.path.dirname(path)
-
-
-def combine(*terms, **options) -> Mapping:
-    """The mappings in `terms`, a list among them unpacked once, merged with the rightmost winning.
-
-    A key's position is part of the output, which `to_json` writes as it finds it. Two equal
-    mappings keep the right one's order.
-
-    Raises:
-        FilterRefused: An option was given, since no template in the tree merges recursively,
-            or a term is not a mapping.
-    """
-    if options:
-        raise FilterRefused(f"combine: {sorted(options)} is not supported")
-    mappings = []
-    for term in terms:
-        for item in term if isinstance(term, (list, tuple)) else (term,):
-            if item in _COMBINE_SKIPS:
-                continue
-            if not isinstance(item, Mapping):
-                raise FilterRefused(f"combine: {item!r} is not a mapping")
-            mappings.append(item)
-    if not mappings:
-        return {}
-    merged = mappings[-1]
-    for lower in reversed(mappings[:-1]):
-        merged = dict(merged) if lower == merged else {**lower, **merged}
-    return merged
 
 
 def comment(text: object, style: str = "plain") -> str:

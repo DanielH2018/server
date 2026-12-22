@@ -1635,7 +1635,7 @@ Two tests keep the annotation honest:
   fails when a flux-owned pod template names a Secret or ConfigMap that its own role does not
   render. The annotation sees only the role's own render, so such a reference would roll
   nothing. peanut is its named member.
-- **The restart fleet test**, `scripts/renderer/tests/manifests/test_renderer_self_rollout_restart.py`,
+- **The restart fleet test**, `scripts/renderer/tests/manifests/test_renderer_restart_fleet.py`,
   renders observability and pihole. It fails when a workload of either that reads a ConfigMap
   or Secret carries no `checksum/restart`, pihole's deferred instance included.
 

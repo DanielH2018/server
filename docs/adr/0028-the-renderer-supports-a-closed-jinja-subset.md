@@ -41,7 +41,6 @@ outlive H7.
 | `basename` | `jinja_filters.py` | See the spec case. |
 | `bool` | `jinja_filters.py` | `'false'`, `'no'`, `'0'` and `0` read False. Not Python's `bool()`. |
 | `capitalize` | Jinja | See the spec case. |
-| `combine` | `jinja_filters.py` | See the spec case. |
 | `default` | Jinja | `default(x, true)` also replaces a falsy value. |
 | `dictsort` | Jinja | See the spec case. |
 | `entry_names` | `scripts/renderer/template_filters/` | See the spec case. |
@@ -165,7 +164,7 @@ The refusal binds `renderer_env`, which the cluster render and its build context
 them. The census covers them instead: role defaults and inventory values. H3 owns the host templates' subset.
 
 The list holds filters no template names, because the expressions in role defaults use them:
-`combine` and `map` for observability's rollouts, and `reject` and the Longhorn claim filters. A
+`reject` and the Longhorn claim filters among them. A
 later PR may drop what nothing reads.
 
 The removed filters are those the tree stopped using before this record, such as `to_uuid`, and
