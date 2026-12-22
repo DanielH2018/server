@@ -1,9 +1,9 @@
-"""The two crons that publish a commit run the suite themselves, before the commit.
+"""A cron that publishes a commit runs the suite itself, before the commit.
 
-No prek hook runs the suite, so `git commit` and `git push` gate nothing and each cron runs it
+No prek hook runs the suite, so `git commit` and `git push` gate nothing and the cron runs it
 on its own line instead. Losing that silently is the failure this module exists to catch —
-both crons would keep publishing generated pages or a sweep, and only CI would say the suite
-was red, after the pages were already live.
+the cron would keep publishing generated pages, and only CI would say the suite was red, after
+the pages were already live.
 
 Run: uv run pytest hosts/tests/repo_crons/test_crons_gate_their_commit_on_the_suite.py
 """
@@ -12,7 +12,7 @@ import pytest
 from _helpers import REPO
 
 # The crons that reach publish_pr.py, each of which must gate its own commit on the suite.
-GATED_CRONS = ("docs-refresh.sh.j2", "eval-run.sh.j2")
+GATED_CRONS = ("docs-refresh.sh.j2",)
 
 SUITE_RUN = "python -m pytest"
 

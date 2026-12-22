@@ -67,9 +67,9 @@ take the lock, so a new holder appears in it without an edit. Cadences are in
 
 --8<-- "assets/generated/fragments/tree-lock-holders.md"
 
-No cron takes the lock. docs-refresh and eval-run each commit in their own worktree,
-which `k8s/templates/cron-worktree.j2:prepare_tree_function` prepares, so neither writes the
-primary checkout.
+No cron takes the lock. docs-refresh commits in its own worktree, which
+`k8s/templates/cron-worktree.j2:prepare_tree_function` prepares, so it never writes the primary
+checkout.
 
 ## Checking a k8s change before it merges
 

@@ -136,7 +136,7 @@ tests:
         values: '1x62'
       - series: 'alertmanager_notifications_failed_total{job="alertmanager", instance="alertmanager:9093", integration="discord", reason="other"}'
         values: '0x62'
-      - series: 'ALERTS{alertname="EvalSweepFailed", alertstate="firing", severity="warning", service="daniel-box"}'
+      - series: 'ALERTS{alertname="SecretRotationAuditFailed", alertstate="firing", severity="warning", service="daniel-box"}'
         values: '1x30 _ 1x30'
       - series: 'ALERTS{alertname="DocsRefreshFailed", alertstate="firing", severity="warning", service="daniel-box"}'
         values: '1x25 _x9 1x26'
@@ -145,14 +145,14 @@ tests:
         alertname: WarningUnresolved
         exp_alerts:
           - exp_labels:
-              escalated_from: EvalSweepFailed
+              escalated_from: SecretRotationAuditFailed
               escalated_service: daniel-box
               severity: critical
               service: alert-escalation
             exp_annotations:
-              summary: 'daniel-box: EvalSweepFailed has fired as a warning for 48 hours.'
+              summary: 'daniel-box: SecretRotationAuditFailed has fired as a warning for 48 hours.'
               description: >-
-                Fix the warning EvalSweepFailed for daniel-box, which has fired for 48 hours; the
+                Fix the warning SecretRotationAuditFailed for daniel-box, which has fired for 48 hours; the
                 Karma link lists it with its own description and runbook. This page resolves when
                 the warning does. A warning that holds by design takes the rule label escalate:
                 "false".

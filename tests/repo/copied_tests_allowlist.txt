@@ -12,8 +12,6 @@
 # To see the groups, run `uv run python scripts/dev/duplicate_tests.py`.
 hosts/tests/claude_code/test_claude_fanout_server_lander.py 1
 hosts/tests/claude_code/test_claude_pipeline_timeline.py 1
-hosts/tests/repo_crons/test_docs_refresh_failure_path.py 1
-hosts/tests/repo_crons/test_eval_run_failure_path.py 1
 k8s/roles/headlamp/tests/test_headlamp_verify.py 1
 k8s/roles/prowlarr/tests/test_prowlarr_verify.py 1
 scripts/renderer/tests/bundle/test_renderer_snapshot.py 1

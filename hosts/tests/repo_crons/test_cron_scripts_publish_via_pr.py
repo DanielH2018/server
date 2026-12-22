@@ -1,12 +1,12 @@
-"""The unattended crons that commit must publish through a PR, and must say why they failed.
+"""An unattended cron that commits must publish through a PR, and must say why it failed.
 
 A repository ruleset rejects a direct write to the default branch ("Required status check ...
-is expected"), so docs-refresh.sh and eval-run.sh must publish through a PR. A failure
+is expected"), so docs-refresh.sh must publish through a PR. A failure
 sent to /dev/null leaves an alert that says it failed and nothing that says why, so the cause
 stays invisible until the rejected command is run by hand.
 
 The publish sequence itself -- branch, push, reset master, `gh pr create`, `gh pr merge
---auto` -- lives in scripts/deploy_tools/publish_pr.py, which the two crons call, and is
+--auto` -- lives in scripts/deploy_tools/publish_pr.py, which the cron calls, and is
 EXECUTED by scripts/deploy_tools/tests/release/test_publish_pr.py. What stays here is text
 assertions over the templates, the weaker kind of guard, kept because the regression they
 cover is someone reinstating an inline direct write, and that is a literal line of shell.
@@ -23,13 +23,10 @@ from _shell_render import rendered_shell_text
 COMPONENTS = REPO / "hosts/components"
 DOCS_REFRESH = COMPONENTS / "docs-refresh/templates/docs-refresh.sh.j2"
 ROTATION_AUDIT = COMPONENTS / "secret-rotation/templates/secret-rotation-audit.sh.j2"
-EVAL_RUN = COMPONENTS / "eval-sweep/templates/eval-run.sh.j2"
-PUBLISH_PR = REPO / "scripts/deploy_tools/publish_pr.py"
 
 # (path, the commit invocation as it appears in that script).
 SCRIPTS = [
     pytest.param(DOCS_REFRESH, 'git commit -m "docs:', id="docs-refresh"),
-    pytest.param(EVAL_RUN, 'git commit -m "evals:', id="eval-run"),
 ]
 
 
@@ -42,7 +39,7 @@ def read(path: Path) -> str:
 def code_lines(path: Path) -> list[str]:
     """Shell lines only.
 
-    Both headers document the direct write at length, and a comment quoting `git push` must not
+    The header documents the direct write at length, and a comment quoting `git push` must not
     be mistaken for one.
     """
     return [
@@ -110,37 +107,9 @@ def test_failure_paths_keep_their_error_text(path, commit_marker):
     )
 
 
-def test_the_regressed_suffix_strip_matches_what_the_publisher_prints():
-    """eval-run.sh.j2's REGRESSED alert strips a literal suffix off PUB_MSG on the assumption
-    that publish_pr.py's happy-path message ends exactly that way.
-
-    ``test_the_happy_path_runs_the_six_steps_in_order`` in test_publish_pr.py pins the
-    producer's wording, but nothing pinned the two sides to each other -- change the message
-    there and this template silently keeps stripping the stale suffix, so the REGRESSED alert
-    reads "PR opened for X with auto-merge; one or more eval cases REGRESSED", wrong and not
-    obviously wrong.
-    """
-    # Anchored on PUBLISH_PUBLISHED: "PR opened for {branch}" also prefixes the auto-merge-failed
-    # message earlier.
-    match = re.search(
-        r'PUBLISH_PUBLISHED,\s*f"PR opened for \{branch\}(.*?)"', PUBLISH_PR.read_text()
-    )
-    assert match, (
-        "publish_pr.py's happy-path message literal has moved; re-derive the suffix"
-    )
-    suffix = re.sub(r"\{[^}]*\}", "*", match.group(1))
-
-    template = re.search(r"PUB_MSG%%([^}]*)\}", read(EVAL_RUN))
-    assert template, "eval-run.sh.j2 no longer strips a %% suffix off PUB_MSG"
-    assert template.group(1) == suffix, (
-        f"eval-run.sh.j2 strips {template.group(1)!r} off PUB_MSG but publish_pr.py's "
-        f"happy path prints {suffix!r} -- the REGRESSED alert would keep the stale suffix"
-    )
-
-
 # Every variable a cron reads is one it can see
 #
-# All three scripts run under `set -uo pipefail`, so reading an unset variable aborts at that
+# Both scripts run under `set -uo pipefail`, so reading an unset variable aborts at that
 # line, and only on the branch that reads it, such as the DEGRADED-run branch.
 #
 # A read is satisfied when the same template assigns it, when homelab-check-lib.sh does, or when
@@ -154,14 +123,12 @@ CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
 _CRON_ENV = {
     "PATH": "Environment= of homelab-docs-refresh.service",
     "KUBECONFIG": "Environment= of homelab-docs-refresh.service",
-    "HOME": "Environment= of homelab-eval-sweep.service",
 }
 
 # A census that silently stops matching returns an empty set, which reads as "no unsatisfied reads";
 # each name MUST be found.
 _READ_CENSUS_MUST_FIND = {
     DOCS_REFRESH: frozenset({"PUSH_STATUS", "PUSH_MSG", "PUB_MSG", "UV", "REPO"}),
-    EVAL_RUN: frozenset({"PUSH_STATUS", "PUB_MSG", "UNLANDED_RC", "REPO", "TREND_RC"}),
     ROTATION_AUDIT: frozenset({"AUDIT_RC", "EXTRA_DOWN", "UV"}),
 }
 
@@ -297,13 +264,13 @@ def test_the_cron_env_allowlist_is_still_exported():
     )
 
 
-def test_the_audit_watches_the_gh_token_both_crons_depend_on():
-    """docs-refresh and eval-run authenticate with one `gh` OAuth token that is not in
-    secrets.yml and not in the rotation registry, so nothing else watches it. Revoked, they
-    both keep running, both fail at `gh pr create`, and both stop publishing silently."""
+def test_the_audit_watches_the_gh_token_docs_refresh_depends_on():
+    """docs-refresh authenticates with a `gh` OAuth token that is not in secrets.yml and not in
+    the rotation registry, so nothing else watches it. Revoked, the cron keeps running, fails at
+    `gh pr create`, and stops publishing silently."""
     text = read(ROTATION_AUDIT)
     assert "gh auth status" in text, (
-        "nothing checks the credential docs-refresh and eval-run publish with"
+        "nothing checks the credential docs-refresh publishes with"
     )
     line = next(
         line
@@ -315,17 +282,7 @@ def test_the_audit_watches_the_gh_token_both_crons_depend_on():
     )
 
 
-@pytest.mark.parametrize(
-    ("path", "regenerable"),
-    [
-        pytest.param(DOCS_REFRESH, True, id="docs-refresh"),
-        # A week of paid API calls is not something a rerun reproduces.
-        pytest.param(EVAL_RUN, False, id="eval-run"),
-    ],
-)
-def test_only_a_cron_whose_output_regenerates_discards_a_conflicting_pr(
-    path, regenerable
-):
-    gates = re.findall(r"publish_pr\.py unlanded[^\n]*", _joined_code(path))
-    assert gates, f"{path.name} no longer calls `publish_pr.py unlanded`"
-    assert all(("--regenerable" in gate) is regenerable for gate in gates), gates
+def test_docs_refresh_discards_a_conflicting_pr_because_its_output_regenerates():
+    gates = re.findall(r"publish_pr\.py unlanded[^\n]*", _joined_code(DOCS_REFRESH))
+    assert gates, "docs-refresh no longer calls `publish_pr.py unlanded`"
+    assert all("--regenerable" in gate for gate in gates), gates

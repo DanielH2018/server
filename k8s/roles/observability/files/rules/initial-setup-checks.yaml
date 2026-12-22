@@ -1,7 +1,7 @@
 # The B2 host checks of M6 (docs/archive/monitoring/m6-retire-kuma.md, batch B2): the
-# generated-docs refresh, the eval sweep, the secret-rotation audit, the setup-plane drift check
-# and the two Loki read-route witnesses. Each producer writes a `homelab_check_*` textfile to the
-# `node` scrape job, so these rules read the metric contract of
+# generated-docs refresh, the secret-rotation audit, the setup-plane drift check and the two Loki
+# read-route witnesses. Each producer writes a `homelab_check_*` textfile to the `node` scrape
+# job, so these rules read the metric contract of
 # docs/archive/monitoring/m3-textfile-timer.md. Plain YAML, never Jinja:
 # builder.py:prometheus_rules carries this file verbatim.
 #
@@ -14,9 +14,7 @@
 # are pinned to it by hosts/tests/host_checks/test_rule_deadline_literals.py (M1 convention 1).
 #
 # The weekly reboot (about 07:35 to 07:50) leaves every writer's gap inside its deadline: the
-# hourly witness writes at 07:23 and 08:23, and the daily and weekly checks run outside the
-# window. The eval sweep's 7-day deadline means its NotReporting rule fires until the first sweep
-# after the deploy writes its file, which pages once, as a warning, in that first week.
+# hourly witness writes at 07:23 and 08:23, and the daily checks run outside the window.
 groups:
   - name: initial-setup-checks
     rules:
@@ -50,35 +48,6 @@ groups:
             textfile collector, so nothing confirms the generated docs are refreshing. Read the
             `Refresh generated docs` cron and the `docs-refresh` syslog tag, then
             /var/lib/node-exporter-textfile/docs-refresh.prom on the host.
-      - alert: EvalSweepFailed
-        expr: homelab_check_success{check="eval-run",origin="daniel-box"} == 0
-        labels:
-          severity: warning
-          service: daniel-box
-        annotations:
-          summary: 'daniel-box: the weekly eval sweep reported a failure.'
-          description: >-
-            eval-run.sh on daniel-box ended with status=down: an eval case regressed, or an
-            earlier PR is unlanded for a reason that needs a human. A missing anthropic_api_key
-            skips the sweep and reads up. The `eval-run` syslog tag holds the run's message.
-      - alert: EvalSweepNotReporting
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="eval-run",origin="daniel-box"} > 626400
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="eval-run",origin="daniel-box"}[626400s])
-          )
-          unless on (origin) (up{job="node"} == 0)
-        labels:
-          severity: warning
-          service: daniel-box
-        annotations:
-          summary: 'daniel-box: the weekly eval sweep has stopped reporting.'
-          description: >-
-            No eval-run verdict newer than 7 days 6 hours reached Prometheus from daniel-box's textfile
-            collector, so nothing confirms the eval sweep is running. Read the `Homelab eval
-            sweep` cron and the `eval-run` syslog tag, then
-            /var/lib/node-exporter-textfile/eval-run.prom on the host.
       - alert: SecretRotationAuditFailed
         expr: homelab_check_success{check="secret-rotation-audit",origin="daniel-box"} == 0
         labels:

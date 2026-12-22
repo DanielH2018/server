@@ -141,11 +141,10 @@ def test_a_commit_reintroducing_a_listed_failure_runs_its_test(module, trigger):
     [
         "docs/reference/services.md",
         "docs/assets/generated/fragments/x.md",
-        "evals/history.json",
     ],
 )
 def test_the_gate_skips_a_path_no_test_reads(path):
-    """The docs-refresh and eval-run crons commit these, and a docs-only commit pays nothing."""
+    """The docs-refresh cron commits these, and a docs-only commit pays nothing."""
     assert not re.search(_hook()["files"], path)
 
 

@@ -181,7 +181,7 @@ def test_the_branch_name_is_the_prefix_plus_a_utc_minute_stamp():
 @pytest.mark.parametrize(
     ("stdout", "rc", "expected"),
     [
-        ('[{"number": 12, "headRefName": "evals-history/2026-09-01-0900"}]', 0, "12"),
+        ('[{"number": 12, "headRefName": "docs-refresh/2026-09-01-0900"}]', 0, "12"),
         ('[{"number": 12, "headRefName": "renovate/foo"}]', 0, ""),
         ("[]", 0, ""),
         ("", 1, ""),
@@ -191,7 +191,7 @@ def test_the_branch_name_is_the_prefix_plus_a_utc_minute_stamp():
 )
 def test_open_pr_reads_the_first_match_and_fails_open(stdout, rc, expected):
     rec = Recorder({"gh pr list": cp(rc, out=stdout)})
-    assert publish_pr.open_pr("evals-history/", rec.tools()) == expected
+    assert publish_pr.open_pr("docs-refresh/", rec.tools()) == expected
 
 
 def test_open_pr_returns_the_first_of_several():
@@ -233,7 +233,7 @@ def test_a_timeout_listing_prs_fails_closed():
     """`""` would let the caller's `[ -n "$OPEN_PR" ]` guard publish a second branch."""
     rec = Recorder({"gh pr list": TIMEOUT})
     assert (
-        publish_pr.open_pr("evals-history/", rec.tools()) == publish_pr.OPEN_PR_UNKNOWN
+        publish_pr.open_pr("docs-refresh/", rec.tools()) == publish_pr.OPEN_PR_UNKNOWN
     )
     assert publish_pr.OPEN_PR_UNKNOWN != ""
 
