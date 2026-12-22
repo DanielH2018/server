@@ -39,6 +39,3 @@ configarr_k8s_cpu_limit: "500m"
 configarr_k8s_mem_limit: 256Mi
 configarr_k8s_cpu_request: "50m"
 configarr_k8s_mem_request: 16Mi
-
-# '' means skip the rollout entirely: there is no Deployment to wait on.
-manifests_rollout: ""

@@ -33,8 +33,6 @@ autofix_bridge_modules:
 k8s_autodeploy: false
 k8s_autodeploy_reason: "observability — auto-remediation loop; a broken deploy silently stops fixing arr issues. ALSO no readinessProbe (probe-less) — two independent reasons"
 
-manifests_rollout: autofix-bridge
-
 render_secrets:
   # Every other setting is a plain `env:` value, because a Secret's quoted numeric literal fails
   # Flux's typed patch.

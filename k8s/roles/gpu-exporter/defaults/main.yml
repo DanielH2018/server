@@ -15,5 +15,3 @@ gpu_exporter_k8s_cpu_limit: "100m"
 gpu_exporter_k8s_mem_limit: 64Mi
 gpu_exporter_k8s_cpu_request: "10m"
 gpu_exporter_k8s_mem_request: 24Mi
-
-manifests_rollout: gpu-exporter
