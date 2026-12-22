@@ -1,8 +1,8 @@
 """The real Pi package runs its services through the Compose project.
 
 The censuses in `test_pi_compose_census.py` run over fixture services. This file runs them over
-the real render of `hosts/daniel-pi/package.yml`, which runs docker-proxy, autoheal
-and wg-easy.
+the real render of `hosts/daniel-pi/package.yml`, which runs autoheal, its
+socket proxy and wg-easy.
 A plain inventory variable such as `domain` renders at build time
 (operator ruling 2026-10-24, recorded in ADR-0013). The package's Compose env file
 holds only the key autoheal reads.
@@ -39,7 +39,7 @@ def test_the_package_ships_the_units_enable_link_and_its_services(package):
     assert LINK in package.links
     assert f"/usr/lib/systemd/system/{UNIT}" in package.files
     services = project_of(package)["services"]
-    assert "docker-proxy" in services
+    assert {"autoheal", "docker-proxy-lifecycle", "wg-easy"} <= set(services)
     assert "pi-canary" not in services
 
 
@@ -53,12 +53,12 @@ def test_the_real_project_passes_the_project_and_bind_censuses(package):
 def test_every_packaged_compose_file_asks_the_daemon_for_at_least_6_mib(package):
     """The daemon refused the canary's 2M reservation at `up`.
 
-    The census reads every compose file the package installs and finds docker-proxy's own values,
+    The census reads every compose file the package installs and finds docker-proxy-lifecycle's values,
     so a census that read no file, or no memory field, would fail here rather than pass.
     """
     project = project_of(package)
     assert memory_problems(project) == []
-    proxy = project["services"]["docker-proxy"]["deploy"]["resources"]
+    proxy = project["services"]["docker-proxy-lifecycle"]["deploy"]["resources"]
     assert (proxy["limits"]["memory"], proxy["reservations"]["memory"]) == (
         "128M",
         "16M",
@@ -94,10 +94,10 @@ def parent_problems(tmpfiles: str) -> list[str]:
 
 
 def test_every_service_directory_line_has_its_parents_created_as_ubuntu_above_it():
-    """ACCEPT the real file, and find docker-proxy's line and both parents in it."""
+    """ACCEPT the real file, and find autoheal's line and both parents in it."""
     lines = (REAL / "tmpfiles.d" / "homelab-compose.conf").read_text()
     assert parent_problems(lines) == []
-    assert f"d {HOME}/server/containers/docker-proxy " in lines
+    assert f"d {HOME}/server/containers/autoheal " in lines
 
 
 def test_a_service_directory_line_without_its_parents_is_flagged():

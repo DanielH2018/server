@@ -52,6 +52,7 @@ home_assistant_root_files:
   - input_select.yaml
   - input_number.yaml
   - input_datetime.yaml
+  - input_text.yaml
   - timer.yaml
   - thresholds.yaml
   - scenes.yaml

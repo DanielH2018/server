@@ -4,9 +4,8 @@ name: prune-artifacts
 # day. `promote.py prune` selects them: it deletes a version only when it is older than 14 days
 # and no promotion or rollback can reach it, together with the signatures of the digests it
 # deletes. It then runs `cosign verify` on `prod`'s digest, and on `last-good`'s, so a wrong
-# selection shows as a red run on the day it happens. The plan is
-# docs/archive/deploy/d1-flux-installed.md (*Decisions*, *Old artifact versions are
-# pruned daily*), and the operator's view is docs/deploy/flux-deploy-plane.md.
+# selection shows as a red run on the day it happens. The rule and
+# its reasons are in docs/deploy/flux-deploy-plane.md, *Retention of old artifact versions*.
 #
 # A red run reaches the operator through one GitHub issue, which `scripts/dev/scheduled_report.py`
 # opens on a red run on master and closes on the next green one.

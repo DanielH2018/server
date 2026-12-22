@@ -44,8 +44,9 @@ receives rendered Secrets that already carry plaintext.
 [ADR-0020](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) proposes that Flux apply
 the cluster from a promoted artifact. Flux then renders a role's Secrets itself, so the
 cluster must decrypt something. Flux's `kustomize-controller` decrypts SOPS natively, with an
-age key held in a Secret in `flux-system`. Slice D3 has the plan, in
-[d3-secrets.md](../archive/deploy/d3-secrets.md).
+age key held in a Secret in `flux-system`. *The cluster file* in
+[the secret-rotation runbook](../deploy/secret-rotation.md) says how the cluster's files are
+written and checked.
 
 Three options existed:
 
@@ -95,8 +96,8 @@ the operator's `cluster_vars.py write` regenerates the cluster file. CI holds no
 proves freshness by comparing hashes of `secrets.yml`'s ciphertext, never by decrypting.
 
 **The cluster key is one more key to keep.** It is not in `secrets.yml`, so the rotation
-registry does not track it. Rotating it is an operator-only procedure in slice D3 (*Rotating
-the cluster key*). Losing both copies means generating a new key and re-encrypting the
+registry does not track it. Rotating it is operator-only (*Rotating the cluster key*
+in [the secret-rotation runbook](../deploy/secret-rotation.md)). Losing both copies means generating a new key and re-encrypting the
 cluster files from a host, which needs no value from the cluster.
 
 **ADR-0003's "auto-encrypts" wording is narrower than it reads.** A creation rule applies

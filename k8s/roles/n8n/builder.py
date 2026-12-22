@@ -506,7 +506,7 @@ def verify_job(ctx: Context) -> list[Manifest]:
     edits `networkpolicy` must rename the Job and make Flux run it again. The Deployment is in
     the digest because a roll replaces the pod the policy selects.
 
-    The caller census (D5, *A fence admits every Job that dials through it*). The pod is
+    The caller census (`docs/deploy/flux-deploy-plane.md`, *The Job census*, Fences). The pod is
     `app: n8n-verify` in `k8s_namespace`, and it dials four ports and execs into nothing:
       - traefik:80, the control. netpol-baseline's `builder.py:traefik` admits its
         pod port 8000 with no `from:`, so any pod reaches it, and no peer is added;

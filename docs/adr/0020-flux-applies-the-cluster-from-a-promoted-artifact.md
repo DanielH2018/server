@@ -30,7 +30,7 @@ The [target architecture](../archive/design.md) re-measured all three, in its
 section *Cluster deploy plane*. The deployer's decision logic grew from 1,928 to 9,499 lines.
 Five path narrowings exist "because a path moved while the rendered bytes did not"
 ([#2810](https://github.com/DanielH2018/server/issues/2810)). Flux decrypts age natively.
-`daniel-box` read 44% to 54% memory in the D1 plan's readings of 2026-10-11 and 2026-10-12,
+`daniel-box` read 44% to 54% memory in slice D1's readings of 2026-10-11 and 2026-10-12,
 where ADR-0010 recorded 65%. These figures are context for the decision at the time, not live
 settings.
 
@@ -39,8 +39,7 @@ The answer was:
 
 > The Target Architecture docs are the source of truth
 
-That ruling adopts the slices from D1 on, beginning with
-[D1](../archive/deploy/d1-flux-installed.md). [#4695](https://github.com/DanielH2018/server/issues/4695)
+That ruling adopts the slices from D1 on. [#4695](https://github.com/DanielH2018/server/issues/4695)
 opened this record.
 
 ## Decision
@@ -108,7 +107,7 @@ their objects carry the tag's name and no emptied template reaches them at a ret
 - The deletion is not reversible. A revert of D6.20 restores `Orphan` and returns no object
   already deleted.
 - The `flux-deletion-drill` job proves the policy in a throwaway kind cluster. The ruleset
-  requires that check (D6 Open question 10, ruled 2026-10-25).
+  requires that check (operator ruling 2026-10-25).
 - At D6.20's base, `owner: flux` showed 0 moves back to Ansible, 1 retirement (uptime-kuma, 2026-11-04) and
   0 renames since D2.
 

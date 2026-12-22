@@ -10,6 +10,7 @@ input_boolean.bedroom_fan_manual:
   - script.bedroom_fan_set
   - script.bedroom_run_scenario
 input_boolean.bedroom_manual_off:
+  - automation.bedroom_lights_off_retry
   - automation.bedroom_manual_light_detect
   - automation.bedroom_tap_dial_control
   - script.bedroom_clear_overrides

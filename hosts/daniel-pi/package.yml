@@ -10,7 +10,7 @@
 # not name one.
 #
 # The pi-compose component ships the Pi's Compose project with its enable link. The project runs
-# docker-proxy and its docker-proxy-lifecycle sub-proxy, autoheal and wg-easy. autoheal reads
+# autoheal, its docker-proxy-lifecycle socket proxy and wg-easy. autoheal reads
 # `monitor_discord_webhook_url` through the Compose env file, which the pi-compose component's
 # `outputs:` entry renders. The Pi's SOPS file must hold that key (`host_secrets.py sync daniel-pi`,
 # operator-only), and `credentials:` does not name it.
