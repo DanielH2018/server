@@ -53,7 +53,7 @@ PRs (`PR_BUDGET`) is a gap. It cites the verdict's member of
 `scripts/deploy_tools/land_lib/outcome.py:Verdict`, because a verdict that several PRs end on
 points at the pipeline, not at one PR. Some rows do not count:
 
-- `settled`, `nothing-to-deploy` and `deferred`, which are not failures.
+- `settled`, `intended-outage`, `nothing-to-deploy` and `deferred`, which are not failures.
 - `merge-conflict` and `pr-ci-red`, which describe the PR itself.
 - A refusal with exit 75, which only says the PR's landing was already live.
 - A landing whose recorded cause is in `NOT_FAILURE_CAUSES`

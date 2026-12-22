@@ -8,8 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from _land_attempt_fakes import Attempts
 from _land_fakes import MERGE_SHA, Fakes
-from deploy_tools.land_lib.health_gate import GateResult
+from deploy_tools.land_lib.health_gate import Failure, GateResult
 from deploy_tools.land_lib import health_verdict, outcome
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.landing import Classification
@@ -88,6 +89,35 @@ def test_a_store_that_answers_within_the_retry_bound_settles(landing):
         health_verdict.health(ln)
     assert (exc.value.rc, exc.value.verdict) == (0, "settled")
     assert sleeps == [health_verdict.UNREADABLE_POLL_S]
+
+
+@pytest.mark.parametrize(
+    ("message", "verdict", "waits"),
+    [
+        (
+            "Intended-Outage: sonarr SonarrDown",
+            "intended-outage",
+            [health_verdict.UNREADABLE_POLL_S],
+        ),
+        ("", "unhealthy", []),
+    ],
+    ids=["declared", "undeclared"],
+)
+def test_only_a_declared_failure_waits_for_the_store_to_answer(
+    landing, message, verdict, waits
+):
+    commits = {"commits": [{"messageHeadline": "Drill", "messageBody": message}]}
+    record = Attempts(heads={"a" * 40: [message]}, attempts=["a" * 40])
+    ln, _ = _deployed(landing, Fakes(gh_views={"commits": commits}, record=record))
+    down = (Failure("sonarr", frozenset({"SonarrDown"})),)
+    sleeps = _gates(
+        ln,
+        GateResult(False, NOT_GRADED, unreadable=True, failures=down),
+        GateResult(False, ["sonarr: down"], failures=down),
+    )
+    with pytest.raises(Outcome) as exc:
+        health_verdict.health(ln)
+    assert (exc.value.verdict, sleeps) == (verdict, waits)
 
 
 def test_needs_manual_apply_when_a_plane_remains(landing, capsys):

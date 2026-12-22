@@ -33,12 +33,13 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import NamedTuple
 
 # `probe_lib` is a namespace package under `scripts/`, as in health.py.
 
 
 from diagnostics.probe_lib import alertmanager_api, core
-from lib import observability
+from lib import failing_inputs, observability
 from diagnostics.probe_lib.health_rollout import Pod
 from lib.obs_api import prom_query_url
 from lib.json_types import JsonObject, JsonValue, as_list, as_object, as_object_list
@@ -305,10 +306,24 @@ def flux_reference(tag: str, query: Query) -> float | None:
     return sample_value(rows[0]) if rows else None
 
 
+class Failing(NamedTuple):
+    """One reason the alert plane fails a tag.
+
+    Attributes:
+        line: what the gate prints.
+        input: the alert's name, or the `instance` of a probe that reads 0. "" for a failure
+            that is no reading, such as a probe with no fresh sample, so that no PR's
+            `Intended-Outage:` line can cover it.
+    """
+
+    line: str
+    input: str = ""
+
+
 def judge_alerts(
     tag: str, reference: float | None, query: Query
-) -> tuple[list[str], list[str]]:
-    """(failing lines, note lines) for the firing alerts of `tag` against `reference`."""
+) -> tuple[list[Failing], list[str]]:
+    """(failures, note lines) for the firing alerts of `tag` against `reference`."""
     gated: dict[SeriesKey, JsonObject] = {}
     for selector in gated_selectors(tag):
         for series in query(selector):
@@ -330,19 +345,22 @@ def judge_alerts(
                 f"reference {_when(reference)}"
             )
             continue
+        alertname = _labels(series).get("alertname", "")
         if active is None:
-            failing.append(f"  {_name(series)} firing, activation time unreadable")
+            line = f"  {_name(series)} firing, activation time unreadable"
+            failing.append(Failing(line, alertname))
             continue
         if prom_start is None:
             rows = query('process_start_time_seconds{job="prometheus"}')
             prom_start = sample_value(rows[0]) if rows else float("nan")
         if active <= prom_start + RESTART_SLACK_S:
-            failing.append(
+            line = (
                 f"  {_name(series)} firing, active since Prometheus started at "
                 f"{_when(prom_start)}, so its age is unknown"
             )
         else:
-            failing.append(f"  {_name(series)} firing since {_when(active)}")
+            line = f"  {_name(series)} firing since {_when(active)}"
+        failing.append(Failing(line, alertname))
     for series in query(note_selector(tag)):
         if _key(series) not in gated:
             notes.append(f"  note: {_name(series)} firing, outside the gated set")
@@ -352,8 +370,8 @@ def judge_alerts(
 PROBE_JOB = "blackbox-ingress"
 
 
-def unprobed_route(tag: str, query: Query) -> tuple[list[str], list[str]]:
-    """(failing lines, note lines) for a routed `tag` with no `probe_success` series.
+def unprobed_route(tag: str, query: Query) -> tuple[list[Failing], list[str]]:
+    """(failures, note lines) for a routed `tag` with no `probe_success` series.
 
     The blackbox job's static labels reach its `up` series, so `up{service="<tag>"}` exists
     exactly when Prometheus has loaded the tag's target. With the target loaded, no probe
@@ -367,12 +385,16 @@ def unprobed_route(tag: str, query: Query) -> tuple[list[str], list[str]]:
     """
     if query(f'up{{job="{PROBE_JOB}",service="{tag}"}}'):
         return [
-            f"  {tag}'s probe target is loaded but reported no probe_success series "
-            f"within {PROBE_WAIT_S}s"
+            Failing(
+                f"  {tag}'s probe target is loaded but reported no probe_success series "
+                f"within {PROBE_WAIT_S}s"
+            )
         ], []
     if not query(f'up{{job="{PROBE_JOB}"}}'):
         return [
-            f"  the {PROBE_JOB} job has no targets loaded, so {tag}'s route is unprobed"
+            Failing(
+                f"  the {PROBE_JOB} job has no targets loaded, so {tag}'s route is unprobed"
+            )
         ], []
     return [], [
         f"  note: {tag} has an ingress route that Prometheus does not probe yet; Flux loads "
@@ -382,8 +404,8 @@ def unprobed_route(tag: str, query: Query) -> tuple[list[str], list[str]]:
 
 def judge_probes(
     tag: str, reference: float, tools: PromTools
-) -> tuple[list[str], list[str]]:
-    """(failing lines, note lines) for `tag`'s ingress probes, waiting for a fresh sample.
+) -> tuple[list[Failing], list[str]]:
+    """(failures, note lines) for `tag`'s ingress probes, waiting for a fresh sample.
 
     `reference` is when the rollout completed. A sample at or before it may be the old pod's
     1 or a mid-rollout 0, so it decides nothing.
@@ -405,8 +427,10 @@ def judge_probes(
             break
         if tools.clock() >= deadline:
             return [
-                f"  probe {dict(k).get('instance', '?')} reported no sample after "
-                f"{_when(reference)} within {PROBE_WAIT_S}s"
+                Failing(
+                    f"  probe {dict(k).get('instance', '?')} reported no sample after "
+                    f"{_when(reference)} within {PROBE_WAIT_S}s"
+                )
                 for k in stale
             ], []
         tools.sleep(min(POLL_S, deadline - tools.clock()))
@@ -416,7 +440,13 @@ def judge_probes(
             f"  probe {dict(k).get('instance', '?')} reads probe_success "
             f"{sample_raw(s)} at {_when(stamps[k])}"
         )
-        (notes if sample_value(s) == 1 else failing).append(line)
+        value = sample_value(s)
+        if value == 1:
+            notes.append(line)
+        else:
+            failing.append(
+                Failing(line, dict(k).get("instance", "") if value == 0 else "")
+            )
     return failing, notes
 
 
@@ -428,6 +458,9 @@ def gate(
     tools: PromTools = DEFAULT_PROM,
 ) -> tuple[int, list[str]]:
     """(exit code, lines) for the alert plane of `tag`.
+
+    When it fails and every failure has a name, the last line is their `PROBE-FAILING:` line
+    (`lib.failing_inputs`).
 
     Args:
         tag: The deploy tag, which is every rule's and probe target's `service` label.
@@ -442,7 +475,7 @@ def gate(
             would not end inside `tools.deadline`.
     """
 
-    def judge() -> tuple[list[str], list[str]]:
+    def judge() -> tuple[list[Failing], list[str]]:
         failing, notes = judge_alerts(tag, reference, tools.query)
         if has_route:
             probe_failing, probe_notes = judge_probes(tag, probe_reference, tools)
@@ -459,13 +492,16 @@ def gate(
             raise observability.Unreadable(
                 f"{tag}: no time left for the {REREAD_WAIT_S}s re-read inside the "
                 f"{PROBE_TIMEOUT_S}s probe timeout, so this read stays unconfirmed:"
-                f"{failing[0]}"
+                f"{failing[0].line}"
             )
         tools.sleep(REREAD_WAIT_S)
         failing, notes = judge()
     if tools.silences is not None:
         notes += alertmanager_api.gate_notes(tag, tools.silences)
-    return (1 if failing else 0), failing + notes
+    lines = [f.line for f in failing] + notes
+    if failing and all(f.input for f in failing):
+        lines.append(failing_inputs.render(f.input for f in failing))
+    return (1 if failing else 0), lines
 
 
 def epoch(stamp: str | None) -> int | None:
