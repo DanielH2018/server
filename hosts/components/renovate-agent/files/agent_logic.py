@@ -191,6 +191,7 @@ def run_record(
     reason: str = "",
     moved: Delta | None = None,
     outcome: Outcome | None = None,
+    landed: list[int] | None = None,
 ) -> str:
     """One JSON line for `runs.jsonl`, the per-tick record the usage count reads.
 
@@ -200,7 +201,8 @@ def run_record(
     come from the measured delta, never the session's summary. A triage that only comments on
     or labels a PR moves nothing out of the open set, so `touched` — the left-open PRs whose
     `updatedAt` moved during the run — is the only field that records it, and a Renovate
-    rebase mid-session moves `updatedAt` as well.
+    rebase mid-session moves `updatedAt` as well. `landed` is the PRs the run's own lander
+    landed, where `merged` also counts one that anybody else merged during the run.
     """
     rec: dict = {"ts": ts, "result": result, "reason": reason}
     if moved is not None:
@@ -222,7 +224,40 @@ def run_record(
             rec["session_id"] = outcome.session_id
         if problems := harness_problems(outcome.summary):
             rec["harness_problems"] = problems
+    if landed is not None:
+        rec["landed"] = landed
     return json.dumps(rec, sort_keys=True)
+
+
+UNLANDED_METRIC = "homelab_renovate_agent_unlanded_sessions"
+
+
+def unlanded_sessions(runs: str) -> int:
+    """How many of the newest sessions in `runs`, in a row, landed no PR.
+
+    `runs` is `runs.jsonl`. A line with no `landed` field is no session, or is older than the
+    field, so it neither counts nor ends the row.
+    """
+    count = 0
+    for line in reversed(runs.splitlines()):
+        try:
+            landed = json.loads(line).get("landed")
+        except ValueError, AttributeError:
+            continue
+        if landed:
+            break
+        if landed is not None:
+            count += 1
+    return count
+
+
+def unlanded_textfile(count: int) -> str:
+    """The gauge file for `count` sessions in a row."""
+    return (
+        f"# HELP {UNLANDED_METRIC} Newest Renovate agent sessions in a row that landed no PR.\n"
+        f"# TYPE {UNLANDED_METRIC} gauge\n"
+        f"{UNLANDED_METRIC} {count}\n"
+    )
 
 
 HARNESS_PROBLEM = "HARNESS-PROBLEM:"

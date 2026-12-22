@@ -380,6 +380,27 @@ class TestRunRecord:
         rec = json.loads(al.run_record(100, "ran", "", outcome=outcome))
         assert rec["harness_problems"] == ["uv missing from PATH"]
 
+    @pytest.mark.parametrize(
+        "lines, count",
+        [
+            ([], 0),
+            ([[], [], [7]], 0),
+            ([[7], [], None, []], 2),
+            ([None, [], []], 2),
+        ],
+        ids=[
+            "no runs",
+            "newest landed",
+            "a skip does not end the row",
+            "older lines hold no field",
+        ],
+    )
+    def test_the_count_is_the_newest_sessions_in_a_row_that_landed_nothing(
+        self, lines, count
+    ) -> None:
+        runs = "\n".join(al.run_record(100, "ran", landed=landed) for landed in lines)
+        assert al.unlanded_sessions(runs + "\nnot json\n") == count
+
 
 class TestSkipExitCodes:
     """The Alive beat is the unit's ExecStartPost, so it fires on any exit 0. The quiet
