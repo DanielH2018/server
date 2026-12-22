@@ -153,17 +153,38 @@ runs above.
 
 ## Decision
 
-**The two reviewers match on the held-out cases, so the proposal is to retire the custom prompt
-in favour of `/code-review`, without a `REVIEW.md`.** The rule in *The plan* asks for that on a
-match. The plan expected a `REVIEW.md` to carry the repo rules over, but it added only noise.
+**The custom prompt stays, and its severity grading is fixed.** The operator ruled this on
+2026-12-22 ([#12897](https://github.com/DanielH2018/server/issues/12897)). The two reviewers
+match on the held-out cases, and the rule in *The plan* made retiring the prompt the proposal on
+a match. `/code-review` would first have had to supply what the pipeline reads from the reviewer:
+a severity and a confidence for each finding, and `operator_ruling`.
 
-Retiring the prompt is the operator's call, and it is open as
-[#12897](https://github.com/DanielH2018/server/issues/12897). `/code-review` would first have to
-supply what the pipeline reads from the reviewer: a severity and a confidence for each finding,
-and `operator_ruling`. The issue also names a smaller change, which is to fix how the prompt
-grades severity.
+**The change to the prompt is not scored.** No eval has run since, so nothing shows that it
+catches more. The rule came from two tuning cases, so a better score on those two would not be a
+fair check of it. The fan-out reviewer graded no held-out finding mostly below the action filter,
+so the held-out score has nothing for this change to gain.
 
-The prompt stays in use, unchanged, until that is decided.
+### What the saved reviews showed
+
+The fan-out reviewer raised two of its missed tuning findings in all six of their reviews, and
+graded them `low` in four. The four `low` grades and the two `medium` ones describe the same
+defects. What the four share is a remark that the change already admits the gap: the pull request
+filed it as a follow-up, or a documented list of known limits came close to covering it. In both
+`medium` reviews the reviewer noted the same admission and graded by effect anyway.
+
+The prompt said how to grade a `design` finding and gave no rule for a `correctness` one. It says
+that admitting a gap does not lower its severity.
+
+**The change should add few fix rounds.** Of the 71 `correctness` findings graded `low` at
+confidence 0.5 or more on healthy tuning PRs, none says that the change admits the gap. One comes
+close, by citing a later planned pull request. The 20 production review records with findings
+saved from 2026-12-19 to 2026-12-22 hold 8 more such findings, and none of those says it either.
+All 79 were read by hand.
+
+**A broader rule was left out.** It would have graded `medium` any finding where a realistic input
+gives a wrong result. Read by hand, roughly a third of those 71 healthy findings would then reach
+a fix round, on top of 2.8 actionable findings a review. It would not have caught any other tuning
+finding, because the fan-out reviewer never raised the rest at `low`.
 
 **The live reviewer runs on Opus 5.6, the model the eval scored.** The operator ruled on
 2026-12-22 to move it without a paid pass on Opus 5.5
