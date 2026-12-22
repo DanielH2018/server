@@ -4,7 +4,7 @@ The value's pairs run on fixture directories through `restart_values`. cloudflar
 bento-pdf render for real through `homelab_render.cluster`, with a fixture `.source` in
 `tmp_path`. The outside-role test reads a placeholder render of every tag, so this module
 carries a shard weight. pihole's and observability's stamps are in
-`test_renderer_self_rollout_restart.py`.
+`test_renderer_restart_fleet.py`.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_restart.py
 """

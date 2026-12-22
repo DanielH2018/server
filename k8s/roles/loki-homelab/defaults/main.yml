@@ -35,13 +35,3 @@ loki_homelab_cpu_limit: "1"
 loki_homelab_mem_limit: 1024Mi
 loki_homelab_cpu_request: "100m"
 loki_homelab_mem_request: 576Mi
-
-# Flux prunes by its inventory, which holds the Alloy ClusterRole and binding, so dropping one
-# deletes it live.
-manifests_rollout: loki-homelab
-
-# manifests_rollout names the Deployment; Alloy is a DaemonSet reading the same ConfigMap, so it
-# rolls as an extra.
-manifests_extra_rollouts:
-  - name: alloy
-    kind: daemonset

@@ -110,10 +110,9 @@ rolls Loki alone.
   (`scripts/renderer/template_filters/toposort.py:_entry_is_routed`). The Loki Deployment is
   `Recreate` (`k8s/roles/loki-homelab/builder.py:deployment`), so a change that rolls it takes log
   queries, pushes and the ruler down briefly.
-- **Its rollout.** Its default `manifests_rollout: loki-homelab` and the `alloy` entry in
-  `manifests_extra_rollouts` name the two workloads the renderer stamps with the restart
-  checksum (`k8s/roles/loki-homelab/defaults/main.yml:manifests_rollout`,
-  `k8s/roles/loki-homelab/defaults/main.yml:manifests_extra_rollouts`). The Kustomization's
+- **Its rollout.** The renderer stamps the restart checksum on `loki-homelab` and `alloy`,
+  because both read a ConfigMap of this render
+  (`scripts/renderer/renderer_lib/restart.py:restart_values`). The Kustomization's
   `wait` holds both rollouts (`scripts/renderer/renderer_lib/bundle.py:tag_kustomization`).
   `k8s_autodeploy: false` (`k8s/roles/loki-homelab/defaults/main.yml:k8s_autodeploy`) gates no
   apply: Flux applies every merged change. It still stops Renovate automerging the image bump.
