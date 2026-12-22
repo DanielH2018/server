@@ -144,6 +144,8 @@ extra_javascript:
   # Runs in the browser because the filter is the reader's choice; it sits after fqdn-links.js so a
   # filter matches the resolved links.
   - assets/table-filter.js
+  # The column names a phone shows beside each value of a wide table.
+  - assets/stacked-rows.js
 
 # Resolves at build time because a path to URL map is fully known then; the leading underscore keeps
 # it out of the Scripts reference.
