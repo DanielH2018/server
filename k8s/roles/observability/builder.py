@@ -93,6 +93,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         {
             script: role_file(ctx, f"files/{script}", rstrip=False),
             "flux_job_connect.py": ctx["flux_job_connect"],
+            "flux_job_kube.py": ctx["flux_job_kube"],
             "flux_job_verify.py": ctx["flux_job_verify"],
         },
     )
