@@ -10,12 +10,13 @@ from deploy_tools.land_lib.outcome import Cause, Ending, Next, Verdict
 
 from deploy_ui_lib import deploy_ui_states as states
 from deploy_ui_lib.deploy_ui_dismissals import FILE_NAME
-from test_deploy_ui_changes import NOW, _left_app, _records
+from deploy_ui_lib.deploy_ui_writes import KEY_HEADER
+from test_deploy_ui_changes import KEY, NOW, _left_app, _records
 from test_deploy_ui_changes import make_app  # noqa: F401 (the fixture, found by name)
 from test_deploy_ui_page_js import page_eval
 from test_deploy_ui_states import _landing
 
-HEADERS = {"X-Deploy-UI": "1", "Content-Type": "application/json"}
+HEADERS = {"X-Deploy-UI": "1", "Content-Type": "application/json", KEY_HEADER: KEY}
 BY_HAND = Ending("", ("claude-agent",), Next.APPLY_BY_HAND)
 SOAK_FAILED = Ending(Cause.SOAK_FAILED, ("tft-assistant",), Next.OPERATOR)
 # Two hours ago, past `FINISHED_S`, so a row that read as finished would leave the table.

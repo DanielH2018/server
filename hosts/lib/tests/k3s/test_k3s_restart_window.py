@@ -58,6 +58,7 @@ _KEYS = (
     "renovate_agent_gh_read_token: x\n"
     "renovate_agent_claude_oauth_token: x\n"
     "sonarr_api_key: x\n"
+    "deploy_ui_proxy_key: x\n"
     "arr_discord_webhook_url: x\n"
 )
 

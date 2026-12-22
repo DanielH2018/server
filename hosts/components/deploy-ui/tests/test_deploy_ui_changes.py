@@ -22,10 +22,12 @@ from lib.exit_codes import USAGE_ERROR
 
 import deploy_ui
 from deploy_ui_lib.deploy_ui_gates import MASTER_CI
+from deploy_ui_lib.deploy_ui_writes import PROXY_KEY
 from test_deploy_ui_states import StatusRun, _landing
 
 NOW = 1_764_300_000.0
 BRANCH = "worktree-fanout-10577"
+KEY = "route-key-value"
 # What the batch's host prints for `board_command`: the pipeline is in its land phase, so the
 # unit is active and `.fanout/phase` still names the review that ran before it.
 HOST_REPLY = (
@@ -89,7 +91,11 @@ def make_app(tmp_path):
                 return _board(manifests, reply)
             return land_status(argv)
 
+        creds = tmp_path / "creds"
+        creds.mkdir(exist_ok=True)
+        (creds / PROXY_KEY).write_text(KEY)
         cfg = deploy_ui.Config(
+            credentials_dir=creds,
             repo=tmp_path,
             state_dir=tmp_path / "logs",
             bind="127.0.0.1",

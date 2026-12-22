@@ -10,6 +10,7 @@ import pytest
 
 import deploy_ui
 from deploy_ui_lib import deploy_ui_reads as reads
+from deploy_ui_lib.deploy_ui_writes import KEY_HEADER, PROXY_KEY
 from lib.tree_lock import TREE_LOCK
 
 TREE_LOCK_NAME = pathlib.PurePath(TREE_LOCK).name
@@ -49,7 +50,12 @@ TABLE: dict[tuple[str, ...], tuple[str, int | str]] = {
         0,
     ),
 }
-HDRS = {"X-Deploy-UI": "1", "Content-Type": "application/json"}
+KEY = "route-key-value"
+HDRS = {
+    "X-Deploy-UI": "1",
+    "Content-Type": "application/json",
+    KEY_HEADER: KEY,
+}
 
 
 def _proc_locks_line(path, waiter=None):
@@ -91,7 +97,11 @@ def _bare_config(tmp_path):
 
 @pytest.fixture
 def app(tmp_path, lock_dir):
+    creds = tmp_path / "creds"
+    creds.mkdir()
+    (creds / PROXY_KEY).write_text(KEY)
     cfg = deploy_ui.Config(
+        credentials_dir=creds,
         repo=tmp_path,
         state_dir=tmp_path / "logs",
         bind="127.0.0.1",

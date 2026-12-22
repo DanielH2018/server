@@ -74,6 +74,7 @@ def test_the_unit_hands_the_daemon_the_games_their_token_loki_and_a_kubeconfig(
     assert {"name": "valheim", "deployments": ["valheim", "valheim-stats"]} in games
     assert f"Environment=DEPLOY_UI_GAMES_FILE={games_file}\n" in unit
     assert "ImportCredential=games_panel_token\n" in unit
+    assert "ImportCredential=deploy_ui_proxy_key\n" in unit
     assert f"Environment=DEPLOY_UI_NAMESPACE={context['k8s_namespace']}\n" in unit
     assert f"Environment=KUBECONFIG=/home/{context['sys_user']}/.kube/config\n" in unit
     assert (
