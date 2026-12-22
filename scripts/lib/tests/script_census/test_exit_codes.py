@@ -10,6 +10,7 @@ Run: uv run pytest scripts/lib/tests/script_census/test_exit_codes.py
 """
 
 import ast
+import re
 
 import pytest
 from _row_table import Census, Subject, check, proof_problems, tracked
@@ -252,13 +253,42 @@ USAGE_IS_64 = Census(
 )
 
 
-def test_no_entry_point_exits_2_for_a_usage_error_or_an_unnamed_outcome():
-    problems = check(USAGE_IS_64)
+_OWN_USAGE_CODE = re.compile(r"\bUSAGE\w*\s*=\s*64\b|\b(?:exit\(|return )64\b")
+
+SHIPPED_SCRIPTS_TAKE_64_FROM_OS = Census(
+    name="shipped-scripts-take-the-usage-code-from-os",
+    reason=(
+        "A script a host package ships cannot import `lib.exit_codes`, and `os.EX_USAGE` is "
+        "the same 64 from the standard library. Use it in place of a copy."
+    ),
+    files=lambda: [rel for rel in tracked("hosts/*.py") if "/tests/" not in rel],
+    offence=lambda s: [f"writes {m}" for m in _OWN_USAGE_CODE.findall(s.text)],
+    red=(
+        Subject("a.py", "USAGE_ERROR = 64\n"),
+        Subject("b.py", "        self.exit(64, message)\n"),
+        Subject("c.py", "    return 64\n"),
+    ),
+    green=(
+        Subject("a.py", "    return os.EX_USAGE\n"),
+        Subject("b.py", "RESTART_NAME_MAX = 64\n"),
+    ),
+    min_matches=60,
+    must_find=frozenset({"hosts/lib/bootstrap_anchor.py"}),
+)
+USAGE_ROWS = pytest.mark.parametrize(
+    "row", [USAGE_IS_64, SHIPPED_SCRIPTS_TAKE_64_FROM_OS], ids=lambda row: row.name
+)
+
+
+@USAGE_ROWS
+def test_a_usage_error_has_one_code(row):
+    problems = check(row)
     assert not problems, "\n".join(problems)
 
 
-def test_the_usage_census_flags_its_red_subjects_and_passes_its_green_ones():
-    assert proof_problems(USAGE_IS_64) == []
+@USAGE_ROWS
+def test_each_usage_census_flags_its_red_subjects_and_passes_its_green_ones(row):
+    assert proof_problems(row) == []
 
 
 def test_lib_argument_parser_exits_64_on_a_bad_flag_and_in_a_subparser(capsys):

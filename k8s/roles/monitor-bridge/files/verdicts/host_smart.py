@@ -1,9 +1,5 @@
 """SMART verdicts for check.py — what scrutiny reports about the drives.
 
-Its own module rather than a section of `verdicts/host.py`, which had reached the 600-line cap
-in `tests/repo/ratchets/test_module_length_ratchet.py` exactly, so the next line added to it
-failed CI (issue #1708).
-
 Three arms, all read by `check_scrutiny` (checks/host_thermal.py): the collector's freshness,
 the per-device SMART status and temperature, and NVMe wear. Drive TEMPERATURE belongs here: the
 `hosts` rules in observability exclude the NVMe chips from their temperature arms.

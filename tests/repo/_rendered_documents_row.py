@@ -1,8 +1,4 @@
-"""The rendered-documents census row: a renderer module reads a rendered object as a `K8sObject`.
-
-The row sits in its own module because `test_census_rows_python.py`, which imports it into
-`ROWS`, is at the cap for a test module.
-"""
+"""The rendered-documents census row: a renderer module reads a rendered object as a `K8sObject`."""
 
 import ast
 

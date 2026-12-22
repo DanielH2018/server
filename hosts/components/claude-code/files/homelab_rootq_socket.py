@@ -33,6 +33,7 @@ that rootq's own refusals use.
 and no user site directory reaches a root process. The helper never starts a shell.
 """
 
+import os
 import json
 import re
 import socket
@@ -64,8 +65,6 @@ STREAM_MAX = 512 * 1024
 PATH_SHAPE = re.compile(r"/[A-Za-z0-9._@+:,=/-]{0,4095}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"}
-# `lib/exit_codes.py:USAGE_ERROR`, which this host-shipped script cannot import.
-USAGE_ERROR = 64
 REFUSED = 2
 
 
@@ -199,7 +198,7 @@ def serve(
 def main(argv: list[str], fd: int = 0) -> int:
     if len(argv) > 1:
         print("homelab-rootq-socket takes no arguments", file=sys.stderr)
-        return USAGE_ERROR
+        return os.EX_USAGE
     try:
         conn = socket.socket(fileno=fd)
     except OSError as err:
@@ -208,11 +207,11 @@ def main(argv: list[str], fd: int = 0) -> int:
             f"connection on stdin ({err.strerror})",
             file=sys.stderr,
         )
-        return USAGE_ERROR
+        return os.EX_USAGE
     with conn:
         if conn.family != socket.AF_UNIX:
             print("homelab-rootq-socket answers only a unix socket", file=sys.stderr)
-            return USAGE_ERROR
+            return os.EX_USAGE
         serve(conn)
     return 0
 

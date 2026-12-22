@@ -1,8 +1,7 @@
 """The GHCR half of `forge.py`: the OCI distribution reads `promote.py` makes of ghcr.io.
 
 `forge.py` re-exports `Registry`, so a caller names it as `forge.Registry` and never imports
-this module. The registry's names and URLs are `forge_state.py`'s. `Registry` moved here when
-`forge.py` reached its length cap and the check-runs reader needed room to page.
+this module. The registry's names and URLs are `forge_state.py`'s.
 """
 
 import base64

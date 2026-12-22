@@ -157,8 +157,7 @@ def test_a_script_that_checks_argv_first_is_clean(tmp_path):
     assert _help_failure(script) is None
 
 
-# Role scripts that exit 64 rather than argparse's 2 for a usage error: a role ships only its own
-# `files/`, so each holds a local `USAGE_ERROR = 64`.
+# Shipped scripts that exit 64 rather than argparse's 2 for a usage error.
 EXIT_64_ON_A_BAD_FLAG = (
     "k8s/roles/monitor-bridge/files/check.py",
     "k8s/roles/monitor-bridge/files/cli.py",

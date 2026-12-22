@@ -4,7 +4,7 @@ A role that lists `render_sops_manifests` gets each manifest copied byte for byt
 `cluster/<tag>/` and `decryption` on its Kustomization; one that lists none gets neither. A
 manifest without the substitute-disabled annotation fails the render, and a missing one is
 refused. Split out of `test_renderer_bundle.py`, which holds the rest of the bundle writer's
-tests, when D5's namespace PR took that file past its line cap. Every render copies `DOTENV`, a
+tests. Every render copies `DOTENV`, a
 fixture cluster file in `tmp_path` holding fake ciphertext.
 
 Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_bundle_sops.py
