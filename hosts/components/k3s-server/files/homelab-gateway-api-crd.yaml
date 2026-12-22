@@ -1,0 +1,21 @@
+# Overrides k3s's bundled gateway-api-crd chart, whose upgrade cannot succeed on v1.37.3+k3s1.
+# The chart sets takeOwnership, which turns server-side apply off, and forceConflicts, which Helm
+# refuses without it. klipper-helm v0.14.0 fails to clear the flag, and the Job then re-runs every
+# few seconds without end. k3s v1.37.4+k3s1 carries the fixed klipper-helm.
+#
+# failurePolicy is not optional: a HelmChartConfig defaults it to `reinstall`, which overrides the
+# chart's own `retry` and uninstalls the release that holds the Gateway API CRDs.
+#
+# To retire this, delete the file in the PR that moves k3s_version. k3s leaves the live object in
+# place, which keeps the old version working until the upgrade lands. Once daniel-box runs the
+# fixed version, the operator removes it:
+#   sudo k3s kubectl -n kube-system delete helmchartconfig gateway-api-crd
+#   sudo k3s kubectl -n kube-system delete addon homelab-gateway-api-crd
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: gateway-api-crd
+  namespace: kube-system
+spec:
+  forceConflicts: false
+  failurePolicy: retry
