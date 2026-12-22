@@ -179,14 +179,19 @@ def test_a_reland_git_could_not_compare_after_the_merge_refuses():
 def test_a_landing_that_merged_its_pr_ignores_what_master_took_next():
     """A batch holder merges its members after its own PR, and one may edit landing code."""
     ln, _ = make_landing(Fakes(stale_after_merge=["a.py"]))
-    ln.merge_sha, ln.direct_merge_subject = "m" * 40, "Own"
+    ln.merge_sha = "m" * 40
+    with pytest.raises(fresh.GradeFresh):
+        classify.refuse_stale_code(ln)
+    ln.direct_merge_subject = "Own"
     classify.refuse_stale_code(ln)
 
 
 def test_a_fresh_checkouts_grading_does_not_move_again(monkeypatch):
-    monkeypatch.setenv(fresh.CHILD_ENV, "1")
     ln, _ = make_landing(Fakes(stale_after_merge=["a.py"]))
     ln.merge_sha = "m" * 40
+    with pytest.raises(fresh.GradeFresh):
+        classify.refuse_stale_code(ln)
+    monkeypatch.setenv(fresh.CHILD_ENV, "1")
     classify.refuse_stale_code(ln)
 
 
