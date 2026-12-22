@@ -446,14 +446,11 @@ def test_an_install_directory_resolves_only_what_its_role_ships(tmp_path):
 
 
 def test_a_staged_copy_is_checked_against_its_own_install_only():
-    # github_rest.py ships to three install directories; a union would resolve through siblings.
+    # host_lib.py ships to two install directories; a union would resolve through siblings.
     checker = _checker()
-    staged = _install("/usr/lib/homelab/renovate-notify") / "github_rest.py"
+    staged = _install("/usr/lib/homelab/deploy-ui") / "host_lib.py"
     dirs = dict(checker.members())[staged]
-    assert dirs == [
-        _install("/usr/lib/homelab/renovate-notify"),
-        _install("/usr/lib/homelab"),
-    ]
+    assert dirs == [_install("/usr/lib/homelab/deploy-ui")]
 
 
 DEPLOY_UI_UNIT = (

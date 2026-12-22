@@ -32,7 +32,7 @@ A role script runs from the path a host component's `files` entry installs it to
 that layout under a temporary root, and a role entry is reached from its staged copy, so an
 import resolves only against what the role actually ships beside it. `stdlib_only_set()`
 keys a staged member by its tree source; `members()` keeps each staged copy with its own
-install's directories, because `github_rest.py` ships to three of them and a union of their
+install's directories, because `host_lib.py` ships to two of them and a union of their
 directories would resolve an import through a sibling only another install carries.
 
 Run: uv run pytest scripts/lib/tests/script_census/test_stdlib_only.py
