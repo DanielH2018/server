@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the SessionStart hook's other-live-sessions and unlabelled-worktree lines.
 
-They share the `run` seam that `other_live_sessions` and `unlabelled_worktree_lines` take,
-and moved out of test_session_health.py when it hit the module-length cap.
+They share the `run` seam that `other_live_sessions` and `unlabelled_worktree_lines` take.
 
 Run: uv run pytest .claude/hooks
 """
