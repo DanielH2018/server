@@ -947,6 +947,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Bytes used on each host's root filesystem. The Disk space tile has the share of the disk they take.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -980,25 +981,20 @@
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "normal"
+              "mode": "none"
             },
             "thresholdsStyle": {
-              "mode": "line+area"
+              "mode": "off"
             }
           },
           "mappings": [],
-          "max": 1000000000000,
           "min": 0,
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
-                "value": 0
-              },
-              {
-                "color": "red",
-                "value": 850000000000
+                "color": "green",
+                "value": null
               }
             ]
           },
@@ -1106,10 +1102,10 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "node_filesystem_size_bytes{fstype=~\"ext4|xfs\", job=~\"$server\"} - node_filesystem_free_bytes{fstype=~\"ext4|xfs\", job=~\"$server\"}",
+          "expr": "node_filesystem_size_bytes{mountpoint=\"/\",job=~\"$server\"} - node_filesystem_free_bytes{mountpoint=\"/\",job=~\"$server\"}",
           "hide": false,
           "intervalFactor": 2,
-          "legendFormat": "Used Disk Space",
+          "legendFormat": "{{instance}}",
           "refId": "A",
           "step": 600
         }
@@ -1122,6 +1118,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Memory each host cannot hand out: total minus available.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1155,25 +1152,20 @@
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "normal"
+              "mode": "none"
             },
             "thresholdsStyle": {
-              "mode": "line+area"
+              "mode": "off"
             }
           },
           "mappings": [],
-          "max": 16000000000,
           "min": 0,
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
-                "value": 0
-              },
-              {
-                "color": "red",
-                "value": 10000000000
+                "color": "green",
+                "value": null
               }
             ]
           },
@@ -1347,10 +1339,10 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes",
+          "expr": "node_memory_MemTotal_bytes{job=~\"$server\"} - node_memory_MemAvailable_bytes{job=~\"$server\"}",
           "hide": false,
           "intervalFactor": 2,
-          "legendFormat": "Unavailable Memory",
+          "legendFormat": "{{instance}}",
           "refId": "G",
           "step": 600
         },
@@ -1439,7 +1431,7 @@
           "step": 40
         }
       ],
-      "title": "Available Memory",
+      "title": "Memory in use",
       "type": "timeseries"
     },
     {
