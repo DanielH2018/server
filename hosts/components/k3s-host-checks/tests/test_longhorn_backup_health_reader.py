@@ -75,8 +75,7 @@ def test_reader_pins_the_journal_transport(tmp_path):
         'printf "%s\\n" "$*" | grep -q -- "--since -26h" || exit 64\n'
         'printf "%s\\n" "$*" | grep -q -- "--output=cat" || exit 64\n'
         'case "$*" in\n'
-        '  *"-t b2-deletions"*) echo "UNPRICED — backup-abc123" ;;\n'
-        '  *"-t b2-budget"*) echo "OVER BUDGET: daily-on-B2 — rebalance" ;;\n'
+        '  *"-t b2-retention"*) echo "b2-retention: FAILED 1: a/pvc-a/x.blk" ;;\n'
         "  *) exit 64 ;;\n"
         "esac\n",
     )
@@ -93,8 +92,7 @@ def test_reader_pins_the_journal_transport(tmp_path):
     assert proc.returncode == 0, proc.stderr
     # Rank-1 kubectl failures win the push slot, so the B2 verdict is read from the reader's full
     # logged message.
-    assert "b2-deletions reported UNPRICED" in logged(proc.stdout)
-    assert "b2-budget reported OVER BUDGET" in logged(proc.stdout)
+    assert "b2-retention reported FAILED" in logged(proc.stdout)
 
 
 def test_reader_logs_its_full_verdict_on_stdout_not_stderr(tmp_path):
@@ -147,7 +145,7 @@ def test_reader_treats_a_clean_bool_env_normally(tmp_path):
     env = _reader_env(
         tmp_path,
         LONGHORN_BACKUP_KUBECTL="/bin/false",
-        LONGHORN_B2_DELETIONS_CRON_EXPECTED="False",
+        LONGHORN_B2_RETENTION_CRON_EXPECTED="False",
     )
     proc = subprocess.run(
         reader_argv(),
@@ -162,14 +160,14 @@ def test_reader_treats_a_clean_bool_env_normally(tmp_path):
 def test_reader_exits_nonzero_on_an_unrecognized_bool_env(tmp_path):
     """An expected-cron flag must REFUSE an unrecognized value, not fold it into False.
 
-    `_require_bool_env` backs LONGHORN_B2_DELETIONS_CRON_EXPECTED, and False there means a
+    `_require_bool_env` backs LONGHORN_B2_RETENTION_CRON_EXPECTED, and False there means a
     missing cron goes unreported. A typo'd or truncated export must fail loudly the way a
     missing var does, not fold silently into "not expected".
     """
     env = _reader_env(
         tmp_path,
         LONGHORN_BACKUP_KUBECTL="/bin/false",
-        LONGHORN_B2_DELETIONS_CRON_EXPECTED="maybe",
+        LONGHORN_B2_RETENTION_CRON_EXPECTED="maybe",
     )
     proc = subprocess.run(
         reader_argv(),
@@ -179,7 +177,7 @@ def test_reader_exits_nonzero_on_an_unrecognized_bool_env(tmp_path):
         timeout=30,
     )
     assert proc.returncode != 0
-    assert "LONGHORN_B2_DELETIONS_CRON_EXPECTED" in proc.stderr
+    assert "LONGHORN_B2_RETENTION_CRON_EXPECTED" in proc.stderr
     assert "maybe" in proc.stderr
 
 

@@ -1,9 +1,9 @@
 # The tunables of the backup-health, disk-health and token-drift checks. The renderer loads this
 # file beneath component.yml's own defaults.
 
-# Fire stamp for the B2-accounting cron, owned by sys_user so cron writes and backup-health reads
-# it.
-# Check 10 tells 'fired and failed' from 'stopped' by it; the /etc/cron.d stat cannot (0700 root).
+# Fire stamp for the B2 Object Lock sweep's timer, owned by sys_user so the unit writes it and
+# backup-health reads it.
+# Check 10 tells 'fired and failed' from 'stopped' by it.
 k3s_cron_fired_stamp_dir: /var/lib/longhorn-cron-fired
 # Nightly cadence: allows two consecutive failed or skipped nights.
 # Move it with the cadence: check 7's stamp age is the drill's only alert path.
@@ -37,15 +37,6 @@ k3s_longhorn_weekly_backup_max_age_hours: 198
 # (test_rule_deadline_literals.py).
 k3s_longhorn_backup_health_cron_minute: "*/10"
 
-# 07:10 charges the day's completed deletions, 07:20 re-lists the block tree. That ORDER is the
-# constraint:
-# a deletion can only be priced by a listing taken before it. Both stay on the UTC day B2's counters
-# reset.
-k3s_b2_deletion_accounting_cron_hour: "7"
-k3s_b2_deletion_accounting_cron_minute: "10"
-k3s_b2_budget_cron_hour: "7"
-k3s_b2_budget_cron_minute: "20"
-
 # The bucket has no default retention: each run locks every Longhorn object to now plus
 # RETENTION_DAYS;
 # a new block stays unlocked until the next run.
@@ -58,9 +49,9 @@ k3s_b2_retention_cron_minute: "30"
 #
 # A PROXY, and the health script says so in its message: it counts Longhorn's own daily backups,
 # not the other callers of the same account-wide cap. Those are monitor-bridge's B2 checks
-# (authorize and bucket listing, held to B2_PROBE_INTERVAL_S), the two ledger crons above, and a
-# hand-run `probe.py b2-budget` or `b2_drain.py`. The budget reserves no share for them; where it
-# sits is set by the growth-tripwire reasoning below.
+# (authorize and bucket listing, held to B2_PROBE_INTERVAL_S), the retention sweep above, and a
+# hand-run `probe.py b2-longhorn`. The budget reserves no share for them; where it sits is set by
+# the growth-tripwire reasoning below.
 #
 # Raising it is NOT silencing the warning — this arm counts backups, not what they cost, so a
 # threshold below the normal count fires every morning on a condition deliberately created, and
@@ -73,28 +64,12 @@ k3s_b2_retention_cron_minute: "30"
 # rather than coming from a per-backup cost model.
 #
 # 16: every backed-up volume uses 16 MiB blocks, so block count per volume fell about 8.6x
-# (sonarr 200 -> 23, prowlarr 216 -> 25) and with it the prune cost each backup carries.
-# `probe.py b2-budget` prices a stored block at ~2 Class C, matching the two shards it could
-# price (d4: 50 blocks / 101 C, d6: 35 / 70 C). The worst projected shard is ~220 Class C
-# against the 2100 budget, where d2 alone was 1359 at 2 MiB blocks.
+# (sonarr 200 -> 23, prowlarr 216 -> 25) and with it the prune cost each backup carries. Cost is
+# therefore not the binding constraint and the count is, which is when a growth tripwire has to
+# stay tight. 16 sits just above what a migration-sized night produced (12).
 #
-# Deliberately 16 rather than the ~24 the arithmetic allows. All 21 volumes backing up on one day
-# would cost roughly 790 Class C, so cost is not the binding constraint and the count is —
-# which is exactly when a growth tripwire has to stay tight. 16 sits just above what a
-# migration-sized night produced (12) rather than at the ceiling.
-#
-# PROMOTING TO 24. Elapsed time is not the gate; these three are:
-#
-#   1. Every shard has been priced. `probe.py b2-budget` can only cost a shard whose volumes
-#      already hold backups, so while a weekday's volumes have none yet (after a rebuild, say)
-#      the ~220 worst-shard figure above is a projection. Promote on the measured number.
-#   2. That measured worst shard is not materially above ~220 Class C. If it is, the ~2 C/block
-#      model is wrong and the arithmetic behind 24 goes with it.
-#   3. The arm has not fired at 16 on a day with no deliberate burst. A tripwire already firing
-#      on ordinary traffic is one to investigate, not one to loosen.
-#
-# b2-budget models cost, it does not measure it — B2 publishes no usage API, so the console's
-# Caps & Alerts page stays the only ground truth for what was actually spent.
+# B2 publishes no usage API, so the console's Caps & Alerts page is the only ground truth for
+# what was actually spent.
 #
 # Raise it only together with a decision about the cap itself, never to silence the warning.
 #

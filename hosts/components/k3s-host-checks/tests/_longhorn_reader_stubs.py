@@ -203,25 +203,11 @@ def _reader_env(tmp_path, **overrides) -> dict:
             # Installed an hour before NOW: the reader grants the freshly-provisioned grace, keeping
             # the green path green.
             # A check 10 test overrides the path or backdates its mtime.
-            "LONGHORN_B2_DELETIONS_CRON_FILE": str(
-                _touch_cron(tmp_path, "b2-deletion-accounting")
-            ),
-            "LONGHORN_B2_DELETIONS_CRON_EXPECTED": "True",
-            # No fire stamp: the cron has not fired, so the install-time grace above decides.
-            "LONGHORN_B2_DELETIONS_CRON_FIRED_STAMP": str(
-                tmp_path / "fired" / "b2-deletion-accounting"
-            ),
-            "LONGHORN_B2_BUDGET_CRON_FILE": str(
-                _touch_cron(tmp_path, "b2-budget-listing")
-            ),
-            "LONGHORN_B2_BUDGET_CRON_EXPECTED": "True",
-            "LONGHORN_B2_BUDGET_CRON_FIRED_STAMP": str(
-                tmp_path / "fired" / "b2-budget-listing"
-            ),
             "LONGHORN_B2_RETENTION_CRON_FILE": str(
                 _touch_cron(tmp_path, "b2-retention")
             ),
             "LONGHORN_B2_RETENTION_CRON_EXPECTED": "True",
+            # No fire stamp: the cron has not fired, so the install-time grace above decides.
             "LONGHORN_B2_RETENTION_CRON_FIRED_STAMP": str(
                 tmp_path / "fired" / "b2-retention"
             ),
