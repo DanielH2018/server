@@ -9,7 +9,7 @@ WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"]
 
 
 def claude_rules(ctx: Context, networks: list[str]) -> list[dict[str, str | list[str]]]:
-    """One rule per level, and one per path exception, from each entry's `claude_access`.
+    """One rule per level, and one per `post_reads`, from each entry's `claude_access`.
 
     They belong ahead of the per-tier rules, because Authelia takes the first match. An entry
     without the key keeps its tier for both accounts. The levels are:
@@ -18,8 +18,8 @@ def claude_rules(ctx: Context, networks: list[str]) -> list[dict[str, str | list
     - `tests_only`: the UI tests' account reads it and the agent's does not open it.
     - `read_only`: both read it.
 
-    `post_reads` lists path patterns the app reads with POST. `closed_paths` lists path patterns
-    neither account may request. Authelia matches both against the path and its query string.
+    `post_reads` lists path patterns the app reads with POST. Authelia matches each against the
+    path and its query string.
 
     Args:
         ctx: The role's render context.
@@ -30,7 +30,7 @@ def claude_rules(ctx: Context, networks: list[str]) -> list[dict[str, str | list
         not roll Authelia.
 
     Raises:
-        ValueError: `claude_access` on an entry that is not gated, or a path list on a
+        ValueError: `claude_access` on an entry that is not gated, or `post_reads` on a
             `closed` one, where it would change nothing.
     """
     agent = f"user:{ctx['authelia_k8s_agent_user']}"
@@ -45,21 +45,11 @@ def claude_rules(ctx: Context, networks: list[str]) -> list[dict[str, str | list
         name, level = entry["name"], access["level"]
         if not gated(entry):
             raise ValueError(f"{name!r} declares claude_access but is not gated")
-        closed_paths = access.get("closed_paths")
         post_reads = access.get("post_reads")
-        if level == "closed" and (closed_paths or post_reads):
-            raise ValueError(f"{name!r} is closed, so its path lists change nothing")
+        if level == "closed" and post_reads:
+            raise ValueError(f"{name!r} is closed, so its post_reads change nothing")
         host = f"{entry['hostname']}.local.{ctx['domain']}"
         hosts[level].append(host)
-        if closed_paths:
-            scoped.append(
-                {
-                    "domain": host,
-                    "policy": "deny",
-                    "subject": both,
-                    "resources": closed_paths,
-                }
-            )
         if post_reads:
             agent_reads = level == "read_only" and entry["auth_tier"] == "one_factor"
             scoped.append(

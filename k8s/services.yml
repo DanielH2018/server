@@ -11,7 +11,7 @@
 # auth_tier: the Authelia policy of the LAN name, required on a gated entry. The
 #   public name is always two_factor.
 # claude_access: what Claude's two Authelia accounts may do on the LAN name, when that is less
-#   than the tier allows: closed, tests_only or read_only, with its path exceptions
+#   than the tier allows: closed, tests_only or read_only, with the paths it reads by POST
 #   (k8s/roles/authelia/builder_lib/claude_rules.py:claude_rules).
 # tier: home-edge | home-automation | platform (template_filters/service_tier.py). An untiered
 #   service can be shed when a node is lost.
@@ -196,7 +196,7 @@ containers_list:
     public_route: false
     port: 6767
     auth_tier: one_factor
-    claude_access: {level: tests_only, closed_paths: ['(?i)^/+api/system/settings']}
+    claude_access: {level: closed}
     netpol_role_owned: true
     netpol_from:
       - traefik
@@ -579,7 +579,7 @@ containers_list:
     # DECIDED: two_factor, because the UI sets a collection to delete media through Sonarr and
     # Radarr, so a stolen password alone could empty the library.
     auth_tier: two_factor
-    claude_access: {level: read_only, closed_paths: ['(?i)^/+api/settings']}
+    claude_access: {level: closed}
   - name: zot
     # Unauthenticated registry: an ingress would put push and delete access on the LAN.
     tier: platform

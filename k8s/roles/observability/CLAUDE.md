@@ -136,29 +136,21 @@ applies the whole object.
 
 ## One config change, one restart
 
-This role sets `manifests_rollout: ''`, and each workload carries its own trigger. A
+Each workload carries its own trigger. A
 ConfigMap edit rolls its own pod: the builder hashes the ConfigMap body into that pod template
 as `checksum/config` (`k8s/roles/observability/builder_lib/common.py:_checksum`). A Secret edit rolls
 through the renderer's restart annotation, which hashes the Secrets a pod template
-names without putting their bytes in the annotation. The role's defaults list its workloads as
-`manifests_self_rollouts`, from
-`k8s/roles/observability/defaults/main.yml:observability_stabilise_workloads`. Each
-Secret reader names the rendered files its pod reads in `restart_secrets`:
-`secret-prometheus-scrape-credentials.yaml` for prometheus, `secret-grafana-admin.yaml`,
-`grafana-sports-datasource-secret.yaml` and `grafana-warehouse-datasource-secret.yaml` for
-grafana, and `alertmanager-secret.yaml` for alertmanager. The first two render from the role's
-`render_secrets` entries. Each name in
-`k8s/roles/observability/builder_lib/grafana.py:POSTGRES_DATASOURCES` renders one
-`grafana-<name>-datasource` Secret, which Grafana mounts as a projected volume source beside
-its provisioning ConfigMap.
-`tests/services/scraping/test_observability_config_rolls_one_workload.py` holds that
-declaration equal to the Secrets each pod reads. One Secret edit then rolls its readers alone.
+names without putting their bytes in the annotation. prometheus reads the
+`prometheus-scrape-credentials` Secret, alertmanager reads `alertmanager-config`, and grafana
+reads `grafana-admin` and one `grafana-<name>-datasource` for each name in
+`k8s/roles/observability/builder_lib/grafana.py:POSTGRES_DATASOURCES`, mounted as a projected
+volume source beside its provisioning ConfigMap. One Secret edit rolls its readers alone.
 An Alertmanager config edit rolls Alertmanager alone.
 
 **An initContainer writes Grafana's admin password.** `GF_SECURITY_ADMIN_PASSWORD` seeds only a
 new database, so the `admin-password` initContainer in `k8s/roles/observability/builder_lib/grafana.py:grafana` runs `grafana cli
 admin reset-admin-password` from the `grafana-admin` Secret before every Grafana start. A
-rotated `grafana_admin_password` changes `secret-grafana-admin.yaml`, the annotation rolls grafana,
+rotated `grafana_admin_password` changes that Secret, the annotation rolls grafana,
 and the initContainer writes the new password. grafana is `Recreate`, so no server holds the
 SQLite file while the CLI runs. The renderer's restart annotation rolls grafana when the
 Secret changes.
@@ -172,10 +164,8 @@ seconds, so a board edit rolls nothing either. The renderer's
 restart annotation hashes the ConfigMaps a pod mounts, but it skips every name in
 `scripts/renderer/renderer_lib/restart.py:RELOADED_IN_PLACE`. Without that list, a board edit
 would restart the `Recreate` grafana pod, and a rule edit would restart Prometheus.
-`scripts/renderer/tests/manifests/test_renderer_self_rollout_restart.py::test_a_board_or_rule_edit_after_the_flip_moves_no_restart_value`
+`scripts/renderer/tests/manifests/test_renderer_restart_fleet.py::test_a_board_or_rule_edit_moves_no_restart_value`
 renders the role and holds both values still across such an edit.
-
-Every entry declares `restart_on: []`, which the renderer ignores for a self-rollout entry.
 
 **Widen the hash when you add a `data:` key.** Every `_checksum` call but Grafana's hashes ONE
 key's body, so a second key in the `prometheus-config` ConfigMap lands outside the hash and the
