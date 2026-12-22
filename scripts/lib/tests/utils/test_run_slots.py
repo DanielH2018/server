@@ -9,12 +9,13 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 from lib import run_slots
-from lib.proc_testing import run
+from lib.proc_testing import fake_bin, run
 
 PLENTY = 9 * 1024**3
 SHORT = 7 * 1024**3
@@ -107,6 +108,38 @@ def test_a_run_started_under_a_holder_takes_no_slot_of_its_own(slot_env):
         timeout=30,
     )
     assert done.stdout.split() == ["ran", "ran", "ran"], done.stderr
+
+
+def test_a_wait_under_a_git_command_that_hides_its_hooks_output_is_still_printed(
+    start, slot_env, tmp_path
+):
+    """prek hides a hook's output, so only the `git` process's own stderr shows the wait."""
+    first = start(SHORT)
+    assert _line(first) == "held"
+    hook = tmp_path / "hook.py"
+    hook.write_text(
+        "from lib import run_slots\n"
+        f"with run_slots.hold(available=lambda: {SHORT}): pass\n"
+    )
+    stubs = fake_bin(
+        tmp_path / "bin",
+        git=f"#!{sys.executable}\nimport subprocess\n"
+        f"hide = {{'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}}\n"
+        f"subprocess.run([{sys.executable!r}, {str(hook)!r}], check=True, **hide)\n",
+    )
+    shown = tmp_path / "shown"
+    with shown.open("w") as stderr:
+        commit = subprocess.Popen([str(stubs / "git")], env=slot_env, stderr=stderr)
+    try:
+        deadline = time.monotonic() + 30
+        while "waiting for a test slot (" not in shown.read_text():
+            assert time.monotonic() < deadline, "the wait never reached git's stderr"
+            time.sleep(0.05)
+        first.kill()
+        assert commit.wait(timeout=30) == 0
+    finally:
+        commit.kill()
+        commit.wait(timeout=30)
 
 
 def test_another_host_has_no_bound(monkeypatch):

@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.status:
         print(run_slots.status(run_slots.slot_dir()))
         return OK
-    with run_slots.hold(lambda line: print(line, file=sys.stderr, flush=True)):
+    with run_slots.hold():
         try:
             return subprocess.run(args.command, check=False).returncode
         except FileNotFoundError as exc:

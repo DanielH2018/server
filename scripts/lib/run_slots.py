@@ -17,13 +17,14 @@ has the measurements.
 
 Typical usage example:
 
-    with run_slots.hold(lambda line: print(line, file=sys.stderr)) as waited:
+    with run_slots.hold() as waited:
         subprocess.run(["pyright"], check=False)
 """
 
 import contextlib
 import os
 import socket
+import sys
 import time
 from collections.abc import Callable, Generator
 from dataclasses import dataclass
@@ -106,12 +107,12 @@ def holders(directory: Path) -> list[Holder]:
     return [_holder(pid) for pid in pids if pid is not None]
 
 
-def _family() -> set[int]:
-    """This process and its ancestors."""
-    pids = set()
+def _family() -> list[int]:
+    """This process, its parent, and so on up."""
+    pids: list[int] = []
     pid = os.getpid()
     while pid > 0 and pid not in pids:
-        pids.add(pid)
+        pids.append(pid)
         try:
             # The command name in parentheses may itself hold spaces and parentheses.
             stat = Path(f"/proc/{pid}/stat").read_text()
@@ -121,9 +122,33 @@ def _family() -> set[int]:
     return pids
 
 
+def announce(line: str) -> None:
+    """Print `line` on stderr, and on the stderr of the `git` command this process runs under.
+
+    prek shows a hook's output only once the hook has failed, so without the second copy a
+    commit that waits for a slot looks hung.
+    """
+    print(line, file=sys.stderr, flush=True)
+    for pid in _family():
+        stderr = Path(f"/proc/{pid}/fd/2")
+        try:
+            if Path(f"/proc/{pid}/comm").read_text().strip() != "git":
+                continue
+            if not stderr.samefile("/proc/self/fd/2"):
+                # Not blocking: a full pipe must not hold up the run.
+                fd = os.open(stderr, os.O_WRONLY | os.O_APPEND | os.O_NONBLOCK)
+                try:
+                    os.write(fd, f"{line}\n".encode())
+                finally:
+                    os.close(fd)
+        except OSError:
+            pass
+        return
+
+
 @contextlib.contextmanager
 def hold(
-    say: Callable[[str], None],
+    say: Callable[[str], None] = announce,
     available: Callable[[], int] = mem_available,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Generator[float]:
@@ -138,7 +163,7 @@ def hold(
         The seconds the run waited: 0.0 when it took a slot at once or needed none.
     """
     directory = slot_dir()
-    if directory is None or _family() & {h.pid for h in holders(directory)}:
+    if directory is None or {h.pid for h in holders(directory)} & set(_family()):
         yield 0.0
         return
     paths = [str(directory / name) for name in SLOT_NAMES]

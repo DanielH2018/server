@@ -10,17 +10,11 @@ through `tail` and reads only the last lines.
 Run: uv run pytest tests/repo/suite/test_slot_gate.py
 """
 
-import sys
-
 import pytest
 
 from lib import run_slots
 
 _WAITED = pytest.StashKey[float]()
-
-
-def _say(line: str) -> None:
-    print(line, file=sys.stderr, flush=True)
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
@@ -29,7 +23,7 @@ def pytest_cmdline_main(config: pytest.Config):
     option = config.option
     if option.help or option.version or option.collectonly:
         return (yield)
-    with run_slots.hold(_say) as waited:
+    with run_slots.hold() as waited:
         config.stash[_WAITED] = waited
         return (yield)
 
