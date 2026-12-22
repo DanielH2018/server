@@ -17,7 +17,3 @@ gpu_exporter_k8s_cpu_request: "10m"
 gpu_exporter_k8s_mem_request: 24Mi
 
 manifests_rollout: gpu-exporter
-
-# No Service: the `gpu` scrape job discovers each pod, and a ClusterIP over two pods would flip one
-# series between two GPUs.
-manifests_exclude_files: [service.yaml]

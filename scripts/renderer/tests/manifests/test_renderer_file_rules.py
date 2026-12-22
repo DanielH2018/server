@@ -8,11 +8,8 @@ declares two claims. Each render reads the real tree and a fresh stub file.
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_file_rules.py
 """
 
-import shutil
-
 import pytest
 
-from lib.k8s_roles import K8S_ROLES
 from renderer.renderer_lib.targets import render_targets
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -20,7 +17,6 @@ from lib.tag_kinds import DEFERRED
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
-from renderer.renderer_lib.task_inputs import render_defaults
 
 ROLE_LABEL = "homelab/role"
 
@@ -60,7 +56,6 @@ def test_an_armed_role_takes_the_shared_defaults_and_labels_every_document(stubs
 
 
 def test_an_unarmed_role_renders_without_the_label(stubs):
-    assert render_defaults(cluster.K8S_ROLES / "authelia")["manifests_prune"] is False
     rendered = cluster.render_tag("authelia", stubs)
     manifests = {n: t for n, t in rendered.files.items() if n != cluster.KUSTOMIZATION}
     assert manifests
@@ -70,9 +65,7 @@ def test_an_unarmed_role_renders_without_the_label(stubs):
 
 
 def test_a_deferred_file_renders_unlabelled_into_its_own_directory(stubs):
-    deferred = render_defaults(cluster.K8S_ROLES / "headlamp")[
-        "manifests_deferred_files"
-    ]
+    deferred = ["rbac-observability.yaml"]
     rendered = cluster.render_tag("headlamp", stubs)
     assert sorted(rendered.kinds[DEFERRED]) == sorted(
         [*deferred, cluster.KUSTOMIZATION]
@@ -143,15 +136,6 @@ def test_a_declared_secret_of_the_wrong_shape_is_flagged(entry, reason):
 def test_a_declared_secret_of_the_right_shape_is_clean():
     entry = {"name": "a", "namespace": "ns", "string_data": {"F": "k"}}
     assert cluster.secret_entries("widget", [entry], {"k": "v"}) == [entry]
-
-
-def test_a_render_key_that_does_not_resolve_is_flagged(stubs, tmp_path):
-    roles = tmp_path / "k8s" / "roles"
-    shutil.copytree(K8S_ROLES / "coredns", roles / "coredns")
-    with (roles / "coredns" / "defaults" / "main.yml").open("a") as defaults:
-        defaults.write('\nmanifests_files: "{{ no_such_name }}"\n')
-    with pytest.raises(cluster.RenderError, match=r"render keys \['manifests_files'"):
-        cluster.render_tag("coredns", stubs, roles=roles)
 
 
 @pytest.mark.parametrize("tag", cluster.select_tags(None))

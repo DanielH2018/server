@@ -9,6 +9,8 @@ WEB = "scrutiny-web"
 WEB_PORT = 8080
 COLLECTOR = "scrutiny-collector"
 CREDENTIALS = "scrutiny-influxdb-credentials"
+# The Services sit in `influxdb.yaml` and `web.yaml`.
+OMITTED_DEFAULTS = ["service.yaml"]
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
