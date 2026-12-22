@@ -49,6 +49,10 @@ a draft it would stack) logs `event=land_hold pr=<n> at=<epoch seconds> hold=<wh
 each such read. That bar refuses a landing in its turn, withholds the `next` grant and leaves
 a draft out of a batch, and neither a transition line nor the state record names it.
 
+DECIDED: keep the queue's debugging fields and events, though no code reads them (#12983).
+They are `kind=`, `draft=`, `drain=`, `tip=`, `land_serial_released` and `land_hold`, a record
+for a person who debugs the landing queue with `scripts/diagnostics/probe.py loki-query`.
+
 `progress` rewrites the state record alone, and only when the triple changes.
 
 Neither write ever fails a landing. The first state record that fails to write stops the
