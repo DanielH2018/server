@@ -586,25 +586,3 @@
         value: "{{ paused }}"
     # HA saves a helper only every 15 min or at a clean stop, and this pod is killed on stop.
     - service: homeassistant.save_persistent_states
-
-# Cancel AL's self-on only when the room is empty and outside the wake window. AL's first apply can come
-# after these 20s, from bedroom_al_pause_persist, and it reaches only bulbs that are on.
-- id: bedroom_al_startup_suppress
-  alias: Bedroom suppress AL self-on at startup
-  description: AL turns the bedroom lights on by itself after every HA restart; turn them back off unless the room is occupied or it's the wake window.
-  mode: single
-  trigger:
-    - platform: homeassistant
-      event: start
-  action:
-    - delay: "00:00:20"
-    # Bounded on the true 45-min ramp, NOT on sensor.bedroom_wake_start's own availability: that
-    # sensor stays available through an alarm+2h grace, so gating on it would leave an empty-room AL
-    # self-on un-suppressed for up to 2h after the alarm.
-    - if: >-
-        {{ is_state('binary_sensor.aqara_fp300_presence', 'off')
-           and not is_state('binary_sensor.bedroom_in_wake_window', 'on') }}
-      then:
-        - service: script.bedroom_lights_set
-          data:
-            reason: "off"

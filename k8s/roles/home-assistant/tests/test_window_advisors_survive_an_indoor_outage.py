@@ -1,10 +1,13 @@
 """Both bedroom window advisors render their variables step while the AirGradient is down, so
-the close advisor still delivers the smoke and rain advice its macro keeps for that case."""
+the close advisor still delivers the smoke and rain advice its macro keeps for that case. Each
+message names the pollutant that is over its limit, with that pollutant's reading."""
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 import yaml
+from fake_home import FakeHome, automation
 from jinja_harness import render_template
 
 AUTOMATIONS = (
@@ -68,3 +71,64 @@ def test_the_close_advisor_keeps_smoke_and_rain_through_the_outage(overrides, ve
 
 def test_the_close_advisor_shows_the_rounded_indoor_reading_when_it_has_one():
     assert _render("bedroom_window_close_advisor", "64.6")["in_temp"] == "65"
+
+
+WEATHER = "weather.forecast_home"
+
+
+def _message(automation_id: str, **readings: str) -> str:
+    home = FakeHome(datetime(2026, 11, 13, 14, 0, tzinfo=timezone.utc))
+    home.states |= {
+        WEATHER: "sunny",
+        "binary_sensor.window_sensor_contact": "off",
+        "binary_sensor.bedroom_co2_high": "off",
+        "binary_sensor.bedroom_voc_high": "off",
+        "sensor.bedroom_airgradient_one_temperature": "72",
+        "sensor.bedroom_airgradient_one_pm2_5": "3",
+        "sensor.bedroom_airgradient_one_carbon_dioxide": "600",
+        "sensor.bedroom_airgradient_one_voc_index": "100",
+        "sensor.outdoor_pm2_5": "5",
+        "sensor.outdoor_pm10": "10",
+    }
+    home.attributes[(WEATHER, "temperature")] = 65
+    for name, state in readings.items():
+        (entity,) = [e for e in home.states if e.endswith(name)]
+        home.states[entity] = state
+    assert home.run_automation(automation("fan-and-air.yaml", automation_id))
+    (message,) = [
+        data["message"]
+        for service, data in home.calls
+        if service == "script.bedroom_notify"
+    ]
+    return message
+
+
+CO2 = {"bedroom_co2_high": "on", "carbon_dioxide": "1200"}
+VOC = {"bedroom_voc_high": "on", "voc_index": "250"}
+
+
+@pytest.mark.parametrize(
+    ("readings", "named"),
+    [
+        (CO2, "(CO₂ 1200 ppm)"),
+        (VOC, "(VOC index 250)"),
+        (CO2 | VOC, "(CO₂ 1200 ppm, VOC index 250)"),
+    ],
+)
+def test_the_open_message_names_what_made_the_air_stale(readings, named):
+    assert named in _message("bedroom_window_advisor", **readings)
+
+
+@pytest.mark.parametrize(
+    ("readings", "named"),
+    [
+        ({"outdoor_pm2_5": "80"}, "(PM2.5 80)"),
+        ({"outdoor_pm10": "120"}, "(PM10 120)"),
+        ({"outdoor_pm2_5": "80", "outdoor_pm10": "120"}, "(PM2.5 80, PM10 120)"),
+    ],
+)
+def test_the_close_message_names_what_went_over_its_cap(readings, named):
+    message = _message(
+        "bedroom_window_close_advisor", window_sensor_contact="on", **readings
+    )
+    assert named in message
