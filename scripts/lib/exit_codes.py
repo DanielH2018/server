@@ -263,7 +263,11 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             "`publish`: pushed but no PR was opened. `unlanded`: a PR is open.",
         ),
         _c(UNLANDED_NO_PR, "UNLANDED_NO_PR", "`unlanded`: a branch with no PR."),
-        _c(UNLANDED_PR_RED, "UNLANDED_PR_RED", "`unlanded`: a red or conflicting PR."),
+        _c(
+            UNLANDED_PR_RED,
+            "UNLANDED_PR_RED",
+            "`unlanded`: a PR with a failed check, or a conflicting PR whose close failed.",
+        ),
     ),
     "scripts/diagnostics/probe.py": (
         _c(
