@@ -255,7 +255,7 @@ Modern HA **rejects** a YAML `cast:` block ("does not support YAML setup") — C
 integration. `external_url`/`internal_url` are already set (§10c step 2), so only the device list is
 left, and it's a one-time UI step:
 - **Settings → Devices & Services → + Add Integration → Google Cast.** HA is pod-networked (no
-  mDNS), so when prompted add the Hub by IP under **Known hosts = `10.0.0.137`** (or set it later via
+  mDNS), so when prompted add the Hub by IP under **Known hosts = `10.0.0.136`** (or set it later via
   the integration's **Configure**). The Hub must keep that reserved DHCP lease (§10a).
 - A `media_player.<hub>` entity then appears. Cast a view from **Developer Tools → Actions** with
   `cast.show_lovelace_view` (target that media_player, `dashboard_path: lovelace`, `view_path: 0`);
