@@ -49,13 +49,27 @@ def test_a_fresh_warehouse_pings_success_and_a_stale_one_pings_fail():
     ]
 
 
+def test_only_the_shared_job_schedules_a_daily_interval():
+    """A DAG file that builds this timetable itself is a hand-written copy of `daily_rollup`."""
+    # fact: k8s/roles/airflow/CLAUDE.md#Every DAG follows these rules
+    builders = {
+        path.name
+        for path in DAGS.rglob("*.py")
+        if "CronDataIntervalTimetable(" in path.read_text()
+    }
+
+    assert builders == {"airflow_dag.py"}
+
+
 def test_every_dag_that_records_its_check_is_watched():
     # fact: k8s/roles/airflow/CLAUDE.md#Read a task's state from Airflow and its log from Loki
     recording = {
         dag_id
         for path in DAGS.glob("*.py")
-        if "check_day(" in path.read_text()
-        for dag_id in re.findall(r'dag_id="([a-z_]+)"', path.read_text())
+        if re.search(r"\b(?:check_day|daily_rollup)\(", path.read_text())
+        for dag_id in re.findall(
+            r'(?:dag_id=|daily_rollup\(\s*)"([a-z_]+)"', path.read_text()
+        )
     }
 
     assert {"prom_daily_rollup", "github_daily_rollup"} <= recording

@@ -266,6 +266,6 @@ def test_run_once_requires_its_sources(cfg):
     """The red-proof half: no default `Sources`, so a forgotten argument cannot reach the
     network."""
     with pytest.raises(TypeError):
-        check.run_once(cfg, checks=[])  # ty: ignore[missing-argument]  # pyright: ignore[reportCallIssue]
+        check.run_once(cfg, checks=[])  # pyright: ignore[reportCallIssue]
     with pytest.raises(TypeError):
-        check.run_once(cfg, FakeSources())  # ty: ignore[missing-argument]  # pyright: ignore[reportCallIssue]
+        check.run_once(cfg, FakeSources())  # pyright: ignore[reportCallIssue]

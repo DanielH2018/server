@@ -51,7 +51,7 @@ from starlette.responses import JSONResponse, PlainTextResponse
 import k8s_reads
 
 # The image copies scripts/lib/obs_api.py flat beside this file.
-import obs_api  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
+import obs_api  # pyright: ignore[reportMissingImports]
 import safe_reads
 
 if TYPE_CHECKING:

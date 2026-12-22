@@ -6,79 +6,31 @@ hour-long gap or a value out of bounds. A day Prometheus no longer wholly holds 
 catchup reaches back only as far as the source still holds.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import date
 
-from airflow.providers.postgres.hooks.postgres import PostgresHook
-from airflow.sdk import Asset, dag, task
-from airflow.sdk.exceptions import AirflowSkipException
-from airflow.timetables.interval import CronDataIntervalTimetable
 from homelab_warehouse import prom_rollup as pr
-from homelab_warehouse.warehouse import (
-    check_day,
-    ensure_schema,
-    interval_day,
-    replace_partition,
+from homelab_warehouse.airflow_dag import daily_rollup
+from homelab_warehouse.warehouse import TableRows
+
+
+def rows(day: date) -> TableRows:
+    window = pr.held_window(day)
+    load = pr.fetch_range(pr.PROM_URL, pr.UPS_LOAD_QUERY, window)
+    nominal = pr.fetch_range(pr.PROM_URL, pr.UPS_NOMINAL_QUERY, window)
+    temps = pr.fetch_range(pr.PROM_URL, pr.CPU_TEMP_QUERY, window)
+    return {
+        pr.UPS_TABLE: pr.ups_energy_rows(window, load, nominal),
+        pr.TEMP_TABLE: pr.cpu_temp_rows(window, temps),
+    }
+
+
+daily_rollup(
+    "prom_daily_rollup",
+    cron="0 0 * * *",
+    start=date(2026, 10, 20),
+    tag="prometheus",
+    tables={pr.UPS_TABLE: pr.UPS_COLUMNS, pr.TEMP_TABLE: pr.TEMP_COLUMNS},
+    ddl=pr.DDL,
+    rows_of=rows,
+    problems_of=pr.quality_problems,
 )
-
-WAREHOUSE_CONN = "warehouse"
-PROM_DAILY = Asset("warehouse://prom/daily")
-
-
-@dag(
-    dag_id="prom_daily_rollup",
-    schedule=CronDataIntervalTimetable("0 0 * * *", timezone="UTC"),
-    start_date=datetime(2026, 10, 20, tzinfo=timezone.utc),
-    catchup=True,
-    max_active_runs=4,
-    default_args={"retries": 2, "retry_delay": timedelta(minutes=10)},
-    tags=["warehouse", "prometheus"],
-)
-def prom_daily_rollup() -> None:
-    @task(outlets=[PROM_DAILY])
-    def load(data_interval_start: datetime | None = None) -> dict:
-        day = interval_day(data_interval_start)
-        oldest = pr.oldest_sample(pr.PROM_URL)
-        if not pr.in_backfill_window(day, datetime.now(timezone.utc), oldest):
-            raise AirflowSkipException(
-                f"{day}: Prometheus holds samples from {oldest} only"
-            )
-        window = pr.DayWindow.for_day(day)
-        ups = pr.ups_energy_rows(
-            window,
-            pr.fetch_range(pr.PROM_URL, pr.UPS_LOAD_QUERY, window),
-            pr.fetch_range(pr.PROM_URL, pr.UPS_NOMINAL_QUERY, window),
-        )
-        temps = pr.cpu_temp_rows(
-            window, pr.fetch_range(pr.PROM_URL, pr.CPU_TEMP_QUERY, window)
-        )
-        conn = PostgresHook(postgres_conn_id=WAREHOUSE_CONN).get_conn()
-        try:
-            with conn.cursor() as cursor:
-                ensure_schema(cursor, pr.SCHEMA, pr.DDL)
-            conn.commit()
-            return {
-                "ups_rows": replace_partition(
-                    conn, pr.UPS_TABLE, "day", day, pr.UPS_COLUMNS, ups
-                ),
-                "temp_rows": replace_partition(
-                    conn, pr.TEMP_TABLE, "day", day, pr.TEMP_COLUMNS, temps
-                ),
-            }
-        finally:
-            conn.close()
-
-    @task
-    def check(data_interval_start: datetime | None = None) -> None:
-        day = interval_day(data_interval_start)
-        check_day(
-            PostgresHook(postgres_conn_id=WAREHOUSE_CONN).get_conn,
-            "prom_daily_rollup",
-            day,
-            [pr.UPS_TABLE, pr.TEMP_TABLE],
-            pr.quality_problems,
-        )
-
-    load() >> check()
-
-
-prom_daily_rollup()

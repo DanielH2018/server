@@ -197,9 +197,8 @@ import subprocess
 import sys
 
 # DECIDED: the leaves are imported as `dev.findings_lib.<leaf>`, never as bare siblings.
-# `scripts/docs/reference/backlog.py` reaches this code as `dev.findings` with only
-# `scripts/` on sys.path, so a bare `from issue_model import ...` would raise
-# ModuleNotFoundError under the docs-refresh cron while pytest stayed green.
+# A caller reaches this code as `dev.findings` with only `scripts/` on sys.path, so a bare
+# `from issue_model import ...` would raise ModuleNotFoundError there while pytest stayed green.
 from dev.findings_lib.board import board_warning
 from lib.cli_help import refuse_help_under_describe
 from lib.exit_codes import FINDINGS_BAD_ARGS
@@ -307,8 +306,7 @@ def main(argv: list[str] | None, tools: FindingsTools) -> int:
 
 if __name__ == "__main__":
     # The one site that builds the real boundaries: `main` requires them so a caller that forgets
-    # `tools` fails with a TypeError rather than reaching real `gh`. `gh_calls.load_issues` keeps
-    # its own default for `scripts/docs/reference/backlog.py`.
+    # `tools` fails with a TypeError rather than reaching real `gh`.
     raise SystemExit(
         main(
             None,
