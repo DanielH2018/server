@@ -50,7 +50,8 @@ the open-PR list because ``gh pr create`` runs after the push: a create failure 
 passes cleanly in exactly that state. Merged branches are deleted on this repo
 (``deleteBranchOnMerge``), so a surviving head always means unlanded work. Its exit codes:
 
-  0  nothing unlanded; it prints nothing
+  0  nothing unlanded, and it prints nothing; or the unlanded PR conflicted with its base and
+     was closed with its branch, and it prints one line saying so
   1  origin could not be read -- fail closed, because ``|| true`` on an unreachable origin
      reads as "no stale branch" and publishes straight into the state this refuses
   2  a branch is on origin and its PR is open -- benign, its landing is waiting on CI. A PR
@@ -61,8 +62,7 @@ passes cleanly in exactly that state. Merged branches are deleted on this repo
      at ``pr-ci-red`` and nothing retries it, so the PR blocks every later run until a human
      fixes or closes it. A PR that CONFLICTS with its base never lands either: GitHub creates
      no ``pull_request`` run for it, so CI never starts. Its content is generated, so it is
-     closed and its branch deleted, and the exit is 0 with a line saying so. Only a failed
-     close is this code.
+     closed and its branch deleted under exit 0. Only a failed close is this code.
 
 Run: uv run pytest scripts/deploy_tools/tests/release/test_publish_pr.py
 """
