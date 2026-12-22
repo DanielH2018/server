@@ -18,13 +18,12 @@ TIMEOUT = "600s"
 DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 CONFIGMAP = "kind: ConfigMap\nmetadata:\n  name: x\n  namespace: homelab\n"
 WITH = """\
-pin: v1.2.3+k3s1
 flux_timeout: 100m
 flux_health_check_exprs:
   - apiVersion: example.io/v1
     kind: Widget
-    inProgress: "status.version != '{{ pin | replace('+', '-') }}'"
-    current: "status.version == '{{ pin | replace('+', '-') }}'"
+    inProgress: "status.version != spec.version"
+    current: "status.version == spec.version"
 """
 
 
@@ -58,8 +57,8 @@ def test_a_role_with_both_keys_renders_its_expressions_and_its_timeout(tmp_path)
         {
             "apiVersion": "example.io/v1",
             "kind": "Widget",
-            "inProgress": "status.version != 'v1.2.3-k3s1'",
-            "current": "status.version == 'v1.2.3-k3s1'",
+            "inProgress": "status.version != spec.version",
+            "current": "status.version == spec.version",
         }
     ]
 
@@ -83,10 +82,21 @@ def test_a_malformed_key_is_a_problem_and_the_tag_is_left_out(tmp_path):
         bad_timeout="flux_timeout: soon\n",
         bad_list="flux_health_check_exprs: nope\n",
         bad_item="flux_health_check_exprs:\n  - {apiVersion: a/v1, kind: K, current: x, extra: y}\n",
-        bad_name="flux_health_check_exprs:\n  - {apiVersion: a/v1, current: '{{ nope }}'}\n",
     )
-    found, problems = role_defaults(
-        ["bad_timeout", "bad_list", "bad_item", "bad_name"], roles
-    )
+    found, problems = role_defaults(["bad_timeout", "bad_list", "bad_item"], roles)
     assert found == {}
-    assert len(problems) == 4
+    assert len(problems) == 3
+
+
+def test_an_expression_that_embeds_a_pin_is_refused(tmp_path):
+    roles = _roles(
+        tmp_path,
+        pinned="""\
+pin: v1.2.3
+flux_health_check_exprs:
+  - {apiVersion: a/v1, kind: K, current: "status.version == '{{ pin }}'"}
+""",
+    )
+    found, [problem] = role_defaults(["pinned"], roles)
+    assert found == {}
+    assert "templates ['current']" in problem

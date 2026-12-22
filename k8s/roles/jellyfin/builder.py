@@ -289,6 +289,7 @@ def snapshot_cap_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
             },
         ],
         container="cap",
+        kube_client=True,
         # Its own ServiceAccount, so the verify Job's tokenless one never holds the patch
         # grant.
         token=True,

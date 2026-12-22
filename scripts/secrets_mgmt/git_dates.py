@@ -66,6 +66,9 @@ RETIRED: frozenset[str] = frozenset(
         "code_server_sudo_password",
         # Karakeep tags with Claude, and the one n8n workflow that held a copy is archived.
         "karakeep_gemini_api_key",
+        # Lidarr skips its own login form for a LAN client, and nothing else signed in through it.
+        "lidarr_ui_password",
+        "lidarr_ui_username",
         # The GitHub App that was to record a tested tree, withdrawn before anything read it.
         "tested_tree_app_private_key",
         # beszel, foundry and wallabag left with Duplicati.

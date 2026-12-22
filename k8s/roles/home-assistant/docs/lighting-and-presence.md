@@ -386,10 +386,15 @@ and the bedtime/wake routines that drive them.
   reliable "you're here to be woken" signal and still won't ramp an empty bedroom while away (an FP300
   dog/false-positive can't trigger the wake either). **Uses the WATCH alarm** (`pixel_watch_3`), not the
   phone's (unreliable). Watch caveat moot now — set alarms anywhere; only morning ones wake.
-- **Fallback wake (no watch alarm).** `bedroom_fallback_wake` runs a weekday 05:00 wake ramp
-  when `sensor.bedroom_wake_start` holds no alarm for today. Its START branch stamps
-  `input_datetime.bedroom_last_wake`, clears the overnight overrides and applies the first frame.
-  Per-minute ticks then drive the ramp from that stamp. START runs whatever
+- **Fallback wake.** `bedroom_fallback_wake` acts only while `sensor.bedroom_wake_start` holds no
+  alarm for today, and it has two jobs. The first is to start a wake at 05:00 on a weekday with
+  no watch alarm. Its START branch stamps `input_datetime.bedroom_last_wake`, clears the
+  overnight overrides and applies the first frame. Per-minute ticks then drive the ramp from that
+  stamp. The second is to finish a real alarm's wake, on any day of the week. The watch moves
+  `next_alarm` to the next alarm within seconds of ringing, so `bedroom_wake_ramp` stops at about
+  3%. The RAMP and RELEASE branches carry on from the stamp `bedroom_morning_reset` wrote. The
+  Monday-Friday condition is therefore on START alone (#12957). An alarm moved to a later morning
+  time the same day still stalls the ramp, because `wake_start` keeps today's date. START runs whatever
   `input_boolean.bedroom_manual_off` holds and clears it, the same way the alarm reset does: a
   night that ended with manual-off on otherwise got no wake at all (#8381). The RAMP and RELEASE
   branches still honour manual-off, so a Tap Dial "off" mid-ramp stops the ramp.

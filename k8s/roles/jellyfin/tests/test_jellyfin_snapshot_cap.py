@@ -8,11 +8,7 @@ tests/k8s/rbac/test_rbac_against_rest_script.py.
 Run: uv run pytest k8s/roles/jellyfin/tests/test_jellyfin_snapshot_cap.py
 """
 
-import io
-import json
-import urllib.error
 from collections.abc import Mapping
-from email.message import Message
 
 import jellyfin_snapshot_cap
 import pytest
@@ -91,40 +87,6 @@ def test_a_missing_volume_fails_the_job(capsys):
     world = World(volume_name="pvc-gone")
     assert jellyfin_snapshot_cap.main([], ENV, world) == 1
     assert "volume pvc-gone answered HTTP 404" in capsys.readouterr().err
-
-
-class _Response(io.BytesIO):
-    status = 200
-
-
-def test_the_patch_goes_as_a_merge_patch():
-    """The API server answers a PATCH sent as plain `application/json` with 415."""
-    sent = []
-
-    def record(request, *, timeout):
-        sent.append(request)
-        return _Response(b"{}")
-
-    kube = jellyfin_snapshot_cap.Kube("https://api", "token", opener=record)
-    kube.call("PATCH", VOLUME_PATH, {"spec": {"snapshotMaxSize": CAP}})
-    (request,) = sent
-    assert request.get_method() == "PATCH"
-    assert request.get_header("Content-type") == "application/merge-patch+json"
-    assert json.loads(request.data) == {"spec": {"snapshotMaxSize": CAP}}
-
-
-def test_an_error_status_is_returned_as_an_answer():
-    def refuse(request, *, timeout):
-        raise urllib.error.HTTPError(
-            request.full_url,
-            403,
-            "Forbidden",
-            Message(),
-            io.BytesIO(b'{"message":"no"}'),
-        )
-
-    kube = jellyfin_snapshot_cap.Kube("https://api", "token", opener=refuse)
-    assert kube.call("GET", VOLUME_PATH) == (403, {"message": "no"})
 
 
 def test_the_script_answers_help_and_exits_zero(capsys):

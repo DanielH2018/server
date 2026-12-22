@@ -15,6 +15,7 @@ call with `default=` survives one. Pinned by test_ha_round_semantics.py.
 
 import json
 import math
+from datetime import timezone
 from functools import lru_cache
 from numbers import Number
 from pathlib import Path
@@ -90,6 +91,8 @@ def _env() -> Environment:
     env.filters["bool"] = _forgiving_bool
     env.filters["to_json"] = json.dumps
     env.filters["from_json"] = json.loads
+    # The harness's local zone is UTC, whatever zone the machine running the tests is in.
+    env.filters["as_local"] = lambda value: value.astimezone(timezone.utc)
     return env
 
 

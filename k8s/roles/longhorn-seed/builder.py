@@ -23,10 +23,13 @@ def _metadata(ctx: Context) -> Manifest:
 
 
 def configmap(ctx: Context) -> Manifest:
-    """The job's code: the script, the CRs it shares with the operator's seed, and the connector."""
-    connect = repo_file_path(
-        Path(ctx["role_path"]), "scripts/renderer/job_files/flux_job_connect.py"
-    )
+    """The job's code: the script, the CRs it shares with the operator's seed, and the API client."""
+    shared = {
+        name: repo_file_path(
+            Path(ctx["role_path"]), f"scripts/renderer/job_files/{name}"
+        ).read_text()
+        for name in ("flux_job_connect.py", "flux_job_kube.py")
+    }
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
@@ -34,7 +37,7 @@ def configmap(ctx: Context) -> Manifest:
         "data": {
             "longhorn_seed.py": role_file(ctx, "files/longhorn_seed.py") + "\n",
             "seed_backup.py": role_file(ctx, "files/seed_backup.py") + "\n",
-            "flux_job_connect.py": connect.read_text().rstrip() + "\n",
+            **shared,
         },
     }
 

@@ -1874,6 +1874,9 @@ under *Rules for every Job Flux applies (D5.1a3)*.
   nor `urllib` as a value, and reads no double-underscore name such as `__globals__`. The helper retries a refused or timed-out connect for 60
   seconds, because kube-router can refuse a new pod until it learns its address. It never
   retries an answer, so a flaky check fails rather than passing on its second try.
+- **API calls.** `scripts/renderer/job_files/flux_job_kube.py:Kube` is the shared API-server
+  client, shipped byte-identical beside a script as the helper is. `digest_job` ships it for a
+  caller that passes `kube_client=True`.
 - **Parsing.** A script that reads EndpointSlice readiness or a Prometheus query
   parses it through `scripts/renderer/job_files/flux_job_parse.py`, shipped byte-identical
   beside it as the helper is. `parse_prom_result` raises on a `"data": null`, so a malformed
