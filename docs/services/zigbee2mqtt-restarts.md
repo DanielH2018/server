@@ -20,3 +20,14 @@ the `TZ` env, and alerts are UTC. `k8s/roles/zigbee2mqtt/CLAUDE.md` has what han
   port accepts before the broker answers. mosquitto refuses the anonymous login, and that
   refusal is the CONNACK, so the pod spec carries no credential. After 180 s the init
   container fails, and the pod shows `Init:CrashLoopBackOff`.
+
+The adapter disconnects of December 2026 fall into the first two classes:
+
+- *Coordinator socket reset*, 2026-12-05 14:18 UTC and 2026-12-18 23:36 UTC. Z2M was back within
+  5 s each time. The SLZB's `uptime` shows no reboot at the second.
+- *Coordinator off the network*, 2026-12-16 18:01 UTC. `connect EHOSTUNREACH` followed until Z2M
+  reconnected at 18:13. The SLZB's `uptime`, read on 2026-12-22, dates its boot to 18:10, so it
+  lost power or rebooted.
+
+Neither class explains the failing bulb commands, which began a day before the 2026-12-16 event.
+[Why commands to the bedroom bulbs fail](zigbee2mqtt-bulb-routes.md) has that evidence.

@@ -200,6 +200,7 @@ nav:
       - headlamp plugins and OIDC record: services/headlamp-oidc-and-plugins.md
       - homepage widgets and layout: services/homepage-widgets-and-layout.md
       - n8n community node packages: services/n8n-community-packages.md
+      - zigbee2mqtt bulb routes: services/zigbee2mqtt-bulb-routes.md
       - zigbee2mqtt restarts: services/zigbee2mqtt-restarts.md
       - Email to RSS: services/email-to-rss.md
       - artifacts star list: services/artifacts-star-list.md
