@@ -23,38 +23,28 @@ Run: python3 system_upgrade_verify.py (in the Job; it takes no arguments but --h
 
 import functools
 import hashlib
-import json
 import sys
-import urllib.error
 import urllib.parse
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from flux_job_connect import Request, open_url
+from flux_job_kube import Kube
 from flux_job_verify import Failed, main
 
 API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
-# The socket timeout of the one API call, in seconds.
-TIMEOUT = 10
 
 
-def read_node(name: str, token: str, base: str = API) -> dict:
+def read_node(name: str, kube: Kube) -> dict:
     """The live Node `name`, parsed.
 
     Raises:
         Failed: The API server answered anything but 200.
     """
-    request = Request(
-        f"{base}/api/v1/nodes/{urllib.parse.quote(name)}",
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
-    )
-    try:
-        with open_url(request, timeout=TIMEOUT) as response:
-            return json.loads(response.read())
-    except urllib.error.HTTPError as err:
-        with err:
-            raise Failed(f"reading node {name} answered HTTP {err.code}") from err
+    status, body = kube.call("GET", f"/api/v1/nodes/{urllib.parse.quote(name)}")
+    if status != 200:
+        raise Failed(f"reading node {name} answered HTTP {status}")
+    return body
 
 
 def file_sha256(path: str) -> str:
@@ -104,8 +94,8 @@ def run(env: Mapping[str, str], read: Callable[[str], dict]) -> list[str]:
 
 
 def _run_in_pod(env: Mapping[str, str]) -> list[str]:
-    token = Path(TOKEN_FILE).read_text().strip()
-    return run(env, functools.partial(read_node, token=token))
+    kube = Kube(API, Path(TOKEN_FILE).read_text().strip())
+    return run(env, functools.partial(read_node, kube=kube))
 
 
 if __name__ == "__main__":

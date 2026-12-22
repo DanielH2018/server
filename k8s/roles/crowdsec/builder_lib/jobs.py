@@ -12,6 +12,9 @@ JOB_FILES = (
     "home_allowlist.py",
     "home_ips_discover.py",
 )
+KUBE_CLIENT = ("flux_job_connect.py", "flux_job_kube.py")
+# The keys of `crowdsec-jobs` the `crowdsec-home-ips` CronJob mounts.
+HOME_IPS_FILES = ("home_ips_discover.py", *KUBE_CLIENT)
 
 KUBECONFIG = """\
 apiVersion: v1
@@ -51,9 +54,8 @@ def jobs_configmap(ctx: Context) -> list[Manifest]:
     `crowdsec-jobs-lib` carries the check exporter, which the sidecar's projected volume
     mounts at `lib/check_exporter.py`, so the scheduler imports it as
     `from lib import check_exporter`, as a checkout does. The `crowdsec-home-ips` CronJob
-    mounts two keys of `crowdsec-jobs` too: `home_ips_discover.py`, and
-    `flux_job_connect.py` from the renderer's job files, which that module imports for
-    every connection it opens.
+    mounts `HOME_IPS_FILES` of `crowdsec-jobs` too: `home_ips_discover.py`, and the API client
+    it imports from the renderer's job files.
 
     No secret goes in either, and the sidecar takes none from a Secret. A change here
     changes the role's render, so the shared rollout restart restarts the whole engine pod,
@@ -66,10 +68,10 @@ def jobs_configmap(ctx: Context) -> list[Manifest]:
             "data": {
                 "kubeconfig": KUBECONFIG % ctx["k8s_namespace"],
                 **code,
-                "flux_job_connect.py": repo_file(
-                    ctx, "scripts/renderer/job_files/flux_job_connect.py"
-                )
-                + "\n",
+                **{
+                    name: repo_file(ctx, f"scripts/renderer/job_files/{name}") + "\n"
+                    for name in KUBE_CLIENT
+                },
             },
         },
         {
@@ -346,13 +348,7 @@ def home_ips_pod(ctx: Context) -> Manifest:
                 "name": "crowdsec-home-ips-code",
                 "configMap": {
                     "name": "crowdsec-jobs",
-                    "items": [
-                        {
-                            "key": "home_ips_discover.py",
-                            "path": "home_ips_discover.py",
-                        },
-                        {"key": "flux_job_connect.py", "path": "flux_job_connect.py"},
-                    ],
+                    "items": [{"key": name, "path": name} for name in HOME_IPS_FILES],
                 },
             }
         ],

@@ -52,8 +52,8 @@ left alone. A 404 means another actor deleted it first, which is fine.
 
 It talks to the API server with the pod's ServiceAccount token, which may `list` and `delete`
 pods in each namespace it reaps (`k8s/roles/failed-pod-reaper/builder.py:_grant`), and the API server's CA
-reaches `urlopen` through `SSL_CERT_FILE`, which the CronJob sets. Every connection goes
-through `flux_job_connect`.
+reaches `urlopen` through `SSL_CERT_FILE`, which the CronJob sets. Every call goes through
+`flux_job_kube`.
 
 Usage:
 
@@ -67,20 +67,16 @@ text and exit 0.
 """
 
 import argparse
-import json
 import os
 import sys
-import urllib.error
 import urllib.parse
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from flux_job_connect import Request, open_url
+from flux_job_kube import Kube
 
 API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
-# The seconds each API call may take. `open_url` retries a refused connect on top.
-CALL_TIMEOUT = 10
 ADMISSION_REASON = "UnexpectedAdmissionError"
 OUT_OF_PREFIX = "OutOf"
 SHUTDOWN_REASONS = ("Terminated", "NodeShutdown")
@@ -125,50 +121,6 @@ def is_tombstone(pod: Mapping) -> bool:
         reason in (*SHUTDOWN_REASONS, ADMISSION_REASON)
         or reason.startswith(OUT_OF_PREFIX)
     )
-
-
-class Kube:
-    """The API server, as the two calls this job makes.
-
-    Attributes:
-        base: The API server's URL.
-        token: The ServiceAccount token sent as a bearer credential.
-        opener: Opens a `Request`; `open_url` unless a test passes its own.
-    """
-
-    def __init__(self, base: str, token: str, opener: Callable = open_url) -> None:
-        self.base = base
-        self.token = token
-        self.opener = opener
-
-    def call(
-        self, method: str, path: str, body: Mapping | None = None
-    ) -> tuple[int, dict]:
-        """`method` on `path`, with `body` as JSON when given; the status and parsed reply."""
-        request = Request(
-            self.base + path,
-            data=None if body is None else json.dumps(body).encode(),
-            headers={
-                "Authorization": f"Bearer {self.token}",
-                "Accept": "application/json",
-                "Content-Type": "application/json",
-            },
-            method=method,
-        )
-        try:
-            with self.opener(request, timeout=CALL_TIMEOUT) as response:
-                return response.status, _parse(response.read())
-        except urllib.error.HTTPError as err:
-            with err:
-                return err.code, _parse(err.read())
-
-
-def _parse(raw: bytes) -> dict:
-    try:
-        value = json.loads(raw or b"{}")
-    except ValueError:
-        return {}
-    return value if isinstance(value, dict) else {}
 
 
 def _checked(
