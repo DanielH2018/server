@@ -1,4 +1,4 @@
-"""The /tmp tmpfs carries a per-user block quota on the k3s nodes.
+"""/tmp and /dev/shm each carry a per-user block quota on the k3s nodes.
 
 tmpfs pages are shared memory that MemAvailable does not count, so without the cap one user's
 scratch files can hold GiBs of RAM until swap takes them.
@@ -31,10 +31,10 @@ def test_each_user_is_capped_at_4g(host: str):
 
 @pytest.mark.parametrize("path", USER_RECORDS)
 @pytest.mark.parametrize("host", NODES)
-def test_the_login_users_record_caps_tmp_and_repeats_its_passwd_entry(
+def test_the_login_users_record_caps_both_mounts_and_repeats_its_passwd_entry(
     host: str, path: str
 ):
-    """systemd gives a regular user 80% of the mount unless its record sets `tmpLimit`.
+    """systemd gives a regular user 80% of each mount unless its record sets that limit.
 
     The record replaces the passwd entry in systemd's lookups, so its identity must match.
     """
@@ -46,6 +46,7 @@ def test_the_login_users_record_caps_tmp_and_repeats_its_passwd_entry(
         "homeDirectory": "/home/ubuntu",
         "shell": "/usr/bin/zsh",
         "tmpLimit": 4 * 1024**3,
+        "devShmLimit": 4 * 1024**3,
     }
 
 
@@ -65,8 +66,22 @@ def test_the_timer_checks_the_shipped_cap_only_once_the_reboot_has_applied_it(
         link.endswith("/homelab-tmp-quota-check.timer") for link in package(host).links
     )
     service = shipped_text(host, f"{units}/homelab-tmp-quota-check.service")
-    assert "\nExecStart=/usr/lib/homelab/tmp-quota-check 4\n" in service
+    assert "\nExecStart=/usr/lib/homelab/tmp-quota check 4\n" in service
     assert "\nConditionPathExists=!/run/homelab/reboot-pending\n" in service
+
+
+@pytest.mark.parametrize("host", NODES)
+def test_dev_shm_is_capped_before_logins_and_again_before_each_check(host: str):
+    """PID 1 mounts /dev/shm with no per-user limit, so a unit sets one for the system users."""
+    units = "/usr/lib/systemd/system"
+    setter = "homelab-dev-shm-quota.service"
+    assert f"{units}/multi-user.target.wants/{setter}" in package(host).links
+    service = shipped_text(host, f"{units}/{setter}")
+    assert "\nExecStart=/usr/lib/homelab/tmp-quota cap-dev-shm 4\n" in service
+    assert "\nBefore=systemd-user-sessions.service\n" in service
+    assert "\nRemainAfterExit=" not in service
+    check = shipped_text(host, f"{units}/homelab-tmp-quota-check.service")
+    assert f"\nWants={setter}\nAfter={setter}\n" in check
 
 
 @pytest.mark.parametrize("host", NODES)
