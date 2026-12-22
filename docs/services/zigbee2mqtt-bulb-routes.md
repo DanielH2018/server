@@ -1,16 +1,19 @@
 # Why commands to the bedroom bulbs fail
 
-Since 2026-12-15 the Zigbee coordinator's radio has failed to deliver about one frame for every
-ten it delivers. Every command that failed was to one of the three bedroom Hue bulbs, two thirds
-of them to Right Light. The bulb often acts on the command, but its acknowledgement is lost, so
-Home Assistant keeps the old state. The cause is not proven. Every figure here is from the
+Since 2026-12-15 commands to the three bedroom Hue bulbs have failed far more often, two thirds of
+them to Right Light. The bulb often acts on the command, but its acknowledgement is lost, so Home
+Assistant keeps the old state. Over the same days the Zigbee coordinator's radio has failed to
+deliver about one frame for every ten it delivers. The cause is not proven. Every figure here is from the
 zigbee2mqtt log in Loki, read on 2026-12-22, and times are UTC.
 
 ## The failures start at the 2026-12-15 shutdown
 
 The coordinator logs its radio counters every hour, in lines marked `NCP COUNTERS`. A failed frame
-is one that no neighbour acknowledged after every MAC retry, so it fails on the first hop, before
-routing matters. The table counts failed frames per 100 delivered, by local day:
+is one that no neighbour acknowledged after every MAC retry. The counter is one total for all
+neighbours, so it cannot show which frames were bulb commands. The bulbs' own errors are mostly
+`ROUTE_ERROR_MANY_TO_ONE_ROUTE_FAILURE`, which concerns the route back to the coordinator. The two
+rose together, and the logs do not show whether one causes the other. The table counts failed
+frames per 100 delivered, by local day:
 
 | Day | Failed per 100 delivered | Route errors |
 |---|---|---|
@@ -76,8 +79,10 @@ quiet hours prove nothing: the 2026-12-18 fix was accepted on about four.
 
 ## Measure it
 
-This prints failed frames per 100 delivered for each 24 hours, newest last. Read the last three
-rows. A healthy network reads under 1.
+This prints failed frames per 100 delivered for each UTC day, newest last. The newest row is the
+day still in progress, so ignore it and read the three rows before it. All three must be days that
+began after the change under test. A healthy network reads under 1. The table above uses local
+days, so its figures differ slightly.
 
 ```bash
 uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \
