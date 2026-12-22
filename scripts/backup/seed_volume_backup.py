@@ -4,9 +4,11 @@
 DRY RUN BY DEFAULT. Without --apply it makes every read and refusal and prints what it would
 create. docs/recovery/longhorn-disaster-recovery.md names when to run it.
 
-WHY IT EXISTS. A volume rebuilt by a block-size migration has no backup history, and a weekly
-shard runs on one weekday, so the replacement waits up to six days for a recovery point. The
-backup-health check's first-run grace does not page for that.
+WHY IT EXISTS. A volume in a weekly shard can wait up to six days for its next recovery point,
+because the shard runs on one weekday. The `longhorn-seed` CronJob seeds a weekly-shard volume
+that has no backup at all, through the same CRs (`k8s/roles/longhorn-seed/files/seed_backup.py`). This
+script covers the rest: a volume whose recurring run was missed (--allow-existing), or one in
+the daily tier that cannot wait for tonight's run.
 
 WHAT IT COSTS. One full backup of the used blocks, against `k3s_longhorn_daily_backup_budget`.
 Seed one volume at a time, and read the budget line in
@@ -34,6 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from lib import host_modules
 from lib.cli_help import ArgumentParser, error
 from lib.exit_codes import FAILED, OK
 from lib.k8s_objects import BackupTarget, LonghornVolume
@@ -45,10 +48,15 @@ from lib.longhorn_lib.longhorn_backups import (
     from_item,
     from_items,
 )
+from seed_backup import (
+    LONGHORN_NAMESPACE,
+    backup_manifest,
+    owning_job,
+    seed_name,
+    snapshot_manifest,
+)
 
-LONGHORN_NAMESPACE = "longhorn-system"
 APPLY_COMMAND = "scripts/backup/seed_volume_backup.py <the same flags> --apply"
-SEEDED_BY = "seed_volume_backup.py"
 SNAPSHOT_RETRIES = 30
 SNAPSHOT_DELAY_S = 10
 BACKUP_DELAY_S = 15
@@ -84,60 +92,6 @@ class SeedPlan:
     target: str
     robustness: str
     name: str
-
-
-def owning_job(jobs: list[dict], group: str) -> str | None:
-    """The RecurringJob whose first group is `group`.
-
-    Read from the CRs, because the daily tier's group is `default` and its job `daily-backup`.
-    """
-    names = sorted(
-        job["metadata"]["name"]
-        for job in jobs
-        if ((job.get("spec") or {}).get("groups") or [None])[0] == group
-    )
-    return names[0] if names else None
-
-
-def seed_name(volume: str, existing: int, now: datetime) -> str:
-    """The seed's Snapshot and Backup name.
-
-    A forced seed adds a timestamp, because `kubectl apply` on the fixed name would adopt an
-    earlier seed's Completed Backup and report it as the new recovery point.
-    """
-    name = f"seed-{volume.removeprefix('pvc-')}"
-    return f"{name}-{now.strftime('%Y%m%d%H%M%S')}" if existing else name
-
-
-def snapshot_manifest(name: str, volume: str, job: str) -> dict:
-    """The Snapshot. `RecurringJob` is what lets that job's cleanup delete it."""
-    return {
-        "apiVersion": "longhorn.io/v1beta2",
-        "kind": "Snapshot",
-        "metadata": {"name": name, "namespace": LONGHORN_NAMESPACE},
-        "spec": {
-            "volume": volume,
-            "createSnapshot": True,
-            "labels": {"RecurringJob": job, "seeded-by": SEEDED_BY},
-        },
-    }
-
-
-def backup_manifest(name: str, volume: str, target: str, job: str) -> dict:
-    """The Backup. Without its two metadata labels it reconciles against the default target."""
-    return {
-        "apiVersion": "longhorn.io/v1beta2",
-        "kind": "Backup",
-        "metadata": {
-            "name": name,
-            "namespace": LONGHORN_NAMESPACE,
-            "labels": {"backup-target": target, "backup-volume": volume},
-        },
-        "spec": {
-            "snapshotName": name,
-            "labels": {"RecurringJob": job, "seeded-by": SEEDED_BY},
-        },
-    }
 
 
 class Seed:
