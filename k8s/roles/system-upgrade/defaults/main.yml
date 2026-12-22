@@ -13,7 +13,7 @@
 # The `+k3sN` suffix is semver build metadata, which Renovate ignores when comparing: an
 # upstream bump (v1.36.2 -> v1.37.0) is offered, a same-version re-tag (+k3s1 -> +k3s2) is not.
 # renovate: datasource=github-releases depName=k3s-io/k3s
-k3s_version: v1.37.3+k3s1
+k3s_version: v1.37.4+k3s1
 # The installer script at that same tag, and its hash. get.k3s.io serves master's copy, which
 # can differ from the tag's and moves with no signal, and the script runs as root on both
 # nodes. Renovate bumps k3s_version through the annotation above; the sha256 is a MANUAL
@@ -22,7 +22,7 @@ k3s_version: v1.37.3+k3s1
 k3s_install_script_url: "https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version }}/install.sh"
 k3s_install_script_sha256: ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b
 # Must equal the k3s line of that release's sha256sum-amd64.txt; finish it on the version-bump PR.
-k3s_binary_sha256_amd64: 08ff1663d3e1aa392785c3d8928a33b296ccb6753037e00b490ce35a9810ec3c
+k3s_binary_sha256_amd64: ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107
 
 # In-tree copies under files/upstream/, byte for byte what `url` serves: no render fetches a URL.
 # Refresh with scripts/dev/vendor_manifest.py; the controller image tag must equal this version.

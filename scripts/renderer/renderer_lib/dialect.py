@@ -19,7 +19,6 @@ FILTERS = frozenset(
         "basename",
         "bool",
         "capitalize",
-        "combine",
         "default",
         "dictsort",
         "entry_names",

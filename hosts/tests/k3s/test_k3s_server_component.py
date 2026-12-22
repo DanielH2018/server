@@ -24,7 +24,6 @@ from lib.repo_paths import (
     K3S_SERVER,
     K8S_ROLES,
     REPO,
-    SYSTEM_UPGRADE_DEFAULTS,
 )
 from lib.longhorn_lib import longhorn_etcd_s3_logic as etcd_s3
 from renderer.renderer_lib import host as host_mode
@@ -52,9 +51,6 @@ STARTUP_FILES = {
     GRACEFUL_SHUTDOWN,
 }
 MARKER = "/var/lib/rancher/k3s/server/manifests/coredns.yaml.skip"
-GATEWAY_CHART_CONFIG = (
-    "/var/lib/rancher/k3s/server/manifests/homelab-gateway-api-crd.yaml"
-)
 CPU_WEIGHT = "/usr/lib/systemd/system/k3s.service.d/60-homelab-cpu-weight.conf"
 SYSTEM_SLICE_WEIGHT = (
     "/usr/lib/systemd/system/system.slice.d/60-homelab-cpu-weight.conf"
@@ -362,28 +358,6 @@ def test_rotation_truncates_in_place_because_systemd_holds_the_fd(package):
 
 def test_the_coredns_marker_ships_empty(package):
     assert text(package, MARKER) == ""
-
-
-def test_the_gateway_chart_override_never_reinstalls_the_crds(package):
-    """Without an explicit `retry` the override's default uninstalls the CRDs' release."""
-    config: dict = as_object(
-        yaml_fast.safe_load(text(package, GATEWAY_CHART_CONFIG)), "HelmChartConfig"
-    )
-    assert config["kind"] == "HelmChartConfig"
-    assert config["metadata"] == {"name": "gateway-api-crd", "namespace": "kube-system"}
-    assert config["spec"] == {"forceConflicts": False, "failurePolicy": "retry"}
-
-
-def test_the_gateway_chart_override_retires_with_the_k3s_version_that_needs_it():
-    upgrade: dict = as_object(
-        yaml_fast.safe_load(SYSTEM_UPGRADE_DEFAULTS.read_text()),
-        "system-upgrade defaults/main.yml",
-    )
-    assert upgrade["k3s_version"] == "v1.37.3+k3s1", (
-        "k3s v1.37.4+k3s1 and later upgrade the gateway-api-crd chart unaided: delete "
-        "files/homelab-gateway-api-crd.yaml, its component.yml entry and both tests of it, and "
-        "carry the operator commands from the file's comment into the PR body"
-    )
 
 
 def test_the_audit_log_directory_and_log_file_are_created_at_boot(package):

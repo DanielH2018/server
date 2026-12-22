@@ -2,7 +2,7 @@
 # Each value moves into the role's `builder.py`, or goes when nothing reads it.
 # `scripts/lib/facts/retirements.py` counts the references left to each.
 milestone: Builders own their render inputs
-landed: false
+landed: true
 landed_by: 12773
 retires:
   - INCLUDE_KEYS

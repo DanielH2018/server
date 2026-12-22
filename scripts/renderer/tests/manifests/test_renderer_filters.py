@@ -19,7 +19,6 @@ from renderer.renderer_lib import jinja_filters as filters
 from renderer.renderer_lib.jinja_filters import (
     b64encode,
     basename,
-    combine,
     comment,
     dirname,
     from_json,
@@ -48,15 +47,6 @@ CASES = [
     (dirname, ("",), {}, ""),
     (basename, ("/",), {}, ""),
     (dirname, ("/",), {}, "/"),
-    (combine, (), {}, {}),
-    (combine, ({"a": 1},), {}, {"a": 1}),
-    (combine, ({"a": 1, "b": 1}, {"b": 2, "c": 2}), {}, {"a": 1, "b": 2, "c": 2}),
-    (combine, ({"a": 1, "b": 2}, {"b": 2, "a": 1}), {}, {"b": 2, "a": 1}),
-    (combine, ({"a": 1}, {"b": 1}, {"a": 2}), {}, {"a": 2, "b": 1}),
-    (combine, ([{"a": 1}, {"a": 2}],), {}, {"a": 2}),
-    (combine, ([{"a": 1}], {"a": 2}), {}, {"a": 2}),
-    (combine, ({"a": 1}, None, "null", "None"), {}, {"a": 1}),
-    (combine, ({"a": {"x": 1}}, {"a": {"y": 2}}), {}, {"a": {"y": 2}}),
     (comment, ("one",), {}, "#\n# one\n#"),
     (comment, ("two\nlines",), {}, "#\n# two\n# lines\n#"),
     (comment, ("gap\n\nline",), {}, "#\n# gap\n#\n# line\n#"),
@@ -185,13 +175,11 @@ def test_from_yaml_keeps_yaml_1_1_scalars():
     "call",
     [
         lambda: filters.from_yaml("a: [1"),
-        lambda: filters.combine({"a": 1}, "text"),
-        lambda: filters.combine({"a": 1}, {"a": 2}, recursive=True),
         lambda: filters.comment("text", "xml"),
         lambda: filters.regex_replace("aaa", "a", "x", mandatory_count=2),
         lambda: filters.to_json(object()),
     ],
-    ids=["from_yaml", "combine-term", "combine-option", "comment", "regex", "to_json"],
+    ids=["from_yaml", "comment", "regex", "to_json"],
 )
 def test_a_refusal_is_a_value_error_the_renderer_catches_is_flagged(call):
     with pytest.raises(filters.FilterRefused):
