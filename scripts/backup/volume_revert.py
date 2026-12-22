@@ -37,7 +37,7 @@ from collections.abc import Callable
 
 from lib.cli_help import ArgumentParser, error
 from lib.exit_codes import FAILED, OK, USAGE_ERROR
-from lib.k8s_objects import LonghornVolume, VolumeState
+from lib.longhorn_lib.longhorn_objects import LonghornVolume, VolumeState
 from lib.kubectl import MissingKubectl
 from lib.operator_kubectl import Kubectl, KubectlFailed, for_mode
 from renderer.renderer_lib.snapshot import snapshot_name

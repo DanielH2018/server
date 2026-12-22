@@ -23,7 +23,8 @@ from collections.abc import Callable
 from lib import observability
 from diagnostics.probe_lib.health_alerts import PromTools
 from lib.exit_codes import PROBE_UNREADABLE
-from lib.k8s_objects import BackupTarget, K8sObject
+from lib.k8s_objects import K8sObject
+from lib.longhorn_lib.longhorn_objects import BackupTarget
 
 BACKUP_ROLE = "longhorn-backup"
 DEFAULT_TARGET = "default"

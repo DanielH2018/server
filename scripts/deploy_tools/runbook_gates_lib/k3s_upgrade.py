@@ -9,11 +9,15 @@ or a transcript — can tell which condition refused without parsing the message
 The gates, in the order the runbook gives them:
 
   1. No Longhorn volume is `degraded` (or `faulted`). A degraded volume plus a node restart is
-     how the last good replica goes. `detached`/`unknown` is an idle volume, not a stop.
+     how the last good replica goes. `detached`/`unknown` is an idle volume, not a stop. A list
+     of no volumes at all is a stop, because a cluster that shows none is not being read.
   2. No Longhorn backup is mid-flight. A restart aborts it and the retry storm follows.
   3. `DEPLOY_HOLD` reads `none`. A hold means a previous promotion failed its health gate,
      and the upgrade would land on top of that.
   4. Every production node is Ready.
+
+Gates 1, 2 and 4 are `hosts/lib/k3s_gates.py`'s checks, the ones each upgrade Plan's `prepare`
+container and `homelab-k3s-restart` run on the host.
 
 Every cluster read goes through `lib.kubectl` with the cluster named `prod`, so the same
 identity check that guards `probe.py health` refuses a staging kubectl here. Gate 3 reads the
@@ -31,54 +35,26 @@ Usage:
 """
 
 import sys
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable
 from typing import TextIO
 
 
 from deploy_tools.runbook_gates_lib import gate_runner
 from deploy_tools.runbook_gates_lib.gate_runner import (
-    CLUSTER,
-    EX_UNAVAILABLE,
-    LONGHORN_NS,
-    VOLUMES_ARGS,
     Gate,
     Unreadable,
-    cluster_items,
-    unsafe_volumes,
+    cluster_check,
 )
 from deploy_tools.land_lib.pin_gate import hold_problem
 from deploy_tools.land_lib.pin_reads import PinReads
 from deploy_tools.land_lib.pin_reads import Unreadable as HoldUnreadable
-from lib.k8s_conditions import NO_CONDITION, ConditionStatus
-from lib.k8s_objects import K8sObject, LonghornVolume
-from lib.kubectl import CLUSTER_NODES, DEFAULT_TOOLS, Tools
-
-# The Backup CR reader the backup-health cron ships; it imports host_lib.
+from lib.kubectl import DEFAULT_TOOLS, Tools
 from lib import host_modules
-
-from lib.longhorn_lib import longhorn_backups
+import k3s_gates
 
 RUNBOOK = "docs/recovery/upgrades/k3s-upgrade.md"
 
-# In-flight backup states (`New`, `Pending`, `InProgress`) can be aborted by a restart; "" is a
-# Backup CR the controller has not picked up yet.
-SETTLED_BACKUP = frozenset({longhorn_backups.COMPLETED, "Error", "Unknown"})
-
 LIVE_HOLD = PinReads().hold
-BACKUPS_ARGS = ("-n", LONGHORN_NS, *longhorn_backups.LIST_ARGS)
-NODES_ARGS = ("get", "nodes", "-o", "json")
-
-# Re-exported for the test module and for anyone reading this script as the runbook's API.
-__all__ = ["EX_UNAVAILABLE", "Unreadable", "unsafe_volumes"]
-
-
-def in_flight_backups(backups: Sequence[longhorn_backups.Backup]) -> list[str]:
-    """`name (state)` for every backup whose state is not in `SETTLED_BACKUP`."""
-    return [
-        f"{backup.name} ({backup.state or 'no state yet'})"
-        for backup in backups
-        if backup.state not in SETTLED_BACKUP
-    ]
 
 
 def deploy_hold(read: Callable[[], str | None]) -> list[str]:
@@ -98,31 +74,12 @@ def deploy_hold(read: Callable[[], str | None]) -> list[str]:
     return [problem] if problem else []
 
 
-def nodes_not_ready(
-    nodes: Sequence[K8sObject], expected: Iterable[str] = CLUSTER_NODES[CLUSTER]
-) -> list[str]:
-    """`name (reason)` for every expected node that is missing or whose Ready condition is not True."""
-    seen: dict[str, ConditionStatus] = {
-        node.name: node.conditions.get("Ready", NO_CONDITION).status for node in nodes
-    }
-    found = []
-    for name in sorted(expected):
-        status = seen.get(name)
-        if status is None:
-            found.append(f"{name} (not in the cluster)")
-        elif status is not ConditionStatus.TRUE:
-            found.append(f"{name} (Ready={status})")
-    return found
-
-
 def _gate_volumes(tools: Tools, _read_hold: Callable[[], str | None]) -> list[str]:
-    return unsafe_volumes(cluster_items(tools, VOLUMES_ARGS, LonghornVolume.from_item))
+    return cluster_check(tools, k3s_gates.check_volumes)
 
 
 def _gate_backups(tools: Tools, _read_hold: Callable[[], str | None]) -> list[str]:
-    return in_flight_backups(
-        cluster_items(tools, BACKUPS_ARGS, longhorn_backups.from_item)
-    )
+    return cluster_check(tools, k3s_gates.check_backups)
 
 
 def _gate_hold(_tools: Tools, read_hold: Callable[[], str | None]) -> list[str]:
@@ -130,7 +87,7 @@ def _gate_hold(_tools: Tools, read_hold: Callable[[], str | None]) -> list[str]:
 
 
 def _gate_nodes(tools: Tools, _read_hold: Callable[[], str | None]) -> list[str]:
-    return nodes_not_ready(cluster_items(tools, NODES_ARGS, K8sObject.from_item))
+    return cluster_check(tools, k3s_gates.check_nodes)
 
 
 # Order is the runbook's, and the exit code is the position. Append; never reorder.

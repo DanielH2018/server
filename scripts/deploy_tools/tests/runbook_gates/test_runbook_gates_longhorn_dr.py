@@ -10,7 +10,7 @@ import json
 import pytest
 from _gates_fakes import fake_tools
 from deploy_tools.runbook_gates_lib import longhorn_dr as gates
-from lib.k8s_objects import BackupTarget, LonghornVolume
+from lib.longhorn_lib.longhorn_objects import BackupTarget, LonghornVolume
 
 from lib.repo_paths import REPO as _REPO
 from lib.proc_testing import run

@@ -39,7 +39,7 @@ from datetime import datetime, timezone
 from lib import host_modules
 from lib.cli_help import ArgumentParser, error
 from lib.exit_codes import FAILED, OK
-from lib.k8s_objects import BackupTarget, LonghornVolume
+from lib.longhorn_lib.longhorn_objects import BackupTarget, LonghornVolume
 from lib.kubectl import MissingKubectl
 from lib.operator_kubectl import Kubectl, KubectlFailed, for_mode
 from lib.longhorn_lib.longhorn_backups import (

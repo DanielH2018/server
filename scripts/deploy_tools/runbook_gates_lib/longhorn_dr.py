@@ -55,7 +55,8 @@ from deploy_tools.runbook_gates_lib.gate_runner import (
     cluster_items,
     unreachable_targets,
 )
-from lib.k8s_objects import BackupTarget, K8sObject, LonghornVolume
+from lib.k8s_objects import K8sObject
+from lib.longhorn_lib.longhorn_objects import BackupTarget, LonghornVolume
 from lib.kubectl import DEFAULT_TOOLS, Tools
 
 # The backup target names, shared with the backup-health cron; it imports host_lib.
