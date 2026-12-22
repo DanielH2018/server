@@ -3,7 +3,7 @@
 import json
 
 from renderer.builders import edge, servarr, workload
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_file, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
@@ -41,7 +41,9 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         "notification.yaml": servarr.notification(
             ctx,
             role_file(ctx, "defaults/main.yml", role="arr-notification"),
-            role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
+            role_scripts(
+                ctx, "files/seed_arr_notification.py", role="arr-notification"
+            ),
             digest,
         ),
         "quality-profiles.yaml": quality_profiles_job(ctx, digest),
@@ -84,13 +86,11 @@ def quality_profiles_job(ctx: Context, deployment_digest8: str) -> list[Manifest
     substitute for a value `lidarr` already applies.
     """
     entry = ctx["container_item"]
-    script = "seed_lidarr_quality_profiles.py"
     host = f"{entry['name']}.{ctx['k8s_namespace']}.svc.cluster.local"
     return digest_job(
         ctx,
         "lidarr-quality-profiles-seed",
-        script,
-        role_file(ctx, f"files/{script}", rstrip=False),
+        role_scripts(ctx, "files/seed_lidarr_quality_profiles.py"),
         # Under the 600s every `<tag>-verify` Kustomization waits. Seven profile calls, then
         # per listed album a read and at most one write. After a release switch, up to 240s
         # waiting on Lidarr's rescan (`RESCAN_WAIT`). Then an unmapped-file list and, while

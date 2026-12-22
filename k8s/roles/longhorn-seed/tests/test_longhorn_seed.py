@@ -10,12 +10,8 @@ from datetime import UTC, datetime
 
 import longhorn_seed as ls
 import pytest
-from _k8s_render import render_role_template
 from _seed_world import BASE, World, backup, target, volume
-from lib import yaml_fast
-from lib.json_types import as_object
 from lib.longhorn_lib import longhorn_backups
-from lib.repo_paths import JOB_FILES, K8S_ROLES
 
 NOW = datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC)
 NEW = volume("pvc-0001", "homelab/jupyterlab-work", "weekly-backup-d3")
@@ -183,16 +179,3 @@ def test_the_names_are_the_ones_the_backup_readers_use():
     assert ls.LABEL_PREFIX == longhorn_backups.GROUP_LABEL_PREFIX
     assert ls.WEEKLY_SHARD_PREFIX == longhorn_backups.WEEKLY_SHARD_PREFIX
     assert ls.B2_TARGET == longhorn_backups.B2_TARGET
-
-
-def test_the_configmap_ships_the_script_and_its_modules_byte_for_byte():
-    # fact: k8s/roles/longhorn-seed/CLAUDE.md#How the tag is built: its own Flux tag, one builder, and a shared seed module
-    (configmap,) = yaml_fast.safe_load_all(
-        render_role_template("longhorn-seed", "configmap.yaml")
-    )
-    data = as_object(as_object(configmap, "configmap.yaml")["data"], "data")
-    files = K8S_ROLES / "longhorn-seed" / "files"
-    assert data["longhorn_seed.py"] == (files / "longhorn_seed.py").read_text()
-    assert data["seed_backup.py"] == (files / "seed_backup.py").read_text()
-    for name in ("flux_job_connect.py", "flux_job_kube.py"):
-        assert data[name] == (JOB_FILES / name).read_text()

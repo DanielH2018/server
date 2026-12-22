@@ -8,7 +8,7 @@ so a switch turned off makes Flux delete the objects it stopped writing.
 
 from lib.guard_jinja_env import ansible_bool
 from renderer.builders import workload
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.builders.route_copies import origin_pull_ca_secret
 from renderer.renderer_lib.digest_job import (
@@ -92,7 +92,6 @@ def precheck(ctx: Context) -> dict[str, list[Manifest]]:
     ):
         return {"rbac.yaml": sa}
     namespace = ctx["k8s_namespace"]
-    script = "traefik_bouncer_key_precheck.py"
     secret = {
         "apiVersion": "v1",
         "kind": "Secret",
@@ -106,8 +105,7 @@ def precheck(ctx: Context) -> dict[str, list[Manifest]]:
     job = digest_job(
         ctx,
         name,
-        script,
-        role_file(ctx, f"files/{script}", rstrip=False),
+        role_scripts(ctx, "files/traefik_bouncer_key_precheck.py"),
         # No retry. A check that fails must not pass on its second try. The deadline is one
         # HEAD of 10s, plus the helper's 60s of connect retries, with slack.
         {"backoffLimit": 0, "activeDeadlineSeconds": 120},

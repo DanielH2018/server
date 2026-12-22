@@ -17,8 +17,8 @@ BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE = Census(
     reason=(
         "`lib.k8s_role_callers` reads a builder's `role_file(..., role=...)` as a dependency "
         "on that role, so an edit to the file re-renders and redeploys every reader. A verify "
-        "Job takes `flux_job_image` and the helpers' text from `render_tag` for that reason, "
-        "and a builder that reads another role's file says why in `allow`."
+        "Job takes `flux_job_image` from `render_tag` for that reason, and a builder that reads "
+        "another role's file says why in `allow`."
     ),
     files=lambda: tracked("k8s/roles/*/builder.py", "k8s/roles/*/builder_lib/*.py"),
     offence=lambda s: [f"reads {path}" for path in cross_role_files(s.text)],

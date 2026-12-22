@@ -14,7 +14,7 @@ Failed Job pods in the first.
 """
 
 from renderer.builders import workload
-from renderer.builders.payload import repo_file, role_file
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 
 NAME = "failed-pod-reaper"
@@ -120,18 +120,7 @@ def reaper(
             "apiVersion": "v1",
             "kind": "ConfigMap",
             "metadata": {"name": name, "namespace": namespace},
-            "data": {
-                "failed_pod_reaper.py": role_file(ctx, "files/failed_pod_reaper.py")
-                + "\n",
-                "flux_job_connect.py": repo_file(
-                    ctx, "scripts/renderer/job_files/flux_job_connect.py"
-                )
-                + "\n",
-                "flux_job_kube.py": repo_file(
-                    ctx, "scripts/renderer/job_files/flux_job_kube.py"
-                )
-                + "\n",
-            },
+            "data": role_scripts(ctx, "files/failed_pod_reaper.py"),
         },
         {
             "apiVersion": "batch/v1",

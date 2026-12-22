@@ -1,7 +1,7 @@
 """karakeep's manifests: the app, its headless Chrome, its search index, the time-tagger and the archive pruner."""
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import repo_file, role_file
+from renderer.builders.payload import role_file, role_scripts
 from renderer.builders.role import Context, Manifest
 
 CHROME_PORT = 9222
@@ -113,16 +113,7 @@ def configmaps(ctx: Context) -> list[Manifest]:
             "apiVersion": "v1",
             "kind": "ConfigMap",
             "metadata": {"name": "karakeep-archive-pruner", "namespace": namespace},
-            "data": {
-                "karakeep_archive_pruner.py": role_file(
-                    ctx, "files/karakeep_archive_pruner.py"
-                )
-                + "\n",
-                "flux_job_connect.py": repo_file(
-                    ctx, "scripts/renderer/job_files/flux_job_connect.py"
-                )
-                + "\n",
-            },
+            "data": role_scripts(ctx, "files/karakeep_archive_pruner.py"),
         },
     ]
 
