@@ -1,10 +1,7 @@
 """longhorn-seed's manifests: the hourly job, its code and its identity."""
 
-from pathlib import Path
-
-from lib.role_files import repo_file_path
 from renderer.builders import workload
-from renderer.builders.payload import role_file
+from renderer.builders.payload import repo_file, role_file
 from renderer.builders.role import Context, Manifest
 
 NAME = "longhorn-seed"
@@ -24,12 +21,6 @@ def _metadata(ctx: Context) -> Manifest:
 
 def configmap(ctx: Context) -> Manifest:
     """The job's code: the script, the CRs it shares with the operator's seed, and the API client."""
-    shared = {
-        name: repo_file_path(
-            Path(ctx["role_path"]), f"scripts/renderer/job_files/{name}"
-        ).read_text()
-        for name in ("flux_job_connect.py", "flux_job_kube.py")
-    }
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
@@ -37,7 +28,14 @@ def configmap(ctx: Context) -> Manifest:
         "data": {
             "longhorn_seed.py": role_file(ctx, "files/longhorn_seed.py") + "\n",
             "seed_backup.py": role_file(ctx, "files/seed_backup.py") + "\n",
-            **shared,
+            "flux_job_connect.py": repo_file(
+                ctx, "scripts/renderer/job_files/flux_job_connect.py"
+            )
+            + "\n",
+            "flux_job_kube.py": repo_file(
+                ctx, "scripts/renderer/job_files/flux_job_kube.py"
+            )
+            + "\n",
         },
     }
 

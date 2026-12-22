@@ -8,7 +8,7 @@ other call fails the test.
 
 from collections.abc import Mapping
 
-import longhorn_reconcile as lr
+from flux_job_kube import Kube
 
 NS = "longhorn-system"
 VOLUMES = f"/apis/longhorn.io/v1beta2/namespaces/{NS}/volumes"
@@ -57,18 +57,18 @@ def _pvc(claim: str, storage_class: str) -> dict:
     }
 
 
-class World(lr.Kube):
+class World(Kube):
     """A fixture API server: Volume CRs and PVCs."""
 
     def __init__(self, volumes, pvcs):
         super().__init__("https://api", "token")
         self.volumes = {v["metadata"]["name"]: v for v in volumes}
         self.pvcs = pvcs
-        self.calls: list[tuple[str, str, str | None]] = []
+        self.calls: list[tuple[str, str]] = []
         self.fail: dict[tuple[str, str], int] = {}
 
-    def call(self, method, path, body=None, content_type=lr.MERGE_PATCH):
-        self.calls.append((method, path, content_type if body is not None else None))
+    def call(self, method, path, body=None):
+        self.calls.append((method, path))
         if (method, path) in self.fail:
             return self.fail[(method, path)], {"message": "refused"}
         if method == "GET" and path == VOLUMES:
@@ -76,7 +76,6 @@ class World(lr.Kube):
         if method == "GET" and path == "/api/v1/persistentvolumeclaims":
             return 200, {"items": self.pvcs}
         if method == "PATCH" and path.startswith(VOLUMES + "/"):
-            assert content_type == lr.MERGE_PATCH
             assert body is not None
             volume = self.volumes[path.rsplit("/", 1)[1]]
             labels = volume["metadata"]["labels"]
@@ -92,7 +91,7 @@ class World(lr.Kube):
             return 200, {}
         raise AssertionError(f"unexpected call {method} {path}")
 
-    def writes(self) -> list[tuple[str, str, str | None]]:
+    def writes(self) -> list[tuple[str, str]]:
         return [call for call in self.calls if call[0] == "PATCH"]
 
 

@@ -118,8 +118,8 @@ authority is written here to keep a later edit from widening it.
   scale, so `probe.py shed-set` names it on its "nothing to scale" line.
 - **One builder, three files.** `k8s/roles/longhorn-reconcile/builder.py` renders them
   (`docs/deploy/homelab-render.md`, *A role's builder*). `cronjob.yaml` is the job,
-  `configmap.yaml` carries the script, `flux_job_connect.py` and `tiers.json`, and
-  `rbac.yaml` is the ServiceAccount and its grants.
+  `configmap.yaml` carries the script, `flux_job_kube.py`, `flux_job_connect.py` and
+  `tiers.json`, and `rbac.yaml` is the ServiceAccount and its grants.
 - **`tiers.json` is the role's three tier lists.** `k8s/roles/longhorn-reconcile/defaults/main.yml`
   derives `k3s_longhorn_r2_volumes`, `k3s_longhorn_weekly_volumes` and
   `k3s_longhorn_nobackup_volumes` from `containers_list` with `longhorn_r2_claims`,
