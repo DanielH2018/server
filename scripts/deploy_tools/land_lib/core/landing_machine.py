@@ -10,8 +10,8 @@ The driver, `merge.await_merge`, carries each action out through `ln.tools` and 
 that owns it, and builds the answer from what came back. `step` reads no clock, sleeps for
 nothing and calls nothing.
 
-The characterization traces in `scripts/deploy_tools/tests/land_merge/` hold `step` and the
-driver to the recorded calls of 200 merge waits, in order.
+`scripts/deploy_tools/tests/land_merge/test_land_merge_wait_machine.py` holds the driver to the
+actions `step` returns, over random merge waits.
 
 Typical usage example:
 

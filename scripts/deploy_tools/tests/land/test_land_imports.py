@@ -303,34 +303,10 @@ ALLOWED = {
     "core/queue_state": set(),
     "core/queue_machine": {"core/queue_state"},
     "core/invariants": {"core/queue_state"},
-    # The merge wait's state and its transition function, which the loop's traces hold.
+    # The merge wait's state and its transition function.
     "core/landing_state": set(),
     "core/landing_actions": {"core/landing_state"},
     "core/landing_machine": {"core/landing_actions", "core/landing_state"},
-    # The replay simulator: recorded transitions in, `schedule` deciding, no landing run.
-    "sim/records": {
-        "core/landing_state",
-        "core/queue_machine",
-        "core/queue_state",
-        "ledger",
-        "options",
-        "outcome",
-        "transitions",
-    },
-    "sim/jobs": {"sim/records", "core/queue_machine"},
-    "sim/asks": {"sim/records", "core/queue_machine", "core/queue_state"},
-    "sim/waiters": {"options", "sim/records", "core/queue_machine", "core/queue_state"},
-    "sim/simulator": {
-        "options",
-        "sim/asks",
-        "sim/figures",
-        "sim/jobs",
-        "sim/records",
-        "sim/waiters",
-        "core/queue_machine",
-        "core/queue_state",
-    },
-    "sim/figures": {"sim/jobs", "sim/records", "sim/waiters"},
 }
 
 

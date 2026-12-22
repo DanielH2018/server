@@ -1470,8 +1470,7 @@ seconds the landing waited in line for a serial landing to end, the wait the log
 back to the drafts in the line, the wait the log closes with
 `stopped yielding the landing turn after Ns`. It is the serial PR's own cost of the yield.
 `drain_wait` is the seconds a serial PR held the turn while it waited for the verdicts of the
-landings past their merge, capped at `queue_machine.DRAIN_S`. The landing replay subtracts it
-from the serial PR's recorded hold before it replays that drain itself. The four waits grow
+landings past their merge, capped at `queue_machine.DRAIN_S`. The four waits grow
 with each poll of their wait. A landing that ends before its merge, such as `merge-conflict` or `pr-ci-red`, therefore
 records the waits it made. `batch` counts the PRs that one run tested for a landing that took
 the turn with a draft, its own included, so `1` means nobody stood in the line behind it.
@@ -1496,9 +1495,8 @@ from the checkout's own start, as they did before the line carried the parent's 
 the parent's `turn_wait`, so its `wait_merge` and `total` started at the checkout. A batch
 member read `wait_merge=0` beside a full turn wait, and on 2026-12-03 the day's `turn_wait`
 summed to 224% of its `wait_merge`
-([#9667](https://github.com/DanielH2018/server/issues/9667)). For those days, `land_replay.py`
-reads the transition records instead: its `merge_p50` and `merge_p90` time each landing from
-its first ask to its merge.
+([#9667](https://github.com/DanielH2018/server/issues/9667)). For those days, the
+`event=land_transition` lines below time each landing from its first ask to its merge.
 
 **HISTORY — the GitOps tick's fields.** Lines written before H7.49a also carry `tick`, `lock`,
 `holder` and `kick`, which described the GitOps deployer run that `land.sh` no longer starts.
@@ -1516,7 +1514,7 @@ Each state a landing enters writes one more line under the same tag,
 rewrites the landing's state record, `/run/lock/homelab-land-line/<pr>.<uid>.state` on
 daniel-box.
 Only the last line names a verdict. A line into `queued` ends with `kind=<k>`, what the PR's
-files are to the queue's rules, which the replay simulator reads. `land_lib/transitions.py`
+files are to the queue's rules. `land_lib/transitions.py`
 holds the state names and the record's fields. A landing that hangs or dies therefore leaves its history: read it with
 
 ```bash
@@ -1524,19 +1522,13 @@ uv run python scripts/diagnostics/probe.py loki-query '{job="syslog"} |= "event=
 ```
 
 A landing that held the serial lock gives it up after its verdict line and then writes one
-more line under the tag, `event=land_serial_released pr=<n> at=<epoch seconds>`. The replay
-simulator ends that landing's span past its merge there, because the lock bars other
-landings' merges until then. A record from before the line existed has none, so the replay
-takes the release as 0.5 s past the verdict (`land_lib/sim/records.py:UNLOGGED_RELEASE_S`).
+more line under the tag, `event=land_serial_released pr=<n> at=<epoch seconds>`. The lock
+bars other landings' merges until then.
 
 A landing that reads a `DEPLOY_HOLD` barring k8s and serial PRs writes
 `event=land_hold pr=<n> at=<epoch seconds> hold=<why>` at each such read, for its own PR or
 for a draft it would stack. No transition line names that bar, though it refuses a landing
-in its turn, withholds the `next` grant and leaves a draft out of a batch. The replay
-simulator reads the line as a sign of the hold. A record from before the line existed shows
-a hold only through a k8s or serial landing refused as it took the turn, inside its merge
-budgets, whose ledger line names exit 75 and no cause
-(`scripts/deploy_tools/land_lib/sim/records.py:holds`).
+in its turn, withholds the `next` grant and leaves a draft out of a batch.
 
 A usage error annotates nothing. argparse raises before a `Landing` or a `Ledger` exists, so the
 only line it could write is `pr=unknown verdict=aborted` — a row meaning "you typed the command
