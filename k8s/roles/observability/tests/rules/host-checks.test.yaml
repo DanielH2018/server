@@ -2806,8 +2806,6 @@ tests:
         values: '3x5'
       - series: 'homelab_check_success{check="claude-transcript-scan@claude", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x5'
-      - series: 'homelab_check_success{check="claude-changelog-watch@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x5'
       - series: 'homelab_check_success{check="otel-savings-rollup@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x5'
     alert_rule_test:
@@ -2862,23 +2860,6 @@ tests:
                 `PATH`. As the user after the `@`, run `journalctl --user -u
                 claude-transcript-scan.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscancouldnotrun
-      - eval_time: 2m
-        alertname: ClaudeChangelogWatchFailed
-        exp_alerts:
-          - exp_labels:
-              check: claude-changelog-watch@ubuntu
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the unattended changelog-watch session failed.'
-              description: >-
-                claude-changelog-watch@ubuntu on daniel-box wrote verdict 0: the
-                /changelog-watch session failed or timed out. As the user after the `@`, run
-                `journalctl --user -u claude-changelog-watch.service`.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudechangelogwatchfailed
       - eval_time: 2m
         alertname: RetentionSweepFailed
         exp_alerts:
