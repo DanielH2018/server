@@ -11,17 +11,23 @@ gives them as totals only. Each case's reviews are saved under `--out`, and a la
 same `--out` keeps the completed ones, so a stopped run resumes. Opening a test case's file there
 spoils it as a fair check.
 
+A reviewer runs the case's own test suite, which can take gigabytes. The checkouts and the
+reviewers' temporary files therefore go on disk beside `--out`, never in a RAM-backed `/tmp`,
+and each review waits until the host has `MIN_AVAILABLE_MB` available.
+
 Typical usage example:
 
     uv run python scripts/dev/reviewer_eval.py --cli <claude build> --cases pr-6537,pr-6756
 """
 
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
@@ -47,11 +53,14 @@ from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.gh import gh_json
 from lib.json_types import as_object, as_object_list, text_or
+from lib.progress import OnChange
 
 REPO = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO / ".claude" / "code-review" / "eval"
 PARSER = REPO / HOOKS_DIR / GLOB_PARSER
 MODEL = "claude-opus-5-6"
+MIN_AVAILABLE_MB = 6 * 1024
+MEMORY_POLL_S = 60
 NON_FANOUT_PRS = frozenset({8397, 6064, 8688, 4913, 6124})
 
 Run = Callable[..., subprocess.CompletedProcess]
@@ -144,6 +153,25 @@ def tuning_names(cli: str, run: Run = subprocess.run) -> frozenset[str]:
         cwd=REPO,
     ).stdout
     return frozenset(c["name"] for c in json.loads(out)["cases"])
+
+
+def available_mb(meminfo: Path = Path("/proc/meminfo")) -> int:
+    """The memory the kernel says new work can use without swapping, in MiB."""
+    for line in meminfo.read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1]) // 1024
+    raise ValueError(f"no MemAvailable line in {meminfo}")
+
+
+def wait_for_memory(
+    available: Callable[[], int] = available_mb,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """Return once the host has `MIN_AVAILABLE_MB` available."""
+    say = OnChange(print)
+    while available() < MIN_AVAILABLE_MB:
+        say(f"Waiting until {MIN_AVAILABLE_MB} MiB of memory is available")
+        sleep(MEMORY_POLL_S)
 
 
 def _git(tree: Path, *args: str, run: Run = subprocess.run) -> str:
@@ -448,7 +476,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--cases", help="comma-separated case names; default every case"
     )
     parser.add_argument("--reps", type=int, default=1, help="reviews per case")
-    parser.add_argument("--jobs", type=int, default=4, help="reviews run at once")
+    parser.add_argument("--jobs", type=int, default=1, help="reviews run at once")
     parser.add_argument(
         "--max-cost",
         type=float,
@@ -471,7 +499,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             parser.error(f"no such case: {', '.join(sorted(unknown))}")
         cases = [c for c in cases if c.name in wanted]
     args.out.mkdir(parents=True, exist_ok=True)
-    trees = Path(tempfile.mkdtemp(prefix="reviewer-eval-"))
+    trees = Path(tempfile.mkdtemp(prefix="checkouts-", dir=args.out.parent))
+    os.environ["TMPDIR"] = str(trees / "tmp")
+    (trees / "tmp").mkdir()
     spent = 0.0
     lock = threading.Lock()
     results = {c.name: done for c in cases if (done := completed(args.out, c))}
@@ -482,6 +512,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             with lock:
                 if spent >= args.max_cost:
                     return
+            wait_for_memory()
             try:
                 result = review(case, trees, args.cli)
             except (
@@ -490,10 +521,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 TypeError,
             ) as e:
                 result = Review(error=type(e).__name__)
+            shutil.rmtree(trees / case.name, ignore_errors=True)
             with lock:
                 spent += result.cost
                 results.setdefault(case.name, []).append(result)
                 save(args.out, case, results[case.name])
+                done = sum(len(r) for r in results.values())
+                print(f"{done} reviews saved, ${spent:.2f} this run", flush=True)
 
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(one, cases))

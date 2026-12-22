@@ -5,17 +5,20 @@ import subprocess
 
 import pytest
 from dev.reviewer_eval import (
+    MIN_AVAILABLE_MB,
     Case,
     Expected,
     JudgeFailed,
     Review,
     Totals,
+    available_mb,
     checkout,
     completed,
     judge,
     report,
     reviewer_argv,
     save,
+    wait_for_memory,
 )
 from lib.git_testing import commit, git_out, init_repo, scrub_process_git_env
 
@@ -129,3 +132,20 @@ def test_a_failed_judge_is_an_error_not_a_miss(tmp_path):
             tmp_path,
             run=lambda *a, **k: subprocess.CompletedProcess(a, 1, failed, ""),
         )
+
+
+def test_a_review_waits_until_the_host_has_enough_memory():
+    readings = iter([MIN_AVAILABLE_MB - 1, 100, MIN_AVAILABLE_MB])
+    naps = []
+
+    wait_for_memory(available=lambda: next(readings), sleep=naps.append)
+
+    assert len(naps) == 2
+    assert next(readings, None) is None
+
+
+def test_available_memory_is_read_from_meminfo_in_mib(tmp_path):
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal: 9000000 kB\nMemAvailable:    6291456 kB\n")
+
+    assert available_mb(meminfo) == 6144
