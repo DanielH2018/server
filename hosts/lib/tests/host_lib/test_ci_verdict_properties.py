@@ -4,6 +4,7 @@ A head is a list of check-runs drawn from the gate's real job names, spread over
 that one name often carries several runs, as a draft run beside a ready run does. A cancelled run
 never outvotes a run of the same name that decided. `jobs_verdict` ignores run order, reads any
 failed need as `fail`, and passes only a head whose every planned need passed or was excused.
+A passed commit status never moves `checks_verdict`.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest hosts/lib/tests/host_lib/test_ci_verdict_properties.py
@@ -26,8 +27,10 @@ from ci_verdict import (
     CheckRun,
     CheckSuite,
     RunState,
+    checks_verdict,
     ci_verdict,
     jobs_verdict,
+    parse_rollup,
 )
 
 
@@ -312,3 +315,25 @@ def test_the_structured_heads_reach_every_verdict_and_every_pass_route():
         "legs pruned",
         "legs skipped at matrix level",
     }
+
+
+_rollup_nodes = st.builds(
+    lambda name, conclusion: {"name": name, "conclusion": conclusion},
+    st.sampled_from(_NAMES),
+    st.sampled_from(["SUCCESS", "SKIPPED", "FAILURE", "CANCELLED", ""]),
+) | st.builds(
+    lambda context, state: {"context": context, "state": state},
+    st.text(),
+    st.sampled_from(["SUCCESS", "PENDING", "FAILURE"]),
+)
+_passed_statuses = st.builds(
+    lambda context: {"context": context, "state": "SUCCESS"}, st.text()
+)
+
+
+@given(st.lists(_rollup_nodes), st.lists(_passed_statuses, min_size=1))
+@example([], [{"context": "homelab/landing-attempt/1", "state": "SUCCESS"}])
+def test_a_passed_commit_status_never_moves_the_checks_verdict(rollup, passed):
+    with_them = checks_verdict(parse_rollup([*rollup, *passed]))
+
+    assert with_them == checks_verdict(parse_rollup(rollup))

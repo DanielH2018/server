@@ -814,5 +814,7 @@ daemon. Keep them here rather than reading the `host-lib` component's copies in
 `/usr/lib/homelab/`: only this component's entries can restart the daemon when the module
 changes, and daniel-server lists `host-lib` with no deploy-ui. The open-PR table's CI
 column is `hosts/lib/ci_verdict.py:checks_verdict` over each PR's status rollup, or `none` for
-a PR with no check. To verify, run
+a PR with no check other than passed commit statuses, such as the one `land.sh` posts before CI starts
+(`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_parse_prs_landing_attempt_status_alone_is_no_ci_is_flagged`).
+To verify, run
 `curl -s http://<daniel-box server_ip>:<deploy_ui_port>/api/inflight` from the box.
