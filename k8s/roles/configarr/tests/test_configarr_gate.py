@@ -1,7 +1,7 @@
 """configarr's gate Job for Flux: a re-run changes nothing, and the render passes the census.
 
 `flux_cronjob_gates` in this role's defaults opts the CronJob into a gate Job that the
-renderer copies into `configarr-verify` (D5, *`cronjob-gate`'s gate Job*). Flux owns configarr
+renderer copies into `configarr-verify`. Flux owns configarr
 since its flip, so the render tests render the real role as a flux-owned tag.
 
 configarr's gate is a post-apply mutation, and its `homelab/rerun-safe` annotation names

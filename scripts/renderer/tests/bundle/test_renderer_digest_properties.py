@@ -29,7 +29,7 @@ _TAGS = ("a", "b", "c")
 _KINDS = (*sorted(SHARED_KINDS), "no-rule")
 _NAMES = (*_TAGS, *_KINDS, "stray")
 _FLUX_TEXTS = ("", "a: 1\n", "spec:\n  suspend: true\n")
-# D6's *What a footprint counts*, restated so a changed `FOOTPRINT_RULES` entry goes red.
+# The classification in `bundle.py`'s docstring, restated so a changed `FOOTPRINT_RULES` entry goes red.
 _KIND_TAGS = {
     CLUSTER_VARS: lambda tags, substituting: tags & substituting,
     "soak": lambda tags, substituting: frozenset(),

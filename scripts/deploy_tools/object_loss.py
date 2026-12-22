@@ -18,9 +18,8 @@ ConfigMap do on every revision. Nor is an object labelled or annotated
 exemptions through `stem` and `prune_disabled` here, so the two checks cannot drift.
 
 `decide` reads `prod`'s bundle once per run and each weighed candidate's once, and skips an
-ineligible candidate with the line `refusal` returns. The plan is
-docs/archive/deploy/d2-first-leaf.md, *Publication and verification*, and the
-operator's page docs/deploy/flux-deploy-plane.md, *Removing an object on purpose*.
+ineligible candidate with the line `refusal` returns.
+docs/deploy/flux-deploy-plane.md, *Removing an object on purpose*, is the operator's page.
 """
 
 import re
