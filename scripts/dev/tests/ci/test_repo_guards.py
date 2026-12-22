@@ -104,14 +104,15 @@ def test_pyright_reads_only_the_python_files_the_branch_changed():
     assert (
         repo_guards.run_guards(fake_run(changed=changed, calls=calls), lambda: "") == 0
     )
-    (pyright,) = [argv for argv, _ in calls if argv[1:3] == ["-m", "pyright"]]
+    (pyright,) = [argv for argv, _ in calls if "pyright" in argv]
     assert pyright[-2:] == ["scripts/a.py", "scripts/b.py"]
+    assert pyright[1:3] == ["scripts/dev/run_slot.py", "--"]
 
 
 def test_a_branch_that_changed_no_python_runs_no_pyright():
     calls = []
     assert repo_guards.run_guards(fake_run(changed="", calls=calls), lambda: "") == 0
-    assert not [argv for argv, _ in calls if argv[1:3] == ["-m", "pyright"]]
+    assert not [argv for argv, _ in calls if "pyright" in argv]
 
 
 @pytest.mark.parametrize(

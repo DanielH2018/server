@@ -201,7 +201,8 @@ directory.
   than caps. `claude_code_rc_memory_swap_max` is the ceiling, and **0 is wrong**.
 - **`claude_code_rc_pytest_workers` caps one pytest run's fan-out, not the number of runs**, via
   `PYTEST_XDIST_AUTO_NUM_WORKERS` in the unit. **chezmoi's `settings.json` carries
-  the same variable** for both users, so keep the two equal.
+  the same variable** for both users, so keep the two equal. `scripts/lib/run_slots.py` bounds the
+  number of runs on daniel-box, at two.
 - **A session started with `claude agents` reads none of the unit's directives**: it lands in
   `user-<uid>.slice`. `login-slice-caps.conf.j2` carries the unit's memory caps there for each
   uid in `claude_code_login_uids` and the agent's. A uid that leaves the list loses them.

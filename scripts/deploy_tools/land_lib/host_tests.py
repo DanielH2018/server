@@ -24,7 +24,8 @@ more than `MAX_MODULES`, is skipped and logged: a whole run beside a landing hol
 2 GiB on daniel-box.
 
 HOW MANY AT ONCE. At most `SLOTS` runs hold a slot lock at once (ADR-0032). A run that finds
-every slot held logs `skipped` and does not queue. A second run of the same PR and head exits
+every slot held logs `skipped` and does not queue. The pytest run itself then waits for one of the
+host's test slots (`lib/run_slots.py`), inside `PYTEST_TIMEOUT_S`. A second run of the same PR and head exits
 at once while one holds its lock (`run_lock_name`), which covers a landing that re-runs from a
 fresh checkout. A new head of the PR gets a run of its own.
 
@@ -48,11 +49,12 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from deploy_tools.land_lib import fresh, turn, verdict_log
+from deploy_tools.land_lib import fresh, verdict_log
 from deploy_tools.land_lib.serial_lock import LOCK_DIR, TURN_DIR_ENV
 from deploy_tools.land_lib.tools import ci_passed as read_ci
 from dev import pytest_shard
 from dev.affected_lib import table as affected_table
+from lib import flock
 from lib.cli_help import answer_help
 from lib.git import git as _git
 
@@ -271,11 +273,11 @@ def run(
     """Run `pr`'s host tests at `head` under a slot, log them, then log the hosted verdict."""
     directory = lock_dir()
     directory.mkdir(parents=True, exist_ok=True)
-    mine = turn._lock(str(directory / run_lock_name(pr, head)))
+    mine = flock.lock_file(str(directory / run_lock_name(pr, head)))
     if mine is None:
         return
     try:
-        slot = turn.lock_below([str(directory / n) for n in SLOT_NAMES], SLOTS)
+        slot = flock.lock_below([str(directory / n) for n in SLOT_NAMES], SLOTS)
         if slot is None:
             result = Result(Verdict.SKIPPED, f"{SLOTS} host runs already hold a slot")
         else:

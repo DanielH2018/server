@@ -228,7 +228,7 @@ title and the master CI read below.
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_link_a_fifo_or_undecodable_bytes_at_a_records_name_is_skipped_is_flagged`).
 - **The turn's locks** show above the table as gauges: the turn lock, the serial lock and the
   PR in `homelab-land-serial.holder` while that PR's own lock is held, and the slots in use,
-  all from `/proc/locks` through `serial_lock.lock_held` (`turn`;
+  all from `/proc/locks` through `flock.holder_pid` (`turn`;
   `scripts/deploy_tools/tests/land/test_land_status.py::test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean`).
 - **The `next` grant** is the lock `homelab-land-next.lock`, and its holder is the live
   landing in `ahead`: a waiting draft whose batch's CI run started before its turn

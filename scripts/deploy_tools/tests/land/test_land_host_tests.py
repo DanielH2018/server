@@ -12,9 +12,10 @@ from pathlib import Path
 import pytest
 
 from _land_turn_fakes import HEAD, OPEN, land_in_turn, turn_landing
-from deploy_tools.land_lib import host_tests, tools, turn
+from deploy_tools.land_lib import host_tests, tools
 from deploy_tools.land_lib.host_tests import Result, Verdict
 from dev.affected_lib.table import Selection
+from lib import flock
 
 PRIMARY = Path("/primary")
 
@@ -171,7 +172,7 @@ def test_a_run_killed_while_it_polls_ci_has_already_logged_its_verdict(
 
 def test_a_run_that_finds_every_slot_held_logs_skipped(tmp_path, verdict_record):
     directory = host_tests.lock_dir()
-    held = [turn._lock(str(directory / n)) for n in host_tests.SLOT_NAMES]
+    held = [flock.lock_file(str(directory / n)) for n in host_tests.SLOT_NAMES]
     assert None not in held
     try:
         _run(tmp_path)
@@ -183,7 +184,9 @@ def test_a_run_that_finds_every_slot_held_logs_skipped(tmp_path, verdict_record)
 
 
 def _holding_a_run_of(head: str) -> int:
-    fd = turn._lock(str(host_tests.lock_dir() / host_tests.run_lock_name("7", head)))
+    fd = flock.lock_file(
+        str(host_tests.lock_dir() / host_tests.run_lock_name("7", head))
+    )
     assert fd is not None
     return fd
 
