@@ -366,9 +366,9 @@
         value: "{{ al_ct }}"
 
 # Zigbee2MQTT publishes no state when a bulb's reply to "off" is lost, so HA keeps the bulb `on`.
-# Triggers on the call the group forwards to its bulbs, so every way to turn the group off is covered
-# and a resend to one bulb does not start another run. A turn_on of a bulb while retries run starts a
-# run too, and `mode: restart` then drops them.
+# Triggers on the service call itself, so every caller that turns off the group is covered. A resend
+# names bulbs and never the group, so it does not start another run. A turn_on of a bulb while retries
+# run starts a run too, and `mode: restart` then drops them.
 # It resends rather than reads back, because the read-back can be lost on the same route.
 - id: bedroom_lights_off_retry
   alias: Bedroom lights off retry
@@ -392,10 +392,10 @@
       value_template: >-
         {% set ids = trigger.event.data.service_data.entity_id | default([]) %}
         {% set sent_to = [ids] if ids is string else ids | list %}
-        {% set bulbs = state_attr('light.bedroom_lights', 'entity_id') | list %}
-        {% set hit = bulbs | select('in', sent_to) | list | count %}
-        {{ hit == bulbs | count if trigger.id == 'off'
-           else hit > 0 and state_attr('automation.bedroom_lights_off_retry', 'current') | int(0) > 0 }}
+        {% set group = 'light.bedroom_lights' %}
+        {{ group in sent_to if trigger.id == 'off'
+           else ([group] + state_attr(group, 'entity_id') | list) | select('in', sent_to) | list | count > 0
+                and state_attr('automation.bedroom_lights_off_retry', 'current') | int(0) > 0 }}
   action:
     - condition: template
       value_template: "{{ trigger.id == 'off' }}"
@@ -580,8 +580,8 @@
     # HA saves a helper only every 15 min or at a clean stop, and this pod is killed on stop.
     - service: homeassistant.save_persistent_states
 
-# Cancel AL's self-on only when the room is empty and outside the wake window; 20s must outlast AL's
-# startup apply.
+# Cancel AL's self-on only when the room is empty and outside the wake window. AL's first apply can come
+# after these 20s, from bedroom_al_pause_persist, and it reaches only bulbs that are on.
 - id: bedroom_al_startup_suppress
   alias: Bedroom suppress AL self-on at startup
   description: AL turns the bedroom lights on by itself after every HA restart; turn them back off unless the room is occupied or it's the wake window.

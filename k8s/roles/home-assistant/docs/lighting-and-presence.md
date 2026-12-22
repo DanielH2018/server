@@ -189,8 +189,9 @@ and the bedtime/wake routines that drive them.
   Zigbee2MQTT publishes no state and HA keeps the bulb `on`, so the group stays `on` too.
   - **What it does.** 10 s after the group is turned off, it sends "off" again to each bulb that
     still reads `on`. It repeats every 10 s, for up to 2 min.
-  - **What starts it.** The `light.turn_off` call the group forwards to its bulbs. The mediator, the
-    blip, the Tap Dial, voice and the dashboard all end there, so a new caller needs no change.
+  - **What starts it.** A `light.turn_off` call that names `light.bedroom_lights`. The mediator, the
+    blip, the Tap Dial, voice and the dashboard all send one, so a new caller needs no change. An
+    "off" sent to an area, or a `light.toggle`, does not start it.
   - **What stops it.** Any `light.turn_on` of the group or of a bulb.
   - **It sets manual-off for a person's lost "off".** `bedroom_manual_light_detect` needs a `user_id`,
     and the resend carries none.

@@ -124,9 +124,12 @@ def test_an_off_that_every_bulb_confirms_is_not_sent_again():
     assert _drive(_room(lost=0), _mediator_off) == []
 
 
-def test_the_retries_are_bounded():
-    home = _room(lost=1000)
-    assert len(_drive(home, _mediator_off)) == 11
+@pytest.mark.parametrize("bulbs", [[RIGHT], [RIGHT, LAMP, LEFT]])
+def test_the_retries_are_bounded(bulbs):
+    """A resend that names all three bulbs must not count as a new "off" of the group."""
+    home = _room(lost=0)
+    home.lost_replies = dict.fromkeys(bulbs, 20)
+    assert _drive(home, _mediator_off) == [bulbs] * 11
     assert (home.now - NOON).total_seconds() == 120
 
 
