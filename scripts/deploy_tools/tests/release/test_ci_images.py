@@ -16,7 +16,7 @@ import subprocess
 import pytest
 
 from deploy_tools import ci_images
-from deploy_tools.ci_images import Answer, Refused
+from deploy_tools.ci_images import Refused
 from lib.exit_codes import RENDER_OK
 from renderer import homelab_render
 from renderer.builders import image_context
@@ -24,7 +24,6 @@ from renderer.renderer_lib import derived, images
 
 DIGEST = "sha256:" + "ab" * 32
 OTHER = "sha256:" + "cd" * 32
-SERVED = Answer(200, DIGEST)
 NAMED = {"homelab-mcp", "nut"}
 
 
@@ -129,22 +128,22 @@ def test_a_render_with_no_images_is_refused(tmp_path):
 
 
 class Fakes:
-    """A registry that answers `held` for a digest and `after` for a tag, and the build.
+    """A registry that answers `after` for a digest a build names and `held` for any other.
 
     The nth build of an image returns `builds[n]`, the last entry once they run out.
     """
 
     def __init__(
         self,
-        held: Answer = SERVED,
-        after: Answer = SERVED,
-        builds: tuple[str | None, ...] = (DIGEST,),
+        held: int = 200,
+        after: int = 200,
+        builds: tuple[str | None, ...] = (OTHER,),
     ):
         self.held, self.after, self.builds = held, after, builds
         self.built: list[str] = []
 
-    def lookup(self, name: str, reference: str) -> Answer:
-        return self.held if reference.startswith("sha256:") else self.after
+    def status(self, name: str, digest: str) -> int:
+        return self.after if digest in self.builds else self.held
 
     def build(self, name: str, tag: str, context) -> str | None:
         assert (context / "Dockerfile").is_file()
@@ -158,21 +157,19 @@ def _images(out) -> list[str]:
 
 def _push(out, fakes: Fakes, known=()) -> tuple[dict[str, str], list[str]]:
     return ci_images.push(
-        out, dict(known), fakes.lookup, fakes.build, sleep=lambda _: None
+        out, dict(known), fakes.status, fakes.build, sleep=lambda _: None
     )
 
 
 def test_a_known_digest_is_reused_and_its_image_is_not_built(out):
-    fakes = Fakes(after=Answer(200, OTHER))
+    fakes = Fakes()
     known = dict.fromkeys(_images(out), DIGEST)
     assert _push(out, fakes, known) == (known, [])
     assert fakes.built == []
 
 
-def test_an_image_with_no_known_digest_is_built_though_its_tag_is_served(out):
-    # The default `docker` driver's metadata digest can be the config digest, not the manifest
-    # digest GHCR serves, so the served one is recorded.
-    fakes = Fakes(after=Answer(200, OTHER))
+def test_an_image_with_no_known_digest_is_built_and_settles_at_the_builds_digest(out):
+    fakes = Fakes()
     nut = next(image for image in _images(out) if image.startswith("nut:"))
     known = {image: DIGEST for image in _images(out) if image != nut}
     assert _push(out, fakes, known) == ({**known, nut: OTHER}, [])
@@ -180,13 +177,13 @@ def test_an_image_with_no_known_digest_is_built_though_its_tag_is_served(out):
 
 
 def test_a_known_digest_the_registry_no_longer_serves_is_built_again(out):
-    fakes = Fakes(held=Answer(404), after=Answer(200, OTHER))
+    fakes = Fakes(held=404)
     digests, problems = _push(out, fakes, dict.fromkeys(_images(out), DIGEST))
     assert (digests, problems) == (dict.fromkeys(_images(out), OTHER), [])
 
 
 def test_a_registry_refusal_for_a_known_digest_builds_nothing_and_fails(out):
-    fakes = Fakes(held=Answer(403))
+    fakes = Fakes(held=403)
     digests, problems = _push(out, fakes, dict.fromkeys(_images(out), DIGEST))
     assert (digests, fakes.built) == ({}, [])
     assert problems and all("HTTP 403" in p for p in problems)
@@ -204,15 +201,15 @@ def test_a_build_that_fails_twice_fails_its_image_and_the_others_still_build(out
 
 
 def test_a_push_the_registry_does_not_serve_fails(out):
-    digests, problems = _push(out, Fakes(after=Answer(404)))
+    digests, problems = _push(out, Fakes(after=404))
     assert digests == {}
-    assert problems and all("but the registry answers HTTP 404" in p for p in problems)
+    assert problems and all(f"answers HTTP 404 for {OTHER}" in p for p in problems)
 
 
-def test_a_push_served_with_no_digest_fails(out):
-    digests, problems = _push(out, Fakes(after=Answer(200)))
+def test_a_push_whose_build_names_no_digest_fails(out):
+    digests, problems = _push(out, Fakes(builds=("",)))
     assert digests == {}
-    assert problems and all("answers HTTP 200 at no digest" in p for p in problems)
+    assert problems and all("names no digest" in p for p in problems)
 
 
 class ExpiringRegistry(ci_images.Registry):
@@ -235,7 +232,7 @@ class ExpiringRegistry(ci_images.Registry):
             return 401, {}, b""
         name = url.split("/v2/", 1)[1].split("/")[1]
         if name in self.served:
-            return 200, {"Docker-Content-Digest": DIGEST}, b""
+            return 200, {}, b""
         return 404, {}, b""
 
     def build(self, name: str, tag: str, context) -> str:
@@ -247,7 +244,7 @@ class ExpiringRegistry(ci_images.Registry):
 def test_the_read_back_after_a_build_asks_for_a_fresh_token(out):
     registry = ExpiringRegistry()
     known = dict.fromkeys(_images(out), DIGEST)
-    digests, problems = ci_images.push(out, known, registry.lookup, registry.build)
+    digests, problems = ci_images.push(out, known, registry.status, registry.build)
     assert (digests, problems) == (known, [])
     assert registry.issued == 2 * len(known)
 

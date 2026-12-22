@@ -54,7 +54,7 @@ this role.
   `DIR/images/<name>/`, and refuses one that differs from `tags.json`. It reuses the
   digest the newest signed bundle records for that image
   (`scripts/deploy_tools/promote_lib/known_digests.py:known_digests`), and builds and pushes
-  every other image (`scripts/deploy_tools/ci_images.py:push`).
+  every other image at the digest its build names (`scripts/deploy_tools/ci_images.py:push`).
 - **Every published ref is `ghcr.io/danielh2018/<name>:<content tag>@<digest>`.** The bundle
   records the digests in `images/digests.json`, and the render refuses a ref without one
   (`scripts/renderer/renderer_lib/images.py:check_images`). Two merges in quick succession can
