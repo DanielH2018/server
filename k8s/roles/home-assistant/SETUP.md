@@ -154,6 +154,8 @@ All set per-category in `bedroom_threshold_alert`'s `cfg` map or per-call to `be
 | Want to change… | Where |
 |---|---|
 | Air-quality / humidity / battery / severe thresholds | the `threshold` sensors in `files/thresholds.yaml` (`upper`/`lower`/`hysteresis`) |
+| How long a reading must stay past or clear of a threshold before the push | `delay_on` / `delay_off` of its `_held` sensor in `files/templates.yaml` |
+| FP300 correction while the AirGradient is out | `FP300_OFFSET_F` in `custom_templates/fan.jinja` |
 | Fan curve (start temp / slope / caps / sleep floor) | `fan_target_level` macro in `custom_templates/fan.jinja` (the `ideal`/`cap`/`floor` lines) |
 | Wake ramp curve (knees / final brightness) | `wake_brightness` macro in `custom_templates/lighting.jinja` (`mid`/`knee`/`full`); window length in `in_wake_window` |
 | Nightlight window | `bedroom_apply_natural` first exception (`sleep_mode` or 00:00–05:00) |

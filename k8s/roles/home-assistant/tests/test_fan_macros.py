@@ -2,6 +2,7 @@
 
 import math
 
+import pytest
 from jinja_harness import _forgiving_round, render_macro
 
 FAN = "fan.jinja"
@@ -170,3 +171,18 @@ def test_fan_nudge_stays_bounded_over_full_range():
     for cur in range(0, 10):
         for delta in (-1, 1):
             assert 0 <= _nudge(cur, delta) <= 9
+
+
+@pytest.mark.parametrize(
+    ("airgradient", "fp300", "expected"),
+    [
+        ("75.2", "72.0", "75.2"),
+        ("unavailable", "72.0", "74.0"),
+        ("unknown", "72.0", "74.0"),
+        ("75.2", "unavailable", "75.2"),
+    ],
+)
+def test_fan_control_temperature_corrects_the_fp300_only_as_a_fallback(
+    airgradient, fp300, expected
+):
+    assert render_macro(FAN, "fan_control_temperature", airgradient, fp300) == expected

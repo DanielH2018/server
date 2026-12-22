@@ -58,7 +58,7 @@ Each of these contradicts an earlier ruling. The ruling and its evidence sit bes
 | Show real time limits | `orchestrating-subagents:68-80` (time budget in briefs), `cc-wait --budget`. |
 | Hard limits only as backstops | `--max-budget-usd` is documented as "a runaway bound, not a forecast" (`scripts/dev/fanout_lib/sizing.py:29`). |
 | Keep rules with their context | Rules carry **Why** lines, `file:line` citations and `# DECIDED:` markers. |
-| Test whether a component still helps | `evals/ablate.py` (`59327d0de`, which measures whether each eval case needs its skill). |
+| Test whether a component still helps | `evals/ablate.py` (`59327d0de`) measured whether each eval case needs its skill. It was deleted on 2026-12-22, after the R3 measurement below. |
 | Plugins so setups are not tribal | chezmoi distributes the user config to every host. The `daniel-tools` marketplace holds the custom plugins. |
 | Ownership and governance (the codebase article's items 30-35) | One operator owns everything. Protected paths and `claude-guardrail-audit` cover the governance concern. |
 
@@ -129,23 +129,14 @@ The skeptic verifies other agents' findings and their fixes. It stays out of the
 
 ### The fleet against one primed agent
 
-`uv run python evals/ablate.py fleet` runs each `/homelab-review` reviewer's eval cases in two arms. `baseline` is the reviewer's own agent file. `single` is one general reviewer in its place. Both arms get the same priming that step 2 of the skill reads: the standing list, the newest two dated ledgers, `accepted-designs.md` and the backlog's settled findings. `evals/ablate_fleet.py` builds both arms. The report prints the cases whose outcome differs between the arms, and each arm's total passes and cost. The `*-accepted` cases measure re-flags of settled decisions. The other cases measure whether a planted defect is found.
+The measurement ran each `/homelab-review` reviewer's eval cases in two arms. `baseline` is the reviewer's own agent file. `single` is one general reviewer in its place. Both arms got the same priming that step 2 of the skill reads: the standing list, the newest two dated ledgers, `accepted-designs.md` and the backlog's settled findings. The `*-accepted` cases measure re-flags of settled decisions. The other cases measure whether a planted defect is found. The tool that ran it, `evals/ablate.py`, was deleted on 2026-12-22.
 
-Four limits bound what the result can show:
+Four limits bound what the result shows:
 
-- The hermetic cases give the agent a snippet and no tools, so the run measures judgement on that snippet, not how widely a reviewer investigates.
-- `homelab-docs-freshness-reviewer` has no eval cases, so the run cannot measure it.
-- The single arm runs every case on opus. Its cost total includes the price of moving the sonnet reviewers' cases to opus.
-- The single arm pins `effort: medium`, the effort `security-review`, `homelab-backup-observability-reviewer` and `homelab-cicd-reviewer` pin, so effort does not confound the cost comparison against those three. The other reviewers' agent files leave effort unset.
-
-The run needs `ANTHROPIC_API_KEY`, which only the operator exports. The whole plan is 11 cases, 2 arms and k=3, which is 66 runs, and it does not fit the $10 cap. Split it by reviewer into two runs, neither on the sweep's day:
-
-```bash
-uv run python evals/ablate.py fleet --agent homelab-backup-observability-reviewer --agent homelab-cicd-reviewer --agent homelab-container-reviewer
-uv run python evals/ablate.py fleet --agent homelab-network-diagnostician --agent security-review
-```
-
-The priming adds about 120 KB to every run. The plan is priced from past reports of runs that carried no priming, so the estimate is low. The runner stops at the cap whatever the estimate says, and each run's reports price the next plan. The engine caps each agent call at $0.75. A primed call that costs more comes back unhealthy, and the summary marks its case inconclusive. To see the per-run cost before spending the rest, run one case at `--k 1` first.
+- The hermetic cases gave the agent a snippet and no tools, so the run measured judgement on that snippet, not how widely a reviewer investigates.
+- `homelab-docs-freshness-reviewer` has no eval cases, so the run did not measure it.
+- The single arm ran every case on opus. Its cost total includes the price of moving the sonnet reviewers' cases to opus.
+- The single arm pinned `effort: medium`, the effort `security-review`, `homelab-backup-observability-reviewer` and `homelab-cicd-reviewer` pin, so effort does not confound the cost comparison against those three. The other reviewers' agent files leave effort unset.
 
 #### Result (2026-12-17)
 

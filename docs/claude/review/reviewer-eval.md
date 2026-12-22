@@ -29,8 +29,9 @@ shipped a bug, each paired with a healthy PR of like size.
 2. **Compare two reviewers on the same cases.** eval-builder scores Claude Code's own
    `/code-review` under `REVIEW.md`, not the fan-out prompt. The comparison is `/code-review`,
    with a `REVIEW.md` that carries the fan-out prompt's repo rules, against the fan-out
-   reviewer. `scripts/dev/reviewer_eval.py` scores the fan-out reviewer. It makes the same
-   `claude -p` call `scripts/dev/fanout_lib/review/batch_run.py` makes, and adds a judge.
+   reviewer. A runner scored the fan-out reviewer: it made the same `claude -p` call
+   `scripts/dev/fanout_lib/review/batch_run.py` makes, and added a judge. The runner,
+   `scripts/dev/reviewer_eval.py`, was deleted on 2026-12-22, once the comparison had its result.
 3. **Decide on the held-out result.**
    - If `/code-review` with `REVIEW.md` matches the fan-out reviewer, propose retiring the
      custom prompt. That is the deletion test: a maintained product plus a rules file would
@@ -65,28 +66,32 @@ The cases live in `.claude/code-review/eval/cases.yaml`, and the run settings in
 
 `code-review eval run` writes each run under `.claude/code-review/eval/results/` in the
 worktree it runs in. The folder's `.gitignore` keeps `results/` out of git, because this repo
-is public. Archiving a session removes its worktree, and the results go with it. Two paid runs
-were lost that way on 2026-12-18. `code-review eval` has no flag for its results folder, only
-`--eval-dir` for the whole set.
+is public. Archiving a session in the desktop app removes its worktree, and the results go with
+it. Two paid runs were lost that way on 2026-12-18. `code-review eval` has no flag for its
+results folder, only `--eval-dir` for the whole set.
 
-`scripts/dev/review_eval_results.py` copies the results to
-`~/.local/state/code-review-eval/results/` on the host that ran them, and back:
+The host keeps a copy at `~/.local/state/code-review-eval/results/`, for its own user only. The
+worktree pruner copies unsaved results there before it removes a worktree, and archiving a session
+does not. From the worktree that ran the eval:
 
-- To keep a run, run `uv run python scripts/dev/review_eval_results.py save` after every
-  `eval run` and every `eval label`. The worktree pruner saves unsaved results before it removes
-  a worktree, and archiving a session in the desktop app does not. Do not archive a session
-  until it has run `save`.
-- To compare against earlier runs in a fresh worktree, run `restore` first, then
-  `code-review eval show --compare` or `--history`.
-- To see which runs the host holds, run `list`.
+- To keep a run, copy it to the host before you archive the session. Do this after every
+  `eval run` and every `eval label`:
 
-Each direction copies only the files the other side lacks or holds an older copy of, and
-deletes nothing. The store is per host and per user, so `restore` finds runs saved on the
-same host only.
+    ```bash
+    mkdir -p ~/.local/state/code-review-eval/results
+    cp -ru .claude/code-review/eval/results/. ~/.local/state/code-review-eval/results/
+    ```
 
-`scripts/dev/reviewer_eval.py` saves each case's reviews under `~/.cache/reviewer-eval/fanout/`,
-and a rerun with the same `--out` repeats only the failed ones. Opening a held-out case's file
-there spoils it as a fair check.
+- To compare against earlier runs in a fresh worktree, copy them back, then run
+  `code-review eval show --compare` or `--history`:
+
+    ```bash
+    mkdir -p .claude/code-review/eval/results
+    cp -ru ~/.local/state/code-review-eval/results/. .claude/code-review/eval/results/
+    ```
+
+The fan-out reviewer's own reviews are under `~/.cache/reviewer-eval/fanout/` on the hosts that ran
+them. Opening a held-out case's file there spoils it as a fair check.
 
 ## The comparison
 
@@ -148,8 +153,10 @@ runs above.
 
 - Every paid run waits for the operator's go-ahead. `code-review eval show` prints its cost and
   billing first.
-- Run either eval on daniel-server. The reviewers run the old PRs' test suites, which overloaded
-  daniel-box on 2026-12-21. `scripts/dev/reviewer_eval.py` refuses to start on daniel-box.
+- Run it on daniel-server. The reviewers run the old PRs' test suites, which overloaded
+  daniel-box on 2026-12-21.
+- `code-review eval` scores `/code-review` alone. Scoring the fan-out reviewer again needs a new
+  runner; the deleted one is in git history at `a680fd40c`.
 - Use one Claude Code build and one model for every run you compare.
 - Tune only in a session that has not opened `cases.yaml`, because the held-out cases are in it.
 

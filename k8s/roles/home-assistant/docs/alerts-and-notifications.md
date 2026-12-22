@@ -4,9 +4,9 @@ Split out of the role's `CLAUDE.md` on 2026-08-15; the content is unchanged.
 The threshold-alert engine, the `bedroom_notify` routing script, and every automation
 that reports rather than actuates.
 
-- **Threshold alerts — unified engine (since 2026-06-18).** `thresholds.yaml` defines sixteen
-  built-in `threshold` binary-sensors; the platform's native hysteresis (on past bound±hyst) IS the
-  "alert once + recovery, no bounce" lifecycle. ALL feed ONE automation `bedroom_threshold_alert`
+- **Threshold alerts — unified engine (since 2026-06-18).** `thresholds.yaml` defines nineteen
+  built-in `threshold` binary-sensors; the platform's native hysteresis (on past bound±hyst)
+  stops an alert from bouncing. ALL feed ONE automation `bedroom_threshold_alert`
   (files/automations/alerts.yaml) in **categories** — air quality (CO2/PM2.5/VOC/NOx, `upper`),
   **air quality SEVERE** (same 4 at a higher cutoff), battery (FP300/Tap Dial at 20%, the coin-cell
   T1 and window sensor at 30%, `lower`), humidity (high `upper` + low `lower`), temperature, outdoor
@@ -19,11 +19,19 @@ that reports rather than actuates.
   air quality only, via `script.bedroom_alert_pulse` when lights on), `watch` (wrist buzz), `pierce`
   (sound through DND — **severe air quality only**), `recovery` (send a "back to normal" notice —
   severe skips it; the moderate recovery covers it). **All notify routes through `script.bedroom_notify`**
-  (DND/sleep-aware — see the notification-routing bullet). **Anchored on `off`↔`on` (not `unknown`)**
-  so an HA restart while bad doesn't re-alert and an unavailable source can't false-alert (offline is
-  `bedroom_sensor_offline_alert`'s job). Per-category debounce: air quality 30s, battery 1m, watch
-  1m, humidity 5m. The label-strip is `friendly_name | replace(' high','') | replace(' low','') | replace(' severe','')`.
-  **Adding a metric** = one threshold sensor + add it to its category's two trigger lists; a **new
+  (DND/sleep-aware — see the notification-routing bullet).
+  **Each threshold reaches the automation through its `_held` sensor** in `files/templates.yaml`,
+  because a `threshold` sensor saves nothing: after an HA start or a source dropout it goes straight
+  from `unknown` to `on` when the first reading is past the bound. The held sensor turns on once the
+  reading has stayed past the bound for its `delay_on`, and off once it has stayed clear of the whole
+  hysteresis band for its `delay_off`. Home Assistant restores its state at a start, and it keeps that
+  state while the source has no reading (`threshold_held` in `files/custom_templates/diagnostics.jinja`).
+  So a reading that crosses during a restart or a dropout alerts once, a restart while it stays bad
+  does not alert again, and an outage alone pushes nothing (offline is `bedroom_sensor_offline_alert`'s
+  job). An unclean shutdown can restore a state up to 15 minutes old, and then an alert or a recovery
+  can repeat under the same tag. Per-category delay: air quality 30s, battery 1m, watch 1m, humidity
+  and temperature 5m. The label-strip is `friendly_name | replace(' high','') | replace(' low','') | replace(' severe','')`.
+  **Adding a metric** = one threshold sensor + its `_held` sensor + that sensor in its category's two trigger lists; a **new
   category** = two trigger blocks + one `cfg` entry. Thresholds (incl. the severe cutoffs CO2 2000 /
   PM2.5 100 / VOC 400 / NOx 200) are starting points — tune in the ~2026-06-25 pass.
 - **Notification routing — `script.bedroom_notify` (since 2026-06-18).** The single cross-cutting
@@ -127,10 +135,14 @@ that reports rather than actuates.
   add `sensor.ups_energy` directly as **Grid consumption**; if a whole-home meter is ever added, put
   THAT on grid and demote the UPS to an individual device.
 - **Unexpected-occupancy tripwire (since 2026-06-18).** `automation.bedroom_unexpected_occupancy` —
-  FP300 presence `off→on` (`for: 30s`) while `person.daniel` is away (not home/unknown/unavailable)
+  `binary_sensor.bedroom_presence_held` turns on, 30 s after the FP300 first sees someone, while
+  `person.daniel` is away (not home/unknown/unavailable)
   **and** has been away >5 min → a security alert via `bedroom_notify` (`watch: true, pierce: true`).
   Edge-triggered so a GPS glitch while you're physically present can't fire it (presence already on);
-  the >5-min guard filters brief away-glitches; the fan is off while away (no airflow false-positive).
+  the held sensor keeps its state through an FP300 outage, so a presence that began during one alarms
+  30 s after the FP300 returns. The >5-min guard filters brief away-glitches. It also keeps the alert
+  quiet for 5 min after a Home Assistant start, because a restart can restore an "away" up to 15 min
+  old and would raise the alarm on someone who just came home; the fan is off while away (no airflow false-positive).
   Pure logic over two trusted sensors — pairs with the home/away work.
 - **Sensor-offline alerts (since 2026-06-18).** `bedroom_sensor_offline_alert` (files/automations/alerts.yaml,
   a structural twin of the threshold engine) fires when a
@@ -142,10 +154,11 @@ that reports rather than actuates.
   `binary_sensor.bedroom_fp300_offline`, `binary_sensor.tower_fan_offline`), and the automation
   triggers on it. An HA restart cancels a `for:` timer and nothing re-arms it: on 2026-11-29 the
   AirGradient dropped 5 min before a restart and stayed down 18.5 h with no alert (#10802). A template
-  sensor starts `unknown` and evaluates at every start, so `delay_on` re-arms, and a device still
-  down after a restart alerts about 5 min after start. Offline is `to: on` with no `from:`, because
-  after a start the detector goes `unknown → on`. Recovery is `on → off` only, so it follows an
-  outage the offline alert reported, and the `unknown → off` of every start sends nothing. A device
+  sensor restores its last `on` or `off` and evaluates at every start, so `delay_on` re-arms, and a
+  device whose outage was not yet reported alerts about 5 min after start. One already reported does
+  not alert again. Offline is `to: on` with no `from:`, because a detector with no saved state goes
+  `unknown → on`. Recovery is `on → off` only, so it follows an outage the offline alert reported, and
+  an `unknown → off` at a start sends nothing. A device
   that recovers while HA is down sends no recovery. The `zigbee_bridge_offline` automation in
   `files/automations/system.yaml` has the same shape: `binary_sensor.zigbee_bridge_offline` turns
   on after the bridge has read anything but `on` for 2 min (#10908).
@@ -164,6 +177,11 @@ that reports rather than actuates.
   coarse (~the Z2M passive timeout, 60 min), not minutes — a sleeping radio can't be pinged. Adding
   a watched device = add its detector to `files/templates.yaml`, then add the detector to BOTH
   trigger lists.
+- **Window-left-open reminder.** `automation.bedroom_window_left_open` pushes when
+  `binary_sensor.bedroom_window_left_open` (`files/templates.yaml`) turns on, 15 minutes after the
+  contact opens, and sends the recovery when it turns off. The sensor keeps its state while the contact
+  is unavailable. So a contact outage pushes nothing, and a window closed during one clears the reminder
+  about 30 s after the contact returns.
 - **Home/away automations (since 2026-06-18).** Off `person.daniel` (HA person entity over
   `device_tracker.pixel_9_pro` GPS/Wi-Fi — a different layer than the FP300's ROOM presence).
   `bedroom_away` (two triggers, both `from:"home"`: `leave` at `for:10m`, `failsafe` at `for:30m`)

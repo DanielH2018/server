@@ -66,7 +66,6 @@ def test_discover_templates_finds_the_known_set():
         "aide-check.sh.j2",
         "rkhunter-check.sh.j2",
         "docs-refresh.sh.j2",
-        "eval-run.sh.j2",
         "worktree-sweep.sh.j2",
         "board-sync.sh.j2",
         "promote-window-end.sh.j2",

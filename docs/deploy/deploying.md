@@ -67,9 +67,9 @@ take the lock, so a new holder appears in it without an edit. Cadences are in
 
 --8<-- "assets/generated/fragments/tree-lock-holders.md"
 
-No cron takes the lock. docs-refresh and eval-run each commit in their own worktree,
-which `k8s/templates/cron-worktree.j2:prepare_tree_function` prepares, so neither writes the
-primary checkout.
+No cron takes the lock. docs-refresh commits in its own worktree, which
+`k8s/templates/cron-worktree.j2:prepare_tree_function` prepares, so it never writes the primary
+checkout.
 
 ## Checking a k8s change before it merges
 
@@ -77,7 +77,7 @@ Each check catches something the others miss, so pick by the question.
 
 | Check | What sees the manifests | Catches |
 |---|---|---|
-| `prek run --all-files` | nothing (renders locally, then parses and schema-checks) | Jinja indent bugs, invalid YAML, duplicate keys, **undefined fields and wrong types** (`scripts/validate/validate_lib/k8s_schema.py:schema_error`), CRD objects included, except a CRD kind with no schema vendored under `scripts/validate/schemas/` (`scripts/validate/validate_lib/k8s_schema.py:crd_schema_error`) |
+| `prek run --all-files` | nothing (renders locally, then parses and schema-checks) | Jinja indent bugs, invalid YAML, duplicate keys, **undefined fields and wrong types** (`scripts/validate/validate_lib/k8s_schema.py:schema_error`), CRD objects included, except a CRD kind that no vendored upstream manifest defines (`scripts/validate/validate_lib/k8s_schema.py:crd_schema_error`) |
 | `uv run python scripts/renderer/homelab_render.py cluster --out <dir> --role <tag>` | nothing — it reads the git tree alone (`scripts/renderer/homelab_render.py:cluster`) | what Flux would receive for the tag, the secret rules and what the renderer refuses; read the files under `<dir>/cluster/<tag>/` |
 | `uv run python scripts/validate/render_diff_gates.py --base origin/master`, which CI's `pr_gates` job runs, and CI's flux round trip job, `flux_roundtrip` (both in `.github/workflows/ci.yml`) | nothing — the gates compare commits, so **commit first**: an uncommitted edit is invisible to them (`scripts/validate/render_diff_gates.py:render_side`) | a removed object with no `Removes-Object:` line (`scripts/validate/render_diff_gates.py:removal_problems`), and a render `flux build` cannot build |
 | CI's `flux_roundtrip` job, steps `Render the cluster bundle as promote does` and `Scan the cluster bundle for secrets` (the `ci-bundle-scan-matches-promote` row of `tests/repo/census_rows/test_census_rows_workflows.py` holds them to promote's render job) | nothing — it renders the bundle the way promote's render job does | a secret gitleaks finds in the rendered bundle, which promote's `Scan the bundle for secrets` step would refuse after the merge. A template's `# gitleaks:allow` does not exempt a line, because the renderer drops YAML comments |

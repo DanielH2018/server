@@ -117,7 +117,7 @@
 # Z2M's MQTT Last-Will 'offline' makes this fire even on a hard Z2M crash.
 # Triggers on the detector in templates.yaml, whose 2-min `delay_on` rides out the Z2M restart flap
 # and re-arms at every HA start; a `for:` here would not. Offline is `to: "on"` with no `from:`:
-# after a start the detector goes unknown -> on. Recovery is on -> off only, so it follows a
+# without a saved state the detector goes unknown -> on after a start. Recovery is on -> off only, so it follows a
 # reported outage. A bridge that recovers while HA is down sends no recovery; accepted.
 - id: zigbee_bridge_offline
   alias: Zigbee bridge offline alert

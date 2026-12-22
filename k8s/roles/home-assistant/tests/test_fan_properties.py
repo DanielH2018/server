@@ -9,6 +9,7 @@ Run: uv run pytest k8s/roles/home-assistant/tests/test_fan_properties.py
 
 import math
 
+from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import (
     RuleBasedStateMachine,
@@ -124,3 +125,17 @@ class FanLoop(RuleBasedStateMachine):
 
 
 TestFanLoop = FanLoop.TestCase
+
+
+@given(
+    airgradient=st.one_of(
+        st.floats(55, 100), st.sampled_from([UNAVAILABLE, "unknown", ""])
+    ),
+    fp300=st.floats(55, 100),
+)
+def test_the_control_temperature_always_has_a_reading_to_run_on(airgradient, fp300):
+    used = float(render_macro(FAN, "fan_control_temperature", airgradient, fp300))
+    if isinstance(airgradient, float):
+        assert abs(used - airgradient) <= 0.05
+    else:
+        assert fp300 < used < fp300 + 3

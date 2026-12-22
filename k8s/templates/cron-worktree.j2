@@ -1,7 +1,7 @@
 {#
-The `prepare_tree` shell function that the committing host crons (docs-refresh, eval-run) run
-in, so neither writes the primary checkout. Each cron keeps its own tree outside $REPO and
-outside .claude/worktrees/, which the worktree pruner sweeps.
+The `prepare_tree` shell function that a committing host cron (docs-refresh) runs in, so it
+never writes the primary checkout. The cron keeps its own tree outside $REPO and outside
+.claude/worktrees/, which the worktree pruner sweeps.
 
 The caller sets REPO and TREE before calling the function. `job` names the cron in the
 worktree's lock reason. Named `.j2`, not `.sh.j2`: it is not a script, and

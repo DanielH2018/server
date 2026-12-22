@@ -1,11 +1,10 @@
 """The B2 host checks write a homelab_check_* textfile (M6 batch B2).
 
-ADR-0026 records the decision. Docs-refresh, the eval sweep and the
-secret-rotation audit each write `<check>.prom` through
-homelab-check-lib.sh, which the rules in `initial-setup-checks.yaml` read. (The Loki witness's
-cases are in test_loki_route_witness.py.) Each case runs the rendered script, or the rendered
-`on_exit` trap for the two scripts too large to run whole, with the real library and a `date`
-stub.
+ADR-0026 records the decision. Docs-refresh and the secret-rotation audit each write
+`<check>.prom` through homelab-check-lib.sh, which the rules in `initial-setup-checks.yaml` read.
+(The Loki witness's cases are in test_loki_route_witness.py.) Each case runs the rendered
+script, or the rendered `on_exit` trap for docs-refresh, which is too large to run whole, with
+the real library and a `date` stub.
 
 Each case pins that the file carries success 1 for an up verdict and 0 for a down one, and the
 stamped time.
@@ -15,7 +14,6 @@ Run: uv run pytest hosts/tests/host_checks/test_host_check_textfiles.py
 
 import re
 
-import pytest
 from _helpers import REPO
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, path_with, run, write_exec
@@ -61,7 +59,7 @@ def _logged(tmp_path) -> str:
     return logged.read_text() if logged.exists() else ""
 
 
-# docs-refresh and eval-run: the on_exit trap, lifted out of the render
+# docs-refresh: the on_exit trap, lifted out of the render
 
 
 def _on_exit(script: str, name: str) -> tuple[str, int]:
@@ -73,14 +71,8 @@ def _on_exit(script: str, name: str) -> tuple[str, int]:
     return (log.group(0) + "\n" if log else "") + match.group(0), int(deadline)
 
 
-TRAP_SCRIPTS = {
-    "docs-refresh": "docs-refresh.sh.j2",
-    "eval-run": "eval-run.sh.j2",
-}
-
-
-def _run_trap(tmp_path, check, status):
-    template = TRAP_SCRIPTS[check]
+def _run_trap(tmp_path, status):
+    template = "docs-refresh.sh.j2"
     body, deadline = _on_exit(_render(template), template)
     textfile_dir, env = _env(tmp_path)
     driver = tmp_path / "driver.sh"
@@ -99,26 +91,25 @@ def _run_trap(tmp_path, check, status):
     return textfile_dir, deadline
 
 
-@pytest.mark.parametrize("check", sorted(TRAP_SCRIPTS))
-def test_an_up_exit_writes_success_one_with_the_deadline(tmp_path, check):
-    textfile_dir, deadline = _run_trap(tmp_path, check, "up")
+def test_an_up_exit_writes_success_one_with_the_deadline(tmp_path):
+    textfile_dir, deadline = _run_trap(tmp_path, "up")
 
-    series = _series(textfile_dir, check)
-    assert series[f'homelab_check_success{{check="{check}"}}'] == "1"
+    series = _series(textfile_dir, "docs-refresh")
+    assert series['homelab_check_success{check="docs-refresh"}'] == "1"
     assert series[
-        f'homelab_check_last_run_timestamp_seconds{{check="{check}"}}'
+        'homelab_check_last_run_timestamp_seconds{check="docs-refresh"}'
     ] == str(EPOCH)
-    assert series[f'homelab_check_deadline_seconds{{check="{check}"}}'] == str(deadline)
+    assert series['homelab_check_deadline_seconds{check="docs-refresh"}'] == str(
+        deadline
+    )
     assert "status=up a message" in _logged(tmp_path)
 
 
-@pytest.mark.parametrize("check", sorted(TRAP_SCRIPTS))
-def test_a_down_exit_writes_success_zero_and_logs_its_status_line(tmp_path, check):
-    textfile_dir, _ = _run_trap(tmp_path, check, "down")
+def test_a_down_exit_writes_success_zero_and_logs_its_status_line(tmp_path):
+    textfile_dir, _ = _run_trap(tmp_path, "down")
 
-    assert (
-        _series(textfile_dir, check)[f'homelab_check_success{{check="{check}"}}'] == "0"
-    )
+    series = _series(textfile_dir, "docs-refresh")
+    assert series['homelab_check_success{check="docs-refresh"}'] == "0"
     assert "status=down a message" in _logged(tmp_path)
 
 
