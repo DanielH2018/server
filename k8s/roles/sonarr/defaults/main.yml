@@ -52,7 +52,7 @@ sonarr_k8s_media_claim: media-data
 sonarr_k8s_cpu_limit: "1"
 sonarr_k8s_mem_limit: 1024Mi
 sonarr_k8s_cpu_request: "100m"
-sonarr_k8s_mem_request: 128Mi
+sonarr_k8s_mem_request: 384Mi
 
 # Upstream's debug and Rotate 50 churn the logs dir, which inflates Longhorn backups; this cuts it.
 sonarr_k8s_log_level: info
