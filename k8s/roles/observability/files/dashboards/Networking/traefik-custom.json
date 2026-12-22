@@ -206,6 +206,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Mean time to answer a request, per service, at each moment. A closed websocket is left out: Traefik counts it as one request that lasted as long as the socket was open, under status code 0.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -291,7 +292,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(traefik_service_request_duration_seconds_sum{}) by (service) / sum(traefik_service_request_duration_seconds_count{}) by (service)",
+          "expr": "sum by(service) (rate(traefik_service_request_duration_seconds_sum{code!=\"0\"}[$__rate_interval])) / sum by(service) (rate(traefik_service_request_duration_seconds_count{code!=\"0\"}[$__rate_interval]))",
           "format": "time_series",
           "interval": "",
           "intervalFactor": 2,
@@ -561,6 +562,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Mean time to answer a request at each entrypoint. A closed websocket is left out: Traefik counts it as one request that lasted as long as the socket was open, under status code 0.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -647,14 +649,14 @@
             "uid": "EGdsQqhVk"
           },
           "editorMode": "code",
-          "expr": "sum by(entrypoint) (rate(traefik_entrypoint_request_duration_seconds_sum[$__rate_interval]))",
+          "expr": "sum by(entrypoint) (rate(traefik_entrypoint_request_duration_seconds_sum{code!=\"0\"}[$__rate_interval])) / sum by(entrypoint) (rate(traefik_entrypoint_request_duration_seconds_count{code!=\"0\"}[$__rate_interval]))",
           "instant": false,
           "legendFormat": "__auto",
           "range": true,
           "refId": "A"
         }
       ],
-      "title": "Request Duration per Entrypoint",
+      "title": "Average response time per Entrypoint",
       "type": "timeseries"
     },
     {
@@ -882,6 +884,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Mean time to answer a request, per router. A closed websocket is left out: Traefik counts it as one request that lasted as long as the socket was open, under status code 0.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -968,14 +971,14 @@
             "uid": "EGdsQqhVk"
           },
           "editorMode": "code",
-          "expr": "sum by(service) (rate(traefik_router_request_duration_seconds_count[$__rate_interval]))",
+          "expr": "sum by(router) (rate(traefik_router_request_duration_seconds_sum{code!=\"0\"}[$__rate_interval])) / sum by(router) (rate(traefik_router_request_duration_seconds_count{code!=\"0\"}[$__rate_interval]))",
           "instant": false,
           "legendFormat": "__auto",
           "range": true,
           "refId": "A"
         }
       ],
-      "title": "Request Duration per Router",
+      "title": "Average response time per Router",
       "type": "timeseries"
     },
     {
@@ -1761,7 +1764,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Slowest services by mean request duration (sum/count). Ported from the retired official Traefik board.",
+      "description": "The services with the longest mean time to answer a request, at each moment. Ported from the retired official Traefik board. A closed websocket is left out: Traefik counts it as one request that lasted as long as the socket was open, under status code 0.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1849,7 +1852,7 @@
             "uid": "EGdsQqhVk"
           },
           "editorMode": "code",
-          "expr": "topk(15, label_replace(traefik_service_request_duration_seconds_sum{protocol=\"http\"} / traefik_service_request_duration_seconds_count{protocol=\"http\"}, \"service\", \"$1\", \"service\", \"(.*)-[0-9a-f]{16,}@.*\"))",
+          "expr": "topk(15, label_replace(sum by(service) (rate(traefik_service_request_duration_seconds_sum{code!=\"0\"}[$__rate_interval])) / sum by(service) (rate(traefik_service_request_duration_seconds_count{code!=\"0\"}[$__rate_interval])), \"service\", \"$1\", \"service\", \"(.*)-[0-9a-f]{16,}@.*\") > 0)",
           "legendFormat": "{{service}}",
           "range": true,
           "refId": "A"
