@@ -110,9 +110,13 @@ on_exit() {
   rm -f "${LOG:-}"
   # `status=` marks a host check's verdict in syslog and Loki; the message lives only in this line.
   log "status=${PUSH_STATUS} ${PUSH_MSG}"
-  # Every exit path reaches this trap, so every run writes the textfile.
-  write_check_textfile docs-refresh "$([ "$PUSH_STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
-    || log "textfile write failed (status=${PUSH_STATUS})"
+  # Every exit path reaches this trap, so every run writes the textfile. The exit below replaces the
+  # path's own code: a DOWN is the verdict, and a failed unit would also page SystemdUnitsFailed.
+  write_check_textfile docs-refresh "$([ "$PUSH_STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" || {
+    log "textfile write failed (status=${PUSH_STATUS})"
+    exit 1
+  }
+  exit 0
 }
 trap on_exit EXIT
 
