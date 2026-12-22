@@ -574,7 +574,7 @@ mint their own the same way. Neither asks for a code.
 
 **Neither account may change most apps it opens.** An entry's `claude_access` key narrows both
 accounts below the entry's tier, and
-`scripts/renderer/template_filters/authelia_access.py:authelia_claude_rules` renders it into
+`k8s/roles/authelia/builder_lib/claude_rules.py:claude_rules` renders it into
 Authelia's rules. A refused write answers 403. Make a change to such an app through its own
 route: the repo, `land.sh`, or the scoped MQTT login for a Zigbee device.
 

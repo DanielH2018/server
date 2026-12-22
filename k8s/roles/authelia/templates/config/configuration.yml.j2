@@ -53,7 +53,6 @@ authentication_backend:
         parallelism: 4
         memory: 65536
         key_length: 32
-{% set rfc1918_networks = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'] %}
 access_control:
   default_policy: deny
   rules:
@@ -93,7 +92,7 @@ access_control:
         - "user:{{ authelia_k8s_claude_user }}"
     # Claude's accounts, from each entry's `claude_access`. They precede Karma's pair, which
     # admits the UI tests' user through `admins`.
-{% for rule in services | authelia_claude_rules(domain, rfc1918_networks, authelia_k8s_agent_user, authelia_k8s_claude_user) %}
+{% for rule in claude_rules %}
     - {{ rule | to_json }}
 {% endfor %}
     # Karma can create and expire silences: two_factor AND the `admins` group. The `deny` is

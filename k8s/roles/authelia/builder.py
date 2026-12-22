@@ -12,6 +12,10 @@ from renderer.builders.payload import opaque_secret, payload, role_file
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.service_tier import tier_priority_class
 
+from .builder_lib.claude_rules import claude_rules
+
+# The sources a LAN rule admits.
+RFC1918 = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
 # The containerPort, the Service port and the NetworkPolicy port of the session store.
 REDIS_PORT = 6379
 LOG = crowdsec.AgentLog("authelia-logs", "/var/log/authelia", "authelia.log")
@@ -61,7 +65,14 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 def config_secret(ctx: Context) -> Manifest:
     data = {
-        "configuration.yml": payload(ctx, "config/configuration.yml.j2"),
+        "configuration.yml": payload(
+            {
+                **ctx,
+                "rfc1918_networks": RFC1918,
+                "claude_rules": claude_rules(ctx, RFC1918),
+            },
+            "config/configuration.yml.j2",
+        ),
         # Rendered on every deploy and mounted read-only, so a password change through the
         # portal does not persist.
         "users_database.yml": payload(ctx, "config/users_database.yml.j2"),

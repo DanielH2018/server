@@ -16,7 +16,6 @@ ENTRIES = {
             "hostname": "app",
             "tier": "platform",
             "auth_tier": "one_factor",
-            "claude_access": {"level": "closed"},
             "homepage_widget": True,
             "netpol_from": ["caller"],
             "metrics": [{"job": "app-metrics", "port": 9100}],
@@ -48,13 +47,6 @@ class Case(NamedTuple):
 
 
 CASES = (
-    Case(
-        "filter",
-        "authelia_claude_rules",
-        "{{ services | authelia_claude_rules('example.com', ['10.0.0.0/8'], 'a', 't') | to_json }}",
-        ENTRIES,
-        '[{"domain": ["app.local.example.com"], "policy": "deny", "subject": ["user:a", "user:t"]}]',
-    ),
     Case(
         "filter",
         "authelia_service_rules",

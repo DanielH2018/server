@@ -11,6 +11,7 @@ resolve its LAN name, from an RFC1918 source, to the tier it declares. A census 
 entries would pass that loop vacuously, so KNOWN_SSO names a set it must contain.
 """
 
+import importlib.util
 import ipaddress
 import random
 import re
@@ -21,13 +22,9 @@ from lib import yaml_fast
 from lib.container_entry import gated
 from lib.json_types import as_object
 from lib.render_guard import k8s_services
+from lib.repo_paths import REPO
 from _k8s_render import host_context, rendered_docs
-from renderer.template_filters.authelia_access import (
-    AUTH_TIERS,
-    WRITE_METHODS,
-    authelia_claude_rules,
-    authelia_service_rules,
-)
+from renderer.template_filters.authelia_access import AUTH_TIERS, authelia_service_rules
 
 DOMAIN = "example.com"
 RFC1918 = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
@@ -285,6 +282,15 @@ def test_the_ui_test_user_signs_in_on_lan_names_only():
         assert _policy(rules, host, "10.0.0.5", admins, "claude-ui") == tier, host
 
 
+def _claude_rules_module():
+    path = REPO / "k8s/roles/authelia/builder_lib/claude_rules.py"
+    spec = importlib.util.spec_from_file_location("authelia_claude_rules", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _claude_policy(user, hostname, method="GET", path="/"):
     """The rendered policy for one of Claude's accounts on a `.local` name."""
     groups = ("admins", "dev") if user == "claude-ui" else ()
@@ -319,7 +325,7 @@ def test_claudes_accounts_reach_what_the_entry_declares(hostname):
     assert _claude_policy("claude-agent", hostname) == agent
     assert _claude_policy("claude-ui", hostname) == tests
     for user in ("claude-agent", "claude-ui"):
-        for method in WRITE_METHODS:
+        for method in ("POST", "PUT", "PATCH", "DELETE"):
             passed = _claude_policy(user, hostname, method, "/api/x") != "deny"
             assert passed is writes, (user, method)
 
@@ -350,7 +356,7 @@ def test_the_operator_keeps_each_services_tier_for_writes():
     rules, domain = _rendered_rules(), host_context()["domain"]
     for hostname, tier in (("sonarr", "one_factor"), ("longhorn", "two_factor")):
         host = f"{hostname}.local.{domain}"
-        for method in WRITE_METHODS:
+        for method in ("POST", "PUT", "PATCH", "DELETE"):
             assert (
                 _policy(rules, host, "10.0.0.5", ("admins",), "operator", method)
                 == tier
@@ -367,7 +373,15 @@ def test_the_operator_keeps_each_services_tier_for_writes():
 def test_a_claude_access_that_changes_nothing_is_flagged(overrides, message):
     entry = _entry("svc", **{"claude_access": {"level": "read_only"}, **overrides})
     with pytest.raises(ValueError, match=message):
-        authelia_claude_rules([entry], DOMAIN, RFC1918, "a", "t")
+        _claude_rules_module().claude_rules(
+            {
+                "services": [entry],
+                "domain": DOMAIN,
+                "authelia_k8s_agent_user": "a",
+                "authelia_k8s_claude_user": "t",
+            },
+            RFC1918,
+        )
 
 
 def test_the_lan_one_factor_oidc_policy_asks_for_two_factors_elsewhere():
