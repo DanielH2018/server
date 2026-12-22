@@ -21,7 +21,8 @@ its role.
 
 **A k8s service deploys through `promote` and Flux.** A host's setup plane ships in its host
 package. `docs/deploy/deploying.md` says which
-path applies a change. Run the repo's Python tools through `uv run`.
+path applies a change and what each check before a merge catches. Run the repo's Python tools
+through `uv run`.
 
 ## Where to Look (task → start here)
 
@@ -34,7 +35,7 @@ A task a skill covers routes through the skill listing; this table holds the res
 | Recording a finding you will not fix this session | `findings.py open`; `findings.py list` is the register. |
 | Starting focused work that spans several PRs or issues, or that the user asks to track | `findings.py milestone start "<title>" --worktree <branch>`, titled for the work (`scripts/dev/findings_lib/milestone_cli.py:cmd_milestone`). No other session gets a milestone. A sub-coordinator adds `--project`, for a milestone that holds a backlog (`docs/claude/sessions/issue-claiming-and-fanout.md`). |
 | Answering "what runs here / where / behind what" | `docs/reference/`. A page with a `generated_from:` banner is generated: change its generator (`scripts/docs/build_docs.py` lists them). |
-| Choosing where a new Python module or test goes | `.claude/rules/python-layout.md` |
+| Choosing where a new Python module or test goes | `.claude/rules/python-layout.md`, `.claude/rules/test-layout.md` |
 | Chasing a reliability / monitoring "gap" | The role's `CLAUDE.md` and `k8s/roles/monitor-bridge/files/registry.py` **first** — most gaps are handled. |
 | Checking that a UI renders, not just that its pod is Ready | The `homelab-ui` MCP server. Grafana is the exception: `uv run pytest -m ui -k grafana`. |
 | A config edit won't restart the pod | `scripts/renderer/renderer_lib/restart.py` stamps the restart annotation; content that reaches the cluster another way needs a `checksum/<thing>` annotation on the pod template, as `k8s/roles/observability/builder_lib/common.py:_checksum` writes. |
@@ -60,13 +61,12 @@ that says not to merge, such as a fan-out batch with a review phase, wins over t
 ### The procedure
 
 Take the `land.sh` command from the `land-after-merge` skill. Do not hand-poll CI. Do not arm
-GitHub's auto-merge: master's update restriction leaves an armed PR `BLOCKED`
-(`docs/deploy/landing/landing.md`).
+GitHub's auto-merge: master's update restriction leaves an armed PR `BLOCKED`.
 
 A `cancelled` CI run means *no verdict for this SHA*, never *this SHA is bad*.
-`docs/deploy/landing/landing.md` owns the rule, and `hosts/lib/ci_verdict.py:_CI_NO_VERDICT_CONCLUSIONS` lists
-the conclusions it covers
-(`tests/deploy/test_ci_cancelled_is_not_a_verdict.py::test_cancelled_is_declared_no_verdict`).
+`docs/deploy/landing/landing.md` owns the rule
+(`hosts/lib/ci_verdict.py:_CI_NO_VERDICT_CONCLUSIONS`,
+`tests/deploy/test_ci_cancelled_is_not_a_verdict.py::test_cancelled_is_declared_no_verdict`).
 
 **Verify the change, not just the workload.** The `VERDICT:` line cannot see whether your change
 took effect, so exercise the thing you changed.
@@ -84,19 +84,13 @@ blocks.
   operator's decision.
 - A classifier denial. Report the denied command; do not reach for a bypass flag.
 
-A live serial landing is not a reason to stop. The probe names it but does not count it.
-`land.sh` waits in line for it while the landing's merge budgets last
-(`scripts/deploy_tools/tests/land_merge/test_land_slots.py::test_a_landing_waits_for_the_serial_landing_past_drain_s_while_its_budgets_last`),
-so run `land.sh` and let it wait. A `refused` verdict that names a live serial landing means
-the budgets ran out: re-run `land.sh`, which waits in line again. Inside the weekly reboot's
-no-promotion window a k8s PR is refused at once instead
-(`scripts/deploy_tools/land_lib/core/queue_machine.py:schedule`), so re-run it after the
-window.
+A live serial landing is not a reason to stop, because `land.sh` waits in line for it
+(`scripts/deploy_tools/tests/land_merge/test_land_slots.py::test_a_landing_waits_for_the_serial_landing_past_drain_s_while_its_budgets_last`).
+Re-run `land.sh` after a `refused` verdict that names one. If the weekly reboot's no-promotion
+window refused the PR, re-run it after the window.
 
-To resume after a red master CI or a set hold, wait with `cc-wait landing-clear`
-(`.claude/wait-sources/landing-clear`), then re-run `land.sh`. The source ends 0 once neither
-blocks, and its detail names the blocker while it waits, in the probe's words. It never clears
-the hold; that stays the operator's decision.
+To resume after a red master CI or a set hold, run `cc-wait landing-clear`, then re-run
+`land.sh`.
 
 ## Shell Commands — Shape Them to Auto-Approve
 
@@ -166,22 +160,15 @@ the `add-secret` skill; `.claude/rules/secrets.md` and `docs/deploy/secret-rotat
 ## Pre-commit Hooks
 
 `prek run --all-files` checks lint, templates and secrets before a commit. **It does not run
-the suite**, except that at commit time it runs twenty-five static ratchet, lint and census test
-files through the `static-ratchet-tests` hooks (`scripts/dev/repo_guards.py:hook_files` lists
-them). CI's `pytest` job runs only the test modules a diff can affect, on a PR and on a push to
-master (`scripts/dev/affected_lib/table.py:select`), and a push whose tree a PR run already proved
-skips. A green master is therefore not a full sweep: `.github/workflows/pytest-sweep.yml` runs
-every module nightly, and `.github/workflows/ci.yml:DECIDED: a pull request's selection comes from a recorded table`
-holds the ruling. To see a red test first, run
-`uv run pytest`, and run `uv run python scripts/dev/repo_guards.py` once before `gh pr create`.
-After its guards it runs CI's render-diff gate over the branch, and pyright over its changed files
-(`scripts/dev/repo_guards.py:ci_checks`). Its last lines are advice (`scripts/dev/repo_guards.py:ADVICE`): each instruction section that
-cites code the branch changed and left unedited, each name the branch removed that a doc
-or a comment still uses, and a count of what the branch adds with each new name that nothing
-outside tests calls and each new function that takes or returns a raw dict
-(`scripts/lib/branch_adds.py:added_advice`), and the references left to what a multi-PR
-migration retires (`scripts/lib/facts/retirements.py:retirement_advice`). Act on all four. A fan-out batch runs named
-test paths instead of the whole suite.
+the suite**, except the static checks `scripts/dev/repo_guards.py:hook_files` lists. CI runs only
+the test modules a diff can affect, so a green master is not a full sweep;
+`.github/workflows/pytest-sweep.yml` runs every module nightly.
+
+To see a red test first, run `uv run pytest`. Run `uv run python scripts/dev/repo_guards.py` once
+before `gh pr create`: it runs the guards, CI's render-diff gate and pyright. Its last lines are
+advice (`scripts/dev/repo_guards.py:ADVICE`) that names stale doc sections, leftover names and
+unused additions. Act on all of it. A fan-out batch runs named test paths instead of the whole
+suite.
 
 `.gitignore` denies every root-level file, and one untracked file parks `homelab-checkout-sync`
 (`hosts/lib/tests/host_lib/test_checkout_sync.py::test_an_untracked_file_is_refused`).

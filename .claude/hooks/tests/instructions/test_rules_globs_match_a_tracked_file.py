@@ -44,6 +44,7 @@ KNOWN_RULES = frozenset(
         "k8s-templates.md",
         "python-layout.md",
         "secrets.md",
+        "test-layout.md",
     }
 )
 
