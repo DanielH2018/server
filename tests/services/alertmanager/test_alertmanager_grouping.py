@@ -4,6 +4,7 @@
 `group_by` and `repeat_interval` each of those routes inherits down the rendered tree. A
 host-plane alert groups by `alertname` alone, so one fault on every host is one message. A
 warning that holds by design, labelled `escalate: "false"`, repeats daily instead of every 6h.
+daniel-pi's warnings share one message at a slower pace, and its criticals do not.
 The rate-limit alert's window derives from the root route's `group_interval`.
 
 Run: uv run pytest tests/services/alertmanager/test_alertmanager_grouping.py
@@ -12,11 +13,12 @@ Run: uv run pytest tests/services/alertmanager/test_alertmanager_grouping.py
 import re
 
 import pytest
-from lib.inventory_lists import host_names
+from lib.inventory_lists import PI_HOST, host_names
 from lib.prom_duration import seconds
 from test_alertmanager_routing import (
     DEPLOY_HOLD,
     PAGING,
+    STAND_IN_SERVICE,
     rule_sets,
     rules_of,
     inherited,
@@ -68,11 +70,60 @@ def test_a_hold_by_design_without_its_daily_route_is_flagged():
     assert inherited("repeat_interval", scan, tree) == ["6h"]
 
 
+def on_the_pis_shared_message(labels: dict[str, str]) -> bool:
+    return (
+        labels["service"] == PI_HOST
+        and labels["severity"] == "warning"
+        and labels.get("escalate") != "false"
+    )
+
+
 @pytest.mark.parametrize("name", sorted(rule_sets("host-checks.yaml", shadow=False)))
 def test_a_host_plane_alert_groups_by_alertname_alone(name):
     # fact: k8s/roles/observability/CLAUDE.md#One fault on every host is one message, so each grouping route nests the paging routes
     labels, receivers = PAGING[name]
-    assert inherited("group_by", labels) == [["alertname"]] * len(receivers)
+    if on_the_pis_shared_message(labels):
+        assert inherited("group_by", labels) == [["service"]]
+    else:
+        assert inherited("group_by", labels) == [["alertname"]] * len(receivers)
+
+
+PI_LOAD = {"alertname": "PiLoadHigh", "service": "daniel-pi", "severity": "warning"}
+PI_DOWN = {"alertname": "PiHostDown", "service": "daniel-pi", "severity": "warning"}
+WG_EASY = {"alertname": "ExtraProbeFailed", "service": "wg-easy", "severity": "warning"}
+
+
+def test_the_pis_warnings_share_one_message_at_a_slower_pace():
+    assert inherited("group_by", PI_LOAD) == [["service"]]
+    assert inherited("group_interval", PI_LOAD) == ["30m"]
+
+
+def test_a_dead_pi_keeps_its_own_message():
+    assert inherited("group_by", PI_DOWN) == [["alertname"]]
+    assert inherited("group_interval", PI_DOWN) == ["30m"]
+
+
+def test_a_critical_on_the_pi_keeps_the_root_pace():
+    critical = {**PI_LOAD, "severity": "critical"}
+    root = route_tree()["group_interval"]
+    assert inherited("group_by", critical) == [["alertname"]] * 2
+    assert inherited("group_interval", critical) == [root] * 2
+
+
+def test_only_the_pis_own_vpn_probe_takes_the_slower_pace():
+    other = {**WG_EASY, "service": STAND_IN_SERVICE}
+    assert inherited("group_interval", WG_EASY) == ["30m"]
+    assert inherited("group_interval", other) == [route_tree()["group_interval"]]
+
+
+def test_ingress_probes_that_fail_together_are_one_message():
+    probe = {"alertname": "IngressProbeFailed", "service": STAND_IN_SERVICE}
+    assert inherited("group_by", {**probe, "severity": "warning"}) == [["alertname"]]
+    probe["alertname"] = "IngressProbeFailedCritical"
+    assert (
+        inherited("group_by", {**probe, "severity": "critical"})
+        == [["alertname", "service"]] * 2
+    )
 
 
 def test_a_service_alert_groups_by_alertname_and_service():
