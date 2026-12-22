@@ -77,14 +77,16 @@ flux_forward_only: true
 # Agent deadline (90 min) plus ten, so a failing Job turns the Kustomization red first.
 flux_timeout: 100m
 
-# No observedGeneration: compare latestVersion with the pin, which SUC stores with `+` as `-`.
+# No observedGeneration: compare latestVersion with the Plan's own spec.version, which SUC
+# stores with `+` as `-`. Never write the pin here: a check that starts before the root
+# Kustomization delivers a new expression judges the new Plans by the old one until flux_timeout.
 # Flux evaluates inProgress, then failed, then current; the first true one decides.
 flux_health_check_exprs:
   - apiVersion: upgrade.cattle.io/v1
     kind: Plan
     inProgress: >-
       !has(status.latestVersion)
-      || status.latestVersion != '{{ k3s_version | replace('+', '-') }}'
+      || status.latestVersion != spec.version.replace('+', '-')
       || (has(status.applying) && size(status.applying) > 0
       && !(has(status.conditions) && status.conditions.exists(c, c.type == 'Complete'
       && c.reason == 'JobFailed')))
@@ -94,7 +96,7 @@ flux_health_check_exprs:
     current: >-
       has(status.conditions) && status.conditions.exists(c, c.type == 'Complete'
       && c.status == 'True') && has(status.latestVersion)
-      && status.latestVersion == '{{ k3s_version | replace('+', '-') }}'
+      && status.latestVersion == spec.version.replace('+', '-')
 
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — a merged change to a Plan, or to the k3s pin, upgrades the k3s binary on every node in `system_upgrade_nodes`; the gates, deadlines and forward-only hold are the protection"

@@ -17,7 +17,8 @@ One rule is the renderer's alone: a builder's `verify(ctx)` writes unlabelled in
 applied (D5.1a1). Its `precheck(ctx)` writes the same way into `DIR/cluster/<tag>-precheck/`,
 the check Jobs the tag waits on. Those functions also see `flux_job_image`, the image every
 such Job runs, `flux_job_connect`, the text of the helper a Job script that dials a Service
-carries beside it, `flux_job_parse`, the text of the parser a Job script that reads an
+carries beside it, `flux_job_kube`, the text of the API client a Job script that calls the
+API server carries beside it, `flux_job_parse`, the text of the parser a Job script that reads an
 EndpointSlice or a Prometheus answer carries beside it, `flux_job_verify`, the text of the
 control and isolation legs a NetworkPolicy verify script carries beside it, and
 `manifests_documents`, the builder's documents with each secret as Flux's `${key}`.
@@ -70,6 +71,7 @@ from renderer.template_filters.toposort import K8S_APPLIES_LAST, build_k8s_dep_m
 
 FLUX_DEFAULTS = K8S_ROLES / "flux" / "defaults" / "main.yml"
 FLUX_JOB_CONNECT = JOB_FILES / "flux_job_connect.py"
+FLUX_JOB_KUBE = JOB_FILES / "flux_job_kube.py"
 FLUX_JOB_PARSE = JOB_FILES / "flux_job_parse.py"
 FLUX_JOB_VERIFY = JOB_FILES / "flux_job_verify.py"
 # Each group variable naming a namespace that a role creates, mapped to that role. A deferred
@@ -311,13 +313,14 @@ def render_tag(
     # Every Job Flux applies runs `flux_job_image`, a flux role default no other role's
     # context holds. Passing it here keeps a builder from reading the flux defaults, which
     # `land.sh`'s cross-role scan would read as the role depending on them. The helper's,
-    # the parser's and the verify legs' text come the same way, so a fix to any of them does
+    # the API client's, the parser's and the verify legs' text come the same way, so a fix to any of them does
     # not redeploy every verifying role.
     job_vars: dict[str, object] = {"manifests_documents": documents}
     if any(ships_jobs(tag, kind, roles) for kind in (VERIFY, PRECHECK)):
         job_vars |= {
             "flux_job_image": flux_job_image(),
             "flux_job_connect": FLUX_JOB_CONNECT.read_text(),
+            "flux_job_kube": FLUX_JOB_KUBE.read_text(),
             "flux_job_parse": FLUX_JOB_PARSE.read_text(),
             "flux_job_verify": FLUX_JOB_VERIFY.read_text(),
         }

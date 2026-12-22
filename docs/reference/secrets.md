@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/secrets.py
-generated_at: 2026-12-22 06:17 UTC
-generated_sha: b7c9d6ae2
+generated_at: 2026-12-22 18:17 UTC
+generated_sha: 3407f796d
 ---
 
 !!! warning "Generated file — do not edit"
@@ -152,7 +152,7 @@ lives in a third-party system; rotate there first.
 | `discord_alert_webhook` | 2026-10-04 | 2027-09-29 | 281 |
 | `healthchecks_discord_webhook_url` | 2026-04-17 | 2027-04-05 | 104 |
 | `homelab_builder_github_token` | 2026-05-31 | 2027-05-21 | 150 |
-| `karakeep_gemini_api_key` | 2026-04-17 | 2027-03-21 | 89 |
+| `karakeep_anthropic_api_key` | 2026-12-22 | 2027-12-19 | 362 |
 | `monitor_bridge_deploy_pipeline_github_token` | 2026-10-11 | 2027-09-22 | 274 |
 | `monitor_discord_webhook_url` | 2026-09-19 | 2027-08-27 | 248 |
 | `mullvad_account` | 2025-11-16 | 2026-10-18 | -65 |

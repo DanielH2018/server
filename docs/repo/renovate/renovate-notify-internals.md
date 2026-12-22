@@ -118,7 +118,7 @@ Renovate's GitHub logins, `github_rest.py`, `builder_ci_grade.py`, `host_lib.py`
 `renovate_notify.build_pr` parses a PR's check runs and commit statuses into `CheckRun` values,
 and `hosts/lib/ci_verdict.py:checks_verdict` grades them. A failed check in either source is
 `fail`. A cancelled or stale run is no verdict, so it reads `pending` and never `stuck`, and so
-does a head with no check at all.
+does a head with no check other than passed commit statuses.
 
 `renovate_notify.build_pr` reads both sources through
 `hosts/lib/builder_ci_grade.py:read_check_pages`, the page walk the builder and checkout-sync
