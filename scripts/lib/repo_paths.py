@@ -60,7 +60,13 @@ BUILDER_LIB = "builder_lib"
 # The functions a render calls in a role's `builder.py`.
 BUILDER_ENTRIES = frozenset({"manifests", "deferred", "verify", "precheck"})
 # The literals a reader takes from a role's `builder.py` without running it.
-BUILDER_CONSTANTS = frozenset({"OMITTED_DEFAULTS", "PRUNE_LABEL"})
+BUILDER_CONSTANTS = frozenset(
+    {
+        "OMITTED_DEFAULTS",
+        "PRUNE_LABEL",
+        "ROLLOUT_TIMEOUT",
+    }
+)
 JOB_FILES = SCRIPTS / "renderer" / "job_files"
 # The one copy of longhorn_robustness.py lives here without shipping in the pod; runbook gates
 # import it.

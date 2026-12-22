@@ -17,6 +17,7 @@ from lib.k8s_roles import ROLLOUT_TIMEOUT_DEFAULT
 
 # The `X as X` names are re-exports for the guards that import them from here.
 from lib.repo_paths import (
+    builder_constant,
     HOST_VARS as HOST_VARS,
     K8S_ROLES as K8S_ROLES,
     REPO,
@@ -175,12 +176,14 @@ _ROLLOUT_KEY = "manifests_rollout_timeout"
 def manifests_rollout_timeout_s(role: Path) -> int:
     """The seconds a role declares for its rollout.
 
-    The role's own `manifests_rollout_timeout` default, else
+    The builder's `ROLLOUT_TIMEOUT`, else the role's `manifests_rollout_timeout` default, else
     `MANIFESTS_ROLLOUT_DEFAULT_S`. A budget this reader cannot resolve RAISES: the whole point
     is that an unreadable budget must not read as the default, which is how a 660s service
     would be sized as a 300s one.
     """
-    declared = load_defaults(role).get(_ROLLOUT_KEY)
+    declared = builder_constant(role, "ROLLOUT_TIMEOUT", "") or load_defaults(role).get(
+        _ROLLOUT_KEY
+    )
     if declared is None:
         return MANIFESTS_ROLLOUT_DEFAULT_S
     seconds = rollout_seconds(declared, role)

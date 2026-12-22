@@ -4,8 +4,8 @@
 Used by the image-smoke workflow: a Renovate bump changes the literal
 `image: name:tag` line in a docker-compose.yml.j2, or a `<var>_image: repo:tag[@sha256:...]`
 line in a k8s role's defaults/main.yml — the workflow checks just the new ref, from
-whichever shape. A bare `image: name` is no ref: a role's `manifests_extra_rollouts` entry names
-the image it built that way.
+whichever shape. A bare `image: name` is no ref, because it names no registry
+or tag to pull.
 
 A changed image is a ref the added lines carry that no removed line carries. Moving a defaults
 file, reformatting it or editing a comment on an image line removes and re-adds the same ref,
@@ -27,11 +27,9 @@ _IMAGE_RE = re.compile(
 )
 
 # Same, for a k8s role default's `<var>_image: repo:tag[@sha256:...]` — optionally quoted,
-# optionally trailing a YAML comment. A Jinja-templated value (registry-built images like
-# n8n_k8s_image: "{{ k8s_ghcr_pull_host }}/n8n:{{ ... }}") has a space inside the quotes, so the
-# bare-ref group can't reach the closing quote/comment and the whole line fails to match — those
-# are deliberately not a smoke target (no stable upstream ref to pull; see IMAGE_LINE
-# in scripts/validate/renovate_extract.py).
+# optionally trailing a YAML comment. A Jinja-templated value has a space inside the
+# quotes, so the bare-ref group can't reach the closing quote/comment and the whole line fails
+# to match. It names no ref to pull.
 _K8S_DEFAULT_IMAGE_RE = re.compile(
     r"""^(?P<sign>\+(?!\+\+)|-(?!--))\s*\w+_image:\s*(?P<quote>["'])?(?P<ref>[^\s"']+)(?P=quote)?(?:\s+\#.*)?$"""
 )

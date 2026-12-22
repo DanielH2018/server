@@ -112,7 +112,7 @@ def deployment(ctx: Context) -> Manifest:
     )
     container = {
         "name": "qbittorrent",
-        "image": ctx["qbittorrent_k8s_image"],
+        "image": workload.built_image(ctx, "qbittorrent"),
         "imagePullPolicy": "IfNotPresent",
         "ports": [
             {"containerPort": port, "name": "webui"},

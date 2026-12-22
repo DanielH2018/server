@@ -5,10 +5,6 @@
 # pull-digest-redeploy loop.
 karakeep_k8s_image: ghcr.io/karakeep-app/karakeep:release@sha256:b6edd18580d4db13093fcddc6cd1fafc9787524a265c4060352f34c91ca8c9d2
 karakeep_k8s_chrome_image: ghcr.io/karakeep-app/karakeep-chrome:release@sha256:c3c6c4c0ec25cc0a843bbf3bc92f51f6c4ba0bbf2bbcbef97854fc83cf88196d
-# Literal: the renderer reads a role's Flux `timeout` only from a literal role default.
-# The deadline must move with the timeout, or `rollout status` fails at the 600s default.
-manifests_rollout_timeout: 1200s
-karakeep_k8s_rollout_timeout: "{{ manifests_rollout_timeout }}"
 # The budget of the karakeep-prepull Kustomization, whose Job pulls all four Deployments'
 # images onto their node before the karakeep Kustomization applies
 # (scripts/renderer/renderer_lib/prepull.py). `karakeep` and `karakeep-meilisearch` are
@@ -23,11 +19,6 @@ karakeep_k8s_rollout_timeout: "{{ manifests_rollout_timeout }}"
 # applies karakeep on a later retry.
 flux_prepull_timeout: 4500s
 karakeep_k8s_meili_image: getmeili/meilisearch:v1.60.1@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3
-# Built in-cluster. The base-image pin (uv `python3.15-trixie-slim` digest) lives in
-# `templates/Dockerfile.j2`'s `FROM` line, where Renovate's dockerfile manager reads it.
-#
-# The renderer supplies `k8s_built_image_tags`; the `.get` fallback is what a render without it gets.
-karakeep_k8s_tagger_image: "{{ k8s_ghcr_pull_host }}/karakeep:{{ k8s_built_image_tags.get('karakeep', 'latest') }}"
 # The time-tagger script's runtime packages, which `templates/Dockerfile.j2` installs into the
 # image, so a bump moves the content tag and rebuilds it. Each must resolve wheel-only under the
 # base's interpreter: trixie-slim ships no compiler, so an sdist fails the build. Renovate's
@@ -134,44 +125,6 @@ flux_cronjob_gates:
 image_builder_builds:
   - image_builder_name: karakeep
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
-
-# The drain gives every extra rollout below the budget of `manifests_rollout_timeout`.
-# meilisearch reads MEILI_MASTER_KEY from this role's Secret as an ENV var, which is only
-# injected at container start. Without this, rotating that key rolls `karakeep` with the new
-# value while `karakeep-meilisearch` keeps serving the old one — the app and its search
-# backend end up on different keys and the deploy reports green.
-#
-# time-tagger also reads a Secret value through env: KARAKEEP_PYTHON_API_KEY, via
-# `secretKeyRef` in builder.py's time_tagger_deployment. Its script IS a plain (non-subPath)
-# ConfigMap mount, so kubelet syncs a changed script and the `while true; sleep 900` loop
-# re-execs it without a restart — but that mechanism only covers the script file, not the
-# env var, which resolves once at pod start same as crowdsec's node agents. Without
-# this line a rotated KARAKEEP_PYTHON_API_KEY lands in the Secret while the tagger keeps
-# calling the API with the old key.
-#
-# chrome is listed so the batch drain WAITS on it, never so it restarts. Its one
-# input that moves is `karakeep_k8s_chrome_image`, which Renovate bumps every few weeks: a
-# bump changes chrome's pod template, so the apply rolls it, and without this entry nothing
-# waits on that roll and the landing reads `VERDICT: settled` mid-pull. `restart_on: []`
-# keeps the shared extra restart off it. chrome mounts no role-rendered config, reads no
-# Secret and runs no built image, so all three signals would only restart it on an
-# unrelated karakeep edit and drop any crawl in flight.
-#
-# ACCEPTED COST: the restart is gated on the render changing, not on the SECRET changing, so
-# any karakeep manifest edit also rolls time-tagger, and this extra rollout is queued for
-# the batch drain like any other, so the deploy waits on it. Unlike crowdsec's node agents,
-# that wait should be cheap: time-tagger has no readinessProbe
-# (builder.py's time_tagger_deployment, and karakeep_autodeploy_reason cites this as
-# "probe-less"), so a pod counts Ready as soon as its main container starts, which needs only
-# the wait-for-karakeep initContainer's TCP probe of the karakeep Service to succeed — and
-# the batch already waits on karakeep's own primary rollout in parallel, so that Service is
-# normally ready before or around the same time.
-manifests_extra_rollouts:
-  - name: karakeep-meilisearch
-  - name: karakeep-time-tagger
-  - name: karakeep-chrome
-    restart_on: []
-    reason: chrome reads no role-rendered config or Secret, and a restart drops any crawl in flight
 
 render_secrets:
   # A fresh value on either reads as everyone logged out or broken search, not a config error.

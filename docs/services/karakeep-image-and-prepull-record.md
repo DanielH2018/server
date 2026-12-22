@@ -43,20 +43,16 @@ The in-cluster time-tagger image is 91.3 MB in six layers. On 2026-10-18 its lar
   `karakeep-auth-trusted-origins-are-its-own-names` in `tests/k8s/rendered_properties/_image_property_rows.py`
   fails on a `*`, on a missing variable and on an origin outside the `NEXTAUTH_URL` domain.
 
-## `manifests_extra_rollouts` rolls meilisearch and the tagger; chrome is exempt
+## A key rotation rolls meilisearch and the tagger; chrome is exempt
 
-- `manifests_extra_rollouts` rolls `karakeep-meilisearch` and `karakeep-time-tagger` on every
-  manifest change, not just a Secret change — `MEILI_MASTER_KEY` and
-  `KARAKEEP_PYTHON_API_KEY` are env vars, injected once at container start, so a key rotation
-  that doesn't also roll these two Deployments leaves them on the old value while `karakeep`
-  itself gets the new one. Under Flux the renderer reads the same list and stamps its restart
-  checksum annotation on `karakeep`, `karakeep-meilisearch` and `karakeep-time-tagger`, so a
-  change to the role's render rolls all three.
-- `karakeep-chrome` is listed too, with `restart_on: []` (#4564). The drain waits on the roll
-  a `karakeep_k8s_chrome_image` bump makes, and no karakeep edit restarts chrome mid-crawl.
-  The renderer honours the empty list, so chrome gets no restart checksum.
-  The `extra-rollouts-restart-as-declared` row of `tests/repo/census_rows/test_census_rows_roles.py` pins
-  both.
+- `MEILI_MASTER_KEY` and `KARAKEEP_PYTHON_API_KEY` are env vars, injected once at container
+  start, so a key rotation that doesn't also roll `karakeep-meilisearch` and
+  `karakeep-time-tagger` leaves them on the old value while `karakeep` itself gets the new one.
+  The renderer stamps its restart checksum on all three, because each reads a Secret of the
+  role's render.
+- `karakeep-chrome` reads no ConfigMap or Secret, so it gets no restart checksum and no
+  karakeep edit restarts chrome mid-crawl (#4564). A `karakeep_k8s_chrome_image` bump still
+  rolls it.
 
 ## Revert covers `karakeep-data` only; chromium write paths and `/run` need `emptyDirs`
 
@@ -124,14 +120,13 @@ The in-cluster time-tagger image is 91.3 MB in six layers. On 2026-10-18 its lar
   line, where Renovate's dockerfile manager reads it. A
   merged bump moves the content tag, and promote's `images` job builds
   `ghcr.io/danielh2018/karakeep` and rolls the pods that run it. `renovate.json`'s
-  denylist-marker rule lists the file because this role is `k8s_autodeploy: false`. The
-  defaults name it through `k8s_ghcr_pull_host`, with `imagePullPolicy: IfNotPresent`, and
-  the glance prints the GHCR repository. A cold pull stays
+  denylist-marker rule lists the file because this role is `k8s_autodeploy: false`. It pulls with
+  `imagePullPolicy: IfNotPresent`, and the glance prints the GHCR repository. A cold pull stays
   inside the 1200s budget (`docs/services/karakeep-image-and-prepull-record.md` has the
   measurement), and `karakeep-prepull` pulls it before `karakeep` applies, so the `Recreate` pod
   is not down for that pull.
   The image is named `karakeep`, not `karakeep-time-tagger`. The pod the rebuild has to roll is the tagger's,
-  which `manifests_extra_rollouts` already covers. The main pod's `wait-for-deps` initContainer
+  which rolls on its own changed image ref. The main pod's `wait-for-deps` initContainer
   runs this image too — it is the role's only image with a `python3` and no s6 init — so both
   init containers assert uid 1000 as well.
 
@@ -141,7 +136,7 @@ The in-cluster time-tagger image is 91.3 MB in six layers. On 2026-10-18 its lar
   applies, so the stateful hold covers every revision that moves it.
   `karakeep-prepull` pulls all four Deployments' images onto their node beside it, and
   `karakeep` depends on both (#5778). `karakeep` waits up to its 1200s
-  `manifests_rollout_timeout`. `karakeep-verify` then runs the archive
+  `ROLLOUT_TIMEOUT`. `karakeep-verify` then runs the archive
   pruner's gate (`k8s/roles/karakeep/CLAUDE.md`, *The pruner's gate Job runs once per revision*).
 - **Persists:** `karakeep-data` (`longhorn`, backed up, ~487M) — bookmark library, page
   snapshots, `db.db`. `karakeep-meili` (`longhorn-nobackup`, ~286M) — the search index,
