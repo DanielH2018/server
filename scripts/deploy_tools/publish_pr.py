@@ -40,11 +40,11 @@ is "do not stack on an open PR", and an unreachable GitHub is reported by the pu
 that follows, not here. A ``gh`` TIMEOUT is the one exception and prints ``unknown``, which
 is non-empty so a caller gating on ``[ -n "$OPEN_PR" ]`` refuses rather than publishing a
 second branch -- see ``OPEN_PR_UNKNOWN``. That sentinel is load-bearing inside ``unlanded``,
-which is what the three crons call; the subcommand stays because the lookup on its own is
+which is what docs-refresh calls; the subcommand stays because the lookup on its own is
 the useful thing to run by hand.
 
 ``unlanded`` answers "is there work from a previous run that never landed", which is the
-guard the three crons need BEFORE they regenerate and commit. It reads origin rather than
+guard docs-refresh needs BEFORE it regenerates and commits. It reads origin rather than
 the open-PR list because ``gh pr create`` runs after the push: a create failure leaves
 ``<prefix><stamp>`` on origin with no PR and no local trace at all, and an open-PR check
 passes cleanly in exactly that state. Merged branches are deleted on this repo
@@ -59,11 +59,10 @@ passes cleanly in exactly that state. Merged branches are deleted on this repo
      the one a human has to clear
   4  a branch is on origin and its PR is open with a FAILED check. Its landing has stopped
      at ``pr-ci-red`` and nothing retries it, so the PR blocks every later run until a human
-     fixes or closes it. A PR that CONFLICTS with its base is the same code, with its own
-     message: GitHub creates no ``pull_request`` run for it, so CI never starts and its
-     landing has nothing to wait on. Under ``--regenerable`` a conflicting PR is closed and
-     its branch deleted instead, and the exit is 0 with a line saying so; a failed close
-     stays 4.
+     fixes or closes it. A PR that CONFLICTS with its base never lands either: GitHub creates
+     no ``pull_request`` run for it, so CI never starts. Its content is generated, so it is
+     closed and its branch deleted, and the exit is 0 with a line saying so. Only a failed
+     close is this code.
 
 Run: uv run pytest scripts/deploy_tools/tests/release/test_publish_pr.py
 """
@@ -512,7 +511,7 @@ def open_pr(prefix: str, tools: PublishTools, branch: str = "") -> str:
 def discard_conflicting(
     number: str, branch: str, tools: PublishTools
 ) -> PublishOutcome:
-    """Close a regenerable PR that conflicts with its base, and delete its branch.
+    """Close a PR that conflicts with its base, and delete its branch.
 
     Deleting the branch is what clears the gate: ``unlanded`` reads origin's heads, so a PR
     closed with its branch left behind reads as exit 3 on the next run.
@@ -542,9 +541,7 @@ def discard_conflicting(
     )
 
 
-def unlanded(
-    prefix: str, tools: PublishTools, regenerable: bool = False
-) -> PublishOutcome:
+def unlanded(prefix: str, tools: PublishTools) -> PublishOutcome:
     """Whether a previous run's branch is still on origin, and whether it has an open PR.
 
     ``git ls-remote`` decides; the PR number only labels the finding. That order is
@@ -553,12 +550,13 @@ def unlanded(
     GitHub quota that makes ``gh`` time out in the first place. And the ABSENCE of a PR is
     the interesting case, so a PR lookup that fails must not be able to clear the branch.
 
+    A PR that conflicts with its base is closed and its branch deleted, and the run goes on.
+    The caller must therefore publish only output its next run rebuilds from master: a person
+    resolving the conflict would only redo the generator.
+
     Args:
       prefix: the branch prefix the caller publishes under.
       tools: the process boundaries.
-      regenerable: the branch holds only output the caller's next run rebuilds from master.
-        A PR of that kind that conflicts with its base is closed and its branch deleted, and
-        the run goes on, since a person resolving the conflict would only redo the generator.
     """
     try:
         proc = tools.git(
@@ -606,15 +604,7 @@ def unlanded(
                 branch,
             )
         if view.mergeable == "CONFLICTING":
-            if regenerable:
-                return discard_conflicting(number, branch, tools)
-            return PublishOutcome(
-                UNLANDED_PR_RED,
-                f"PR #{number} from a previous run conflicts with its base on {branch}; "
-                f"GitHub runs no CI on a conflicting PR, so it never lands and every later "
-                f"run skips until the base is merged into it or it is closed",
-                branch,
-            )
+            return discard_conflicting(number, branch, tools)
         # Still UNLANDED_PR_OPEN after a merge: this run's tree predates the merge, so the next run
         # starts from a master that holds it.
         merged = merge_if_stalled(number, view, tools)
@@ -665,15 +655,11 @@ def build_parser() -> argparse.ArgumentParser:
     opn.add_argument("--prefix", required=True)
 
     unl = sub.add_parser(
-        "unlanded", help="report a previous run's branch still sitting on origin"
+        "unlanded",
+        help="report a previous run's branch still sitting on origin, and close its PR when "
+        "that conflicts with its base",
     )
     unl.add_argument("--prefix", required=True)
-    unl.add_argument(
-        "--regenerable",
-        action="store_true",
-        help="the branch holds only output the next run regenerates: close a PR that "
-        "conflicts with its base and delete its branch, instead of exiting 4",
-    )
     return parser
 
 
@@ -684,7 +670,7 @@ def main(argv: list[str] | None = None) -> int:
         print(open_pr(args.prefix, tools), end="")
         return 0
     if args.command == "unlanded":
-        outcome = unlanded(args.prefix, tools, args.regenerable)
+        outcome = unlanded(args.prefix, tools)
     else:
         body = args.body if args.body is not None else args.body_file.read_text()
         outcome = publish(args.prefix, args.title, body, tools)

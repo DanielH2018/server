@@ -282,7 +282,7 @@ def test_the_audit_watches_the_gh_token_docs_refresh_depends_on():
     )
 
 
-def test_docs_refresh_discards_a_conflicting_pr_because_its_output_regenerates():
+def test_docs_refresh_gates_on_its_own_unlanded_branch():
     gates = re.findall(r"publish_pr\.py unlanded[^\n]*", _joined_code(DOCS_REFRESH))
-    assert gates, "docs-refresh no longer calls `publish_pr.py unlanded`"
-    assert all("--regenerable" in gate for gate in gates), gates
+    assert len(gates) == 1, gates
+    assert '--prefix "$PR_BRANCH_PREFIX"' in gates[0], gates
