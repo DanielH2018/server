@@ -1,17 +1,16 @@
 """bedroom_bulb_rejoin_sync puts one returning bulb in step with the bulbs that stayed reachable.
 
-The action list runs for real against a fake room: `_run` interprets the step types the automation
-uses and renders its templates with the macro harness, so a case states the room before the rejoin
-and asserts the room after it.
+The action list runs for real against a fake room, through `home_sim.run_steps`, so a case states
+the room before the rejoin and asserts the room after it.
 """
 
-import ast
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 import yaml
-from jinja_harness import render_macro, render_template
+from home_sim import run_steps
+from jinja_harness import render_macro
 
 FILES = Path(__file__).resolve().parent.parent / "files"
 LIGHT = "lighting.jinja"
@@ -100,6 +99,10 @@ class Room:
             }
             self.set(BULB, ("on", {"color_mode": mode, **shown}))
 
+    def delay(self, seconds: int) -> None:
+        self.elapsed += seconds
+        self.on_delay(self)
+
     def context(self) -> dict:
         room = self
 
@@ -135,64 +138,8 @@ def _automation() -> dict:
     return next(a for a in automations if a["id"] == "bedroom_bulb_rejoin_sync")
 
 
-def _render(value, scope: dict):
-    """Render like HA does, which turns a rendered Python literal into its native type."""
-    if isinstance(value, dict):
-        return {k: _render(v, scope) for k, v in value.items()}
-    if not isinstance(value, str):
-        return value
-    text = render_template(value, **scope)
-    try:
-        return ast.literal_eval(text)
-    except ValueError, SyntaxError:
-        return text
-
-
-def _steps(steps: list, room: Room, scope: dict) -> bool:
-    """Run the steps in order; False means a condition step stopped the run."""
-    for step in steps:
-        live = {**scope, **room.context()}
-        if "variables" in step:
-            for name, value in step["variables"].items():
-                scope[name] = _render(value, {**scope, **room.context()})
-        elif "condition" in step:
-            if not _render(step["value_template"], live):
-                return False
-        elif "delay" in step:
-            hours, minutes, seconds = map(int, step["delay"].split(":"))
-            room.elapsed += hours * 3600 + minutes * 60 + seconds
-            room.on_delay(room)
-        elif "repeat" in step and "for_each" in step["repeat"]:
-            for item in _render(step["repeat"]["for_each"], live):
-                scope["repeat"] = SimpleNamespace(item=item)
-                _steps(step["repeat"]["sequence"], room, scope)
-        elif "repeat" in step:
-            for index in range(1, 100):
-                scope["repeat"] = SimpleNamespace(index=index)
-                _steps(step["repeat"]["sequence"], room, scope)
-                if _render(step["repeat"]["until"], {**scope, **room.context()}):
-                    break
-            else:
-                pytest.fail("the retry loop has no bound")
-        elif "if" in step:
-            if _render(step["if"], live):
-                _steps(step["then"], room, scope)
-        elif "choose" in step:
-            for branch in step["choose"]:
-                if _render(branch["conditions"], live):
-                    _steps(branch["sequence"], room, scope)
-                    break
-        elif "service" in step:
-            data: dict = {**step.get("target", {}), **step.get("data", {})}
-            rendered = {k: _render(v, live) for k, v in data.items()}
-            room.call(step["service"], rendered)
-        else:
-            pytest.fail(f"step type the runner does not know: {step}")
-    return True
-
-
 def _run(room: Room) -> Room:
-    _steps(_automation()["action"], room, {})
+    run_steps(_automation()["action"], room, {})
     return room
 
 

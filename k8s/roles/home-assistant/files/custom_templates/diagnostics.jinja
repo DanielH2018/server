@@ -27,3 +27,23 @@
 0
 {%- endif -%}
 {%- endmacro -%}
+
+{# Whether a sensor is on, keeping `held` while it is neither on nor off. Used by
+   binary_sensor.bedroom_window_left_open and binary_sensor.bedroom_presence_held. #}
+{%- macro on_or_held(state, held) -%}
+{{ state == 'on' or (state != 'off' and held) }}
+{%- endmacro -%}
+
+{# Whether a threshold alert is due, given the threshold sensor and the alert state held so far.
+   `crossed` is the threshold sensor's own state. It starts over at every HA start and source dropout,
+   and then reads off for a value inside the hysteresis band, so an alert already held ends only on a
+   value clear of the whole band. No value (`value` None) keeps `held`: an outage neither starts an
+   alert nor ends one. Used by the binary_sensor.*_held sensors in templates.yaml. #}
+{%- macro threshold_held(crossed, value, upper, lower, hysteresis, held) -%}
+{%- if value is not number -%}
+{{ held }}
+{%- else -%}
+{%- set clear = value < upper - hysteresis if upper is number else value > lower + hysteresis -%}
+{{ crossed or (held and not clear) }}
+{%- endif -%}
+{%- endmacro -%}
