@@ -59,9 +59,6 @@ NO_FILE_CITES_A_DELETED_PLAN = Census(
         }
     ),
     allow={
-        "docs/target-architecture/docs-guard/g5-shrink-root-claude-md.md": (
-            "it names a scratch file of its own; the entry goes with the docs-guard plans"
-        ),
         "tests/repo/_archived_plan_citations_row.py": "its red subjects cite plans that never existed",
     },
 )

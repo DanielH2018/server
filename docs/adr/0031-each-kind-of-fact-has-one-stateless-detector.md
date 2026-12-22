@@ -15,8 +15,8 @@ Accepted on 2026-11-13. The operator asked for an end-state plan for facts and m
 said that earlier decisions were open to reversal, and ruled on the two questions the plan
 left open:
 
-1. The notice may block merges again, under the two thresholds in
-   [G9](../target-architecture/docs-guard/g9-blocking-gate.md).
+1. The notice may block merges again, under the two thresholds that
+   [ADR-0023](0023-fact-support-is-a-diff-notice.md), *Status*, states.
 2. A replica memory store becomes read-only. An outbox for memories written on a replica
    host is deferred until a count justifies it.
 
@@ -30,7 +30,7 @@ that nobody edited left a false sentence, against the 20% the gate needed. The g
 built. Where this record says the gate, the advisory notice does that job, and no ADR
 takes over the `DECIDED:` marker on the notice step. G11 no longer waits on G9.
 
-Slices G6 to G11 under `docs/target-architecture/docs-guard/` carry the work.
+Slices G6 to G11 carried the work, and the last closed on 2026-12-16.
 
 ## Context
 

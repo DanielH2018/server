@@ -72,5 +72,4 @@ The `deploy/`, `host/` and `monitoring/` sets are still in the archive.
 
 The docs-guard slices G6 to G11 ran past the migration's end.
 [ADR-0031](../0031-each-kind-of-fact-has-one-stateless-detector.md) opened them on
-2026-11-13, and [G11](../../target-architecture/docs-guard/g11-binding-sweep.md), the last,
-closed on 2026-12-16.
+2026-11-13, and G11, the last, closed on 2026-12-16.
