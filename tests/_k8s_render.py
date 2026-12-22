@@ -301,7 +301,7 @@ def _template_context(role: str, overrides: dict | None) -> dict:
     """The context one role's template renders with, for a role in no service entry too."""
     stubs = _stubs(overrides)
     if role in _entry_names():
-        return role_context(role, stubs)[0]
+        return role_context(role, stubs)
     return {
         **template_context(K8S_ROLES / role, stubs),
         "manifests_service": role,
@@ -383,7 +383,7 @@ def _render_build_files(overrides: dict | None = None):
         templates = sorted(role_dir.glob(f"templates/{BUILD_TEMPLATE_GLOB}"))
         if not templates:
             continue
-        ctx = role_context(role, _stubs(overrides))[0]
+        ctx = role_context(role, _stubs(overrides))
         env = renderer_env(role_dir / "templates")
         for tpl in templates:
             try:

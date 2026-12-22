@@ -155,7 +155,7 @@ jellyfin_k8s_mergeversions_sha256: "57c6ccb6a3926e47d2492b00fc2ee5c41b1871275dc8
 # there holds no DAC_OVERRIDE and so could not write what it had unpacked. Named here rather
 # than written into the template because Renovate's k8s-defaults manager only scans
 # defaults/main.yml.
-jellyfin_k8s_plugin_init_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+jellyfin_k8s_plugin_init_image: python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
 
 jellyfin_k8s_cpu_limit: "4"
 jellyfin_k8s_mem_limit: 4096Mi

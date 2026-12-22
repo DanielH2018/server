@@ -151,28 +151,18 @@ See repo-root `CLAUDE.md` for shared conventions.
   connectors, and the trusted-remote whitelist keeps to `/32` exits. A connector
   sends one unauthenticated request per sign-in, then a few metadata reads, so the first live
   sign-in is the check that CrowdSec and Cloudflare let it through.
-- **The connector signs in as a public client, with no secret.** As a confidential client,
-  claude.ai's token calls failed, although the stored secret and its digest agreed. Authelia
-  answered "The provided client secret did not match the registered client secret." The
-  operator ruled to make the client public (`k8s/roles/authelia/CLAUDE.md`, *OIDC clients*). To
-  add the connector on claude.ai, give the Client ID `vault-mcp` and leave the secret blank.
+- **The connector signs in as a public client, with no secret.** The operator
+  ruled so (`k8s/roles/authelia/CLAUDE.md`, *OIDC clients*).
+  To add the connector on claude.ai, give the Client ID `vault-mcp` and leave the secret blank.
   The consent click is then the guard against an attacker-started sign-in, because PKCE
   protects only a flow the real client started. The pinned operator `sub` refuses another
   user's token at the vault. Approvals are not limited to known networks, because
   Authelia sees every approval through Cloudflare as the home's public address.
 - **The route takes no static bearer token.** A client that sends one gets 401 and signs
   in through OAuth.
-- **Two open PRs that add a secret always conflict.** SOPS keeps one MAC over the whole of
-  `secrets/secrets.yml`, and `cluster_vars.py write` rewrites the cluster-vars files, so git
-  cannot merge two such edits even when their keys differ. Land a PR that adds a secret soon
-  after the operator's `sops` step.
 - **A secret inside a structured file is inserted by code that escapes it.** Flux pastes a
   value's raw text, so the `write-settings` init container builds `settings.json` with
   `JSON.stringify`.
-- **A new role and the fence that admits it cannot share a PR.** The render-diff gate refuses
-  netpol-baseline gaining a `dependsOn` edge while its render moves, and a fence may only name
-  a pod label some rendered pod carries. Ship the role at 0 replicas, then start it in the
-  fence PR.
 - **The daemon restarts until netpol-baseline applies.** netpol-baseline applies after every
   other tag, so on first start the pod runs before its fence exists. It failed initial
   replication three times, then synced.

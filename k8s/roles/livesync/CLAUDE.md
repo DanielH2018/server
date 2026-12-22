@@ -52,8 +52,8 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
   `cluster_vars.py write`, which only the operator runs, after a rotation. The renderer stamps a restart checksum on the
   Deployment, so a changed value or a `local.ini` edit rolls the pod.
 - **Its snapshot, rollout and routes.** The `livesync-snapshot` Job takes the pre-apply
-  snapshot, and the Kustomization's `wait` holds the rollout. The renderer reads the role's
-  `manifests_exclude_files: [ingressroute.yaml]`, so the published render holds no
+  snapshot, and the Kustomization's `wait` holds the rollout. The builder lists
+  `ingressroute.yaml` in `OMITTED_DEFAULTS`, so the published render holds no
   IngressRoute, and traefik's file-provider gate is the only router for the livesync names.
 
 ## Notable

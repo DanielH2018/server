@@ -150,8 +150,7 @@ COMMENTS_DRAW_NO_RULER = Census(
     name="comments-draw-no-ruler",
     reason=(
         "A ruler (`# --- setup ------`) frames a label for the code below it, and that code's "
-        "own names already say it. `~/.claude/rules/comments.md` bars both. Delete the line, or "
-        "keep a label that explains something as a plain comment."
+        "own names already say it. Delete the line, or keep a label that explains something as a plain comment."
     ),
     files=lambda: tracked(*_COMMENTED),
     offence=_commented(_RULER),

@@ -6,8 +6,7 @@ the workload parked at `navidrome_k8s_replicas: 0` that fired every ~20s forever
 every other router error in the traefik log.
 
 Both halves are tested because either alone is only half a retirement: dropping the file
-leaves the live IngressRoute serving unless the role arms `manifests_prune`, since
-`kubectl apply` only adds and updates.
+leaves the live IngressRoute serving unless the Kustomization prunes.
 """
 
 import shutil
@@ -18,15 +17,14 @@ from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.k8s_roles import MANIFESTS_PRUNE_DEFAULT
+from lib.k8s_roles import role_defaults
 from renderer.renderer_lib.cluster import render_tag
 from renderer.renderer_lib.environment import RenderError
-from renderer.renderer_lib.task_inputs import render_defaults
 from renderer.shadow_diff import stub_vars
 
 ROLE = K8S_ROLES / "navidrome"
 PARKED = "navidrome_k8s_replicas: 0\n"
-EXCLUDED = "manifests_exclude_files: [ingressroute.yaml]\n"
+OMITTED = 'OMITTED_DEFAULTS = ["ingressroute.yaml"]\n'
 
 
 def _docs(name: str) -> list[dict]:
@@ -47,13 +45,15 @@ def _container() -> dict:
     return container
 
 
-def _parked_render(tmp_path, *lines: str) -> dict[str, str]:
-    """The files of a copy of the role whose defaults end in `lines`."""
+def _parked_render(tmp_path, parked: str, constant: str = "") -> dict[str, str]:
+    """The files of a copy of the role with `parked` in its defaults and `constant` in its builder."""
     roles = tmp_path / "k8s" / "roles"
     shutil.copytree(ROLE, roles / "navidrome")
     defaults = roles / "navidrome" / "defaults" / "main.yml"
     text = defaults.read_text().replace("navidrome_k8s_replicas: 1\n", "")
-    defaults.write_text(text + "".join(lines))
+    defaults.write_text(text + parked)
+    with (roles / "navidrome" / "builder.py").open("a") as builder:
+        builder.write(constant)
     return render_tag("navidrome", stub_vars(), roles=roles).files
 
 
@@ -78,7 +78,7 @@ def test_a_parked_navidrome_renders_no_route(tmp_path, parked):
     A quoted count parks it too, as the `| int` of a Jinja expression would.
     """
     # fact: k8s/roles/navidrome/CLAUDE.md#Parking it again
-    files = _parked_render(tmp_path, parked, EXCLUDED)
+    files = _parked_render(tmp_path, parked, OMITTED)
     assert "ingressroute.yaml" not in files
     # The prune needs something to keep, and the workload itself must stay.
     assert {"deployment.yaml", "service.yaml"} <= set(files)
@@ -91,9 +91,11 @@ def test_a_parked_navidrome_that_still_earns_its_route_is_refused(tmp_path):
         _parked_render(tmp_path, PARKED)
 
 
-def test_the_role_arms_the_prune_that_deletes_the_parked_route():
-    """Dropping a file deletes nothing unless the prune is armed."""
-    assert render_defaults(ROLE).get("manifests_prune", MANIFESTS_PRUNE_DEFAULT) is True
+def test_flux_prunes_the_role_so_the_parked_route_is_deleted():
+    """Dropping a file deletes nothing unless the Kustomization prunes."""
+    defaults, problems = role_defaults(["navidrome"])
+    assert problems == []
+    assert defaults["navidrome"].prune is True
 
 
 def test_navidrome_trusts_no_user_header_while_rest_skips_authelia():
