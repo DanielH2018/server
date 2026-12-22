@@ -159,10 +159,15 @@ match on the held-out cases, and the rule in *The plan* made retiring the prompt
 a match. `/code-review` would first have had to supply what the pipeline reads from the reviewer:
 a severity and a confidence for each finding, and `operator_ruling`.
 
-**The change to the prompt is not scored.** No eval has run since, so nothing shows that it
-catches more. The rule came from two tuning cases, so a better score on those two would not be a
-fair check of it. The fan-out reviewer graded no held-out finding mostly below the action filter,
-so the held-out score has nothing for this change to gain.
+**The reviewer follows the rule on the two cases it came from.** That is all the check below
+shows. It does not show that the reviewer catches more elsewhere. The fan-out reviewer graded no
+held-out finding mostly below the action filter, so a full pass has no held-out score to gain
+from this change.
+
+**The live reviewer runs on Opus 5.6, the model the eval scored.** The operator ruled on
+2026-12-22 to move it without a paid pass on Opus 5.5
+([#12898](https://github.com/DanielH2018/server/issues/12898)).
+`scripts/dev/fanout_lib/sizing.py:REVIEWER` holds the model as a full ID.
 
 ### What the saved reviews showed
 
@@ -186,7 +191,23 @@ gives a wrong result. Read by hand, roughly a third of those 71 healthy findings
 a fix round, on top of 2.8 actionable findings a review. It would not have caught any other tuning
 finding, because the fan-out reviewer never raised the rest at `low`.
 
-**The live reviewer runs on Opus 5.6, the model the eval scored.** The operator ruled on
-2026-12-22 to move it without a paid pass on Opus 5.5
-([#12898](https://github.com/DanielH2018/server/issues/12898)).
-`scripts/dev/fanout_lib/sizing.py:REVIEWER` holds the model as a full ID.
+### The check of the grading rule
+
+On 2026-12-22 the two tuning cases behind the rule were reviewed three times each with the changed
+prompt, for $6.41 at API prices. Both findings count as caught, where neither did before.
+
+| Case | Graded `medium` before | Graded `medium` with the rule | Actionable findings a review, before | With the rule |
+|---|---|---|---|---|
+| pr-6640 | 1 of 3 | 3 of 3 | 5, 8, 6 | 4, 6, 4 |
+| pr-6427 | 1 of 3 | 2 of 3 | 5, 4, 4 | 5, 7, 6 |
+
+- **The reviews apply the rule.** All three of pr-6640 say that the pull request defers the gap to
+  a follow-up, and grade it by effect anyway.
+- **It is not followed every time.** One review of pr-6427 still graded the finding `low`, and
+  noted that the list of known limits nearly covers it.
+- **Six reviews are few,** so part of the difference can be chance. The user-level instruction
+  files on daniel-server also changed between the two sets of reviews.
+- **Noise on healthy PRs was not measured.** Fix rounds a batch in production are the measure:
+  `fanout.py stats --by-rung` prints them.
+
+The reviews are in `~/.cache/reviewer-eval/grading-12897/` on daniel-box.
