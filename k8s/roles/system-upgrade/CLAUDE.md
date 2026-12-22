@@ -56,7 +56,10 @@ nothing else upgrades k3s. The decision is
 - **The Kustomization judges the Plans.** `flux_health_check_exprs` and `flux_timeout` in
   `defaults/main.yml` render as `spec.healthCheckExprs` and `spec.timeout`
   (`scripts/lib/k8s_roles.py:role_defaults`). The expressions compare `status.latestVersion` with the
-  pin after SUC's `+` to `-` mapping, because a Plan has no `observedGeneration`. A selector-only
+  Plan's own `spec.version` after SUC's `+` to `-` mapping, because a Plan has no
+  `observedGeneration`. They never name the pin. Flux can apply a bumped Plan before the root
+  Kustomization delivers the matching spec, and the running check keeps the expressions it
+  started with, so a pin in them never matches. A selector-only
   change keeps the version and the hash, so its evidence is each node's
   `plan.upgrade.cattle.io/<plan>` label against the Plan's `status.latestHash`, never the
   Kustomization.
