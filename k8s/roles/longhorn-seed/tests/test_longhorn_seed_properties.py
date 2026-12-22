@@ -41,6 +41,7 @@ backups = st.lists(
     max_size=10,
 )
 armed = st.frozensets(st.sampled_from(TARGETS)).map(set)
+unready = st.frozensets(st.sampled_from([f"seed-{i:04}" for i in range(8)])).map(set)
 
 
 def _candidates(fleet: list[ls.Volume], records: list[ls.BackupCR]) -> list[ls.Volume]:
@@ -53,12 +54,12 @@ def _candidates(fleet: list[ls.Volume], records: list[ls.BackupCR]) -> list[ls.V
     ]
 
 
-@given(volumes, backups, armed)
+@given(volumes, backups, armed, unready)
 def test_a_seed_is_always_a_lone_weekly_shard_with_no_backup_on_an_armed_target(
-    fleet, records, targets
+    fleet, records, targets, stuck
 ):
     # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
-    result = ls.plan(fleet, records, targets, JOBS, NOW_S)
+    result = ls.plan(fleet, records, targets, stuck, JOBS, NOW_S)
     backed_up = {name for record in records for name in record.volumes}
     by_name = {v.name: v for v in fleet}
     for chosen in result.seeds:
@@ -67,12 +68,13 @@ def test_a_seed_is_always_a_lone_weekly_shard_with_no_backup_on_an_armed_target(
         assert next(iter(seeded.groups)).startswith("weekly-backup-d")
         assert seeded.name not in backed_up
         assert chosen.target in targets
+        assert chosen.name not in stuck
 
 
-@given(volumes, backups, armed)
-def test_the_caps_bound_every_run(fleet, records, targets):
+@given(volumes, backups, armed, unready)
+def test_the_caps_bound_every_run(fleet, records, targets, stuck):
     # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
-    result = ls.plan(fleet, records, targets, JOBS, NOW_S)
+    result = ls.plan(fleet, records, targets, stuck, JOBS, NOW_S)
     recent = sum(
         1
         for r in records
@@ -84,11 +86,11 @@ def test_the_caps_bound_every_run(fleet, records, targets):
     assert not result.seeds or recent + len(result.seeds) <= ls.SEEDS_PER_DAY
 
 
-@given(volumes, backups, armed)
+@given(volumes, backups, armed, unready)
 def test_every_unbacked_weekly_volume_is_seeded_or_held_with_a_reason(
-    fleet, records, targets
+    fleet, records, targets, stuck
 ):
-    result = ls.plan(fleet, records, targets, JOBS, NOW_S)
+    result = ls.plan(fleet, records, targets, stuck, JOBS, NOW_S)
     seen = [s.claim for s in result.seeds] + [
         c for claims in result.held.values() for c in claims
     ]

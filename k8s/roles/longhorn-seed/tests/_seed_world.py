@@ -5,7 +5,7 @@ the API server does (409 on a name it holds), and records every call. Any other 
 test.
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 
 import longhorn_seed as ls
 
@@ -51,7 +51,7 @@ def target(name: str, url: str = "s3://bucket@us/", available: bool = True) -> d
 class World(ls.Kube):
     """A fixture API server holding Longhorn CRs."""
 
-    def __init__(self, volumes, backups=(), targets=None, ready: bool = True):
+    def __init__(self, volumes, backups=(), targets=None, stuck: Collection[str] = ()):
         super().__init__("https://api", "token")
         self.lists: dict[str, list[dict]] = {
             "volumes": list(volumes),
@@ -60,7 +60,7 @@ class World(ls.Kube):
             "recurringjobs": list(JOBS),
         }
         self.snapshots: dict[str, dict] = {}
-        self.ready = ready
+        self.stuck = stuck
         self.calls: list[tuple[str, str]] = []
         self.fail: dict[tuple[str, str], int] = {}
 
@@ -74,11 +74,14 @@ class World(ls.Kube):
         resource = path.removeprefix(BASE + "/")
         if method == "GET" and resource in self.lists:
             return 200, {"items": self.lists[resource]}
+        if method == "GET" and resource == "snapshots":
+            items = [self._snapshot(name) for name in self.snapshots]
+            return 200, {"items": items}
         if method == "GET" and resource.startswith("snapshots/"):
             name = resource.removeprefix("snapshots/")
             if name not in self.snapshots:
                 return 404, {"message": "not found"}
-            return 200, {"status": {"readyToUse": self.ready}}
+            return 200, self._snapshot(name)
         if method == "POST" and resource == "snapshots":
             name = manifest["metadata"]["name"]
             if name in self.snapshots:
@@ -93,6 +96,10 @@ class World(ls.Kube):
             self.lists["backups"].append(dict(manifest, metadata=stamped))
             return 201, manifest
         raise AssertionError(f"unexpected call {method} {path}")
+
+    def _snapshot(self, name: str) -> dict:
+        ready = name not in self.stuck
+        return {"metadata": {"name": name}, "status": {"readyToUse": ready}}
 
     def creates(self) -> list[tuple[str, str]]:
         return [call for call in self.calls if call[0] == "POST"]

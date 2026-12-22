@@ -119,14 +119,25 @@ def test_a_run_finishes_a_seed_whose_snapshot_another_run_created():
 
 
 def test_a_snapshot_that_never_readies_fails_and_requests_no_backup(capsys):
-    world = World([NEW], ready=False)
+    world = World([NEW], stuck={"seed-0001"})
     assert run(world) == 1
     assert ("POST", f"{BASE}/backups") not in world.creates()
     assert "was not ready" in capsys.readouterr().err
 
 
+def test_a_stuck_seed_snapshot_holds_only_its_own_volume(capsys):
+    # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
+    second = volume("pvc-0002", "homelab/other", "weekly-backup-d3")
+    world = World([NEW, second], stuck={"seed-0001"})
+    world.snapshots["seed-0001"] = {}
+    assert run(world) == 0
+    assert world.lists["backups"][-1]["metadata"]["name"] == "seed-0002"
+    out = capsys.readouterr().out
+    assert "not ready: homelab/jupyterlab-work" in out
+
+
 @pytest.mark.parametrize(
-    "resource", ["volumes", "backups", "backuptargets", "recurringjobs"]
+    "resource", ["volumes", "backups", "snapshots", "backuptargets", "recurringjobs"]
 )
 def test_a_failed_list_creates_nothing_and_fails_the_run(resource):
     world = World([NEW])

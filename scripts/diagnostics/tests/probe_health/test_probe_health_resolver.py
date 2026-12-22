@@ -25,6 +25,7 @@ _ROLES_WITH_NO_WORKLOAD = {
     "failed-pod-reaper": "two CronJobs, their ConfigMaps and their RBAC; each run completes, nothing stays up",
     "longhorn-backup": "two Secrets, two BackupTargets and the RecurringJobs; `probe.py health` reads the targets' availability instead (health_backup_targets.py)",
     "longhorn-reconcile": "a CronJob, its ConfigMap and its RBAC; the reconcile runs to completion, nothing stays up",
+    "longhorn-seed": "a CronJob, its ConfigMap and its RBAC; each seed run completes, nothing stays up",
     "longhorn-restore-drill": "the drill's stamp ConfigMap, and from H2.3d a CronJob that runs to completion; nothing stays up",
     "longhorn-ui": "an IngressRoute, Middleware and TLSOption onto longhorn-system's own UI",
     "media-volume": "a StorageClass, PV, PVC and a one-shot Job — storage, not a workload",
@@ -332,6 +333,7 @@ _CRONJOB_ONLY_ROLES = frozenset(
         "configarr",
         "failed-pod-reaper",
         "longhorn-reconcile",
+        "longhorn-seed",
         "pi-peer-backup",
         "longhorn-restore-drill",
     }
@@ -358,7 +360,7 @@ def test_the_no_rollout_checkable_workload_set_still_matches_outside_the_cronjob
     """The other roles in `_ROLES_WITH_NO_WORKLOAD` (deploy-ui,
     longhorn-ui, media-volume, netpol-baseline) still reach the unchanged skip message
     run_health prints --
-    only configarr, longhorn-reconcile, longhorn-restore-drill and pi-peer-backup were pulled onto the new CronJob path."""
+    only configarr, longhorn-reconcile, longhorn-seed, longhorn-restore-drill and pi-peer-backup were pulled onto the new CronJob path."""
     resolved = _resolved()
     no_workload = {role for role in resolved if not resolved[role]}
     assert (

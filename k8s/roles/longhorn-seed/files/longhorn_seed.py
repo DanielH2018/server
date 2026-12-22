@@ -9,13 +9,15 @@ RecurringJob, so the health check counts it as the job's own and the job's retai
 
 What one run does:
 
-1. Lists the Volume, Backup, BackupTarget and RecurringJob CRs in `longhorn-system`.
+1. Lists the Volume, Backup, Snapshot, BackupTarget and RecurringJob CRs in `longhorn-system`.
 2. Picks each volume whose only group label is a weekly shard, `weekly-backup-d<N>`, and that
    no Backup CR names, in any state. A Backup still uploading counts, so a run never seeds a
    volume twice. A volume moved from the daily tier already has an off-site copy and is skipped.
 3. Holds a picked volume back, and prints why, when no RecurringJob lists its shard, when its
-   backup target is disarmed or unavailable, or when a cap is reached: SEEDS_PER_RUN this
-   run, or SEEDS_PER_DAY seed Backups created in the last 24 hours.
+   backup target is disarmed or unavailable, when its seed Snapshot from an earlier run is not
+   ready, or when a cap is reached: SEEDS_PER_RUN this run, or SEEDS_PER_DAY seed Backups
+   created in the last 24 hours. A Snapshot that never readies therefore fails one run and
+   then holds only its own volume.
 4. For each seed, creates the Snapshot `seed-<volume uuid>`, waits for it to be ready, and
    creates the Backup of the same name. It does not wait for the upload: the next run sees the
    Backup CR, and `longhorn-backup-health` reads whether it completed.
@@ -159,6 +161,23 @@ def _epoch(stamp: object) -> float | None:
     return parsed.timestamp()
 
 
+def ready(snapshot: Mapping) -> bool:
+    """Whether Longhorn reports a Snapshot CR ready to back up."""
+    return (snapshot.get("status") or {}).get("readyToUse") is True
+
+
+def unready_seed_snapshots(items: list[dict]) -> set[str]:
+    """The names of the seed Snapshots that exist and are not ready."""
+    return {
+        name
+        for item in items
+        if (name := str((item.get("metadata") or {}).get("name") or "")).startswith(
+            SEED_PREFIX
+        )
+        and not ready(item)
+    }
+
+
 def armed_targets(items: list[dict]) -> set[str]:
     """The BackupTargets with a URL that Longhorn reports available."""
     return {
@@ -176,12 +195,14 @@ class SeedPlan:
     Attributes:
         claim: the PVC it serves, `namespace/pvcName`.
         volume: the Longhorn volume.
+        name: the seed Snapshot's and Backup's name.
         job: the shard's RecurringJob, whose label the seed carries.
         target: the BackupTarget it backs up to.
     """
 
     claim: str
     volume: str
+    name: str
     job: str
     target: str
 
@@ -201,10 +222,15 @@ def plan(
     volumes: list[Volume],
     backups: list[BackupCR],
     armed: set[str],
+    unready: set[str],
     jobs: list[dict],
     now_s: float,
 ) -> Plan:
-    """Pick the weekly-shard volumes no Backup CR names, and decide which to seed this run."""
+    """Pick the weekly-shard volumes no Backup CR names, and decide which to seed this run.
+
+    A volume whose seed Snapshot an earlier run created and Longhorn has not readied is held,
+    so one volume that cannot be snapshotted does not stop the rest being seeded.
+    """
     backed_up = {name for backup in backups for name in backup.volumes}
     seeded_today = sum(
         1
@@ -224,16 +250,25 @@ def plan(
             )
             continue
         job = owning_job(jobs, shards[0])
+        name = seed_name(
+            volume.name, 0, datetime.datetime.fromtimestamp(now_s, datetime.UTC)
+        )
         if job is None:
             result.hold("no RecurringJob lists its shard", volume.claim)
         elif volume.target not in armed:
             result.hold("its backup target is disarmed or unavailable", volume.claim)
+        elif name in unready:
+            result.hold(
+                "its seed snapshot from an earlier run is not ready", volume.claim
+            )
         elif seeded_today + len(result.seeds) >= SEEDS_PER_DAY:
             result.hold(f"{SEEDS_PER_DAY} seeds already started in 24h", volume.claim)
         elif len(result.seeds) >= SEEDS_PER_RUN:
             result.hold("waits for the next run", volume.claim)
         else:
-            result.seeds.append(SeedPlan(volume.claim, volume.name, job, volume.target))
+            result.seeds.append(
+                SeedPlan(volume.claim, volume.name, name, job, volume.target)
+            )
     return result
 
 
@@ -297,13 +332,13 @@ def _create(kube: Kube, resource: str, manifest: dict) -> None:
         )
 
 
-def seed(kube: Kube, chosen: SeedPlan, now: datetime.datetime, sleep: Callable) -> str:
+def seed(kube: Kube, chosen: SeedPlan, sleep: Callable) -> str:
     """Create the seed's Snapshot, wait until it is ready, then create its Backup."""
-    name = seed_name(chosen.volume, 0, now)
+    name = chosen.name
     _create(kube, "snapshots", snapshot_manifest(name, chosen.volume, chosen.job))
     for _ in range(SNAPSHOT_POLLS):
         status, body = kube.call("GET", f"{LONGHORN}/snapshots/{name}")
-        if status == 200 and (body.get("status") or {}).get("readyToUse") is True:
+        if status == 200 and ready(body):
             break
         sleep(SNAPSHOT_DELAY_S)
     else:
@@ -325,14 +360,15 @@ def run(kube: Kube, now: datetime.datetime, sleep: Callable = time.sleep) -> lis
     volumes = [Volume.from_item(item) for item in _items(kube, "volumes")]
     backups = [BackupCR.from_item(item) for item in _items(kube, "backups")]
     armed = armed_targets(_items(kube, "backuptargets"))
+    unready = unready_seed_snapshots(_items(kube, "snapshots"))
     jobs = _items(kube, "recurringjobs")
-    result = plan(volumes, backups, armed, jobs, now.timestamp())
+    result = plan(volumes, backups, armed, unready, jobs, now.timestamp())
     held = sum(len(claims) for claims in result.held.values())
     lines = [f"{len(result.seeds)} to seed, {held} held, {len(volumes)} volumes read"]
     lines += [
         f"held, {reason}: {', '.join(claims)}" for reason, claims in result.held.items()
     ]
-    lines += [seed(kube, chosen, now, sleep) for chosen in result.seeds]
+    lines += [seed(kube, chosen, sleep) for chosen in result.seeds]
     return lines
 
 

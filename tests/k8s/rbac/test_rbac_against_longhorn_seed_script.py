@@ -40,6 +40,7 @@ def _seed_calls(monkeypatch) -> list[tuple[str, str]]:
             }
         ],
         "backups": [],
+        "snapshots": [],
         "backuptargets": [
             {
                 "metadata": {"name": "default"},
@@ -79,6 +80,7 @@ def test_the_longhorn_seed_role_grants_every_call_its_script_makes(monkeypatch) 
         ("longhorn-system", "longhorn.io", "backups", "list", None),
         ("longhorn-system", "longhorn.io", "backuptargets", "list", None),
         ("longhorn-system", "longhorn.io", "recurringjobs", "list", None),
+        ("longhorn-system", "longhorn.io", "snapshots", "list", None),
         ("longhorn-system", "longhorn.io", "snapshots", "create", None),
         ("longhorn-system", "longhorn.io", "snapshots", "get", "seed-1"),
         ("longhorn-system", "longhorn.io", "backups", "create", None),

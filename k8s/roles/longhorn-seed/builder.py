@@ -137,7 +137,7 @@ def cronjob(ctx: Context) -> Manifest:
 def rbac(ctx: Context) -> list[Manifest]:
     """The job's identity, whose rules are the calls `files/longhorn_seed.py` makes.
 
-    The script lists four Longhorn kinds, creates a Snapshot and reads it back by name, and
+    The script lists five Longhorn kinds, creates a Snapshot and reads it back by name, and
     creates a Backup. `resourceNames` cannot narrow `list` or `create`.
     `tests/k8s/rbac/test_rbac_against_longhorn_seed_script.py` holds the rules to the calls a recording
     client sees.
@@ -163,7 +163,7 @@ def rbac(ctx: Context) -> list[Manifest]:
                 {
                     "apiGroups": ["longhorn.io"],
                     "resources": ["snapshots"],
-                    "verbs": ["get", "create"],
+                    "verbs": ["list", "get", "create"],
                 },
             ],
         },

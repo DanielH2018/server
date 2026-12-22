@@ -38,8 +38,10 @@ loop, so its authority is written here to keep a later edit from widening it.
   budget of 16 backups a day that every RecurringJob shares
   (`k8s/roles/longhorn-seed/tests/test_longhorn_seed_properties.py::test_the_caps_bound_every_run`).
   A disarmed or unavailable target holds the volume back. A Snapshot that is not ready within
-  240 seconds fails the run with no Backup requested, and the next run retries it.
-- **Authoritative sources.** The Volume, Backup, BackupTarget and RecurringJob CRs, listed
+  240 seconds fails the run with no Backup requested. Each later run holds that volume while
+  its seed Snapshot stays unready, so one volume Longhorn cannot snapshot never stops the rest
+  (`k8s/roles/longhorn-seed/tests/test_longhorn_seed.py::test_a_stuck_seed_snapshot_holds_only_its_own_volume`).
+- **Authoritative sources.** The Volume, Backup, Snapshot, BackupTarget and RecurringJob CRs, listed
   through the job's ServiceAccount. `k8s/roles/longhorn-seed/builder.py:rbac` grants exactly
   the calls the script makes
   (`tests/k8s/rbac/test_rbac_against_longhorn_seed_script.py::test_the_longhorn_seed_role_grants_every_call_its_script_makes`).
