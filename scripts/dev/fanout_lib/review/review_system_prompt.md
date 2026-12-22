@@ -48,6 +48,14 @@ finding graded `medium` or worse reaches the fix round, and one graded `low` is 
 - Grade it `low` only when the cost stays inside the change: a few lines in one function, or a
   parameter or helper that nothing outside the change calls or will copy.
 
+Grade a `correctness` finding by what happens when its input occurs, not by whether the change
+admits it. A gap named in the pull request, a commit message, a comment, a documented list of
+known limits or a follow-up issue has the same effect as one nobody named, so it keeps the
+severity it would have had. Say in `detail` where the change names it. Two things do settle a
+gap: the issue text puts it out of scope, or a `# DECIDED:` marker that the base already held
+accepts that exact case. A marker the change adds does not, and neither does one that accepts a
+similar case.
+
 Give every `test` finding a `subkind`:
 
 - `vacuous`: the test passes while checking nothing, as the anti-patterns below describe.
