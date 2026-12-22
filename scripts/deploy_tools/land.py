@@ -96,7 +96,8 @@ nothing-to-deploy | needs-manual-apply | deferred | merge-conflict | pr-ci-red |
 ci-red | ci-timeout | ci-unproven | refused | handoff-timeout | unbuilt.
 
 `intended-outage` means the health gate failed only on inputs an `Intended-Outage: <tag> <input>`
-line in the PR's commit messages names (`land_lib/gate_grade.py`). `unhealthy` with
+line in the PR's commit messages names (`land_lib/gate_grade.py`). A line added after the PR's
+first landing attempt does not count (`land_lib/first_attempt.py`). `unhealthy` with
 `cause=outside-diff` means every unhealthy tag is one the PR's diff did not reach.
 `needs-manual-apply` means this PR rotates a secret, whose consumers neither a deploy tag nor a
 host package covers, so it is landed but not live. `nothing-to-deploy` also covers a PR that

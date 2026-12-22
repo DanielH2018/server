@@ -1248,7 +1248,8 @@ reach (`land_lib/health_verdict.py:health`).
 ### A PR that stops a workload on purpose
 
 A drill, or a migration that holds a service at 0 replicas, fails the health gate by design. The
-PR declares it with one line per failing input, in the message of any of its commits:
+PR declares it with one line per failing input, in the message of any of its commits. Push the
+line before the first `land.sh` of the PR, because a later one does not count:
 
 ```text
 Intended-Outage: <tag> <input>
@@ -1270,8 +1271,19 @@ and the line names each input it saw. It ends `settled` when nothing failed. It 
 
 - **Some failures cannot be declared.** A rollout that did not finish, a probe that stopped
   reporting and a container on the Pi print no `PROBE-FAILING:` line.
-- **The line must be in a commit before the merge.** The landing reads the PR's commits, not its
-  body, so an edit after a red landing excuses nothing. Commits it cannot read declare nothing.
+- **A line added after the PR's first landing attempt never counts.** The `VERDICT:` line names
+  each one it ignored
+  (`scripts/deploy_tools/tests/land_deploy/test_land_gate_grade.py::test_a_line_added_after_an_unhealthy_landing_is_refused_by_name`).
+  Any landing is an attempt, one that ended before the merge included. A line the first attempt
+  held still counts after a rebase.
+- **A commit status records each attempt.** Before any other step, a landing posts
+  `homelab/landing-attempt/<pr>` on the PR's head (`land_lib/first_attempt.py`). GitHub stamps
+  the time, and its API cannot edit or delete a status, so the PR's author can add a later record
+  but cannot move the first. A landing that cannot post it ends `refused`.
+- **The gate reads the first record only when it needs one.** That is when a tag failed and the
+  PR's commits carry a line. It looks on every head GitHub's activity log lists for the branch,
+  so a force-push hides none. When the commits or the record cannot be read, no line counts, and
+  the `VERDICT:` line says why.
 - **The declaration does not reach the soak.** A declared alert that is critical or
   `verify="true"` can still fail `flux/soak`, which ends the landing `deploy-failed` before the
   gate runs.

@@ -22,6 +22,7 @@ from typing import Any
 from deploy_tools.land_lib.health_gate import GateResult
 from deploy_tools.land_lib import fresh, landing as landing_mod
 from deploy_tools.land_lib import next_grant, pr_json, slots, turn
+from _land_attempt_fakes import Attempts
 from _land_host_fakes import host_fakes
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.land_flux import FluxReads
@@ -128,6 +129,7 @@ class Fakes:
     # A head absent here has an unreadable run log, so the merge base stands.
     tested_base: dict[str, str] = field(default_factory=dict)
     compare: list[list[str] | Exception] = field(default_factory=lambda: [[]])
+    record: Attempts = field(default_factory=Attempts)
     # What compare from master's tip to the head answers: the commits the head is behind.
     behind_by: int = 1
     # What `closing_refs`' GraphQL read answers, one entry per call.
@@ -229,6 +231,7 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         views.setdefault(
             "isDraft,state,mergeable,headRefOid", [{"isDraft": False, **polls[0]}]
         )
+    views.setdefault("headRefOid", [{"headRefOid": list(f.record.heads)[-1]}])
     views.setdefault("commits", [{"commits": []}])
     views.setdefault("body,commits", [{"body": "", "commits": []}])
     # What a wait for the serial landing reads (`slots._conflict_reads`).
@@ -486,8 +489,8 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         try_slot=try_slot,
         in_reboot_window=lambda: f.in_window,
         line=line,
-        gh_json=gh_json,
-        gh=gh_run,
+        gh_json=f.record.reads(gh_json),
+        gh=f.record.writes(gh_run),
         git=git_run,
         await_ci=await_ci,
         ci_passed=lambda sha: f.ci_passed.get(sha),

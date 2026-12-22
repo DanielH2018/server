@@ -12,6 +12,7 @@ from dataclasses import replace
 
 import pytest
 
+from _land_attempt_fakes import Attempts
 from _land_fakes import MERGE_SHA, Fakes
 from deploy_tools.land_lib import health_gate
 from deploy_tools.land_lib.health_gate import Failure, GateResult
@@ -20,6 +21,9 @@ from lib import failing_inputs
 from lib.exit_codes import PROBE_UNREADABLE
 
 PROBE = "http://airflow-scheduler.homelab.svc.cluster.local:8974/health"
+LINE = f"Intended-Outage: airflow {PROBE}"
+# The later head sorts first, so reading the heads in name order finds the wrong one.
+FIRST_HEAD, NEXT_HEAD = "b" * 40, "a" * 40
 STOPPED = GateResult(
     False,
     ["airflow: the alert plane FAILED the gate after a healthy rollout"],
@@ -32,10 +36,14 @@ def _verdict(out: str) -> str:
 
 
 def _drill(message: str, **kwargs: object) -> Fakes:
-    """A PR that stops airflow's scheduler, with `message` as its commit's body."""
+    """A PR that stops airflow's scheduler, with `message` as its commit's body.
+
+    The landing under test is its first, unless `record` says otherwise.
+    """
     commit = {"messageHeadline": "Stop the scheduler", "messageBody": message}
     fakes = Fakes(
         gh_views={"commits": {"commits": [commit]}},
+        record=Attempts(heads={FIRST_HEAD: [f"Stop the scheduler\n\n{message}"]}),
         derived=(["airflow"], "pr"),
         k8s_tags={MERGE_SHA: {"airflow"}},
         land_wait=[
@@ -47,9 +55,7 @@ def _drill(message: str, **kwargs: object) -> Fakes:
 
 
 def test_a_drill_pr_lands_with_a_verdict_that_names_its_declared_outage(land_run):
-    rc, out, _, _, logline = land_run(
-        [], _drill(f"For the drill.\n\nIntended-Outage: airflow {PROBE}")
-    )
+    rc, out, _, _, logline = land_run([], _drill(f"For the drill.\n\n{LINE}"))
     assert (rc, _verdict(out)) == (0, "intended-outage"), out
     assert f"intended outage: airflow {PROBE}" in out
     assert "verdict=intended-outage" in logline
@@ -71,16 +77,75 @@ def test_a_failure_the_pr_did_not_declare_stays_unhealthy(land_run, message):
     assert "next=fix-and-rerun" in out
 
 
-def test_commits_that_cannot_be_read_declare_nothing_and_the_verdict_says_so(land_run):
+def _verdict_line(out: str) -> str:
+    return next(line for line in out.splitlines() if line.startswith("VERDICT:"))
+
+
+def test_a_line_added_after_an_unhealthy_landing_is_refused_by_name(land_run):
+    """The force-push that adds it also takes the first landing's head out of the PR."""
+    record = Attempts(heads={FIRST_HEAD: ["Stop the scheduler"]})
+    rc, out, _, _, _ = land_run([], _drill("", record=record))
+    assert (rc, _verdict(out)) == (1, "unhealthy"), out
+
+    record.heads[NEXT_HEAD] = [f"Stop the scheduler\n\n{LINE}"]
+    rc, out, _, _, _ = land_run([], _drill(LINE, record=record))
+    assert (rc, _verdict(out)) == (1, "unhealthy"), out
+    assert f"ignored `{LINE}`: it was added after" in _verdict_line(out)
+
+
+def test_a_line_the_first_landing_held_still_counts_after_a_rebase(land_run):
+    held = [f"Stop the scheduler\n\n{LINE}"]
+    record = Attempts(heads={FIRST_HEAD: held, NEXT_HEAD: held}, attempts=[FIRST_HEAD])
+    rc, out, _, _, _ = land_run([], _drill(LINE, record=record))
+    assert (rc, _verdict(out)) == (0, "intended-outage"), out
+
+
+@pytest.mark.parametrize(
+    ("unread", "why"),
+    [
+        (
+            {"activity": subprocess.CalledProcessError(1, "gh", stderr="HTTP 404")},
+            "HTTP 404",
+        ),
+        (
+            {"activity": [{"activity_type": "push", "after": FIRST_HEAD}]},
+            "does not reach back",
+        ),
+        (
+            {"activity": [{"activity_type": "branch_creation", "after": NEXT_HEAD}]},
+            "no landing attempt is recorded",
+        ),
+        ({"unlisted": 1}, "listed only 1"),
+    ],
+    ids=["no-answer", "log-cut-short", "no-attempt", "commits-cut-short"],
+)
+def test_no_line_counts_when_the_first_attempt_cannot_be_read(land_run, unread, why):
+    record = Attempts(heads={FIRST_HEAD: [f"Stop the scheduler\n\n{LINE}"]}, **unread)
+    rc, out, _, _, _ = land_run([], _drill(LINE, record=record))
+    assert (rc, _verdict(out)) == (1, "unhealthy"), out
+    assert why in _verdict_line(out)
+
+
+def test_no_line_counts_when_the_commits_cannot_be_read(land_run):
     fakes = _drill("", gh_views={"commits": {"commits": "not a list"}})
     rc, out, _, _, _ = land_run([], fakes)
-    assert rc == 1
-    verdict = next(line for line in out.splitlines() if line.startswith("VERDICT:"))
-    assert "unhealthy" in verdict and "could not read the commits" in verdict
+    assert (rc, _verdict(out)) == (1, "unhealthy"), out
+    assert "so no `Intended-Outage:` line counted" in _verdict_line(out)
+
+
+def test_a_landing_that_cannot_record_its_attempt_ends_before_it_does_anything(
+    land_run,
+):
+    """An unrecorded attempt would let the next one pass as the first."""
+    fakes = _drill(LINE, record=Attempts(refused="HTTP 403"))
+    rc, out, _, calls, _ = land_run(["--arm-merge", "--await-merge"], fakes)
+    assert (rc, _verdict(out)) == (1, "refused"), out
+    assert "could not record this landing attempt" in out
+    assert {name for name, _, _ in calls} <= {"gh:headRefOid", "logger", "record"}
 
 
 def test_a_declared_outage_still_leaves_a_plane_to_apply_by_hand(land_run):
-    fakes = _drill(f"Intended-Outage: airflow {PROBE}", plane="rotate it")
+    fakes = _drill(LINE, plane="rotate it")
     rc, out, _, _, _ = land_run([], fakes)
     assert (rc, _verdict(out)) == (1, "needs-manual-apply"), out
     assert f"intended outage: airflow {PROBE}" in out
@@ -147,7 +212,7 @@ def test_the_probes_failing_line_reaches_the_verdict_through_the_real_gate(
     tools = health_gate.GateTools(run=run, tag_platforms=lambda tag, host_vars: {"k8s"})
     tags = ("airflow", "sonarr")
     fakes = _drill(
-        f"Intended-Outage: airflow {PROBE}",
+        LINE,
         k8s_tags={MERGE_SHA: set(tags)},
         land_wait=[WaitResult(WaitVerdict.SETTLED, tags=tags, moved=("airflow",))],
         gate=health_gate.gate(list(tags), tools=tools),

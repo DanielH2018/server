@@ -11,7 +11,7 @@ from typing import NoReturn
 
 
 from deploy_tools.land_lib.health_gate import GateResult
-from deploy_tools.land_lib import gate_grade, gh_read, promotion
+from deploy_tools.land_lib import first_attempt, gate_grade, gh_read, promotion
 from deploy_tools.land_lib.landing import BRANCH, Landing
 from deploy_tools.land_lib.outcome import (
     STALE_GATE_NOTE,
@@ -153,19 +153,33 @@ def _graded_once_readable(
 
 
 def _declared_outages(ln: Landing) -> frozenset[gate_grade.Outage]:
-    """What the PR's commits declare; none, with a warning, when they cannot be read.
+    """What the PR's commits declare, and declared at its first landing attempt too.
 
-    The commits and not the PR body, because a body can be edited after a landing went red.
+    DECIDED: a line added after any landing attempt never counts, so that no commit message can
+    excuse a failure a landing already showed. A warning names each one. When the commits or
+    the record of the first attempt cannot be read, no line counts, and a warning says why.
     """
+    pr = ln.opts.pr
     try:
         commits = ln.read_view("commits").get("commits", [])
+        now = gate_grade.declared(
+            "\n\n".join(c.get("messageBody", "") for c in commits)
+        )
+        if not now:
+            return now
+        at_first = gate_grade.declared(first_attempt.messages(ln))
     except (gh_read.GhReadFailed, ValueError) as exc:
         ln.warn(
-            f"could not read the commits of PR #{ln.opts.pr} ({exc}), so no "
-            f"`{gate_grade.KEY}:` line counted"
+            f"could not read what PR #{pr} declared at its first landing attempt ({exc}), "
+            f"so no `{gate_grade.KEY}:` line counted"
         )
         return frozenset()
-    return gate_grade.declared("\n\n".join(c.get("messageBody", "") for c in commits))
+    for late in sorted(now - at_first):
+        ln.warn(
+            f"ignored `{gate_grade.KEY}: {late.tag} {late.input}`: it was added after "
+            f"PR #{pr}'s first landing attempt"
+        )
+    return now & at_first
 
 
 def _shown(tags: list[str]) -> str:

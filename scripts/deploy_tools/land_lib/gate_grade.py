@@ -10,7 +10,8 @@ The gate says which tags failed. Two facts about the PR decide what a failure me
   `<input>` is an alert's name or a probe's `instance`, as the failing tag's `PROBE-FAILING:`
   line prints it (`lib/failing_inputs.py`). The key is case-insensitive. A tag whose every
   failing input is declared does not fail the landing. A rollout that did not finish names no
-  input, so no line covers it.
+  input, so no line covers it. A line counts only when the PR held it at its first landing
+  attempt (`first_attempt.py`).
 - **What the PR's diff reached.** The promotion's changed set also holds each tag that depends on
   one the diff moved. A fault on such a tag still ends the landing `unhealthy`, because a broken
   dependency breaks its dependents, but with a cause of its own.
@@ -68,7 +69,7 @@ def grade(
 
     Args:
         result: the gate's answer.
-        outages: what the PR declared.
+        outages: the PR's declarations that count.
         unreached: the gated tags proved to be outside the PR's diff.
     """
     failing = {f: {Outage(f.tag, i) for i in f.inputs} for f in result.failures}

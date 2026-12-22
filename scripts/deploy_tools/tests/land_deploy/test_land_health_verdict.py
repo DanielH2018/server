@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from _land_attempt_fakes import Attempts
 from _land_fakes import MERGE_SHA, Fakes
 from deploy_tools.land_lib.health_gate import Failure, GateResult
 from deploy_tools.land_lib import health_verdict, outcome
@@ -106,7 +107,8 @@ def test_only_a_declared_failure_waits_for_the_store_to_answer(
     landing, message, verdict, waits
 ):
     commits = {"commits": [{"messageHeadline": "Drill", "messageBody": message}]}
-    ln, _ = _deployed(landing, Fakes(gh_views={"commits": commits}))
+    record = Attempts(heads={"a" * 40: [message]}, attempts=["a" * 40])
+    ln, _ = _deployed(landing, Fakes(gh_views={"commits": commits}, record=record))
     down = (Failure("sonarr", frozenset({"SonarrDown"})),)
     sleeps = _gates(
         ln,

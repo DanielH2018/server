@@ -156,7 +156,7 @@ the catalogue of what each DAG loads.
   claim with `sudo k3s kubectl -n homelab delete pvc <old claim>`, and the StorageClass's
   `Delete` policy removes the volume. Do it before the next 03:30 UTC `daily-backup`: a claim
   that left its tier list joins the `default` group, which that job backs up even detached.
-- **A `migrate` PR declares its outage in a commit message.** `migrate` scales the scheduler
+- **A `migrate` PR declares its outage in a commit message, pushed before its first `land.sh`.** `migrate` scales the scheduler
   to 0, so the blackbox probe of its health server fails the alert plane of
   `probe.py health airflow` while every workload is healthy. With the line
   `Intended-Outage: airflow http://airflow-scheduler.homelab.svc.cluster.local:8974/health` the
