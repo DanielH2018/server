@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.sdk import Asset, Param, dag, task
 from homelab_warehouse import nfl_stats as nfl
-from homelab_warehouse.warehouse import check_day, ensure_schema, replace_partition
+from homelab_warehouse.warehouse import check_day, ensure_schema, replace_partitions
 
 SPORTS_CONN = "sports"
 WAREHOUSE_CONN = "warehouse"
@@ -51,7 +51,8 @@ def nfl_player_week() -> None:
             )
             for season in seasons:
                 rows = nfl.player_rows(season, nfl.download(nfl.season_url(season)))
-                replace_partition(conn, nfl.TABLE, "season", season, nfl.COLUMNS, rows)
+                table = (nfl.TABLE, nfl.COLUMNS, rows)
+                replace_partitions(conn, "season", season, [table])
         finally:
             conn.close()
         return seasons

@@ -1,8 +1,8 @@
 """Write one partition's rows into a warehouse table, replacing whatever it held, and read them back.
 
-Every load DAG writes through `replace_partition`, so a rerun or a backfill of any day, or of
-any season for a source keyed by season, is safe: the partition's old rows and the new ones
-never coexist. A table rebuilt whole each run, such as the NFL win probabilities, writes
+Every load DAG writes through `replace_partitions`, a daily rollup by way of `load_day`, so a
+rerun or a backfill of any day, or of any season for a source keyed by season, is safe: the
+partition's old rows and the new ones never coexist. A table rebuilt whole each run, such as the NFL win probabilities, writes
 through `replace_tables` instead, which swaps every row of its tables at once. The functions
 serve both stores: the `warehouse` database, and sports-db's `sports` database, which the
 sports DAGs load. Its check task is `check_day`, which reads the day back through
@@ -11,10 +11,11 @@ DAGs pass the Postgres hook's connection, which is psycopg 3 or psycopg2 by what
 
 Typical usage example:
 
-    replace_partition(conn, "prom.cpu_temp_daily", "day", day, ["day", "host", "max_c"], rows)
+    table = ("prom.cpu_temp_daily", ["day", "host", "max_c"], rows)
+    replace_partitions(conn, "day", day, [table])
 """
 
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import date, datetime, timezone
 
 # Each store's init script creates its read-only role as `<database>_reader` with no grants;
@@ -31,6 +32,10 @@ CHECK_DDL = (
     f"CREATE TABLE IF NOT EXISTS {CHECK_TABLE} (dag_id text NOT NULL, day date NOT NULL, "
     "checked_at timestamptz NOT NULL, PRIMARY KEY (dag_id, day))",
 )
+
+
+class DayNotHeld(Exception):
+    """The source does not wholly hold the day, so its run is skipped. Its text is the reason."""
 
 
 def ensure_schema(cursor, schema: str, ddl: Iterable[str]) -> None:
@@ -56,41 +61,6 @@ def ensure_schema(cursor, schema: str, ddl: Iterable[str]) -> None:
     cursor.execute(f"GRANT SELECT ON ALL TABLES IN SCHEMA {schema} TO {reader}")
 
 
-def replace_partition(
-    conn,
-    table: str,
-    key_column: str,
-    key: date | int,
-    columns: Sequence[str],
-    rows: Iterable[Sequence],
-    placeholder: str = "%s",
-) -> int:
-    """Delete `table`'s rows whose `key_column` is `key`, then insert `rows`, in one transaction.
-
-    A partition is a day for a daily rollup, or a season for a source that revises whole
-    seasons.
-
-    Args:
-      conn: A DB-API connection. It is committed on success and rolled back on any error.
-      table: The table, schema-qualified where the database has schemas.
-      key_column: The column holding each row's partition key, such as `day` or `season`.
-      key: The partition being replaced.
-      columns: The column names, in the order each row's values come in.
-      rows: The partition's rows. Each must carry `key` in its `key_column` position.
-      placeholder: The driver's parameter marker; `%s` for psycopg2.
-
-    Returns:
-      The number of rows inserted.
-
-    Raises:
-      ValueError: A row's key is not `key`, which would put it in another partition and
-        survive that partition's next replace.
-    """
-    return replace_partitions(
-        conn, key_column, key, [(table, columns, rows)], placeholder
-    )
-
-
 def replace_partitions(
     conn,
     key_column: str,
@@ -98,9 +68,10 @@ def replace_partitions(
     tables: Iterable[tuple[str, Sequence[str], Iterable[Sequence]]],
     placeholder: str = "%s",
 ) -> int:
-    """Replace the `key` partition of several tables in one transaction.
+    """Delete each table's rows whose `key_column` is `key`, then insert its new ones, in one transaction.
 
-    A reader never sees one table's new partition beside another's old one, and a failure
+    A partition is a day for a daily rollup, or a season for a source that revises whole
+    seasons. A reader never sees one table's new partition beside another's old one, and a failure
     in any table keeps every table's old rows. Each table's rows are written before the next
     table is taken from `tables`, so a generator can hold one table's rows at a time.
 
@@ -109,15 +80,17 @@ def replace_partitions(
         on any error.
       key_column: The column holding each row's partition key in every table.
       key: The partition being replaced.
-      tables: Each table's name, its column names, and its partition's rows, as
-        `replace_partition` takes them.
+      tables: Each table's name, schema-qualified where the database has schemas, its
+        column names, and its partition's rows. Each row must carry `key` in its
+        `key_column` position.
       placeholder: The driver's parameter marker; `%s` for psycopg2.
 
     Returns:
       The number of rows inserted across every table.
 
     Raises:
-      ValueError: A row's key is not `key`.
+      ValueError: A row's key is not `key`, which would put it in another partition and
+        survive that partition's next replace.
     """
 
     def keyed() -> Iterator[tuple[str, Sequence[str], list[tuple]]]:
@@ -263,6 +236,47 @@ def interval_day(data_interval_start: datetime | None) -> date:
     if data_interval_start is None:
         raise ValueError("the task has no data interval; run it inside a DAG run")
     return data_interval_start.astimezone(timezone.utc).date()
+
+
+def load_day(
+    connect: Callable,
+    day: date,
+    tables: Mapping[str, Sequence[str]],
+    ddl: Iterable[str],
+    rows: Mapping[str, Iterable[Sequence]],
+    placeholder: str = "%s",
+) -> int:
+    """Write a load task's day: create its tables if missing, then replace `day` in all of them.
+
+    Args:
+      connect: Opens a DB-API connection to the database the DAG loads. It is called once.
+      day: The loaded day, which every row carries in its `day` column.
+      tables: Each table's schema-qualified name and its columns, in its rows' order. All of
+        them share one schema.
+      ddl: `CREATE TABLE IF NOT EXISTS` statements for `tables`.
+      rows: Each table's rows for `day`, keyed as `tables` is. An empty list clears the day.
+      placeholder: The driver's parameter marker; `%s` for psycopg.
+
+    Returns:
+      The number of rows inserted across every table.
+
+    Raises:
+      KeyError: `rows` leaves out one of `tables`. Nothing is written.
+      ValueError: A row's day is not `day`. Nothing is written.
+    """
+    partitions = [(name, columns, rows[name]) for name, columns in tables.items()]
+    schema = next(iter(tables)).split(".")[0]
+    conn = connect()
+    try:
+        cursor = conn.cursor()
+        try:
+            ensure_schema(cursor, schema, ddl)
+        finally:
+            cursor.close()
+        conn.commit()
+        return replace_partitions(conn, "day", day, partitions, placeholder)
+    finally:
+        conn.close()
 
 
 def check_day(

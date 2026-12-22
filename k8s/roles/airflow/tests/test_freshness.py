@@ -54,8 +54,10 @@ def test_every_dag_that_records_its_check_is_watched():
     recording = {
         dag_id
         for path in DAGS.glob("*.py")
-        if "check_day(" in path.read_text()
-        for dag_id in re.findall(r'dag_id="([a-z_]+)"', path.read_text())
+        if re.search(r"\b(?:check_day|daily_rollup)\(", path.read_text())
+        for dag_id in re.findall(
+            r'(?:dag_id=|daily_rollup\(\s*)"([a-z_]+)"', path.read_text()
+        )
     }
 
     assert {"prom_daily_rollup", "github_daily_rollup"} <= recording

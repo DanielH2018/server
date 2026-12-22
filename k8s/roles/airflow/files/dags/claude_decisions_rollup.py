@@ -7,77 +7,38 @@ disagree, and replaces the day's rows in `claude.decision_daily` and
 skipped.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 
-from airflow.providers.postgres.hooks.postgres import PostgresHook
-from airflow.sdk import Asset, dag, task
-from airflow.sdk.exceptions import AirflowSkipException
-from airflow.timetables.interval import CronDataIntervalTimetable
 from homelab_warehouse import claude_decisions as cd
-from homelab_warehouse.warehouse import (
-    check_day,
-    ensure_schema,
-    interval_day,
-    replace_partition,
+from homelab_warehouse.airflow_dag import daily_rollup
+from homelab_warehouse.warehouse import DayNotHeld
+
+
+def rows(day: date) -> dict:
+    if not cd.in_backfill_window(day, datetime.now(timezone.utc)):
+        raise DayNotHeld(
+            f"Loki keeps {cd.LOKI_KEEP_DAYS} days, and the oldest may be compacting"
+        )
+    sessions = cd.user_sessions(cd.fetch_counts(cd.LOKI_URL, cd.USER_SESSIONS, day))
+    events = cd.fetch_events(cd.LOKI_URL, sessions, day)
+    decisions = cd.fetch_counts(cd.LOKI_URL, cd.DECISION_COUNTS, day)
+    results = cd.fetch_counts(cd.LOKI_URL, cd.RESULT_COUNTS, day)
+    return {
+        cd.DECISION_TABLE: cd.decision_rows(day, decisions, events),
+        cd.RESULT_TABLE: cd.result_rows(day, results),
+    }
+
+
+daily_rollup(
+    "claude_decisions_rollup",
+    cron="50 0 * * *",
+    start=date(2026, 10, 20),
+    tag="claude-code",
+    tables={
+        cd.DECISION_TABLE: cd.DECISION_COLUMNS,
+        cd.RESULT_TABLE: cd.RESULT_COLUMNS,
+    },
+    ddl=cd.DDL,
+    rows_of=rows,
+    problems_of=cd.quality_problems,
 )
-
-WAREHOUSE_CONN = "warehouse"
-CLAUDE_DECISIONS = Asset("warehouse://claude/decision_daily")
-
-
-@dag(
-    dag_id="claude_decisions_rollup",
-    schedule=CronDataIntervalTimetable("50 0 * * *", timezone="UTC"),
-    start_date=datetime(2026, 10, 20, tzinfo=timezone.utc),
-    catchup=True,
-    max_active_runs=4,
-    default_args={"retries": 2, "retry_delay": timedelta(minutes=10)},
-    tags=["warehouse", "claude-code"],
-)
-def claude_decisions_rollup() -> None:
-    @task(outlets=[CLAUDE_DECISIONS])
-    def load(data_interval_start: datetime | None = None) -> dict:
-        day = interval_day(data_interval_start)
-        if not cd.in_backfill_window(day, datetime.now(timezone.utc)):
-            raise AirflowSkipException(
-                f"{day}: Loki keeps {cd.LOKI_KEEP_DAYS} days, and the oldest may be compacting"
-            )
-        sessions = cd.user_sessions(cd.fetch_counts(cd.LOKI_URL, cd.USER_SESSIONS, day))
-        events = cd.fetch_events(cd.LOKI_URL, sessions, day)
-        decisions = cd.decision_rows(
-            day, cd.fetch_counts(cd.LOKI_URL, cd.DECISION_COUNTS, day), events
-        )
-        results = cd.result_rows(
-            day, cd.fetch_counts(cd.LOKI_URL, cd.RESULT_COUNTS, day)
-        )
-        conn = PostgresHook(postgres_conn_id=WAREHOUSE_CONN).get_conn()
-        try:
-            with conn.cursor() as cursor:
-                ensure_schema(cursor, cd.SCHEMA, cd.DDL)
-            conn.commit()
-            return {
-                "decisions": replace_partition(
-                    conn, cd.DECISION_TABLE, "day", day, cd.DECISION_COLUMNS, decisions
-                ),
-                "results": replace_partition(
-                    conn, cd.RESULT_TABLE, "day", day, cd.RESULT_COLUMNS, results
-                ),
-            }
-        finally:
-            conn.close()
-
-    @task
-    def check(data_interval_start: datetime | None = None) -> None:
-        day = interval_day(data_interval_start)
-        check_day(
-            PostgresHook(postgres_conn_id=WAREHOUSE_CONN).get_conn,
-            "claude_decisions_rollup",
-            day,
-            [cd.DECISION_TABLE, cd.RESULT_TABLE],
-            cd.quality_problems,
-        )
-
-    load() >> check()
-
-
-claude_decisions_rollup()
