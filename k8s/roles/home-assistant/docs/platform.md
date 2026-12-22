@@ -228,7 +228,7 @@ leaks. The operator ran these steps on 2026-11-13, in this order.
    (`async_remove_entry` calls `async_remove_user`). The old token is void from this point.
    Do not try Settings → People: HA refuses to change or delete a system user there ("System
    users cannot be updated").
-2. **Add Google Cast again**, with `10.0.0.137` as its known host, in the add form or the
+2. **Add Google Cast again**, with `10.0.0.136` as its known host, in the add form or the
    entry's Configure dialog. HA is pod-networked, so it
    has no mDNS discovery and finds the Hub through the known host alone. Setup creates a new
    system user with a new token.
@@ -328,7 +328,7 @@ from `GET /api/config/config_entries/entry` on 2026-12-09. No credential is reco
   discovery.
 - **Network UPS Tools** (`nut`): host `nut.homelab.svc.cluster.local`, port 3493, the
   Service of the `nut` role.
-- **Google Cast** (`cast`): known host `10.0.0.137`, the Nest Hub Max's reserved lease.
+- **Google Cast** (`cast`): known host `10.0.0.136`, the Nest Hub Max's reserved lease.
   `SETUP.md` §10d has the steps and why discovery cannot find it.
 - **DREO** (`dreo`, Marketplace): the operator's Dreo cloud account login. It provides
   `fan.tower_fan`.
