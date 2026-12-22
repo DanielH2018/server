@@ -64,9 +64,6 @@ OK = "ok"
 END = "end"
 REFUSED = "refused"
 
-# `lib/exit_codes.py:USAGE_ERROR`, which this host-shipped script cannot import.
-USAGE_ERROR = 64
-
 
 def escape(value: str) -> str:
     """`value` as printable ASCII on one line with no tab, which `unicode_escape` decodes back.
@@ -177,7 +174,7 @@ def main(
 ) -> int:
     if len(argv) > 1:
         print("worktree-holders takes no arguments", file=sys.stderr)
-        return USAGE_ERROR
+        return os.EX_USAGE
     try:
         conn = socket.socket(fileno=fd)
     except OSError as e:
@@ -186,11 +183,11 @@ def main(
             f"on stdin ({e.strerror})",
             file=sys.stderr,
         )
-        return USAGE_ERROR
+        return os.EX_USAGE
     with conn:
         if conn.family != socket.AF_UNIX:
             print("worktree-holders answers only a unix socket", file=sys.stderr)
-            return USAGE_ERROR
+            return os.EX_USAGE
         serve(conn, roots, proc)
     return 0
 

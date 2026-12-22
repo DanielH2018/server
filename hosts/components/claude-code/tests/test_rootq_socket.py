@@ -256,8 +256,8 @@ def test_the_helpers_verbs_are_exactly_rootqs() -> None:
 
 
 def test_the_helper_runs_only_from_a_socket_on_stdin(capsys) -> None:
-    assert helper.main(["homelab-rootq-socket", "extra"]) == helper.USAGE_ERROR
-    assert helper.main(["homelab-rootq-socket"], fd=987654) == helper.USAGE_ERROR
+    assert helper.main(["homelab-rootq-socket", "extra"]) == os.EX_USAGE
+    assert helper.main(["homelab-rootq-socket"], fd=987654) == os.EX_USAGE
     assert "runs only from homelab-rootq.socket" in capsys.readouterr().err
 
 
