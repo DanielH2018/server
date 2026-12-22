@@ -61,6 +61,7 @@ ENDS: dict[State, frozenset[Verdict]] = {
     State.GRADING: _REFUSED
     | {
         Verdict.SETTLED,
+        Verdict.INTENDED_OUTAGE,
         Verdict.UNHEALTHY,
         Verdict.DEFERRED,
         Verdict.NEEDS_MANUAL_APPLY,

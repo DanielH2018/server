@@ -221,6 +221,9 @@ class WaitResult:
         suspended: the PR's tags suspended at M, which the wait left out.
         tags: the PR's tags, `services` joined with the changed set's own (`changed_tags`),
             as the last poll read them. Every flux-owned tag when the set widened.
+        moved: the tags of the changed set whose own render moved, beside `settled`. A tag of
+            `tags` outside it, `services` aside, joined through a `dependsOn` chain. Empty when
+            the set widened, because then no digest says what moved.
         hold_sha: the SHA DEPLOY_HOLD held, beside HOLD_CAUSE; "" otherwise.
         hold_owner: `hold_owner`'s answer for that hold, beside HOLD_CAUSE; "" otherwise.
     """
@@ -232,6 +235,7 @@ class WaitResult:
     widened: str = ""
     suspended: tuple[str, ...] = ()
     tags: tuple[str, ...] = ()
+    moved: tuple[str, ...] = ()
     hold_sha: str = ""
     hold_owner: str = ""
 
@@ -517,6 +521,7 @@ def land_wait(
                     widened=widened,
                     suspended=tuple(paused),
                     tags=tuple(tags),
+                    moved=() if cs.widened else tuple(sorted(changed_tags(cs.direct))),
                 )
             line = f"waiting on {waiting}"
             if widened:

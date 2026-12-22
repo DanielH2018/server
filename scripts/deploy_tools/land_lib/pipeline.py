@@ -17,6 +17,7 @@ and frozen; `plane` is a read-only property over it:
 
 | Phase | Reads | Writes |
 |---|---|---|
+| `first_attempt.record` (before any other phase) | `opts.pr` | -- |
 | `merge.arm_merge` | `opts.subject`, `opts.require_author` | `direct_merge_subject` |
 | `classify.refuse_stale_code_before_merge` (when `direct_merge_subject` is set; it may move the landing to a fresh checkout) | `opts.pr`, `opts.primary`, `tools.stale_code` | -- |
 | `merge.await_merge` | `opts.merge_timeout`, `opts.merge_poll`, `opts.turn_poll`, the head's pins (the pin gate) | -- |
@@ -29,9 +30,9 @@ and frozen; `plane` is a read-only property over it:
 | `slots.held` (from step 2 to the verdict, or to a promotion that gates no tag; before each step it takes back a slot or serial lock whose ssh session ended) | `opts.merge_timeout`, `opts.merge_poll`, `ledger.t_start`, `serial_lock` | `give_up_slot`, `serial_lock` |
 | `ci.wait_master_ci` | `merge_sha`, `opts.ci_timeout` | `ledger.t_ci` |
 | `host_wait.host_targets` (in step 2, only when `host_candidate`) | `host_candidate`, `merge_sha`, `opts.primary` | `host_targets`, and `host_candidate` cleared when none differ |
-| `deploy.deploy_phase` | `resolved_tags`, `needs_diff`, `host_targets`, `classification`, `opts.since`, `merge_sha` | `resolved_tags`, `named_k8s_tags`, `flux_tags`, `suspended_tags`, `deployed_at`, `ledger.tags_label`, `ledger.cause`, `ledger.t_deploy` |
+| `deploy.deploy_phase` | `resolved_tags`, `needs_diff`, `host_targets`, `classification`, `opts.since`, `merge_sha` | `resolved_tags`, `named_k8s_tags`, `flux_tags`, `suspended_tags`, `moved_tags`, `widened`, `deployed_at`, `ledger.tags_label`, `ledger.cause`, `ledger.t_deploy` |
 | `host_wait.wait_for_hosts` (step 4) | `host_targets`, `merge_sha`, `opts.pr`, `opts.primary` | -- |
-| `health_verdict.health` | `resolved_tags`, `host_targets`, `flux_tags`, `suspended_tags`, `deployed_at`, `plane`, `classification` | `ledger.cause` |
+| `health_verdict.health` | `resolved_tags`, `host_targets`, `named_k8s_tags`, `flux_tags`, `suspended_tags`, `moved_tags`, `widened`, `deployed_at`, `plane`, `classification` | `ledger.cause` |
 
 Every phase may end the landing by raising an `Outcome`, and the last one always does.
 `run` holds that end to `verdict_map.ENDS`, which lists the verdicts each state may end with.
@@ -47,6 +48,7 @@ from deploy_tools.land_lib import (
     classify,
     closing_refs,
     deploy,
+    first_attempt,
     health_verdict,
     host_wait,
     merge,
@@ -134,6 +136,7 @@ def run(ln: Landing) -> Outcome:
 def _phases(ln: Landing) -> None:
     if not ln.opts.primary.is_dir():
         ln.die(f"cannot cd to {ln.opts.primary}", 1)
+    first_attempt.record(ln)
     if ln.opts.arm_merge:
         print(f"== arm  arming PR #{ln.opts.pr}'s merge")
         ln.transitions.enter(State.ARMED)

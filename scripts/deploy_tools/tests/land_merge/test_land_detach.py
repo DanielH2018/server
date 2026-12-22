@@ -45,7 +45,7 @@ case "$*" in
   *"--json state,title"*)  printf '{"state":"MERGED","title":"t"}\\n' ;;
   *mergeCommit*)           printf '{"mergeCommit":{"oid":"1f0e7c4a9b2d5e6f8a0c1b3d4e5f6071"}}\\n' ;;
   *changedFiles*)          printf '{"files":[],"changedFiles":0}\\n' ;;
-  *)                       printf '{}\\n' ;;
+  *)                       printf '{"headRefOid":"5d3c1b0a9f8e7d6c5b4a39281706f5e4"}\\n' ;;
 esac
 """
 

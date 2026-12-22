@@ -177,6 +177,7 @@ def wait_on_promotion(ln: Landing) -> None:
         ln.transitions.counter(KUSTOMIZATIONS),
     )
     ln.flux_tags += [t for t in _flux_owned(ln, result.tags) if t not in ln.flux_tags]
+    ln.moved_tags, ln.widened = list(result.moved), result.widened
     # Before any `finish` below, so a failed landing's ledger line names the changed set.
     ln.ledger.tags_label = ",".join(ln.flux_tags)
     tags = ",".join(ln.flux_tags) or "homelab"

@@ -81,7 +81,7 @@ on the head. `--regate <pr>` re-runs the gates for a merged bump and re-posts th
 exits 0 when it posted and 1 when it refused. `land_lib/pin_gate.py` has the rule.
 
 Exit codes:
-  0   deployed and settled, or there was nothing to deploy
+  0   deployed and settled or with a declared outage, or nothing to deploy
   1   CI red or unproven, a tag matching no k8s entry, a
       held or failed promotion, the health gate failed, or the PR was closed
       unmerged, conflicts with master, or its own CI is red
@@ -91,10 +91,14 @@ Exit codes:
       published a host package that contains the merge, or another landing of the PR is live
       (`cause=landing-live`), so no landing started
 
-Verdicts printed on stdout: settled | unhealthy | deploy-failed | nothing-to-deploy |
-needs-manual-apply | deferred | merge-conflict | pr-ci-red | merge-timeout |
+Verdicts printed on stdout: settled | intended-outage | unhealthy | deploy-failed |
+nothing-to-deploy | needs-manual-apply | deferred | merge-conflict | pr-ci-red | merge-timeout |
 ci-red | ci-timeout | ci-unproven | refused | handoff-timeout | unbuilt.
 
+`intended-outage` means the health gate failed only on inputs an `Intended-Outage: <tag> <input>`
+line in the PR's commit messages names (`land_lib/gate_grade.py`). A line added after the PR's
+first landing attempt does not count (`land_lib/first_attempt.py`). `unhealthy` with
+`cause=outside-diff` means every unhealthy tag is one the PR's diff did not reach.
 `needs-manual-apply` means this PR rotates a secret, whose consumers neither a deploy tag nor a
 host package covers, so it is landed but not live. `nothing-to-deploy` also covers a PR that
 reaches only a setup role, which no landing applies.

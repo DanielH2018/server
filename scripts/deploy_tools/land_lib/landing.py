@@ -84,6 +84,9 @@ class Landing:
             str
         ] = []  # the k8s tags a promotion applies and step 6 gates
         self.suspended_tags: list[str] = []  # suspended at M; the gate skips them
+        # The changed set's tags whose own render moved, and why the set widened, or "".
+        self.moved_tags: list[str] = []
+        self.widened = ""
         self.named_k8s_tags: list[
             str
         ] = []  # the k8s tags the PR's paths or --tags named
@@ -215,10 +218,7 @@ class Landing:
         return wait()
 
     def view(self, fields: str) -> PrView:
-        """This PR's `fields`, in the shape `gh pr view --json <fields>` gives, or die.
-
-        The answer comes from the REST pull object when it carries every field, and from
-        `gh pr view` otherwise (`pr_json.rest_filter`).
+        """`read_view`, or die naming the read that failed.
 
         Three ways the read fails, each named rather than escaping as a traceback: gh
         exiting non-zero, gh not answering inside its timeout, and gh answering with
@@ -228,6 +228,25 @@ class Landing:
         saying which PR read failed.
 
         A timeout or a 5xx is retried first (`gh_read`).
+        """
+        pr = self.opts.pr
+        try:
+            return self.read_view(fields)
+        except gh_read.GhReadFailed as exc:
+            self.die(f"could not read PR #{pr}: {exc}", 1)
+        except ValueError as exc:
+            # json.JSONDecodeError is a ValueError subclass.
+            self.die(f"could not read PR #{pr}: unparseable gh output: {exc}", 1)
+
+    def read_view(self, fields: str) -> PrView:
+        """This PR's `fields`, in the shape `gh pr view --json <fields>` gives.
+
+        The answer comes from the REST pull object when it carries every field, and from
+        `gh pr view` otherwise (`pr_json.rest_filter`).
+
+        Raises:
+            gh_read.GhReadFailed: GitHub did not answer, after `gh_read`'s retries and waits.
+            ValueError: gh answered with something that is not JSON, or JSON of the wrong shape.
         """
         pr = self.opts.pr
         rest = rest_filter(fields)
@@ -241,13 +260,7 @@ class Landing:
                 got = self.tools.gh_json("pr", "view", pr, "--json", fields)
             return parse_view(as_object(got or {}, label))
 
-        try:
-            return self.read(call, label)
-        except gh_read.GhReadFailed as exc:
-            self.die(f"could not read PR #{pr}: {exc}", 1)
-        except ValueError as exc:
-            # json.JSONDecodeError is a ValueError subclass.
-            self.die(f"could not read PR #{pr}: unparseable gh output: {exc}", 1)
+        return self.read(call, label)
 
     def changed_paths(self, head: str) -> list[str]:
         """The paths the PR changes, as `gh pr view` lists them with the PR at `head`.

@@ -26,6 +26,9 @@ class Verdict(StrEnum):
 
     SETTLED = "settled"
     UNHEALTHY = "unhealthy"
+    # The health gate failed only on inputs the PR's `Intended-Outage:` lines name
+    # (`gate_grade.py`). Not `settled`, so it regrades no earlier `unhealthy` landing.
+    INTENDED_OUTAGE = "intended-outage"
     DEPLOY_FAILED = "deploy-failed"
     NOTHING_TO_DEPLOY = "nothing-to-deploy"
     NEEDS_MANUAL_APPLY = "needs-manual-apply"
@@ -73,6 +76,10 @@ class Cause(StrEnum):
     found no kubectl or no readable kubeconfig ends `gate-unreadable` too: nothing it waits on
     can be read until the host's setup is fixed.
 
+    `outside-diff` rides beside `unhealthy` when every unhealthy tag is one the PR's diff did not
+    reach: it joined the gate as a dependent of a tag the diff changed. Its fault may be another
+    PR's, or this PR's through the dependency, so the verdict stays `unhealthy`.
+
     `landing-live` rides beside a `refused` with exit 75 that started no landing, because
     another landing of the PR holds its lock (`pr_lock.py`). It is on the `LAND-RESULT:` line
     only: that stop writes no annotation, so the board never counts it.
@@ -103,6 +110,7 @@ class Cause(StrEnum):
     PROMOTE_TIMEOUT = "promote-timeout"
     GATE_UNREADABLE = "gate-unreadable"
     GATE_STALE = "gate-stale"
+    OUTSIDE_DIFF = "outside-diff"
     SOAK_FAILED = "soak-failed"
     LANDING_LIVE = "landing-live"
     RECONCILE_HELD = "reconcile-held"
@@ -184,6 +192,11 @@ HINTS: dict[Verdict, tuple[str, str]] = {
         "bad",
         "Deployed, but a changed workload failed its health gate. The lines above name it.",
     ),
+    Verdict.INTENDED_OUTAGE: (
+        "warn",
+        "Deployed, with the outage the PR declared and no other fault. Land the PR that "
+        "restores the workload once the outage has served its purpose.",
+    ),
     Verdict.DEPLOY_FAILED: (
         "bad",
         "The deploy failed. Cause promote-held is the operator's DEPLOY_HOLD to clear. "
@@ -258,6 +271,7 @@ NEXT_LABELS: dict[Next, str] = {
 NEXT: dict[tuple[str, str | int | None], Next] = {
     (Verdict.SETTLED, None): Next.DONE,
     (Verdict.NOTHING_TO_DEPLOY, None): Next.DONE,
+    (Verdict.INTENDED_OUTAGE, None): Next.DONE,
     # A host's updater applies its package; cc-wait ends it with exit 4.
     (Verdict.DEFERRED, None): Next.DONE,
     (Verdict.DEFERRED, Cause.PROMOTE_TIMEOUT): Next.FIX_AND_RERUN,
@@ -265,6 +279,8 @@ NEXT: dict[tuple[str, str | int | None], Next] = {
     (Verdict.DEFERRED, Cause.GATE_STALE): Next.RERUN,
     (Verdict.DEFERRED, Cause.UPDATER_NOT_DUE): Next.OPERATOR,
     (Verdict.UNHEALTHY, None): Next.FIX_AND_RERUN,
+    # The PR needs no fix unless its own change broke the dependent.
+    (Verdict.UNHEALTHY, Cause.OUTSIDE_DIFF): Next.RERUN,
     (Verdict.DEPLOY_FAILED, None): Next.OPERATOR,
     # The held host's `--clear-hold` needs sudo.
     (Verdict.DEPLOY_FAILED, Cause.RECONCILE_HELD): Next.OPERATOR,

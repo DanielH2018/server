@@ -11,7 +11,7 @@ One verdict is one gap, whatever its causes, so the finding's title and budget s
 verdict's. Its detail counts the PRs by cause and cites each cause at its member of
 `land_lib/outcome.py:Cause`, because the causes of one verdict have different owners and
 remedies. A record with no cause counts as `unrecorded`: one whose verdict carries no cause,
-such as `unhealthy`, or one written before its landing path recorded a cause. A host wait's
+such as a `ci-timeout`, or one written before its landing path recorded a cause. A host wait's
 failed reconcile records `reconcile-held`.
 
 `backprop.py landings` names the PRs each gap counts, and counts by cause the failing landings
@@ -33,12 +33,13 @@ from diagnostics.probe_lib import landing_verdicts
 WINDOW_DAYS = 7
 # Distinct PRs in WINDOW_DAYS that end on one failing verdict before it is a gap.
 PR_BUDGET = 3
-# Verdicts that are not a failure of the pipeline: a landing that deployed, had nothing to
-# deploy, or waits on a host that applies it later; and the two that describe the PR itself,
+# Verdicts that are not a failure of the pipeline: a landing that deployed, stopped a workload
+# its PR declared, had nothing to deploy, or waits on a host that applies it later; and the two that describe the PR itself,
 # its conflict with master or its own red CI.
 NOT_FAILURES = frozenset(
     {
         outcome.Verdict.SETTLED,
+        outcome.Verdict.INTENDED_OUTAGE,
         outcome.Verdict.NOTHING_TO_DEPLOY,
         outcome.Verdict.DEFERRED,
         outcome.Verdict.MERGE_CONFLICT,

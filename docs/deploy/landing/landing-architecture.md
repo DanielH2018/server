@@ -222,7 +222,8 @@ Each state, and the code that implements it:
   `slots.held` holds a landing slot from step 2 to the verdict. MasterCI ends `ci-red`,
   `ci-timeout` or `ci-unproven`. Promoting ends `deploy-failed`, `deferred`,
   `needs-manual-apply` or `nothing-to-deploy`. HostWait ends `deploy-failed`, `deferred` or
-  `unbuilt`. Grading ends `settled`, `unhealthy`, `deferred` or `needs-manual-apply`.
+  `unbuilt`. Grading ends `settled`, `intended-outage`, `unhealthy`, `deferred` or
+  `needs-manual-apply`.
   `refused` ends any state, because a read that fails ends the landing wherever it runs.
 - **Verdict.** Terminal. Exactly one for each landing, from `outcome.Verdict`, recorded once.
 
