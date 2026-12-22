@@ -293,8 +293,6 @@ ignore_imports = [
   "renderer.renderer_lib.sops_entries -> secrets_mgmt.cluster_vars_check",
   # The soak Job's timeout comes from promote's chain, read inside one function.
   "renderer.renderer_lib.soak -> deploy_tools.chained_timeout",
-  # The schema refresh reads the role pins from the vendor manifest.
-  "validate.refresh_vendored_schemas -> dev.vendor_manifest",
   # `probe ha state` renders the HA state model; ALLOWED_CYCLES in the direction test pins it.
   "diagnostics.probe_lib.ha -> home_assistant.ha_state_model",
 ]

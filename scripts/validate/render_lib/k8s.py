@@ -81,7 +81,7 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
 
     Reads each tag's stub-mode `render_tag` output, the bytes Flux would apply with a stub for
     each secret. Checks each file is valid, duplicate-key-free YAML, schema-checks each object
-    against `K8S_SCHEMA_VERSION` (or a vendored CRD schema), and cross-references every declared
+    against `K8S_SCHEMA_VERSION` (or its vendored CRD), and cross-references every declared
     PersistentVolumeClaim against every `claimName` reference across all roles.
 
     Args:
@@ -238,15 +238,16 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
                 )
 
     # Printed rather than silent: an unschema'd kind is unvalidated. This should read 0; a CRD kind
-    # here means no vendored schema matched it, which tests/k8s/rendered_properties/test_rendered_properties.py fails
+    # here means no vendored CRD defines it, which tests/k8s/rendered_properties/test_rendered_properties.py fails
     # on.
     if skipped_kinds:
         total = sum(skipped_kinds.values())
         detail = ", ".join(f"{k} x{v}" for k, v in sorted(skipped_kinds.items()))
         print(
             f"\n{total} object(s) matched neither the v{K8S_SCHEMA_VERSION} core schema nor a "
-            f"vendored CRD schema, and were NOT schema-checked: {detail}\n"
-            "Vendor one with scripts/validate/refresh_vendored_schemas.py."
+            f"vendored CRD, and were NOT schema-checked: {detail}\n"
+            "Add a core group to CORE_GROUP_FILES in scripts/validate/refresh_vendored_schemas.py, "
+            "or vendor the CRD's manifest with scripts/dev/vendor_manifest.py."
         )
 
     return checked, failures
