@@ -8,7 +8,8 @@ The candidates are the `sha-<commit>` bundles of SHA and its first-parent ancest
 first, then `prod`. SHA's own comes first so a second run for one commit reuses what the first
 run pushed. The first bundle that exists answers alone, because each bundle records every image.
 
-A bundle that records no digests answers with `SEED`, and so does a registry with no bundle.
+A bundle that records no digests answers with none, and so does a registry with no bundle. Every
+image is then built.
 """
 
 import argparse
@@ -25,7 +26,6 @@ from lib.repo_paths import REPO
 
 # How many commits back a published bundle is looked for before `prod` answers.
 ANCESTORS_MAX = 20
-SEED = Path(__file__).with_name("image_digests_seed.json")
 
 
 def add_parser(commands: argparse._SubParsersAction) -> None:
@@ -66,8 +66,8 @@ def known_digests(f: forge.Forge, sha: str, repo: Path = REPO) -> dict[str, str]
             break
         print(f"{reference} records the image digests")
         return image_digests.parse(record.decode())
-    print("no published bundle records image digests, so the seed answers")
-    return image_digests.parse(SEED.read_text())
+    print("no published bundle records image digests, so every image is built")
+    return {}
 
 
 def run(f: forge.Forge, args: Namespace) -> int:

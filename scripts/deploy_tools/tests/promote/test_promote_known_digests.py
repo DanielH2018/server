@@ -12,7 +12,6 @@ from deploy_tools.promote_lib import known_digests
 
 OLD = {"nut:sha-000000000001": "sha256:" + "a1" * 32}
 NEW = {"nut:sha-000000000002": "sha256:" + "b2" * 32}
-SEEDED = image_digests.parse(known_digests.SEED.read_text())
 
 
 @pytest.fixture
@@ -59,9 +58,9 @@ def test_a_bundle_cosign_refuses_answers_nothing(world):
         _known(world, tip)
 
 
-def test_a_bundle_that_records_no_digests_leaves_the_seed(world):
+def test_a_bundle_that_records_no_digests_answers_none(world):
     world.publish(world.commits[1])
-    assert _known(world, world.commits[-1]) == SEEDED
+    assert _known(world, world.commits[-1]) == {}
 
 
 def test_a_malformed_record_is_refused(world):
