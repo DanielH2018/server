@@ -104,10 +104,10 @@ ENV PATH="$VIRTUAL_ENV/bin:$PATH"
 #    dependencies still resolve at build time, which a hashed requirements file would close.
 RUN python3 -m venv $VIRTUAL_ENV \
     && $VIRTUAL_ENV/bin/pip install --no-cache-dir \
-        uv==0.13.14 \
+        uv==0.13.15 \
         pandas==3.1.2 \
         requests==2.34.2 \
-        ruff==0.17.5 \
+        ruff==0.17.7 \
         ty==1.5.0 \
         structlog==26.1.0 \
         python-dotenv==1.2.4 \
@@ -118,7 +118,7 @@ RUN python3 -m venv $VIRTUAL_ENV \
 #    tracks the pin on npm (regex manager in renovate.json). npm's download cache is ~96 M that
 #    the running container never reads, so it is dropped in the same layer that creates it — a
 #    later `rm` would not shrink this one.
-RUN npm install -g @anthropic-ai/claude-code@2.1.346 \
+RUN npm install -g @anthropic-ai/claude-code@2.1.347 \
     && npm cache clean --force
 
 # Downloaded from each entry's exact URL and kept only when the sha256 matches: asking for the
