@@ -119,6 +119,7 @@ lint = [
 testpaths = [                        # single source of truth for WHAT runs
   "tests",
   "k8s/roles/*/tests",       # every k8s role's own logic tests
+  "k8s/roles/home-assistant/simulator/tests",
   ".claude/hooks",
   "scripts",                         # closes the smoke_extract CI gap
   "evals",                                         # homelab eval-case schema validation
@@ -166,6 +167,7 @@ pythonpath = [
   # vault-mcp's image ships homelab-mcp's safe_reads.py beside vault_server.py, so its tests
   # import it from here.
   "k8s/roles/homelab-mcp/files",
+  "k8s/roles/home-assistant/simulator",
   "scripts/renderer/job_files",
   "hosts/components/claude-code/files",
   # The same for the renovate-agent, renovate-notify, fake-remux, hypervisor and
@@ -475,6 +477,11 @@ ignore_names = [
   "turn_held", "promotion_causes",
   # A Batch field the run manifest records for whoever reads the file; no code reads it back.
   "excused_paths",
+  # The bedroom simulator: what asyncio's loop, Home Assistant's core and its entity classes read.
+  "_clock_resolution", "run_in_executor", "_log_destroy_pending", "DEFAULT_INTEGRATIONS",
+  "skip_pip", "longitude", "CONFIG_SCHEMA", "_attr_unique_id", "extra_state_attributes",
+  "color_mode", "color_temp_kelvin", "xy_color", "async_turn_on", "async_turn_off",
+  "async_oscillate", "TRIGGER_SCHEMA", "async_attach_trigger",
   # Read by test_host_census.py and named in docs/deploy/host-packages.md.
   "NEVER_CANARY",
   # Validated with the other reboot keys; reboot_window.py says why the window ignores it.
@@ -596,6 +603,7 @@ extraPaths = [
   "hosts/components/renovate-agent/files",
   "hosts/components/claude-code/files",
   "k8s/roles/home-assistant/files",
+  "k8s/roles/home-assistant/simulator",
   "k8s/roles/sonarr/files",
   "k8s/roles/failed-pod-reaper/files",
   "k8s/roles/n8n/files",
@@ -642,3 +650,8 @@ extraPaths = [
 root = "k8s/roles/airflow/files"
 reportMissingModuleSource = "none"
 reportUnusedExpression = "none"
+
+# The bedroom simulator runs in Home Assistant's own environment, which bedroom_sim.py makes.
+[[tool.pyright.executionEnvironments]]
+root = "k8s/roles/home-assistant/simulator"
+reportMissingImports = "none"
