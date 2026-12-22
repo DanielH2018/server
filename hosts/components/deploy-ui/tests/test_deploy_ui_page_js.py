@@ -12,6 +12,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import pytest
+from lxml import html
 
 from deploy_ui_lib import deploy_ui_changes as changes
 from deploy_tools.land_lib import land_status
@@ -496,3 +497,13 @@ def test_the_process_table_opens_only_for_a_row_the_queue_lacks_is_flagged():
     for other in (_run("lock", "", 9), _run("land", "8", 10)):
         opened = page_eval(f"inflight({json.dumps(inflight | {'runs': [other]})})")
         assert '<details class="runs" open' in opened
+
+
+def test_the_locks_line_is_where_the_live_smoke_test_reads_it_is_clean():
+    """CI never runs `test_ui_smoke.py`, whose `INFLIGHT_LINES` is this path as a selector."""
+    empty = _inflight([]) | {"locks_watched": ["tree.lock"]}
+    for body in (empty, empty | {"landings": [_row("1", "turn")]}):
+        rendered = page_eval(f"inflight({json.dumps(body)})")
+        panel = html.fromstring(f'<div id="inflight">{rendered}</div>')
+        lines = panel.findall("./details[@class='runs']/p")
+        assert lines and (lines[0].text or "").startswith("Locks:")

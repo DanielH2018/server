@@ -8,7 +8,11 @@ from _k8s_render import pod_spec
 from _property_table import Property
 
 _ARR_APPS = ("sonarr", "radarr", "lidarr", "prowlarr")
-_ARR_AUTH = {"METHOD": "Forms", "REQUIRED": "DisabledForLocalAddresses"}
+_ARR_AUTH = {
+    "AUTH__METHOD": "Forms",
+    "AUTH__REQUIRED": "DisabledForLocalAddresses",
+    "SERVER__TRUSTEDNETWORKS": "10.42.0.0/16",
+}
 
 
 def _arr_app_containers(role: str, tpl: str, doc: dict):
@@ -22,9 +26,9 @@ def _arr_app_containers(role: str, tpl: str, doc: dict):
 def _arr_auth_offence(role: str, container: dict) -> str | None:
     env = {e["name"]: e.get("value") for e in container.get("env", [])}
     for setting, want in _ARR_AUTH.items():
-        got = env.get(f"{role.upper()}__AUTH__{setting}")
+        got = env.get(f"{role.upper()}__{setting}")
         if got != want:
-            return f"{role.upper()}__AUTH__{setting} is {got!r}, not {want!r}"
+            return f"{role.upper()}__{setting} is {got!r}, not {want!r}"
     return None
 
 
@@ -38,8 +42,9 @@ ARR_AUTH_PROPERTIES = (
         reason=(
             "Each *arr app keeps its login method in config.xml on a claim. A reset or restored "
             "config would otherwise come back with its Authentication Required field at the "
-            "upstream default, so the env pair pins what the operator set: Forms, and no login "
-            "from local addresses (#11574)."
+            "upstream default, so the env pins what the operator set: Forms, and no login from "
+            "local addresses (#11574). The app sees a client's address only through a trusted "
+            "proxy, so the pod network, and no wider range, is trusted (#12797)."
         ),
         select=_arr_app_containers,
         offence=_arr_auth_offence,
@@ -50,6 +55,7 @@ ARR_AUTH_PROPERTIES = (
                 "sonarr",
                 SONARR__AUTH__METHOD="Forms",
                 SONARR__AUTH__REQUIRED="DisabledForLocalAddresses",
+                SONARR__SERVER__TRUSTEDNETWORKS="10.42.0.0/16",
             ),
         ),
         more_red=(
@@ -59,6 +65,24 @@ ARR_AUTH_PROPERTIES = (
                     "radarr",
                     RADARR__AUTH__METHOD="Basic",
                     RADARR__AUTH__REQUIRED="DisabledForLocalAddresses",
+                    RADARR__SERVER__TRUSTEDNETWORKS="10.42.0.0/16",
+                ),
+            ),
+            (
+                "prowlarr",
+                _container(
+                    "prowlarr",
+                    PROWLARR__AUTH__METHOD="Forms",
+                    PROWLARR__AUTH__REQUIRED="DisabledForLocalAddresses",
+                ),
+            ),
+            (
+                "lidarr",
+                _container(
+                    "lidarr",
+                    LIDARR__AUTH__METHOD="Forms",
+                    LIDARR__AUTH__REQUIRED="DisabledForLocalAddresses",
+                    LIDARR__SERVER__TRUSTEDNETWORKS="10.0.0.0/8",
                 ),
             ),
         ),
