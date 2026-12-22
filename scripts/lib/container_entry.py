@@ -23,7 +23,7 @@ Typical usage example:
 """
 
 from collections.abc import Mapping
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Literal, Optional
 
 import pydantic
 import yaml
@@ -52,6 +52,17 @@ _NAME = Annotated[str, pydantic.StringConstraints(min_length=1)]
 _TIER = Annotated[str | None, pydantic.AfterValidator(_known_tier)]
 _STRINGS = list[str] | None
 _MAPPINGS = list[dict[str, Any]] | None
+_STRICT = pydantic.ConfigDict(extra="forbid", strict=True)
+
+# What Claude's two Authelia accounts may do on a gated entry's LAN name.
+# `renderer/template_filters/authelia_access.py:authelia_claude_rules` renders it.
+_CLAUDE_ACCESS = pydantic.create_model(
+    "ClaudeAccess",
+    __config__=_STRICT,
+    level=(Literal["closed", "tests_only", "read_only"], ...),
+    post_reads=(_STRINGS, None),
+    closed_paths=(_STRINGS, None),
+)
 
 # The keys each list's entries may carry, as `pydantic.create_model` fields: (type, default).
 _COMPOSE_FIELDS: dict[str, Any] = {
@@ -78,6 +89,7 @@ _SERVICE_FIELDS: dict[str, Any] = {
     "auth_exempt": (Optional[_NAME], None),
     "api_only": (Optional[_NAME], None),
     "auth_tier": (str | None, None),
+    "claude_access": (_CLAUDE_ACCESS | None, None),
     "bridge_bypass_prefixes": (_STRINGS, None),
     "default_dns": (str | None, None),
     "probe": (bool | None, None),
@@ -92,7 +104,6 @@ _SERVICE_FIELDS: dict[str, Any] = {
     "r2_backup_claims": (_STRINGS, None),
     "weekly_backup_claims": (dict[str, int] | None, None),
 }
-_STRICT = pydantic.ConfigDict(extra="forbid", strict=True)
 
 # The model a list's entries are validated against, by the list's key in its file.
 ENTRY_MODELS: dict[str, type[pydantic.BaseModel]] = {

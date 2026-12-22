@@ -22,7 +22,12 @@ from lib.container_entry import gated
 from lib.json_types import as_object
 from lib.render_guard import k8s_services
 from _k8s_render import host_context, rendered_docs
-from renderer.template_filters.authelia_access import AUTH_TIERS, authelia_service_rules
+from renderer.template_filters.authelia_access import (
+    AUTH_TIERS,
+    WRITE_METHODS,
+    authelia_claude_rules,
+    authelia_service_rules,
+)
 
 DOMAIN = "example.com"
 RFC1918 = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
@@ -134,9 +139,9 @@ def _domains(rule):
     return [domain] if isinstance(domain, str) else domain
 
 
-def _matches(rule, host, source, groups=(), user=None):
-    """Authelia's first-match test for a UI request to `/`, so a path-scoped bypass never
-    matches: `*.x` matches any host ending in `.x`, `networks` scopes by source, and a
+def _matches(rule, host, source, groups=(), user=None, method="GET", path="/"):
+    """Authelia's first-match test for one request: `*.x` matches any host ending in `.x`,
+    `networks` scopes by source, `methods` and `resources` by the request, and a
     `group:` or `user:` subject matches only a user in one of the named groups or by name.
 
     The wildcard is a suffix match here. Every host the
@@ -161,12 +166,19 @@ def _matches(rule, host, source, groups=(), user=None):
     identity = {f"user:{user}", *(f"group:{g}" for g in groups)}
     if subjects and identity.isdisjoint(subjects):
         return False
-    return "resources" not in rule
+    if method not in rule.get("methods", [method]):
+        return False
+    resources = rule.get("resources")
+    return resources is None or any(re.search(r, path) for r in resources)
 
 
-def _policy(rules, host, source, groups=(), user=None):
+def _policy(rules, host, source, groups=(), user=None, method="GET", path="/"):
     return next(
-        (r["policy"] for r in rules if _matches(r, host, source, groups, user)),
+        (
+            r["policy"]
+            for r in rules
+            if _matches(r, host, source, groups, user, method, path)
+        ),
         "deny",
     )
 
@@ -271,6 +283,91 @@ def test_the_ui_test_user_signs_in_on_lan_names_only():
     for name, tier in (("code-server", "two_factor"), ("sonarr", "one_factor")):
         host = f"{name}.local.{domain}"
         assert _policy(rules, host, "10.0.0.5", admins, "claude-ui") == tier, host
+
+
+def _claude_policy(user, hostname, method="GET", path="/"):
+    """The rendered policy for one of Claude's accounts on a `.local` name."""
+    groups = ("admins", "dev") if user == "claude-ui" else ()
+    host = f"{hostname}.local.{host_context()['domain']}"
+    return _policy(_rendered_rules(), host, "10.0.0.5", groups, user, method, path)
+
+
+# What each account may do, by hostname: the two reads, then whether a write passes.
+CLAUDE_REACH = {
+    "homepage": ("one_factor", "one_factor", True),
+    "zigbee2mqtt": ("deny", "deny", False),
+    "bazarr": ("deny", "one_factor", False),
+    "sonarr": ("deny", "one_factor", False),
+    "radarr": ("deny", "one_factor", False),
+    "lidarr": ("deny", "one_factor", False),
+    "prowlarr": ("deny", "one_factor", False),
+    "slskd": ("one_factor", "one_factor", False),
+    "scrutiny": ("one_factor", "one_factor", False),
+    "tft": ("one_factor", "one_factor", False),
+    "longhorn": ("two_factor", "two_factor", False),
+    "maintainerr": ("two_factor", "two_factor", False),
+    "airflow": ("two_factor", "two_factor", False),
+    "deploy": ("two_factor", "two_factor", False),
+    "karma": ("deny", "two_factor", False),
+}
+
+
+@pytest.mark.parametrize("hostname", CLAUDE_REACH)
+def test_claudes_accounts_reach_what_the_entry_declares(hostname):
+    # fact: k8s/roles/authelia/CLAUDE.md#A service's tier is `auth_tier` on its `containers_list` entry, and an entry without one fails the render
+    agent, tests, writes = CLAUDE_REACH[hostname]
+    assert _claude_policy("claude-agent", hostname) == agent
+    assert _claude_policy("claude-ui", hostname) == tests
+    for user in ("claude-agent", "claude-ui"):
+        for method in WRITE_METHODS:
+            passed = _claude_policy(user, hostname, method, "/api/x") != "deny"
+            assert passed is writes, (user, method)
+
+
+@pytest.mark.parametrize(
+    "hostname,path",
+    [
+        ("karma", "/alerts.json?"),
+        ("slskd", "/hub/search/negotiate?negotiateVersion=1"),
+        ("sonarr", "/signalr/messages/negotiate?access_token=x"),
+    ],
+)
+def test_a_post_that_only_reads_passes_and_its_neighbour_does_not(hostname, path):
+    assert _claude_policy("claude-ui", hostname, "POST", path) != "deny"
+    assert _claude_policy("claude-ui", hostname, "POST", f"/proxy{path}") == "deny"
+
+
+@pytest.mark.parametrize(
+    "hostname,path",
+    [("bazarr", "/api/system/settings"), ("maintainerr", "/API/settings/main")],
+)
+def test_a_closed_path_refuses_a_read(hostname, path):
+    assert _claude_policy("claude-ui", hostname, path=path) == "deny"
+
+
+def test_the_operator_keeps_each_services_tier_for_writes():
+    """The rules name Claude's accounts, so no write of the operator's meets one."""
+    rules, domain = _rendered_rules(), host_context()["domain"]
+    for hostname, tier in (("sonarr", "one_factor"), ("longhorn", "two_factor")):
+        host = f"{hostname}.local.{domain}"
+        for method in WRITE_METHODS:
+            assert (
+                _policy(rules, host, "10.0.0.5", ("admins",), "operator", method)
+                == tier
+            )
+
+
+@pytest.mark.parametrize(
+    "overrides,message",
+    [
+        ({"auth_exempt": "apps"}, "not gated"),
+        ({"claude_access": {"level": "closed", "post_reads": ["^/x$"]}}, "closed"),
+    ],
+)
+def test_a_claude_access_that_changes_nothing_is_flagged(overrides, message):
+    entry = _entry("svc", **{"claude_access": {"level": "read_only"}, **overrides})
+    with pytest.raises(ValueError, match=message):
+        authelia_claude_rules([entry], DOMAIN, RFC1918, "a", "t")
 
 
 def test_the_lan_one_factor_oidc_policy_asks_for_two_factors_elsewhere():

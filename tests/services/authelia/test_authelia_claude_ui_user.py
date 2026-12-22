@@ -156,6 +156,13 @@ def test_the_claude_agent_user_is_rendered_in_none_of_the_operators_groups(live_
     assert carries_none_of(live_users[agent], operator_groups), live_users[agent]
 
 
+def test_the_claude_agent_user_shares_no_email(live_users):
+    """Grafana refuses to create an OIDC user whose email another user already holds."""
+    agent = render_context(ROLE, strict=True)["authelia_k8s_agent_user"]
+    others = {u["email"] for name, u in live_users.items() if name != agent}
+    assert live_users[agent]["email"] not in others
+
+
 def test_the_claude_ui_user_carries_groups(live_users):
     """Its groups match the operator's on purpose — see the role defaults.
 

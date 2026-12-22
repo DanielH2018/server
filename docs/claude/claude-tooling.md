@@ -411,19 +411,16 @@ The wrapper supplies all three.
   `keepMeLoggedIn`, which is load-bearing — the session config's `inactivity: '5m'` would
   otherwise expire the cookie between two idle minutes, where `remember_me: '1M'` applies only
   when the login asks for it.
-- **App logins.** Lidarr keeps a form login behind Authelia. The operator's mint also signs in
-  to each app `scripts/diagnostics/ui_login.py:APP_LOGINS` names, with the operator's login for
-  that app from SOPS (`lidarr_ui_username`, `lidarr_ui_password`), and saves its cookie scoped
-  to the app's host. The agent user's mint carries no app login, because it reads no SOPS value.
-  A running browser picks the new cookie up after `browser_close`.
+- **Identity.** Every session signs in as the `claude-agent` Authelia account (no groups, no
+  TOTP), never as the operator. `ui_login.py --check` refuses a state file that holds another
+  account's session, so the wrapper mints a new one. The operator chose this on 2026-12-22.
 - **Secrecy.** `domain` is SOPS-encrypted, so the config is generated into a 0600 file at launch
   instead of being written into `~/.claude.json`.
 
-The agent user `claude` has no age key, so it cannot read those SOPS values. It logs in from
-`~/.config/homelab-ui/credentials.json`, which the host's package renders for the
-`claude-agent` Authelia account (no groups, no TOTP). `ui_login.py` reads the file when it exists
-and SOPS otherwise, so the operator is unchanged. `docs/claude/sessions/claude-agent-user.md`, *The homelab-ui login*, has the
-account's reach. The agent's own Node, `playwright-mcp`, Chromium and user-scope `homelab-ui`
+The agent user `claude` has no age key, so it takes the login from
+`~/.config/homelab-ui/credentials.json`, which the host's package renders. `ui_login.py` reads
+that file when it exists and SOPS otherwise. `docs/claude/sessions/claude-agent-user.md`,
+*The homelab-ui login*, has the account's reach. The agent's own Node, `playwright-mcp`, Chromium and user-scope `homelab-ui`
 registration come from `homelab-claude-agent-browser.service` in the `claude-code` host
 component (`hosts/components/claude-code/`), behind `claude_code_agent_homelab_ui_enabled`. That registration passes `NODE_BIN`, because the
 wrapper's default is a Node path in the operator's home.
@@ -517,8 +514,8 @@ dropped Angular and rendered nothing behind a 1/1 pod.
 It authenticates through Authelia. Grafana is an OIDC client of the portal (issue #1374), so
 the tier signs out of whatever session the browser profile carried, navigates to
 `/login/generic_oauth`, and the Authelia cookie `ui_mcp.sh` already minted completes the
-redirect chain. **No credential is typed.** It then asserts `/api/user` reports the Authelia
-username, which is the half a 302 cannot prove: the forward-auth middleware redirects before
+redirect chain. **No credential is typed.** It then asserts `/api/user` reports `claude-agent`
+with the Viewer role, which is the half a 302 cannot prove: the forward-auth middleware redirects before
 the backend is reached, so only the logged-in identity shows the OIDC round trip finished.
 OIDC login is LAN-only: `root_url` pins the callback to `grafana.local.<domain>`.
 
@@ -570,9 +567,16 @@ fault — check `Last State` for `OOMKilled`.
 
 ### The `two_factor` services
 
-**code-server, n8n and longhorn are `two_factor`**, so the ordinary session bounces off them at
-the portal. Launching `ui_mcp.sh --two-factor` mints a second, short-lived session and browses
-with it; the `-m ui` tests for those three mint their own the same way. Neither asks for a code.
+An entry in `k8s/services.yml` with `auth_tier: two_factor`, such as code-server, n8n or
+longhorn, turns the ordinary session away at the portal. Launching `ui_mcp.sh --two-factor`
+mints a second, short-lived session and browses with it. The `-m ui` tests for those services
+mint their own the same way. Neither asks for a code.
+
+**Neither account may change most apps it opens.** An entry's `claude_access` key narrows both
+accounts below the entry's tier, and
+`scripts/renderer/template_filters/authelia_access.py:authelia_claude_rules` renders it into
+Authelia's rules. A refused write answers 403. Make a change to such an app through its own
+route: the repo, `land.sh`, or the scoped MQTT login for a Zigbee device.
 
 **That tier logs in as `claude-ui`, not as the operator.** It is an Authelia user that exists
 only for the headless browser, and both of its credentials — `authelia_claude_password` and
@@ -583,15 +587,15 @@ templated.
 
 Deriving a code puts the second factor under the same age key as the first. The dedicated
 identity makes that acceptable: the operator's enrollment is untouched, revoking Claude's reach
-into those three services is deleting one block from the rendered `users_database.yml`, and
+into those services is deleting one block from the rendered `users_database.yml`, and
 rotating either credential is a `sops set` plus a deploy.
 
 `ui_login.py --totp <code>` still accepts a typed code, as break-glass for a seeded secret that
 has drifted from Authelia's own row.
 
 The two_factor session also gets its own state file and is never a fallback for the default one:
-`ui_mcp.sh` loads a jar unconditionally, so promoting it would put a shell as the repo user
-(code-server) and volume deletion (longhorn) behind every page load.
+`ui_mcp.sh` loads a jar unconditionally, so promoting it would put every `two_factor` app behind
+every page load.
 
 ## `rootq` — root-only host state, read-only
 

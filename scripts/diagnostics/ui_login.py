@@ -29,8 +29,8 @@ Usage:
     uv run python scripts/diagnostics/ui_login.py --path           # print the state file path
     uv run python scripts/diagnostics/ui_login.py --domain         # print the domain (ui_mcp.sh reads it)
 
-The two tiers log in as DIFFERENT users. The one_factor tier is the operator
-(`authelia_user`). The two_factor tier is `claude-ui`, an Authelia identity that exists
+The two tiers log in as DIFFERENT users, and neither is the operator. The one_factor tier is
+`claude-agent`. The two_factor tier is `claude-ui`, an Authelia identity that exists
 only for this script — its password and its TOTP shared secret are both SOPS values, and
 the code is derived here rather than typed.
 
@@ -50,10 +50,10 @@ long form.
 drifted from the row in Authelia's database.
 
 The agent user `claude` has no age key, so it reads none of those SOPS values. Where
-`~/.config/homelab-ui/credentials.json` exists, the one_factor tier logs in with the username,
-password and domain in it: a third Authelia account, `claude-agent`, which the `claude-code` host
-component writes as a 0600 file. The file wins over SOPS, and an operator has none. The two_factor tier
-never reads it, because that account has no TOTP registration.
+`~/.config/homelab-ui/credentials.json` exists, the one_factor tier takes the `claude-agent` login
+and the domain from it: the `claude-code` host component writes it as a 0600 file. The file wins
+over SOPS, where every other account reads `authelia_agent_password`. The two_factor tier
+never reads the file, because that account has no TOTP registration.
 
 Exit 0 = a usable state file is on disk. Exit 1 = it is missing, expired or rejected.
 """
@@ -68,7 +68,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.parse
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
@@ -87,6 +86,9 @@ COOKIE_NAME = "authelia_session_k8s"
 
 # Mirrors `authelia_k8s_claude_user` in the role defaults; test_ui_login.py asserts they agree.
 CLAUDE_USER = "claude-ui"
+
+# Mirrors `authelia_k8s_agent_user` in the role defaults; test_ui_login.py asserts they agree.
+AGENT_USER = "claude-agent"
 
 # Stated explicitly, not left to defaults: a default that moved would desynchronise the two and
 # Authelia would reject the login.
@@ -131,10 +133,18 @@ def lookup_domain(
 def one_factor_login(
     creds: Mapping[str, str] | None, read_secret: Callable[[str], str]
 ) -> tuple[str, str]:
-    """(username, password) for the one_factor tier: the agent's file wins over SOPS."""
+    """(username, password) for the one_factor tier: the agent's file wins over SOPS.
+
+    Both sources hold the `claude-agent` account. No tier signs in as the operator.
+    """
     if creds is not None:
         return creds["username"], creds["password"]
-    return read_secret("authelia_user"), read_secret("authelia_password")
+    return AGENT_USER, read_secret("authelia_agent_password")
+
+
+def tier_user(two_factor: bool) -> str:
+    """The Authelia account a tier's state file must hold."""
+    return CLAUDE_USER if two_factor else AGENT_USER
 
 
 def derive_totp(
@@ -226,38 +236,6 @@ def build_storage_state(cookie_value: str, domain: str, expires: int) -> JsonObj
     }
 
 
-# Apps behind Authelia that keep a form login of their own, with the SOPS keys of the login.
-# The one_factor mint signs in to each and saves its cookies beside Authelia's.
-APP_LOGINS = {"lidarr": ("lidarr_ui_username", "lidarr_ui_password")}
-
-
-def app_cookies(header_text: str, host: str, expires: int) -> list[JsonObject]:
-    """The cookies an app's login sets, scoped to its own host, as Playwright stores them.
-
-    Authelia's cookie is left out: the state already holds it for the whole cookie domain.
-    """
-    cookies: list[JsonObject] = []
-    for line in header_text.splitlines():
-        if not line.lower().startswith("set-cookie:"):
-            continue
-        name, _, rest = line.split(":", 1)[1].strip().partition("=")
-        if name.strip() == COOKIE_NAME:
-            continue
-        cookies.append(
-            {
-                "name": name.strip(),
-                "value": rest.split(";", 1)[0],
-                "domain": host,
-                "path": "/",
-                "expires": expires,
-                "httpOnly": True,
-                "secure": True,
-                "sameSite": "Lax",
-            }
-        )
-    return cookies
-
-
 def parse_set_cookie(header_text: str) -> str | None:
     """Pull the Authelia session value out of a raw HTTP response-header block.
 
@@ -329,63 +307,6 @@ def post_json(host: str, path: str, body: str, cookie: str | None = None) -> str
             return f.read()
 
 
-def app_login(
-    app: str, domain: str, authelia_cookie: str, expires: int
-) -> list[JsonObject]:
-    """Sign in to `app`'s own login form through the Authelia session; returns its cookies.
-
-    Raises:
-        SystemExit: The app set no cookie, which is how a refused login presents.
-    """
-    user_key, password_key = APP_LOGINS[app]
-    host = f"{app}.local.{domain}"
-    body = urllib.parse.urlencode(
-        {
-            "username": core.sops_extract(user_key),
-            "password": core.sops_extract(password_key),
-            "rememberMe": "on",
-        }
-    )
-    with tempfile.TemporaryDirectory() as tmp:
-        headers_path = os.path.join(tmp, "headers")
-        body_path = os.path.join(tmp, "post")
-        fd = os.open(body_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            f.write(body)
-        out = _curl(
-            [
-                "curl",
-                "-sS",
-                "--max-time",
-                str(TIMEOUT),
-                "--resolve",
-                f"{host}:443:{estate.metallb_vip()}",
-                "-D",
-                headers_path,
-                "-o",
-                os.path.join(tmp, "body"),
-                "-H",
-                "Content-Type: application/x-www-form-urlencoded",
-                "--data",
-                f"@{body_path}",
-                "--config",
-                "-",
-                f"https://{host}/login?returnUrl=%2F",
-            ],
-            stdin_text=f'cookie = "{COOKIE_NAME}={authelia_cookie}"\n',
-        )
-        if out.returncode != 0:
-            raise SystemExit(f"POST {host}/login failed: {out.stderr.strip()}")
-        with open(headers_path) as f:
-            cookies = app_cookies(f.read(), host, expires)
-    if not cookies:
-        raise SystemExit(
-            f"{app} set no cookie at its login — check {user_key} / {password_key} "
-            "in secrets/secrets.yml"
-        )
-    return cookies
-
-
 def mint(two_factor: bool = False, totp_code: str | None = None) -> str:
     """Log in and write the state file. Returns the path.
 
@@ -420,7 +341,7 @@ def mint(two_factor: bool = False, totp_code: str | None = None) -> str:
     cookie = parse_set_cookie(post_json(host, "/api/firstfactor", body))
     if cookie is None:
         raise SystemExit(
-            "authelia issued no session cookie — check authelia_user / authelia_password "
+            f"authelia issued no session cookie — check {user}'s password "
             "in secrets/secrets.yml (a wrong password still answers HTTP 200)"
         )
 
@@ -440,14 +361,6 @@ def mint(two_factor: bool = False, totp_code: str | None = None) -> str:
     # Expire a little early so a stale jar surfaces as a re-mint, not a mid-session redirect.
     lifetime = TWO_FACTOR_LIFETIME if two_factor else FIRST_FACTOR_LIFETIME
     state = build_storage_state(cookie, domain, int(time.time()) + lifetime)
-    # The agent user reads no SOPS value, so only an operator's mint carries the app logins.
-    if not two_factor and agent_credentials() is None:
-        for app in APP_LOGINS:
-            state["cookies"] = [
-                *as_list(state["cookies"], "state cookies"),
-                *app_login(app, domain, cookie, int(time.time()) + lifetime),
-            ]
-
     path = state_path(two_factor)
     os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -475,7 +388,9 @@ def local_state_problem(state: JsonObject | None, now: float) -> str | None:
     return None
 
 
-def classify_state(payload: JsonValue, required_level: int = 1) -> tuple[bool, str]:
+def classify_state(
+    payload: JsonValue, user: str, required_level: int = 1
+) -> tuple[bool, str]:
     """(valid, detail) from Authelia's /api/state body.
 
     `authentication_level` is the field that matters: 0 is an anonymous session, 1 is
@@ -485,6 +400,9 @@ def classify_state(payload: JsonValue, required_level: int = 1) -> tuple[bool, s
     `required_level` is 2 for the two_factor jar. A level-1 cookie is perfectly valid and
     still cannot open code-server, n8n or longhorn, so checking only for "authenticated"
     would call a jar good that is about to bounce off the portal.
+
+    `user` is the account the jar must hold, so a session left by another account is re-minted
+    rather than browsed with.
     """
     if not isinstance(payload, dict):
         return False, "unreadable /api/state response"
@@ -496,6 +414,8 @@ def classify_state(payload: JsonValue, required_level: int = 1) -> tuple[bool, s
         return False, "no authentication_level in /api/state"
     if level < 1:
         return False, "cookie is no longer authenticated (authentication_level 0)"
+    if data.get("username") != user:
+        return False, f"session belongs to another account than {user}"
     if level < required_level:
         return False, (
             f"session is only one_factor (authentication_level {level}); the two_factor "
@@ -565,7 +485,9 @@ def check(two_factor: bool = False) -> int:
     except json.JSONDecodeError:
         payload = None
 
-    valid, detail = classify_state(payload, required_level=2 if two_factor else 1)
+    valid, detail = classify_state(
+        payload, tier_user(two_factor), required_level=2 if two_factor else 1
+    )
     print(f"{detail} ({path})" if valid else f"{detail} — re-mint")
     return 0 if valid else 1
 
@@ -680,9 +602,10 @@ def main(argv: list[str] | None = None) -> int:
     two_factor = args.two_factor or args.totp is not None
     path = mint(two_factor=two_factor, totp_code=args.totp)
     tier = "two_factor" if two_factor else "one_factor"
-    agent = (agent_credentials() or {}).get("username", "the operator")
-    user = CLAUDE_USER if two_factor else agent
-    print(f"minted a {tier} session as {user}; storage state written to {path}")
+    print(
+        f"minted a {tier} session as {tier_user(two_factor)}; "
+        f"storage state written to {path}"
+    )
     return 0
 
 

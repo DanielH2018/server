@@ -10,6 +10,9 @@
 #   link for it (scripts/docs/catalog_lib/route_facts.py:has_page).
 # auth_tier: the Authelia policy of the LAN name, required on a gated entry. The
 #   public name is always two_factor.
+# claude_access: what Claude's two Authelia accounts may do on the LAN name, when that is less
+#   than the tier allows: closed, tests_only or read_only, with its path exceptions
+#   (scripts/renderer/template_filters/authelia_access.py:authelia_claude_rules).
 # tier: home-edge | home-automation | platform (template_filters/service_tier.py). An untiered
 #   service can be shed when a node is lost.
 # backup_claims: a home-critical entry's volumes on the daily R2 list.
@@ -94,11 +97,13 @@ containers_list:
     host_backed: true  # deploy-ui.service on daniel-box
     # The only access control.
     auth_tier: two_factor  # the page starts land.sh
+    claude_access: {level: read_only}
   - name: longhorn-ui
     hostname: "longhorn"
     port: 80
     # The only access control: the UI has no login.
     auth_tier: two_factor  # the UI deletes volumes and their backup chain
+    claude_access: {level: read_only}
   - name: dri-device-plugin
   - name: failed-pod-reaper
   - name: media-volume
@@ -108,6 +113,7 @@ containers_list:
     hostname: "sonarr"
     port: 8989
     auth_tier: one_factor
+    claude_access: {level: tests_only, post_reads: ['^/signalr/messages/negotiate(\?|$)']}
     service_extra_ports:
       - name: metrics
         port: 9707
@@ -146,6 +152,7 @@ containers_list:
     hostname: "radarr"
     port: 7878
     auth_tier: one_factor
+    claude_access: {level: tests_only, post_reads: ['^/signalr/messages/negotiate(\?|$)']}
     service_extra_ports:
       - name: metrics
         port: 9707
@@ -168,6 +175,7 @@ containers_list:
     public_route: false
     port: 9696
     auth_tier: one_factor
+    claude_access: {level: tests_only, post_reads: ['^/signalr/messages/negotiate(\?|$)']}
     service_extra_ports:
       - name: metrics
         port: 9707
@@ -188,6 +196,7 @@ containers_list:
     public_route: false
     port: 6767
     auth_tier: one_factor
+    claude_access: {level: tests_only, closed_paths: ['(?i)^/+api/system/settings']}
     netpol_role_owned: true
     netpol_from:
       - traefik
@@ -334,6 +343,7 @@ containers_list:
     hostname: "zigbee2mqtt"
     port: 8080
     auth_tier: one_factor
+    claude_access: {level: closed}  # its UI writes over a WebSocket
     service_port_name: http
     tier: home-automation
     backup_claims: [zigbee2mqtt-data]
@@ -449,6 +459,7 @@ containers_list:
     probe: false  # blackbox-extra's /api/health target covers it
     port: 8080
     auth_tier: one_factor
+    claude_access: {level: read_only}
     netpol_app: scrutiny-web  # the pod label differs from the entry name
     netpol_from:
       - scrutiny-collector  # COLLECTOR_API_ENDPOINT
@@ -465,6 +476,7 @@ containers_list:
     hostname: "karma"
     port: 8080
     auth_tier: two_factor
+    claude_access: {level: read_only, post_reads: ['^/(alerts|history)\.json(\?|$)']}
     # The Karma tile counts alerts through Karma's API. Karma proxies silence writes, so the
     # fence also gives homepage a path to silence an alert.
     homepage_widget: true
@@ -478,6 +490,7 @@ containers_list:
     hostname: "lidarr"
     port: 8686
     auth_tier: one_factor
+    claude_access: {level: tests_only, post_reads: ['^/signalr/messages/negotiate(\?|$)']}
     service_extra_ports:
       - name: metrics
         port: 9707
@@ -496,6 +509,7 @@ containers_list:
     public_route: false
     port: 5030
     auth_tier: one_factor
+    claude_access: {level: read_only, post_reads: ['^/hub/[a-z]+/negotiate(\?|$)']}
     no_backup_claims: {slskd-config: settings and transfer history; downloads live on media-data}
   - name: vaultwarden
     # Credentials edited this week cannot be re-derived (ADR 0007).
@@ -511,6 +525,7 @@ containers_list:
     hostname: "airflow"
     port: 8080
     auth_tier: two_factor  # the UI can clear and backfill runs, which write to the warehouse
+    claude_access: {level: read_only}
     netpol_from: [airflow-task, airflow-dag-processor]  # the execution API
     netpol_role_owned: true
     netpol_fences:
@@ -522,6 +537,7 @@ containers_list:
     hostname: "tft"
     port: 8080
     auth_tier: one_factor
+    claude_access: {level: read_only}
     weekly_backup_claims: {tft-assistant-keep: 3}  # Wed
   - name: tft-dev
     hostname: "tft-dev"
@@ -563,6 +579,7 @@ containers_list:
     # DECIDED: two_factor, because the UI sets a collection to delete media through Sonarr and
     # Radarr, so a stolen password alone could empty the library.
     auth_tier: two_factor
+    claude_access: {level: read_only, closed_paths: ['(?i)^/+api/settings']}
   - name: zot
     # Unauthenticated registry: an ingress would put push and delete access on the LAN.
     tier: platform

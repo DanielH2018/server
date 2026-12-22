@@ -37,6 +37,7 @@ outlive H7.
 
 | Filter | Source | Note |
 |---|---|---|
+| `authelia_claude_rules` | `scripts/renderer/template_filters/` | See the spec case. |
 | `authelia_service_rules` | `scripts/renderer/template_filters/` | See the spec case. |
 | `basename` | `jinja_filters.py` | See the spec case. |
 | `bool` | `jinja_filters.py` | `'false'`, `'no'`, `'0'` and `0` read False. Not Python's `bool()`. |

@@ -136,6 +136,7 @@ def repo_filters() -> dict[str, FunctionType]:
     )
 
     funcs: tuple[FunctionType, ...] = (
+        authelia_access.authelia_claude_rules,
         authelia_access.authelia_service_rules,
         entry_fields.entry_names,
         entry_fields.lan_hostnames,
@@ -175,7 +176,8 @@ def register_ansible_filters(env: Environment) -> Environment:
 
     ``authelia_service_rules`` and ``tier_priority_class`` are this repo's own template filters:
     authelia's config Secret derives its per-service access_control rules through the first,
-    which raises on a gated entry with no ``auth_tier``. A tiered role's pods
+    which raises on a gated entry with no ``auth_tier``, and the rules that narrow Claude's
+    accounts through ``authelia_claude_rules``. A tiered role's pods
     take their PriorityClass from the second, which raises on an entry
     with no ``tier``. observability's blackbox probe jobs ask ``in_service_tier`` whether a
     service's target pages critical, and it raises on an entry name it cannot find. observability's

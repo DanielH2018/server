@@ -229,7 +229,8 @@ the operator can see a silence they create during Phase C.
    **Answered 2026-11-05: accept** (the operator's ruling, recorded under
    [#7249](https://github.com/DanielH2018/server/issues/7249)). The `claude-ui` user stays in
    `admins`, so a Claude-driven browser may silence a page, and `-m ui` keeps its coverage of
-   the Alertmanager UI.
+   the Alertmanager UI. **Replaced 2026-12-22:** Karma took over from that UI, no `-m ui` test
+   opens it, and the operator ruled that Claude's accounts only read Karma.
 2. **Is an unauthenticated LAN read of `/api/v2/alerts` and `/api/v2/silences` acceptable?**
    It exposes silence comments and creators beyond what the Prometheus door exposes.
    **Answered 2026-10-31: yes** (the operator's ruling on

@@ -62,16 +62,17 @@ SERVICES = [
     # `lifecycle.postStart` hook in the homepage role revalidates at startup; that is what
     # makes this entry deterministic rather than dependent on someone's browser having visited.
     ("homepage", "My Awesome Homepage", "/"),
-    ("sonarr", "Sonarr", "/"),
     ("freshrss", "Login · FreshRSS", "/i/"),
     # `/login` is Grafana's own page behind one_factor, so it proves ingress, Authelia and backend,
     # but not that any dashboard renders.
     ("grafana", "Grafana", "/login"),
 ]
 
-# `two_factor` in Authelia turns a one_factor cookie away at the portal.
+# `two_factor` in Authelia turns a one_factor cookie away at the portal. Sonarr is `one_factor`,
+# but its entry's `claude_access` admits `claude-ui` alone.
 # The fixture mints its own `claude-ui` session from a SOPS TOTP secret, so these run unattended.
 TWO_FACTOR_SERVICES = [
+    ("sonarr", "Series - Sonarr", "/"),
     ("longhorn", "Longhorn", "/#/dashboard"),
     ("code-server", "code-server login", "/login"),
     ("n8n", "n8n.io - Workflow Automation", "/"),
@@ -403,7 +404,7 @@ def two_factor_browser(domain):
             pytest.skip(f"the wrapper found no live two_factor session — {MINT_HINT}")
         client.notify("notifications/initialized")
 
-        canary = TWO_FACTOR_SERVICES[0][0]
+        canary = "longhorn"
         report, _ = client.navigate(f"https://{canary}.local.{domain}/")
         if "auth.local." in report:
             pytest.skip(
@@ -438,6 +439,22 @@ def test_two_factor_service_serves_its_own_ui(
         # A two_factor session lapses after about an hour, so this is the usual reason.
         remint="uv run python scripts/diagnostics/ui_login.py --two-factor",
         observed_title=two_factor_browser.settled_title(title),
+    )
+
+
+def test_authelia_refuses_a_write_from_claudes_test_account(two_factor_browser, domain):
+    """A page load passes and a POST does not, on an app whose entry says `read_only`.
+
+    The POST names a path Longhorn does not serve, so a rule that let it through changes nothing.
+    """
+    report, is_error = two_factor_browser.navigate(f"https://longhorn.local.{domain}/")
+    assert not is_error and "auth.local." not in report, report
+    status = two_factor_browser.evaluate(
+        "async () => JSON.stringify((await fetch('/claude-write-check',"
+        " {method: 'POST'})).status)"
+    )
+    assert status == 403, (
+        f"longhorn answered the POST with {status}, not Authelia's 403"
     )
 
 

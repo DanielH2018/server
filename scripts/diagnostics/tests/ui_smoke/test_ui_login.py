@@ -65,24 +65,6 @@ def test_cookie_attributes_are_stripped_from_the_value():
     assert ui_login.parse_set_cookie(headers) == "v"
 
 
-def test_an_app_login_cookie_is_kept_for_the_app_host_only():
-    headers = (
-        "HTTP/1.1 302 Found\r\n"
-        "Set-Cookie: LidarrAuth=tok; expires=Sat, 12 Dec 2026 19:00:00 GMT; path=/\r\n"
-    )
-    (cookie,) = ui_login.app_cookies(headers, "lidarr.local.example.com", 99)
-    assert (cookie["name"], cookie["value"], cookie["domain"]) == (
-        "LidarrAuth",
-        "tok",
-        "lidarr.local.example.com",
-    )
-
-
-def test_a_refused_app_login_yields_no_cookie_and_authelias_is_not_copied():
-    headers = f"HTTP/1.1 302 Found\r\nSet-Cookie: {ui_login.COOKIE_NAME}=a; Path=/\r\n"
-    assert ui_login.app_cookies(headers, "lidarr.local.example.com", 99) == []
-
-
 # classify_response: the backend vs. the portal
 
 
@@ -121,22 +103,26 @@ def test_server_error_is_flagged():
 # classify_state: does Authelia still honour the cookie
 
 
-def _state(level, status="OK"):
-    return {"status": status, "data": {"authentication_level": level}}
+def _state(level, status="OK", user=ui_login.AGENT_USER):
+    return {"status": status, "data": {"authentication_level": level, "username": user}}
+
+
+def _classify(payload, required_level=1):
+    return ui_login.classify_state(payload, ui_login.AGENT_USER, required_level)
 
 
 def test_one_factor_session_is_accepted():
-    valid, detail = ui_login.classify_state(_state(1))
+    valid, detail = _classify(_state(1))
     assert valid is True
     assert "1" in detail
 
 
 def test_two_factor_session_is_accepted():
-    assert ui_login.classify_state(_state(2))[0] is True
+    assert _classify(_state(2))[0] is True
 
 
 def test_two_factor_requirement_accepts_a_level_two_session():
-    assert ui_login.classify_state(_state(2), required_level=2)[0] is True
+    assert _classify(_state(2), required_level=2)[0] is True
 
 
 def test_two_factor_requirement_rejects_a_one_factor_session():
@@ -145,7 +131,7 @@ def test_two_factor_requirement_rejects_a_one_factor_session():
     A level-1 session is genuinely authenticated and still bounces off code-server, n8n and
     longhorn, so `authenticated` alone is the wrong question for the two_factor jar.
     """
-    valid, detail = ui_login.classify_state(_state(1), required_level=2)
+    valid, detail = _classify(_state(1), required_level=2)
     assert valid is False
     assert "one_factor" in detail
 
@@ -164,6 +150,13 @@ def test_an_expired_two_factor_session_reports_minutes_not_days():
     assert ui_login.local_state_problem(state, now=600) == "expired 10m ago"
 
 
+def test_a_session_of_another_account_is_flagged():
+    """A jar the operator's login left behind must be replaced, not browsed with."""
+    valid, detail = _classify(_state(1, user="op"))
+    assert valid is False
+    assert ui_login.AGENT_USER in detail
+
+
 def test_deauthenticated_cookie_is_flagged():
     """The whole point of asking Authelia.
 
@@ -171,19 +164,19 @@ def test_deauthenticated_cookie_is_flagged():
     authelia_secret rotation — while the expiry stamped in the local file goes on reading valid for
     weeks.
     """
-    valid, detail = ui_login.classify_state(_state(0))
+    valid, detail = _classify(_state(0))
     assert valid is False
     assert "authentication_level 0" in detail
 
 
 def test_non_ok_status_is_flagged():
-    valid, detail = ui_login.classify_state(_state(1, status="KO"))
+    valid, detail = _classify(_state(1, status="KO"))
     assert valid is False
     assert "KO" in detail
 
 
 def test_missing_authentication_level_is_flagged():
-    valid, detail = ui_login.classify_state({"status": "OK", "data": {}})
+    valid, detail = _classify({"status": "OK", "data": {}})
     assert valid is False
     assert "authentication_level" in detail
 
@@ -191,7 +184,7 @@ def test_missing_authentication_level_is_flagged():
 def test_unparseable_body_is_flagged():
     """check() passes None when the response is not JSON — a captive portal or an error
     page must not read as a live session."""
-    assert ui_login.classify_state(None)[0] is False
+    assert _classify(None)[0] is False
 
 
 # local_state_problem: the cheap pre-filter, not the verdict
@@ -223,7 +216,7 @@ def test_local_check_cannot_see_a_revoked_cookie():
     """
     state = ui_login.build_storage_state("revoked-server-side", "example.com", 2**31)
     assert ui_login.local_state_problem(state, now=0) is None
-    assert ui_login.classify_state(_state(0))[0] is False
+    assert _classify(_state(0))[0] is False
 
 
 def test_storage_state_is_playwright_shaped():
@@ -294,16 +287,23 @@ def test_derive_totp_accepts_an_unpadded_secret():
     assert ui_login.derive_totp(RFC6238_SECRET, 59) == ui_login.derive_totp(padded, 59)
 
 
-def test_claude_user_matches_the_authelia_role_default():
-    """The second fact this script cannot derive at runtime, alongside the cookie name.
+@pytest.mark.parametrize(
+    "key,name",
+    [
+        ("authelia_k8s_claude_user", ui_login.CLAUDE_USER),
+        ("authelia_k8s_agent_user", ui_login.AGENT_USER),
+    ],
+)
+def test_each_login_name_matches_the_authelia_role_default(key, name):
+    """Facts this script cannot derive at runtime, alongside the cookie name.
 
     A rename in the role leaves this script posting a username Authelia has no user for,
     which Authelia answers with HTTP 200 and no cookie — the same shape as a wrong password.
     """
     with open(AUTHELIA_DEFAULTS) as f:
-        match = re.search(r"^authelia_k8s_claude_user:\s*(\S+)", f.read(), re.M)
-    assert match, f"authelia_k8s_claude_user not found in {AUTHELIA_DEFAULTS}"
-    assert ui_login.CLAUDE_USER == match.group(1)
+        match = re.search(rf"^{key}:\s*(\S+)", f.read(), re.M)
+    assert match, f"{key} not found in {AUTHELIA_DEFAULTS}"
+    assert name == match.group(1)
 
 
 def test_totp_parameters_match_the_seed_init_container():
@@ -338,7 +338,7 @@ def test_no_hint_sends_the_reader_to_a_typed_code():
 
 
 def test_an_insufficient_session_is_not_told_to_type_a_code():
-    _, detail = ui_login.classify_state(_state(1), required_level=2)
+    _, detail = _classify(_state(1), required_level=2)
     assert "--totp" not in detail
     assert "--two-factor" in detail
 
@@ -395,11 +395,12 @@ def test_the_login_file_is_read_and_sops_is_not_asked(tmp_path):
     assert sops.asked == []
 
 
-def test_an_account_without_a_login_file_still_logs_in_as_the_operator(tmp_path):
-    sops = _Sops({"authelia_user": "op", "authelia_password": "pw-2"})
+def test_an_account_without_a_login_file_logs_in_as_the_agent_from_sops(tmp_path):
+    sops = _Sops({"authelia_agent_password": "pw-2"})
     creds = ui_login.agent_credentials(str(tmp_path / "absent.json"))
     assert creds is None
-    assert ui_login.one_factor_login(creds, sops) == ("op", "pw-2")
+    assert ui_login.one_factor_login(creds, sops) == ("claude-agent", "pw-2")
+    assert sops.asked == ["authelia_agent_password"]
 
 
 def test_without_a_login_file_the_domain_comes_from_inventory_not_sops(

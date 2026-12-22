@@ -1,4 +1,4 @@
-"""The filter deriving Authelia's per-service access_control rules from containers_list.
+"""The filters deriving Authelia's per-service access_control rules from containers_list.
 
 Every gated entry (`lib.container_entry.gated`) declares its own `auth_tier` beside its hostname, and the
 Authelia config template renders the per-service rules from that declaration. Until 2026-09-18
@@ -84,4 +84,114 @@ def authelia_service_rules(
         if tier == "one_factor":
             rule["networks"] = list(one_factor_networks)
         rules.append(rule)
+    return rules
+
+
+# DECIDED: Claude's accounts read these apps and change nothing in them (operator, 2026-12-22).
+# Authelia matches a WebSocket upgrade as a GET, so an app that writes over a socket is `closed`.
+WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"]
+
+
+def authelia_claude_rules(
+    containers_list: Sequence[Mapping[str, Any]],
+    domain: str,
+    networks: Iterable[str],
+    agent_user: str,
+    test_user: str,
+) -> list[dict[str, str | list[str]]]:
+    """The rules that narrow Claude's two accounts, from each entry's `claude_access`.
+
+    They belong ahead of the per-tier rules, because Authelia takes the first match. An entry
+    without the key keeps its tier for both accounts. The levels are:
+
+    - `closed`: neither account opens the app.
+    - `tests_only`: `test_user` reads it and `agent_user` does not open it.
+    - `read_only`: both read it.
+
+    `post_reads` lists path patterns the app reads with POST. `closed_paths` lists path patterns
+    neither account may request, such as a settings API. Authelia matches both against the
+    path and its query string.
+
+    Args:
+        containers_list: the host's full containers_list.
+        domain: the zone the `.local.` names hang off.
+        networks: the sources a `post_reads` rule admits, the same list the tiers use.
+        agent_user: the account with no second factor.
+        test_user: the account that passes `two_factor`.
+
+    Returns:
+        Rule mappings in first-match order, each `domain` list sorted, so a reorder of
+        containers_list does not roll Authelia.
+
+    Raises:
+        AccessRuleError: `claude_access` on an entry that is not gated, or a path list on a
+            `closed` one, where it would change nothing.
+    """
+    both = [f"user:{agent_user}", f"user:{test_user}"]
+    hosts: dict[str, list[str]] = {"closed": [], "tests_only": [], "read_only": []}
+    scoped: list[dict[str, str | list[str]]] = []
+    for entry in sorted(containers_list, key=lambda item: item["name"]):
+        access = entry.get("claude_access")
+        if access is None:
+            continue
+        name, level = entry["name"], access["level"]
+        if not gated(entry):
+            raise AccessRuleError(
+                f"containers_list entry {name!r} declares claude_access but is not gated"
+            )
+        closed_paths = access.get("closed_paths")
+        post_reads = access.get("post_reads")
+        if level == "closed" and (closed_paths or post_reads):
+            raise AccessRuleError(
+                f"containers_list entry {name!r} is closed to Claude, so its path lists "
+                f"change nothing"
+            )
+        host = f"{entry['hostname']}.local.{domain}"
+        hosts[level].append(host)
+        if closed_paths:
+            scoped.append(
+                {
+                    "domain": host,
+                    "policy": "deny",
+                    "subject": both,
+                    "resources": closed_paths,
+                }
+            )
+        if post_reads:
+            agent_reads = level == "read_only" and entry["auth_tier"] == "one_factor"
+            scoped.append(
+                {
+                    "domain": host,
+                    "policy": entry["auth_tier"],
+                    "subject": both if agent_reads else [f"user:{test_user}"],
+                    "networks": list(networks),
+                    "methods": ["POST"],
+                    "resources": post_reads,
+                }
+            )
+
+    rules: list[dict[str, str | list[str]]] = []
+    if hosts["closed"]:
+        rules.append(
+            {"domain": sorted(hosts["closed"]), "policy": "deny", "subject": both}
+        )
+    if hosts["tests_only"]:
+        rules.append(
+            {
+                "domain": sorted(hosts["tests_only"]),
+                "policy": "deny",
+                "subject": [f"user:{agent_user}"],
+            }
+        )
+    rules += scoped
+    readable = sorted(hosts["tests_only"] + hosts["read_only"])
+    if readable:
+        rules.append(
+            {
+                "domain": readable,
+                "policy": "deny",
+                "subject": both,
+                "methods": WRITE_METHODS,
+            }
+        )
     return rules

@@ -31,6 +31,7 @@ import pytest
 
 
 from diagnostics.grafana_panel_report import classify
+from diagnostics.ui_login import AGENT_USER
 from test_ui_smoke import WRAPPER, McpClient
 
 pytestmark = pytest.mark.ui
@@ -156,6 +157,15 @@ class GrafanaPage:
             " return JSON.stringify((await r.json()).login); }" % self._FETCH
         )
 
+    def role(self) -> str | None:
+        """The signed-in user's role in the one Grafana organisation."""
+        return self.evaluate(
+            "async () => { const fetchOk = %s;"
+            " const r = await fetchOk('/api/user/orgs', {});"
+            " if (!r || r.status !== 200) return JSON.stringify(null);"
+            " return JSON.stringify((await r.json())[0].role); }" % self._FETCH
+        )
+
     def login(self) -> str:
         """Log in through Authelia and return the identity Grafana ended up with.
 
@@ -206,21 +216,11 @@ class GrafanaPage:
 
 @pytest.fixture(scope="module")
 def grafana(domain):
-    """A Grafana logged in as the Authelia user, or a skip when SOPS is unreadable.
+    """A Grafana logged in as `claude-agent`, which it maps to Viewer.
 
     Module-scoped for the same reason `browser` is: one Chromium and one login for the
-    whole tier. The Authelia username is read from SOPS only to know who the OIDC round trip
-    should have produced — it is an identifier, not a credential, and nothing types it in.
+    whole tier.
     """
-    from diagnostics.probe_lib import core
-
-    try:
-        expected = core.sops_extract("authelia_user")
-    except (
-        Exception
-    ) as exc:  # a host with no age key, which is not a Grafana regression
-        pytest.skip(f"cannot read authelia_user from SOPS: {exc}")
-
     client = McpClient([str(WRAPPER)])
     try:
         client.call(
@@ -233,10 +233,11 @@ def grafana(domain):
         )
         client.notify("notifications/initialized")
         page = GrafanaPage(client, f"https://grafana.local.{domain}")
-        assert page.login() == expected, (
-            "Grafana logged in as someone other than the Authelia user — check "
+        assert page.login() == AGENT_USER, (
+            "Grafana logged in as someone other than claude-agent — check "
             "GF_AUTH_GENERIC_OAUTH_LOGIN_ATTRIBUTE_PATH and the client's `profile` scope"
         )
+        assert page.role() == "Viewer", "claude-agent can change Grafana"
         yield page
     finally:
         client.close()

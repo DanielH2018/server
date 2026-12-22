@@ -15,6 +15,7 @@ from jinja2 import nodes
 # render with Ansible's once R4.7 deletes the play. (ADR-0028)
 FILTERS = frozenset(
     {
+        "authelia_claude_rules",
         "authelia_service_rules",
         "basename",
         "bool",
