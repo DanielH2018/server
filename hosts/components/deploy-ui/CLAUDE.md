@@ -499,8 +499,8 @@ ruling as `needs_action`, and the page only filters on it
   and its row needs an action when its verdict's tone is bad
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_record_that_names_no_next_action_is_ruled_by_its_verdicts_tone_is_flagged`).
   Such a row is settled by no later deploy below, because each rule reads a field it lacks.
-  An empty `cause` alone does not mark an old record: `settled`, `unhealthy` and `ci-red`
-  carry none;
+  An empty `cause` alone does not mark an old record: a `settled`, `unhealthy` or `ci-red`
+  landing can carry none;
 - a landing that died, or whose liveness is unknown;
 - a running batch throttled over its MemoryHigh;
 - an open PR whose CI failed.

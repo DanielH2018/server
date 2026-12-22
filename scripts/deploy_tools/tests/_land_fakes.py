@@ -24,11 +24,10 @@ from deploy_tools.land_lib import fresh, landing as landing_mod
 from deploy_tools.land_lib import next_grant, pr_json, slots, turn
 from _land_attempt_fakes import Attempts
 from _land_host_fakes import host_fakes
+from _land_pin_fakes import pin_fakes
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.land_flux import FluxReads
-from deploy_tools.land_lib.pin_reads import PinReads
 from lib.json_types import JsonValue
-from lib.cluster_pin import Pin
 from deploy_tools.land_lib.tools import Classifier, CiVerdict, Tools
 from deploy_tools.land_lib.land_tags import Derivation, DeriveSource
 
@@ -39,8 +38,6 @@ FIRST_PARENT = "89abcdef0123456789abcdef0123456789abcdef"
 LAST_GOOD = "1" * 40
 # The epoch second `tools.now` reads at the fake clock's zero.
 EPOCH = 1_764_000_000.0
-# Where every faked pin lives; the gate reads only the value.
-PIN_FILE = "k8s/roles/system-upgrade/defaults/main.yml"
 
 
 # A real directory, because the pipeline refuses a primary checkout that is not one.
@@ -385,29 +382,6 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
 
     land_wait = _seq(f.land_wait, calls, "land_wait")
 
-    def pins_at(checkout, sha):
-        calls.append(("pins_at", (sha,), {}))
-        return {key: Pin(PIN_FILE, value) for key, value in f.pins.get(sha, {}).items()}
-
-    def answer(name, values):
-        seq = values if isinstance(values, list) else [values]
-
-        def read():
-            calls.append((name, (), {}))
-            value = seq[min(sum(c[0] == name for c in calls), len(seq)) - 1]
-            if isinstance(value, Exception):
-                raise value
-            return value
-
-        return read
-
-    pins = PinReads(
-        pins_at=pins_at,
-        hold=answer("hold", f.deploy_hold),
-        last_good=answer("last_good", f.last_good),
-        run_gates=_seq(f.gates, calls, "run_gates"),
-    )
-
     t = [0.0]
 
     def clock() -> float:
@@ -498,7 +472,7 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         gate=gate,
         snapshot=snapshot,
         declared_at=lambda ref, primary: f.declared_at,
-        flux=FluxReads(land_wait, pins, k8s_tags_at),
+        flux=FluxReads(land_wait, pin_fakes(f, calls), k8s_tags_at),
         stale_code=lambda base, after="": (
             f.stale_after_merge if after else f.stale_code
         ),
