@@ -23,8 +23,8 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
   the old one stops, so a roll keeps one pod serving.
 - **`promote` builds the image, not `k8s/image-builder`.** The renderer writes the build
   context to `DIR/images/ical-proxy/` and its content tag to `DIR/images/tags.json`, and the
-  Deployment's ref reads the same tag. promote's `images` job pushes that tag to GHCR when GHCR
-  does not serve it yet (`scripts/deploy_tools/ci_images.py`). So a merged edit to
+  Deployment's ref reads the same tag. promote's `images` job builds each image no
+  signed bundle records and pushes it to GHCR (`scripts/deploy_tools/ci_images.py`). So a merged edit to
   `files/ical_proxy.py` or `templates/Dockerfile.j2` moves the content tag, and the next
   promotion builds the image and rolls the pod. A Renovate bump of the `FROM` digest moves it
   the same way.

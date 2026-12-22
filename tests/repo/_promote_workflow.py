@@ -32,8 +32,9 @@ RESET_JOBS = ("reset-check", "reset-move")
 # The job that fails a run started by an account off the starter list.
 REFUSE_JOB = "refuse-starter"
 JOBS = (
-    "render",
+    "contexts",
     "images",
+    "render",
     "publish",
     "promote",
     "tag",
@@ -47,7 +48,9 @@ JOBS = (
 )
 NEEDS = {
     "reset-move": "reset-check",
-    "publish": ["render", "images"],
+    "images": "contexts",
+    "render": ["contexts", "images"],
+    "publish": "render",
     "promote": "publish",
     "tag": "promote",
     "verify": ["promote", "tag"],
@@ -79,7 +82,8 @@ RESET_GUARDS = (
 )
 RESET_SKIP = "!inputs.reset_to_last_good"
 PERMISSIONS = {
-    "render": {"contents": "read", "checks": "read", "packages": "read"},
+    "contexts": {"contents": "read", "checks": "read", "packages": "read"},
+    "render": {"contents": "read", "packages": "read"},
     "images": {"contents": "read", "packages": "write"},
     "publish": {"packages": "write", "id-token": "write"},
     "promote": {
@@ -108,12 +112,14 @@ CONCURRENCY = {
 }
 
 RENDER_REF = "${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}"
+CHECKED_REF = "${{ needs.contexts.outputs.sha }}"
 PROMOTE_REF = "${{ github.sha }}"
 # Each job that checks out, the ref it checks out, and whether it needs the full history.
 # `verify` and `post` read no history: what they read came from `decide`. Nor does
 # `reset-check`, which reads only the registry and DEPLOY_HOLD.
 CHECKOUTS = {
-    "render": (RENDER_REF, True),
+    "contexts": (RENDER_REF, True),
+    "render": (CHECKED_REF, False),
     "promote": (PROMOTE_REF, True),
     "verify": (PROMOTE_REF, False),
     "post": (PROMOTE_REF, False),
@@ -203,30 +209,32 @@ def checkout_problems(wf: Workflow) -> list[str]:
 
 
 def ancestry_problems(wf: Workflow) -> list[str]:
-    render = job(wf, "render")
-    ancestry, build = step_index(render, "ancestry"), step_index(render, "build")
-    recheck = step_index(render, "ci-recheck")
+    contexts = job(wf, "contexts")
+    ancestry, build = step_index(contexts, "ancestry"), step_index(contexts, "build")
+    recheck = step_index(contexts, "ci-recheck")
     if build is None:
-        return ["render: has no step with id `build`"]
+        return ["contexts: has no step with id `build`"]
     if ancestry is None or "git merge-base --is-ancestor" not in str(
-        steps(render)[ancestry].get("run", "")
+        steps(contexts)[ancestry].get("run", "")
     ):
         return [
-            "render: runs no `git merge-base --is-ancestor` step with id `ancestry`"
+            "contexts: runs no `git merge-base --is-ancestor` step with id `ancestry`"
         ]
     found = []
     if ancestry > build:
-        found.append("render: checks ancestry after the build step")
-    if DISPATCHED_SHA not in str(steps(render)[ancestry].get("env")):
-        found.append(f"render: the ancestry step does not read {DISPATCHED_SHA}")
+        found.append("contexts: checks ancestry after the build step")
+    if DISPATCHED_SHA not in str(steps(contexts)[ancestry].get("env")):
+        found.append(f"contexts: the ancestry step does not read {DISPATCHED_SHA}")
     if recheck is None or "promote.py ci-verdict" not in str(
-        steps(render)[recheck].get("run", "")
+        steps(contexts)[recheck].get("run", "")
     ):
         found.append(
-            "render: runs no `promote.py ci-verdict` step with id `ci-recheck`"
+            "contexts: runs no `promote.py ci-verdict` step with id `ci-recheck`"
         )
     elif recheck > build:
-        found.append("render: re-checks a dispatched commit's CI after the build step")
+        found.append(
+            "contexts: re-checks a dispatched commit's CI after the build step"
+        )
     return found
 
 
@@ -308,10 +316,10 @@ def step_by(wf: Workflow, job: str, **match) -> dict:
 
 
 def move_build_before_ancestry(wf: Workflow) -> None:
-    render = wf["jobs"]["render"]["steps"]
-    build = step_by(wf, "render", id="build")
-    render.remove(build)
-    render.insert(1, build)
+    contexts = wf["jobs"]["contexts"]["steps"]
+    build = step_by(wf, "contexts", id="build")
+    contexts.remove(build)
+    contexts.insert(1, build)
 
 
 def cosign_release_problems(wf: Workflow) -> list[str]:

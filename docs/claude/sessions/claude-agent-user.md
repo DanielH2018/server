@@ -751,14 +751,15 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   | `SystemdUnitsFailed` | `none` | A host unit. A failed triage unit raises it, and `homelab-alert@` already pages the unit |
   | `ClaudeTriageNotDiagnosing` | `none` | Triage itself, which cannot diagnose its own failure |
   | `ExtraProbeFailed:wg-easy`, `ScrapeTargetDown:daniel-pi` | `none` | The Pi's wg-easy probe and its scrape targets. They fall together when the Pi runs out of memory, and neither the session nor the restart broker reaches the Pi |
+  | `ScrapeTargetDown:alloy`, `ScrapeTargetFlapping:alloy`, `ScrapeTargetFlapping:daniel-pi` | `none` | The Pi's other scrape falls, for the same reason. `alloy` on these alerts is the Pi's `alloy-pi` job alone. The operator ruled on all three on 2026-12-22 |
   | `HostCheckOverdue:daniel-pi`, `PiRecoveryNotReporting:daniel-pi`, `UcfDistNotReporting:daniel-pi` | `none` | A daniel-pi check's deadman, which falls with every Pi scrape flap |
 
   The table replaced a `critical` severity floor (#8242). Every down-class alert is a
   `warning`, so from 2026-10-31 to 2026-11-12 the floor logged 168 skipped falls and opened
   nothing for a down service. Replayed through the table, that journal opened 8 episodes, all
-  for down falls. From 2026-11-21 to 2026-12-21 the shadow journal logged 56 episodes, and the
-  two Pi routes in the table above account for 26 of them: 22 for wg-easy's probe and 4 for the
-  Pi's scrape targets. On 2026-12-10 they were all 13 of the day's episodes, twice the daily cap.
+  for down falls. From 2026-11-21 to 2026-12-21 the shadow journal logged 56 episodes, and two
+  Pi routes in the table above account for 26 of them: 22 for `ExtraProbeFailed:wg-easy` and 4
+  for `ScrapeTargetDown:daniel-pi`. On 2026-12-10 they were all 13 of the day's episodes, twice the daily cap.
   The table also holds back every `PiLoadHigh`, `FluxNotReady` and
   idle-fan-out-slots fall. The 12 critical falls the floor had opened, such as
   `EtcdRestoreDrillFailed` and `HostReconcileFailed`, open nothing until a route names them.

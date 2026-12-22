@@ -6,16 +6,19 @@ name: promote
 # docs/archive/contracts.md C2 is the contract. The operator's view is
 # docs/deploy/flux-deploy-plane.md.
 #
-# Thirteen jobs, so code that runs during a render or a decision never holds a token that can
+# Fourteen jobs, so code that runs during a render or a decision never holds a token that can
 # sign, push, move a tag or post a status:
-#   render   contents: read, checks: read, packages: read. Checks out the triggering commit, or
+#   contexts  contents: read, checks: read, packages: read. Checks out the triggering commit, or
 #            the dispatched `sha`, refuses one that is not on master, re-reads a dispatched
-#            commit's CI, renders the bundle, runs the publish census and gates and the tag rule
-#            against the bundle at `prod`, scans it, and hands `out/` on.
+#            commit's CI, and renders every image context. Runs `promote.py known-digests`, which
+#            reads the image digests out of the newest published bundle cosign verifies.
 #   images   contents: read, packages: write. Checks out this workflow's own commit, refuses any
 #            context in `out/images/` that does not hash to its tag in `tags.json` before a
-#            credential exists, then builds and pushes each image whose content tag GHCR does
-#            not serve (scripts/deploy_tools/ci_images.py). `publish` needs it.
+#            credential exists, then builds and pushes each image the digests from `contexts`
+#            do not name (scripts/deploy_tools/ci_images.py). Hands on every image's digest.
+#   render   contents: read, packages: read. Checks out the commit `contexts` checked, renders the
+#            bundle with each built image pinned at its digest, runs the publish census and gates
+#            and the tag rule against the bundle at `prod`, scans it, and hands `out/` on.
 #   publish  packages: write, id-token: write. Checks out nothing. Pushes `sha-<X>` and signs
 #            it with cosign keyless under this workflow's identity. A `verify_drill` dispatch
 #            instead pushes an annotated bundle to `verify-drill` unsigned, and fails unless
@@ -66,14 +69,14 @@ name: promote
 #
 # The `schedule:` run fires when the weekly reboot's no-promotion window ends (D5.2b2). Inside
 # the window `decide` ends `deferred` and moves nothing, so this run promotes master's tip.
-# Every commit merged in the window was published by its own run, so this one skips render,
-# images and publish and starts at `promote`.
+# Every commit merged in the window was published by its own run, so this one skips every job
+# before `promote`.
 #
 # The promote rows of tests/repo/census_rows/test_census_rows_workflows.py hold every guard, permission and
 # handoff here.
 
 on:
-  # zizmor: ignore[dangerous-triggers] -- every job requires a successful push run of CI on master in this repository, `render` refuses a commit not on master, and no job checks out a pull-request ref.
+  # zizmor: ignore[dangerous-triggers] -- every job requires a successful push run of CI on master in this repository, `contexts` refuses a commit not on master, and no job checks out a pull-request ref.
   # `branches` keeps a pull request's CI run from starting a run that every job's guard then
   # skips. The job guards stay the security check.
   workflow_run:
@@ -217,7 +220,7 @@ env:
     }
 
 jobs:
-  render:
+  contexts:
     # The same guard opens every job: a successful push run of CI on master, or a dispatch of
     # master's copy of this file, so a branch's copy never runs with these tokens.
     if: >-
@@ -230,16 +233,14 @@ jobs:
       github.event.workflow_run.head_branch == 'master' &&
       github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    # test_lander_deadlines_cover_the_soak.py counts this in the landing's wait.
+    timeout-minutes: 5
     permissions:
       contents: read
       checks: read  # the CI re-check of a dispatched `sha`
-      packages: read  # the tag rule's pull of the bundle at `prod`
+      packages: read  # the pull of the newest signed bundle
     outputs:
       sha: ${{ steps.ancestry.outputs.sha }}
-    env:
-      # The gitleaks release assets' common URL prefix, in job env so the cache key can read it.
-      GITLEAKS_URL: https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_
     steps:
       # A dispatch has no workflow_run event, so it renders the `sha` input, or master's tip when
       # empty.
@@ -286,6 +287,143 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: uv run --frozen python scripts/deploy_tools/promote.py ci-verdict "$SHA"
 
+      - name: Render every image context
+        id: build
+        run: >-
+          uv run python scripts/renderer/homelab_render.py cluster
+          --out out --shared-only --all-images
+
+      - name: Fetch the pinned cosign and check its sha256
+        uses: $/.github/actions/pinned-tool
+        with:
+          tool: cosign
+          version: ${{ env.COSIGN_VERSION }}
+          sha256: ${{ env.COSIGN_SHA256 }}
+
+      # `cosign verify` passes no credentials and reads the docker config; the package is private.
+      - name: Log in to GHCR read-only
+        env:
+          GH_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          eval "$RETRY_FUNCTIONS"
+          ghcr_login
+
+      - name: Read the image digests the newest signed bundle records
+        id: known
+        env:
+          SHA: ${{ steps.ancestry.outputs.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --frozen python scripts/deploy_tools/promote.py known-digests "$SHA" out
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: contexts
+          path: |
+            out/images/
+            out/known-digests.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # `render` needs this, so a failing image stops every promotion.
+  images:
+    needs: contexts
+    if: >-
+      (github.event_name != 'workflow_dispatch' && github.run_attempt == '1' || contains(fromJSON('["DanielH2018", "github-actions[bot]"]'), github.triggering_actor)) &&
+      github.ref == 'refs/heads/master' && (
+      github.event_name == 'workflow_dispatch' || (
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-26.04
+    # About 3x the slowest measured run (a rebuild of all ten, 394s), at a 20-minute floor.
+    timeout-minutes: 20
+    concurrency:
+      group: images
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    # ci_images.py runs on the runner's python3, with no venv `.pth` to supply the import root.
+    env:
+      PYTHONPATH: scripts
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      # DECIDED: the download-artifact steps run once, unlike the curl and gh calls. Over
+      # 2026-10-13..11-12 no promote download failed at all; the host-packages-handoff
+      # action carries the full measurement.
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: contexts
+          path: out
+
+      # Before any credential exists: each context must hash to the tag tags.json names, or nothing
+      # is pushed.
+      - name: Check each image context against its content tag
+        id: plan
+        run: python3 scripts/deploy_tools/ci_images.py plan out
+
+      - name: Push each image no signed bundle records
+        id: push
+        env:
+          GH_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          eval "$RETRY_FUNCTIONS"
+          # Docker Hub can refuse the login a hosted runner ships with, and the build sends it on
+          # every base pull. Without it the pull is anonymous.
+          docker logout
+          ghcr_login
+          python3 scripts/deploy_tools/ci_images.py push out
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: image-digests
+          path: out/image-digests.json
+          if-no-files-found: error
+          retention-days: 7
+
+  render:
+    needs: [contexts, images]
+    if: >-
+      (github.event_name != 'workflow_dispatch' && github.run_attempt == '1' || contains(fromJSON('["DanielH2018", "github-actions[bot]"]'), github.triggering_actor)) &&
+      !inputs.reset_to_last_good &&
+      github.ref == 'refs/heads/master' && (
+      github.event_name == 'workflow_dispatch' || (
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read  # the tag rule's pull of the bundle at `prod`
+    outputs:
+      sha: ${{ needs.contexts.outputs.sha }}
+    env:
+      # The gitleaks release assets' common URL prefix, in job env so the cache key can read it.
+      GITLEAKS_URL: https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.contexts.outputs.sha }}
+          persist-credentials: false
+
+      # Python and uv for the renderer and promote.py.
+      - uses: $/.github/actions/setup
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: image-digests
+          path: digests
+
       # The bundle publishes the tags of every k8s entry in k8s/services.yml and every shared kind,
       # such as `cluster-vars`. The renderer writes each tag's `cluster/<tag>/` and its
       # Kustomization `flux/<tag>.yaml`, each shared kind's `cluster/<kind>/` and
@@ -297,8 +435,8 @@ jobs:
       # renders every tag. The bundle then holds the shared kinds and a root listing them, so
       # the first decryption of the cluster file gets a revision of its own (D3.3a).
       # A --role render writes only the named tags' image contexts, and --shared-only writes
-      # none, so both branches pass --all-images: the `images` job builds and pushes every image
-      # from out/images/ and refuses a render without tags.json.
+      # none, so both branches pass --all-images: out/images/digests.json then records every
+      # image, and the next run's `contexts` job reads it from the signed bundle.
       # The promote-render-no-tag-branch-renders-the-shared-kinds and
       # promote-render-tag-branch-writes-every-image-context rows of
       # tests/repo/census_rows/test_census_rows_workflows.py fail either branch without it.
@@ -309,11 +447,11 @@ jobs:
           # A command substitution, so set -e stops the step when the read fails.
           listed="$(uv run python scripts/deploy_tools/promote.py published-tags)"
           if [ -z "$listed" ]; then
-            uv run python scripts/renderer/homelab_render.py cluster --out out --shared-only --all-images
+            uv run python scripts/renderer/homelab_render.py cluster --image-digests digests/image-digests.json --out out --shared-only --all-images
           else
             roles=()
             while read -r tag; do roles+=(--role "$tag"); done <<< "$listed"
-            uv run python scripts/renderer/homelab_render.py cluster --out out --all-images "${roles[@]}"
+            uv run python scripts/renderer/homelab_render.py cluster --image-digests digests/image-digests.json --out out --all-images "${roles[@]}"
           fi
 
       # A refusal fails the job before any push, so `prod` stays where it was; --against-prod adds
@@ -380,65 +518,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # `publish` needs this, so a failing image stops every promotion.
-  images:
-    needs: render
-    if: >-
-      (github.event_name != 'workflow_dispatch' && github.run_attempt == '1' || contains(fromJSON('["DanielH2018", "github-actions[bot]"]'), github.triggering_actor)) &&
-      github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' || (
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))
-    runs-on: ubuntu-26.04
-    # About 3x the slowest measured run (a rebuild of all ten, 394s), at a 20-minute floor.
-    timeout-minutes: 20
-    concurrency:
-      group: images
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      packages: write
-    # ci_images.py runs on the runner's python3, with no venv `.pth` to supply the import root.
-    env:
-      PYTHONPATH: scripts
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      # DECIDED: the download-artifact steps run once, unlike the curl and gh calls. Over
-      # 2026-10-13..11-12 no promote download failed at all; the host-packages-handoff
-      # action carries the full measurement.
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: bundle
-          path: out
-
-      # Before any credential exists: each context must hash to the tag tags.json names, or nothing
-      # is pushed.
-      - name: Check each image context against its content tag
-        id: plan
-        run: python3 scripts/deploy_tools/ci_images.py plan out
-
-      - name: Push each image whose content tag GHCR does not serve
-        id: push
-        env:
-          GH_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          eval "$RETRY_FUNCTIONS"
-          # Docker Hub can refuse the login a hosted runner ships with, and the build sends it on
-          # every base pull. Without it the pull is anonymous.
-          docker logout
-          ghcr_login
-          python3 scripts/deploy_tools/ci_images.py push out
-
   publish:
-    needs: [render, images]
+    needs: render
     if: >-
       (github.event_name != 'workflow_dispatch' && github.run_attempt == '1' || contains(fromJSON('["DanielH2018", "github-actions[bot]"]'), github.triggering_actor)) &&
       github.ref == 'refs/heads/master' && (
