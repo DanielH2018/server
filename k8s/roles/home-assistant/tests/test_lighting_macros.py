@@ -203,17 +203,10 @@ def test_light_decision_presence_each_gate_blocks():
 
 
 def test_light_decision_passthrough_reasons_are_ungated():
-    # natural/wake/wake_fallback/off ignore the flags (the caller already gated).
+    # natural/wake/off ignore the flags (the caller already gated).
     assert _decision("natural", manual_off=True, person_home=False) == "natural"
     assert _decision("wake", lux_allowed=False) == "wake"
     assert _decision("off", light_on=True) == "off"
-
-
-def test_light_decision_wake_fallback_is_passthrough():
-    assert _decision("wake_fallback") == "wake_fallback"
-    assert (
-        _decision("wake_fallback", manual_off=True, presence=False) == "wake_fallback"
-    )
 
 
 def test_light_decision_unknown_reason_is_noop():
