@@ -57,7 +57,14 @@ a reader runs that older reader against the merge commit. On 2026-11-09 such a r
 landing has loaded from its checkout, and every module those import, function bodies included.
 With `--arm-merge --await-merge`, the landing first compares them with `origin/master` before
 it merges anything (#7830). After resolving the merge commit, step 1 compares them with the
-merge commit's first parent.
+merge commit's first parent, which leaves the PR's own changes out.
+
+**A re-land also compares the commits master took after the merge** (#12856). A re-land is a
+landing that finds its PR merged when it starts. On 2026-12-11 a re-land of
+[#11979](https://github.com/DanielH2018/server/pull/11979) waited on daniel-pi again, because
+its checkout lacked the landing fix of
+[#12003](https://github.com/DanielH2018/server/pull/12003), which merged after #11979. A
+landing that merges the PR itself skips this comparison, and so does one a fresh checkout runs.
 
 **After the merge, a stale checkout hands the grading to a fresh one without asking** (#8679).
 Step 1 then runs `land.sh --pr <n> --since <pre-merge>` from a fresh checkout of
