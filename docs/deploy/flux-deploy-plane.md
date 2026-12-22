@@ -2137,15 +2137,21 @@ A flux-owned service retires through its own render, in this order:
    The Kustomization then holds no object, and its inventory prune deletes the old ones.
    Deleting the function instead removes the Kustomization and leaves its objects behind, and
    so does a `verify` or `precheck` that returns `{}`. The renderer adds a gate Job to
-   `<tag>-verify` for each `flux_cronjob_gates` entry, so the PR also removes that default. A
+   `<tag>-verify` for each `flux_cronjob_gates` entry. To remove a gate Job, the PR removes
+   the entry and the CronJob it names together, because
+   `tests/deploy/test_cronjob_only_roles_include_the_gate.py` and
+   `tests/deploy/test_k8s_autodeploy_batch_gates.py` refuse a CronJob that renders with no
+   gate. The CronJob's schedule therefore stops at this PR, before the rest of the service. A
    role whose only verify Jobs are gates gains a `verify(ctx)` that returns
-   `{"job.yaml": []}`, which keeps the Kustomization. The PR carries a `Removes-Object:` line
+   `{"job.yaml": []}`, which keeps the Kustomization. A workload that leaves the render also
+   leaves each test census and `netpol_from` entry that names it, and the tests name each one
+   that remains. The PR carries a `Removes-Object:` line
    for each object (*Removing an object on purpose*). A `NO_RESTART` entry that
    names an emptied workload goes too, because the renderer refuses a name with no workload in
    the render. `promote` must move `prod` to a commit
    that holds this PR, and the objects must read `NotFound`, before the next step.
-   `scripts/validate/tests/renders/test_validate_cross_plane_retirement.py` renders the emptied form and the
-   deleted function.
+   `scripts/validate/tests/renders/test_validate_cross_plane_retirement.py` renders the
+   emptied form and the deleted function.
 1. **The retiring PR removes the `containers_list` entry and the role.** It carries a
    `Removes-Object:` line for each object with no prune exemption in every directory the tag
    still renders: `cluster/<tag>/` and each suffixed kind, whose objects arm 3 counts for
