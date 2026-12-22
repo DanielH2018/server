@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/service_catalog.py
-generated_at: 2026-12-21 23:01 UTC
-generated_sha: a3cbf6f7d
+generated_at: 2026-12-22 06:17 UTC
+generated_sha: b7c9d6ae2
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: a3cbf6f7d
 
 # Services
 
-76 service(s), each a k3s role. The Node column says where its pods can run. `pinned` names the only node they schedule on, so they stop when it goes down. `prefers` names the node they run on while it is up; they move to another node when it is down. `free` lets the scheduler pick. A role with no pods in its render configures something installed elsewhere, or routes to a backend outside the cluster.
+77 service(s), each a k3s role. The Node column says where its pods can run. `pinned` names the only node they schedule on, so they stop when it goes down. `prefers` names the node they run on while it is up; they move to another node when it is down. `free` lets the scheduler pick. A role with no pods in its render configures something installed elsewhere, or routes to a backend outside the cluster.
 
 | Service | Node | Route | Auth | Backup tier | Auto-deploy |
 |---|---|---|---|---|---|
@@ -54,6 +54,7 @@ generated_sha: a3cbf6f7d
 | longhorn-backup | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | longhorn-reconcile | free | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | longhorn-restore-drill | free | no route (infra role) | none (no route) | no declared tier (runtime claim named by a shell variable) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
+| longhorn-seed | free | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | longhorn-ui | no pods in its render | <span class="fqdn" data-host="longhorn.local">longhorn.local.&lt;domain&gt;</span> (LAN only) | Authelia two_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | maintainerr | prefers daniel-server | <span class="fqdn" data-host="maintainerr">maintainerr.&lt;domain&gt;</span> · <span class="fqdn" data-host="maintainerr.local">maintainerr.local.&lt;domain&gt;</span> | Authelia two_factor | weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
 | media-volume | no pods in its render | no route (infra role) | none (no route) | not Longhorn (media-local) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
