@@ -86,6 +86,24 @@ def test_a_change_that_raced_the_gate_onto_a_suspended_tag_waits_for_the_hold():
     assert sim.sleeps == 1
 
 
+def test_a_settled_wait_tells_a_moved_tag_from_its_dependent():
+    applied = [
+        *at(M, "traefik"),
+        kustomization("sonarr", f"master@sha1:{M}", depends_on=("traefik",)),
+    ]
+    old, new = digests(traefik="1", sonarr="s"), digests(traefik="2", sonarr="s")
+    result = Sim(polls=[applied], published={M: new, P: old}).wait(services=())
+    assert result.verdict == "settled"
+    assert (result.tags, result.moved) == (("sonarr", "traefik"), ("traefik",))
+
+
+def test_a_settled_wait_on_a_widened_set_says_no_tag_moved():
+    vanished = {M: digests(traefik="2")}
+    result = Sim(polls=[at(M, "traefik")], published=vanished).wait(services=())
+    assert result.verdict == "settled" and result.widened
+    assert (result.tags, result.moved) == (("traefik",), ())
+
+
 def test_a_widened_set_attributes_a_hold_by_the_prs_services_alone():
     """On a widened set: every listed name joins the tags, so it is no evidence."""
     sim = Sim(

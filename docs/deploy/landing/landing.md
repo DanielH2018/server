@@ -1095,8 +1095,10 @@ A field the landing never reached reads `-`.
   Cause `landing-live` beside `refused` and exit 75 means no landing started, because
   another landing of the PR is live (*One landing of a PR at a time*). Cause `pr-closed`
   beside `refused` means the PR was closed without merging; it keeps `refused`'s
-  `next=fix-and-rerun`, and backprop's landing signal does not count it. Four more causes
+  `next=fix-and-rerun`, and backprop's landing signal does not count it. Five more causes
   exist only to change `next`:
+    - `outside-diff` beside `unhealthy`: the PR's diff reached none of the unhealthy tags
+      (*An unhealthy tag the PR's diff did not reach*).
     - `updater-not-due` beside `deferred`: a host's updater timer is not armed, or its next
       fire is more than 45 minutes away, so the detail names the updater's start command.
     - `own-red` beside `ci-red`: master CI is red on the merge commit itself and green on
@@ -1222,6 +1224,58 @@ yet. The gate then grades the live workload against that newer definition, which
 would otherwise refuse to grade at all. When master moves while the gate runs, the probe still
 refuses, and the landing ends `deferred`, cause `gate-stale`, with `outcome.STALE_GATE_NOTE`
 rather than the store wording. `cc-wait land` reports that deferral as `gave-up` too: re-run `land.sh`.
+
+### An unhealthy tag the PR's diff did not reach
+
+The gate covers every tag of the changed set, which holds more than the tags the PR changed.
+A tag that depends on a changed one joins it, so a PR to traefik's role gates every routed
+service. The verdict stays `unhealthy` for a fault on such a tag, because a PR that breaks a
+dependency breaks its dependents. The `VERDICT:` line then names the tags the diff did not
+reach (`land_lib/health_verdict.py:health`).
+
+- **The digests decide what the diff reached.** `WaitResult.moved` holds the tags whose own
+  render moved, and the tags the PR's paths name join them. Every other gated tag came in as a
+  dependent. When the older `digests.json` belongs to an earlier ancestor than the first
+  parent, a tag another merge moved counts as reached too.
+- **Cause `outside-diff`, `next=rerun`**, when every unhealthy tag is outside the diff and no
+  tag went ungraded. Find out what broke the tag, then re-run once it is healthy. One
+  unhealthy tag the diff did reach keeps the plain verdict and `next=fix-and-rerun`.
+- **A widened changed set never sets the cause.** It gates every tag because no digests could
+  be compared, so the PR's paths are the only evidence. The line says which unhealthy tags no
+  path of the PR names, and the log says why the set widened.
+
+### A PR that stops a workload on purpose
+
+A drill, or a migration that holds a service at 0 replicas, fails the health gate by design. The
+PR declares it with one line per failing input, in the message of any of its commits:
+
+```text
+Intended-Outage: <tag> <input>
+```
+
+- `<tag>` is the deploy tag the gate reads as failing.
+- `<input>` is an alert's name, such as `PVCFull`, or the `instance` of a probe that
+  reads 0, such as `http://airflow-scheduler.homelab.svc.cluster.local:8974/health`. A failing
+  `probe.py health <tag>` prints each name on its `PROBE-FAILING:` line
+  (`scripts/lib/failing_inputs.py`).
+- The gate fails on a critical alert, a `verify="true"` alert, and a probe. Any other warning
+  alert never fails it and needs no line. `AirflowSchedulerDown` is one: the drill that fires it
+  declares the probe.
+
+When the declared inputs are the only ones failing, the landing ends `intended-outage`, exit 0,
+and the line names each input it saw. It ends `settled` when nothing failed. It stays
+`unhealthy` when any other input fails, on that tag or another
+(`scripts/deploy_tools/tests/land_deploy/test_land_gate_grade_properties.py::test_a_landing_is_green_only_when_every_failing_input_is_declared`).
+
+- **Some failures cannot be declared.** A rollout that did not finish, a probe that stopped
+  reporting and a container on the Pi print no `PROBE-FAILING:` line.
+- **The line must be in a commit before the merge.** The landing reads the PR's commits, not its
+  body, so an edit after a red landing excuses nothing. Commits it cannot read declare nothing.
+- **The declaration does not reach the soak.** A declared alert that is critical or
+  `verify="true"` can still fail `flux/soak`, which ends the landing `deploy-failed` before the
+  gate runs.
+- **`intended-outage` is not `settled`.** A later landing that ends with it does not clear an
+  earlier `unhealthy` landing of the same tags on the deploy UI (`outcome.REGRADED_BY`).
 
 ### What the gate catches that promote's verdict and the soak do not
 

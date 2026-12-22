@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from diagnostics.probe_lib import health, health_alerts
-from lib import observability
+from lib import failing_inputs, observability
 from diagnostics.probe_lib.health_rollout import parse_pods
 from lib import kubectl
 from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
@@ -235,6 +235,23 @@ def test_a_probe_with_no_sample_newer_than_the_rollout_after_the_wait_is_flagged
     code, lines = run(FakeProm(probe(1, APPLIED - 1)), has_route=True)
     assert code == 1
     assert any("reported no sample after" in line for line in lines)
+
+
+def test_a_failed_alert_plane_names_each_failing_input():
+    fake = FakeProm(
+        alert(APPLIED + 5) + START + probe(0, lambda now: now - 1),
+    )
+    _, lines = run(fake, has_route=True)
+    named = failing_inputs.parse("\n".join(lines))
+    assert named == {"SomethingBroke", "https://www.local.example"}
+
+
+def test_a_failure_that_is_no_reading_leaves_the_tag_unnamed():
+    """A probe that stopped reporting is no declared outage, whatever fails beside it."""
+    fake = FakeProm(alert(APPLIED + 5) + START + probe(0, APPLIED - 1))
+    code, lines = run(fake, has_route=True)
+    assert code == 1
+    assert failing_inputs.parse("\n".join(lines)) == frozenset()
 
 
 def test_a_re_read_that_fits_the_deadline_polls_only_what_is_left_of_it():

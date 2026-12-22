@@ -76,7 +76,7 @@ class Fakes:
     # `git diff --name-only <since>..<merge>`: its exit code and the paths it prints.
     changed: str = ""
     changed_rc: int = 0
-    gate: tuple[bool, list[str]] = field(
+    gate: tuple[bool, list[str]] | GateResult = field(
         default_factory=lambda: (True, ["sonarr: healthy"])
     )
     gate_snapshot: Path | None = Path("/snap")
@@ -351,7 +351,7 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
 
     def gate(tags, cwd=None):
         calls.append(("gate", (tags,), {"cwd": cwd}))
-        return GateResult(*f.gate)
+        return f.gate if isinstance(f.gate, GateResult) else GateResult(*f.gate)
 
     @contextlib.contextmanager
     def snapshot(primary, sha):

@@ -156,10 +156,13 @@ the catalogue of what each DAG loads.
   claim with `sudo k3s kubectl -n homelab delete pvc <old claim>`, and the StorageClass's
   `Delete` policy removes the volume. Do it before the next 03:30 UTC `daily-backup`: a claim
   that left its tier list joins the `default` group, which that job backs up even detached.
-- **A `migrate` landing reads `VERDICT: unhealthy` by design.** `migrate` scales the scheduler
-  to 0, so the blackbox probe of `airflow-scheduler:8974/health` fails the alert plane of
-  `probe.py health airflow` while every workload is healthy. Before `cutover`, check that the
-  probe is the only failing input and that the successor's pod is Ready.
+- **A `migrate` PR declares its outage in a commit message.** `migrate` scales the scheduler
+  to 0, so the blackbox probe of its health server fails the alert plane of
+  `probe.py health airflow` while every workload is healthy. With the line
+  `Intended-Outage: airflow http://airflow-scheduler.homelab.svc.cluster.local:8974/health` the
+  landing ends `VERDICT: intended-outage`, and without it `unhealthy`. Any other failing input
+  still ends it `unhealthy` (`docs/deploy/landing/landing.md`, *A PR that stops a workload on
+  purpose*). Before `cutover`, check that the successor's pod is Ready.
 - **A change that leaves `off` also lists the next claim under `r2_backup_claims` in `k8s/services.yml`.** A `longhorn` claim in no tier list backs up daily to B2.
 
 ## Read a task's state from Airflow and its log from Loki

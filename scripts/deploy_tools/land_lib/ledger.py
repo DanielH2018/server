@@ -5,8 +5,8 @@ how long master CI took after it, the deploy. `transitions.py` writes each state
 landing enters it, so a landing that dies before this line still leaves its history.
 
 `cause` is a one-token reason beside a `deploy-failed` verdict: `tag-miss`, `promote-held`,
-`soak-failed`, or `reconcile-held` for a host whose failed reconcile holds its updates. Three other verdicts carry one
-too. `deferred` carries `promote-timeout` for a promotion wait that no promotion covered in
+`soak-failed`, or `reconcile-held` for a host whose failed reconcile holds its updates. Four other verdicts carry one
+too. `unhealthy` carries `outside-diff` when the PR's diff reached no unhealthy tag. `deferred` carries `promote-timeout` for a promotion wait that no promotion covered in
 time, `gate-unreadable` or `gate-stale` for a health gate that graded nothing,
 `gate-unreadable` also for a promotion wait on a host with no kubectl or kubeconfig, and
 `updater-not-due` for a host whose updater the operator must start. `ci-red` carries `own-red`,
