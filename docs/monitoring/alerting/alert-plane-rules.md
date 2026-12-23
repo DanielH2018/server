@@ -287,8 +287,7 @@ sets equal.
 
 `files/rules/hosts.yaml` holds the host rules, one copy per host. Its disk, memory,
 temperature and UPS rules replace monitor-bridge's `disk`, `memory`, `host_temp` and `ups`
-checks. Its Pi pressure rules replace the Prometheus half
-of `pi_pressure`. `HostClockUnsynchronised` ports no bridge check: it pages
+checks. Its Pi pressure rules cover the Pi's load, memory and disk. `HostClockUnsynchronised` ports no bridge check: it pages
 a host whose kernel reports its clock as not synchronized, or more than 0.5s off, for 15 minutes.
 The generator renders each host its own copy, as for `host-checks`.
 

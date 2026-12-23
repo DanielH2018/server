@@ -200,7 +200,7 @@ def test_hostvars_carries_every_hosts_inventory_address():
     text = render_shipped_text(path, v.template_context(path))
     box, pi = (host_vars(h)["server_ip"] for h in ("daniel-box", "daniel-pi"))
     assert f"https://{box}:6443/version" in text
-    assert f"http://{pi}:51821" in text
+    assert f"http://{pi}:9100/metrics" in text
 
 
 def test_a_component_no_package_lists_has_no_host():
