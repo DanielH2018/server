@@ -101,7 +101,7 @@ def test_arr_queue_msg_is_sanitized(cfg):
 # `Config` is a dataclass, so it gets an auto-generated __repr__ over EVERY field. A bare
 # `print(cfg)`, an f-string in a log line, or a traceback rendering locals would otherwise put
 # 16 secrets into the pod log — the HA long-lived token, both B2 keys, the Cloudflare analytics
-# token, the speedtest token, the SMTP password, five Discord webhook URLs and five *arr API
+# token, the speedtest token, the SMTP password, four Discord webhook URLs and five *arr API
 # keys — and promtail ships that log to Loki. Each is marked `field(repr=False)` at its
 # declaration in the domain module.
 #
@@ -125,7 +125,6 @@ _SECRET_ENV = {
     "DISCORD_CROWDSEC_WEBHOOK_URL": "https://discord.example/sentinel-crowdsec",
     "DISCORD_GITOPS_WEBHOOK_URL": "https://discord.example/sentinel-gitops",
     "DISCORD_ARR_WEBHOOK_URL": "https://discord.example/sentinel-arr",
-    "DISCORD_HEALTHCHECKS_WEBHOOK_URL": "https://discord.example/sentinel-hc",
     "N8N_API_KEY": "sentinel-n8n-key",
     "SONARR_API_KEY": "sentinel-sonarr-key",
     "RADARR_API_KEY": "sentinel-radarr-key",
