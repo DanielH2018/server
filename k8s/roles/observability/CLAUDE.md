@@ -12,12 +12,11 @@ shapes they share in `builder_lib/common.py`.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=observability` gates the rollout
 - **Images:** `otel/opentelemetry-collector-contrib` (`observability_k8s_collector_image`),
-  `grafana/loki` (`observability_k8s_loki_image`), `prom/prometheus`
-  (`observability_k8s_prometheus_image`), `prom/alertmanager`
+  `prom/prometheus` (`observability_k8s_prometheus_image`), `prom/alertmanager`
   (`observability_k8s_alertmanager_image`), `grafana/grafana`
   (`observability_k8s_grafana_image`), `registry.k8s.io/kube-state-metrics/kube-state-metrics`
   (`observability_k8s_kube_state_metrics_image`), `grafana/tempo`
-  (`observability_k8s_tempo_image`)
+  (`observability_k8s_tempo_image`), `grafana/loki` (`k8s_loki_image`)
 - **Route:** `grafana.<domain>` · `grafana.local.<domain>`, Authelia one_factor
 - **Claims:** `alertmanager-data` (no backup (StorageClass longhorn-nobackup)), `grafana-data`
   (no backup (StorageClass longhorn-nobackup)), `loki-data` (no backup (StorageClass

@@ -102,7 +102,6 @@ def deployment(ctx: Context) -> Manifest:
     sidecar = wireguard.sidecar(
         ctx,
         "slskd",
-        image=ctx["slskd_k8s_wireguard_image"],
         mod=ctx["slskd_k8s_mullvad_mod"],
         secret_mount=ctx["slskd_k8s_secret_mount"],
         location=ctx["slskd_k8s_mullvad_location"],

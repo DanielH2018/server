@@ -163,7 +163,7 @@ def _agent_sidecar(ctx: Context) -> Manifest:
 def _access_log_rotate(ctx: Context) -> Manifest:
     return {
         "name": "access-log-rotate",
-        "image": ctx["traefik_k8s_logrotate_image"],
+        "image": ctx["k8s_alpine_image"],
         "imagePullPolicy": "IfNotPresent",
         # copytruncate, not SIGUSR1: signalling needs shareProcessNamespace, unset on this pod
         # on purpose. No readinessProbe: a sidecar's readiness would pull the whole edge out of

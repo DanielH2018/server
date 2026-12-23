@@ -286,13 +286,10 @@ def test_every_k8s_image_file_gets_pin_digests_from_a_package_rule() -> None:
             for d in EXPECTED_DEPS
             if d.manager == "regex"
             and d.datasource == "docker"
-            and d.file.startswith("k8s/roles/")
-            and d.file.endswith("/defaults/main.yml")
+            and re.fullmatch(r"k8s/(roles/[^/]+/defaults/main|vars)\.yml", d.file)
         }
     )
-    assert "k8s/roles/loki-homelab/defaults/main.yml" in files, (
-        "no docker dep extracted from a known role's defaults; this census is empty"
-    )
+    assert {"k8s/vars.yml", "k8s/roles/loki-homelab/defaults/main.yml"} <= set(files)
     uncovered = [f for f in files if _pin_digest_rule_for(f) is None]
     assert not uncovered, (
         f"no packageRule sets pinDigests for the k8s-images manager's pins in {len(uncovered)} "

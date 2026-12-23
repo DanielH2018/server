@@ -749,7 +749,7 @@ conventions above do not apply to these files.
 
 `scripts/validate/alert_tools.sh` provisions `promtool` and `amtool` at the tags of the
 role's `observability_k8s_prometheus_image` and `observability_k8s_alertmanager_image` pins,
-`lokitool` at the tag of `loki-homelab`'s `loki_homelab_k8s_image` pin, and `pint` at the
+`lokitool` at the tag of the `k8s_loki_image` pin in `k8s/vars.yml`, and `pint` at the
 `pint_version` it pins itself, which a Renovate regex manager bumps. It installs them into `alert-tools/` under the git common dir (`git rev-parse
 --git-common-dir`). Every worktree of a clone shares that cache. The first run in a clone
 downloads about 180 MB, and a later worktree of the same clone downloads nothing. To run a
