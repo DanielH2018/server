@@ -30,10 +30,9 @@ the container's name, because it names the *check* and the rules select it. A gr
 - Sidecar: `files/autofix.py` and the Lidarr actuators' `files/lidarr_stalls.py`,
   `files/lidarr_backlog.py` and `files/lidarr_imports.py`, mounted from a ConfigMap along
   with monitor-bridge's `bridge/common.py` and `scripts/lib/check_exporter.py`, the check
-  exporter, at `lib/check_exporter.py` (`defaults/main.yml`'s `autofix_bridge_modules` names
-  all six).
+  exporter, at `lib/check_exporter.py`.
   **Never fork a second copy of either shared module here**; edit it where it lives.
-  `builder.py:script_configmap` embeds every module into the rendered ConfigMap
+  `builder.py:script_configmap` embeds every module `autofix.py` imports into the rendered ConfigMap
   `autofix-bridge-script`, so an edit to any of the six changes this role's render, and an
   edit to `check_exporter.py` rolls the crowdsec and monitor-bridge pods too. The renderer's restart annotation (`RESTART_ANNOTATION` in
   `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_autofix_bridge_script.py` holds both the

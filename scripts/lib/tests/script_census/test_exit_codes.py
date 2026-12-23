@@ -258,10 +258,14 @@ _OWN_USAGE_CODE = re.compile(r"\bUSAGE\w*\s*=\s*64\b|\b(?:exit\(|return )64\b")
 SHIPPED_SCRIPTS_TAKE_64_FROM_OS = Census(
     name="shipped-scripts-take-the-usage-code-from-os",
     reason=(
-        "A script a host package ships cannot import `lib.exit_codes`, and `os.EX_USAGE` is "
-        "the same 64 from the standard library. Use it in place of a copy."
+        "A script that a host package or a role ships cannot import `lib.exit_codes`, and "
+        "`os.EX_USAGE` is the same 64 from the standard library. Use it in place of a copy."
     ),
-    files=lambda: [rel for rel in tracked("hosts/*.py") if "/tests/" not in rel],
+    files=lambda: [
+        rel
+        for rel in tracked("hosts/*.py", "k8s/roles/*/files/*.py")
+        if "/tests/" not in rel
+    ],
     offence=lambda s: [f"writes {m}" for m in _OWN_USAGE_CODE.findall(s.text)],
     red=(
         Subject("a.py", "USAGE_ERROR = 64\n"),
@@ -273,7 +277,9 @@ SHIPPED_SCRIPTS_TAKE_64_FROM_OS = Census(
         Subject("b.py", "RESTART_NAME_MAX = 64\n"),
     ),
     min_matches=60,
-    must_find=frozenset({"hosts/lib/bootstrap_anchor.py"}),
+    must_find=frozenset(
+        {"hosts/lib/bootstrap_anchor.py", "k8s/roles/monitor-bridge/files/cli.py"}
+    ),
 )
 USAGE_ROWS = pytest.mark.parametrize(
     "row", [USAGE_IS_64, SHIPPED_SCRIPTS_TAKE_64_FROM_OS], ids=lambda row: row.name

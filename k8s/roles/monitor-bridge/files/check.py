@@ -222,6 +222,7 @@ def run_once(
 if __name__ == "__main__":
     # `python check.py --once` is what stale runbooks still run; without this it exits 0 having
     # printed nothing, which reads as a clean run.
+    import os
     import sys
 
     if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
@@ -229,5 +230,4 @@ if __name__ == "__main__":
         sys.exit(0)
 
     print("the entry point is cli.py — run `python cli.py` instead", file=sys.stderr)
-    # 64 is sysexits' EX_USAGE, the repo's usage-error code (`lib/exit_codes.py`).
-    sys.exit(64)
+    sys.exit(os.EX_USAGE)

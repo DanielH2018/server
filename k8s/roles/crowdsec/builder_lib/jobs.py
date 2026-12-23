@@ -1,15 +1,18 @@
 """The jobs sidecar's code and identity, and the CronJob that looks up the home addresses."""
 
+from lib.repo_paths import JOB_FILES, SCRIPTS
 from renderer.builders import workload
-from renderer.builders.payload import repo_file, role_file, role_scripts
+from renderer.builders.payload import flat_key, key_items, role_scripts
 from renderer.builders.role import Context, Manifest
 
-JOB_FILES = (
+# The scheduler, then each job it starts by path.
+SIDECAR_SCRIPTS = (
     "crowdsec_jobs.py",
     "remote_allowlist.py",
     "appsec_verify.py",
     "bouncer_prune.py",
     "home_allowlist.py",
+    "home_ips_discover.py",
 )
 # What the `crowdsec-home-ips` CronJob runs, out of the `crowdsec-jobs` ConfigMap.
 HOME_IPS = "files/home_ips_discover.py"
@@ -44,36 +47,37 @@ def _named(ctx: Context, kind: str, name: str) -> Manifest:
     }
 
 
+def _sidecar_code(ctx: Context) -> dict[str, str]:
+    """Each file the sidecar mounts at /jobs: its scripts, what they import and the kubeconfig."""
+    code = {"kubeconfig": KUBECONFIG % ctx["k8s_namespace"]}
+    for script in SIDECAR_SCRIPTS:
+        code |= role_scripts(ctx, f"files/{script}", roots=(JOB_FILES, SCRIPTS))
+    return code
+
+
+def sidecar_volume(ctx: Context) -> Manifest:
+    """The sidecar's /jobs volume, which mounts each key of `crowdsec-jobs` at its path."""
+    return {
+        "name": "crowdsec-jobs-code",
+        "configMap": {"name": "crowdsec-jobs", "items": key_items(_sidecar_code(ctx))},
+    }
+
+
 def jobs_configmap(ctx: Context) -> list[Manifest]:
-    """The `crowdsec-jobs` ConfigMap and its `crowdsec-jobs-lib` companion.
+    """The `crowdsec-jobs` ConfigMap: the scheduler, its jobs and kubectl's kubeconfig.
 
-    `crowdsec-jobs` holds the scheduler, its jobs and kubectl's kubeconfig. Python puts the
-    scheduler's own directory on sys.path, so the files sit flat at the mount.
-    `crowdsec-jobs-lib` carries the check exporter, which the sidecar's projected volume
-    mounts at `lib/check_exporter.py`, so the scheduler imports it as
-    `from lib import check_exporter`, as a checkout does. The `crowdsec-home-ips` CronJob
-    mounts `HOME_IPS` and what it imports out of `crowdsec-jobs` too.
+    Python puts the scheduler's own directory on sys.path, so the scripts sit flat at the
+    mount, and a module of `scripts/` at its path there. The `crowdsec-home-ips` CronJob
+    mounts `HOME_IPS` and what it imports out of this ConfigMap too.
 
-    No secret goes in either, and the sidecar takes none from a Secret. A change here
+    No secret goes in, and the sidecar takes none from a Secret. A change here
     changes the role's render, so the shared rollout restart restarts the whole engine pod,
     LAPI included. That restart is the cost of every job edit.
     """
-    code = {name: role_file(ctx, f"files/{name}") + "\n" for name in JOB_FILES}
     return [
         {
             **_named(ctx, "ConfigMap", "crowdsec-jobs"),
-            "data": {
-                "kubeconfig": KUBECONFIG % ctx["k8s_namespace"],
-                **code,
-                **role_scripts(ctx, HOME_IPS),
-            },
-        },
-        {
-            **_named(ctx, "ConfigMap", "crowdsec-jobs-lib"),
-            "data": {
-                "check_exporter.py": repo_file(ctx, "scripts/lib/check_exporter.py")
-                + "\n"
-            },
+            "data": {flat_key(p): text for p, text in _sidecar_code(ctx).items()},
         },
     ]
 
@@ -235,7 +239,7 @@ def home_ips_cronjob(ctx: Context) -> Manifest:
     label warns on apply; nothing refuses it. The pod leaves from the node's address,
     outside NetworkPolicy selection, so it needs no `netpol_from` grant.
     `ClusterFirstWithHostNet` keeps `kubernetes.default.svc` resolvable. Its code is the
-    crowdsec-jobs ConfigMap; `items` mounts only the two files this job runs.
+    crowdsec-jobs ConfigMap; `items` mounts only the files this job runs.
     """
     period = ctx["crowdsec_k8s_home_ips_period_minutes"]
     labels = {"app": "crowdsec-home-ips"}
@@ -342,10 +346,7 @@ def home_ips_pod(ctx: Context) -> Manifest:
                 "name": "crowdsec-home-ips-code",
                 "configMap": {
                     "name": "crowdsec-jobs",
-                    "items": [
-                        {"key": name, "path": name}
-                        for name in role_scripts(ctx, HOME_IPS)
-                    ],
+                    "items": key_items(role_scripts(ctx, HOME_IPS)),
                 },
             }
         ],
