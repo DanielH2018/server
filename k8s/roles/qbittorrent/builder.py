@@ -253,7 +253,7 @@ def prefs_check_secret(ctx: Context) -> Manifest:
 def prefs_check_cronjob(ctx: Context) -> Manifest:
     container = {
         "name": PREFS_CHECK,
-        "image": ctx["qbittorrent_k8s_prefs_check_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "/config/prefs_check.py"],
         "env": [

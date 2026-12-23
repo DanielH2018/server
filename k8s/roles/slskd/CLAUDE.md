@@ -11,7 +11,7 @@ into `media/music`.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=slskd` gates the rollout
 - **Images:** `slskd/slskd` (`slskd_k8s_image`), `ghcr.io/mrusse/soularr`
   (`slskd_k8s_soularr_image`), `lscr.io/linuxserver/wireguard` (`slskd_k8s_wireguard_image`),
-  `python` (`slskd_k8s_track_fetch_image`)
+  `python` (`k8s_python_image`)
 - **Route:** `slskd.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `slskd-config` (no backup (StorageClass longhorn-nobackup)), `media-data` (not
   Longhorn (media-local))

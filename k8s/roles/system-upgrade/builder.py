@@ -168,7 +168,7 @@ def plan(ctx: Context, mode: str, control_plane: Manifest, deadline: int) -> Man
                 ]
             },
             "prepare": {
-                "image": ctx["system_upgrade_gate_image"],
+                "image": ctx["k8s_python_image"],
                 "command": ["python3"],
                 "args": [
                     "/host/usr/lib/homelab/k3s_gates.py",

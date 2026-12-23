@@ -7,8 +7,8 @@ Run: uv run python scripts/dev/autodeploy_renovate_paths.py [--fix]
 must stay out of Renovate's automerge. Two rules in renovate.json hold it out, and this script
 writes the `matchFileNames` of both from `lib.k8s_roles.k8s_autodeploy_denylist`:
 
-- the image rule: each denied role's `defaults/main.yml`, and `k8s/vars.yml`, which holds
-  `crowdsec_k8s_image` because more than one denied role reads it.
+- the image rule: each denied role's `defaults/main.yml`, and `k8s/vars.yml`, which holds the
+  images several roles run, each in at least one denied role.
 - the base-image rule: `templates/Dockerfile*.j2` of each denied role that has one, because the
   image rule's manager reads no `FROM` line.
 

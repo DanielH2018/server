@@ -30,7 +30,6 @@ from renderer.builders.secret_ref import wrap
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,
     RenderError,
-    flux_job_image,
     render_tag,
     role_context,
 )
@@ -360,8 +359,7 @@ VERIFYING = (
     + """
 
 def verify(ctx):
-    spec = {"image": ctx["flux_job_image"]}
-    return {"job.yaml": [{"kind": "Job", "metadata": {"name": "w"}, "spec": spec}]}
+    return {"job.yaml": [{"kind": "Job", "metadata": {"name": "w"}}]}
 """
 )
 
@@ -374,7 +372,6 @@ def test_a_builders_verify_writes_the_verify_files_unlabelled(tmp_path):
     assert PRECHECK not in rendered.kinds
     (doc,) = _docs(rendered.kinds[VERIFY]["job.yaml"])
     assert doc["metadata"] == {"name": "w"}
-    assert doc["spec"]["image"] == flux_job_image()
 
 
 def test_a_builder_without_verify_writes_no_verify_directory(tmp_path):

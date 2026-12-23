@@ -43,7 +43,7 @@ def cronjob(ctx: Context) -> Manifest:
     uid = ctx["longhorn_seed_k8s_uid"]
     container = {
         "name": NAME,
-        "image": ctx["longhorn_seed_k8s_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "/config/longhorn_seed.py"],
         "env": [

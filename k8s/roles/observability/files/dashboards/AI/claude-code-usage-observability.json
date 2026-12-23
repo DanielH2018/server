@@ -123,7 +123,7 @@
       },
       "targets": [
         {
-          "expr": "sum(sum_over_time({service_name=\"claude-code\"} | event_name=`api_request` | unwrap cost_usd [$__range]))",
+          "expr": "sum(sum_over_time({service_name=~\"claude-code.*\"} | event_name=`api_request` | unwrap cost_usd [$__range]))",
           "queryType": "instant",
           "refId": "A"
         }
@@ -360,13 +360,13 @@
             "lastNotNull"
           ],
           "fields": "",
-          "values": false
+          "values": true
         },
         "showUnfilled": true
       },
       "targets": [
         {
-          "expr": "sum by (model) (sum_over_time({service_name=\"claude-code\"} | event_name=`api_request` | unwrap cost_usd [$__range]))",
+          "expr": "sum by (model) (sum_over_time({service_name=~\"claude-code.*\"} | event_name=`api_request` | unwrap cost_usd [$__range]))",
           "legendFormat": "{{model}}",
           "queryType": "instant",
           "refId": "A"
@@ -404,7 +404,7 @@
       "targets": [
         {
           "limit": 20,
-          "query": "{resource.service.name=\"claude-code\"}",
+          "query": "{resource.service.name=~\"claude-code.*\"}",
           "queryType": "traceql",
           "refId": "A",
           "tableType": "traces"
@@ -438,7 +438,7 @@
       "id": 14,
       "targets": [
         {
-          "expr": "quantile_over_time(0.95, {service_name=\"claude-code\"} | event_name=`api_request` | unwrap duration_ms [$__auto]) by (model)",
+          "expr": "quantile_over_time(0.95, {service_name=~\"claude-code.*\"} | event_name=`api_request` | unwrap duration_ms [$__auto]) by (model)",
           "legendFormat": "{{model}}",
           "queryType": "range",
           "refId": "A"
@@ -486,7 +486,7 @@
       "id": 16,
       "targets": [
         {
-          "expr": "sum by (tool_name) (count_over_time({service_name=\"claude-code\"} | event_name=`tool_result` [$__auto]))",
+          "expr": "sum by (tool_name) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`tool_result` [$__auto]))",
           "legendFormat": "{{tool_name}}",
           "queryType": "range",
           "refId": "A"
@@ -519,7 +519,7 @@
       "id": 17,
       "targets": [
         {
-          "expr": "quantile_over_time(0.95, {service_name=\"claude-code\"} | event_name=`tool_result` | unwrap duration_ms [$__auto]) by (tool_name)",
+          "expr": "quantile_over_time(0.95, {service_name=~\"claude-code.*\"} | event_name=`tool_result` | unwrap duration_ms [$__auto]) by (tool_name)",
           "legendFormat": "{{tool_name}}",
           "queryType": "range",
           "refId": "A"
@@ -555,7 +555,7 @@
       "id": 18,
       "targets": [
         {
-          "expr": "sum by (tool_name) (count_over_time({service_name=\"claude-code\"} | event_name=`tool_result` | success=`false` [$__auto]))",
+          "expr": "sum by (tool_name) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`tool_result` | success=`false` [$__auto]))",
           "legendFormat": "{{tool_name}}",
           "queryType": "range",
           "refId": "A"
@@ -604,7 +604,7 @@
       "id": 20,
       "targets": [
         {
-          "expr": "sum by (hook_event) (count_over_time({service_name=\"claude-code\"} | event_name=`hook_execution_complete` [$__auto]))",
+          "expr": "sum by (hook_event) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`hook_execution_complete` [$__auto]))",
           "legendFormat": "{{hook_event}}",
           "queryType": "range",
           "refId": "A"
@@ -638,7 +638,7 @@
       "id": 21,
       "targets": [
         {
-          "expr": "quantile_over_time(0.95, {service_name=\"claude-code\"} | event_name=`hook_execution_complete` | unwrap total_duration_ms [$__auto]) by (hook_event)",
+          "expr": "quantile_over_time(0.95, {service_name=~\"claude-code.*\"} | event_name=`hook_execution_complete` | unwrap total_duration_ms [$__auto]) by (hook_event)",
           "legendFormat": "{{hook_event}}",
           "queryType": "range",
           "refId": "A"
@@ -665,7 +665,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Sums cost_usd over every api_request event in the dashboard's time range. An API-equivalent estimate, not an invoice, on a subscription plan. Splits spend between interactive use and automation.",
+      "description": "Sums cost_usd over every api_request event in the dashboard's time range. An API-equivalent estimate, not an invoice, on a subscription plan. Splits spend between interactive use and automation. The bar named Value #A holds the events that carry no entrypoint.",
       "fieldConfig": {
         "defaults": {
           "decimals": 2,
@@ -688,13 +688,13 @@
             "lastNotNull"
           ],
           "fields": "",
-          "values": false
+          "values": true
         },
         "showUnfilled": true
       },
       "targets": [
         {
-          "expr": "sum by (app_entrypoint) (sum_over_time({service_name=\"claude-code\"} | event_name=`api_request` | unwrap cost_usd [$__range]))",
+          "expr": "sum by (app_entrypoint) (sum_over_time({service_name=~\"claude-code.*\"} | event_name=`api_request` | unwrap cost_usd [$__range]))",
           "legendFormat": "{{app_entrypoint}}",
           "queryType": "instant",
           "refId": "A"
@@ -730,7 +730,7 @@
       "id": 24,
       "targets": [
         {
-          "expr": "sum by (trigger, precompute_reuse) (count_over_time({service_name=\"claude-code\"} | event_name=`compaction` [$__auto]))",
+          "expr": "sum by (trigger, precompute_reuse) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`compaction` [$__auto]))",
           "legendFormat": "{{trigger}} / reuse={{precompute_reuse}}",
           "queryType": "range",
           "refId": "A"
@@ -799,7 +799,7 @@
       "id": 26,
       "targets": [
         {
-          "expr": "sum by (agent_type) (count_over_time({service_name=\"claude-code\"} | event_name=`subagent_completed` [$__auto]))",
+          "expr": "sum by (agent_type) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`subagent_completed` [$__auto]))",
           "legendFormat": "{{agent_type}}",
           "queryType": "range",
           "refId": "A"
@@ -834,7 +834,7 @@
       "id": 27,
       "targets": [
         {
-          "expr": "sum by (skill_name) (count_over_time({service_name=\"claude-code\"} | event_name=`skill_activated` [$__auto]))",
+          "expr": "sum by (skill_name) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`skill_activated` [$__auto]))",
           "legendFormat": "{{skill_name}}",
           "queryType": "range",
           "refId": "A"
@@ -869,7 +869,7 @@
       "id": 28,
       "targets": [
         {
-          "expr": "sum by (status) (count_over_time({service_name=\"claude-code\"} | event_name=`mcp_server_connection` [$__auto]))",
+          "expr": "sum by (status) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`mcp_server_connection` [$__auto]))",
           "legendFormat": "{{status}}",
           "queryType": "range",
           "refId": "A"
@@ -913,7 +913,7 @@
       },
       "targets": [
         {
-          "expr": "{service_name=\"claude-code\"} | event_name=~`user_prompt|assistant_response`",
+          "expr": "{service_name=~\"claude-code.*\"} | event_name=~`user_prompt|assistant_response`",
           "queryType": "range",
           "refId": "A"
         }
@@ -990,7 +990,7 @@
       "id": 32,
       "targets": [
         {
-          "expr": "sum by (source, decision) (count_over_time({service_name=\"claude-code\"} | event_name=`tool_decision` [$__auto]))",
+          "expr": "sum by (source, decision) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`tool_decision` [$__auto]))",
           "legendFormat": "{{source}} {{decision}}",
           "queryType": "range",
           "refId": "A"
@@ -1026,7 +1026,7 @@
       "id": 33,
       "targets": [
         {
-          "expr": "sum by (source, app_entrypoint) (count_over_time({service_name=\"claude-code\"} | event_name=`tool_decision` | decision=`reject` [$__auto]))",
+          "expr": "sum by (source, app_entrypoint) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`tool_decision` | decision=`reject` [$__auto]))",
           "legendFormat": "{{app_entrypoint}} {{source}}",
           "queryType": "range",
           "refId": "A"
@@ -1059,7 +1059,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (session_id, app_entrypoint, source, decision) (count_over_time({service_name=\"claude-code\"} | event_name=`tool_decision` | source=~`user_.*` or decision=`reject` [$__range]))",
+          "expr": "sum by (session_id, app_entrypoint, source, decision) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`tool_decision` | source=~`user_.*` or decision=`reject` [$__range]))",
           "queryType": "instant",
           "refId": "A"
         }

@@ -104,7 +104,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Hottest NVMe sensor per host. daniel-pi runs off an SD card, has no NVMe sensor, and is absent here by design.",
+      "description": "Each NVMe drive's Composite temperature, the reading SMART reports and the drive's own limits apply to. daniel-pi runs off an SD card, has no NVMe sensor, and is absent here by design.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -164,7 +164,7 @@
             "uid": "EGdsQqhVk"
           },
           "editorMode": "code",
-          "expr": "max by (instance) (node_hwmon_temp_celsius{instance=~\"$instance\"} * on (instance, chip) group_left (chip_name) node_hwmon_chip_names{chip_name=\"nvme\"})",
+          "expr": "max by (instance) (node_hwmon_temp_celsius{instance=~\"$instance\"} * on (instance, chip, sensor) group_left () node_hwmon_sensor_label{label=\"Composite\"} * on (instance, chip) group_left (chip_name) node_hwmon_chip_names{chip_name=\"nvme\"})",
           "instant": false,
           "legendFormat": "{{instance}}",
           "range": true,
@@ -179,12 +179,13 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Passive cooling step the kernel currently applies to the CPU. 0 means no thermal throttling; the maximum step is 3 on both x86 hosts. daniel-pi exports no cooling device.",
+      "description": "Times the CPU package cut its own clock because it was too hot, over the dashboard's time range. An event lasts milliseconds, so read the count beside CPU temperature. Only daniel-server's Intel chip counts these: daniel-box's AMD chip and daniel-pi export no such counter, so neither has a value here. The kernel's Processor cooling step, on the Cooling device state panel, stays at 0 through these events.",
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
+          "decimals": 0,
           "mappings": [],
           "thresholds": {
             "mode": "absolute",
@@ -199,7 +200,7 @@
               }
             ]
           },
-          "unit": "none"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -231,14 +232,14 @@
             "uid": "EGdsQqhVk"
           },
           "editorMode": "code",
-          "expr": "max by (instance) (node_cooling_device_cur_state{instance=~\"$instance\", type=\"Processor\"})",
-          "instant": false,
+          "expr": "sum by (instance) (increase(node_cpu_package_throttles_total{instance=~\"$instance\"}[$__range]))",
+          "instant": true,
           "legendFormat": "{{instance}}",
-          "range": true,
+          "range": false,
           "refId": "A"
         }
       ],
-      "title": "CPU throttle state",
+      "title": "CPU thermal throttle events",
       "type": "stat"
     },
     {
@@ -426,7 +427,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Every NVMe sensor rather than only the hottest — the composite sensor and the per-namespace sensors usually differ by several degrees.",
+      "description": "Every NVMe sensor: the Composite reading (temp1) and the drive's internal sensors. daniel-box's temp3 reports a flat 79.85 C whatever the drive does, so it is not a real reading.",
       "fieldConfig": {
         "defaults": {
           "color": {

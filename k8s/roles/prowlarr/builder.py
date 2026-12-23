@@ -352,7 +352,7 @@ def app_keys(ctx: Context) -> list[Manifest]:
     }
     container = {
         "name": "seed",
-        "image": ctx["prowlarr_k8s_app_keys_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", f"/seed/{script}"],
         "env": [
