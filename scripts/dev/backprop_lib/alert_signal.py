@@ -12,7 +12,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from dev.backprop_lib import register
-from dev.backprop_lib.register import Budget, Gap, Issue, Outcome
+from dev.backprop_lib.register import (
+    Budget,
+    Findings,
+    Gap,
+    HeldComment,
+    Issue,
+    Outcome,
+)
 from diagnostics.probe_lib import alerts as alert_history
 from lib import observability
 from diagnostics.probe_lib.alerts import Episode
@@ -316,27 +323,53 @@ def rule_texts() -> dict[str, str]:
 
 
 def run(budget: Budget, now: float) -> Outcome:
-    """Settle the window's alert gaps, then confirm the fixes that held."""
+    """Settle the window's alert gaps, and confirm the fixes that held."""
     episodes, step_s = read_episodes(now)
-    out = register.settle(
-        "alerts", find_gaps(episodes, now, step_s, rule_texts()), budget
-    )
+    return settle_episodes(episodes, step_s, budget, now)
+
+
+def settle_episodes(
+    episodes: list[Episode],
+    step_s: int,
+    budget: Budget,
+    now: float,
+    findings: Findings = register.run_findings,
+) -> Outcome:
+    """Decide the gaps and the held fixes in `episodes`, then make the writes the budget allows."""
+    gaps = find_gaps(episodes, now, step_s, rule_texts())
+    out = register.look_up("alerts", gaps, budget, findings)
+    _add_held_fixes(out, episodes, step_s, budget, now, findings)
+    register.carry_out(out, budget, findings)
+    return out
+
+
+def _add_held_fixes(
+    out: Outcome,
+    episodes: list[Episode],
+    step_s: int,
+    budget: Budget,
+    now: float,
+    findings: Findings,
+) -> None:
+    """Add a note and a pending comment to `out` for each held fix with no comment yet."""
     if not budget.take_lookup():
-        return out
-    own = register.history(register.SOURCE, limit=50)
+        return
+    own = register.history(register.SOURCE, findings)
+    if len(own) >= register.SEARCH_LIMIT:
+        out.notes.append(
+            f"the `{register.SOURCE}` search was cut off at {register.SEARCH_LIMIT} hits, "
+            "so a fix that held may be missing"
+        )
     for h in fixes_to_confirm(own, episodes, now, step_s):
         if not budget.take_lookup():
             break
-        if register.has_comment_starting(h.issue.number, register.HELD_MARKER):
+        if register.has_comment_starting(
+            h.issue.number, register.HELD_MARKER, findings
+        ):
             continue
         out.notes.append(
             f"{'fix held':<10} {h.service}/{h.alertname}  {h.episodes}/{h.budget} "
             f"#{h.issue.number} (since it closed)"
         )
-        if budget.file and budget.writes > 0:
-            label = f"{h.service}/{h.alertname}"
-            out.done.append(
-                register.comment(h.issue.number, held_comment(h, now), label)
-            )
-            budget.writes -= 1
-    return out
+        label = f"{h.service}/{h.alertname}"
+        out.comments.append(HeldComment(h.issue.number, held_comment(h, now), label))
