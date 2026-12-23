@@ -56,4 +56,5 @@
     longitude: {{ long }}
     timezone: {{ tz }}
     units: imperial
-    cache: 5
+    # Minutes, and below custom.js's 5-minute refresh, or every second refresh reads the cache.
+    cache: 4

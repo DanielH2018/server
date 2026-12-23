@@ -202,16 +202,49 @@ Three changes bring it to 702px:
   right, it sits below the last tile row and keeps its version, update notice and refresh
   button.
 
-The calendar shows one week: the row of the month grid that holds the selected day. The month
-view draws its 42 days in one wrapping flex row with no element per week, so `custom.css.j2`
-carries one rule per possible week. Each rule matches when the selected day falls in that week
-and hides the other 35 days. The selected day is the only button without
-`calendar-day-hover`. A month with no selected day, reached by the arrows, keeps its first
-week.
+The calendar shows two weeks: the row of the month grid that holds the picked day, and the row
+after it. The month view draws its 42 days in one wrapping flex row with no element per week, so
+`custom.css.j2` carries one rule per possible week. Each rule matches when the picked day falls
+in that week and hides every day outside the two rows. The picked day is the only button with
+the class `bg-black/10`. The button without `calendar-day-hover` is today, not the picked day.
+ENFORCED by `tests/services/homepage/test_homepage_calendar_shows_two_weeks.py`.
+
+Two picks show something else, because Homepage does not draw the row they need:
+
+- A day in the grid's sixth row, such as May 30, 2027, shows its own week alone. Clicking a June
+  day in that row redraws the grid from June, which brings the next week into view.
+- January 1 and January 2, 2027 are missing from Homepage's grid, so picking either shows January
+  3 to January 16.
+
+The second row leaves less room for the picked day's events, so the list scrolls sooner. The
+card's height comes from its grid tracks, so the page is no taller.
 
 To check a change against the monitor, size a `homelab-ui` page to 1536x779, add
 `html { font-size: 18px }`, and compare `#inner_wrapper`'s `scrollHeight` against its
 `clientHeight`. The page itself never scrolls: `#inner_wrapper` does.
+
+## `custom.js` refreshes every widget each 5 minutes, because nine tiles have no timer
+
+In Homepage v2.11.0 a widget fetches on a timer only when its `component.jsx` passes a
+`refreshInterval`. The Headlamp, Karma, Home Assistant and calendar widgets pass one. The Pihole,
+Karakeep, `FreshRSS`, UPS, Speedtest, qBittorrent, Lidarr, Radarr and Sonarr tiles and the weather
+do not, and no config key adds one. They fetch again only when SWR, Homepage's data library,
+hears `focus` on `window` or `visibilitychange` on `document`.
+
+`custom.js.j2` therefore fires a `focus` event every 5 minutes. SWR skips the refetch while the
+tab is hidden, and it does not need the window to hold focus. Three parts depend on each other:
+
+- **`reloadOnReturn` ignores an event whose `isTrusted` is false.** It listens for the same
+  `focus`, so it would otherwise reload the page at every refresh.
+- **The event is `focus`, never `visibilitychange`.** The LAN probe runs on `visibilitychange`,
+  and every link is public until the probe answers.
+- **The weather widget's `cache:` stays below the refresh interval.** The cache starts when the
+  server's fetch ends, just after the page's timer starts. At 5 minutes, every second refresh
+  would read the cache and the weather would be up to 10 minutes old.
+
+The same event refetches `/api/hash`, so an open tab reloads after a Homepage restart and loses
+any text in the search box. The operator accepted that on 2026-12-23. ENFORCED by
+`tests/services/homepage/test_homepage_refreshes_widgets.py`.
 
 ## A tab reading `Homepage` means the page rendered with no settings
 
