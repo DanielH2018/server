@@ -50,7 +50,6 @@ FILTERS = frozenset(
         "min",
         "netpol_caller_fences",
         "netpol_callers",
-        "published_ports",
         "reject",
         "replace",
         "reverse",

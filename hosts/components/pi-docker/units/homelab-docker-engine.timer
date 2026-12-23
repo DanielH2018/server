@@ -11,10 +11,8 @@
 # - The midnight cluster runs 23:55 to 00:10: log2ram's sync, logrotate, dpkg-db-backup and sysstat.
 #   00:30 follows it.
 # - man-db runs 01:00 to 03:00, and the rotated-log sweep at 01:40. Both come after 00:30.
-# - The other gap, 04:00 to 05:59, is not usable: pi-peer-backup pulls the wg-easy configs from
-#   the Pi at 23:00 America/Chicago, which is 04:00 UTC under CDT and 05:00 UTC under CST, and the
-#   Pi's apt timers run at 04:20 and 05:20 plus up to 10 minutes. The upgrade recreates wg-easy
-#   and takes the dpkg lock, so it must not meet either.
+# - The other gap, 04:00 to 05:59, is not usable: the Pi's apt timers run at 04:20 and 05:20 plus
+#   up to 10 minutes, and the upgrade takes the dpkg lock.
 # The unit's apt run takes minutes. The unit masks the updater timer before it stops anything, so an
 # upgrade that outlasts 03:05 still meets no updater run.
 #

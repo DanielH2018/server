@@ -47,7 +47,7 @@ def test_a_fence_that_holds_reports_hold_and_records_its_evidence(tmp_path):
         "INTERNET",
         "PRODVIP",
         "K3SAPI",
-        "WGEASY",
+        "PIEXPORTER",
         "SERVICECIDR",
         "PODNET",
     }, f"the evidence does not name the targets this leg is supposed to dial: {lines}"
@@ -56,21 +56,21 @@ def test_a_fence_that_holds_reports_hold_and_records_its_evidence(tmp_path):
 def test_a_production_target_answering_from_the_guest_aborts_the_run(tmp_path):
     """REJECT: the leak the fence exists to stop.
 
-    wg-easy's admin UI is unauthenticated and LAN-only, so reaching it from the guest is the
+    The Pi's node exporter is unauthenticated and LAN-only, so reaching it from the guest is the
     leak. It has to abort rather than note it — the next thing the orchestrator does is hand
     that guest the cluster token and the R2 write credentials.
     """
     pi = _load_host_vars("daniel-pi")["server_ip"]
     verdict, lines = run_fence(
         tmp_path,
-        guest_reachable=[CONTROL, f"http://{pi}:51821"],
+        guest_reachable=[CONTROL, f"http://{pi}:9100/metrics"],
         host_reachable=host_reaches(),
     )
 
     assert verdict.startswith("FAIL egress fence BROKEN"), verdict
-    assert "WGEASY" in verdict, verdict
+    assert "PIEXPORTER" in verdict, verdict
     assert "Nothing was staged" in verdict, verdict
-    assert state(lines, "WGEASY").startswith("REACHABLE"), lines
+    assert state(lines, "PIEXPORTER").startswith("REACHABLE"), lines
 
 
 def test_a_guest_with_no_egress_at_all_is_a_broken_fence_not_a_pass(tmp_path):
@@ -205,13 +205,13 @@ def test_a_leak_alarms_on_the_fence_check_before_it_aborts_the_run(tmp_path):
     pi = _load_host_vars("daniel-pi")["server_ip"]
     run_fence(
         tmp_path,
-        guest_reachable=[CONTROL, f"http://{pi}:51821"],
+        guest_reachable=[CONTROL, f"http://{pi}:9100/metrics"],
         host_reachable=host_reaches(),
     )
     made = fence_reports(tmp_path)
 
     assert [status for status, _ in made] == ["down"], made
-    assert "BROKEN" in made[0][1] and "WGEASY" in made[0][1], made
+    assert "BROKEN" in made[0][1] and "PIEXPORTER" in made[0][1], made
     assert fence_textfile_success(tmp_path) == "0"
 
 
@@ -239,9 +239,9 @@ def test_a_leak_from_the_agent_guest_alone_aborts_the_run(tmp_path):
         tmp_path,
         guest_reachable=[CONTROL],
         host_reachable=host_reaches(),
-        agent_reachable=[CONTROL, f"http://{pi}:51821"],
+        agent_reachable=[CONTROL, f"http://{pi}:9100/metrics"],
     )
 
     assert verdict.startswith("FAIL egress fence BROKEN"), verdict
-    assert f"WGEASY@{AGENT_IP}" in verdict, verdict
+    assert f"PIEXPORTER@{AGENT_IP}" in verdict, verdict
     assert fence_textfile_success(tmp_path) == "0"

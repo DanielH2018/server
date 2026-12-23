@@ -36,7 +36,7 @@ weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
   `hosts/daniel-pi/vars.yml`, the same value the `pi-ssh-name` host component pins
   on daniel-box and daniel-server, so `pi-peer-backup-ssh` renders from git alone. The job
   runs `StrictHostKeyChecking=yes` — never TOFU. To re-pin after the Pi is re-keyed, follow
-  step 9 of `docs/recovery/break-glass.md`; `promote` applies the new `pi-peer-backup-ssh` Secret.
+  step 8 of `docs/recovery/break-glass.md`; `promote` applies the new `pi-peer-backup-ssh` Secret.
 - **The key is pinned to one operation.** sshd authorizes it with
   `restrict,command="/usr/local/bin/pi-peer-backup-shell <src dir>"`; the wrapper
   (`hosts/components/pi-peer-backup-target/pi-peer-backup-shell.sh`, root-owned on the Pi) re-derives one

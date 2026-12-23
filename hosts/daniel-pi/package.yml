@@ -10,7 +10,7 @@
 # not name one.
 #
 # The pi-compose component ships the Pi's Compose project with its enable link. The project runs
-# autoheal, its docker-proxy-lifecycle socket proxy and wg-easy. autoheal reads
+# autoheal and its docker-proxy-lifecycle socket proxy. autoheal reads
 # `monitor_discord_webhook_url` through the Compose env file, which the pi-compose component's
 # `outputs:` entry renders. The Pi's SOPS file must hold that key (`host_secrets.py sync daniel-pi`,
 # operator-only), and `credentials:` does not name it.
@@ -42,8 +42,8 @@
 # publishes a newer homelab-daniel-pi, so the Pi applies a change without waiting for the daily
 # fire. The daily timer below stays the fallback. No file here needs a credential.
 #
-# pi-wireguard is the host's own WireGuard (ADR-0052). Nothing enables it, so wg-easy still serves
-# the port. The Pi reads its two secrets from their own files, under secrets/values/.
+# pi-wireguard is the backup VPN, the host's own WireGuard (ADR-0052). The Pi reads its two
+# secrets from their own files, under secrets/values/.
 #
 # pi-power-wake is a one-minute timer that wakes both k3s nodes over the LAN once mains is back
 # after a power-loss shutdown. No file here needs a credential.

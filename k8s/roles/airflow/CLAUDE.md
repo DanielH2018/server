@@ -96,7 +96,8 @@ the catalogue of what each DAG loads.
   `k8s/roles/airflow/builder.py:pod_template_configmap` gives task pods the execution-API URL,
   the `warehouse` connection as `warehouse_writer`, which owns that database alone and
   cannot connect to `airflow`, and the `sports` connection to sports-db as `sports_writer`.
-  The airflow Secret carries `sports_db_writer_password` as `SPORTS_WRITER_PASSWORD`. Their
+  A source's own credential, such as `HA_TOKEN`, reaches only the `load` that reads it,
+  through `secret_env`. The airflow Secret carries `sports_db_writer_password` as `SPORTS_WRITER_PASSWORD`. Their
   image is the scheduler's, written into the ConfigMap's text.
   `tests/services/apps/test_airflow_task_image.py::test_the_task_pod_template_names_the_schedulers_image_at_ghcr`
   holds the two equal.
@@ -139,6 +140,21 @@ the catalogue of what each DAG loads.
   beside the home-critical volumes. The warehouse holds daily history its sources discard:
   Scrutiny keeps about six days and Home Assistant's recorder seven, so a week-old restore
   would lose days no backfill can re-derive. ADR 0007 records the exception.
+
+## A policy describes the one pod shape the scheduler writes
+
+- **`k8s/roles/airflow/builder.py:task_pod_policy` checks each pod the scheduler's
+  ServiceAccount writes.** It reads the `app: airflow-task` label before and after the write.
+  A task pod runs the `airflow` or `sports`
+  image, unprivileged, as `airflow-task`, with `emptyDir` volumes and no added capability.
+- **A credential a DAG names in `secret_env` is also an entry in
+  `k8s/roles/airflow/builder.py:TASK_SECRET_KEYS`**
+  (`tests/services/apps/test_airflow_task_admission.py::test_every_pod_a_dag_asks_for_is_admitted`).
+- **The binding's action is `Audit`.** The API server writes each failed validation, and each
+  expression that errors, to its audit log under `validation.policy.admission.k8s.io/validation_failure`.
+  To read them, run
+  `probe.py loki-query '{job="k8s-audit"} |= "validation_failure" |= "airflow-task-pods"'`.
+  `backup_spend_rollup`'s `load` is the one expected entry, because it mounts a token.
 
 ## A move to the next Postgres major is a phase default, `airflow_k8s_postgres_phase`
 
@@ -219,13 +235,13 @@ the catalogue of what each DAG loads.
   after the new value deploys. Nothing else changes the stored hash.
 
 - **`airflow_ha_token` is a Home Assistant long-lived access token.** To rotate it, the
-  operator makes a new one in HA's UI under their profile's Security tab, sets it with
-  `sops set`, runs `cluster_vars.py write`, and deletes the old token in HA once the new one
-  deploys.
+  operator makes a new one in HA's UI under their profile's Security tab, stores it as
+  `docs/deploy/secret-rotation.md`, *Storing a value from a prompt*, shows, runs
+  `cluster_vars.py write`, and deletes the old token in HA once the new one deploys.
 
 - **`airflow_github_token` is a fine-grained GitHub token** with read-only access to this
   repo's Actions, issues, metadata and pull requests. It expires; to rotate it, the operator
-  makes a new one with the same access, sets it with `sops set`, runs `cluster_vars.py write`,
+  makes a new one with the same access, stores it the same way, runs `cluster_vars.py write`,
   and deletes the old one on GitHub once the new one deploys.
 
 - **A warehouse DAG that misses a day pages through Healthchecks.io.** Each DAG's `check`

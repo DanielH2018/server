@@ -35,8 +35,7 @@ modules:
       valid_status_codes: [302]
   # The modules of the blackbox-extra job.
   #
-  # A TCP connect and nothing else. The blackbox-pi-ports job uses it too, for the Pi's published
-  # ports.
+  # A TCP connect and nothing else.
   tcp_connect:
     prober: tcp
     tcp:

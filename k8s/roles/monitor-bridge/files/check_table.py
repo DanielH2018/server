@@ -24,6 +24,7 @@ from checks import (
     b2,
     cloudflare_ips,
     domain_registration,
+    dotfiles_mac,
     ha_http,
     healthchecks,
     host_edge,
@@ -66,6 +67,8 @@ CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="healthchecks_drift", fn=healthchecks.check_healthchecks_drift, gate="wan_reachable", runbook="monitoring/alerting/healthchecks-io-deadman"),
     # Down only when RDAP cannot be read; the days-left gauge carries the expiry thresholds.
     PushCheck(name="domain_registration", fn=domain_registration.check_domain_registration, gate="wan_reachable"),
+    # A failed read holds for DOTFILES_CI_UNREADABLE_CONSECUTIVE cycles; a verdict pages at once.
+    PushCheck(name="dotfiles_mac_test", fn=dotfiles_mac.check_dotfiles_mac_test, gate="wan_reachable"),
     # Same cache shape as healthchecks_drift. A monitor that is down is Uptime Robot's own page.
     PushCheck(name="uptime_robot_monitors", fn=uptime_robot.check_uptime_robot_monitors, gate="wan_reachable", runbook="monitoring/alerting/uptime-robot-monitors"),
     PushCheck(name="b2_storage", fn=b2.check_b2_storage, gate="b2_reachable", critical=True, runbook="adr/background/longhorn-backup-tiering"),

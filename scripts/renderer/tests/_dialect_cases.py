@@ -228,13 +228,6 @@ CASES = (
     ),
     Case(
         "filter",
-        "published_ports",
-        "{{ services | published_ports | to_json }}",
-        ENTRIES,
-        '["app:8080"]',
-    ),
-    Case(
-        "filter",
         "reject",
         "{{ ['a', 'b:c'] | reject('search', ':') | list | to_json }}",
         {},

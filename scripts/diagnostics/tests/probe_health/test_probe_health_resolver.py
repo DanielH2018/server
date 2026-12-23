@@ -132,9 +132,6 @@ def test_resolver_returns_none_for_a_tag_that_is_not_a_k8s_role():
     """`config` is a block tag; glances and autoheal run only on daniel-pi.
 
     None sends run_health down the guess-the-name path, which is what lets --docker reach the Pi.
-
-    Not wg-easy: it is a role on BOTH trees, and the resolver prefers the k8s one, matching
-    run_health's own k8s-first ordering.
     """
     assert health.role_workload_targets("config", _DEFAULT_NS) is None
     assert health.role_workload_targets("glances", _DEFAULT_NS) is None

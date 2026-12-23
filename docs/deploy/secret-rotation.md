@@ -264,12 +264,27 @@ Authelia itself, Home Assistant, Jellyfin, LiveSync, Karakeep and Valheim. `auth
 A change that opens a service this way moves its secrets from `internal` back to `assisted` in
 the same PR.
 
+## Storing a value from a prompt
+
+Each `sops set` step on this page takes its value from stdin (**operator-only**). A value typed
+into the command stays in the shell's history file and shows in the process list. Run this
+from the checkout's root, with the secret's name in place of `<name>`, and paste the value when
+it waits. Nothing shows as you paste. It works in zsh and bash:
+
+```bash
+read -rs VALUE; printf %s "$VALUE" | jq -Rc . | sops set --value-stdin secrets/secrets.yml '["<name>"]'; unset VALUE
+```
+
+`--value-stdin` reads JSON, so `jq -Rc .` quotes the value first. A multi-line value, such as a
+PEM key, comes from its file instead: `jq -Rs . < <file> | sops set --value-stdin …`. To check the
+result, run `grep -c '^<name>: ENC\[' secrets/secrets.yml`, which prints `1`.
+
 ## `assisted` — app-issued (regenerate in the app, then update SOPS)
 
 An `internal` secret is rotated the same way.
 
-General shape: rotate/regenerate the credential **in the app**, `sops set
-secrets/secrets.yml '["<name>"]' '"<new>"'`, update the registry date (`sync` won't,
+General shape: rotate/regenerate the credential **in the app**, store the new value as
+*Storing a value from a prompt* below shows, update the registry date (`sync` won't,
 since the value already existed — `secret_rotation.py record --key <name> --last-rotated
 <date>` sets it), then
 run `host_secrets.py sync <host>` (**operator-only**) for each host file that carries the key

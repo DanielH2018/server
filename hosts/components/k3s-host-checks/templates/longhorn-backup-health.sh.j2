@@ -12,7 +12,7 @@
 # Thin on purpose. Everything that decides up-or-down is in longhorn_backup_health.py + its pure
 # core (longhorn_backup_health_logic.py), which are plain files with unit tests; this exists only
 # because the cron's tunables have to be templated in, and a templated file should hold as
-# little logic as possible. Same shape as fake-remux-health.sh.
+# little logic as possible. Same shape as mkv-attachment-repair-health.sh.
 #
 # The checks, and every incident that shaped one of their thresholds, are documented in
 # longhorn_backup_health_logic.py rather than here.

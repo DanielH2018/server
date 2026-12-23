@@ -35,8 +35,10 @@ host file that lacks them; `docs/repo/renovate/renovate-agent-bounds-and-digest.
 **The session can neither push nor merge.** It runs as `renovate-agent`, with a read-only
 token, in its own clone, inside `homelab-renovate-agent-session.service`. The runner runs as
 `renovate-agent-ctl`, which alone holds the write token and may start the session and lander
-units; it starts the session and waits for it (`files/renovate_session.py`). It closes, comments on or re-runs a PR only by writing a request file,
-which the runner carries out with its own token after the session ends (`files/run_requests.py`).
+units; it starts the session and waits for it (`files/renovate_session.py`). It closes, comments on, re-runs or
+refreshes a PR only by writing a request file, which the runner carries out with its own token
+after the session ends (`files/run_requests.py`). A `refresh` ticks Renovate's rebase box with
+`scripts/dev/renovate_rebase.py`, after the landings.
 It reaches the network only through the T2 egress proxy, `hosts/components/t2-egress/`: the
 nftables fence refuses every other connection its uid opens, squid admits only the hosts its
 config lists, and the session unit refuses to start unless the fence holds its uid's rules.
@@ -44,7 +46,9 @@ The fence's one other opening is the loopback OTLP collector, where the session'
 goes with `process.owner=renovate-agent` and `session.kind=renovate`.
 It lands nothing: it nominates a PR with a `land` request, and after the session ends the
 runner starts `renovate-agent-land@<n>.service` for each nomination, which runs `land.sh` as
-`sys_user` on a PR the lander re-checks itself.
+`sys_user` on a PR the lander re-checks itself. When the time limit, the spend limit or a kill
+stopped the session partway (operator ruling 2026-12-23), or it ended in an error, the runner
+starts no landing and no refresh.
 
 **The session's tooling converges before each run.** `homelab-renovate-agent.service` runs
 `/usr/lib/homelab/renovate-agent-setup` as root through `ExecStartPre=+`. It gives the controller

@@ -210,3 +210,19 @@ def test_a_resumed_pr_the_lander_rule_holds_ends_reviewed_and_unlanded(tmp_path)
         f"cc-wait land 4000`.\n{PR}"
     )
     assert _phases(run) == ["conflict", "review"] and not _landings(run)
+
+
+def test_a_resumed_pr_with_an_open_question_names_the_operator_step_not_land_sh(
+    tmp_path,
+):
+    pipeline, run = _ended(tmp_path, host="daniel-server", heads=("bbb",))
+    run.pr_fields = {**LANDABLE, "files": [{"path": "scripts/deploy_tools/land.sh"}]}
+    state = tmp_path / "state"
+    state.mkdir()
+    saved = {"head": "aaa", "operator_ask": "Rule on the grant."}
+    run.given.append("aaa")
+    (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
+    result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
+    assert result.startswith("needs input: pass its operator step to the operator")
+    assert result.index("Rule on the grant.") < result.index("own surface")
+    assert "land.sh --pr" not in result and not _landings(run)

@@ -350,7 +350,7 @@ def untagged(services: dict[str, dict]) -> list[str]:
 
 def test_every_pi_container_tags_its_log_with_its_name_is_clean(package):
     services = project_of(package)["services"]
-    assert {"docker-proxy-lifecycle", "wg-easy"} <= set(services)
+    assert {"autoheal", "docker-proxy-lifecycle"} <= set(services)
     assert untagged(services) == [], f"set logging.options.tag under {COMPOSE}"
 
 

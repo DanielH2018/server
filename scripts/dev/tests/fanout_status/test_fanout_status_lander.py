@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from diagnostics.probe_lib import lander as probe_lander
-from dev.fanout_lib import autoland, operator_waits, wait_probe
+from dev.fanout_lib import autoland, operator_waits, own_surface, wait_probe
 from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.brief import LANDS
 from dev.fanout_lib.manifest import Batch, Manifest, save
@@ -133,6 +133,68 @@ def test_a_pr_the_lander_holds_for_a_person_reads_as_the_coordinators(tmp_path):
     assert (
         f"needs input: {HELD}. Its ruling: it changes the lander's own" in row["line"]
     )
+
+
+@pytest.mark.parametrize(
+    ("pr", "other"),
+    [
+        (SURFACE, "it changes the lander's own surface"),
+        (
+            {"files": [{"path": f"docs/{n}.md"} for n in range(own_surface.FILE_CAP)]},
+            "it changes 100 files, at the listing cap",
+        ),
+    ],
+    ids=["the-landers-own-surface", "the-listing-cap"],
+)
+def test_a_question_for_the_operator_is_shown_before_any_other_hold(
+    tmp_path, pr, other
+):
+    ask = "Should the read-only root go to bazarr first?"
+    row, tier = _collect(_pass(tmp_path, record={"operator_ask": ask}, pr=pr))
+    line = row["line"]
+    assert (row["state"], tier) == (BatchState.NEEDS_INPUT, FANOUT_PLACE_FAILED)
+    assert f"will not land #1500; {NEXT_STEP['operator-step']}" in line
+    assert -1 < line.find(ask) < line.find(other)
+    assert "land it with" not in line
+
+
+# A real review's question, longer than a status line keeps.
+LONG_ASK = (
+    "k8s/roles/bazarr/builder.py: the issue said to try the read-only root on a role without "
+    "the stateful hold first, so should this untried read-only root go to bazarr first, where "
+    "a failed start writes a hold that only the operator can clear?"
+)
+
+
+def test_a_long_question_is_shortened_so_the_other_hold_and_the_link_still_show(
+    tmp_path,
+):
+    row, _tier = _collect(
+        _pass(tmp_path, record={"operator_ask": LONG_ASK}, pr=SURFACE)
+    )
+    text = row["line"].partition("needs input: ")[2]
+    assert LONG_ASK[:120] in text and LONG_ASK not in text
+    assert text.index(LONG_ASK[:120]) < text.index("also held: it changes the lander's")
+    assert text.endswith(PR)
+    assert len(text) < 450
+
+
+@pytest.mark.parametrize(
+    ("record", "pr", "other"),
+    [
+        ({"remaining": 1}, None, "1 findings remain"),
+        (None, {"headRefOid": "b" * 40}, "the head moved"),
+        ({"review_error": "timed out"}, None, "the review did not complete"),
+    ],
+    ids=["findings-remain", "the-head-moved", "the-review-did-not-complete"],
+)
+def test_a_question_is_shown_before_what_the_review_record_says(
+    tmp_path, record, pr, other
+):
+    record = {**(record or {}), "operator_ask": "Rule on the grant?"}
+    line = _collect(_pass(tmp_path, record=record, pr=pr))[0]["line"]
+    assert NEXT_STEP["operator-step"] in line
+    assert -1 < line.find("Rule on the grant?") < line.find(other)
 
 
 def test_a_ruling_the_lander_clears_itself_still_reads_as_awaiting(tmp_path):

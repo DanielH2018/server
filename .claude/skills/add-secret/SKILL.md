@@ -63,8 +63,9 @@ which only the operator can write. Step 6 tells you which case you are in.
      stdin as JSON and refuses a bare string with `Value for --set is not valid JSON`, so
      `jq -Rc .` quotes it first. Neither settings file allow-lists these commands, so expect
      a permission prompt.
-   - **User-provided value via sops set:** only if the user explicitly accepts that the value
-     will appear in the command — warn them first.
+   - **A value the user pastes:** the user runs the command under *Storing a value from a
+     prompt* in `docs/deploy/secret-rotation.md`, in their own terminal. Never put a value in a
+     command: it stays in the shell's history file.
 
 4. **Verify encryption** — `grep -c '^<name>: ENC\[' secrets/secrets.yml` must print `1`.
    That proves the key exists and its stored value is SOPS ciphertext, and it prints a count,

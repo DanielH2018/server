@@ -10,7 +10,6 @@ Run: uv run pytest tests/deploy/test_entry_fields_filter.py
 from renderer.template_filters.entry_fields import (
     entry_names,
     lan_hostnames,
-    published_ports,
 )
 
 ENTRIES = [
@@ -28,10 +27,6 @@ ENTRIES = [
 
 def test_entry_names_lists_every_entry_in_order():
     assert entry_names(ENTRIES) == ["wg-easy", "autoheal", "obs", "dns", "glances"]
-
-
-def test_published_ports_pairs_each_entry_that_sets_a_port():
-    assert published_ports(ENTRIES) == ["wg-easy:51821", "glances:61208"]
 
 
 def test_lan_hostnames_takes_each_hostname_then_its_extras():

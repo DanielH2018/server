@@ -54,7 +54,6 @@ regex	hosts/components/claude-code/component.yml	@playwright/mcp	npm	-	-
 regex	hosts/components/claude-code/component.yml	node	node-version	-	-
 regex	hosts/components/pi-compose/services/autoheal/compose.yaml.j2	lscr.io/linuxserver/socket-proxy	docker	digest	-
 regex	hosts/components/pi-compose/services/autoheal/compose.yaml.j2	willfarrell/autoheal	docker	digest	-
-regex	hosts/components/pi-compose/services/wg-easy/compose.yaml.j2	ghcr.io/wg-easy/wg-easy	docker	digest	-
 regex	hosts/components/pi-docker/component.yml	containerd.io	deb	-	-
 regex	hosts/components/pi-docker/component.yml	docker-buildx-plugin	deb	-	-
 regex	hosts/components/pi-docker/component.yml	docker-ce	deb	-	-
@@ -102,7 +101,7 @@ regex	k8s/roles/code-server/templates/Dockerfile.j2	structlog	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	uv	pypi	-	-
 regex	k8s/roles/configarr/defaults/main.yml	ghcr.io/raydak-labs/configarr	docker	digest	-
 regex	k8s/roles/coredns/defaults/main.yml	rancher/mirrored-coredns-coredns	docker	digest	-
-regex	k8s/roles/docs/defaults/main.yml	nginxinc/nginx-unprivileged	docker	digest	-
+regex	k8s/roles/docs/defaults/main.yml	nginx/nginx-unprivileged	docker	digest	-
 regex	k8s/roles/dri-device-plugin/defaults/main.yml	ghcr.io/squat/generic-device-plugin	docker	digest	-
 regex	k8s/roles/flux/defaults/main.yml	fluxcd/flux2	github-releases	-	-
 regex	k8s/roles/flux/defaults/main.yml	gcr.io/go-containerregistry/crane	docker	digest	-

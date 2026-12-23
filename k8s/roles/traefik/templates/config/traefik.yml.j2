@@ -20,8 +20,8 @@ entryPoints:
         #
         # DECIDED: Cloudflare only, and not `lan_subnet` ({{ lan_subnet }}). The LAN /24
         # does not hold a proxy for Traefik on k3s: neither node runs Docker, and the Pi runs
-        # only docker-proxy, wg-easy, alloy and autoheal. Trusting the /24 let any LAN
-        # device forge XFF, and that included every WireGuard peer. wg-easy masquerades
+        # only autoheal and its socket proxy. Trusting the /24 let any LAN
+        # device forge XFF, and that included every WireGuard peer. The Pi's VPN masquerades
         # its `wg_client_subnet` ({{ wg_client_subnet }}) peers to the Pi's LAN address,
         # which is inside the /24. With the /24 untrusted, Traefik strips a LAN client's
         # XFF and forwards the connection address, so Authelia `networks:` rules and
