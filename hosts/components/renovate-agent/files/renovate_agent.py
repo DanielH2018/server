@@ -162,9 +162,7 @@ def pr_states(
     return states
 
 
-def measured_delta(
-    repo: str, before: list[OpenPR], tools: AgentTools | None = None
-) -> Delta | None:
+def measured_delta(repo: str, before: list[OpenPR], tools: AgentTools) -> Delta | None:
     """What moved since `before`, or None when the open PRs cannot be read again.
 
     The run has landed what it landed by then, so a failed read is logged rather than raised: a

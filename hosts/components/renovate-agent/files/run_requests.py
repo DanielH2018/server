@@ -250,7 +250,10 @@ def _refresh_all(
     outcomes: list[Outcome] = []
     for name, pr in stale:
         if pr in gone:
-            done, detail = False, "not refreshed: the run landed or closed it"
+            done, detail = (
+                False,
+                "not refreshed: the run closed it or may have merged it",
+            )
         elif clock() >= deadline:
             done, detail = False, "not refreshed: the run's deadline passed"
         else:

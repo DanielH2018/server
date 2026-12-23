@@ -122,8 +122,8 @@ digest names each nomination the runner did not land, with why.
 for `uv.lock`. The session then writes a `refresh` request, and the runner runs
 `scripts/dev/renovate_rebase.py` in its clone, with the clone's own venv. The script ticks
 Renovate's rebase box, and refuses with exit 3 while the PR is in its waiting period, which the
-runner logs as not done. The runner skips a PR it landed or closed, and starts no refresh past the
-run's deadline. Nothing waits for the refresh, so the PR lands on a later day.
+runner logs as not done. The runner skips a PR it closed or may have merged, and starts no refresh
+past the run's deadline. Nothing waits for the refresh, so the PR lands on a later day.
 
 **A stopped session lands nothing.** The operator ruled on 2026-12-23 that a session killed partway
 gets none of its remaining landings, because it may have stopped in the middle of checking a PR.
