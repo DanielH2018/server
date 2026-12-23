@@ -16,7 +16,6 @@ import sys
 import textwrap
 from pathlib import Path
 
-from dev import affected_tests
 import pytest
 from dev import pytest_shard
 from dev.affected_lib import pathspec, table, trace
@@ -42,16 +41,13 @@ def test_the_diff_from_a_base_selects_its_readers(tmp_path):
     }
     commit(repo, "base", **tree)
     commit(repo, "change", **{"lib/x.py": "X = 2\n"})
-    blobs = table.tracked_blobs(repo)
     rows = table.Table()
     for module, read in (
         ("tests/test_reads_x.py", "lib/x.py"),
         ("tests/test_reads_y.py", "lib/y.py"),
     ):
-        rows.put(
-            module,
-            table.Row(frozenset({read}), frozenset(), table.Missing(), frozenset()),
-            blobs[module],
+        rows.rows[module] = table.Row(
+            frozenset({read}), frozenset(), table.Missing(), frozenset()
         )
 
     selection = pytest_shard.affected("HEAD^1", repo, rows)
@@ -219,29 +215,37 @@ def test_a_plan_with_no_base_is_refused(capsys):
     assert "--plan needs --changed-since" in capsys.readouterr().err
 
 
-def test_the_cron_records_the_modules_with_no_current_row_before_its_slice():
-    census = [f"scripts/x/tests/test_{name}.py" for name in "abcdefghijkl"]
-    blobs = {module: "a" * 40 for module in census}
-    rows = table.Table()
-    for module in census[2:]:
-        rows.put(module, EMPTY, blobs[module])
-    rows.put(census[1], EMPTY, "b" * 40)
-    slices = 3
-    half_day = 12 * 60 * 60
+@pytest.mark.parametrize(("handed", "refused"), [("d1", False), ("d2", True)])
+def test_a_leg_holding_other_tables_than_the_plan_handed_over_fails(
+    tmp_path, handed, refused
+):
+    argv = ["--shard", "1", "--tables", handed, "--out", str(tmp_path / "shard.txt")]
 
-    visits = [
-        affected_tests.due(rows, census, blobs, slices, n * half_day)
-        for n in range(slices)
-    ]
+    if refused:
+        with pytest.raises(SystemExit, match="the plan handed over"):
+            pytest_shard.main(argv, digest=lambda: "d1")
+    else:
+        assert pytest_shard.main(argv, digest=lambda: "d1") == 0
 
-    for due in visits:
-        assert due[:2] == census[:2], (
-            "the module with no row and the edited one come first"
-        )
-    recorded_again = [module for due in visits for module in due[2:]]
-    assert sorted(recorded_again) == census[2:], (
-        "three runs record every current row once"
+
+@pytest.mark.parametrize(
+    ("status", "published"),
+    [pytest.param("fetched", "d1", id="fetched"), pytest.param("none", "", id="none")],
+)
+def test_a_fetch_publishes_the_digest_of_the_tables_and_exits_zero(
+    tmp_path, monkeypatch, capsys, status, published
+):
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+
+    code = pytest_shard.main(
+        ["--fetch"], fetch=lambda: status, digest=lambda: published
     )
+
+    assert code == 0
+
+    assert capsys.readouterr().out == f"{status}\n"
+    assert _outputs(output) == {"tables": published}
 
 
 @pytest.mark.parametrize(

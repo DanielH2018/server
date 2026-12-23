@@ -15,11 +15,13 @@ from dev.findings_lib.issue_model import (
 from dev.scheduled_report import (
     REPORTS,
     WORKFLOWS,
+    STALE_TABLES_TITLE,
     added_at,
     allowance,
     cron_period,
     report,
     watch_schedules,
+    watch_tables,
 )
 
 REPO = "o/r"
@@ -133,7 +135,9 @@ def test_a_green_prune_closes_only_the_prune_issue():
     assert [c[:3] for c in calls] == [("issue", "close", "8")]
 
 
-@pytest.mark.parametrize("workflow", ["renovate-config-canary", "host-test-image"])
+@pytest.mark.parametrize(
+    "workflow", ["renovate-config-canary", "host-test-image", "pytest-sweep-tables"]
+)
 def test_a_red_run_opens_an_issue_under_the_workflows_own_title(workflow):
     calls = _report("failure", [{"number": 7, "title": SWEEP}], (), name=workflow)
     assert [c[:2] for c in calls] == [("issue", "create")]
@@ -253,7 +257,7 @@ def test_a_shallow_clone_gives_no_added_time(tmp_path):
         ["git", "clone", "-q", "--depth", "1", f"file://{tmp_path}", str(shallow)],
         check=True,
     )
-    assert added_at("pytest-sweep", shallow) is None
+    assert added_at(".github/workflows/pytest-sweep.yml", shallow) is None
 
 
 def test_a_blobless_clone_still_gives_the_added_time(tmp_path):
@@ -273,4 +277,64 @@ def test_a_blobless_clone_still_gives_the_added_time(tmp_path):
         ],
         check=True,
     )
-    assert added_at("pytest-sweep", partial) == added
+    assert added_at(".github/workflows/pytest-sweep.yml", partial) == added
+
+
+def _watch_tables(tmp_path, stored: datetime | None, added: datetime, issues: list):
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@t",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@t",
+        "GIT_COMMITTER_DATE": added.isoformat(),
+    }
+    module = tmp_path / "scripts" / "lib" / "suite_tables.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("")
+    for args in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "add"]):
+        run(["git", *args], cwd=tmp_path, env=env, check=True)
+    artifacts = [
+        {
+            "expired": False,
+            "created_at": stored.isoformat(),
+            "workflow_run": {
+                "id": 1,
+                "head_branch": "master",
+                "repository_id": 7,
+                "head_repository_id": 7,
+            },
+        }
+        for stored in [stored]
+        if stored
+    ]
+
+    def read(*args, **kwargs):
+        return {"artifacts": artifacts} if args[0] == "api" else issues
+
+    calls = []
+    watch_tables(REPO, NOW, run=lambda *a: calls.append(a), read=read, root=tmp_path)
+    return [c[:2] for c in calls]
+
+
+@pytest.mark.parametrize(
+    ("stored_days", "added_days", "open_issues", "calls"),
+    [
+        pytest.param(4, 30, [], [("issue", "create")], id="stale"),
+        pytest.param(4, 30, [{"number": 5}], [], id="stale-and-already-open"),
+        pytest.param(1, 30, [], [], id="fresh"),
+        pytest.param(1, 30, [{"number": 5}], [("issue", "close")], id="fresh-again"),
+        pytest.param(None, 30, [], [("issue", "create")], id="never-stored"),
+        pytest.param(None, 1, [], [], id="not-stored-yet"),
+    ],
+)
+def test_tables_older_than_three_days_hold_an_issue_open(
+    tmp_path, stored_days, added_days, open_issues, calls
+):
+    found = [{**issue, "title": STALE_TABLES_TITLE} for issue in open_issues]
+    stored = None if stored_days is None else NOW - timedelta(days=stored_days)
+
+    assert (
+        _watch_tables(tmp_path, stored, NOW - timedelta(days=added_days), found)
+        == calls
+    )

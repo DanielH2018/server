@@ -30,7 +30,7 @@ from _etcd_snapshot_flags_row import ETCD_SNAPSHOT_LONG_FLAGS
 from _runbook_k3s_sudo_row import RUNBOOK_K3S_COMMANDS_CARRY_SUDO
 from _group_vars_host_reader_row import HOST_KEYS_IN_GROUP_VARS_HAVE_A_READER
 from _instruction_ticket_row import INSTRUCTIONS_CITE_NO_PROVENANCE_TICKET
-from _kuma_push_row import AFFECTED_TABLE, NOTHING_SHIPPED_PUSHES_TO_UPTIME_KUMA
+from _kuma_push_row import NOTHING_SHIPPED_PUSHES_TO_UPTIME_KUMA
 from _prek_files_paths_row import PREK_FILES_PATHS_RESOLVE
 from _role_python_paths_row import ROLE_FILES_CITE_REAL_PYTHON_PATHS
 from _unit_kubeconfig_row import UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG
@@ -396,9 +396,3 @@ def test_census_row_holds_on_the_tree(row: Census):
 @pytest.mark.parametrize("row", ROWS, ids=_IDS)
 def test_census_row_flags_its_red_subjects_and_passes_its_green_ones(row: Census):
     assert not proof_problems(row)
-
-
-def test_the_kuma_push_census_skips_the_affected_test_table():
-    """The table names test paths such as `tests/repo/_kuma_push_row.py`, which match the row."""
-    assert AFFECTED_TABLE in tracked("scripts/*")
-    assert AFFECTED_TABLE not in NOTHING_SHIPPED_PUSHES_TO_UPTIME_KUMA.files()

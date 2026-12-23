@@ -279,7 +279,7 @@ files = "^(pyproject\\.toml|uv\\.lock)$"
 # `files` is every input the generator reads: the roles, the inventory, the shared templates
 # whose macros declare claims, the template filter it imports, and the Python under scripts/docs and
 # scripts/lib. A role CLAUDE.md matches too, so a hand edit inside the
-# markers is reverted in the same commit. None of the docs-refresh cron's three staged paths
+# markers is reverted in the same commit. Neither of the docs-refresh cron's two staged paths
 # match, so that cron's commit never writes under k8s/roles/. Renovate edits defaults
 # without prek, but only an image tag or digest, which the block does not print.
 [[repos.hooks]]
@@ -457,9 +457,7 @@ exclude = "^docs/assets/generated/"
 # CI skips it on both `prek run` steps, because its `pytest` job runs the same ten files.
 # The `static-ratchet-tests-*` siblings below carry further modules.
 # That job's checkout is not shallow (`fetch-depth: 0`), so the ratchet's allowlist comparison
-# runs there too, against the merge base with origin/master. docs-refresh
-# stages scripts/dev/pytest_shard_runner_weights.json, so this fires on that cron's commit, which
-# runs the whole suite green first. To commit past it, `SKIP=static-ratchet-tests git commit`.
+# runs there too, against the merge base with origin/master.
 # The shell, `hosts/` and wait-source paths are the scripts the shimmed-path census row reads.
 [[repos.hooks]]
 id = "static-ratchet-tests"
@@ -467,7 +465,7 @@ name = "Static ratchet tests (allowlists, section lint, shard partition, doc fra
 entry = "uv run --frozen pytest -q -p no:cacheprovider tests/repo/ratchets/test_allowlist_ratchets.py tests/repo/docs/test_every_section_lints_clean.py tests/repo/ci_workflows/test_pytest_shards_partition_the_suite.py scripts/docs/tests/test_gen_doc_fragments.py tests/repo/docs/test_role_claude_md.py tests/repo/census_rows/test_census_rows_python.py tests/repo/census_rows/test_census_rows_suite.py tests/repo/census_rows/test_census_rows_roles.py tests/repo/census_rows/test_census_rows_text.py tests/repo/census_rows/test_census_rows_layout.py"
 language = "system"
 pass_filenames = false
-files = "(\\.py$|(^|/)CLAUDE\\.md$|^scripts/dev/pytest_shard_runner_weights\\.json$|^tests/repo/(monkeypatch|copied_tests)_allowlist\\.txt$|^pyproject\\.toml$|^\\.github/workflows/[^/]+\\.yml$|^\\.github/actions/[^/]+/action\\.yml$|^(k8s|estate|secrets|tests)/.*\\.(ya?ml|j2|ini)$|^k8s/roles/[^/]+/(templates|defaults|vars)/|^prek\\.toml$|^(\\.claude/(skills|agents)|evals/cases)/.*\\.(md|json)$|\\.(pyc|so)$|(^|/)__pycache__/|\\.(sh|bash)$|^hosts/(lib|components)/|^hosts/([^/]+/)?vars\\.yml$|^\\.claude/wait-sources/)"
+files = "(\\.py$|(^|/)CLAUDE\\.md$|^tests/repo/(monkeypatch|copied_tests)_allowlist\\.txt$|^pyproject\\.toml$|^\\.github/workflows/[^/]+\\.yml$|^\\.github/actions/[^/]+/action\\.yml$|^(k8s|estate|secrets|tests)/.*\\.(ya?ml|j2|ini)$|^k8s/roles/[^/]+/(templates|defaults|vars)/|^prek\\.toml$|^(\\.claude/(skills|agents)|evals/cases)/.*\\.(md|json)$|\\.(pyc|so)$|(^|/)__pycache__/|\\.(sh|bash)$|^hosts/(lib|components)/|^hosts/([^/]+/)?vars\\.yml$|^\\.claude/wait-sources/)"
 
 # The census reads only tracked modules `is_pytest_only` accepts under a test root, so the gate is
 # those paths plus the import closure.
