@@ -76,13 +76,13 @@ def test_each_session_user_has_a_private_scratch_directory_on_disk(host):
 
 
 @pytest.mark.parametrize("host", HOSTS)
-def test_disk_scratch_ages_at_three_days_and_the_tmpfs_at_one(host):
+def test_scratchpads_age_at_three_days_and_the_tool_trees_at_one(host):
     ages = {
-        (line[1].startswith("/tmp/"), line[5].rpartition(":")[2])
+        (line[1].endswith("/scratchpad"), line[5].rpartition(":")[2])
         for line in packaged_lines(host)
         if line[0] == "e"
     }
-    assert ages == {(False, "3d"), (True, "1d")}
+    assert ages == {(True, "3d"), (False, "1d")}
 
 
 def test_the_globs_empty_scratchpads_and_tool_trees_and_keep_their_roots(tmp_path):
