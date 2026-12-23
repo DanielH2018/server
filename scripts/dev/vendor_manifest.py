@@ -26,9 +26,9 @@ and its `url` serves a release `.tar.gz`. The tool keeps the files `plugin_files
 `files/plugins/<name>/`, and `tree_sha256` pins them (`tree_digest`). It leaves the archive
 itself unpinned, because GitHub does not promise that a tag's archive keeps its bytes.
 
-The refresh fetches the rendered `url`, writes the file, and rewrites `fetched_url` and `sha256`
+The refresh fetches the rendered `url`, writes the file, and rewrites `fetched_url` and the digest
 in the item. When the rendered URL equals `fetched_url`, the download must hash to the pinned
-sha256, or nothing is written: upstream changed bytes under a URL the pin already names. When
+digest, or nothing is written: upstream changed bytes under a URL the pin already names. When
 the URL moved, the first download is trusted, as `asset_pins.py --refresh` trusts it, because
 upstream publishes no checksum for these files. That trust needs TLS to the named host, so the
 refresh fetches only an `https://` URL and the check refuses a pin with any other scheme;

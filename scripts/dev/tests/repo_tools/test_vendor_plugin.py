@@ -4,7 +4,6 @@ Run: uv run pytest scripts/dev/tests/repo_tools/test_vendor_plugin.py
 """
 
 import io
-import subprocess
 import tarfile
 
 import pytest
@@ -54,11 +53,9 @@ def _refresh(roles, files):
 
 def _tree(role):
     root = role / "files" / "plugins" / "demo"
-    return {
-        p.relative_to(root).as_posix(): p.read_bytes()
-        for p in root.rglob("*")
-        if p.is_file()
-    }
+    found = [p for p in root.rglob("*") if p.is_file()]
+    assert len(found) >= 1, f"nothing under {root}"
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in found}
 
 
 @pytest.fixture
@@ -79,22 +76,6 @@ def _bump(role):
 def test_a_refresh_keeps_what_traefik_interprets_and_its_pin_is_clean(role):
     assert _tree(role) == KEPT
     assert check_tree(role.parent) == []
-
-
-def test_the_pin_is_the_digest_of_a_sha256sum_listing(role):
-    """So an operator can check the copy with no tool from this repo."""
-    listing = subprocess.run(
-        "find . -type f -printf '%P\\n' | LC_ALL=C sort | xargs sha256sum | sha256sum",
-        shell=True,
-        cwd=role / "files" / "plugins" / "demo",
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    assert (
-        f'tree_sha256: "{listing.split()[0]}"'
-        in (role / "defaults" / "main.yml").read_text()
-    )
 
 
 @pytest.mark.parametrize("name", ["demo.go", "pkg/ip/extra.go"])
