@@ -62,7 +62,8 @@ def an_empty_room_goes_dark(trace: Trace) -> Iterator[Finding]:
    Write `GUESSED` when nothing does, and `list` shows it as a guess.
 2. Judge the room, not Home Assistant's belief about it. `trace.level()`, `trace.fan()` and
    `trace.place()` are true. `trace.state(entity)` is what Home Assistant held.
-3. Leave out what the operator accepted, with the doc that accepts it in a comment.
+3. Leave out what the operator accepted, with the doc that accepts it in a comment, and add its day to
+   `simulator/tests/test_bedroom_sim_excuses.py`.
 4. Add a good day and a bad day to `simulator/tests/test_bedroom_sim_rules.py`. The test fails while a
    promise has none.
 

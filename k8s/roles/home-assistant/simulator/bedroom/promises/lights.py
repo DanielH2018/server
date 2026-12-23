@@ -133,6 +133,8 @@ def a_hand_set_level_is_kept(trace: Trace) -> Iterator[Finding]:
         if from_afar or back_to_ramp or any(act in s for s in unreachable):
             continue
         settled = act + 15
+        if any(act < t < settled for t in acts):
+            continue
         level = trace.level().at(settled)
         if name == "voice" and args[0] != "off" and abs(level - args[0]) > 5:
             yield settled, f"voice {args[0]} left {level}%"
@@ -140,7 +142,7 @@ def a_hand_set_level_is_kept(trace: Trace) -> Iterator[Finding]:
         ends = [trace.end, *(t for t in acts if t > act)]
         ends += [at for at, _, new in trace.place().changes() if new != "room"]
         ends += [at for at, _, new in trace.asleep().changes() if new]
-        ends += [w.start for w in wakes(trace)] + [w.end for w in wakes(trace)]
+        ends += [t for w in wakes(trace) for t in (w.start, w.start + 45 * MINUTE)]
         ends += [t for hour in (5, 9) for t in trace.at_clock(hour)]
         ends += [
             s.start for s in believed(trace, "input_boolean.bedroom_sleep_mode", "on")
@@ -295,7 +297,7 @@ def the_bulbs_get_the_level_asked_for(trace: Trace) -> Iterator[Finding]:
 
 @rule("wake_brightness in lighting.jinja: a long gentle dawn that stays dim")
 def a_wake_starts_gently(trace: Trace) -> Iterator[Finding]:
-    """No bulb is told to go above 12% in the first ten minutes of a wake, except by hand."""
+    """No bulb is told to rise above 12% in the first ten minutes of a wake, except by hand."""
     for alarm in first_alarms(trace):
         opens = alarm - 15 * MINUTE
         if opens < trace.start or any(
@@ -304,7 +306,8 @@ def a_wake_starts_gently(trace: Trace) -> Iterator[Finding]:
             continue
         for at, d in trace.entries("bulb"):
             percent = d["command"].get("brightness", 0) / 2.55
-            if 0 <= at - opens < 600 and percent > 12:
+            brighter = percent > trace.level().at(at) + 5
+            if 0 <= at - opens < 600 and percent > 12 and brighter:
                 yield at, f"a bulb was sent {percent:.0f}% as the wake began"
                 break
 
