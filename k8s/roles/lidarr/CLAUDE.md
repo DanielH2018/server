@@ -61,7 +61,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   with a daily zip and a shorter retention, brings the bound under a week. That is the
   operator's decision under the ruling above.
 
-## Edit the manifest through the shared arr shape and the pins in `defaults/main.yml`
+## Edit the manifest through the shared arr shape and the settings in `defaults/main.yml`
 
 - Manifest: `k8s/roles/lidarr/builder.py`. Its Deployment is one call to
   `scripts/renderer/builders/servarr.py:deployment`, the shape radarr and sonarr

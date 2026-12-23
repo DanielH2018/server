@@ -57,7 +57,8 @@ the catalogue of what each DAG loads.
   `image_builder_builds` in `defaults/main.yml` and a `cp` in the Dockerfile.
 - Manifests: `k8s/roles/airflow/builder.py`. `_env` holds the env every Airflow container
   shares, `_container` the mounts, and `_wait_for_migrations` the migration wait.
-- Image pins, resources, the claim and the Secret: `k8s/roles/airflow/defaults/main.yml`.
+- Resources, the claim and the Secret: `k8s/roles/airflow/defaults/main.yml`. The Postgres pin
+  is `k8s_postgres_image` in `k8s/vars.yml`.
 
 ## A change to what a DAG loads reaches only later runs; the operator reruns a day with `airflow tasks clear`
 

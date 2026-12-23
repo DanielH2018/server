@@ -29,8 +29,8 @@ conventions.
 - **The Sonarr pin is the v5 beta, and its bumps are never automerged.** LinuxServer publishes
   v5 as `develop-5.0.0.N-lsNN`. A renovate.json rule matches only that channel and major, so a
   v4 tag is never offered, and a bump waits for a tick on the dependency dashboard.
-  `k8s_autodeploy: true` governs the role's other pins. *Rolling back Sonarr* below has the way
-  back to v4, which needs the volume as well as the image.
+  `k8s_autodeploy: true` lets Renovate automerge the exportarr pin, which the \*arr roles share.
+  *Rolling back Sonarr* below has the way back to v4, which needs the volume as well as the image.
 - **`media-data` is neither snapshotted nor reverted** (`k8s_autodeploy_unreverted_claims`). A
   revert can desync import/rename history from files left in place, recoverable by a library
   rescan.
