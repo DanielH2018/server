@@ -84,14 +84,14 @@ tools:
   vale:
     amd64:
       # renovate: datasource=github-release-attachments depName=vale-cli/vale
-      version: v3.31.0
-      sha256: 78a1eb4c3ba135e90867cad31d4c3833aa14fb996a1ac1c8c15b1bdadf95c407
+      version: v3.32.0
+      sha256: 2ef171fe912ba94b3d0c41460920140484704c78d5fcb21207b7279938124252
       url: https://github.com/vale-cli/vale/releases/download/{version}/vale_{bare}_Linux_64-bit.tar.gz
       member: vale
     arm64:
       # renovate: datasource=github-release-attachments depName=vale-cli/vale
-      version: v3.31.0
-      sha256: 629043e627a97d05001d1a81bf5dde2b8aa338428d126b233c070273a4f61be0
+      version: v3.32.0
+      sha256: 5c51964e2cdac552a960603a66f08a9bc117843761dbafc579aa701390bfe7f3
       url: https://github.com/vale-cli/vale/releases/download/{version}/vale_{bare}_Linux_arm64.tar.gz
       member: vale
   # The host DNS forwarder on daniel-box (k3s-host-dns). Each digest is the release's coredns_<ver>_linux_<arch>.tgz

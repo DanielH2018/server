@@ -41,7 +41,7 @@ from jinja2 import (
 
 from lib import yaml_fast
 from lib.git import git
-from lib.role_files import cluster_vars_source, repo_file, role_file
+from lib.role_files import repo_file, role_file
 from lib.container_entry import ContainerEntry, parse_containers_list
 from lib.inventory_lists import K8S_HOST, host_names, host_vars_file
 from lib.repo_paths import (
@@ -154,7 +154,7 @@ def make_env(
 
     Carries the given template dirs on the loader, the stub-undefined class, and the whitespace
     flags matching Ansible's Templar so rendered output matches a real deploy. Its globals are
-    ``lib.role_files``' ``role_file``, ``repo_file`` and ``cluster_vars_source``. It registers no filter: ``lib.guard_jinja_env.register_ansible_filters(make_env(...))`` adds the Ansible
+    ``lib.role_files``' ``role_file`` and ``repo_file``. It registers no filter: ``lib.guard_jinja_env.register_ansible_filters(make_env(...))`` adds the Ansible
     ones, and ``template_env`` does that over a template directory and ``k8s/templates/``.
 
     With no ``dirs`` the environment has an empty loader, which is the form a test takes to
@@ -174,7 +174,6 @@ def make_env(
     cast(dict[str, Any], env.globals).update(
         role_file=role_file,
         repo_file=repo_file,
-        cluster_vars_source=cluster_vars_source,
     )
     return env
 

@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from deploy_tools.land_lib.core.queue_state import Kind
 from lib.json_types import JsonValue, as_object
 from lib.path_kinds import moves_the_bundle
-from lib.role_paths import CLUSTER_VARS_PREFIX, is_test_path, role_for
+from lib.role_paths import CLUSTER_VARS_PREFIX, VALUES_PATH, is_test_path, role_for
 from lib.cluster_pin import PINS
 
 QUOTA_FLOOR = 1500
@@ -37,9 +37,13 @@ SERIAL_ROLES = frozenset(
 # that whole promotion and sets `DEPLOY_HOLD`.
 SERIAL_PATHS = frozenset({"k8s/services.yml"})
 # What a serial PR changes, as the object of "changes" in a refusal.
-SERIAL_WHAT = "a forward-only pin, the flux role, cluster-vars or " + " or ".join(
-    sorted(SERIAL_PATHS)
+SERIAL_WHAT = (
+    "a forward-only pin, the flux role, cluster-vars, a secret's own file or "
+    + " or ".join(sorted(SERIAL_PATHS))
 )
+# The secrets the cluster reads travel as `cluster-vars`, whichever file holds one. A value
+# file's name does not say who reads it, so each one counts.
+SERIAL_PREFIXES = (CLUSTER_VARS_PREFIX, VALUES_PATH)
 
 
 def kind(paths: Iterable[str]) -> Kind:
@@ -53,7 +57,7 @@ def kind(paths: Iterable[str]) -> Kind:
         return Kind.QUIET
     roles = {role_for(p) for p in paths if not is_test_path(p)}
     if roles & SERIAL_ROLES or any(
-        p in SERIAL_PATHS or p.startswith(CLUSTER_VARS_PREFIX) for p in paths
+        p in SERIAL_PATHS or p.startswith(SERIAL_PREFIXES) for p in paths
     ):
         return Kind.SERIAL
     return Kind.K8S if roles - {None} else Kind.OTHER

@@ -100,7 +100,8 @@ from renderer.renderer_lib.snapshot import attach_snapshots
 from renderer.renderer_lib.restart import opted_out, outside_secrets
 from renderer.renderer_lib.restart import restart_values, stamp
 from renderer.renderer_lib.restart import source_digests
-from renderer.renderer_lib.context import load_stubs, secret_keys
+from lib import secret_store
+from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.host import render_host, render_package, write_packages
 from renderer.renderer_lib.sops_entries import (
     copy_sops_manifests,
@@ -118,19 +119,18 @@ from renderer.template_filters.secret_stubs import (
     homelab_unstubbed_keys,
 )
 
-SECRETS = SECRETS_DIR / "secrets.yml"
 # The cluster file `cluster_vars.py write` keeps. The bundle's copy keeps its basename.
 CLUSTER_FILE = SECRETS_DIR / CLUSTER_VARS_FILE
 # The SOPS manifests `cluster_vars.py write` keeps, one per `render_sops_manifests` entry.
 MANIFESTS_DIR = SECRETS_DIR / "cluster-manifests"
 
 
-def unstubbed(stubs: dict, secrets: Path = SECRETS) -> list[str]:
+def unstubbed(stubs: dict) -> list[str]:
     """The secret keys the stub file leaves unset or sets to anything but their stub.
 
     Names only, never a value. A stub file written before a key was added names that key.
     """
-    return homelab_unstubbed_keys(secret_keys(secrets), stubs)
+    return homelab_unstubbed_keys(secret_store.names(), stubs)
 
 
 def cluster(
@@ -199,7 +199,7 @@ def stamp_restarts(
         rendered: The tags to stamp, in either render mode.
         placeholder: A placeholder render holding every tag of `rendered`. The
             value is hashed from it, so both modes stamp the same value.
-        keys: The key names of `secrets/secrets.yml`.
+        keys: Every secret name (`secret_store.names`).
         source: `source_digests`.
 
     Raises:
@@ -250,7 +250,7 @@ def _stub_cluster(
         tags = select_tags(roles, kinds=kinds)
         rendered = [render_tag(tag, stubs) for tag in tags]
         # The stamp hashes the placeholder form, never the stub render.
-        keys = secret_keys()
+        keys = secret_store.names()
         placeholder = render(tags, keys)
         rendered = stamp_restarts(
             rendered,
@@ -286,7 +286,7 @@ def _placeholder_cluster(
 ) -> int:
     try:
         tags = select_tags(roles, kinds=kinds)
-        keys = secret_keys()
+        keys = secret_store.names()
         result = render(tags, keys)
         problems = sops_manifest_entries(result, keys)
         if problems:
@@ -409,6 +409,7 @@ def _shared_bundle(
             decrypting or [],
             ordering,
             revision=revision,
+            value_files=secret_store.value_texts(cluster_file.parent),
         )
     except ValueError as exc:
         raise RenderRefused(str(exc)) from exc
@@ -424,7 +425,7 @@ def _shared_cluster(
     `tags.json`, which the `images` job refuses to run without.
     """
     try:
-        built = render([], secret_keys()).images
+        built = render([], secret_store.names()).images
         bundle = _shared_bundle(out, {}, {}, [], cluster_file, revision=revision)
         check_images([], bundle, built, out)
         written = write_bundle({**bundle, **(image_files(built) if built else {})}, out)

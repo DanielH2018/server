@@ -13,9 +13,9 @@ import pytest
 
 from renderer.builders import role
 from renderer.builders.isolation import BuilderError
-from renderer.renderer_lib.context import secret_keys
+from lib import secret_store
 
-KEY, OTHER = secret_keys()[:2]
+KEY, OTHER = secret_store.names()[:2]
 VALUE, OTHER_VALUE = "s3cretPW", "0therPW"
 CTX = {KEY: VALUE, OTHER: OTHER_VALUE, "domain": "example.com"}
 WHOLE = "a secret must ship whole or not at all"

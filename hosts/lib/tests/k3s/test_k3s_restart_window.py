@@ -248,7 +248,7 @@ def box_package(tmp_path_factory):
     sops = root / "sops"
     sops.mkdir()
     (sops / "daniel-box.sops.yaml").write_text(_KEYS)
-    return host_mode.render_host("daniel-box", secrets=secrets, sops_dir=sops)
+    return host_mode.render_host("daniel-box", secrets_dir=root, sops_dir=sops)
 
 
 def box_timers(package) -> frozenset[str]:

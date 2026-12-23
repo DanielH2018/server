@@ -2,8 +2,8 @@
 
 `sops_set` writes one secret into a SOPS file through `sops set`, with the runner injectable.
 `cluster_vars.py write` is its caller. It lives in a leaf that imports no other secrets_mgmt
-module, so `rotation_tools.py` can take `REPO` and `SECRETS_FILE` from here without importing
-the cluster renderer.
+module, so `rotation_tools.py` can take `REPO` from here without importing the cluster
+renderer.
 """
 
 import os
