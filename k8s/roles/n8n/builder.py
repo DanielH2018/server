@@ -100,10 +100,10 @@ def networkpolicy(ctx: Context) -> Manifest:
             "podSelector": {"matchLabels": {"app": "n8n"}},
             "policyTypes": ["Ingress"],
             "ingress": [
-                # The web port: traefik and monitor-bridge only. A rule with no `from:`
-                # would admit every pod; probes need no rule.
+                # The web port. freshrss-feed-cache forwards only its feeds' webhooks. A rule
+                # with no `from:` would admit every pod; probes need no rule.
                 {
-                    "from": peers("traefik", "monitor-bridge"),
+                    "from": peers("traefik", "monitor-bridge", "freshrss-feed-cache"),
                     "ports": [
                         {"protocol": "TCP", "port": ctx["container_item"]["port"]}
                     ],

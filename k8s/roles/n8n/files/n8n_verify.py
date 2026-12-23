@@ -65,7 +65,7 @@ def run(
         control(
             env["CONTROL_URL"], "Check DNS and the Service.", control_retry_seconds
         ),
-        fenced(env["N8N_WEB_URL"], "traefik or monitor-bridge"),
+        fenced(env["N8N_WEB_URL"], "traefik, monitor-bridge or freshrss-feed-cache"),
         fenced(env["N8N_BROKER_URL"], "n8n-runners"),
     ]
 
