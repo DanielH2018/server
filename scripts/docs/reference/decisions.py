@@ -307,17 +307,18 @@ def build_rows(root: Path = REPO, repo: Path = REPO) -> list[dict[str, str]]:
             comment_match = _COMMENT_PREFIX_RE.match(line)
             if comment_match:
                 continuation = _continuation_lines(lines, idx, comment_match.group(1))
-            full_text = " ".join([first_sentence, *continuation]).strip()
+            block = " ".join([after, *continuation]).strip()
+            shown = block if comment_match else first_sentence
             rows.append(
                 {
                     "path": rel_path,
                     "line": str(idx + 1),
                     "plane": _plane(rel_path),
                     "first_sentence": first_sentence,
-                    "text": full_text or "(no text after the marker)",
-                    # The whole block: a pointer usually sits in the marker's second sentence, which
-                    # `text` drops.
-                    "block": " ".join([after, *continuation]).strip(),
+                    "text": shown or "(no text after the marker)",
+                    # For a docstring, Markdown or Jinja marker, `text` stops at the first
+                    # sentence, and a pointer usually sits in the second.
+                    "block": block,
                     "decided": _blame_date(rel_path, idx + 1, repo),
                 }
             )

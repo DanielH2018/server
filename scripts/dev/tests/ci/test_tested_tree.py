@@ -180,10 +180,20 @@ def test_main_writes_the_answer_and_exits_zero_when_the_lookup_fails(
     assert "proven=false" in capsys.readouterr().out
 
 
+def tree_of(sha: str) -> str:
+    return "c" + sha[1:]
+
+
 def _chain(*shas) -> list[JsonValue]:
-    """The commits API's listing for a linear history, newest first."""
-    pairs = zip(shas, shas[1:], strict=False)
-    return [{"sha": sha, "parents": [{"sha": parent}]} for sha, parent in pairs]
+    """The commits API's listing for a linear history, newest first; the last is a root."""
+    return [
+        {
+            "sha": sha,
+            "commit": {"tree": {"sha": tree_of(sha)}},
+            "parents": [{"sha": parent}] if parent else [],
+        }
+        for sha, parent in zip(shas, [*shas[1:], None], strict=True)
+    ]
 
 
 def _gate(conclusion) -> JsonObject:
@@ -200,6 +210,8 @@ def _history(gates):
         if "/check-runs" in path:
             sha = path.split("/commits/")[1].split("/")[0]
             asked.append(sha)
+            if isinstance(gates[sha], Exception):
+                raise gates[sha]
             return gates[sha]
         return listing
 
@@ -248,26 +260,102 @@ def test_a_malformed_check_run_page_is_no_base_and_the_reason_names_its_field(
     assert f"ValueError: {field}:" in reason
 
 
-def test_main_names_the_base_for_an_unproven_push_and_none_for_a_proven_one(
-    tmp_path, monkeypatch
-):
-    output = tmp_path / "out"
-    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
-    argv = ["prove", "--repo", REPO_NAME, "--sha", SQUASH, "--tree", TREE]
-    history, _ = _history({PARENT: _gate("success")})
+GREEN, RED, UNFINISHED = _gate("success"), _gate("failure"), {"check_runs": []}
+GREAT = "3" * 40
+
+
+def push_api(gates, recorded):
+    """A `get` for SQUASH on top of `gates`, whose `recorded` commits' PRs recorded their trees."""
+    history, _ = _history(gates)
+    records = {"b" + sha[1:]: _status(tree=tree_of(sha)) for sha in recorded}
 
     def get(path: str) -> JsonValue:
+        sha = path.split("/commits/")[-1].split("/")[0]
         if path.endswith("/pulls"):
-            return _pr()
+            return [{"merge_commit_sha": sha, "head": {"sha": "b" + sha[1:]}}]
         if "/statuses" in path:
-            return statuses
+            return records.get(sha, [])
         return history(path)
 
-    statuses = _status(tree=OTHER_TREE)
-    assert tested_tree.main(argv, get) == 0
-    statuses = _status()
-    assert tested_tree.main(argv, get) == 0
-    assert output.read_text() == f"proven=false\nbase={PARENT}\nproven=true\nbase=\n"
+    return get
+
+
+def _prove_push(tmp_path, monkeypatch, gates, recorded) -> str:
+    """What `prove` writes for SQUASH over `push_api(gates, recorded)`."""
+    output = tmp_path / "out"
+    output.unlink(missing_ok=True)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    argv = ["prove", "--repo", REPO_NAME, "--sha", SQUASH, "--tree", tree_of(SQUASH)]
+    assert tested_tree.main(argv, push_api(gates, recorded)) == 0
+    return output.read_text()
+
+
+@pytest.mark.parametrize(
+    ("gates", "recorded"),
+    [
+        ({PARENT: GREEN}, [SQUASH]),
+        ({PARENT: UNFINISHED, GRANDPARENT: GREEN}, [SQUASH, PARENT]),
+    ],
+    ids=["green-parent", "unfinished-parent-proven-on-green"],
+)
+def test_main_proves_a_recorded_push_on_a_green_or_proven_parent(
+    tmp_path, monkeypatch, gates, recorded
+):
+    answer = _prove_push(tmp_path, monkeypatch, gates, recorded)
+    assert answer == "proven=true\nbase=\n"
+
+
+@pytest.mark.parametrize(
+    ("gates", "recorded", "base", "why"),
+    [
+        ({PARENT: GREEN}, [], PARENT, "carries tree"),
+        ({PARENT: RED, GRANDPARENT: GREEN}, [SQUASH], GRANDPARENT, "11111111 failed"),
+        # The parent has a record of its own, which its red gate overrules.
+        (
+            {PARENT: RED, GRANDPARENT: GREEN},
+            [SQUASH, PARENT],
+            GRANDPARENT,
+            "11111111 failed",
+        ),
+        (
+            {PARENT: UNFINISHED, GRANDPARENT: GREEN},
+            [SQUASH],
+            GRANDPARENT,
+            "11111111 is unfinished",
+        ),
+        (
+            {PARENT: UNFINISHED, GRANDPARENT: RED, GREAT: GREEN},
+            [SQUASH, PARENT],
+            GREAT,
+            "parent 11111111 is not proven: the gate of 22222222 failed",
+        ),
+        ({PARENT: OSError("down")}, [SQUASH], "", "its parents failed: OSError"),
+        ({}, [SQUASH], "", "the commit listing ends 0 commit(s) back"),
+    ],
+    ids=[
+        *["no-record", "red-parent", "recorded-red-parent", "unfinished-parent"],
+        *["red-grandparent", "unreadable-parent", "no-parent-listed"],
+    ],
+)
+def test_main_names_the_base_and_the_reason_for_an_unproven_push(
+    tmp_path, monkeypatch, capsys, gates, recorded, base, why
+):
+    answer = _prove_push(tmp_path, monkeypatch, gates, recorded)
+    assert answer == f"proven=false\nbase={base}\n"
+    assert why in capsys.readouterr().out
+
+
+def test_a_push_with_no_green_ancestor_within_the_walk_is_unproven(
+    tmp_path, monkeypatch
+):
+    shas = [f"{n:040x}" for n in range(1, tested_tree.MAX_BASE_WALK + 2)]
+    gates = dict.fromkeys(shas, UNFINISHED) | {shas[-1]: GREEN}
+    recorded = [SQUASH, *shas]
+    answer = _prove_push(tmp_path, monkeypatch, gates, recorded)
+    assert answer == "proven=false\nbase=\n"
+    del gates[shas[0]]
+    answer = _prove_push(tmp_path, monkeypatch, gates, recorded)
+    assert answer == "proven=true\nbase=\n"
 
 
 @pytest.mark.parametrize(
