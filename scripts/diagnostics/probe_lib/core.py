@@ -66,18 +66,18 @@ def longhorn_b2_bucket() -> str:
     return estate.group_var("k3s_longhorn_b2_bucket")
 
 
-# A `{service_name="claude-code"}` query against the wrong store returns an empty result that looks
-# like a lost stream.
+# A Claude Code query against the wrong store returns an empty result that looks like a lost
+# stream.
 LOKI_STORES = ("homelab", "observability")
 LOKI_STORE_HELP = (
     "which Loki to ask: `homelab` (loki-homelab: pod, syslog and monitor-bridge logs) or "
-    '`observability` (Claude Code OTEL — every `{service_name="claude-code"}` stream lives '
-    "there and nowhere else)"
+    "`observability` (Claude Code OTEL — every stream whose `service_name` starts with "
+    "`claude-code` lives there and nowhere else)"
 )
 
-# A regex wider than the literal name is left alone: loki-homelab has its own `service_name`
-# label.
-_CLAUDE_CODE_SELECTOR_RE = re.compile(r'service_name\s*=~?\s*"claude-code"')
+# The value has to start with `claude-code`: loki-homelab has its own `service_name` label, so a
+# pattern such as `.+` does not name a store.
+_CLAUDE_CODE_SELECTOR_RE = re.compile(r'service_name\s*=~?\s*"claude-code')
 
 
 def pick_loki_store(logql: str, requested: str | None) -> tuple[str, str | None]:
@@ -95,14 +95,14 @@ def pick_loki_store(logql: str, requested: str | None) -> tuple[str, str | None]
     if requested is None:
         if claude_code:
             return "observability", (
-                'loki-query: `service_name="claude-code"` lives only in observability\'s Loki; '
+                "loki-query: the `claude-code` services live only in observability's Loki; "
                 "asking that store (pass --loki to choose)."
             )
         return "homelab", None
     if requested == "homelab" and claude_code:
         raise UsageError(
-            'loki-query: `service_name="claude-code"` is observability\'s stream, and '
-            "--loki homelab names the store that never holds it. An empty answer here "
+            "loki-query: the `claude-code` services are observability's streams, and "
+            "--loki homelab names the store that never holds them. An empty answer here "
             "means nothing. Re-run with --loki observability, or use `otelq logs '<logql>'`."
         )
     return requested, None

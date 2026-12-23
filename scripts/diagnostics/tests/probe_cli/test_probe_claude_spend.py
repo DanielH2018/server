@@ -2,6 +2,8 @@
 
 import re
 
+import pytest
+
 from diagnostics.probe_lib import claude_spend
 
 
@@ -63,6 +65,14 @@ def test_the_coordinator_ids_come_from_every_series_of_the_loki_response():
         },
     }
     assert claude_spend.parse_session_ids(data) == frozenset({"root", "sub"})
+
+
+@pytest.mark.parametrize("service", ["claude-code", "claude-code-desktop"])
+def test_the_coordinator_query_selects_the_cli_and_the_desktop_app(service):
+    selector = re.search(
+        r'service_name=~?"([^"]+)"', claude_spend.coordinator_logql(60)
+    )
+    assert selector and re.fullmatch(selector[1], service)
 
 
 def test_the_coordinator_filter_matches_the_skill_and_start_session_calls_only():

@@ -24,6 +24,11 @@ type JsonValue = (
     None | bool | int | float | str | list[JsonValue] | dict[str, JsonValue]
 )
 
+# Claude Code reports as `claude-code` from the CLI and the SDK, and as `claude-code-desktop`
+# from the desktop app. A selector for the first name alone returns data without the desktop
+# sessions.
+CLAUDE_CODE_STREAM = '{service_name=~"claude-code.*"}'
+
 
 def prom_query_url(base: str, promql: str) -> str:
     return f"{base}/api/v1/query?" + urlencode({"query": promql})
